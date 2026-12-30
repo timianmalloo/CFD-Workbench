@@ -245,14 +245,17 @@ public static partial class LiveGpuStudioDesktopTests
             ("Compare", ["CfdWorkbench.Analysis/Compare.cs", "CfdWorkbench.Desktop/Analysis", "CfdWorkbench.Desktop/Notebook"]),
             ("gates and decision records", ["CfdWorkbench.Core/Studio/StudioProofAndNarrative.cs", "CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Session.cs"]),
         };
-        var names = new Regex(@"LiveGpu|LiveSlice|FlowArtifactBundle");
+        var names = new Regex(@"LiveGpu|LiveSlice|FlowArtifactBundle|FlowBundle|\.Bundle\b");
+        if (new[] { "ActiveFlowBundle()", "view.Bundle", "viewport.Bundle?.Cl" }.Any(s => !names.IsMatch(s)) || names.IsMatch("x.Bundles"))
+            throw new InvalidOperationException("the scan knows a flow bundle by its name and by a member named Bundle");
+        const string solvedFlowPath = "flowBundle = c.Selected?.FlowBundle";   // the study list writes where a solved run's flow is stored: a path, not a flow
         var found = new List<string>();
         foreach (var (reader, paths) in readers)
             foreach (string path in paths.Select(p => Path.Combine(root, p)))
             {
                 var files = Directory.Exists(path) ? Directory.GetFiles(path, "*.cs", SearchOption.AllDirectories).Where(f => !f.Split(Path.DirectorySeparatorChar).Contains("obj")).ToArray() : [path];
                 if (files.Length == 0) throw new InvalidOperationException($"{path} holds no source to read");
-                found.AddRange(files.Where(f => names.IsMatch(File.ReadAllText(f))).Select(f => $"{reader}: {Path.GetFileName(f)}"));
+                found.AddRange(files.Where(f => names.IsMatch(File.ReadAllText(f).Replace(solvedFlowPath, "", StringComparison.Ordinal))).Select(f => $"{reader}: {Path.GetFileName(f)}"));
             }
         if (found.Count > 0) throw new InvalidOperationException("a new path from the Live GPU tier: " + string.Join(" | ", found));
     }
