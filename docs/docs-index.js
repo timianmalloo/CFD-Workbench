@@ -1857,6 +1857,48 @@ window.DOCS_INDEX = {
       "sourceSha256": "4179ff4b470511d057d0f99f701bbb348869717fb7fa4693ee43aa1c1c4a9b84"
     },
     {
+      "id": "architecture-council-native-design",
+      "path": "docs/architecture/council-native-design.md",
+      "title": "Architecture amendment to ADR-0020 for designer-led councils",
+      "type": "architecture",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Separate native turns and untrusted drafts from Workbench evidence, eligibility and application. Independent technical review remains required.",
+      "tags": [
+        "council",
+        "privacy",
+        "evidence",
+        "foildsl"
+      ],
+      "links": [
+        {
+          "to": "spec-council-native-design",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "refines"
+        },
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5307ff601bb2cf29d921fcbd31c33f4409431c354ef9c0872be196b2ad2e4cdc"
+    },
+    {
       "id": "architecture-entry",
       "path": "docs/architecture.md",
       "title": "CFD-Workbench architecture • baseline 1a2cfc28, council trace b3f41186",
@@ -4765,6 +4807,44 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "8ec3f38aa3b36387b3f98b1d457166a9bd39d618bb90e2e0c17cfb42a395ed3f"
+    },
+    {
+      "id": "design-council-native-design",
+      "path": "docs/design/council-native-design.md",
+      "title": "Designing with the full FoilDSL grammar",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Trace the designer’s words through consent, provider text parts, blind review and a draft-only assessment.",
+      "tags": [
+        "council",
+        "evidence",
+        "design",
+        "foildsl"
+      ],
+      "links": [
+        {
+          "to": "spec-council-native-design",
+          "rel": "implements"
+        },
+        {
+          "to": "architecture-council-native-design",
+          "rel": "refines"
+        },
+        {
+          "to": "design-wing-candidate-tip-and-taper",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "92b9121b027c491a8fff92ff5ed914ce55800a7c8c4b1ff704ab27a9edde974d"
     },
     {
       "id": "design-cross-profile-abscissa",
@@ -14969,7 +15049,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ce0f9ce354a4d56e6d30c43e9addc83a0e423a48aa2b24280087aeefd9f51bd7"
+      "sourceSha256": "3070a3239c94b02b0dc871b0e43b7b0903af150ffe6a3ca55256fcadf6ef0fd2"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -18137,6 +18217,48 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e32d6a81b04806a3c400ea59b416efe3f8b0da24bf0cfd3da08814f969a65b2f"
+    },
+    {
+      "id": "coordination-council-412",
+      "path": "docs/coordination/council-412.md",
+      "title": "Coordination plan - full FoilDSL council and open waves",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Astra owns the evidence decisions, Sol coordinates independent work and the protected join queue. The full council contract comes before recipe changes.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "council"
+      ],
+      "links": [
+        {
+          "to": "design-council-native-design",
+          "rel": "implements"
+        },
+        {
+          "to": "coordination-continuation-2026-12-30-codex",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "decision-council-independent-review",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "20f2f0cbde7c52cdffc36f9b35890dd84a5068d832cd807194fda68f44655b27"
     },
     {
       "id": "coordination-eight-waves-rev3",
@@ -35256,6 +35378,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "345efd7cff5f3aa8ef58b976d89df6cad566435748baf006b5a83169c5df0764"
     },
     {
+      "id": "spec-council-native-design",
+      "path": "docs/specs/council-native-design.md",
+      "title": "Give the council the designer’s words",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "The designer controls the brief. Models can propose any supported source. Workbench owns eligibility, evidence and actions.",
+      "tags": [
+        "council",
+        "foildsl",
+        "evidence",
+        "intent"
+      ],
+      "links": [
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ddec70695c9fc16c52e4bc41e51c88a86f021a5c2777c559c99b1b93e30baa96"
+    },
+    {
       "id": "spec-foil-import-and-rider-verbatims",
       "path": "docs/specs/foil-import-and-rider-verbatims.md",
       "title": "Spec: Foil import and export, 3D scan alignment with the metrology jig, and rider notes",
@@ -35895,6 +36051,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-cfd-run-pipeline"
     },
     {
+      "id": "surface-design-council-native-design",
+      "path": "docs/design/council-native-design.html",
+      "title": "Council Native Design",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-council-native-design"
+    },
+    {
       "id": "surface-design-durable-session-coordination",
       "path": "docs/design/durable-session-coordination.html",
       "title": "Durable Session Coordination",
@@ -36531,6 +36695,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-30-codex"
     },
     {
+      "id": "surface-coordination-council-412",
+      "path": "docs/coordination/council-412.html",
+      "title": "Council 412",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-council-412"
+    },
+    {
       "id": "surface-proposals-council-designer-intent",
       "path": "docs/proposals/council-designer-intent.html",
       "title": "Council Designer Intent",
@@ -36553,6 +36725,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "plan-council-intent-rev4"
+    },
+    {
+      "id": "surface-architecture-council-native-design",
+      "path": "docs/architecture/council-native-design.html",
+      "title": "Council Native Design",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-council-native-design"
+    },
+    {
+      "id": "surface-specs-council-native-design",
+      "path": "docs/specs/council-native-design.html",
+      "title": "Council Native Design",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-council-native-design"
     },
     {
       "id": "surface-investigations-cross-provider-live-eval-resilience",
@@ -37424,5 +37612,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5cd73e2ba9670b55e7f4eb4ed82bcf28f46eaf2dbea24f6683f46da1031d1896"
+  "graphSha256": "01f85ba44bcedd3d982d17833e7631250fdd27ecc9bcb9eb6576257ff21846cf"
 };
