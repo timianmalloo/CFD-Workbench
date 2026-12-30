@@ -21,7 +21,7 @@ summary: >-
 
 # Design: the range of Reynolds numbers in which a section may be scored
 
-- **Status:** Proposed. Hydrodynamics, CFD numerical verification and Design optimization hold vetoes. Grok reads each formula and number of section 3. The author clears none.
+- **Status:** Proposed. Hydrodynamics, CFD numerical verification and Design optimization hold vetoes. Grok read the formulas and numbers of section 3. The author clears none.
 - **Authority:** Rulings 334, 338 (item 8) and 408 (part D5, T-19 and T-20). No ruling and no tolerance changes here.
 - **Tier:** T2. **Nothing was built, tested or solved for this document.**
 - **Code read at:** `7cf51dd8`. A file with a line was read, not run. *Calculated* marks arithmetic on formulas that stand here. *Inferred* marks the rest.
@@ -32,14 +32,14 @@ summary: >-
 | Question | Answer | Section |
 |---|---|---|
 | Which way? | **B now. A later, only by a ruling, and only if its control passes** | 2 |
-| What does a person see at 20 kn? | The drag at 20 kn with the words *Computed, not validated*. The ranking uses the speeds up to 16.0 kn (22 °C) | 4 |
+| What does a person see at 20 kn? | The drag at 20 kn with the words *Computed, not validated*. The ranking stops at the speed where the largest root of the candidates reaches the limit: 14.0 kn for the fixture in 22 °C water. This needs FR-199 first (section 7) | 4 |
 | May a flagged point decide which wing is best? | **No.** The order also with 20 kn is shown beside it when it differs | 4.3 |
 | Where does the limit live? | One literal in Core, `WingBriefCompiler.AdmittedReMax`. The 950,000 and the 19.5 kn in the Studio go | 5 |
 | Do stored results change? | B: no run key, no strip and no pin of the range. A: all wing run keys | 6 |
 
 **Three findings change what way A can do.** They are not in the note.
 
-1. **The 16 runs do not cover the missing points.** At Re 1.5e6 the two absent XFOIL points are at n = 9, α = ±1° (the note, R7b). The 16 runs are at n = 2 and 4, α = 0, 2, 4 and 6° (the note, section 6, item 2). If all 16 pass, those two points are still absent.
+1. **The 16 runs do not cover the missing points.** At Re 1.5e6 the two absent XFOIL points are at n = 9, α = ±1° (the note, R7b). The 16 runs are at n = 2 and 4, α = 0, 2, 4 and 6° (the note, section 6, item 2). If all 16 pass, those two points are still absent. **Under the fallback of D-1, A cannot admit Re 1.5e6, even if all S3 runs pass.**
 2. **The relation that sets the inlet is a flat-plate fit.** Its source says that its use for other boundary layers is not established (section 3.2).
 3. **That relation can use the whole drag tolerance alone.** At Re 1.5e6 and α = 0°, an error of 0.42 in *n* moves the XFOIL drag by 3 % (*calculated*, section 3.3). A failed run could then mean a wrong inlet and not a wrong section estimate.
 
@@ -74,14 +74,14 @@ It is also about NACA 0012 only. A strip with another section already carries `A
 
 | | A. The 16 OpenFOAM runs, rule as written | B. Computed and flagged |
 |---|---|---|
-| **At 20 kn a person sees** | Until the runs are judged: as today, a cut to 16.0 kn (22 °C). If Re 1.5e6 is admitted: 20 kn, scored and ranked. If not: the cut stays | The drag at 20 kn, flagged. The ranking uses the speeds up to 16.0 kn, and says so |
-| **What it costs** | 16 runs and a control of 12. Solver wall time: *Not recorded* (section 3.6). A case generator for a model that the product does not emit. A ruling for solver time | One build slice: no solver, no new dependency |
-| **What could go wrong** | The runs miss the absent points (finding 1). The inlet relation hides the answer (findings 2 and 3). A failure would read as a fault of the estimate | A person reads the flagged number as checked. A design that is poor at 20 kn ranks first, because 20 kn does not count |
+| **At 20 kn a person sees** | Until the runs are judged: a cut, as today (19.0 kn, computed at 15 °C; 16.0 kn after FR-199 at 22 °C). If Re 1.5e6 is admitted, which the fallback of D-1 does not allow: 20 kn, scored and ranked. If not: the cut stays | The drag at 20 kn, flagged. The ranking uses the speeds up to 14.0 kn (the fixture, 22 °C, after FR-199), and says so |
+| **What it costs** | 16 runs, 2 more on the next grid, and a control of 13. Solver wall time: *Not recorded* (section 3.6). A case generator for a model that the product does not emit. A ruling for solver time | One build slice: no solver, no new dependency |
+| **What could go wrong** | The runs miss the absent points (finding 1). The inlet relation hides the answer (findings 2 and 3). A failure would read as a fault of the estimate | A person reads the flagged number as checked. A design that is poor at 20 kn ranks first, because 20 kn does not count. One large root lowers the top ranked speed of all candidates |
 | **What limits the harm** | The control at Re 1e6 stops the plan before the 16 runs | The flag stands beside the number. The order with 20 kn is shown when it differs. The flagged value has its own type, so no ranking can read it |
 | **What it can never say** | "Validated": it compares two models with each other | "Validated" or "checked" |
 | **Reversible** | A raised limit changes run keys (section 6) | Yes: remove one display member |
 
-**Recommendation: B now, A later.** B gives the person 20 kn with an honest label. A cannot raise the limit alone under the strict reading of the rule (D-1), and it may not be able to decide at all. If the Owner funds A, the control runs first and can end it.
+**Recommendation: B now, A later.** B gives the person 20 kn with an honest label. Under the fallback of D-1, A cannot admit Re 1.5e6, even if all S3 runs pass. If the Owner funds A, the control runs first and can end it.
 
 **Refused here:** to admit Re 1.5e6 for n = 2 and 4 only, because the wing drag samples only those two. All 26 points pass there, but that rule would be made after its result was seen.
 
@@ -222,7 +222,7 @@ NASA used the same terms with ν_t / ν = 1 for this kind of model on an airfoil
 
 ### 4.1 The rule
 
-1. **The ranking speeds stay as today.** The Studio cuts the top speed so that the root stays at or under the limit. Every rule that reads the speeds keeps its meaning.
+1. **One set of ranking speeds, cut once.** The top speed is cut so that the root stays at or under the limit. **The cut is taken from the largest root among the candidates. If no wing has a rank, none is named best, and the row says so.** Today the cut comes from the root of the brief (`SWV.Wing:1363-1372`), so the three larger roots of the fixture stay over the limit and are refused. The price is a lower top speed: with the root of 135.8 mm it is 14.0 kn at 22 °C and 17.0 kn at 15 °C (*calculated*, limit 1e6, steps of 0.5 kn). An exact tie in drag keeps today's order: the higher critical cavitation speed at the ranked speeds, then the surface hash, then the name (`MultiFidelityGoalSeeker.cs:656-662`). The shown speed never breaks a tie.
 2. **A stated top speed that was cut is also computed, as a shown speed.** Its place is a separate optional list, `ShownSpeedsKn`. It is **not** a fourth entry of `OperatingTargets`. Many readers take the middle entry as cruise and the last as the top speed: for example `MultiFidelityGoalSeeker.cs:426` and `:585`, `Tier1StationScreener.cs:64-66`, `CouncilComputeBarrier.cs:158`, `StudioWorkspaceView.axaml.cs:5250`. A fourth entry would change cruise in silence.
 3. **Its section drag is a type of its own.** `FlaggedSectionDrag` holds the drag at n = 2 and 4, the highest Re, the number of strips above the limit and the code `ANA-POLAR-RE-ABOVE-CHECKED`. `Loads.WingDrag` does not change and still refuses. So a flagged value cannot enter a mean, a ranking or the optimizer by accident.
 4. **It has a bound: Re 1.5e6.** That is the next Re at which reference polars exist. Above it there is no value, as today. At 22 °C a root of 115 mm reaches it at 25.4 kn.
@@ -232,21 +232,25 @@ NASA used the same terms with ν_t / ν = 1 for this kind of model on an airfoil
 
 | Surface | Text |
 |---|---|
-| Row of the shown speed: candidate pane, CLI | {speed} kn: drag {value}. Computed, not validated: Re {re} is above {limit}, the highest Re at which the section estimate was compared with XFOIL at every point. Not used to rank. |
+| Row of the shown speed: candidate pane, CLI | {speed} kn: drag {n2} to {n4} (Ncrit 2, 4). Computed, not validated: Re {re} is above {limit}, the top of the unbroken range in which the section estimate agrees with XFOIL on NACA 0012. Not used to rank. |
 | Under the ranking | Ranked at {speeds} kn. {speed} kn is not counted. |
-| Under the ranking, when the order differs | With {speed} kn counted, {wing} would be first. That value is not validated. |
+| Under the ranking, when the order differs (display only) | With {speed} kn counted, {wing} would be first. That value is not validated. |
+| Row of a wing that is first but barred by D-3 | {wing}: first at the ranked speeds, not named best. {Trim / cavitation} screen at {speed} kn: {value}. Panel screen, not validated. |
+| Under the ranking, when no wing has a rank | No wing is named best: none has a rank at {speeds} kn. |
 | Request row, top speed | Changed: top speed. Asked {asked} kn, ranked up to {built} kn. {asked} kn is computed and shown. |
-| Analysis pane, a strip above the limit | COPY-323 as today, then: Section drag {value}, computed, not validated. |
+| Analysis pane, a strip above the limit | Re_local {re} above the checked range {min} to {max}. Section drag {n2} to {n4} (Ncrit 2, 4): computed, not validated. Not used to rank. |
 | Above Re 1.5e6 | No drag at {speed} kn: Re {re} is above {bound}. |
+
+"Would be first" is display only: no rank, no pick and no stored order reads it. The strip text replaces COPY-323 there, because COPY-323 ends "cd not extrapolated" (`Labels.cs:259`). COPY-323 stays for a strip under the range and for one above Re 1.5e6. The strip shows neither COPY-362 nor the training-range sentence of `Labels.cs:343`.
 
 The Coordinator gives the COPY numbers. No text says *validated*, *verified*, *accurate* or *within tolerance* of such a value.
 
 ### 4.3 Why it may not decide which wing is best
 
-- The reason is the rule, not the size of the error. All points that exist agree within 1.2 % in drag. But an absent point refuses its Re, and a ranking by such a value would admit the Re by another door.
-- **The set of ranking speeds is the same for every wing.** If a wing could drop a speed at which its root is over the limit, a larger root would remove its own worst point and buy a lower mean drag. So a wing whose root is over the limit at a *ranking* speed gets no rank. It is shown with `ANA-POLAR-RE-ABOVE-CHECKED`. Today it is refused.
+- The reason is the rule, not the size of the error. At Re 1.5e6 the 37 points that exist agree with XFOIL within 1.2 % in drag, on NACA 0012. But an absent point refuses its Re, and a ranking by such a value would admit the Re by another door.
+- **The set of ranking speeds is the same for every wing.** If a wing could drop a speed at which its root is over the limit, a larger root would remove its own worst point and buy a lower mean drag. The cut from the largest root keeps every candidate under the limit. If a list of speeds reaches the scoring without that cut, a wing whose root is over the limit at a *ranking* speed gets no rank. It is shown with `ANA-POLAR-RE-ABOVE-CHECKED`. Today it is refused.
 - **A ranking needs two speeds or more**, as `MultiFidelityGoalSeeker.cs:95` requires today. With fewer, no wing is named best.
-- **What does count at the shown speed:** trim and cavitation. They come from the lattice and the panel method, not from the section estimate. A wing that cannot trim, or whose cavitation margin is under zero at the stated top speed, is not named best (D-3).
+- **What does count at the shown speed:** trim and cavitation. They come from the lattice and the panel method, not from the section estimate. A wing that cannot trim, or whose cavitation margin is under zero at the stated top speed, is not named best (D-3). They may bar a wing; they never promote one. The barred wing keeps its rank, and the row says why.
 - **What does not count:** the confidence of the network and the spread between n = 2 and 4 at that speed. They are shown.
 - **The cost, stated.** The best wing is best for the ranked speeds, not for 20 kn. The line about the other order tells the person when that matters.
 
@@ -273,7 +277,7 @@ The optimizer (`OptimizationEngine.cs:621-622`) still refuses such a point. It g
 
 **Readers of the limit:** `GoalFeasibility.cs:153-154`, `AnalysisProjection.cs:583-585`, `SectionDisplay.cs:243-245`, `Tier1StationScreener.cs:11` and `:88-96`, `CouncilComputeBarrier.cs:121`, `MultiModelRigorCouncil.cs:754`, `WingCandidatePane.cs:309`, `WingCouncilBenchmarkRunner.cs:43` (the low side).
 
-**Why 950,000 goes.** It is the limit with 5 % taken off, and no source was found for the 5 %. It does not protect the larger roots either: at the 19.0 kn that it gives in 15 °C water, a root of 123.2 mm is at Re 1,012,622 (*calculated*). With 1,000,000 the cut of the fixture at 22 °C moves from 16.0 to 16.5 kn, and at 15 °C 20 kn stays, at Re 994,972. This changes ranked speeds, so it is D-4.
+**Why 950,000 goes.** It is the limit with 5 % taken off, and no source was found for the 5 %. It does not protect the larger roots either: at the 19.0 kn that it gives in 15 °C water, a root of 123.2 mm is at Re 1,012,622 (*calculated*). For the root of 115 mm, 1,000,000 moves the cut at 22 °C from 16.0 to 16.5 kn, and at 15 °C 20 kn stays, at Re 994,972. With the cut from the largest root (section 4.1) the fixture gets 14.0 kn and 17.0 kn; 950,000 would give 13.5 and 16.0. This changes ranked speeds, so it is D-4.
 
 **Wrong words that were found, for GV:**
 
@@ -303,16 +307,18 @@ The optimizer (`OptimizationEngine.cs:621-622`) still refuses such a point. It g
 
 No word of this design is needed for CN r3b. It shows the two rows of Ruling 408 with today's cut. For the fixture, *calculated* with a root of 115 mm:
 
-| Row | 15 °C | 22 °C | Code (proposed) |
+| Row | 15 °C | 22 °C, after FR-199 | Code (proposed) |
 |---|---|---|---|
 | First speed | asked 10, built 11 kn: *overridden* | the same | `WING-SPEED-LIFT` |
 | Top speed | asked 20, built 19.0 kn: *overridden* | asked 20, built 16.0 kn: *overridden* | `WING-SPEED-RE-CEILING` |
 
-The first speed is from Ruling 408. If CN r3b chooses other names, its names stand. **After way B the top-speed row stays *overridden***, with the highest ranked speed as *built*. A shown speed is not a met request.
+**The 22 °C values hold only when the brief carries the stated water.** The Studio passes none today (`SWV.Wing:1259-1275`, FR-199): it computes at 15 °C and cuts to 19.0 kn, where the root in 22 °C water is at Re 1,121,033, unflagged. **The way B build starts after FR-199.** Without it, D-4 would rank 20 kn for this root at a true Re of 1,180,035.
+
+The first speed is from Ruling 408. If CN r3b chooses other names, its names stand. **After way B the top-speed row stays *overridden***, with the highest ranked speed as *built*: 14.0 kn for the fixture at 22 °C. A shown speed is not a met request.
 
 ## 8. The checks of the later build
 
-None was run. Each is red on `main` first.
+None was run. Each is red first, on its own assertion. **A compile failure is not a red** (Ruling 335). So where the table says that a type or a member does not exist, the build first adds it empty. Checks 2 to 6 and 8 also assert that the shown speed has its value or its code, so they are red while the type is empty.
 
 | # | Name, project | What it asserts | Red on `main` because | Planted fault |
 |---|---|---|---|---|
@@ -323,12 +329,14 @@ None was run. Each is red on `main` first.
 | 5 | `WingShownSpeed_CruiseAndTopKeepTheirMeaning`, Core | With a shown speed, the middle and the last target are those of the same brief without it | no such member exists | append the speed to `OperatingTargets` |
 | 6 | `WingShownSpeed_StoredFiles`, Core | A brief without the member keeps its bytes and hash. With it, the version is 3 | version 3 does not exist | write the member as null |
 | 7 | `WingShownSpeed_WordsNeverClaim`, Desktop | The row holds *not validated* and *Not used to rank*, and none of the refused words of section 4.2 | no such row exists | remove the flag from the row |
+| 8 | `WingShownSpeed_OrderIsThatOfTheRankedSpeeds`, Analysis | Two wings whose order differs only at the shown speed keep the order, Pareto rank and pick of the run without it | no shown speed exists | feed the shown speed into the cavitation speed |
+| 9 | `WingShownSpeed_BarredWingKeepsRankAndSaysWhy`, Desktop | A wing that is first at the ranked speeds and fails the trim or the cavitation screen at the shown speed keeps rank 1, is not named best, and its row holds the text of section 4.2. No other wing gets a better rank | no such row exists | let the barred wing be named best |
 
 **The test that pins the range.** `NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249` (`SectionRangeTests.cs:68-97`) **says the same after way B**: the rule admits 50,000 to 1,000,000, and the constants equal it. It must stay green without an edit; an edit is a reason to refuse the build. Under way A it reads XFOIL polars only, so it would fail on a raised limit. The new reference would need a branch of its own there, written in the same commit as the judged table and only after D-1.
 
 ## 9. The build
 
-One slice after CN r3b has joined, in this order: (1) checks 1 to 7, red; (2) the one literal and its readers; (3) the flagged type and the shown speed in Core and Analysis; (4) the files; (5) the pane, the CLI and the copy, with the ST files on loan. Each scoring of a shown speed emits one event with the count of strips above the limit and the highest Re. It holds no prompt text.
+**Precondition: FR-199 has reached the Studio**, so that the brief carries the stated water (section 7). Then one slice after CN r3b has joined, in this order: (1) the empty type and member, and checks 1 to 9, red on their assertions; (2) the one literal and its readers; (3) the flagged type and the shown speed in Core and Analysis; (4) the files; (5) the pane, the CLI and the copy, with the words of D-5, and the ST files on loan. Each scoring of a shown speed emits one event with the count of strips above the limit and the highest Re. It holds no prompt text.
 
 ## 10. Part 2: strips under the range, at a rounded tip (stub)
 
@@ -338,17 +346,19 @@ One slice after CN r3b has joined, in this order: (1) checks 1 to 7, red; (2) th
 
 ### 11.1 Decisions this document does not make
 
-Each row is a **DECISION NEEDED** for the Owner.
+Each row is a **DECISION NEEDED** for the Owner. The last column holds positions of the lenses (H hydrodynamics, C CFD numerical verification, O design optimization). They are not decisions.
 
-| # | Question | Fallback, used above |
-|---|---|---|
-| D-1 | If all 8 runs at Re 1.5e6 pass, is that Re admitted while two XFOIL points at n = 9 are absent? The note says that the runs decide (R7, item 5). Ruling 334 says that every point at n = 2, 4 and 9 must pass | **No.** The absent points keep it refused, so way A does not raise the limit alone |
-| D-2 | May way A use solver time, and may it add the 12 control runs before the 16? | No run. If it is funded, the control comes first |
-| D-3 | May trim and cavitation at the shown speed keep a wing from being named best? | Yes. The flagged section drag never does |
-| D-4 | Do the 950,000 and the 19.5 kn go? Ranked speeds then change: 16.0 becomes 16.5 kn at 22 °C, and 19.0 becomes 20 at 15 °C | They go in the build of way B. CN r3b keeps today's cut |
-| D-5 | COPY-318, 319, 362, 363 and 364 say "validated bracket" for agreement with XFOIL. Do they change to "checked range"? | They stay. The new texts do not use the phrase |
+| # | Question | Fallback, used above | Positions |
+|---|---|---|---|
+| D-1 | If all 8 runs at Re 1.5e6 pass, is that Re admitted while two XFOIL points at n = 9 are absent? The note says that the runs decide (R7, item 5). Ruling 334 says that every point at n = 2, 4 and 9 must pass | **No.** The absent points keep it refused, so way A does not raise the limit alone | H: no. C: no; Ruling 334 names n = 9. C asks for no new ruling on the 37 points |
+| D-2 | May way A use solver time, and may it add the 13 control runs before the 16, and 2 runs in S3? | No run. If it is funded, the control comes first | C: no run. Under D-1 the runs cannot admit, and a miss of the control is likely. If it is funded, S0 to S2 only |
+| D-3 | May trim and cavitation at the shown speed keep a wing from being named best? | Yes. The flagged section drag never does | H: yes; a missing cavitation value at the shown speed also bars "best"; it stays a screen. O: yes; trim and cavitation come from the lattice and the panel, not from the flagged estimate; they may bar, never promote; the barred wing keeps its visible rank |
+| D-4 | Do the 950,000 and the 19.5 kn go? Ranked speeds then change: for a root of 115 mm, 16.0 becomes 16.5 kn at 22 °C, and 19.0 becomes 20 at 15 °C; for the largest root, section 5 | They go in the build of way B, after FR-199. CN r3b keeps today's cut | H: yes, after FR-199 |
+| D-5 | COPY-318, 319, 362, 363 and 364 say "validated bracket" for agreement with XFOIL. Do they change to "checked range"? | They change in the build of way B. The new texts do not use the phrase | H: they change. "Not validated" beside "validated bracket" tells a person that the ranked values are validated; if the words stay, the veto triggers at the build read. C: change |
 
 ### 11.2 For the lenses
+
+These points were put to the lenses. Their answers are in the text above and in 11.1.
 
 - **Hydrodynamics:** the bound of 1.5e6; trim and cavitation at the shown speed; the removal of the 5 %.
 - **CFD numerical verification:** the control at Re 1e6; a third of each limit for the numerical uncertainty; 500 chords; the sustaining terms; whether G3 is fine enough.
@@ -357,10 +367,12 @@ Each row is a **DECISION NEEDED** for the Owner.
 ### 11.3 What was not checked
 
 - Nothing was built or run. The refusals and cuts are read or calculated.
-- Mack's equation was read in the text layer of the scan, not on the page image. Two characters around it are damaged there; the constants are clear, and the second document gives the same.
-- The two OpenFOAM files were read through a page reader. The papers behind the transition model were not opened.
+- Mack's equation was read in the text layer of the scan, not on the page image. Two characters around it are damaged there; the constants are clear, and the second document gives the same. **Nobody opened the page image**, neither the author nor a reader.
+- The author read the two OpenFOAM files through a page reader. The papers behind the transition model were not opened.
+- **What each reader opened.** The CFD lens: P. R. Spalart and C. L. Rumsey, 2007 (`https://ntrs.nasa.gov/citations/20070035069`), the installed OpenFOAM v2512 source, and Mack in the text layer; not Mack's figure 7, the TNO report, the transition papers or the NASA paper. Grok: none of the papers and not the OpenFOAM source. The hydrodynamics lens: the tables of this document and the code; not the sources of Mack and NASA. The design-optimization lens: not section 3.
+- The value of ω at mid-layer, about 31 U / c, is the CFD lens's estimate.
 - The trailing edges of the default section and of XFOIL's built-in section were not compared.
 
 ## Status and next action
 
-Proposed. Next: the Grok read of section 3, the three lenses, and the Owner's answers to D-1 to D-5. Then the Coordinator writes the contract of the way B build.
+Proposed. Grok and the three lenses read the first version, and this version holds their changes. Next: the delta reads of the lenses and the Owner's answers to D-1 to D-5. Then the Coordinator writes the contract of the way B build.
