@@ -6417,7 +6417,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b064abf9856c150c843a62752dc2dcbb1f1cfe091b1a21665b7c913a28fa0601"
+      "sourceSha256": "a713ea28f984e4aa1832008589815efe10ec64fb45a6e0bd409973b4fc5efd2a"
     },
     {
       "id": "design-section-catalog-expansion",
@@ -12345,6 +12345,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ce6fb488b6638c93af841c2477b6da9c2391395c35a434d2b257907d2849a0a"
     },
     {
+      "id": "proposal-foil-reference",
+      "path": "docs/proposals/foil-reference.md",
+      "title": "A quiet reference: what like wings measure",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-03-30",
+      "reviewSuggested": [],
+      "summary": "Show the designer, and the council, how root over mean chord compares with sourced production wings. Context with a count and a date, never a limit, a score or a warning. Start with root chord in the editor and leave thickness out for now.",
+      "tags": [
+        "proposal",
+        "reference",
+        "root-chord",
+        "thickness",
+        "editor",
+        "council"
+      ],
+      "links": [
+        {
+          "to": "kb-mwb-front-wing-measurements",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-mwb-front-wing-ai-estimates",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ecc5bec88b3b184ffa92b5f359d172366a43e3c0b6576fc215e3989bd53db0bc"
+    },
+    {
       "id": "proposal-gpu-accelerated-simulation",
       "path": "docs/proposals/gpu-accelerated-simulation.md",
       "title": "When to use SU2 or OpenFOAM, and whether GPU offload saves time",
@@ -15049,7 +15085,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "05bc31be047a642675d88c193beb787f600940b08567e5c0ea821fd589ea9540"
+      "sourceSha256": "bed810be97c70d3e092917da9a7e1012647a72e4c466a7735e343de5e47a9543"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -16471,10 +16507,14 @@ window.DOCS_INDEX = {
         {
           "to": "spec-cfd-workbench",
           "rel": "relates-to"
+        },
+        {
+          "to": "kb-mwb-front-wing-measurements",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0b7f054cb6fa31ba68ac7ef871d87a653d8ce8ddeeee1fce444393b70bb65002"
+      "sourceSha256": "ddf149d8530a4634fcea01a5ee3380ff9854eb823eb28fa4c23b44ea5685eeca"
     },
     {
       "id": "kb-hw-integration-and-ai-workflows",
@@ -16858,7 +16898,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ac5548d9136bfa3ddf81fa29e5f8f2c02d69762d17dfe18bcd1037e8b85e7bc9"
+      "sourceSha256": "396988b1aa70cce8803b6ce7b5244197ff22b51e7308c2e6760a61016b187028"
     },
     {
       "id": "kb-hw-structures-materials-and-manufacturing",
@@ -17270,7 +17310,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dab26ab13c76d6a7a85a06da5502111324b2370532422d5786ccbc8f2f54ea91"
+      "sourceSha256": "503701444fa33189e8e251688396a1d55f12efd93aef52d948fe6e90d7a6a35b"
     },
     {
       "id": "kb-mwb-benchmarks-outlines-and-sizing",
@@ -17310,10 +17350,82 @@ window.DOCS_INDEX = {
         {
           "to": "kb-hw-foil-section-catalog",
           "rel": "depends-on"
+        },
+        {
+          "to": "kb-mwb-front-wing-measurements",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "017c2f97531042997fc6a1b2b0d301a11fc84810fad3ffaf87c97bce57863169"
+      "sourceSha256": "5946a72dea32546454ea3cb1a20f68c946d0f747d996a88eb416732d1ab61914"
+    },
+    {
+      "id": "kb-mwb-front-wing-ai-estimates",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/front-wing-ai-estimates.md",
+      "title": "Front-wing estimates made by an AI assistant: kept as leads, and tested against sourced values",
+      "type": "knowledge",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "knowledge",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Estimates and not measurements. 23 series of AXIS, KT, F-One and F4, one line for a series. Good as a list of questions and links. Not good as numbers: on the ten wings that could be compared the root chord is a median 7.7 percent off, almost always short. Its thicknesses could not be tested at all.",
+      "tags": [
+        "hydrofoil",
+        "front-wing",
+        "estimates",
+        "unsourced",
+        "leads"
+      ],
+      "links": [
+        {
+          "to": "kb-mwb-front-wing-measurements",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "632ded54af1e90afbfecfb451e0ad3cc2c314ca59a42506adb6adf4a839626ab"
+    },
+    {
+      "id": "kb-mwb-front-wing-measurements",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/front-wing-measurements.md",
+      "title": "What production front wings measure: root chord and thickness, one sourced row for each size",
+      "type": "knowledge",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "knowledge",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "116 rows from pages opened on 2026-12-30, 102 wings of six brands counted. Median root chord is 112 mm at AR 11 and more, 135 mm at AR 7.5 to 11, and 170 mm under AR 7.5. Thickness is known for 44 wings, and 35 of them are Sabfoil. Says what is not published, what a designer can learn, and what the table must not be used for.",
+      "tags": [
+        "hydrofoil",
+        "front-wing",
+        "root-chord",
+        "thickness",
+        "aspect-ratio",
+        "benchmarks",
+        "product-specs"
+      ],
+      "links": [
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-mwb-benchmarks-outlines-and-sizing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-hw-hydrofoil-disciplines-and-design-data",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "502fbc5227ae151d4b5dc2ef99fde542c13f405ed1d11adf08615b9335049b15"
     },
     {
       "id": "kb-visible-presentation",
@@ -36878,6 +36990,14 @@ window.DOCS_INDEX = {
       "artifactId": "spec-foil-import-and-rider-verbatims"
     },
     {
+      "id": "surface-proposals-foil-reference",
+      "path": "docs/proposals/foil-reference.html",
+      "title": "Foil Reference",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-foil-reference"
+    },
+    {
       "id": "surface-specs-foildsl",
       "path": "docs/specs/foildsl.html",
       "title": "FoilDSL 4.0 — Language specification",
@@ -36940,6 +37060,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "forensic-review-rev4"
+    },
+    {
+      "id": "surface-knowledge-modern-wingfoil-benchmarks-front-wing-ai-estimates",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/front-wing-ai-estimates.html",
+      "title": "Front Wing Ai Estimates",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "kb-mwb-front-wing-ai-estimates"
+    },
+    {
+      "id": "surface-knowledge-modern-wingfoil-benchmarks-front-wing-measurements",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/front-wing-measurements.html",
+      "title": "Front Wing Measurements",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "kb-mwb-front-wing-measurements"
     },
     {
       "id": "surface-proposals-gpu-accelerated-simulation",
@@ -37684,5 +37820,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "c197d8c8eb5615c3f6f77903983b607e6955e6d05dd330134c0fe3abaac197b3"
+  "graphSha256": "ea6853e7f9175bc8dc12715d23cba61dc15304404aa85b1421379e675befaeb2"
 };
