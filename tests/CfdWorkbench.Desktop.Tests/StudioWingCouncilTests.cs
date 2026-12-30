@@ -738,10 +738,14 @@ public static class StudioWingCouncilTests
             new { seat = seats[seat].SeatId, answer = prediction, foilDsl = "", sourceBlake3 = (string?)null, withheld = false });
         var every = new[] { "open", "collaborate", "disconfirm" }
             .SelectMany(stage => Enumerable.Range(0, seats.Length).Select(i => Reply(stage, i))).Append(Reply("converge", 0)).ToArray();
+        string? words0 = f.Studio.ActiveWingBrief!.RawUserPrompt;
         foreach (var (state, replies, sentence, ok) in new[]
         {
             ("SourceFailed", Array.Empty<CouncilFact>(), "No valid opening answers. No design was applied.", false),
-            ("SourcePartial", every[..^1], "Design review incomplete. Some answers are missing. No design was applied.", false),
+            ("SourcePartial", every[..^1], "Design review incomplete. Missing: Google Gemini (converge). No design was applied.", false),
+            ("SourceFailed", [every[0], RealFact("gone", "seat-unavailable", "open", new { seat = seats[1].SeatId, code = "ASSISTANT-AUTH-FAILED" }),
+                .. seats.Length > 2 ? [RealFact("gone2", "seat-unavailable", "open", new { seat = seats[2].SeatId, code = "ASSISTANT-AUTH-FAILED" })] : Array.Empty<CouncilFact>()],
+                "Design review failed. Fewer than two models remained. No design was applied.", false),
             ("SourceComplete", every, "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.", true)
         })
         {
@@ -761,11 +765,15 @@ public static class StudioWingCouncilTests
             string text = CollectText(shown);
             Require(ended?.Succeeded == ok && ended.ReceiptLine.StartsWith(sentence, StringComparison.Ordinal) &&
                 text.Contains(sentence, StringComparison.Ordinal), $"{state} reads as another state: {ended?.ReceiptLine}\n{text}");
-            Require(shown.GetLogicalDescendants().OfType<TextBox>().Count(b => b.Name?.StartsWith("CouncilModelAnswer") == true) == replies.Length,
+            Require(shown.GetLogicalDescendants().OfType<TextBox>().Count(b => b.Name?.StartsWith("CouncilModelAnswer") == true) == replies.Count(r => r.Kind == "model-answer"),
                 $"{state} dropped an attributed answer.");
             string offered = string.Join(" | ", shown.NextActions.GetLogicalDescendants().OfType<Button>().Select(b => b.Content?.ToString()));
             Require(offered.Contains("Review request") && !offered.Contains("feasible envelope") && !offered.Contains("Promote") &&
                 !offered.Contains(StudioCopy.WingStageSeedLabel), $"{state} offers a recipe action: {offered}");
+            Require(f.Studio.ActiveWingGoalSeek is { Candidates.Count: 0, FeasibleCount: 0 } && f.Studio.ActiveWingBrief?.RawUserPrompt == words0,
+                $"{state} changed the brief or filled the promotion ledger.");
+            var promote = Wait(f.Studio.ExecuteCommandAsync("/wing promote g1-alpha"));
+            Require(!promote.Succeeded, $"{state} left a wing that can be promoted.");
             Equal(accepted, f.Controller.ActiveSession.Snapshot().AcceptedId);
 
             void Record(StudioCommandOutcome outcome)

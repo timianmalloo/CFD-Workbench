@@ -94,7 +94,10 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_RawUserPrompt_PreservedVerbatimAcrossPacketStagesAndByokWhileScrubbingSecretsAndPaths", RawUserPromptPreservedAcrossPacketStagesAndByok);
         Check("CouncilSource_ConvergeRefused_IsMarkedIncomplete", () => IncompleteSourceReview(false));
         Check("CouncilSource_AllRepliesRefused_IsNotReviewed", () => IncompleteSourceReview(true));
-        Check("CouncilSource_OneMissingReviewOrLostSeat_IsMarkedIncomplete", MissingReviewOrLostSeat);
+        Check("CouncilSource_OneMissingReview_IsPartialAndNamed", OneMissingReview);
+        Check("CouncilSource_OneSeatOfThreeLost_IsPartialAndNamed", OneSeatOfThreeLost);
+        Check("CouncilSource_BelowQuorum_IsFailed", SourceBelowQuorum);
+        Check("CouncilSource_RefusalKeepsModeAndLedger", RefusalKeepsModeAndLedger);
         Check("CouncilSource_StoredStateMustMatchItsAnswers", StoredStateMustMatchItsAnswers);
         Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
         Check("CouncilSource_DecorationExampleCanBeAssessed", () => Equal(true,
@@ -125,9 +128,10 @@ internal static class MultiModelRigorCouncilTests
         Equal(result.Outcome.ToString(), terminal.GetProperty("outcome").GetString());
     }
 
-    private static CouncilRunResult SourceRun(Func<Request, HttpStatusCode?> fault, Func<Request, bool> refused, out Fixture fx)
+    private static CouncilRunResult SourceRun(Func<Request, HttpStatusCode?> fault, Func<Request, bool> refused, out Fixture fx,
+        params AssistantProviderKind[] seats)
     {
-        fx = new Fixture(seats: [A, G]);
+        fx = new Fixture(seats: seats.Length == 0 ? [A, G] : seats);
         var preview = fx.Council.PreviewAsync(Brief with { RawUserPrompt = "Discuss a radical foil. No presets." },
             fx.Seats, A, 72, default).GetAwaiter().GetResult();
         fx.Handler.Respond = (req, _) => Task.FromResult(fault(req) is { } status
@@ -143,26 +147,64 @@ internal static class MultiModelRigorCouncilTests
         return fx.Council.RunDetailedAsync(preview with { Accepted = true }).GetAwaiter().GetResult();
     }
 
-    private static void MissingReviewOrLostSeat()
+    private static void OneMissingReview()
     {
         // The coordinator answered, but one reviewer's challenge was refused: a valid last word is not a whole review.
         var refused = SourceRun(_ => null, r => r.Stage == "disconfirm" && r.Provider == G, out var fx);
         Equal(7, fx.Handler.Seen.Count);
         Equal("SourcePartial", refused.Outcome.ToString());
         Equal(6, refused.Report.Facts.Count(f => f.Kind == "model-answer"));
+        Equal("Design review incomplete. Missing: Google Gemini (disconfirm). No design was applied.",
+            CouncilDesignReview.StatusText(refused.Report));
+    }
 
+    private static void OneSeatOfThreeLost()
+    {
+        var run = SourceRun(r => r.Provider == G ? HttpStatusCode.Unauthorized : null, _ => false, out _, A, O, G);
+        Equal("SourcePartial", run.Outcome.ToString());
+        Equal("Design review incomplete. Missing: Google Gemini (open, collaborate, disconfirm). No design was applied.",
+            CouncilDesignReview.StatusText(WingCouncilReport.Read(run.Report.ToJsonBytes())));
+        Equal(2, CouncilDesignReview.Read(run.Report).Count(a => a.FoilDsl == "unfinished draft"));
+
+        // The coordinator is lost at the last call: its closing answer is what is missing.
+        run = SourceRun(r => r.Stage == "converge" ? HttpStatusCode.Unauthorized : null, _ => false, out _, A, O, G);
+        Equal("SourcePartial", run.Outcome.ToString());
+        Equal("Design review incomplete. Missing: Anthropic (converge). No design was applied.", CouncilDesignReview.StatusText(run.Report));
+
+        // The coordinator is lost earlier and its stand-in gives no valid closing answer: the stand-in is the one that owes it.
+        run = SourceRun(r => r.Stage == "disconfirm" && r.Provider == A ? HttpStatusCode.Unauthorized : null,
+            r => r.Stage == "converge", out _, A, O, G);
+        Equal("Design review incomplete. Missing: Anthropic (disconfirm); OpenAI-compatible (converge). No design was applied.",
+            CouncilDesignReview.StatusText(run.Report));
+    }
+
+    private static void SourceBelowQuorum()
+    {
         // A seat lost in round 2 leaves one: no later stage is sent, and every earlier answer and draft stays.
-        var lost = SourceRun(r => r.Stage == "collaborate" && r.Provider == G ? HttpStatusCode.Unauthorized : null, _ => false, out fx);
+        var lost = SourceRun(r => r.Stage == "collaborate" && r.Provider == G ? HttpStatusCode.Unauthorized : null, _ => false, out var fx);
         Equal(4, fx.Handler.Seen.Count);
-        Equal("SourcePartial", lost.Outcome.ToString());
+        Equal("SourceFailed", lost.Outcome.ToString());
         Equal("WING-COUNCIL-BELOW-QUORUM", lost.StopCode);
+        Equal("Design review failed. Fewer than two models remained. No design was applied.", CouncilDesignReview.StatusText(lost.Report));
         var kept = CouncilDesignReview.Read(WingCouncilReport.Read(lost.Report.ToJsonBytes()));
         Equal(3, kept.Count);
         Equal(2, kept.Count(a => a.Stage == "open" && a.FoilDsl == "unfinished draft" && a.Answer == $"open from {a.Provider}"));
 
-        foreach (var run in new[] { refused, lost })
-            Require(run is { PickCandidateId: null, Fallback: null } && run.Report.Candidates.Count == 0 &&
-                !run.Report.Facts.Any(f => f.Kind is "fallback" or "candidate"), "An incomplete review never becomes a recipe run.");
+    }
+
+    private static void RefusalKeepsModeAndLedger()
+    {
+        var brief = Brief with { RawUserPrompt = "Discuss a radical foil. No presets." };
+        foreach (string from in new[] { "open", "collaborate", "disconfirm", "converge" })
+        {
+            var run = SourceRun(_ => null, r => r.Stage == from, out var fx);
+            Require(fx.Handler.Seen.All(r => r.Text.Contains($"council-source-{r.Stage}/1", StringComparison.Ordinal)),
+                $"A request after the refusal at {from} left the native mode.");
+            Require(run is { PickCandidateId: null, RunnerUpCandidateId: null, Fallback: null } && run.Report.Candidates.Count == 0 &&
+                !run.Report.Facts.Any(f => f.Kind is "fallback" or "candidate" or "disposition"), $"The refusal at {from} reached the promotion ledger.");
+            var again = fx.Council.PreviewAsync(brief, fx.Seats, A, 72, default).GetAwaiter().GetResult();
+            Require(again.UsesSourceReplies, $"The next preview after the refusal at {from} asks for recipes.");
+        }
     }
 
     private static void StoredStateMustMatchItsAnswers()

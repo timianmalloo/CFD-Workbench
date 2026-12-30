@@ -214,7 +214,7 @@ internal static class WingCouncilCliTests
         Require(sourceText.Contains("> I predict 8.137%") && sourceText.Contains("\n> Workbench assessment") &&
             !sourceText.Contains('\u001b') && sourceText.Contains("Workbench assessment · Draft failed the local geometry check"),
             "Untrusted terminal text needs visible quotation and local evidence.");
-        Require(sourceText.Contains("Design review incomplete. Some answers are missing. No design was applied."),
+        Require(sourceText.Contains("Design review incomplete. Missing: Anthropic (collaborate, disconfirm); Google Gemini (open, collaborate, disconfirm, converge). No design was applied."),
             "The CLI does not say that the review is incomplete.");
         foreach (var (state, exit) in new[] { ("SourcePartial", 2), ("SourceFailed", 2), ("SourceComplete", 0) })
         {

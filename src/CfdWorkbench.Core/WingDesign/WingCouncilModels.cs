@@ -85,6 +85,10 @@ public sealed record CouncilFact(string FactId, string Kind, string Stage, JsonE
 /// <summary>How far a native design review got. None of the three applies, promotes or solves anything.</summary>
 public enum CouncilReviewState { Failed, Partial, Complete }
 
+/// <param name="BelowQuorum">Failed although a model answered: fewer than two seats were left.</param>
+/// <param name="Missing">Each answer that a complete review needs and this one does not have.</param>
+public sealed record CouncilReview(CouncilReviewState State, bool BelowQuorum, IReadOnlyList<(string SeatId, string Stage)> Missing);
+
 public sealed record WingCouncilReport(string RunId, string ConsentId, string PacketBlake3, string BriefBlake3,
     int Seed, IReadOnlyDictionary<string, string> Versions, IReadOnlyList<CouncilSeatSnapshot> Seats,
     IReadOnlyList<CouncilCandidateLedgerRow> Candidates, IReadOnlyList<CouncilFact> Facts,
@@ -142,16 +146,25 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
 
     /// <summary>
     /// The only place that decides the state of a native design review, from the accepted answers alone. The engine seals
-    /// this state and every reader verifies it. A refused, invalid or lost answer leaves no "model-answer" fact, so it can
-    /// never count: no opening answer is Failed; Complete needs each seat in all three rounds and the closing answer.
+    /// this state and every reader verifies it (Ruling 413 D7). A refused, invalid or lost answer leaves no "model-answer"
+    /// fact, so it can never count. Failed: no opening answer, or fewer than two seats left. Complete: each seat answered the
+    /// three rounds and the coordinator, or its stand-in, closed. Everything else is Partial and names what is missing.
     /// </summary>
-    public static CouncilReviewState ReviewState(IEnumerable<string> seatIds, IReadOnlyList<CouncilFact> facts)
+    public static CouncilReview ReviewOf(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts)
     {
-        var answered = facts.Where(f => f.Kind == "model-answer").Select(f => (f.Stage, Text(f.Data, "seat"))).ToHashSet();
-        if (!answered.Any(a => a.Stage == "open")) return CouncilReviewState.Failed;
-        return answered.Any(a => a.Stage == "converge") && seatIds.All(seat => answered.Contains(("open", seat)) &&
-                answered.Contains(("collaborate", seat)) && answered.Contains(("disconfirm", seat)))
-            ? CouncilReviewState.Complete : CouncilReviewState.Partial;
+        var answered = facts.Where(f => f.Kind == "model-answer").Select(f => (Text(f.Data, "seat"), f.Stage)).ToHashSet();
+        var lost = facts.Where(f => f.Kind == "seat-unavailable").Select(f => Text(f.Data, "seat")).ToHashSet();
+        string closer = facts.Where(f => f is { Kind: "coordinator-succession", Stage: "converge" }).Select(f => Text(f.Data, "to"))
+            .LastOrDefault() ?? seats.First(s => s.Coordinator).SeatId;
+        var missing = new List<(string SeatId, string Stage)>();
+        foreach (var seat in seats)
+            foreach (string stage in (string[])["open", "collaborate", "disconfirm", "converge"])
+                if (stage == "converge" ? seat.SeatId == closer && !answered.Any(a => a.Stage == stage) : !answered.Contains((seat.SeatId, stage)))
+                    missing.Add((seat.SeatId, stage));
+        bool opened = answered.Any(a => a.Stage == "open");
+        bool belowQuorum = opened && seats.Count(s => !lost.Contains(s.SeatId)) < 2;
+        return new(!opened || belowQuorum ? CouncilReviewState.Failed : missing.Count > 0 ? CouncilReviewState.Partial : CouncilReviewState.Complete,
+            belowQuorum, missing);
     }
 
     private static string? Text(JsonElement d, string name) =>
@@ -174,7 +187,7 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
             if (fact.Kind == "terminal")
                 Check(Text(d, "pick") == null && Text(d, "runnerUp") == null &&
                     (Text(d, "outcome") is "Cancelled" or "StoppedByRefusal" ||
-                     Text(d, "outcome") == "Source" + ReviewState(Seats.Select(s => s.SeatId), Facts)));
+                     Text(d, "outcome") == "Source" + ReviewOf(Seats, Facts).State));
             if (fact.Kind is not ("model-answer" or "draft-assessment")) continue;
             string? seat = Text(d, "seat");
             Check(seat != null && Seats.Any(s => s.SeatId == seat));

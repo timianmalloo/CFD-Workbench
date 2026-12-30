@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.WingDesign;
@@ -28,23 +29,33 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         }
     }
 
-    /// <summary>The sentence for a review state (COPY-2117..2119), or null for every other outcome.</summary>
-    internal static string? Sentence(string? outcome) => outcome switch
+    /// <summary>The sentence for a review state (COPY-2117..2119 and 2123).</summary>
+    internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats)
     {
-        nameof(CouncilOutcome.SourceComplete) => "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.",
-        nameof(CouncilOutcome.SourcePartial) => "Design review incomplete. Some answers are missing. No design was applied.",
-        nameof(CouncilOutcome.SourceFailed) => "No valid opening answers. No design was applied.",
-        _ => null
-    };
+        string Label(string seatId)
+        {
+            string kind = seats.First(s => s.SeatId == seatId).ProviderKind;
+            return Enum.TryParse<AssistantProviderKind>(kind, out var known) ? MultiModelRigorCouncil.ProviderLabel(known) : kind;
+        }
+        return review.State switch
+        {
+            CouncilReviewState.Complete => "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.",
+            CouncilReviewState.Partial => "Design review incomplete. Missing: " + string.Join("; ", review.Missing.GroupBy(m => m.SeatId)
+                .Select(g => $"{Label(g.Key)} ({string.Join(", ", g.Select(m => m.Stage))})")) + ". No design was applied.",
+            _ when review.BelowQuorum => "Design review failed. Fewer than two models remained. No design was applied.",
+            _ => "No valid opening answers. No design was applied."
+        };
+    }
 
-    /// <summary>What Studio and the CLI say about the stored state, after the report has proved that its answers support it.</summary>
+    /// <summary>What Studio and the CLI say about a native review, after the report has proved that its answers support the
+    /// stored state. Null for a recipe run and for a review that was cancelled or stopped.</summary>
     public static string? StatusText(WingCouncilReport report)
     {
         var terminal = report.Facts.LastOrDefault(f => f.Kind == "terminal");
         if (terminal is not { Data.ValueKind: JsonValueKind.Object } || !terminal.Data.TryGetProperty("outcome", out var value) ||
-            value.ValueKind != JsonValueKind.String || Sentence(value.GetString()) is not { } sentence) return null;
+            value.ValueKind != JsonValueKind.String || value.GetString()?.StartsWith("Source", StringComparison.OrdinalIgnoreCase) != true) return null;
         report.VerifyArtifacts();
-        return sentence;
+        return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats);
     }
 
     public static IReadOnlyList<CouncilDesignReview> Read(WingCouncilReport report, CancellationToken cancellation = default)

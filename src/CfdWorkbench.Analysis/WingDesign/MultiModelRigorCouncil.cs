@@ -356,7 +356,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         CancellationToken ct = default) =>
         (await RunDetailedAsync(accepted, progress, ct).ConfigureAwait(false)).Report;
 
-    private static string ProviderLabel(AssistantProviderKind kind) => kind switch
+    internal static string ProviderLabel(AssistantProviderKind kind) => kind switch
     {
         AssistantProviderKind.Anthropic => "Anthropic",
         AssistantProviderKind.OpenAiCompatible => "OpenAI-compatible",
@@ -1527,12 +1527,16 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             doc.RootElement.Clone()));
     }
 
+    private static CouncilSeatSnapshot[] Snapshots(Run run) => run.Seats.Select(s => new CouncilSeatSnapshot(s.Id,
+        s.Spec.ProviderKind.ToString(), s.Spec.EndpointOrigin, s.Spec.ModelId.Value, s.Spec.ReceiptId, s.Spec.EvaluatedAtUtc,
+        s.Coordinator, s.Spec.DailyRequestCap, s.Spec.DailyUsedUtc)).ToArray();
+
     private CouncilRunResult Seal(Run run, CouncilOutcome outcome, Candidate? pick, string? stopCode, string? reason,
         Candidate? runnerUp = null, WingStrategyReport? fallback = null, WingGoalSeekCandidateResult? baseline = null)
     {
         int seated = run.Seats.Count(s => s.Available);
         int lost = run.Seats.Length - seated;
-        bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.SourcePartial or CouncilOutcome.AllVetoedFallbackToT1
+        bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.SourcePartial or CouncilOutcome.SourceFailed or CouncilOutcome.AllVetoedFallbackToT1
             or CouncilOutcome.NoFeasibleCandidate;
         string badge = outcome switch
         {
@@ -1554,13 +1558,10 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             ["engine"] = "council-engine/1"
         };
         foreach (var kv in run.Consent.TemplateVersions) versions["template." + kv.Key] = kv.Value;
-        var snapshots = run.Seats.Select(s => new CouncilSeatSnapshot(s.Id, s.Spec.ProviderKind.ToString(), s.Spec.EndpointOrigin,
-            s.Spec.ModelId.Value, s.Spec.ReceiptId, s.Spec.EvaluatedAtUtc, s.Coordinator, s.Spec.DailyRequestCap,
-            s.Spec.DailyUsedUtc)).ToArray();
         var rows = run.Ledger.Select(c => new CouncilCandidateLedgerRow(c.Display, c.Authors, c.Record.FoilDslBase64Chunks,
             c.Record.SourceBlake3, c.Record.SurfaceHash, c.ParentKey, c.Slug, c.Generation)).ToArray();
         var report = new WingCouncilReport(run.RunId, run.Consent.ConsentId, run.Consent.Packet.PacketBlake3,
-            run.Consent.Packet.BriefBlake3, run.Seed, versions, snapshots, rows, run.Facts.ToArray());
+            run.Consent.Packet.BriefBlake3, run.Seed, versions, Snapshots(run), rows, run.Facts.ToArray());
         report.VerifyArtifacts();
         return new CouncilRunResult(report, outcome, degraded, run.Lean, pick?.Key, runnerUp?.Key, badge, fallback, stopCode,
             run.Logical, run.Physical) { OfflineBaseline = baseline };

@@ -81,15 +81,17 @@ public sealed partial class MultiModelRigorCouncil
 
     /// <summary>Seals the state that the kept answers earn. A grammar or geometry verdict cannot stand in for the
     /// manufacturing, performance and review gates, so no state carries a pick, a fallback or a candidate.</summary>
-    private CouncilRunResult SealReview(Run run, string? stopCode = null)
+    private CouncilRunResult SealReview(Run run)
     {
-        var (outcome, code) = WingCouncilReport.ReviewState(run.Seats.Select(s => s.Id), run.Facts) switch
+        var seats = Snapshots(run);
+        var review = WingCouncilReport.ReviewOf(seats, run.Facts);
+        var (outcome, code) = review.State switch
         {
             CouncilReviewState.Complete => (CouncilOutcome.SourceComplete, null),
-            CouncilReviewState.Partial => (CouncilOutcome.SourcePartial, stopCode ?? "WING-COUNCIL-ANSWERS-MISSING"),
-            _ => (CouncilOutcome.SourceFailed, "WING-COUNCIL-NO-OPENING-ANSWER")
+            CouncilReviewState.Partial => (CouncilOutcome.SourcePartial, "WING-COUNCIL-ANSWERS-MISSING"),
+            _ => (CouncilOutcome.SourceFailed, review.BelowQuorum ? "WING-COUNCIL-BELOW-QUORUM" : "WING-COUNCIL-NO-OPENING-ANSWER")
         };
-        return Seal(run, outcome, null, code, CouncilDesignReview.Sentence(outcome.ToString()));
+        return Seal(run, outcome, null, code, CouncilDesignReview.Sentence(review, seats));
     }
 
     private async Task<CouncilRunResult> SourceStagesAsync(Run run, IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
@@ -105,7 +107,7 @@ public sealed partial class MultiModelRigorCouncil
             Enter(run, stage, progress);
             var live = run.Seats.Where(s => s.Available).ToArray();
             if (live.Length < 2)
-                return SealReview(run, "WING-COUNCIL-BELOW-QUORUM");
+                return SealReview(run);
             if (stage == CouncilStageTemplates.Converge)
             {
                 var designated = run.Seats.First(s => s.Coordinator);
