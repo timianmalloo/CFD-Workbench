@@ -204,7 +204,7 @@ internal static class BlendTests
             }
             long added = Spent(4096) - Spent(3), each = QueryFeasibility.FixedOperations(4096) - QueryFeasibility.FixedOperations(4095);
             Console.WriteLine($"MEASURE station_term added={added} stations=4093 each={each}");
-            Equal(true, added <= 4093 * each, $"4,093 stations more cost {added} operations against {4093 * each}");
+            Equal(4093 * each, added);
         });
         Check("Blend_RealOperations_SpanTerm_HoldsWithoutABlend", () =>
         {
@@ -269,7 +269,7 @@ internal static class BlendTests
             // One conversion, of the tolerance, stands before the first node; the fixed part of the bound holds it.
             long spent = Rational.Operations - before - comparisons - 1, term = QueryFeasibility.BlendOperations(nodes, count, degree) - 2 * allowed;
             Console.WriteLine($"MEASURE node_term nodes={nodes} operations={2 * spent} term={term} comparisons={comparisons} allowed={allowed}");
-            Equal(true, 2 * spent <= term, $"two maxima of {nodes} nodes: {2 * spent} operations against a term of {term}");
+            Equal(term, 2 * spent);
             Equal(true, comparisons <= allowed, $"{comparisons} comparisons against {allowed}");
         });
         Check("Blend_FourDifferingStations_Certify", () =>
