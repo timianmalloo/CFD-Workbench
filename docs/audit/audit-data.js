@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T00:08:06Z",
+  "generated": "2026-12-30T00:14:49Z",
   "audit": [
     {
       "actor": null,
@@ -58871,6 +58871,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T23:48:02Z",
       "duration_seconds": 1204.0
+    },
+    {
+      "id": "al-01MB24SBG3HNYN5E8MP5NXBW2V",
+      "shortname": "one annoying thing with the foil candidates is i have continuosly asked …",
+      "datetime": "2026-12-30T00:14:49Z",
+      "session": "prompt-log",
+      "prompt": "one annoying thing with the foil candidates is i have continuosly asked in my test prompt for a tapered wing and rounded top (i.e. foil dsl round tip) yet i dont get either. why is that? and has the council changes addressed that? (canonical test prompt pasted: wave-riding wing, 90 kg, taper with tip chord under 20% of root, rounded tip, polyhedral or gull)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -64821,6 +64836,15 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB21SAE2HN84VNBDYNBB43F8",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB24E3NZ93HB5KAH4RSDJSQB",
+      "ts": "2026-12-30T00:08:40Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB21SAE2HN84VNBDYNBB43F8",
+      "session": "fable-owner-8w"
     }
   ]
 };
