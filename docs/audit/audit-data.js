@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T10:58:59Z",
+  "generated": "2026-12-30T11:21:55Z",
   "audit": [
     {
       "actor": null,
@@ -59600,6 +59600,186 @@ window.AUDIT_DATA = {
       "fan_out": 3,
       "started_at": "2026-12-30T10:39:08Z",
       "duration_seconds": 1191.0
+    },
+    {
+      "id": "al-01MB3A2V8WT6JPXE97EV3RHMTC",
+      "shortname": "also when you are done with the forensic review and proposal:",
+      "datetime": "2026-12-30T11:06:37Z",
+      "session": "sol-coord-1230",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB3A2VT8WTYRTG2TP1VQGW1H",
+      "shortname": "also .. per your recommendation: settle this broader AI contract before …",
+      "datetime": "2026-12-30T11:06:38Z",
+      "session": "sol-coord-1230",
+      "prompt": "also .. per your recommendation: settle this broader AI contract before investing further in extending the narrow wing recipe",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB3A2WBBV0YHXZ65HG7C6BK6",
+      "shortname": "Replace the Fable hold with independent cross-model review, keeping all …",
+      "datetime": "2026-12-30T11:06:38Z",
+      "session": "sol-coord-1230",
+      "prompt": "Replace the Fable hold with independent cross-model review, keeping all technical vetoes",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB3A2WWCA466SMW5FA6JNMGT",
+      "shortname": "if required the cross-model review CAN challenge an Astra technical veto…",
+      "datetime": "2026-12-30T11:06:39Z",
+      "session": "sol-coord-1230",
+      "prompt": "if required the cross-model review CAN challenge an Astra technical veto (but must be grounded in evidence)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB3AYQ1FXZHAJEVMSF185MSF",
+      "shortname": "specify-council-412",
+      "datetime": "2026-12-30T11:21:50Z",
+      "session": "sol-coord-1230",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Functional N1–N8, UX and UI layers. Separate attributed predictions from evidence, require native designer turns, strict taper and both projected surfaces.",
+      "kind": "skill",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/council-native-design.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Preserve the approved native request and full FoilDSL authority while carrying the open work through the handover.",
+      "done_when": "Publish reviewable artifacts and tested changes subject to independent proof, preserved vetoes and the serialized join queue.",
+      "tier": "T2",
+      "fan_out": 3,
+      "started_at": "2026-12-30T11:00:55Z",
+      "duration_seconds": 1255.0
+    },
+    {
+      "id": "al-01MB3AYRNKXXYXDBRFPTGBMWDG",
+      "shortname": "define-architecture-council-412",
+      "datetime": "2026-12-30T11:21:52Z",
+      "session": "sol-coord-1230",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Proposed ADR-0020 amendment under 412. Separate proposal, authorization and local evidence with historical fact grain. Acceptance still requires cross-model proof.",
+      "kind": "skill",
+      "skill": "define-architecture",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/architecture/council-native-design.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Preserve the approved native request and full FoilDSL authority while carrying the open work through the handover.",
+      "done_when": "Publish reviewable artifacts and tested changes subject to independent proof, preserved vetoes and the serialized join queue.",
+      "tier": "T2",
+      "fan_out": 3,
+      "started_at": "2026-12-30T11:07:15Z",
+      "duration_seconds": 877.0
+    },
+    {
+      "id": "al-01MB3AYT7E60TGVJ3JNVRHYTGZ",
+      "shortname": "design-slice-council-412",
+      "datetime": "2026-12-30T11:21:54Z",
+      "session": "sol-coord-1230",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Response fields, four stage exchange, consent and draft-only eligibility boundaries with a surface-by-surface falsifier.",
+      "kind": "skill",
+      "skill": "design-slice",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/council-native-design.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Preserve the approved native request and full FoilDSL authority while carrying the open work through the handover.",
+      "done_when": "Publish reviewable artifacts and tested changes subject to independent proof, preserved vetoes and the serialized join queue.",
+      "tier": "T2",
+      "fan_out": 3,
+      "started_at": "2026-12-30T11:07:15Z",
+      "duration_seconds": 879.0
+    },
+    {
+      "id": "al-01MB3AYTN7D47GCHRGE5J68ZJW",
+      "shortname": "prepare-for-coordination-council-412",
+      "datetime": "2026-12-30T11:21:54Z",
+      "session": "sol-coord-1230",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Sol epoch 150. Isolated adapter and geometry authors, one integrator, two build slots, independent Opus excerpt read. No Grok install or recipe extension.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/council-412.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Preserve the approved native request and full FoilDSL authority while carrying the open work through the handover.",
+      "done_when": "Publish reviewable artifacts and tested changes subject to independent proof, preserved vetoes and the serialized join queue.",
+      "tier": "T2",
+      "fan_out": 3,
+      "started_at": "2026-12-30T11:00:55Z",
+      "duration_seconds": 1259.0
+    },
+    {
+      "id": "al-01MB3AYV6VM49BXP9X6YJ1WRRS",
+      "shortname": "optimize-graph-council-412",
+      "datetime": "2026-12-30T11:21:55Z",
+      "session": "sol-coord-1230",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Three-delegate ceiling, serial join and decision spine. Parallel adapter and geometry controls passed targeted checks. Repeated the empty-part counterexample in five shapes. Other joins remain gated.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/council-412.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Preserve the approved native request and full FoilDSL authority while carrying the open work through the handover.",
+      "done_when": "Publish reviewable artifacts and tested changes subject to independent proof, preserved vetoes and the serialized join queue.",
+      "tier": "T2",
+      "fan_out": 3,
+      "started_at": "2026-12-30T11:00:55Z",
+      "duration_seconds": 1260.0
     }
   ],
   "changes": [
@@ -60947,6 +61127,72 @@ window.AUDIT_DATA = {
         "after": "7370d3411fc87070916da681026941a972b68196",
         "branch": "feat/xai-grok-byok-council",
         "pushed": null,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MB3AYP6DTSHCBZ8XBWWG4V0H",
+      "datetime": "2026-12-30T11:21:50Z",
+      "session": "sol-coord-1230",
+      "kind": "spec",
+      "skill": "specify",
+      "title": "Council 412 · specify",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Functional N1–N8, UX and UI layers. Separate attributed predictions from evidence, require native designer turns, strict taper and both projected surfaces.",
+      "rationale": null,
+      "artifacts": [
+        "docs/specs/council-native-design.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "3425c684",
+        "after": "3425c6848276c0a27e81bc3b61a97cee8baa407d",
+        "branch": "main",
+        "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MB3AYR7Q2CP8PDM2RK4MN688",
+      "datetime": "2026-12-30T11:21:52Z",
+      "session": "sol-coord-1230",
+      "kind": "architecture",
+      "skill": "define-architecture",
+      "title": "Council 412 · define-architecture",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Proposed ADR-0020 amendment under 412. Separate proposal, authorization and local evidence with historical fact grain. Acceptance still requires cross-model proof.",
+      "rationale": null,
+      "artifacts": [
+        "docs/architecture/council-native-design.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "3425c684",
+        "after": "3425c6848276c0a27e81bc3b61a97cee8baa407d",
+        "branch": "main",
+        "pushed": true,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MB3AYSBAEXG26GBB1GG15MMF",
+      "datetime": "2026-12-30T11:21:53Z",
+      "session": "sol-coord-1230",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "Council 412 · design-slice",
+      "prompt": "also when you are done with the forensic review and proposal:\n\n1: commit and push all\n2: clean up all stale worktrees, the claud session is done\n3: ground yourself in the continuation content from claude:\n   - D:\\Projects\\CFD-Workbench\\docs\\coordination\\continuation-2026-12-30-codex.md\n   - D:\\Projects\\CFD-Workbench-handoff\n4: Answers to the following questions from claude:\n   - Two smaller things also stay open: \n      the Grok sign-in in WSL: we have already handled here\n      whether you want the tip rounded across the thickness instead of in the outline: tip rounding should be in the outline and project onto the thickness\n5: then \n   - continue working here\n   - take stock of all in flight work and continue it here\n   - go through the full spec/define-architecture/design/implement loop (ai-forward) for the updated council proposal you created\n   - then\n        $prepare-for-coordination  to execute in parallel and across harnesses\n        - GPT-6.3 Astra is the owner moving forward\n        - GPT-6.2 Sol is the coordinator\n        - You choose the model and the harness for work\n          You can use claude with opus or sonnet, Grok with latest models from grok, Antigravity with Neon or Helium \n          Note that there were discrepencies between claude and Agy models use that as a \"lesson\" and ensure anything you give to grok or agy is bounded and explicity without ambiguity any ambiguous or deep reasoning (or risk of drift) tasks should stay in codex or use Opus in claude",
+      "summary": "Response fields, four stage exchange, consent and draft-only eligibility boundaries with a surface-by-surface falsifier.",
+      "rationale": null,
+      "artifacts": [
+        "docs/design/council-native-design.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "3425c684",
+        "after": "3425c6848276c0a27e81bc3b61a97cee8baa407d",
+        "branch": "main",
+        "pushed": true,
         "commits": []
       }
     }
@@ -65649,6 +65895,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB37R22RA5DAAPSJ04GJ3NWX",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3A36XCXSS3ZCTSA9MKMMGP",
+      "ts": "2026-12-30T11:06:49Z",
+      "from": "sol-coord-1230",
+      "to": "astra-owner-1230",
+      "kind": "decision-request",
+      "ref": "req-01MB3A36WTQSF36V1RN3YQ1WFM",
+      "session": "sol-coord-1230"
+    },
+    {
+      "id": "mail-01MB3A3ZGFHBCFA42BQTERTX73",
+      "ts": "2026-12-30T11:07:14Z",
+      "from": "astra-owner-1230",
+      "to": "sol-coord-1230",
+      "kind": "ruling",
+      "ref": "req-01MB3A36WTQSF36V1RN3YQ1WFM",
+      "session": "astra-owner-1230"
     }
   ]
 };

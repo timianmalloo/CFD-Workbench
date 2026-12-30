@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council Native Design</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from council-native-design.md</div><h1>Designer-led council interactions</h1>
+<p><strong>Delivery boundary.</strong> First make the full source and the model&#x27;s answer visible, assess geometry and prevent spurious eligibility. A design with incomplete evidence remains available for inspection. Eligibility, shape comparison and promotion require their own passing proofs. Keep the historical recipe evaluator intact for runs without a designer turn.</p>
+<h2>Surface list before implementation</h2>
+<table><thead><tr><th>Surface</th><th>Change and executable oracle</th></tr></thead><tbody><tr><td>Composer → WingBriefCompiler</td><td>Carry original text including whitespace. Keep the physical brief digest independent of phrasing. N1</td></tr><tr><td>Packet → consent</td><td>Freeze redacted text once. Explain the shared packet and separate instructions, show redactions, versions and call ceilings. Refuse stale terms. N1–2</td></tr><tr><td>AssistantService → PromptRedactor → ByokLlmTransport</td><td>Separate fixed system instructions, approved designer part and quoted context. Prove both OpenAI dialects, Anthropic, Gemini and xAI via captured fake HTTP. N1–3</td></tr><tr><td>Stage → local validator</td><td>Use the versioned contract below, retain the original independent answers, validate binding and field set before use. N3–4</td></tr><tr><td>Parser → geometry → report</td><td>Reuse FoilSource.Parse, Geometry.Assess, TipCornerState and placed upper and lower surfaces. Refuse identity mismatch and report invalid syntax without a recipe substitute. N4–6</td></tr><tr><td>History → CLI → Studio</td><td>Read the same source and answer facts. Separate model statements and local assessments. Never substitute a hypothetical reviewer. N6–7</td></tr><tr><td>Eligibility → authoring → compute</td><td>No source draft enters the recipe promotion path. Recheck gates at preview and commit, preserve undo and separate execution authority. N7–8</td></tr></tbody></table>
+<h2>Response decoration</h2>
+<p>Give each seat the entire approved user turn. Ask it to answer freely, including concerns, contrary recommendations or novel numeric predictions. Use a complete self-contained FoilDSL document for a design, or an empty source for commentary. Supply the stage, packet digest and a per-call challenge. Require one JSON object. The names below describe the envelope, never the wing.</p>
+<table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody><tr><td>stage, packetBlake3, challenge</td><td>Echo the current binding exactly. A wrong or duplicate value refuses the response.</td></tr><tr><td>answer</td><td>Free model text, displayed as a quotation with seat and stage. No numerical grounding filter.</td></tr><tr><td>foilDsl</td><td>Whole declarative source in design rounds, empty for a discussion or review. A syntax error cannot invalidate an otherwise sound explanation.</td></tr></tbody></table>
+<p>Open independently. Share blinded original contributions in collaboration. Retain the original and any new designs. Disconfirm with other seats and their actual local measurements. Converge with a single synthesis and exact, visible gaps. Do not invite an author to independently validate its own revision. A successful response alone supplies no evidence of independent clearance.</p>
+<h2>Assessment and proof</h2>
+<p>A 20% limit stated as “less than” excludes equality. Divide corner chord and flat edge separately by root. Check both and show both values, even if rounding shortens the flat. Check the requested outline radius and upper and lower projection after placement. A thickness cap alone fails. An unnamed aspect or unconfirmed extracted preference stays unassessed. No model prediction is used to infer a force, threshold or score. Include a distinct non-preset fixture so a hard-coded Maui solution fails.</p>
+<p>Run the pinned Release harness. Plant a changed user part, forged challenge, unsupported source, added score, stale digest and fabricated approval. Repeat decisive cases with a different model. Observe calls, requests, latency, token counts, failures and cancellation through CouncilTelemetry and per-attempt audits. No source or prompt in operational logs. Measure payload bytes on the actual adapter. A fake provider can establish outgoing text and local behavior only.</p>
+<h2>Interaction direction</h2>
+<p>Keep Studio&#x27;s existing single-column disclosure and report. Read the answers in parallel by seat and stage, then inspect a source. Give the full approved text a selectable region. Keep the assessment beside each attributed reply, with evidence gaps visible before details. Use theme brushes, keyboard scrolling and wrapping. Refusal, cancellation and draft-only are terminal states. No hidden promotion affordance. A discussion may end without a wing.</p></main></body></html>
