@@ -20,7 +20,7 @@ summary: >-
 
 # Design: the rulings register is split into volumes
 
-- **Status:** Proposed. The Data and Persistence lens reads it before any build and holds a veto on sections 1, 2, 4, 6 and 10 and on checks 1 to 5. The author does not clear it.
+- **Status:** Proposed. The Data and Persistence lens holds a veto on sections 1, 2, 4, 6 and 10 and on checks 1 to 5. It read the design at `f4c4bb35`: the veto is not triggered, and the design is fit for a build contract with three texts, which are now in sections 3, 4 and 11.
 - **Authority:** FR-291 (`docs/backlog/forensic-review-rev3.md:158`); Rulings 389 (D1), 393 (D4) and 397 (D3).
 - **Tier:** T2. A reader that sees only part of the register can stay green on a decision that was taken back.
 - **Read at:** code at `2fdf5c24`. The register was read at `d0fa37f7`, where it has 408 rulings. *Measured* means that a script ran on a scratch copy. *Inferred* marks what was not observed.
@@ -87,6 +87,7 @@ summary: >-
 - The seal is the SHA-256 of the volume from its first ruling heading to its end. The frontmatter is outside the seal, because `docs-graph.py flag` and `clear-flag` may edit it.
 - The numbers and the seal in a closed row are only compared, never used as a source. The headings stay the only definition of a ruling.
 - An open row has no last number and no seal.
+- The seal alone catches a one-sided edit only: who changes a closed volume and its row together passes it. So a gate compares each closed row with the branch's base; a changed closed row is red, except in a `rejoin` or cut commit.
 
 ### The function
 
@@ -128,9 +129,11 @@ The contract of this slice names six tools, the graph and the Explorer. A search
 | the graph and the headroom check | `docs-graph.py:74-78`; `tools/check-docs.py:137-165` | None. Each volume is an ordinary source |
 | the Explorer | `docs/index.html:626` and its template | None |
 
-Fixtures that write a register: `tests/test_fr051_coord_resume.py:53` and `tests/test_wave3_repo_gates.py:180`. Both have no page, so they stay as they are. Three old scripts under `docs/proof` and `docs/reviews` name the path. They are records of runs that are over, and stay.
+Fixtures that write a register: `tests/test_fr051_coord_resume.py:53`; `tests/test_wave3_repo_gates.py:180`; `tools/check-adr-status.py:164, 207`; `tools/check-process-honesty-cadence.py:206`; `tools/readiness-ring.sh:182, 210, 223`. None has a page, so the text that they write stays. In the ring, the cases that pass the file (182, 210) pass a root instead, because the argument of the check changes. Three old scripts under `docs/proof` and `docs/reviews` name the path. They are records of runs that are over, and stay.
 
 **Text that names the one path** and needs a sentence: `execute-with-coordination` (`SKILL.md:76, 84` and `reference/agy-swarm.md:70`) and `prepare-for-coordination` (`SKILL.md:58`), each in its `.claude`, `.agents` and `.grok` copy; `.github/instructions/agent-coordination.instructions.md:35` and its `.claude/knowledge` copy.
+
+**One reader outside the tree.** The Owner's scratch helper `record_ruling.sh` greps `^### Ruling N ` in `docs/notes/rulings.md`, before the write for the ruling before it and after the write for the new one. It then gives the same path to `compare_register.py`. After the split both read volume 1 only. The first ruling in volume 2 is written, and the helper then stops with exit 6, "heading not found after the write"; for the next one it stops with exit 4, because the ruling before it seems to be missing (read, not run). So the build tells the Runner, before commit 5, that the helper has to ask `coord_rulings.py has <n>` and has to compare in the file that `decide rule` prints as `register`.
 
 ### Found on the way: the thousandth ruling
 
@@ -161,7 +164,7 @@ Fixtures that write a register: `tests/test_fr051_coord_resume.py:53` and `tests
 | readiness ring | `has` gives 4; the ring prints `READINESS-FAIL` with the code. It never reads 4 as "not a heading" |
 | resume drill | The state of `latest_ruling` is `invalid` with the code, and the drill does not report the older number |
 
-**What is not seen.** If the newest volume and its row on the page are both removed, the page is consistent. Then the verifier is red as soon as one text cites a ruling of that volume.
+**What is not seen.** If the newest volume and its row on the page are both removed, the page is consistent. Then the verifier is red as soon as one text cites a ruling of that volume. But `decide rule` would give the numbers of that volume again, and the citations would then resolve to other rulings. So `decide rule` refuses when the next number is not above the highest number that any text cites. It takes the citations from the search of the verifier. Check 5 plants this fault. Two limits stay: a removed ruling that no text cites is not seen, and a text that cites a number before it is ruled stops `decide rule` until that text is corrected.
 
 **The write.** To open a volume, `decide rule` writes the new file first and then replaces the page in one step. If it stops in between, the new file is unlisted and every reader is red. The remedy that it prints: delete the unlisted file, whose one ruling has not been given to anybody yet, and rule again. A forgotten file cannot pass a join either, because the join refuses untracked files (`conductor-join.py:322-336`).
 
@@ -177,9 +180,15 @@ The last sentence on an ADR decides, in the order of the whole register (`check-
 
 **Not in the count:** four lines of the register itself say "register line …" or "the register, lines …" with no file name. Some mean this register and some the register of defect classes: line 4927 does not exist here. All were written before the split, so those that mean this register mean volume 1. After the split, a citation by line names the file.
 
-**What moves.** Nothing, under rule A. In a rehearsal the id was changed in place: 3,523 lines before and after, and line 2 the only one that differs.
+**What moves.** Nothing, under rule A. In the rehearsal of section 10 the id was changed in place: 3,523 lines before and after, and line 2 the only one that differs.
 
-**What keeps it so.** The seal covers the text, and the page holds the line of the first ruling. Together they fix every line of a closed volume. This is needed: in 342 commits the register was changed other than at its end 7 times (measured), and a review flag of the graph is written into the frontmatter (`docs-graph.py:1242-1264`). If such a flag moves the lines of a closed volume, the check is red until the flag is cleared.
+**What keeps it so.** The seal covers the text, and the page holds the line of the first ruling. Together with the comparison with the base (section 3) they fix every line of a closed volume. This is needed: in 342 commits the register was changed other than at its end 7 times (measured), and a review flag of the graph is written into the frontmatter (`docs-graph.py:1242-1264`).
+
+**A review flag on a closed volume.** `docs-graph.py flag` writes a flag as extra lines (`docs-graph.py:1250-1257`). The first ruling moves down, the seal check is red, and `decide rule` stops.
+
+- **Who clears it:** the session that ran `flag`, in the same commit. If the flag is already on `main`, the Runner, before the next ruling.
+- **How:** `py -3.15 docs/ai-forward-pack/scripts/docs-graph.py clear-flag --id rulings-1 --by <id of the changed document>`, with the id of the volume that is flagged. The command also derives the index. A closed volume needs no review, because its text does not change.
+- **What makes that enough:** the frontmatter of every volume has the line `review-suggested: []` from the start. Without it, clearing leaves that line behind and the first ruling stays one line too low (measured with the edit function of the script on a copy of the register: line 24, flagged 26, cleared 25). With it, clearing gives the same bytes back (measured). In `rulings.md` the line takes the place of one line of the summary, so that no line moves.
 
 **When a script must move them.** Only for the cut of section 9 and the undo of section 10. Both move one whole block of rulings, so all lines in it shift by one constant. The script:
 
@@ -247,7 +256,7 @@ The page does not list the titles. They would be a second copy, 58 kB today, and
 **The smallest step between two joins.** It has two parts:
 
 1. **The readers** (commits 1 to 4 of section 12). One join of tools and tests, with no page. All readers give what they give today. This is ordinary code work, not a rotation.
-2. **The rotation** (commit 5). Documents only: the page is added, and the id, title and summary of `rulings.md` change in place. The next ruling then opens volume 2 by itself.
+2. **The rotation** (commit 5). Documents only: the page is added, and the id, title and summary of `rulings.md` change in place, with the line `review-suggested: []` in the room of one summary line. The next ruling then opens volume 2 by itself.
 
 Why part 2 should be safe with code tracks open: only the Owner's command writes the register, so a track has no edit there that could conflict; no line moves; and a track that merges `main` gets readers and page together. Two conditions: part 1 is on `main` before, and no ruling is written while part 2 joins. This is Inferred, not run. **Whether part 2 may run is for the Owner** (D-1).
 
@@ -255,15 +264,26 @@ Why part 2 should be safe with code tracks open: only the Owner's command writes
 
 ## 10. Undo
 
-Rehearsed in a scratch repository, with the real register and three made-up rulings:
+**What the rehearsal was.** A throwaway script, not committed, ran `git` commands in a scratch repository on a copy of the real register with three made-up rulings, 409 to 411. The page was a stand-in of one or two rows. `rejoin` does not exist yet: the script joined the bytes itself, and it moved no citation. Its output, shortened:
+
+```text
+U1 revert before any new ruling: exit 0 register equals the start: True page gone: True
+U2 revert after three rulings: exit 1 | CONFLICT (modify/delete): docs/notes/rulings-register.md
+   rulings 409 to 411 in volume 1 after it: False
+U3 rejoin: byte-equal to a register that was never split: True
+   line N of volume 2 is line N + 3517 : True
+   the rejoin is itself undone by one revert: exit 0 volume 2 back: True
+```
+
+So the method is shown, and the command is a description until check 8 is green.
 
 | When | How | Result (measured) |
 |---|---|---|
 | Before the first new ruling | `git revert` of commit 5 | Exit 0; the register has the same bytes as before |
 | After new rulings | the same `git revert` | **Exit 1, a conflict.** The new rulings are not in volume 1 |
-| After new rulings | `rejoin`, then one commit | The register has the same bytes as one that was never split |
+| After new rulings | the bytes joined by the script, as `rejoin` will do, then one commit | The register has the same bytes as one that was never split |
 
-One plain revert **cannot** be the undo after new rulings: they stand only in volume 2, and a revert does not move them. So `rejoin` is the undo. It puts the rulings of the later volumes behind volume 1, gives `rulings.md` its id back, moves the citations into the later volumes by one constant for each volume, and removes those files and the page. Checks 1 to 3 run on the result before it is committed. That commit can itself be taken back with one revert (measured).
+One plain revert **cannot** be the undo after new rulings: they stand only in volume 2, and a revert does not move them. So `rejoin` is the undo. It puts the rulings of the later volumes behind volume 1, gives `rulings.md` its id back, moves the citations into the later volumes by one constant for each volume, and removes those files and the page. Checks 1 to 3 run on the result before it is committed. That commit can itself be taken back with one revert (measured in the rehearsal).
 
 `rejoin` refuses when the result would pass nine tenths of the limit. From there on the split cannot be undone without a higher limit. With no page the readers work on one file, so their commits stay.
 
@@ -276,12 +296,13 @@ Each is red first, with its planted fault.
 | 1 | `RULINGS-NUMBERS` | The numbers over all volumes equal the numbers before, each once, in order | One ruling dropped; one in two volumes | `docs/proof/rulings-rotation/prove.py` | **One-time**, at commit 5 and at a `rejoin` |
 | 1b | `RULINGS-VOLUMES` | The codes of section 4, except the seal | One tree for each row | `coord_rulings.py --self-test` | `check-docs`, on each join and in CI |
 | 2 | `RULINGS-BLOCKS` | The bytes of each ruling are equal before and after | One character changed | `prove.py` | **One-time** |
-| 2b | `RULINGS-SEAL` | A closed volume keeps its bytes and its first line | One character changed; one line added to the frontmatter | `coord_rulings.py --self-test`; on the real files in `verify-ruling-citations.py` | `check-docs`; `run-verify-gates` |
+| 2b | `RULINGS-SEAL` | A closed volume keeps its bytes and its first line | One character changed; one line added to the frontmatter; a closed volume and its row changed together, against the base | `coord_rulings.py --self-test`; on the real files, and against the base, in `verify-ruling-citations.py` | `check-docs`; `run-verify-gates` |
 | 3 | `RULINGS-CITATIONS` | Each number resolves; each cited line shows the same text | One citation moved by one line; a citation of a number with no heading | By number: `verify-ruling-citations.py`. By line: `prove.py` | `run-verify-gates`; by line **one-time**, afterwards held by 2b |
 | 4 | `ADR-STATUS-VOLUMES` | Accepted in volume 1 and withheld in volume 2 reads withheld, and prints the file of volume 2. On the real register the counts of ADRs, accepted and withheld are equal before and after | The volumes read in the wrong order; volume 2 not read | `check-adr-status.py --self-test`; the counts in `prove.py` | `check-docs`; the counts **one-time** |
-| 5 | `RULINGS-NEXT` | `decide rule` gives the next number over all volumes and writes to the open one; at 1 MiB it opens the next; after 999 and 1000 it gives 1001 | Only the newest volume read, with an empty and with a filled one; the pattern of three digits | `tests/test_rulings_register.py` | the Python tests of `tools/run-tests.sh` |
+| 5 | `RULINGS-NEXT` | `decide rule` gives the next number over all volumes and writes to the open one; at 1 MiB it opens the next; after 999 and 1000 it gives 1001; it refuses when the next number is not above the highest number that any text cites | Only the newest volume read, with an empty and with a filled one; the pattern of three digits; the newest volume and its row of the page removed, while a text cites one of its rulings | `tests/test_rulings_register.py` | the Python tests of `tools/run-tests.sh` |
 | 6 | `RULINGS-READERS-CLOSED` | Each of the seven readers of section 3 fails on a missing volume and names it | Volume 1 removed; then volume 2 | `tests/test_rulings_register.py`; for the ring, `readiness-ring.sh --self-test` | `run-tests.sh`; the join and CI |
 | 7 | `RULINGS-HEADROOM` | No notice for a volume; a traversal at 2 hops exits 0 from each document that links to `rulings` | The tree before the rotation, at 1,024: 30 exit 4 | The notice: `GRAPH-SOURCE-HEADROOM`. The traversals: `prove.py` | `check-docs`; the traversals **one-time** |
+| 8 | `RULINGS-REJOIN` | Red first, before commit 5: split, three rulings, one line citation into volume 2, `rejoin`; the bytes equal the unsplit register and the citation shows the same text | The constant off by one | `tests/test_rulings_register.py`, on `coord_rulings.py rejoin` | the Python tests of `tools/run-tests.sh` |
 
 Check 6 also guards the list of readers: it searches `tools`, `docs/ai-forward-pack/scripts` and `tests` for the path of the register, and fails on a file that is neither one of the seven nor on a short list with a reason. Without this, a new tool could read volume 1 alone.
 
@@ -294,18 +315,20 @@ Check 6 also guards the list of readers: it searches `tools`, `docs/ai-forward-p
 | 1. The function | `coord_rulings.py`; its self-test in `tools/check-docs.py` | 1b, 2b |
 | 2. The gates | `verify-ruling-citations.py`, `check-adr-status.py`, `check-process-honesty-cadence.py`, `check-reader-sharing.py` | 3, 4 |
 | 3. The writer | `coord-decide.py`; `tests/test_rulings_register.py` | 5 |
-| 4. The other readers | `readiness-ring.sh`, `resume_drill.py`; the skill texts of section 3 | 6 |
+| 4. The other readers and the undo | `readiness-ring.sh`, `resume_drill.py`; the skill texts of section 3; `rejoin` in `coord_rulings.py` | 6, 8 |
 | 5. The rotation, a later join | `rulings-register.md` and its view; lines of the frontmatter of `rulings.md`; `prove.py` with a short note; the index | 1, 2, 3, 4, 7 |
 
 Commits 1 to 4 change no result on `main`, because there is no page. Each is taken back with one revert, the last first.
 
 ## 13. Open points
 
-| # | Question | Recommendation | Fallback in this design |
-|---|---|---|---|
-| D-1 | May commit 5 run between two joins while code tracks are open? | Yes, under the two conditions of section 9 | No. Only a notice prints at 2 MiB |
-| D-2 | The contract asks for an undo by one revert after new rulings. That is not possible (section 10). Is `rejoin` and one commit accepted? | Yes | `rejoin` |
-| D-3 | The defect of the thousandth ruling: in this build or before it? | In this build. 591 numbers are left | In this build |
-| D-4 | Grounding packets lose the text of rulings (section 7). Is that accepted for every document that links to `rulings`? | Yes, with `show <n>` | The page takes the id |
+The Owner rules on each. The last column is the position of the Data and Persistence lens, not a decision.
 
-**Not verified:** no reader was changed or run on two volumes; the Explorer was not opened in a browser; a pack update was not run; the rehearsal of the undo used a small stand-in for the page.
+| # | Question | Recommendation | Fallback in this design | Position of the lens |
+|---|---|---|---|---|
+| D-1 | May commit 5 run between two joins while code tracks are open? | Yes, under the two conditions of section 9 | No. Only a notice prints at 2 MiB | Yes, after check 8 is green |
+| D-2 | The contract asks for an undo by one revert after new rulings. That is not possible (section 10). Is `rejoin` and one commit accepted? | Yes | `rejoin` | Yes, with check 8 |
+| D-3 | The defect of the thousandth ruling: in this build or before it? | In this build. 591 numbers are left | In this build | In this build (verified at `coord-decide.py:68-69`) |
+| D-4 | Grounding packets lose the text of rulings (section 7). Is that accepted for every document that links to `rulings`? | Yes, with `show <n>` | The page takes the id | Yes |
+
+**Not verified:** no reader was changed or run on two volumes; the Explorer was not opened in a browser; a pack update was not run; `rejoin` is not written, and its rehearsal used a stand-in for the page and moved no citation; how the gate recognizes a `rejoin` or cut commit is left to the build contract.
