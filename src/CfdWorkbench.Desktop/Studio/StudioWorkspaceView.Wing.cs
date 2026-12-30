@@ -33,6 +33,7 @@ public partial class StudioWorkspaceView
     private WingBriefRequest? activeWingRequest;
     private SurfaceView? reviewSurface;   // a candidate shown for review only, until the next command or edit
     private string? activeUserRawBriefPrompt;
+    internal string? BriefWords => activeUserRawBriefPrompt;
     // A brief that was refused for its water while no brief was accepted. It keeps a default from standing in for that water.
     private (AuthoringSession? Session, string Text)? refusedWaterBrief;
     private bool applyingInfeasibleGrillAdjustment;
