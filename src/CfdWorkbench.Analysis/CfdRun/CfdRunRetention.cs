@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 
 namespace CfdWorkbench.Analysis.CfdRun;
@@ -70,7 +72,7 @@ public static class CfdRunRetention
         {
             string name = Path.GetFileName(path);
             if (!RunFolderName.IsMatch(name) || IsLink(path)) continue;
-            runs.Add(Describe(path, now, policy));
+            runs.Add(Describe(path, now, policy, runsRoot));
         }
 
         long before = runs.Sum(r => r.Bytes);
@@ -145,14 +147,14 @@ public static class CfdRunRetention
     /// <param name="NotFree">A case of the folder has a run log that does not say that every run in it is over (<see cref="CfdRunLogReading.Free"/>).</param>
     private sealed record RunFolder(string Path, long Bytes, string? WingId, bool Active, bool NotFree, bool InUnfinishedStudy, IReadOnlyList<CaseFolder> Cases);
 
-    private static RunFolder Describe(string path, DateTimeOffset now, CfdRetentionPolicy policy)
+    private static RunFolder Describe(string path, DateTimeOffset now, CfdRetentionPolicy policy, string runsRoot)
     {
         var cases = CaseFolders(path);
         string? wing = null;
         var described = new List<CaseFolder>();
         bool notFree = false;
         bool active = IsRecent(path, now, policy.ActiveWindow);
-        bool study = StudyUnfinished(path);
+        bool study = StudyUnfinished(path, runsRoot);
         foreach (string caseDir in cases)
         {
             wing ??= WingId(caseDir);
@@ -160,7 +162,7 @@ public static class CfdRunRetention
             notFree |= !CfdRunLog.Read(caseDir).Free;
             active |= IsRecent(caseDir, now, policy.ActiveWindow)
                 || new DirectoryInfo(caseDir).EnumerateFileSystemInfos().Any(e => IsRecent(e.FullName, now, policy.ActiveWindow));
-            study |= StudyUnfinished(caseDir);
+            study |= StudyUnfinished(caseDir, runsRoot);
         }
         return new RunFolder(path, Bytes(path), wing, active, notFree, study, described);
     }
@@ -228,7 +230,11 @@ public static class CfdRunRetention
         }
     }
 
-    private static bool StudyUnfinished(string folder)
+    /// <summary>
+    /// A study's mark that says its point has not ended, or a study that has points left: a finished point keeps its mesh until its study is
+    /// over (P8, Ruling 378). A mark or a study that cannot be read keeps the run.
+    /// </summary>
+    private static bool StudyUnfinished(string folder, string runsRoot)
     {
         string marker = System.IO.Path.Combine(folder, StudyMarkerFile);
         if (!File.Exists(marker)) return false;
@@ -236,10 +242,12 @@ public static class CfdRunRetention
         {
             using var stream = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             using var doc = JsonDocument.Parse(stream);
-            return !(doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("finished", out var finished) && finished.ValueKind == JsonValueKind.True);
+            if (!(doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("finished", out var finished) && finished.ValueKind == JsonValueKind.True)) return true;
+            if (!doc.RootElement.TryGetProperty("studyId", out var id) || !Guid.TryParseExact(id.GetString(), "D", out _)) return false;
+            return new StudioStudyStore(runsRoot).Read(id.GetString()!) is { } study && StudioStudyView.Of(study) is { Finished: false, Abandoned: false };
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or ContractError)
         {
             return true;
         }

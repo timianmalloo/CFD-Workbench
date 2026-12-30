@@ -656,13 +656,14 @@ internal static class CfdRunCliTests
             // automatically selects 1.15 um + SpaldingAllYPlus (EffectiveRevision = 4) without needing --wall-treatment!
             string t245Proj = Path.Combine(tempRoot, "t245.cfdw.json");
             output.GetStringBuilder().Clear();
-            await Cli.RunAsync(["cfd-run", "run", "example", "--out", t245Proj, "--runs", runsDir, "--mesher", "structured",
+            // A folder of its own: no process may start in this harness, so nothing says that the first run is over, and a second start beside it is refused (FR-212).
+            await Cli.RunAsync(["cfd-run", "run", "example", "--out", t245Proj, "--runs", runsDir + "-2", "--mesher", "structured",
                 "--speed", "12.861111", "--alpha", "10", "--water", "fresh", "--water-temp", "24.5",
                 "--distro", "cfdw-nosuch-distro-test", "--beyond-checked-limit", "--json"], output);
             string t245Key;
             using (var t245Doc = JsonDocument.Parse(output.ToString()))
                 t245Key = t245Doc.RootElement.GetProperty("runKey").GetString()!;
-            string t245Nut = await File.ReadAllTextAsync(Path.Combine(runsDir, "runs", t245Key, "0", "nut"));
+            string t245Nut = await File.ReadAllTextAsync(Path.Combine(runsDir + "-2", "runs", t245Key, "0", "nut"));
             string t245MeshDict = await File.ReadAllTextAsync(Path.Combine(runsDir, "runs", t245Key, "system", "structuredMeshDict"));
             if (!t245Nut.Contains("nutUSpaldingWallFunction;", StringComparison.Ordinal))
                 throw new Exception("t245_a10 did not automatically select SpaldingAllYPlus");

@@ -34,7 +34,7 @@ internal static class StudioStudyStoreTests
     }
 
     /// <summary>A two-case study of <paramref name="surfaceHash"/>, written by hand: the store's rules do not need a solve.</summary>
-    private static StudioStudyDefinition Definition(string surfaceHash = "ab")
+    internal static StudioStudyDefinition Definition(string surfaceHash = "ab")
     {
         var water = WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg);
         StudioStudyCase Case(int i, double knots)
