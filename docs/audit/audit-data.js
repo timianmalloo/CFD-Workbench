@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T19:26:15Z",
+  "generated": "2026-12-30T19:28:02Z",
   "audit": [
     {
       "actor": null,
@@ -60039,6 +60039,26 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-30T19:19:41Z",
       "duration_seconds": 394.0
+    },
+    {
+      "id": "al-01MB46RZ972Z4ZR72AT11EFP9K",
+      "shortname": "st-r5a-seam-setup-seeding",
+      "datetime": "2026-12-30T19:28:02Z",
+      "session": "st-r5a",
+      "prompt": "Coordinator grants the seam: setup-seeding design lines, its view and the mockup take the new root thickness band",
+      "summary": "Design doc, view and mockup (message and its threshold) say 9-15.25 %, Inferred. Row: DisciplinePresets.cs:652 provenance stays, it is part of a stored goal state.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Design and mockup say the same band as the product",
+      "done_when": "lines moved; check-docs and verify gates exit 0",
+      "tier": "T0",
+      "fan_out": 0
     }
   ],
   "changes": [

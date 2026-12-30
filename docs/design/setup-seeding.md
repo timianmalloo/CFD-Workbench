@@ -398,7 +398,7 @@ Never a hard error. Every target shows its signed deviation badge beside the see
 
 ### 4.1 Nine discipline presets and 8 → 9 purpose mapping (`SET-04`, `CAT-03`)
 
-All nine A5.5 presets are re-centred on the KB 04 verified product table (AR floor ≥ 7.1, area 480–1900 cm², span 690–1380 mm, root `t/c` 9–12 %). Every default wing below was verified in Python to satisfy its ceilings, `TipChord.MinimumMeters`, and A5.5 sanity bounds with zero error-severity findings.
+All nine A5.5 presets are re-centred on the KB 04 verified product table (AR floor ≥ 7.1, area 480–1900 cm², span 690–1380 mm), and root `t/c` 9–15.25 % (Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 0.098-0.153, all above 0.121 one brand but one, place of measurement unstated). Every default wing below was verified in Python to satisfy its ceilings, `TipChord.MinimumMeters`, and A5.5 sanity bounds with zero error-severity findings.
 
 | # | Preset ID | Setup brief purpose(s) mapped | Default drivers (`S*`, `AR*`, `b_max*`, `c_max*`, `λ`, `t/c`) | Seeded wing (`b`, `c_root`, `c_tip`, `c̄`, `MAC`) under $\kappa = (3+\lambda)/4$ | Preferred section → Admitted GEN fallback (`catalog.tsv`) | Class rule preset | Flagged fields requiring acknowledgement |
 |---|---|---|---|---|---|---|---|
@@ -443,7 +443,7 @@ Bundled machine-readable fixture `SanityBounds.json` (BLAKE3-checked at load, pe
 - `envelope.area`: `480–1900 cm²` (Verified product pages)
 - `envelope.span`: `690–1380 mm` (Verified product pages)
 - `envelope.aspect_ratio`: `7.0–13.1` (Verified product pages)
-- `envelope.root_tc`: `9.0–12.0 %` (Verified product pages)
+- `envelope.root_tc`: `9–15.25 %` (Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 0.098-0.153, all above 0.121 one brand but one, place of measurement unstated)
 - `envelope.wing_loading`: `8.0–20.0 kPa` (Inferred on Flagged speeds)
 - `envelope.takeoff_cl`: `0.60–0.80` (Inferred on Flagged speeds)
 - `envelope.cruise_cl`: `0.10–0.45` (Inferred on Flagged speeds)
