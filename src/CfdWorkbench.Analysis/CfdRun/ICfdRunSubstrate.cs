@@ -22,7 +22,7 @@ public sealed record SubstrateStageResult(
     string? ErrorCode = null,
     string? ErrorReason = null);
 
-/// <summary>One step to run. <paramref name="RootChordMeters"/> is the chord a mesh step reports the domain extents in (Ruling 379); without
+/// <summary>One step to run. <paramref name="RootChordMeters"/> is the chord a mesh step reports the domain extents in: the wing's largest section chord (Ruling 383, G-09; the name is older), or a section case's own; without
 /// it they are not measured and the gate refuses the mesh.</summary>
 public sealed record SubstrateStepRequest(
     string RunKey,
@@ -466,7 +466,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// layers, the measured expansion ratio (p95 over the wing's columns), the regions and the determinant split by layer
     /// and core cells (PolyMeshProbe); without the per-cell field the split is "not computed" and both stay NaN, never
     /// the same global minimum. Domain extents are the X gaps from the wing patch box to the domain
-    /// box, in root chords (Rulings 375 and 379): the patch box's X extent grows with sweep and is no chord. A missing
+    /// box, in the wing's largest section chord (Rulings 375 and 383): the patch box's X extent grows with sweep and is no chord. A missing
     /// measure is NaN or null, which the gate refuses.
     /// </summary>
     internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry, double? rootChord)

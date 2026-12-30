@@ -187,7 +187,7 @@ public sealed class CfdCasePipelineService
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         byte[] wingStl = [];
-        double rootChord;
+        double gateChord;
         if (model.Section is { } section)
         {
             // The 2D-section case (Ruling 317): the section is rebuilt from the accepted revision and must be the model's; the
@@ -203,7 +203,7 @@ public sealed class CfdCasePipelineService
             }
             geometry[WingStlPath] = SectionCase.BuildRibbonStl(section);
             geometry[SectionCase.DatPath] = built.Dat;
-            rootChord = section.ChordMeters;
+            gateChord = section.ChordMeters;
         }
         else
         {
@@ -212,7 +212,7 @@ public sealed class CfdCasePipelineService
                 () => (structuredRef ? BuildStructuredReferenceWingStl(session) : BuildWingStl(session)).Bytes,
                 CancellationToken.None);   // off the app's window thread
             geometry[WingStlPath] = wingStl;
-            rootChord = StructuredWingMesh.RootChordMeters(session.Snapshot().Source);
+            gateChord = StructuredWingMesh.LargestChordMeters(session.Snapshot().Source);
         }
         if (model.EffectiveMesh.Mesher == MeshGenerator.Gmsh)
         {
@@ -271,7 +271,7 @@ public sealed class CfdCasePipelineService
         Report(CfdRunState.Meshing);
         var meshWatch = Stopwatch.StartNew();
         var meshStep = await substrate.ExecuteStepAsync(
-            new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh, RootChordMeters: rootChord),
+            new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh, RootChordMeters: gateChord),
             ct);
         meshWatch.Stop();
         lastMeshStep = meshStep;
