@@ -53,6 +53,8 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
+        Check("Studio_Orchestrator_ByokLoopbackTakesALineStartNumberForAnOrdinalOnlyInAList", OrchestratorByokOrdinalOnlyInAList);
+        Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
         Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
         Check("Studio_Architecture_AnalysisNeverReferencesEditExecutorOrSession", ArchitectureNoEditExecutor);
@@ -1298,14 +1300,48 @@ internal static class StudioAnalysisTests
         foreach (int number in planted)
         {
             var reply = RunConsented(rig.Orchestrator, input, ledger);
-            if (reply.Mode != "withheld" || !reply.UngroundedNumerals.SequenceEqual([number.ToString(CultureInfo.InvariantCulture)]))
+            // No error code: the assistant's own validator let the reply through, and the Studio's check withheld it.
+            if (reply.Mode != "withheld" || reply.ErrorCode is not null || !reply.UngroundedNumerals.SequenceEqual([number.ToString(CultureInfo.InvariantCulture)]))
                 wrong.Add($"{number}: {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
         }
         Must(wrong.Count == 0, $"a number that only a count of targets holds is withheld ({counts}): " + string.Join("; ", wrong));
         var shown = RunConsented(rig.Orchestrator, input, ledger);
         Must(shown.Mode == "assistant" && shown.Text == quoted, $"a reply that quotes the count as a count is shown: {shown.Mode} [{string.Join(",", shown.UngroundedNumerals)}] {shown.ErrorCode}");
         var joined = StudioOrchestrator.FindUngroundedNumerals($"{counts.MetWords} 7. The tip has 5{counts.MetWords}.5 mm.", [], counts.MetWords, counts);
-        Must(joined.SequenceEqual(["7", "5"]), "the texts on both sides of a count become neither a list ordinal nor one new number: " + string.Join(",", joined));
+        Must(joined.SequenceEqual(["7", "5", ".5"]), "the texts on both sides of a count become neither a list ordinal nor one new number: " + string.Join(",", joined));
+    }
+
+    /// <summary>V-26, the AI Systems read: a value on a line of its own is no list ordinal, and a real list still passes.</summary>
+    private static void OrchestratorByokOrdinalOnlyInAList()
+    {
+        var (input, all) = GroundedInputs();
+        var counts = StudioNarrativeBuilder.BuildNarrative(input).Counts;
+        int[] planted = [counts.Met, counts.Total];
+        var ledger = all.Where(f => !planted.Contains((int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero))).ToArray();
+        const string list = "Do this next:\n1. Check the tip.\n2. Check the root.";
+        string[] texts = [.. planted.Select(n => $"The span in metres is\n{n}. Check clearance."), list];
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. texts.Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
+        var said = texts.Select(text => (Text: text, Reply: RunConsented(rig.Orchestrator, input, ledger))).ToArray();
+        string all4 = string.Join("; ", said.Select(s => $"'{s.Text.Replace("\n", "/", StringComparison.Ordinal)}' {s.Reply.Mode} [{string.Join(",", s.Reply.UngroundedNumerals)}] code '{s.Reply.ErrorCode}'"));
+        Must(said.Take(2).All(s => s.Reply.Mode == "withheld" && s.Reply.ErrorCode is null) && said[0].Reply.UngroundedNumerals.SequenceEqual([$"{counts.Met}"]) && said[1].Reply.UngroundedNumerals.SequenceEqual([$"{counts.Total}"]),
+            $"the Studio's check withholds a value that stands at the start of a line ({counts.Met} of {counts.Total}): " + all4);
+        Must(said[2].Reply.Mode == "assistant" && said[2].Reply.Text == list, "a list is shown: " + all4);
+        foreach (var (text, numbers) in new[] { (list, ""), ("Next steps\n\n1) Tip.\n2) Root.\n3) Rail.", ""), ("The span in metres is\n1. Tip.\n2. Root.", "1 2"), ("Do this:\n1. Tip.\n3. Root.", "1 3"), ("Do this:\n1. Tip.", "1"), ("It has\n\n2. Root.", "2") })
+        {
+            string held = string.Join(" ", StudioOrchestrator.FindUngroundedNumerals(text, [], ""));
+            Must(held == numbers, $"'{text.Replace("\n", "/", StringComparison.Ordinal)}' holds the quantities '{numbers}', read '{held}'");
+        }
+    }
+
+    /// <summary>AI-03: ".5" is a number to both validators, and "0.5" and "3.5" are still one number each.</summary>
+    private static void NumeralWithALeadingPoint()
+    {
+        string?[] first = [.. new[] { "The tip moves .5 mm.", "It moves -.5 mm.", "It moves 0.5 mm.", "It moves 3.5 mm.", "Load tip.5 first." }
+            .Select(t => AssistantValidators.FindUnsupportedNumeral(t, "", new Dictionary<int, string>()))];
+        string studio = string.Join(" ", StudioOrchestrator.FindUngroundedNumerals("It moves .5 mm, -.5 mm, 0.5 mm, 3.5 mm. Load tip.5 first.", [], ""));
+        Must(first.SequenceEqual([".5", "-.5", "0.5", "3.5", null]) && studio == ".5 -.5 0.5 3.5",
+            $"each number is read once: the assistant's validator [{string.Join(",", first.Select(f => f ?? "none"))}], the Studio's check [{studio}]");
+        Must(StudioOrchestrator.FindUngroundedNumerals("It moves .5 mm.", [new("tip deflection", 0.5, "mm", "test")], "").Count == 0, "the ledger's 0.5 supports .5");
     }
 
     private static void OrchestratorByokGrounded()

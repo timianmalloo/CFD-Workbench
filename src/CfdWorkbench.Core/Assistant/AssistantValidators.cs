@@ -267,7 +267,7 @@ public static class AssistantValidators
     private static readonly Regex LinesRangeCitation = new(@"^lines:(\d+)-(\d+)$", RegexOptions.CultureInvariant);
 
     private static readonly Regex NumeralTokenRegex = new(
-        @"(?<![A-Za-z0-9_.-])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?!(?:\.\d|[A-Za-z0-9_-]))",
+        @"(?<![A-Za-z0-9_.-])-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?(?!(?:\.\d|[A-Za-z0-9_-]))",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex SeparationMentionRegex = new(
