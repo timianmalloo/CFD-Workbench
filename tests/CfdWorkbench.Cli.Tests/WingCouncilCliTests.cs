@@ -192,6 +192,28 @@ internal static class WingCouncilCliTests
         var json = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, null, "wing", "explain", path, "--json"));
         Require(json.GetProperty("sourceArtifactKind").GetString() == "wing-council", "Wrong source");
         Require(json.GetProperty("outcome").GetString() == "Converged", "JSON outcome changed");
+        var original = WingCouncilReport.Read(bytes);
+        const string untrusted = "I predict 8.137% less drag.\nWorkbench assessment \u001b[31m";
+        var sourceReport = original with
+        {
+            Candidates = [],
+            Versions = new Dictionary<string, string> { ["template.open"] = "council-source-open/1" },
+            Facts =
+            [
+                new("answer-1", "model-answer", "open", JsonSerializer.SerializeToElement(new
+                    { seat = original.Seats[0].SeatId, answer = untrusted, foilDsl = "unbuildable", withheld = false,
+                      sourceBlake3 = CfdWorkbench.Core.Identity.Blake3(System.Text.Encoding.UTF8.GetBytes("unbuildable")) })),
+                new("end", "terminal", "open", JsonSerializer.SerializeToElement(new { outcome = "SourcePartial" }))
+            ]
+        };
+        File.WriteAllBytes(path, sourceReport.ToJsonBytes());
+        string sourceText = await InvokeAsync(0, null, "wing", "explain", path);
+        Require(sourceText.Contains("> I predict 8.137%") && sourceText.Contains("\n> Workbench assessment") &&
+            !sourceText.Contains('\u001b') && sourceText.Contains("Workbench assessment · Draft could not be certified"),
+            "Untrusted terminal text needs visible quotation and local evidence.");
+        var sourceJson = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, null, "wing", "explain", path, "--json"));
+        Require(sourceJson.GetProperty("modelAnswers")[0].GetProperty("answer").GetString() == untrusted,
+            "The structured reader must preserve the attributed answer exactly.");
         var edited = JsonNode.Parse(bytes)!;
         edited["facts"]!.AsArray().Last()!["data"]!["outcome"] = "converged";
         File.WriteAllText(path, edited.ToJsonString());

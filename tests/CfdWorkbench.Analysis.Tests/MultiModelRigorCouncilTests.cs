@@ -92,6 +92,56 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_FourSeats_WithXaiGrokCoordinator_ConvergesBlindlyAndScrubsIdentity", FourSeatsWithXaiGrok);
         Check("MultiModelRigorCouncil_SkipSlowSeat_UnblocksStageEmitsFactSuccessionAndEnforcesTwoSeatFloor", SkipSlowSeatAndQuorumFloor);
         Check("MultiModelRigorCouncil_RawUserPrompt_PreservedVerbatimAcrossPacketStagesAndByokWhileScrubbingSecretsAndPaths", RawUserPromptPreservedAcrossPacketStagesAndByok);
+        Check("CouncilSource_ConvergeRefused_IsMarkedIncomplete", () => IncompleteSourceReview(false));
+        Check("CouncilSource_AllRepliesRefused_IsNotReviewed", () => IncompleteSourceReview(true));
+        Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
+        Check("CouncilSource_DecorationExampleCanBeAssessed", () => Equal(true,
+            CouncilSourceAssessment.Assess(CouncilSourceReply.Example, default).Certified));
+    }
+
+    private static void IncompleteSourceReview(bool all)
+    {
+        var fx = new Fixture(seats: [A, G]);
+        var preview = fx.Council.PreviewAsync(Brief with { RawUserPrompt = "Discuss a radical foil. No presets." },
+            fx.Seats, A, 72, default).GetAwaiter().GetResult();
+        const string answer = "The local measurements do not settle the design.";
+        fx.Handler.Respond = (req, _) => Task.FromResult(Replay.Wrap(req.Provider, JsonSerializer.Serialize(new
+        {
+            stage = req.Stage,
+            packetBlake3 = preview.Packet.PacketBlake3,
+            challenge = all || req.Stage == "converge" ? "wrong" : Line(req.Text, "challenge = "),
+            answer,
+            foilDsl = ""
+        })));
+        var result = fx.Council.RunDetailedAsync(preview with { Accepted = true }).GetAwaiter().GetResult();
+        Equal(all ? "SourceFailed" : "SourcePartial", result.Outcome.ToString());
+        Equal(all ? 2 : 7, fx.Handler.Seen.Count, "Do not spend another call after every opening answer failed.");
+        Equal(all ? 0 : 6, result.Report.Facts.Count(f => f.Kind == "model-answer"));
+        Require(result.PickCandidateId == null && result.Fallback == null && result.StopCode != null,
+            "An incomplete exchange cannot acquire a fallback or an approval.");
+        var terminal = WingCouncilReport.Read(result.Report.ToJsonBytes()).Facts.Last().Data;
+        Equal(result.Outcome.ToString(), terminal.GetProperty("outcome").GetString());
+    }
+
+    private static void SourceEnvelope()
+    {
+        var input = new AssistantValidationInput(AssistantArea.Setup, AssistantProposalKind.WingStrategy,
+            PacketBlake3: "this-packet", CouncilStage: "open");
+        var data = new { stage = "open", packetBlake3 = "this-packet", challenge = "this-transport",
+            answer = "9.31% faster is a hypothesis.", foilDsl = "" };
+        string good = JsonSerializer.Serialize(data);
+        CouncilSourceReply? Read(string text) => CouncilSourceReply.Read(text, input, data.challenge, "private-test-value");
+        Equal(data.answer, Read(good)?.Answer);
+        foreach (string wrong in new[]
+        {
+            good.Replace("this-packet", "earlier"), good.Replace("open", "converge"),
+            good.Replace("this-transport", "other"), good + good,
+            good.Insert(1, "\"answer\":\"duplicate\","), good.Insert(1, "\"score\":1,"),
+            good.Insert(1, "\"promote\":true,"), good.Insert(1, "\"sourceWithheld\":false,")
+        }) Require(Read(wrong) == null, "Wrongly accepted " + wrong);
+        var redacted = Read(JsonSerializer.Serialize(data with { answer = "private-test-value", foilDsl = "private-test-value" }));
+        Require(redacted is { SourceWithheld: true, FoilDsl: "" } && !redacted.Answer.Contains("private-test-value"),
+            "A credential must neither appear nor leave an executable altered draft.");
     }
 
     private static void RawUserPromptPreservedAcrossPacketStagesAndByok()

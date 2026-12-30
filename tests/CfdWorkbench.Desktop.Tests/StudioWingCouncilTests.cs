@@ -1321,6 +1321,7 @@ public static class StudioWingCouncilTests
                 "- tips should have rounded corners on both LE and TE\n" +
                 "- dihedral: should be \"w\" or \"moustache\" type where it is anhedral with a flipped up tip to help minimize ventilation in large breaches of the tip";
 
+            rawMultiLineBrief = "  " + rawMultiLineBrief + "  \r\n";
             var outcome = Wait(studio.ExecuteCommandAsync(rawMultiLineBrief));
             StudioDesktopTests.WaitIdle(controller, studio);
             Require(outcome.Succeeded && studio.IsCouncilConsentPending,
