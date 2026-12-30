@@ -115,6 +115,8 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_TimedOutSolver_IsKilledInTheDistro", TimedOutSolver_IsKilledInTheDistro);
         Check("Pipeline_UserCancel_TermThenHostKillThenScan_NoWriteNow", UserCancel_TermThenHostKillThenScan);
         Check("Pipeline_CancelWithAFailingDistro_StillEndsAndRecords", CancelWithAFailingDistro_StillEndsAndRecords);
+        Check("Pipeline_SilentDistro_EachCallAtTheEndOfAStopHasALimit", SilentDistro_EachEndCallHasALimit);
+        Check("Pipeline_SilentDistro_TheStopEndsWithinItsStatedSum_AndIsNotConfirmed", SilentDistro_StopEndsWithinItsSum);
         Check("Pipeline_TimedOutMesh_IsKilledInTheDistro_NamesTheLimit", TimedOutMesh_IsKilledInTheDistro);
         Check("Pipeline_ChangedBuild_FailsBeforeTheSolve", ChangedBuild_FailsBeforeTheSolve);
         Check("Pipeline_ExitCodeCopy_SaysWhatDidNotHappen", ExitCodeCopy_SaysWhatDidNotHappen);
@@ -676,6 +678,71 @@ internal static class CfdRunPipelineTests
         }
     }
 
+    /// <summary>
+    /// T-03b: TERM, KILL and each scan at the end of a Stop have a limit of 2 s, on a distro whose call hangs until its own limit. A scan
+    /// asked for outside a Stop (recovery, the study queue) keeps the general limit: there the distro may be starting cold.
+    /// </summary>
+    private static void SilentDistro_EachEndCallHasALimit()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-silent-" + Guid.NewGuid().ToString("N"));
+        const string key = "silent-distro-run";
+        try
+        {
+            foreach (string hangs in new[] { "TERM", "KILL", "scan" })
+            {
+                var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here")) { Hangs = hangs, SurvivesTerm = true };
+                var local = new LocalCfdRunSubstrate(root, distro, SetupOs.Windows, RouteCatalogue.WslDistroName);
+                var stop = local.CancelRunAsync(key, TimeSpan.Zero, CancellationToken.None);   // zero: one scan before KILL and one after
+                Equal(true, stop.Wait(TimeSpan.FromSeconds(8)), hangs + " hangs: the Stop goes on after the limit of the call");
+                Equal("TERM | scan | KILL | scan", string.Join(" | ", distro.Commands.Select(FakeDistro.Name)), hangs + " hangs: every step is still taken");
+                Equal(true, distro.Limits.All(l => l == TimeSpan.FromSeconds(2)), hangs + " hangs: each call has 2 s: " + string.Join(", ", distro.Limits));
+                Equal(hangs == "TERM", stop.Result.OrphanScan.Clean, hangs + " hangs: clean only when a scan after KILL saw nothing");
+                Equal(hangs == "scan", stop.Result.OrphanScan.ScanFailed, hangs + " hangs: a scan that did not answer failed");
+                Equal(hangs != "KILL", stop.Result.TreeKillEscalated, hangs + " hangs: only a KILL that was sent is recorded");
+            }
+
+            var cold = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here")) { AnswersAfter = TimeSpan.FromSeconds(3) };
+            var scan = new LocalCfdRunSubstrate(root, cold, SetupOs.Windows, RouteCatalogue.WslDistroName).ScanOrphansAsync(key, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, scan.Clean, "a scan outside a Stop waits for a distro that takes 3 s to start");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Ruling 403 D4: with a distro that answers no call, a Stop ends within the sum of its limits that docs/design/cfd-run-pipeline.md
+    /// states (12 s), and the record says that the end of the solver was not confirmed.
+    /// </summary>
+    private static void SilentDistro_StopEndsWithinItsSum()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-mute-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            using var cancel = new CancellationTokenSource();
+            var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("replaced")) { Hangs = "all" };
+            distro.Solve = distro.UntilHostKill(cancel);
+            var running = new CfdCasePipelineService(session, new LocalSolve(root, distro))
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, ct: cancel.Token);
+            Equal(true, SpinWait.SpinUntil(() => cancel.IsCancellationRequested, TimeSpan.FromSeconds(60)), "the Stop was asked for");
+            var sinceStop = Stopwatch.StartNew();
+            Equal(true, running.Wait(TimeSpan.FromSeconds(12)), "the Stop ends within its stated sum of 12 s");
+            Console.WriteLine($"SILENT_STOP_MS {sinceStop.ElapsedMilliseconds}: " + string.Join(" | ", distro.Commands.Select(FakeDistro.Name)));
+            var outcome = running.Result;
+            Equal(true, outcome.CancelResult is { OrphanScan: { Clean: false, ScanFailed: true }, SubstrateKillSent: false, TreeKillEscalated: false }, "nothing was seen to end");
+            Equal(CfdRunState.Cancelled, outcome.Run.CurrentState);
+            Equal("Cancelled by user request; partial outputs retained. The kill inside the solver's Linux system was not confirmed, so the solver may still be running.",
+                outcome.Run.Events[^1].Reason);
+            Equal<double?>(null, session.ReadLocalEvents().Last(e => e.Operation == "cfd.cancel").DurationMilliseconds, "no clean scan: the time to it is Not recorded");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>G-05: a mesh step stopped at its time limit is ended inside the distro, and its reason names the limit.</summary>
     private static void TimedOutMesh_IsKilledInTheDistro()
     {
@@ -735,6 +802,12 @@ internal static class CfdRunPipelineTests
         public bool SurvivesTerm { get; init; }
         /// <summary>The call that throws: "TERM", "KILL", "scan", or "all" three.</summary>
         public string? Fails { get; init; }
+        /// <summary>The call that gives no answer until its own time limit ends it: "TERM", "KILL", "scan", or "all" three.</summary>
+        public string? Hangs { get; init; }
+        /// <summary>How long every distro call takes to answer, when its limit lets it.</summary>
+        public TimeSpan AnswersAfter { get; init; }
+        /// <summary>The time limit of each distro call, in order.</summary>
+        public List<TimeSpan> Limits { get; } = [];
 
         /// <summary>A solver that asks for the Stop once it runs, and ends only when the host tree is killed.</summary>
         public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> UntilHostKill(CancellationTokenSource stop) => async (_, ct) =>
@@ -750,18 +823,23 @@ internal static class CfdRunPipelineTests
             : command.Contains("/usr/bin/ps", StringComparison.Ordinal) ? "scan"
             : command.Contains("/usr/bin/openfoam2512", StringComparison.Ordinal) ? "solve" : command;
 
-        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
+        public async Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
         {
             string command = request.Executable + " " + string.Join(' ', request.Arguments);
             lock (Commands) Commands.Add(command);
             string name = Name(command);
-            if (name == "solve") return Solve(request, cancellationToken);
+            if (name == "solve") return await Solve(request, cancellationToken);
+            Limits.Add(request.Timeout);
+            if (name == "TERM") RunKey = request.Arguments[^1];
+            bool hangs = Hangs == name || Hangs == "all";
+            await Task.Delay(hangs || AnswersAfter > request.Timeout ? request.Timeout : AnswersAfter, cancellationToken);
+            if (hangs || AnswersAfter > request.Timeout)
+                return new ProcessRunResult(-1, "", "", Cancelled: false, TimedOut: true, (long)request.Timeout.TotalMilliseconds);
             if (name == "TERM") TermLimit ??= request.Timeout;
             if (name is "TERM" or "KILL" or "scan" && (Fails == name || Fails == "all")) throw new TimeoutException(name + " failed");
             if (name == "KILL" || name == "TERM" && !SurvivesTerm) ended = true;
             string ps = name == "scan" && SurvivesTerm && !ended ? "  PID COMMAND\n  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "";
-            if (name == "TERM") RunKey = request.Arguments[^1];
-            return Task.FromResult(new ProcessRunResult(0, ps, "", false, false, 1));
+            return new ProcessRunResult(0, ps, "", false, false, 1);
         }
 
         private string RunKey { get; set; } = "";

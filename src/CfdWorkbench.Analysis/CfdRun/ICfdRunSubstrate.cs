@@ -118,8 +118,11 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// <summary>The bounded wait of a Stop: for the host process to end after the kills, then for the run's processes before KILL (Ruling 385 D7).</summary>
     public static readonly TimeSpan StopWait = TimeSpan.FromSeconds(2);
 
-    /// <summary>The longest a TERM call may hold up the host kill that follows it: a distro that does not answer must not keep the run alive.</summary>
-    private static readonly TimeSpan TermCallLimit = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// The longest one distro call of a Stop (TERM, KILL, a scan) may hold up the step after it: a distro that does not answer must not keep
+    /// the run alive. The sum for a distro that answers none of them is in docs/design/cfd-run-pipeline.md, section 7.2.
+    /// </summary>
+    private static readonly TimeSpan StopCallLimit = TimeSpan.FromSeconds(2);
 
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
@@ -356,7 +359,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         try { return await running.WaitAsync(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (await SignalAsync(runKey, "TERM", TermCallLimit).ConfigureAwait(false)) termTaken[runKey] = true;
+            if (await SignalAsync(runKey, "TERM").ConfigureAwait(false)) termTaken[runKey] = true;
             await endHost.CancelAsync().ConfigureAwait(false);
             return await running.ConfigureAwait(false) with { Cancelled = true };
         }
@@ -366,13 +369,13 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// Signals every process in the distro whose command line holds the run key; true when at least one took it. A call that throws is a
     /// signal not sent: the steps after it (the host kill, the scan) still run (G-06).
     /// </summary>
-    private async Task<bool> SignalAsync(string runKey, string signal, TimeSpan? limit = null)
+    private async Task<bool> SignalAsync(string runKey, string signal)
     {
         if (hostOs != SetupOs.Windows) return false;
         try
         {
             // pkill: 0 = signalled at least one process, 1 = none matched
-            return (await DistroAsync(["/usr/bin/pkill", "-" + signal, "-f", "--", runKey], CancellationToken.None, limit).ConfigureAwait(false)).ExitCode == 0;
+            return (await DistroAsync(["/usr/bin/pkill", "-" + signal, "-f", "--", runKey], CancellationToken.None, StopCallLimit).ConfigureAwait(false)).ExitCode == 0;
         }
         catch (Exception) { return false; }
     }
@@ -568,13 +571,16 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     }
 
     /// <summary>Every process in the distro whose command line holds the run key (<c>ps -ww -eo pid,args</c>: -ww keeps a long command line whole, so the key is not cut off).</summary>
-    public async Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct)
+    public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, limit: null, ct);
+
+    /// <summary>The scan with a call limit of its own. Only a Stop has one: a recovery scan may meet a distro that is starting cold.</summary>
+    private async Task<OrphanScanResult> ScanOrphansAsync(string runKey, TimeSpan? limit, CancellationToken ct)
     {
         SolverLauncherPolicy.ValidateRunKey(runKey);
         ct.ThrowIfCancellationRequested();
         if (hostOs != SetupOs.Windows) return new OrphanScanResult(runKey, [], ScanFailed: true);
         ProcessRunResult ps;
-        try { ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args"], ct).ConfigureAwait(false); }
+        try { ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args"], ct, limit).ConfigureAwait(false); }
         catch (Exception) when (!ct.IsCancellationRequested) { return new OrphanScanResult(runKey, [], ScanFailed: true); }
         if (ps.ExitCode != 0) return new OrphanScanResult(runKey, [], ScanFailed: true);
         var pids = new List<int>();
@@ -592,7 +598,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         var sw = Stopwatch.StartNew();
         while (true)
         {
-            var scan = await ScanOrphansAsync(runKey, ct).ConfigureAwait(false);
+            var scan = await ScanOrphansAsync(runKey, StopCallLimit, ct).ConfigureAwait(false);
             if (scan.Clean || scan.ScanFailed || sw.Elapsed >= wait) return scan;
             await Task.Delay(250, ct).ConfigureAwait(false);
         }

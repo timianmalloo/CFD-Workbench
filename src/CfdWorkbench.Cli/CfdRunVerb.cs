@@ -249,6 +249,9 @@ internal static class CfdRunVerb
         }
     }
 
+    /// <summary>S-03a (Ruling 400): the SU2 emitter writes a wing case only.</summary>
+    private const string Su2SectionRefused = "SU2 has no 2D section case here. Emit the section with --backend openfoam, or the wing with --backend su2."; // COPY-2009
+
     private static async Task<int> EmitAsync(
         string input,
         CfdBackendKind backend,
@@ -262,6 +265,7 @@ internal static class CfdRunVerb
         TextWriter output,
         CancellationToken cancellation)
     {
+        if (backend == CfdBackendKind.Su2 && sectionName is not null) throw new ContractError("CFD-BACKEND-UNSUPPORTED", Su2SectionRefused);
         using var session = await Cli.OpenAsync(input, cancellation);
         var model = sectionName is not null
             ? BuildSectionModel(session, sectionName, alphaDeg, speedMs, water)

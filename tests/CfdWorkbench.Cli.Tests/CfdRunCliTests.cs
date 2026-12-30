@@ -21,6 +21,7 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
         failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_EmitSu2Section_RefusedAndWritesNothing", EmitSu2SectionAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
@@ -183,6 +184,27 @@ internal static class CfdRunCliTests
             foreach (string value in new[] { "0", "nan", "Infinity", "5mm", "0.499um", "100.001µm", "1,15um", "--json" })
                 await Refused("CFD-FIRST-CELL-INVALID", "--experiment", "--first-cell", value);
         }
+    }
+
+    /// <summary>S-03a (Ruling 400): the SU2 emitter has no section case, so the pair is refused before the output folder is made; a wing still emits.</summary>
+    private static async Task EmitSu2SectionAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-su2-section-");
+        try
+        {
+            string dir = Path.Combine(root, "section");
+            var output = new StringWriter();
+            int exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--section", "root", "--out", dir, "--json"], output);
+            using var doc = JsonDocument.Parse(output.ToString());
+            if (exit == 0 || !doc.RootElement.TryGetProperty("code", out var code) || code.GetString() != "CFD-BACKEND-UNSUPPORTED")
+                throw new Exception($"an SU2 section returned {exit}: {output}");
+            if (Directory.Exists(dir)) throw new Exception("the refused emit made its output folder");
+
+            string wing = Path.Combine(root, "wing");
+            exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--out", wing, "--json"], new StringWriter());
+            if (exit != 0 || !File.Exists(Path.Combine(wing, "case.cfg"))) throw new Exception($"an SU2 wing returned {exit}");
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>FR-231: with no --mesher the wing is meshed on the product's structured route; a section and an SU2 case are as before.</summary>
