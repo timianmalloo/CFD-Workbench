@@ -185,6 +185,7 @@ internal static class BlendTests
                 Equal(true, worst <= upper, $"{name}: {worst} operations against a bound of {upper}");
                 Equal(5L + 2 * certificate.QueryFeasibility.Sections.Count, reads, name + ": curves that one query reads");
                 Equal(bound, upper, name);
+                Equal("s0 s1", string.Join(' ', certificate.QueryFeasibility.Sections), name + ": sections of the dearest read, the first on a tie");
             }
         });
         Check("Blend_RealOperations_StationTerm_HoldsAtTheTip", () =>
