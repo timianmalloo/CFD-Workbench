@@ -24,10 +24,12 @@ internal static partial class StudioSolveTests
 
     private static void RunSetup()
     {
-        DesktopChecks.Check("StudioWing_Water_SetupWarm", () => CheckBriefWater(28));
-        DesktopChecks.Check("StudioWing_Water_SetupCold", () => CheckBriefWater(2));
-        DesktopChecks.Check("StudioWing_Water_SetupFraction", () => CheckBriefWater(22.25));
-        DesktopChecks.Check("StudioWing_Water_SetupSmallFraction", () => CheckBriefWater(0.000001));
+        DesktopChecks.Check("StudioWing_Water_SetupWarm", () => CheckBriefWater(28, "28 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupCold", () => CheckBriefWater(2, "2 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupFraction", () => CheckBriefWater(22.25, "22.25 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupSmallFraction", () => CheckBriefWater(0.000001, "0.000001 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupExact", () => CheckBriefWater(22.1234567, "22.1234567 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupTiny", () => CheckBriefWater(0.000000123456789, "0.000000123456789 °C"));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: false));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_VerifyButton_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: true));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_QuickAnswerNamesTheConflict", CheckReopenedConflict);
@@ -46,20 +48,25 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioCopy_DesignRows_NameTheBuiltColormapsAndRunView", CheckDesignRows);
     }
 
-    private static void CheckBriefWater(double celsius) => With((controller, studio, pump, _) =>
+    private static void CheckBriefWater(double celsius, string value) => With((controller, studio, pump, _) =>
     {
-        string value = FormattableString.Invariant($"{celsius:0.######} °C");
-        Require(Wait(studio.ExecuteCommandAsync(WideBrief.Replace("brief ", $"brief salt water at {value} ", StringComparison.Ordinal))).Succeeded,
-            "the brief is read");
+        var brief = Wait(studio.ExecuteCommandAsync(WideBrief.Replace("brief ", $"brief salt water at {value} ", StringComparison.Ordinal)));
+        Require(brief.Succeeded, brief.ReceiptLine);
+        double? stored = studio.ActiveFoilReq?.Water.Temp.Value;
+        double? computed = studio.ActiveWingBrief?.Water.TemperatureC;
         Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
         pump(() => studio.UxState == StudioUxState.CfdGrilling);
         var quick = studio.FindControl<Button>("Stage2QuickAnswerButton")!;
         string label = (string)quick.Content!;
         TriggerButton(quick);
         StudioDesktopTests.WaitIdle(controller, studio);
-        double? actual = studio.ActiveSimReqStep!.Draft.WaterTemp?.Value;
-        Require(label.Contains("salt " + value, StringComparison.Ordinal) && actual == celsius,
-            $"Use brief carries {value} in both label and answer: '{label}', {actual}");
+        var step = studio.ActiveSimReqStep!;
+        double? actual = step.Draft.WaterTemp?.Value;
+        double? setup = step.Document?.Physics.WaterTemp.Value;
+        Console.WriteLine($"INFO Use brief {value}. Document {stored:R}, computed {computed:R}, label '{label}', answer {actual:R}, setup {setup:R}.");
+        Require(stored == celsius && computed == celsius && brief.ReceiptLine.Contains(value + " (stated)", StringComparison.Ordinal) &&
+            label.Contains("salt " + value, StringComparison.Ordinal) && actual == celsius && setup == celsius,
+            $"Use brief carries {value}. Document {stored:R}, computed {computed:R}, label '{label}', answer {actual:R}, setup {setup:R}. {brief.ReceiptLine}");
     });
 
     private static string SourceRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>

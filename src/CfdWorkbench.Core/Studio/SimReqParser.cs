@@ -551,7 +551,7 @@ public static class SimReqSerializer
 
         sb.Append("  physics {\n");
         sb.Append("    regime: ").Append(doc.Physics.Regime).Append(";\n");
-        sb.Append("    water: ").Append(doc.Physics.WaterKind).Append('(').Append(doc.Physics.WaterTemp.Format()).Append(");\n");
+        sb.Append("    water: ").Append(doc.Physics.WaterKind).Append('(').Append(WaterTemperatureText.ForDocument(doc.Physics.WaterTemp)).Append(");\n");
         sb.Append("    cavitation_mode: ").Append(doc.Physics.CavitationMode).Append(";\n");
         sb.Append("  }\n");
 
