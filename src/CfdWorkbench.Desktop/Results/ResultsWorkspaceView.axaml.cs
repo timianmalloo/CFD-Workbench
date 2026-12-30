@@ -976,7 +976,7 @@ public partial class ResultsWorkspaceView : UserControl
                 "m²/s",
                 ProvenanceStrip.VikCrameri,
                 bundle.VortexRibbons.Count > 0
-                    ? string.Create(CultureInfo.InvariantCulture, $"|Γ_core| = {bundle.VortexRibbons.Max(r => Math.Abs(r.CoreStrength)):0.0000} m²/s (core circulation{(live ? ", steady estimate" : "")})")
+                    ? live ? LiveGpuEstimate.Ribbons : string.Create(CultureInfo.InvariantCulture, $"|Γ_core| = {bundle.VortexRibbons.Max(r => Math.Abs(r.CoreStrength)):0.0000} m²/s (core circulation)")
                     : "No solved velocity sample"),
             FlowVisualizationPreset.Cavitation => (
                 "V_crit & cavitation margin",

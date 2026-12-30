@@ -149,7 +149,7 @@ public static partial class LiveGpuStudioDesktopTests
         {
             At(studio, controller, window, alpha, 0.0, yaw);
             var said = TierText(controller, studio, window).Append(Status(studio)).Append(PumpTask(studio.ExecuteCommandAsync("/analyze")).ReceiptLine.Split('\n').Single(l => l.StartsWith("Live GPU", StringComparison.Ordinal))).ToArray();
-            var numbers = said.Where(t => FlowNumber.IsMatch(t.Replace("Cf,x > 0", "", StringComparison.Ordinal)) && !t.Contains("Γ_core", StringComparison.Ordinal) && !t.Contains(" not shown: ", StringComparison.Ordinal)).ToArray();
+            var numbers = said.Where(t => FlowNumber.IsMatch(t.Replace("Cf,x > 0", "", StringComparison.Ordinal)) && !t.Contains(" not shown: ", StringComparison.Ordinal)).ToArray();
             if (numbers.Length > 0 || !said.Any(t => t.Contains("not shown", StringComparison.Ordinal)))
                 throw new InvalidOperationException($"at {alpha} deg and {yaw} deg yaw the tier prints no lift, critical speed or minimum Cp, and says so: {string.Join(" | ", numbers)}");
         }
@@ -166,6 +166,10 @@ public static partial class LiveGpuStudioDesktopTests
         foreach (string line in said) Console.WriteLine("INFO tier text: " + line);
         var faults = said.Select(t => (Text: t, Why: Fault(t))).Where(f => f.Why is not null).Select(f => $"{f.Why} in '{f.Text}'").Distinct().ToArray();
         if (faults.Length > 0) throw new InvalidOperationException($"{faults.Length} lines of the tier: {string.Join(" | ", faults)}");
+        var core = said.Where(t => t.Contains("Γ_core", StringComparison.Ordinal)).ToArray();
+        const string ribbons = "Tip vortex ribbons, qualitative preview";
+        if (core.Length > 0 || new[] { ribbons, "Wingtip Vortices · " + ribbons, "Range: " + ribbons }.Any(t => !said.Contains(t)))
+            throw new InvalidOperationException("the tip vortex has its words and no core circulation in the viewer and in Results: " + string.Join(" | ", core));
         if (!said.Any(t => Regex.IsMatch(t, @"critical speed \d+ kn at \d+ cm depth, " + Regex.Escape(ScreenOnly))))
             throw new InvalidOperationException("the critical speed is shown in whole knots with its depth and the screen words");
         if (!said.Any(t => t.Contains("density change per step", StringComparison.Ordinal)))
@@ -327,8 +331,13 @@ public static partial class LiveGpuStudioDesktopTests
         RenderViewport(viewport);
         if (!viewport.LastDrawnText.Contains("CL +0.500 · CD 0.0200 · L/D 25.0 (3D RANS)"))
             throw new InvalidOperationException("the viewer keeps a solved run's CL, CD and L/D: " + string.Join(" | ", viewport.LastDrawnText));
-        if (!ResultsText(controller, solved).Contains("Range: CL +0.500 · CD 0.0200"))
+        var results = ResultsText(controller, solved);
+        if (!results.Contains("Range: CL +0.500 · CD 0.0200"))
             throw new InvalidOperationException("Results keeps a solved run's CL and CD");
+        viewport.VisualizationPreset = FlowVisualizationPreset.WingtipVortices;
+        RenderViewport(viewport);
+        if (!viewport.LastDrawnText.Any(t => Regex.IsMatch(t, @"^\|Γ_core\| = \d\.\d{4} m²/s \(core circulation, Q > 0\)$")) || !results.Any(t => Regex.IsMatch(t, @"^Range: \|Γ_core\| = \d\.\d{4} m²/s \(core circulation\)$")))
+            throw new InvalidOperationException("a solved run keeps its core circulation: " + string.Join(" | ", viewport.LastDrawnText.Concat(results)));
         var line = new FlowSeriesLine("Ux", [1], [0.1]);
         var charts = StudioFlowCharts.LiveCurves(new FlowRunSeries([line], line, line), StudioFlowCharts.LiveLabel);
         if (charts.Count != 3 || charts[0].Title != "Residuals" || charts[0].Plots[0].YTitle != "log10 initial residual")

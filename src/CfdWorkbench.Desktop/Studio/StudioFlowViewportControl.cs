@@ -2460,17 +2460,16 @@ public sealed class StudioFlowViewportControl : Control
                 var labelProj = Camera.Project(labelPos3D.X, labelPos3D.Y, labelPos3D.Z + baseRad * 1.35, w, h);
                 if (labelProj.IsInFront)
                 {
-                    string gText = FormatCoreCirculation(absGamma);
                     callouts.Add(new CanvasCallout2D(
                         new SKPoint((float)labelProj.ScreenX, (float)labelProj.ScreenY),
-                        $"|\u0393_core| = {gText} m\u00B2/s" + (enriched.IsLiveGpuSimulation ? ", steady estimate" : ""),
+                        enriched.IsLiveGpuSimulation ? LiveGpuEstimate.Ribbons : $"|\u0393_core| = {FormatCoreCirculation(absGamma)} m\u00B2/s",
                         UseWarningAccent: false));
                 }
             }
         }
 
         swirlSegments = ringSegs.ToArray();
-        hudSummary = $"|\u0393_core| = {FormatCoreCirculation(maxAbsGamma)} m\u00B2/s (core circulation, {(enriched.IsLiveGpuSimulation ? "steady estimate" : "Q > 0")})";
+        hudSummary = enriched.IsLiveGpuSimulation ? LiveGpuEstimate.Ribbons : $"|\u0393_core| = {FormatCoreCirculation(maxAbsGamma)} m\u00B2/s (core circulation, Q > 0)";
     }
 
     private static string FormatCoreCirculation(double absGamma) =>

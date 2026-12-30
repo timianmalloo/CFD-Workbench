@@ -983,7 +983,7 @@ public sealed class ResultsFieldCanvas : Control
                 ? peakGamma.ToString("0.00e+0", CultureInfo.InvariantCulture)
                 : peakGamma.ToString("0.0000", CultureInfo.InvariantCulture);
             hudSummary = ribDrawn > 0
-                ? $"|Γ_core| = {gammaFmt} m²/s (core circulation{(bundle.IsLiveGpuSimulation ? ", steady estimate" : "")})"
+                ? bundle.IsLiveGpuSimulation ? LiveGpuEstimate.Ribbons : $"|Γ_core| = {gammaFmt} m²/s (core circulation)"
                 : "No solved off-body velocity sample for vortex cores";
         }
         else if (preset == FlowVisualizationPreset.Cavitation)

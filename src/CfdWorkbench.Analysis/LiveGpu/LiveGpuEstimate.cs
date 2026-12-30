@@ -19,6 +19,7 @@ public static class LiveGpuEstimate
     public const string GridLimit = "The picture is computed on a grid that is not to scale along the span."; // COPY-1927
     public const string DensityChange = "density change per step"; // COPY-1928
     public const string ColoursOnly = "colours only, no scale"; // COPY-1929
+    public const string Ribbons = "Tip vortex ribbons, qualitative preview"; // COPY-1939
     public const string ReversalScreen = "screen: possible shear reversal, not a prediction"; // COPY-1930
     public const string NoReversalScreen = "screen: no shear reversal found, not a prediction"; // COPY-1931
     public const string SuctionPinTitle = "Screen: peak suction"; // COPY-1932
