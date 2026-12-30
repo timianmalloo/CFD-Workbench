@@ -75,8 +75,10 @@ def self_test():
     from io import StringIO
     from unittest.mock import patch
 
-    green = dict(databaseId=9876, headSha="abc123", status="completed", conclusion="success")
+    head, other = "a" * 40, "b" * 40
+    green = dict(databaseId=9876, headSha=head, status="completed", conclusion="success")
     red = green | {"conclusion": "failure"}
+    allowed = ["--allow-ci-run", "9876", "--reason", "repair"]
     pending = green | {"status": "in_progress", "conclusion": None}
     cases = [
         ([green], [], {}, 0),
@@ -95,17 +97,35 @@ def self_test():
         ([red], [], {"CFDW_ALLOW_CI_RUN": "9876", "CFDW_ALLOW_CI_REASON": ""}, 1),
         (None, [], {"CFDW_OFFLINE_CI_REASON": "disconnected"}, 0),
     ]
-    for number, (runs, argv, env, expected) in enumerate(cases, 1):
+    # CI-RESULT-OF-ANOTHER-COMMIT: the newest run against the head of origin/main (the last value; None: it cannot be read).
+    tied = [(*case, head) for case in cases] + [
+        ([green], [], {}, 2, other),
+        ([red], allowed, {}, 2, other),
+        ([red], [], {"CFDW_ALLOW_CI_RUN": "9876", "CFDW_ALLOW_CI_REASON": "repair"}, 2, other),
+        ([red], ["--offline-reason", "disconnected"], {}, 0, other),
+        ([green], [], {}, 2, None),
+        ([green], [*allowed, "--offline-reason", "disconnected"], {}, 2, None),
+        ([green], [], {}, 2, ""),
+    ]
+    failed = 0
+    for number, (runs, argv, env, expected, main_head) in enumerate(tied, 1):
+        def answer(command, **_):
+            stdout = json.dumps(runs) if command[0] == "gh" else main_head
+            if runs is None and command[0] == "gh" or stdout is None:
+                raise subprocess.CalledProcessError(1, command)
+            return subprocess.CompletedProcess(command, 0, stdout=stdout)
+
         output = StringIO()
-        error = subprocess.CalledProcessError(1, COMMAND) if runs is None else None
         with (patch.dict(os.environ, env, clear=True), redirect_stdout(output),
-              patch.object(subprocess, "run", side_effect=error) as gh):
-            gh.return_value.stdout = json.dumps(runs)
+              patch.object(subprocess, "run", side_effect=answer)):
             actual = main(argv)
-        if actual != expected or (expected == 1 and "9876" not in output.getvalue()):
+        named = {1: ["9876"], 2: [head, other] if main_head == other else []}.get(expected, [])
+        if actual != expected or any(word not in output.getvalue() for word in named):
             print(f"main CI self-test case {number} expected {expected}, got {actual}: {output.getvalue()}")
-            return 1
-    print(f"main CI self-test: {len(cases)} offline cases passed")
+            failed = 1
+    if failed:
+        return 1
+    print(f"main CI self-test: {len(tied)} offline cases passed")
     return 0
 
 
