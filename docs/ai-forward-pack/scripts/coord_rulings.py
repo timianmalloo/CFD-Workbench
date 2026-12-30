@@ -423,7 +423,7 @@ def self_test() -> int:
         ("a volume with no ruling", lambda r: _edit(r, v2, "### Ruling 3", "### Note 3"), "RULINGS-VOLUME-EMPTY"),
         ("a gap between the volumes", lambda r: _edit(r, v2, "### Ruling 3", "### Ruling 4"), "RULINGS-ORDER"),
         ("a number in two volumes", lambda r: _edit(r, v2, "### Ruling 3", "### Ruling 2"), "RULINGS-DUPLICATE"),
-        ("an unlisted volume", lambda r: (r / volume_rel(3)).write_text(fixture_volume(3, 4), encoding="utf-8"),
+        ("an unlisted volume", lambda r: (r / volume_rel(3)).write_text(fixture_volume(3, 4), encoding="utf-8", newline="\n"),
          "RULINGS-UNLISTED"),
         ("the page is gone and a second volume is there", lambda r: (r / page).unlink(), "RULINGS-PAGE-MISSING"),
         ("the page is gone and volume 1 has the id of a volume",

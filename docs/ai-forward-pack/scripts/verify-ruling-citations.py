@@ -224,7 +224,7 @@ def self_test() -> int:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             coord_rulings.fixture(root, coord_rulings.fixture_volume(1, 1, 2), coord_rulings.fixture_volume(2, 3))
-            (root / "docs" / "p.md").write_text("Per {}.{}".format(cited, nl), encoding="utf-8")
+            (root / "docs" / "p.md").write_text("Per {}.{}".format(cited, nl), encoding="utf-8", newline="\n")
             plant(root)
             found, _, _ = check(root)
             if (expected is None and found) or (expected and not any(expected in d for d in found)):
