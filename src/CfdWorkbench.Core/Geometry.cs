@@ -722,6 +722,14 @@ internal sealed class QueryFeasibility
         return 2L * spans + spans * (degree + height) + nodes * (2L * degree + 4L * height + 3L) + 2L;
     }
 
+    // Two-coordinate triangular splits + extrema/endpoint/width tests, 128 times, after the search for the span.
+    // Counts primitive rational operations and comparison products.
+    internal static long CurveOperations(int spans, int degree) =>
+        8L * spans + 128L * (8L * degree * (degree + 1) + 32L * (degree + 1) + 64);
+
+    // Two Maximum calls per query: 32 split/tolerance operations per node, plus bounded heap comparisons.
+    internal static long BlendOperations(int nodes, int spans, int degree) => 64L * nodes + 2L * MaximumComparisons(nodes, spans, degree);
+
     internal static QueryFeasibilityWitness Prove(Dictionary<string, PolynomialSpan[]> spans, ProfileDefinition profile,
         Rational maximumLower, Rational maximumUpper, double halfSpan, ProofBudget watch, bool blend = false, int blendNodes = 0, Rational[]? profileMaxima = null,
         int blendSpans = 0, int blendDegree = 0)
@@ -775,13 +783,9 @@ internal sealed class QueryFeasibility
                 witnesses.Add(new(pair.Key, index, degree, Bits(common), refined.N, refined.D));
             }
             bounds.Add(pair.Key, combined);
-            int p = pair.Value[0].Y.Length - 1;
-            // Two-coordinate triangular splits + extrema/endpoint/width tests.
-            // Counts primitive rational operations and comparison products.
-            operations += 8L * pair.Value.Length + 128L * (8L * p * (p + 1) + 32L * (p + 1) + 64);
+            operations += CurveOperations(pair.Value.Length, pair.Value[0].Y.Length - 1);
         }
-        // Two Maximum calls per query: 32 split/tolerance operations per node, plus bounded heap comparisons.
-        if (blend) operations += 64L * blendNodes + 2L * MaximumComparisons(blendNodes, blendSpans, blendDegree);
+        if (blend) operations += BlendOperations(blendNodes, blendSpans, blendDegree);
         Geometry.Require(operations <= 1000000, "All-query operation bound exceeds one million.", GeometryStatus.NotAssessed, Geometry.OperationBoundCode);
         Size half = new(1, 2);
         var up = bounds[profile.Upper.Path]; var lo = bounds[profile.Lower.Path];
@@ -919,6 +923,11 @@ internal readonly struct Rational : IComparable<Rational>
     /// grows with operand width, so the calibration reports it beside the work.</summary>
     internal static long WidestOperandBits => widest;
     internal static void ResetWidest() => widest = 0;
+    [ThreadStatic] private static long operations;
+    /// <summary>Operations on this thread, in the unit of <see cref="QueryFeasibilityWitness.RationalOperationsUpper"/>: one sum,
+    /// difference, product or quotient of two rationals, one comparison, or one conversion from or to binary64, the grid step
+    /// included. A small whole number that becomes a rational is not counted.</summary>
+    internal static long Operations => operations;
     internal Rational(BigInteger n, BigInteger d)
     {
         Geometry.Require(d != 0, "Exact arithmetic denominator is zero.");
@@ -932,6 +941,7 @@ internal readonly struct Rational : IComparable<Rational>
     }
     internal static Rational From(double value)
     {
+        operations++;
         Geometry.Require(double.IsFinite(value), "Nonfinite coefficient.");
         ulong bits = BitConverter.DoubleToUInt64Bits(value);
         int exponent = (int)((bits >> 52) & 2047);
@@ -942,19 +952,20 @@ internal readonly struct Rational : IComparable<Rational>
         return shift >= 0 ? new(n << shift, 1) : new(n, BigInteger.One << -shift);
     }
     public static implicit operator Rational(int value) => new(value, 1);
-    public static Rational operator +(Rational a, Rational b) => new(a.numerator * b.denominator + b.numerator * a.denominator, a.denominator * b.denominator);
-    public static Rational operator -(Rational a, Rational b) => new(a.numerator * b.denominator - b.numerator * a.denominator, a.denominator * b.denominator);
-    public static Rational operator *(Rational a, Rational b) => new(a.numerator * b.numerator, a.denominator * b.denominator);
-    public static Rational operator /(Rational a, Rational b) => new(a.numerator * b.denominator, a.denominator * b.numerator);
-    public int CompareTo(Rational other) => (numerator * other.denominator).CompareTo(other.numerator * denominator);
+    public static Rational operator +(Rational a, Rational b) { operations++; return new(a.numerator * b.denominator + b.numerator * a.denominator, a.denominator * b.denominator); }
+    public static Rational operator -(Rational a, Rational b) { operations++; return new(a.numerator * b.denominator - b.numerator * a.denominator, a.denominator * b.denominator); }
+    public static Rational operator *(Rational a, Rational b) { operations++; return new(a.numerator * b.numerator, a.denominator * b.denominator); }
+    public static Rational operator /(Rational a, Rational b) { operations++; return new(a.numerator * b.denominator, a.denominator * b.numerator); }
+    public int CompareTo(Rational other) { operations++; return (numerator * other.denominator).CompareTo(other.numerator * denominator); }
     public static bool operator >(Rational a, Rational b) => a.CompareTo(b) > 0;
     public static bool operator <(Rational a, Rational b) => a.CompareTo(b) < 0;
     public static bool operator >=(Rational a, Rational b) => a.CompareTo(b) >= 0;
     public static bool operator <=(Rational a, Rational b) => a.CompareTo(b) <= 0;
-    internal double Nearest() => numerator == 0 ? 0 : numerator.Sign * DecimalSi.Round(BigInteger.Abs(numerator), denominator);
+    internal double Nearest() { operations++; return numerator == 0 ? 0 : numerator.Sign * DecimalSi.Round(BigInteger.Abs(numerator), denominator); }
     internal ExactRatio Exact => new(numerator.ToString(System.Globalization.CultureInfo.InvariantCulture), denominator.ToString(System.Globalization.CultureInfo.InvariantCulture));
     internal Rational DyadicDown(int bits)
     {
+        operations++;
         var scaled = numerator << bits;
         var quotient = BigInteger.DivRem(scaled, denominator, out var remainder);
         if (remainder.Sign < 0) quotient--;
@@ -962,6 +973,7 @@ internal readonly struct Rational : IComparable<Rational>
     }
     internal Rational DyadicUp(int bits)
     {
+        operations++;
         var scaled = numerator << bits;
         var quotient = BigInteger.DivRem(scaled, denominator, out var remainder);
         if (remainder.Sign > 0) quotient++;
@@ -1004,6 +1016,9 @@ internal readonly record struct RationalInterval(Rational Lower, Rational Upper)
 
 internal static class Bernstein
 {
+    /// <summary>Calls of <see cref="EncloseAt"/> and of <see cref="Maximum"/> on this thread. A test reads them before and after a query.</summary>
+    [ThreadStatic] internal static long Enclosures, Maxima;
+
     private static void Budget(ProofBudget watch) => watch.Check();
 
     internal static PolynomialSpan[] Spans(Curve curve, ProofBudget watch)
@@ -1070,6 +1085,7 @@ internal static class Bernstein
 
     internal static RationalInterval EncloseAt(PolynomialSpan[] spans, Rational x, ProofBudget watch, Rational? accuracy = null)
     {
+        Enclosures++;
         var span = spans.FirstOrDefault(item => item.X[0] <= x && item.X[^1] >= x);
         Geometry.Require(span is not null, "Requested abscissa is outside the certified domain.");
         var abscissae = span!.X; var ordinates = span.Y;
@@ -1221,6 +1237,7 @@ internal static class Bernstein
 
     internal static (Rational Lower, Rational Upper, int Nodes) Maximum(Rational[][] spans, ProofBudget watch, int nodeBudget = 4096)
     {
+        Maxima++;
         LastMaximumComparisons = 0;
         // The heap's total order preserves the list rescan's first-inserted choice on equal maxima.
         var pending = new MaximumHeap();

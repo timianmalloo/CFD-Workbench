@@ -123,6 +123,38 @@ internal static class BlendTests
             var seven = Geometry.Assess(Prepared(LoftSections(7, 10)));
             Equal("Certified GEOMETRY-CERTIFIED", seven.Status + " " + seven.Code);
         });
+        Check("Blend_RealOperations_CurveTerm_HoldsAtFullDepth", () =>
+        {
+            foreach (int degree in new[] { 3, 5 })
+                foreach (int count in new[] { 1, 27, 300 })
+                {
+                    // A width of zero is never reached off the middle, and x is no dyadic place of the last span: all 128 steps run.
+                    var spans = Arch(count, degree);
+                    Rational x = 1 - (Rational)1 / (3 * count), never = 0;
+                    var watch = new ProofBudget();
+                    long before = Rational.Operations;
+                    Equal("Inverse abscissa enclosure depth budget exhausted.", Refusal(() => Bernstein.EncloseAt(spans, x, watch, never)));
+                    // A query without an accuracy of its own converts the fixed one at each step.
+                    long spent = Rational.Operations - before + 128, term = QueryFeasibility.CurveOperations(count, degree);
+                    Console.WriteLine($"MEASURE curve_term degree={degree} spans={count} operations={spent} term={term}");
+                    Equal(true, spent <= term, $"degree {degree}, {count} spans: {spent} operations against a term of {term}");
+                }
+        });
+        Check("Blend_RealOperations_NodeTerm_HoldsForWholeBudget", () =>
+        {
+            const int nodes = 256, count = 27, degree = 5;
+            // A peak at no dyadic place: every span needs many halvings, and all spans tie.
+            var peaks = Enumerable.Repeat(new Rational[] { 1, 2, 3, 4, 2, 1 }, count).ToArray();
+            var watch = new ProofBudget();
+            long before = Rational.Operations;
+            Equal("Maximum enclosure node budget exhausted.", Refusal(() => Bernstein.Maximum(peaks, watch, nodes)));
+            long comparisons = Bernstein.LastMaximumComparisons, allowed = QueryFeasibility.MaximumComparisons(nodes, count, degree);
+            // One conversion, of the tolerance, stands before the first node; the fixed part of the bound holds it.
+            long spent = Rational.Operations - before - comparisons - 1, term = QueryFeasibility.BlendOperations(nodes, count, degree) - 2 * allowed;
+            Console.WriteLine($"MEASURE node_term nodes={nodes} operations={2 * spent} term={term} comparisons={comparisons} allowed={allowed}");
+            Equal(true, 2 * spent <= term, $"two maxima of {nodes} nodes: {2 * spent} operations against a term of {term}");
+            Equal(true, comparisons <= allowed, $"{comparisons} comparisons against {allowed}");
+        });
         Check("Blend_FourDifferingStations_Certify_SevenRefusedByOperations", () =>
         {
             var four = Geometry.Assess(Prepared(DifferingStations(4)));
@@ -150,6 +182,28 @@ internal static class BlendTests
             Equal(GeometryStatus.Certified, session.AssessSection(id, view.Generation, CancellationToken.None).Status);
         });
     }
+
+    private static string Refusal(Action action)
+    {
+        try { action(); }
+        catch (ProofRefusal refusal) { return refusal.Message; }
+        return "no refusal";
+    }
+
+    /// <summary>The arch x (1 - x) over [0, 1] in equal spans, with x equal to the curve parameter.</summary>
+    private static PolynomialSpan[] Arch(int count, int degree) => Enumerable.Range(0, count).Select(index =>
+    {
+        Rational start = (Rational)index / count, end = (Rational)(index + 1) / count;
+        var x = new Rational[degree + 1]; var y = new Rational[degree + 1];
+        for (int control = 0; control <= degree; control++)
+        {
+            int near = degree - control;
+            x[control] = (near * start + control * end) / degree;
+            Rational square = (near * (near - 1) / 2 * start * start + near * control * start * end + control * (control - 1) / 2 * end * end) / (degree * (degree - 1) / 2);
+            y[control] = x[control] - square;
+        }
+        return new PolynomialSpan(start, end, x, y);
+    }).ToArray();
 
     private readonly record struct MaximumOutcome(bool Refused, Rational Lower, Rational Upper, int Nodes, long Spent, string? Reason);
 
