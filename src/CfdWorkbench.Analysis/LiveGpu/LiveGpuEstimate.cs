@@ -36,13 +36,16 @@ public static class LiveGpuEstimate
     public static bool Covers(double effectiveAlphaDeg, double yawDeg) =>
         effectiveAlphaDeg >= MinAlphaDeg - 1e-9 && effectiveAlphaDeg <= MaxAlphaDeg + 1e-9 && Math.Abs(yawDeg) < 1e-9;
 
-    /// <summary>The tier's one lift number, or the words that say why there is none.</summary>
+    /// <summary>
+    /// The tier's one lift number, or the words that say why there is none. It is the wing's, from the vortex lattice on the processor, which every
+    /// lattice path shares (docs/proof/live-gpu-cl-paths). It stands beside the grid and the throughput of the flow, so it says that it is not from there.
+    /// </summary>
     public static string Headline(LiveGpuSimulationTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(telemetry);
         return telemetry.ClSteady is not { } cl ? "steady estimate not recorded" // COPY-1907
             : !Covers(telemetry.EffectiveAlphaDeg, telemetry.YawDeg) ? NotShown
-            : string.Create(CultureInfo.InvariantCulture, $"Cl {cl:0.00}, steady estimate, deep water, no stall"); // COPY-1906
+            : string.Create(CultureInfo.InvariantCulture, $"CL {cl:0.00}, steady CPU vortex-lattice estimate, deep water, no stall (not from the GPU flow)"); // COPY-1959
     }
 
     /// <summary>True when a Live GPU bundle was assembled inside the screen's range: the simulator leaves its minimum Cp out elsewhere.</summary>

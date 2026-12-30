@@ -407,8 +407,16 @@ internal static class LiveGpuLbmSimulatorTests
             var last = sim.StepFrame(399);
             Equal(1, first.Telemetry.TotalSteps);
             Equal(400, last.Telemetry.TotalSteps);
-            Require(first.Telemetry.ClSteady is { } cl && double.IsFinite(cl) && last.Telemetry.ClSteady == cl,
-                $"{sim.AdapterName}: the steady Cl is one number at step 1 and step 400: {first.Telemetry.ClSteady}, {last.Telemetry.ClSteady}");
+            // FR-329, the CFD lens on docs/proof/live-gpu-cl-paths: one number, from the one shared calculation; the fallback has another lattice and shows none.
+            if (sim == lattice)
+            {
+                double cl = first.Telemetry.ClSteady ?? double.NaN;
+                Require(double.IsFinite(cl) && last.Telemetry.ClSteady == cl,
+                    $"{sim.AdapterName}: the steady CL is one number at step 1 and step 400: {first.Telemetry.ClSteady}, {last.Telemetry.ClSteady}");
+                Equal(string.Create(CultureInfo.InvariantCulture, $"CL {cl:0.00}, steady CPU vortex-lattice estimate, deep water, no stall (not from the GPU flow)"), LiveGpuEstimate.Headline(first.Telemetry), "the headline");
+            }
+            else
+                Equal((null, "steady estimate not recorded"), (first.Telemetry.ClSteady, LiveGpuEstimate.Headline(first.Telemetry)), "the fallback shows no CL");
             foreach (var frame in new[] { first, last })
                 Require(frame.Bundle.Cl is null && frame.Bundle.Cd is null,
                     $"{sim.AdapterName}, step {frame.Telemetry.TotalSteps}: the bundle carries no Cl and no Cd, got {frame.Bundle.Cl} and {frame.Bundle.Cd}");

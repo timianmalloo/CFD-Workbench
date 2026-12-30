@@ -286,7 +286,7 @@ public static class LiveGpuSimulatorFactory
                     PitchDeg = currentPitchDeg,
                     YawDeg = currentYawDeg,
                     EffectiveAlphaDeg = effectiveAlphaDeg,
-                    ClSteady = synth.Cl
+                    ClSteady = null // another lattice than that of the simulator: two texts would differ for one wing (FR-329)
                 };
 
                 return new LiveGpuFlowFrame(bundle, trails, splats, telemetry);

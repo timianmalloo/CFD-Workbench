@@ -20,7 +20,7 @@ namespace CfdWorkbench.Desktop.Tests;
 /// <summary>Ruling 385 D3 and D4: which numbers the Live GPU tier writes, with which words, and where they never go.</summary>
 public static partial class LiveGpuStudioDesktopTests
 {
-    private const string EstimateWords = "steady estimate, deep water, no stall";
+    private const string EstimateWords = "steady CPU vortex-lattice estimate, deep water, no stall";
     private const string ScreenOnly = "screen only, not a prediction; may read too safe";
 
     /// <summary>A quantity of the flow with a number written after it.</summary>
@@ -32,7 +32,7 @@ public static partial class LiveGpuStudioDesktopTests
     {
         if (BannedWord.Match(text) is { Success: true } word) return $"the word '{word.Value}'";
         string said = Regex.Replace(text, @"Cf,x (<=|>|≤) 0", "");
-        return FlowNumber.IsMatch(said) && !said.Contains("steady estimate", StringComparison.Ordinal) && !said.Contains("screen", StringComparison.OrdinalIgnoreCase)
+        return FlowNumber.IsMatch(said) && !said.Contains(EstimateWords + " (not from the GPU flow)", StringComparison.Ordinal) && !said.Contains("screen", StringComparison.OrdinalIgnoreCase)
             ? "a number of the flow without its words" : null;
     }
 
@@ -142,8 +142,8 @@ public static partial class LiveGpuStudioDesktopTests
         {
             At(studio, controller, window, alpha, pitch, yaw);
             string status = Status(studio);
-            bool has = Regex.IsMatch(status, @"Cl -?\d\.\d\d, " + EstimateWords);
-            if (has != shown || (!shown && Regex.IsMatch(status, @"\bCl\b")))
+            bool has = Regex.IsMatch(status, @"CL -?\d\.\d\d, " + EstimateWords);
+            if (has != shown || (!shown && Regex.IsMatch(status, @"\bC[Ll]\b")))
                 throw new InvalidOperationException($"at {alpha} + {pitch} deg and {yaw} deg yaw the lift estimate is {(shown ? "shown with its words" : "not shown")}: {status}");
         }
         foreach (var (alpha, yaw) in new[] { (8.0, 0.0), (4.0, 5.0) })
@@ -232,7 +232,7 @@ public static partial class LiveGpuStudioDesktopTests
         string context = JsonSerializer.Serialize(studio.PriorContext());
         if (!receipt.Contains(EstimateWords, StringComparison.Ordinal) || !context.Contains("/visualize status", StringComparison.Ordinal))
             throw new InvalidOperationException($"the case is set up: the receipt holds the estimate and the context the command: {receipt} | {context}");
-        if (context.Contains("steady estimate", StringComparison.Ordinal) || context.Contains("Live GPU", StringComparison.Ordinal))
+        if (context.Contains("lattice estimate", StringComparison.Ordinal) || context.Contains("Live GPU", StringComparison.Ordinal))
             throw new InvalidOperationException("the council's context holds a Live GPU receipt: " + context);
     });
 
@@ -281,7 +281,7 @@ public static partial class LiveGpuStudioDesktopTests
             otherTier &= !line.EndsWith(';');
             if (skip) continue;
             foreach (Match m in literal.Matches(line))
-                if (BannedWord.IsMatch(m.Value) || (m.Value[0] == '$' && format.IsMatch(m.Value) && !m.Value.Contains("steady estimate", StringComparison.Ordinal) && !m.Value.Contains("screen", StringComparison.OrdinalIgnoreCase)))
+                if (BannedWord.IsMatch(m.Value) || (m.Value[0] == '$' && format.IsMatch(m.Value) && !m.Value.Contains("steady CPU vortex-lattice estimate", StringComparison.Ordinal) && !m.Value.Contains("screen", StringComparison.OrdinalIgnoreCase)))
                     found.Add($"{file}:{i + 1} {m.Value}");
         }
         return found;
@@ -340,7 +340,7 @@ public static partial class LiveGpuStudioDesktopTests
         PumpTask(studio.ExecuteCommandAsync("/analyze"));
         WaitIdle(controller, window);
         string stored = string.Join("\n", controller.ActiveSession.ReadStudioSession()!.Turns.Select(t => string.Concat(t.BodyLines) + " " + JsonSerializer.Serialize(t, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })));
-        int labelled = Regex.Matches(stored, @"\bCl -?\d\.\d\d, " + EstimateWords).Count, all = Regex.Matches(stored, @"\bCl\b").Count;
+        int labelled = Regex.Matches(stored, @"\bCL -?\d\.\d\d, " + EstimateWords).Count, all = Regex.Matches(stored, @"\bC[Ll]\b").Count;
         if (Regex.IsMatch(stored, @"\bC[dD]\b") || labelled < 2 || labelled != all || !stored.Contains("not to scale along the span", StringComparison.Ordinal))
             throw new InvalidOperationException($"the stored session holds the labelled steady Cl alone ({labelled} of {all}) and the grid's limit: {stored}");
     });
