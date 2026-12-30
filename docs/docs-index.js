@@ -6363,7 +6363,7 @@ window.DOCS_INDEX = {
       "phase": "design - documents only (CN r3c); part 1, the ceiling; part 2 is a stub",
       "reviewBy": "2027-06-27",
       "reviewSuggested": [],
-      "summary": "Part 1 settles what the product does above a chord Reynolds number of one million. It compares the two open ways, recommends that the stated top speed is computed, flagged and never ranked now (B), and gives a run plan with a control that can stop it (A, later). It names the one home of the limit, every copy, the effect on stored results and the checks. Part 2, the strips at the tip, waits.",
+      "summary": "Part 1 settles what the product does above a chord Reynolds number of one million. The stated top speed is computed, flagged and never ranked (B). The 2D runs (A) are not bought, and their plan stays as a record (Ruling 409). The ranked speeds are cut from the band of the stated root chord. It names the one home of the limit, every copy, the effect on stored results and the checks. Part 2, the strips at the tip, waits.",
       "tags": [
         "section-drag",
         "reynolds-number",
@@ -6400,7 +6400,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9b6af734415ff70fd488d32c77a253e52f896e188c4f65404d07ef500ff6d7cc"
+      "sourceSha256": "71a096fe95a6706adc36132298ccc11d621618070e7895f0632e92d407540cee"
     },
     {
       "id": "design-setup-seeding",
@@ -36926,5 +36926,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "c3bacb4aa4a9e2fc3f8f91927ec1734e5b12be7a4dfcf181d0ccfb8c869c6ae8"
+  "graphSha256": "71cc61062bbade830b776decebb67d86e2bc35b7255e038b7cd68ef80c3b282b"
 };
