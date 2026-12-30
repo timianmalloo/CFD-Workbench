@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T15:46:07Z",
+  "generated": "2026-12-30T16:28:51Z",
   "audit": [
     {
       "actor": null,
@@ -59953,6 +59953,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T15:22:53Z",
       "duration_seconds": 1393.0
+    },
+    {
+      "id": "al-01MB3WGVYPRH9NY26NMDJQ5TT3",
+      "shortname": "gv-r3g-rulings-volumes",
+      "datetime": "2026-12-30T16:28:51Z",
+      "session": "gv-r3g",
+      "prompt": "Round GV r3g (contract contracts/r17/gv-rotation-build.md): the readers and the writer of the rulings register learn volumes, commits 1 to 4 (FR-291, Ruling 409 D7); the register is not rotated",
+      "summary": "coord_rulings.py gives the volumes with a refusal for each fault; the gates, decide rule, the ring, the resume drill and the skill texts use it; rejoin is the undo; docs/proof/rulings-rotation/open_branches.py answers conditions 2 and 3 of Ruling 409 D7. With one volume the readers give the same results. A rehearsal in a scratch clone rotated the real register and recorded into volume 2 with check-docs green. Open: how the gate finds the base of a closed row; a change of only the line cell passes the content rule of design section 3; two open branches conflict with main today.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/ai-forward-pack/scripts/coord_rulings.py",
+        "docs/ai-forward-pack/scripts/coord-decide.py",
+        "tests/test_rulings_register.py",
+        "docs/proof/rulings-rotation/open_branches.py"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Every reader and the writer of the rulings register find a ruling in either place, and the register is not rotated",
+      "done_when": "Commits 1 to 4 of design section 12 are on the branch, each check red then green, one-volume results unchanged, the undo shown, the script of contract section 5 run once",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-30T15:47:06Z",
+      "duration_seconds": 2505.0
     }
   ],
   "changes": [
