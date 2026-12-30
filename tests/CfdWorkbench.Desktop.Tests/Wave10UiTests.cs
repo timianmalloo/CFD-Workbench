@@ -1327,7 +1327,8 @@ public static class Wave10UiTests
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
         {
             StageCalled = true;
-            return Task.FromResult(new SubstrateStageResult(true, TestTemp.Root, TestTemp.Root, "controlDict", new string('a', 64)));
+            string folder = Directory.CreateDirectory(Path.Combine(TestTemp.NewDirectory("wave10-stage-"), "runs", model.ComputeCaseKey())).FullName;   // the run log needs the run's own folder
+            return Task.FromResult(new SubstrateStageResult(true, folder, folder, "controlDict", new string('a', 64)));
         }
 
         public Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
