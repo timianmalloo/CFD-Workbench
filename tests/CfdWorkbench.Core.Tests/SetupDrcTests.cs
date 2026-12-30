@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Core;
 using static CfdWorkbench.Core.Tests.IdentityTests;
 
@@ -14,6 +16,9 @@ internal static class SetupDrcTests
     {
         Check("ClassRules_GwaIqfoilFormulaKiteOpen_ExactFindings", T9_ClassRulesExactFindings);
         Check("SanityBounds_ProductEnvelope_ExactAdvisoryFindingsAndHashCheck", T9b_SanityBoundsAndHash);
+        Check("SanityBounds_RootThickness_InsidePublished_NoFinding", T9c_PublishedRootThicknessIsInside);
+        Check("SanityBounds_RootThickness_Outside_SaysWhatIsKnown", T9d_OutsideRootThicknessSaysWhatIsKnown);
+        Check("SanityBounds_RootThickness_UpperBoundIsTheTableMaximum", T9e_UpperBoundIsTheTableMaximum);
     }
 
     // T9 (CAT-04): GWA S = 650 cm2 and mast = 120 cm emit located findings with rule id, version 2022-02-01, date;
@@ -98,6 +103,46 @@ internal static class SetupDrcTests
         Equal(true, advisories.Any(f => f.RuleId == "envelope.span"));
         Equal(true, advisories.Any(f => f.RuleId == "envelope.root_tc"));
         Equal(true, advisories.All(f => f.Severity == DrcSeverity.Advisory && f.Message.StartsWith("Out-of-envelope observation —", StringComparison.Ordinal)));
+    }
+
+    private static void T9c_PublishedRootThicknessIsInside()
+    {
+        var findings = SanityBounds.Evaluate(WingWithArea(0.100, 1.095, 0.13));
+        Equal(false, findings.Any(f => f.RuleId == "envelope.root_tc"));
+    }
+
+    private static void T9d_OutsideRootThicknessSaysWhatIsKnown()
+    {
+        var finding = SanityBounds.Evaluate(WingWithArea(0.100, 1.095, 0.155)).Single(f => f.RuleId == "envelope.root_tc");
+        Equal("Out-of-envelope observation — Root thickness ratio 15.5 % outside 9–15.25 % (Inferred: two product values and the section catalog; " +
+            "44 published wings give thickness over root chord 9.8-15.3 %, all above 12.2 % one brand; a product's figure, not a section t/c, " +
+            "place of measurement unstated, 2026-12-30).",
+            finding.Message);
+    }
+
+    // The upper bound and the figures in its source text come from the sourced table: a new row moves them or goes red.
+    private static void T9e_UpperBoundIsTheTableMaximum()
+    {
+        string[] lines = File.ReadAllText(Path.Combine(PlacementTests.RepoRoot(), "docs", "knowledge", "modern-wingfoil-benchmarks", "front-wing-measurements.csv"))
+            .ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var cell = new Regex(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
+        string[] header = cell.Split(lines[0]);
+        int thickness = Array.IndexOf(header, "max_thickness_mm"), chord = Array.IndexOf(header, "root_chord_mm"), used = Array.IndexOf(header, "in_statistics");
+        int brand = Array.IndexOf(header, "brand");
+        var wings = lines.Skip(1).Select(line => cell.Split(line))
+            .Where(row => row[used] == "yes" && row[thickness].Length > 0 && row[chord].Length > 0)
+            .Select(row => (Brand: row[brand], Percent: 100m * decimal.Parse(row[thickness], CultureInfo.InvariantCulture)
+                / decimal.Parse(row[chord], CultureInfo.InvariantCulture)))
+            .ToArray();
+        var bound = SanityBounds.Load().Bounds.Single(b => b.RuleId == "envelope.root_tc");
+        // Rounded up to 0.01 %, so that the thickest published wing is never outside.
+        Equal(decimal.Ceiling(wings.Max(w => w.Percent) * 100m) / 100m, (decimal)bound.Max);
+        string spread = string.Create(CultureInfo.InvariantCulture,
+            $"{wings.Length} published wings give thickness over root chord {Math.Round(wings.Min(w => w.Percent), 1, MidpointRounding.AwayFromZero)}-{Math.Round(wings.Max(w => w.Percent), 1, MidpointRounding.AwayFromZero)} %,");
+        Equal(true, bound.Source.Contains(spread, StringComparison.Ordinal));
+        Equal(1, wings.Where(w => w.Percent > 12.2m).Select(w => w.Brand).Distinct().Count());
+        Equal(true, bound.Source.Contains("all above 12.2 % one brand;", StringComparison.Ordinal));
+        Equal("Inferred", bound.Confidence);
     }
 
     private static WingEstimates WingWithArea(double areaM2, double spanM, double maxTc)
