@@ -94,12 +94,12 @@ Not funded. It starts only with a ruling, its own contract and `SOLVER-BUSY`. Ev
 | Step | Runs | What it decides |
 |---|---|---|
 | S0. The judge | none | The judging script must fail on two planted faults (section 3.5) |
-| S1. Control, grid | 6: Re 1e6, n = 4, α = 0° and 6°, on grids G1, G2 and G3 | The numerical uncertainty, and which grid is used after it |
+| S1. Control, grid | 7: Re 1e6, n = 4, α = 0° and 6°, on grids G1, G2 and G3; then α = 6° again on the chosen grid with the far field at 1,000 chords | The numerical uncertainty, and which grid is used after it |
 | S2. Control, reference | 6 more on the chosen grid: Re 1e6, n = 2 at α = 0, 2, 4, 6°; n = 4 at α = 2, 4° | With S1 this gives 8 points where XFOIL is complete and the estimate is already admitted. **If one fails, the plan stops: the runs cannot measure 3 %** |
-| S3. Re 1.5e6 | 8 of the 16: n = 2 and 4, α = 0, 2, 4, 6° | Re 1.5e6, as section 3.5 says |
+| S3. Re 1.5e6 | 8 of the 16: n = 2 and 4, α = 0, 2, 4, 6°. Then 2 more on the next grid: n = 2, α = 0° and 6° | Re 1.5e6, as section 3.5 says |
 | S4. Re 2e6 | the other 8 | Only if Re 1.5e6 is admitted, because the range must be unbroken. This prompt does not need it |
 
-The control is 12 runs beyond the 16. It relaxes nothing: it can only stop the plan. Whether it may be added is D-2.
+The control is 13 runs beyond the 16, and S3 adds 2. They relax nothing: they can only stop the plan or show its uncertainty. Whether they may be added is D-2.
 
 ### 3.2 The inlet relation, confirmed from its source
 
@@ -143,9 +143,9 @@ The slope is a mean over n = 2 to 4. The transition model also has its own corre
 | Section | root section of `FoilSource.NewDefault()`, the product's own `.dat`, chord 0.12 m, sharp trailing edge | the note, section 6. `SectionCase.FromDat` refuses an open edge. `assume:` this section has a sharp one; if not, the case is refused before a run |
 | Water | salt, 15 °C, ν = 1.1892e-6 | the table |
 | Speed | U = Re ν / c: 9.910, 14.865 and 19.820 m/s for Re 1e6, 1.5e6 and 2e6 | *calculated*. The flow is incompressible, so only Re matters |
-| Domain | C-grid, far field at **500 chords** | The bias of lift is about c / (2R) (`CfdCaseModels.cs`, `SectionDomain`). At the product's 50 chords that is 1 %, or 0.0065 at Cl 0.65: a third of the Cl limit. At 500 chords it is 0.00065 |
-| Turbulence at the inlet | k = 1.5 (T U)²; ω = k / ν, so that ν_t / ν = 1 | the definition of T, and of ω in SST |
-| **Sustaining terms** | `decayControl yes`, with `kInf` and `omegaInf` equal to the inlet values | see below |
+| Domain | C-grid, far field at **500 chords. Outlet also at 500 chords** (the product's is at 24, `CfdCaseModels.cs`, `SectionDomain`). One run at 1,000 chords, α = 6°, counts in the third of section 3.5. The `checkMesh` limits are named below | The bias of lift is about c / (2R) (the same place). At the product's 50 chords that is 1 %, or 0.0065 at Cl 0.65: a third of the Cl limit. At 500 chords it is 0.00065 |
+| Turbulence at the inlet | k = 1.5 (T U)²; ω = k / ν, so that ν_t / ν = 1. **γ = 1; Re_θt = 410 (n = 2), 842 (n = 4)** | the definition of T, and of ω in SST. Re_θt: the transition model's own correlation with T at zero pressure gradient, *calculated*. The two are fixed before a run |
+| **Sustaining terms** | `decayControl yes`, with `kInf` and `omegaInf` equal to the inlet values. **ω at mid-layer, x/c = 0.9, is at least 3 ω_inf, or the plan stops** | see below |
 | Schemes | second-order upwind for U, k, ω, γ and Re_θt | set here. The product's 2D case uses first order for its turbulence variable (`docs/proof/w6a-valid-case/README.md:55`) |
 
 Inlet values, *calculated*:
@@ -160,13 +160,15 @@ Inlet values, *calculated*:
 
 T(x) / T(0) = (1 + β ω₀ x / U)^(−β* / 2β), β* = 0.09, β = 0.0828.
 
-*Calculated* at Re 1.5e6 over only 50 chords, with ν_t / ν = 1: 1.8 % of the inlet value arrives for n = 2, and 4.5 % for n = 4. With ν_t / ν = 10 it is 6.4 % and 15.6 %. Without the terms, the runs would test another *n*.
+*Calculated* at Re 1.5e6 over only 50 chords, with ν_t / ν = 1: 1.8 % of the inlet value arrives for n = 2, and 4.5 % for n = 4. With ν_t / ν = 10 it is 6.4 % and 15.6 %. Over the 500 chords of this plan, with ν_t / ν = 1, it is 0.53 % and 1.30 %. Without the terms, the runs would test another *n*.
 
-The v2512 source of `kOmegaSSTBase.C` has `decayControl`, `kInf` and `omegaInf`, and adds β* ω_inf k_inf and β ω_inf² to the two equations. `kOmegaSSTLM.C` calls the parent for both k terms. Both files were read through a page reader, not byte for byte. That the transition model takes the switch from its parent is *Inferred*. **Check in S1: T at one chord upstream of the nose is within 2 % of the table in 3.2, or the run does not count.**
+The v2512 source of `kOmegaSSTBase.C` has `decayControl`, `kInf` and `omegaInf`, and adds β* ω_inf k_inf and β ω_inf² to the two equations. `kOmegaSSTLM.C` calls the parent for both k terms. Both files were read through a page reader, not byte for byte. That the transition model takes the switch from its parent is **Verified by the CFD lens** in the installed v2512 source: `kOmegaSSTLM.H:110`, `kOmegaSSTLM.C:608`, `kOmegaSSTBase.C:584` and `:609`. **Check in S1: T at one chord upstream of the nose is within 2 % of the table in 3.2, or the run does not count.** The check divides by the free-stream speed U, not by the local speed.
+
+**The terms also act inside the boundary layer.** There they can hold ω up where the flow should set it. In units of U / c, ω_inf = 1.5 T² Re: 378 for n = 2 and 71 for n = 4 at Re 1.5e6, and 252 and 48 at Re 1e6 (*calculated*). The CFD lens puts ω at mid-layer near 31 in the same units, from the log law (*Inferred*). So the check on ω in the table may well stop the plan.
 
 NASA used the same terms with ν_t / ν = 1 for this kind of model on an airfoil: B. S. Venkatachari and others, *Toward Verification of the γ-Reθ Transition Model in OVERFLOW and FUN3D*, 2022, NTRS 20220006712, opened, section III and Table 5. Its far field stood at 1,000 chords.
 
-**The first cell.** The bound: **y+ at the first cell centre at most 1.0 at every wall face.** The target for the plan is 0.5. The product's 2D case measured a maximum of 0.924 at 1.4 µm, U = 7 m/s, c = 0.12 m, Re 706,357, α = 3° (`docs/proof/w6a-valid-case/README.md:101`). With y+ = y u_τ / ν, u_τ ∝ U √C_f and C_f ∝ Re^(−0.2), *calculated*:
+**The first cell.** The bound: **y+ at the first cell centre at most 1.0 at every wall face.** The target for the plan is 0.5. The product's 2D case measured a maximum of 0.924 at 1.4 µm, U = 7 m/s, c = 0.12 m, Re 706,357, α = 3° (`docs/proof/w6a-valid-case/README.md:101`). With y+ = y u_τ / ν, u_τ ∝ U √C_f and C_f ∝ Re^(−0.2), *calculated*. The power −0.2 is a planning estimate without a source here; the y+ that each run measures decides:
 
 | Re | y+ maximum with the product's 1.4 µm | y for y+ = 0.5 |
 |---|---|---|
@@ -176,7 +178,9 @@ NASA used the same terms with ν_t / ν = 1 for this kind of model on an airfoil
 
 **So the product's 2D mesh cannot be used as it is.** The scaling is for one angle and a fully turbulent layer; S1 measures y+ at 6°.
 
-**The grids.** G1 has the chordwise spacings of `SectionCase` (436 wall faces) and the first cell above. G2 and G3 divide every spacing by 1.5 and 2.25, the first cell too. Each has a wall-normal growth of at most 1.1, 1.066 and 1.043. The cell counts are read from `checkMesh`. NASA's study found that skin friction on the upper surface at 5° needed more than its fifth level, which has 1,409 chordwise points and 193 normal to the wall (its Table 5). G3 has about 981 chordwise (436 × 2.25). **So G3 may not be fine enough, and S1 can say so.**
+**The `checkMesh` limits.** They are the product's, from `MeshGateEvaluator.cs:59-61` and `:83`: non-orthogonality at most 70°, internal skewness 4, boundary skewness 20, face weight at least 0.05. Every cell volume is positive. No check fails, other than the two that `IsReportOnlyCheck` (`:283-285`) only reports: small determinant and concave cells. So the aspect ratio stays at most 1,000, where `checkMesh` fails it (`StructuredWingMesh.cs:49`).
+
+**The grids.** G1 has the chordwise spacings of `SectionCase` (436 wall faces) and the first cell above, with one cap. The product's largest spacing is 0.008 c (`SectionCase.cs:38`). The first layer is twice the height y of its centre. The aspect ratio is then about 870 at Re 1e6, but 1,250 at 1.5e6 and 1,600 at 2e6 (*calculated*). There the largest spacing is cut to 1,000 first layers: 0.0064 c and 0.005 c. G2 and G3 divide every spacing by 1.5 and 2.25, the first cell too. Each has a wall-normal growth of at most 1.1, 1.066 and 1.043. The cell counts are read from `checkMesh`. NASA's study found that skin friction on the upper surface at 5° needed more than its fifth level, which has 1,409 chordwise points and 193 normal to the wall (its Table 5). G3 has about 981 chordwise (436 × 2.25), and more where the cap acts. **So G3 may not be fine enough, and S1 can say so.**
 
 ### 3.5 What stops a run, and what a result means
 
@@ -184,12 +188,14 @@ NASA used the same terms with ν_t / ν = 1 for this kind of model on an airfoil
 
 1. It ends before 6,000 iterations (`CfdCaseModels.SectionMaxIterations`).
 2. Every initial residual is at most 1e-5.
-3. Over the last 500 iterations the half-range of Cl is at most 0.002, and that of ln Cd at most 0.003: a tenth of each limit.
-4. y+ is at most 1.0 at every face, and T at the nose passes its check.
+3. Over the last 500 iterations the half-range of Cl is at most 0.002, and that of ln Cd at most 0.003: a tenth of each limit. **In S1: 0.0002 in Cl and 0.0003 in ln Cd**, because the grid differences are smaller than the limits.
+4. y+ is at most 1.0 at every face, the `checkMesh` limits hold, and T upstream of the nose passes its check.
 
 **A run that does not converge** is an absent point. It is reported. It is not run again with other numerics, more iterations or a wider band. Its Re stays refused. A crash of the machine allows one repeat with the same files.
 
-**Numerical uncertainty (S1).** It is computed by the rule of `docs/proof/fr086-grid-study/README.md`, for Cl and for ln Cd: observed order credited only from 0.5 to 2.1, its safety factors, and *not quantified* for a divergent or oscillating series. It must be at most a **third** of each limit: 0.0067 in Cl and 0.01 in ln Cd. G2 is used for the rest if its own uncertainty is under that; else G3; else the plan stops.
+**Numerical uncertainty (S1).** It is computed by the rule of `docs/proof/fr086-grid-study/README.md`, for Cl and for ln Cd: observed order credited only from 0.5 to 2.1, its safety factors, and *not quantified* for a divergent or oscillating series. **Not quantified stops the plan.** The rule gives the uncertainty U of the finest grid only. For the middle grid, **U(G2) = U(G3) + |G2 − G3|**. The change from 500 to 1,000 chords at α = 6° is added. The sum must be at most a **third** of each limit: 0.0067 in Cl and 0.01 in ln Cd. G2 is used for the rest if its sum is under that; else G3; else the plan stops.
+
+**The uncertainty after S1** is carried from Re 1e6, n = 4; it is not quantified at another Re or *n*. S3 adds the next grid at n = 2, α = 0° and 6°: G3 if G2 is in use, else one grid finer by 1.5. That difference is printed beside the comparison.
 
 **The comparison.** The reference is the run. The candidate is NeuralFoil on the fit of **the same `.dat`**. The limits are those of the note, section 4, at every point: |ΔCl| ≤ 0.02 and |ln Cd ratio| ≤ 0.03. The uncertainty is printed beside each difference. It never widens a limit. In S2 the run is compared with the committed XFOIL polar **and** with NeuralFoil, and both must pass. The XFOIL polar is for the built-in NACA 0012, whose trailing edge may differ. So before S1, NeuralFoil on both shapes must agree within 0.01 in ln Cd at the 8 control points. That needs no solver.
 
@@ -201,7 +207,7 @@ NASA used the same terms with ν_t / ν = 1 for this kind of model on an airfoil
 
 **An absent XFOIL point stays absent.** A run fills it only at the same Re, *n* and α. At n = 9 the source gives no inlet value (section 3.2).
 
-**The tests that the plan can fail** (S0, no solver). (1) A copy of a passing table with one Cd raised by 3.1 % must be refused. (2) A table for n = 4 judged against the polar for n = 2 must be refused. At Re 1e6 and α = 0° the two differ by 0.154 in ln Cd (*calculated*).
+**The tests that the plan can fail** (S0, no solver). (1) In a copy of a passing table, one ln Cd ratio set to 0.031 must be refused, and one ΔCl set to 0.021 must be refused. A ratio of 0.029 must pass. (2) A table for n = 4 judged against the polar for n = 2 must be refused. At Re 1e6 and α = 0° the two differ by 0.154 in ln Cd (*calculated*).
 
 ### 3.6 The price
 
@@ -210,7 +216,7 @@ NASA used the same terms with ν_t / ν = 1 for this kind of model on an airfoil
 | Wall time of one `kOmegaSSTLM` run | **Not recorded.** No such OpenFOAM run was found in this repository |
 | Nearest measured run | 260.9 s: the product's 2D case, 1,614 iterations, one rank, another turbulence model, a coarser wall (`docs/proof/w6a-valid-case/README.md:16`, `:107`). It is not an estimate for these runs |
 | How the price becomes known | The first run of S1 (G1, α = 0°) is timed. The Owner gets that time, with the counts of cells and iterations, before the next run |
-| Number of runs | 12 for the control, 8 for Re 1.5e6, 8 for Re 2e6 |
+| Number of runs | 13 for the control, 10 for Re 1.5e6, 8 for Re 2e6 |
 
 ## 4. Way B: computed, flagged and not ranked
 
