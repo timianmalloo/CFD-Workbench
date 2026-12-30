@@ -124,7 +124,7 @@ internal static class OptimizationEngineTests
     }
 
     /// <summary>Ruling 338 (b), the FR-088 class: free thickness passes the frozen-thickness rule only through a bending limit. The Estimator
-    /// does not judge one, so with the default limit the setup and the result say thickness is not held; with a stated limit the run is
+    /// does not judge one, so with the default limit the setup and the result say what holds thickness and what is not judged; with a stated limit the run is
     /// refused by name. VLM + strip judges the limit and states nothing.</summary>
     private static void T_EstimatorFreeThickness()
     {
@@ -138,10 +138,12 @@ internal static class OptimizationEngineTests
         OptimizationDraftRequest Draft(string tier, IReadOnlyList<OptimizationConstraintRow> rows) =>
             Request(water, pts, rows, session) with { Tier = tier, Variables = freeThickness };
         string held = OptimizationCopy.ThicknessNotHeldStatement;
+        Require(held == "Thickness is free. A design that bends more at the tip than the starting wing under the same load is not returned (beam estimate, solid section). Thickness at one station may still fall to its floor. Root bending and strength are not judged here.",
+            $"the statement says what is compared and what is not judged (COPY-1165): '{held}'");
 
         var estimator = OptimizationValidator.BuildPreview(session, method, Draft(SweepRecords.TierEstimator, OptimizationValidator.BuildDefaultConstraints()));
         Require(estimator.CanQueue, $"the default limit lets the run go ahead: {estimator.RefusalCode}");
-        Require(estimator.TierEnvelopeNote.Contains(held, StringComparison.Ordinal), $"and its setup says thickness is not held: '{estimator.TierEnvelopeNote}'");
+        Require(estimator.TierEnvelopeNote.Contains(held, StringComparison.Ordinal), $"and its setup carries the thickness statement: '{estimator.TierEnvelopeNote}'");
         var def = estimator.Definition!;
         Require(OptimizationCopy.NotJudgedStatement(def.Tier, def.Constraints, def.Variables)?.Contains(held, StringComparison.Ordinal) == true,
             "the result statement (progress, outcome, candidates) carries it too");

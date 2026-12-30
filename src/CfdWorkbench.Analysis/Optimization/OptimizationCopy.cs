@@ -53,7 +53,7 @@ public static class OptimizationCopy
         "The bending limit is not judged in the Estimator tier, which has no strips: a design it keeps may bend the root more than the starting wing."; // COPY-1164
 
     public const string ThicknessNotHeldStatement =
-        "Thickness is free, and the bending limit that holds it is not judged here, so thickness may fall to its floor."; // COPY-1165
+        "Thickness is free. A design that bends more at the tip than the starting wing under the same load is not returned (beam estimate, solid section). Thickness at one station may still fall to its floor. Root bending and strength are not judged here."; // COPY-1165
 
     /// <summary>Ruling 334 T3-4: the statement an Estimator setup or result carries while a bending limit is on; null otherwise.
     /// Ruling 338 (b): with thickness free, the frozen-thickness rule rests on that unjudged limit, and the statement says so too.</summary>
