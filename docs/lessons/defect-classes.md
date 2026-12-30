@@ -5104,3 +5104,18 @@ checks every retained size against its log and matches each trace mesh to its wa
   script, fails over nine tenths, prints a notice from one half, and fails when the limit cannot be read. It is not in the managed
   script, so a pack update that puts the old limit back turns it red. The limit is the smallest among all readers of a source: the
   script, the Explorer page and the template of that page (Ruling 393, D4). Rotation is FR-291. Controlled.
+
+## 2026-12-29 · CI-RESULT-OF-ANOTHER-COMMIT
+
+- **Class.** A gate takes the newest result of a remote and does not tie it to the commit that it guards. For a time after a push the
+  newest result is that of the commit before, and the gate reads green for a commit that nobody has checked.
+- **Instance.** 2026-12-29, the join of XS r1d. `tools/check-main-ci.py` read the newest run of `main` (`gh run list --limit 1`) and
+  printed its `headSha`, but compared it with nothing. Just after the push `50d189e3..a6f8f90f` it exited 0 on the run of
+  `50d189e3`. The join merged (`33d4fe28`). 64 s later its step 4 ran the same check, found the run of `a6f8f90f` in progress and
+  exited 1, with the merge already on the local `main`.
+- **Sweep.** Each command of `checks` and `gates` in `docs/coordination/join.json`, for a result that is read from a remote or from a
+  store and not computed from the tree (receipt of GV r3d).
+- **Derive.** A result is read together with the commit that it is about, and a result of another commit is no result.
+- **Prevent.** The tool compares the run with the head of `origin/main`, prints both and exits 2 when they differ (Ruling 406, D6). An
+  allowed run id does not pass that; an offline reason does. Rows 16 to 22 of its `--self-test`, which `check-docs.py` runs, fail
+  without the comparison. The head is the local tracking ref, so a caller fetches first. Controlled.

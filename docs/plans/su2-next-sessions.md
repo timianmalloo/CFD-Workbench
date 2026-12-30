@@ -152,11 +152,11 @@ neither tool has run in this project]
 
 | Item | Mesh route (spike) | Band | Stage 1a | Stage 1b |
 |---|---|---|---|---|
-| **Must exist first** | One pin | The y+ rule, because it sets the meshes; the band rule, committed; one pin is not needed | The mesh route for all four grids; the band rule and OpenFOAM's half; one pin; a full SU2 configuration; an SU2 stop rule | Stage 1a agrees; the three variables; the five step sizes; the gradient band and its number, in the place that 3.3 names; a stop rule for the adjoint; the count n of the design vector |
+| **Must exist first** | One pin | The y+ rule, because it sets the meshes; the band rule, committed; one pin is not needed | The mesh route for all four grids; the band rule and OpenFOAM's half; one pin; a full SU2 configuration; an SU2 stop rule | Stage 1a agrees; the three variables; the five step sizes; the gradient band and its number, in the place that 3.3 names; a stop rule for the adjoint. Before SX-4b: the count n of the design vector, and r (3.7) |
 | **Where the band comes from** | No band: counts and coordinates must be equal | This step gives OpenFOAM's half | OpenFOAM's half from the band step, and SU2's half from the same four grids in this stage. None exists today | The plateau of the central differences over five steps, by a rule and a number written first (3.3) |
-| **Box, estimate** | 1,800 s | 12,600 s | 14,400 s | 115,200 s |
-| **Exit** | The five checks of 3.1 | OpenFOAM's grid uncertainty of Cl and of Cd with its method, or the words "not quantified" | Cl and Cd inside or outside the band, on runs that met a stop rule written first, each with its iterative half-band | The derivative for each of the three variables inside or outside the band, against the number written first, with the study of five steps, on runs that met their stop rules; the cost ratio r |
-| **What ends the line** | SU2 cannot read the mesh, or a check still fails after one repair | Not quantified, or wider than the largest useful band | No match inside the band; a run that does not meet its stop rule; SU2's half not quantified | A gradient mismatch; or no value: 1 + 2r ≥ n + 1 (3.7) |
+| **Box, estimate** | 1,800 s | 12,600 s | 14,400 s | 115,200 s: SX-4a 7,200 s, a hold, SX-4b 108,000 s |
+| **Exit** | The five checks of 3.1 | OpenFOAM's grid uncertainty of Cl and of Cd with its method, or the words "not quantified"; the difference of the product's mesh from the extrapolated value (3.3) | Cl and Cd inside or outside the band, on runs that met a stop rule written first, each with its iterative half-band | The derivative for each of the three variables inside or outside the band, against the number written first, with the study of five steps, on runs that met their stop rules. SX-4a alone ends with the two adjoint results and the cost ratio r |
+| **What ends the line** | SU2 cannot read the mesh, or a check still fails after one repair | Not quantified, or wider than the largest useful band | No match inside the band; a run that does not meet its stop rule; SU2's half not quantified | No value, at the hold after SX-4a: 1 + 2r ≥ n + 1 (3.7); or a gradient mismatch, after SX-4b |
 
 Two more findings end the line at any stage: the product needs a physics that the adjoint lacks (3.4), or a measured 3D
 memory point is above this machine. No 3D memory point exists: Not recorded.
@@ -276,18 +276,31 @@ four things in advance:
 The product cannot refine the section mesh by an option: study settings belong to the 3D structured mesher.
 [Verified: `CfdRun/TypedCaseModel.cs:130-131`]. The study therefore scales the emitted dictionary by a script, off-product.
 The product's own mesh cannot be one of the four: SU2's p95 on it is about 1.0, and the coarsest grid may have at most 0.8.
-[Inferred: part 2, and the rule above]. A grid can still share its spacing along the wall. The study also gives OpenFOAM
+[Inferred: part 2, and the rule above]. A grid can still share its spacing along the wall.
+
+**SX-2 therefore gains a fifth OpenFOAM run, on the product's own mesh** (Ruling 406, part D3). It stands outside the fit and does not
+enter U_OF. Its Cl and Cd are set against the values that the four grids extrapolate to.
+
+- **What the difference is:** the distance of this one mesh from the extrapolated value, for this section at this operating point.
+- **What it is not:** a grid uncertainty of the product's mesh. Only the CFD lens can clear that label, and it holds the veto.
+- If the four grids give no extrapolated value, no difference is written: it reads "not quantified".
+
+ The study also gives OpenFOAM
 results under today's stop rule; the ARM64 run stopped on an older one. [Verified: `docs/proof/w6a-valid-case/README.md:75` against
 `Analysis/CfdCaseModels.cs:20-22`]. A result of "not quantified" is a real possibility, because Cl came out that way on
 the wing.
 
 **For 1b** the band is a rule too: the spread of the central differences over the steps where they stop changing. If there
 is no such plateau, the check has no reference and reads "not quantified". The number that each derivative is held against
-stands, before the first run of stage 1b, in `docs/proof/su2-section-gradient/README.md` under the heading "Acceptance number,
+stands, before SX-4a starts, in `docs/proof/su2-section-gradient/README.md` under the heading "Acceptance number,
 written before the runs". No number exists today: Not recorded.
 
 **That band has no cap yet.** A wide spread would let any derivative pass. The next Owner sets the cap in the ruling that funds
-SX-4, on the advice of the CFD lens and the design-optimization lens, and it stands under the same heading.
+SX-4a, on the advice of the CFD lens and the design-optimization lens, and it stands under the same heading.
+
+**Five things are written before SX-4a starts:** the acceptance number, its cap, the five step sizes, the rule of the plateau, and the
+stop rule of the 30 direct runs (3.5). Otherwise a step could be chosen after the adjoint value is known (Ruling 406, part D3, for the
+first four).
 
 ### 3.4 Physics that the product may need and the incompressible discrete adjoint lacks
 
@@ -322,15 +335,27 @@ Each box is a cap on solver seconds and an **estimate**. It is not a prediction,
   [Verified: `docs/proof/w6a-valid-case/README.md:75`, `:107`]. Today's stop rule took 2,308 iterations on x64.
   [Verified: `docs/proof/gpu-solver-time/receipt.md:157`]. That gives about 373 s, and about 3,160 s for four grids.
   [Inferred: time ∝ iterations × cells, iterations ∝ 1 / spacing, cells ∝ 1 / spacing², spacing ratio 1.3; the product's spacing is the
-  second grid from the coarse end, and the extra cells of a thinner first layer are not counted]. The box is about four times that.
+  second grid from the coarse end, and the extra cells of a thinner first layer are not counted]. The fifth run, on the product's mesh,
+  adds about 373 s (Inferred). The sum is about 3,540 s, and the box stays 12,600 s.
 - **Stage 1a, 14,400 s** (10,800 s before). Four SU2 runs, one for each grid of the band, with a limit of 3,600 s each. No SU2 time
   exists for this section. [Verified: `docs/proof/gpu-solver-time/receipt.md:166`]. Whether the finest grid ends inside its limit
   is Not recorded.
-- **Stage 1b, 115,200 s** (28,800 s before). The reading used here: each step is a central difference, so three variables × five
-  steps × two sides give 30 direct runs. Two adjoint runs, for Cl and for Cd, serve all three variables. That is 32 runs with
-  the same limit. [Inferred: a count of runs]
-- **Option D (part 6), 10,800 s.** Not changed by Ruling 400: one variable and three steps. Six OpenFOAM direct runs at about 373 s, and two adjoint runs with a limit of 3,600 s
-  each, come to about 9,440 s. The time of such an adjoint run on this section is Not recorded.
+- **Stage 1b, 115,200 s in two parts** (28,800 s before Ruling 400; split by Ruling 406, part D3). Each run has the limit of 3,600 s.
+  - **SX-4a, 7,200 s:** two adjoint runs, for Cl and for Cd. They serve all three variables.
+  - **SX-4b, 108,000 s:** 30 direct runs. Each step is a central difference: three variables × five steps × two sides.
+    [Inferred: a count of runs]
+  - **The direct solution comes from SX-3.** An adjoint run starts from the direct solution of the same case, as the run of stage 0
+    did. [Verified: `docs/proof/su2-stage0/README.md:87`]. So SX-4a uses the grid, the configuration and the kept restart file of
+    one SX-3 run, and counts no direct run of its own. [Inferred: from that]. The record names that grid before SX-4a starts. If the restart file is missing or the configuration
+    differs, one more direct run is needed. The SX-3 run serves only if it met the stop rule of the 30 direct runs, written before
+    SX-4a; a looser stop needs the run continued first. Confirmed when the adjoint log repeats SX-3's Cl and Cd. Neither a new run nor
+    a continued one is in the box, and SX-4a does not start before it is done.
+  - **The count holds no repeat on a second grid.** A pass speaks for one grid only.
+- **Option D, the screen (part 6), 10,800 s.** One variable and three steps. Six OpenFOAM direct runs at about 373 s, and two adjoint
+  runs with a limit of 3,600 s each, come to about 9,440 s (Inferred). The time of such an adjoint run on this section is Not recorded.
+  The screen never says that a gradient is checked. **D at the counts of 1b, about 18,400 s:** three variables and five steps, so
+  30 direct runs at about 373 s and two adjoint runs of at most 3,600 s (Inferred). Only this form of D may say *checked*
+  (Ruling 406, part D3).
 
 **All these boxes are estimates (Inferred). This plan only records them; the next Owner decides on the funds** (Ruling 402, part D4).
 When a box is used up, the step stops and records what it reached.
@@ -346,16 +371,17 @@ its grid error, so agreement tests the setup and not the mesh.
 
 A gradient that passes 1b can still cost more than plain differences. Two numbers decide it:
 
-- **n**, the count of design variables for a step at this level. The Owner names the design vector before SX-4. The
+- **n**, the count of design variables for a step at this level. The Owner names the design vector at the hold
+  between SX-4a and SX-4b, at the latest. The
   product's goal search has at most ten today: twist, trailing edge, leading edge, dihedral and, if unlocked, thickness.
   [Verified: `src/CfdWorkbench.Analysis/WingDesign/MultiFidelityGoalSeeker.cs:751-756`]. None of them changes the shape of
   a section at fixed thickness. [Inferred: from those five channels]
-- **r**, the time of one adjoint run over the time of one direct run, both to their stop rules. SX-4 measures it. Today it
-  is Not recorded.
+- **r**, the time of one adjoint run over the time of one direct run, both to their stop rules. SX-4a
+  measures the adjoint time, and SX-3 has measured the direct time on the same grid. Today r is Not recorded.
 
 For Cl and Cd at one point, the adjoint way costs 1 + 2r direct runs, and one-sided differences cost n + 1. **The line ends
-if 1 + 2r ≥ n + 1.** [Inferred: a count of runs; the optimization lens proposed the rule]. With ten variables, r must be
-below 5. The rule takes the lift adjoint and the drag adjoint to cost the same. [Inferred: an assumption]. SX-4 records the time
+at the hold after SX-4a if 1 + 2r ≥ n + 1,** before the 30 direct runs are paid for. [Inferred: a count of runs; the optimization lens proposed the rule]. With ten variables, r must be
+below 5. The rule takes the lift adjoint and the drag adjoint to cost the same. [Inferred: an assumption]. SX-4a records the time
 of both.
 
 ## 4. Stage 2, a 3D wing adjoint: named, not planned
@@ -419,9 +445,10 @@ Budgets are caps and estimates. A solver box is the one of part 3.
 | Track | Work | Author | Readers | Owned path | Budget |
 |---|---|---|---|---|---|
 | SX-1 | The mesh route with its five checks, and the full SU2 configuration | Claude | Another Claude model; Test Architect; Computational Geometry | `docs/proof/su2-section-mesh/` | 80 calls, 200k tokens, 1,800 s |
-| SX-2 | The band: the y+ rule and the band rule first, then U_OF from the OpenFOAM section grid study | Grok | Claude, claim by claim; CFD numerical verification | `docs/proof/section-grid-study/` | 100 calls, 250k tokens, 12,600 s |
-| SX-3 | Stage 1a: the SU2 stop rule, U_SU2 on the same four grids, then the comparison | Grok | Claude, claim by claim; CFD numerical verification; Hydrodynamicist | `docs/proof/su2-section-match/` | 100 calls, 250k tokens, 14,400 s |
-| SX-4 | Stage 1b, and the cost ratio r | Grok | Claude, claim by claim; Design Optimization; CFD numerical verification | `docs/proof/su2-section-gradient/` | 120 calls, 300k tokens, 115,200 s |
+| SX-2 | The band: the y+ rule and the band rule first, then U_OF from the OpenFOAM section grid study, and one run on the product's mesh, outside the fit | Grok | Claude, claim by claim; CFD numerical verification | `docs/proof/section-grid-study/` | 100 calls, 250k tokens, 12,600 s |
+| SX-3 | Stage 1a: the SU2 stop rule, U_SU2 on the same four grids, then the comparison. It keeps the restart file and the time of each run | Grok | Claude, claim by claim; CFD numerical verification; Hydrodynamicist | `docs/proof/su2-section-match/` | 100 calls, 250k tokens, 14,400 s |
+| SX-4a | Stage 1b, first part: the five things of 3.3 in writing, then the two adjoint runs, and the cost ratio r | Grok | Claude, claim by claim; Design Optimization; CFD numerical verification | `docs/proof/su2-section-gradient/` | 40 calls, 100k tokens, 7,200 s |
+| SX-4b | Stage 1b, second part: the 30 direct runs, then the comparison of the derivatives | Grok | Claude, claim by claim; Design Optimization; CFD numerical verification | `docs/proof/su2-section-gradient/` | 80 calls, 200k tokens, 108,000 s |
 
 No track changes `src/` or `tests/`. Each solver step takes the `SOLVER-BUSY` lock.
 
@@ -431,7 +458,10 @@ No track changes `src/` or `tests/`. Each solver step takes the `SOLVER-BUSY` lo
 2. SX-1 and SX-2 run beside each other. Their paths do not meet, and the lock orders their solver steps.
 3. **Hold.** The Owner reads both results and rules on SX-3.
 4. SX-3.
-5. **Hold.** SX-4 runs only if stage 1a agrees and the Owner funds it.
+5. **Hold.** SX-4a runs only if stage 1a agrees and the Owner funds it.
+6. SX-4a.
+7. **Hold.** The Owner rules with n and r. The line ends here if 1 + 2r ≥ n + 1.
+8. SX-4b.
 
 A hold that is not passed ends the line. The proof folders stay as the record.
 
@@ -443,21 +473,24 @@ A hold that is not passed ends the line. The proof folders stay as the record.
 
 - **A. Stop here.** Stage 0 stays as the record and FR-228 closes.
 - **B. Fund SX-1 and SX-2 only,** then rule again with a mesh, a band rule and U_OF in hand.
-- **C. Fund SX-1 to SX-4** as one line with the two holds as automatic gates.
-- **D. Check a gradient with OpenFOAM's own adjoint instead,** on the same section. It needs no second mesh format and no
+- **C. Fund SX-1 to SX-4b** as one line with three holds. The first two are automatic gates; the hold between SX-4a and SX-4b is a
+  ruling with n and r.
+- **D. Screen OpenFOAM's own adjoint instead,** on the same section. It needs no second mesh format and no
   second solver. The forensic review calls it the cheaper route to check first.
   [Verified: `docs/reviews/forensic-review-rev3.md:271`]. Stage 0 ran only its tutorial, and whether it suits this section
-  is Not recorded. **Box, estimate:** 10,800 s (3.5). **Exit:** the derivatives of Cl and Cd for one shape variable are
-  inside or outside a band by the rule of 1b, or the record names the setting that this adjoint cannot take. Either of the
-  last two ends D. It says nothing about SU2.
+  is Not recorded. **Box, estimate:** 10,800 s (3.5). **Exit of the screen:** for one shape variable and three steps, the
+  derivatives of Cl and Cd are inside or outside a band by the plateau rule of 3.3, against a number written before the runs, or the
+  record names the setting that this adjoint cannot take. Either of
+  the last two ends D. A pass never says that a gradient is checked. **The form at the counts of 1b,** three variables and five
+  steps, is the only form of D that may say so: about 18,400 s, an estimate (Inferred; 3.5). D says nothing about SU2.
 
 **Evidence.** Parts 1 to 3. The human's proposal recommends one matched section case with the band written first.
 [Verified: `docs/proposals/solver-resilience-and-council.md:97`, `:204`]
 
 **Recommendation: B.** The two steps are small beside stage 1b, and each can end the line before a comparison is paid for. SX-2 is useful
 without SU2, because it gives a grid uncertainty for the OpenFOAM section case, which has none: for the study's grids; the product's mesh stays
-not quantified. Before C, the Owner should also
-say whether D comes first. Answer 6 below lists what stays open before SX-4.
+not quantified, and one run shows its distance from the extrapolated value (3.3). Before C, the Owner should also
+say whether D comes first. Answer 6 below lists what stays open before SX-4b.
 
 **The six provisional answers of Ruling 400.** Each one is **provisional, Ruling 400; the Owner of the next plan may change it**.
 [Verified: `docs/notes/rulings.md:3473`, part D4]. The choice among options A to D stays open for the next Owner.
@@ -469,16 +502,19 @@ say whether D comes first. Answer 6 below lists what stays open before SX-4.
 | 3 | Which pin? | v8.5.0, for the emitter and the binary. It is the one pin with a measured adjoint. A needed fix that only a later version has reopens this |
 | 4 | What does Grok do? | The human's allocation, recorded and not ruled: Grok does the physics and solver work, and Claude checks it claim by claim. Two conditions: no track of Grok edits `src` or `tests`; no count and no claim of completeness by Grok stands without a recount by Claude |
 | 5 | Do the x64 binaries hold the AD tools? | **Left open**, handed back: Not recorded. No SX track needs it |
-| 6 | Are gradients of transition or of the cavitation margin needed? | Not for options A and B, and not for stage 1b. **Left open before SX-4:** the next Owner rules it with the design vector and its count, the measured cost ratio, and a read of the source at the pin on whether a cavitation objective can be written. Fixed now: stage 1b passes only on a finite-difference check on three variables and five steps, against a number written first; a fully turbulent drag gradient proposes a direction and never ranks a candidate; each step is scored again by the product tiers |
+| 6 | Are gradients of transition or of the cavitation margin needed? | Not for options A and B, and not for stage 1b. **Left open before SX-4b** (Ruling 400 says before SX-4; Ruling 406 splits it): the next Owner rules it with the design vector and its count, the measured cost ratio, and a read of the source at the pin on whether a cavitation objective can be written. Fixed now: stage 1b passes only on a finite-difference check on three variables and five steps, against a number written first; a fully turbulent drag gradient proposes a direction and never ranks a candidate; each step is scored again by the product tiers |
 
-Answer 6 asks for the measured cost ratio before SX-4, but this plan measures r in SX-4 (3.7). The next Owner settles that order.
+Answer 6 needs the measured cost ratio. Ruling 406 (part D3) settles the order for now: SX-4a measures r, the Owner rules at the
+hold, and SX-4b follows. It also names option D a screen and adds the run on the product's mesh to SX-2. These three edits are
+provisional, like the answers above. [Verified: `docs/notes/rulings.md:3509`]
 
 **Advice of the lenses that read this plan.** It is advice and decides nothing; the answers above rest on it.
 [Flagged: relayed from their reads]
 
 - CFD lens, band: fund the study, with four meshes and a refinement ratio of at least 1.3, and scale the wall spacing too.
 - CFD lens, y+: judge each code on its own first point, and size the coarsest mesh for SU2.
-- CFD lens, pin: v8.5.0, the only one with a measured adjoint. Rule the physics question before SX-4.
+- CFD lens, pin: v8.5.0, the only one with a measured adjoint. Rule the physics question before SX-4 (now:
+  at the hold before SX-4b).
 - Design-optimization lens, physics: neither gradient is needed for B or for 1b. A search of several steps needs a
   cavitation gradient. A fully turbulent drag gradient must not rank candidates. A transition gradient is not required; score each
   step again on the product tiers and record the disagreement.

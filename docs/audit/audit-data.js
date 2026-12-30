@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T00:14:49Z",
+  "generated": "2026-12-30T02:04:27Z",
   "audit": [
     {
       "actor": null,
@@ -58886,6 +58886,186 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB265VPS71SD84Z24HWSVXTB",
+      "shortname": "st-r2e-solve-spec-amendments",
+      "datetime": "2026-12-30T00:39:07Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/st-r2e-solve-spec-amendments into main",
+      "summary": "Ruling 406 D4: table B5 gains row R4, a sweep with an open part, and AC-9.6 walks it; rule 5 says that the study record is the confirmed setup of a sweep, gives the order of the writes and what each failed write leaves, and a start whose draft equals an unfinished study writes no second study; AC-9.45 takes the reading of the design and its two lines become four cases; the criteria stay 60 recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The /solve command must give a grilling experience to set up the OpenFOAM run",
+      "done_when": "The UX Researcher, the Data and Persistence lens and the read of record clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T00:36:49Z",
+      "duration_seconds": 138.0
+    },
+    {
+      "id": "al-01MB27GN0EA020HVKA9NGQGGE8",
+      "shortname": "gv-r3d-ci-head-check",
+      "datetime": "2026-12-30T01:02:29Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3d-ci-head-check into main",
+      "summary": "Ruling 406 D6: tools/check-main-ci.py compares the head of the newest run with the head of origin/main and exits 2 on another head, with both printed; an allowed run id never passes a foreign head, an offline reason does, and an unreadable head is 2; the self-test rows were red before the fix; the class CI-RESULT-OF-ANOTHER-COMMIT is in the register; the sweep of the join's commands reports two untied reads as findings recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make the pre-join gate permanent: a join never starts on the CI result of another commit",
+      "done_when": "The Release test ring passes on the merged tree; the read of record removed the comparison and saw the rows red",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T00:41:26Z",
+      "duration_seconds": 1263.0
+    },
+    {
+      "id": "al-01MB27HBCA2Z4FYX013B341S0B",
+      "shortname": "does this improve the prompt: [the canonical wing prompt with two change…",
+      "datetime": "2026-12-30T01:02:52Z",
+      "session": "prompt-log",
+      "prompt": "does this improve the prompt: [the canonical wing prompt with two changes: \"consider tapered as a starting point for geometry but then evolve from there\" in place of the sheared elliptical line, and \"Tip style must be \\\"rounded\\\"\" in place of \"Tip must be rounded at leading edge, can be rounded at trailing edge as well\"]",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB27HBZE410YG1MXDMHET72G",
+      "shortname": "grok usage: input tokens 12.8M / output 134K / total tokens 12.9M / Mode…",
+      "datetime": "2026-12-30T01:02:53Z",
+      "session": "prompt-log",
+      "prompt": "grok usage: input tokens 12.8M / output 134K / total tokens 12.9M / Model calls 120 API time 26m57s / cost 2.8606",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB27HCN7AHFQNEJRKN0P3D94",
+      "shortname": "that was from the usage limit tab i am at 7% for the week",
+      "datetime": "2026-12-30T01:02:54Z",
+      "session": "prompt-log",
+      "prompt": "that was from the usage limit tab i am at 7% for the week",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB280EG0WAN3F4PQ9SC8D44B",
+      "shortname": "xs-r1e-su2-plan-edits",
+      "datetime": "2026-12-30T01:11:07Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r1e-su2-plan-edits into main",
+      "summary": "Ruling 406 D3: SX-4 is split into SX-4a (two adjoint runs), a hold, and SX-4b (30 direct runs); option D is a screen with its pass rule, and only the form at the 1b counts may say that a gradient is checked; SX-2 gains one OpenFOAM run on the product mesh, outside the fit; the SX-3 run serves the adjoint only if it met the stop rule of the direct runs; the boxes still sum to 144,000 s under option C, as estimates recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan the SU2 work so that it can be taken up in the next round of sessions",
+      "done_when": "The design-optimization lens and the CFD lens clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T01:09:13Z",
+      "duration_seconds": 114.0
+    },
+    {
+      "id": "al-01MB2ASWC6KW0782QTVBJAJTRF",
+      "shortname": "ge-r1-certificate-recount-design",
+      "datetime": "2026-12-30T01:59:58Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/ge-r1-certificate-recount-design into main",
+      "summary": "Ruling 406 D1: the design slice of the recount: the operation bound counts the shared curves and the dearest adjacent pair with its blend, not every section; the witness names the pair; each of the six conditions of the ruling has a named check that can fail, the first one red on main; FoilDSL, stored sources, shapes and hashes do not change; nothing is built by this slice recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Extend what the product accepts for imported foils, within reason, instead of failing on simple cases",
+      "done_when": "The computational geometry lens and the Data and Persistence lens clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T01:39:57Z",
+      "duration_seconds": 1201.0
+    },
+    {
+      "id": "al-01MB2B230NYKHMC88HJ1HQWM8E",
+      "shortname": "xs-r4b-import-spec-delta",
+      "datetime": "2026-12-30T02:04:27Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r4b-import-spec-delta into main",
+      "summary": "Rulings 392, 398, 400 and 406: the spec of imported foils separates a shape the language cannot hold from a shape a fit has not reached, shows the measured distance in millimetres with its place, names the limit that stopped a fit, keeps Ruling 93 for a closing tip as a draft with its distance, and gains nine criteria; four open points are listed for the Owner recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Analyse imported foils by expressing them in FoilDSL, and ask whether FoilDSL is expressive enough where one does not map",
+      "done_when": "The computational geometry lens and the read of record clear the fix round, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T02:02:30Z",
+      "duration_seconds": 117.0
     }
   ],
   "changes": [
@@ -64845,6 +65025,33 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB21SAE2HN84VNBDYNBB43F8",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB2508QV2RSTXZP6TD5DY1NS",
+      "ts": "2026-12-30T00:18:35Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB2508QFPRFGEY52DDMQ6DSQ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB25T0T21CQZSRBBTDAN85EB",
+      "ts": "2026-12-30T00:32:39Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB2508QFPRFGEY52DDMQ6DSQ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB287GCR4QMZN8Y4HHZ3D1HT",
+      "ts": "2026-12-30T01:14:58Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB287GCD29DCEP8QSAXYY645",
+      "session": "opus-coord-8w"
     }
   ]
 };
