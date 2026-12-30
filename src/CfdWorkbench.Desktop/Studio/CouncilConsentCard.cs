@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -57,7 +58,8 @@ internal sealed class CouncilConsentCard : Border
         Action<bool>? onSessionAutoApproveChanged = null,
         IReadOnlyList<CouncilInSituSeatOption>? inSituSeatOptions = null,
         Func<IReadOnlyList<CouncilSeatSpec>, AssistantProviderKind, CouncilBatchConsent?>? onRebindSeats = null,
-        Action? onOpenSettings = null)
+        Action? onOpenSettings = null,
+        string? originalTurn = null)
     {
         ArgumentNullException.ThrowIfNull(consent);
         currentConsent = consent;
@@ -252,6 +254,34 @@ internal sealed class CouncilConsentCard : Border
         ToolTip.SetTip(hashText, $"Packet hash b3:{fullHash}");
         root.Children.Add(hashText);
 
+        if (consent.UsesSourceReplies)
+        {
+            using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
+            string approved = packet.RootElement.GetProperty("userPrompt").GetString()!;
+            bool changed = originalTurn != null && approved != originalTurn;
+            root.Children.Add(new TextBlock
+            {
+                Text = changed ? "Privacy edits applied. Review your outgoing words." : "Your words to each model",
+                TextWrapping = TextWrapping.Wrap,
+                FontWeight = FontWeight.SemiBold
+            });
+            var turn = new TextBox
+            {
+                Name = "CouncilApprovedTurn", IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                AcceptsReturn = true, Text = approved
+            };
+            turn.Bind(Layoutable.MaxHeightProperty, this.GetResourceObservable("GuidedPayloadMaxHeight"));
+            AutomationProperties.SetName(turn, "Approved designer message");
+            root.Children.Add(turn);
+            root.Children.Add(new TextBlock
+            {
+                Text = "Workbench sends your words separately from the shared packet and instructions. Later rounds share " +
+                    "blind answers, drafts and local checks. Each model can explain its reasoning and propose a complete " +
+                    "FoilDSL design. This review checks geometry only. It cannot apply a design or start a solve.",
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
         PacketPreviewBox = new TextBox
         {
             Name = "CouncilPacketPreviewBox",
@@ -268,6 +298,7 @@ internal sealed class CouncilConsentCard : Border
         AutoApproveSessionCheck = new CheckBox
         {
             Name = "CouncilAutoApproveSessionCheck",
+            IsVisible = !consent.UsesSourceReplies,
             Content = StudioCopy.CouncilAutoApproveSessionLabel,
             IsChecked = initialSessionAutoApprove
         };
@@ -427,7 +458,7 @@ internal sealed class CouncilConsentCard : Border
             SyncInSituSelection(fromCoordinatorChange: false);
         }
 
-        ToolTip.SetTip(PacketPreviewBox, "Review the exact request before sending it (Ctrl+C to copy)");
+        ToolTip.SetTip(PacketPreviewBox, "Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet.");
         ToolTip.SetTip(AutoApproveSessionCheck, "Allow later council runs in this session without another confirmation");
         ToolTip.SetTip(ShowPacketButton, "Show or hide the outbound design packet");
         ToolTip.SetTip(ApproveButton, "Send this design packet to the checked models");

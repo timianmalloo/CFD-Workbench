@@ -177,8 +177,7 @@ public static class PromptRedactor
         int markerBytes = Encoding.UTF8.GetByteCount(PromptTruncationMarker);
 
         // Lengths frame the three native parts even when a designer types the same separators or role labels.
-        string canonical = quotedContext is null ? finalSystem + separator + finalUser :
-            FormattableString.Invariant($"system {Encoding.UTF8.GetByteCount(finalSystem)}\n{finalSystem}\nuser {Encoding.UTF8.GetByteCount(finalUser)}\n{finalUser}\ncontext {Encoding.UTF8.GetByteCount(quotedContext)}\n{quotedContext}");
+        string canonical = CanonicalPreview(finalSystem, finalUser, quotedContext);
         if (maxPromptUtf8Bytes is { } explicitCap && explicitCap > 0 && Encoding.UTF8.GetByteCount(canonical) > explicitCap)
         {
             int systemBytes = Encoding.UTF8.GetByteCount(finalSystem);
@@ -214,6 +213,10 @@ public static class PromptRedactor
                 TruncatedExcerptIds: truncatedExcerptIds,
                 PromptTruncated: promptTruncated)) { QuotedContext = quotedContext };
     }
+
+    public static string CanonicalPreview(string finalSystem, string finalUser, string? quotedContext) =>
+        quotedContext is null ? finalSystem + "\n---\n" + finalUser :
+            FormattableString.Invariant($"system {Encoding.UTF8.GetByteCount(finalSystem)}\n{finalSystem}\nuser {Encoding.UTF8.GetByteCount(finalUser)}\n{finalUser}\ncontext {Encoding.UTF8.GetByteCount(quotedContext)}\n{quotedContext}");
 
     public static QuotedExcerptResult BuildQuotedExcerpt(
         UntrustedExcerpt excerpt,

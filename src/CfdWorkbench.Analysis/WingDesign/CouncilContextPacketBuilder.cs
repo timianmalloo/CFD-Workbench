@@ -92,17 +92,13 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         if (string.IsNullOrWhiteSpace(rawUserPrompt))
             return "";
 
-        string normalized = rawUserPrompt
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .Trim();
-        string s = SecretRedactionRegex.Replace(normalized, "[REDACTED_SECRET]");
+        string s = SecretRedactionRegex.Replace(rawUserPrompt, "[REDACTED_SECRET]");
         s = UserHomePathRedactionRegex.Replace(s, "[REDACTED_PATH]");
         s = DefaultWindowsHostRegex.Replace(s, "[REDACTED_HOST]");
         s = ProviderRedactionRegex.Replace(s, "[MODEL]");
         s = FenceTagRegex.Replace(s, "[NEUTRALIZED_DELIMITER]");
         s = NonLineControlByteRegex.Replace(s, " ");
-        return s;
+        return PromptRedactor.RedactCouncilPayload("", s, [], RedactionContext.Empty).UserPrompt;
     }
 
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,
@@ -202,14 +198,15 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                 return ProviderRedactionRegex.Replace(s, "[MODEL]");
             }
 
-            string flatActivePrompt = cleanUserPrompt.Replace('\n', ' ').Trim();
+            static string Flat(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+            string flatActivePrompt = Flat(cleanUserPrompt);
             var filteredRecent = priorSession.RecentPromptSummaries
                 .Select(Scrub)
                 .Where(p =>
                 {
                     if (string.IsNullOrWhiteSpace(p)) return false;
                     if (string.IsNullOrEmpty(flatActivePrompt)) return true;
-                    string prefix = p.EndsWith('…') ? p[..^1].TrimEnd() : p;
+                    string prefix = Flat(p.EndsWith('…') ? p[..^1] : p);
                     return prefix.Length == 0 || !flatActivePrompt.StartsWith(prefix, StringComparison.Ordinal);
                 })
                 .Take(3)

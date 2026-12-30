@@ -99,7 +99,7 @@ internal static class MultiModelRigorCouncilTests
         string syntheticSecret = "sk-" + "livetestsecret1234567890abcdef";
         string syntheticPath = "D:" + "\\test-foils\\prompts\\wing-foil-prompt.txt";
         string syntheticHost = "LAPTOP-" + "9X8Y7Z6";
-        string waveWingfoilPrompt =
+        string waveWingfoilPrompt = "  Foil • 波\r\n" +
             "Help me design a new front wing for wingfoiling with a focus on wave riding in waist high to double overhead waves.\n" +
             "Here are my parameters and preferences\n" +
             "- Rider: 95kg\n" +
@@ -117,7 +117,7 @@ internal static class MultiModelRigorCouncilTests
             "- Outline, sheered elliptical, more rake/curve to the LE than the TE, TE should inflect and be straighter to the tip\n" +
             "- tips should have rounded corners on both LE and TE\n" +
             "- dihedral: should be \"w\" or \"moustache\" type where it is anhedral with a flipped up tip to help minimize ventilation in large breaches of the tip\n" +
-            $"Local ref: {syntheticPath} on {syntheticHost} key {syntheticSecret}";
+            $"Local ref: {syntheticPath} on {syntheticHost} key {syntheticSecret}  \r\n";
 
         var rawBrief = WingBriefCompiler.Compile(new WingBriefRequest(
             Discipline: "surf",
@@ -195,27 +195,57 @@ internal static class MultiModelRigorCouncilTests
         Require(!packetDoc.RootElement.TryGetProperty("sessionContext", out _),
             "Turn-1 duplicate 160-char recentPrompts echo must be suppressed when sessionContext holds no distinct prior turn history.");
 
-        // Run all 4 stages (open, collaborate, disconfirm, converge) and verify every stage prompt carries Designer Directive + verbatim clauses.
-        var runResult = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true }).GetAwaiter().GetResult();
-        Equal(CouncilOutcome.Converged, runResult.Outcome, Why(runResult));
+        Equal(waveWingfoilPrompt.Replace(syntheticPath, "[REDACTED_PATH]").Replace(syntheticHost, "[REDACTED_HOST]")
+            .Replace(syntheticSecret, "[REDACTED_SECRET]"), packetUserPrompt);
+        const string claim = "I predict 8.137% less drag. Challenge my assumptions.";
+        string dsl = Encoding.UTF8.GetString(WingReportModels.DecodeChunks(
+            new OfflineWingStrategist().Strategize(rawBrief, candidateCount: 4).Candidates.Last().FoilDslBase64Chunks))
+            .Replace("  }\n  dihedral cv", "    corners { leading 0.002 }\n  }\n  dihedral cv");
+        Require(dsl.Contains("corners "), "Fixture must go beyond the strategy recipe.");
+        fx.Handler.Respond = (req, _) => Task.FromResult(Replay.Wrap(req.Provider, JsonSerializer.Serialize(new
+        {
+            stage = req.Stage,
+            packetBlake3 = preview.Consent.Packet.PacketBlake3,
+            challenge = Line(req.Text, "challenge = "),
+            answer = claim,
+            foilDsl = req.Stage == "open" ? req.Provider == A ? dsl : "broken draft" : ""
+        })));
+        var result = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true }).GetAwaiter().GetResult();
+        Require(result.PickCandidateId == null && result.Fallback == null && result.Report.Candidates.Count == 0,
+            "A geometry-only draft cannot masquerade as a scored recipe, trigger a fallback or be promoted.");
+        var loaded = WingCouncilReport.Read(result.Report.ToJsonBytes());
+        var answers = loaded.Facts.Where(f => f.Kind == "model-answer").ToArray();
+        Equal(3 * fx.Seats.Count + 1, answers.Length, Why(result));
+        var submitted = answers.First(f => f.Data.GetProperty("foilDsl").GetString() == dsl);
+        var forged = JsonSerializer.SerializeToElement(new
+        {
+            seat = submitted.Data.GetProperty("seat").GetString(), answer = claim,
+            foilDsl = dsl + " ", sourceBlake3 = submitted.Data.GetProperty("sourceBlake3").GetString(), withheld = false
+        });
+        bool refused = false;
+        try
+        {
+            (loaded with { Facts = loaded.Facts.Select(f => f == submitted ? f with { Data = forged } : f).ToArray() }).VerifyArtifacts();
+        }
+        catch (ContractError e) when (e.Code == "WING-ARTIFACT-INVALID") { refused = true; }
+        Require(refused, "Source draft identity must be verified on reload.");
+        Require(answers.All(f => f.Data.GetProperty("answer").GetString() == claim), "Model predictions must survive.");
+        Require(answers.Any(f => f.Data.GetProperty("foilDsl").GetString() == dsl), "The exact submitted source must survive.");
+        Require(answers.Any(f => f.Data.GetProperty("foilDsl").GetString() == "broken draft"), "Keep unsupported drafts inert.");
+        Require(loaded.Facts.Any(f => f.Kind == "draft-assessment" && f.Data.GetProperty("certified").GetBoolean()),
+            "The actual FoilDSL must reach Workbench assessment.");
         foreach (string stage in CouncilStageTemplates.Stages)
         {
             var stageReqs = fx.Handler.Seen.Where(r => r.Stage == stage).ToArray();
             Require(stageReqs.Length > 0, $"Expected at least one outbound request for stage '{stage}'.");
             foreach (var req in stageReqs)
             {
-                Require(req.User.Contains("Designer Directive:", StringComparison.Ordinal) &&
-                        req.User.Contains("packet.userPrompt", StringComparison.Ordinal),
-                    $"Stage '{stage}' prompt missing Designer Directive referencing packet.userPrompt.");
-                string stagePacketJson = Line(req.User, "Packet (canonical JSON): ");
-                using var stageDoc = JsonDocument.Parse(stagePacketJson);
-                string stageUserPrompt = stageDoc.RootElement.GetProperty("userPrompt").GetString()!;
-                Equal(packetUserPrompt, stageUserPrompt);
+                Equal(1, Count(req.Text, packetUserPrompt), "One native designer turn per request.");
+                Require(!req.User.Contains("userPrompt") && !req.User.Contains(packetUserPrompt),
+                    "Separate quoted context must not carry the active designer turn.");
+                Require(req.Text.Contains("FoilDSL") && !req.Text.Contains("nearest admitted"), "The contract cannot force a recipe.");
                 foreach (string clause in requiredClauses)
-                {
-                    Require(stageUserPrompt.Contains(clause, StringComparison.Ordinal),
-                        $"Stage '{stage}' outbound model payload lost designer requirement '{clause}'.");
-                }
+                    Require(req.Text.Contains(clause, StringComparison.Ordinal), $"Missing designer requirement '{clause}'.");
             }
         }
 
@@ -947,7 +977,7 @@ internal static class MultiModelRigorCouncilTests
         // Unbounded prompts: payloads well above the legacy 32,768-byte limit and user prompts > 4,096 B pass without truncation.
         string rawLongUserPrompt = string.Concat(Enumerable.Repeat("Wave-riding wingfoil brief with Eppler recovery and rounded tips.\n", 180));
         string sanitizedLong = CouncilContextPacketBuilder.SanitizeUserPrompt(rawLongUserPrompt);
-        Equal(rawLongUserPrompt.Trim(), sanitizedLong);
+        Equal(rawLongUserPrompt, sanitizedLong);
         Require(Encoding.UTF8.GetByteCount(sanitizedLong) > 10_000, "Raw userPrompt > 10 KB must not be truncated at 4,096 B.");
 
         string system = PromptRedactor.UntrustedDataSystemInstruction;
@@ -1630,7 +1660,8 @@ internal static class MultiModelRigorCouncilTests
                 }
             }
             Walk(doc.RootElement);
-            string user = strings.First(s => s.StartsWith("Stage: ", StringComparison.Ordinal));
+            string user = strings.First(s => s.StartsWith("Stage: ", StringComparison.Ordinal) ||
+                s.Contains("\nStage: ", StringComparison.Ordinal));
             var request = new Request(provider, Line(user, "Stage: "), user, string.Join("\n", strings),
                 Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(body)));
             Seen.Enqueue(request);

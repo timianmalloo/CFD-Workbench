@@ -53,6 +53,8 @@ public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket 
     IReadOnlyDictionary<string, string> TemplateVersions, bool Accepted = false)
 {
     public int MaxLogicalCalls => 3 * Seats.Count + 1;
+    public bool UsesSourceReplies => TemplateVersions.TryGetValue("open", out var version) &&
+        version == "council-source-open/1";
     public int MaxPhysicalRequests => 2 * MaxLogicalCalls;
 }
 
@@ -99,7 +101,9 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
     public byte[] ToJsonBytes()
     {
         VerifyArtifacts();
-        return JsonSerializer.SerializeToUtf8Bytes(this, Wire);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(this, Wire);
+        if (bytes.Length > 4_194_304) throw new ContractError("WING-ARTIFACT-INVALID");
+        return bytes;
     }
 
     public static WingCouncilReport Read(ReadOnlySpan<byte> utf8)
@@ -127,6 +131,48 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
                 string.IsNullOrWhiteSpace(f.Kind)) || Facts.Select(f => f.FactId).Distinct().Count() != Facts.Count)
             throw new ContractError("WING-ARTIFACT-INVALID");
         foreach (var row in Candidates) row.VerifyAndDecodeFoilDsl();
+        if (Facts.Any(f => f.Kind is "model-answer" or "draft-assessment") ||
+            Versions?.GetValueOrDefault("template.open") == "council-source-open/1")
+            VerifySourceReview();
+    }
+
+    private void VerifySourceReview()
+    {
+        static void Check(bool valid)
+        {
+            if (!valid) throw new ContractError("WING-ARTIFACT-INVALID");
+        }
+        static string? Text(JsonElement d, string name) =>
+            d.ValueKind == JsonValueKind.Object && d.TryGetProperty(name, out var value) &&
+            value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+        Check(Candidates.Count == 0 && Versions?.GetValueOrDefault("template.open") == "council-source-open/1");
+        var seen = new Dictionary<(string Stage, string Seat), string?>();
+        var measured = new HashSet<(string Stage, string Seat)>();
+        foreach (var fact in Facts)
+        {
+            var d = fact.Data;
+            if (fact.Kind == "terminal")
+                Check(Text(d, "pick") == null && Text(d, "runnerUp") == null);
+            if (fact.Kind is not ("model-answer" or "draft-assessment")) continue;
+            string? seat = Text(d, "seat");
+            Check(seat != null && Seats.Any(s => s.SeatId == seat));
+            var key = (fact.Stage, seat!);
+            if (fact.Kind == "draft-assessment")
+            {
+                Check(seen.TryGetValue(key, out string? source) && source != null &&
+                    source == Text(d, "sourceBlake3") && measured.Add(key));
+                continue;
+            }
+            var foil = Text(d, "foilDsl");
+            Check(foil != null && !string.IsNullOrWhiteSpace(Text(d, "answer")) &&
+                d.TryGetProperty("withheld", out var flag) && flag.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+                (!flag.GetBoolean() || foil.Length == 0) &&
+                (fact.Stage is "open" or "collaborate" || fact.Stage is "disconfirm" or "converge" && foil.Length == 0));
+            string? digest = foil!.Length == 0 ? null : Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(foil));
+            Check(Text(d, "sourceBlake3") == digest && seen.TryAdd(key, digest));
+        }
+        Check(seen.Keys.Count(k => k.Stage == "converge") <= 1);
     }
 }
 

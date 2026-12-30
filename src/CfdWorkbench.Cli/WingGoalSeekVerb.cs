@@ -648,6 +648,7 @@ internal static class WingGoalSeekVerb
                 providers = c.Authors.Select(id => seats[id].ProviderKind).ToArray(), c.SourceBlake3, c.SurfaceHash
             }).ToArray();
         var stages = report.Facts.Select(f => f.Stage).Distinct().ToArray();
+        var modelAnswers = CouncilDesignReview.Read(report);
         var decisions = report.Facts.Where(f => f.Kind is "finding" or "adjudication" or "repair" or "repair-check"
             or "repair-none" or "repair-failed" or "repair-conflict" or "lean-skip" or "disposition" or "provider-size-refusal").ToArray();
         if (json)
@@ -656,6 +657,7 @@ internal static class WingGoalSeekVerb
             {
                 schemaVersion = 1, artifactKind = "wing-explain", sourceArtifactKind = report.ArtifactKind,
                 report.RunId, report.PacketBlake3, report.Seed, report.Seats, candidates, stages, decisions,
+                modelAnswers,
                 outcome, stopCode, pick, runnerUp, verificationStatus = WingReportModels.Unverified3dRansStatus
             });
             return;
@@ -690,6 +692,16 @@ internal static class WingGoalSeekVerb
                 _ => null
             };
             if (detail != null) await output.WriteLineAsync(detail);
+        }
+        foreach (var response in modelAnswers)
+        {
+            await output.WriteLineAsync($"Model answer · {response.Stage} · {response.Provider} · {response.Model}");
+            // Prefix every line and escape terminal controls so quotations cannot impersonate an application result.
+            static string Quote(string value) => string.Join("\n", value.ReplaceLineEndings("\n").Split('\n')
+                .Select(line => "> " + new string(line.Select(c => char.IsControl(c) ? ' ' : c).ToArray())));
+            await output.WriteLineAsync(Quote(response.Answer));
+            if (response.FoilDsl.Length > 0) await output.WriteLineAsync(Quote(response.FoilDsl));
+            await output.WriteLineAsync("Workbench assessment · " + response.AssessmentText);
         }
         await output.WriteLineAsync($"Council pick: {pick ?? "none"} · Runner-up: {runnerUp ?? "none"}");
         await output.WriteLineAsync($"{WingReportModels.Unverified3dRansStatus} · Screening only. No 3D RANS verification.");

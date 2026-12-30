@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Assistant;
@@ -341,7 +342,7 @@ internal sealed record CouncilReportProjection(
             var revs = TryLookup(reviewersByKey, key, c.CandidateId);
             string reviewers = revs is { Count: > 0 }
                 ? string.Join(", ", revs)
-                : string.Join(", ", report.Seats.Where(s => !c.Authors.Contains(s.SeatId)).Select(FormatSeatLabel));
+                : "No reviewer recorded";
 
             views.Add(new CouncilCandidateView(
                 Row: c,
@@ -349,7 +350,7 @@ internal sealed record CouncilReportProjection(
                 Slug: slug,
                 Title: title,
                 Attribution: authors,
-                ReviewedBy: string.IsNullOrWhiteSpace(reviewers) ? "independent reviewer" : reviewers,
+                ReviewedBy: reviewers,
                 DragN: bag?.DragN,
                 DragNcrit2N: bag?.DragNcrit2N,
                 DragNcrit4N: bag?.DragNcrit4N,
@@ -407,6 +408,7 @@ internal sealed record CouncilReportProjection(
     {
         string normalized = (rawOutcome ?? "").Trim().ToLowerInvariant();
         if (normalized is "converged") return "converged";
+        if (normalized == "sourcereview") return "source-review";
         if (normalized is "all-vetoed" or "allvetoedfallbacktot1" or "nofeasiblecandidate") return "all-vetoed";
         if (normalized is "fallback-t2" or "fellbacktot2") return "fallback-t2";
         if (normalized is "fallback-t1" or "fellbacktot1") return "fallback-t1";
@@ -623,6 +625,28 @@ internal sealed class CouncilConvergenceCard : Border
 
         if (projection.CoiDismissalRefused)
             root.Children.Add(Note(StudioCopy.CouncilCoiDismissalRefused, "DangerBrush", bold: true));
+
+        int number = 0;
+        foreach (var answer in CouncilDesignReview.Read(report))
+        {
+            number++;
+            root.Children.Add(Note($"Model answer · {answer.Stage} · {answer.Provider} · {answer.Model}", bold: true));
+            TextBox ReadOnlyText(string name, string label, string text)
+            {
+                var box = new TextBox { Name = name + number, Text = text, IsReadOnly = true, AcceptsReturn = true,
+                    TextWrapping = TextWrapping.Wrap };
+                box.Bind(Layoutable.MaxHeightProperty, this.GetResourceObservable("GuidedPayloadMaxHeight"));
+                AutomationProperties.SetName(box, label);
+                return box;
+            }
+            root.Children.Add(ReadOnlyText("CouncilModelAnswer", "Model answer", answer.Answer));
+            var assessment = Note("Workbench assessment · " + answer.AssessmentText);
+            assessment.Name = "CouncilLocalAssessment" + number;
+            root.Children.Add(assessment);
+            if (answer.FoilDsl.Length > 0)
+                root.Children.Add(new Expander { Header = "Inspect FoilDSL draft", Content =
+                    ReadOnlyText("CouncilDraftSource", "FoilDSL draft", answer.FoilDsl) });
+        }
 
         // Terminal outcome notice for non-converged states
         if (projection.Outcome == "cancelled")

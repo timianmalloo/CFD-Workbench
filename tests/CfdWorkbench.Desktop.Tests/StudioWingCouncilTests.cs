@@ -684,6 +684,44 @@ public static class StudioWingCouncilTests
             AssistantProviderKind.GoogleGemini,
             new Dictionary<string, string> { ["open"] = "1.0" });
 
+        const string words = "Round the leading corner.\nKeep the full FoilDSL.";
+        const string prediction = "I predict 8.137% less drag. I could be wrong.";
+        string source = System.Text.Encoding.UTF8.GetString(pickBytes);
+        var sourceConsent = consent with
+        {
+            TemplateVersions = new Dictionary<string, string> { ["open"] = "council-source-open/1" },
+            Packet = consent.Packet with { CanonicalText = JsonSerializer.Serialize(new { userPrompt = words }) }
+        };
+        var sourceReport = realReport with
+        {
+            Candidates = [],
+            Versions = new Dictionary<string, string> { ["template.open"] = "council-source-open/1" },
+            Facts =
+            [
+                RealFact("a1", "model-answer", "open", new { seat = seats[0].SeatId, answer = prediction,
+                    foilDsl = source, sourceBlake3 = pickBlake3, withheld = false }),
+                RealFact("a2", "terminal", "converge", new { outcome = "SourceReview", stage = "converge" })
+            ]
+        };
+        var sourceProjection = CouncilReportProjection.Build(sourceReport);
+        var disclosure = new CouncilConsentCard(sourceConsent, [], () => { }, () => { });
+        var responses = new CouncilConvergenceCard(sourceReport, sourceProjection, _ => { }, () => { });
+        var sourceWindow = new Window { Content = new ScrollViewer { Content = new StackPanel { Children = { disclosure, responses } } },
+            Width = 720, Height = 680 };
+        sourceWindow.Show();
+        DrainUi(sourceWindow);
+        try
+        {
+            Require(disclosure.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilApprovedTurn")?.Text == words && !disclosure.AutoApproveSessionCheck.IsVisible,
+                "A new source disclosure needs visible native text and individual consent.");
+            Require(responses.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilModelAnswer1")?.Text == prediction &&
+                responses.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilDraftSource1")?.Text == source &&
+                responses.GetLogicalDescendants().OfType<TextBlock>().SingleOrDefault(x => x.Name == "CouncilLocalAssessment1")?.Text?.Contains("Workbench assessment") == true &&
+                responses.PromotePickButton == null && responses.Bounds.Width <= 720.5,
+                "Source review must show the prediction, exact source and separate local evidence without promotion.");
+        }
+        finally { sourceWindow.Close(); }
+
         foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast })
         {
             var stack = new StackPanel

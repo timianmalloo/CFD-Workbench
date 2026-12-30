@@ -23,7 +23,8 @@ public enum CouncilOutcome
     FellBackToT2,
     FellBackToT1,
     Cancelled,
-    StoppedByRefusal
+    StoppedByRefusal,
+    SourceReview
 }
 
 /// <param name="MaxEvalsPerArchetype">Goal-seek evaluations per finalist, clamped to 1..8 (MRC-10).</param>
@@ -89,7 +90,7 @@ internal static class CouncilTelemetry
 /// the concrete <see cref="AssistantService"/>, one consented seat at a time; only local code compiles, measures,
 /// sustains a veto or picks. A pick stays Tier-2 screening evidence (<c>Tier2UnverifiedFor3dRans</c>, COMMIT-01).
 /// </summary>
-public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
+public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 {
     public const int OrdinarySeatWorstCaseRequests = 6;
     public const int CoordinatorWorstCaseRequests = 8;
@@ -187,6 +188,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         public CancellationTokenSource? SeatCts;
         public volatile string LivePhase = "queued";
         public AssistantResponseValidation? Validation;
+        public CouncilSourceReply? SourceReply;
         public string? RefusalCode;
         public Dictionary<string, object?>? SizeRefusal;
     }
@@ -292,7 +294,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
 
         var baseline = offline.Strategize(brief, Math.Clamp(options.BaselineCandidateCount, 2, 4), options.StationCount, seed, ct);
         var baselineMeasured = measurer.Measure(new WingGoalSeekRequest(brief, baseline, 1, GoalSeekWall, seed), ct);
-        var templates = CouncilStageTemplates.Versions;
+        var templates = string.IsNullOrWhiteSpace(brief.RawUserPrompt) ? CouncilStageTemplates.Versions : SourceVersions;
         var packet = packets.Build(brief, baseline, baselineMeasured, seed, templates, ct, priorSession);
         var specs = admitted.Select(a => a.Spec).ToArray();
         string consentId = ConsentIdFor(packet, specs, designated.Spec.ProviderKind, templates);
@@ -490,6 +492,9 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                 .ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
             ("seats", run.Seats.Select(s => (object?)s.Id).ToList())));
 
+        if (!string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt))
+            return await SourceStagesAsync(run, progress, ct).ConfigureAwait(false);
+
         // Stage 1 · OPEN ──────────────────────────────────────────────────────────────────────────────────────────
         Enter(run, CouncilStageTemplates.Open, progress);
         var openPlan = run.Seats.Where(s => s.Available)
@@ -625,39 +630,11 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         $"Stage: {stage}\npacketBlake3 = {run.Consent.Packet.PacketBlake3}\nTargets: " +
         string.Join(", ", targets.Select(t => t.Display));
 
-    private static string DesignerPromptDirective(Run run, string stage)
-    {
-        if (string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt))
-            return "";
-
-        return stage switch
-        {
-            CouncilStageTemplates.Open =>
-                "\nDesigner Directive: Execute specifically on every requirement in packet.userPrompt (stated riding conditions, " +
-                "tradeoff priorities, named foil inspirations, section character such as pressure-recovery or camber, planform " +
-                "outline/taper/LE-TE inflection, tip treatment, and arch/moustache dihedral). Map those stated preferences onto " +
-                "the closest admitted Gen catalog profile ids, planformOutline (Tapered, Elliptical, Bell, ReflexHighAspect, " +
-                "LowSweepHighCamber, SweptInflectedSurf, StraightMedian, MoustacheSurf), and archFamily (Flat, Anhedral, Dihedral, " +
-                "Gull, Moustache) while satisfying brief physics targets.",
-            CouncilStageTemplates.Collaborate =>
-                "\nDesigner Directive: Combine Round-1 traits so the hybrid faithfully executes on packet.userPrompt while clearing " +
-                "or improving measured brief receipts.",
-            CouncilStageTemplates.Disconfirm =>
-                "\nDesigner Directive: Challenge target candidates on deterministic receipt thresholds and fidelity to " +
-                "packet.userPrompt (reserve HardVeto strictly for receipt threshold crossings; emit Major or Advisory findings " +
-                "with typed repairs when a candidate departs from packet.userPrompt).",
-            CouncilStageTemplates.Converge =>
-                "\nDesigner Directive: Adjudicate findings strictly against Veto Evidence, and among eligible feasible candidates " +
-                "rank highest the design that most faithfully executes on packet.userPrompt.",
-            _ => ""
-        };
-    }
 
     private static StagePrompt OpenPrompt(Run run)
     {
         string packet = run.Consent.Packet.CanonicalText;
         string user = Header(run, CouncilStageTemplates.Open, []) +
-            DesignerPromptDirective(run, CouncilStageTemplates.Open) +
             "\nPacket (canonical JSON): " + packet;
         return new(AssistantProposalKind.WingStrategy, user, [], packet, null, []);
     }
@@ -667,7 +644,6 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         string ledger = LedgerText(round1);
         string packet = run.Consent.Packet.CanonicalText;
         string user = Header(run, CouncilStageTemplates.Collaborate, round1) +
-            DesignerPromptDirective(run, CouncilStageTemplates.Collaborate) +
             "\nLedger (blind JSON): " + ledger +
             "\nPacket (canonical JSON): " + packet;
         if (round1.Count > 0 && round1.All(c => !c.Feasible))
@@ -684,7 +660,6 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         string ledger = LedgerText(targets);
         string packet = run.Consent.Packet.CanonicalText;
         string user = Header(run, CouncilStageTemplates.Disconfirm, targets) +
-            DesignerPromptDirective(run, CouncilStageTemplates.Disconfirm) +
             "\nLedger (blind JSON): " + ledger +
             "\nPacket (canonical JSON): " + packet;
         return new(AssistantProposalKind.WingCouncilReview, user, Fences(targets), packet + "\n" + ledger,
@@ -702,7 +677,6 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             ("clearedOnChild", f.ClearedOnChild))).ToList());
         string packet = run.Consent.Packet.CanonicalText;
         string user = Header(run, CouncilStageTemplates.Converge, pool) +
-            DesignerPromptDirective(run, CouncilStageTemplates.Converge) +
             "\nLedger (blind JSON): " + ledger +
             "\nFindings and Veto Evidence (JSON): " + evidence + "\nPacket (canonical JSON): " + packet;
         var fences = Fences(pool).Concat(findings.Select(f =>
@@ -823,8 +797,12 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             var input = new AssistantValidationInput(AssistantArea.Setup, prompt.Kind, SharedContextText: prompt.Shared,
                 UserPrompt: prompt.User, FallbackText: FallbackText, PacketBlake3: run.Consent.Packet.PacketBlake3,
                 CouncilStage: stage, CouncilTargets: prompt.Targets);
-            var request = new AssistantPreviewRequest(AssistantArea.Setup, prompt.Kind, CouncilStageTemplates.SystemPrompt(stage),
-                prompt.User, prompt.Excerpts, KnowledgeQuery, ValidationContext: input, CouncilSeat: seat.Spec);
+            string? challenge = string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt) ? null : Guid.NewGuid().ToString("N");
+            string instructions = challenge == null ? CouncilStageTemplates.SystemPrompt(stage) :
+                SourceInstructions(stage, run.Consent.Packet.PacketBlake3, challenge);
+            var request = new AssistantPreviewRequest(AssistantArea.Setup, prompt.Kind, instructions,
+                prompt.User, prompt.Excerpts, KnowledgeQuery, ValidationContext: input, CouncilSeat: seat.Spec)
+                { SourceChallenge = challenge };
             var preview = await assistant.PreparePreviewAsync(request, RedactionContext.Empty, ct).ConfigureAwait(false);
             if (!preview.Allowed || preview.Prepared is not { } prepared)
             {
@@ -969,7 +947,11 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                     lock (run.Sync)
                     {
                         acceptedSeat = seat.Available;
-                        if (acceptedSeat) call.Validation = validation;
+                        if (acceptedSeat)
+                        {
+                            call.Validation = validation;
+                            call.SourceReply = exec.SourceReply;
+                        }
                         call.Finished = true;
                     }
                     if (!acceptedSeat)
@@ -1053,12 +1035,14 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     private static void CheckCoverage(Run run, SeatCall call)
     {
         var c = run.Consent;
-        string version = CouncilStageTemplates.Versions[call.Stage];
+        bool source = !string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt);
+        string version = (source ? SourceVersions : CouncilStageTemplates.Versions)[call.Stage];
         bool covered = c.Accepted && c.Seats.Contains(call.Seat.Spec) && call.Prepared.CouncilSeat == call.Seat.Spec &&
             c.TemplateVersions.TryGetValue(call.Stage, out var consented) && consented == version &&
             call.Prepared.Payload.SystemPrompt.Contains(version, StringComparison.Ordinal) &&
             call.Input.PacketBlake3 == c.Packet.PacketBlake3 &&
-            call.Prepared.Payload.UserPrompt.Contains(c.Packet.PacketBlake3, StringComparison.Ordinal) &&
+            (source ? CoversSource(call, c.Packet) :
+                call.Prepared.Payload.UserPrompt.Contains(c.Packet.PacketBlake3, StringComparison.Ordinal)) &&
             call.Prepared.EndpointOrigin == call.Seat.Spec.EndpointOrigin &&
             call.Prepared.Frontier == call.Seat.Spec.ModelId && CheckPromptSize(call.Prepared.Payload) == null;
         if (!covered)
@@ -1112,6 +1096,10 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         foreach (var call in calls.OrderBy(c => c.Seat.Index))
         {
             foreach (var attempt in call.Attempts) Fact(run, "attempt", call.Stage, attempt);
+            if (call.SourceReply is { } reply)
+                Fact(run, "model-answer", call.Stage, Map(("seat", call.Seat.Id), ("answer", reply.Answer),
+                    ("foilDsl", reply.FoilDsl), ("withheld", reply.SourceWithheld),
+                    ("sourceBlake3", reply.FoilDsl.Length == 0 ? null : Identity.Blake3(Encoding.UTF8.GetBytes(reply.FoilDsl)))));
             if (cancelled && call.InFlightOrdinal >= 0)
                 Fact(run, "attempt", call.Stage, Map(("stage", call.Stage), ("seat", call.Seat.Id), ("ordinal", call.InFlightOrdinal),
                     ("consentId", run.Consent.ConsentId), ("modelId", call.Seat.Spec.ModelId.Value), ("result", "aborted"),
@@ -1542,7 +1530,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     {
         int seated = run.Seats.Count(s => s.Available);
         int lost = run.Seats.Length - seated;
-        bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.AllVetoedFallbackToT1
+        bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.SourceReview or CouncilOutcome.AllVetoedFallbackToT1
             or CouncilOutcome.NoFeasibleCandidate;
         string badge = outcome switch
         {

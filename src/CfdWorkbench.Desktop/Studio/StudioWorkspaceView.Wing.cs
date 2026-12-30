@@ -1150,7 +1150,7 @@ public partial class StudioWorkspaceView
         string? rawUserPrompt;
         if (!string.IsNullOrWhiteSpace(args.NaturalBriefText))
         {
-            rawUserPrompt = args.NaturalBriefText.Trim();
+            rawUserPrompt = args.NaturalBriefText;
             activeUserRawBriefPrompt = rawUserPrompt;
         }
         else if (applyingInfeasibleGrillAdjustment)
@@ -1726,7 +1726,7 @@ public partial class StudioWorkspaceView
             excludedSummaries,
             AutoPromoteWinner: autoPromoteWinner);
 
-        if (autoPromoteWinner && IsCouncilSessionAutoApproveEnabled)
+        if (!consent.UsesSourceReplies && autoPromoteWinner && IsCouncilSessionAutoApproveEnabled)
         {
             AppendStreamEntry("slash-command", rawCommand, StudioCopy.CouncilAutoApproveSessionNotice);
             var autoTask = ApproveCouncilConsentAsync();
@@ -1770,6 +1770,7 @@ public partial class StudioWorkspaceView
             onApprove: () => { activeCouncilRunTask = ApproveCouncilConsentAsync(); },
             onCancel: DeclineCouncilConsent,
             initialSessionAutoApprove: IsCouncilSessionAutoApproveEnabled,
+            originalTurn: brief.RawUserPrompt,
             onSessionAutoApproveChanged: enabled => IsCouncilSessionAutoApproveEnabled = enabled,
             inSituSeatOptions: inSituOptions,
             onRebindSeats: RebindCouncilSeatsInSitu,
@@ -2047,7 +2048,7 @@ public partial class StudioWorkspaceView
         PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
 
-        if (succeeded && pending.AutoPromoteWinner)
+        if (succeeded && !pending.Consent.UsesSourceReplies && pending.AutoPromoteWinner)
         {
             var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
             if (winner is not null)
@@ -2184,6 +2185,8 @@ public partial class StudioWorkspaceView
             return StudioCopy.CouncilFallbackSingleModel(projection.FallbackProvider, projection.FallbackModel);
         if (projection.Outcome == "fallback-t1")
             return StudioCopy.CouncilFallbackOffline;
+        if (projection.Outcome == "source-review")
+            return "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.";
         if (projection.Outcome == "stopped-oversize")
             return StudioCopy.CouncilPromptOversize(projection.StageReached);
         if (projection.Outcome == "stopped-stale")
