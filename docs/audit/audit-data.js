@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T11:52:43Z",
+  "generated": "2026-12-30T13:48:43Z",
   "audit": [
     {
       "actor": null,
@@ -59807,6 +59807,48 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T11:30:28Z",
       "duration_seconds": 1335.0
+    },
+    {
+      "id": "al-01MB3F41W1AE2TAEKG24A4RN5E",
+      "shortname": "Claude takes the lead: Fable owner, Opus coordinator, run all waves",
+      "datetime": "2026-12-30T12:34:40Z",
+      "session": "opus-coord-8w",
+      "prompt": "#1: continue the plan as outlined above\n#2: yes have claude take both lead roles, Fable as owner, Opus as coordinator\n#3: use Grok and Gemini in constrained ways Grok-scientific,physics, technical  Gemini(agy) for very specific bounded tasks\n#4: two Claude accounts: configure things locally so both profiles can be switched and run at the same time in different CLI instances; this one is the main owner and coordinator instance; use Opus in the other account as an option to scale out further if needed\n#5: continue executing autonomously on all waves and tasks, use the owner for decisions but give a periodic breakdown of waves, tasks and key decisions so the human can monitor",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB3KBMP3EV9ZEMWJ1N10VTMQ",
+      "shortname": "joint-1-mesh-and-stiffness",
+      "datetime": "2026-12-30T13:48:43Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/joint-1 into main",
+      "summary": "MS r2b: 380 of the 538 low-determinant cells of the fine mesh lie within 1 mm of the tip cap; no solve, so the effect on drag is not measured. Harvest refuses a case record whose wall treatment is not the one in 0/nut; Core refuses the determinant of a cut wedge outside the first column; an open-cells line that cannot be read refuses the log. OP r2a (FR-204): the stiffness screen runs for every free channel but twist and dihedral, refusals are counted from their stored codes, and an older record says that the screen is not recorded. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 409 D3, 410 D4 and D5, 411 D4, 413 D9, D10 and D12, 415. MS r2b joins with the narrower claim that the wall-treatment check stands only where a case record exists; a harvest of a folder with no record is no evidence of its wall treatment, FR-231 stays open, and RL r2 closes it before it joins.",
+      "done_when": "MS r2b: CFD lens Fable 5.2 and Sonnet 5.6; reader of record Fable 5.2 (PASS-WITH-CONDITIONS, condition ruled in 415). OP r2a: structures lens Opus 5.6 (veto cleared), design-optimization lens Fable 5.2; reader of record Fable 5.2. Grok read not run.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T13:25:33Z",
+      "duration_seconds": 1390.0
     }
   ],
   "changes": [
@@ -65940,6 +65982,60 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB3A36WTQSF36V1RN3YQ1WFM",
       "session": "astra-owner-1230"
+    },
+    {
+      "id": "mail-01MB3F546QWD4V5P0GF9M4YEST",
+      "ts": "2026-12-30T12:35:15Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3F54654D2M5QABJVQRD3MY",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3FWX2A1CSF8HFKWZR257B3",
+      "ts": "2026-12-30T12:48:14Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3F54654D2M5QABJVQRD3MY",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3GK2G3AMTD73D9TR0HD4YR",
+      "ts": "2026-12-30T13:00:20Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3GK2FJNEPSPAVCMHGH3CY8",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3GSGCJE2V582KG4PAN19A6",
+      "ts": "2026-12-30T13:03:51Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3GK2FJNEPSPAVCMHGH3CY8",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3GXF5KTFX1G7MAT3D9WVQ5",
+      "ts": "2026-12-30T13:06:01Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3GXF566QMH9YWPS59PQT7Y",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3H0E46Q42ZM97H8GZ5QS3P",
+      "ts": "2026-12-30T13:07:38Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3GXF566QMH9YWPS59PQT7Y",
+      "session": "fable-owner-8w"
     }
   ]
 };

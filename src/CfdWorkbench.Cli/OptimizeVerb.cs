@@ -142,7 +142,8 @@ internal static class OptimizeVerb
                 terminationReason = outcome.TerminationReason,
                 evaluationsRun = outcome.EvaluationsRun,
                 feasibleCount = outcome.FeasibleCount,
-                notJudged = outcome.NotJudgedStatement,
+                notJudged = OptimizationCopy.ResultStatement(outcome.Experiment.Definition.Variables, outcome.NotJudgedStatement),
+                stiffnessRefusals = outcome.StiffnessRefusals,
                 candidateCount = outcome.CandidateCount,
                 candidates = outcome.Experiment.Candidates.Select(c => new
                 {
