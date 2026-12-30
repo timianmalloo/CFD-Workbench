@@ -149,7 +149,14 @@ public static partial class LiveGpuStudioDesktopTests
         foreach (var (alpha, yaw) in new[] { (8.0, 0.0), (4.0, 5.0) })
         {
             At(studio, controller, window, alpha, 0.0, yaw);
-            var said = TierText(controller, studio, window).Append(Status(studio)).Append(PumpTask(studio.ExecuteCommandAsync("/analyze")).ReceiptLine.Split('\n').Single(l => l.StartsWith("Live GPU", StringComparison.Ordinal))).ToArray();
+            var tier = TierText(controller, studio, window);
+            // The strip and the 2D slice each say that the yaw is not in the pressure, and only while there is a yaw.
+            string strip = studio.FindControl<TextBlock>("LiveGpuHudText")!.Text ?? "";
+            const string words = "yaw is not in the pressure";
+            var places = new[] { ("the strip", strip.Contains(words, StringComparison.Ordinal)), ("the slice", tier.Any(t => t != strip && t.Contains(words, StringComparison.Ordinal))) };
+            if (places.Where(p => p.Item2 != (yaw != 0.0)).Select(p => p.Item1).ToArray() is { Length: > 0 } wrong)
+                throw new InvalidOperationException($"at {yaw} deg yaw the words '{words}' are {(yaw != 0.0 ? "missing" : "shown")} in {string.Join(" and ", wrong)}: {strip}");
+            var said = tier.Append(Status(studio)).Append(PumpTask(studio.ExecuteCommandAsync("/analyze")).ReceiptLine.Split('\n').Single(l => l.StartsWith("Live GPU", StringComparison.Ordinal))).ToArray();
             var numbers = said.Where(t => FlowNumber.IsMatch(t.Replace("Cf,x > 0", "", StringComparison.Ordinal)) && !t.Contains(" not shown: ", StringComparison.Ordinal)).ToArray();
             if (numbers.Length > 0 || !said.Any(t => t.Contains("not shown", StringComparison.Ordinal)))
                 throw new InvalidOperationException($"at {alpha} deg and {yaw} deg yaw the tier prints no lift, critical speed or minimum Cp, and says so: {string.Join(" | ", numbers)}");

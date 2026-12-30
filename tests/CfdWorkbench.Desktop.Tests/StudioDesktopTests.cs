@@ -1242,6 +1242,22 @@ public static class StudioDesktopTests
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' failed: {applyOutcome.ReceiptLine}");
         if (string.Equals(controller.Inspection!.Authored.Binding.SurfaceHash ?? "", hashBefore, StringComparison.Ordinal))
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' did not change SurfaceHash.");
+
+        // The missing drag says why in the receipt of /analyze, in the goal row of the table, and in the table's own row, which stands where there is no narrative.
+        const string noDrag = "Not assessed: a part of the wing has no section drag, because ";
+        var silent = new List<string>();
+        string receipt = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
+        if (!receipt.Contains("Drag " + noDrag, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
+        foreach (bool withNarrative in new[] { true, false })
+        {
+            studio.SetRightSurface(StudioRightSurface.Flow3D);
+            if (!withNarrative) typeof(StudioWorkspaceView).GetField("latestNarrative", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(studio, null);
+            studio.SetRightSurface(StudioRightSurface.Table);
+            string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
+            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(noDrag, StringComparison.Ordinal)))
+                silent.Add((withNarrative ? "the goal row: " : "the table's own row: ") + string.Join(" / ", rows));
+        }
+        if (silent.Count > 0) throw new InvalidOperationException("a missing drag does not say why in " + string.Join(" | ", silent));
     }
 
     private static void CheckPaletteGrillingLiveRunAndPersistence()

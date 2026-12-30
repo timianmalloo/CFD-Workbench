@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -55,10 +56,12 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
+        Check("Studio_Numerals_ARankOfOurOwnTextSupportsNoNumber", RankIsNoEvidence);
         Check("Studio_Orchestrator_ByokLoopbackTakesListMarksOut_AndChecksWhatItShows", OrchestratorByokListMarks);
         Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsEveryNumberSignThatWasNotRead", OrchestratorByokEveryNumberSignIsRead);
         Check("Studio_LocalEstimate_AStripWithoutSectionDrag_GivesNoTotalAndNoLiftToDrag_AndSaysWhy", LocalDragNeedsEveryStrip);
+        Check("Studio_SolvedRun_ForceVectorsFromTheWall_HaveALiftAndNoDrag", SolvedForceVectorsHaveNoDrag);
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
         Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
         Check("Studio_Architecture_AnalysisNeverReferencesEditExecutorOrSession", ArchitectureNoEditExecutor);
@@ -1314,6 +1317,17 @@ internal static class StudioAnalysisTests
         Must(StudioOrchestrator.FindUngroundedNumerals("The tip has 57 mm.", [], $"It has 5{counts.MetWords}7 mm.", counts).Count == 1, "the texts on both sides of a count do not become one new number");
     }
 
+    /// <summary>V-26: the ranks of our own list of next actions are positions, so they support no number in the reply.</summary>
+    private static void RankIsNoEvidence()
+    {
+        string ours = StudioNarrativeBuilder.BuildNarrative(GroundedInputs().Input).FullPlainText;
+        // The number and the title of each action, as our text writes them; the rest of the line can hold the same number as a value.
+        var ranked = Regex.Matches(ours, @"(?m)^(\d{1,2})\. [^\[\r\n]*").ToArray();
+        var wrong = ranked.Where(m => !StudioOrchestrator.FindUngroundedNumerals($"About {m.Groups[1].Value} strips separate near the tip.", [], m.Value).SequenceEqual([m.Groups[1].Value]))
+            .Select(m => m.Value).ToArray();
+        Must(ranked.Length > 1 && wrong.Length == 0, $"a rank of our own text supports no number: {wrong.Length} of {ranked.Length} do: " + string.Join("; ", wrong));
+    }
+
     /// <summary>
     /// V-26, the AI Systems reads: a list mark is not judged, it is taken out. What is checked is what is shown, so a value that stands as a
     /// list mark is never seen, a list is shown with bullets, and every number that stays needs its support.
@@ -1359,7 +1373,7 @@ internal static class StudioAnalysisTests
     private static void OrchestratorByokEveryNumberSignIsRead()
     {
         var (input, all) = GroundedInputs();
-        var ledger = all.Where(f => (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) is not (8 or 5 or 850)).ToArray();
+        var ledger = all.Where(f => (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) is not (4 or 5 or 7 or 8 or 9 or 850)).ToArray();
         double area = ledger.Single(f => f.Name == "area (cm2)").Value, span = ledger.Single(f => f.Name == "span (mm)").Value;
         string A = area.ToString("G6", CultureInfo.InvariantCulture), S = span.ToString("G6", CultureInfo.InvariantCulture);
         double cp = ledger.Single(f => f.Name == "local minimum Cp").Value;
@@ -1374,6 +1388,8 @@ internal static class StudioAnalysisTests
             ("The span is 850mm.", false), ("The lift is 10\u2078 N.", false), ("The span is \U0001D7E0 metres.", false), ("See item \u2467 first.", false), ("The wing is an x850 type.", false), ("The span is S-850.", false),
             ($"The span is {S[..1]}\u200B{S[1..]} mm.", false),
             ($"The wing has {A} cm\u00B2 of area.", true), ($"The wing has {A} cm2 of area.", true), ($"Span (mm)........{S}", true), ($"The span is {S}mm.", true),
+            // The edge of our own names: one digit further is a number.
+            ("The wing is a 9D shape.", false), ("The wing is a 4D shape.", false), ("Ncrit 7 stands for clean water.", false), ("The wing has 5 cm8 of area.", false), ($"The wing has {A} cm8 of area.", false), ("The load goes with V8.", false),
             ("A 3D run says more than the 2D panels, and the 1D beam is a sizing estimate.", true), ("Ncrit 4 stands for clean water.", true),
         ];
         using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. cases.Select(c => LoopbackReply.AnthropicText(QaJson(c.Said)))]);
@@ -1405,6 +1421,18 @@ internal static class StudioAnalysisTests
         var preview = LocalFlowBundleSynthesizer.Synthesize(Foil(), "r1", local.SurfaceHash, 25.0, 2.5, water: local.Water);
         Must(preview.Cl is not null && preview.Cd is null && preview.SpanForceVectors!.Any(f => double.IsNaN(f.DragPerMeterN)) && preview.SpanForceVectors!.All(f => f.LocalCd is not 0),
             $"the local 3D preview has no total drag either: Cd {preview.Cd}");
+    }
+
+    /// <summary>Ruling 414, item 6: the wall samples of a solved run give a section lift. A drag from them was an estimate under the badge of the run.</summary>
+    private static void SolvedForceVectorsHaveNoDrag()
+    {
+        var local = LocalFlowBundleSynthesizer.Synthesize(Foil(), "r1", "surface", 18.0, 4.0);
+        var solved = LocalFlowBundleSynthesizer.EnrichForPresets(local with { SpanForceVectors = null });
+        var forces = solved.SpanForceVectors!;
+        Must(forces.Count > 2 && forces.All(f => double.IsFinite(f.LiftPerMeterN) && double.IsFinite(f.LocalCl)), $"every vector has a lift ({forces.Count})");
+        var drags = forces.Where(f => !double.IsNaN(f.DragPerMeterN) || !double.IsNaN(f.LocalCd) || f.DragFx != 0 || f.DragFy != 0 || f.DragFz != 0)
+            .Select(f => string.Create(CultureInfo.InvariantCulture, $"span {f.Eta:0.00}: {f.DragPerMeterN:0.0} N/m, Cd {f.LocalCd:0.0000}")).ToArray();
+        Must(drags.Length == 0, $"{drags.Length} of {forces.Count} vectors of a solved run have a drag that the run did not give: " + string.Join("; ", drags));
     }
 
     private static void OrchestratorByokGrounded()
