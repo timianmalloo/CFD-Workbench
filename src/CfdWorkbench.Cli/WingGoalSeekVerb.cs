@@ -631,6 +631,10 @@ internal static class WingGoalSeekVerb
         fact != null && fact.Data.ValueKind == JsonValueKind.Object && fact.Data.TryGetProperty(key, out var value)
             && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    private static int? Number(CouncilFact fact, string key) =>
+        fact.Data.ValueKind == JsonValueKind.Object && fact.Data.TryGetProperty(key, out var value)
+            && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
+
     private static async Task ExplainCouncilAsync(TextWriter output, WingCouncilReport report, string? slug, bool json)
     {
         var terminal = report.Facts.LastOrDefault(f => f.Kind == "terminal");
@@ -680,7 +684,8 @@ internal static class WingGoalSeekVerb
                 "repair-check" => $"Repair check {Field(f, "finding")} · {Field(f, "child")} · {Field(f, "verdict")}",
                 "repair-none" or "repair-failed" or "repair-conflict" => $"Repair {Field(f, "candidate")} · {f.Kind} {Field(f, "code")}",
                 "provider-size-refusal" => string.Create(CultureInfo.InvariantCulture,
-                    $"{Field(f, "provider")} refused the request as too large for {Field(f, "modelId")} (HTTP {f.Data.GetProperty("httpStatus").GetInt32()}) at stage {f.Stage}. The prompt was {f.Data.GetProperty("promptUtf8Bytes").GetInt32():N0} bytes."),
+                    $"{Field(f, "provider")} refused the request as too large for {Field(f, "modelId")} (HTTP {Number(f, "httpStatus")?.ToString(CultureInfo.InvariantCulture) ?? "Not recorded"}) at stage {f.Stage}. ") +
+                    (Number(f, "promptUtf8Bytes") is { } size ? string.Create(CultureInfo.InvariantCulture, $"The prompt was {size:N0} bytes.") : "Prompt size: Not recorded."),
                 "disposition" when Field(f, "disposition") == "ruled-out" => $"Ruled out · {Field(f, "candidate")}",
                 _ => null
             };

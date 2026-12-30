@@ -200,6 +200,17 @@ internal static class WingCouncilCliTests
             Require(explain.Contains(label), $"Missing {label}");
         Require(explain.Contains("GoogleGemini refused the request as too large for gemini-4-carbon (HTTP 413) at stage open. The prompt was 46,228 bytes."),
             "The size refusal is not named as the provider's: " + explain);
+        var bare = edited.DeepClone();
+        var refusal = bare["facts"]!.AsArray().Single(f => f!["kind"]!.GetValue<string>() == "provider-size-refusal")!["data"]!.AsObject();
+        refusal.Remove("httpStatus");
+        refusal["promptUtf8Bytes"] = "46228";
+        string barePath = Path.Combine(dir, "bare.json");
+        File.WriteAllText(barePath, bare.ToJsonString());
+        string? unread = null;
+        try { explain = await InvokeAsync(0, null, "wing", "explain", barePath); }
+        catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException) { unread = e.Message; }
+        Require(unread == null, "wing explain does not exit 0 on a size refusal without its numbers: " + unread);
+        Require(explain.Contains("(HTTP Not recorded) at stage open. Prompt size: Not recorded."), "Missing numbers do not read Not recorded: " + explain);
         var chunks = edited["candidates"]![1]!["foilDslBase64Chunks"]!;
         string chunk = chunks[0]!.GetValue<string>();
         chunks[0] = (chunk[0] == 'A' ? "B" : "A") + chunk[1..];
