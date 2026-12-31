@@ -81,6 +81,8 @@ A share mode alone is not used as the sign: a virus scanner or a viewer can caus
 **A reader never takes the lock.** It opens the file for read, shares read, write and delete, and reads the one locked byte past the end. While an owner lives Windows refuses that read with error 33; with no owner it
 returns "end of file". The lines themselves can always be read. A probe on this machine (two processes, 2026-12-30, one run) gave exactly these two answers, before, during and after the owner's life, and of 2,000
 starts of a writer beside such a reader none was blocked. A foreign program that does not share write can stop a writer from opening the file: that start is refused as "cannot tell".
+**A short foreign hold is waited out.** A virus scanner can keep the file for a moment. Every open of the program tries again for one second, 10 times, 100 ms apart, when Windows says that the file is in use: the append (which reads the lines first), the start-up survey,
+the start gate, retention, `--close`, `--delete` and the check of a runs folder. Only after that second is the answer "cannot tell", "in use" or a line that was not written.
 
 **Who takes it.** Four acts do: a run, a trim by retention, `--close` and `--delete`. A reader's answer is advice; each act judges the file again after it has the lock. An act tries for the lock 10 times, 100 ms apart, then gives up
 and says that the folder is in use: retention skips the folder, the others refuse. So two acts can delay each other by one second, and a reader delays nobody.

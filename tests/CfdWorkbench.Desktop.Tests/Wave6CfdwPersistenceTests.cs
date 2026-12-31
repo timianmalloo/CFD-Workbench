@@ -106,6 +106,9 @@ public static class Wave6CfdwPersistenceTests
                 window.Show();
                 Settle(window);
                 DesktopChecks.PumpToCompletion(host.OpenFileAsync(cfdwPath), "shell open wing.cfdw", TimeSpan.FromSeconds(15));
+                // The list is published after the open has ended: wait for it, with a bound (red twice on 2026-12-30).
+                for (var since = System.Diagnostics.Stopwatch.StartNew(); since.Elapsed < TimeSpan.FromSeconds(10) && seenRecent?.Any(e => string.Equals(e.Path, cfdwPath, StringComparison.Ordinal)) != true; Thread.Sleep(10))
+                    Settle(window);
                 Settle(window);
                 if (seenRecent is null || !seenRecent.Any(e => string.Equals(e.Path, cfdwPath, StringComparison.Ordinal)))
                     throw new InvalidOperationException("ShellHost did not publish wing.cfdw through RecentLoaded.");

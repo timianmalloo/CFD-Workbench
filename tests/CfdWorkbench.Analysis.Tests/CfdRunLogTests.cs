@@ -25,6 +25,7 @@ internal static class CfdRunLogTests
         Check("RunLog_StartLineCannotBeWritten_StartsNothing", StartLineFails);
         Check("RunLog_ProcessesBeforeTheStartLine_AreTheCoreCountOnly", ProcessesBeforeTheStartLine);
         Check("RunLog_Owner_IsSeenWithoutALock_AndGoneWithItsProcess", OwnerProcess);
+        Check("RunLog_AShortForeignHold_IsWaitedFor_AtEveryOpen", ShortForeignHold);
         Check("RunLog_TornDamagedAndNewer_EachItsState_NoLineIsAdded", TornDamagedNewer);
         Check("RunLog_Interrupted_ReportedByName_InItsOwnDistro", InterruptedIsReported);
         Check("RunLog_Retention_KeepsWhatIsNotOver_JudgesAgainUnderItsHold", RetentionKeeps);
@@ -289,6 +290,59 @@ internal static class CfdRunLogTests
             }
             stop.Cancel();
             reading.Wait();
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// A virus scanner or a viewer can keep the log for a moment. Each open of the product waits it out: the line is written, and nobody is told
+    /// that a log cannot be read, that a run is not there, or that a runs folder is refused.
+    /// </summary>
+    private static void ShortForeignHold()
+    {
+        string root = NewRoot();
+        try
+        {
+            var wrong = new List<string>();
+            // Held for 300 ms, in the way that shuts the product's next open out. While a run owns the log only a handle that lets others write can be there.
+            void During(string what, string folder, FileShare share, Action act)
+            {
+                using var foreign = new FileStream(CfdRunLog.PathOf(folder), FileMode.Open, FileAccess.Read, share);
+                var letGo = Task.Run(async () => { await Task.Delay(300); foreign.Dispose(); });
+                try { act(); }
+                catch (Exception e) when (e is IOException or ContractError or InvalidOperationException) { wrong.Add($"{what}: {e.GetType().Name} {e.Message}"); }
+                letGo.GetAwaiter().GetResult();
+            }
+            string one = Id(), run = Path.Combine(root, "a", "runs", "key-a");
+            Directory.CreateDirectory(run);
+            using (var hold = CfdRunLogHold.Create(run))
+            {
+                During("the start line", run, FileShare.Write, () => Start(hold, one));
+                During("the last line", run, FileShare.Write, () => hold.Ended(one, At, "Completed", null));
+            }
+            Equal(CfdRunLogState.Ended, CfdRunLog.Read(run).State, "both lines are there");
+            string two = Id(), left = Folder(root, "b", h => Start(h, two));
+            During("the survey", left, FileShare.None, () => Equal("Interrupted", string.Join(",", CfdRunRecovery.RecoverInterruptedRunsAsync(root, Distro([])).GetAwaiter().GetResult().Select(f => f.State)), "what it says"));
+            During("the finished runs", run, FileShare.None, () => Equal(1, CfdRunRecovery.FindAbsent(root, _ => true, _ => false).Count, "what it says"));
+            During("the start gate", left, FileShare.None, () => CfdStartGate.EnterAsync(root, Distro([]), CancellationToken.None).GetAwaiter().GetResult().Dispose());
+            During("--close", left, FileShare.None, () => Equal<string?>(null, CfdRunRecovery.CloseAsync(root, two, Distro([])).GetAwaiter().GetResult(), "the answer"));
+            During("--delete", left, FileShare.None, () => Equal<string?>(null, CfdRunRecovery.DeleteAsync(root, two, Distro([])).GetAwaiter().GetResult(), "the answer"));
+            File.WriteAllText(CfdRunLog.PathOf(root), "");
+            During("a runs folder below a stray empty log", root, FileShare.None, () => Equal<string?>(null, RunSetupRefusals.CheckRunsFolder(Path.Combine(root, "mine"), RunsFolderChoice.Chosen)?.Message, "the answer"));
+            File.Delete(CfdRunLog.PathOf(root));
+
+            // A hold that lasts is said as before, and the start gate does not wait for it ten times over.
+            using (new FileStream(CfdRunLog.PathOf(run), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Equal(CfdRunLogState.CannotTell, CfdRunLog.Read(run).State, "a hold that lasts");
+                var watch = Stopwatch.StartNew();
+                string answer = "started";
+                try { CfdStartGate.EnterAsync(root, Distro([]), CancellationToken.None).GetAwaiter().GetResult().Dispose(); }
+                catch (ContractError e) { answer = e.Code; }
+                Equal(CfdStartGate.BusyCode, answer, "a start beside it");
+                Equal(true, watch.Elapsed < TimeSpan.FromSeconds(5), $"the gate answered after {watch.ElapsedMilliseconds} ms");
+            }
+            Equal("", string.Join(" | ", wrong), "what a hold of 300 ms broke");
         }
         finally { Directory.Delete(root, recursive: true); }
     }

@@ -44,6 +44,18 @@ public sealed record OptimizationVariable(
     double UpperBound,
     bool Frozen);
 
+/// <summary>
+/// The stiffness rule of one optimization: the relative floor, or a limit that a person stated. <paramref name="Basis"/> names every input
+/// of the sizing that is not stored beside it; a stated limit also stores its construction and laminate, without which its value has no
+/// meaning. An optional part that is absent is not written.
+/// </summary>
+public sealed record OptimizationStiffnessRule(
+    string Rule,
+    string Basis,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? MaxTipDeflectionPercentSemispan = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Construction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LaminateId = null);
+
 /// <summary>Authored inputs of an Area 4 multipoint optimization experiment; immutable once Queued (XS-02, XS-03).</summary>
 public sealed record OptimizationDefinition(
     string Tier,
@@ -60,7 +72,9 @@ public sealed record OptimizationDefinition(
     string RobustnessRule,
     int MaxEvaluations,
     double WallBudgetSeconds,
-    int Seed);
+    int Seed,
+    // Absent in a record of an older build. The attribute keeps that record's hash and bytes; the default lets it be read.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OptimizationStiffnessRule? StiffnessRule = null);
 
 /// <summary>Per-operating-point evaluation metrics for one candidate vector (non-additive).</summary>
 public sealed record OptimizationPointEvaluation(
@@ -214,6 +228,12 @@ public static class OptimizationRecords
     public const string LadderRungVlmCheckedStored = "vlm-checked";
     public const string LadderRungSurrogateCandidate = "surrogate-candidate";
 
+    public const string StiffnessRelativeFloor = "relative-floor";
+    public const string StiffnessStatedLimit = "stated-limit";
+    /// <summary>Load factor 1 on the largest required load of the operating points, elliptic over the span; fibre bias 0; aerodynamic centre
+    /// and elastic axis at 0.25 of the chord; with the relative floor, a solid section of ud-sm-carbon-135.</summary>
+    public const string StiffnessBasisMaxPointLoad = "one-g-max-point-load/1";
+
     public static readonly string[] EditableChannels = ["leading", "trailing", "dihedral", "twist", "thickness"];
     public static readonly string[] StructuralProxyKinds =
     [
@@ -227,6 +247,11 @@ public static class OptimizationRecords
 
     public static bool IsStructuralProxy(string kind) =>
         StructuralProxyKinds.Contains(kind, StringComparer.Ordinal);
+
+    /// <summary>A free control of any channel but twist and dihedral may change a section's size (FR-204). The stored basis /1 rests on
+    /// this set.</summary>
+    public static bool FreesASectionSize(IEnumerable<OptimizationVariable> variables) =>
+        variables.Any(v => !v.Frozen && v.Channel is not ("twist" or "dihedral"));
 
     /// <summary>BLAKE3 over JCS of the canonical <see cref="OptimizationDefinition"/>.</summary>
     public static string DefinitionHash(OptimizationDefinition definition) =>
@@ -410,6 +435,25 @@ public static class OptimizationRecords
             }
         }
         Guard.Require(freeCount >= 1, "DOC-SCHEMA");
+        if (def.StiffnessRule is { } rule) CheckStiffnessRule(rule, def.Variables);
+    }
+
+    private static void CheckStiffnessRule(OptimizationStiffnessRule rule, IReadOnlyList<OptimizationVariable> variables)
+    {
+        Guard.Require(rule.Basis == StiffnessBasisMaxPointLoad, "DOC-SCHEMA");
+        switch (rule.Rule)
+        {
+            case StiffnessRelativeFloor:
+                Guard.Require(rule is { MaxTipDeflectionPercentSemispan: null, Construction: null, LaminateId: null }, "DOC-SCHEMA");
+                Guard.Require(FreesASectionSize(variables), "DOC-SCHEMA");
+                break;
+            case StiffnessStatedLimit:
+                Guard.Require(rule.MaxTipDeflectionPercentSemispan is { } limit && double.IsFinite(limit) && limit > 0, "DOC-SCHEMA");
+                Guard.Require(!string.IsNullOrEmpty(rule.Construction) && !string.IsNullOrEmpty(rule.LaminateId), "DOC-SCHEMA");
+                break;
+            default:
+                throw new ContractError("DOC-SCHEMA");
+        }
     }
 
     private static void CheckEventsAndPin(OptimizationExperiment exp)
