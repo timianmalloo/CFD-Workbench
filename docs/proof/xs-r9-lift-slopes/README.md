@@ -18,7 +18,7 @@ summary: >-
 
 # XS r9: is the lift slope of the section estimate too high?
 
-The CFD lens cleared this rule with three changes, which it holds: the distance of the second tunnel always counts, the words name the window, and the lattice is counted with its zero-lift angle. No point of the figure was read and nothing was run before that. XS r8 found the product above the water data of NACA 4412 by an amount that grows with the angle, and above two tunnels for the Eppler 387 in the same way. This asks whether that holds for cambered sections in general, in good air data at the Reynolds numbers of a wing root.
+The CFD lens cleared this rule with three changes, which it holds: the distance of the second tunnel always counts, the words name the window, and the lattice is counted with its zero-lift angle. No point of the figure was read and nothing was run before that. XS r8 found the section estimate of the product above the water data of NACA 4412 by an amount that grows with the angle, and above two tunnels for the Eppler 387 in the same way. This asks whether that holds for cambered sections in general, in good air data at the Reynolds numbers of a wing root.
 
 ## 1. The data (opened on 2026-12-31)
 
@@ -162,7 +162,7 @@ gives the same verdict for the estimate: +14.5, +12.8, +13.4 and +7.0 %.
 
 - **The excess of the lattice depends on the Reynolds number.** The lattice has one slope for all; the measured slope grows from Re 1e6 to 3e6. At 3e6 the lattice is right on the mean. A wing foil flies its root at 0.6e6 to 1.2e6.
 - **It depends on the section.** At Re 1e6: 10 to 17 % for the four- and five-digit sections, 64-409, 64₁A212 and 66₂-415; 1 to 7 % for the 63, 64 and 65 sections of 12 to 15 %. Section 9 asks to which of the two the cfdw sections are nearer.
-- **The water test of XS r8 fits this.** Its slope of NACA 4412 is about 0.091 per degree at Re 1.09e6, against 0.095 in air at 1.0e6. The CFD lens withdraws its first view: the small water model accounts for about 4 %, and the main cause is the slope of the method at Re 1e6 (Inferred).
+- **The water test of XS r8 fits this.** It judged the section estimate and not the lattice. The measured slope of NACA 4412 there is about 0.091 per degree at Re 1.09e6, against 0.095 in air at 1.0e6. The CFD lens withdraws its first view: the small water model accounts for about 4 %, and the main cause is the slope of the section estimate at Re 1e6 (Inferred).
 - **XFOIL has the excess too**, so a section estimate that follows XFOIL cannot repair the lattice.
 
 **No factor** (the CFD lens). The spread over the sections, +1 to +17 % at Re 1.0e6, is as large as the effect. It follows the family of the section and the Reynolds number, and no cfdw section was measured. The first text of this section gave factors and knots as information; they are taken out (in git: 28ffa07d). What stands is a direction and a range.
@@ -205,7 +205,7 @@ The measured ones, for comparison:
 | 4415 | 15 %, 29 % | 4.0 %, 42 % | 2.48 % | 19.4° | +21 / +15 / +11 % |
 | 64₁A212 | 12 %, 38 % | 1.3 %, 52 % | 0.99 % | 14.1° | +18 / +17 / +14 % |
 
-- **The nearest measured sections are 64₁-612, 64₁-412 and 64-409**, for every cfdw section. **They are among those where the lattice is least wrong: 3 to 10 % at Re 1.0e6, 7 to 12 % at 0.7e6.** Two of the three are among the six that ended in section 8, so the mean of the counted six (14 %) overstates the case of the owner's wing.
+- **The nearest measured sections are 64₁-612, 64₁-412 and 64-409**, for every cfdw section. **They are among those where the lattice is least wrong: 3 to 10 % at Re 1.0e6, 7 to 12 % at 0.7e6.** Two of the three are among the six that ended in section 8, so the mean of the counted six (14 %) may be too large for the owner's wing. That is a suggestion, by shape only: no slope of a cfdw section was measured.
 - **The one measure that goes with the excess is the angle of the trailing edge**: correlation 0.75 at Re 0.7e6 and at 1.0e6, 0.67 at 1.5e6; for thickness, camber, their places and the nose radius it is 0.38 or less. All cfdw sections have a slim edge, 4.5 to 6.8 degrees, like the 63 and 64 series; the four- and five-digit sections have 15 to 19. TN 1945 says
   the same for the 6A series: its larger trailing-edge angles "cause reductions in the lift-curve slope" (page 12).
 - **Where the likeness is poor.** No measured section is close: the distances are 1.3 to 2.3 units of the spread of the set. The cfdw sections are thickest at 26 to 33 % and the 64 series at 38 %; their camber stands further forward. cfdw-surf-118 and surf-105 lie between 4412 and 64₁-612 in nose and camber, and with 64₁-612 in the edge. The units of the

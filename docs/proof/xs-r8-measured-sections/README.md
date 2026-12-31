@@ -12,8 +12,8 @@ links:
   - { to: proof-xs-r7-cambered-sections, rel: depends-on }
 review-by: "2027-06-30"
 summary: >-
-  The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside,
-  too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9). Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.
+  The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift of the section estimate is outside,
+  too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9); the lift of a wing comes from the lattice and not from this estimate. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.
 ---
 
 # XS r8: the section estimate against measurements
@@ -93,8 +93,8 @@ The planted faults are refused at every decided point: 10 % of drag, 0.5 degrees
 
 ### 5.1 The second typing
 
-A second session typed the tables without seeing these; `compare.py` compares them. **All 154 rows of the counted tables and of the water table at 0.80e6 are equal**; no difference had to be settled. Its further rows are the falling angles, the points
-without drag and the speeds that are not used. Typed once only: the Illinois tables at Re 1e5 and above 3e5, the Langley table at 1e5 (all shown only), and both contours. The Illinois numbers also stand in the text of its PDF. The Langley ordinates agree with
+A second session typed the tables without seeing these: `measured-second.csv`, 352 rows. `compare.py` compares them. **All 154 rows of the counted tables and of the water table at 0.80e6 are equal**; no difference had to be settled. Its further rows are the lift runs, the falling angles, the points
+without drag, the water table at 0.80e6 above 10 degrees, and the speeds that are not used. The script names and counts each of these kinds, and lets nothing else pass. Typed once only: the Illinois tables at Re 1e5 and above 3e5, the Langley table at 1e5 (all shown only), and both contours. The Illinois numbers also stand in the text of its PDF. The Langley ordinates agree with
 the column of differences printed beside them, where the text of the scan could not be read.
 
 **It found what the first typing had missed: the Illinois report has two lift tables for each speed.** The *drag run* gives lift with drag (used in section 5). The *lift run* gives lift alone, in half degrees. They differ by up to 0.04, about as much as Illinois and Langley do. The rule says "appendix B" and
@@ -108,14 +108,16 @@ The first call of the probe stopped at set A2: the largest residual of its fit i
 themselves the same kind of fit leaves at most 5.2e-4, at x = 0.00043, where the report prints its largest deviation from the design (-0.00037). The Illinois contour leaves 2.7e-4 (3.2e-4 at its measured points). The rule does not say on which points the residual is taken, and
 does not say how the contour is drawn between them. To choose now, after the limit was missed, would be the author bending his own rule. The CFD lens decided, before any estimate: at the measured points, and the set goes on (section 3 and the words of a pass hold it).
 
+**A correction, 2026-12-31** (read of record by GPT-6.3 Astra). Until then the second typing was not in git, and `compare.py` passed a copy without the water table at 1.09e6 and a copy with a further row (exit 0 for both). It now refuses both, and seven more planted faults (`compare.py selftest`). The two typings are equal as before.
+
 ## 6. Result, lift of NACA 4412 in water (after 345bcd73; one run)
 
-**Outside the uncertainty of the measurement: the product gives more lift than was measured.** No angle from -2 to 6 degrees passes at all three Ncrit, at either counted speed. The limit was "within 2.5 % and 0.013 of the measurement; the source states no uncertainty".
+**Outside the uncertainty of the measurement: the section estimate gives more lift than was measured.** Every figure of this section is of the section estimate (NeuralFoil). None is of the lattice, which gives the lift of a wing. No angle from -2 to 6 degrees passes at all three Ncrit, at either counted speed. The limit was "within 2.5 % and 0.013 of the measurement; the source states no uncertainty".
 
 **A correction of fact, 2026-12-31.** The first text of this section compared the two at the same number of degrees. But the catalog keeps each section on its own chord, from the point farthest from the trailing edge, and the tunnel used the NACA axis. For NACA 4412 the two lines are 0.174 degrees apart (`catalog.tsv`; checked against the
-ordinates of the tunnel in `docs/proof/xs-r9-lift-slopes/sections.py`). At the angle of the tunnel the product must be read 0.174 degrees higher. `assume:` the report counts its angle from the NACA axis, which it does not say. The correction makes the miss larger, by about 0.02. No limit changed. The first values are in git (45d2a92f).
+ordinates of the tunnel in `docs/proof/xs-r9-lift-slopes/sections.py`). At the angle of the tunnel the estimate must be read 0.174 degrees higher. `assume:` the report counts its angle from the NACA axis, which it does not say. The correction makes the miss larger, by about 0.02. No limit changed. The first values are in git (45d2a92f).
 
-| Re | Ncrit | Angles that pass | Product minus measured, over the angles | At 4 degrees |
+| Re | Ncrit | Angles that pass | Section estimate minus measured, over the angles | At 4 degrees |
 |---|---|---|---|---|
 | 1.09e6 | 2 | -2 | +0.014 to +0.095 | +0.067 of 0.771 (9 %) |
 | 1.09e6 | 4 | none | +0.022 to +0.125 | +0.125 (16 %) |
@@ -126,11 +128,11 @@ ordinates of the tunnel in `docs/proof/xs-r9-lift-slopes/sections.py`). At the a
 | 0.80e6, shown | 2 / 4 / 9 | none | +0.018 to +0.177 | +0.118 / +0.154 / +0.169 of 0.736 |
 
 - **The difference grows with the angle**, and it is smallest at Ncrit 2, the most turbulent flow. That fits a tunnel whose turbulence the report calls high (Inferred).
-- **The miss is shared by XFOIL, and is not one of the network alone.** In XS r7 the product and XFOIL 6.99 agreed within 0.02 in lift for this section at Re 1e6 from -4 to 6 degrees, and here they stand together above the water data. This is what a comparison with XFOIL cannot show.
+- **The miss is shared by XFOIL, and is not one of the network alone.** In XS r7 the section estimate and XFOIL 6.99 agreed within 0.02 in lift for this section at Re 1e6 from -4 to 6 degrees, and here they stand together above the water data. This is what a comparison with XFOIL cannot show.
 - **Which side is wrong is not known.** The author of the report finds his lift "in excellent agreement" with the Langley data of 1949. Against that: one tunnel, a model of 3 inches with 2.9 inches of span, walls corrected by 2 to 3 %, and a turbulence with no number.
 - **The offset can be charged to nobody** (the CFD lens): it depends on the axis from which a report counts its angle, and this report does not name one. The slope is what counts, and XS r9 asks for it in air.
 - **What it means for a wing** (Inferred, not computed): the lift of a wing in the product comes from its vortex lattice, whose section slope is 0.109 per degree (XS r9, section 5), and not from this estimate. If a real section carries less lift at an angle, the wing must fly at a larger angle for its load, and its drag is read at too small an
-  angle. The hydrodynamics lens puts the lowest speed of the human's wing, at 10 degrees, at about 9.7 kn instead of 9.2 with the slope of the lattice, and at 9.6 to 10.2 by this water test. The CFD lens lets no factor stand after XS r9 (its section 8): only the direction holds, the angle and the lowest speed may be higher. The drag in water was not judged here.
+  angle. The hydrodynamics lens puts the lowest speed of the human's wing, at 10 degrees, at about 9.7 kn instead of 9.2 with the slope of the lattice, and at 9.6 to 10.2 if the miss of the section estimate in this water test is put on the lattice, which was not tested in water. The CFD lens lets no factor stand after XS r9 (its section 8): only the direction holds, the angle and the lowest speed may be higher. The drag in water was not judged here.
 
 ## 7. Result, Eppler 387 in air (after 1524d60c; one run)
 
@@ -149,7 +151,7 @@ the product is low by 5 to 13 %.
 - **The transition setting matters as much as the miss** (shown only). At Re 2e5 the product with Ncrit 11 passes at 8 of 9 lift values (mean -0.014), and with Ncrit 7 it is worse (-0.123). At Re 3e5 Ncrit 11 does not repair it (-0.066 at the decided points). Ncrit 9 was named before the run and stays the counted value;
   to change it now would be a fit.
 - **The product itself refuses the Langley contour as drawn** (6.7e-4 between measured points; at the measured points the fit that was used leaves 5.3e-4). The Illinois contour, which it accepts, gives the same answer at eight of nine lift values. So the result does not rest on that exception.
-- **Lift, as information without a verdict:** at Ncrit 9 the product is above both tunnels at nearly every angle, by 0.02 at -2 degrees and by 0.07 (Re 2e5) or 0.06 (Re 3e5) at 6 degrees. The gap grows by about 0.006 for each degree at Re 2e5, some 5 to 6 % of the slope (calculated from the table of the judge). It has the sign of the water
+- **Lift of the section estimate, as information without a verdict:** at Ncrit 9 it is above both tunnels at nearly every angle, by 0.02 at -2 degrees and by 0.07 (Re 2e5) or 0.06 (Re 3e5) at 6 degrees. The gap grows by about 0.006 for each degree at Re 2e5, some 5 to 6 % of the slope (calculated from the table of the judge). It has the sign of the water
   result of section 6 and is smaller.
 
 **What it does not say.** One section, in air, at Re 2e5, at low turbulence. The flows that a wing drag states (Ncrit 2 and 4), Re near 1e6 and the cfdw sections were not judged. Nothing here is a factor that may be put on a drag of the product.

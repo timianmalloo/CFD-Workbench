@@ -101,7 +101,30 @@ The words of XS r7 hold for each: at the thickness named there, with 160 panels,
 | 20 kn | 94 / 100 %, **100 / 100 %** | 0 / 0 %, **35 / 35 %** | 0 / 0 %, 35 / 35 % | 36 / 100 %, 100 / 100 % |
 
 - **What still holds B down is known by name:** at 15 knots blend-50 at 1 degree, where the product is outside at Ncrit 9 (Re 5e5), and blend-25 at 2 degrees (Re 1e6, Ncrit 9), absent because the lines of the two sides do not meet, the jump that the CFD lens asked to see. A wing drag does not use Ncrit 9; at Ncrit 2 and 4 alone everything at 10 and 15 knots is held. At 20 knots it is the end of the range at Re 1e6: of the strips below it, 100 % is held.
-- **So what kept the owner's wing from a full check was XFOIL that did not converge, and not a difference** (Verified for these three speeds). It is still agreement with XFOIL and not with water: see XS r8, where XFOIL and the estimate are both 8 % under two tunnels on another section.
+- **So three things kept the owner's wing from a full check, and still do in part** (Verified for these three speeds): XFOIL that did not converge, now filled in part; one difference, blend-50 at 1 degree, Re 5e5 and Ncrit 9, where the estimate is outside; and the end of the judged range at Re 1e6, which a part of the wing passes at 20 knots. It is still agreement with XFOIL and not with water: see XS r8, where XFOIL and the estimate are both 8 % under two tunnels on another section.
 
 **How it was run.** A first run was stopped after 35 minutes, because it held a slot of the machine too long; it left no result and none is used. The second went in four steps of 2 to 4.5 minutes with the points saved between them. Its limit for one XFOIL process was 30 seconds instead of 120; the tests above were made with it. The wing has 32 absent points when the drawn and
 the fitted shape are counted apart; 16 were filled.
+
+## 6. The list of the filled points (2026-12-31, asked by the read of record of GPT-6.3 Astra)
+
+Section 4 promised the list, and the first commit of the result did not hold it. It is `filled-points.csv`: 207 rows, the 175 absent points of the grid (93 filled by a start, 15 between neighbours, 67 still absent) and the 32 of the wing (16 filled). Each row has the state before (absent) and after, the filled value, and in `found_by`:
+
+- **by a start:** the four walks by name, each with its value or "not converged". Four points come from try 2, a fresh start with 1000 iterations, and not from a walk; section 5 counts them with the 93.
+- **between neighbours:** the four neighbours with their distance and value, and beside them the value with 240 panels.
+- **still absent:** the reason.
+
+The estimate of the product stands beside each value, with the state that follows for that shape alone. `points.py audit` needs this file only: it makes each value again from its pieces by the rule of section 2, and each state from the two values. **All 207 rows hold** (Verified). A value with 0.5 % of drag or 0.003 of lift put on it is refused at all 124 filled points, and so is a turned state.
+
+**What the audit cannot show.** The first run kept the number of walks and not their values, so the tries of the filled points were run a second time for this list, with the same binary and limits; the values are those of the first run. For 45 points only one of the four walks converged, so no second walk confirms them.
+Another start might find another solution there; the reader says the same.
+
+**Not in git** (local tables; the size in bytes and the SHA-256):
+
+| Table | Bytes | SHA-256 |
+|---|---|---|
+| `grid.tsv`, all XFOIL points of XS r7 | 1,486,209 | `b6be0e1535036de5dc5f22fef78cdc1bf9c27379e05cc56f8c0fc2c792ec2c1d` |
+| `wing.tsv`, XFOIL at the strips of the wing | 106,029 | `767061b161ae4b45cb5bb64cf77f0ca2a70792c13b0171c2aa5224802b4cfbc7` |
+| `polars/product.tsv`, the estimate | 278,403 | `a488d1eac4eecd4b49b091f4f5615229d9880e23f8d30b1b2bdf5805ad5e3faa` |
+| `wing/strips.tsv`, the strips | 16,334 | `e13d1a577d766ba6b4caca8736c139e0a9cad06ee231426eaa0c3c62ba718675` |
+| `filled.tsv`, the fills as they were first written | 14,076 | `04071d19bf2d14568695c6fc8b8e6c39fb3d230ed493ec745e21b400e86d604a` |
