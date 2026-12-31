@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T02:11:18Z",
+  "generated": "2026-12-31T03:34:47Z",
   "audit": [
     {
       "actor": null,
@@ -60486,6 +60486,27 @@ window.AUDIT_DATA = {
       "outcome": "success",
       "compiled": false,
       "goal": "Take the reads of P1 to P4 into the ST r6 design",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB52M78V6488S8XTZJBWXQHJ",
+      "shortname": "st-r6-design-10",
+      "datetime": "2026-12-31T03:34:47Z",
+      "session": "st-r6",
+      "prompt": "ST r6: two phrases changed by the hydrodynamics lens; the reason on the pair closing up was wrong",
+      "summary": "P1, the cruise line and P4 hold the phrases as built; the wrong reason is out.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Bring P1 and P4 to the phrases of the built flagged drag",
       "done_when": "Committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
