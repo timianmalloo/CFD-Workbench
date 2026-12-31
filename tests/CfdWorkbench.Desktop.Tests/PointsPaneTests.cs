@@ -641,14 +641,14 @@ public static class PointsPaneTests
             TypeThickness(controller, host, window, "14");
             Expect(0.14, 0.13);
             if (controller.Section.Draft.StepCount != draft.StepCount + 1) throw new InvalidOperationException("not one step");
-            ExpectText("All 2 stations moved by +1.00 % of chord.", ThicknessMessage(host));
-            if (!host.StatusStrip.Text.EndsWith("Max t/c 14.0 %. All 2 stations moved by +1.00 % of chord.", StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
+            ExpectText("", ThicknessMessage(host));   // the strip says it; the field keeps its two lines
+            if (!host.StatusStrip.Text.EndsWith("Max t/c 14.0 %. The t/c of all 2 stations changed by +1.00 % of chord.", StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
             ExpectText("Thicken all stations by 0.5 % chord", ToolTip.GetTip(Need<Button>(host.Properties, "ThicknessThicken")) as string ?? "");
             ThicknessUnit(host, window, "ThicknessUnitMillimetres");
             ExpectText("Thin all stations by 0.5 mm at Root", ToolTip.GetTip(Need<Button>(host.Properties, "ThicknessThin")) as string ?? "");
             ExpectText("Thin all stations by 0.5 mm at Root", host.PaletteMatches.Single(entry => entry.Id == "section.thin").Title);
             string fact = host.Properties.GetVisualDescendants().OfType<TextBlock>().First(text => text.Name == "Description_sec_thickness").Text ?? "";
-            if (!fact.EndsWith(" · every station moves by the same % of its chord", StringComparison.Ordinal)) throw new InvalidOperationException(fact);
+            if (!fact.EndsWith(" · every station's t/c changes by the same amount", StringComparison.Ordinal)) throw new InvalidOperationException(fact);
             double step = 0.0005 / EditedFacts(controller).StationChordMeters;
             Pump(host.RunCommand("section.thin"));
             WaitAssessed(controller, window);
@@ -664,7 +664,7 @@ public static class PointsPaneTests
             ThicknessUnit(host, window, "ThicknessScopeAll");
             var draft = controller.Section!.Draft;
             TypeThickness(controller, host, window, "7");
-            const string why = "Root can't be set to 7.00 % with all stations: Tip would leave 0 % to 100 %. Nothing changed. Choose This station to change Root alone.";
+            const string why = "Root can't be set to 7.00 % with all stations: Tip would go below 0 % or above 100 %. Nothing changed. Choose This station to change Root alone.";
             ExpectText(why, ThicknessMessage(host));
             if (Need<ToggleButton>(host.Properties, "ThicknessScopeAll").IsChecked != true || !controller.SectionThicknessAllStations) throw new InvalidOperationException("the choice changed in silence");
             if (controller.Section.Draft.Generation != draft.Generation || controller.Section.Draft.StepCount != draft.StepCount) throw new InvalidOperationException("a refused step changed the draft");
@@ -806,8 +806,11 @@ public static class PointsPaneTests
         });
         OneStation("SectionThickness_Controls_AreInsideThePane", (controller, host, window) =>
         {
+            foreach (string unit in new[] { "ThicknessUnitPercent", "ThicknessUnitMillimetres" })
             foreach (string name in new[] { "ThicknessUnitPercent", "ThicknessUnitMillimetres", "ThicknessScopeThis", "ThicknessScopeAll", "ThicknessThicken", "ThicknessThin" })
             {
+                ThicknessUnit(host, window, unit);
+                ExpectText("Thicken 0.5|Thin 0.5", string.Join("|", new[] { "ThicknessThicken", "ThicknessThin" }.Select(step => Need<Button>(host.Properties, step).Content as string)));
                 var control = Need<Button>(host.Properties, name);
                 var right = control.TranslatePoint(new Point(control.Bounds.Width, 0), host.Properties)!.Value.X;
                 if (control.Bounds.Width <= 0 || right > host.Properties.Bounds.Width) throw new InvalidOperationException($"{name} ends at {right:F0} of {host.Properties.Bounds.Width:F0}");
@@ -1008,8 +1011,12 @@ public static class PointsPaneTests
         Section("CamberFact_ZeroAndSign_ReadAsTheProbe", (controller, host, window) =>
         {
             ExpectText("0.00 %", CamberRow(host).Value);
+            const string help = "Measured on the curve this app holds, halfway between the surfaces. An imported section is a fit, so the place can differ from its nominal value.";
+            ExpectText(help, ToolTip.GetTip(host.Properties.GetVisualDescendants().OfType<Border>().First(border => border.Name == "Row_sec_camber" && border.IsEffectivelyVisible)) as string ?? "");
             ImportSection(controller, host, window, x => -Naca24(x));
             if (!CamberRow(host).Value.StartsWith(Quantity.Minus + "2.0", StringComparison.Ordinal)) throw new InvalidOperationException(CamberRow(host).Value);
+            // The row was first drawn at 0.00 %, which has no place and so no unit; the unit of a place shows all the same.
+            if (Need<TextBlock>(host.Properties, "Unit_sec_camber") is not { IsEffectivelyVisible: true, Text: "% c" }) throw new InvalidOperationException("the unit of the place does not show");
         });
     }
 
@@ -1090,6 +1097,13 @@ public static class PointsPaneTests
             Save(window, Path.Combine(directory, "pnl-thickness-before.png"));
             for (int press = 0; press < 4; press++) ClickThickness(controller, host, window, "ThicknessThicken");
             Save(window, Path.Combine(directory, "pnl-thickness-after.png"));
+            // A cambered section, after one press with all stations and then with this station alone.
+            ImportSection(controller, host, window, Naca24);
+            ClickThickness(controller, host, window, "ThicknessThicken");
+            Save(window, Path.Combine(directory, "pnl-cambered-all-stations.png"));
+            ThicknessUnit(host, window, "ThicknessScopeThis");
+            ClickThickness(controller, host, window, "ThicknessThicken");
+            Save(window, Path.Combine(directory, "pnl-cambered-this-station.png"));
         });
     }
 

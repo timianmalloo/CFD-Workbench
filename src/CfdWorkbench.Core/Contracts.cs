@@ -269,11 +269,12 @@ public static class StationThickness
             WayOn,
         Locked => $"{station} can't be set to {value}: a lock or a limit on the Thickness curve holds it. Nothing changed. " +                   // COPY-1988
             "It is written in the .foil file, and this app can't change it.",
-        Between => $"{station} can't be set to {value}: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. " + // COPY-1990
+        Between => $"{station} can't be set to {value}: between the stations the wing's t/c would go below 0 % or above 100 %. Nothing changed. " + // COPY-1990
             "Try a smaller change.",
-        Swing => $"{station} can't be set to {value}: with the other stations held, the wing's t/c would change by {changes} between them. " +   // COPY-1990
+        Swing => $"{station} can't be set to {value} alone: with the other stations held, the thickness between the stations would swing by {changes} of chord, " + // COPY-1990
+            "too far from the change you asked for. " +
             "Nothing changed. " + WayOn,
-        Outside => $"{station} can't be set to {value} with all stations: {Names(stations)} would leave 0 % to 100 %. Nothing changed. " + // COPY-1990
+        Outside => $"{station} can't be set to {value} with all stations: {Names(stations)} would go below 0 % or above 100 %. Nothing changed. " + // COPY-1990
             $"Choose This station to change {station} alone.",
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };

@@ -719,6 +719,8 @@ public partial class PropertiesPane : UserControl
                 if (view.Value!.Text != text) view.Value.Text = text;
                 view.Lock!.IsVisible = row.State == RowState.Locked;
                 AutomationProperties.SetName(view.Root, row.SpokenText);
+                // A fact takes no focus, so its description would never show under the row: the pointer brings it.
+                ToolTip.SetTip(view.Root, row.DescriptionAlwaysVisible ? null : row.Description);
                 AutomationProperties.SetHelpText(view.Root, row.HelperText);
                 break;
         }
@@ -832,7 +834,7 @@ public partial class PropertiesPane : UserControl
             var steps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (bool thicken in new[] { true, false })
             {
-                var step = new Button { Name = "Thickness" + SectionThickness.Verb(thicken), Content = SectionThickness.Verb(thicken), Tag = thicken,
+                var step = new Button { Name = "Thickness" + SectionThickness.Verb(thicken), Content = SectionThickness.Face(thicken), Tag = thicken,
                     Padding = new Thickness(8, 0), VerticalContentAlignment = VerticalAlignment.Center };
                 step.Bind(MinHeightProperty, step.GetResourceObservable("PropRowInputHeight"));
                 step.Bind(HeightProperty, step.GetResourceObservable("PropRowInputHeight"));

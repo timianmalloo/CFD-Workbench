@@ -485,6 +485,8 @@ public sealed class ElevationView : Control
 
     private bool CamberDrawable => !IsFront && controller is { Section: null, Draft: null, SurfaceUpdating: false, Inspection: not null };
 
+    internal Pen CamberPen(CamberLine line) => SectionLines.Camber((line.Full ? InkBrush : FoilEdgeBrush) ?? FoilBrush ?? Brushes.White, line.Full);
+
     /// <summary>COPY-1996 while the side camber line is on and no station is selected, else null.</summary>
     public string? CamberNote => !IsFront && controller is { Section: null, Inspection: not null, SideCamberShown: true, ShipLinesShown: false } &&
         controller.Selection is not Selection.Station ? "Select a station to see its camber line." : null;
@@ -1300,7 +1302,7 @@ public sealed class ElevationView : Control
             {
                 using (context.PushClip(band))
                     foreach (var line in CamberLines())
-                        context.DrawGeometry(null, SectionLines.Camber(InkBrush ?? foil, line.Full), Open(line.Points));
+                        context.DrawGeometry(null, CamberPen(line), Open(line.Points));
                 DrawSideChips(context);
             }
             DrawSlice(context);

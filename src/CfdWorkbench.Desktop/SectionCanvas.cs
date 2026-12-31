@@ -60,13 +60,16 @@ internal static class StationSamples
     }).Samples;
 }
 
-/// <summary>The one style of the camber line in both views: a chain line in the ink of the viewport, apart from the solid chord line and outlines.</summary>
+/// <summary>
+/// The one style of the camber line in both views: a chain line, apart from the solid chord line and outlines. The selected station's line
+/// stands out in the ink of the viewport; every other line is as thin as an outline and in the outline's colour, so it is no brighter.
+/// </summary>
 internal static class SectionLines
 {
     /// <summary>A camber that reads 0.00 % has no sign and no place.</summary>
     internal const double NoCamber = 5e-5;
-    internal const double FullWidth = 2, Width = 1.5;
-    internal static Pen Camber(IBrush ink, bool full) => new(ink, full ? FullWidth : Width, new DashStyle([8, 2, 2, 2], 0));
+    internal const double FullWidth = 2, Width = 1;
+    internal static Pen Camber(IBrush brush, bool full) => new(brush, full ? FullWidth : Width, new DashStyle([8, 2, 2, 2], 0));
 }
 
 public class SectionCanvas : Control
@@ -582,7 +585,7 @@ public class SectionCanvas : Control
         else { CombScale = 0; CombClippedCount = 0; CombTeeth = []; }
         ReportComb();
         DrawStationOutline(context, mode, station, live);
-        DrawCamberLine(context, mode, station, live);
+        DrawCamberLine(context, mode, foil, live);
         // At rest the curves are the Core display samples; during a drag, the same B-spline through the moved control net.
         DrawnCurves = live
             ? [LiveSamples(upper), LiveSamples(lower)]
@@ -692,11 +695,11 @@ public class SectionCanvas : Control
     /// simplify: it hides while a point moves, since a live line would need a second camber in the view (Ruling 391 D2). Ceiling: no camber
     /// feedback during a drag; the comb and the probe stay live. Upgrade when Core can sample for each frame inside the drag budget.
     /// </summary>
-    private void DrawCamberLine(DrawingContext context, SectionMode mode, IBrush station, bool live)
+    private void DrawCamberLine(DrawingContext context, SectionMode mode, IBrush outline, bool live)
     {
         DrawnCamberLine = !live && Controller!.SectionCamberShown && StationSamples.Of(mode.Draft.Bytes, mode.Draft.Assignment) is { Sample: var sample }
             ? sample.X.Select((x, index) => ModelToScreen(x, sample.Camber[index])).ToArray() : [];
-        if (DrawnCamberLine.Count > 0) DrawPolyline(context, SectionLines.Camber(ResolveThemeBrush("ViewportInkBrush") ?? station, full: false), DrawnCamberLine);
+        if (DrawnCamberLine.Count > 0) DrawPolyline(context, SectionLines.Camber(outline, full: false), DrawnCamberLine);
     }
 
     // Per-bytes projections: a drag frame re-reads none of them (each Sections call re-parses the source).

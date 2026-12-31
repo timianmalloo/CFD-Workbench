@@ -458,7 +458,7 @@ internal static class SectionDraftTests
             string id = Id();
             var begun = session.BeginSectionDraft(id, 2);
             var error = Refused(session, StationThickness.Between, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.0005)));
-            Equal(true, error.Reason!.Contains("Try a smaller change.", StringComparison.Ordinal));
+            Equal("Station 3 can't be set to 0.05 %: between the stations the wing's t/c would go below 0 % or above 100 %. Nothing changed. Try a smaller change.", error.Reason);
             Same(begun.Bytes, session.Snapshot().Draft!.Bytes);
             var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.0005, Change: true));
             Near(0.1205, Ratios(view.Bytes)[2], 1e-9);
@@ -473,7 +473,8 @@ internal static class SectionDraftTests
                 foreach (double step in new[] { 0.005, -0.005, 0.02 })
                 {
                     var error = Refused(session, StationThickness.Swing, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(step, Change: true)));
-                    Equal(true, error.Reason!.Contains("between them", StringComparison.Ordinal) && error.Reason.Contains("Nothing changed.", StringComparison.Ordinal) &&
+                    Equal(true, error.Reason!.Contains(" alone: with the other stations held, the thickness between the stations would swing by ", StringComparison.Ordinal) &&
+                        error.Reason.Contains(" % of chord, too far from the change you asked for. ", StringComparison.Ordinal) && error.Reason.Contains("Nothing changed.", StringComparison.Ordinal) &&
                         error.Reason.Contains("Choose All stations in Properties", StringComparison.Ordinal));
                 }
                 Same(begun.Bytes, session.Snapshot().Draft!.Bytes);
@@ -556,7 +557,7 @@ internal static class SectionDraftTests
             session.FinishSection(Id(), session.AssessSection(id, draft.Generation, CancellationToken.None));
             view = session.BeginSectionDraft(id = Id(), 0);
             var error = Refused(session, StationThickness.Outside, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.02, AllStations: true)));
-            Equal("Root can't be set to 2 % with all stations: Tip would leave 0 % to 100 %. Nothing changed. Choose This station to change Root alone.", error.Reason);
+            Equal("Root can't be set to 2 % with all stations: Tip would go below 0 % or above 100 %. Nothing changed. Choose This station to change Root alone.", error.Reason);
             Same(view.Bytes, session.Snapshot().Draft!.Bytes);
             Refused(session, StationThickness.Range, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(-0.2, Change: true, AllStations: true)));
         });
@@ -564,7 +565,7 @@ internal static class SectionDraftTests
         {
             foreach (var (names, expected) in new (string[], string)[] { (["Root"], "Root could not keep its"), (["Root", "Tip"], "Root and Tip could not keep their"), (["Root", "Station 2", "Station 3"], "Root, Station 2 and Station 3 could not keep their") })
                 Equal(true, StationThickness.Refusal(StationThickness.Held, "Tip", "12 %", names, null).StartsWith($"Tip can't be set to 12 %: {expected} t/c.", StringComparison.Ordinal));
-            Equal(true, StationThickness.Refusal(StationThickness.Outside, "Tip", "2 %", ["Root", "Station 2", "Station 3"], null).Contains(": Root, Station 2 and Station 3 would leave", StringComparison.Ordinal));
+            Equal(true, StationThickness.Refusal(StationThickness.Outside, "Tip", "2 %", ["Root", "Station 2", "Station 3"], null).Contains(": Root, Station 2 and Station 3 would go below 0 % or above 100 %.", StringComparison.Ordinal));
         });
         Check("SectionThickness_DependentStations_AreHeldWhenTheyAgree", () =>
         {

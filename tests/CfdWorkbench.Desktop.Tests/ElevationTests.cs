@@ -316,9 +316,12 @@ public static class ElevationTests
             var f = CamberReset(all: true);
             var lines = f.Side.CamberLines();
             if (!lines.Select(line => line.Station).Order().SequenceEqual([0, 1, 2]) || lines.Any(line => line.Full)) throw new Exception("not every station at one weight: " + lines.Count);
+            // Only the selected line is stronger than an outline: the others are as thin as one, in the outline's own colour.
+            if (lines.Any(line => f.Side.CamberPen(line) is not { Thickness: 1 } pen || !ReferenceEquals(pen.Brush, f.Side.FoilEdgeBrush))) throw new Exception("an unselected line is stronger than an outline");
             Pick(f, 1);
             Command(f, "view.camber-side");
             lines = f.Side.CamberLines();
+            if (f.Side.CamberPen(lines[^1]) is not { Thickness: 2 } full || !ReferenceEquals(full.Brush, f.Side.InkBrush)) throw new Exception("the selected line does not stand out");
             if (lines.Count != 3 || lines.Single(line => line.Full).Station != 1 || lines[^1].Station != 1) throw new Exception("both toggles: a line is drawn twice, or the selected one is not on top");
             Command(f, "view.ship-lines");
             if (f.Side.CamberLines() is not [{ Station: 1 }]) throw new Exception("off does not leave the selected station's line");

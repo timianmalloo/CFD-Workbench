@@ -564,14 +564,17 @@ public static class SectionThickness
     public static string Unit(bool millimetres) => millimetres ? "mm" : "% chord";                                                    // COPY-1981
     public static string Scope(bool allStations) => allStations ? "All stations" : "This station";                                        // COPY-1981
     public static string Verb(bool thicken) => thicken ? "Thicken" : "Thin";                                                          // COPY-1982, COPY-1983
+    /// <summary>The step as the button's face and every title name it: 0.5 in both units, by StepRatio and StepMeters.</summary>
+    private const string StepText = "0.5";
+    public static string Face(bool thicken) => $"{Verb(thicken)} {StepText}";                                                       // COPY-1982, COPY-1983
     public static string StepTitle(bool thicken, bool millimetres, bool allStations = false, string station = "this station") =>          // COPY-1982, COPY-1983
-        $"{Verb(thicken)}{(allStations ? " all stations" : "")} by 0.5 {Unit(millimetres)}{(allStations && millimetres ? " at " + station : "")}";
+        $"{Verb(thicken)}{(allStations ? " all stations" : "")} by {StepText} {Unit(millimetres)}{(allStations && millimetres ? " at " + station : "")}";
     public static string Help(string station) =>
-        $"Sets the Thickness curve at {station}. It is not a lock: a later edit of the Thickness curve can change it.";               // COPY-1989
+        $"Sets the Thickness curve at {station}; \"+0.3\" changes it by that amount. It is not a lock: a later edit of the Thickness curve can change it.";               // COPY-1989
     public static string Fact(double ratio, double chordMeters, bool millimetres, bool allStations, string station) => (millimetres    // COPY-1999
         ? $"= {Quantity.Typed(ratio * 100)} % of {station}'s chord ({Quantity.TypedLength(chordMeters)} mm)"
         : $"= {Quantity.TypedLength(ratio * chordMeters)} mm at {Quantity.TypedLength(chordMeters)} mm chord") +
-        (allStations ? " · every station moves by the same % of its chord" : "");
+        (allStations ? " · every station's t/c changes by the same amount" : "");
 
     public static string Shown(double ratio, double chordMeters, bool millimetres) =>
         millimetres ? Quantity.TypedLength(ratio * chordMeters) : Quantity.Typed(ratio * 100);
@@ -619,9 +622,9 @@ public static class SectionThickness
         (change.IntentChanged ? " Station t/c now comes from the Thickness curve, no longer from this section. " +
             "Moving this section's points no longer changes it." : "");
 
-    /// <summary>What the step did to the wing between the stations, against the step too (COPY-1984; the field's line after a step).</summary>
+    /// <summary>What the step did to the wing between the stations, against the step too (COPY-1984). It also stands under the field after a step of one station; for all stations the strip says it alone.</summary>
     public static string BetweenStations(StationThicknessChange change) => change.Stations > 1
-        ? $"All {change.Stations} stations moved by {Quantity.Delta(change.HighestChange * 100)} % of chord." :
+        ? $"The t/c of all {change.Stations} stations changed by {Quantity.Delta(change.HighestChange * 100)} % of chord." :
         $"Between stations the thickness changed by {StationThickness.Changes(change.LowestChange, change.HighestChange)}.";
 
     /// <summary>COPY-1986: the curve is back at the state it had when the edit began, and what that dropped.</summary>
@@ -1634,10 +1637,13 @@ public static class PropertiesView
     }
 
     // COPY-1992: signed as the probe signs; no sign and no place when it reads 0.00 %; no number when Core refuses the section.
-    private static PropertyRow CamberRow((double Value, double X)? camber) => camber is not var (value, x)
-        ? Prose("sec:camber", "Max camber", "Unavailable") with { State = RowState.Unavailable }
-        : Quantity.Typed(value * 100) == "0.00" ? Prose("sec:camber", "Max camber", "0.00 %")
-        : Prose("sec:camber", "Max camber", $"{Quantity.Typed(value * 100)} % at {Quantity.Typed(x * 100)}") with { Unit = "% c" };
+    private static PropertyRow CamberRow((double Value, double X)? camber) => (camber is not var (value, x)
+        ? Prose("sec:camber", "Max camber", "Unavailable") with { State = RowState.Unavailable, Unit = "" }
+        : Quantity.Typed(value * 100) == "0.00" ? Prose("sec:camber", "Max camber", "0.00 %") with { Unit = "" }   // empty, not null: the row keeps its unit column
+        : Prose("sec:camber", "Max camber", $"{Quantity.Typed(value * 100)} % at {Quantity.Typed(x * 100)}") with { Unit = "% c" }) with
+    {
+        Description = "Measured on the curve this app holds, halfway between the surfaces. An imported section is a fit, so the place can differ from its nominal value."
+    };
 
     // The edited station's t/c is the one editable value of the group (m12c §11.4.1): a target, in % of its chord or in mm.
     private static PropertyRow ThicknessField(SectionContext section)
@@ -1650,7 +1656,7 @@ public static class PropertiesView
             Unit = millimetres ? "mm" : "% c", Family = millimetres ? UnitFamily.Length : UnitFamily.Percent,
             Value = SectionThickness.Shown(ratio, chord, millimetres), ThicknessChoice = (millimetres, section.ThicknessAllStations, section.Station),
             Description = SectionThickness.Fact(ratio, chord, millimetres, section.ThicknessAllStations, section.Station), DescriptionAlwaysVisible = true,
-            Message = section.Mode.LastReport?.StationThickness is { } change ? new RowMessage(SectionThickness.BetweenStations(change), MessageKind.Info) : null,
+            Message = section.Mode.LastReport?.StationThickness is { Stations: 1 } change ? new RowMessage(SectionThickness.BetweenStations(change), MessageKind.Info) : null,
             HelperText = SectionThickness.Help(section.Station), AutomationName = SectionThickness.Label(section.Station)
         };
     }
