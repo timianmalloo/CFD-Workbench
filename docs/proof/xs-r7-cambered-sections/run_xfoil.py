@@ -24,7 +24,7 @@ ALPHAS = range(-4, 11)
 HEADER = "set\tsection\tshape\tre\tncrit\tstart\talpha\tcl\tcd\tcm\txtr_upper\txtr_lower"
 
 
-def deck(contour, reynolds, ncrit, sequence, panels=160, gap=None):
+def deck(contour, reynolds, ncrit, sequence, panels=160, gap=None, iterations=200):
     lines = ["PLOP", "G", ""]
     lines += [contour] if contour.startswith("NACA ") else ["LOAD " + contour]
     if gap:
@@ -33,7 +33,7 @@ def deck(contour, reynolds, ncrit, sequence, panels=160, gap=None):
         lines += ["PPAR", f"N {panels}", "", ""]
     else:
         lines += ["PANE"]
-    lines += ["OPER", f"VISC {reynolds}", "VPAR", f"N {ncrit}", "", "ITER 200", "PACC", "", "", *sequence, "PACC",
+    lines += ["OPER", f"VISC {reynolds}", "VPAR", f"N {ncrit}", "", f"ITER {iterations}", "PACC", "", "", *sequence, "PACC",
               "PWRT", "p.txt", "", "QUIT", ""]
     return "\n".join(lines)
 
@@ -133,4 +133,5 @@ def main():
     print(f"XFOIL {mode}: {len(jobs)} processes, {got} of {wanted} points converged; processes without a polar: {broken or 'none'}")
 
 
-main()
+if __name__ == "__main__":
+    main()
