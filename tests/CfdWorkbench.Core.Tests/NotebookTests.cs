@@ -547,6 +547,13 @@ foilreq "1.0" {
         Equal(RequirementScorecard.DepthUnsetNotice, scUnset.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
         Equal("Unavailable", scUnset.Clauses.Single(c => c.ClauseId == "op.free_surface").Status);
 
+        // CN r3e: a point with a lift and no drag says why it has no L/D. The record holds 0 for no drag, in old notebooks too.
+        var opNoDrag = opUnset with { OpId = "glide", Cd = 0.0, WingOnlyLd = null, Ncrit2Ld = null, Ncrit4Ld = null };
+        var scNoDrag = RequirementScorecard.Evaluate(depthUnsetDoc, candUnset.ReqVersionId, NotebookRecords.CreateCandidateRecord(1, candUnset.ReqVersionId, delta, parsed.SurfaceHash!, nameof(GeometryStatus.Certified), null, [opNoDrag]));
+        var glideClause = scNoDrag.Clauses.Single(c => c.ClauseId == "op.glide");
+        Equal("Unavailable", glideClause.Status);
+        Equal("Not assessed: a part of the wing has no section drag at this speed", glideClause.ActualDisplay);
+
         // Depth-set scorecard + comparison + NumeralTokenRegex canonical solver_context.
         var depthSetDoc = GrillTreeEngine.ResolveQuestion(FoilReqParser.Parse(WorkedF4OrcaGrill0Dsl).Document!, GrillTreeEngine.Q1UnitSanityId, "opt-hard-fix");
         var op1To = new CandidateOperatingPointSummary("takeoff", 10.5, 5.2, 0.830, 0.036, 23.1, 22.0, 23.8, 4.31e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1", null, 110.0);

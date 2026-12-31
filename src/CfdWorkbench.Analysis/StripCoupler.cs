@@ -59,17 +59,29 @@ public static class StripCoupler
     }
 
     private static StripValue ProfileCd(IPolarSource polar, string profileHash, double reynolds, double ncrit,
-        double alphaEff, WaterRecord water, CancellationToken cancellation)
+        double alphaEff, WaterRecord water, CancellationToken cancellation) =>
+        ProfileCd(polar, profileHash, reynolds, ncrit, alphaEff, water, result => result.AvailabilityCode, null, cancellation);
+
+    /// <summary>
+    /// The same network at a strip above the checked Reynolds range (Ruling 425). The value carries <see cref="FlaggedSectionDrag.Code"/>
+    /// and goes only into a <see cref="FlaggedSectionDrag"/>, never into a strip of a run.
+    /// </summary>
+    internal static StripValue ProfileCdAboveChecked(IPolarSource polar, string profileHash, double reynolds, double ncrit,
+        double alphaEff, WaterRecord water, CancellationToken cancellation) =>
+        ProfileCd(polar, profileHash, reynolds, ncrit, alphaEff, water, result => result.CodeApartFromReynolds, FlaggedSectionDrag.Code, cancellation);
+
+    private static StripValue ProfileCd(IPolarSource polar, string profileHash, double reynolds, double ncrit, double alphaEff,
+        WaterRecord water, Func<PolarResult, string?> refusal, string? flag, CancellationToken cancellation)
     {
         try
         {
             PolarResult? result = polar.Sample(profileHash, reynolds, ncrit, alphaEff, water, cancellation);
             if (result is null) return new(null, polar.UnavailableReason ?? "ANA-POLAR-UNAVAILABLE");
-            // D14: a computed network point outside the validated bracket is not a supported profile drag.
-            if (result.AvailabilityCode is { } code) return new(null, code);
+            // D14: a computed network point outside the checked range is not a supported profile drag.
+            if (refusal(result) is { } code) return new(null, code);
             // Ruling 117: a section outside the NACA 0012 family is computed and carries COPY-364, not refused.
             return result.Sample.Cd is { } cd && double.IsFinite(cd) && cd > 0
-                ? new(cd, null, StripFlags.Join(result.SectionUnvalidated ? StripFlags.SectionUnvalidated : null,
+                ? new(cd, null, StripFlags.Join(flag, result.SectionUnvalidated ? StripFlags.SectionUnvalidated : null,
                     result.LowConfidence ? StripFlags.LowConfidence : null))
                 : new(null, "ANA-POLAR-CD-UNAVAILABLE");
         }

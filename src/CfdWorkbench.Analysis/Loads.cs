@@ -62,18 +62,21 @@ public static class Loads
             new(null, "ANA-TOTAL-DRAG-MISSING-JUNCTION-MAST-WAVE-SPRAY");
     }
 
-    public static StripValue ProfileDrag(AnalysisRun run, int ncrit)
+    public static StripValue ProfileDrag(AnalysisRun run, int ncrit) =>
+        ProfileDrag(run.Strips, run.Water.Rho, run.Op.Speed, strip => StripWidth(run, strip), ncrit);
+
+    internal static StripValue ProfileDrag(IReadOnlyList<StripLoad> strips, double rho, double speed, Func<StripLoad, double> widthOf, int ncrit)
     {
         if (ncrit is not (2 or 4)) throw new ContractError("ANA-INPUT-NCRIT", "Profile drag uses Ncrit 2 or 4.");
-        if (run.Strips.Count == 0) return new(null, "ANA-PROFILE-DRAG-MISSING-STRIPS");
-        double q = 0.5 * run.Water.Rho * run.Op.Speed * run.Op.Speed;
+        if (strips.Count == 0) return new(null, "ANA-PROFILE-DRAG-MISSING-STRIPS");
+        double q = 0.5 * rho * speed * speed;
         double total = 0;
         var flags = new HashSet<string>();
-        foreach (StripLoad strip in run.Strips)
+        foreach (StripLoad strip in strips)
         {
             StripValue cd = ncrit == 2 ? strip.CdNcrit2 : strip.CdNcrit4;
             if (cd.Value is not { } coefficient) return new(null, "ANA-PROFILE-DRAG-MISSING-CD:" + (cd.UnavailableReason ?? "ANA-POLAR-UNAVAILABLE"));
-            double width = StripWidth(run, strip);
+            double width = widthOf(strip);
             if (!(width > 0)) return new(null, "ANA-PROFILE-DRAG-MISSING-WIDTH");
             total += q * strip.Chord * width * coefficient;
             flags.UnionWith(StripFlags.Codes(cd.FlagCode));

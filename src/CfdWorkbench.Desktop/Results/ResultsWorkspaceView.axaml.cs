@@ -564,8 +564,8 @@ public partial class ResultsWorkspaceView : UserControl
         }
         else
         {
-            ResultsChartGuidanceText.Text = "";
-            ResultsChartGuidanceText.IsVisible = false;
+            ResultsChartGuidanceText.Text = chartData.DragNote ?? "";
+            ResultsChartGuidanceText.IsVisible = chartData.DragNote is not null;
         }
     }
 

@@ -154,6 +154,19 @@ public static class Wave6ResultsRunSetupSettingsTests
                 $"Expected Local solve badge, got '{tierBadge.Text}'");
             Require(guidance.IsVisible, "Local tier with 0 local runs must display empty-state guidance rather than mixing 3D CFD runs");
 
+            // CN r3e, Ruling 427: a local point above the checked range has a lift and no drag, and the note under the chart says why.
+            var local = new AnalysisService(controller.ActiveSession, new ProductWingMethod(global::CfdWorkbench.Analysis.Settings.Default with { NSpanPerHalf = 8, NChord = 2 }));
+            var water = WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg);
+            foreach (double kn in new[] { 12.0, 26.0 })
+                local.EvaluateAsync(OperatingPoints.Custom(kn * DisciplinePresets.KnotsToMps, 2, 0.5), water, Tier.VlmStrip, new Scope.Wing(), CancellationToken.None).GetAwaiter().GetResult();
+            resultsView.RefreshFromController();
+            Settle(window);
+            var localChart = resultsView.ActiveLiftDragChart!;
+            Require(localChart.Series[0].PrimarySegments.Sum(s => s.Points.Count) == 2 && localChart.Series[1].PrimarySegments.Sum(s => s.Points.Count) == 1,
+                "The local chart must draw two lifts and one drag, none from the induced part");
+            Require(guidance.IsVisible && guidance.Text == "Drag at 26 kn: Not assessed: a part of the wing has no section drag, because Re is outside the polar's range",
+                $"The note under the chart must name the point without a drag, got '{guidance.Text}'");
+
             // Audit log recorded tier + alpha + units changes.
             var auditEntries = controller.AuditLog.Query();
             Require(auditEntries.Any(e => e.Area == "results" && e.Action == "chart.alpha_selected"),
