@@ -113,7 +113,7 @@ public sealed class WorkbenchAuditLogStore
         };
     }
 
-    private static bool IsReparseOrSymlink(string targetPath, bool isDirectory)
+    internal static bool IsReparseOrSymlink(string targetPath, bool isDirectory)
     {
         try
         {
@@ -141,7 +141,7 @@ public sealed class WorkbenchAuditLogStore
         return false;
     }
 
-    private static bool IsSharedOrRootDirectory(string dir)
+    internal static bool IsSharedOrRootDirectory(string dir)
     {
         string normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
         StringComparison cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

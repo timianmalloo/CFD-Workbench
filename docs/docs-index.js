@@ -4252,7 +4252,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "22bf1f041a84314bd866095a373d88edd655dfab08df073a00a61ffd89362d4b"
+      "sourceSha256": "f517f7dffdbcb264901184e4cbea4d37eb35f09e7fec411825546b08eb8a69b2"
     },
     {
       "id": "design-application-contracts",
@@ -5443,9 +5443,9 @@ window.DOCS_INDEX = {
       "path": "docs/design/local-app-record.md",
       "title": "Design: the local app record (FR-006)",
       "type": "design",
-      "status": "proposed",
+      "status": "active",
       "owner": "@timianmalloo",
-      "phase": "design, revision 1 - not read yet; nothing is built",
+      "phase": "design, revision 2 - decided by the coordinator, slice 1 built; the Privacy lens and a second model have not read the code yet",
       "reviewBy": "2027-03-31",
       "reviewSuggested": [],
       "summary": "One small JSONL file on the person's own computer says how the app started, ended, crashed and paused, how long drags took, and what each 3D run cost. It holds codes and numbers only, is written off the UI thread, has a size cap and can be turned off. No new dependency and no minidump.",
@@ -5479,7 +5479,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "37171be845f8ed3dc9f03d0ad9a32d6ded719f502f09abf925f29aa19b7fbc57"
+      "sourceSha256": "a9352adb034d468c7c3afeb5c90820f84137ee950fa927af4a9aa2be272ce901"
     },
     {
       "id": "design-local-optimization",
@@ -25622,6 +25622,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "1d69414718ecdad5409ec94cc0653ea23e51df04b4d880b1a7d14e85d07f5e57"
     },
     {
+      "id": "proof-local-app-record",
+      "path": "docs/proof/local-app-record/README.md",
+      "title": "Proof: the local app record, slice 1 (FR-006)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A planted crash, a crash in the dispatcher, a killed app and two writers at once, each in real child processes; four planted faults with the check that finds each; and what the record costs the UI thread.",
+      "tags": [
+        "desktop",
+        "observability",
+        "privacy",
+        "crash",
+        "proof"
+      ],
+      "links": [
+        {
+          "to": "design-local-app-record",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5c46eefd96466c893b700661d1a0c2d3cd30f20fc5bf647b16c875581a770f79"
+    },
+    {
       "id": "proof-m12b-b0-red-runs",
       "path": "docs/proof/m12b-b0-red-runs.md",
       "title": "M1.2b B0 red run of the named checks",
@@ -36772,7 +36799,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "17cd00ad9280ae38170ee9369164ec5838b31c3e639c04fa1e773e1abab241a9"
+      "sourceSha256": "e61af84de36f812bd2ff5169aa1902a62ee0b216f7616dba937e70e4a1c0671d"
     }
   ],
   "surfaces": [
@@ -38106,6 +38133,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-live-gpu-screen-anchors"
     },
     {
+      "id": "surface-proof-local-app-record-readme",
+      "path": "docs/proof/local-app-record/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-local-app-record"
+    },
+    {
       "id": "surface-proof-notebook-schema-refusal-readme",
       "path": "docs/proof/notebook-schema-refusal/README.html",
       "title": "Readme",
@@ -38513,5 +38548,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "36a638cb939984a7b2588ba5bdf1b534be8fe714ee419b1eb995b51efea482d3"
+  "graphSha256": "c98515fd942fe40ac8e8495d689b02f892ad3f763c8d7ad7c6d9ee47854736be"
 };

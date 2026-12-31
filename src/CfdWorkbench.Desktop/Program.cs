@@ -1,6 +1,9 @@
 using Avalonia;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using CfdWorkbench.Core;
+using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Persistence;
 using System.Globalization;
 using System.Text;
 
@@ -11,12 +14,34 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        StartupFailure.Install();
+        using var record = AppRecording.Start(Environment.GetEnvironmentVariable);
+        StartupFailure.Install(record: record);
         NativeReviewOptions.Current = NativeReviewOptions.Parse(Environment.GetEnvironmentVariable);
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        BuildAvaloniaApp().AfterSetup(_ => AppRecording.WatchDispatcher(record)).StartWithClassicDesktopLifetime(args);
     }
 
     private static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
+}
+
+/// <summary>Turns the local app record on (FR-006); only the product's entry calls it.</summary>
+internal static class AppRecording
+{
+    /// <summary>The local app record (FR-006), or null when this start keeps none.</summary>
+    internal static AppRecord? Start(Func<string, string?> environment)
+    {
+        if (AppRecord.ProductFolder(environment) is not { } folder) return null;
+        AppRecord record;
+        try { record = new AppRecord(folder, App.AppVersion, () => ShellEvents.Read().LastOrDefault()?.Name); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }   // a folder that is no path must not stop the app
+        TaskScheduler.UnobservedTaskException += (_, e) => record.Unobserved(e.Exception);
+        return record;
+    }
+
+    /// <summary>An exception in a dispatcher job is recorded where it was thrown; what the app then does is unchanged.</summary>
+    internal static void WatchDispatcher(AppRecord? record)
+    {
+        if (record is not null) Dispatcher.UIThread.UnhandledException += (_, e) => record.Crash(e.Exception);
+    }
 }
 
 /// <summary>Turns an unhandled exception into a named non-zero exit instead of a runtime abort and an OS crash report.</summary>
@@ -38,8 +63,10 @@ public static class StartupFailure
         return detail && exceptionObject is Exception exception ? head + Environment.NewLine + exception : head;
     }
 
-    public static void Install(bool detail = false) => AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+    /// <summary><paramref name="record"/> takes its line first, because the exit ends every other handler.</summary>
+    public static void Install(bool detail = false, AppRecord? record = null) => AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
     {
+        record?.Crash(eventArgs.ExceptionObject);
         Console.Error.WriteLine(Describe(eventArgs.ExceptionObject, detail));
         Console.Error.Flush();
         Environment.Exit(ExitCode);

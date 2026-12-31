@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T14:23:27Z",
+  "generated": "2026-12-31T17:36:21Z",
   "audit": [
     {
       "actor": null,
@@ -61222,6 +61222,28 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2026-12-31T14:12:44Z",
       "duration_seconds": 643.0
+    },
+    {
+      "id": "al-01MB6JS5N3113CZDTN69QJ9VG8",
+      "shortname": "fr006-slice1-local-app-record",
+      "datetime": "2026-12-31T17:36:21Z",
+      "session": "fr006",
+      "prompt": "FR-006 slice 1, build, after the coordinator's decisions: no minidump; Ruling 376 D1 stays, the run folder holds the metrics and the record a pointer (slice 3); on by default, local only, switch in About, COPY-2700 to 2719. Red first, the planted crash included; measure the cost on the UI thread, with alternating on and off starts in one Desktop step and a small loop in the process, no whole-machine run.",
+      "summary": "FR-006 slice 1 built: AppRecord writes one capped JSONL file off the UI thread with session, crash, lost-session and unobserved-task lines, codes and numbers only, an off file; ten checks green, four planted faults each found by its own check; cost measured in docs/proof/local-app-record.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Persistence/AppRecord.cs",
+        "docs/proof/local-app-record/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Slice 1 of the local app record, red first and measured",
+      "done_when": "Ten checks green, planted faults found, cost measured, gates green, committed",
+      "tier": "T2"
     }
   ],
   "changes": [
