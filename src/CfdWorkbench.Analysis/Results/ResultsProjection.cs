@@ -21,7 +21,11 @@ public sealed record SurfaceFieldProjection(
     double? MaxValue,
     IReadOnlyList<SurfaceScalarNode> Nodes,
     ProvenanceStrip Provenance,
-    TableTwin TableTwin);
+    TableTwin TableTwin)
+{
+    /// <summary>Why the points of the wing have no value.</summary>
+    public string? NoValuesReason { get; init; }
+}
 
 /// <summary>
 /// One unified Area 6 result sample (local VLM/Sweep or Area 5 CFD). Tiers stay strictly separate and are NEVER averaged.
@@ -81,6 +85,8 @@ public sealed record ResultsWorkspaceModel(
 /// </summary>
 public static class ResultsProjection
 {
+    public const string RangeOnlyNote = "Range only: the position of each value on the wing is not known, so the wing has no colours"; // COPY-2381
+
     public static IReadOnlyList<SmallMultipleTile> BuildSmallMultiples(
         IReadOnlyList<UnifiedResultSample> samples,
         UnitPreferences? unitPreferences = null)

@@ -42,6 +42,7 @@ public static class Wave10UiTests
         DesktopChecks.Check("Wave12C_RunWorkspaceView_LiveExecute_SplitStepper_And_ThemeReactivity", CheckWave12CRunWorkspace);
         DesktopChecks.Check("RunWorkspaceView_YPlusP95_SaysHowItWasMeasured", CheckYPlusP95Basis);
         DesktopChecks.Check("ResultsWorkspaceView_TauWSeparation_ReplayPauseClear_DifferenceFlood_CandidateDraft", CheckResultsWorkspaceView);
+        DesktopChecks.Check("ResultsWorkspaceView_LocalRun_ShowsStripLiftAndNoPressure", CheckLocalRunShowsNoPressure);
         DesktopChecks.Check("Wave12C_Results_AutoReplay_ReadOnlyManifestLayers_ZeroPinnedVik_And_AdaptiveLegend", CheckWave12CResultsScientificTruth);
         DesktopChecks.Check("Wave12D_Reflow_CopySanitization_Units_ExportBadge_AnalysisHeader_And_StartRecent", CheckWave12DPolishAndCopy);
         DesktopChecks.Check("Wave10Ui_DesignCopy806To865_And_CommandTableRunResultsModalFalse", CheckCopyAndCommandTable);
@@ -617,6 +618,39 @@ public static class Wave10UiTests
         }
     }
 
+    /// <summary>TV r1: a local run stores the lift of each strip. Results shows that under its own name, and no pressure.</summary>
+    private static void CheckLocalRunShowsNoPressure()
+    {
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(controller.OpenExampleAsync());
+            var evaluated = controller.EvaluateAnalysisAsync(OperatingPoints.Custom(7.0, 2.0, 0.5), WaterTable.At(15.0, 35.16504));
+            Pump(evaluated);
+            controller.EnterResults();
+            Settle(window);
+            var resultsView = host.ModelView.ResultsView;
+            resultsView.SelectSample(evaluated.Result!.RunId);
+            Settle(window);
+            var canvas = Need<ResultsFieldCanvas>(resultsView, "FieldCanvas");
+            RenderControl(canvas);
+            string[] rows = [.. Need<ListBox>(resultsView, "TableTwinList").ItemsSource!.Cast<string>()];
+            Require(rows.Length > 0 && rows.All(r => r.Contains(" · Cl·c/c̄ = ", StringComparison.Ordinal)),
+                $"a local run shows a pressure that it does not hold: '{rows.FirstOrDefault()}', {NeedText(resultsView, "ProvVariableText")}, {NeedText(resultsView, "ProvRangeText")}");
+            const string why = "Not assessed: a local run stores lift, not surface pressure";
+            Require(canvas.LastFieldNote == why && NeedText(resultsView, "LayerSurfaceCpBasisText") == why && !Need<ToggleButton>(resultsView, "LayerSurfaceCpToggle").IsEnabled,
+                $"the picture and the Cp layer say why: '{canvas.LastFieldNote}', '{NeedText(resultsView, "LayerSurfaceCpBasisText")}'");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static void CheckResultsWorkspaceView()
     {
         using var controller = new WorkbenchController();
@@ -747,6 +781,11 @@ public static class Wave10UiTests
             var canvas = Need<ResultsFieldCanvas>(resultsView, "FieldCanvas");
             Require(canvas.RenderedNodeCount > 0, "ResultsFieldCanvas must project and render surface nodes");
             Require(canvas.LastRenderedFontSize >= 11.0, $"ResultsFieldCanvas font size must be >= 11 px, got {canvas.LastRenderedFontSize}");
+
+            // The record holds the range of Cp and no position, so the wing has no colours, and the view says so.
+            RenderControl(canvas);
+            Require(canvas.LastFieldNote == "Range only: the position of each value on the wing is not known, so the wing has no colours",
+                $"a range spread over the wing: '{canvas.LastFieldNote}'");
 
             // 3. All 9 ProvenanceStrip fields non-empty + linked TableTwin populated.
             string[] provNames =

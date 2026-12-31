@@ -1,0 +1,117 @@
+using CfdWorkbench.Analysis.Optimization;
+using CfdWorkbench.Analysis.Results;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Results;
+using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
+
+namespace CfdWorkbench.Analysis.Tests;
+
+/// <summary>TV r1: a value that nobody computed, measured or stated is not shown as a result.</summary>
+internal static class TruthfulValuesTests
+{
+    internal static void Run()
+    {
+        Check("TruthfulValues_LocalRun_ShowsItsStripLiftAndNoSurfacePressure", LocalRunHasNoSurfacePressure);
+        Check("TruthfulValues_LocalPreview_ClaimsNoWallShearAndNoSeparation", LocalPreviewClaimsNoWallShear);
+        Check("TruthfulValues_LocalPreview_NotTrimmedToTheLoad_SaysSo", LocalPreviewSaysItIsNotTrimmed);
+        Check("TruthfulValues_OneNcritAlone_IsNoTotalDragInTheChart", OneNcritIsNoTotalDrag);
+        Check("TruthfulValues_OneNcritAlone_RefusesTheOptimizerPoint", OneNcritRefusesThePoint);
+    }
+
+    private static void LocalRunHasNoSurfacePressure()
+    {
+        using AuthoringSession session = FlaggedDragTests.Opened();
+        AnalysisRun run = Evaluate(session, new ProductWingMethod(Settings.Default with { NSpanPerHalf = 8, NChord = 2 }));
+        UnifiedResultSample sample = ResultsService.ProjectWorkspace(session).Samples.Single();
+        SurfaceFieldProjection shown = ResultsService.ProjectSurfaceField(session, sample, "Cp");
+        string rows = string.Join("; ", shown.TableTwin.Rows.Take(3).Select(r => $"{r.Location} · {r.Variable} = {r.DisplayValue} ({r.StatusFlag})"));
+        Equal(0, shown.Nodes.Count(n => n.Value is not null), $"points of the wing with a \"pressure\" (first strip Cl {run.Strips[0].ClLocal:0.000}; the table reads {rows})");
+        Equal(true, sample.SurfaceCpData is null && shown is { MinValue: null, MaxValue: null }, "no Cp data and no Cp range");
+        FieldLayerDescriptor layer = sample.Manifest.ResolveLayer(FieldLayerKind.SurfaceCp);
+        Equal("False, Not assessed: a local run stores lift, not surface pressure", $"{layer.Available}, {layer.UnavailableReason}", "the Cp layer");
+        Equal(run.Strips.Count, shown.TableTwin.Rows.Count, "the table holds one row for each strip");
+        Equal(true, shown.TableTwin.Rows.All(r => r.Variable == "Cl·c/c̄"), "under the name of what it is: " + rows);
+        Equal(false, ResultsService.ComputeDifferenceFlood(sample, sample, "Cp").Available, "and two local runs have no pressure difference");
+    }
+
+    private static void LocalPreviewClaimsNoWallShear()
+    {
+        byte[] foil = FoilSource.NewDefault();
+        foreach (double alpha in new[] { 3.5, 8.5 })
+        {
+            var preview = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, alpha);
+            var shear = preview.SurfaceSamples.Where(s => double.IsFinite(s.CfX) || double.IsFinite(s.TauW)).ToArray();
+            Equal(0, shear.Length, $"points of the preview at {alpha}° with a wall shear that nothing computed (the first is {shear.FirstOrDefault()?.CfX:0.0000})");
+            Equal("", string.Join("; ", preview.HotspotPins.Where(p => p.Unit == "Cf,x").Select(p => $"{p.Title}, {p.Detail}")), "pins that name a wall shear");
+            Equal(true, preview.SectionSlices.All(s => s is { MinCfX: null, HasShearReversal: false }) && !preview.HasShearReversal, "no slice has one");
+            Equal(true, preview.SurfaceSamples.All(s => double.IsFinite(s.Cp)), "the panel pressure stays");
+        }
+    }
+
+    private static void LocalPreviewSaysItIsNotTrimmed()
+    {
+        byte[] foil = FoilSource.NewDefault();
+        var heavy = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 8.0, 3.5, targetLoadNewtons: 5000.0);
+        Equal(true, heavy.FlowFieldNote is { } note && note.StartsWith("Not trimmed to the load: ", StringComparison.Ordinal) && note.EndsWith(" the load is 5000 N", StringComparison.Ordinal),
+            "a load that the wing does not carry at 8 kn is named: " + (heavy.FlowFieldNote ?? "nothing said"));
+        var carried = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, 3.5, targetLoadNewtons: 900.0);
+        Equal(null, carried.FlowFieldNote, "a load that it carries needs no word");
+    }
+
+    private static void OneNcritIsNoTotalDrag()
+    {
+        using AuthoringSession session = FlaggedDragTests.Opened();
+        AnalysisRun run = Evaluate(session, new OneNcritWing(new ProductWingMethod(Settings.Default with { NSpanPerHalf = 8, NChord = 2 })));
+        Equal(true, Loads.WingDrag(run, 2).Value is null && Loads.WingDrag(run, 4).Value is > 0, "fixture: Ncrit 4 alone has a drag");
+        SweepChartData chart = ResultsPerformanceChartBuilder.BuildForSession(session, ResultsPerformanceChartBuilder.TierLocal, UnitPreferences.ScientificLegacy(Units.Metric));
+        SweepCurveSeries drag = chart.Series[1];
+        Equal(0, drag.PrimarySegments.Sum(s => s.Points.Count), $"points of \"{drag.Label}\" made from Ncrit 4 alone");
+        Equal("Not assessed: a part of the wing has no section drag, because polar confidence is below the floor", drag.Gaps.Single().Reason, "the gap says why");
+        Equal(1, chart.Series[0].PrimarySegments.Sum(s => s.Points.Count), "the lift stays");
+    }
+
+    private static void OneNcritRefusesThePoint()
+    {
+        using AuthoringSession session = OptimizationEngineTests.OpenedExample();
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 10, NChord = 2 }));
+        OptimizationPreview preview = OptimizationEngineTests.ExamplePreview(session, method);
+        OptimizationDefinition definition = preview.Definition!;
+        double[] start = [.. definition.Variables.Select(v => v.BaselineValue)];
+        byte[] source = session.Snapshot().Source;
+        var (whole, _) = new OptimizationEngine(method).EvaluateVector(0, source, definition, start, null, null, null);
+        Equal(true, whole.PointMetrics.All(p => p.Feasible), "fixture: every point has a drag at both Ncrit");
+        var (half, _) = new OptimizationEngine(new OneNcritWing(method)).EvaluateVector(0, source, definition, start, null, null, null);
+        foreach (var point in half.PointMetrics)
+            Equal("False, OPT-SECTION-DRAG-MISSING, no drag", $"{point.Feasible}, {point.RefusalCode ?? "no refusal"}, {(point.DragN is { } n ? $"ranked on {n:0.00} N at Ncrit 4 alone" : "no drag")}", point.PointId);
+        Equal(true, !half.Feasible && half.ObjectiveScalar is null, "and the design is not ranked");
+
+        // A project of an older version holds such a design as a result: its study says that the order is not reliable.
+        var record = new OptimizationService(session, method).Queue(preview, "older version");
+        var old = whole with { PointMetrics = [whole.PointMetrics[0] with { CdNcrit2 = null }, .. whole.PointMetrics.Skip(1)] };
+        const string warning = "Not comparable: in 1 of these designs the drag at one point is known at one Ncrit only";
+        Equal(true, OptimizationProjection.BuildPareto(record with { Evaluations = [old] }).BasisNote.StartsWith(warning, StringComparison.Ordinal), "an older record says so");
+        Equal(false, OptimizationProjection.BuildPareto(record with { Evaluations = [whole] }).BasisNote.Contains("Not comparable", StringComparison.Ordinal), "a record with both does not");
+    }
+
+    private static AnalysisRun Evaluate(AuthoringSession session, IWingMethod method) =>
+        new AnalysisService(session, method).EvaluateAsync(OperatingPoints.Custom(7.0, 2.0, 0.5), WaterTable.At(22, OperatingPoints.SaltSalinityGPerKg),
+            Tier.VlmStrip, new Scope.Wing(), CancellationToken.None).GetAwaiter().GetResult();
+
+    /// <summary>The product method with the Ncrit 2 polar below the confidence floor on one strip.</summary>
+    private sealed class OneNcritWing(IWingMethod inner) : IWingMethod
+    {
+        public RunMethod Method => inner.Method;
+        public RunSettings Settings => inner.Settings;
+        public double ReconciliationTolerance => inner.ReconciliationTolerance;
+        public RunReference Reference(byte[] source) => inner.Reference(source);
+        public LatticeSolution Solve(IReadOnlyList<SectionSample> sections, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            inner.Solve(sections, op, water, cancellation);
+        public IReadOnlyList<StripLoad> Couple(IReadOnlyList<SectionSample> sections, LatticeSolution solution, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            Without(inner.Couple(sections, solution, op, water, cancellation));
+        public IReadOnlyList<StripLoad> Couple(byte[] source, IReadOnlyList<SectionSample> sections, LatticeSolution solution, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            Without(inner.Couple(source, sections, solution, op, water, cancellation));
+        private static StripLoad[] Without(IReadOnlyList<StripLoad> strips) =>
+            [.. strips.Select((s, i) => i == strips.Count / 2 ? s with { CdNcrit2 = new StripValue(null, "ANA-POLAR-LOW-CONFIDENCE") } : s)];
+    }
+}

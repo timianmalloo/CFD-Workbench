@@ -1248,6 +1248,19 @@ internal static class OptimizationEngineTests
     private static void OpenExample(AuthoringSession session) =>
         session.Open(FoilSource.MaterializeIds(FoilSource.Parse(File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "examples", "foildsl", "foil-basic.foil")))), Guid.NewGuid().ToString("D"), false);
 
+    internal static AuthoringSession OpenedExample()
+    {
+        var session = new AuthoringSession();
+        OpenExample(session);
+        return session;
+    }
+
+    internal static OptimizationPreview ExamplePreview(AuthoringSession session, IWingMethod method)
+    {
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        return VlmPreview(session, method, water, pts, OptimizationValidator.BuildDefaultConstraints());
+    }
+
     private static OptimizationDraftRequest Request(WaterRecord water, IReadOnlyList<OptimizationOperatingPoint> pts,
         IReadOnlyList<OptimizationConstraintRow> constraints, AuthoringSession session) =>
         new("FR-088", SweepRecords.TierVlmStrip, water, pts, OptimizationValidator.BuildDefaultObjectives(pts), constraints,

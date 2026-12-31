@@ -10,7 +10,7 @@ namespace CfdWorkbench.Analysis.Studio;
 /// <list type="bullet">
 ///   <item><see cref="Synthesize"/> builds a clearly badged <c>IsLocalSynthesis = true</c> <see cref="FlowArtifactBundle"/>
 ///   directly from coupled 3D <see cref="ProductWingMethod"/> VLM horseshoe circulation, 2D <see cref="PanelMethod"/>
-///   chordwise <c>Cp(x/c, η)</c>, adverse-gradient <c>Cf,x</c> boundary-layer separation screening, Biot-Savart 3D velocity
+///   chordwise <c>Cp(x/c, η)</c> (no wall shear: nothing here computes one), Biot-Savart 3D velocity
 ///   vectors + RK4 streamlines, rolled-up helical tip-vortex ribbons, and 3D cavitation risk pockets whenever no 3D OpenFOAM
 ///   bundle has been solved for the active geometry yet.</item>
 ///   <item><see cref="EnrichForPresets"/> augments any solved 3D OpenFOAM <see cref="FlowArtifactBundle"/> in memory with derived
@@ -21,7 +21,11 @@ namespace CfdWorkbench.Analysis.Studio;
 public static class LocalFlowBundleSynthesizer
 {
     public const string LocalSolverLabel = "Local 3D VLM + 2D Panel (synthesized preview)";
-    public const string LocalTurbulenceLabel = "Inviscid panel Cp + adverse-gradient Cf,x proxy";
+    public const string LocalTurbulenceLabel = "Inviscid panel Cp, no wall shear";
+    public const string SeparationNotAssessed = "separation not assessed: the local preview computes no wall shear"; // COPY-2382
+    public const string WallShearNotAssessed = "Wall shear not assessed: the local preview computes none"; // COPY-2383
+    /// <summary>The inflow of the preview's section drag, named beside its CD.</summary>
+    public const string DragNcrit = "Ncrit 4"; // COPY-2384
     public const string LocalFlowFieldSource = "local-vlm-panel/1: horseshoe-lattice + 2d-panel";
 
     private const double StandardAtmospherePa = 101_325.0;
@@ -34,6 +38,8 @@ public static class LocalFlowBundleSynthesizer
         0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.94, 0.975, 0.996
     ];
 
+    /// <param name="recoveryScreen">Fills the wall shear with the pressure recovery formula, which has no source. Only the Live GPU tier takes
+    /// it, and only as its screen (Ruling 409 D1); a preview that shows a wall shear or an attached flow from it would invent both.</param>
     public static FlowArtifactBundle Synthesize(
         byte[] foilDslBytes,
         string acceptedId,
@@ -43,7 +49,8 @@ public static class LocalFlowBundleSynthesizer
         double? targetLoadNewtons = null,
         double depthRefMeters = 0.45,
         WaterRecord? water = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default,
+        bool recoveryScreen = false)
     {
         ArgumentNullException.ThrowIfNull(foilDslBytes);
         double clampedKn = Math.Clamp(double.IsFinite(speedKnots) && speedKnots > 1.0 ? speedKnots : 16.0, 4.0, 45.0);
@@ -85,7 +92,7 @@ public static class LocalFlowBundleSynthesizer
             }
             catch (ContractError)
             {
-                // Keep explicit alphaDeg when trim load lies outside bracket.
+                // The stated angle stays, and the note below says that the wing does not carry the load.
             }
         }
 
@@ -97,12 +104,15 @@ public static class LocalFlowBundleSynthesizer
         double alphaRad = VortexLattice.ToRadians(solvedAlphaDeg);
         double totalLiftN = lattice.Forces.Sum(f => -f.Fx * Math.Sin(alphaRad) + f.Fz * Math.Cos(alphaRad));
         double clWing = totalLiftN / Math.Max(1.0, q * reference.SRef);
+        string? notTrimmed = targetLoadNewtons is { } load && !(Math.Abs(totalLiftN - load) <= 0.01 * Math.Abs(load))
+            ? string.Create(CultureInfo.InvariantCulture, $"Not trimmed to the load: the wing lifts {totalLiftN:0} N at {clampedKn:0.0} kn and {solvedAlphaDeg:+0.0;-0.0;0.0}°, the load is {load:0} N") // COPY-2385
+            : null;
 
         double inducedDragN = lattice.Forces.Sum(f => f.Fx * Math.Cos(alphaRad) + f.Fz * Math.Sin(alphaRad));
         double? profileDragN = 0.0;
         foreach (var s in strips)
         {
-            double? cd = s.CdNcrit4.Value ?? s.CdNcrit2.Value; // one strip without a section drag: no total
+            double? cd = s.CdNcrit4.Value; // DragNcrit; one strip without it: no total
             double dy = (s.YHigh.HasValue && s.YLow.HasValue) ? Math.Abs(s.YHigh.Value - s.YLow.Value) : (reference.BRef / Math.Max(4, strips.Count));
             profileDragN += q * s.Chord * dy * cd;
         }
@@ -155,17 +165,21 @@ public static class LocalFlowBundleSynthesizer
                 double cpUp = InterpolatePanelCp(pRes.Upper, xoc);
                 double cpLo = InterpolatePanelCp(pRes.Lower, xoc);
 
-                // Adverse pressure recovery Cf,x proxy: drops toward or below 0 when strong forward suction recovers steeply aft.
-                double recoveryUp = xoc > 0.18 ? (cpUp - peakSuctionUpper) / Math.Max(0.35, 1.0 - peakSuctionUpper) : 0.0;
-                double cfUp = cfBase * (1.25 - 1.52 * recoveryUp * (peakSuctionUpper < -1.85 ? 1.18 : 0.82));
-                if (xoc < 0.03) cfUp = Math.Max(cfUp, 0.0012);
+                double cfUp = double.NaN, cfLo = double.NaN;
+                if (recoveryScreen)
+                {
+                    // Drops toward or below 0 when strong forward suction recovers steeply aft.
+                    double recoveryUp = xoc > 0.18 ? (cpUp - peakSuctionUpper) / Math.Max(0.35, 1.0 - peakSuctionUpper) : 0.0;
+                    cfUp = cfBase * (1.25 - 1.52 * recoveryUp * (peakSuctionUpper < -1.85 ? 1.18 : 0.82));
+                    if (xoc < 0.03) cfUp = Math.Max(cfUp, 0.0012);
 
-                double recoveryLo = xoc > 0.18 ? (cpLo - peakSuctionLower) / Math.Max(0.35, 1.0 - peakSuctionLower) : 0.0;
-                double cfLo = cfBase * (1.20 - 1.45 * recoveryLo * (peakSuctionLower < -1.85 ? 1.15 : 0.78));
-                if (xoc < 0.08) cfLo = Math.Max(cfLo, 0.0010);
+                    double recoveryLo = xoc > 0.18 ? (cpLo - peakSuctionLower) / Math.Max(0.35, 1.0 - peakSuctionLower) : 0.0;
+                    cfLo = cfBase * (1.20 - 1.45 * recoveryLo * (peakSuctionLower < -1.85 ? 1.15 : 0.78));
+                    if (xoc < 0.08) cfLo = Math.Max(cfLo, 0.0010);
 
-                if (cfUp <= 0.0 && xoc >= 0.12 && absEta <= 0.97) anyReversal = true;
-                if (cfLo <= 0.0 && xoc >= 0.15 && absEta <= 0.97) anyReversal = true;
+                    if (cfUp <= 0.0 && xoc >= 0.12 && absEta <= 0.97) anyReversal = true;
+                    if (cfLo <= 0.0 && xoc >= 0.15 && absEta <= 0.97) anyReversal = true;
+                }
 
                 double? vCritUp = cpUp < -0.05 ? Math.Sqrt(2.0 * deltaP / (w.Rho * (-cpUp))) / KnotsToMps : null;
                 double? vCritLo = cpLo < -0.05 ? Math.Sqrt(2.0 * deltaP / (w.Rho * (-cpLo))) / KnotsToMps : null;
@@ -223,12 +237,12 @@ public static class LocalFlowBundleSynthesizer
                 LowerSamples: lo,
                 MinCp: band.Length > 0 ? band.Min(s => s.Cp) : null,
                 MinVCritKnots: band.Select(s => s.VCritKnots).Where(v => v.HasValue).Min(),
-                MinCfX: band.Length > 0 ? band.Min(s => s.CfX) : null,
+                MinCfX: recoveryScreen && band.Length > 0 ? band.Min(s => s.CfX) : null,
                 HasShearReversal: band.Any(s => s.CfX <= 0.0 && s.XOverC >= 0.12)));
         }
 
-        // Hotspot pins: peak suction & minimum Cf,x
-        var pins = new List<FlowHotspotPin>(3);
+        // Hotspot pin: peak suction
+        var pins = new List<FlowHotspotPin>(1);
         var minCpSample = surfaceSamples.Where(s => IsFiniteSample(s) && s.Eta >= 0).MinBy(s => s.Cp);
         if (minCpSample is not null)
         {
@@ -249,29 +263,6 @@ public static class LocalFlowBundleSynthesizer
                 SuggestedCommand: "/explain cavitation")
             {
                 StationEta = Math.Abs(minCpSample.Eta)
-            });
-        }
-
-        var minCfSample = surfaceSamples.Where(s => IsFiniteSample(s) && double.IsFinite(s.CfX) && s.Eta >= 0 && s.XOverC >= 0.15).MinBy(s => s.CfX);
-        if (minCfSample is not null && minCfSample.CfX <= 0.0005)
-        {
-            pins.Add(new FlowHotspotPin(
-                PinId: "local-min-cfx",
-                Kind: minCfSample.CfX <= 0 ? "shear_reversal" : "adverse_recovery",
-                Title: minCfSample.CfX <= 0 ? "Flow separation onset" : "Steep boundary-layer recovery",
-                Detail: string.Create(CultureInfo.InvariantCulture,
-                    $"Cf,x = {minCfSample.CfX:0.0000} at η = {minCfSample.Eta:0.00}, x/c = {minCfSample.XOverC:0.00}"),
-                Eta: minCfSample.Eta,
-                XOverC: minCfSample.XOverC,
-                X: minCfSample.X,
-                Y: minCfSample.Y,
-                Z: minCfSample.Z,
-                Value: minCfSample.CfX,
-                Unit: "Cf,x",
-                GoverningProfileId: "station",
-                SuggestedCommand: "/explain polar")
-            {
-                StationEta = Math.Abs(minCfSample.Eta)
             });
         }
 
@@ -327,7 +318,7 @@ public static class LocalFlowBundleSynthesizer
             HasShearReversal: anyReversal)
         {
             FlowFieldSource = LocalFlowFieldSource,
-            FlowFieldNote = null,
+            FlowFieldNote = notTrimmed,
             VelocityVectors = velocityVectors,
             SpanForceVectors = spanForces,
             CavitationPockets = cavPockets,
@@ -581,7 +572,7 @@ public static class LocalFlowBundleSynthesizer
 
             double liftN = -s.Fx * sinA + s.Fz * cosA;
             double indDragN = Math.Max(0.0, s.Fx * cosA + s.Fz * sinA);
-            double? sectionCd = s.CdNcrit4.Value ?? s.CdNcrit2.Value;
+            double? sectionCd = s.CdNcrit4.Value; // DragNcrit
             double cdProf = sectionCd ?? 0.0;
             double profDragN = q * s.Chord * dy * cdProf;
             double totalStripDragN = indDragN + profDragN;

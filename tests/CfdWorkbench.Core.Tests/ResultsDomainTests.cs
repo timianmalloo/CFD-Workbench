@@ -147,8 +147,9 @@ internal static class ResultsDomainTests
         Equal("physical-time pathlines (transient)", transientManifest.ResolveLayer(FieldLayerKind.Pathlines).BasisLabel);
 
         // Case 5: Local VLM manifest never enables Separation.
-        var local = FieldEvidenceManifest.BuildLocalVlmManifest(runId, hasPanelCp: true, hasForceVectors: true, hasSpanwiseLoading: true);
-        Equal(true, local.ResolveLayer(FieldLayerKind.SurfaceCp).Available);
+        var local = FieldEvidenceManifest.BuildLocalVlmManifest(runId, hasForceVectors: true, hasSpanwiseLoading: true);
+        Equal(false, local.ResolveLayer(FieldLayerKind.SurfaceCp).Available);
+        Equal("Not assessed: a local run stores lift, not surface pressure", local.ResolveLayer(FieldLayerKind.SurfaceCp).UnavailableReason);
         Equal(false, local.ResolveLayer(FieldLayerKind.Separation).Available);
         Equal("No supported criterion in this sample", local.ResolveLayer(FieldLayerKind.Separation).UnavailableReason);
     }

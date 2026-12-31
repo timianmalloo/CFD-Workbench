@@ -959,13 +959,13 @@ public partial class ResultsWorkspaceView : UserControl
                 "Velocity & Spanwise Forces",
                 "m/s & N/m",
                 ProvenanceStrip.BatlowCrameri,
-                live ? LiveGpuEstimate.LiftVectors : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")}"),
+                live ? LiveGpuEstimate.LiftVectors : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")}{(bundle.IsLocalSynthesis ? $" · {LocalFlowBundleSynthesizer.DragNcrit}" : "")}"),
             FlowVisualizationPreset.SurfacePressureAndSeparation => (
-                "Cp & Cf,x separation",
+                bundle.IsLocalSynthesis ? "Cp" : "Cp & Cf,x separation",
                 "dimensionless",
                 ProvenanceStrip.VikCrameri,
                 live ? LiveGpuEstimate.MinCp(screened, bundle.MinCp) + (screened ? " · " + LiveGpuEstimate.Reversal(true, bundle.HasShearReversal) : "")
-                    : $"min Cp {Recorded(bundle.MinCp, "0.00")} · {(bundle.HasShearReversal ? "Cf,x <= 0 present" : "Cf,x > 0 attached")}"),
+                    : $"min Cp {Recorded(bundle.MinCp, "0.00")} · {(bundle.IsLocalSynthesis ? LocalFlowBundleSynthesizer.SeparationNotAssessed : bundle.HasShearReversal ? "Cf,x <= 0 present" : "Cf,x > 0 attached")}"),
             FlowVisualizationPreset.StreamlinesAndSpanwiseSlices => (
                 "Cp & 3D streamlines",
                 "dimensionless",

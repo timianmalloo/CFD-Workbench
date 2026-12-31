@@ -1197,6 +1197,7 @@ public sealed class StudioFlowViewportControl : Control
             {
                 StudioFlowFieldMode.SurfaceCp or StudioFlowFieldMode.WallShear or StudioFlowFieldMode.CavitationVCrit when Bundle is { IsLiveGpuSimulation: true } =>
                     $"{(FieldMode == StudioFlowFieldMode.SurfaceCp ? "Cp" : FieldMode == StudioFlowFieldMode.WallShear ? "Cf,x" : "Vcrit")}: {LiveGpuEstimate.ColoursOnly}",
+                StudioFlowFieldMode.WallShear when Bundle is { IsLocalSynthesis: true } => LocalFlowBundleSynthesizer.WallShearNotAssessed,
                 StudioFlowFieldMode.SurfaceCp => StudioCopy.FormatColorbarRange(-topo.MaxAbsCp, topo.MaxAbsCp, "Cp"),
                 StudioFlowFieldMode.WallShear => StudioCopy.FormatColorbarRange(-ShearScale(topo.MinCfX, topo.MaxCfX), ShearScale(topo.MinCfX, topo.MaxCfX), "Cf,x"),
                 StudioFlowFieldMode.YPlusWall => StudioCopy.YPlusBandsLegend,
@@ -1536,6 +1537,8 @@ public sealed class StudioFlowViewportControl : Control
                             out presetHudSummary);
                         if (enriched.IsLiveGpuSimulation)
                             presetHudSummary = LiveGpuEstimate.Reversal(LiveGpuEstimate.Screens(enriched), separationSegmentCount > 0);
+                        else if (enriched.IsLocalSynthesis)
+                            presetHudSummary = $"Cp flood \u00B7 {LocalFlowBundleSynthesizer.SeparationNotAssessed}";
                     }
                     break;
 
@@ -2030,7 +2033,7 @@ public sealed class StudioFlowViewportControl : Control
                 : "";
             hudSummary = string.Create(
                 CultureInfo.InvariantCulture,
-                $"CL {cl:+0.000;-0.000;0.000} \u00B7 CD {cd:0.0000}{ldPart} ({tierShort})");
+                $"CL {cl:+0.000;-0.000;0.000} \u00B7 CD {cd:0.0000}{ldPart} ({tierShort}{(enriched.IsLocalSynthesis ? $", {LocalFlowBundleSynthesizer.DragNcrit}" : "")})");
         }
         else
         {
@@ -4481,7 +4484,7 @@ public sealed class StudioFlowViewportControl : Control
                     for (int i = 0; i < YPlusThresholdLabels.Length; i++)
                         canvas.DrawText(YPlusThresholdLabels[i], barX + (i + 1) * bandW, barY - 3f, tickPaint);
                 }
-                else if (validStops.Count >= 2)
+                else if (validStops.Count >= 2 && d.ColorbarCaption != LocalFlowBundleSynthesizer.WallShearNotAssessed) // no colours, no bar
                 {
                     using var shader = SKShader.CreateLinearGradient(
                         new SKPoint(barX, barY),

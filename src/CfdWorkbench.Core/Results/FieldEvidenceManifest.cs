@@ -60,6 +60,7 @@ public sealed record FieldEvidenceManifest(
     public const string SliceVelocityLabel = "in-plane velocity magnitude, m/s · steady RANS mean field";
     public const string PathlinesTransientLabel = "physical-time pathlines (transient)";
     public const string PathlinesSteadyUnavailable = "Unavailable — steady RANS has no physical-time pathlines";
+    public const string LocalSurfaceCpNotAssessed = "Not assessed: a local run stores lift, not surface pressure"; // COPY-2380
     public const string SkinFrictionConvergenceCriterion = "skin-friction-line convergence";
     public const string CfxSignChangeCriterion = "C_f,x sign change on this cut";
 
@@ -190,10 +191,9 @@ public sealed record FieldEvidenceManifest(
         return new FieldEvidenceManifest(runId, meshHash, "cfd", layers);
     }
 
-    /// <summary>Builds a manifest for a local VLM + strip calculation; Separation is strictly disabled (no wall tau_w).</summary>
+    /// <summary>Builds a manifest for a local VLM + strip calculation; it stores no surface pressure, and Separation is strictly disabled (no wall tau_w).</summary>
     public static FieldEvidenceManifest BuildLocalVlmManifest(
         string runId,
-        bool hasPanelCp,
         bool hasForceVectors,
         bool hasSpanwiseLoading)
     {
@@ -202,10 +202,10 @@ public sealed record FieldEvidenceManifest(
         {
             new(
                 FieldLayerKind.SurfaceCp,
-                hasPanelCp,
+                false,
                 "vik pinned at 0",
                 "Cp · dimensionless · face/panel",
-                hasPanelCp ? null : "Unavailable — Cp field not present in this sample"),
+                LocalSurfaceCpNotAssessed),
             new(
                 FieldLayerKind.SurfaceCf,
                 false,

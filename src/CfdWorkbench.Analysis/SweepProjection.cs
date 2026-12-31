@@ -584,10 +584,6 @@ public static class SweepProjection
                 dragLowN = Math.Min(wd2, wd4);
                 dragHighN = Math.Max(wd2, wd4);
             }
-            else if (row.WingDragNcrit4N is { } wdSingle && double.IsFinite(wdSingle))
-            {
-                dragLowN = wdSingle;
-            }
             else if (isEstimator && row.InducedDragN is { } di && double.IsFinite(di)) // only that series is named Induced Drag
             {
                 dragLowN = di;
