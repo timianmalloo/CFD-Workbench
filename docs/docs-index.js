@@ -32988,7 +32988,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a8ea1a0afc56d53f4bc14391cb8254393c363b91aceeb75cf0a8e1389c9204ec"
+      "sourceSha256": "bc4823b1dccd879247ed7842c385e5a9311971ccd6dfd1ef7cd6685445f0e5e1"
     },
     {
       "id": "proof-xs-r7-cambered-sections",
@@ -33071,7 +33071,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, XS r8 (Ruling 431, part D4)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside, too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9). Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.",
+      "summary": "The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift of the section estimate is outside, too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9); the lift of a wing comes from the lattice and not from this estimate. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.",
       "tags": [
         "neuralfoil",
         "wind-tunnel",
@@ -33095,7 +33095,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "daed8390478873677f97af322ee57011d3749c14ab531e01cc6323708df0f9e1"
+      "sourceSha256": "e97e5739fe254c7e497e8ea1de2d71e33dc42e04c7f18664ca47489d9263b9e5"
     },
     {
       "id": "proof-xs-r9-lift-slopes",
@@ -33130,7 +33130,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e23c9c6b251ade298b86135b58b734df1cbdaede6c2e286a75ce0c47e0318652"
+      "sourceSha256": "691851a0d081a2e1e7cbb559853dc61b716766c9cd7fc1384471c902522eabd2"
     },
     {
       "id": "proof-xs-r9-reading-task",
@@ -38346,5 +38346,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "54b2687d4f5ef2ad498a8cb11f493df028d60f1fb4cec3f74c432dfd22ac6e85"
+  "graphSha256": "5d3c363de4323ec1191dd57df98ba09dbf96ff309924f6c28bcec5d5842eca9d"
 };
