@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T06:57:53Z",
+  "generated": "2026-12-31T07:28:48Z",
   "audit": [
     {
       "actor": null,
@@ -60463,6 +60463,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T06:30:00Z",
       "duration_seconds": 1672.0
+    },
+    {
+      "id": "al-01MB5G0Q5EAC51QVNVWZ6E2MVR",
+      "shortname": "xs-r7-cambered-sections",
+      "datetime": "2026-12-31T07:28:48Z",
+      "session": "xs-r7",
+      "prompt": "XS r7 (Ruling 430): compare the section estimate with XFOIL 6.99 on the cambered sections of the product, by a rule committed first; list measured data and propose a check",
+      "summary": "The nine cfdw sections agree with XFOIL within 0.02 in lift and 3 % in drag in part of the angles; naca-64-210, naca-66-209 and naca-63-210 are not checked; the owner's wing differs by at most 0.04 N. XFOIL is the training reference, so this is no validation. The Eppler 387 in two tunnels is the best measured set found.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r7-cambered-sections/README.md",
+        "docs/proof/xs-r7-cambered-sections/measured-data.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Know how well the section estimate agrees with XFOIL on cambered sections",
+      "done_when": "rule, runs, result and measured-data note committed; no product change",
+      "tier": "T2",
+      "started_at": "2026-12-31T07:05:19Z",
+      "duration_seconds": 1409.0
     }
   ],
   "changes": [
