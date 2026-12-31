@@ -721,6 +721,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (batchCommands.Count == 1 && !batchCommands[0].StartsWith('/'))
         {
             string briefText = batchCommands[0];
+            if (WithWaterAnswer(briefText) is { } answered)
+                return ExecuteWingBrief(new StudioSlashCommand.Wing(briefText, "brief", Brief: new StudioWingBriefArgs(NaturalBriefText: answered)), briefText, sw);
             if (StudioExplainBuilder.ClassifyFocus(briefText) == StudioExplainFocus.LastDecision &&
                 !StudioBriefExtractor.RequestsExplicitNewWingReset(briefText))
                 return SessionReply(briefText, "explain", LastDecisionText(), sw);
@@ -803,13 +805,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             // Greenfield / explicit new-wing free-text brief (RC-5):
             // When >= 2 evaluated council seats are ready, enter the full end-to-end Multi-Model Design Council +
             // local screening + auto-promote loop by default instead of forcing manual step-by-step commands!
-            if (WaterRefusal(briefText) is { } refusal)
+            var unread = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
+            bool requestsCreation = unread.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
+            var check = CheckBrief(briefText, activeFoilReq, isBrief: requestsCreation);
+            if (check.Refusal is { } refusal)
             {
-                RememberRefusedWater(briefText);
-                return RefuseWater(briefText, refusal);
+                RememberRefusedBrief(briefText);
+                return RefuseBrief(briefText, refusal);
             }
-            var extracted = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
-            bool requestsCreation = extracted.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
+            var extracted = check.Words ?? unread;
             if ((extracted.MatchedAnyField || requestsCreation) && await HasReadyCouncilQuorumAsync())
             {
                 return await ExecuteWingEndToEndLoopAsync(
@@ -854,6 +858,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 string summaryJoin = extracted.SummaryParts.Count > 0
                     ? string.Join(", ", extracted.SummaryParts)
                     : activeFoilReq.Brief.Discipline;
+                // A word of the person in the summary is no copy of ours. When the lint stops at one, the reading below still names every value.
+                if (!StudioNarrativeBuilder.IsCopyClean(summaryJoin, out _)) summaryJoin = "as read below";
                 string briefReceipt = SanitizeUserText(
                     $"Recorded local brief targets ({summaryJoin}). Configure assistant for synthesis, or use /grill or Run offline preset.");
                 var briefOutcome = new StudioCommandOutcome(true, false, "prompt", briefReceipt);
@@ -1550,14 +1556,19 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         if (WaterRefusal(answerText) is { } refusal)
-            return RefuseWater(answerText, refusal);
+            return RefuseBrief(answerText, refusal);
 
-        var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
+        // A text with a water temperature that is not understood is a brief, and no size for the open question.
+        var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, WaterQuestion(answerText) is null ? answerText : "");
         if (!step.Succeeded)
         {
-            var briefOverride = StudioBriefExtractor.ExtractFromPlainText(answerText, activeFoilReq ?? DefaultFoilReq2.Value);
-            if (briefOverride.MatchedAnyField)
+            string withEdit = WithOtherGoal(activeUserRawBriefPrompt, answerText);
+            var check = CheckBrief(answerText, activeFoilReq ?? DefaultFoilReq2.Value, combined: withEdit);
+            if (check.Refusal is { } limits)
+                return RefuseBrief(answerText, limits);
+            if (check.Words is { } briefOverride)
             {
+                SetBriefWords(withEdit);
                 AdoptRidingBrief(briefOverride.Document);
                 string briefReceipt = $"Updated design brief criteria ({string.Join(", ", briefOverride.SummaryParts)}).";
                 AppendStreamEntry("brief", answerText, briefReceipt);
@@ -2980,7 +2991,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private StudioCommandOutcome HandleStage1CustomAnswer(string text, Stopwatch sw)
     {
         if (WaterRefusal(text) is { } waterRefusal)
-            return RefuseWater(text, waterRefusal);
+            return RefuseBrief(text, waterRefusal);
         if (activeFoilReq is null)
             activeFoilReq = DefaultFoilReq2.Value;
 
@@ -2991,9 +3002,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         var nextQ = activeFoilReq is not null ? StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) : null;
         if (activeFoilReq is not null && nextQ is null)
         {
-            var extracted = StudioBriefExtractor.ExtractFromPlainText(text, activeFoilReq);
-            if (extracted.MatchedAnyField)
+            string withText = WithOtherGoal(activeUserRawBriefPrompt, text);
+            var check = CheckBrief(text, activeFoilReq, combined: withText);
+            if (check.Refusal is { } limits)
+                return RefuseBrief(text, limits);
+            if (check.Words is { } extracted)
             {
+                SetBriefWords(withText);
                 activeFoilReq = extracted.Document;
                 PersistFoilReqVersion(activeFoilReq);
                 RefreshStage1GrillCard();
@@ -3021,10 +3036,14 @@ public sealed partial class StudioWorkspaceView : UserControl
                 try
                 {
                     var resolved = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
-                    var extracted = StudioBriefExtractor.ExtractFromPlainText(text, resolved);
-                    activeFoilReq = extracted.MatchedAnyField ? extracted.Document : resolved;
+                    string addendum = $"Clarification ({nextQ.QuestionId}): {trimmed}";
+                    string withAnswer = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? addendum : $"{activeUserRawBriefPrompt}\n{addendum}";
+                    var check = CheckBrief(text, resolved, combined: withAnswer);
+                    if (check.Refusal is { } limits)
+                        return RefuseBrief(text, limits);
+                    activeFoilReq = check.Words?.Document ?? resolved;
                     if (nextQ.QuestionId == GrillTreeEngine.StiffnessTensionId &&
-                        extracted.MatchedAnyField &&
+                        check.Words is not null &&
                         !FoilReq2Validator.Validate(activeFoilReq).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode))
                     {
                         activeFoilReq = activeFoilReq with
@@ -3039,13 +3058,10 @@ public sealed partial class StudioWorkspaceView : UserControl
                     stage1History.Add(new GrillResolution(nextQ.QuestionId, flaggedStillOpen ? "skip" : "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                     if (!string.IsNullOrWhiteSpace(trimmed))
                     {
-                        string addendum = $"Clarification ({nextQ.QuestionId}): {trimmed}";
                         pendingAiInitialBriefPrompt = string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
                             ? (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? $"{activeUserRawBriefPrompt}\n{addendum}" : addendum)
                             : $"{pendingAiInitialBriefPrompt}\n{addendum}";
-                        SetBriefWords(string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
-                            ? addendum
-                            : $"{activeUserRawBriefPrompt}\n{addendum}");
+                        SetBriefWords(withAnswer);
                     }
                     answeredQuestion = nextQ.QuestionId;
                     RefreshStage1GrillCard();
@@ -4902,7 +4918,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             Guid.NewGuid().ToString("D"),
             kind,
             commandOrPrompt,
-            summary,
+            readingIsDue ? summary + ReadingInReply() : summary,
             hashOrDelta,
             canUndo,
             repairCommand,
@@ -5252,7 +5268,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             double? loadN = null;
             double depthM = 0.45;
 
-            if (activeWingBrief is { } wb)
+            if (StandingWingBrief is { } wb)
             {
                 if (wb.OperatingTargets.Count > 0)
                     speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
@@ -6144,7 +6160,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (stage2QuickAnswerOverride is { } ov)
             return ov;
 
-        if (activeWingBrief is { } wb)
+        if (StandingWingBrief is { } wb)
         {
             double cruiseKn = wb.OperatingTargets.Count > 0
                 ? Math.Round(Math.Clamp(wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn, StudioSolvePlan.MinTargetKnots, StudioSolvePlan.MaxPlainKnots), 1)
@@ -6159,7 +6175,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {temperature}");
             string label = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {temperature}");
+                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg{(activeWingBrief is null && WeightIsAssumed() ? " (assumed)" : "")} · {depthCm:0} cm · {waterWord} {temperature}");
             return (label, answerText);
         }
 
@@ -6284,7 +6300,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         string? slot = step.MissingSlot;
-        var wb = activeWingBrief;
+        var wb = StandingWingBrief;
 
         if (slot == "speed")
         {

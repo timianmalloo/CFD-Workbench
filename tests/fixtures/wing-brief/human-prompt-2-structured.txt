@@ -1,0 +1,27 @@
+create an optimized wingfoil front wing candidate
+
+goals
+- for wave riding and some downwind and free-ride
+- wind range 10kts to 30kts
+- speed range 8kts to 22kts
+- surf size from "waist high" to "overhead"
+- rider weight 90kg
+- board and equipment weight assumptions: under 8kg
+- looking to support tight carves but still good glide and resilience to tip breaches (ventilation)
+- need low end for takeoff at lower end of wind range
+- rider capabilities: advanced
+
+constraints
+- root chord in the 115mm -> 130mm range
+- projected area in the 650cm2 to 800cm2 range
+- aspect ratio in the 10 to 12 range
+- span under 950mm
+
+characteristics
+- tapered surf optimized outline
+- pitch stable 
+- smooth riding (some foils like the Brandx Atlas tend to have a "rumble" in turbulent water which feels like it is due to their rear loading)
+- rounded tips
+- gull wing (moustache wing) to address ventilation concerns
+- camber: Versatile mid-camber glide profile: Balances low-end takeoff with high top-end speed
+- consider starting point for thickness, as you optimize, in the 11% range at roughly 35%-39% of chord 

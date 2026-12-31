@@ -329,7 +329,8 @@ Numbered so the specification can cite them as `KB-n`.
    validity gates: area 480–1900 cm², span 690–1380 mm, AR 7–13.1 (Verified product pages), root t/c 9–15.25 % (Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 9.8–15.3 %, all above 12.2 % one brand; a product's figure, not a section t/c, place of measurement unstated);
    wing loading 8–20 kPa, take-off CL 0.6–0.8 and cruise CL 0.1–0.45 (**Inferred, resting on Flagged board speeds and a
    Flagged system mass** — replace when an instrumented session exists); wing-only (L/D)_max 19–35, computed e 0.85–1.00,
-   Re 2×10⁵–2×10⁶ for catalog polars (Inferred from Verified formulae) (04, 07, 13). AR is always derived as b²/S from
+   Re 2×10⁵–2×10⁶ for catalog polars as published (Inferred from Verified formulae; the product admits its own section
+   data at Re 50,000–1,000,000, `WingBriefCompiler.AdmittedReMin` and `AdmittedReMax`) (04, 07, 13). AR is always derived as b²/S from
    projected geometry, and the convention (b²/S versus a maker's or a paper's S/c²) is stored and displayed with every
    imported reference figure (04, 07).
 8. **Catalog admission has three classes** — generated at build (all NACA families via a TM 4741-faithful generator),

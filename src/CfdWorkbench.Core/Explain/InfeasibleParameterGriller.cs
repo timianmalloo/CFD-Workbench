@@ -782,7 +782,8 @@ public static class InfeasibleParameterGriller
 
                 if (hasCustomAr && targets.MaxAspectRatio is { } customAr)
                 {
-                    double midCustomAr = targets.MinAspectRatio is { } loAr ? 0.5 * (loAr + customAr) : customAr;
+                    // A cap alone is planned a little under itself, so that rounding the area does not pass it.
+                    double midCustomAr = targets.MinAspectRatio is { } loAr ? 0.5 * (loAr + customAr) : Math.Max(3.5, customAr - 0.4);
                     maxAr = Math.Max(maxAr, customAr);
                     minAr = Math.Min(minAr, targets.MinAspectRatio ?? midCustomAr);
                     if (!hasCustomSpan)
