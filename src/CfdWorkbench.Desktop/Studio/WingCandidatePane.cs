@@ -162,8 +162,8 @@ internal sealed class WingCandidatePane : StackPanel
             if (c.CandidateId == id) index = candidates.Items.Count;
             candidates.Items.Add(row);
         }
-        // A wing outside a constraint is shown, and it is never the one that is chosen for the person.
-        if (candidates.Items.Count > 0 && !(id is null && (candidates.Items[index] as ListBoxItem)?.Tag is WingGoalSeekCandidateResult { Feasible: true, Misses: 2 })) candidates.SelectedIndex = index;
+        // A wing outside a constraint is shown, and it is never the one that is chosen for the person. Neither is one whose place is that of an earlier rule.
+        if (candidates.Items.Count > 0 && !(id is null && (candidates.Items[index] as ListBoxItem)?.Tag is WingGoalSeekCandidateResult { Feasible: true, Misses: 2 } or WingGoalSeekCandidateResult { RankedByEarlierRule: true })) candidates.SelectedIndex = index;
     }
 
     private void HandleKeys(object? sender, KeyEventArgs e)
