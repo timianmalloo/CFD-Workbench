@@ -910,9 +910,10 @@ public partial class ResultsWorkspaceView : UserControl
             ? sample.AlphaDeg
             : 3.5;
         var water = controller.AnalysisWater;
+        double? depth = sample is not null ? sample.HRefMeters : controller.AnalysisOperatingPoint.HRef;
         string cacheKey = string.Create(
             CultureInfo.InvariantCulture,
-            $"{snap.SurfaceHash}:{speedKnots:0.00}:{alphaDeg:0.00}:{water.Rho:0.00}");
+            $"{snap.SurfaceHash}:{speedKnots:0.00}:{alphaDeg:0.00}:{water.Rho:0.00}:{depth:0.000}");
 
         if (!string.Equals(cachedSynthKey, cacheKey, StringComparison.Ordinal) || cachedSynthBundle is null)
         {
@@ -922,6 +923,7 @@ public partial class ResultsWorkspaceView : UserControl
                 surfaceHash: snap.SurfaceHash,
                 speedKnots: speedKnots,
                 alphaDeg: alphaDeg,
+                depthRefMeters: depth,
                 water: water);
             cachedSynthKey = cacheKey;
         }
@@ -983,6 +985,7 @@ public partial class ResultsWorkspaceView : UserControl
                 "kn",
                 ProvenanceStrip.BatlowCrameri,
                 live ? LiveGpuEstimate.CriticalSpeed(screened, bundle.MinVCritKnots, prov.DepthRefMeters)
+                    : prov.DepthRefMeters is null ? LocalFlowBundleSynthesizer.CriticalSpeedNeedsDepth
                     : $"min V_crit {(bundle.MinVCritKnots is null ? "not recorded" : Recorded(bundle.MinVCritKnots, "0.0") + " kn")} · {bundle.CavitationPockets?.Count ?? 0} pocket(s)"),
             _ => ("Cp", "dimensionless", ProvenanceStrip.VikCrameri, "Sample range")
         };

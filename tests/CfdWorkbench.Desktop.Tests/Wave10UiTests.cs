@@ -644,6 +644,23 @@ public static class Wave10UiTests
             const string why = "Not assessed: a local run stores lift, not surface pressure";
             Require(canvas.LastFieldNote == why && NeedText(resultsView, "LayerSurfaceCpBasisText") == why && !Need<ToggleButton>(resultsView, "LayerSurfaceCpToggle").IsEnabled,
                 $"the picture and the Cp layer say why: '{canvas.LastFieldNote}', '{NeedText(resultsView, "LayerSurfaceCpBasisText")}'");
+
+            string Cavitation(double? depth)
+            {
+                var at = controller.EvaluateAnalysisAsync(OperatingPoints.Custom(7.0, 4.0, depth), WaterTable.At(15.0, 35.16504));
+                Pump(at);
+                resultsView.RefreshFromController();
+                resultsView.SelectSample(at.Result!.RunId);
+                resultsView.SelectVisualizationPreset(CfdWorkbench.Core.Studio.FlowVisualizationPreset.Cavitation);
+                Settle(window);
+                RenderControl(canvas);
+                return $"{NeedText(resultsView, "ProvRangeText")} | {NeedText(resultsView, "ProvDepthBasisText")} | {canvas.LastPresetHeader} | {canvas.RenderedCavitationPocketCount} drawn";
+            }
+            string shallow = Cavitation(0.3), deep = Cavitation(2.0), unset = Cavitation(null);
+            Require(shallow.Contains("h_ref = 0.30", StringComparison.Ordinal) && deep.Contains("h_ref = 2.00", StringComparison.Ordinal) && shallow.Split('|')[0] != deep.Split('|')[0],
+                $"the critical speed is not at the depth of the run: {shallow}; {deep}");
+            const string noDepth = "critical speed not assessed: no depth is set";
+            Require(unset == $"Range: {noDepth} | Depth: depth not set · free surface not modelled | Cavitation (V_crit kn) · {noDepth} | 0 drawn", $"a run without a depth has a critical speed: {unset}");
         }
         finally
         {
@@ -731,7 +748,7 @@ public static class Wave10UiTests
                 ],
                 "crameri-8.0",
                 "cfdw-harvester",
-                "1.0.0",
+                "1.1.0",
                 HasWallShearStress: true,
                 SeparationCriterion: FieldEvidenceManifest.SkinFrictionConvergenceCriterion,
                 HasTurbulentKineticEnergy: false,

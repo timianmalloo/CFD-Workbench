@@ -1453,6 +1453,14 @@ public static class StudioViewportTests
                 throw new Exception($"the slice of the local preview at {alpha}° says: {sliceSaid}");
         }
 
+        // The recovery field of the Live GPU tier is a screen and no wall shear.
+        var live = new StudioFlowViewportControl { Width = 720, Height = 480, Bundle = localBundle with { IsLocalSynthesis = false, IsLiveGpuSimulation = true }, FieldMode = StudioFlowFieldMode.WallShear, ShowSurfaceField = true };
+        live.Measure(new Size(720, 480));
+        live.Arrange(new Rect(0, 0, 720, 480));
+        using (var liveFrame = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96))) liveFrame.Render(live);
+        if (!live.LastDrawnText.Contains("pressure recovery screen: colours only, no scale"))
+            throw new Exception("the recovery field of the Live GPU tier is captioned: " + string.Join(" | ", live.LastDrawnText));
+
         // 2. OpenFOAM RANS bundle (un-enriched on input; StudioFlowViewportControl enriches in memory without altering ContentHash)
         var openFoamBundle = BuildSampleFlowBundle();
         string originalHash = openFoamBundle.ContentHash;
@@ -1500,6 +1508,18 @@ public static class StudioViewportTests
                 throw new Exception($"{label}: VelocityVectorsAndForces counts too low: vel={sVel.VelocityVectorCount}, force={sVel.ForceVectorCount}.");
             if (viewport.Bundle is { IsLocalSynthesis: true, Cd: not null } && !viewport.LastDrawnText.Any(t => t.EndsWith("(local preview, Ncrit 4)", StringComparison.Ordinal)))
                 throw new Exception($"{label}: the drag of the local preview does not name its Ncrit: {string.Join(" | ", viewport.LastDrawnText)}");
+
+            if (viewport.Bundle is { IsLocalSynthesis: true } shown)
+            {
+                const string forward = "Some strips show a forward force: the wake's upwash tilts their lift forward. Only the sum over the wing is a drag.";
+                bool Says() => viewport.LastDrawnText.Any(t => t.Contains(forward, StringComparison.Ordinal));
+                bool before = Says();
+                viewport.Bundle = shown with { SpanForceVectors = [.. shown.SpanForceVectors!.Select((f, i) => i == 2 ? f with { DragPerMeterN = -4.0, DragFx = -4.0 } : f)] };
+                RenderPreset(FlowVisualizationPreset.VelocityVectorsAndForces, viaProperty: false);
+                if (before != shown.SpanForceVectors!.Any(f => f.DragPerMeterN < 0) || !Says())
+                    throw new Exception($"{label}: an arrow against the flow is not named: {string.Join(" | ", viewport.LastDrawnText)}");
+                viewport.Bundle = shown;
+            }
 
             // Preset 2: SurfacePressureAndSeparation (via VisualizationPreset property setter to test T4 binding seam)
             var sSep = RenderPreset(FlowVisualizationPreset.SurfacePressureAndSeparation, viaProperty: true);
@@ -1596,6 +1616,7 @@ public static class StudioViewportTests
             PropertiesViewTests.Pump(controller.OpenExampleAsync());
             PropertiesViewTests.WaitIdle(controller, window);
 
+            controller.SetAnalysisConditions(controller.AnalysisOperatingPoint with { HRef = 0.45 }, controller.AnalysisWater); // the cavitation view needs a depth
             controller.EnterResults();
             PropertiesViewTests.WaitIdle(controller, window);
 

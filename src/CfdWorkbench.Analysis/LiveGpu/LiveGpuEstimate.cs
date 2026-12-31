@@ -21,6 +21,7 @@ public static class LiveGpuEstimate
     public const string DensityChange = "density change between frames"; // COPY-1928
     public const string NotRecorded = "not recorded"; // COPY-2292
     public const string ColoursOnly = "colours only, no scale"; // COPY-1929
+    public const string RecoveryColours = "pressure recovery screen: " + ColoursOnly; // COPY-2390
     public const string Ribbons = "Tip vortex ribbons, qualitative preview"; // COPY-1939
     public const string ReversalScreen = "screen: steep pressure recovery, flow may separate; not a prediction"; // COPY-1930
     public const string NoReversalScreen = "screen: no steep pressure recovery flagged; not a check for separation"; // COPY-1931

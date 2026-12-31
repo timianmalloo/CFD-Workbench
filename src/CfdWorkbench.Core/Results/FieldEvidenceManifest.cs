@@ -70,6 +70,10 @@ public sealed record FieldEvidenceManifest(
         CfxSignChangeCriterion
     };
 
+    /// <summary>Harvester 1.0.0 named a criterion for every wall shear file and computed none, so its criterion is no evidence. A harvester that computes one
+    /// takes a new version.</summary>
+    private static bool NamedWithoutComputing(FieldEvidenceRecord e) => e is { ReductionTool: "cfdw-harvester", ReductionToolVersion: "1.0.0" };
+
     public static bool IsSupportedSeparationCriterion(string? criterion) =>
         criterion is not null && SupportedSeparationCriteria.Contains(criterion.Trim());
 
@@ -113,7 +117,7 @@ public sealed record FieldEvidenceManifest(
 
         // HARD VETO (spec A5.11): Separation enabled ONLY when wall tau_w exists on wall surface patch + supported named criterion.
         string? sepCriterion = items
-            .Where(e => e.Kind == "surface" && e.HasWallShearStress && IsSupportedSeparationCriterion(e.SeparationCriterion))
+            .Where(e => e.Kind == "surface" && e.HasWallShearStress && IsSupportedSeparationCriterion(e.SeparationCriterion) && !NamedWithoutComputing(e))
             .Select(e => e.SeparationCriterion!.Trim())
             .FirstOrDefault();
         bool hasSeparation = sepCriterion is not null;

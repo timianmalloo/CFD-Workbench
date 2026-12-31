@@ -418,7 +418,7 @@ public sealed class ResultsFieldCanvas : Control
             return;
         }
 
-        LastFieldNote = projection?.NoValuesReason;
+        LastFieldNote = projection is not null && (showSeparationOverlay || showVortexCoreOverlay) ? ResultsProjection.LayerNotDrawnNote : projection?.NoValuesReason;
         if (projection is null || projection.Nodes.Count == 0 || projection.MinValue is null)
         {
             DrawBanner(context, LastFieldNote ?? "No surface field projected for this sample.", ink, typeface, fontSize, w, h);
@@ -479,8 +479,6 @@ public sealed class ResultsFieldCanvas : Control
 
         // Render surface scalar field over starboard & port halves + isoline markers.
         var isoPen = new Pen(ink, 1);
-        var sepPen = new Pen(danger, 2);
-        var vortexPen = new Pen(warning, 1.5);
         double dotRadius = Math.Clamp(scale * 0.012, 2.0, 5.0);
 
         for (int i = 0; i < projection.Nodes.Count; i++)
@@ -506,18 +504,6 @@ public sealed class ResultsFieldCanvas : Control
             {
                 context.DrawEllipse(null, isoPen, stbdPt, dotRadius + 1.0, dotRadius + 1.0);
                 context.DrawEllipse(null, isoPen, portPt, dotRadius + 1.0, dotRadius + 1.0);
-            }
-
-            if (showSeparationOverlay && t < 0.2)
-            {
-                context.DrawLine(sepPen, new Point(stbdPt.X - 3, stbdPt.Y), new Point(stbdPt.X + 3, stbdPt.Y));
-                context.DrawLine(sepPen, new Point(portPt.X - 3, portPt.Y), new Point(portPt.X + 3, portPt.Y));
-            }
-
-            if (showVortexCoreOverlay && node.Eta >= 0.85)
-            {
-                context.DrawEllipse(null, vortexPen, stbdPt, dotRadius + 2.5, dotRadius + 2.5);
-                context.DrawEllipse(null, vortexPen, portPt, dotRadius + 2.5, dotRadius + 2.5);
             }
         }
 
@@ -1034,6 +1020,7 @@ public sealed class ResultsFieldCanvas : Control
                 : gov is not null
                 ? string.Create(CultureInfo.InvariantCulture,
                     $"σ/(-Cp) = {gov.MinMarginRatio:0.00} · V_crit = {Speed(gov.MinVCritKnots ?? bundle.MinVCritKnots)}")
+                : bundle.Provenance.DepthRefMeters is null ? LocalFlowBundleSynthesizer.CriticalSpeedNeedsDepth
                 : $"V_crit min = {Speed(bundle.MinVCritKnots)}";
         }
 
@@ -1068,7 +1055,10 @@ public sealed class ResultsFieldCanvas : Control
         }
 
         double maxAbsScale = useCavRamp ? Math.Max(Math.Abs(valMin), Math.Abs(valMax)) : maxAbsCp;
-        DrawColorbar(context, surfPalette, line, ink, typeface, boldTypeface, fontSize, w, padRight, padTop, plotH, !useCavRamp, valMin, valMax, maxAbsScale);
+        if (!useCavRamp || samples.Any(s => s.VCritKnots is not null))
+            DrawColorbar(context, surfPalette, line, ink, typeface, boldTypeface, fontSize, w, padRight, padTop, plotH, !useCavRamp, valMin, valMax, maxAbsScale);
+        if (preset == FlowVisualizationPreset.VelocityVectorsAndForces && LocalFlowBundleSynthesizer.ForwardForceNote(bundle) is { } forward)
+            DrawText(context, forward, typeface, fontSize, mute, new Point(padLeft + 8, padTop + plotH - 2 * fontSize - 14));
         DrawText(context, "3D Iso · Port (-y) · Starboard (+y)", typeface, fontSize, mute, new Point(padLeft, h - fontSize - 6));
     }
 

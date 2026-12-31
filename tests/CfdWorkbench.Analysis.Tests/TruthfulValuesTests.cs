@@ -16,6 +16,7 @@ internal static class TruthfulValuesTests
         Check("TruthfulValues_LocalPreview_ClaimsNoWallShearAndNoSeparation", LocalPreviewClaimsNoWallShear);
         Check("TruthfulValues_LocalPreview_NotTrimmedToTheLoad_SaysSo", LocalPreviewSaysItIsNotTrimmed);
         Check("TruthfulValues_LocalPreview_AStripsDragKeepsItsSign", StripDragKeepsItsSign);
+        Check("TruthfulValues_LocalPreview_AStripWithoutNcrit4_HasNoDrag", PreviewDragIsNcrit4Alone);
         Check("TruthfulValues_OneNcritAlone_IsNoTotalDragInTheChart", OneNcritIsNoTotalDrag);
         Check("TruthfulValues_OneNcritAlone_RefusesTheOptimizerPoint", OneNcritRefusesThePoint);
     }
@@ -91,6 +92,34 @@ internal static class TruthfulValuesTests
             }
         Equal(true, negative > 0, "fixture: a strip has a negative induced drag");
         Equal(0, hidden.Count, "arrows whose drag is not the strip's: " + string.Join("; ", hidden.Take(4)));
+    }
+
+    /// <summary>The preview names Ncrit 4 beside its drag, so a strip that has a drag at Ncrit 2 alone gives no arrow of drag and no total (the reader of record's check).</summary>
+    private static void PreviewDragIsNcrit4Alone()
+    {
+        byte[] foil = FoilSource.NewDefault();
+        var water = WaterTable.At(18.0, 35.0);
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 16, NChord = 2 }));
+        var op = new OperatingPoint(14 * 0.5144444444444445, 101_325.0, 0.45, "root-le", 3.5, null);
+        var sections = Placement.Sections(foil, method.Settings.SectionEtas!, method.Settings.SectionXs!, CancellationToken.None);
+        var strips = method.Couple(foil, sections, method.Solve(sections, op, water, CancellationToken.None), op, water, CancellationToken.None);
+        int at = Enumerable.Range(0, strips.Count).First(i => strips[i].Eta is > 0.3 and < 0.7);
+        Equal(true, strips.All(s => s.CdNcrit2.Value is > 0 && s.CdNcrit4.Value is > 0), "fixture: every strip has both drags");
+        StripLoad[] changed = [.. strips.Select((s, i) => i == at ? s with { CdNcrit4 = new StripValue(null, "ANA-POLAR-LOW-CONFIDENCE") } : s)];
+        double q = 0.5 * water.Rho * op.Speed * op.Speed, span = method.Reference(foil).BRef;
+
+        double[] etas = [0.0, 0.25, 0.5, 0.75, 0.95];
+        var arrows = LocalFlowBundleSynthesizer.BuildSpanForceVectorsFromStrips(changed, Placement.PlacedSections(foil, etas, Placement.ChordGrid(29), CancellationToken.None), etas, q, VortexLattice.ToRadians(3.5));
+        var arrow = arrows.Single(a => a.Eta == strips[at].Eta);
+        Equal(true, double.IsNaN(arrow.DragPerMeterN) && double.IsNaN(arrow.LocalCd), FormattableString.Invariant($"a drag arrow of {arrow.DragPerMeterN:0.000} N/m: the drag at Ncrit 2 under the name of Ncrit 4"));
+        Equal(arrows.Count - 1, arrows.Count(a => double.IsFinite(a.DragPerMeterN)), "the other strips keep their arrows");
+        double? total = LocalFlowBundleSynthesizer.WingDragNewtons(changed, 1.0, q, span);
+        Equal(null, total, "a total with one strip at Ncrit 2");
+
+        // No wing of the fixtures has an induced sum below 0; the total takes its sign as it is.
+        double profile = LocalFlowBundleSynthesizer.WingDragNewtons(strips, 0.0, q, span)!.Value;
+        double below = LocalFlowBundleSynthesizer.WingDragNewtons(strips, -0.5, q, span)!.Value;
+        Equal(true, profile > 0 && Math.Abs(profile - 0.5 - below) < 1e-9, FormattableString.Invariant($"an induced sum of -0.5 N on {profile:0.000} N of section drag gives {below:0.000} N"));
     }
 
     private static byte[] Twisted(double tipDegrees)

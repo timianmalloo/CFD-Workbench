@@ -24,6 +24,13 @@ public static class LocalFlowBundleSynthesizer
     public const string LocalTurbulenceLabel = "Inviscid panel Cp, no wall shear";
     public const string SeparationNotAssessed = "separation not assessed: the local preview computes no wall shear"; // COPY-2382
     public const string WallShearNotAssessed = "Wall shear not assessed: the local preview computes none"; // COPY-2383
+    public const string CriticalSpeedNeedsDepth = "critical speed not assessed: no depth is set"; // COPY-2389
+
+    /// <summary>The words beside the force arrows when one of them points against the flow; null when none does.</summary>
+    public static string? ForwardForceNote(FlowArtifactBundle bundle) => bundle.SpanForceVectors?.Any(f => f.DragPerMeterN < 0) == true
+        ? "Some strips show a forward force: the wake's upwash tilts their lift forward. Only the sum over the wing is a drag." // COPY-2387
+        : null;
+
     /// <summary>The inflow of the preview's section drag, named beside its CD.</summary>
     public const string DragNcrit = "Ncrit 4"; // COPY-2384
     public const string LocalFlowFieldSource = "local-vlm-panel/1: horseshoe-lattice + 2d-panel";
@@ -38,6 +45,7 @@ public static class LocalFlowBundleSynthesizer
         0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.94, 0.975, 0.996
     ];
 
+    /// <param name="depthRefMeters">Null: no depth is set, so the preview has no critical speed and no cavitation pocket.</param>
     /// <param name="recoveryScreen">Fills the wall shear with the pressure recovery formula, which has no source. Only the Live GPU tier takes
     /// it, and only as its screen (Ruling 409 D1); a preview that shows a wall shear or an attached flow from it would invent both.</param>
     public static FlowArtifactBundle Synthesize(
@@ -47,7 +55,7 @@ public static class LocalFlowBundleSynthesizer
         double speedKnots = 16.0,
         double alphaDeg = 3.5,
         double? targetLoadNewtons = null,
-        double depthRefMeters = 0.45,
+        double? depthRefMeters = 0.45,
         WaterRecord? water = null,
         CancellationToken cancellation = default,
         bool recoveryScreen = false)
@@ -55,7 +63,7 @@ public static class LocalFlowBundleSynthesizer
         ArgumentNullException.ThrowIfNull(foilDslBytes);
         double clampedKn = Math.Clamp(double.IsFinite(speedKnots) && speedKnots > 1.0 ? speedKnots : 16.0, 4.0, 45.0);
         double speedMps = clampedKn * KnotsToMps;
-        double depthM = Math.Clamp(double.IsFinite(depthRefMeters) && depthRefMeters > 0.02 ? depthRefMeters : 0.45, 0.05, 5.0);
+        double? depthM = depthRefMeters is { } stated ? Math.Clamp(double.IsFinite(stated) && stated > 0.02 ? stated : 0.45, 0.05, 5.0) : null;
         var w = water ?? WaterTable.At(18.0, 35.0);
         double q = 0.5 * w.Rho * speedMps * speedMps;
 
@@ -109,14 +117,7 @@ public static class LocalFlowBundleSynthesizer
             : null;
 
         double inducedDragN = lattice.Forces.Sum(f => f.Fx * Math.Cos(alphaRad) + f.Fz * Math.Sin(alphaRad));
-        double? profileDragN = 0.0;
-        foreach (var s in strips)
-        {
-            double? cd = s.CdNcrit4.Value; // DragNcrit; one strip without it: no total
-            double dy = (s.YHigh.HasValue && s.YLow.HasValue) ? Math.Abs(s.YHigh.Value - s.YLow.Value) : (reference.BRef / Math.Max(4, strips.Count));
-            profileDragN += q * s.Chord * dy * cd;
-        }
-        double? cdWing = (inducedDragN + profileDragN) / Math.Max(1.0, q * reference.SRef);
+        double? cdWing = WingDragNewtons(strips, inducedDragN, q, reference.BRef) / Math.Max(1.0, q * reference.SRef);
 
         var (tipMode, halfSpanM) = Placement.TipOf(foilDslBytes);
         _ = tipMode;
@@ -135,8 +136,8 @@ public static class LocalFlowBundleSynthesizer
             panelResults[i] = PanelMethod.Solve(panelPos[i], effAlpha, cancellation);
         }
 
-        double deltaP = Math.Max(500.0, StandardAtmospherePa + w.Rho * Gravity * depthM - w.Pv);
-        double sigmaRef = deltaP / Math.Max(1.0, q);
+        double? deltaP = depthM is { } submergence ? Math.Max(500.0, StandardAtmospherePa + w.Rho * Gravity * submergence - w.Pv) : null;
+        double? sigmaRef = deltaP / Math.Max(1.0, q);
 
         var surfaceSamples = new List<FlowSurfaceSample>(DisplayEtas.Length * chordGridCount * 2);
         double globalMinCp = 0.0;
@@ -181,8 +182,8 @@ public static class LocalFlowBundleSynthesizer
                     if (cfLo <= 0.0 && xoc >= 0.15 && absEta <= 0.97) anyReversal = true;
                 }
 
-                double? vCritUp = cpUp < -0.05 ? Math.Sqrt(2.0 * deltaP / (w.Rho * (-cpUp))) / KnotsToMps : null;
-                double? vCritLo = cpLo < -0.05 ? Math.Sqrt(2.0 * deltaP / (w.Rho * (-cpLo))) / KnotsToMps : null;
+                double? vCritUp = cpUp < -0.05 && deltaP is { } dpUp ? Math.Sqrt(2.0 * dpUp / (w.Rho * (-cpUp))) / KnotsToMps : null;
+                double? vCritLo = cpLo < -0.05 && deltaP is { } dpLo ? Math.Sqrt(2.0 * dpLo / (w.Rho * (-cpLo))) / KnotsToMps : null;
 
                 if (cpUp < globalMinCp) globalMinCp = cpUp;
                 if (cpLo < globalMinCp) globalMinCp = cpLo;
@@ -251,7 +252,7 @@ public static class LocalFlowBundleSynthesizer
                 Kind: "suction_peak",
                 Title: "Peak suction (-Cp)",
                 Detail: string.Create(CultureInfo.InvariantCulture,
-                    $"Cp = {minCpSample.Cp:0.00} at η = {minCpSample.Eta:0.00}, x/c = {minCpSample.XOverC:0.00} (V_crit = {(minCpSample.VCritKnots ?? 0):0.0} kn)"),
+                    $"Cp = {minCpSample.Cp:0.00} at η = {minCpSample.Eta:0.00}, x/c = {minCpSample.XOverC:0.00}") + (minCpSample.VCritKnots is { } pinned ? string.Create(CultureInfo.InvariantCulture, $" (V_crit = {pinned:0.0} kn)") : ""),
                 Eta: minCpSample.Eta,
                 XOverC: minCpSample.XOverC,
                 X: minCpSample.X,
@@ -279,7 +280,7 @@ public static class LocalFlowBundleSynthesizer
         // Synthesize 3D velocity vector glyphs + spanwise Lift & Drag force vectors + cavitation pockets
         var velocityVectors = BuildVelocityVectorsFromSurfaceAndStreamlines(surfaceSamples, streamlines, speedMps, alphaRad);
         var spanForces = BuildSpanForceVectorsFromStrips(strips, placedPos, posEtas, q, alphaRad);
-        var cavPockets = BuildCavitationPockets(surfaceSamples, sigmaRef);
+        var cavPockets = sigmaRef is { } sigma ? BuildCavitationPockets(surfaceSamples, sigma) : [];
 
         string idSeed = $"{surfaceHash}:{clampedKn:0.00}:{solvedAlphaDeg:0.00}:{depthM:0.00}";
         string contentHash = Identity.Blake3(Encoding.UTF8.GetBytes(idSeed));
@@ -344,9 +345,9 @@ public static class LocalFlowBundleSynthesizer
         double rho = double.IsFinite(bundle.Provenance.WaterRhoKgPerM3) && bundle.Provenance.WaterRhoKgPerM3 > 0 ? bundle.Provenance.WaterRhoKgPerM3 : 1025.0;
         double pv = double.IsFinite(bundle.Provenance.WaterPvPa) && bundle.Provenance.WaterPvPa >= 0 ? bundle.Provenance.WaterPvPa : 2_000.0;
         double q = 0.5 * rho * speedMps * speedMps;
-        double depthM = bundle.Provenance.DepthRefMeters is { } dm && double.IsFinite(dm) && dm > 0 ? dm : 0.45;
-        double deltaP = Math.Max(500.0, StandardAtmospherePa + rho * Gravity * depthM - pv);
-        double sigmaRef = deltaP / Math.Max(1.0, q);
+        double? sigmaRef = bundle.Provenance.DepthRefMeters is { } depthM && double.IsFinite(depthM) && depthM > 0
+            ? Math.Max(500.0, StandardAtmospherePa + rho * Gravity * depthM - pv) / Math.Max(1.0, q)
+            : null; // no depth, no pocket
 
         // Respect Ruling 333 D5: only derive off-body velocity vectors when FlowFieldSource is present;
         // when FlowFieldSource is null (unsampled older run), only wall-integrated force vectors and wall cavitation pockets are populated.
@@ -356,7 +357,7 @@ public static class LocalFlowBundleSynthesizer
                 : []);
 
         var forceVectors = bundle.SpanForceVectors ?? BuildSpanForceVectorsFromWallSamples(bundle.SurfaceSamples, q, alphaRad);
-        var cavPockets = bundle.CavitationPockets ?? BuildCavitationPockets(bundle.SurfaceSamples, sigmaRef);
+        var cavPockets = bundle.CavitationPockets ?? (sigmaRef is { } sigma ? BuildCavitationPockets(bundle.SurfaceSamples, sigma) : []);
 
         return bundle with
         {
@@ -547,7 +548,19 @@ public static class LocalFlowBundleSynthesizer
         return vectors;
     }
 
-    private static List<FlowSpanForceVector3D> BuildSpanForceVectorsFromStrips(
+    /// <summary>The induced drag with its sign, and the section drag of every strip at <see cref="DragNcrit"/>; one strip without it gives no total.</summary>
+    internal static double? WingDragNewtons(IReadOnlyList<StripLoad> strips, double inducedDragN, double q, double spanM)
+    {
+        double? dragN = inducedDragN;
+        foreach (var s in strips)
+        {
+            double dy = (s.YHigh.HasValue && s.YLow.HasValue) ? Math.Abs(s.YHigh.Value - s.YLow.Value) : (spanM / Math.Max(4, strips.Count));
+            dragN += q * s.Chord * dy * s.CdNcrit4.Value;
+        }
+        return dragN;
+    }
+
+    internal static List<FlowSpanForceVector3D> BuildSpanForceVectorsFromStrips(
         IReadOnlyList<StripLoad> strips,
         IReadOnlyList<PlacedSection> placedPos,
         double[] posEtas,

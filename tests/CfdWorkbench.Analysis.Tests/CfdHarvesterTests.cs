@@ -53,7 +53,7 @@ internal static class CfdHarvesterTests
             var surface = res.FieldEvidence.Where(e => e.Kind == "surface").ToArray();
             Equal(true, surface.Any(e => e.Fields.Contains("p")), "the pressure file is read");
             Equal(true, surface.Any(e => e.Fields.Contains("wallShearStress_x") && e.HasWallShearStress), "the wall shear stress file is read");
-            Equal(true, surface.Any(e => e.SeparationCriterion == "skin-friction-line convergence"));
+            Equal("", string.Join(", ", surface.Select(e => e.SeparationCriterion).Where(c => c is not null)), "a separation criterion that no code computes");
         }
         finally
         {
@@ -284,7 +284,7 @@ internal static class CfdHarvesterTests
             Equal("500", ofResult.FinalTimeDirectory);
             Equal(true, ofResult.FieldEvidence.Count >= 1);
             Equal(true, ofResult.FieldEvidence[0].HasWallShearStress);
-            Equal("skin-friction-line convergence", ofResult.FieldEvidence[0].SeparationCriterion);
+            Equal(null, ofResult.FieldEvidence[0].SeparationCriterion, "a separation criterion that no code computes");
 
             // 2. Mutated column header in forceCoeffs -> fails closed with CFD-HARVEST-COLUMNS naming file!
             string coeffPath = Path.Combine(ofDir, "postProcessing", "forceCoeffs", "0", "coefficient.dat");

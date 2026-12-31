@@ -1195,8 +1195,9 @@ public sealed class StudioFlowViewportControl : Control
 
             colorbarCaption = FieldMode switch
             {
-                StudioFlowFieldMode.SurfaceCp or StudioFlowFieldMode.WallShear or StudioFlowFieldMode.CavitationVCrit when Bundle is { IsLiveGpuSimulation: true } =>
-                    $"{(FieldMode == StudioFlowFieldMode.SurfaceCp ? "Cp" : FieldMode == StudioFlowFieldMode.WallShear ? "Cf,x" : "Vcrit")}: {LiveGpuEstimate.ColoursOnly}",
+                StudioFlowFieldMode.WallShear when Bundle is { IsLiveGpuSimulation: true } => LiveGpuEstimate.RecoveryColours, // no wall shear
+                StudioFlowFieldMode.SurfaceCp or StudioFlowFieldMode.CavitationVCrit when Bundle is { IsLiveGpuSimulation: true } =>
+                    $"{(FieldMode == StudioFlowFieldMode.SurfaceCp ? "Cp" : "Vcrit")}: {LiveGpuEstimate.ColoursOnly}",
                 StudioFlowFieldMode.WallShear when Bundle is { IsLocalSynthesis: true } => LocalFlowBundleSynthesizer.WallShearNotAssessed,
                 StudioFlowFieldMode.SurfaceCp => StudioCopy.FormatColorbarRange(-topo.MaxAbsCp, topo.MaxAbsCp, "Cp"),
                 StudioFlowFieldMode.WallShear => StudioCopy.FormatColorbarRange(-ShearScale(topo.MinCfX, topo.MaxCfX), ShearScale(topo.MinCfX, topo.MaxCfX), "Cf,x"),
@@ -1613,6 +1614,8 @@ public sealed class StudioFlowViewportControl : Control
             : null;
 
         string? flowFieldCaption = FlowFieldCaption(useFlowBundle ? Bundle : null);
+        if (useFlowBundle && Bundle is not null && activePreset == FlowVisualizationPreset.VelocityVectorsAndForces && LocalFlowBundleSynthesizer.ForwardForceNote(Bundle) is { } forward)
+            flowFieldCaption = flowFieldCaption is null ? forward : $"{flowFieldCaption} · {forward}";
 
         double buildMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var stats = new StudioViewportRenderStats(
@@ -2604,7 +2607,7 @@ public sealed class StudioFlowViewportControl : Control
             string vcMin = enriched.MinVCritKnots is { } mvc
                 ? string.Create(CultureInfo.InvariantCulture, $"{mvc:0.0} kn")
                 : "n/a";
-            hudSummary = $"V_crit min = {vcMin}";
+            hudSummary = enriched.Provenance.DepthRefMeters is null ? LocalFlowBundleSynthesizer.CriticalSpeedNeedsDepth : $"V_crit min = {vcMin}";
         }
     }
 

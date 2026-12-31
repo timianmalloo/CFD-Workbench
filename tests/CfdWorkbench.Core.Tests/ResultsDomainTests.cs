@@ -52,7 +52,7 @@ internal static class ResultsDomainTests
             Ranges: [new FieldRangeRecord(fields[0], "dimensionless", -1.5, 1.0, "sample-range")],
             ColormapPolicyVersion: "crameri-8.0",
             ReductionTool: "cfdw-harvester",
-            ReductionToolVersion: "1.0.0",
+            ReductionToolVersion: "1.1.0",
             HasWallShearStress: hasWss,
             SeparationCriterion: sepCriterion,
             HasTurbulentKineticEnergy: hasTke,
@@ -145,6 +145,12 @@ internal static class ResultsDomainTests
             [MakeEvidence(runId, "surface", ["Cp"], isTransient: true, timesteps: [0.0, 0.1, 0.2])]);
         Equal(true, transientManifest.ResolveLayer(FieldLayerKind.Pathlines).Available);
         Equal("physical-time pathlines (transient)", transientManifest.ResolveLayer(FieldLayerKind.Pathlines).BasisLabel);
+
+        // Case 4d: harvester 1.0.0 wrote the criterion because a wall shear file existed; it computed no convergence. A stored record of it enables nothing.
+        var stored = MakeEvidence(runId, "surface", ["p", "wallShearStress_x"], hasWss: true, sepCriterion: "skin-friction-line convergence") with { ReductionToolVersion = "1.0.0" };
+        var older = FieldEvidenceManifest.BuildManifest(runId, [stored]);
+        Equal("False, No supported criterion in this sample", $"{older.ResolveLayer(FieldLayerKind.Separation).Available}, {older.ResolveLayer(FieldLayerKind.Separation).UnavailableReason}");
+        Equal(false, FieldEvidenceManifest.EvaluateAskAboutSeparation(older, "Is there separation?").SeparationSupported);
 
         // Case 5: Local VLM manifest never enables Separation.
         var local = FieldEvidenceManifest.BuildLocalVlmManifest(runId, hasForceVectors: true, hasSpanwiseLoading: true);

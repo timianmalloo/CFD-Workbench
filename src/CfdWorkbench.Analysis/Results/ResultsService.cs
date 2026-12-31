@@ -331,7 +331,8 @@ public static class ResultsService
             SurfaceCpData: null,
             SurfaceCfData: null)
         {
-            DragNotAssessed = dragNotAssessed
+            DragNotAssessed = dragNotAssessed,
+            HRefMeters = run.Op.HRef
         };
     }
 
@@ -461,7 +462,10 @@ public static class ResultsService
             Provenance: provenance,
             TableTwin: tableTwin,
             SurfaceCpData: cpData,
-            SurfaceCfData: cfData);
+            SurfaceCfData: cfData)
+        {
+            HRefMeters = run.Op.HRef
+        };
     }
 
     private static (List<double>? Cp, List<double>? Cf, List<string>? Locations) TryReadSurfaceRaw(
