@@ -197,6 +197,18 @@ public sealed partial class StudioWorkspaceView
         catch (ContractError) { }   // the session cannot be written now; the gate stays open
     }
 
+    /// <summary>
+    /// A decision holds the lift and drag of its own revision, so it is stored when the verdict stands. A newer edit ends the wait: the
+    /// older decision is then stored for its own revision, without numbers.
+    /// </summary>
+    private async Task RecordDecisionWithVerdictAsync(string action, string outcome, string prompt, string summary, double elapsed)
+    {
+        var session = controller?.ActiveSession;
+        (string?, string?) revision = (session?.CurrentAcceptedId, controller?.Inspection?.Authored.Binding.SurfaceHash);
+        await VerdictWork;
+        if (session is not null && ReferenceEquals(controller?.ActiveSession, session)) RecordDecision(action, outcome, prompt, summary, elapsed, revision: revision);
+    }
+
     /// <summary>The line above the rows, what was not checked, and the terms of the method behind Details.</summary>
     private void RefreshVerdictWords()
     {

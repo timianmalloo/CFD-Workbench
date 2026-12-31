@@ -59,9 +59,9 @@ internal static class StudioVerdictTests
     {
         if (Environment.GetEnvironmentVariable("CFD_SHOT_DIR") is not { Length: > 0 } folder) return;
         var window = (Window)TopLevel.GetTopLevel(studio)!;
-        (studio.Width, studio.Height, window.Width, window.Height) = (1500, 1700, 1500, 1700);
+        (studio.Width, studio.Height, window.Width, window.Height) = (1500, 1400, 1500, 1400);
         for (int i = 0; i < 20; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(20); }
-        using var bitmap = new RenderTargetBitmap(new PixelSize(1500, 1700));
+        using var bitmap = new RenderTargetBitmap(new PixelSize(1500, 1400));
         bitmap.Render(window);
         bitmap.Save(Path.Combine(folder, name + ".png"));
     }
@@ -80,12 +80,13 @@ internal static class StudioVerdictTests
         var local = studio.LatestLocalEvaluation!;
         var point = local.Point!;
         string line = studio.FindControl<TextBlock>("VerdictPointText")!.Text!;
-        Console.WriteLine("ST-R6 " + wing.CandidateSlug + ": " + string.Join(" / ", Texts(studio, "VerdictSurface")));
+        Console.WriteLine("ST-R6 " + wing.CandidateSlug + ": " + string.Join(" / ", Texts(studio, "VerdictSurface")).ReplaceLineEndings(" "));
         Require(point.SpeedKn is > 10 and < 20 && local.TotalDragNewtons is > 0, $"a checked drag inside 10 to 20 kn: {point.SpeedKn} kn, {local.DragNotAssessed}");
         Require(line.Contains("inside your 10 to 20 kn", StringComparison.Ordinal) && line.Contains("the angle at which the front wing alone carries", StringComparison.Ordinal) && line.EndsWith("salt water, 22 °C", StringComparison.Ordinal), line);
         string rows = string.Join("\n", Texts(studio, "VerdictGoalRows"));
         Require(rows.Contains("At 20 kn, the top of your range: front wing drag ", StringComparison.Ordinal) && rows.Contains(", computed, not validated. ", StringComparison.Ordinal), "the flagged line: " + rows);
         Require(!rows.Contains("Reynolds", StringComparison.Ordinal) && !rows.Contains("Ncrit", StringComparison.Ordinal), "the terms of the method stand behind Details: " + rows);
+        Require(!string.Join("\n", Texts(studio, "VerdictSurface")).Contains("28 kn", StringComparison.Ordinal), "a cavitation goal that nobody typed");
         Require(studio.FindControl<Expander>("VerdictDetails") is { IsVisible: true, IsExpanded: false }, "Details is there and closed");
         Require(studio.FindControl<TextBlock>("VerdictNotCheckedText") is { IsVisible: true, Text: { } not } && not.Contains("sharp trailing edge", StringComparison.Ordinal), "what was not checked");
         Require(!rows.Contains("Met", StringComparison.Ordinal) || !rows.Contains("High cruise", StringComparison.Ordinal), "a ratio without a target is no met target");

@@ -393,7 +393,7 @@ public static class StudioNarrativeBuilder
             parts.Add($"rider mass {mass.Quantity.Format()}");
         if (input.FoilReq.FindConstraint("max_span")?.Quantity is { } sp)
             parts.Add($"span <= {sp.Format()}");
-        if (ResolveObjectiveKnots(input.FoilReq, "cavitation_ceiling") is { } cav)
+        if (StatedKnots(input.FoilReq, "cavitation_ceiling") is { } cav)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation target >= {cav:0.#} kn"));
         if (input.FoilReq.Stiffness is { } st)
             parts.Add($"{st.Laminate} {st.Construction.Replace('_', ' ')} stiffness target");

@@ -1004,7 +1004,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         if (parsed.Command is StudioSlashCommand.Edit or StudioSlashCommand.Tweak or StudioSlashCommand.Solve)
-            RecordDecision(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
+            _ = RecordDecisionWithVerdictAsync(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
         else if (parsed.Command is StudioSlashCommand.Visualize visRecorded)
             RecordDecision(
                 "visualize",

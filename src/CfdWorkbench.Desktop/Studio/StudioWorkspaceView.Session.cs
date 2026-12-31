@@ -219,7 +219,7 @@ public sealed partial class StudioWorkspaceView
         };
 
     private void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
-        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null)
+        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null, (string? AcceptedId, string? SurfaceHash)? revision = null)
     {
         if (controller == null) return;
         var session = controller.ActiveSession;
@@ -252,7 +252,7 @@ public sealed partial class StudioWorkspaceView
         {
             if (value is double v && double.IsFinite(v)) metrics.Add(new(name, v, unit, source));
         }
-        string? hash = solvedPlan?.SurfaceHash ?? controller.Inspection?.Authored.Binding.SurfaceHash;
+        string? hash = solvedPlan?.SurfaceHash ?? revision?.SurfaceHash ?? controller.Inspection?.Authored.Binding.SurfaceHash;
         if (ran && activeWingBrief is { } b && (action.StartsWith("wing", StringComparison.Ordinal) || action == "council"))
         {
             Add("Load", b.LoadN, "N", "brief");
@@ -276,7 +276,7 @@ public sealed partial class StudioWorkspaceView
         var cleanVetoes = vetoes.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
         var cleanRepairs = repairs.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
         var decision = StudioRecords.CreateDecision(action, outcome, cleanPrompt, cleanSummary, selected?.CandidateSlug,
-            selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? session.CurrentAcceptedId, hash,
+            selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? revision?.AcceptedId ?? session.CurrentAcceptedId, hash,
             report?.FeasibleCount, report?.EvaluationsRun, council?.Seats.Select(s => $"{s.ProviderKind} · {s.ModelId}").ToArray(),
             cleanVetoes, cleanRepairs, metrics);
         try { UpdateSessionBadge(session.AppendStudioDecision(decision)); }
