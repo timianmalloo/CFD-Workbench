@@ -139,7 +139,7 @@ public static class StudioVerdictWords
             LowestSpeed = local.TakeoffKnots is { } low && point.Load is { } carried ? LowestSpeed(low, carried, units) : null,
             Glide = assessed ? F($"{local.GlideLd:0.0}, drag {Force(local.TotalDragNewtons!.Value, units)}") : null,
             Flagged = flagged,
-            NotChecked = assessed || flagged is not null ? SharpEdge + " " + SectionCompared : null,
+            NotChecked = assessed || flagged is not null ? (TipStrips(point) is { } tips ? tips + " " : "") + SharpEdge + " " + SectionCompared : null,
             Pressure = screens?.Governing is { UsedPercent: { } used } worst ? F($"uses {used:0} % of the pressure available at {Speed(worst.SpeedKn, units)}") : null,
             PressureNote = screens is null ? ScreensRunning : StudioScreenWords.Pressure(screens, point.Load, units),
             PressureStatus = screens?.PressureStatus ?? "Pending",
@@ -147,6 +147,10 @@ public static class StudioVerdictWords
             Details = details
         };
     }
+
+    /// <summary>The word that stands wherever the drag of a wing with such strips does (Ruling 435 D2); null for every other wing.</summary>
+    public static string? TipStrips(StudioVerdictPoint point) => point.Try.TipStripsNotJudged is > 0 and var count
+        ? F($"The {count} strips at the tips, swept past 30 degrees, are not judged; their drag counts as computed.") : null; // COPY-2654
 
     /// <summary>How the lowest speed is rounded; it stands behind Details beside <see cref="LowestSpeed"/>.</summary>
     public const string LowestSpeedDetail = "Lowest speed: the wing stands at the first limit it meets, 10 degrees of wing angle, 10 degrees from zero lift on a strip, or a strip lift coefficient of 1.0. Half a percent is added, and the speed is rounded up to the next 0.1 kn."; // COPY-2449

@@ -41,14 +41,11 @@ public static partial class ShearedEllipse
         return new(Math.Max(Rounded(le), leastLeading), Math.Max(Rounded(te), leastTrailing), false);
     }
 
-    [GeneratedRegex(@"\b(?:shear(?:ed)?|sheer(?:ed)?|swept(?:[\s-]+back)?|raked)[\s-]+(?:back\s+)?ellip\w*|\btrailing[\s-]+edge\b[^.;\n]{0,24}\bstraighter\b|\bstraight(?:er)?\s+trailing[\s-]+edge\b|\bleading[\s-]+edge\b[^.;\n]{0,24}\bmore\s+(?:rake|curv\w*|sweep)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex Words();
+    [GeneratedRegex(@"\b(?:shear(?:ed)?|sheer(?:ed)?|swept(?:[\s-]+back)?|raked)[\s-]+(?:back\s+)?ellip\w*|\b(?:trailing|back|rear)[\s-]+edge\b[^.,;\n]{0,24}\bstraight(?:er)?\b|\bstraight(?:er)?\s+(?:trailing|back|rear)[\s-]+edge\b|\b(?:leading|front)[\s-]+edge\b[^.,;\n]{0,24}\b(?:more\s+(?:rake|curv\w*|sweep)|curves)\b|\bmore\s+(?:rake|curv\w*|sweep)\s+(?:on|in|at)\s+(?:the\s+)?(?:leading|front)[\s-]+edge\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Names();
 
-    [GeneratedRegex(@"\b(?:no|not|never|without|avoid|don['’]?t|instead\s+of|rather\s+than)\b[^.;,\n]{0,24}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex Against();
-
-    /// <summary>True when these words describe this outline. A quotation is left out by the caller, and "no swept ellipse" asks for none.</summary>
-    internal static bool IsAskedFor(string words) => Words().Matches(words).Any(m => !Against().IsMatch(words[..m.Index]) && !Regex.IsMatch(m.Value, @"\b(?:not|never)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+    /// <summary>True when these words describe this outline and do not refuse it. A quotation is left out by the caller.</summary>
+    internal static bool IsAskedFor(string words) => ShapeWish.IsAskedFor(words, Names());
 }
 
 /// <summary>The words of a brief that a recipe draws. Every other wish stays in the list of what is not used.</summary>

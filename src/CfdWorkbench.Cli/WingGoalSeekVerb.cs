@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -1172,10 +1173,17 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync($"EXPLAIN WING GOAL-SEEK | {report.Brief.Discipline} | {WaterText(report.Brief)} | Status: {report.VerificationStatus} | Evaluations: {report.EvaluationsRun}");
         foreach (var c in candidates)
         {
-            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c is { Feasible: true, TakesPartInTheOrder: false } ? "Not ordered" : c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
+            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c is { Feasible: true, TakesPartInTheOrder: false } ? "Not ranked" : c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
             foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
-            if (c.NoDragAtLowestStatedKn is { } lowest) await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Not ordered: no drag at {lowest:0.##} kn, the lowest speed you state."));
+            if (c.NoDragAtLowestStatedKn is { } lowest) await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Not ranked: no drag at {lowest:0.##} kn, the lowest speed you state."));
+            if (c.LowestSpeed is { } own && c.SpeedNotes?.Any(n => n.SlowTip is { LiftStands: false }) != true)
+            {
+                await output.WriteLineAsync("  " + StudioVerdictWords.LowestSpeed(own.SpeedKn, new(own.LoadN, false)));
+                if (c.SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady) is { } added && WingLowestSpeed.BetweenWords(added.SpeedKn, own) is { } between) await output.WriteLineAsync("  " + between);
+                if (WingLowestSpeed.TightWords(own, report.Brief.StatedLimits) is { } tight) await output.WriteLineAsync("  " + tight);
+            }
+            if (c.PlanformOutline == PlanformOutline.ShearedEllipse) await output.WriteLineAsync("  Your words chose this shape." + (c.TipStrips is null ? "" : " Not ranked: the drag of its very tip cannot be judged."));
             if (c.TipStrips is { } tips) await output.WriteLineAsync("  " + TipLine(tips));
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             if (c.Feasible)

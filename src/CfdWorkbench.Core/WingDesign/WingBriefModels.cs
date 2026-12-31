@@ -90,6 +90,8 @@ public sealed record WingDesignBrief(
     /// The words of the brief are stored, and <see cref="WingRequestReader"/> gives the same speeds from them again.
     /// </summary>
     [JsonIgnore] public IReadOnlyList<double>? StatedSpeedsKn { get; init; }
+    /// <summary>The lowest speed that the person stated; null when none was. A caller that did not say who gave the speeds gave them itself.</summary>
+    [JsonIgnore] public double? LowestStatedKn => StatedSpeedsKn is null ? OperatingTargets[0].SpeedKn : StatedSpeedsKn.Count > 0 ? StatedSpeedsKn.Min() : null;
     /// <summary>The ends of the speeds when the person stated a range, else null. Not written, for the same reason.</summary>
     [JsonIgnore] public WingSpeedRange? StatedSpeedRangeKn { get; init; }
     /// <summary>The cruise speed or range that the person stated, a single one with equal ends, else null. Not written.</summary>

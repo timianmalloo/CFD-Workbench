@@ -23,6 +23,10 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingRecipe_AWingOutsideAConstraintIsNotPromoted", OutsideIsNotPromoted);
         DesktopChecks.Check("WingEllipse_ItsButtonNamesTheTipStrips", TipStrips);
         DesktopChecks.Check("WingGull_TheCardAndTheStiffnessSayWhatTheCurveDoes", Gull);
+        DesktopChecks.Check("WingGull_AWingThatRisesToItsTipIsNone", DihedralIsNoGull);
+        DesktopChecks.Check("WingEllipse_ARunPromotesNothingBesideTheWingOfTheWords", RunBesideTheWords);
+        DesktopChecks.Check("WingGull_TheOutlineCatalogNamesNoDroopedTipSo", CatalogNames);
+        DesktopChecks.Check("WingEllipse_AnAddedSpeedIsNotCalledStated", NoStatedSpeed);
         // Two checks: together they took 65 s on a slow hosted runner, more than half of the limit of a suite.
         DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", () => TooLow("90 kg rider, 8 to 22 kn, area 800 cm2, span under 950 mm"));
         DesktopChecks.Check("WingRecipe_ASpeedTooLowInAListIsNamedAndTheWingIsOffered", () => TooLow("goals - 90 kg rider - 8 to 22 kn constraints - area 800 cm2 - span under 950 mm"));
@@ -77,6 +81,16 @@ internal static class StudioRecipeSizeTests
             Require(receipt.Contains("Tip corners rounded by ", StringComparison.Ordinal) && !receipt.Contains("rounded tip", StringComparison.OrdinalIgnoreCase), receipt);
             Require(receipt.Contains(" are not in it.", StringComparison.Ordinal) && !receipt.Contains(" kn is not in it. ", StringComparison.Ordinal) || !receipt.Contains(" and 15 and ", StringComparison.Ordinal), receipt);
             Require(studio.StreamText.Contains("\"the smaller the better\"", StringComparison.Ordinal) && studio.StreamText.Contains("is not used by the recipe yet", StringComparison.Ordinal), "the wish of the area: " + studio.StreamText);
+            Require(receipt.Contains("Your 10 kn is tight: this wing trims there with less than the 15 % allowance. About 870 cm² would meet the allowance in the lift method.", StringComparison.Ordinal), "his lowest speed: " + receipt);
+            // What the reading says of his wishes, against the wings themselves.
+            string read = studio.StreamText;
+            string[] sections = [.. studio.ActiveWingGoalSeek!.Candidates[0].Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.ProfileId} ({s.ThicknessRatio * 100:0.0} %)"))];
+            Require(read.Contains($"Stated \"3 phase foil section\": used: each wing has three sections. The first wing has {sections[0]} at the root, {sections[1]} at 55 % of the half span and {sections[2]} at the tip. They are not optimized for your goals.", StringComparison.Ordinal), "his three sections: " + read);
+            Require(read.Contains("read as tip chord under 20 % of the root chord. Each recipe wing shows its own.", StringComparison.Ordinal) && !read.Contains("plans 19.9 %", StringComparison.Ordinal), "his taper: " + read);
+            Require(read.Contains("The sections of the recipes are Workbench's own. None is an Eppler section or made from one.", StringComparison.Ordinal), "Eppler: " + read);
+            string open = read.Split('\n').Single(l => l.Contains("The recipe does not use them: ", StringComparison.Ordinal));
+            foreach (string used in new[] { "90kg", "surface area", "less than 20%", "tapered outline", "Tip must be rounded", "gull", "elliptical" }) Require(!open.Contains(used, StringComparison.OrdinalIgnoreCase), $"\"{used}\" stands under what is not used: {open}");
+            foreach (string wish in new[] { "pitch stability", "low stall speed", "advanced rider", "Eppler pressure recovery", "optimize for low end lift at root" }) Require(open.Contains(wish, StringComparison.OrdinalIgnoreCase), $"\"{wish}\" is lost: {open}");
             string card = string.Join("\n", studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
             Require(!card.Contains("Vcrit", StringComparison.Ordinal) && !card.Contains("air-dam advisory", StringComparison.Ordinal) && card.Contains("Margin", StringComparison.Ordinal) && card.Contains("deep-water pressures at 0.4 m; no roughness, gust, turn or tip vortex.", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(card, "Smallest pressure margin [0-9.]+, at [0-9.]+ kn, at eta [0-9.]+, with the section at -?[0-9.]+ degrees"), card);
             var setup = new WingDraftSetup(studio.ActiveWingBrief!, WingRequestReader.Read(text));
@@ -148,7 +162,7 @@ internal static class StudioRecipeSizeTests
     {
         var wing = studio.ActiveWingGoalSeek!.Candidates[0];
         Require(wing is { Feasible: true, CandidateSlug: "sheared-ellipse-carve", ParetoRank: null, TipStrips: not null }, "it is offered first: " + receipt);
-        Require(receipt.Contains("Not ordered [sheared-ellipse-carve]", StringComparison.Ordinal) && receipt.Contains("Drag computed, tip strips not judged: ", StringComparison.Ordinal) && receipt.Contains("A difference smaller than their drag decides nothing.", StringComparison.Ordinal), receipt);
+        Require(receipt.Contains("Not ranked [sheared-ellipse-carve]", StringComparison.Ordinal) && receipt.Contains("    Your words chose this shape.", StringComparison.Ordinal) && receipt.Contains("Not ranked: the drag of its very tip cannot be judged.", StringComparison.Ordinal) && receipt.Contains("Drag computed, tip strips not judged: ", StringComparison.Ordinal) && receipt.Contains("A difference smaller than their drag decides nothing.", StringComparison.Ordinal), receipt);
         Require(!receipt.Contains("/wing promote sheared-ellipse-carve", StringComparison.Ordinal), "it is recommended to the person: " + receipt);
         var refused = Wait(studio.ExecuteCommandAsync("/wing promote sheared-ellipse-carve"));
         Require(refused.RefusalCode == "WING-TIP-NOT-JUDGED" && !refused.MutatedGeometry, $"{refused.RefusalCode}: {refused.ReceiptLine}");
@@ -165,6 +179,15 @@ internal static class StudioRecipeSizeTests
         var promoted = Wait(applied.Task);
         WaitIdle();
         Require(promoted.MutatedGeometry && promoted.ReceiptLine.Contains("tip strips not judged", StringComparison.Ordinal), "the promotion: " + promoted.ReceiptLine);
+        // One wing shows one lowest speed on its card and in its verdict (Ruling 438 D1), and the verdict judges the tip as the card does.
+        string line = receipt.Split('\n').Select(l => l.Trim()).First(l => l.StartsWith("The front wing alone carries ", StringComparison.Ordinal));
+        string analyzed = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
+        WaitIdle();
+        string shown = analyzed + "\n" + studio.StreamText;
+        Require(shown.Contains(line, StringComparison.Ordinal) && shown.Contains("strips at the tips, swept past 30 degrees, are not judged", StringComparison.Ordinal), $"the card: {line}\nthe verdict: {shown}");
+        Wait(studio.ExecuteCommandAsync("/verdict --offline"));
+        WaitIdle();
+        Require(studio.FindControl<TextBlock>("VerdictNotCheckedText") is { Text: { } not } && not.Contains("strips at the tips, swept past 30 degrees, are not judged", StringComparison.Ordinal), "the verdict itself does not say it");
     });
 
     /// <summary>The wings that a search of an earlier build found: none has a place, none is selected, and a person may promote each by hand (Ruling 440).</summary>
@@ -212,12 +235,65 @@ internal static class StudioRecipeSizeTests
         Require(rows.Contains("1g tip deflection", StringComparison.Ordinal) && rows.Contains("Straight-beam estimate: the curve of the arch is not in it; this wing bends more.", StringComparison.Ordinal), "the stiffness rows: " + rows + " | " + analyzed);
     });
 
+    /// <summary>A gull has its crest inside the half span and falls after it. The dihedral cruiser is highest at its tip.</summary>
+    private static void DihedralIsNoGull()
+    {
+        foreach (bool asked in new[] { false, true })
+            InStudio("wingfoil freeride, 90 kg rider, 12 to 20 kn, area 800 cm2, span under 950 mm" + (asked ? ", gull wing" : ""), (studio, receipt) =>
+            {
+                Require(studio.ActiveWingGoalSeek!.Candidates.Any(c => c.CandidateSlug == "dihedral-cruiser"), "Setup: " + receipt);
+                foreach (var wing in studio.ActiveWingGoalSeek.Candidates)
+                {
+                    bool named = StudioWorkspaceView.WingLines(wing, null).Any(l => l.StartsWith("Gull:", StringComparison.Ordinal));
+                    Require(named == (asked && wing.ArchFamily == ArchFamily.CrestedGull), $"{wing.CandidateSlug}, gull asked {asked}: named a gull {named}");
+                }
+            });
+    }
+
+    /// <summary>Cold water and a large wing: the speed without a drag was added by Workbench, so the card does not say that the person states it.</summary>
+    private static void NoStatedSpeed() => InStudio("surf, 90 kg rider, 8 °C sea water, sheared ellipse, area 1300 cm2, span under 1150 mm", (studio, receipt) =>
+    {
+        var wing = studio.ActiveWingGoalSeek!.Candidates.Single(c => c.CandidateSlug == "sheared-ellipse-carve");
+        string card = string.Join("\n", StudioWorkspaceView.WingLines(wing, null));
+        Require(wing.Feasible && card.Contains("No drag at ", StringComparison.Ordinal) && !card.Contains("you state", StringComparison.Ordinal), card + "\n" + receipt);
+    });
+
+    /// <summary>Where the words chose a wing that no order holds, a run promotes nothing: it names both wings and how to take each.</summary>
+    private static void RunBesideTheWords()
+    {
+        foreach (bool ellipse in new[] { true, false })
+            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+            {
+                string text = "surf, 90 kg rider, 22 °C sea water, 10 to 20 kn, area 800 cm2, span under 890 mm" + (ellipse ? ", sheared ellipse" : "");
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief " + text)).Succeeded, "Setup: the brief");
+                var ran = Wait(studio.ExecuteCommandAsync("/wing run --structured-only"));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                if (!ellipse) { Require(ran.MutatedGeometry, "without such a wing the first of the order is promoted: " + ran.ReceiptLine); return; }
+                Require(!ran.MutatedGeometry, "it promoted for the person: " + ran.ReceiptLine);
+                Require(studio.StreamText.Contains("Your words chose sheared-ellipse-carve, and no order holds it, so nothing is promoted for you. The button on its card takes it; /wing promote surf-droop-carve takes the first of the order.", StringComparison.Ordinal), studio.StreamText);
+            });
+    }
+
+    /// <summary>The catalog of outlines prints no stored name for the arch of the recipes (Ruling 434 D2).</summary>
+    private static void CatalogNames()
+    {
+        var said = typeof(CfdWorkbench.Desktop.CatalogDialog).GetMethod("OutlineDetails", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        Require(said is not null, "the details of an outline have no text of their own");
+        foreach (var preset in WingfoilOutlineCatalog.All)
+        {
+            string text = (string)said!.Invoke(null, [preset])!;
+            Require(!text.Contains("gull", StringComparison.OrdinalIgnoreCase) && (preset.Arch != ArchFamily.Gull || text.Contains("drooped tips", StringComparison.Ordinal)), $"{preset.Id}: {text}");
+        }
+    }
+
     private static void TooLow(string text) =>
         InStudio(text, (studio, receipt) =>
         {
             var offered = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
             Require(offered.Length > 0, "no wing is offered: " + receipt);
             Require(receipt.Contains("Your 8 kn is not met: it needs a lift coefficient of ", StringComparison.Ordinal) && receipt.Contains("The lift method trims this wing from ", StringComparison.Ordinal), receipt);
+            // Two speeds stand there, and one sentence says why.
+            Require(offered.All(w => w.LowestSpeed is not { } low || !(w.LowestSteadySpeedKn < low.SpeedKn) || StudioWorkspaceView.WingLines(w, null).Any(l => l.StartsWith("Between ", StringComparison.Ordinal))), "two speeds without a reason: " + receipt);
             Require(!receipt.Contains("meets", StringComparison.OrdinalIgnoreCase) && !receipt.Contains("run /wing promote", StringComparison.Ordinal), "nothing says that the wing meets the brief: " + receipt);
             var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
             Require(refused.RefusalCode == "WING-SPEED-NOT-MET" && refused.ReceiptLine.Contains("8 kn", StringComparison.Ordinal), "a promotion names the speed: " + refused.ReceiptLine);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
@@ -145,18 +146,52 @@ public sealed partial class StudioWorkspaceView
 
     /// <summary>One line for each stated value: the words as typed, what was read, and what the recipe does with it.</summary>
     private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief, string? words) =>
-        read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) + SizesWait(read, r) : Used(r, args, request, brief) + (r.Slip is { } slip ? StudioCopy.WingBriefSlip(slip.Typed, slip.Read) : "") + (r.Earlier ? StudioCopy.WingBriefKept : "")))
+        read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, AsksForThreeSections(r) ? ThreeSections(brief) : r.Unused is { } unused ? NotUsed(r, unused) + SizesWait(read, r) : Used(r, args, request, brief) + (r.Slip is { } slip ? StudioCopy.WingBriefSlip(slip.Typed, slip.Read) : "") + (r.Earlier ? StudioCopy.WingBriefKept : "")))
             .Concat(StudioBriefExtractor.ReadTemperature(words, out string? written) is null && written is not null ? [StudioCopy.WingBriefStated(written, StudioCopy.WingBriefNotUsed(StudioCopy.WingWaterNotUsed, null))] : [])
             .Concat(ConflictOf(read) is { } conflict ? [conflict] : [])
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
             .Concat(read.QuoteOpen ? [StudioCopy.WingBriefQuoteOpen] : [])
+            .Concat(read.Wishes.Any(w => w.Contains("eppler", StringComparison.OrdinalIgnoreCase)) ? [StudioCopy.WingBriefNoEppler] : [])
             .Concat(read.Rounding is not null && read.Wishes.Where(w => RoundedTipWish().IsMatch(w)).ToArray() is { Length: > 0 } rounded ? [StudioCopy.WingBriefRoundedUsed(rounded)] : [])
             .Concat(WingOutlineWords.UsedOf(read.Wishes) is { Count: > 0 } used ? [StudioCopy.WingBriefOutlineUsed(used)] : [])
             .Concat(WingOutlineWords.GullOf(read.Wishes) is { Count: > 0 } gull ? [StudioCopy.WingBriefGullUsed(gull)] : [])
-            .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).Except(WingOutlineWords.GullOf(read.Wishes)).Where(w => read.Rounding is null || !RoundedTipWish().IsMatch(w)).ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
+            .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).Except(WingOutlineWords.GullOf(read.Wishes)).Where(w => read.Rounding is null || !RoundedTipWish().IsMatch(w)).Select(w => WithoutReadParts(w, read)).OfType<string>().ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\btips?\b[^.;]*\bround(?:ed)?\b|\bround(?:ed)?\b[^.;]*\btips?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex RoundedTipWish();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b3[\s-]+(?:phases?|sections?|stages?|stations?|parts?)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ThreeOfThem();
+
+    /// <summary>"3 phase foil section": every recipe has a section at the root, one between and one at the tip.</summary>
+    private static bool AsksForThreeSections(WingRequestReading r) => r.Unused is not null && r.Values is [3] && ThreeOfThem().IsMatch(r.Words);
+
+    private static string ThreeSections(WingDesignBrief brief)
+    {
+        var (root, middle, tip, thickness) = OfflineWingStrategist.SectionsOfTheFirstWing(brief);
+        string Of(string name, double? percent) => name + (percent is { } t ? $" ({t.ToString("0.0", CultureInfo.InvariantCulture)} %)" : "");
+        return StudioCopy.WingBriefThreeSections(Of(root, thickness?.Root), Of(middle, thickness?.Middle), Of(tip, thickness?.Tip));
+    }
+
+    /// <summary>
+    /// A line of wishes without the phrases of which a value was read: those have a line of their own, and what is used in part does not stand
+    /// under "does not use". Null when nothing of its own is left. Every recipe tapers, so "tapered outline" is no open wish either.
+    /// </summary>
+    private static string? WithoutReadParts(string wish, WingRequest read)
+    {
+        string rest = wish;
+        foreach (string words in read.Readings.Select(r => r.Words).OrderByDescending(w => w.Length))
+        {
+            if (words.Contains(rest, StringComparison.OrdinalIgnoreCase)) return null;
+            rest = rest.Replace(words, " ", StringComparison.OrdinalIgnoreCase);
+        }
+        if (rest != wish && TaperedAlone().IsMatch(rest)) return null;
+        rest = string.Join(" ", rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim(' ', ',', ';', ':', '-', '(', ')');
+        return rest.Count(char.IsLetter) > 2 ? rest : null;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\W*(?:i\s+want\s+)?(?:an?\s+)?tapered\s+(?:outline|planform|wing|shape)?(?:\s+with)?\W*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex TaperedAlone();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
 
@@ -214,10 +249,10 @@ public sealed partial class StudioWorkspaceView
             _ => (null, "", brief.EstimatedRootChordM * 1000)
         };
         return read + (r.UnitFilled ? StudioCopy.WingBriefUnitFilled : "") + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
-            : r.Limit is WingLimitKind.RootChord or WingLimitKind.TipChord ? StudioCopy.WingBriefEachWing
+            : r.Limit is WingLimitKind.RootChord or WingLimitKind.TipChord or WingLimitKind.TipChordRatio ? StudioCopy.WingBriefEachWing
             : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + NameOf(r.Limit!.Value).Unit)
                 + (!r.Wish && (r.Values.Count == 2 || r.Relation != WingLimitRelation.About) && !Meets() ? StudioCopy.WingBriefPlanOutside : ""))
-            + (r.Wish && r.Limit is not (WingLimitKind.RootChord or WingLimitKind.TipChord) ? StudioCopy.WingBriefGoal(Meets()) : "");
+            + (r.Wish && r.Limit is not (WingLimitKind.RootChord or WingLimitKind.TipChord or WingLimitKind.TipChordRatio) ? StudioCopy.WingBriefGoal(Meets()) : "");
 
         bool Meets() => r.Values.Count == 2 ? planned >= r.Values.Min() - 1e-6 && planned <= r.Values.Max() + 1e-6 : r.Relation switch
         {

@@ -44,6 +44,12 @@ public sealed record WingGaveWay(WingLimitKind Kind, WingLimitRelation Relation,
 /// </summary>
 public sealed record WingTipStrips(int Count, double SpanShare, double AreaShare, double ProfileDragShare);
 
+/// <summary>
+/// The lowest speed at which a wing carries its load inside every limit of the lift method (Ruling 438 D1), with that load.
+/// <paramref name="TightAreaCm2"/>: the lowest stated speed leaves less than the allowance on the load, and about this area would leave it. Else null.
+/// </summary>
+public sealed record WingLoadSpeed(double SpeedKn, double LoadN, double? StatedKn, double? TightAreaCm2);
+
 /// <summary>What a speed of a wing is when it is not simply measured with its drag.</summary>
 public enum WingSpeedState { NotMet, LowestSteady, NoDrag, NoDragBeyondMethod, Added, NoDragBelowData }
 
@@ -156,6 +162,9 @@ public sealed record WingGoalSeekCandidateResult(
 
     /// <summary>The lowest speed at which the wing trims, to 0.1 kn. Null when it was not asked for. Not written.</summary>
     [JsonIgnore] public double? LowestSteadySpeedKn { get; init; } = SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady)?.SpeedKn;
+
+    /// <summary>The one lowest speed that every surface shows. Null when it was not asked for or the method gives none. Not written.</summary>
+    [JsonIgnore] public WingLoadSpeed? LowestSpeed { get; init; }
 
     /// <summary>Null where every strip is judged. A report with one has TipStripsSchemaVersion, so that no earlier build shows its drag without the word.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WingTipStrips? TipStrips { get; init; }

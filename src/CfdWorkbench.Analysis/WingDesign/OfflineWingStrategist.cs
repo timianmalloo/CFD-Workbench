@@ -68,12 +68,7 @@ public sealed class OfflineWingStrategist
         using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.strategize");
         var sw = Stopwatch.StartNew();
 
-        var resolution = DisciplinePresets.ResolvePurpose(brief.Discipline);
-        var blueprints = SelectBlueprints(resolution.Preset.Id);
-        // The words of the person choose this outline, and it stands first.
-        if (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt)) blueprints = [ShearedEllipseWing, .. blueprints];
-        // A person who asks for a gull gets one in every wing whose tips droop. Every other brief keeps the arch of its recipe.
-        if (WingArch.AsksForGull(brief.RawUserPrompt)) blueprints = [.. blueprints.Select(b => b.ArchFamily == ArchFamily.Gull ? b with { ArchFamily = ArchFamily.CrestedGull } : b)];
+        var blueprints = BlueprintsFor(brief);
 
         var candidates = new List<WingStrategyCandidateRecord>(candidateCount);
         for (int i = 0; i < blueprints.Count && candidates.Count < candidateCount; i++)
@@ -259,8 +254,7 @@ public sealed class OfflineWingStrategist
             RootChordMeters: rootChord,
             TipChordMeters: tipChord,
             SweepQuarterChordDeg: ownTip ? Math.Round(ShearedEllipse.SweepDeg(rootChord, 0.5 * span), 1) : sweepDeg,
-            // From the root straight to the tip, as every arch angle is meant.
-            ArchAngleDeg: archFamily == ArchFamily.CrestedGull ? -Math.Round(Math.Atan(WingArch.GullTipDrop) * 180 / Math.PI, 1) : archAngleDeg,
+            ArchAngleDeg: archFamily == ArchFamily.CrestedGull ? WingArch.GullAngleDeg : archAngleDeg,
             WashoutDeg: effectiveWashoutDeg,
             TeThicknessMm: brief.TeFloorMm,
             ManufacturingProvenance: seeded.ManufacturingProvenance,
@@ -332,6 +326,27 @@ public sealed class OfflineWingStrategist
         if (!lint.Passed)
             throw new ContractError("LAB-01", $"Forbidden claim '{lint.Violations[0].Snippet}' in {fieldName}.");
     }
+
+    /// <summary>The recipes of a brief in their order: those of its discipline, and first the outline that its words ask for.</summary>
+    private static IReadOnlyList<ArchetypeBlueprint> BlueprintsFor(WingDesignBrief brief)
+    {
+        var blueprints = SelectBlueprints(DisciplinePresets.ResolvePurpose(brief.Discipline).Preset.Id);
+        // The words of the person choose this outline, and it stands first.
+        if (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt)) blueprints = [ShearedEllipseWing, .. blueprints];
+        // A person who asks for a gull gets one in every wing whose tips droop. Every other brief keeps the arch of its recipe.
+        if (WingArch.AsksForGull(brief.RawUserPrompt)) blueprints = [.. blueprints.Select(b => b.ArchFamily == ArchFamily.Gull ? b with { ArchFamily = ArchFamily.CrestedGull } : b)];
+        return blueprints;
+    }
+
+    /// <summary>The sections of the first wing that a brief gives, from root to tip, with the thickness of the recipe. A brief that states a root thickness changes it, and then it is null.</summary>
+    public static (string Root, string Middle, string Tip, (double Root, double Middle, double Tip)? ThicknessPercent) SectionsOfTheFirstWing(WingDesignBrief brief)
+    {
+        var first = BlueprintsFor(brief)[0];
+        return (first.RootProfileId, first.MidProfileId, first.TipProfileId, brief.TargetRootThicknessPercent is null ? (100 * first.RootThicknessRatio, 100 * first.MidThicknessRatio, 100 * first.TipThicknessRatio) : null);
+    }
+
+    /// <summary>The name of the wing that the words for a sheared ellipse bring.</summary>
+    public const string ShearedEllipseSlug = "sheared-ellipse-carve";
 
     private static readonly ArchetypeBlueprint ShearedEllipseWing = new(
         "Sheared Ellipse Carve",

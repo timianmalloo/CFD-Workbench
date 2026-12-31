@@ -47,11 +47,15 @@ internal static class WingRecipeSizeTests
         Check("WingRecipe_EveryRoundedWingHasAMeanChord", MeanChord);
         Check("WingRecipe_AMeanChordThatStoodKeepsItsBits", MeanChordBits);
         Check("WingEllipse_TheWordsChooseIt", EllipseWords);
+        Check("WingShape_AskedForOrRefused", AskedOrRefused);
         Check("WingGull_TheArchIsWhatThePersonChose", Gull);
         Check("WingGull_TheSideForceFollowsTheSlope", GullSigns);
         Check("WingEllipse_IsOfferedAndNotOrdered", EllipseOffered);
         Check("WingEllipse_OnlyTipStripsAreLeftUnjudged", TipSwept);
         Check("WingEllipse_ATipBelowTheSectionDataHasNoDragThere", SlowTip);
+        Check("WingEllipse_TheRulesOfASlowTip", SlowTipRules);
+        Check("WingRecipe_ATightLowestSpeedNamesTheArea", Tight);
+        Check("WingEllipse_NoOrderWithoutTheLowestStatedSpeed", NoLowestSpeed);
         Check("WingRecipe_AStoredSearchHasNoFirstPlace", StoredSearch);
         Check("WingRecipe_TheShapeCheckRefusesNoRecipe", NoRecipeIsRefused);
         Check("WingRecipe_TheSearchEndsWithItsMeasurement", SearchEnds);
@@ -360,6 +364,82 @@ internal static class WingRecipeSizeTests
         }
     }
 
+    /// <summary>
+    /// The human's brief: each wing shows the one lowest speed for its load, and where 10 kn leaves less than the allowance, the area that
+    /// would leave it. The wing of that area, built and judged, has it (the hydrodynamics lens).
+    /// </summary>
+    private static void Tight()
+    {
+        WingGoalSeekReport Seek(WingDesignBrief b, bool one = false)
+        {
+            var strategy = new OfflineWingStrategist().Strategize(b);
+            return new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(b, one ? strategy with { Candidates = [strategy.Candidates[0]] } : strategy, 8, 300, 42) { OfferWithUnmetSpeed = true });
+        }
+        var brief = EllipseBrief("surf", Maui());
+        double stated = brief.StatedSpeedsKn!.Min();
+        foreach (var wing in Seek(brief).Candidates.Where(c => c.Feasible))
+        {
+            byte[] bytes = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double? own = WingLowestSpeed.Knots(bytes, brief.LoadN, brief.Water.Rho), more = WingLowestSpeed.Knots(bytes, 1.15 * brief.LoadN, brief.Water.Rho);
+            Console.WriteLine($"INFO lowest speed {wing.CandidateSlug}: {own} kn, with the allowance {more} kn, at 10 degrees {wing.LowestSteadySpeedKn} kn, area {wing.LowestSpeed?.TightAreaCm2}, {clock.ElapsedMilliseconds} ms");
+            Equal(true, own is > 5 and < 12, wing.CandidateSlug + ": it has a lowest speed");
+            Equal(own, wing.LowestSpeed?.SpeedKn, wing.CandidateSlug + ": the card and the function");
+            Equal(own <= stated && more > stated, wing.LowestSpeed?.TightAreaCm2 is not null, wing.CandidateSlug + ": tight");
+        }
+        var tight = Seek(brief).Candidates[0];
+        double area = tight.LowestSpeed!.TightAreaCm2 ?? throw new InvalidOperationException("the wing of the words is not tight at 10 kn");
+        var larger = EllipseBrief("surf", $"surf, 90 kg rider, 10 to 20 kn, sheared ellipse, area {area.ToString(CultureInfo.InvariantCulture)} cm2, span under 890 mm") with { LoadN = brief.LoadN, Water = brief.Water };
+        var built = Seek(larger, one: true).Candidates[0];
+        Console.WriteLine($"INFO lowest speed at {area} cm²: {built.LowestSpeed}");
+        Equal(true, built.LowestSpeed is { TightAreaCm2: null }, "the wing at the named area still lacks the allowance: " + built.LowestSpeed);
+    }
+
+    /// <summary>The rules of the hydrodynamics lens on strips made by hand: from the tip, without a gap, outside every station of the screen, and 3 % of the area.</summary>
+    private static void SlowTipRules()
+    {
+        // Ten strips of one half from root to tip, each a tenth of the half span; s: below the section data. The outermost screen stands at 0.75.
+        foreach (var (half, tip) in new[] { ("iiiiiiiiii", 0), ("iiiiiiiiis", 1), ("iiiiiiiiss", 2), ("iiiiiiisss", 0), ("iiiiiiisis", 0), ("iiiiiiiisi", 0) })
+        {
+            StripLoad[] strips = [.. half.SelectMany((_, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * 0.05 * (i + 0.5), side * (i + 0.5) / 10, 0.1, 0.01, 1, 2, 500000, 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1)))];
+            var slow = WingSourceEvaluator.SlowTipOf(strips, s => half[s.J] == 's', _ => 0.05, 0.75);
+            Equal(tip == 0, slow is null, half);
+            if (slow is not null) Equal(true, Math.Abs(slow.SpanShare - tip / 10.0) < 1e-12 && Math.Abs(slow.AreaShare - tip / 10.0) < 1e-12 && !slow.LiftStands, half + ": " + slow);
+        }
+        Equal((true, true, false), (new WingSlowTip(0.1, 0.01).LiftStands, new WingSlowTip(0.1, 0.03).LiftStands, new WingSlowTip(0.1, 0.0301).LiftStands), "the lift stands up to 3 % of the area");
+    }
+
+    /// <summary>Cold water and a long span: no strip is swept past the limit, and the lowest stated speed has no drag. That alone takes the wing out of the order.</summary>
+    private static void NoLowestSpeed()
+    {
+        var brief = EllipseBrief("surf", "surf, 90 kg rider, 5 °C sea water, 12 to 18 kn, sheared ellipse, area 800 cm2, span under 950 mm");
+        var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist().Strategize(brief), 8, 300, 42) { OfferWithUnmetSpeed = true });
+        var wing = report.Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug);
+        Console.WriteLine($"INFO no lowest speed: offered {wing.Feasible} {wing.RefusalReason} rank {wing.ParetoRank} tips {wing.TipStrips} lowest {wing.NoDragAtLowestStatedKn}, notes {string.Join(", ", (wing.SpeedNotes ?? []).Select(n => $"{n.State} {n.SpeedKn}"))}");
+        Equal((true, true, (double?)12.0), (wing.Feasible, wing.TipStrips is null, wing.NoDragAtLowestStatedKn), "the case: only the lowest speed is missing");
+        Equal(((int?)null, false), (wing.ParetoRank, wing.TakesPartInTheOrder), "it has no place");
+        Equal(1, report.Candidates.Count(c => c.ParetoRank == 1), "the others keep theirs");
+        // Alone it would be the first of any order that took it.
+        var strategy = new OfflineWingStrategist().Strategize(brief);
+        var alone = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy with { Candidates = [strategy.Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug)] }, 8, 300, 42) { OfferWithUnmetSpeed = true });
+        Equal((true, (int?)null), (alone.Candidates[0].Feasible, alone.Candidates[0].ParetoRank), "alone it has no place either");
+        // Where it is the only offered wing, no wing is the baseline: an unranked wing is never chosen for the person.
+        Equal(true, MultiFidelityGoalSeeker.FeasibleBaseline(report with { Candidates = [wing] }) is null, "it is taken as the baseline");
+        // With the speed of the person alone and one that Workbench adds below it, the added one is none that they state.
+        var single = brief with { StatedSpeedsKn = [18] };
+        var other = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(single, new OfflineWingStrategist().Strategize(single), 8, 300, 42) { OfferWithUnmetSpeed = true }).Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug);
+        Equal((double?)null, other.NoDragAtLowestStatedKn, "the lowest speed that the person states is 18 kn");
+        // Colder water and a larger wing: without a stated speed no line says "you state"; and beside "14 kn" the wing of the words is not refused for two speeds of Workbench.
+        foreach (string speeds in new[] { "", ", cruise at 14 kn" })
+        {
+            var cold = EllipseBrief("surf", "surf, 90 kg rider, 8 °C sea water, sheared ellipse, area 1300 cm2, span under 1150 mm" + speeds);
+            var own = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(cold, new OfflineWingStrategist().Strategize(cold), 8, 300, 42) { OfferWithUnmetSpeed = true }).Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug);
+            Console.WriteLine($"INFO no stated speed{speeds}: offered {own.Feasible} {own.RefusalReason} notes {string.Join(", ", (own.SpeedNotes ?? []).Select(n => $"{n.State} {n.SpeedKn}"))}");
+            Equal(true, own.SpeedNotes!.Any(n => n.State == WingSpeedState.NoDragBelowData), "the case: no drag at the speed that Workbench added" + speeds);
+            Equal((true, (double?)null, (double?)null), (own.Feasible, own.NoDragAtLowestStatedKn, own.LowestSpeed?.TightAreaCm2), "offered, and nothing is said of a stated speed" + speeds);
+        }
+    }
+
     /// <summary>In cold water the tip of the ellipse is too slow for the section data at 10 kn. That speed has no drag, and the wing is offered without a place.</summary>
     private static void SlowTip()
     {
@@ -428,6 +508,30 @@ internal static class WingRecipeSizeTests
             Equal(rises == starboard ? -1 : 1, Math.Sign(strip.Fy), $"side force at y {strip.Y:0.000}: {strip.Fy}");
         }
         Equal(true, Math.Abs(run.Strips.Sum(s => s.Fy)) < 1e-6 * run.Strips.Sum(s => s.Fz), "the halves cancel");
+    }
+
+    /// <summary>The words of a person for and against a shape. E: they bring the ellipse, G: the gull. The human's own sentences are among them.</summary>
+    private static void AskedOrRefused()
+    {
+        var wrong = new List<string>();
+        foreach (var (words, expected) in new[]
+        {
+            ("the back edge is nearly straight while the front edge curves all the way around to it", "E"), ("the trailing edge is straight", "E"), ("the trailing edge should be nearly straight", "E"), ("a straight back edge", "E"),
+            ("more rake on the leading edge", "E"), ("a sheared ellipse", "E"), ("trailing edge should be straighter than the leading edge", "E"), ("leading edge should have more rake and curve than the trailing edge", "E"),
+            ("trailing edge can taper in from root then inflect to be straighter to tip", ""), ("an elliptical outline", ""), ("no straight trailing edge", ""), ("I do not want a sheared ellipse", ""),
+            ("I do not really want any kind of sheared ellipse", ""), ("a sheared ellipse is not what I want", ""), ("sheared ellipse? no", ""), ("anything but a sheared ellipse", ""), ("less of a sheared ellipse", ""),
+            ("the old wing was a sheared ellipse and I hated it", ""), ("trailing edge should not be straighter", ""),
+            ("to avoid ventilation use a gull wing", "G"), ("not winglets but a true gull wing", "G"), ("no anhedral but a gull wing", "G"), ("no winglets, a gull wing", "G"), ("I want a polyhedral or gull wing spanwise bend to minimize effects of ventilation during tip breaches", "G"),
+            ("gullwing", "G"), ("a gull-wing", "G"), ("a moustache wing", "G"), ("a seagull wing", "G"), ("a gull wing that is not too steep", "G"), ("The gull wing looks goofy. Give me a better gull wing", "G"),
+            ("a gull wing is not what I want", ""), ("the gull wing looks goofy", ""), ("the gull wing looks goofy - it looks like it has winglets as opposed to a gull wing", ""), ("gull wing? no thanks", ""), ("anything but a gull wing", ""), ("less gull", ""), ("I do not really want any kind of gull wing", ""),
+            ("no gull", ""), ("a flat wing, never a gull", ""), ("I ride at Gullane", ""), ("seagulls fly over my spot", ""), ("my car has gull-wing doors", ""), ("a gull wing door", ""),
+            ("a sheared ellipse with a gull wing", "EG"), ("a sheared ellipse, no gull wing", "E")
+        })
+        {
+            string read = (WingOutlineWords.AsksForShearedEllipse(words) ? "E" : "") + (WingArch.AsksForGull(words) ? "G" : "");
+            if (read != expected) wrong.Add($"\"{words}\": \"{read}\", expected \"{expected}\"");
+        }
+        if (wrong.Count > 0) throw new InvalidOperationException($"{wrong.Count} texts are read in another way:\n  " + string.Join("\n  ", wrong));
     }
 
     private static void EllipseWords()

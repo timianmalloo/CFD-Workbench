@@ -236,7 +236,7 @@ public partial class StudioWorkspaceView
         wingSource = source;
         if (report == null || source == null) return;
 
-        var pane = new WingCandidatePane(report, PreviewWingAsync, DisplayUnits);
+        var pane = new WingCandidatePane(report, PreviewWingAsync, DisplayUnits, WingLoad());
         wingPane = pane;
         pane.Promote.Click += async (_, _) =>
         {
@@ -521,6 +521,11 @@ public partial class StudioWorkspaceView
         var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
         if (winner is null)
             return gsOutcome;
+        if (BesideTheWords(gsReport, winner, activeWingBrief) is { } beside)
+        {
+            AppendStreamEntry("slash-command", rawCommand, beside);
+            return gsOutcome with { ReceiptLine = gsOutcome.ReceiptLine + "\n" + beside };
+        }
 
         string promoteCmd = $"/wing promote {winner.CandidateSlug}";
         return await ExecuteWingPromoteAsync(
@@ -528,6 +533,14 @@ public partial class StudioWorkspaceView
             promoteCmd,
             sw);
     }
+
+    /// <summary>
+    /// The words chose another offered wing than the first of the order, so a run chooses neither for the person. The line names both and how to
+    /// take each. Null where the first of the order is the only choice.
+    /// </summary>
+    private static string? BesideTheWords(WingGoalSeekReport report, WingGoalSeekCandidateResult winner, WingDesignBrief? brief) =>
+        WingOutlineWords.AsksForShearedEllipse(brief?.RawUserPrompt) && report.Candidates.FirstOrDefault(c => c.Feasible && c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug) is { } chosen && chosen.CandidateSlug != winner.CandidateSlug
+            ? StudioCopy.WingRunBeside(chosen.CandidateSlug, winner.CandidateSlug) : null;
 
     private StudioCommandOutcome ExecuteWingHelp(string rawCommand, Stopwatch sw)
     {
@@ -1553,7 +1566,7 @@ public partial class StudioWorkspaceView
             string rank = WingRank(c);
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
             sb.AppendLine($"  {rank} [{c.CandidateSlug}] {c.ArchetypeTitle} | {stations}");
-            foreach (string line in WingLines(c, report.Brief.StatedLimits)) sb.AppendLine("    " + line);
+            foreach (string line in WingLines(c, report.Brief.StatedLimits, WingLoad(), DisplayUnits)) sb.AppendLine("    " + line);
 
             if (c.Feasible)
             {
@@ -1588,7 +1601,7 @@ public partial class StudioWorkspaceView
 
     /// <summary>The size of a wing as it is built, and each stated value that this outline cannot hold.</summary>
     /// <summary>All that a wing says of itself beside its drag: its built size, what it misses, and its speeds.</summary>
-    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits) => SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits).Concat(SpeedLines(wing));
+    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load = null, UnitPreferences? units = null) => ((string[])(wing.PlanformOutline == PlanformOutline.ShearedEllipse ? [StudioCopy.WingYourWords, .. wing.TipStrips is null ? Array.Empty<string>() : [StudioCopy.WingWhyNotRanked]] : [])).Concat(SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits)).Concat(SpeedLines(wing, limits, load, units));
 
     /// <summary>The sizes of the bytes of a wing. Bytes that are no wing have no sizes; the preview names their fault.</summary>
     private static WingEstimates? SizeOf(IReadOnlyList<string> chunks)
@@ -1637,7 +1650,7 @@ public partial class StudioWorkspaceView
         if (SizeOf(chunks) is { } size) yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm ({100 * size.TipChordBeforeRoundingMeters / size.RootChordMeters:0.0} %)") + (size.TipChordBeforeRoundingMeters - size.TipChordMeters > 5e-5 ? StudioCopy.WingFlatEnd(size.TipChordMeters * 1000) : "");
         if (ArchOf(chunks) is { } arch && SizeOf(chunks) is { } flat)
         {
-            if (arch.CrestShare > 0.005) yield return StudioCopy.WingGull(arch, 500 * flat.SpanMeters);
+            if (arch.IsGull) yield return StudioCopy.WingGull(arch, 500 * flat.SpanMeters);
             if (arch.SurfaceOverProjected > 1.01) yield return StudioCopy.WingTwoAreas(flat.AreaSquareMeters * 1e4, flat.AreaSquareMeters * arch.SurfaceOverProjected * 1e4);
         }
         if (tipStaysSharp) yield return StudioCopy.WingTipStaysSharp;
@@ -1661,14 +1674,28 @@ public partial class StudioWorkspaceView
 
     private static string And(IReadOnlyList<double> speeds) => speeds.Count < 2 ? string.Join("", speeds.Select(N)) : string.Join(", ", speeds.SkipLast(1).Select(N)) + " and " + N(speeds[^1]);
 
+    /// <summary>The load of the brief in the person's own figures, as the verdict says it.</summary>
+    private StudioLocalLoad? WingLoad() => TypedLoad() ?? StudioLocalLoad.Of(activeFoilReq);
+
     /// <summary>The stated speeds that a wing cannot fly, the speed from which it does, and the speeds without a drag (Ruling 426 D1).</summary>
-    private static IEnumerable<string> SpeedLines(WingGoalSeekCandidateResult wing)
+    private static IEnumerable<string> SpeedLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load, UnitPreferences? units)
     {
         foreach (var note in wing.SpeedNotes ?? [])
             if (note.State == WingSpeedState.NotMet) yield return StudioCopy.WingSpeedNotMet($"{N(note.SpeedKn)} kn", note.NeededCl!.Value, note.GivenCl!.Value);
         var slow = (wing.SpeedNotes ?? []).Where(n => n.State == WingSpeedState.NoDragBelowData).ToArray();
         if (slow.Any(n => n.SlowTip is { LiftStands: false })) yield return StudioCopy.WingLowestNotAssessed;
-        else if (wing.LowestSteadySpeedKn is { } from) yield return StudioCopy.WingSteadyFrom($"{N(from)} kn") + (wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true ? $" {N(from)} kn is {StudioCopy.WingBriefSpeedAdded}." : "");
+        else
+        {
+            // The speed at 10 degrees stands only where it was measured in the place of a stated one. The lowest speed is that of every surface (Ruling 438).
+            if (wing.LowestSteadySpeedKn is { } from && (wing.LowestSpeed is null || wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true))
+                yield return StudioCopy.WingSteadyFrom($"{N(from)} kn") + (wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true ? $" {N(from)} kn is {StudioCopy.WingBriefSpeedAdded}." : "");
+            if (wing.LowestSpeed is { } lowestSpeed)
+            {
+                yield return load is not null && Math.Abs(load.Newtons - lowestSpeed.LoadN) < 1 ? StudioVerdictWords.LowestSpeed(lowestSpeed.SpeedKn, load, units) : StudioVerdictWords.LowestSpeed(lowestSpeed.SpeedKn, new(lowestSpeed.LoadN, false));
+                if (wing.SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady) is { } added && WingLowestSpeed.BetweenWords(added.SpeedKn, lowestSpeed) is { } between) yield return between;
+                if (WingLowestSpeed.TightWords(lowestSpeed, limits) is { } tight) yield return tight;
+            }
+        }
         foreach (var note in wing.SpeedNotes ?? [])
             if (note.State == WingSpeedState.NoDrag) yield return StudioCopy.WingNoDragAt($"{N(note.SpeedKn)} kn");
             else if (note is { State: WingSpeedState.NoDragBelowData, SlowTip: { } tip }) yield return StudioCopy.WingNoDragBelow($"{N(note.SpeedKn)} kn", tip.SpanShare) + (tip.LiftStands ? " " + StudioCopy.WingSlowTipLift($"{N(note.SpeedKn)} kn") : "");
@@ -2304,7 +2331,12 @@ public partial class StudioWorkspaceView
         if (succeeded && !pending.Consent.UsesSourceReplies && pending.AutoPromoteWinner)
         {
             var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
-            if (winner is not null)
+            if (winner is not null && BesideTheWords(projectedGoalSeek, winner, pending.Brief) is { } beside)
+            {
+                AppendStreamEntry("slash-command", pending.RawCommand, beside);
+                receiptLine += "\n" + beside;
+            }
+            else if (winner is not null)
             {
                 string promoteCmd = $"/wing promote {winner.CandidateSlug}";
                 var promoteOutcome = await ExecuteWingPromoteAsync(

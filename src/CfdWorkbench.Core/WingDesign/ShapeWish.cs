@@ -1,0 +1,30 @@
+using System.Text.RegularExpressions;
+
+namespace CfdWorkbench.Core.WingDesign;
+
+/// <summary>Whether a person asks for a shape or refuses it. The one place for it: each shape gives its names and nothing else.</summary>
+internal static partial class ShapeWish
+{
+    /// <summary>What turns a shape down when it stands before it in the same part of a sentence.</summary>
+    [GeneratedRegex(@"\b(?:anything\s+but|nothing\s+like|(?:do|does|did)(?:\s+not|n['’]?t)\s+(?:\w+\s+)?(?:want|need|like)|no|not|never|without|avoid\w*|less(?:\s+of)?|instead\s+of|rather\s+than|opposed\s+to|hate[ds]?|dislike[ds]?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Refusal();
+
+    /// <summary>A new request behind a refusal: "to avoid ventilation use a gull wing", "not winglets but a gull wing".</summary>
+    [GeneratedRegex(@"\b(?:use|want|make|give|draw|take|try|choose|prefer|but)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Request();
+
+    /// <summary>What turns a shape down behind it: "is not what I want", "looks goofy", "? no".</summary>
+    [GeneratedRegex(@"^[^.,;\n]{0,40}?(?:\b(?:is|was|are|were)(?:\s+not|n['’]?t)\s+(?:what|for\s+me|wanted|needed|my)\b|\blooks?\s+(?:\w+\s+)?(?:goofy|bad|wrong|ugly|silly|awful|terrible|stupid)\b|\bhate[ds]?\b|\bdislike[ds]?\b|\bno\s+thanks?\b|\?\s*no\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RefusalBehind();
+
+    /// <summary>True when one of the places that <paramref name="names"/> finds is asked for.</summary>
+    internal static bool IsAskedFor(string words, Regex names) => names.Matches(words).Any(m =>
+    {
+        // "The trailing edge should not be straighter": the name itself holds the refusal.
+        if (Refusal().IsMatch(m.Value)) return false;
+        string before = words[..m.Index];
+        before = before[(before.LastIndexOfAny(['.', ',', ';', ':', '!', '?', '\n']) + 1)..];
+        if (Refusal().Matches(before).LastOrDefault() is { } refusal && !Request().IsMatch(before[(refusal.Index + refusal.Length)..])) return false;
+        return !RefusalBehind().IsMatch(words[(m.Index + m.Length)..]);
+    });
+}

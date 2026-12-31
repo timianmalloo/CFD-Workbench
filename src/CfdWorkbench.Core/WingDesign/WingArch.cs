@@ -15,6 +15,9 @@ public sealed partial record WingArch(double SteepestDeg, double CrestShare, dou
     /// <summary>How far the tips of a gull stand below the root, over the half span.</summary>
     public const double GullTipDrop = 0.08;
 
+    /// <summary>The angle of a gull from the root straight to the tip, as every arch angle is meant.</summary>
+    public static double GullAngleDeg => -Math.Round(Math.Atan(GullTipDrop) / PlacementRule.RadiansPerDegree, 1);
+
     /// <summary>The steepest slope up to which the straight-beam estimate is shown. A threshold of the structures lens and no standard.</summary>
     public const double BeamMostDeg = 25;
 
@@ -50,14 +53,15 @@ public sealed partial record WingArch(double SteepestDeg, double CrestShare, dou
         return new(steepest, crest / wing.HalfSpan, at, (Height(1) - root) / wing.HalfSpan, along / flat);
     }
 
-    [GeneratedRegex(@"\b(?:sea)?gull\w*|\bmoustache\w*|\bmustache\w*|\bpoly-?hedral\w*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex Words();
+    // A gull is a wing here: no seagulls, no Gullane, and no doors of a car.
+    [GeneratedRegex(@"\bgull(?:[\s-]*wing(?:s|ed)?)?\b(?![\s-]*(?:wing(?:ed)?[\s-]+)?doors?\b)|\bsea-?gull[\s-]+(?:wing|dihedral|arch|shape)\w*|\bmoustache\b|\bmustache\b|\bpoly-?hedral\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Names();
 
-    [GeneratedRegex(@"\b(?:no|not|never|without|avoid|don['’]?t|instead\s+of|rather\s+than)\b[^.;,\n]{0,24}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex Against();
+    /// <summary>True when these words ask for a gull and do not refuse it.</summary>
+    internal static bool IsGullAskedFor(string words) => ShapeWish.IsAskedFor(words, Names());
 
-    /// <summary>True when these words ask for a gull. "No gull wing" asks for none.</summary>
-    internal static bool IsGullAskedFor(string words) => Words().Matches(words).Any(m => !Against().IsMatch(words[..m.Index]));
+    /// <summary>The highest point stands inside the half span, and the arch falls behind it. A wing that rises to its tip is no gull.</summary>
+    public bool IsGull => CrestShare > 0.005 && CrestEta < 0.98 && CrestShare - TipShare > 0.01;
 
     public static bool AsksForGull(string? brief) => !string.IsNullOrWhiteSpace(brief) && IsGullAskedFor(WingRequestReader.WithoutQuotations(brief));
 }

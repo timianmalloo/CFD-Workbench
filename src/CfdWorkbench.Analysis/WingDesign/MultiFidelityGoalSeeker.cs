@@ -125,7 +125,8 @@ public sealed class MultiFidelityGoalSeeker
         IReadOnlyDictionary<double, (double Ncrit2, double Ncrit4)>? DragBySpeed = null,
         (double LowKn, double HighKn)? DragRangeKn = null,
         WingTipStrips? TipStrips = null,
-        double? NoDragAtLowestStatedKn = null);
+        double? NoDragAtLowestStatedKn = null,
+        WingLoadSpeed? LowestSpeed = null);
 
     private sealed record ArchetypeSearchOutcome(
         int ArchetypeIndex,
@@ -205,7 +206,9 @@ public sealed class MultiFidelityGoalSeeker
                 globalSw,
                 Publish,
                 cancellation);
-            outcomes[archetypeIdx] = outcome;
+            // About a second for each offered wing, beside the others. The verdict of the promoted wing takes it from the same place.
+            outcomes[archetypeIdx] = asked.OfferWithUnmetSpeed && outcome.Best is { Feasible: true, PatchedBytes: { } wing }
+                ? outcome with { Best = outcome.Best with { LowestSpeed = WingLowestSpeed.Read(wing, brief, cancellation) } } : outcome;
         });
         cancellation.ThrowIfCancellationRequested();
 
@@ -249,7 +252,8 @@ public sealed class MultiFidelityGoalSeeker
     private IReadOnlyList<double> AddedSpeeds(WingGoalSeekRequest request, ParallelOptions options, CancellationToken cancellation)
     {
         var brief = request.Brief;
-        if (brief.StatedSpeedsKn is { Count: > 0 } && brief.StatedSpeedRangeKn is null) return [];
+        // Who states every speed one by one gets none. Beside one stated speed Workbench chose the others, and no wing is refused for its choice.
+        if (brief.StatedSpeedsKn is { Count: > 0 } own && brief.StatedSpeedRangeKn is null && brief.OperatingTargets.All(t => own.Any(s => Math.Abs(s - t.SpeedKn) < 0.05))) return [];
         var recipes = new InnerEvaluation[request.Strategy.Candidates.Count];
         Parallel.For(0, recipes.Length, options, i =>
         {
@@ -809,7 +813,7 @@ public sealed class MultiFidelityGoalSeeker
             LowestSteadySpeedKn: lowestSteadyKn,
             DragBySpeed: dragBySpeed,
             TipStrips: tipStrips,
-            NoDragAtLowestStatedKn: notes.Any(n => n.State == WingSpeedState.NoDragBelowData && Math.Abs(n.SpeedKn - brief.OperatingTargets[0].SpeedKn) < 0.05) ? brief.OperatingTargets[0].SpeedKn : null);
+            NoDragAtLowestStatedKn: brief.LowestStatedKn is { } lowestStated && notes.Any(n => n.State == WingSpeedState.NoDragBelowData && Math.Abs(n.SpeedKn - lowestStated) < 0.05) ? lowestStated : null);
     }
 
     /// <summary>A target of the brief at another speed: the same water and depth, so all follow from the ratio of the speeds.</summary>
@@ -946,7 +950,7 @@ public sealed class MultiFidelityGoalSeeker
             SurfaceHash: surfaceHash,
             FoilDslBase64Chunks: chunks,
             SpeedCavitation: b.SpeedCavitation,
-            SpeedNotes: b.SpeedNotes is { Count: > 0 } ? b.SpeedNotes : null) { LowestSteadySpeedKn = b.LowestSteadySpeedKn, GaveWay = s.GaveWay, TipStaysSharp = s.TipStaysSharp, TipStrips = b.TipStrips, NoDragAtLowestStatedKn = b.NoDragAtLowestStatedKn };
+            SpeedNotes: b.SpeedNotes is { Count: > 0 } ? b.SpeedNotes : null) { LowestSteadySpeedKn = b.LowestSteadySpeedKn, LowestSpeed = b.LowestSpeed, GaveWay = s.GaveWay, TipStaysSharp = s.TipStaysSharp, TipStrips = b.TipStrips, NoDragAtLowestStatedKn = b.NoDragAtLowestStatedKn };
     }
 
     private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)

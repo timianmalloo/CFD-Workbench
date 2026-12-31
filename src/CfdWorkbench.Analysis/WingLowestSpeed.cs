@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Explain;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis;
 
@@ -14,6 +15,33 @@ public static class WingLowestSpeed
 {
     // The lift coefficient at the largest angle inside the method, and the area: neither depends on speed, load or water.
     private static readonly ConcurrentDictionary<string, (double AreaM2, double MostCl)> Known = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The allowance on the load of the hydrodynamics lens. It is no correction: in tests on other sections the measured lift was up to 15 %
+    /// below that of this method.
+    /// </summary>
+    public const double LoadAllowance = 1.15;
+
+    /// <summary>The lowest speed of a wing for the load of its brief, and the area it would need where the lowest stated speed leaves less than the allowance.</summary>
+    /// <remarks>At a fixed shape the lift grows with the area and the square of the speed, so the area follows from the two speeds. It is an estimate, to the next 10 cm².</remarks>
+    internal static WingLoadSpeed? Read(byte[] foilDslBytes, WingDesignBrief brief, CancellationToken cancellation)
+    {
+        if (Knots(foilDslBytes, brief.LoadN, brief.Water.Rho, cancellation) is not { } lowest) return null;
+        double allowed = Knots(foilDslBytes, LoadAllowance * brief.LoadN, brief.Water.Rho, cancellation)!.Value;
+        return new(lowest, brief.LoadN, brief.LowestStatedKn, brief.LowestStatedKn is { } stated && lowest <= stated && allowed > stated ? 10 * Math.Ceiling(1000 * Known[Identity.Blake3(foilDslBytes)].AreaM2 * Math.Pow(allowed / stated, 2)) : null);
+    }
+
+    /// <summary>The words for a tight lowest speed; null when it is none.</summary>
+    public static string? TightWords(WingLoadSpeed speed, IReadOnlyList<WingLimit>? limits)
+    {
+        if (speed.TightAreaCm2 is not { } area) return null;
+        bool outside = (limits ?? []).Any(l => l.Kind == WingLimitKind.Area && l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost && area > l.Value);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Your {speed.StatedKn:0.##} kn is tight: this wing trims there with less than the 15 % allowance. About {area:0} cm² would meet the allowance in the lift method{(outside ? ", and that is outside the area that you state" : "")}."); // COPY-2653
+    }
+
+    /// <summary>Why a card shows two speeds where it was measured at the lower one, in the place of a stated speed that is not met; null when they are one.</summary>
+    public static string? BetweenWords(double? trimsFromKn, WingLoadSpeed speed) => trimsFromKn < speed.SpeedKn
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Between {trimsFromKn:0.##} and {speed.SpeedKn:0.##} kn it trims too, but part of the wing is past another limit of the lift method.") : null; // COPY-2655
 
     /// <summary>The speed in knots, to the next 0.1; null without a load, or when the wing gives no lift inside the method.</summary>
     /// <remarks>The first question about a shape costs about a second, so ask off the UI thread. Another load or water on it costs nothing.</remarks>

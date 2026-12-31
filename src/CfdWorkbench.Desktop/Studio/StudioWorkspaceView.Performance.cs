@@ -144,6 +144,7 @@ public sealed partial class StudioWorkspaceView
             string takeoff = local.TakeoffKnots is { } t && local.Point?.Load is { } carried ? StudioVerdictWords.LowestSpeed(t, carried, DisplayUnits) : "Lowest speed not computed: the brief gives no load.";
             if (local.Point is { } at) lines.Add(StudioVerdictWords.Point(at, DisplayUnits));
             lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
+            if (local.Point is { } judged && StudioVerdictWords.TipStrips(judged) is { } tips) lines.Add(tips);
             if (local.Screens is { } screens && StudioScreenWords.Flagged(screens, local.Point?.Load, DisplayUnits) is { } flagged) lines.Add(flagged);
             lines.Add(takeoff + (local.Screens is null ? "" : " " + StudioScreenWords.Pressure(local.Screens, local.Point?.Load, DisplayUnits)));
             lines.Add(FormattableString.Invariant($"AR {local.AspectRatio:0.##} · span {local.SpanMeters * 1000:0} mm"));

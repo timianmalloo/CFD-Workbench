@@ -376,12 +376,18 @@ public sealed class WingSourceEvaluator
         var polar = PolarAt(source, strips, water, cancellation);
         bool Lacks(StripLoad s) => s.CdNcrit2.Value is null || s.CdNcrit4.Value is null;
         bool Slow(StripLoad s) => s.ReLocal < WingBriefCompiler.AdmittedReMin && new[] { (2, s.CdNcrit2), (4, s.CdNcrit4) }.All(c => c.Item2.Value is not null || c.Item2.UnavailableReason == "ANA-POLAR-RE-OUTSIDE" && RefusalBesideReynolds(polar, s, c.Item1) is null);
-        var slow = strips.Where(Lacks).ToArray();
-        if (slow.Length == 0 || !slow.All(Slow)) return null;
+        return strips.Where(Lacks).All(Slow) ? SlowTipOf(strips, Lacks, width, outermostScreen) : null;
+    }
+
+    /// <summary>The outer part that <paramref name="slow"/> marks, or null without one, with a gap in it, or where it holds a station of the pressure screen.</summary>
+    internal static WingSlowTip? SlowTipOf(IReadOnlyList<StripLoad> strips, Func<StripLoad, bool> slow, Func<StripLoad, double> width, double outermostScreen)
+    {
+        var outer = strips.Where(slow).ToArray();
+        if (outer.Length == 0) return null;
         foreach (var half in strips.GroupBy(s => s.Y >= 0))
-            if (half.OrderByDescending(s => Math.Abs(s.Eta)).TakeWhile(Lacks).Count() != half.Count(Lacks)) return null;
-        if (slow.Min(s => Math.Abs(s.Eta)) <= outermostScreen) return null;
-        double Share(Func<StripLoad, double> of) => slow.Sum(of) / strips.Sum(of);
+            if (half.OrderByDescending(s => Math.Abs(s.Eta)).TakeWhile(slow).Count() != half.Count(slow)) return null;
+        if (outer.Min(s => Math.Abs(s.Eta)) <= outermostScreen) return null;
+        double Share(Func<StripLoad, double> of) => outer.Sum(of) / strips.Sum(of);
         return new(Share(width), Share(s => s.Chord * width(s)));
     }
 

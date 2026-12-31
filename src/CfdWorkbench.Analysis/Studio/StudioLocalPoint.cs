@@ -55,7 +55,11 @@ public enum StudioPointAnswer
 }
 
 /// <summary>One speed with its own trim. <paramref name="LimitLiftN"/> is the lift at the end of the bracket when no angle carries the load.</summary>
-public sealed record StudioPointTry(double SpeedKn, StudioPointAnswer Answer, double? AlphaDeg, double? LimitLiftN = null, double LimitAlphaDeg = StudioSolvePlan.MaxHoldAlphaDeg);
+public sealed record StudioPointTry(double SpeedKn, StudioPointAnswer Answer, double? AlphaDeg, double? LimitLiftN = null, double LimitAlphaDeg = StudioSolvePlan.MaxHoldAlphaDeg)
+{
+    /// <summary>The strips at both tips past the sweep limit: their drag counts, and it is not judged.</summary>
+    public int TipStripsNotJudged { get; init; }
+}
 
 /// <summary>The point of a local verdict: its speed and why, the angle, the load, the water, and what stands when it has no answer.</summary>
 public sealed record StudioVerdictPoint(double SpeedKn, StudioSpeedSource Source, StudioPointTry Try, StudioLocalLoad? Load, WaterRecord Water)
@@ -140,13 +144,16 @@ public static class StudioLocalPoint
             return forces.Sum(f => Loads.Lift(f.Fx, f.Fz, alphaDeg)) / (Pressure(ReferenceKn, DisciplinePresets.DefaultSaltWater15C) * AreaM2);
         }
 
-        public bool Inside(double alphaDeg, CancellationToken cancellation)
+        public bool Inside(double alphaDeg, CancellationToken cancellation) => Reading(alphaDeg, cancellation).InsideButTip;
+
+        /// <summary>The strips against the limits. Tip strips past the sweep limit alone are not judged, here as on the card of the wing (Ruling 435 D2).</summary>
+        public WingEnvelopeReading Reading(double alphaDeg, CancellationToken cancellation)
         {
             var water = DisciplinePresets.DefaultSaltWater15C;
             var at = Op(ReferenceKn, alphaDeg, null);
             var solved = method.Solve(Sections, at, water, cancellation);
             var strips = ProductWingMethod.MarkBlendProvisional(method.Couple(Sections, solved, at, water, cancellation), blendStart);
-            return WingSourceEvaluator.EnvelopeOf(solved, strips, zeroLift).Inside;
+            return WingSourceEvaluator.EnvelopeOf(solved, strips, zeroLift);
         }
     }
 
@@ -292,7 +299,8 @@ public static class StudioLocalPoint
         if (found.Value is not { } angle)
             return needed > shape.BracketCl ? new(knots, StudioPointAnswer.NoAngle, null, shape.BracketCl * pressureArea)
                 : new(knots, StudioPointAnswer.NoAngle, null, shape.LeastCl * pressureArea, StudioSolvePlan.MinHoldAlphaDeg);
-        return new(knots, shape.Inside(angle, cancellation) ? StudioPointAnswer.Assessed : StudioPointAnswer.OutsideMethod, angle);
+        var reading = shape.Reading(angle, cancellation);
+        return new(knots, reading.InsideButTip ? StudioPointAnswer.Assessed : StudioPointAnswer.OutsideMethod, angle) { TipStripsNotJudged = reading.InsideButTip ? reading.TipSwept : 0 };
     }
 
     internal static StudioLocalEvaluation Estimate(StudioVerdictRequest request, Shape shape, StudioPointTry at, StudioLocalLoad? load, WaterRecord water, CancellationToken cancellation) =>
