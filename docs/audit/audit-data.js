@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T06:16:13Z",
+  "generated": "2026-12-31T06:18:51Z",
   "audit": [
     {
       "actor": null,
@@ -60529,6 +60529,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Say at which point the Studio's cavitation row stands",
       "done_when": "One paragraph for the hydrodynamics lens committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB5C0MS896EWVXZVC186BAA3",
+      "shortname": "st-r6-design-12",
+      "datetime": "2026-12-31T06:18:51Z",
+      "session": "st-r6",
+      "prompt": "ST r6: the cavitation row is cleared with changes: three stated points, assumed depth named, the exact words",
+      "summary": "The worst of up to three stated speeds sets the row; its words are a screen and not a prediction; nobody's 28 kn is no target.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Take the hydrodynamics read of the cavitation row into the ST r6 design",
+      "done_when": "Committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],
