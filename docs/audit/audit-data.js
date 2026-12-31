@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T21:14:51Z",
+  "generated": "2026-12-31T21:17:45Z",
   "audit": [
     {
       "actor": null,
@@ -61534,6 +61534,31 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T21:00:28Z",
       "duration_seconds": 863.0
+    },
+    {
+      "id": "al-01MB6ZEJZE1HB5JM80FDC3HE3W",
+      "shortname": "gv-r3k-repeat",
+      "datetime": "2026-12-31T21:17:45Z",
+      "session": "gv-r3k",
+      "prompt": "GV r3k: the repeat mode of the join tool (Ruling 442 D1), plain xunit tests in the job whole, and the self-tests that saw the run id of join 41",
+      "summary": "The join tool records each step with its tree; --continue --repeat-failed allows one repeat and refuses a crash, a timeout, a build error, a plain test and a second repeat (30 rows, two staged joins). whole compares the number of plain xunit tests of both platforms; Core has 20 (StiffnessSizingTests) that no harness log names. Join 41 found that tools/join-ring.sh --self-test inherited CFDW_HOSTED_RUN: 13 of 59 rows red, reproduced, 0 after the repair. Not proven: a real repeat in a join, and the count of a real red ring, for which no log was kept.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A join may end on one repeat of a ring that failed by a stopwatch or a diagnosed flake, and nothing that a hosted join runs is red by its own environment",
+      "done_when": "each refusal and the one repeat are rows of a self-test, plain tests are counted on both platforms, and the self-tests pass with the variables of a hosted join",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      }
     }
   ],
   "changes": [
