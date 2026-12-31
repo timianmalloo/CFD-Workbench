@@ -32966,7 +32966,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, XS r7 (Ruling 430)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "Ruling 430 asks how well the section estimate of the product agrees with XFOIL 6.99 on cambered sections; before this it was compared on NACA 0012 alone. The rule (sections 1 to 4) was committed first. The nine cfdw sections are checked in part, naca-64-210, naca-66-209 and naca-63-210 are not checked. On the owner's wing the drag differs from XFOIL by at most 0.04 N. Agreement with XFOIL is not validation.",
+      "summary": "Ruling 430 asks how well the section estimate of the product agrees with XFOIL 6.99 on cambered sections; before this it was compared on NACA 0012 alone. The rule (sections 1 to 4) was committed first. The nine cfdw sections are checked in part, naca-64-210, naca-66-209 and naca-63-210 are not checked. The human's wing: compared with XFOIL strip by strip at 10, 15 and 20 kn, the profile drag differs by at most 0.04 N of 13 to 33 N, over 92 to 100 % of it; largest strip 1.2 %. Not validated.",
       "tags": [
         "neuralfoil",
         "xfoil",
@@ -32993,7 +32993,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "24bbe4fc3d1b4360a07730dd684acd1087bb718aed6e130b3d91d508c7fca845"
+      "sourceSha256": "3a3cb1eb5753dcb6e8b08fd6021cbc7fa79dfacb7ff2710479b8090c01a48166"
     },
     {
       "id": "proof-xs-r7-measured-data",
@@ -33025,26 +33025,26 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1a2f70106eaf29a6c8f3094af88b6c76e064e328495f7b84ef43b696da9ab93a"
+      "sourceSha256": "c4d8bc58237f9de26e8d04b6acb0ebdf95995781d4b96f5c11d8ae5528be6c29"
     },
     {
       "id": "proof-xs-r8-measured-sections",
       "path": "docs/proof/xs-r8-measured-sections/README.md",
-      "title": "XS r8 (draft rule): the section estimate against measured lift and drag of two cambered sections",
+      "title": "XS r8 (rule, not cleared): the section estimate against measured lift and drag of two cambered sections",
       "type": "proof-pack",
       "status": "draft",
       "owner": "@timianmalloo",
       "phase": "eight waves, XS r8 (proposed; no ruling yet)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "A draft of the rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. Nothing was run. It binds nothing until it is ruled, read by both lenses and committed.",
+      "summary": "The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; it waits for a ruling and for the lenses.",
       "tags": [
         "neuralfoil",
         "wind-tunnel",
         "water-tunnel",
         "section-drag",
         "cambered-section",
-        "validation"
+        "uncertainty"
       ],
       "links": [
         {
@@ -33057,7 +33057,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8d867c46bb4c05b45a44904cd09b2300ba005937a15ef5e456aec0d3201af7da"
+      "sourceSha256": "22b31dde64a3c758fb7c8327cfa0be5e31e808906075586f52a898a777ab9005"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38223,5 +38223,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "85e4de12849886048d19922e2ab2c24c883a29aacb75c6c60a917e5d29fc146b"
+  "graphSha256": "3e9ba7500cfe3171d140d0d720563742147961466fb05b0706302e1716161964"
 };
