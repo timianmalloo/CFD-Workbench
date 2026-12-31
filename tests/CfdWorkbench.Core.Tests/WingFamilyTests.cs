@@ -93,8 +93,8 @@ public class WingFamilyTests
     }
 
     /// <summary>
-    /// The whole family or a part, on demand. CFD_WING_FAMILY_OUT is the file the rows are added to: a row that is there is not measured
-    /// again. CFD_WING_FAMILY_SECONDS stops it between two meshes, so that a long run is a chain of short steps. CFD_WING_FAMILY names wings or
+    /// The whole family or a part, on demand. CFD_WING_FAMILY_OUT is the file that holds the rows so far: a row that is there is not
+    /// measured again. CFD_WING_FAMILY_SECONDS stops it between two meshes, so that a long run is a chain of short steps. CFD_WING_FAMILY names wings or
     /// groups by their beginning, with commas; CFD_WING_FAMILY_CELLS the first cells in micrometres.
     /// </summary>
     [Fact(Explicit = true)]
@@ -109,17 +109,18 @@ public class WingFamilyTests
         if (!open && names?.Any(n => n.StartsWith("held", StringComparison.Ordinal)) == true)
             throw new InvalidOperationException("the held-back wings are not measured while a remedy is being chosen (WingFamily.HeldBack)");
         var clock = Stopwatch.StartNew();
-        if (!File.Exists(path)) File.WriteAllText(path, string.Join('\t', WingFamilyMeasure.Columns) + "\n");
-        var done = Read(path);
+        // A Core test writes no file: each row is printed, and run.sh keeps it.
+        Console.WriteLine("WING-HEAD\t" + string.Join('\t', WingFamilyMeasure.Columns));
+        var done = File.Exists(path) ? Read(path) : [];
         int left = 0;
         foreach (var wing in open ? WingFamily.HeldBack() : WingFamily.All())
             foreach (double cell in cells)
             {
                 if (names is not null && !names.Any(n => wing.Name.StartsWith(n, StringComparison.Ordinal) || wing.Group == n) || done.ContainsKey(Key(wing.Name, cell))) continue;
                 if (clock.Elapsed.TotalSeconds > seconds) { left++; continue; }
-                File.AppendAllText(path, WingFamilyMeasure.Row(wing, cell) + "\n");
+                Console.WriteLine("WING-ROW\t" + WingFamilyMeasure.Row(wing, cell));
             }
-        File.WriteAllText(path + ".left", left.ToString(CultureInfo.InvariantCulture));
+        Console.WriteLine(FormattableString.Invariant($"WING-LEFT\t{left}"));
     }
 
     private static string Key(string wing, double cell) => FormattableString.Invariant($"{wing} {cell:0.00}");

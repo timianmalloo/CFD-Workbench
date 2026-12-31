@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T12:29:41Z",
+  "generated": "2026-12-31T14:28:00Z",
   "audit": [
     {
       "actor": null,
@@ -61029,6 +61029,28 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB680A73W8NV3ACNTHGGV49M",
+      "shortname": "ms-r5-wing-family",
+      "datetime": "2026-12-31T14:28:00Z",
+      "session": "ms-r5",
+      "prompt": "Round MS r5, part 1: a permanent family of drawable wings as a test of every change of the mesher, with a first table",
+      "summary": "100 wings, 12 held back. 70 of 88 pass at 1.40 um and 57 within 0.3 mm in plan; 54 and 44 at 1.15 um. No recipe outline is within 0.3 mm. Four planted faults found.",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/wing-family/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Every change of the mesher shows which wings got better or worse",
+      "done_when": "Family, table, comparison, compact set, held-back seeds and planted faults stand",
+      "tier": "T1",
+      "started_at": "2026-12-31T12:31:26Z",
+      "duration_seconds": 6994.0
     }
   ],
   "changes": [

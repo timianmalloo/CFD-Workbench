@@ -8,11 +8,19 @@ cd "$(dirname "$0")/../../.." || exit 2
 command -v cygpath > /dev/null && out=$(cygpath -m "$out")
 exe=tests/CfdWorkbench.Core.Tests/bin/Release/net10.0/CfdWorkbench.Core.Tests; [ -e "$exe.exe" ] && exe="$exe.exe"
 export CFD_WING_FAMILY_OUT="$out" CFD_WING_FAMILY="$names"
+# The rows that a step printed go into the file, also those of a step that was stopped.
+keep() {
+  [ -e "$out.log" ] || return 0
+  [ -s "$out" ] || tr -d "\r" < "$out.log" | sed -n "s/^WING-HEAD\t//p" > "$out"
+  tr -d "\r" < "$out.log" | sed -n "s/^WING-ROW\t//p" >> "$out"
+  left=$(tr -d "\r" < "$out.log" | sed -n "s/^WING-LEFT\t//p"); mv "$out.log" "$out.last.log"
+}
+keep
 while :; do
-  rm -f "$out.left"
-  ${HEAVY:-} "$exe" -explicit only -method CfdWorkbench.Core.Tests.WingFamilyTests.Family_OnDemand > "$out.log" 2>&1 || { tail -n 20 "$out.log"; exit 1; }
-  [ -e "$out.left" ] || { echo "the step wrote no count of what is left"; exit 1; }
-  left=$(cat "$out.left"); echo "$(date -u +%T) $(($(wc -l < "$out") - 1)) rows, $left left"
+  ${HEAVY:-} "$exe" -explicit only -method CfdWorkbench.Core.Tests.WingFamilyTests.Family_OnDemand > "$out.log" 2>&1; rc=$?
+  keep
+  [ $rc = 0 ] && [ -n "$left" ] || { tail -n 20 "$out.last.log"; exit 1; }
+  echo "$(date -u +%T) $(($(wc -l < "$out") - 1)) rows, $left left"
   [ "$left" = 0 ] && break
 done
-rm -f "$out.left" "$out.log"
+rm -f "$out.last.log"
