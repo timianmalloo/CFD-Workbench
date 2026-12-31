@@ -335,6 +335,8 @@ public partial class AssistantConsentPreviewDialog : Window
             call.Payload.PromptUtf8Bytes,
             call.Payload.PayloadSha256);
         RedactionSummaryText.Text = AssistantCopy.RedactionSummaryLine(call.Payload.Summary);
+        LeftOutText.IsVisible = call.LeftOut.Count > 0;
+        LeftOutText.Text = AssistantCopy.ConsentLeftOut(call.LeftOut);
         TruncationBanner.IsVisible = call.Payload.Summary.PromptTruncated ||
                                      call.Payload.Summary.TruncatedExcerptIds.Count > 0;
         KnowledgeUnavailableBanner.IsVisible = !call.KnowledgeAvailable;

@@ -99,7 +99,7 @@ internal static class LabelsTests
         });
         Check("Labels_Copy364_Ruling119_TextAndDesignRow", () => {
             string design = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DESIGN.md"));
-            const string text = "Outside the validated bracket — the surrogate is validated on NACA 0012 only. Computed, not validated.";
+            const string text = "Outside the checked range — the surrogate is checked on NACA 0012 only. Computed, not validated.";
             Equal(text, Labels.BracketOutsideFamily, "the Labels constant");
             Equal(true, design.Contains("| COPY-364 | " + text + " — approved — Ruling 119"), "the DESIGN.md row, marker approved — Ruling 119");
         });

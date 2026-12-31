@@ -29,7 +29,10 @@ public sealed record PolarResult(PolarSample Sample, IReadOnlyList<string> Outsi
 
     /// <summary>Re takes priority. The ±6° validation flag stays advisory within the pre-stall interval.</summary>
     public string? AvailabilityCode =>
-        OutsideBracketReasons.Any(reason => reason.StartsWith("Re ", StringComparison.Ordinal)) ? "ANA-POLAR-RE-OUTSIDE" :
+        OutsideBracketReasons.Any(reason => reason.StartsWith("Re ", StringComparison.Ordinal)) ? "ANA-POLAR-RE-OUTSIDE" : CodeApartFromReynolds;
+
+    /// <summary>What else keeps the point from use. Only <see cref="FlaggedSectionDrag"/> reads it alone: a Re above the range must not hide an angle outside it.</summary>
+    internal string? CodeApartFromReynolds =>
         Sample.AlphaDeg is < -12.0 or > 14.5 ? "ANA-POLAR-ALPHA-OUTSIDE" :
         OutsideBracketReasons.Any(reason => reason.StartsWith("Ncrit ", StringComparison.Ordinal)) ? "ANA-POLAR-NCRIT-OUTSIDE" :
         !Sample.Converged ? "ANA-POLAR-NOT-CONVERGED" : null;

@@ -62,6 +62,9 @@ public sealed record PreparedAssistantCall(
     public string ResolvedModelId =>
         string.IsNullOrWhiteSpace(EffectiveModelId) ? SettingsSnapshot.ModelId : EffectiveModelId.Trim();
     internal string? SourceChallenge { get; init; }
+
+    /// <summary>The quotations of the person that the request does not hold. The consent names them.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
 }
 
 public sealed record AssistantPreviewResult(
@@ -367,6 +370,13 @@ public sealed class AssistantService
             DailyCap: settings.DailyRequestCap);
     }
 
+    /// <summary>The excerpts that are not cleaned: the requirement document, whose free text is read without quotations when Workbench writes it, a snippet of the product, a log, and a note that was given to be read. All go out marked as quoted data.</summary>
+    internal static readonly string[] NoPersonsWords = ["foilreq", "knowledge-snippet", "solver-log", "project-note"];
+
+    /// <summary>
+    /// Builds every request to a provider. A quotation is left out here (<see cref="WingRequestReader.ForCouncil"/>), for every seat
+    /// and every model, so that no caller has to. The packet of a council is cleaned when it is built, and its parts are data.
+    /// </summary>
     public PreparedAssistantCall BuildOfflinePreview(
         AssistantPreviewRequest request,
         AssistantSettings settings,
@@ -408,11 +418,20 @@ public sealed class AssistantService
             }
         }
 
+        string userPrompt = request.UserPrompt;
+        string[] leftOut = [];
+        if (request.CouncilSeat is null)
+        {
+            leftOut = [.. combinedExcerpts.Where(e => !NoPersonsWords.Contains(e.Kind)).Select(e => e.RawText).Prepend(userPrompt).SelectMany(WingRequestReader.QuotationsOf).Distinct()];
+            userPrompt = WingRequestReader.ForCouncil(userPrompt);
+            combinedExcerpts = [.. combinedExcerpts.Select(e => NoPersonsWords.Contains(e.Kind) ? e : e with { RawText = WingRequestReader.ForCouncil(e.RawText) })];
+        }
+
         var payload = sourceMode ? PromptRedactor.RedactCouncilPayload(
-            systemPrompt, request.UserPrompt, combinedExcerpts, redaction ?? RedactionContext.Empty)
+            systemPrompt, userPrompt, combinedExcerpts, redaction ?? RedactionContext.Empty)
             : PromptRedactor.RedactPayload(
             systemPrompt,
-            request.UserPrompt,
+            userPrompt,
             combinedExcerpts,
             redaction ?? RedactionContext.Empty);
 
@@ -433,7 +452,7 @@ public sealed class AssistantService
             KnowledgeUnavailableReason: knowledge.UnavailableReason,
             EffectiveModelId: effectiveModelId,
             Features: request.Features,
-            CouncilSeat: request.CouncilSeat) { SourceChallenge = request.SourceChallenge };
+            CouncilSeat: request.CouncilSeat) { SourceChallenge = request.SourceChallenge, LeftOut = leftOut };
     }
 
     public async Task<AssistantExecutionResult> ExecuteConsentedAsync(

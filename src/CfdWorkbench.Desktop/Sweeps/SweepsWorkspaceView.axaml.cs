@@ -95,16 +95,8 @@ public partial class SweepsWorkspaceView : UserControl
         try
         {
             var list = controller.Experiments;
-            ExperimentPicker.Items.Clear();
-            string? selectedId = controller.SelectedExperiment?.Experiment.Id;
-            int selIndex = -1;
-            for (int i = 0; i < list.Count; i++)
-            {
-                var exp = list[i].Experiment;
-                ExperimentPicker.Items.Add(new ComboBoxItem { Content = $"{exp.Name} (v{exp.Version})", Tag = exp.Id });
-                if (exp.Id == selectedId) selIndex = i;
-            }
-            ExperimentPicker.SelectedIndex = selIndex;
+            ExperimentPicker.SelectedIndex = OptimizeWorkspaceView.FillPicker(ExperimentPicker,
+                [.. list.Select(e => ($"{e.Experiment.Name} (v{e.Experiment.Version})", e.Experiment.Id))], controller.SelectedExperiment?.Experiment.Id);
             ExperimentPicker.IsEnabled = list.Count > 0;
         }
         finally { syncingPicker = false; }

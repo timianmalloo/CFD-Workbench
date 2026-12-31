@@ -433,6 +433,7 @@ public static class AssistantCopy
     public const string ConsentOpWillBeRefused = "Will be refused";
     // COPY-991
     public const string ConsentOpNotChecked = "Not checked";
+    public static string ConsentLeftOut(IReadOnlyList<string> quoted) => $"Left out of this request, because it is a quotation: {string.Join("; ", quoted.Select(q => "\"" + q + "\""))}. Type it without quotation marks to send it."; // COPY-2457
     // COPY-992
     public static string ConsentOpsRefusedSummary(int editNumber, int editCount) =>
         $"Edit {editNumber} of {editCount} will be refused, so Accept would change nothing. Edit the prompt or discard it.";

@@ -30,7 +30,7 @@ internal static class DesktopHarness
         "--wave6-ux --part=1/3", "--wave6-ux --part=2/3", "--wave6-ux --part=3/3",
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
-        "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
+        "--properties-view --part=1/4", "--properties-view --part=2/4", "--properties-view --part=3/4", "--properties-view --part=4/4", "--analysis", "--notebook",
         "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
         "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
         "--properties-cells --part=2/2", "--ui-w7-cad", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",

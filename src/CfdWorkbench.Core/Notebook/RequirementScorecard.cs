@@ -42,6 +42,7 @@ public sealed record RequirementScorecardResult(
 /// </summary>
 public static class RequirementScorecard
 {
+    public const string DragNotAssessed = "Not assessed: a part of the wing has no section drag at this speed"; // COPY-2365
     public const string DepthUnsetNotice = "Unavailable — depth not set";
     public const string SurrogateNotice = "XFOIL-class surrogate; accuracy relative to XFOIL, not experiment.";
     public const string AttachedFlowNotice = "Attached-flow polar limit, not measured stall; pumping not modelled.";
@@ -126,7 +127,7 @@ public static class RequirementScorecard
         {
             string actual = glideOp.WingOnlyLd is { } ld
                 ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn"
-                : glideOp.UnavailableReason ?? "Unavailable";
+                : glideOp.UnavailableReason ?? (glideOp.Cd > 0 ? "Unavailable" : DragNotAssessed); // the record holds 0 for no drag
             clauses.Add(new ScorecardClauseResult(
                 "op.glide",
                 "Wing-only L/D (glide)",

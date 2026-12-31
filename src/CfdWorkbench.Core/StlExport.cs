@@ -92,8 +92,8 @@ public static class StlExport
     internal static string Header(string foilName, int revision) =>
         $"CFD Workbench {DatImport.Slug(foilName)} r{revision.ToString(System.Globalization.CultureInfo.InvariantCulture)} mm";
 
-    // Least trailing-edge thickness over the sections of the mesh (the 3D distance of the last upper and lower points), where, and the greatest.
-    internal static (double LeastMm, double LeastYMm, double GreatestMm) TrailingEdge(SurfaceView surface)
+    /// <summary>Least trailing-edge thickness over the sections of the mesh (the 3D distance of the last upper and lower points), where, and the greatest.</summary>
+    public static (double LeastMm, double LeastYMm, double GreatestMm) TrailingEdge(SurfaceView surface)
     {
         double least = double.PositiveInfinity, leastY = 0, greatest = 0;
         foreach (var section in surface.Sections)

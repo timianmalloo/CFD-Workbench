@@ -94,6 +94,8 @@ public sealed record SweepChartData(
     public double? SelectedAlphaDeg { get; init; }
     /// <summary>Solver tier provenance badge (e.g. <c>VLM + strip · local</c> or <c>OpenFOAM 3D RANS</c>).</summary>
     public string? SourceTierBadge { get; init; }
+    /// <summary>The speeds or angles with a lift and no drag, with the reason; null when every drawn point has both.</summary>
+    public string? DragNote { get; init; }
 }
 
 public sealed record SweepProjectionResult(
@@ -532,6 +534,7 @@ public static class SweepProjection
         var dragSegs = new List<SweepSeriesSegment>();
         var dragUpperSegs = new List<SweepSeriesSegment>();
         var gaps = new List<SweepGapMarker>();
+        var dragGaps = new List<SweepGapMarker>(); // a point with a lift and no drag
 
         var curLift = new List<SweepPlotPoint>();
         var curDrag = new List<SweepPlotPoint>();
@@ -585,7 +588,7 @@ public static class SweepProjection
             {
                 dragLowN = wdSingle;
             }
-            else if (row.InducedDragN is { } di && double.IsFinite(di))
+            else if (isEstimator && row.InducedDragN is { } di && double.IsFinite(di)) // only that series is named Induced Drag
             {
                 dragLowN = di;
             }
@@ -608,6 +611,8 @@ public static class SweepProjection
             else
             {
                 FlushDrag();
+                string reason = row.DragUnavailableReason ?? Labels.ReasonTexts["ANA-DRAG-UNAVAILABLE"];
+                dragGaps.Add(new SweepGapMarker(row.CaseIndex, xVal, "ANA-DRAG-UNAVAILABLE", reason, $"Case {row.CaseIndex + 1}: {reason}"));
             }
         }
         FlushLift();
@@ -638,7 +643,7 @@ public static class SweepProjection
                 PrimarySegments: dragSegs,
                 BandUpperSegments: dragUpperSegs,
                 SecondarySegments: [],
-                Gaps: [])
+                Gaps: dragGaps)
             {
                 UseSecondaryYAxis = true,
                 ValueUnit = forceUnit
@@ -672,7 +677,9 @@ public static class SweepProjection
             SecondaryYAxisLabel = $"Drag ({forceUnit})",
             AvailableAlphasDeg = availableAlphas,
             SelectedAlphaDeg = chosenAlpha,
-            SourceTierBadge = sourceTierBadge
+            SourceTierBadge = sourceTierBadge,
+            DragNote = dragGaps.Count == 0 ? null : string.Join(" ", dragGaps.GroupBy(gap => gap.Reason).Select(group =>
+                Labels.DragGapNote(group.Select(gap => Labels.Number(gap.X, "0.##")), xAxis == SweepXAxis.Speed ? speedUnit : "°", group.Key)))
         };
     }
 

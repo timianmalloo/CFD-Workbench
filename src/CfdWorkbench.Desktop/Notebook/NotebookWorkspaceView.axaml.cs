@@ -422,18 +422,18 @@ public partial class NotebookWorkspaceView : UserControl
     private void HandleInfeasibleGrillAdjustment(InfeasibleGrillAdjustment adjustment)
     {
         ArgumentNullException.ThrowIfNull(adjustment);
-        if (Studio.StudioWorkspaceView.WaterRefusal(adjustment.CustomGoalsAndCriteriaText) is { } refusal)
-        {
-            NotebookInfeasibleGrillCard.ShowResidualOutcome(refusal);
-            return;
-        }
         if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
         {
             var baseDoc2 = currentDoc is not null
                 ? ToFoilReq2(currentDoc)
                 : StudioBriefExtractor.ExtractFromPlainText("").Document;
-            var extracted = StudioBriefExtractor.ExtractFromPlainText(adjustment.CustomGoalsAndCriteriaText, baseDoc2);
-            var updatedDoc2 = extracted.MatchedAnyField ? extracted.Document : baseDoc2;
+            var check = Studio.StudioWorkspaceView.CheckBrief(adjustment.CustomGoalsAndCriteriaText, baseDoc2);
+            if ((check.Refusal ?? check.Question) is { } refusal)
+            {
+                NotebookInfeasibleGrillCard.ShowResidualOutcome(refusal);
+                return;
+            }
+            var updatedDoc2 = check.Words?.Document ?? baseDoc2;
             AppendGrillMutation(
                 updatedDoc2.ToFoilReq1Document(),
                 questionId: "infeasible-other",
@@ -1187,13 +1187,15 @@ public partial class NotebookWorkspaceView : UserControl
         try
         {
             GrillErrorText.IsVisible = false;
-            if (Studio.StudioWorkspaceView.WaterRefusal(customAnswer) is { } refusal)
+            if ((Studio.StudioWorkspaceView.WaterRefusal(customAnswer) ?? Studio.StudioWorkspaceView.WaterQuestion(customAnswer)) is { } refusal)
                 throw new ContractError("WING-BRIEF-INVALID", refusal);
             var nextDoc = GrillTreeEngine.ResolveQuestion(currentDoc, activeQ.QuestionId, optionId, customAnswer);
             if (!string.IsNullOrWhiteSpace(customAnswer))
             {
-                var extracted = StudioBriefExtractor.ExtractFromPlainText(customAnswer, ToFoilReq2(nextDoc));
-                if (extracted.MatchedAnyField)
+                var check = Studio.StudioWorkspaceView.CheckBrief(customAnswer, ToFoilReq2(nextDoc));
+                if ((check.Refusal ?? check.Question) is { } limits)
+                    throw new ContractError("WING-BRIEF-INVALID", limits);
+                if (check.Words is { } extracted)
                 {
                     nextDoc = extracted.Document.ToFoilReq1Document();
                     PersistCustomCriteriaToStudioEnvelope(

@@ -87,6 +87,7 @@ internal static class ResultsVerb
         var samples = string.IsNullOrWhiteSpace(runIdFilter)
             ? model.Samples
             : model.Samples.Where(s => string.Equals(s.RunId, runIdFilter, StringComparison.Ordinal)).ToArray();
+        var flaggedDrag = FlaggedDragOutput.For(session);
 
         await Cli.WriteAsync(output, new
         {
@@ -103,6 +104,8 @@ internal static class ResultsVerb
                 speedMs = s.SpeedMs,
                 cl = s.Cl,
                 cd = s.Cd,
+                cdNotAssessed = s.DragNotAssessed,
+                dragAboveCheckedRange = flaggedDrag(s.RunId),
                 cm = s.Cm,
                 meshHash = s.MeshHash,
                 admitted = s.Admitted,

@@ -85,6 +85,9 @@
                 <CheckBox x:Name="OptStructuralProxyCheck" ToolTip.Tip="Include the root bending estimate in the search" AutomationProperties.Name="Include structural proxy (M_root ≤ M_root(x₀))" Content="Include structural proxy (M_root ≤ M_root(x₀))" IsChecked="False" />
                 <TextBlock Text="Root bending limit (leave empty for the default)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                 <TextBox x:Name="OptRootBendingLimitBox" ToolTip.Tip="Enter the upper bound for root bending" AutomationProperties.Name="Root bending limit ratio" />
+                <TextBlock Text="Tip deflection limit, % of semispan (leave empty to compare with the starting wing)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBox x:Name="OptTipDeflectionLimitBox" ToolTip.Tip="Enter the upper bound for tip deflection" AutomationProperties.Name="Tip deflection limit, % of semispan" />
+                <TextBlock x:Name="OptTipDeflectionHelpText" Text="This is a beam estimate for comparing designs, not the deflection of a built wing. It takes the wing as a solid section of standard unidirectional carbon (135 GPa along the span), held at the root, under the largest target load of the run's points, spread as an ellipse over the span. It covers bending at the tip only: twist under load and strength are not in it. The tool does not suggest a limit and does not judge the one you give." FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                 <CheckBox x:Name="OptUnfreezeThicknessCheck" ToolTip.Tip="Allow thickness to vary during the search" AutomationProperties.Name="Unfreeze thickness controls (requires proxy)" Content="Unfreeze thickness controls (requires proxy)" IsChecked="False" />
 
                 <TextBlock Text="Design variables (bounds &amp; frozen flags)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
@@ -188,6 +191,7 @@
                 <TextBlock x:Name="CandidateRungText" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="CandidateSummaryText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="CandidateBasisText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBlock x:Name="OptStiffnessCountText" IsVisible="False" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                 <Button x:Name="AcceptCandidateButton" ToolTip.Tip="Apply the selected candidate as a CAD revision" Classes="primary" Content="Accept into CAD" IsEnabled="False"
                         AutomationProperties.Name="Accept selected candidate as a new undoable CAD revision" />
                 <TextBlock x:Name="AcceptOutcomeText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />

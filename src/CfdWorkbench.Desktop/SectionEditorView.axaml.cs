@@ -53,6 +53,7 @@ public partial class SectionEditorView : UserControl
             ModePlate.Text = PlateText();
             ModeCanvas.InvalidateVisual();
         };
+        CamberToggle.Click += (_, _) => { if (controller is not null) controller.SectionCamberShown = CamberToggle.IsChecked == true; };
         ModeSectionButton.Flyout = SectionMenu();
         ModeFitButton.Click += (_, _) => ModeCanvas.Fit();
         ModeFitSelectionButton.Click += (_, _) => ModeCanvas.FitSelection();
@@ -79,6 +80,7 @@ public partial class SectionEditorView : UserControl
         var thickness = new MenuItem { Header = "Station t/c" };
         ToolTip.SetTip(thickness, "Choose where the station gets its thickness ratio");
         MenuItem? makeUnique = null;
+        var steps = new List<(MenuItem Item, CommandRow Row)>();
         foreach (var row in CommandTable.Rows.Where(row => row.Menu == CommandTable.SectionMenu && !ModeBarRows.Contains(row.Id)))
         {
             bool stationThickness = row.Title.StartsWith(StationThicknessPrefix, StringComparison.Ordinal);
@@ -95,12 +97,15 @@ public partial class SectionEditorView : UserControl
             });
             item.Click += (_, _) => { if (this.FindAncestorOfType<ShellHost>() is { } host) _ = host.RunCommand(row.Id); };
             if (row.Id == "section.make-unique") makeUnique = item;
+            if (row.Id is "section.thicken" or "section.thin") steps.Add((item, row));
             (stationThickness ? thickness.Items : menu.Items).Add(item);
         }
         menu.Items.Add(thickness);
         // "Make unique to <station>" names the station being edited.
         menu.Opening += (_, _) =>
         {
+            foreach (var (item, row) in steps)
+                if (controller is not null) ToolTip.SetTip(item, item.Header = CommandTable.TitleOf(row.Id, row.Title, controller));
             if (makeUnique is null || controller?.Section is not { } mode || controller.Inspection is not { } inspection) return;
             int station = mode.Draft.Assignment;
             makeUnique.Header = "Make unique to " + ElevationView.StationName(station, inspection.Authored.Assignments[station].Eta);
@@ -152,9 +157,21 @@ public partial class SectionEditorView : UserControl
             (ThicknessToggle.IsChecked == true ? " · Thickness drawn ×2" : "");
     }
 
+    private void ShowCamber()
+    {
+        CamberToggle.IsChecked = controller!.SectionCamberShown;
+        ModeCanvas.InvalidateVisual();
+    }
+
     public void Bind(WorkbenchController controller)
     {
-        this.controller = controller;
+        if (!ReferenceEquals(this.controller, controller))
+        {
+            if (this.controller is not null) this.controller.CamberLinesChanged -= ShowCamber;
+            this.controller = controller;
+            controller.CamberLinesChanged += ShowCamber;
+            ShowCamber();
+        }
         var mode = controller.Section;
         if (mode is null) focusedDraft = null;
         ModeEditor.IsVisible = mode is not null;
@@ -401,11 +418,20 @@ public sealed class SectionThumb : Control
         if (Profile is null || Bounds.Width <= 16 || Bounds.Height <= 0) return;
         var foil = this.TryFindResource("FoilBrush", ActualThemeVariant, out var value) ? value as IBrush : null;
         if (foil is null) return;
-        double scale = Bounds.Width - 16, middle = Bounds.Height / 2;
         var pen = new Pen(foil, 1.5);
-        foreach (var curve in new[] { Profile.UpperCurve, Profile.LowerCurve })
-            for (int index = 1; index < curve.Count; index++)
-                context.DrawLine(pen, new Point(8 + curve[index - 1].X * scale, middle - curve[index - 1].Y * scale * 2),
-                    new Point(8 + curve[index].X * scale, middle - curve[index].Y * scale * 2));
+        foreach (var curve in Outline(Profile, Bounds.Size))
+            for (int index = 1; index < curve.Length; index++) context.DrawLine(pen, curve[index - 1], curve[index]);
+    }
+
+    /// <summary>
+    /// The upper and the lower surface, whole, in a box of this size: the chord spans the width and y is drawn at twice its scale, or at
+    /// less when a thick or cambered section would not fit; the outline is centred on its own height.
+    /// </summary>
+    internal static Point[][] Outline(ProfileView profile, Size box)
+    {
+        const double margin = 3;
+        double scale = box.Width - 16, top = profile.UpperCurve.Concat(profile.LowerCurve).Max(point => point.Y), bottom = profile.UpperCurve.Concat(profile.LowerCurve).Min(point => point.Y);
+        double rise = top > bottom ? Math.Min(2 * scale, Math.Max(0, box.Height - 2 * margin) / (top - bottom)) : 2 * scale, middle = box.Height / 2 + (top + bottom) / 2 * rise;
+        return new[] { profile.UpperCurve, profile.LowerCurve }.Select(curve => curve.Select(point => new Point(8 + point.X * scale, middle - point.Y * rise)).ToArray()).ToArray();
     }
 }

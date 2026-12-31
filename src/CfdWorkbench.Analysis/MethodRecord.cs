@@ -21,6 +21,9 @@ public sealed record MethodRecord(RunMethod Method, MethodEnvelope Envelope)
         new RunMethod("cfdw.vlm-strip", $"1.4.0/panel{PanelMethod.DefaultPanelCount}-gov{PanelMethod.GoverningPanelCount}-te{PanelMethod.CpMinTrailingEdgePanelsPerSide}", 1),
         new MethodEnvelope(10, 1.0, 30));
 
+    /// <summary>The Reynolds number at which the angle of zero lift is taken. The panel solution does not depend on it.</summary>
+    internal const double ZeroLiftRe = 1e6;
+
     /// <summary>
     /// The per-strip verdict. <paramref name="alphaEffDeg"/> is α + twist − α_i, never α_geo alone.
     /// An exceeded part is named and prints "&gt;"; a part inside its bound prints "≤".
@@ -81,7 +84,7 @@ public sealed record MethodRecord(RunMethod Method, MethodEnvelope Envelope)
             double[] sweeps = VortexLattice.StripSweeps(wing, strips.Select(strip => (strip.YLow!.Value, strip.YHigh!.Value)).ToArray());
             var alphaL0 = new Dictionary<double, double>();
             foreach (double eta in strips.Select(strip => Math.Abs(strip.Eta)).Distinct())
-                alphaL0[eta] = SectionEstimator.Estimate(source, eta, 0, 1e6, PanelMethod.DefaultPanelCount, cancellation).AlphaL0Deg;
+                alphaL0[eta] = SectionEstimator.Estimate(source, eta, 0, ZeroLiftRe, PanelMethod.DefaultPanelCount, cancellation).AlphaL0Deg;
             var verdicts = new StripVerdict[strips.Length];
             for (int i = 0; i < strips.Length; i++)
             {

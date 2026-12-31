@@ -91,6 +91,7 @@ internal static class SweepVerb
             var outcome = await service.RunAsync(queued.Id, cancellation);
             var stored = session.ReadExperiments().Single(e => e.Experiment.Id == queued.Id);
             var projected = SweepProjection.Project(session, stored, analysis.Method);
+            var flaggedDrag = FlaggedDragOutput.For(session);
 
             if (outPath is not null)
             {
@@ -122,6 +123,7 @@ internal static class SweepVerb
                     cdWingNcrit4 = c.CdWingNcrit4,
                     ldWingNcrit2 = c.LdWingNcrit2,
                     ldWingNcrit4 = c.LdWingNcrit4,
+                    dragAboveCheckedRange = flaggedDrag(c.RunId),
                     cm = c.Cm,
                     failureCode = c.FailureCode,
                     failureReason = c.FailureReason
