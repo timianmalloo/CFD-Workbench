@@ -369,6 +369,7 @@ internal static class WingCouncilCliTests
                 case "a03": case "a13": case "n03c": await CheckPromptAsync(prompt, null); break; // typo or words only
                 case "a05": case "a06": case "a15": await CheckPromptAsync(prompt, null, "18"); break;
                 case "a08": await CheckPromptAsync(prompt, null, "18 °C"); break;
+                case "p03": await CheckPromptAsync(prompt, null, "12C", "20C"); break; // a range is asked about, never one end of it
                 case "n03e": await CheckPromptAsync(prompt, null, "16-degree", "25-degree"); break;
                 case "n03g": await CheckPromptAsync(prompt, null, "14 to 18 °C", "25 °C"); break;
                 case "n03a": await CheckPromptAsync(prompt, 16, "25 °C"); break;
