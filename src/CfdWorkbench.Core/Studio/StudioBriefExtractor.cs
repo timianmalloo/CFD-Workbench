@@ -295,7 +295,7 @@ public static class StudioBriefExtractor
             AddArea("~", area.Value, stated);
         else if (Lower(WingLimitKind.Area) is { } least && Upper(WingLimitKind.Area) is { } most)
             AddArea("~", least.Value + (CompactAreaRegex.IsMatch(text) ? 0.35 : 0.5) * (most.Value - least.Value), new FoilReqTag("@inferred",
-                string.Create(CultureInfo.InvariantCulture, $"Planned between {least.Value:0.##} and {most.Value:0.##} cm2")));
+                string.Create(CultureInfo.InvariantCulture, $"{AreaRange} {least.Value:0.##} and {most.Value:0.##} cm2")));
         else if ((Upper(WingLimitKind.Area) ?? Lower(WingLimitKind.Area)) is { } one)
             AddArea(one.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=", one.Value, Tag(one));
         void AddArea(string comparator, double cm2, FoilReqTag tag)
@@ -407,13 +407,9 @@ public static class StudioBriefExtractor
             {
                 Laminate = "ud-hm-carbon-175",
                 LaminateTag = stated,
-                MaxTipDeflection = new FoilReqConstraint(
-                    "max_tip_deflection",
-                    "<=",
-                    new FoilReqQty(1.5, "%"),
-                    false,
-                    new FoilReqPriority("soft", 0.9),
-                    stated),
+                // The words are a wish and no number. A limit that the person stated earlier stays.
+                MaxTipDeflection = baseStiff.MaxTipDeflection is { Tag.Kind: "@stated" } own ? own
+                    : new FoilReqConstraint("max_tip_deflection", "<=", new FoilReqQty(1.5, "%"), false, new FoilReqPriority("soft", 0.9), new FoilReqTag("@inferred", OwnValueForWish)),
                 Scope = FoilReq2Document.SizingOnlyScope
             };
             matched = true;
@@ -451,6 +447,19 @@ public static class StudioBriefExtractor
 
     /// <summary>The rationale of a stated limit that leaves its own value out ("under 930 mm").</summary>
     public const string StrictLimit = "Strict limit";
+
+    /// <summary>The rationale of an area taken from inside a stated range starts with this and names both ends.</summary>
+    public const string AreaRange = "Planned between";
+
+    /// <summary>The two ends of the range that the person stated for the area; null when the area comes from no range.</summary>
+    public static (double LowCm2, double HighCm2)? StatedAreaRange(FoilReqTag tag) =>
+        tag.Kind == "@inferred" && tag.Rationale is { } why && why.StartsWith(AreaRange, StringComparison.Ordinal)
+        && why[AreaRange.Length..].Replace("cm2", "", StringComparison.Ordinal).Split(" and ") is [var low, var high]
+        && double.TryParse(low, NumberStyles.Float, CultureInfo.InvariantCulture, out double least) && double.TryParse(high, NumberStyles.Float, CultureInfo.InvariantCulture, out double most)
+            ? (least, most) : null;
+
+    /// <summary>The rationale of a number that Workbench puts in the place of a wish. It judges no wing.</summary>
+    public const string OwnValueForWish = "Workbench's own value for your wish";
 
     private static bool SeedRequested(string text) =>
         SeedIntentRegex.IsMatch(text) && (!PostSeedPlanformEditCueRegex.IsMatch(text) || RequestsExplicitNewWingReset(text)) || RequestsExplicitNewWingReset(text);

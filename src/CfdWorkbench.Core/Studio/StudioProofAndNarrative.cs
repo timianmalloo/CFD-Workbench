@@ -137,7 +137,8 @@ public sealed record StudioNarrativeInput(
     double? CfdSpeedKnots = null,
     double? CfdAlphaDeg = null,
     string? LocalPoint = null,
-    string? LocalDragNotAssessed = null);
+    string? LocalDragNotAssessed = null,
+    StudioLocalWords? LocalWords = null);
 
 /// <summary>
 /// Deterministic Tier-0 3-part assessment narrative builder (<c>Design Intent → Qualitative &amp; Quantitative Fit/Gap →
@@ -166,10 +167,46 @@ public static class StudioNarrativeBuilder
         // Part 2: Qualitative & Quantitative Fit/Gap (explicit CFD vs local discrepancy, never averaged)
         var rows = new List<StudioGoalEvaluationRow>();
 
-        double? targetCavKn = CavitationTargetKnots(input.FoilReq);
-        if (input.LocalVCritKnots is not null || input.CfdVCritKnots is not null || targetCavKn is not null)
+        // The order in which a rider reads it: the drag at the speed of the verdict, the take-off, and then the pressure screen.
+        bool hasGlide = input.LocalGlideLd is not null || input.CfdGlideLd is not null;
+        if (hasGlide || input.LocalDragNotAssessed is not null)
         {
-            string targetDisp = targetCavKn is { } tc ? string.Create(CultureInfo.InvariantCulture, $">= {tc:0.0} kn") : "Cavitation screen";
+            // Beside a 3D result the local side is taken at the point of that run, and names it.
+            bool alone = input.CfdGlideLd is null && input.LocalWords is not null;
+            string? localDisp = alone ? input.LocalWords!.Glide : (input.LocalGlideLd is { } lg ? string.Create(CultureInfo.InvariantCulture, $"{lg:0.0}") : input.LocalDragNotAssessed) is { } said
+                ? said + (input.LocalPoint is { } point ? $" ({point})" : "") : null;
+            string? cfdDisp = input.CfdGlideLd is { } cg ? string.Create(CultureInfo.InvariantCulture, $"{cg:0.0}") : null;
+            string? deltaDisp = (input.CfdGlideLd is { } cg2 && input.LocalGlideLd is { } lg2)
+                ? string.Create(CultureInfo.InvariantCulture, $"{cg2 - lg2:+0.0;-0.0;0.0}")
+                : null;
+            string qual = alone ? input.LocalWords!.GlideNote
+                : hasGlide ? "Lift-to-drag ratio of the wing at this speed and angle. The brief sets no target for it." // COPY-2314
+                : "Awaiting a drag for the whole wing."; // COPY-1957
+            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "none stated", localDisp, cfdDisp, deltaDisp, qual, hasGlide ? "Computed" : "Pending")
+            {
+                Notes = new[] { input.LocalWords?.PassedOver, input.LocalWords?.Flagged }.OfType<string>().ToArray()
+            });
+        }
+
+        double? targetTakeoffKn = StatedKnots(input.FoilReq, "takeoff_speed") ?? StatedKnots(input.FoilReq, "low_takeoff_speed");
+        if (input.LocalTakeoffKnots is not null || targetTakeoffKn is not null)
+        {
+            string targetDisp = targetTakeoffKn is { } tt ? string.Create(CultureInfo.InvariantCulture, $"<= {tt:0.0} kn") : "none stated";
+            string localDisp = input.LocalTakeoffKnots is { } lt ? string.Create(CultureInfo.InvariantCulture, $"{lt:0.0} kn") : "not computed";
+            string status = (input.LocalTakeoffKnots is { } lt2 && targetTakeoffKn is { } tt2)
+                ? (lt2 <= tt2 - 0.5 ? "Met" : lt2 <= tt2 ? "Tight margin" : "Gap")
+                : (input.LocalTakeoffKnots is not null ? "Computed" : "Pending");
+            string qual = input.LocalWords?.LowestSpeed ?? (input.LocalTakeoffKnots is null ? "Not computed: the brief gives no load." // COPY-2449
+                : "The lowest speed inside the lift method. Stall is not modelled; the real lowest speed may be higher.");
+            rows.Add(new StudioGoalEvaluationRow("Takeoff speed", targetDisp, localDisp, null, null, qual, status));
+        }
+
+        double? targetCavKn = CavitationTargetKnots(input.FoilReq);
+        if (input.CfdVCritKnots is null && input.LocalWords is { } screened)
+            rows.Add(new StudioGoalEvaluationRow("Cavitation screen", screened.PressureTarget ?? "none stated", screened.Pressure, null, null, screened.PressureNote, screened.PressureStatus));
+        else if (input.LocalVCritKnots is not null || input.CfdVCritKnots is not null || targetCavKn is not null)
+        {
+            string targetDisp = targetCavKn is { } tc ? string.Create(CultureInfo.InvariantCulture, $">= {tc:0.0} kn") : "none stated";
             string? localDisp = input.LocalVCritKnots is { } lv ? string.Create(CultureInfo.InvariantCulture, $"{lv:0.0} kn") : null;
             string? cfdDisp = input.CfdVCritKnots is { } cv ? string.Create(CultureInfo.InvariantCulture, $"{cv:0.0} kn") : null;
             string? deltaDisp = (input.CfdVCritKnots is { } cv2 && input.LocalVCritKnots is { } lv2)
@@ -178,67 +215,37 @@ public static class StudioNarrativeBuilder
             double? governing = input.CfdVCritKnots ?? input.LocalVCritKnots;
             string status = (governing is { } gv && targetCavKn is { } tck)
                 ? (gv >= tck + 1.5 ? "Met" : gv >= tck ? "Tight margin" : "Gap")
-                : (governing is not null ? "Measured" : "Pending");
-            string qual = status switch
+                : (governing is not null ? "Computed" : "Pending");
+            string qual = (status switch // COPY-2448
             {
-                "Met" => "Inception speed sits cleanly above the riding ceiling with steady suction distribution.",
-                "Tight margin" => "Inception speed clears the ceiling, leaving modest margin under gust or wave-drop loading.",
-                "Gap" => "Suction peak reaches vapor pressure below the stated speed target; thickening or decambering is needed.",
-                _ => "Awaiting cavitation inception calculation."
-            };
-            rows.Add(new StudioGoalEvaluationRow("Cavitation ceiling", targetDisp, localDisp, cfdDisp, deltaDisp, qual, status));
-        }
-
-        bool hasGlide = input.LocalGlideLd is not null || input.CfdGlideLd is not null;
-        if (hasGlide || input.LocalDragNotAssessed is not null)
-        {
-            string? localDisp = (input.LocalGlideLd is { } lg ? string.Create(CultureInfo.InvariantCulture, $"{lg:0.0}") : input.LocalDragNotAssessed) is { } said
-                ? said + (input.LocalPoint is { } point ? $" ({point})" : "") : null;
-            string? cfdDisp = input.CfdGlideLd is { } cg ? string.Create(CultureInfo.InvariantCulture, $"{cg:0.0}") : null;
-            string? deltaDisp = (input.CfdGlideLd is { } cg2 && input.LocalGlideLd is { } lg2)
-                ? string.Create(CultureInfo.InvariantCulture, $"{cg2 - lg2:+0.0;-0.0;0.0}")
-                : null;
-            string qual = !hasGlide ? "Awaiting a drag for the whole wing." // COPY-1957
-                : input.HasShearReversal
-                ? "Strong cruising efficiency, with minor outer-tip drag penalty from local trailing-edge shear reversal."
-                : "High cruise lift-to-drag ratio supporting sustained glide between swells.";
-            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "High glide", localDisp, cfdDisp, deltaDisp, qual, hasGlide ? "Met" : "Pending"));
-        }
-
-        double? targetTakeoffKn = ResolveObjectiveKnots(input.FoilReq, "takeoff_speed")
-                                  ?? ResolveObjectiveKnots(input.FoilReq, "low_takeoff_speed");
-        if (input.LocalTakeoffKnots is not null || targetTakeoffKn is not null)
-        {
-            string targetDisp = targetTakeoffKn is { } tt ? string.Create(CultureInfo.InvariantCulture, $"<= {tt:0.0} kn") : "Low-end lift";
-            string? localDisp = input.LocalTakeoffKnots is { } lt ? string.Create(CultureInfo.InvariantCulture, $"{lt:0.0} kn") : null;
-            string status = (input.LocalTakeoffKnots is { } lt2 && targetTakeoffKn is { } tt2)
-                ? (lt2 <= tt2 - 0.5 ? "Met" : lt2 <= tt2 ? "Tight margin" : "Gap")
-                : (input.LocalTakeoffKnots is not null ? "Measured" : "Pending");
-            string qual = status switch
-            {
-                "Met" => "Early lift-off within target pumping speed.",
-                "Tight margin" => "Clears the takeoff speed target with a narrow low-end buffer.",
-                "Gap" => "Takeoff speed sits above target; more wing area or camber helps early lift.",
-                _ => "Run a local solve to measure low-end lift-off speed."
-            };
-            rows.Add(new StudioGoalEvaluationRow("Takeoff speed", targetDisp, localDisp, null, null, qual, status));
+                "Met" => "The critical speed of the pressure screen lies above the target speed.",
+                "Tight margin" => "The critical speed of the pressure screen lies less than 1.5 kn above the target speed.",
+                "Gap" => "The critical speed of the pressure screen lies below the target speed; cavitation can start before it.",
+                "Computed" => "The critical speed of the pressure screen at this angle.",
+                _ => "No pressure screen yet."
+            }) + (governing is null ? "" : " A screen, not a prediction.");
+            rows.Add(new StudioGoalEvaluationRow("Cavitation screen", targetDisp, localDisp, cfdDisp, deltaDisp, qual, status));
         }
 
         string? sizingDisclosure = null;
         if (input.TipDeflectionPercentSemispan1g is { } def1g || input.FoilReq?.Stiffness is not null)
         {
             sizingDisclosure = SizingOnlyDisclosureText;
-            double? maxDefPct = input.FoilReq?.Stiffness?.MaxTipDeflection?.Quantity is { Unit: "%" } dq ? dq.Value : 2.0;
-            string targetDisp = string.Create(CultureInfo.InvariantCulture, $"<= {maxDefPct:0.0}% semispan (1g)");
+            var goal = input.FoilReq?.Stiffness?.MaxTipDeflection;
+            double? maxDefPct = goal?.Quantity is { Unit: "%" } dq ? dq.Value : null;
+            bool statedGoal = maxDefPct is not null && goal!.Tag.Kind == "@stated";
+            string targetDisp = maxDefPct is null ? "none stated" : statedGoal ? string.Create(CultureInfo.InvariantCulture, $"<= {maxDefPct:0.0}% semispan (1g)") // COPY-2448
+                : string.Create(CultureInfo.InvariantCulture, $"{maxDefPct:0.0} % of the half span, ") + (goal!.Tag.Kind == "@inferred" ? StudioBriefExtractor.OwnValueForWish : "a default");
             string? localDisp = input.TipDeflectionPercentSemispan1g is { } d
                 ? (input.TipTwistWashoutDeg1g is { } tw
                     ? string.Create(CultureInfo.InvariantCulture, $"{d:0.00}% flex · {tw:+0.00;-0.00;0.00} deg twist")
                     : string.Create(CultureInfo.InvariantCulture, $"{d:0.00}% flex"))
                 : null;
             string status = input.TipDeflectionPercentSemispan1g is { } dv
-                ? (dv <= maxDefPct ? "Met" : "Gap")
+                ? (!statedGoal ? "Computed" : dv <= maxDefPct ? "Met" : "Gap")
                 : "Pending";
-            string qual = status == "Met"
+            string qual = status == "Computed" ? "Bending and twist under the load (sizing estimate only). The brief states no limit for it." // COPY-2448
+                : status == "Met"
                 ? "Bending and torsional sizing stays inside the deflection target with washout stability (sizing estimate only)."
                 : status == "Gap"
                     ? "Tip deflection exceeds the stiffness target; root thickness or higher-modulus carbon reduces flex (sizing estimate only)."
@@ -255,7 +262,7 @@ public static class StudioNarrativeBuilder
                 null,
                 null,
                 "Geometry passed shape checks and is ready for hydrodynamic evaluation.",
-                "Met"));
+                "Computed"));
         }
 
         var summarySb = new StringBuilder();
@@ -290,6 +297,7 @@ public static class StudioNarrativeBuilder
         fullSb.AppendLine(intentRecap);
         fullSb.AppendLine();
         fullSb.AppendLine("Qualitative and quantitative fit");
+        if (input.LocalWords is { } words) fullSb.AppendLine(words.Point);
         fullSb.AppendLine(qualQuantSummary);
         foreach (var row in rows)
         {
@@ -298,6 +306,7 @@ public static class StudioNarrativeBuilder
             if (row.CfdValueDisplay is not null) fullSb.Append(", 3D CFD ").Append(row.CfdValueDisplay);
             if (row.DiscrepancyDisplay is not null) fullSb.Append(", delta ").Append(row.DiscrepancyDisplay);
             fullSb.Append(". ").AppendLine(row.QualitativeAssessment);
+            foreach (string note in row.Notes) fullSb.Append("  ").AppendLine(note);
         }
         if (sizingDisclosure is not null)
         {
@@ -322,14 +331,18 @@ public static class StudioNarrativeBuilder
             ProposedNextActions: actions,
             SizingOnlyDisclosure: sizingDisclosure,
             FullPlainText: fullText,
-            Counts: counts);
+            Counts: counts) { Local = input.LocalWords };
     }
+
+    /// <summary>The words that a drag above the checked range never stands without (Ruling 425).</summary>
+    public const string FlaggedWords = "computed, not validated";
 
     /// <summary>Verifies user-facing copy carries zero <c>LAB-01</c> superlatives and zero <c>FR-020</c> internal IDs.</summary>
     public static bool IsCopyClean(string? text, out string? violation)
     {
         violation = null;
         if (string.IsNullOrWhiteSpace(text)) return true;
+        text = text.Replace(FlaggedWords, "computed", StringComparison.Ordinal);   // it denies the claim that the lint looks for (Ruling 425)
 
         var lab = Lab01CopyLint.CheckText(text);
         if (!lab.Passed)
@@ -367,7 +380,9 @@ public static class StudioNarrativeBuilder
 
     private static string BuildIntentRecap(StudioNarrativeInput input)
     {
-        if (input.FoilReq is null)
+        // The document of a wing without a brief holds the defaults of the program: they are no target of the person.
+        if (input.FoilReq is not { } doc || !doc.Rider.Fields.Select(f => f.Tag).Concat(doc.Envelope.Select(c => c.Tag)).Concat(doc.Objectives.Select(o => o.Tag))
+            .Concat(doc.Stiffness is { } stiff ? [stiff.LaminateTag, stiff.MaxTipDeflection?.Tag] : Array.Empty<FoilReqTag?>()).Any(IsStated))
         {
             return string.Create(CultureInfo.InvariantCulture,
                 $"Active hydrofoil revision {input.RevisionLabel} spans {input.SpanMeters * 1000.0:0} mm with {input.AreaSquareMeters * 1e4:0} cm2 projected area (AR {input.AspectRatio:0.00}).");
@@ -377,14 +392,16 @@ public static class StudioNarrativeBuilder
         {
             $"{input.FoilReq.Brief.Discipline} hydrofoil ({input.FoilReq.Brief.Skill} rider)"
         };
-        if (input.FoilReq.Rider.Find("mass") is { } mass)
+        if (input.FoilReq.Rider.Find("mass") is { } mass && IsStated(mass.Tag))
             parts.Add($"rider mass {mass.Quantity.Format()}");
-        if (input.FoilReq.FindConstraint("max_span")?.Quantity is { } sp)
+        if (input.FoilReq.FindConstraint("max_span") is { Quantity: { } sp } span && IsStated(span.Tag))
             parts.Add($"span <= {sp.Format()}");
-        if (ResolveObjectiveKnots(input.FoilReq, "cavitation_ceiling") is { } cav)
+        if (StatedKnots(input.FoilReq, "cavitation_ceiling") is { } cav)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation target >= {cav:0.#} kn"));
-        if (input.FoilReq.Stiffness is { } st)
-            parts.Add($"{st.Laminate} {st.Construction.Replace('_', ' ')} stiffness target");
+        if (input.FoilReq.Stiffness is { } st && IsStated(st.LaminateTag))
+            parts.Add($"{st.Laminate} {st.Construction.Replace('_', ' ')}");
+        if (input.FoilReq.Stiffness?.MaxTipDeflection is { Quantity: { } bend } limit && IsStated(limit.Tag))
+            parts.Add($"bending <= {bend.Format()}");
 
         return "Design target: " + string.Join(", ", parts) + ".";
     }
@@ -420,17 +437,6 @@ public static class StudioNarrativeBuilder
                 string.Create(CultureInfo.InvariantCulture, $"Estimated 1g tip deflection is {def1g:0.00}% semispan.")));
         }
 
-        if (list.Count < 2)
-        {
-            list.Add(new StudioProposedAction(
-                rank++,
-                "Refine tip corner rounding for clean vortex roll-up",
-                "/edit tip 22mm",
-                "Smooths tip planform transition to moderate tip suction gradients.",
-                "Reduces projected tip area slightly unless chord is held.",
-                "Tip corner geometry governs outer-span loading and tip-vortex core strength."));
-        }
-
         if (list.Count < 3)
         {
             bool hasCfd = input.CfdGlideLd is not null || input.CfdVCritKnots is not null;
@@ -448,7 +454,14 @@ public static class StudioNarrativeBuilder
 
     /// <summary>The speed the brief asks the wing to reach without cavitation, in knots.</summary>
     public static double? CavitationTargetKnots(FoilReq2Document? foilReq) =>
-        ResolveObjectiveKnots(foilReq, "cavitation_ceiling") ?? ResolveObjectiveKnots(foilReq, "max_speed");
+        StatedKnots(foilReq, "cavitation_ceiling") ?? StatedKnots(foilReq, "top_speed") ?? StatedKnots(foilReq, "max_speed");
+
+    /// <summary>A goal that a person stated: a default, and a speed that Workbench inferred, is no target. The end of a stated range is one.</summary>
+    private static double? StatedKnots(FoilReq2Document? doc, string key) =>
+        IsStated(doc?.FindObjective(key)?.Tag) ? ResolveObjectiveKnots(doc, key) : null;
+
+    private static bool IsStated(FoilReqTag? tag) =>
+        tag is not null && (tag.Kind == "@stated" || tag.Rationale?.StartsWith(StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) == true);
 
     private static double? ResolveObjectiveKnots(FoilReq2Document? doc, string key)
     {

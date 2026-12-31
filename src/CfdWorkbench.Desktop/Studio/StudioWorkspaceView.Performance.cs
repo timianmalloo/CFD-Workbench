@@ -131,20 +131,21 @@ public sealed partial class StudioWorkspaceView
         }, DispatcherPriority.Background);
     }
 
-    private StudioCommandOutcome AnalyzeCandidate(StudioSlashCommand.Analyze command, Stopwatch sw)
+    private async Task<StudioCommandOutcome> AnalyzeCandidateAsync(StudioSlashCommand.Analyze command, Stopwatch sw)
     {
-        if (controller?.Inspection != null) EvaluateCurrentWingLocally();
+        await WorkOutVerdictAsync();
         var input = WalkthroughInput();
         var plan = InfeasibleParameterGriller.BuildPlan(input);
         var lines = new List<string>();
         if (command.FocusText.Length > 0) lines.Add(SanitizeUserText(command.FocusText));
         if (latestLocalEval is { } local)
         {
-            string drag = local.TotalDragNewtons is { } d ? ForceText(d) : local.DragNotAssessed ?? "not recorded";
-            string takeoff = local.TakeoffKnots is { } t ? KnotText(t) : "not recorded";
-            string margin = local.VCritKnots is { } v && input.TopSpeedKnots is { } top ? KnotText(v - top) : "not recorded";
-            lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} ({StudioOrchestrator.LocalPoint(local)}) · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
-            lines.Add($"Takeoff {takeoff} · Cavitation margin at target top speed {margin}");
+            string drag = local.TotalDragNewtons is { } d ? ForceText(d) : local.Point is null ? local.DragNotAssessed ?? "not recorded" : StudioVerdictWords.NotAssessed(local, DisplayUnits);
+            string takeoff = local.TakeoffKnots is { } t && local.Point?.Load is { } carried ? StudioVerdictWords.LowestSpeed(t, carried, DisplayUnits) : "Lowest speed not computed: the brief gives no load.";
+            if (local.Point is { } at) lines.Add(StudioVerdictWords.Point(at, DisplayUnits));
+            lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
+            if (local.Screens is { } screens && StudioScreenWords.Flagged(screens, local.Point?.Load, DisplayUnits) is { } flagged) lines.Add(flagged);
+            lines.Add(takeoff + (local.Screens is null ? "" : " " + StudioScreenWords.Pressure(local.Screens, local.Point?.Load, DisplayUnits)));
             lines.Add(FormattableString.Invariant($"AR {local.AspectRatio:0.##} · span {local.SpanMeters * 1000:0} mm"));
         }
         string? activeSurfaceHash = controller?.Inspection?.Authored.Binding.SurfaceHash;
@@ -170,8 +171,7 @@ public sealed partial class StudioWorkspaceView
         if (controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault() is { } decision)
         {
             lines.Add($"Last decision · {decision.Outcome} · {decision.SelectedCandidateSlug}");
-            foreach (var metric in decision.KeyMetrics ?? [])
-                lines.Add($"{metric.Name} {FormatDecisionMetric(metric)}");
+            lines.AddRange(StudioExplainBuilder.DecisionLines(decision, FormatDecisionMetric, latestLocalEval is { Point: not null } open ? open.SpeedMps / DisciplinePresets.KnotsToMps : null));
         }
         var result = SessionReply(command.RawCommand, "analyze", string.Join("\n", lines), sw);
         if (command.OpenGrill) OpenWalkthrough();

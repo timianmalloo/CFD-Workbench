@@ -21,6 +21,7 @@ internal static class SectionRangeTests
         AnalysisChecks.Check("NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1", XfoilBuildAndR7DeckMatchSpike);
         AnalysisChecks.Check("NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249", AdmittedRangeIsTheRule);
         FlaggedDragTests.Run();
+        StudioLocalPointTests.Run();
         ResultsDragTests.Run();
     }
 

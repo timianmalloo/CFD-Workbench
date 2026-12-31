@@ -19,6 +19,9 @@ internal static class FlaggedDragTests
     private static readonly WaterRecord Salt22 = WaterTable.At(22, OperatingPoints.SaltSalinityGPerKg);
     private static readonly Lazy<byte[]> Made = new(() => Accepted(OwnersKindOfWing()));
     private static byte[] Wing => Made.Value;
+    /// <summary>The made wing of the human's kind, for the checks of the local verdict (ST r6).</summary>
+    internal static byte[] MadeWing => Made.Value;
+    internal static byte[] MadeWingWithRoot(double rootMm) => Accepted(OwnersKindOfWing(rootMm));
     private static readonly Dictionary<double, AnalysisRun?> Runs = [];
 
     internal static void Run()
@@ -225,7 +228,7 @@ internal static class FlaggedDragTests
             .Where(t => t.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Any(p => p.PropertyType == type || typeof(WingSpeedDrag).IsAssignableFrom(p.PropertyType)))
             .Select(t => t.Name).ToArray();
-        Equal("", string.Join(", ", stored), "no record, row or view model stores it");
+        Equal("StudioFlaggedSpeed", string.Join(", ", stored), "no record, row or view model stores it; the flagged line beside the local verdict holds it while it is shown");
     }
 
     /// <summary>The human's wing at 20 kn through the readers of a wing drag in the Analysis project. The optimizer and the goal seeker have their own checks for a point without section drag.</summary>
@@ -257,11 +260,11 @@ internal static class FlaggedDragTests
         Equal(true, rows[1] is { WingDragNcrit2N: null, WingDragNcrit4N: null, CdWingNcrit2: null, CdWingNcrit4: null, LdWingNcrit2: null, LdWingNcrit4: null }, "and none at 20 kn");
     }
 
-    // A file that is not here must not name the type. Part 1b adds the Studio's local verdict and the Analysis pane.
+    // A file that is not here must not name the type. The Studio's local verdict shows it beside the checked one (ST r6).
     private static readonly string[] MayHoldIt =
     [
         "CfdWorkbench.Analysis/FlaggedSectionDrag.cs", "CfdWorkbench.Analysis/IPolarSource.cs", "CfdWorkbench.Analysis/Labels.cs", "CfdWorkbench.Analysis/StripCoupler.cs", "CfdWorkbench.Cli/FlaggedDragOutput.cs",
-        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs"
+        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs", "CfdWorkbench.Analysis/Studio/StudioVerdictScreens.cs", "CfdWorkbench.Analysis/Studio/StudioOrchestrator.cs"
     ];
 
     // The type, its codes, and each member that gives its value under another name.

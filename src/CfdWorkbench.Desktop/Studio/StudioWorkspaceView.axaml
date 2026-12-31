@@ -1296,10 +1296,19 @@
                             Classes="cli-term-action"
                             Content="Explain with assistant" />
                   </Grid>
+                  <StackPanel x:Name="VerdictBusyPanel" IsVisible="False" Spacing="{StaticResource StackGap1}">
+                    <ProgressBar x:Name="VerdictBusyBar" Maximum="100" AutomationProperties.Name="Local verdict progress" />
+                    <TextBlock x:Name="VerdictBusyText" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <TextBlock x:Name="VerdictPointText" Classes="pnl-head" TextWrapping="Wrap" IsVisible="False" />
                   <TextBlock x:Name="VerdictSummaryText"
                              TextWrapping="Wrap"
                              Text="No evaluation data available yet." />
                   <StackPanel x:Name="VerdictGoalRows" Spacing="{StaticResource StackGap2}" />
+                  <TextBlock x:Name="VerdictNotCheckedText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
+                  <Expander x:Name="VerdictDetails" Header="Details" IsVisible="False" HorizontalAlignment="Stretch">
+                    <SelectableTextBlock x:Name="VerdictDetailsText" Classes="pnl-note" TextWrapping="Wrap" />
+                  </Expander>
                   <Border Classes="eval-banner"
                           Background="{DynamicResource SurfaceSoftBrush}"
                           BorderThickness="{StaticResource WarningBandBorder}"

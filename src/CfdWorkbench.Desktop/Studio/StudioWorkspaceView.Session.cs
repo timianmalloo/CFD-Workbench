@@ -23,12 +23,7 @@ public sealed partial class StudioWorkspaceView
         bool restore = ShouldRestoreTranscript(persisted);
         if (persisted is not null)
         {
-            if (persisted.FoilReqs.Count > 0)
-            {
-                var parsedReq = FoilReq2Parser.Parse(StudioRecords.JoinChunks(persisted.FoilReqs[^1].DslLines));
-                if (parsedReq.IsValid && parsedReq.Document is not null)
-                    activeFoilReq = parsedReq.Document;
-            }
+            if (StoredBrief.Latest(persisted) is { } stored) activeFoilReq = stored;
             if (restore)
             {
                 activeUserRawBriefPrompt = RestoredWords(persisted);
@@ -116,8 +111,9 @@ public sealed partial class StudioWorkspaceView
             stage1History.Clear();
             activeEditGrill = null;
             lastObservedSurfaceHash = null;
+            StopVerdict();
             localEvalCache.Clear();
-            latestLocalEval = null;
+            (latestLocalEval, latestVerdictKey, sizingWaits) = (null, null, null);
         }
         streamEntries.Clear();
         terminalHistory = new();
@@ -218,7 +214,7 @@ public sealed partial class StudioWorkspaceView
         };
 
     private void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
-        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null)
+        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null, (string? AcceptedId, string? SurfaceHash)? revision = null)
     {
         if (controller == null) return;
         var session = controller.ActiveSession;
@@ -251,7 +247,7 @@ public sealed partial class StudioWorkspaceView
         {
             if (value is double v && double.IsFinite(v)) metrics.Add(new(name, v, unit, source));
         }
-        string? hash = solvedPlan?.SurfaceHash ?? controller.Inspection?.Authored.Binding.SurfaceHash;
+        string? hash = solvedPlan?.SurfaceHash ?? revision?.SurfaceHash ?? controller.Inspection?.Authored.Binding.SurfaceHash;
         if (ran && activeWingBrief is { } b && (action.StartsWith("wing", StringComparison.Ordinal) || action == "council"))
         {
             Add("Load", b.LoadN, "N", "brief");
@@ -262,6 +258,10 @@ public sealed partial class StudioWorkspaceView
         }
         else if (latestLocalEval is { } local && local.SurfaceHash == hash)
         {
+            // The point first: a later reader compares two of these at one speed only.
+            Add("Speed", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn", "local");
+            Add("Angle", local.AlphaDeg, "°", "local");
+            Add("Water temperature", local.Water?.TemperatureC, "°C", "local");
             Add("Lift", local.LiftNewtons, "N", "local");
             Add("Drag", local.TotalDragNewtons, "N", "local");
             Add("Takeoff", local.TakeoffKnots, "kn", "local");
@@ -271,7 +271,7 @@ public sealed partial class StudioWorkspaceView
         var cleanVetoes = vetoes.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
         var cleanRepairs = repairs.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
         var decision = StudioRecords.CreateDecision(action, outcome, cleanPrompt, cleanSummary, selected?.CandidateSlug,
-            selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? session.CurrentAcceptedId, hash,
+            selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? revision?.AcceptedId ?? session.CurrentAcceptedId, hash,
             report?.FeasibleCount, report?.EvaluationsRun, council?.Seats.Select(s => $"{s.ProviderKind} · {s.ModelId}").ToArray(),
             cleanVetoes, cleanRepairs, metrics);
         try { UpdateSessionBadge(session.AppendStudioDecision(decision)); }
