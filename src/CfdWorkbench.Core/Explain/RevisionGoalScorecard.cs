@@ -299,7 +299,7 @@ public sealed record RevisionGoalScorecardReport(
 public static class RevisionGoalScorecard
 {
     public const string NoTarget = "No target stated"; // COPY-2400
-    public const string LowestSpeedNotice = "The lowest speed is computed. Stall is not modelled; the real lowest speed may be higher."; // COPY-2401
+    public const string LowestSpeedNotice = "The lowest speed is computed: from there the wing carries the load inside every limit of the lift method. Stall is not modelled; the real lowest speed may be higher."; // COPY-2401
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     public static RevisionGoalScorecardReport Compare(
@@ -396,7 +396,7 @@ public static class RevisionGoalScorecard
         {
             rows.Add(BuildOptionalRow(
                 metricId: "takeoff_kn",
-                label: $"Lowest speed at which the wing carries the load{(targets.RiderLoadNewtons is { } load ? $" of {Fmt(load, "0")} N" : "")}, inside every limit of the lift method", // COPY-2401
+                label: $"Lowest speed{(targets.RiderLoadNewtons is { } load ? $" (load {Fmt(load, "0")} N)" : "")}", // COPY-2401
                 explainTopicId: "setup.takeoff-stall-speed",
                 targetDisplay: targets.MaxTakeoffKnots is { } tk ? $"<= {Fmt(tk, "0.0")} kn" : NoTarget, // COPY-2402
                 revisions: revisions,
@@ -404,7 +404,7 @@ public static class RevisionGoalScorecard
                 formatValue: v => $"{Fmt(v, "0.0")} kn",
                 formatDelta: d => $"{Signed(d, "0.0")} kn",
                 classify: v => targets.MaxTakeoffKnots is { } tk
-                    ? (v <= tk ? GoalSatisfactionKind.Met : GoalSatisfactionKind.Gap)
+                    ? (v <= tk - 0.5 ? GoalSatisfactionKind.Met : v <= tk ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)   // as the verdict says it
                     : GoalSatisfactionKind.Informational,
                 missing: r => r.LowestSpeedNotComputed));
         }

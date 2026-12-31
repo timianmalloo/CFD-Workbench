@@ -203,7 +203,7 @@ public static class SetupNotebookWave5ExplainTests
             string all = string.Join("\n", drawn);
             Require(!drawn.Contains("Pass"), "A row of a wing that cannot take off reads Pass: " + all);
             foreach (string words in new[] { "CL 1.290, beyond the lift method, which ends at 1.0, needed to carry 1226 N at 10.0 kn (assumed: 15 kg of gear)", "CL needed <= 0.95", "<= 840.0 mm (default)",
-                "Wing-only L/D 24.6 at 15.0 kn; not trimmed, the lift is 0.70 times the load", "Lowest speed at which the wing carries the load of 1079 N, inside every limit of the lift method", "<= 10.0 kn" })
+                "Wing-only L/D 24.6 at 15.0 kn; not trimmed, the lift is 0.70 times the load", "Lowest speed (load 1079 N)", "<= 10.0 kn" })
                 Require(drawn.Contains(words), $"Missing '{words}' in: {all}");
             Require(drawn.Count(t => t == "No target stated") == 3, "The glide clause, the taper row and the L/D row name no target: " + all);
             Require(!all.Contains("\u0394Takeoff", StringComparison.Ordinal), "The comparison shows the difference of two goals as a takeoff change: " + all);

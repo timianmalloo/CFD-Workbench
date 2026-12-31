@@ -114,7 +114,7 @@ internal static class StudioVerdictTests
         // The scorecard of the revisions takes its lowest speed from the same function, load and water (Ruling 438, AW-04).
         string Card() => string.Join("\n", Texts(studio, "RevisionScorecardPanel"));
         for (var clock = Stopwatch.StartNew(); Card().Contains(WingLowestSpeed.Working, StringComparison.Ordinal) && clock.Elapsed.TotalSeconds < 20; Thread.Sleep(5)) Dispatcher.UIThread.RunJobs();
-        Require(Card().Contains(FormattableString.Invariant($"{local.TakeoffKnots:0.0} kn"), StringComparison.Ordinal) && Card().Contains("carries the load of 883 N, inside every limit", StringComparison.Ordinal), $"{local.TakeoffKnots} kn on the scorecard: " + Card());
+        Require(Card().Contains(FormattableString.Invariant($"{local.TakeoffKnots:0.0} kn"), StringComparison.Ordinal) && Card().Contains("Lowest speed (load 883 N)", StringComparison.Ordinal), $"{local.TakeoffKnots} kn on the scorecard: " + Card());
         var ledger = StudioOrchestrator.BuildLedger(local, null, null);
         Require(ledger.Any(f => f.Name == "speed (kn)" && Math.Abs(f.Value - 13.5) < 1e-6) && ledger.Any(f => f.Name == "water temperature" && f.Value == 22), "the ledger");
         Do(studio, "/edit tip-chord 40mm");

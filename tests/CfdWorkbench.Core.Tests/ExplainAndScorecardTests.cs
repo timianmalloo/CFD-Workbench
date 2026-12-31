@@ -201,9 +201,9 @@ internal static class ExplainAndScorecardTests
             var goals = Goals("target_area: ~ 700 cm2 soft(0.9) @stated;", "takeoff_speed: <= 10 kn high @stated;");
             var at = Wing("r1") with { TakeoffSpeedKnots = 10.0 };
             var report = RevisionGoalScorecard.Compare(goals, [at, at with { RevisionLabel = "r2", TakeoffSpeedKnots = 11.7 }]);
-            Equal("<= 10.0 kn | 10.0 kn Met | 11.7 kn Gap", Shown(report, "takeoff_kn"));
-            Equal("Lowest speed at which the wing carries the load of 834 N, inside every limit of the lift method", report.Rows.Single(r => r.MetricId == "takeoff_kn").Label);
-            Equal(true, report.MandatoryNotices.Contains("The lowest speed is computed. Stall is not modelled; the real lowest speed may be higher."), string.Join(" / ", report.MandatoryNotices));
+            Equal("<= 10.0 kn | 10.0 kn TightMargin | 11.7 kn Gap", Shown(report, "takeoff_kn"));
+            Equal("Lowest speed (load 834 N)", report.Rows.Single(r => r.MetricId == "takeoff_kn").Label);
+            Equal(true, report.MandatoryNotices.Contains("The lowest speed is computed: from there the wing carries the load inside every limit of the lift method. Stall is not modelled; the real lowest speed may be higher."), string.Join(" / ", report.MandatoryNotices));
         });
 
         Check("TvR2_Taper_IsScoredOnlyAgainstTheBrief_AndAnInventedTargetDoesNotRank", () =>
