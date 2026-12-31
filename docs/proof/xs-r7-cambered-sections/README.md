@@ -373,3 +373,22 @@ The wing file has SHA-256 `e939f762cbfed2af7b2a5dc8d532415a8c6d8c68737668724fee5
 3. To fill the absent XFOIL points would close the holes that matter for this wing. A rule for that, for example a third start, must be written before it is run. It would need a ruling.
 4. The blunt trailing edge is probably the larger error for this wing (Inferred, 6.4). A study of it is worth more than a finer comparison with XFOIL.
 5. The check against measured data in `measured-data.md`, part A.
+
+### 6.7 How much of the wing's profile drag lies on points that passed
+
+For Ruling 431, part D1: the CFD and the hydrodynamics lens set the share that a drag needs before it may decide. Computed by `share.py` from the tables of this
+study, after the result; nothing was run, and no share is proposed here.
+
+| Speed | Ncrit of the drag | A. The strip's own point passed | B. Angles held by the rule (Ncrit 2, 4, 9) | C. Angles held at Ncrit 2 and 4 | D. The grid points around the strip passed, at the Ncrit of the drag |
+|---|---|---|---|---|---|
+| 10 kn | 2 / 4 | 91 % / 99 % | 30 % / 28 % | 65 % / 65 % | 100 % / 98 % |
+| 15 kn | 2 / 4 | 97 % / 92 % | 32 % / 32 % | 32 % / 32 % | 39 % / 63 % |
+| 20 kn | 2 / 4 | 94 % / 100 % | 0 % / 0 % | 0 % / 0 % | 36 % / 100 % |
+
+- **A** needs XFOIL on every strip of the wing itself, for both shapes. The rest is absent XFOIL points; no strip was outside.
+- **B** is what the verdicts of 6.1 give. A strip counts when both whole angles around its own angle are held for both judged shapes beside it (root, blend-25, blend-50, cfdw-surf-105,
+  blend-75, tip). A strip above Re 1e6 does not count, because the verdicts end there; at 20 knots that is the inner part of the wing.
+- **D** asks only what stands next to the strip: two shapes, two angles, two Reynolds numbers (up to 1.5e6), at one Ncrit.
+- **Why B is low and A is high:** a hole is one absent XFOIL point among the nine of an angle, and it takes away the drag of a whole piece of the span. At 20 knots two absent points
+  (blend-50 at 0 degrees and blend-75 at -1 degree, both at Re 1e6, Ncrit 2) and the end of the range at Re 1e6 bring it to zero, although every strip that XFOIL solved agrees within 1 %.
+- So a share on B measures mostly whether XFOIL converged. A share on A measures agreement, and it costs an XFOIL run for each wing.
