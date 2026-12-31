@@ -222,7 +222,7 @@ One function answers "what drag has this wing at this speed": a checked drag, a 
 | P3 | no angle, or outside the method | No drag at {top} kn: no angle from −4° to 10° carries {load}. — or: No drag at {top} kn: carrying {load} takes part of the wing beyond what the lift method covers. |
 | P4 | the explanation of P1 | Above Reynolds number {limit} the section drag was compared with XFOIL on one section only, NACA 0012, at 1,500,000. That is agreement with another calculation, not with a measurement. No error is known for another section. |
 
-Here {a} and {b} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350 to 2353. Ruling 425 approves the build. Hydrodynamics and UX have read P1 to P4 and the line for a stated cruise speed: cleared, with the two changes that P1 now holds. CFD reads the words with the build of CN r3e. The phrases of P1 and P4 are those of the flagged drag as built (`133a0e61`). The Coordinator decides who builds the display, after CN r4 has joined.
+Here {a} and {b} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350 to 2353. Ruling 425 approves the build. Hydrodynamics and UX have read P1 to P4 and the line for a stated cruise speed: cleared, with the two changes that P1 now holds. CFD reads the words with the build of CN r3e. The hydrodynamics lens changed two phrases of P1 and added the last sentence of P4 at its read of the build. The code at `133a0e61` still holds the older phrases (V, `Labels.cs:273`, COPY-2360); the display takes the words that stand here. The Coordinator decides who builds the display, after CN r4 has joined.
 
 | Check of the display | Fault that makes it red |
 |---|---|
