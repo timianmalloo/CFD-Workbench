@@ -1990,7 +1990,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "93af924c5031d14fd95bb3111066e480f0744253189e41be982a0d4ba687b562"
+      "sourceSha256": "b1cb7b1e39ab4d8ad75dd42d0c63488b619f808232c31675da375ad2a9397c08"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -3158,7 +3158,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f1e4bb16db6eb5b78838e6737f8d1e4fa2ef4cfe112b60686f3332442c1a158f"
+      "sourceSha256": "f95a9ae688e1b6df95407c68113c60fba60976f731936458a243826875aedd8d"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -4753,7 +4753,47 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9438b72a2bb0b5f0b3c270812c89dd9676665e32d925f58d190c4e606244cc2b"
+      "sourceSha256": "b7d9d4b2a0448123ccccdcbb41a8a5ed327df694dc76ed3b94375c7f9e0aaef4"
+    },
+    {
+      "id": "design-cfd-run-start-record",
+      "path": "docs/design/cfd-run-start-record.md",
+      "title": "Design: the start record of a CFD run (FR-197)",
+      "type": "design",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design, revision 6 — revision 5 was cleared with changes by the Data and Persistence lens (Astra, on 99ae21b2) and built in RL r2; revision 6 takes the reads of the build (020d3722) and is not read again yet",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One append-only file in the case folder says that a CFD run started and that its work has ended. A run is in flight while its process holds a lock on the file, and interrupted when it has a start line, no later line and no holder; a Stop whose kill was not confirmed stays interrupted. A file that cannot be judged protects its folder. Start-up, retention and the refusal of a second solve read that one file. The project file does not change.",
+      "tags": [
+        "cfd",
+        "run-loop",
+        "persistence",
+        "data-model",
+        "recovery",
+        "retention"
+      ],
+      "links": [
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0011-analysis-run-storage",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5bec0f2fd890e72e226cb034b9051bcdf4025e78bb3cf17d682bf96b3c4c2b54"
     },
     {
       "id": "design-compatible-fit",
@@ -4844,7 +4884,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "92b9121b027c491a8fff92ff5ed914ce55800a7c8c4b1ff704ab27a9edde974d"
+      "sourceSha256": "515a9c81f5f6852f6d845afe5d90c904aec6826530f6292defb16f2a388917a1"
     },
     {
       "id": "design-cross-profile-abscissa",
@@ -6639,7 +6679,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "379285ee2878454a00e6f90a025bf01ec74fbd7be75f27e9d82196ec0e68f635"
+      "sourceSha256": "3df249ddd7247f994e67cbe06e99d8c89ba6bbf10fdc6e432b1e546f00a4d806"
     },
     {
       "id": "design-solve-setup-dialogue",
@@ -7298,6 +7338,44 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "915aa2d27250f12d3f378ade1408e336842365b6e5576a2ce9404b2dc1135d14"
+    },
+    {
+      "id": "mockup-council-native-design",
+      "path": "docs/mockups/council-native-design.md",
+      "title": "Studio review of the designer-led council",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Use the offline review surface to compare a native designer turn, response instructions, open claims and checked geometry.",
+      "tags": [
+        "mockup",
+        "council",
+        "design",
+        "foildsl"
+      ],
+      "links": [
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-council-native-design",
+          "rel": "documents"
+        },
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e4d589513dc3c42f94381f67c71739eaf14548a7edd74395b60f02ca948775d4"
     },
     {
       "id": "mockup-dx-section-polar-states",
@@ -9066,7 +9144,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7a63fa4d20dd759947dc20ab929eae3297f8216c8aed2d7c797132beb4647ba2"
+      "sourceSha256": "b6eeeca9366476b2563e1150aa8e25a6689dadac0f5835dfe82a5729a1d30d77"
     },
     {
       "id": "domain-experts",
@@ -11214,6 +11292,44 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c5552badfbe01fa8fa79a07d819d436b6ab333d6f0afaf4b299998ca93a0f3a"
     },
     {
+      "id": "proof-council-native-design",
+      "path": "docs/proof/council-native-design/README.md",
+      "title": "Proof of native delivery and source review",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Reproduce provider message fidelity and exact source assessment offline, with fault controls and open release criteria.",
+      "tags": [
+        "council",
+        "proof",
+        "delivery",
+        "foildsl"
+      ],
+      "links": [
+        {
+          "to": "design-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "decision-council-independent-review",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1104899d41b0f81e44d706498f3d9836e0fc5a798a3fdde2eb7be6ef52b07bf4"
+    },
+    {
       "id": "proof-cpy-cause-rows",
       "path": "docs/proof/cpy/cause-rows.md",
       "title": "Track CPY, Ruling 148 - proposed plain-cause rows for DOC-/DSL- codes",
@@ -12236,10 +12352,22 @@ window.DOCS_INDEX = {
         {
           "to": "architecture-entry",
           "rel": "relates-to"
+        },
+        {
+          "to": "spec-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "mockup-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-council-412",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28c12e3e18f5cde2553bc5e7615cc21e3562aba8a7c5511033c0838cd1cf5204"
+      "sourceSha256": "5cde3344f8ad9d1d4ff9a1f1bdca0a022d1e87512067a95e51e4d71ad70b0369"
     },
     {
       "id": "proposal-foil-3d-scanning-metrology-jig-build",
@@ -13013,6 +13141,44 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "ed884bede885fb9d464673cfcf215e6e34855e0337d24b1ee98d3aa1a02aab22"
+    },
+    {
+      "id": "review-council-412",
+      "path": "docs/reviews/council-412-cross-model.md",
+      "title": "Cross-model evidence and unresolved technical objections",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Evidence received from independent readers after the handover, with falsifiers, observed faults and the remaining acceptance boundaries.",
+      "tags": [
+        "review",
+        "council",
+        "coordination",
+        "evidence"
+      ],
+      "links": [
+        {
+          "to": "decision-council-independent-review",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-council-412",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-council-native-design",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "cf4c292b04c3c00772d6dd3dc7c1f69df94b1a6f25ab9abdbe719e63a5f9c06f"
     },
     {
       "id": "review-foildsl-independent",
@@ -15085,7 +15251,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bed810be97c70d3e092917da9a7e1012647a72e4c466a7735e343de5e47a9543"
+      "sourceSha256": "3338d4f7e00dd5de9306b48eaa40d572cea98305dae0cd99cb2cefdf0ac2151e"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -16514,7 +16680,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ddf149d8530a4634fcea01a5ee3380ff9854eb823eb28fa4c23b44ea5685eeca"
+      "sourceSha256": "9bfb90947653fcd6daf08903c2d0b96396ae3901501e48580c00e2b102cdeb69"
     },
     {
       "id": "kb-hw-integration-and-ai-workflows",
@@ -17260,7 +17426,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e369034ec7fc41f5aac86db9473f6754ecca1afa302501fa17fb329e22779f7b"
+      "sourceSha256": "e8b1446bec5960594cd70b724bb2c41c37a8b061a7d3335d01dd858f197005e5"
     },
     {
       "id": "kb-modern-wingfoil-benchmarks",
@@ -20537,10 +20703,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-local-optimization",
           "rel": "documents"
+        },
+        {
+          "to": "design-council-native-design",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6e5c819dea91b55f155a52ff26e10e0c954c52e61289e756df28a04cdc157daf"
+      "sourceSha256": "1ef2f41a8c5c95d7e0f66219c6a9fb9a189eeffa6ccfb5213fd33eff18690691"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -25254,6 +25424,59 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c5fb18d7b7b0f9f2acb5b22e6a7a413d1d133b98929c270c8fb333b53dd7bae"
     },
     {
+      "id": "proof-live-gpu-cl-paths",
+      "path": "docs/proof/live-gpu-cl-paths/README.md",
+      "title": "Live GPU lift coefficient: the hardware path against the managed paths, before a choice of decimals",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@track-st-r1c",
+      "phase": "implementation",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "The wing lift coefficient of the Live GPU headline on each path that can produce it, on ten wings from -4 to +6 degrees. The three lattice paths give the same number, because it comes from a vortex lattice on the processor. The preview fallback differs by up to 0.0023.",
+      "tags": [
+        "live-gpu",
+        "lift-coefficient",
+        "precision",
+        "fallback"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b220a36698f1a1c927a0cd284d201c0b45126b8f15141ab03ff3bcd55f7efbb6"
+    },
+    {
+      "id": "proof-live-gpu-screen-anchors",
+      "path": "docs/proof/live-gpu-screen-anchors/README.md",
+      "title": "Live GPU screen: the angles where the panels are solved, chosen by measurement",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@track-st-r1c",
+      "phase": "implementation",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to 24 % low near +3 degrees. With -1.5, +1.5 and +3.5 added, on 400 panels, it reads at most 3.4 % low and never above the direct 400-panel solve, on four wings 6.7 to 17.9 % thick. This is about the blend, not water: 200 panels read 3.4 % above 400, so 400 may read above a finer solve.",
+      "tags": [
+        "live-gpu",
+        "critical-speed",
+        "cavitation",
+        "panel-method",
+        "interpolation"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b5e8eca7f5e31666a50c8d60639c8602f8824b21048845cf390ce016f6b7785a"
+    },
+    {
       "id": "proof-live-sweep-pass-rule",
       "path": "docs/proof/sweep/live-sweep-pass-rule.md",
       "title": "W2-S step 1 live proof (five-speed sweep with a restart): pass rule, registered before the run",
@@ -28742,7 +28965,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "472ae46f4481bc27615ce846e50b40bdb2645f67259422aded9b2543af3f98b9"
+      "sourceSha256": "000538f6896f1e0cbb333470b196d4f677b577f1444931022fa19ee3759bfe96"
     },
     {
       "id": "proof-structured-determinant",
@@ -35440,7 +35663,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "0b021f23fefe31c576cfa66c15addd6251d864ac06fbf737b9d00f7d178b7f99"
+      "sourceSha256": "efe4cff954b344d916aae22e89e9574adb7d76d36886374af5eb6337b5d7ea89"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -36179,6 +36402,13 @@ window.DOCS_INDEX = {
       "artifactId": "audit-log"
     },
     {
+      "id": "surface-mockups-council-native-design-guide",
+      "path": "docs/mockups/council-native-design-guide.html",
+      "title": "Council Native Design",
+      "kind": "guide",
+      "description": "Read a how-to guide for a capability in this repository."
+    },
+    {
       "id": "surface-design-adaptive-structured-wing-spacing",
       "path": "docs/design/adaptive-structured-wing-spacing.html",
       "title": "Adaptive Structured Wing Spacing",
@@ -36217,6 +36447,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-cfd-run-pipeline"
+    },
+    {
+      "id": "surface-design-cfd-run-start-record",
+      "path": "docs/design/cfd-run-start-record.html",
+      "title": "Cfd Run Start Record",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-cfd-run-start-record"
     },
     {
       "id": "surface-design-council-native-design",
@@ -36871,6 +37109,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-council-412"
     },
     {
+      "id": "surface-reviews-council-412-cross-model",
+      "path": "docs/reviews/council-412-cross-model.html",
+      "title": "Council 412 Cross Model",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "review-council-412"
+    },
+    {
       "id": "surface-proposals-council-designer-intent",
       "path": "docs/proposals/council-designer-intent.html",
       "title": "Council Designer Intent",
@@ -36933,6 +37179,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "decision-coord-register-idless-rows"
+    },
+    {
+      "id": "surface-mockups-council-native-design",
+      "path": "docs/mockups/council-native-design.html",
+      "title": "Design council · Studio review",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "mockup-council-native-design"
     },
     {
       "id": "surface-dreams-drm-0001-index",
@@ -37405,6 +37659,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-council-intent-rev4"
     },
     {
+      "id": "surface-proof-council-native-design-readme",
+      "path": "docs/proof/council-native-design/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-native-design"
+    },
+    {
       "id": "surface-proof-foildsl-expressiveness-readme",
       "path": "docs/proof/foildsl-expressiveness/README.html",
       "title": "Readme",
@@ -37419,6 +37681,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-fr137-dpi150"
+    },
+    {
+      "id": "surface-proof-live-gpu-cl-paths-readme",
+      "path": "docs/proof/live-gpu-cl-paths/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-live-gpu-cl-paths"
+    },
+    {
+      "id": "surface-proof-live-gpu-screen-anchors-readme",
+      "path": "docs/proof/live-gpu-screen-anchors/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-live-gpu-screen-anchors"
     },
     {
       "id": "surface-proof-notebook-schema-refusal-readme",
@@ -37820,5 +38098,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "0a4925f2ab3d78938beacb715f3dac685e0dae57fc49cc4fa5d50b85269da64b"
+  "graphSha256": "b351e589e5409daee272bc9954778816e443249b03b254d0b7cc903ffb0ee3e9"
 };
