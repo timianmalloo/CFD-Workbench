@@ -1,6 +1,6 @@
 ---
 id: proof-xs-r8-measured-sections
-title: "XS r8 (rule, before the CFD lens's read): the section estimate against measured lift and drag of two cambered sections"
+title: "XS r8 (rule): the section estimate against measured lift and drag of two cambered sections"
 type: proof-pack
 status: draft
 owner: "@timianmalloo"
@@ -13,12 +13,13 @@ links:
 review-by: "2027-06-30"
 summary: >-
   The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA
-  4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; the CFD lens reads the rule first, with its veto.
+  4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. The CFD lens cleared the rule with four changes, which it holds, before any comparison.
 ---
 
 # XS r8, the rule: the section estimate against measurements
 
-**Nothing was run.** Ruling 431 (part D4) orders the study; the CFD lens reads this rule, with its veto, before any comparison. After its clearance the rule changes only to correct a fact.
+Ruling 431 (part D4) orders the study. The CFD lens cleared this rule with four changes, and the text holds them: lift points that are too wide to decide, how the tables are interpolated, the words for the water data, and Re 0.80e6 as shown only.
+No table was typed and nothing was run before that. From here the rule changes only to correct a fact.
 
 ## 1. The question, and how independent the data are
 
@@ -36,7 +37,7 @@ Does the product give the lift and the drag that were measured on a cambered sec
 |---|---|---|---|
 | **A1** Eppler 387, Illinois, NREL/SR-500-34515, clean, appendix B | lift, drag | Re 2e5 and 3e5; 1e5, 3.5e5, 4.6e5 and 5e5 shown | as built, "E387 (E)", appendix A |
 | **A2** Eppler 387, Langley, NASA TM-4062, table B1, rising angle, no tape | lift, drag | Re 2e5 and 3e5; 1e5 shown | measured contour, table I |
-| **B** NACA 4412 **in water**, Caltech report 47-5, table IA | lift alone | Re 0.80e6, 1.09e6, 1.31e6 | the catalog section, 12 % |
+| **B** NACA 4412 **in water**, Caltech report 47-5, table IA | lift alone | Re 1.09e6 and 1.31e6; 0.80e6 shown, because the author of the report trusts his two lowest speeds less (gaps at the ends of the model) | the catalog section, 12 % |
 
 Re 1e5 is shown only: a separation bubble rules the drag there. Each table is typed from the page image twice, by two sessions, and must be equal. The estimate is the product's own (`CstFit.Fit`, `NeuralFoilPolarSource.Evaluate`) on each model's contour, at the printed Re.
 **Ncrit 9 counts for A**, named now, for tunnels near 0.1 % turbulence; 7 and 11 are shown, and 2 and 4, which a wing drag uses. For B the turbulence is called high, with no number: the lift is computed at 2, 4 and 9 and must pass at all three. A fit residual above 6.5e-4 chords ends the set, by name.
@@ -45,17 +46,17 @@ Re 1e5 is shown only: a separation bubble rules the drag there. Each table is ty
 
 **A point passes when the difference lies within the combined uncertainty U of the measurement**, both tunnels and the reading of the source included. No allowance is made for the estimate.
 
-- **Drag**, at equal lift, for Cl 0.2, 0.3 to 1.0. For each tunnel e = ln(Cd estimate / Cd measured), on its own contour; E is the mean of the two. **U² = (u₁² + u₂²) / 4 + (Δ / 2)² + r².**
+- **Drag**, at equal lift, for Cl 0.2, 0.3 to 1.0. Tables are interpolated linearly in Cl between neighbouring rows, never beyond them. For each tunnel e = ln(Cd estimate / Cd measured), on its own contour; E is the mean of the two. **U² = (u₁² + u₂²) / 4 + (Δ / 2)² + r².**
   u₁ = 2.3 % (A1 states under 1 %, 1.5 % and about 1.5 %; root of the squares). u₂ = 0.00026 / Cd at Re 2e5 and 0.00022 / Cd at 3e5 (A2, table A1, given at 4 degrees and used for all angles: `assume:`). Δ = ln(Cd A1 / Cd A2).
   r = 0.00005 / Cd, half of the last printed digit. If the tunnels agree, U is about 1.6 %; at Δ = 5 % it is about 3 % (calculated).
 - **Lift**, at equal angle, -2 to 6 degrees by 1. E and U in the same way. u₁ = root of (1.5 % of Cl)² and (0.08 degrees × 0.11 per degree)². u₂ = 0.001 (A2, table A1); it states no uncertainty of its angle, and that is written beside each result. For B: U² = (2.5 % of Cl)² + 0.013². That is its
-  whole wall correction and the spread of its repeats; the report states no uncertainty of its lift, so this is the author's reading, and the CFD lens may change it before clearance.
-- **Too wide to decide.** A drag point with |Δ| over 0.05 is *undecided*: a wide disagreement of the tunnels may not make a pass easier. If more than half of the points of a Re are undecided, that Re has no verdict.
+  wall correction and the spread of its repeats. The source states no uncertainty, and the words of a pass say so.
+- **Too wide to decide.** A drag point with |Δ| over 0.05 is *undecided*. A lift point with |Δ| over 0.02 is undecided. A wide disagreement of the tunnels may not make a pass easier. If more than half of the points of a Re are undecided, that Re has no verdict.
 - **Order.** Δ and U are computed and committed first, from the tables alone. Only then is the estimate computed.
 
 | Outcome, for each set, quantity and Re | Words, and nothing more |
 |---|---|
-| Every decided point passes | "Within the uncertainty of the measurement, for Eppler 387, in air, at Ncrit 9", with Re and the range of lift. For B: "Lift within the uncertainty of the measurement, for NACA 4412, in water" |
+| Every decided point passes | "Within the uncertainty of the measurement, for Eppler 387, in air, at Ncrit 9", with Re and the range of lift. For B: "Lift within 2.5 % and 0.013 of the measurement, for NACA 4412, in water; the source states no uncertainty." |
 | Some pass | The same for unbroken ranges of three points or more; every other point with its sign and size |
 | None | "Outside the uncertainty of the measurement", with the mean difference and its sign |
 
