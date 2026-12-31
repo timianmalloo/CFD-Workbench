@@ -858,6 +858,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 string summaryJoin = extracted.SummaryParts.Count > 0
                     ? string.Join(", ", extracted.SummaryParts)
                     : activeFoilReq.Brief.Discipline;
+                // A word of the person in the summary is no copy of ours. When the lint stops at one, the reading below still names every value.
+                if (!StudioNarrativeBuilder.IsCopyClean(summaryJoin, out _)) summaryJoin = "as read below";
                 string briefReceipt = SanitizeUserText(
                     $"Recorded local brief targets ({summaryJoin}). Configure assistant for synthesis, or use /grill or Run offline preset.");
                 var briefOutcome = new StudioCommandOutcome(true, false, "prompt", briefReceipt);

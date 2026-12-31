@@ -39,6 +39,7 @@ internal static class WingRecipeSizeTests
                 Equal(true, wing.GaveWay![0] is { Relation: WingLimitRelation.AtMost, Stated: 95 } way && Math.Abs(way.Actual - Built(wing).RootChordMeters * 1000) < 0.01, Line(wing));
             }
         });
+        Check("WingRecipe_AScreenBeyondTheMethodInforms", ScreenBeyondTheMethod);
         Check("WingRecipe_ReferenceBriefsFromTextToResult", () =>
         {
             foreach (var (name, discipline, text) in new[]
@@ -56,15 +57,48 @@ internal static class WingRecipeSizeTests
                     Console.WriteLine($"INFO {name}: {Line(plan)} | offered {wing.Feasible} | steady from {wing.LowestSteadySpeedKn} kn | notes {string.Join(", ", (wing.SpeedNotes ?? []).Select(n => FormattableString.Invariant($"{n.State} {n.SpeedKn} {n.NeededCl:0.00}/{n.GivenCl:0.00}")))} | drag {wing.WeightedDragN:0.0} N | {wing.RefusalReason}");
                 }
                 Equal(true, report.FeasibleCount > 0, name + " gets a wing");
-                // The stored report has the new member only when a stated speed is not met.
+                if (Environment.GetEnvironmentVariable("CFDW_RECIPE_REPORTS") is { Length: > 0 })
+                    foreach (var wing in report.Candidates)
+                    {
+                        // The strips of each measured speed, by the evaluator of the drafts: how far each lies inside the lift method.
+                        double[] at = [.. (wing.LowestSteadySpeedKn is { } low && wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true ? new[] { low } : []), .. brief.OperatingTargets.Select(t => t.SpeedKn).Where(v => wing.SpeedNotes?.Any(n => n.State == WingSpeedState.NotMet && n.SpeedKn == v) != true)];
+                        string own = System.Text.RegularExpressions.Regex.Replace(text, "[0-9]+ to [0-9]+ kn", string.Join(" kn, ", at.Select(v => v.ToString("0.#", CultureInfo.InvariantCulture))) + " kn");
+                        var judged = new WingSourceEvaluator().Evaluate(new WingDraftSetup(Brief(discipline, own), WingRequestReader.Read(own)), System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks))), 8, default);
+                        foreach (var p in judged.Points)
+                            Console.WriteLine(FormattableString.Invariant($"INFO strips {name} {wing.CandidateSlug}: {p.SpeedKn} kn, alpha {p.AlphaDeg:0.00}, peak strip CL {p.Envelope?.PeakClLocal:0.000} at eta {p.Envelope?.PeakClEta:0.00}, {p.Envelope?.Outside} of {p.Envelope?.Judged} strips outside, most from zero lift {p.Envelope?.MostFromZeroLiftDeg:0.0} deg, drag {p.Drag} {p.DragNcrit2Newtons:0.0}/{p.DragNcrit4Newtons:0.0} N, cavitation margin {p.CavitationMargin:0.00}"));
+                    }
+                // What holds every stated size stands first, then what misses a wish, then what is outside a constraint.
+                var offered = report.Candidates.Where(c => c.Feasible).ToArray();
+                Equal(string.Join(",", offered.Select(c => c.Misses).Order()), string.Join(",", offered.Select(c => c.Misses)), name);
+                Equal(0, report.Candidates[0].Misses, name + ": " + report.Candidates[0].CandidateSlug);
+                if (name == "Maui prompt") Equal("surf-gull-carve", report.Candidates[0].CandidateSlug);
+                // The stored report has the new member only when a stated speed is not met or a measured one has no drag.
                 string json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n" });
-                Equal(report.Candidates.Any(c => (c.SpeedNotes ?? []).Any(n => n.State == WingSpeedState.NotMet)), json.Contains("unmetSpeeds", StringComparison.Ordinal), name);
-                Equal(json.Contains("unmetSpeeds", StringComparison.Ordinal) ? 2 : 1, report.SchemaVersion, name);
+                Equal(report.Candidates.Any(c => (c.SpeedNotes ?? []).Any()), json.Contains("speedNotes", StringComparison.Ordinal), name);
+                Equal(json.Contains("speedNotes", StringComparison.Ordinal) ? 2 : 1, report.SchemaVersion, name);
                 if (Environment.GetEnvironmentVariable("CFDW_RECIPE_REPORTS") is { Length: > 0 } folder)
                     File.WriteAllText(Path.Combine(folder, name.Replace(' ', '-') + ".json"), json);
-                Equal(false, json.Contains("speedNotes", StringComparison.OrdinalIgnoreCase) || json.Contains("gaveWay", StringComparison.OrdinalIgnoreCase) || json.Contains("lowestSteady", StringComparison.OrdinalIgnoreCase), name);
+                Equal(false, json.Contains("gaveWay", StringComparison.OrdinalIgnoreCase) || json.Contains("lowestSteady", StringComparison.OrdinalIgnoreCase), name);
             }
         });
+    }
+
+    /// <summary>Ruling 428 D1: the wing of the second brief is offered with its row, and the same margin at a stated speed bars.</summary>
+    private static void ScreenBeyondTheMethod()
+    {
+        const string sizes = ", area 650 to 800 cm2, AR 10 to 12, span under 950 mm, root chord 115 to 130 mm";
+        WingGoalSeekCandidateResult Bell(string speeds, params double[] required)
+        {
+            var brief = Brief("wingfoil-freeride", speeds + sizes) with { RequiredSpeedsKn = required };
+            return new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist().Strategize(brief), 1, 300, 42) { OfferWithUnmetSpeed = true }).Candidates.Single(c => c.CandidateSlug == "fast-bell-freeride");
+        }
+        var added = Bell("8 to 22 kn");
+        Equal(true, added.Feasible, added.RefusalReason ?? "");
+        Equal(true, added.LowestSteadyScreen is { Margin: < 0 }, "the row of the screen");
+        double low = added.LowestSteadySpeedKn!.Value;
+        var stated = Bell(FormattableString.Invariant($"{low} to 22 kn"));
+        Equal("OPT-CAVITATION", stated.RefusalCode, "the same margin at a stated speed bars");
+        Equal(added.LowestSteadyScreen!.SpeedKn, low);
     }
 
     private static WingEstimates Built(WingStrategyCandidateRecord wing) => WingEstimates.From(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "check", 0);

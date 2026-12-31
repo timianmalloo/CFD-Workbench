@@ -116,7 +116,7 @@ internal sealed class WingCandidatePane : StackPanel
         string? id = Selected?.CandidateId;
         candidates.Items.Clear();
         IEnumerable<WingGoalSeekCandidateResult> rows = report.Candidates;
-        if (sorted) rows = rows.OrderBy(c => !c.Feasible).ThenBy(c => c.WeightedDragN);
+        if (sorted) rows = rows.OrderBy(c => !c.Feasible).ThenBy(c => c.Misses == 2).ThenBy(c => c.WeightedDragN);
         int index = 0;
         foreach (var c in rows)
         {
@@ -163,7 +163,8 @@ internal sealed class WingCandidatePane : StackPanel
             if (c.CandidateId == id) index = candidates.Items.Count;
             candidates.Items.Add(row);
         }
-        if (candidates.Items.Count > 0) candidates.SelectedIndex = index;
+        // A wing outside a constraint is shown, and it is never the one that is chosen for the person.
+        if (candidates.Items.Count > 0 && !(id is null && (candidates.Items[index] as ListBoxItem)?.Tag is WingGoalSeekCandidateResult { Feasible: true, Misses: 2 })) candidates.SelectedIndex = index;
     }
 
     private void HandleKeys(object? sender, KeyEventArgs e)
@@ -204,6 +205,7 @@ internal sealed class WingCandidatePane : StackPanel
         string warnings = string.Join(" ", c.GuardVerdict.Warnings.Select(w => WingUserText(w, "Screening warning.")));
         string rules = string.Join(" · ", c.RuleCitations.Select(r => r.Title));
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +
+            string.Concat(WingLines(c, report.Brief.StatedLimits).Select(l => l + "\n")) +
             (c.Feasible ? $"Trim · {WingUserText(c.Proxies.FuselageTrimProvenance, "not applied")}" : WingGuardReason(c)) +
             (warnings.Length == 0 ? "" : $"\n{warnings}") + (rules.Length == 0 ? "" : $"\nRules · {rules}");
         ToolTip.SetTip(detail, string.Join("\n", c.RuleCitations.Select(r => r.Title)));

@@ -85,7 +85,8 @@ public sealed class MultiFidelityGoalSeeker
         ExploitationGuardVerdict GuardVerdict,
         IReadOnlyList<WingSpeedCavitation>? SpeedCavitation,
         IReadOnlyList<WingSpeedNote>? SpeedNotes = null,
-        double? LowestSteadySpeedKn = null);
+        double? LowestSteadySpeedKn = null,
+        IReadOnlyDictionary<double, (double Ncrit2, double Ncrit4)>? DragBySpeed = null);
 
     private sealed record ArchetypeSearchOutcome(
         int ArchetypeIndex,
@@ -181,7 +182,7 @@ public sealed class MultiFidelityGoalSeeker
         activity?.SetTag("feasible", feasibleCount);
 
         return new WingGoalSeekReport(
-            SchemaVersion: resultCandidates.Any(c => c.UnmetSpeeds is not null) ? WingReportModels.UnmetSpeedSchemaVersion : WingReportModels.CurrentSchemaVersion,
+            SchemaVersion: resultCandidates.Any(c => c.SpeedNotes is not null) ? WingReportModels.UnmetSpeedSchemaVersion : WingReportModels.CurrentSchemaVersion,
             ArtifactKind: WingReportModels.GoalSeekArtifactKind,
             VerificationStatus: WingReportModels.Unverified3dRansStatus,
             BriefBlake3: brief.BriefBlake3,
@@ -447,6 +448,7 @@ public sealed class MultiFidelityGoalSeeker
         var notes = new List<WingSpeedNote>();
         double? lowestSteadyKn = null;
         int measured = 0, withDrag = 0;
+        var dragBySpeed = new Dictionary<double, (double, double)>();
         double dragN2Sum = 0.0;
         double dragN4Sum = 0.0;
         double minVcritMps = double.PositiveInfinity;
@@ -585,6 +587,7 @@ public sealed class MultiFidelityGoalSeeker
                 dragN2Sum += d2;
                 dragN4Sum += d4;
                 withDrag++;
+                dragBySpeed[target.SpeedKn] = (d2, d4);
             }
 
             // Cavitation screen across pre-prepared stations
@@ -608,6 +611,11 @@ public sealed class MultiFidelityGoalSeeker
             }
             var cav = Cavitation.SelectWing(screens);
             speedCavitation.Add(FlownCavitation(target.SpeedKn, screens, screenAlphas));
+            // At the added lowest speed the wing is at the end of the trim range. Where it stands at or beyond the limits of the lift
+            // method, the screen informs. Inside them it bars, and at every other speed it bars too (Ruling 428 D1).
+            if (!(speedCavitation[^1].Margin > 0) && notes.FindIndex(n => n.State == WingSpeedState.LowestSteady && n.SpeedKn == target.SpeedKn) is >= 0 and var added &&
+                WingSourceEvaluator.IsAtOrBeyondMethod(patched, solvedLattice, strips, cancellation))
+                notes[added] = notes[added] with { BeyondMethod = true };
             if (cav.CriticalSpeed is { } vc && vc < minVcritMps)
                 minVcritMps = vc;
 
@@ -624,10 +632,10 @@ public sealed class MultiFidelityGoalSeeker
 
         if (request.OfferWithUnmetSpeed)
         {
-            // Two of the measured speeds need a drag, and every one passes the cavitation screen (Rulings 417, 418 and 426).
+            // Two of the measured speeds need a drag, and every one passes the cavitation screen (Rulings 417, 418, 426 and 428).
             if (withDrag < 2)
                 return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "OPT-DRAG-SPEEDS", string.Create(CultureInfo.InvariantCulture, $"The drag is known at {withDrag} of {measured} speeds, and two are needed.")) with { SpeedNotes = notes, LowestSteadySpeedKn = lowestSteadyKn };
-            if (speedCavitation.FirstOrDefault(c => !(c.Margin > 0)) is { } bubbles)
+            if (speedCavitation.FirstOrDefault(c => !(c.Margin > 0) && !notes.Any(n => n.BeyondMethod && n.SpeedKn == c.SpeedKn)) is { } bubbles)
                 return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "OPT-CAVITATION", string.Create(CultureInfo.InvariantCulture, $"Cavitation can start at {bubbles.SpeedKn:0.##} kn: the margin is {bubbles.Margin ?? double.NaN:0.00} at {bubbles.Station ?? "the wing"}.")) with { SpeedNotes = notes, LowestSteadySpeedKn = lowestSteadyKn };
         }
         double weightedDragN2 = dragN2Sum / withDrag;
@@ -678,7 +686,8 @@ public sealed class MultiFidelityGoalSeeker
             GuardVerdict: guardVerdict,
             SpeedCavitation: speedCavitation,
             SpeedNotes: notes.Count > 0 ? notes : null,
-            LowestSteadySpeedKn: lowestSteadyKn);
+            LowestSteadySpeedKn: lowestSteadyKn,
+            DragBySpeed: dragBySpeed);
     }
 
     /// <summary>A target of the brief at another speed: the same water and depth, so all follow from the ratio of the speeds.</summary>
@@ -704,18 +713,24 @@ public sealed class MultiFidelityGoalSeeker
     {
         var feasibleOutcomes = outcomes.Where(o => o.Best.Feasible).ToList();
         var nonDominated = new HashSet<int>();
+        // Wings are compared over the speeds at which each of them has a drag: a mean over other speeds is another quantity.
+        double[] common = [.. feasibleOutcomes.Select(o => (IEnumerable<double>)o.Best.DragBySpeed!.Keys).DefaultIfEmpty([]).Aggregate((a, b) => a.Intersect(b)).Order()];
+        double Compared(ArchetypeSearchOutcome o) => common.Length == 0 || common.Length == o.Best.DragBySpeed!.Count ? o.Best.EffectiveDragWithTrimN
+            : Math.Max(common.Average(v => o.Best.DragBySpeed[v].Ncrit2), common.Average(v => o.Best.DragBySpeed[v].Ncrit4)) + (o.Best.EffectiveDragWithTrimN - o.Best.WeightedDragN);
 
         foreach (var a in feasibleOutcomes)
         {
             bool dominated = false;
-            double dragA = a.Best.EffectiveDragWithTrimN;
+            double dragA = Compared(a);
             double vcA = a.Best.CriticalCavitationSpeedKn ?? 0.0;
 
             foreach (var b in feasibleOutcomes)
             {
                 if (ReferenceEquals(a, b)) continue;
-                double dragB = b.Best.EffectiveDragWithTrimN;
+                double dragB = Compared(b);
                 double vcB = b.Best.CriticalCavitationSpeedKn ?? 0.0;
+                // A wing that misses more of what is stated does not put one that holds it in its shadow.
+                if (Misses(b) > Misses(a)) continue;
                 bool noWorse = dragB <= dragA + 1e-12 && vcB >= vcA - 1e-12;
                 bool strictlyBetter = dragB < dragA - 1e-12 || vcB > vcA + 1e-12;
                 if (noWorse && strictlyBetter)
@@ -731,7 +746,8 @@ public sealed class MultiFidelityGoalSeeker
         // Deterministic tie-break sort: (EffectiveDragWithTrimN, -V_crit_kn, SurfaceHash, Slug)
         var orderedPareto = feasibleOutcomes
             .Where(o => nonDominated.Contains(o.ArchetypeIndex))
-            .OrderBy(o => o.Best.EffectiveDragWithTrimN)
+            .OrderBy(Misses)
+            .ThenBy(Compared)
             .ThenByDescending(o => o.Best.CriticalCavitationSpeedKn ?? 0.0)
             .ThenBy(o => o.Best.SurfaceHash ?? "", StringComparer.Ordinal)
             .ThenBy(o => o.StrategyCandidate.CandidateSlug, StringComparer.Ordinal)
@@ -739,7 +755,8 @@ public sealed class MultiFidelityGoalSeeker
 
         var orderedDominated = feasibleOutcomes
             .Where(o => !nonDominated.Contains(o.ArchetypeIndex))
-            .OrderBy(o => o.Best.EffectiveDragWithTrimN)
+            .OrderBy(Misses)
+            .ThenBy(Compared)
             .ThenByDescending(o => o.Best.CriticalCavitationSpeedKn ?? 0.0)
             .ThenBy(o => o.Best.SurfaceHash ?? "", StringComparer.Ordinal)
             .ThenBy(o => o.StrategyCandidate.CandidateSlug, StringComparer.Ordinal)
@@ -756,10 +773,14 @@ public sealed class MultiFidelityGoalSeeker
             results.Add(ToCandidateResult(o, rank++));
         foreach (var o in orderedDominated)
             results.Add(ToCandidateResult(o, null));
+        // What holds the stated sizes stands first, also when another wing has less drag.
+        results = [.. results.OrderBy(r => r.Misses)];
         foreach (var o in orderedInfeasible)
             results.Add(ToCandidateResult(o, null));
 
         return results;
+
+        static int Misses(ArchetypeSearchOutcome o) => o.StrategyCandidate.GaveWay?.Any(g => g.Relation != WingLimitRelation.About && !g.Wish) == true ? 2 : o.StrategyCandidate.GaveWay is { Count: > 0 } || o.StrategyCandidate.TipStaysSharp ? 1 : 0;
     }
 
     private static WingGoalSeekCandidateResult ToCandidateResult(ArchetypeSearchOutcome o, int? paretoRank)
@@ -798,7 +819,7 @@ public sealed class MultiFidelityGoalSeeker
             SurfaceHash: surfaceHash,
             FoilDslBase64Chunks: chunks,
             SpeedCavitation: b.SpeedCavitation,
-            UnmetSpeeds: b.SpeedNotes?.Any(n => n.State == WingSpeedState.NotMet) == true ? b.SpeedNotes : null) { SpeedNotes = b.SpeedNotes, LowestSteadySpeedKn = b.LowestSteadySpeedKn };
+            SpeedNotes: b.SpeedNotes is { Count: > 0 } ? b.SpeedNotes : null) { LowestSteadySpeedKn = b.LowestSteadySpeedKn, GaveWay = s.GaveWay, TipStaysSharp = s.TipStaysSharp };
     }
 
     private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)

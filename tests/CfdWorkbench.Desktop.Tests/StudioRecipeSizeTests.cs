@@ -87,7 +87,7 @@ internal static class StudioRecipeSizeTests
             int next = own.IndexOf("\n  ", 1, StringComparison.Ordinal);
             while (next >= 0 && own[next + 3] == ' ') next = own.IndexOf("\n  ", next + 1, StringComparison.Ordinal);
             if (next > 0) own = own[..next];
-            Require(outside.Length == 0 || own.Contains("Gave way: ", StringComparison.Ordinal), $"{wing.CandidateSlug} leaves {string.Join(", ", outside)} without a word:\n{own}");
+            Require(outside.Length == 0 || own.Contains("Outside your constraints: ", StringComparison.Ordinal), $"{wing.CandidateSlug} leaves {string.Join(", ", outside)} without a word:\n{own}");
         }
         Require(holds > 0, "no outline holds every stated range: " + receipt);
     });
@@ -97,8 +97,8 @@ internal static class StudioRecipeSizeTests
     {
         Require(Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, area 800 to 900 cm2, root chord 90 to 95 mm, span under 900 mm, 12 to 18 kn")).Succeeded, "Setup: the brief");
         string receipt = Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only")).ReceiptLine;
-        Require(receipt.Contains("Gave way: the root chord is ", StringComparison.Ordinal) && receipt.Contains(", not at most 95 mm.", StringComparison.Ordinal), receipt);
-        Require(!receipt.Contains("Gave way: the area", StringComparison.Ordinal) && !receipt.Contains("Gave way: the span", StringComparison.Ordinal), "the area and the span hold: " + receipt);
+        Require(receipt.Contains("Outside your constraints: root chord ", StringComparison.Ordinal) && receipt.Contains(" mm, you asked for 90 to 95 mm.", StringComparison.Ordinal), receipt);
+        Require(!receipt.Contains("constraints: area", StringComparison.Ordinal) && !receipt.Contains("constraints: span", StringComparison.Ordinal), "the area and the span hold: " + receipt);
     });
 
     private static void TooLow()
@@ -108,7 +108,7 @@ internal static class StudioRecipeSizeTests
             {
                 var offered = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
                 Require(offered.Length > 0, "no wing is offered: " + receipt);
-                Require(receipt.Contains("Your 8 kn is not met: it needs a lift coefficient of ", StringComparison.Ordinal) && receipt.Contains("This wing flies steadily from ", StringComparison.Ordinal), receipt);
+                Require(receipt.Contains("Your 8 kn is not met: it needs a lift coefficient of ", StringComparison.Ordinal) && receipt.Contains("The lift method trims this wing from ", StringComparison.Ordinal), receipt);
                 Require(!receipt.Contains("meets", StringComparison.OrdinalIgnoreCase) && !receipt.Contains("run /wing promote", StringComparison.Ordinal), "nothing says that the wing meets the brief: " + receipt);
                 var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
                 Require(refused.RefusalCode == "WING-SPEED-NOT-MET" && refused.ReceiptLine.Contains("8 kn", StringComparison.Ordinal), "a promotion names the speed: " + refused.ReceiptLine);

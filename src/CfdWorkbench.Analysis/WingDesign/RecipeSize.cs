@@ -87,7 +87,7 @@ internal static class RecipeSize
                 WingLimitRelation.Below => actual < limit.Value, WingLimitRelation.AtMost => actual <= limit.Value + 1e-6, WingLimitRelation.Above => actual > limit.Value,
                 WingLimitRelation.AtLeast => actual >= limit.Value - 1e-6, _ => Math.Abs(actual / limit.Value - 1) <= 0.05
             };
-            if (!held) missed.Add(new(limit.Kind, limit.Relation, limit.Value, Math.Round(actual, 2)));
+            if (!held) missed.Add(new(limit.Kind, limit.Relation, limit.Value, Math.Round(actual, 2), limit.Wish));
         }
         return missed;
     }

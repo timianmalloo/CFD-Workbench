@@ -150,6 +150,7 @@ public static class StudioBriefExtractor
     {
         unreadable = null;
         text ??= "";
+        text = WingRequestReader.WithoutQuotations(text);
         // A temperature in words that the person added later stands for the earlier one, also when that one cannot be read.
         if (WingRequestReader.LastPartAt(text) is > 0 and var later && (CelsiusValueRegex.IsMatch(text[later..]) || CelsiusWithoutNumberRegex.IsMatch(text[later..])))
             text = new string(' ', later) + text[later..];
@@ -211,6 +212,8 @@ public static class StudioBriefExtractor
             bool words = TryDetectDiscipline(text, out _) || Regex.IsMatch(text, @"\d\s*\+?\s*(?:mm|cm|m|kg|kn|kts?|knots?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             return new StudioBriefExtractionResult(words, SeedRequested(text), baseDoc, []) { Unreadable = error.Reason };
         }
+        // What the person quotes names no discipline, no water and no stiffness.
+        text = WingRequestReader.WithoutQuotations(text);
         IReadOnlyList<WingBriefValue> Values(WingBriefField field) => request.Brief.Where(b => b.Field == field).ToArray();
 
         // 1. Discipline
@@ -528,7 +531,7 @@ public static class StudioBriefExtractor
     /// What the words leave open about the discipline: null when they name one, "wingfoil" when they say wing foiling and no style,
     /// and "none" when they name none that Workbench knows. The caller names what is assumed.
     /// </summary>
-    public static string? OpenDiscipline(string? text) => string.IsNullOrWhiteSpace(text) || TryDetectDiscipline(text, out _) ? null
+    public static string? OpenDiscipline(string? text) => string.IsNullOrWhiteSpace(text) || TryDetectDiscipline(text = WingRequestReader.WithoutQuotations(text), out _) ? null
         : Regex.IsMatch(text, PlainWingfoil, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? "wingfoil" : "none";
 
     private static bool TryDetectDiscipline(string rawText, out string? discipline)

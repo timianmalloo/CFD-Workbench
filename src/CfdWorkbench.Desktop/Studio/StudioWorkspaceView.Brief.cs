@@ -111,7 +111,7 @@ public sealed partial class StudioWorkspaceView
         // The earlier and the new values together make no brief. The values that are not used are still named.
         catch (ContractError) { lines.AddRange(numbers.Readings.Where(r => r.Unused is not null).Select(r => StudioCopy.WingBriefStated(r.Words, NotUsed(r, r.Unused!)))); }
         if (OpenWaterQuestion is { } question) lines.Add(question);
-        return lines.Count == 0 ? "" : "\n" + SanitizeUserText(string.Join("\n", lines.Prepend(StudioCopy.WingBriefReadBack)));
+        return lines.Count == 0 ? "" : "\n" + string.Join("\n", lines.Prepend(StudioCopy.WingBriefReadBack));
     }
     private bool readingIsDue;
 
@@ -145,8 +145,9 @@ public sealed partial class StudioWorkspaceView
 
     /// <summary>One line for each stated value: the words as typed, what was read, and what the recipe does with it.</summary>
     private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief, string? words) =>
-        read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Earlier ? StudioCopy.WingBriefKept : "")))
+        read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Slip is { } slip ? StudioCopy.WingBriefSlip(slip.Typed, slip.Read) : "") + (r.Earlier ? StudioCopy.WingBriefKept : "")))
             .Concat(StudioBriefExtractor.ReadTemperature(words, out string? written) is null && written is not null ? [StudioCopy.WingBriefStated(written, StudioCopy.WingBriefNotUsed(StudioCopy.WingWaterNotUsed, null))] : [])
+            .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
             .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
@@ -235,7 +236,7 @@ public sealed partial class StudioWorkspaceView
     {
         string value = N(r.Values[^1]);
         // What the person can type instead. A thing that Workbench does not measure has none.
-        string? example = unused.Cause is WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing or WingUnusedCause.Wind or WingUnusedCause.RangeEnd or WingUnusedCause.UpperRadius or WingUnusedCause.Replaced or WingUnusedCause.Notation or WingUnusedCause.OutOfRange ? null : r.UnitClass switch
+        string? example = unused.Cause is WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing or WingUnusedCause.Wind or WingUnusedCause.RangeEnd or WingUnusedCause.UpperRadius or WingUnusedCause.Replaced or WingUnusedCause.Notation or WingUnusedCause.OutOfRange or WingUnusedCause.SameValue or WingUnusedCause.Tolerance ? null : r.UnitClass switch
         {
             "Speed" => $"foil speed {value} kn", "Length" => $"span at most {value} mm", "Area" => $"area at most {value} cm2", "Mass" => $"{value} kg rider",
             "Percent" => $"tip chord under {value} % of the root chord", "None" => $"aspect ratio {value}", "Temperature" => $"water at {value} °C", _ => null
@@ -248,7 +249,7 @@ public sealed partial class StudioWorkspaceView
             WingUnusedCause.UnknownWord => StudioCopy.WingBriefUnknownWord(unused.Word), WingUnusedCause.TurnedAway => StudioCopy.WingBriefTurnedAway(unused.Word), WingUnusedCause.Wind => StudioCopy.WingBriefIsWind,
             WingUnusedCause.NoQuantity => StudioCopy.WingBriefNoQuantity, WingUnusedCause.NoUnit => StudioCopy.WingBriefNoUnit,
             WingUnusedCause.TwoValues => StudioCopy.WingBriefTwoValues, WingUnusedCause.Conflict => StudioCopy.WingBriefConflict,
-            WingUnusedCause.Notation => StudioCopy.WingBriefNotation, WingUnusedCause.OutOfRange => StudioCopy.WingBriefOutOfRange,
+            WingUnusedCause.Notation => StudioCopy.WingBriefNotation, WingUnusedCause.OutOfRange => StudioCopy.WingBriefOutOfRange, WingUnusedCause.SameValue => StudioCopy.WingBriefSameValue, WingUnusedCause.Tolerance => StudioCopy.WingBriefTolerance,
             WingUnusedCause.OtherThing when unused.Word is { } thing => StudioCopy.WingBriefOfThing(thing),
             WingUnusedCause.UpperRadius => StudioCopy.WingBriefUpperRadius, WingUnusedCause.RangeEnd => StudioCopy.WingBriefRangeEnd, _ => StudioCopy.WingBriefOtherThing
         }, example);

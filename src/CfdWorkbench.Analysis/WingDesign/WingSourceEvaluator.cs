@@ -338,6 +338,17 @@ public sealed class WingSourceEvaluator
             : (excused && strips.Count > 0 ? WingDragState.AboveRange : WingDragState.NotAssessed, [.. causes]);
     }
 
+    /// <summary>True when a strip of the wing stands at or beyond a limit of the method record: 10 degrees from zero lift, a strip lift coefficient of 1.0, or its sweep.</summary>
+    internal static bool IsAtOrBeyondMethod(byte[] source, LatticeSolution solved, IReadOnlyList<StripLoad> strips, CancellationToken cancellation)
+    {
+        double[] etas = [.. strips.Select(s => Math.Abs(s.Eta)).Distinct()];
+        var samples = PanelMethod.SampleSections(source, etas, PanelMethod.DefaultPanelCount, cancellation);
+        var zero = etas.Select((eta, i) => (eta, SectionEstimator.Estimate(samples[i], 0, 1e6, cancellation).AlphaL0Deg)).ToDictionary(z => z.eta, z => z.AlphaL0Deg);
+        var reading = EnvelopeOf(strips, s => zero[Math.Abs(s.Eta)], s => solved.Strips[s.J].SweepDeg);
+        var limits = MethodRecord.VlmStrip.Envelope;
+        return !reading.Inside || reading.MostFromZeroLiftDeg >= limits.AlphaEffFromZeroLiftMaxDeg || reading.PeakClLocal >= limits.ClLocalMax;
+    }
+
     /// <summary>True when the drag is missing for one cause alone: a Reynolds number above the section data.</summary>
     internal static bool IsAboveDragRange(byte[] source, IReadOnlyList<StripLoad> strips, WaterRecord water, CancellationToken cancellation) =>
         DragStateOf(strips, PolarAt(source, strips, water, cancellation)).State == WingDragState.AboveRange;
