@@ -19,6 +19,7 @@ internal static class WingRequestRuleTests
         Check("CouncilRequest_TwentyThirdRead", TwentyThird);
         Check("CouncilRequest_FormsAndSlips", FormsAndSlips);
         Check("CouncilRequest_AValueThatIsTakenBackIsNotUsed", TakenBack);
+        Check("CouncilRequest_ACorrectionTouchesOnlyItsOwnQuantity", OnlyItsOwn);
         Check("CouncilRequest_ASecondBoundBelongsToTheQuantityBeforeIt", SecondBounds);
         Check("CouncilRequest_AQuotationIsNoWish", Quotations);
         Check("CouncilRequest_NoModelGetsAQuotation", NoModelGetsAQuotation);
@@ -402,8 +403,42 @@ internal static class WingRequestRuleTests
                 }
         Require(wrong.Count == 0, $"{wrong.Count} of {n} texts use the value that is taken back:\n  " + string.Join("\n  ", wrong.Take(40)));
         // Another quantity between the two stays, and so does what stands beside a value that is only turned away.
-        Table([("area 800 cm2, 10 to 20 kn. I mistyped the area, it is 900 cm2", "10kn 20kn 800:TwoValues 900:TwoValues"), ("span 950 mm, area 800 cm2. The span was wrong, it is 900 mm.", "Area800 950:TwoValues 900:NoQuantity"),
+        Table([("area 800 cm2, 10 to 20 kn. I mistyped the area, it is 900 cm2", "10kn 20kn 800:TwoValues 900:TwoValues"), ("span 950 mm, area 800 cm2. The span was wrong, it is 900 mm.", "Area800 950:OtherValue 900:NoQuantity"),
             ("span 900 mm, not 950 mm", "Span900 950:TurnedAway"), ("rider 80 kg, my friend is 95 kg, 12 to 18 kn", "12kn 18kn RiderMass80 95:OtherThing"), ("area at least 700 cm2. The area should be under 900 cm2", "Area>=700 Area<900")]);
+    }
+
+    /// <summary>What the person never took back stays used: two quantities of one unit stand before a correction that can mean one of them.</summary>
+    private static void OnlyItsOwn()
+    {
+        // Two statements of one unit, the name of the second in a correction, its new value, and how the first reads when it is used.
+        (string First, string Second, string Name, string Value, string[] Kept, string[] Opened)[] pairs =
+        [
+            ("8 kg gear", "90 kg rider", "weight", "84 kg", ["KitMass8"], ["RiderMass90"]), ("90 kg rider", "8 kg gear", "gear", "6 kg", ["RiderMass90"], ["KitMass8"]),
+            ("span 950 mm", "root chord 115 mm", "root chord", "125 mm", ["Span950"], ["RootChord115"]), ("root chord 115 mm", "span 950 mm", "span", "900 mm", ["RootChord115"], ["Span950"]),
+            ("tip chord 20 mm", "root chord 115 mm", "root chord", "125 mm", ["TipChord20"], ["RootChord115"]), ("depth 0.4 m", "span 950 mm", "span", "900 mm", ["depth0.4"], ["Span950"]),
+            ("take-off 9 kn", "top speed 20 kn", "top speed", "22 kn", ["9kn", "takeoff_speed<=9"], ["20kn"]), ("top speed 20 kn", "take-off 9 kn", "take-off", "10 kn", ["20kn"], ["9kn"]),
+            ("cruise 14 kn", "top speed 20 kn", "top speed", "22 kn", ["14kn", "cruise_speed~14"], ["20kn"]), ("take-off 9 kn", "cruise 14 kn", "cruise", "15 kn", ["9kn"], ["14kn"])
+        ];
+        // The last two do not name the quantity, so they mean the nearest one before them.
+        string[] words = ["{0}, {1}. I mistyped the {2}, it is {3}.", "{0}, {1}. The {2} was wrong: {3}.", "{0}. {1}. Rounded tips. I got the {2} wrong, it should have been {3}.", "{0}, {1}. I mistyped, it is {3}.", "{0}, {1}. My mistake: {3}."];
+        var wrong = new List<string>();
+        int n = 0;
+        foreach (var p in pairs)
+            foreach (string pattern in words)
+            {
+                n++;
+                string text = string.Format(CultureInfo.InvariantCulture, pattern, p.First, p.Second, p.Name, p.Value);
+                string[] read = Whole(text).Split(" ", StringSplitOptions.RemoveEmptyEntries);
+                if (!p.Kept.All(read.Contains) || p.Opened.Any(read.Contains)) wrong.Add($"\"{text}\": {string.Join(" ", read)}");
+            }
+        // A named speed that is not understood is no second statement of another one.
+        foreach (var (text, kept) in new[] { ("take-off 9 kn. Top speed rather 12 kn", "9kn"), ("top speed 20 kn. Cruise rather 16 kn", "20kn"), ("cruise 14 kn. Stall rather 10 kn", "14kn"), ("sea water at 18 °C. The air was wrong, it is 25 °C", "water18"), ("span 950 mm. The root chord was wrong, it is 125 mm", "Span950") })
+        {
+            n++;
+            string read = Whole(text);
+            if (!read.Split(" ").Contains(kept)) wrong.Add($"\"{text}\": {read}");
+        }
+        Require(wrong.Count == 0, $"{wrong.Count} of {n} texts lose a value that was never taken back, or keep the one that was:\n  " + string.Join("\n  ", wrong));
     }
 
     private static void Structured()
