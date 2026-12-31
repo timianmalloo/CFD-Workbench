@@ -13,7 +13,7 @@ git and the checkout hold - never a session scratchpad - and reports:
   * open seam requests (`coord-core.py request list --json`),
   * unread cross-machine messages (`tools/xmsg.py unread --as <machine>`, never `--mark`) and
     the register's own `check`,
-  * the newest `### Ruling <n>` heading in docs/notes/rulings.md,
+  * the newest ruling heading over every volume of the ruling register (coord_rulings.py),
   * whether every owner/coordinator script the runbook needs exists in the repository.
 
 Dispatch verdict (the FR-051 pause gate, docs/design/durable-session-coordination.md §5):
@@ -38,6 +38,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "docs" / "ai-forward-pack" / "scripts"))
+import coord_rulings  # noqa: E402  (the one definition of the register)
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -48,7 +51,6 @@ for _stream in (sys.stdout, sys.stderr):
 ROOT = Path(__file__).resolve().parents[2]
 LOCKS = ("SOLVER-BUSY", "JOIN-HOLD")
 MACHINES = ("arm64", "x64-gpu")
-RULING = re.compile(r"^#{2,4}\s+Ruling\s+(\d+)\s*[\u2014-]\s*(.*)$")
 # Every script the cold-resume runbook (design §4) calls. Relative to the repository root.
 REQUIRED_SCRIPTS = (
     "docs/ai-forward-pack/scripts/coord-core.py",
@@ -234,18 +236,17 @@ def xmsg(repo):
 
 
 def latest_ruling(repo):
-    rulings = Path(repo) / "docs" / "notes" / "rulings.md"
-    if not rulings.is_file():
-        return {"state": "absent"}
-    best = None
-    with open(rulings, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            match = RULING.match(line.rstrip("\n"))
-            if match and (best is None or int(match.group(1)) > best[0]):
-                best = (int(match.group(1)), match.group(2).strip()[:200])
-    if best is None:
+    """The newest ruling over every volume. A broken register is `invalid`: the older number is never reported."""
+    try:
+        found = coord_rulings.rulings(Path(repo))
+        if not coord_rulings.volumes(Path(repo)):
+            return {"state": "absent"}
+    except coord_rulings.RegisterError as exc:
+        return {"state": "invalid", "code": exc.code, "detail": exc.detail[:200]}
+    if not found:
         return {"state": "none"}
-    return {"state": "ok", "number": best[0], "title": best[1]}
+    best = max(found, key=lambda entry: entry.number)
+    return {"state": "ok", "number": best.number, "title": best.title[:200]}
 
 
 def required_scripts(repo):
@@ -302,7 +303,7 @@ def render(report):
     lines.append("open requests: {}".format(req.get("count", req["state"])))
     lines.append("xmsg unread: {} ({})".format(report["xmsg"].get("unread"), report["xmsg"]["state"]))
     rul = report["latest_ruling"]
-    lines.append("latest ruling: {}".format("Ruling {} - {}".format(rul["number"], rul["title"]) if rul["state"] == "ok" else rul["state"]))
+    lines.append("latest ruling: {}".format("Ruling {} - {}".format(rul["number"], rul["title"]) if rul["state"] == "ok" else " ".join(filter(None, [rul["state"], rul.get("code")]))))
     scripts = report["scripts"]
     lines.append("scripts: {}/{} present{}".format(scripts["required"] - len(scripts["missing"]), scripts["required"],
                                                   "; missing " + ", ".join(scripts["missing"]) if scripts["missing"] else ""))
@@ -332,7 +333,6 @@ def self_test():
     porcelain = "worktree /r\nHEAD abc\nbranch refs/heads/main\n\nworktree /w\nHEAD def\ndetached\n"
     parsed = parse_worktrees(porcelain)
     assert [t["worktree"] for t in parsed] == ["/r", "/w"] and parsed[1]["detached"] is True
-    assert RULING.match("### Ruling 368 \u2014 Wave-3d batch").group(1) == "368"
     assert exit_code({"scripts": {"missing": ["x"]}, "dispatch": "clear"}) == 1
     assert exit_code({"scripts": {"missing": []}, "dispatch": "paused"}) == 3
     print("resume_drill self-test OK")

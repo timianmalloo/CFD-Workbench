@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FR-028: an ADR's frontmatter status matches the ruling that accepted it.
 
-A sentence of docs/notes/rulings.md that names `ADR-NNNN` and says accepted is a decision on that ADR: it withholds
+A sentence of the ruling register (every volume, in order) that names `ADR-NNNN` and says accepted is a decision on that ADR: it withholds
 when it says "not accepted", else it accepts. The last such sentence in register order decides (Ruling 387). A line
 that starts with "ACCEPTED:" accepts every ADR it names (Ruling 52: "ACCEPTED: ... ADR-0006, ADR-0007 and ADR-0009").
 An accepted ADR must say `status: accepted`, or `status: superseded` when its successor is named: another ADR links to
@@ -29,6 +29,8 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "docs" / "ai-forward-pack" / "scripts"))
+import coord_rulings  # noqa: E402  (the one definition of the register)
 ADR_NAME = re.compile(r"^(\d{4})-.*\.md$")
 ADR_REF = re.compile(r"\bADR-(\d{4})\b")
 ACCEPTED = re.compile(r"\baccepted\b", re.IGNORECASE)
@@ -73,7 +75,7 @@ def read_sentences(text: str) -> tuple[dict[str, tuple[int, bool]], set[str]]:
     return decided, superseded
 
 
-def read_tree(root: Path) -> tuple[dict[str, tuple[Path, str | None]], dict[str, tuple[int, bool]], set[str]]:
+def read_tree(root: Path) -> tuple[dict[str, tuple[Path, str | None]], dict[str, tuple[str, int, bool]], set[str]]:
     """The ADRs by number with their status, the register's decisions, and the ADRs whose successor is named."""
     adrs, ids, targets = {}, {}, set()
     for path in sorted((root / "docs" / "adr").glob("*.md")):
@@ -83,7 +85,15 @@ def read_tree(root: Path) -> tuple[dict[str, tuple[Path, str | None]], dict[str,
             adrs[match.group(1)] = (path, field(block, "status"))
             ids[match.group(1)] = field(block, "id")
             targets.update(re.findall(r"\{\s*to:\s*([\w-]+)\s*,\s*rel:\s*supersedes\s*\}", block))
-    decided, superseded = read_sentences((root / "docs" / "notes" / "rulings.md").read_text(encoding="utf-8"))
+    volumes = coord_rulings.volumes(root)
+    if not volumes:
+        raise coord_rulings.RegisterError("RULINGS-VOLUME-MISSING",
+                                          f"{coord_rulings.REGISTER_REL.as_posix()} does not exist")
+    decided, superseded = {}, set()
+    for volume in volumes:  # the order of the volumes is the order of the register: the last sentence decides
+        sentences, named = read_sentences(volume.text)
+        decided.update({key: (volume.rel, *decision) for key, decision in sentences.items()})
+        superseded |= named
     superseded.update(key for key, adr_id in ids.items() if adr_id in targets)
     return adrs, decided, superseded
 
@@ -112,14 +122,14 @@ def main(root: Path = ROOT) -> int:
     for key, (path, status) in sorted(adrs.items()):
         if key not in decided:
             continue
-        line, accepts = decided[key]
+        rel, line, accepts = decided[key]
         why = status_error(status, key in superseded, accepts)
         if why:
             failures.append(f"ADR-STATUS {path.relative_to(root).as_posix()}: {why}; "
-                            f"{'accepted' if accepts else 'withheld'} by docs/notes/rulings.md:{line}")
+                            f"{'accepted' if accepts else 'withheld'} by {rel}:{line}")
     for failure in failures:
         print(failure)
-    accepted = sum(accepts for _, accepts in decided.values())
+    accepted = sum(accepts for *_, accepts in decided.values())
     print(f"ADR status: {len(adrs)} ADRs, {accepted} accepted by a ruling, {len(decided) - accepted} withheld, "
           f"{len(failures)} mismatched", flush=True)
     return 1 if failures else 0
@@ -210,16 +220,47 @@ def self_test() -> int:
             (root / name).write_text(claim, encoding="utf-8", newline="\n")
             if main(root) != code:
                 wrong.append((status, claim))
-    total = len(expected) + len(order) + len(texts) + len(claims)
+    # ADR-STATUS-VOLUMES: the order of the volumes is the order of the register.
+    def split(status: str, *sentences: str) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs" / "adr").mkdir(parents=True)
+            (root / "docs" / "adr" / "0001-a.md").write_text(f"---\nid: adr-a\nstatus: {status}\n---\n",
+                                                             encoding="utf-8", newline="\n")
+            coord_rulings.fixture(root, *(coord_rulings.fixture_volume(n, n).replace(f"text of {n}", sentence.strip())
+                                          for n, sentence in enumerate(sentences, start=1)))
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                code = main(root)
+        return code, output.getvalue()
+
+    volumes = {
+        "accepted in volume 1, withheld in volume 2, the file proposed": (split("proposed", accepts, withholds), 0, ""),
+        "accepted in volume 1, withheld in volume 2, the file accepted": (split("accepted", accepts, withholds), 1,
+                                                                          "withheld by docs/notes/rulings-2.md:"),
+        "accepted in volume 1, volume 2 silent, the file proposed": (split("proposed", accepts, "Nothing.\n"), 1,
+                                                                     "accepted by docs/notes/rulings.md:"),
+        "withheld in volume 1, accepted in volume 2, the file proposed": (split("proposed", withholds, accepts), 1,
+                                                                          "accepted by docs/notes/rulings-2.md:"),
+    }
+    wrong += [name for name, ((code, output), want, line) in volumes.items() if code != want or line not in output]
+    total = len(expected) + len(order) + len(texts) + len(claims) + len(volumes)
     print(f"ADR status self-test: {total - len(wrong)} of {total} cases as expected {wrong}", flush=True)
     return 1 if wrong else 0
 
 
-if __name__ == "__main__":
+def cli() -> int:
     if sys.argv[1:] == ["--self-test"]:
-        sys.exit(self_test())
+        return self_test()
     if sys.argv[1:2] == ["--text"]:
         if len(sys.argv) != 3:
             sys.exit("usage: check-adr-status.py --text <file>")
-        sys.exit(check_text(Path(sys.argv[2]).read_text(encoding="utf-8-sig")))
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT))
+        return check_text(Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
+    return main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(cli())
+    except coord_rulings.RegisterError as error:
+        print(f"ADR-STATUS {error}")
+        sys.exit(1)

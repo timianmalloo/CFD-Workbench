@@ -1249,12 +1249,15 @@ def edit_frontmatter_flags(path, mutate):
     if err: raise SystemExit(f"{path}: {err}")
     flags = [f for f in (fm.get("review-suggested") or []) if isinstance(f, dict)]
     flags, bump = mutate(flags, fm)
-    block = "review-suggested: []" if not flags else \
-        "review-suggested:\n" + "\n".join(
-            '  - { by: %s, on: %s, reason: "%s" }' % (f.get("by",""), f.get("on",""), str(f.get("reason","")).replace('"', "'"))
-            for f in flags)
+    items = ['{ by: %s, on: %s, reason: "%s" }' % (f.get("by",""), f.get("on",""), " ".join(str(f.get("reason","")).split()).replace('"', "'"))
+             for f in flags]
+    # repo-local deviation: a key that stands on one line stays on one line, so a flag moves no line of the document
+    # (the lines of the rulings register are cited), Ruling 409
+    inline = re.search(r"^review-suggested:[ \t]*\[.*\][ \t]*\r?$", head, re.M)
+    block = "review-suggested: [%s]" % ", ".join(items) if inline or not items else \
+        "review-suggested:\n" + "\n".join("  - " + item for item in items)
     if re.search(r"^review-suggested:.*$(?:\n\s+-\s.*$)*", head, re.M):
-        head = re.sub(r"^review-suggested:.*$(?:\n\s+-\s.*$)*", block, head, count=1, flags=re.M)
+        head = re.sub(r"^review-suggested:.*$(?:\n\s+-\s.*$)*", lambda _: block, head, count=1, flags=re.M)
     else:
         head = head.rstrip("\n") + "\n" + block
     if bump:
