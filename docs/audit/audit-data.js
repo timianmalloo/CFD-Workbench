@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T14:17:14Z",
+  "generated": "2026-12-31T14:34:58Z",
   "audit": [
     {
       "actor": null,
@@ -61049,6 +61049,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Prepare the experiment on the cancellation of the grid error in the difference of two wings",
       "done_when": "The rule stands before any solve, the scripts are ready, each solve is one piece with its length",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB68D1S7TVXX37QD9KNWG1YQ",
+      "shortname": "ms-r6-second-wing",
+      "datetime": "2026-12-31T14:34:58Z",
+      "session": "ms-r6",
+      "prompt": "CFD lens: clear with changes; probe a second wing with the example's own tip chord, meshes only",
+      "summary": "wider-root.foil: chord 140 to 120 mm. Rows 16, 19, 23 as the example; stations, nodes and layers equal; outer cells lean up to 0.6 degrees more. Nothing solved.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Give the cancellation experiment a second wing whose tip is meshed like the example's",
+      "done_when": "The tip rows are 16, 19 and 23 on the three meshes and the rule names the wing",
       "tier": "T1"
     }
   ],
