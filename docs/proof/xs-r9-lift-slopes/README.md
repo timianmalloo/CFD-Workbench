@@ -94,4 +94,4 @@ XFOIL gets the same table and its own words; it tells whether the excess is the 
 | NACA 23015 | 2.2e-3, at 1.25 % | ends |
 
 At the rear the reason is known: the tunnel models have an open trailing edge of 0.26 to 0.32 % of the chord, and the catalog closes it. Two sections cannot carry a statement "in general". **To loosen 1e-3 now would be the author bending his rule.** The better way out changes what is computed and not a limit: TN 1945 prints the ordinates of all its 15 sections, so the estimate, XFOIL and
-the lattice can take **the tunnel's own section**, as XS r8 did for the Eppler 387. Then all twelve cambered sections of the figure can count, instead of five. The CFD lens decides. No slope of the estimate or of XFOIL was computed.
+the lattice can take **the tunnel's own section**, as XS r8 did for the Eppler 387. Then all thirteen cambered sections of the figure can count, instead of five. The CFD lens decides. No slope of the estimate or of XFOIL was computed.
