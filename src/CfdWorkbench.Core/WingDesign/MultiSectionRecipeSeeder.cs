@@ -74,7 +74,7 @@ public static class MultiSectionRecipeSeeder
 
         // 10-CV degree-3 tip-clustered channels for dihedral, twist, and spanwise thickness (P1.y == P0.y).
         var (channelKnots, channelX) = TipClusteredChannel(10);
-        var dihedral = BuildArchChannel(spec.ArchFamily, spec.ArchAngleDeg, halfSpan, channelX);
+        var (archKnots, archX, dihedral) = spec.ArchFamily == ArchFamily.CrestedGull ? WingArch.GullChannel(halfSpan) : (channelKnots, channelX, BuildArchChannel(spec.ArchFamily, spec.ArchAngleDeg, halfSpan, channelX));
         var twist = SmoothRootChannel(channelX, spec.WashoutDeg);
         var thickness = BuildThicknessChannel(channelX, resolvedStations);
 
@@ -131,7 +131,7 @@ public static class MultiSectionRecipeSeeder
             "    trailing cv { " + ChannelText(3, railKnots, railX, trail) + " }\n" +
             (with.IsSharp ? "" : "    " + FoilSource.CornersClause(with, 0) + "\n") +
             "  }\n" +
-            "  dihedral cv { " + ChannelText(3, channelKnots, channelX, dihedral) + " }\n" +
+            "  dihedral cv { " + ChannelText(3, archKnots, archX, dihedral) + " }\n" +
             "  twist cv { " + ChannelText(3, channelKnots, channelX, twist) + " }\n" +
             "  thickness cv { " + ChannelText(3, channelKnots, channelX, thickness) + " }\n" +
             "  profiles {\n" +

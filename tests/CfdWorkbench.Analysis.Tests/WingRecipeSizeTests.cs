@@ -47,6 +47,8 @@ internal static class WingRecipeSizeTests
         Check("WingRecipe_EveryRoundedWingHasAMeanChord", MeanChord);
         Check("WingRecipe_AMeanChordThatStoodKeepsItsBits", MeanChordBits);
         Check("WingEllipse_TheWordsChooseIt", EllipseWords);
+        Check("WingGull_TheArchIsWhatThePersonChose", Gull);
+        Check("WingGull_TheSideForceFollowsTheSlope", GullSigns);
         Check("WingEllipse_IsOfferedAndNotOrdered", EllipseOffered);
         Check("WingEllipse_OnlyTipStripsAreLeftUnjudged", TipSwept);
         Check("WingEllipse_ATipBelowTheSectionDataHasNoDragThere", SlowTip);
@@ -110,7 +112,7 @@ internal static class WingRecipeSizeTests
                 Equal(string.Join(",", missed), string.Join(",", offered.Select(c => c.Misses)), name + ": what each wing misses");
                 Equal(name == "brief 2", missed.Contains(2), name + ": an outline outside a constraint");
                 Equal(0, report.Candidates[0].Misses, name + ": " + report.Candidates[0].CandidateSlug);
-                if (name == "Maui prompt") Equal("surf-gull-carve", report.Candidates[0].CandidateSlug);
+                if (name == "Maui prompt") Equal("surf-droop-carve", report.Candidates[0].CandidateSlug);
                 // The stored report has the new member only when a stated speed is not met or a measured one has no drag.
                 string json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n" });
                 Equal(report.Candidates.Any(c => (c.SpeedNotes ?? []).Any()), json.Contains("speedNotes", StringComparison.Ordinal), name);
@@ -384,6 +386,50 @@ internal static class WingRecipeSizeTests
         Equal(true, report.Candidates.Where(c => c.ParetoRank is not null).All(c => (c.DragSpeedsKn ?? c.SpeedCavitation!.Select(v => v.SpeedKn).ToArray()).Contains(10)), "with that speed");
     }
 
+    /// <summary>The crest and the tips are read from the built wing at any size, and only a brief that asks for a gull gets one.</summary>
+    private static void Gull()
+    {
+        foreach (var (words, asked) in new[] { ("gull wing", true), ("a polyhedral or gull wing spanwise bend", true), ("moustache wing", true), ("no gull wing", false), ("drooped tips", false), ("the shop says \"take a gull wing with 900 cm2\"", false) })
+            foreach (string outline in new[] { "sheared ellipse", "tapered" })
+                foreach (string size in new[] { "area 800 cm2, span under 950 mm", "area 1300 cm2, span under 1150 mm" })
+                {
+                    string text = $"90 kg rider, 10 to 20 kn, {size}\n{outline}\n{words}";
+                    var wing = new OfflineWingStrategist().Strategize(EllipseBrief("surf", text)).Candidates[0];
+                    byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+                    var arch = WingArch.Of(source);
+                    double half = Planform.View(source, "check", 0).HalfSpanMeters;
+                    double Height(double eta) => Placement.Sections(source, [eta], [0, 1], CancellationToken.None)[0].Frame.ElevationMeters / half;
+                    string line = string.Create(CultureInfo.InvariantCulture, $"{wing.CandidateSlug} ({words}): {arch}, steps {string.Join(", ", WingShapeSteps.Largest(source, 24).Where(s => s.Channel == "arch").Select(s => $"{s.Change:0.00} at {s.SpanMm:0} mm"))}");
+                    Console.WriteLine("INFO gull " + line);
+                    Equal(asked, wing.ArchFamily == ArchFamily.CrestedGull, line);
+                    Equal(true, WingShapeSteps.Of(source) is null, line + ": " + WingShapeSteps.Of(source));
+                    if (!asked) { Equal(0.0, arch.CrestShare, line); continue; }
+                    // The human chose 5 %, at 30 % of the half span and with the tips 8 % below the root.
+                    Equal(true, Math.Abs(Height(0.30) - 0.05) < 1e-4 && Math.Abs(Height(1) + 0.08) < 1e-6 && Math.Abs(arch.CrestEta - 0.30) < 0.005 && Math.Abs(arch.CrestShare - 0.05) < 1e-4, line);
+                    double[] heights = [.. Enumerable.Range(0, 101).Select(i => Height(i / 100.0))];
+                    Equal(true, heights.Take(30).Zip(heights.Skip(1), (a, b) => b >= a - 1e-9).All(up => up) && heights.Skip(31).Zip(heights.Skip(32), (a, b) => b < a).All(down => down), "it rises once and falls once: " + line);
+                    Equal(true, Math.Abs(heights[1]) < 3e-4, "the root is level across the mirror plane: " + heights[1]);
+                    Equal(true, arch.SurfaceOverProjected is > 1.015 and < 1.03, line);
+                }
+    }
+
+    /// <summary>The force of a strip stands on its surface: where the starboard half rises it points inboard, and where it falls outboard. Port is its mirror.</summary>
+    private static void GullSigns()
+    {
+        var brief = EllipseBrief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm\nsheared ellipse\ngull wing");
+        byte[] source = Convert.FromBase64String(string.Concat(new OfflineWingStrategist().Strategize(brief).Candidates[0].FoilDslBase64Chunks));
+        using var session = new AuthoringSession();
+        session.Open(source, Fixture.Id(), true);
+        AnalysisRun run = Fixture.Evaluate(new AnalysisService(session, new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 24, NChord = 2, SectionEtas = null, SectionXs = null }))), Fixture.Op(4));
+        foreach (var strip in run.Strips.Where(s => Math.Abs(s.Eta) is > 0.05 and < 0.25 or > 0.40 and < 0.95))
+        {
+            bool rises = Math.Abs(strip.Eta) < 0.25, starboard = strip.Y > 0;
+            Equal(true, strip.Fz > 0, "lift at " + strip.Y);
+            Equal(rises == starboard ? -1 : 1, Math.Sign(strip.Fy), $"side force at y {strip.Y:0.000}: {strip.Fy}");
+        }
+        Equal(true, Math.Abs(run.Strips.Sum(s => s.Fy)) < 1e-6 * run.Strips.Sum(s => s.Fz), "the halves cancel");
+    }
+
     private static void EllipseWords()
     {
         foreach (var (words, asked) in new[]
@@ -412,22 +458,27 @@ internal static class WingRecipeSizeTests
     private static void MeanChordBits()
     {
         var lines = new List<string>();
-        void Add(string name, byte[] source)
+        // The bits alone: a wing may get another name.
+        void Add(byte[] source)
         {
             var e = WingEstimates.From(source, "check", 0);
-            if (e.MacUnsettledShare is null && double.IsFinite(e.MacMeters)) lines.Add($"{name} {BitConverter.DoubleToInt64Bits(e.MacMeters):x16}");
+            if (e.MacUnsettledShare is null && double.IsFinite(e.MacMeters)) lines.Add($"{BitConverter.DoubleToInt64Bits(e.MacMeters):x16}");
         }
         foreach (string file in Directory.GetFiles(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "examples", "foildsl"), "*.foil").Order(StringComparer.Ordinal))
-            try { Add(Path.GetFileName(file), File.ReadAllBytes(file)); } catch (ContractError) { }   // an example of a refusal is no wing
+            try { Add(File.ReadAllBytes(file)); } catch (ContractError) { }   // an example of a refusal is no wing
         foreach (string discipline in new[] { "surf", "wingfoil-freeride", "pump", "downwind", "wingfoil-race" })
             foreach (string tips in new[] { "", ", rounded tips" })
                 for (int area = 700; area <= 1300; area += 100)
                     foreach (var wing in new OfflineWingStrategist().Strategize(Brief(discipline, $"90 kg rider, 12 to 20 kn, area {area} cm2, span under 1100 mm{tips}"), candidateCount: 4).Candidates)
-                        Add($"{discipline}{tips} {area} {wing.CandidateSlug}", Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)));
+                        Add(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)));
+        // The rounded wings of the check above that settle by the first rule (the geometry lens).
+        for (int area = 600; area <= 1400; area += 20)
+            foreach (var wing in new OfflineWingStrategist().Strategize(EllipseBrief("surf", $"surf, 90 kg rider, 10 to 20 kn, sheared ellipse, rounded tips, area {area} cm2, span under 1100 mm")).Candidates)
+                Add(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)));
         string digest = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", lines)));
         Console.WriteLine($"INFO mean chord bits: {lines.Count} wings, {digest}");
-        Equal(true, lines.Count > 200, "wings with a value: " + lines.Count);
-        Equal("a07d5ad0323d6e47221072e0aefcb9b55c0f1181523d07bf17e501d34050123a", digest, "the bits of the mean chords that stood");
+        Equal(true, lines.Count == 360, "wings with a value: " + lines.Count);
+        Equal("DIGEST2", digest, "the bits of the mean chords that stood");
     }
 
     /// <summary>The mean aerodynamic chord of a wing with rounded corners, over many sizes, against a plain sum over the outline that this check makes itself.</summary>

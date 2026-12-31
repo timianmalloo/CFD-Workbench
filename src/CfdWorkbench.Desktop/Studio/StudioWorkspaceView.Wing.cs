@@ -940,7 +940,7 @@ public partial class StudioWorkspaceView
             Row("Span", before?.OverallSpanMeters * 1000, after.OverallSpanMeters * 1000, "mm"),
             Row("Area", before?.AreaSquareMeters * 10000, after.AreaSquareMeters * 10000, "cm²"),
             Row("Root chord", before?.RootChordMeters * 1000, after.RootChordMeters * 1000, "mm"),
-            Row("Tip chord", before?.TipChordMeters * 1000, after.TipChordMeters * 1000, "mm"),
+            Row("Tip chord", before?.TipChordBeforeRoundingMeters * 1000, after.TipChordBeforeRoundingMeters * 1000, "mm"),
             Row("Aspect ratio", before?.AspectRatio, after.AspectRatio, "")
         ];
     }
@@ -1617,11 +1617,22 @@ public partial class StudioWorkspaceView
         catch (Exception ex) when (ex is FormatException or ContractError) { return null; }
     }
 
+    private static WingArch? ArchOf(IReadOnlyList<string> chunks)
+    {
+        try { return WingArch.Of(Convert.FromBase64String(string.Concat(chunks))); }
+        catch (Exception ex) when (ex is FormatException or ContractError) { return null; }
+    }
+
     private static string MarginLine(WingSpeedCavitation c) => StudioCopy.WingSmallestMargin(c.Margin!.Value.ToString("0.00", CultureInfo.InvariantCulture), $"{N(c.SpeedKn)} kn", c.Station ?? "the wing", c.AlphaEffDeg.ToString("0.0", CultureInfo.InvariantCulture));
 
     private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, IReadOnlyList<WingGaveWay>? gaveWay, bool tipStaysSharp, IReadOnlyList<WingLimit>? limits)
     {
         if (SizeOf(chunks) is { } size) yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm ({100 * size.TipChordBeforeRoundingMeters / size.RootChordMeters:0.0} %)") + (size.TipChordBeforeRoundingMeters - size.TipChordMeters > 5e-5 ? StudioCopy.WingFlatEnd(size.TipChordMeters * 1000) : "");
+        if (ArchOf(chunks) is { } arch && SizeOf(chunks) is { } flat)
+        {
+            if (arch.CrestShare > 0.005) yield return StudioCopy.WingGull(arch, 500 * flat.SpanMeters);
+            if (arch.SurfaceOverProjected > 1.01) yield return StudioCopy.WingTwoAreas(flat.AreaSquareMeters * 1e4, flat.AreaSquareMeters * arch.SurfaceOverProjected * 1e4);
+        }
         if (tipStaysSharp) yield return StudioCopy.WingTipStaysSharp;
         // What is built, and no word like "round": how far a corner goes is seen by its radius.
         else if (CornersOf(chunks) is { } corners) yield return StudioCopy.WingCorners(corners.Leading, corners.Trailing);

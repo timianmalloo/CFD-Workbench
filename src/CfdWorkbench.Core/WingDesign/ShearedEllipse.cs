@@ -58,4 +58,7 @@ public static class WingOutlineWords
 
     /// <summary>The wishes that the outline of the first wing meets.</summary>
     public static IReadOnlyList<string> UsedOf(IReadOnlyList<string> wishes) => [.. wishes.Where(ShearedEllipse.IsAskedFor)];
+
+    /// <summary>The wishes that the arch of the wings meets.</summary>
+    public static IReadOnlyList<string> GullOf(IReadOnlyList<string> wishes) => [.. wishes.Where(WingArch.IsGullAskedFor)];
 }

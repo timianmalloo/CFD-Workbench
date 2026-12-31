@@ -81,7 +81,7 @@ public static class StudioBriefWalkTests
         DesktopChecks.Check("WingBrief_FlagsPassAfterARefusedFirstBrief", FlagsPassAfterRefusal);
         DesktopChecks.Check("WingBrief_ARefusalReadsBackTheRest", RefusalReadsBack);
         DesktopChecks.Check("WingBrief_AnOpenQuotationMarkIsNamed", OpenQuote);
-        DesktopChecks.Check("WingBrief_AGullIsNotDrawnYet", NoGull);
+        DesktopChecks.Check("WingBrief_AGullIsDrawnWhereTheWordsAskForIt", NoGull);
         DesktopChecks.Check("WingBrief_APlanOutsideAStatedLimitSaysSo", PlanOutside);
         DesktopChecks.Check("WingBrief_ASizeThatIsAskedAboutKeepsTheCheckWaiting", SizesWait);
         DesktopChecks.Check("WingBrief_SizesThatCannotStandTogetherAreNamed", SizesConflict);
@@ -587,10 +587,12 @@ public static class StudioBriefWalkTests
             StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
             {
                 string said = Wait(studio.ExecuteCommandAsync($"/wing brief surf, 90 kg rider, 10 to 20 kn, span under 950 mm, area 800 cm2, {words}")).ReceiptLine;
-                Require(said.Contains("A gull wing is not drawn yet. Workbench draws drooped tips", StringComparison.Ordinal) == told, $"{words}: {said}");
+                Require(said.Contains("The middle rises by 5 % of the half span, and the tips stand 8 % below the root. Ventilation is not computed.", StringComparison.Ordinal) == told, $"{words}: {said}");
                 Require(said.Contains("Trailing edge: at least 0.50 mm is asked for; the drawing is sharp.", StringComparison.Ordinal) && !said.Contains("TE floor", StringComparison.Ordinal), said);
+                Require(said.Contains("Used, in the corners of the tip: rounded tips.", StringComparison.Ordinal) == (words == "rounded tips") && !said.Contains("The recipe does not use them: rounded tips", StringComparison.Ordinal), said);
                 string offered = Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only")).ReceiptLine;
-                Require(offered.Contains("drooped tips", StringComparison.Ordinal) && !offered.Contains("gull", StringComparison.OrdinalIgnoreCase), offered);
+                Require(offered.Contains("It will roll more loosely. The roll damping is a rough screening number and does not say how much.", StringComparison.Ordinal) == told && offered.Contains("gull", StringComparison.OrdinalIgnoreCase) == told, offered);
+                Require(offered.Contains("is the projected one, as you state it", StringComparison.Ordinal) == told, offered);
             });
     }
 

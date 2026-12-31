@@ -622,9 +622,14 @@ public static class StudioCopy
     public static string WingSlowTipLift(string speed) => $"At {speed} the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early."; // COPY-2642
     public static string WingNoPlace(string speed) => $"Not ordered: no drag at {speed}, the lowest speed you state."; // COPY-2643
     public const string WingLowestNotAssessed = "The lowest speed is not assessed: more than 3 % of the area is below Reynolds 50,000 there."; // COPY-2644
-    public const string WingBriefNoGull = "A gull wing is not drawn yet. Workbench draws drooped tips: flat in the middle, then down to the tip."; // COPY-2461
+    public static string WingBriefGullUsed(IEnumerable<string> words) => string.Create(CultureInfo.InvariantCulture, $"Used, in the arch of the wings with drooped tips: {string.Join("; ", words)}. The middle rises by {100 * WingArch.GullCrest:0.#} % of the half span, and the tips stand {100 * WingArch.GullTipDrop:0.#} % below the root. Ventilation is not computed."); // COPY-2461
+    public static string WingGull(WingArch arch, double halfSpanMm) => string.Create(CultureInfo.InvariantCulture, $"Gull: the highest point stands {arch.CrestShare * halfSpanMm:0} mm above the root, at {100 * arch.CrestEta:0} % of the half span. It will roll more loosely. The roll damping is a rough screening number and does not say how much."); // COPY-2474
+    public static string WingTwoAreas(double projectedCm2, double surfaceCm2) => string.Create(CultureInfo.InvariantCulture, $"The area of {projectedCm2:0} cm² is the projected one, as you state it. The surface along the arch is {surfaceCm2:0} cm²."); // COPY-2475
+    public const string StiffnessArch = "Straight-beam estimate: the curve of the arch is not in it; this wing bends more."; // COPY-2476
+    public static string StiffnessNotAssessed = string.Create(CultureInfo.InvariantCulture, $"Not assessed: the arch is steeper than {WingArch.BeamMostDeg:0} degrees, where Workbench stops its straight-beam estimate. The limit is its own and no standard."); // COPY-2477
     public static string WingTrailingEdgeAsked(double mm) => string.Create(CultureInfo.InvariantCulture, $"Trailing edge: at least {mm:0.00} mm is asked for; the drawing is sharp."); // COPY-2462
     public static string WingThinTip(double mm) => string.Create(CultureInfo.InvariantCulture, $"Tip end {mm:0.00} mm thick, under 0.8 mm (practitioner value, unverified). Finish by hand. The trailing edge is drawn sharp."); // COPY-2463
+    public static string WingBriefRoundedUsed(IEnumerable<string> words) => $"Used, in the corners of the tip: {string.Join("; ", words)}. Each wing names its radii."; // COPY-2645
     public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343

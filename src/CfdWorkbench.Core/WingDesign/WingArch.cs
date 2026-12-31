@@ -1,0 +1,62 @@
+using System.Text.RegularExpressions;
+
+namespace CfdWorkbench.Core.WingDesign;
+
+/// <summary>What the arch of a built wing is, read from its bytes.</summary>
+/// <param name="SteepestDeg">The steepest slope of the arch, up or down.</param>
+/// <param name="CrestShare">The highest point over the root, over the half span. 0 for a wing that only droops.</param>
+/// <param name="CrestEta">Where that point stands.</param>
+/// <param name="SurfaceOverProjected">The surface along the arch over the projected area. The stated area of a person is the projected one.</param>
+public sealed partial record WingArch(double SteepestDeg, double CrestShare, double CrestEta, double SurfaceOverProjected)
+{
+    /// <summary>The height of the crest of a gull over its half span. The human's number (2026-12-31), and the one place that holds it.</summary>
+    public const double GullCrest = 0.05;
+    /// <summary>How far the tips of a gull stand below the root, over the half span.</summary>
+    public const double GullTipDrop = 0.08;
+
+    /// <summary>The steepest slope up to which the straight-beam estimate is shown. A threshold of the structures lens and no standard.</summary>
+    public const double BeamMostDeg = 25;
+
+    // The arch has knots of its own: the common ones stand at the tip, and between root and 37 % they leave one cubic, which would bend
+    // sharply behind a crest at 30 %. Both rows are the arch of least bending with a level root, once with a crest of 1 at 30 % and a level
+    // tip and once with a tip of 1 and no crest, so that any crest and any drop is their sum.
+    private static readonly double[] Inner = [0.12, 0.24, 0.36, 0.5, 0.68, 0.84];
+    private static readonly double[] Crest = [0.0, 0.0, 0.33631, 1.06877, 0.96109, 0.81208, 0.57752, 0.29326, 0.09771, 0.0];
+    private static readonly double[] Tip = [0.0, 0.0, 0.00167, 0.00538, -0.00932, 0.09782, 0.3279, 0.65183, 0.88393, 1.0];
+
+    internal static (double[] Knots, double[] X, double[] Height) GullChannel(double halfSpan)
+    {
+        double[] knots = [0, 0, 0, 0, .. Inner, 1, 1, 1, 1];
+        return (knots, [.. Enumerable.Range(0, Crest.Length).Select(i => (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3)], [.. Crest.Zip(Tip, (c, t) => halfSpan * (GullCrest * c - GullTipDrop * t))]);
+    }
+
+    public static WingArch Of(byte[] source)
+    {
+        var parsed = FoilSource.Parse(source);
+        if (parsed.Definition is not { Kind: "foil" } wing) throw new ContractError("DSL-PATCH");
+        const int Steps = 800;
+        double steepest = 0, crest = 0, at = 0, flat = 0, along = 0, root = Height(0), before = root, chordBefore = WingEstimates.Chord(wing, 0);
+        double Height(double eta) => WingEstimates.OrdinateAt(wing.Curves["dihedral"], eta);
+        for (int i = 1; i <= Steps; i++)
+        {
+            double eta = i / (double)Steps, height = Height(eta), chord = WingEstimates.Chord(wing, eta), run = wing.HalfSpan / Steps, rise = height - before, mean = 0.5 * (chord + chordBefore);
+            steepest = Math.Max(steepest, Math.Atan2(Math.Abs(rise), run) / PlacementRule.RadiansPerDegree);
+            if (height - root > crest) (crest, at) = (height - root, eta);
+            flat += mean * run;
+            along += mean * Math.Sqrt(run * run + rise * rise);
+            (before, chordBefore) = (height, chord);
+        }
+        return new(steepest, crest / wing.HalfSpan, at, along / flat);
+    }
+
+    [GeneratedRegex(@"\b(?:sea)?gull\w*|\bmoustache\w*|\bmustache\w*|\bpoly-?hedral\w*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Words();
+
+    [GeneratedRegex(@"\b(?:no|not|never|without|avoid|don['’]?t|instead\s+of|rather\s+than)\b[^.;,\n]{0,24}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Against();
+
+    /// <summary>True when these words ask for a gull. "No gull wing" asks for none.</summary>
+    internal static bool IsGullAskedFor(string words) => Words().Matches(words).Any(m => !Against().IsMatch(words[..m.Index]));
+
+    public static bool AsksForGull(string? brief) => !string.IsNullOrWhiteSpace(brief) && IsGullAskedFor(WingRequestReader.WithoutQuotations(brief));
+}

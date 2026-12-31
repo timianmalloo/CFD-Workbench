@@ -7,7 +7,9 @@ public enum ArchFamily
     Dihedral,
     /// <summary>Drooped tips: flat inboard, then down to the tip. Every shown text says that, and the stored name stays (Ruling 434 D2).</summary>
     Gull,
-    Moustache
+    Moustache,
+    /// <summary>A gull: the middle rises to a crest, and the tips drop below the root (<see cref="WingArch.GullCrest"/>).</summary>
+    CrestedGull
 }
 
 public enum PlanformOutline

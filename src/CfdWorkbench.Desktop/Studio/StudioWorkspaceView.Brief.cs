@@ -150,12 +150,13 @@ public sealed partial class StudioWorkspaceView
             .Concat(ConflictOf(read) is { } conflict ? [conflict] : [])
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
             .Concat(read.QuoteOpen ? [StudioCopy.WingBriefQuoteOpen] : [])
+            .Concat(read.Rounding is not null && read.Wishes.Where(w => RoundedTipWish().IsMatch(w)).ToArray() is { Length: > 0 } rounded ? [StudioCopy.WingBriefRoundedUsed(rounded)] : [])
             .Concat(WingOutlineWords.UsedOf(read.Wishes) is { Count: > 0 } used ? [StudioCopy.WingBriefOutlineUsed(used)] : [])
-            .Concat(read.Wishes.Any(w => GullWish().IsMatch(w)) ? [StudioCopy.WingBriefNoGull] : [])
-            .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
+            .Concat(WingOutlineWords.GullOf(read.Wishes) is { Count: > 0 } gull ? [StudioCopy.WingBriefGullUsed(gull)] : [])
+            .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).Except(WingOutlineWords.GullOf(read.Wishes)).Where(w => read.Rounding is null || !RoundedTipWish().IsMatch(w)).ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"gull|moustache|mustache", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
-    private static partial System.Text.RegularExpressions.Regex GullWish();
+    [System.Text.RegularExpressions.GeneratedRegex(@"\btips?\b[^.;]*\bround(?:ed)?\b|\bround(?:ed)?\b[^.;]*\btips?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex RoundedTipWish();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
 

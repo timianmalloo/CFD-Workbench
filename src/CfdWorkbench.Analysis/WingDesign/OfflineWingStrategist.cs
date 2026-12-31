@@ -72,6 +72,8 @@ public sealed class OfflineWingStrategist
         var blueprints = SelectBlueprints(resolution.Preset.Id);
         // The words of the person choose this outline, and it stands first.
         if (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt)) blueprints = [ShearedEllipseWing, .. blueprints];
+        // A person who asks for a gull gets one in every wing whose tips droop. Every other brief keeps the arch of its recipe.
+        if (WingArch.AsksForGull(brief.RawUserPrompt)) blueprints = [.. blueprints.Select(b => b.ArchFamily == ArchFamily.Gull ? b with { ArchFamily = ArchFamily.CrestedGull } : b)];
 
         var candidates = new List<WingStrategyCandidateRecord>(candidateCount);
         for (int i = 0; i < blueprints.Count && candidates.Count < candidateCount; i++)
@@ -257,7 +259,8 @@ public sealed class OfflineWingStrategist
             RootChordMeters: rootChord,
             TipChordMeters: tipChord,
             SweepQuarterChordDeg: ownTip ? Math.Round(ShearedEllipse.SweepDeg(rootChord, 0.5 * span), 1) : sweepDeg,
-            ArchAngleDeg: archAngleDeg,
+            // From the root straight to the tip, as every arch angle is meant.
+            ArchAngleDeg: archFamily == ArchFamily.CrestedGull ? -Math.Round(Math.Atan(WingArch.GullTipDrop) * 180 / Math.PI, 1) : archAngleDeg,
             WashoutDeg: effectiveWashoutDeg,
             TeThicknessMm: brief.TeFloorMm,
             ManufacturingProvenance: seeded.ManufacturingProvenance,

@@ -31,7 +31,7 @@ public sealed record WingEstimates(
 
     /// <summary>
     /// What is not settled of the integral behind <see cref="MacMeters"/>, over that integral. Null where every piece settled to nine digits of its
-    /// own, which is the first rule; else the sum that the second rule holds under 1e-9.
+    /// own, which is the first rule; else the sum of the parts that stayed open, which the second rule holds under 1e-9. The parts that settled may use their shares too, so the bound of the integral is 2e-9.
     /// </summary>
     public double? MacUnsettledShare { get; init; }
 
@@ -272,7 +272,7 @@ public sealed record WingEstimates(
         return (low + high) / 2;
     }
 
-    private static double OrdinateAt(Curve curve, double eta) =>
+    internal static double OrdinateAt(Curve curve, double eta) =>
         ChannelEvaluator.Value(curve.Knots, curve.Degree, curve.Points, eta);
 
     private static double Abscissa(Curve curve, double parameter) => Dot(curve, parameter, 0, false);

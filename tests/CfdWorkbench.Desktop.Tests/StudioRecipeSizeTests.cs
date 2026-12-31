@@ -23,6 +23,7 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingRecipe_AWingOutsideAConstraintIsNotPromoted", OutsideIsNotPromoted);
         DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", TooLow);
         DesktopChecks.Check("WingEllipse_ItsButtonNamesTheTipStrips", TipStrips);
+        DesktopChecks.Check("WingGull_TheCardAndTheStiffnessSayWhatTheCurveDoes", Gull);
         DesktopChecks.Check("WingRecipe_AStoredSearchSelectsNothing", StoredSearch);
         DesktopChecks.Check("WingRecipe_ASpeedStatedAsALimitBars", () => InStudio("90 kg rider, must fly at 8 kn, 15 kn and 20 kn, area 800 cm2, span under 950 mm", (studio, _) =>
             Require(studio.ActiveWingGoalSeek!.FeasibleCount == 0, "a wing is offered although 8 kn is a limit")));
@@ -181,6 +182,27 @@ internal static class StudioRecipeSizeTests
         Wait(pane.PreviewReady);
         WaitIdle();
         Require(pane.Promote.IsEnabled, "a person may promote it by hand");
+    });
+
+    /// <summary>The gull of the words: its card names the height, the loose roll and both areas, and beside the stiffness of the open wing stands what the beam leaves out.</summary>
+    private static void Gull() => InStudio("surf, 90 kg rider, 22 °C sea water, 10 to 20 kn, gull wing, sheared ellipse, area 800 cm2, span under 890 mm", (studio, receipt) =>
+    {
+        var wing = studio.ActiveWingGoalSeek!.Candidates[0];
+        Require(wing is { Feasible: true, CandidateSlug: "sheared-ellipse-carve", ArchFamily: ArchFamily.CrestedGull }, "it is offered: " + receipt);
+        Require(receipt.Contains("Gull: the highest point stands 22 mm above the root, at 30 % of the half span. It will roll more loosely. The roll damping is a rough screening number and does not say how much.", StringComparison.Ordinal) &&
+            receipt.Contains("cm² is the projected one, as you state it. The surface along the arch is ", StringComparison.Ordinal), receipt);
+        var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+        var list = pane.GetLogicalDescendants().OfType<ListBox>().First();
+        list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(i => (i.Tag as WingGoalSeekCandidateResult)?.CandidateId == wing.CandidateId);
+        Wait(pane.PreviewReady);
+        WaitIdle();
+        var applied = new TaskCompletionSource<StudioCommandOutcome>();
+        studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
+        pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(Wait(applied.Task).MutatedGeometry, "it is promoted");
+        WaitIdle();
+        string rows = string.Join(" | ", studio.FindControl<StackPanel>("TableStiffnessRows")!.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Require(rows.Contains("1g tip deflection", StringComparison.Ordinal) && rows.Contains("Straight-beam estimate: the curve of the arch is not in it; this wing bends more.", StringComparison.Ordinal), "the stiffness rows: " + rows);
     });
 
     private static void TooLow()
