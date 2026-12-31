@@ -2607,7 +2607,7 @@ public sealed class StudioFlowViewportControl : Control
             string vcMin = enriched.MinVCritKnots is { } mvc
                 ? string.Create(CultureInfo.InvariantCulture, $"{mvc:0.0} kn")
                 : "n/a";
-            hudSummary = enriched.Provenance.DepthRefMeters is null ? LocalFlowBundleSynthesizer.CriticalSpeedNeedsDepth : $"V_crit min = {vcMin}";
+            hudSummary = LocalFlowBundleSynthesizer.CriticalSpeedNotAssessed(enriched.Provenance.DepthRefMeters) ?? $"V_crit min = {vcMin}";
         }
     }
 

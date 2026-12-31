@@ -15,6 +15,7 @@ internal static class TruthfulValuesTests
         Check("TruthfulValues_LocalRun_ShowsItsStripLiftAndNoSurfacePressure", LocalRunHasNoSurfacePressure);
         Check("TruthfulValues_LocalPreview_ClaimsNoWallShearAndNoSeparation", LocalPreviewClaimsNoWallShear);
         Check("TruthfulValues_LocalPreview_NotTrimmedToTheLoad_SaysSo", LocalPreviewSaysItIsNotTrimmed);
+        Check("TruthfulValues_LocalPreview_UsesTheStatedDepth_OrHasNoCriticalSpeed", PreviewUsesTheStatedDepth);
         Check("TruthfulValues_LocalPreview_AStripsDragKeepsItsSign", StripDragKeepsItsSign);
         Check("TruthfulValues_LocalPreview_AStripWithoutNcrit4_HasNoDrag", PreviewDragIsNcrit4Alone);
         Check("TruthfulValues_OneNcritAlone_IsNoTotalDragInTheChart", OneNcritIsNoTotalDrag);
@@ -59,6 +60,31 @@ internal static class TruthfulValuesTests
             "a load that the wing does not carry at 8 kn is named: " + (heavy.FlowFieldNote ?? "nothing said"));
         var carried = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, 3.5, targetLoadNewtons: 900.0);
         Equal(null, carried.FlowFieldNote, "a load that it carries needs no word");
+    }
+
+    /// <summary>A stated depth is used as it is, however shallow or deep, and a missing one is not replaced.</summary>
+    private static void PreviewUsesTheStatedDepth()
+    {
+        byte[] foil = FoilSource.NewDefault();
+        var water = WaterTable.At(18.0, 35.0);
+        var wrong = new List<string>();
+        foreach (double depth in new[] { 0.02, 0.03, 0.45, 8.0 })
+        {
+            var at = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, 3.5, depthRefMeters: depth, water: water);
+            double expected = Math.Sqrt(2 * (101_325.0 + water.Rho * OperatingPoints.Gravity * depth - water.Pv) / (water.Rho * -at.MinCp!.Value)) / 0.5144444444444445;
+            if (at.Provenance.DepthRefMeters != depth || Math.Abs(at.MinVCritKnots!.Value - expected) > 1e-6)
+                wrong.Add(FormattableString.Invariant($"a stated depth of {depth} m became {at.Provenance.DepthRefMeters} m, {at.MinVCritKnots:0.000} kn for {expected:0.000} kn"));
+        }
+        Equal("", string.Join("; ", wrong), "stated depths that were replaced");
+
+        var unset = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, 3.5, depthRefMeters: null, water: water);
+        Equal(true, unset is { Provenance.DepthRefMeters: null, MinVCritKnots: null, CavitationPockets.Count: 0 } && unset.SurfaceSamples.All(s => s.VCritKnots is null) && unset.SectionSlices.All(s => s.MinVCritKnots is null)
+            && unset.HotspotPins.All(p => !p.Detail.Contains("V_crit", StringComparison.Ordinal)), $"without a depth there is no critical speed: {unset.MinVCritKnots}, {unset.CavitationPockets!.Count} pockets");
+        Equal(true, unset.MinCp is < 0, "the pressure stays");
+        Equal("critical speed not assessed: no depth is set", LocalFlowBundleSynthesizer.CriticalSpeedNotAssessed(unset.Provenance.DepthRefMeters), "the words without a depth");
+        var above = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, 3.5, depthRefMeters: -0.1, water: water);
+        Equal(", 0, critical speed not assessed: depth -0.10 m is outside the range, above 0 m", FormattableString.Invariant($"{above.MinVCritKnots}, {above.CavitationPockets!.Count}, {LocalFlowBundleSynthesizer.CriticalSpeedNotAssessed(above.Provenance.DepthRefMeters)}"), "a depth that the screen cannot take is named");
+        Equal(null, LocalFlowBundleSynthesizer.CriticalSpeedNotAssessed(0.02), "0.02 m needs no word");
     }
 
     /// <summary>A strip in upwash has a negative induced drag. An arrow held at 0 hides it, and the arrows then add up to more than the wing's drag.</summary>

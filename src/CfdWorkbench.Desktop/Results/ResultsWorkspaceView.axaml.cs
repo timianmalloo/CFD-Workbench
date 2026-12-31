@@ -985,7 +985,7 @@ public partial class ResultsWorkspaceView : UserControl
                 "kn",
                 ProvenanceStrip.BatlowCrameri,
                 live ? LiveGpuEstimate.CriticalSpeed(screened, bundle.MinVCritKnots, prov.DepthRefMeters)
-                    : prov.DepthRefMeters is null ? LocalFlowBundleSynthesizer.CriticalSpeedNeedsDepth
+                    : LocalFlowBundleSynthesizer.CriticalSpeedNotAssessed(prov.DepthRefMeters) is { } why ? why
                     : $"min V_crit {(bundle.MinVCritKnots is null ? "not recorded" : Recorded(bundle.MinVCritKnots, "0.0") + " kn")} · {bundle.CavitationPockets?.Count ?? 0} pocket(s)"),
             _ => ("Cp", "dimensionless", ProvenanceStrip.VikCrameri, "Sample range")
         };

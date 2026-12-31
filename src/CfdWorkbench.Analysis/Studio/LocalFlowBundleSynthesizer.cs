@@ -24,7 +24,13 @@ public static class LocalFlowBundleSynthesizer
     public const string LocalTurbulenceLabel = "Inviscid panel Cp, no wall shear";
     public const string SeparationNotAssessed = "separation not assessed: the local preview computes no wall shear"; // COPY-2382
     public const string WallShearNotAssessed = "Wall shear not assessed: the local preview computes none"; // COPY-2383
-    public const string CriticalSpeedNeedsDepth = "critical speed not assessed: no depth is set"; // COPY-2389
+    /// <summary>Why a bundle at this depth has no critical speed; null when the screen takes the depth, which is any above 0 m (<see cref="Cavitation.Screen"/>).</summary>
+    public static string? CriticalSpeedNotAssessed(double? depthMeters) => depthMeters switch
+    {
+        null => "critical speed not assessed: no depth is set", // COPY-2389
+        > 0 => null,
+        { } depth => string.Create(CultureInfo.InvariantCulture, $"critical speed not assessed: depth {depth:0.00} m is outside the range, above 0 m") // COPY-2391
+    };
 
     /// <summary>The words beside the force arrows when one of them points against the flow; null when none does.</summary>
     public static string? ForwardForceNote(FlowArtifactBundle bundle) => bundle.SpanForceVectors?.Any(f => f.DragPerMeterN < 0) == true
@@ -45,7 +51,7 @@ public static class LocalFlowBundleSynthesizer
         0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.94, 0.975, 0.996
     ];
 
-    /// <param name="depthRefMeters">Null: no depth is set, so the preview has no critical speed and no cavitation pocket.</param>
+    /// <param name="depthRefMeters">Used as it is stated. Null, or not above 0: the preview has no critical speed and no cavitation pocket.</param>
     /// <param name="recoveryScreen">Fills the wall shear with the pressure recovery formula, which has no source. Only the Live GPU tier takes
     /// it, and only as its screen (Ruling 409 D1); a preview that shows a wall shear or an attached flow from it would invent both.</param>
     public static FlowArtifactBundle Synthesize(
@@ -63,7 +69,7 @@ public static class LocalFlowBundleSynthesizer
         ArgumentNullException.ThrowIfNull(foilDslBytes);
         double clampedKn = Math.Clamp(double.IsFinite(speedKnots) && speedKnots > 1.0 ? speedKnots : 16.0, 4.0, 45.0);
         double speedMps = clampedKn * KnotsToMps;
-        double? depthM = depthRefMeters is { } stated ? Math.Clamp(double.IsFinite(stated) && stated > 0.02 ? stated : 0.45, 0.05, 5.0) : null;
+        double? depthM = depthRefMeters is { } stated && double.IsFinite(stated) ? stated : null;
         var w = water ?? WaterTable.At(18.0, 35.0);
         double q = 0.5 * w.Rho * speedMps * speedMps;
 
@@ -73,7 +79,7 @@ public static class LocalFlowBundleSynthesizer
         var vlmSections = Placement.Sections(foilDslBytes, wingMethod.Settings.SectionEtas!, wingMethod.Settings.SectionXs!, cancellation);
 
         double solvedAlphaDeg = Math.Clamp(double.IsFinite(alphaDeg) ? alphaDeg : 3.5, -4.0, 12.0);
-        var baseOp = new OperatingPoint(speedMps, StandardAtmospherePa, depthM, "root-le", solvedAlphaDeg, targetLoadNewtons);
+        var baseOp = new OperatingPoint(speedMps, StandardAtmospherePa, depthM is > 0 ? depthM : null, "root-le", solvedAlphaDeg, targetLoadNewtons);
 
         if (targetLoadNewtons is { } loadN && double.IsFinite(loadN) && loadN > 20.0 && reference.SRef > 1e-5)
         {
@@ -136,7 +142,7 @@ public static class LocalFlowBundleSynthesizer
             panelResults[i] = PanelMethod.Solve(panelPos[i], effAlpha, cancellation);
         }
 
-        double? deltaP = depthM is { } submergence ? Math.Max(500.0, StandardAtmospherePa + w.Rho * Gravity * submergence - w.Pv) : null;
+        double? deltaP = depthM is { } submergence and > 0 ? Math.Max(500.0, StandardAtmospherePa + w.Rho * Gravity * submergence - w.Pv) : null;
         double? sigmaRef = deltaP / Math.Max(1.0, q);
 
         var surfaceSamples = new List<FlowSurfaceSample>(DisplayEtas.Length * chordGridCount * 2);
@@ -282,7 +288,7 @@ public static class LocalFlowBundleSynthesizer
         var spanForces = BuildSpanForceVectorsFromStrips(strips, placedPos, posEtas, q, alphaRad);
         var cavPockets = sigmaRef is { } sigma ? BuildCavitationPockets(surfaceSamples, sigma) : [];
 
-        string idSeed = $"{surfaceHash}:{clampedKn:0.00}:{solvedAlphaDeg:0.00}:{depthM:0.00}";
+        string idSeed = $"{surfaceHash}:{clampedKn:0.00}:{solvedAlphaDeg:0.00}:{depthM:0.000}";
         string contentHash = Identity.Blake3(Encoding.UTF8.GetBytes(idSeed));
         string bundleId = "local-" + contentHash[..16];
 

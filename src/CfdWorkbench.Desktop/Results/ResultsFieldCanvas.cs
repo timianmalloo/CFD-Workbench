@@ -1020,7 +1020,7 @@ public sealed class ResultsFieldCanvas : Control
                 : gov is not null
                 ? string.Create(CultureInfo.InvariantCulture,
                     $"σ/(-Cp) = {gov.MinMarginRatio:0.00} · V_crit = {Speed(gov.MinVCritKnots ?? bundle.MinVCritKnots)}")
-                : bundle.Provenance.DepthRefMeters is null ? LocalFlowBundleSynthesizer.CriticalSpeedNeedsDepth
+                : LocalFlowBundleSynthesizer.CriticalSpeedNotAssessed(bundle.Provenance.DepthRefMeters) is { } why ? why
                 : $"V_crit min = {Speed(bundle.MinVCritKnots)}";
         }
 
