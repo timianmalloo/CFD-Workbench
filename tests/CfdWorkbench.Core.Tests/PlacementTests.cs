@@ -81,6 +81,7 @@ internal static class PlacementTests
         {
             ["CfdWorkbench.Core/WingDesign/WingBriefCompiler.cs"] = 1, // the one literal
             ["CfdWorkbench.Core/Geometry.cs"] = 1, ["CfdWorkbench.Core/AuthoringSession.cs"] = 2, ["CfdWorkbench.Core/Assistant/AssistantValidators.cs"] = 1,
+            ["CfdWorkbench.Core/Assistant/CouncilModelTable.cs"] = 1, // the context window of the Claude models, in tokens
             ["CfdWorkbench.Analysis/MethodRecord.cs"] = 1, ["CfdWorkbench.Analysis/WingEstimator.cs"] = 1, // the Re of the zero-lift angle
             ["CfdWorkbench.Analysis/SolverSetup/SetupExecutor.cs"] = 1, ["CfdWorkbench.Desktop/Sweeps/ExperimentSetupView.axaml.cs"] = 1
         };

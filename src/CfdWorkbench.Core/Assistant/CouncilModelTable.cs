@@ -38,16 +38,18 @@ public static class CouncilModelTable
     private const int UnknownModelTokens = AssistantSettings.MaxPerRequestMaxTokens;
     // The xAI interface applies 128,000 visible tokens when the field is left out, and accepts a larger value.
     private const int GrokSecondTokens = 256_000;
+    // The context window of the three Claude models.
+    private const int ClaudeContext = 1_000_000;
 
     public static IReadOnlyList<CouncilModelFacts> Rows { get; } =
     [
         // assume: the long length of the Claude models and of Gemini, which the first run cut off. The second live run measures
         // them. If they are wrong, the upper end of the likely range is wrong, and the preview says that it is assumed.
-        new("claude-fable-5-2", 128_000, 1_000_000, 8m, 40m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+        new("claude-fable-5-2", 128_000, ClaudeContext, 8m, 40m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview",
             LengthNote: "claude-fable-5-2 was cut off there at 16,384 tokens, so 60,000 is assumed for its longest reply"),
-        new("claude-opus-5-6", 128_000, 1_000_000, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+        new("claude-opus-5-6", 128_000, ClaudeContext, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview",
             LengthNote: "claude-opus-5-6 did not take part, so 16,384 to 60,000 tokens a reply are assumed"),
-        new("claude-opus-5-5", 128_000, 1_000_000, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+        new("claude-opus-5-5", 128_000, ClaudeContext, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/opus-5-5/overview",
             LengthNote: "claude-opus-5-5 did not take part, so 16,384 to 60,000 tokens a reply are assumed"),
         new("gpt-6.3-astra", 128_000, 1_050_000, 8m, 40m, 3_281, 4_780, "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
             272_000, 16m, 60m),
