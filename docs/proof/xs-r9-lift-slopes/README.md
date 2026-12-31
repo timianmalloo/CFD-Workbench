@@ -95,3 +95,24 @@ XFOIL gets the same table and its own words; it tells whether the excess is the 
 
 At the rear the reason is known: the tunnel models have an open trailing edge of 0.26 to 0.32 % of the chord, and the catalog closes it. Two sections cannot carry a statement "in general". **To loosen 1e-3 now would be the author bending his rule.** The better way out changes what is computed and not a limit: TN 1945 prints the ordinates of all its 15 sections, so the estimate, XFOIL and
 the lattice can take **the tunnel's own section**, as XS r8 did for the Eppler 387. Then all thirteen cambered sections of the figure can count, instead of five. The CFD lens decides. No slope of the estimate or of XFOIL was computed.
+
+## 7. The measured slopes and their uncertainty (committed before any estimate)
+
+`slopes.py measured docs/proof/xs-r9-lift-slopes/figure-second.csv` gives this.
+
+- **The two readings of figure 17(a) agree**: 167 values that both could read, root mean square difference 0.00013 per degree, largest 0.0005; the rule asks 0.001. Nothing had to be read again. One line (NACA 23012 at Re 2e6) could be told by one reader only and is left out. NACA 4412 has no symbol at Re 2.0e6, and NACA 23015 none at 2.0e6 and 3.0e6.
+- **Ohio State:** both typings of the rows that are used are equal. Run 112 stands in the table of Re 1.25e6 and is printed at 0.75e6; the second typist saw it, and it is out.
+- **Scatter** of 56 symbols about the lines of the report: 0.00157 per degree. **U = 0.00165 per degree**, about 1.6 % of a slope.
+- **The second tunnel**, NACA 4415: 0.0971 against 0.0953 at Re 1.0e6, and 0.1043 against 0.0986 at 1.5e6. Ohio State is the higher one. Half of the mean distance, **0.0019 per degree or 1.9 %, is carried as extra uncertainty.**
+
+| Slope per degree, mean of both readings | Re 1.0e6 | 1.5e6 | 2.0e6 | 3.0e6 |
+|---|---|---|---|---|
+| NACA 4412 | 0.0949 | 0.1014 | - | 0.1094 |
+| NACA 4415 | 0.0953 | 0.0986 | 0.1018 | 0.1097 |
+| NACA 64₁-412 | 0.1023 | 0.1039 | 0.1080 | 0.1140 |
+| NACA 23012 | 0.0991 | 0.1000 | 0.0960 | 0.1038 |
+| NACA 23015 | 0.0948 | 0.0980 | - | - |
+
+**The judge finds its planted faults:** the measured slopes in the place of the estimate give "within"; 5 % more gives "high in general"; 5 % more on two sections alone does not.
+
+Held here: the CFD lens says first which sections are computed (section 6).

@@ -1,7 +1,7 @@
 """XS r9, sections 2 and 3 of the rule (stdlib only). From the repo root:
 
-    py -3.15 docs/proof/xs-r9-lift-slopes/slopes.py measured <second reading.csv>               the readings, the scatter, the second tunnel, the planted faults
-    py -3.15 docs/proof/xs-r9-lift-slopes/slopes.py judge <second reading.csv> <estimate.csv>   the lattice, the estimate and XFOIL against them
+    py -3.15 docs/proof/xs-r9-lift-slopes/slopes.py measured docs/proof/xs-r9-lift-slopes/figure-second.csv               the readings, the scatter, the second tunnel, the planted faults
+    py -3.15 docs/proof/xs-r9-lift-slopes/slopes.py judge <the same> <estimate.csv>   the lattice, the estimate and XFOIL against them
 """
 
 from collections import defaultdict
@@ -19,8 +19,8 @@ CATALOG = {"4412": "naca-4412", "4415": "naca-4415", "641-412": "naca-64-412", "
 LATTICE = {"4412": (0.1092, -4.16), "4415": (0.1092, -4.09), "641-412": (0.1093, -2.95), "23012": (0.1095, -0.89), "23015": (0.1095, -0.78), "0012": (0.1095, 0.0), "641-012": (0.1095, 0.0)}
 READING, T_FOUR = 0.0005, 2.776  # Student's t, 95 %, four degrees of freedom
 T = {3: 4.303, 4: 3.182, 5: T_FOUR}
-# NREL/TP-442-7815, NACA 4415, clean: tables B2; B3 and B4; B5 and B6. Rows (angle, lift) from zero lift to beyond the design lift.
-OHIO = {1.0: ((-4.1, .02), (-2.1, .23), (0.0, .42), (2.1, .63)), 1.25: ((-4.0, .01), (-2.1, .22), (0.0, .44), (0.0, .42), (2.1, .63), (-4.0, .03), (-2.1, .21), (0.0, .43), (0.0, .42), (2.1, .64)),
+# NREL/TP-442-7815, NACA 4415, clean: tables B2; B3 and B4; B5 and B6; without run 112, which table B4 prints at Re 0.75e6. Rows (angle, lift) from zero lift to beyond the design lift.
+OHIO = {1.0: ((-4.1, .02), (-2.1, .23), (0.0, .42), (2.1, .63)), 1.25: ((-4.0, .01), (-2.1, .22), (0.0, .44), (0.0, .42), (2.1, .63), (-4.0, .03), (-2.1, .21), (0.0, .42), (2.1, .64)),
         1.5: ((-3.9, .02), (-2.1, .21), (0.0, .42), (2.1, .64), (-3.9, .03), (0.0, .44))}
 
 
@@ -43,8 +43,7 @@ def measured(second_path):
         if a is None or b is None:
             if (a is None) != (b is None) and key[2] in COUNTED:
                 print("read by one alone:", key, a, b)
-            if key[3] == "symbol_slope":
-                continue
+            continue  # only what both could read
         both = [v for v in (a, b) if v is not None]
         if len(both) == 2 and abs(a - b) > 0.001:
             far.append((key, a, b))
