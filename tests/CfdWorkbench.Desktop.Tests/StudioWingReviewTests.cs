@@ -56,9 +56,9 @@ public static class StudioWingReviewTests
         DesktopChecks.Check("StudioWing_Water_MalformedDecimal", WaterMalformedDecimal);
         DesktopChecks.Check("StudioWing_Water_SignsRangesAndDashes", WaterSignsRangesAndDashes);
         DesktopChecks.Check("StudioWing_Water_RefusalPreservesDocument", WaterPreserved);
-        DesktopChecks.Check("StudioWing_Water_UnknownForms_AreRefusedByName", WaterUnknownForms);
+        DesktopChecks.Check("StudioWing_Water_UnknownForms_AreAskedByName", WaterUnknownForms);
         DesktopChecks.Check("StudioWing_Water_OrdinaryBriefs_AreRead", WaterBriefsRead);
-        DesktopChecks.Check("StudioWing_Water_OrdinaryBriefs_AreRefused", WaterBriefsRefused);
+        DesktopChecks.Check("StudioWing_Water_OrdinaryBriefs_AreAsked", WaterBriefsRefused);
         DesktopChecks.Check("StudioWing_Water_NotebookAnswer_IsRefusedBeforeAdoption", () => WaterNotebook(addendum: false));
         DesktopChecks.Check("StudioWing_Water_NotebookAddendum_IsRefusedBeforeAdoption", () => WaterNotebook(addendum: true));
         DesktopChecks.Check("StudioWing_Water_RefusedPrompt_KeepsTheAcceptedBrief", WaterAcceptedPromptKept);
@@ -617,11 +617,14 @@ public static class StudioWingReviewTests
         {
             var refused = Wait(f.Studio.ExecuteCommandAsync($"/wing brief 80kg rider in sea water {text}" + Root115));
             string number = Regex.Match(text, @"[0-9][0-9.,]*(?=[^0-9]*$)|five").Value;
-            if (refused.RefusalCode != "WING-BRIEF-INVALID" || f.Studio.ActiveFoilReq != doc || f.Studio.ActiveWingBrief != brief ||
+            // Ruling 426 D2: the rest of the brief stands, nothing is computed, and nothing says "stated" for the water.
+            bool below = text.Contains("minus", StringComparison.Ordinal) || text.Contains("below zero", StringComparison.Ordinal);
+            if (refused.RefusalCode != "WING-WATER-QUESTION" && !(below && refused.RefusalCode == "WING-BRIEF-INVALID") || f.Studio.ActiveWingBrief is not null && refused.RefusalCode == "WING-WATER-QUESTION" ||
+                refused.RefusalCode == "WING-WATER-QUESTION" && f.Studio.ActiveFoilReq!.Water.TempTag.Kind == "@stated" ||
                 !refused.ReceiptLine.Contains(number, StringComparison.Ordinal) || !refused.ReceiptLine.Contains("for example \"22 °C\"", StringComparison.Ordinal))
                 wrong.Add($"'{text}': {refused.ReceiptLine.Split('\n').FirstOrDefault(l => l.Contains("water", StringComparison.OrdinalIgnoreCase))}");
         }
-        Require(wrong.Count == 0, $"each unknown form is refused with its words and the way to write it; {wrong.Count} were not: " + string.Join("; ", wrong));
+        Require(wrong.Count == 0, $"each unknown form is asked for with its words and the way to write it; {wrong.Count} were not: " + string.Join("; ", wrong));
     }
 
     /// <summary>Ordinary briefs, typed as a person writes them. Each states 22 °C.</summary>
@@ -658,10 +661,10 @@ public static class StudioWingReviewTests
             using var f = new Fixture(seed: false);
             var before = f.Studio.ActiveFoilReq;
             var result = Wait(f.Studio.ExecuteCommandAsync($"90kg rider in sea water at {text}"));
-            if (result.RefusalCode != "WING-BRIEF-INVALID" || f.Studio.ActiveFoilReq != before)
+            if (result.RefusalCode == "WING-BRIEF-INVALID" || f.Studio.ActiveFoilReq!.Water.TempTag.Kind == "@stated" || !f.Studio.StreamText.Contains("Which water temperature?", StringComparison.Ordinal) || !f.Studio.StreamText.Contains("Stated \"90kg rider", StringComparison.Ordinal))
                 wrong.Add($"'{text.Replace('\n', '|')}' gave {f.Studio.ActiveFoilReq?.Water.Temp.Value} °C");
         }
-        Require(wrong.Count == 0, $"each unclear temperature is refused; {wrong.Count} are not: " + string.Join("; ", wrong));
+        Require(wrong.Count == 0, $"each unclear temperature is asked for; {wrong.Count} are not: " + string.Join("; ", wrong));
     }
 
     /// <summary>The Notebook writes its answers into the Studio's stored brief, so it uses the same gate.</summary>

@@ -60,6 +60,7 @@ public partial class StudioWorkspaceView
         get
         {
             if (activeWingBrief is { } compiled || string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)) return activeWingBrief;
+            if (OpenWaterQuestion is not null) return null;
             var key = (activeUserRawBriefPrompt, BriefDocumentHash());
             if (standingFor != key)
             {
@@ -74,7 +75,7 @@ public partial class StudioWorkspaceView
     private (string? Words, string? Document) standingFor;
 
     /// <summary>Why a command of the recipe or the council waits for a brief.</summary>
-    private string NoBriefFor(string command, string never) => BriefIsOlder ? StudioCopy.WingBriefIsOlder(command) : never;
+    private string NoBriefFor(string command, string never) => OpenWaterQuestion ?? (BriefIsOlder ? StudioCopy.WingBriefIsOlder(command) : never);
 
     private string? BriefDocumentHash()
     {
@@ -584,7 +585,7 @@ public partial class StudioWorkspaceView
         {
             string cleanReason = CleanWingReason(ex.Reason, StudioCopy.WingBriefBoundsReason);
             if (text is not null) RememberRefusedBrief(text);
-            return RecordWingRefusal(rawCommand, "wing-brief", StudioCopy.WingBriefRefused(cleanReason), ex.Code);
+            return RecordWingRefusal(rawCommand, "wing-brief", StudioCopy.WingBriefRefused(cleanReason) + (text is null ? "" : RestOf(text)), ex.Code);
         }
 
         refusedBrief = null;
@@ -592,6 +593,18 @@ public partial class StudioWorkspaceView
             AdoptRidingBrief(read.Document);
         if (text is not null) SetBriefWords(text, show: false);
         else CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
+        if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
+        string[] stated = read?.Request is { } numbers ? [.. StatedLines(numbers, args, request, compiled, request.RawUserPrompt), .. AssumedDiscipline(request.RawUserPrompt, args, compiled), .. KeptFromDocument(numbers, args, read.Document),
+            .. applyDefaultMassWhenMissing && WeightIsAssumed(args) ? new[] { StudioCopy.WingBriefAssumed("weight", WeightText(compiled)) } : []] : [];
+        if (OpenWaterQuestion is { } question)
+        {
+            // The rest stands and is read back. Nothing is computed before the person answers (Ruling 426 D2).
+            activeWingBrief = null;
+            activeWingRequest = null;
+            SetWingReport(null, null);
+            return RecordWingRefusal(rawCommand, "wing-brief", string.Join("\n", stated.Prepend(StudioCopy.WingBriefReadBack).Append(question)), "WING-WATER-QUESTION",
+                repairCommand: "/wing brief --default-water", repairLabel: StudioCopy.WingWaterDefault(OperatingPoints.DefaultTemperatureC));
+        }
         activeWingRequest = request;
         activeWingBrief = compiled;
         activeWingStrategy = null;
@@ -599,8 +612,7 @@ public partial class StudioWorkspaceView
         SetWingReport(null, null);
 
         string receipt = FormatWingBriefReceipt(compiled, args.SpeedsKn is null ? [.. SpeedsFor(read).Where(s => !s.Stated).Select(s => s.SpeedKn)] : [],
-            read?.Request is { } numbers ? [.. StatedLines(numbers, args, request, compiled), .. KeptFromDocument(numbers, args, read.Document),
-                .. applyDefaultMassWhenMissing && WeightIsAssumed(args) ? new[] { StudioCopy.WingBriefAssumed("weight", WeightText(compiled)) } : []] : []);
+            stated);
         string shortHash = compiled.BriefBlake3.Length >= 8 ? compiled.BriefBlake3[..8] : compiled.BriefBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"brief \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -1370,16 +1382,14 @@ public partial class StudioWorkspaceView
     /// </summary>
     internal static string? WaterRefusal(string? text, FoilReqWater? stored = null)
     {
-        if (StudioBriefExtractor.ReadTemperature(text, out string? unreadable) is { Value: < 0 or > 50 } outside)
+        if (StudioBriefExtractor.ReadTemperature(text) is { Value: < 0 or > 50 } outside)
             return StudioCopy.WingWaterOutsideTable(outside);
-        if (unreadable is not null)
-            return StudioCopy.WingWaterUnreadable(unreadable);
         return IsStated(stored?.TempTag) && StudioSolvePlan.TryWater("ittc_seawater", stored!.Temp) is null
             ? StudioCopy.WingWaterOutsideTable(stored.Temp) : null;
     }
 
     private StudioCommandOutcome RefuseBrief(string text, string refusal) =>
-        RecordWingRefusal(text, "wing-brief", StudioCopy.WingBriefRefused(refusal), "WING-BRIEF-INVALID");
+        RecordWingRefusal(text, "wing-brief", StudioCopy.WingBriefRefused(refusal) + RestOf(text), "WING-BRIEF-INVALID");
 
     /// <summary>
     /// Load, speeds, span and area as flags: then nothing of a refused text is missing, and no default stands in for it. The water has

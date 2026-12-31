@@ -428,7 +428,7 @@ public partial class NotebookWorkspaceView : UserControl
                 ? ToFoilReq2(currentDoc)
                 : StudioBriefExtractor.ExtractFromPlainText("").Document;
             var check = Studio.StudioWorkspaceView.CheckBrief(adjustment.CustomGoalsAndCriteriaText, baseDoc2);
-            if (check.Refusal is { } refusal)
+            if ((check.Refusal ?? check.Question) is { } refusal)
             {
                 NotebookInfeasibleGrillCard.ShowResidualOutcome(refusal);
                 return;
@@ -1187,13 +1187,13 @@ public partial class NotebookWorkspaceView : UserControl
         try
         {
             GrillErrorText.IsVisible = false;
-            if (Studio.StudioWorkspaceView.WaterRefusal(customAnswer) is { } refusal)
+            if ((Studio.StudioWorkspaceView.WaterRefusal(customAnswer) ?? Studio.StudioWorkspaceView.WaterQuestion(customAnswer)) is { } refusal)
                 throw new ContractError("WING-BRIEF-INVALID", refusal);
             var nextDoc = GrillTreeEngine.ResolveQuestion(currentDoc, activeQ.QuestionId, optionId, customAnswer);
             if (!string.IsNullOrWhiteSpace(customAnswer))
             {
                 var check = Studio.StudioWorkspaceView.CheckBrief(customAnswer, ToFoilReq2(nextDoc));
-                if (check.Refusal is { } limits)
+                if ((check.Refusal ?? check.Question) is { } limits)
                     throw new ContractError("WING-BRIEF-INVALID", limits);
                 if (check.Words is { } extracted)
                 {

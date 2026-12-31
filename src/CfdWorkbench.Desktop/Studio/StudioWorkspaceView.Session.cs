@@ -37,6 +37,7 @@ public sealed partial class StudioWorkspaceView
                     StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args } && IsNewest(persisted, lastBrief.UtcTimestamp))
                 {
                     // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
+                    if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
                     activeWingRequest = BuildWingBriefRequest(args, ReadableStanding(), activeFoilReq, activeUserRawBriefPrompt);
                 }
                 foreach (var turn in StudioRecords.Transcript(persisted))
@@ -106,6 +107,7 @@ public sealed partial class StudioWorkspaceView
             activeWingBrief = null;
             activeWingRequest = null;
             activeUserRawBriefPrompt = null;
+            acceptedWaterFor = null;
             activeWingStrategy = null;
             activeWingCouncil = null;
             SetWingReport(null, null);

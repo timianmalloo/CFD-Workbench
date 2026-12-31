@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
+using CfdWorkbench.Analysis;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
@@ -11,7 +13,11 @@ namespace CfdWorkbench.Desktop.Studio;
 public sealed partial class StudioWorkspaceView
 {
     /// <summary>What a text would make of the brief, before anything is stored.</summary>
-    internal sealed record BriefCheck(StudioBriefExtractionResult? Words, string? Refusal);
+    internal sealed record BriefCheck(StudioBriefExtractionResult? Words, string? Refusal)
+    {
+        /// <summary>The words pass, and their water has to be asked for. The Notebook has no question for it, so there it refuses.</summary>
+        public string? Question { get; init; }
+    }
 
     /// <summary>
     /// The one gate for the words of a brief. Every path that adopts words calls it first: the water, the numbers, and every limit
@@ -31,7 +37,25 @@ public sealed partial class StudioWorkspaceView
             WingBriefCompiler.Compile(BuildWingBriefRequest(new StudioWingBriefArgs(NaturalBriefText: text), words, words.Document, null, applyDefaultMassWhenMissing: true));
         }
         catch (ContractError error) { return new(null, CleanWingReason(error.Reason, StudioCopy.WingBriefBoundsReason)); }
-        return new(words, null);
+        return new(words, null) { Question = WaterQuestion(text) };
+    }
+
+    /// <summary>The question for a water temperature that is quoted but not understood, or null.</summary>
+    internal static string? WaterQuestion(string? text) =>
+        StudioBriefExtractor.ReadTemperature(text, out string? written) is null && written is not null ? StudioCopy.WingWaterQuestion(written, OperatingPoints.DefaultTemperatureC) : null;
+
+    /// <summary>The question that the standing words leave open, until the person answers it or takes the default.</summary>
+    private string? OpenWaterQuestion => acceptedWaterFor == activeUserRawBriefPrompt ? null : WaterQuestion(activeUserRawBriefPrompt);
+    private string? acceptedWaterFor;   // the words for which the person took the default water
+
+    /// <summary>The words with a temperature that answers the open question, or null when the text is no answer: "20 °C", "20", "water 20 °C".</summary>
+    private string? WithWaterAnswer(string text)
+    {
+        if (OpenWaterQuestion is null) return null;
+        string answer = Regex.IsMatch(text, @"^\s*\d+(?:[.,]\d+)?\s*$") ? text.Trim() + " °C" : text.Trim();
+        if (StudioBriefExtractor.ReadTemperature(answer) is null) return null;
+        try { return WingRequestReader.Read(answer).Numbers.Count == 1 ? WithOtherGoal(activeUserRawBriefPrompt, "water " + answer) : null; }
+        catch (ContractError) { return WithOtherGoal(activeUserRawBriefPrompt, "water " + answer); }   // out of the table: the refusal of the water names it
     }
 
     /// <summary>What stands for a brief by numbers alone: its document as it was accepted, and the numbers of its words.</summary>
@@ -78,13 +102,15 @@ public sealed partial class StudioWorkspaceView
         {
             var request = BuildWingBriefRequest(args, standing, activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing: true);
             var used = WingBriefCompiler.Compile(request);
-            lines.AddRange(StatedLines(numbers, args, request, used));
+            lines.AddRange(StatedLines(numbers, args, request, used, activeUserRawBriefPrompt));
+            lines.AddRange(AssumedDiscipline(activeUserRawBriefPrompt, args, used));
             lines.AddRange(KeptFromDocument(numbers, args, standing.Document));
             if (WeightIsAssumed()) lines.Add(StudioCopy.WingBriefAssumed("weight", WeightText(used)));
             if (StatedSpeedsKn.Count == 0) lines.Add(StudioCopy.WingBriefAssumed("foil speed", string.Join(", ", used.OperatingTargets.Select(t => N(t.SpeedKn))) + " kn"));
         }
         // The earlier and the new values together make no brief. The values that are not used are still named.
         catch (ContractError) { lines.AddRange(numbers.Readings.Where(r => r.Unused is not null).Select(r => StudioCopy.WingBriefStated(r.Words, NotUsed(r, r.Unused!)))); }
+        if (OpenWaterQuestion is { } question) lines.Add(question);
         return lines.Count == 0 ? "" : "\n" + SanitizeUserText(string.Join("\n", lines.Prepend(StudioCopy.WingBriefReadBack)));
     }
     private bool readingIsDue;
@@ -118,51 +144,69 @@ public sealed partial class StudioWorkspaceView
     // ---------------------------------------------------------------- what was read, beside the words of the person
 
     /// <summary>One line for each stated value: the words as typed, what was read, and what the recipe does with it.</summary>
-    private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief) =>
-        read.Readings.Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Earlier ? StudioCopy.WingBriefKept : "")))
+    private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief, string? words) =>
+        read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Earlier ? StudioCopy.WingBriefKept : "")))
+            .Concat(StudioBriefExtractor.ReadTemperature(words, out string? written) is null && written is not null ? [StudioCopy.WingBriefStated(written, StudioCopy.WingBriefNotUsed(StudioCopy.WingWaterNotUsed, null))] : [])
             .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
 
-    private static string Used(WingRequestReading r, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief)
+    /// <summary>What a used value was read as.</summary>
+    private static string Plain(WingRequestReading r)
     {
-        static bool Near(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
         string values = r.Values.Count switch { 1 => N(r.Values[0]), 2 => N(r.Values[0]) + " and " + N(r.Values[1]), _ => string.Join(", ", r.Values.Select(N)) };
         string relation = r.Relation switch
         {
             WingLimitRelation.Below => "under ", WingLimitRelation.AtMost => "at most ", WingLimitRelation.Above => "above ", WingLimitRelation.AtLeast => "at least ", _ => ""
         };
+        if (r.Limit is not null)
+        {
+            var (name, unit) = NameOf(r.Limit.Value);
+            return r.Values.Count == 2 ? $"{name} from {N(r.Values.Min())} to {N(r.Values.Max())}{unit}" : $"{name} {relation}{values}{unit}";
+        }
+        return r.Use switch
+        {
+            WingNumberUse.Speed => $"foil speed {relation}{values} kn",
+            WingNumberUse.Rounding => $"a tip radius of at least {N(r.Values.Min())} mm",
+            WingNumberUse.LoadOrWater => r.UnitClass == "Temperature" ? $"water at {values} °C" : $"a mass of {relation}{values} kg",
+            _ => r.UnitClass == "Length" ? $"a depth of {relation}{values} m" : r.UnitClass == "Speed" ? $"a cavitation speed of at least {values} kn" : $"a root thickness of {relation}{values} %"
+        };
+    }
+
+    private static (string Name, string Unit) NameOf(WingLimitKind kind) => kind switch
+    {
+        WingLimitKind.Span => ("span", " mm"), WingLimitKind.Area => ("area", " cm²"), WingLimitKind.AspectRatio => ("aspect ratio", ""), WingLimitKind.TipChordRatio => ("tip chord", " % of the root chord"),
+        WingLimitKind.TipChord => ("tip chord", " mm"), _ => ("root chord", " mm")
+    };
+
+    private static string Used(WingRequestReading r, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief)
+    {
+        static bool Near(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
+        string read = StudioCopy.WingBriefRead(Plain(r));
         string Replaced(object? typed, string flag) => typed is null ? "" : StudioCopy.WingBriefReplacedBy(flag);
         switch (r.Use)
         {
-            case WingNumberUse.Speed:
-                return StudioCopy.WingBriefRead($"foil speed {relation}{values} kn") + Replaced(args.SpeedsKn, "--speeds-kn");
-            case WingNumberUse.Rounding:
-                return StudioCopy.WingBriefRead($"a tip radius of at least {N(r.Values.Min())} mm") + StudioCopy.WingBriefNotPartOfRecipe;
-            case WingNumberUse.LoadOrWater when r.UnitClass == "Temperature":
-                return StudioCopy.WingBriefRead($"water at {values} °C");
+            case WingNumberUse.Speed: return read + Replaced(args.SpeedsKn, "--speeds-kn");
+            case WingNumberUse.Rounding: return read + StudioCopy.WingBriefNotPartOfRecipe;
+            case WingNumberUse.LoadOrWater when r.UnitClass == "Temperature": return read;
             case WingNumberUse.LoadOrWater:
                 bool rider = request.MassKg is { } mass && Near(mass, r.Values[0]), kit = request.KitKg is { } gear && Near(gear, r.Values[0]);
                 string flag = args.LoadN is not null ? "--load-n" : args.MassKg is not null && !kit ? "--mass-kg" : "--kit-kg";
-                return StudioCopy.WingBriefRead($"a mass of {relation}{values} kg") +
-                    (args.LoadN is not null || !rider && !kit ? StudioCopy.WingBriefReplacedBy(flag) : relation.Length > 0 ? StudioCopy.WingBriefUpperLoad : "");
-            case WingNumberUse.Document:
-                bool depth = r.UnitClass == "Length";
-                return StudioCopy.WingBriefRead(depth ? $"a depth of {relation}{values} m" : r.UnitClass == "Speed" ? $"a cavitation speed of at least {values} kn" : $"a root thickness of {relation}{values} %") +
-                    (depth ? Replaced(args.DepthM, "--depth-m") : StudioCopy.WingBriefNotPartOfRecipe);
+                return read + (args.LoadN is not null || !rider && !kit ? StudioCopy.WingBriefReplacedBy(flag) : r.Relation != WingLimitRelation.About ? StudioCopy.WingBriefUpperLoad : "");
+            case WingNumberUse.Document: return read + (r.UnitClass == "Length" ? Replaced(args.DepthM, "--depth-m") : StudioCopy.WingBriefNotPartOfRecipe);
         }
-        var (name, unit, typed, option, planned) = r.Limit switch
+        var (typed, option, planned) = r.Limit switch
         {
-            WingLimitKind.Span => ("span", " mm", (object?)args.MaxSpanM, "--max-span-m", brief.MaxSpanM * 1000),
-            WingLimitKind.Area => ("area", " cm²", args.TargetAreaM2, "--area-cm2", brief.TargetAreaM2 * 1e4),
-            WingLimitKind.AspectRatio => ("aspect ratio", "", null, "", brief.AspectRatio),
-            WingLimitKind.TipChordRatio => ("tip chord", " % of the root chord", args.Taper, "--taper", brief.EstimatedTaper * 100),
-            WingLimitKind.TipChord => ("tip chord", " mm", null, "", brief.EstimatedTipChordM * 1000),
-            _ => ("root chord", " mm", null, "", brief.EstimatedRootChordM * 1000)
+            WingLimitKind.Span => ((object?)args.MaxSpanM, "--max-span-m", brief.MaxSpanM * 1000),
+            WingLimitKind.Area => (args.TargetAreaM2, "--area-cm2", brief.TargetAreaM2 * 1e4),
+            WingLimitKind.AspectRatio => (null, "", brief.AspectRatio),
+            WingLimitKind.TipChordRatio => (args.Taper, "--taper", brief.EstimatedTaper * 100),
+            WingLimitKind.TipChord => (null, "", brief.EstimatedTipChordM * 1000),
+            _ => (null, "", brief.EstimatedRootChordM * 1000)
         };
-        string read = r.Values.Count == 2 ? $"{name} from {N(r.Values.Min())} to {N(r.Values.Max())}{unit}" : $"{name} {relation}{values}{unit}";
-        return StudioCopy.WingBriefRead(read) + (r.UnitFilled ? StudioCopy.WingBriefUnitFilled : "") + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
-            : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + unit)) + (r.Wish ? StudioCopy.WingBriefGoal(Meets()) : "");
+        return read + (r.UnitFilled ? StudioCopy.WingBriefUnitFilled : "") + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
+            : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + NameOf(r.Limit!.Value).Unit))
+            + (r.Wish ? StudioCopy.WingBriefGoal(Meets()) : "");
 
         bool Meets() => r.Values.Count == 2 ? planned >= r.Values.Min() - 1e-6 && planned <= r.Values.Max() + 1e-6 : r.Relation switch
         {
@@ -171,11 +215,26 @@ public sealed partial class StudioWorkspaceView
         };
     }
 
+    /// <summary>A refused brief still shows what was understood of it, so that the person mends one value and not all.</summary>
+    private static string RestOf(string text)
+    {
+        // The water has a refusal of its own, which names its words.
+        var lines = WingRequestReader.ReadRest(text).Readings.Where(r => r.UnitClass != "Temperature")
+            .Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : StudioCopy.WingBriefRead(Plain(r)))).ToArray();
+        return lines.Length == 0 ? "" : "\n" + string.Join("\n", lines.Prepend(StudioCopy.WingBriefReadBack));
+    }
+
+    /// <summary>The discipline when the words leave it open. It shapes the wing, so it is never assumed without a word.</summary>
+    private static string[] AssumedDiscipline(string? text, StudioWingBriefArgs args, WingDesignBrief brief) => args.Discipline is not null ? [] : StudioBriefExtractor.OpenDiscipline(text) switch
+    {
+        "wingfoil" => [StudioCopy.WingBriefNoStyle(brief.Discipline)], "none" => [StudioCopy.WingBriefNoDiscipline(brief.Discipline)], _ => []
+    };
+
     private static string NotUsed(WingRequestReading r, WingUnused unused)
     {
         string value = N(r.Values[^1]);
         // What the person can type instead. A thing that Workbench does not measure has none.
-        string? example = unused.Cause is WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing or WingUnusedCause.Wind or WingUnusedCause.RangeEnd or WingUnusedCause.UpperRadius or WingUnusedCause.Replaced ? null : r.UnitClass switch
+        string? example = unused.Cause is WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing or WingUnusedCause.Wind or WingUnusedCause.RangeEnd or WingUnusedCause.UpperRadius or WingUnusedCause.Replaced or WingUnusedCause.Notation or WingUnusedCause.OutOfRange ? null : r.UnitClass switch
         {
             "Speed" => $"foil speed {value} kn", "Length" => $"span at most {value} mm", "Area" => $"area at most {value} cm2", "Mass" => $"{value} kg rider",
             "Percent" => $"tip chord under {value} % of the root chord", "None" => $"aspect ratio {value}", "Temperature" => $"water at {value} °C", _ => null
@@ -188,6 +247,7 @@ public sealed partial class StudioWorkspaceView
             WingUnusedCause.UnknownWord => StudioCopy.WingBriefUnknownWord(unused.Word), WingUnusedCause.TurnedAway => StudioCopy.WingBriefTurnedAway(unused.Word), WingUnusedCause.Wind => StudioCopy.WingBriefIsWind,
             WingUnusedCause.NoQuantity => StudioCopy.WingBriefNoQuantity, WingUnusedCause.NoUnit => StudioCopy.WingBriefNoUnit,
             WingUnusedCause.TwoValues => StudioCopy.WingBriefTwoValues, WingUnusedCause.Conflict => StudioCopy.WingBriefConflict,
+            WingUnusedCause.Notation => StudioCopy.WingBriefNotation, WingUnusedCause.OutOfRange => StudioCopy.WingBriefOutOfRange,
             WingUnusedCause.OtherThing when unused.Word is { } thing => StudioCopy.WingBriefOfThing(thing),
             WingUnusedCause.UpperRadius => StudioCopy.WingBriefUpperRadius, WingUnusedCause.RangeEnd => StudioCopy.WingBriefRangeEnd, _ => StudioCopy.WingBriefOtherThing
         }, example);

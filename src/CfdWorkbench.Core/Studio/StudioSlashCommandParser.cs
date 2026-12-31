@@ -25,7 +25,11 @@ public sealed record StudioWingBriefArgs(
     bool AllowThinTeOverride = false,
     string? ThinTeOverrideReason = null,
     double? Taper = null,
-    string? NaturalBriefText = null);
+    string? NaturalBriefText = null)
+{
+    /// <summary>The person takes the default water, because the temperature of the words is no single value (Ruling 426 D2).</summary>
+    public bool DefaultWater { get; init; }
+}
 
 /// <summary>Typed AST of one deterministic CFD Studio slash command (spec §A3, §A7, §B2).</summary>
 public abstract record StudioSlashCommand(string RawCommand)
@@ -947,7 +951,7 @@ public static class StudioSlashCommandParser
         bool allowThinTe = false;
         string? thinTeReason = null;
         int? seed = null;
-        bool structuredOnly = false;
+        bool structuredOnly = false, defaultWater = false;
         var naturalWords = new List<string>();
 
         for (int i = startIndex; i < tokens.Count; i++)
@@ -963,6 +967,11 @@ public static class StudioSlashCommandParser
             if (flag == "--structured-only" && subcommand == "run")
             {
                 structuredOnly = true;
+                continue;
+            }
+            if (flag == "--default-water")
+            {
+                defaultWater = true;
                 continue;
             }
             if (i + 1 >= tokens.Count)
@@ -1076,7 +1085,7 @@ public static class StudioSlashCommandParser
             AllowThinTeOverride: allowThinTe,
             ThinTeOverrideReason: thinTeReason,
             Taper: taper,
-            NaturalBriefText: naturalText);
+            NaturalBriefText: naturalText) { DefaultWater = defaultWater };
 
         return Ok(new StudioSlashCommand.Wing(raw, subcommand, Brief: briefArgs, RngSeed: seed, StructuredOnly: structuredOnly));
     }

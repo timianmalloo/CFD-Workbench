@@ -721,6 +721,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (batchCommands.Count == 1 && !batchCommands[0].StartsWith('/'))
         {
             string briefText = batchCommands[0];
+            if (WithWaterAnswer(briefText) is { } answered)
+                return ExecuteWingBrief(new StudioSlashCommand.Wing(briefText, "brief", Brief: new StudioWingBriefArgs(NaturalBriefText: answered)), briefText, sw);
             if (StudioExplainBuilder.ClassifyFocus(briefText) == StudioExplainFocus.LastDecision &&
                 !StudioBriefExtractor.RequestsExplicitNewWingReset(briefText))
                 return SessionReply(briefText, "explain", LastDecisionText(), sw);

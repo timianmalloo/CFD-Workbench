@@ -577,6 +577,10 @@ public static class StudioCopy
     public static string WingBriefOfThing(string thing) => $"it is read as a value of the {thing}"; // COPY-2322
     public static string WingBriefWishes(IEnumerable<string> words) => $"In words, for the council. The recipe does not use them: {string.Join("; ", words)}."; // COPY-2324
     public static string WingBriefGoal(bool met) => met ? " A goal, not a limit." : " A goal, not a limit. The recipe does not meet it."; // COPY-2325
+    public const string WingBriefNotation = "its comma, its blank or its fraction can be read in two ways"; // COPY-2327
+    public const string WingBriefOutOfRange = "no foil has this value"; // COPY-2328
+    public static string WingBriefNoDiscipline(string assumed) => $"Your words name no discipline that Workbench knows: {assumed} assumed."; // COPY-2329
+    public static string WingBriefNoStyle(string assumed) => $"Wing foiling without a style: {assumed} assumed."; // COPY-2330
     public const string WingBriefReadBack = "What Workbench read:"; // COPY-2323
     public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
     public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156
@@ -601,8 +605,11 @@ public static class StudioCopy
     public static string WingWaterOutsideTable(FoilReqQty stated) =>
         $"Water at {WaterTemperatureText.Of(stated)} is outside the ITTC table (0 to 50 °C). State a temperature in that range."; // COPY-1941
 
-    public static string WingWaterUnreadable(string written) =>
-        $"The water temperature \"{written}\" cannot be read as one value. Write one number with its unit, for example \"22 °C\"."; // COPY-1944
+    /// <summary>The one question that a brief can leave open (Ruling 426 D2). Nothing is computed before its answer.</summary>
+    public static string WingWaterQuestion(string written, double defaultC) =>
+        $"Which water temperature? \"{written}\" is not one value that Workbench understands. Type one number with its unit, for example \"22 °C\", or take the default of {defaultC:0.##} °C."; // COPY-1944
+    public static string WingWaterDefault(double defaultC) => $"Use {defaultC:0.##} °C"; // COPY-2331
+    public const string WingWaterNotUsed = "it is not one value that Workbench understands"; // COPY-2332
 
     /// <summary>The water of an optimization study, beside the water its Studio screen uses: the screen's command carries no water.</summary>
     public static string TradeoffWater(WaterRecord? study) => (study is null

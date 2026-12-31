@@ -150,6 +150,9 @@ public static class StudioBriefExtractor
     {
         unreadable = null;
         text ??= "";
+        // A temperature in words that the person added later stands for the earlier one, also when that one cannot be read.
+        if (text.LastIndexOf(WingRequestReader.LaterHeading, StringComparison.Ordinal) is > 0 and var later && (CelsiusValueRegex.IsMatch(text[later..]) || CelsiusWithoutNumberRegex.IsMatch(text[later..])))
+            text = new string(' ', later) + text[later..];
         IReadOnlyDictionary<int, WingUnusedCause>? notUsed = null;
         foreach (Match match in CelsiusValueRegex.Matches(text))
         {
@@ -219,6 +222,9 @@ public static class StudioBriefExtractor
             summaries.Add(detectedDiscipline);
         }
 
+        // Wing foiling without a style is no racing: the wing for all of it is assumed, and the receipt says so.
+        else if (OpenDiscipline(text) == "wingfoil" && brief.Discipline == "wingfoil-race") brief = brief with { Discipline = "wingfoil-freeride" };
+
         // 2. Rider and equipment
         var riderFields = baseDoc.Rider.Fields.ToList();
         if (Values(WingBriefField.KitMass) is [var kit, ..])
@@ -237,18 +243,21 @@ public static class StudioBriefExtractor
 
         // 3. Water properties
         var water = baseDoc.Water;
-        if (Regex.IsMatch(text, @"\b(?:fresh\s*water|lake|river)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (Regex.IsMatch(text, @"\b(?:fresh\s*-?water|fresh|lakes?|rivers?|reservoir|pond|loch)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
         {
             water = water with { Kind = "fresh", KindTag = stated };
             matched = true;
         }
-        else if (Regex.IsMatch(text, @"\b(?:salt\s*water|sea\s*water|ocean|coastal)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        else if (Regex.IsMatch(text, @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
         {
             water = water with { Kind = "salt", KindTag = stated };
             matched = true;
         }
 
-        if (Values(WingBriefField.WaterTemperature).Count > 0 && ReadTemperature(text) is { Value: >= 0 and <= 50 } temperature)
+        var degrees = ReadTemperature(text, out string? openWater);
+        // The person is asked for it (Ruling 426 D2). Until then nothing states a temperature, the earlier words neither.
+        if (openWater is not null) water = water with { Temp = CreateDefaultBaseline().Water.Temp, TempTag = new FoilReqTag("@defaulted") };
+        if (openWater is null && Values(WingBriefField.WaterTemperature).Count > 0 && degrees is { Value: >= 0 and <= 50 } temperature)
         {
             water = water with { Temp = temperature, TempTag = stated };
             matched = true;
@@ -330,15 +339,10 @@ public static class StudioBriefExtractor
             ReplaceOrAdd(objectives, o => o.Key == key, new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag));
             matched = true;
         }
-        var takeoff = One(WingBriefField.TakeoffSpeed, WingBriefField.TopSpeed);
-        var top = One(WingBriefField.TopSpeed, WingBriefField.TakeoffSpeed);
-        // A speed with its own name comes before the end of a range. Of two that differ none is chosen: both are computed.
-        IReadOnlyList<WingBriefValue> One(WingBriefField field, WingBriefField other)
-        {
-            var ends = Values(field).ToLookup(v => Values(other).Any(o => o.Quote == v.Quote));
-            var own = (ends[false].Any() ? ends[false] : ends[true]).DistinctBy(v => v.Value).ToArray();
-            return own.Length == 1 ? own : [];
-        }
+        var takeoff = One(WingBriefField.TakeoffSpeed);
+        var top = One(WingBriefField.TopSpeed);
+        // Of two that differ none is chosen: both are computed.
+        IReadOnlyList<WingBriefValue> One(WingBriefField field) => Values(field).DistinctBy(v => v.Value).ToArray() is [var own] ? [own] : [];
         static FoilReqTag Strict(WingBriefValue value) => new FoilReqTag("@stated") is var tag && value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? tag with { Rationale = StrictLimit } : tag;
         static string Shown(string sign, WingBriefValue value) => value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? sign.TrimEnd('=') : sign;
         if (Values(WingBriefField.Cavitation) is [var cavitation, ..])
@@ -351,13 +355,8 @@ public static class StudioBriefExtractor
         string TopSign() => top[0].Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=";
         if (takeoff.Count > 0) Aim("takeoff_speed", TakeoffSign(), takeoff[0].Value, "high", Strict(takeoff[0]));
         if (top.Count > 0) Aim("top_speed", TopSign(), top[0].Value, "medium", Strict(top[0]));
-        if (takeoff.Count > 0 && top.Count > 0 && takeoff[0].Quote == top[0].Quote)
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"speed {takeoff[0].Value:0.#}-{top[0].Value:0.#} kn"));
-        else
-        {
-            if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {Shown(TakeoffSign(), takeoff[0])} {takeoff[0].Value:0.#} kn"));
-            if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {Shown(TopSign(), top[0])} {top[0].Value:0.#} kn"));
-        }
+        if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {Shown(TakeoffSign(), takeoff[0])} {takeoff[0].Value:0.#} kn"));
+        if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {Shown(TopSign(), top[0])} {top[0].Value:0.#} kn"));
         // One cruise with its own value comes before a range of them. Of two that differ none is chosen.
         var cruises = Values(WingBriefField.CruiseSpeed).GroupBy(v => v.Quote).ToArray();
         if (cruises.Where(c => c.Count() == 1).Select(c => c.First()).DistinctBy(c => c.Value).ToArray() is [var cruise])
@@ -513,45 +512,54 @@ public static class StudioBriefExtractor
         !RequestsExplicitNewWingReset(rawText) &&
         (PostSeedPlanformEditCueRegex.IsMatch(rawText) || OpenWingGeometryEditVerbRegex.IsMatch(rawText));
 
+    private const string PlainWingfoil = @"\b(?:wing[ -]?foil(?:s|ers?|ing)?|winging|hand\s+wing|wind\s+range)\b";
+
+    /// <summary>
+    /// What the words leave open about the discipline: null when they name one, "wingfoil" when they say wing foiling and no style,
+    /// and "none" when they name none that Workbench knows. The caller names what is assumed.
+    /// </summary>
+    public static string? OpenDiscipline(string? text) => string.IsNullOrWhiteSpace(text) || TryDetectDiscipline(text, out _) ? null
+        : Regex.IsMatch(text, PlainWingfoil, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? "wingfoil" : "none";
+
     private static bool TryDetectDiscipline(string rawText, out string? discipline)
     {
         discipline = null;
         string cleaned = DeemphasizedClauseRegex.Replace(rawText, " ");
 
         // Explicit craft families with unique FoilReq discipline IDs
-        if (Regex.IsMatch(cleaned, @"\b(?:e-?foil|electric\s+foil)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (Regex.IsMatch(cleaned, @"\b(?:e-?foil(?:s|ing)?|electric\s+(?:hydro)?foil(?:s|ing)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
         {
             discipline = "e-foil";
             return true;
         }
-        if (Regex.IsMatch(cleaned, @"\b(?:kite-?foil|formula\s+kite)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (Regex.IsMatch(cleaned, @"\b(?:kite[\s-]?foil(?:s|ers?|ing)?|formula\s+kite|kiting|kite\s?surf(?:ing)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
         {
             discipline = "kitefoil";
             return true;
         }
-        if (Regex.IsMatch(cleaned, @"\bpara-?wing\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (Regex.IsMatch(cleaned, @"\bpara[\s-]?wing(?:s|ing)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
         {
             discipline = "parawing";
             return true;
         }
-        if (Regex.IsMatch(cleaned, @"\b(?:wake-?foil|boat\s+wake)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (Regex.IsMatch(cleaned, @"\b(?:wake[\s-]?foil(?:s|ing)?|boat\s+wake|wake\s?surf(?:ing)?|behind\s+(?:a|the)\s+boat)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
         {
             discipline = "wakefoil";
             return true;
         }
 
-        bool isWindfoil = Regex.IsMatch(cleaned, @"\b(?:wind-?foil|iqfoil)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        bool isWingfoil = Regex.IsMatch(cleaned, @"\b(?:wing[ -]?foil(?:ing)?|hand\s+wing|wind\s+range)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        bool isWindfoil = Regex.IsMatch(cleaned, @"\b(?:wind[\s-]?foil(?:s|ers?|ing)?|iq-?foil(?:ing)?|wind\s?surf(?:ing)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        bool isWingfoil = Regex.IsMatch(cleaned, PlainWingfoil, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         // Inspect explicit "purpose ..." clause first if present, falling back to cleaned body
         string purposeFocus = PurposeClauseRegex.Match(cleaned) is { Success: true } pm
             ? pm.Groups[1].Value + " " + cleaned
             : cleaned;
 
-        bool hasFreeride = Regex.IsMatch(purposeFocus, @"\b(?:free-?ride|bump\s+and\s+jump|bump-?and-?jump|all-?round|cruis(?:e|ing))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        bool hasFreeride = Regex.IsMatch(purposeFocus, @"\b(?:free-?rid(?:e|ing)|bump\s+and\s+jump|bump-?and-?jump|all-?round|cruis(?:e|ing))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         bool hasWave = Regex.IsMatch(purposeFocus, @"\b(?:waves?|wave-?riding|surf(?:ing|-?foil)?|double\s+overhead|waist\s+high|carv(?:e|ing)|rail-to-rail|cutbacks?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        bool hasDownwind = Regex.IsMatch(purposeFocus, @"\b(?:down-?wind|dw\s+sup|open-?ocean\s+swell)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        bool hasPump = Regex.IsMatch(purposeFocus, @"\b(?:dock-?start|pump-?foil|flatwater\s+pump)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        bool hasDownwind = Regex.IsMatch(purposeFocus, @"\b(?:down-?wind(?:ing|er|ers)?|dw\s+sup|open-?ocean\s+swell)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        bool hasPump = Regex.IsMatch(purposeFocus, @"\b(?:dock[\s-]?start(?:s|ing)?|pump[\s-]?foil(?:ing)?|flatwater\s+pump)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         bool hasRace = Regex.IsMatch(purposeFocus, @"\b(?:rac(?:e|ing)|course\s+rac|slalom|gwa\s+race)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         if (isWindfoil)

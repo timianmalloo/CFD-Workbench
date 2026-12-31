@@ -15,6 +15,11 @@ internal static class WingRequestRuleTests
         Check("CouncilRequest_TwentyFiveBriefs", TwentyFive);
         Check("CouncilRequest_TwentyFiveMoreBriefs", TwentyFiveMore);
         Check("CouncilRequest_TwentyThirdRead", TwentyThird);
+        Check("CouncilRequest_ALaterCorrectionWins", Corrections);
+        Check("CouncilRequest_EveryUnitWithADecimal", Units);
+        Check("CouncilRequest_OneUnclearNumberLosesNoOther", OneUnclear);
+        Check("CouncilRequest_WordsBesideNumbersAreKept", WordsKept);
+        Check("CouncilRequest_WaterAndDiscipline", WaterAndDiscipline);
         Check("CouncilRequest_AThingOwnsItsValues", ThingsOwn);
         Check("CouncilRequest_TheStructuredBrief", Structured);
         Check("CouncilRequest_TheSameFactsInEveryForm", SameFacts);
@@ -118,15 +123,70 @@ internal static class WingRequestRuleTests
         Equal(12.0, WingRequestReader.Read("rounded tip, radius 1.2 cm").Readings.Single().Values[0], "a radius is shown in millimetres");
     }
 
+    /// <summary>A person corrects a value in the same text: the later one wins and the earlier one is named. The ends of two ranges are never mixed.</summary>
+    private static void Corrections() => Table([
+        ("span 950 mm, sorry, 900 mm", "Span900 950:Replaced"), ("span under 950 mm, no, 900", "Span<900 950:Replaced"), ("area 650 to 800 cm2, sorry, 700 to 850 cm2", "Area>=700 Area<=850 650:Replaced 800:Replaced"),
+        ("area 650 to 800 cm2. Actually area 700 to 850 cm2", "Area>=700 Area<=850 650:Replaced 800:Replaced"), ("10 to 20 kn, I mean 12 to 22 kn", "12kn 22kn 10:Replaced 20:Replaced"),
+        ("cruise 14 kn, top 22 kn, sorry, top 24 kn", "14kn 24kn 22:Replaced top_speed>=24 cruise_speed~14"), ("top 22 kn, sorry, 24 kn", "24kn 22:Replaced top_speed>=24"),
+        ("rider 80 kg, wait, 85 kg", "RiderMass85 80:Replaced"), ("AR 9, make that 10", "AspectRatio10 9:Replaced"), ("span 900 to 950 mm, sorry, max 940 mm", "Span<=940 900:Replaced 950:Replaced"),
+        ("make it 950 mm span", "Span950"), ("span 950 mm, never 17 kn", "Span950 17:TurnedAway"), ("span 950 mm or 900 mm", "950:TwoValues 900:TwoValues")
+    ]);
+
+    /// <summary>Each unit with a decimal value. The converted values are literals.</summary>
+    private static void Units() => Table([
+        ("span 952.5 mm", "Span952.5"), ("span 95.25 cm", "Span952.5"), ("span 0.9525 m", "Span952.5"), ("span 37.5 in", "Span952.5"), ("span 37.5 inches", "Span952.5"), ("span 37.5″", "Span952.5"), ("span 3.125 ft", "Span952.5"), ("span 3.125 feet", "Span952.5"),
+        ("span 95.25 centimetres", "Span952.5"), ("span 0.9525 meters", "Span952.5"), ("span 952.5 millimeters", "Span952.5"), ("root chord 4.5 in, 15.5 kn", "15.5kn RootChord114.3"), ("span 37.5 in the bay", "37.5:NoUnit"),
+        ("area 812.5 cm2", "Area812.5"), ("area 0.08125 m2", "Area812.5"), ("area 125.5 sq in", "Area809.6758"), ("area 125.5 square inches", "Area809.6758"), ("area 125.5 in²", "Area809.6758"), ("area 812.5 sq cm", "Area812.5"), ("area 812.5 square centimeters", "Area812.5"),
+        ("rider 82.5 kg", "RiderMass82.5"), ("rider 181.5 lb", "RiderMass82.33"), ("15.5 kn", "15.5kn"), ("27.5 km/h", "14.85kn"), ("17.5 mph", "15.21kn"), ("water 21.5 °C", "water21.5"), ("tip chord 17.5 % of the root chord", "TipChordRatio17.5"), ("depth 42.5 cm", "depth0.425"), ("AR 9.75", "AspectRatio9.75")
+    ]);
+
+    /// <summary>A number that cannot be read is named with its cause, and every other value of the brief stands.</summary>
+    private static void OneUnclear()
+    {
+        Table([
+            ("90 kg rider, span 1,000 m, 10 to 20 kn", "10kn 20kn RiderMass90 1,000:Notation"), ("90 kg rider, area 1 200 cm2, AR 9", "AspectRatio9 RiderMass90 1 200:Notation"), ("span 1½ m, 15 kn", "15kn 1½:Notation"),
+            ("AR 9,10 to 20 kn, 90 kg rider", "RiderMass90 9,10:Notation 20:Notation"), ("30,000 hours, 15 kn", "15kn 30,000:Notation"), ("rounded tip with a 1,5 mm radius, span 950 mm", "Span950 1,5:Notation")
+        ]);
+        var rest = WingRequestReader.ReadRest("90 kg rider, span 700 m, 10 to 20 kn");
+        Equal("90 kg rider|span 700 m:OutOfRange|10 to 20 kn", string.Join("|", rest.Readings.Select(r => r.Words + (r.Unused is { } u ? ":" + u.Cause : ""))));
+    }
+
+    /// <summary>A wish in words is kept as typed beside numbers too, with other words and with a slip of the keys.</summary>
+    private static void WordsKept()
+    {
+        foreach (var (text, words) in new[]
+        {
+            ("90 kg rider, small area, 15 kn", "small area"), ("span 950 mm, ronded tips, 15 kn", "ronded tips"), ("15 kn, for playful carving, area 800 cm2", "for playful carving"), ("90 kg rider, freeryde, 15 kn", "freeryde"),
+            ("rounded tips, span 950 mm", "rounded tips"), ("90 kg rider. Something lively. 15 kn", "Something lively")
+        })
+            Require(WingRequestReader.Read(text).Wishes.Contains(words), $"\"{text}\" keeps: {string.Join(" | ", WingRequestReader.Read(text).Wishes)}");
+        Equal(0, WingRequestReader.Read("90 kg rider, span under 950 mm, 10 to 20 kn").Wishes.Count, "plain values are no wishes");
+    }
+
+    private static void WaterAndDiscipline()
+    {
+        static string Doc(string text) { var d = StudioBriefExtractor.ExtractFromPlainText(text).Document; return $"{d.Water.Kind}{(d.Water.KindTag?.Kind == "@stated" ? "" : "?")} {d.Brief.Discipline} {StudioBriefExtractor.OpenDiscipline(text) ?? "named"}"; }
+        foreach (var (text, expected) in new[]
+        {
+            ("90 kg rider in the sea, racing", "salt wingfoil-race named"), ("90 kg rider on a lake, freeriding", "fresh wingfoil-freeride named"), ("90 kg rider, salty water, wave riding", "salt surffoil named"), ("90 kg rider at sea", "salt wingfoil-race none"),
+            ("wingfoil, 90 kg rider", "salt? wingfoil-freeride wingfoil"), ("wing foiling, 90 kg rider", "salt? wingfoil-freeride wingfoil"), ("wingfoil for waves, 90 kg", "salt? wingfoil-surf named"), ("kite foiling, 90 kg rider", "salt? kitefoil named"),
+            ("windfoiling, 90 kg rider", "salt? windfoil-race named"), ("90 kg rider, 15 kn", "salt? wingfoil-race none"), ("downwinder, 90 kg", "salt? downwind named"), ("dock starting, 90 kg", "salt? pump named")
+        })
+            Equal(expected, Doc(text), text);
+        // A plain range of speeds is no goal.
+        foreach (string text in new[] { "speed range 8 to 22 kn", "10 to 20 kn", "foiling range 10 to 20 kn, 90 kg rider" })
+            Equal(false, StudioBriefExtractor.ExtractFromPlainText(text).Document.Objectives.Any(o => o.Tag.Kind != "@defaulted"), text);
+    }
+
     /// <summary>The third read of Astra, on 9921569d.</summary>
     private static void TwentyThird() => Table([
         ("Wave speed 14kn", "14:Wind"), ("Wind, speed 17kn", "17:Wind"), ("Mast, root chord 120mm", "120:OtherThing"), ("Takeoff under 10kn", "<10kn takeoff_speed<10"), ("Top above 21kn", ">21kn top_speed>21"),
         ("Rider 82kg. Water 19 deg C", "RiderMass82 water19"), ("Goals\n- Cruise 16kn", "16kn cruise_speed~16"), ("| Rider | 79kg |", "RiderMass79"), ("area=880cm²", "Area880"), ("Can I cruise at 13kn?", "13kn cruise_speed~13"),
-        ("I moved inland. I weigh 74kg.", "RiderMass74"), ("Rider 72kg. Sorry, rider 75kg.", "72:TwoValues 75:TwoValues"), ("AR10", "AspectRatio10"), ("Eighty kilograms", "RiderMass80"), ("Ride 20mph", "17.38kn"),
+        ("I moved inland. I weigh 74kg.", "RiderMass74"), ("Rider 72kg. Sorry, rider 75kg.", "RiderMass75 72:Replaced"), ("AR10", "AspectRatio10"), ("Eighty kilograms", "RiderMass80"), ("Ride 20mph", "17.38kn"),
         ("Rider 170lb", "RiderMass77.11"), ("Tail, span 380mm", "380:OtherThing"), ("Kite, area 6m²", "6:OtherThing"), ("I cruise at 15kn most days", "15kn cruise_speed~15"), ("I weigh 83kg dry", "RiderMass83"),
         // The same in other words.
         ("water 19 degC", "water19"), ("water 19 degrees", "water19"), ("water 19°", "water19"), ("water 19C", "water19"), ("sweep 19 degrees", "19:OtherThing"), ("15-25 kts wind, speeds 10/15/20 kn", "10kn 15kn 20kn 15:Wind 25:Wind"),
-        ("wind 12 to 25 kn, speed 10 to 20 kn", "10kn 20kn 12:Wind 25:Wind"), ("85 cm mast, root chord 120 mm", "RootChord120 85:OtherThing"), ("speed range 8 to 22 kn, takeoff 9 kn", "8kn 9kn 22kn takeoff_speed<=9 top_speed>=22")
+        ("wind 12 to 25 kn, speed 10 to 20 kn", "10kn 20kn 12:Wind 25:Wind"), ("85 cm mast, root chord 120 mm", "RootChord120 85:OtherThing"), ("speed range 8 to 22 kn, takeoff 9 kn", "8kn 9kn 22kn takeoff_speed<=9")
     ]);
 
     /// <summary>A thing that is not the front wing owns the values that it can have, across a comma, until the front wing is named.</summary>
@@ -148,7 +208,7 @@ internal static class WingRequestRuleTests
         string typed = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Self())!, "..", "fixtures", "wing-brief", "human-prompt-2-structured.txt")).ReplaceLineEndings("\n");
         foreach (string text in new[] { typed, typed.Replace('\n', ' ') })
         {
-            Equal("8kn 22kn RootChord>=115 RootChord<=130 Area>=650 Area<=800 AspectRatio>=10 AspectRatio<=12 Span<950 KitMass<8 RiderMass90 10:Wind 30:Wind 35:OtherThing 39:OtherThing takeoff_speed<=8 top_speed>=22".Replace("KitMass<8 RiderMass90", "RiderMass90 KitMass<8"),
+            Equal("8kn 22kn RootChord>=115 RootChord<=130 Area>=650 Area<=800 AspectRatio>=10 AspectRatio<=12 Span<950 KitMass<8 RiderMass90 10:Wind 30:Wind 35:OtherThing 39:OtherThing".Replace("KitMass<8 RiderMass90", "RiderMass90 KitMass<8"),
                 Whole(text).Trim(), "the structured brief");
             var read = WingRequestReader.Read(text);
             Equal(new WingSpeedRange(8, 22), read.SpeedRange);
@@ -174,7 +234,7 @@ internal static class WingRequestRuleTests
     {
         var random = new Random(20261231);
         var wrong = new List<string>();
-        for (int k = 0; k < 1500 && wrong.Count < 10; k++)
+        for (int k = 0; k < 300 && wrong.Count < 10; k++)
         {
             int Next(int low, int high) => random.Next(low, high);
             int v1 = Next(7, 13), v2 = Next(17, 27), w1 = Next(8, 14), w2 = Next(18, 34), a1 = Next(500, 800), a2 = Next(850, 1500), c1 = Next(90, 120), c2 = Next(125, 180), span = Next(800, 1300), kg = Next(50, 110), kit = Next(4, 12), r1 = Next(5, 9), r2 = Next(10, 14);

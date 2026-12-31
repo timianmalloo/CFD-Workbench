@@ -58,8 +58,8 @@ internal static class Wave7WingfoilBenchmarksTests
             Equal(false, doc.Objectives.Any(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind != "@defaulted"));
         }
         var range = StudioBriefExtractor.ExtractFromPlainText("12 knots of wind, foiling velocity range 11 to 23 kn").Document;
-        Equal(11, range.FindObjective("takeoff_speed")?.Quantity?.Value);
-        Equal(23, range.FindObjective("top_speed")?.Quantity?.Value);
+        // The ends of a range are no goals that somebody stated.
+        Equal(false, range.Objectives.Any(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind != "@defaulted"));
         var takeoff = StudioBriefExtractor.ExtractFromPlainText("takeoff speed 11 kn in 10 knots of wind").Document;
         Equal(11, takeoff.FindObjective("takeoff_speed")?.Quantity?.Value);
         var wind = StudioBriefExtractor.ExtractFromPlainText("take off in 12 knots of wind").Document;

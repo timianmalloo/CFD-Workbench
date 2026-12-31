@@ -79,6 +79,8 @@ public static class StudioBriefWalkTests
             DesktopChecks.Check("WingBrief_RefusedBriefChangesNothing_" + name, () => RefusedChangesNothing(act, name == "edit_question" ? RefusedBesideAQuestion : Refused));
         DesktopChecks.Check("WingBrief_RefusedBriefChangesNothing_restart", RefusedChangesNothingAfterRestart);
         DesktopChecks.Check("WingBrief_FlagsPassAfterARefusedFirstBrief", FlagsPassAfterRefusal);
+        DesktopChecks.Check("WingBrief_ARefusalReadsBackTheRest", RefusalReadsBack);
+        DesktopChecks.Check("WingBrief_AnUnclearWaterIsAsked", WaterIsAsked);
         DesktopChecks.Check("WingBrief_OldProjectTakesTheLastWords", () => OldProject(wordsLast: true));
         DesktopChecks.Check("WingBrief_OldProjectTakesTheLastWords_command", () => OldProject(wordsLast: false));
     }
@@ -389,14 +391,13 @@ public static class StudioBriefWalkTests
     [
         ("80 kg rider in sea water at 25 °C, span under 700 mm, area 1200 cm2, AR above 10", "cannot reach the minimum aspect ratio"),
         ("80 kg rider in sea water at 25 °C, span under 700 m, area 900 cm2", "outside 350 to 2200 mm"),
-        ("80 kg rider in sea water at 25 °C, span under 1,000 m", "cannot read this line"),
         ("80 kg rider in sea water at 25 °C, area under 9 cm2", "outside 250 to 3500 cm²")
     ];
     // The open question asks for a span, and its own parser takes the first quantity of a text as that span, "80 kg" too. A temperature is
     // none, so these texts reach the gate of the brief.
     private static readonly (string Text, string Reason)[] RefusedBesideAQuestion =
     [
-        ("sea water at 25 °C, 80 kg rider, area under 9 cm2", "outside 250 to 3500 cm²"), ("sea water at 25 °C, 80 kg rider, area 1,000 m2", "cannot read this line"),
+        ("sea water at 25 °C, 80 kg rider, area under 9 cm2", "outside 250 to 3500 cm²"),
         ("sea water at 25 °C, 80 kg rider, 10, 20 and 120 kn", "outside 1 to 60 kn")
     ];
 
@@ -490,6 +491,44 @@ public static class StudioBriefWalkTests
         return (studio.ActiveWingBrief?.RawUserPrompt, studio.ActiveWingBrief?.BriefBlake3, controller.ActiveSession.CurrentAcceptedId, stored.Count, stored[^1].ReqVersionId,
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(studio.ActiveFoilReq));
     }
+
+    /// <summary>A water that is not understood is one question: the rest stands, nothing is computed before the answer, and the default never reads "stated".</summary>
+    private static void WaterIsAsked()
+    {
+        const string brief = "/wing brief 90 kg rider in sea water at 18-22 °C, span 950 mm, area 900 cm2, 10 to 20 kn";
+        foreach (string answer in new[] { "20 °C", "20", "water 20 °C", "/wing brief --default-water" })
+            StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+            {
+                var asked = Wait(studio.ExecuteCommandAsync(brief));
+                Require(asked is { RefusalCode: "WING-WATER-QUESTION", RepairCommand: "/wing brief --default-water", RepairLabel: "Use 15 °C" }, "one question: " + asked);
+                foreach (string line in new[] { "Stated \"90 kg rider\": read as a mass of 90 kg.", "Stated \"span 950 mm\": read as span 950 mm.", "Which water temperature? \"18-22 °C\"" })
+                    Require(asked.ReceiptLine.Contains(line, StringComparison.Ordinal), $"the question lacks: {line}\n{asked.ReceiptLine}");
+                Require(asked.ReceiptLine.Split("Which water").Length == 2 && !asked.ReceiptLine.Contains("CL ", StringComparison.Ordinal) && studio.ActiveWingBrief is null, "nothing is computed: " + asked.ReceiptLine);
+                var blocked = Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only"));
+                Require(blocked.RefusalCode == "WING-PREREQ-BRIEF" && blocked.ReceiptLine.StartsWith("Which water temperature?", StringComparison.Ordinal), "a recipe waits for the answer: " + blocked.ReceiptLine);
+                var done = Wait(studio.ExecuteCommandAsync(answer));
+                double expected = answer.StartsWith('/') ? 15 : 20;
+                Require(done.Succeeded && studio.ActiveWingBrief!.Water.TemperatureC == expected && Same(studio.ActiveWingBrief.TargetAreaM2, 0.09), $"after \"{answer}\": {done.ReceiptLine}");
+                Require(done.ReceiptLine.Contains(answer.StartsWith('/') ? "15 °C (default)" : "20 °C (stated)", StringComparison.Ordinal), done.ReceiptLine);
+            });
+        StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync(brief));
+            Require(Wait(studio.ExecuteCommandAsync("60 °C")).RefusalCode == "WING-BRIEF-INVALID", "an impossible answer refuses");
+        });
+    }
+
+    /// <summary>A refusal shows what was understood, and a discipline that the words leave open is named.</summary>
+    private static void RefusalReadsBack() => StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+    {
+        var refused = Wait(studio.ExecuteCommandAsync("/wing brief 80 kg rider, span under 700 m, 10 to 20 kn, area 1,000 m2"));
+        Require(refused.RefusalCode == "WING-BRIEF-INVALID", "Setup: a span of 700 m is impossible");
+        foreach (string line in new[] { "What Workbench read:", "Stated \"80 kg rider\": read as a mass of 80 kg.", "Stated \"span under 700 m\": not used: no foil has this value.", "Stated \"10 to 20 kn\": read as foil speed 10 and 20 kn.",
+            "Stated \"area 1,000 m2\": not used: its comma, its blank or its fraction can be read in two ways." })
+            Require(refused.ReceiptLine.Contains(line, StringComparison.Ordinal), $"the refusal lacks: {line}\n{refused.ReceiptLine}");
+        string open = Wait(studio.ExecuteCommandAsync("/wing brief wingfoil, 80 kg rider, 10 to 20 kn, area 1,000 m2")).ReceiptLine;
+        Require(open.Contains("Wing foiling without a style: wingfoil-freeride assumed.", StringComparison.Ordinal) && open.Contains("\"area 1,000 m2\": not used", StringComparison.Ordinal), open);
+    });
 
     /// <summary>After a refused first brief a complete one by flags passes. An incomplete one does not take a default for the refused value.</summary>
     private static void FlagsPassAfterRefusal()
