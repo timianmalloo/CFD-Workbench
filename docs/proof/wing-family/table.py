@@ -129,6 +129,10 @@ def compare(before, after):
     return lines, worse
 
 
+class NoHistory(SystemExit):
+    """A shallow clone does not hold the parent, so nothing can be said of the table there."""
+
+
 def git(root, *arguments):
     """The answer in bytes; None when git gives none."""
     done = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=60)
@@ -139,12 +143,12 @@ def parent_files(root, branch):
     """(the parent, its table, its log). The parent is where this branch left the named one; on that branch itself, the commit before."""
     commit = lambda name: (git(root, "rev-parse", "--verify", "--quiet", name + "^{commit}") or b"").decode().strip()
     base = (git(root, "merge-base", "HEAD", branch) or b"").decode().strip()
-    if not base:
-        raise SystemExit(f"no parent of HEAD on {branch} is to be had here (a shallow checkout?); fetch it, this check does not pass without it")
     if base == commit("HEAD"):
         base = commit("HEAD^1")
-        if not base:
-            raise SystemExit("HEAD has no parent here (a shallow checkout?); fetch it, this check does not pass without it")
+    if not base:
+        if git(root, "rev-parse", "--is-shallow-repository") == b"true\n":
+            raise NoHistory(f"a shallow clone, and the parent of HEAD on {branch} is not in it")
+        raise SystemExit(f"no parent of HEAD on {branch}: is that branch fetched?")
     return base, git(root, "show", f"{base}:{PLACE}/table.tsv"), git(root, "show", f"{base}:{PLACE}/table-log.txt")
 
 
