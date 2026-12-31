@@ -160,7 +160,7 @@ For the six that ended the lattice is taken at 0.1093 per degree; it has 0.1092 
 **What it shows**
 
 - **The excess of the lattice depends on the Reynolds number.** The lattice has one slope for all; the measured slope grows from Re 1e6 to 3e6. At 3e6 the lattice is right on the mean. A wing foil flies its root at 0.6e6 to 1.2e6.
-- **It depends on the section.** At Re 1e6: 10 to 17 % for the four- and five-digit sections, 64-409, 64₁A212 and 66₂-415; 1 to 7 % for the 63, 64 and 65 sections of 12 to 15 %. Nothing here says to which of the two the cfdw sections belong.
+- **It depends on the section.** At Re 1e6: 10 to 17 % for the four- and five-digit sections, 64-409, 64₁A212 and 66₂-415; 1 to 7 % for the 63, 64 and 65 sections of 12 to 15 %. Section 9 asks to which of the two the cfdw sections are nearer.
 - **The water test of XS r8 fits this.** Its slope of NACA 4412 is about 0.091 per degree at Re 1.09e6, against 0.095 in air at 1.0e6. So the walls and gaps of the small water model are probably not the main part of the miss (Inferred), since good air data show most of it.
 - **XFOIL has the excess too**, so a section estimate that follows XFOIL cannot repair the lattice.
 
@@ -175,3 +175,43 @@ No single number holds for every section and Reynolds number. On a wing of aspec
 about 9.6 knots instead of 9.1 (calculated from the slope and the zero-lift angle of section 5, no run). It assumes that the wing does not stall before 10 degrees. **Nothing is proposed to be built here** (Ruling 432).
 
 **Not verified:** a cfdw section; water; Ncrit 2 and 4 against a measurement; the lattice on the six sections that ended; the turbulence of the Ohio State tunnel, whose slopes are 2 to 6 % above those of Langley.
+
+## 9. Which measured sections are nearest to the product's own (geometry only)
+
+`nearest.py`, from the catalog files at the thickness of the recipes and from the typed ordinates. Nothing was run. The nose radius of a cfdw section is taken from its shape; the same method misses the printed radii of the twelve by at most 7 %. The angle of the trailing edge is taken over the last 5 % of the chord, without the gap of an open edge.
+
+| Section | Thickness, at | Camber, at | Nose radius | Trailing edge angle | Nearest measured sections | Lattice too high there, Re 0.7 / 1.0e6 |
+|---|---|---|---|---|---|---|
+| **cfdw-surf-118**, root | 11.8 %, 26 % | 3.1 %, 43 % | 1.28 % | 6.8° | 64₁-612, 64₁-412, 63₂-415 | +7 / +3 %, +7 / +7 %, 0 / +1 % |
+| **cfdw-surf-105**, middle | 10.2 %, 26 % | 2.8 %, 42 % | 0.95 % | 5.6° | 64₁-612, 64₁-412, 64-409 | +7 / +3 %, +7 / +7 %, +12 / +10 % |
+| **cfdw-tip-ramp-084**, tip | 8.4 %, 30 % | 1.5 %, 37 % | 0.49 % | 4.8° | 64-409, then 64₁-412 | +12 / +10 %, +7 / +7 % |
+| cfdw-glide-root-115 | 11.5 %, 33 % | 2.1 %, 37 % | 0.77 % | 6.8° | 64₁-412, 64₁-612, 64-409 | |
+| cfdw-dw-105 | 11.0 %, 28 % | 2.3 %, 46 % | 0.98 % | 6.2° | 64₁-412, 64₁-612, 64-409 | |
+| cfdw-dw-092 | 9.2 %, 28 % | 1.9 %, 47 % | 0.70 % | 5.2° | 64-409, 64₁-412 | |
+| cfdw-race-085 / race-075 | 8.5 / 7.5 %, 30 % | 1.7 / 1.4 %, 48 % | 0.51 / 0.38 % | 5.0 / 4.5° | 64-409, 64₁-412 | |
+| cfdw-speed-082 | 8.2 %, 30 % | 1.4 %, 30 % | 0.43 % | 4.9° | 64-409, 64₁-412 | |
+
+The measured ones, for comparison:
+
+| Section | Thickness, at | Camber, at | Nose radius | Trailing edge angle | Lattice too high, Re 0.7 / 1.0 / 1.5e6 |
+|---|---|---|---|---|---|
+| 63₂-415 | 15 %, 34 % | 2.2 %, 51 % | 1.59 % | 6.9° | 0 / +1 / -3 % |
+| 64₁-612 | 12 %, 38 % | 3.3 %, 50 % | 1.04 % | 6.7° | +7 / +3 / -1 % |
+| 65₂-415 | 15 %, 40 % | 2.2 %, 51 % | 1.50 % | 9.8° | +5 / +3 / +1 % |
+| 64₂-415 | 15 %, 37 % | 2.2 %, 51 % | 1.59 % | 7.9° | +6 / +4 / +3 % |
+| 64₁-412 | 12 %, 38 % | 2.2 %, 50 % | 1.04 % | 6.6° | +7 / +7 / +5 % |
+| 64-409 | 9 %, 38 % | 2.2 %, 50 % | 0.58 % | 5.2° | +12 / +10 / +9 % |
+| 23012 | 12 %, 30 % | 1.8 %, 14 % | 1.58 % | 15.5° | +10 / +10 / +9 % |
+| 66₂-415 | 15 %, 46 % | 2.2 %, 50 % | 1.44 % | 13.0° | +18 / +15 / +11 % |
+| 23015 | 15 %, 30 % | 1.8 %, 14 % | 2.48 % | 19.3° | +17 / +15 / +11 % |
+| 4412 | 12 %, 30 % | 4.0 %, 41 % | 1.58 % | 15.6° | +24 / +15 / +8 % |
+| 4415 | 15 %, 29 % | 4.0 %, 42 % | 2.48 % | 19.4° | +21 / +15 / +11 % |
+| 64₁A212 | 12 %, 38 % | 1.3 %, 52 % | 0.99 % | 14.1° | +18 / +17 / +14 % |
+
+- **The nearest measured sections are 64₁-612, 64₁-412 and 64-409**, for every cfdw section. **They are among those where the lattice is least wrong: 3 to 10 % at Re 1.0e6, 7 to 12 % at 0.7e6.** Two of the three are among the six that ended in section 8, so the mean of the counted six (14 %) overstates the case of the owner's wing.
+- **The one measure that goes with the excess is the angle of the trailing edge**: correlation 0.75 at Re 0.7e6 and at 1.0e6, 0.67 at 1.5e6; for thickness, camber, their places and the nose radius it is 0.38 or less. All cfdw sections have a slim edge, 4.5 to 6.8 degrees, like the 63 and 64 series; the four- and five-digit sections have 15 to 19. TN 1945 says
+  the same for the 6A series: its larger trailing-edge angles "cause reductions in the lift-curve slope" (page 12).
+- **Where the likeness is poor.** No measured section is close: the distances are 1.3 to 2.3 units of the spread of the set. The cfdw sections are thickest at 26 to 33 % and the 64 series at 38 %; their camber stands further forward. cfdw-surf-118 and surf-105 lie between 4412 and 64₁-612 in nose and camber, and with 64₁-612 in the edge. The units of the
+  distance are the author's choice.
+- **This was looked at after the result**, on twelve sections. It is a lead for the design and no check: the slope of a cfdw section has not been measured. As information, 3 to 10 % at Re 1.0e6 is a section factor of 0.91 to 0.97, about 0.92 to 0.98 for the human's wing, and 9.2 to 9.5 knots at 10 degrees instead of 9.1 (Inferred; at the lower Reynolds
+  number of that speed, 0.6e6 at the root, the excess is larger, 7 to 12 % at 0.7e6: 9.3 to 9.5 knots).
