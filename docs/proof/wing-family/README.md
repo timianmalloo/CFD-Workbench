@@ -107,7 +107,7 @@ the wing, the measure and the change in the message. The witnesses are radius10 
 | Tip | A turned outline is held to a slope of 0.02 in place of 0.14 | Found: 8.7 mm off becomes 10.3, 3.3 becomes 4.1 |
 | Nose pole | The last lines come into the pole over 11 degrees in place of 16 | Found: skewness 3.34 becomes 3.95 on the plain wing, and 3.63 becomes 4.44 on Tapered |
 | Trailing edge | The first piece beside the sharp edge is three times as long | Found: the plain wing no longer passes, weight 0.065 becomes 0.034 |
-| Bend | The height of a bent tip may be off by 2.1 mm in place of 0.21 | Found by the box: r37 no longer passes. The plan distance did not see it, and the tilts even got better, so this regime needs the surface measure. The same fault is planted again, on a bent plain tip too, when MS r3's measure is on main |
+| Bend | The height of a bent tip may be off by 2.1 mm in place of 0.21 | Found by the box limit alone: r37 no longer passes. The plan distance does not see it and the tilts even get better. The surface distance of FR-200 was tried on it and does not see it either: r37's tip is squared off by 4.3 mm, and that largest value hides the rest |
 
 ## Again
 

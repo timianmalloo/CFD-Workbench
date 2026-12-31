@@ -26,7 +26,7 @@ bash "$copy/docs/proof/wing-family/run.sh" "$copy/planted.tsv" "$wings" 1.40 || 
 awk -F'\t' 'NR==FNR{want[$2" "$3]=1; next} FNR==1 || ($2" "$3 in want)' "$copy/planted.tsv" docs/proof/wing-family/table.tsv > "$copy/before.tsv"
 py docs/proof/wing-family/table.py compare "$copy/before.tsv" "$copy/planted.tsv" > "$copy/compare.txt"; worse=$?
 cat "$copy/compare.txt"
-[ $worse = 1 ] && grep -E '^WORSE' "$copy/compare.txt" | grep -qE "$must" || { echo "$regime: NOT found by the comparison"; exit 1; }
+[ $worse = 1 ] && sed -n '/^WORSE/s/; better: .*//p' "$copy/compare.txt" | grep -qE "$must" || { echo "$regime: NOT found by the comparison"; exit 1; }
 ( cd "$copy" && ${HEAVY:-} dotnet build tests/CfdWorkbench.Core.Tests -c Release -nologo -v q -nodeReuse:false ) > "$copy/build.log" 2>&1 || { tail "$copy/build.log"; exit 2; }
 ( cd "$copy" && ${HEAVY:-} dotnet tests/CfdWorkbench.Core.Tests/bin/Release/net10.0/CfdWorkbench.Core.Tests.dll -method '*Family_CompactSet*' ) > "$copy/compact.log" 2>&1; red=$?
 grep -E ' is not as in table.tsv: ' "$copy/compact.log"
