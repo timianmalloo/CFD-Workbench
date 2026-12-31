@@ -33003,7 +33003,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, XS r10 (Rulings 432 and 433)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The recipes ask for 1.15 times the load at the lowest speed, because the lattice has no viscosity. Tested at Re 3e5 and 2e5 on one slim-edged section in two tunnels, by a rule committed first: it stands. The section needs 1.04 to 1.05 at Re 3e5 and 1.05 to 1.10 at 2e5. One section, in air; it says nothing of water.",
+      "summary": "The recipes ask for 1.15 times the load at the lowest speed, because the lattice has no viscosity. Tested at Re 3e5 and 2e5 on one slim-edged section in two tunnels, by a rule committed first: it stands. The section needs 1.04 to 1.05 at Re 3e5 and 1.05 to 1.10 at 2e5. One section, in air; it says nothing of water. At Re 1e5 it needed up to 1.13.",
       "tags": [
         "lift-slope",
         "vortex-lattice",
@@ -33026,7 +33026,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ef83e77a64b5f27022cc673168fe72efd8248fa924a2e96b360d8a1fd8c0daca"
+      "sourceSha256": "3946afc7a3a8fe132b184c57ab36735908fc2d201a708a3305a3daf4d7c8bd8b"
     },
     {
       "id": "proof-xs-r7-absent-points",
@@ -38432,5 +38432,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "6a76f3126bef2199bf7e4a400c661977c617a8e905860166b65cf7ceb08f9cea"
+  "graphSha256": "7c926ad9a4a0298d5424dad20802aa5635d8c92305c9d2c11eedf437725d09f3"
 };
