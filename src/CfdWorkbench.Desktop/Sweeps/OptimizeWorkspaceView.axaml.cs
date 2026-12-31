@@ -87,6 +87,7 @@ public partial class OptimizeWorkspaceView : UserControl
         OptStructuralProxyCheck.IsCheckedChanged += (_, _) => OnDraftToggleChanged();
         OptUnfreezeThicknessCheck.IsCheckedChanged += (_, _) => OnDraftToggleChanged();
         OptRootBendingLimitBox.TextChanged += (_, _) => OnDraftToggleChanged();
+        OptTipDeflectionLimitBox.TextChanged += (_, _) => OnDraftToggleChanged();
 
         OptimizationPicker.SelectionChanged += (_, _) =>
         {
@@ -139,6 +140,8 @@ public partial class OptimizeWorkspaceView : UserControl
 
     public OptimizePanelMode ActiveMode => panelMode;
     public Task ActiveScreening { get; private set; } = Task.CompletedTask;
+
+    private int shownSession = -1;
 
     public void Bind(SweepController? next)
     {
@@ -271,6 +274,18 @@ public partial class OptimizeWorkspaceView : UserControl
         controller.OptIncludeRootBendingProxy = OptStructuralProxyCheck.IsChecked == true;
         controller.OptUnfreezeThickness = OptUnfreezeThicknessCheck.IsChecked == true;
         ApplyRootBendingBox();
+        ApplyTipDeflectionBox();
+    }
+
+    /// <summary>An empty box states no limit. Text that is no number is refused here, and a number out of range by the preview, with the same
+    /// words; nothing is put in its place.</summary>
+    private void ApplyTipDeflectionBox()
+    {
+        if (controller is null) return;
+        string text = (OptTipDeflectionLimitBox.Text ?? "").Trim();
+        bool number = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value);
+        controller.OptTipDeflectionLimit = number ? value : null;
+        controller.OptTipDeflectionInputError = number || text.Length == 0 ? null : OptimizationCopy.StiffnessLimitRangeRefusal;
     }
 
     /// <summary>An empty box keeps the default limit. A finite number above zero is the designer's stated ratio. Anything else refuses the launch.</summary>
@@ -323,16 +338,8 @@ public partial class OptimizeWorkspaceView : UserControl
         try
         {
             var list = controller.Optimizations;
-            OptimizationPicker.Items.Clear();
-            string? selectedId = controller.SelectedOptimization?.Experiment.Id;
-            int selIdx = -1;
-            for (int i = 0; i < list.Count; i++)
-            {
-                var exp = list[i].Experiment;
-                OptimizationPicker.Items.Add(new ComboBoxItem { Content = $"{exp.Name} (v{exp.Version})", Tag = exp.Id });
-                if (exp.Id == selectedId) selIdx = i;
-            }
-            OptimizationPicker.SelectedIndex = selIdx;
+            OptimizationPicker.SelectedIndex = FillPicker(OptimizationPicker,
+                [.. list.Select(o => ($"{o.Experiment.Name} (v{o.Experiment.Version})", o.Experiment.Id))], controller.SelectedOptimization?.Experiment.Id);
             OptimizationPicker.IsEnabled = list.Count > 0 && !OptimizeInfeasibleGrillCard.IsBusy;
 
             OptNameBox.Text = controller.OptName;
@@ -348,12 +355,29 @@ public partial class OptimizeWorkspaceView : UserControl
                 OptRootBendingLimitBox.Text = controller.OptRootBendingLimitStated && controller.OptRootBendingLimit is { } statedLimit
                     ? statedLimit.ToString("0.00", CultureInfo.InvariantCulture)
                     : "";
+            // A field with the focus is the person's; only a new project empties it, or the next draft would read the last wing's limit again.
+            bool newProject = shownSession != controller.SessionsBound;
+            shownSession = controller.SessionsBound;
+            if (newProject || (controller.OptTipDeflectionInputError is null && !OptTipDeflectionLimitBox.IsFocused))
+                OptTipDeflectionLimitBox.Text = controller.OptTipDeflectionLimit?.ToString("R", CultureInfo.InvariantCulture) ?? "";
         }
         finally { syncingControls = false; }
 
         RefreshSetup();
         RefreshRun();
         RefreshResults();
+    }
+
+    /// <summary>Shows the rows and returns the index of <paramref name="selected"/>, or -1. Rows that did not change stay: a choice in the
+    /// picker comes back here while the picker is still raising it, and a list that is emptied then throws.</summary>
+    internal static int FillPicker(ComboBox picker, IReadOnlyList<(string Text, string Id)> rows, string? selected)
+    {
+        if (!picker.Items.OfType<ComboBoxItem>().Select(i => ((string)i.Content!, (string)i.Tag!)).SequenceEqual(rows))
+        {
+            picker.Items.Clear();
+            foreach (var (text, id) in rows) picker.Items.Add(new ComboBoxItem { Content = text, Tag = id });
+        }
+        return rows.ToList().FindIndex(row => row.Id == selected);
     }
 
     private void RefreshSetup()
@@ -452,10 +476,10 @@ public partial class OptimizeWorkspaceView : UserControl
             int done = exp.Evaluations.Count;
             int max = Math.Max(1, exp.Definition.MaxEvaluations);
             OptRunProgressBar.Value = Math.Clamp(100.0 * done / max, 0.0, 100.0);
-            OptRunStatusText.Text = running
-                ? (controller.OptLiveProgress?.Message ?? "Running…")
+            OptRunStatusText.Text = controller.RunningOptimizationId == exp.Id
+                ? (controller.OptLiveProgress is { } progress && progress.ExperimentId == exp.Id ? progress.Message : "Running…")
                 : (controller.OptimizationLastBanner ?? $"{done} evaluations · {exp.Evaluations.Count(e => e.Feasible)} feasible · {exp.Candidates.Count} Pareto candidates" +
-                    (OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints, exp.Definition.Variables) is { } notJudged ? $". {notJudged}" : ""));
+                    (OptimizationCopy.NotJudgedStatement(exp) is { } notJudged ? $". {notJudged}" : ""));
         }
 
         OptEvalRowsHost.Children.Clear();
@@ -497,12 +521,16 @@ public partial class OptimizeWorkspaceView : UserControl
             CandidateRungText.Text = "";
             CandidateSummaryText.Text = OptimizationCopy.NoCandidatesText;
             CandidateBasisText.Text = OptimizationCopy.AcceptHintText;
+            OptStiffnessCountText.IsVisible = false;
             AcceptCandidateButton.IsEnabled = false;
             return;
         }
 
         var prefs = controller.UnitPreferences;
-        var pareto = OptimizationProjection.BuildPareto(exp, prefs);
+        var pareto = OptimizationProjection.BuildPareto(exp, prefs, id => controller.Workbench?.ActiveSession.AcceptedSourceOf(id));
+        string? stiffnessCount = OptimizationCopy.StiffnessRefusalStatement(exp);
+        OptStiffnessCountText.Text = stiffnessCount;
+        OptStiffnessCountText.IsVisible = stiffnessCount is not null;
         var parallel = OptimizationProjection.BuildParallelCoords(exp, prefs);
         ParetoPlot.Update(pareto, selectedEvalIndex);
         ParallelPlot.Update(parallel, selectedEvalIndex);
@@ -528,18 +556,8 @@ public partial class OptimizeWorkspaceView : UserControl
         syncingControls = true;
         try
         {
-            CandidatePicker.Items.Clear();
-            int selIdx = -1;
-            for (int i = 0; i < exp.Candidates.Count; i++)
-            {
-                var c = exp.Candidates[i];
-                CandidatePicker.Items.Add(new ComboBoxItem
-                {
-                    Content = $"Eval #{c.EvaluationIndex} · J={c.ObjectiveScalar.ToString("0.0000", CultureInfo.InvariantCulture)}",
-                    Tag = c.CandidateId
-                });
-                if (c.CandidateId == selectedCandidateId) selIdx = i;
-            }
+            int selIdx = FillPicker(CandidatePicker,
+                [.. exp.Candidates.Select(c => ($"Eval #{c.EvaluationIndex} · J={c.ObjectiveScalar.ToString("0.0000", CultureInfo.InvariantCulture)}", c.CandidateId))], selectedCandidateId);
             if (selIdx < 0 && exp.Candidates.Count > 0)
             {
                 selIdx = 0;
