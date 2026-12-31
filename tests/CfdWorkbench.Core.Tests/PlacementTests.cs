@@ -92,7 +92,7 @@ internal static class PlacementTests
         foreach (string path in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Where(path => !path.Contains(obj, StringComparison.Ordinal)))
         {
             string file = Path.GetRelativePath(source, path).Replace(Path.DirectorySeparatorChar, '/');
-            int count = File.ReadLines(path).Select(line => Regex.Replace(line, @"(?<!:)//.*$", "")).Sum(line => ceiling.Count(line));
+            int count = File.ReadAllText(path).Split('\n').Select(line => Regex.Replace(line, @"(?<!:)//.*$", "")).Sum(line => ceiling.Count(line));
             if (file == held ? count > 4 : count != others.GetValueOrDefault(file)) found.Add($"{file}: {count}, expected {others.GetValueOrDefault(file)}");
         }
         Equal("", string.Join("; ", found));
