@@ -5228,3 +5228,17 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `WingBrief_NothingStatedChangesInSilence` walks eleven briefs from the typed text to the packet and the stored document.
   `WingBrief_RefusedBriefChangesNothing_*` covers each writer. `CouncilRequest_NoNumberVanishes`, `CouncilRequest_ImplausibleValueIsRefused` and
   `CouncilLimits_EveryComparisonIsHeard` cover the reader. A new writer of the brief gets its line in `StudioBriefWalkTests.Paths`.
+
+## 2026-12-31 · TREE-GATE-ON-A-PUBLISHED-RANGE
+
+- **Class.** A gate reads the last tree, and a push publishes every commit before it. What one commit adds and a later one takes out is public
+  for good, and no gate says so. The same gap holds for text that is no file: a message, a path, the text of a pull request.
+- **Instances.** (1) The home folder of a Mac account stood in 146 files of main and in many more versions; the PII gate leaves a home with no
+  drive out (FR-244). (2) The name of the other PC stood in nine files of history and in none of the last tree. (3) Two files of 23 MB and 2 MB
+  left the tree and stayed in history. (4) A picture showed an account name in a list of recent files; no gate reads pixels.
+- **Near.** MAIN-PUSH-UNGATED: its hook asked for a readiness receipt, was never on in this clone, and its tool left with Ruling 247.
+- **Sweep.** Every place where text leaves this machine: a push of a branch, of main and of a tag, a pull request, a comment, a review.
+- **Derive.** The unit of the gate is the range that the push publishes. A hook that is not on is a red of the readiness ring, not a remark.
+- **Prevent.** `tools/check-push-range.py`: the pre-push hook, `.github/workflows/range.yml`, and `--check-active` in the readiness ring. Its
+  self-test plants each class in a middle commit that the next commit takes out. Residual: pixels are looked at by a reader, who signs with
+  `Pictures-seen:`, and a name that no shape shows is known only to a machine that bears it or to the private list of a clone.

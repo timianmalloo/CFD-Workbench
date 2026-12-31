@@ -64,6 +64,7 @@ def run_lesson_controls():
         ("check-text-mode-hash.py", ()),
         ("check-proof-pii.py", ("--self-test",)),
         ("check-proof-pii.py", ()),
+        ("check-push-range.py", ("--self-test",)),  # PUSH-RANGE: live in the pre-push hook and range.yml, each over its own range
         ("check-proof-size.py", ("--self-test",)),
         ("check-proof-size.py", ()),
         ("check-architecture-docs.py", ("--self-test",)),  # FR-229: live check stays out of joins (line numbers move).

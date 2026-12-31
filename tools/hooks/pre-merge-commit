@@ -1,0 +1,5 @@
+#!/bin/sh
+# core.hooksPath replaces the clone's own hook folder, where `coord install` writes its floor (a path of this machine, never
+# tracked). This file hands over to it, so both work.
+own="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/$(basename "$0")"
+[ ! -x "$own" ] || exec "$own" "$@"

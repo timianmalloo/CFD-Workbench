@@ -189,9 +189,18 @@ readiness_run_bounded() {
   wait "$pid"
 }
 
+# root. The join ends in a push: red unless git runs the committed pre-push hook in this clone (PUSH-RANGE).
+readiness_push_hook() {
+  local py out
+  py=$(bash "$READINESS_HERE/ensure-python.sh" --check) || { echo "READINESS-FAIL $py"; return 1; }
+  out=$($py "$READINESS_HERE/check-push-range.py" --check-active --root "$1" 2>&1) || { echo "READINESS-FAIL $out"; return 1; }
+}
+
 readiness_main() {
   local root verdict
   root="${READINESS_ROOT:-$(cd "$READINESS_HERE/.." && pwd -P)}"
+  # A docs-only join is pushed too, so this stands before the skip.
+  if ! readiness_push_hook "$root"; then join_ring_recovery; return 1; fi
   verdict=$(join_ring_decide "$root")
   case "$verdict" in
     skip*) echo "READINESS-SKIPPED docs-only: ${verdict#skip }"; return 0;;
@@ -388,11 +397,12 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   expect "a missing volume 1 is named" 1 "RULINGS-VOLUME-MISSING  docs/notes/rulings.md" readiness_known_check "$dir/second" "$dir/split" 1
 
   # The whole step against scratch repos and a stubbed harness.
+  READINESS_HOOKS="$(cd "$READINESS_HERE/hooks" && { pwd -W 2>/dev/null || pwd -P; })"
   make_repo() {  # <repo>: one commit with the files the step reads; the stub exes are written after the inputs
     mkdir -p "$1/src" "$1/docs/notes" "$1/tests" "$1/$READINESS_EXE_DIR"
     readiness_plant_beside "$1"
     git init -q "$1"; git -C "$1" config user.email t@t; git -C "$1" config user.name t; git -C "$1" config commit.gpgsign false
-    git -C "$1" config core.autocrlf false
+    git -C "$1" config core.autocrlf false; git -C "$1" config core.hooksPath "$READINESS_HOOKS"
     echo 'class A {}' > "$1/src/A.cs"; cp "$rulings" "$1/docs/notes/rulings.md"
     cp "$known" "$1/tests/readiness-known-failures.txt"   # one entry, Readiness_Listed; the steps below run with pin 1
     git -C "$1" add -A; git -C "$1" commit -qm base
@@ -440,6 +450,9 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
     echo r > "$repo/docs/notes/repair.md"; git -C "$repo" add docs/notes/repair.md; git -C "$repo" commit -qm "docs repair"
     expect "a docs-only merge + docs repair skips" 0 "READINESS-SKIPPED docs-only:" readiness_main
     expect "a docs-only merge + docs repair never starts the harness" 1 "" test -f "$repo/$READINESS_EXE_DIR/started"
+    git -C "$repo" config core.hooksPath "$repo/none"
+    expect "no active pre-push hook: a docs-only join is red too" 1 "READINESS-FAIL PUSH-RANGE-INACTIVE" readiness_main
+    git -C "$repo" config core.hooksPath "$READINESS_HOOKS"
   }
   merge_rows() {
     git -C "$repo" checkout -qb side; echo 'class B {}' > "$repo/src/B.cs"
@@ -473,7 +486,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   group() {  # the function that holds the rows
     ( repo="$dir/$1"; READINESS_ROOT="$repo"; total=0; fails=0; make_repo "$repo"; "$1"; echo "GROUP-END $total $fails" ) > "$dir/$1.out" 2>&1 &
   }
-  plan="run_rows:10 docs_rows:4 merge_rows:8 harness_rows:6 build_rows:5"
+  plan="run_rows:10 docs_rows:5 merge_rows:8 harness_rows:6 build_rows:5"
   for name in $plan; do group "${name%:*}"; done
   wait
   for name in $plan; do
@@ -489,7 +502,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 44 ]; then echo "SELFTEST FAIL $total of 44 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 45 ]; then echo "SELFTEST FAIL $total of 45 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }
