@@ -30,6 +30,11 @@ internal static class StudioVerdictTests
     private static string HumansPrompt([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
         File.ReadAllText(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "wing-brief", "human-prompt-2026-12-30.txt")).ReplaceLineEndings(" ");
 
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
     private static StudioCommandOutcome Do(StudioWorkspaceView studio, string command)
     {
         var outcome = Wait(studio.ExecuteCommandAsync(command));
