@@ -10,8 +10,8 @@
 # starts the harness.
 #
 #   tools/readiness-ring.sh              run, or skip, the ring for the current HEAD
-#   tools/readiness-ring.sh --self-test  planted logs, a stubbed harness and scratch repos (every join and push; 76 s
-#                                        beside other work on the Windows laptop, most of it git process starts)
+#   tools/readiness-ring.sh --self-test  planted logs, a stubbed harness and scratch repos (every join and push; its output
+#                                        says how long it took: 91 to 112 s beside other work on the ARM64 laptop)
 #
 # The last line gives the wall time and the counts of each harness. tests/test_harness_modes.py fails when a harness has a
 # readiness mode that is not named here.
@@ -269,11 +269,10 @@ readiness_plant_beside() {
   done
 }
 
-# The rows for the harnesses beside Desktop, on the scratch repo and with the expect of readiness_self_test. They have a
-# count of their own.
-readiness_mode_rows() {
-  local before="$total" core="$dir/run/tests/CfdWorkbench.Core.Tests/bin/Release/net10.0"
-  local analysis="$dir/run/tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0"
+# Two groups of rows for the harnesses beside Desktop, with the expect of readiness_self_test and a scratch repo each.
+harness_rows() {
+  local core="$repo/tests/CfdWorkbench.Core.Tests/bin/Release/net10.0" analysis="$repo/tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0"
+  readiness_main > /dev/null 2>&1
   expect "Core was started with --harness --readiness, each part once" 0 "1/3 2/3 3/3 " readiness_parts_started "$core/started"
   expect "Analysis was started with --harness --readiness, each part once" 0 "1/2 2/2 " readiness_parts_started "$analysis/started"
   expect "the last line has the time and the counts of each harness" 0 "" \
@@ -284,23 +283,26 @@ readiness_mode_rows() {
   expect "a harness that runs no check fails the ring" 1 "READINESS-FAIL the log has zero PASS lines" readiness_main
   printf '%s\n' 'PASS A' > "$analysis/out.txt"
   expect "a harness that stops before its last line fails the ring" 1 "no end marker (RESULT)" readiness_main
-  readiness_plant_beside "$dir/run"
+}
+
+build_rows() {
+  local core="$repo/tests/CfdWorkbench.Core.Tests/bin/Release/net10.0"
   mv "$core" "$core.away"
   expect "a harness that is not built fails the ring" 1 "no Release Core test exe" readiness_main
   mv "$core.away" "$core"
   # A build changes an exe only for the projects that it references.
-  mkdir -p "$dir/run/src/CfdWorkbench.Core" "$dir/run/src/CfdWorkbench.Cli"
-  echo '<Project><ProjectReference Include="../../src/CfdWorkbench.Core/CfdWorkbench.Core.csproj" /></Project>' > "$dir/run/tests/CfdWorkbench.Core.Tests/x.csproj"
-  touch -t 200001010000 "$dir/run/tests/CfdWorkbench.Core.Tests/x.csproj"
-  touch -t 203001010000 "$dir/run/src/CfdWorkbench.Cli/C.cs"
-  expect "an input outside its projects does not make the Core exe stale" 0 "" readiness_ready "$dir/run" Core "$core/CfdWorkbench.Core.Tests"
-  touch -t 203001010000 "$dir/run/src/CfdWorkbench.Core/B.cs"
-  expect "an input of a referenced project makes the Core exe stale" 1 "older than HEAD's build input src/CfdWorkbench.Core/B.cs" readiness_ready "$dir/run" Core "$core/CfdWorkbench.Core.Tests"
-  rm -r "$dir/run/src/CfdWorkbench.Core" "$dir/run/src/CfdWorkbench.Cli" "$dir/run/tests/CfdWorkbench.Core.Tests/x.csproj"
-  if [ $((total - before)) -ne 9 ]; then echo "SELFTEST FAIL $((total - before)) of 9 harness rows ran"; fails=$((fails + 1)); fi
-  echo "SELFTEST $((total - before)) harness rows ran"
-  readiness_main > /dev/null 2>&1   # leaves the logs that the next rows read
-  total="$before"
+  mkdir -p "$repo/src/CfdWorkbench.Core" "$repo/src/CfdWorkbench.Cli"
+  echo '<Project><ProjectReference Include="../../src/CfdWorkbench.Core/CfdWorkbench.Core.csproj" /></Project>' > "$repo/tests/CfdWorkbench.Core.Tests/x.csproj"
+  touch -t 200001010000 "$repo/tests/CfdWorkbench.Core.Tests/x.csproj"
+  touch -t 203001010000 "$repo/src/CfdWorkbench.Cli/C.cs"
+  expect "an input outside its projects does not make the Core exe stale" 0 "" readiness_ready "$repo" Core "$core/CfdWorkbench.Core.Tests"
+  touch -t 203001010000 "$repo/src/CfdWorkbench.Core/B.cs"
+  expect "an input of a referenced project makes the Core exe stale" 1 "older than HEAD's build input src/CfdWorkbench.Core/B.cs" readiness_ready "$repo" Core "$core/CfdWorkbench.Core.Tests"
+  rm -r "$repo/src/CfdWorkbench.Core" "$repo/src/CfdWorkbench.Cli"
+  touch -t 203001010000 "$repo/tests/CfdWorkbench.Analysis.Tests/New.cs"
+  expect "the ring fails when a harness beside Desktop is older than its inputs" 1 \
+    "the Analysis test exe is older than HEAD's build input tests/CfdWorkbench.Analysis.Tests/New.cs" readiness_main
+  expect "then the ring starts no harness" 0 "" find "$repo/tests" -name started -exec false {} +
 }
 
 # file with the arguments of each start. Prints the parts that were started, in order.
@@ -315,7 +317,7 @@ readiness_last_line() {
 }
 
 readiness_self_test() {
-  local dir fails=0 total=0 out rc known rulings r gc saved_n saved_pin restore="RECOVERY 2: when docs/docs-index.js is the one modified file"
+  local dir fails=0 total=0 out rc known rulings r gc saved_n saved_pin began=$SECONDS beside=0 repo plan name wanted ran restore="RECOVERY 2: when docs/docs-index.js is the one modified file"
   unset CFDW_JOIN_RUN   # the join has it set, and the rows set it themselves
   dir=$(mktemp -d "${TMPDIR:-/tmp}/readiness-ring-test.XXXXXX") || return 1
   # expect <label> <want exit> <text the output must contain, or ""> <command...>
@@ -386,68 +388,83 @@ readiness_self_test() {
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
     env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
   saved_n="$READINESS_TIMEOUT_S"; saved_pin="$READINESS_KNOWN_PIN"
-  READINESS_TIMEOUT_S=3; READINESS_KNOWN_PIN=1
-  make_repo "$dir/run"
-  READINESS_ROOT="$dir/run"
-  expect "a current exe runs the ring and passes" 0 "READINESS-WALL" readiness_main
-  expect "the stub was started with --harness --readiness" 0 "--harness --readiness" cat "$dir/run/$READINESS_EXE_DIR/started"
-  readiness_mode_rows
-  expect "the ring log is kept under .tmp-readiness" 0 "SPLIT-PARTS" cat "$dir/run/.tmp-readiness/readiness.log"
-  # A hung harness (D1, D2): its log passes on its own, yet the timeout fails the join and kills the process tree.
-  printf '%s\n' 'PASS A' 'FAIL Readiness_Listed E: x' 'SPLIT-PARTS x' > "$dir/run/$READINESS_EXE_DIR/out.txt"
-  touch "$dir/run/$READINESS_EXE_DIR/hang"
-  expect "a hung harness fails the join with the timeout line" 1 "READINESS-FAIL timeout after 3 s" readiness_main
-  expect "the hung harness's log alone would pass" 0 "READINESS-LISTED-FAIL Readiness_Listed" \
-    readiness_verdict "$dir/run/.tmp-readiness/readiness.log" 0 "$dir/run/tests/readiness-known-failures.txt"
-  expect "the hung harness started its grandchild" 0 "" test -s "$dir/run/$READINESS_EXE_DIR/grandchild"
-  gc=$(cat "$dir/run/$READINESS_EXE_DIR/grandchild" 2>/dev/null)
-  expect "the timeout leaves the grandchild dead" 1 "" kill -0 "$gc"
-  kill "$gc" 2>/dev/null   # alive only under a mutant; never leak it into the CI job
-  rm -f "$dir/run/$READINESS_EXE_DIR/hang"
-  rm -f "$dir/run/$READINESS_EXE_DIR/started"; touch -t 203001010000 "$dir/run/src/A.cs"
-  expect "a test exe older than HEAD's build fails" 1 "older than HEAD's build input src/A.cs" readiness_main
-  expect "a stale exe is never started" 1 "" test -f "$dir/run/$READINESS_EXE_DIR/started"
-  expect "a red step says how to restore the index" 1 "$restore" readiness_main
-  make_repo "$dir/docs"
-  git -C "$dir/docs" checkout -qb side; mkdir -p "$dir/docs/docs/notes"; echo x > "$dir/docs/docs/notes/a.md"
-  git -C "$dir/docs" add docs/notes/a.md; git -C "$dir/docs" commit -qm side; git -C "$dir/docs" checkout -q -
-  echo m > "$dir/docs/main.txt"; git -C "$dir/docs" add main.txt; git -C "$dir/docs" commit -qm main
-  git -C "$dir/docs" merge -q --no-ff -m merge side
-  READINESS_ROOT="$dir/docs"
-  expect "a docs-only merge skips" 0 "READINESS-SKIPPED docs-only: docs/notes/a.md" readiness_main
-  expect "a docs-only merge never starts the harness" 1 "" test -f "$dir/docs/$READINESS_EXE_DIR/started"
-  echo r > "$dir/docs/docs/notes/repair.md"; git -C "$dir/docs" add docs/notes/repair.md; git -C "$dir/docs" commit -qm "docs repair"
-  expect "a docs-only merge + docs repair skips" 0 "READINESS-SKIPPED docs-only:" readiness_main
-  expect "a docs-only merge + docs repair never starts the harness" 1 "" test -f "$dir/docs/$READINESS_EXE_DIR/started"
-  git -C "$dir/run" checkout -qb side; echo 'class B {}' > "$dir/run/src/B.cs"
-  git -C "$dir/run" add src/B.cs; git -C "$dir/run" commit -qm side; git -C "$dir/run" checkout -q -
-  git -C "$dir/run" merge -q --no-ff -m merge side
-  mkdir -p "$dir/run/docs/notes"; echo r > "$dir/run/docs/notes/r.md"; git -C "$dir/run" add docs/notes/r.md; git -C "$dir/run" commit -qm "docs repair"
-  touch -t 200001010000 "$dir/run/src/A.cs" "$dir/run/src/B.cs"
-  printf '%s\n' 'PASS A' 'SPLIT-PARTS x' > "$dir/run/$READINESS_EXE_DIR/out.txt"
-  rm -f "$dir/run/$READINESS_EXE_DIR/started"
-  READINESS_ROOT="$dir/run"
-  expect "a code merge + docs repair runs the ring" 0 "READINESS-WALL" readiness_main
-  expect "a code merge + docs repair starts the harness" 0 "--harness --readiness" cat "$dir/run/$READINESS_EXE_DIR/started"
-  # The hold of a join is a file of the primary checkout, here the scratch repo; the start comes from its worktree (V-01).
-  git -C "$dir/run" worktree add -q --detach "$dir/track"
-  mkdir -p "$dir/track/$READINESS_EXE_DIR" "$dir/run/.tmp-cfd"
-  cp "$dir/run/$READINESS_EXE_DIR"/{CfdWorkbench.Desktop.Tests,out.txt} "$dir/track/$READINESS_EXE_DIR/"
-  readiness_plant_beside "$dir/track"
-  touch -t 200001010000 "$dir/track/src/A.cs" "$dir/track/src/B.cs"
-  READINESS_ROOT="$dir/track"
-  expect "no hold: the ring in a worktree runs" 0 "READINESS-WALL" readiness_main
-  rm -f "$dir/track/$READINESS_EXE_DIR/started"; echo join > "$dir/run/.tmp-cfd/JOIN-HOLD"
-  expect "a hold of the primary: the ring in a worktree is refused" 1 "RUN-REFUSED join-hold: " readiness_main
-  expect "a ring that a hold refuses never starts the harness" 1 "" test -f "$dir/track/$READINESS_EXE_DIR/started"
-  export CFDW_JOIN_RUN=1
-  expect "a hold and an inherited variable: the ring in a worktree is refused" 1 "RUN-REFUSED join-hold: " readiness_main
-  READINESS_ROOT="$dir/run"
-  expect "a hold: the join's own ring runs" 0 "READINESS-WALL" readiness_main
-  unset CFDW_JOIN_RUN
-  expect "a hold: a ring that nobody authorized is refused in the primary too" 1 "RUN-REFUSED join-hold: " readiness_main
+  READINESS_TIMEOUT_S=30; READINESS_KNOWN_PIN=1
+  run_rows() {
+    expect "a current exe runs the ring and passes" 0 "READINESS-WALL" readiness_main
+    expect "the stub was started with --harness --readiness" 0 "--harness --readiness" cat "$repo/$READINESS_EXE_DIR/started"
+    expect "the ring log is kept under .tmp-readiness" 0 "SPLIT-PARTS" cat "$repo/.tmp-readiness/readiness.log"
+    # A hung harness (D1, D2): its log passes on its own, yet the timeout fails the join and kills the process tree.
+    printf '%s\n' 'PASS A' 'FAIL Readiness_Listed E: x' 'SPLIT-PARTS x' > "$repo/$READINESS_EXE_DIR/out.txt"
+    touch "$repo/$READINESS_EXE_DIR/hang"; READINESS_TIMEOUT_S=3
+    expect "a hung harness fails the join with the timeout line" 1 "READINESS-FAIL timeout after 3 s" readiness_main
+    expect "the hung harness's log alone would pass" 0 "READINESS-LISTED-FAIL Readiness_Listed" \
+      readiness_verdict "$repo/.tmp-readiness/readiness.log" 0 "$repo/tests/readiness-known-failures.txt"
+    expect "the hung harness started its grandchild" 0 "" test -s "$repo/$READINESS_EXE_DIR/grandchild"
+    gc=$(cat "$repo/$READINESS_EXE_DIR/grandchild" 2>/dev/null)
+    expect "the timeout leaves the grandchild dead" 1 "" kill -0 "$gc"
+    kill "$gc" 2>/dev/null   # alive only under a mutant; never leak it into the CI job
+    rm -f "$repo/$READINESS_EXE_DIR/hang"
+    rm -f "$repo/$READINESS_EXE_DIR/started"; touch -t 203001010000 "$repo/src/A.cs"
+    expect "a test exe older than HEAD's build fails" 1 "older than HEAD's build input src/A.cs" readiness_main
+    expect "a stale exe is never started" 1 "" test -f "$repo/$READINESS_EXE_DIR/started"
+    expect "a red step says how to restore the index" 1 "$restore" readiness_main
+  }
+  docs_rows() {
+    git -C "$repo" checkout -qb side; mkdir -p "$repo/docs/notes"; echo x > "$repo/docs/notes/a.md"
+    git -C "$repo" add docs/notes/a.md; git -C "$repo" commit -qm side; git -C "$repo" checkout -q -
+    echo m > "$repo/main.txt"; git -C "$repo" add main.txt; git -C "$repo" commit -qm main
+    git -C "$repo" merge -q --no-ff -m merge side
+    expect "a docs-only merge skips" 0 "READINESS-SKIPPED docs-only: docs/notes/a.md" readiness_main
+    expect "a docs-only merge never starts the harness" 1 "" test -f "$repo/$READINESS_EXE_DIR/started"
+    echo r > "$repo/docs/notes/repair.md"; git -C "$repo" add docs/notes/repair.md; git -C "$repo" commit -qm "docs repair"
+    expect "a docs-only merge + docs repair skips" 0 "READINESS-SKIPPED docs-only:" readiness_main
+    expect "a docs-only merge + docs repair never starts the harness" 1 "" test -f "$repo/$READINESS_EXE_DIR/started"
+  }
+  merge_rows() {
+    git -C "$repo" checkout -qb side; echo 'class B {}' > "$repo/src/B.cs"
+    git -C "$repo" add src/B.cs; git -C "$repo" commit -qm side; git -C "$repo" checkout -q -
+    git -C "$repo" merge -q --no-ff -m merge side
+    mkdir -p "$repo/docs/notes"; echo r > "$repo/docs/notes/r.md"; git -C "$repo" add docs/notes/r.md; git -C "$repo" commit -qm "docs repair"
+    touch -t 200001010000 "$repo/src/A.cs" "$repo/src/B.cs"
+    printf '%s\n' 'PASS A' 'SPLIT-PARTS x' > "$repo/$READINESS_EXE_DIR/out.txt"
+    rm -f "$repo/$READINESS_EXE_DIR/started"
+    expect "a code merge + docs repair runs the ring" 0 "READINESS-WALL" readiness_main
+    expect "a code merge + docs repair starts the harness" 0 "--harness --readiness" cat "$repo/$READINESS_EXE_DIR/started"
+    # The hold of a join is a file of the primary checkout, here the scratch repo; the start comes from its worktree (V-01).
+    git -C "$repo" worktree add -q --detach "$repo-track"
+    mkdir -p "$repo-track/$READINESS_EXE_DIR" "$repo/.tmp-cfd"
+    cp "$repo/$READINESS_EXE_DIR"/{CfdWorkbench.Desktop.Tests,out.txt} "$repo-track/$READINESS_EXE_DIR/"
+    readiness_plant_beside "$repo-track"
+    touch -t 200001010000 "$repo-track/src/A.cs" "$repo-track/src/B.cs"
+    READINESS_ROOT="$repo-track"
+    expect "no hold: the ring in a worktree runs" 0 "READINESS-WALL" readiness_main
+    rm -f "$repo-track/$READINESS_EXE_DIR/started"; echo join > "$repo/.tmp-cfd/JOIN-HOLD"
+    expect "a hold of the primary: the ring in a worktree is refused" 1 "RUN-REFUSED join-hold: " readiness_main
+    expect "a ring that a hold refuses never starts the harness" 1 "" test -f "$repo-track/$READINESS_EXE_DIR/started"
+    export CFDW_JOIN_RUN=1
+    expect "a hold and an inherited variable: the ring in a worktree is refused" 1 "RUN-REFUSED join-hold: " readiness_main
+    READINESS_ROOT="$repo"
+    expect "a hold: the join's own ring runs" 0 "READINESS-WALL" readiness_main
+    unset CFDW_JOIN_RUN
+    expect "a hold: a ring that nobody authorized is refused in the primary too" 1 "RUN-REFUSED join-hold: " readiness_main
+  }
+  # The groups run beside each other, each in its own scratch repo. A group that does not run all its rows is a red.
+  group() {  # the function that holds the rows
+    ( repo="$dir/$1"; READINESS_ROOT="$repo"; total=0; fails=0; make_repo "$repo"; "$1"; echo "GROUP-END $total $fails" ) > "$dir/$1.out" 2>&1 &
+  }
+  plan="run_rows:10 docs_rows:4 merge_rows:8 harness_rows:6 build_rows:5"
+  for name in $plan; do group "${name%:*}"; done
+  wait
+  for name in $plan; do
+    wanted="${name#*:}"; name="${name%:*}"
+    grep -v '^GROUP-END ' "$dir/$name.out"
+    ran=$(sed -n 's/^GROUP-END \([0-9]*\) .*/\1/p' "$dir/$name.out"); fails=$((fails + $(grep -c '^SELFTEST FAIL ' "$dir/$name.out")))
+    if [ "${ran:-0}" -ne "$wanted" ]; then echo "SELFTEST FAIL group $name: ${ran:-0} of $wanted rows ran"; fails=$((fails + 1)); fi
+    # The two groups of the harnesses beside Desktop are not in the total below.
+    case "$name" in harness_rows|build_rows) beside=$((beside + ${ran:-0}));; *) total=$((total + ${ran:-0}));; esac
+  done
   expect "a self-test that fails says how to restore the index" 1 "$restore" env TMPDIR="$dir/absent" bash "${BASH_SOURCE[0]}" --self-test
-  unset READINESS_ROOT
+  echo "SELFTEST $beside harness rows ran; the self-test took $((SECONDS - began)) s"
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"

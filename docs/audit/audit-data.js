@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T06:30:08Z",
+  "generated": "2026-12-31T07:49:11Z",
   "audit": [
     {
       "actor": null,
@@ -60416,6 +60416,29 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2026-12-31T05:04:47Z",
       "duration_seconds": 5121.0
+    },
+    {
+      "id": "al-01MB5H624DG7GERSAB9Y8D3PMZ",
+      "shortname": "gv-r3h-correction",
+      "datetime": "2026-12-31T07:49:11Z",
+      "session": "gv-r3h",
+      "prompt": "GV r3h: conditions C1 and C2 of the read of record, the self-test's time, the CI limit of 45 minutes, the correction of the audit log",
+      "summary": "Correction of al-01MB5CN9MSHZT4GPW21TPTBR7Y: it says that no drag or lift error was measured above a fit residual of 3.58e-4 c. That figure is the shape residual of NACA 4412 only. SPIKE-ANA-1 and FR-091 compared lift and drag with XFOIL for NACA 0012 only, at 1.09e-4 c; no comparison of a cambered section was found. The verdict on Polar_CstResidual_ShownAndLimit does not change. Also in this commit, after the read of record: the self-test sees the ring refuse an old Core or Analysis exe, the mode test follows every method that holds checks to the entry of its harness, the self-test runs its rows in five groups beside each other, and the CI job limit is 45 minutes.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/readiness-ring.sh",
+        "tests/test_harness_modes.py",
+        ".github/workflows/tests.yml"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The two conditions of the read of record are met and the wrong figure is corrected",
+      "done_when": "both faults of the reader are red; self-test and mode test green, alone and merged with GV r3g",
+      "tier": "T1"
     }
   ],
   "changes": [

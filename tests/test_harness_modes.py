@@ -2,7 +2,14 @@
 
 The readiness checks of Core and Analysis ran in no ring from 2026-10-21 (Ruling 247 removed the runner) to 2026-12-30,
 because Ruling 297 brought back the Desktop ones only, and one of them was red for a month. So the modes are read from the
-harness sources, never from a list that somebody keeps.
+harness sources, never from a list that somebody keeps. The same holds for the checks: each static method that holds one
+is followed back, by the names in the text, to the entry of its harness.
+
+Limits. The test reads text, so it does not see:
+- a check that only an environment variable starts (CFD_SF2_TIMING, CFD_COMPARE_ENCODE_TIMING, CFDW_MESH_SURVEY, CFDW_LIVE_*);
+- a mode that is read outside an entry in a form that READS lacks, or whose name is put together at run time;
+- a call that stands in dead code, or in an `if` that is never true: a name in the text counts as a call;
+- how many checks a tier runs, and whether the ring reaches the line that starts it (tools/readiness-ring.sh --self-test).
 """
 from pathlib import Path
 import re
@@ -32,14 +39,23 @@ NOT_IN_A_RING = {
     ("Desktop", "--inflight-probe"): "the child of the time-limit check",
     ("Desktop", "--drain-probe"): "the child of the pipe-drain check",
     ("Desktop", "--drain-probe-hold"): "the grandchild of the pipe-drain check",
+    ("Desktop", "--startup-failure-probe"): "the child of the startup-failure check",
+    ("Desktop", "--listen"): "an option of --uia-read-probe",
+    ("Desktop", "--listen-cold"): "an option of --uia-read-probe",
+    ("Core", "--foil-without-json-reflection"): "the child of the single-file check",
 }
-# Modes whose suites must also be called outside the block of a mode that no ring starts.
-BY_HAND_SUITES = ("--section-canvas", "--catalog-dialog", "--theme-matrix")
+# The methods that get the arguments of a harness. Each literal there that looks like a mode is one, in whatever form it is read.
+ENTRIES = {"Core": (("Program", "Main"), ("IdentityTests", "Run")), "Analysis": (("Program", "Main"), ("AnalysisChecks", "Run")),
+           "Cli": (("Program", "Main"),), "Desktop": (("Program", "Main"), ("DesktopHarness", "Run"))}
 
-FLAG = r'"(--[a-z0-9][a-z0-9-]*)"'
-# The forms in which a harness reads its arguments, and a constant that holds a mode.
+FLAG = r'"(--[A-Za-z0-9][A-Za-z0-9-]*)"'
+# Elsewhere: the forms in which a method reads its arguments, and a constant that holds a mode.
 READS = (rf'\bargs\.Contains\({FLAG}', rf'\bargs is \[(?:"--harness", )?{FLAG}', rf'\bIndexOf\(args, {FLAG}',
-         rf'\bconst string \w*Mode = {FLAG}')
+         rf'\bconst string \w+ = {FLAG}')
+
+CLASS = re.compile(r"( *)(?:(?:public|internal|private|file|static|sealed|partial|abstract|unsafe) )*class (\w+)")
+METHOD = re.compile(r"( *)(?:(?:public|internal|private|protected|new|unsafe) )*static (?:(?:async|unsafe) )*[\w<>\[\]?,.() ]+? (\w+)(?:<\w+>)?\(")
+HOLDS_CHECKS = re.compile(r'\bCheck(?:Async)?\(|WriteLine\(\$?"PASS ')
 
 
 def sources(project):
@@ -50,6 +66,54 @@ def sources(project):
 
 def modes(texts):
     return {flag for text in texts for form in READS for flag in re.findall(form, text)}
+
+
+def entry_modes(bodies, project):
+    return {flag for entry in ENTRIES[project] for flag in re.findall(FLAG, bodies.get(entry, ""))} - {"--harness"}
+
+
+def methods(texts):
+    """(class, static method) -> its text. The key (class, "") has the fields; a partial class is one class."""
+    found = {}
+    for text in texts:
+        nest = []
+        name = ""
+        for line in text.splitlines():
+            opened = CLASS.match(line)
+            if opened:
+                nest = [item for item in nest if item[0] < len(opened[1])] + [(len(opened[1]), opened[2])]
+                name = ""
+            method = METHOD.match(line)
+            if method:
+                owners = [item for item in nest if item[0] == len(method[1]) - 4]
+                if owners:   # a local function is deeper and stays with its method
+                    nest = nest[:nest.index(owners[-1]) + 1]
+                    name = method[2]
+            if nest:
+                found.setdefault((nest[-1][1], name), []).append(re.sub(r"(^|\s)//.*", "", line))
+    return {key: "\n".join(lines) for key, lines in found.items()}
+
+
+def reached(bodies, entry=("Program", "Main")):
+    """The methods that the entry names, directly or through another. A class named in a string counts as its Run (reflection)."""
+    seen, open_ = set(), [entry]
+    while open_:
+        key = open_.pop()
+        if key in seen or key not in bodies:
+            continue
+        seen.add(key)
+        text = bodies[key]
+        open_ += [(key[0], "")] + re.findall(r"\b(\w+)(?=\.(\w+))", text) + [(key[0], word) for word in set(re.findall(r"(?<![.\w])\w+\b", text))]
+        for word in re.findall(r'"(?:[\w.]+\.)?(\w+)"', text):
+            open_ += [(word, "Run")] + ([(word + "Tests", "Run")] if '}Tests"' in text else [])   # AnalysisChecks adds the suffix
+    return seen
+
+
+def unreached(bodies):
+    """The methods that hold checks and that the entry never reaches."""
+    seen = reached(bodies)
+    return sorted(".".join(key) for key, text in bodies.items()
+                  if key[1] and not key[1].startswith("Check") and HOLDS_CHECKS.search(text) and key not in seen)
 
 
 def desktop_ring_modes(text):
@@ -80,7 +144,8 @@ class HarnessModeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.sources = {project: sources(project) for project in PROJECTS}
-        cls.modes = {project: modes(texts.values()) for project, texts in cls.sources.items()}
+        cls.bodies = {project: methods(texts.values()) for project, texts in cls.sources.items()}
+        cls.modes = {project: modes(texts.values()) | entry_modes(cls.bodies[project], project) for project, texts in cls.sources.items()}
         cls.desktop = cls.sources["Desktop"]["WorkbenchTests.cs"]
         cls.ring = {project: set() for project in PROJECTS}
         cls.ring["Desktop"] = desktop_ring_modes(cls.desktop)
@@ -102,18 +167,29 @@ class HarnessModeTests(unittest.TestCase):
         gone = [key for key in NOT_IN_A_RING if key[1] not in self.modes[key[0]] - self.ring[key[0]]]
         self.assertEqual(gone, [])
 
-    def test_the_suites_of_a_mode_started_by_hand_run_in_a_ring_too(self):
-        blocks = {mode: mode_block(self.desktop, mode) for mode in BY_HAND_SUITES}
-        rest = self.desktop
-        for block in blocks.values():
-            rest = rest.replace(block, "")
-        rest += "".join(text for name, text in self.sources["Desktop"].items() if name != "WorkbenchTests.cs")
-        for mode, block in blocks.items():
-            suites = re.findall(r"\b(\w+Tests)\.(Run\w*)\(\)", block)
-            self.assertTrue(suites, f"{mode}: no suite found in its block")
-            for suite, method in suites:
-                own = re.search(rf"(?<!void )\b{method}\(\);", self.sources["Desktop"].get(suite + ".cs", ""))
-                self.assertTrue(f"{suite}.{method}()" in rest or own, f"{mode} is the only mode that runs {suite}.{method}, and no ring starts it")
+    def test_every_method_that_holds_checks_is_reached_from_a_ring(self):
+        for project in PROJECTS:
+            with self.subTest(project):
+                bodies = dict(self.bodies[project])
+                if project == "Desktop":   # what only a mode started by hand calls is not reached
+                    for _, mode in (key for key in NOT_IN_A_RING if key[0] == "Desktop"):
+                        block = mode_block(bodies["DesktopHarness", "Run"], mode)
+                        bodies["DesktopHarness", "Run"] = bodies["DesktopHarness", "Run"].replace(block, "") if block else bodies["DesktopHarness", "Run"]
+                self.assertGreater(len([key for key in reached(bodies) if HOLDS_CHECKS.search(bodies[key])]), 5, "the entry reaches too little: the reader is broken")
+                self.assertEqual(unreached(bodies), [], f"no ring runs the checks of these methods of the {project} harness: call them from a mode that a ring starts")
+
+    def test_a_planted_suite_that_nothing_calls_is_found(self):
+        lines = ["class Program", "{", "    static int Main(string[] args)", "    {", "        A.Run();", "    }", "}",
+                 "class A", "{", "    static void Run()", "    {", '        Check("a", X);', "    }",
+                 "    static void RunReadiness()", "    {", '        Check("b", X);', "    }", "}"]
+        self.assertEqual(unreached(methods(["\n".join(lines)])), ["A.RunReadiness"])
+        lines[4] = "        A.Run(); A.RunReadiness();"
+        self.assertEqual(unreached(methods(["\n".join(lines)])), [])
+
+    def test_a_planted_mode_is_found_in_an_entry_in_any_form(self):
+        for line in ('args.Any(a => a == "--planted")', 'args[0] == "--planted"', 'args is [.., "--planted"]', 'args is ["--harness", "--readiness", "--planted"]'):
+            with self.subTest(line):
+                self.assertIn("--planted", entry_modes({("Program", "Main"): line}, "Cli"))
 
     def test_a_planted_mode_is_found_in_each_form(self):
         for line in ('if (args.Contains("--planted"))', 'if (args is ["--planted", var root])', 'if (args is ["--harness", "--planted"])',
