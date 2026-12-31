@@ -15,7 +15,8 @@ review-by: "2027-06-30"
 summary: >-
   Ruling 430 asks how well the section estimate of the product agrees with XFOIL 6.99 on cambered sections; before this it was compared on
   NACA 0012 alone. The rule (sections 1 to 4) was committed first. The nine cfdw sections are checked in part, naca-64-210, naca-66-209 and
-  naca-63-210 are not checked. On the owner's wing the drag differs from XFOIL by at most 0.04 N. Agreement with XFOIL is not validation.
+  naca-63-210 are not checked. The human's wing: compared with XFOIL strip by strip at 10, 15 and 20 kn, the profile drag differs by at most 0.04 N
+  of 13 to 33 N, over 92 to 100 % of it; largest strip 1.2 %. Not validated.
 ---
 
 # XS r7: the section estimate against XFOIL on cambered sections
@@ -183,8 +184,8 @@ XFOIL gave 19,734 of the 20,598 points asked for. 16 of 13,038 processes ran int
 
 1. **On the nine cfdw sections the network follows XFOIL closely in the middle of the range.** To 6 degrees the mean difference in drag is under 0.6 % at
    every Reynolds number. No section is "checked" at every angle; all nine are "checked in part".
-2. **On the owner's own wing the drag differs from XFOIL by at most 0.04 N of 31 to 42 N**, over the strips that have an XFOIL value (92 to 100 %
-   of the profile drag). No strip is outside the limits.
+2. **The human's wing.** Compared with XFOIL strip by strip at 10, 15 and 20 kn: the profile drag differs by at most 0.04 N of 13 to 33 N, over 92 to 100 % of it; largest strip 1.2 %. Not validated.
+   No strip is outside the limits.
 3. **naca-66-209 and naca-64-210 are "not checked"**, and so is naca-63-210. The product mostly gives them less drag than XFOIL: up to 24 %
    less for naca-66-209 to 6 degrees (Re 1e6, Ncrit 9, -2 degrees; ln ratio -0.27). Part of it is the fit: XFOIL itself gives the fitted and the drawn shape of naca-66-209
    drags that differ by up to 0.25 in ln Cd.
@@ -322,6 +323,8 @@ Counted: the second column. The others are shown.
 
 ### 6.3 The owner's wing, in newtons
 
+**Compared with XFOIL strip by strip at 10, 15 and 20 kn: the profile drag differs by at most 0.04 N of 13 to 33 N, over 92 to 100 % of it; largest strip 1.2 %. Not validated.** These are the words for this wing (the CFD lens); it is never called "checked".
+
 The wing file has SHA-256 `e939f762cbfed2af7b2a5dc8d532415a8c6d8c68737668724fee5dfa3e3a2b54`. 64 strips a side, each with its own shape, Re and angle.
 
 | Speed | Ncrit | Wing drag, product | Profile part | Product minus XFOIL | Share of the profile drag compared (drawn shape) | Strips outside / absent | Re of the strips | Angle of the strips |
@@ -333,7 +336,7 @@ The wing file has SHA-256 `e939f762cbfed2af7b2a5dc8d532415a8c6d8c68737668724fee5
 | 20 kn, wing Cl 0.22 | 2 | 41.03 N, flagged | 33.42 N | +0.01 N | 94 % | 0 / 3 | 2.2e5 to 1.21e6 | -0.4 to -0.1 |
 | 20 kn | 4 | 38.45 N, flagged | 30.84 N | +0.04 N | 100 % | 0 / 1 | | |
 
-- Differences of single strips have both signs and mostly cancel. The largest is 1.2 %.
+- Differences of single strips have both signs and mostly cancel. The largest is 1.2 %, on the drawn or the fitted shape.
 - **By the rule, no speed of this wing is "checked", because an angle beside its strips is not held.** At 10 knots 7 degrees: absent for blend-50 and blend-75, outside
   for the tip section at Ncrit 9. At 15 knots: 1 degree for the root (absent) and for blend-50 (absent, and outside at Ncrit 9), 2 degrees for blend-25 (absent). At 20 knots:
   0 degrees for blend-50 and -1 degree for blend-75 (absent). A wing drag does not use Ncrit 9. So no hole that counts for these three drags is a
@@ -348,7 +351,7 @@ The wing file has SHA-256 `e939f762cbfed2af7b2a5dc8d532415a8c6d8c68737668724fee5
   than the limit, so "outside" cannot be charged to the network alone.
 - **Trailing edge.** An edge open by 0.5 % of the chord adds 4 to 5 % of drag on the owner's three sections (mean to 6 degrees; at most 8 %), at Re 5e5 and 1e6. The product computes a
   sharp edge. 0.4 mm is 0.34 % of the root chord and 2 % of the tip chord of this wing. So the built edge could add roughly 0.5 to 1.7 N to the 13 to 33 N of
-  profile drag (Inferred: 4 to 5 % of it; not run for the wing). **That is more than every difference between the network and XFOIL found on this wing.**
+  profile drag (**Inferred**: 4 to 5 % of it; not run for the wing). If so, that is more than every difference between the network and XFOIL found on this wing.
 - **Fit.** Drawn against fitted: under 0.7 % in drag for every cfdw section and blend. For the NACA 6-series it is not small, to 6 degrees, in ln Cd: up to 0.05 (63-412), 0.08 (63-210), 0.15
   (64-210) and 0.25 (66-209). So AP-02 is real, in the recipes "Swept Pump Endurance" and "Gull Course Race", and in those with naca-63-210 and naca-63-412 too.
 - **One start alone.** 368 points rest on one start. At Ncrit 9 and Re 1e5 or 2e5 whole continued starts gave no point (Inferred: XFOIL ended the walk after its first failures), so for the tip section, race-075,
