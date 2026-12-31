@@ -142,6 +142,9 @@ public sealed record WingGoalSeekCandidateResult(
     /// <summary>The lowest speed at which the wing trims, to 0.1 kn. Null when it was not asked for. Not written.</summary>
     [JsonIgnore] public double? LowestSteadySpeedKn { get; init; } = SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady)?.SpeedKn;
 
+    /// <summary>An earlier build ranked it beside a wing that is not offered any more, so its place says nothing. Not written.</summary>
+    [JsonIgnore] public bool RankedByEarlierRule { get; init; }
+
     /// <summary>The stated sizes that its outline cannot hold, as in its recipe. Not written.</summary>
     [JsonIgnore] public IReadOnlyList<WingGaveWay>? GaveWay { get; init; }
     [JsonIgnore] public bool TipStaysSharp { get; init; }

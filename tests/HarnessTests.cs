@@ -55,6 +55,8 @@ public static class HarnessRun
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = RepositoryRoot(),
         };
         info.ArgumentList.Add("--harness");
+        // One part of a harness that splits itself (`k/n`): tools/run-tests.sh names it, for CI.
+        if (Environment.GetEnvironmentVariable("CFD_HARNESS_PART") is { Length: > 0 } part) info.ArgumentList.Add("--part=" + part);
         long started = Stopwatch.GetTimestamp();
         using var process = Process.Start(info) ?? throw new InvalidOperationException("could not start " + host);
         Task<string> output = process.StandardOutput.ReadToEndAsync();
