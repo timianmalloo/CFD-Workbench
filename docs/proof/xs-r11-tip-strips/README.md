@@ -10,7 +10,8 @@ links:
   - { to: rulings, rel: relates-to }
 review-by: "2027-06-30"
 summary: >-
-  Three tests of the lift method on a sheared ellipse whose last strips sweep past its limit of 30 degrees: the same wing cut there, a span refinement, and the span efficiency. The rules are committed before any run.
+  Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under
+  it only if the strips count that the product judges. B holds. The span efficiency holds for all. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on every wing, the plain ellipse too.
 ---
 
 # XS r11: tip strips beyond 30 degrees of sweep
@@ -52,3 +53,64 @@ It passes when all three hold at both speeds and both Ncrit.
 **The 1 % of the lens**, for C, B and R: the share of the strips past the limit in the profile drag at 64 strips, both speeds, both Ncrit. It *holds* when the largest is at most 1 %. The strips must be the outermost on each side with none inboard of them past the limit. The largest share over the four lattices is printed beside it.
 
 **What this cannot show:** whether the lift method is right on a strongly swept tip. It has no measured or higher-tier value. It shows how much of the result rests on those strips, and whether they disturb the others.
+
+## 3. Result (2026-12-31, after 8e8ce092; one run of each case)
+
+`results.tsv` holds the tables, `judge.py` judges them, `run.sh` runs the cases. The controls hold: the elliptic wing gives its known lift (0.4170), and this path gives the product's own run to 1e-10. At 10 knots the product has no profile drag for R, so that value has no partner.
+**C3** (`sheared-ellipse-C3.foil`, a smoother C) came after the rule was committed. It is judged by the same rule and shown.
+
+| Wing | Test 1, cut | Test 2, converges | Share falls (the lens) / settles (the author) | Test 3, efficiency | 1 % holds |
+|---|---|---|---|---|---|
+| **C** | **no** | no | no / yes | yes | **no: 3.22 %** |
+| B | yes | no | no / yes | yes | yes: 0.39 % |
+| R | no | no | no / yes | yes | no: 1.46 % |
+| C3 (shown) | no | no | yes / yes | yes | no: 1.15 % |
+
+### 3.1 The 1 % bound
+
+| Wing | Strips past 30 degrees, from eta | Area | Lift, 10 / 15 kn | Profile drag, largest | The same for the strips that the product judges |
+|---|---|---|---|---|---|
+| **C** | 15, 0.937 | 2.09 % | 1.90 / 1.58 % | **3.22 %** (0.42 N) | 9 strips, 2.90 % |
+| C3 | 10, 0.973 | 0.66 % | 0.58 / 0.48 % | 1.15 % (0.15 N) | 5 strips, 0.93 % |
+| R | 11, 0.967 | 0.93 % | 0.77 / 0.63 % | 1.46 % (0.19 N) | 4 strips, 0.995 % |
+| B | 6, 0.991 | 0.23 % | 0.13 / 0.11 % | 0.39 % (0.05 N) | none |
+
+The largest share is always at 10 knots and Ncrit 4. The strips are the outermost on every wing, with no gap.
+**The product already leaves the strips on the rounded corner unjudged** (`ANA-TIP-BLEND`, `ANA-TIP-PROVISIONAL`), whatever their sweep. The rule of this study counts all strips past 30 degrees. The last column was looked at after the result, so it decides nothing here. It matters for the wording of the bound: C is over it both ways, C3 and R only one way, and R by a hair.
+
+### 3.2 Test 1, the wing cut at 30 degrees
+
+| Wing, cut at eta | 10 kn: angle, induced, profile (Ncrit 2 / 4) | 15 kn: the same |
+|---|---|---|
+| **C**, 0.937 | 7.95 to 8.40 degrees; 28.14 to 31.94 N; 13.99 to 13.93 / 13.00 to 13.12 N | 2.20 to 2.36; 12.62 to 14.10; 19.83 to 19.44 / 18.10 to 17.71 |
+| C3, 0.971 | 7.94 to 8.11; 28.14 to 29.75; 13.97 to 13.94 / 12.97 to 13.00 | 2.20 to 2.26; 12.63 to 13.24; 19.83 to 19.69 / 18.10 to 17.95 |
+| R, 0.962 | 7.94 to 8.18; 28.26 to 30.37; 13.99 to 13.93 / 12.96 to 13.00 | 2.19 to 2.28; 12.73 to 13.53; 19.82 to 19.61 / 18.09 to 17.87 |
+| B, 0.989 | 7.89 to 7.96; 28.25 to 28.84; 13.94 to 13.93 / 12.89 to 12.90 | 2.18 to 2.20; 12.74 to 12.96; 19.86 to 19.81 / 18.14 to 18.07 |
+
+- **The induced drag holds on all four:** it changes as the shorter span says, and the efficiencies differ by at most 0.019.
+- **C, R and C3 fail on the profile drag at 10 knots:** the inboard strips take 1.4 to 4.2 % more, where 1 % was allowed. C also misses on the lift per degree, by 1.21 against 1 %. At 15 knots every wing holds every part.
+- *How I read the failure* (Inferred, after the result): the cut wing carries the same load, so its inboard strips lift 0.6 to 2.0 % more, near a lift coefficient of 0.93, where the drag of a section rises fast. The rule left no room for that. It is then the price of losing the tip, and no sign that the tip strips spoil the others. The verdict stands as it is; a better test would hold the lift of the inboard part equal.
+
+### 3.3 Test 2, refinement (32, 64, 128, 256 strips)
+
+| Induced drag, N | 10 kn | Order | 64 strips against the limit |
+|---|---|---|---|
+| C | 27.85, 28.14, 28.29, 28.38 | 0.83 | -1.24 % |
+| C3 | 27.85, 28.14, 28.30, 28.38 | 0.83 | -1.24 % |
+| R | 27.97, 28.26, 28.41, 28.50 | 0.83 | -1.22 % |
+| B | 27.96, 28.25, 28.40, 28.49 | 0.84 | -1.23 % |
+| Plain ellipse | 27.55, 27.83, 27.97, 28.04 | 1.00 | -1.00 % |
+
+- The steps shrink, the order is within 1.0 ± 0.3, and 256 strips are within 0.4 %. **All four fail one part, the 1 % at 64 strips,** by 0.05 to 0.24 points. B fails as much as C, and the plain ellipse without any sweep stands at 1.00 %. **So this is the lattice of the product at 64 strips, on any wing, and not the tip.** The induced drag of the product is about 1 % too low by its own refinement.
+- **The share does not fall; it settles.** For C the area share is 1.71, 2.09, 1.89, 1.89 %. It moves with where the edge of a strip lands, by up to 0.4 points at the coarse lattices. Only C3 falls at each step.
+
+### 3.4 Test 3 and the plain ellipse
+
+The span efficiency holds on all wings: at 10 knots 1.005, 1.000 and 0.997 for C at 64, 128 and 256 strips, and lower at 15 knots (0.983 to 0.977). The value above 1 is the error of the lattice, since it goes under 1 with refinement. The plain ellipse of the same area and span has 1.009, 1.004 and 1.001 against the theory of 1; its induced drag at 10 knots is 27.83 N against 28.08.
+At 10 knots C has 28.14 N, so the sheared ellipse costs about 1 % more induced drag than the plain one.
+
+### 3.5 What follows, for the lenses
+
+1. **C stays flagged** by the bound of the lens. C3 and R are flagged if all strips past 30 degrees count, and pass if only the judged ones do. The lens must say which it means, before a card uses it. B passes either way.
+2. A bound of 1 % on the edge of what a lattice of 64 strips resolves will flip with small changes of the outline: R moves between 1.46 and 1.89 % from one lattice to another.
+3. Still unknown: whether the lift method is right on those strips. A higher tier would have to say that.

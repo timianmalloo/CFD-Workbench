@@ -1,0 +1,173 @@
+using System.Globalization;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.NeuralFoil;
+using CfdWorkbench.Core;
+
+// XS r11 (README, section 1). Prints tables; judges nothing.
+//   probe controls <R.foil>                 test 0
+//   probe wing <name> <foil> <strips>       one wing at one lattice, 10 and 15 kn: totals, and strips.tsv lines
+//   probe cut <name> <foil> <strips>        the same wing cut where its quarter-chord line passes 30 degrees
+//   probe labels <name> <foil>              which strips past 30 degrees the product judges, and which it leaves unjudged at the tip
+//   probe ellipse <foil> <strips>           the plain ellipse with the area and span of that wing
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+const double LoadNewton = 98 * 9.80665, Limit = 30;
+double[] knots = [10, 15];
+WaterRecord water = WaterTable.At(22, OperatingPoints.SaltSalinityGPerKg);
+var source = new NeuralFoilPolarSource(_ => null);
+
+switch (args[0])
+{
+    case "controls": Controls(File.ReadAllBytes(args[1])); break;
+    case "wing": Wing(args[1], Accepted(File.ReadAllBytes(args[2])), int.Parse(args[3]), 1); break;
+    case "cut":
+        byte[] foil = Accepted(File.ReadAllBytes(args[2]));
+        double at = CutEta(foil);
+        Console.WriteLine($"#cut\t{args[1]}\teta\t{at:0.000000}");
+        Wing(args[1] + "-cut", foil, int.Parse(args[3]), at);
+        break;
+    case "labels": Labelled(args[1], Accepted(File.ReadAllBytes(args[2]))); break;
+    case "ellipse": Ellipse(Accepted(File.ReadAllBytes(args[1])), int.Parse(args[2])); break;
+    default: throw new ArgumentException(args[0]);
+}
+
+byte[] Accepted(byte[] file)
+{
+    using var session = new AuthoringSession();
+    session.Open(file, Guid.NewGuid().ToString("D"), true);
+    return session.Snapshot().Source;
+}
+
+RunSettings Lattice(int strips) => Settings.WithStations(Settings.Default with { NSpanPerHalf = strips, SectionEtas = [], SectionXs = [] });
+
+// Port is the starboard section with y and eta negated, as ProductWingMethod.Mirror does (internal there; control b compares).
+SectionSample[] Mirror(IReadOnlyList<SectionSample> starboard) => [.. starboard.Where(s => Math.Abs(s.PlacedCamber[0].Y) > 1e-9)
+    .Select(s => s with { Frame = s.Frame with { Eta = -s.Frame.Eta, SpanMeters = -s.Frame.SpanMeters }, PlacedCamber = [.. s.PlacedCamber.Select(p => new Point3(p.X, -p.Y, p.Z))] }), .. starboard];
+
+double NearLift(LatticeSolution solved, double alpha) => Trefftz.WindAxes(solved.Forces, alpha).Lift;
+
+// The outermost run of stations whose quarter-chord line is steeper than the limit begins at the station returned.
+double CutEta(byte[] foil)
+{
+    double[] etas = [.. Enumerable.Range(0, 4001).Select(i => i / 4000.0)];
+    var placed = Placement.Sections(foil, etas, [0.0, 1.0], CancellationToken.None);
+    double Quarter(int i) => placed[i].Frame.LeadingMeters + 0.25 * placed[i].Frame.ChordMeters;
+    int k = etas.Length - 1;
+    while (k > 0 && Math.Abs(Math.Atan2(Quarter(k) - Quarter(k - 1), placed[k].PlacedCamber[0].Y - placed[k - 1].PlacedCamber[0].Y)) * 180 / Math.PI > Limit) k--;
+    return etas[k];
+}
+
+(LatticeSolution Solved, double Alpha) Trim(SectionSample[] wing, RunSettings lattice, double speed)
+{
+    LatticeSolution At(double a) => VortexLattice.Solve(wing, lattice, OperatingPoints.Custom(speed, a, 0.5), water.Rho, CancellationToken.None);
+    double a0 = 1, a1 = 5, f0 = NearLift(At(a0), a0) - LoadNewton;
+    LatticeSolution solved = At(a1);
+    for (int i = 0; i < 12; i++)
+    {
+        double f1 = NearLift(solved, a1) - LoadNewton;
+        if (Math.Abs(f1) < 1e-9 * LoadNewton) return (solved, a1);
+        (a0, a1, f0) = (a1, a1 - f1 * (a1 - a0) / (f1 - f0), f1);
+        solved = At(a1);
+    }
+    throw new InvalidOperationException("no trim");
+}
+
+void Wing(string name, byte[] foil, int strips, double upTo)
+{
+    RunSettings lattice = Lattice(strips);
+    var placed = Placement.Sections(foil, [.. lattice.SectionEtas!.Select(eta => eta * upTo)], lattice.SectionXs!, CancellationToken.None);
+    SectionSample[] wing = Mirror(placed);
+    IReadOnlyDictionary<double, NeuralFoilSection>? sections = null;
+    foreach (double kn in knots)
+    {
+        double speed = kn * DisciplinePresets.KnotsToMps, q = 0.5 * water.Rho * speed * speed;
+        var (solved, alpha) = Trim(wing, lattice, speed);
+        sections ??= RunPolarResolver.SectionsAt(foil, [.. solved.Strips.Select(s => Math.Abs(s.Eta)).Distinct()]);
+        double profile2 = 0, profile4 = 0;
+        var rows = new List<string>();
+        foreach (LatticeStrip s in solved.Strips)
+        {
+            double effective = alpha + s.TwistDeg - s.InducedAngleDeg, re = speed * s.Chord / water.Nu;
+            double Cd(double ncrit) => source.Evaluate(sections[Math.Abs(s.Eta)], effective, re, ncrit, CancellationToken.None).Prediction?.Cd ?? double.NaN;
+            double d2 = q * s.Chord * s.Dy * Cd(2), d4 = q * s.Chord * s.Dy * Cd(4);
+            profile2 += d2;
+            profile4 += d4;
+            if (s.Eta > 0)
+                rows.Add($"strip\t{name}\t{strips}\t{kn}\t{s.Eta:0.000000}\t{s.SweepDeg:0.000}\t{s.Chord:0.000000}\t{s.Chord * s.Dy:0.000000000}\t{water.Rho * speed * s.Gamma * s.Dy:0.000000}\t{s.ClLocal:0.0000}\t{effective:0.0000}\t{re:0}\t{d2:0.00000000}\t{d4:0.00000000}");
+        }
+        double span = solved.Strips.Max(s => s.YOutboard) - solved.Strips.Min(s => s.YInboard);
+        double lift = Loads.TrefftzLift(solved, water.Rho, speed), drag = Loads.TrefftzDrag(solved, water.Rho);
+        LatticeSolution other = VortexLattice.Solve(wing, lattice, OperatingPoints.Custom(speed, alpha + 1, 0.5), water.Rho, CancellationToken.None);
+        double perDegree = (NearLift(other, alpha + 1) - NearLift(solved, alpha)) / q;
+        Console.WriteLine($"wing\t{name}\t{strips}\t{kn}\t{alpha:0.000000}\t{span:0.000000}\t{solved.Strips.Sum(s => s.Chord * s.Dy):0.000000000}\t{lift:0.000000}\t{drag:0.00000000}\t{profile2:0.00000000}\t{profile4:0.00000000}\t{lift * lift / (q * Math.PI * span * span * drag):0.000000}\t{perDegree:0.0000000000}\t{Loads.InducedDragGap(solved, alpha, water.Rho):0.00000}");
+        rows.ForEach(Console.WriteLine);
+    }
+}
+
+// Flat, uncambered, untwisted, straight quarter-chord line.
+SectionSample[] Elliptic(double half, double root, RunSettings lattice)
+{
+    double[] xs = [.. lattice.SectionXs!], zero = new double[xs.Length];
+    SectionSample At(double eta)
+    {
+        double chord = root * Math.Sqrt(Math.Max(0, 1 - eta * eta)), y = eta * half;
+        return new SectionSample(new StationFrame(eta, y, -chord / 4, 0.75 * chord, 0, 0, 0), xs, zero, zero, zero, [.. xs.Select(x => new Point3((x - 0.25) * chord, y, 0))]);
+    }
+    return Mirror([.. lattice.SectionEtas!.Select(At)]);
+}
+
+void Ellipse(byte[] foil, int strips)
+{
+    RunReference reference = ReferenceQuantities.From(foil);
+    double half = reference.BRef / 2, root = 4 * reference.SRef / (Math.PI * reference.BRef);
+    RunSettings lattice = Lattice(strips);
+    SectionSample[] wing = Elliptic(half, root, lattice);
+    foreach (double kn in knots)
+    {
+        double speed = kn * DisciplinePresets.KnotsToMps, q = 0.5 * water.Rho * speed * speed;
+        var (solved, alpha) = Trim(wing, lattice, speed);
+        double span = solved.Strips.Max(s => s.YOutboard) - solved.Strips.Min(s => s.YInboard);
+        double lift = Loads.TrefftzLift(solved, water.Rho, speed), drag = Loads.TrefftzDrag(solved, water.Rho);
+        LatticeSolution other = VortexLattice.Solve(wing, lattice, OperatingPoints.Custom(speed, alpha + 1, 0.5), water.Rho, CancellationToken.None);
+        Console.WriteLine($"wing\tellipse\t{strips}\t{kn}\t{alpha:0.000000}\t{span:0.000000}\t{solved.Strips.Sum(s => s.Chord * s.Dy):0.000000000}\t{lift:0.000000}\t{drag:0.00000000}\tNaN\tNaN\t{lift * lift / (q * Math.PI * span * span * drag):0.000000}\t{(NearLift(other, alpha + 1) - NearLift(solved, alpha)) / q:0.0000000000}\t{Loads.InducedDragGap(solved, alpha, water.Rho):0.00000}");
+        Console.WriteLine($"#ellipse\t{strips}\t{kn}\tlargest sweep\t{solved.Strips.Max(s => Math.Abs(s.SweepDeg)):0.000000}");
+    }
+}
+
+void Labelled(string name, byte[] foil)
+{
+    RunSettings lattice = Lattice(64);
+    var placed = Placement.Sections(foil, lattice.SectionEtas!, lattice.SectionXs!, CancellationToken.None);
+    OperatingPoint op = OperatingPoints.Custom(10 * DisciplinePresets.KnotsToMps, 5, 0.5);
+    var method = new ProductWingMethod();
+    LatticeSolution solved = method.Solve(placed, op, water, CancellationToken.None);
+    var loads = method.Couple(foil, placed, solved, op, water, CancellationToken.None);
+    for (int i = 0; i < loads.Count; i++)
+        if (loads[i].Eta > 0 && Math.Abs(solved.Strips[i].SweepDeg) > Limit)
+            Console.WriteLine($"label\t{name}\t{loads[i].Eta:0.000000}\t{solved.Strips[i].SweepDeg:0.000}\t{(loads[i].Provisional == true ? "not judged: " + loads[i].ProvisionalReason : "judged")}");
+}
+
+void Controls(byte[] file)
+{
+    // a: fixture F-2, aspect ratio 8, root chord 1/pi on a half span of 1, area 0.5, 5 degrees.
+    foreach (int n in new[] { 32, 64, 128 })
+    {
+        LatticeSolution solved = VortexLattice.Solve(Elliptic(1, 1 / Math.PI, Lattice(n)), Lattice(n), OperatingPoints.Custom(1, 5, 0.5), 1000, CancellationToken.None);
+        Console.WriteLine($"control-a\t{n}\t{NearLift(solved, 5) / (0.5 * 1000 * 0.5):0.00000000}");
+    }
+    // b: the product's own run of the same wing at the angle that this path finds.
+    byte[] foil = Accepted(file);
+    using var session = new AuthoringSession();
+    session.Open(foil, Guid.NewGuid().ToString("D"), true);
+    var method = new ProductWingMethod();
+    RunSettings lattice = Lattice(64);
+    SectionSample[] wing = Mirror(Placement.Sections(foil, lattice.SectionEtas!, lattice.SectionXs!, CancellationToken.None));
+    foreach (double kn in knots)
+    {
+        double speed = kn * DisciplinePresets.KnotsToMps;
+        double alpha = Trim(wing, lattice, speed).Alpha;
+        AnalysisRun run = new AnalysisService(session, method).EvaluateAsync(OperatingPoints.Custom(speed, alpha, 0.5), water, Tier.VlmStrip, new Scope.Wing(), CancellationToken.None).GetAwaiter().GetResult();
+        double lift = run.Strips.Sum(s => -s.Fx * Math.Sin(alpha * Math.PI / 180) + s.Fz * Math.Cos(alpha * Math.PI / 180));
+        string Show(StripValue v) => v.Value is { } x ? $"{x:0.00000000}" : "none";
+        Console.WriteLine($"control-b\t{kn}\t{alpha:0.000000}\t{lift:0.00000000}\t{Show(Loads.InducedDrag(run))}\t{Show(Loads.ProfileDrag(run, 2))}\t{Show(Loads.ProfileDrag(run, 4))}\t{run.Strips.Count(s => s.CdNcrit2.Value is null)} strips without drag");
+    }
+}
