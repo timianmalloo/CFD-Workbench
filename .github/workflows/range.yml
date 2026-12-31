@@ -4,6 +4,7 @@ name: range
 on:
   push:
     branches: [main]
+    tags: ['**']
   pull_request:
     types: [opened, synchronize, reopened, edited]
   issues:
@@ -28,6 +29,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
+      - name: The object of a pushed tag (the checkout keeps only its commit)
+        if: github.ref_type == 'tag'
+        run: git fetch --force origin "$GITHUB_REF:$GITHUB_REF" main:refs/remotes/origin/main
       - name: Nothing private and nothing large in any commit
         env:
           CFD_PII_HOSTNAMES: ${{ secrets.CFD_PII_NAMES }}   # comma-separated; the output never prints one

@@ -3,4 +3,4 @@
 # publish: tools/check-push-range.py. No pinned Python, or a range that cannot be read, stops the push.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 . "$here/py-resolve.sh"
-PY_RESOLVE_MODE=--check py "$here/check-push-range.py" --hook "$1"
+PY_RESOLVE_MODE=--check py "$here/check-push-range.py" --hook "$1" "$2"

@@ -1,0 +1,4 @@
+# What tools/check-push-range.py does not refuse, each with its reason: `line|blob|author <id> <reason>`. The id is a hash, never the text.
+# `py -3.15 tools/check-push-range.py --allow-id <file> <line number>` gives the id of a line, `--allow-id --author` that of your address.
+# Only for a false red (a name that is a common word, a planted name). For a true name the remedy is another commit.
+author 118bdee28a3e4c6b8fc6 the owner's address on all commits: stays until question 3 of the history rewrite is answered, then this entry stays or goes
