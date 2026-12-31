@@ -1,0 +1,5 @@
+# What tools/check-push-range.py does not refuse. Six columns, a tab between: kind, uses, class, place, id, reason. An entry holds for one
+# class at one place and nowhere else; the id is a hash of place, class and exact text, never the text. `--allow-id <path> <line number>`
+# writes an entry. Only for a false red (a common word, a planted name, a pattern). For a true name the remedy is another commit.
+author	1	personal mail address	author or committer	bbb0cbe2df503b321962	the owner's address on commits from before the history rewrite; the owner decided on 2026-12-31 that it goes, and this entry goes with it
+blob	1	host name	tools/join-ring.sh	f32c7ef599d1b420e42f488ee5ce3874d1f53366	an old version, published: a pattern for a Windows performance counter

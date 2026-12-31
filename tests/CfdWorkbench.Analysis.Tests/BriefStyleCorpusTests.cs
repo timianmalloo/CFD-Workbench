@@ -78,6 +78,11 @@ internal static partial class BriefStyleCorpusTests
             Planted("spanMm is neither", "a05-table", b => b with { Readings = [.. b.Readings.Where(r => r.Quantity != "spanMm")] });
             Planted("name twice", "a02-flowing-paragraph", b => b with { Name = "a03-telegram-with-typos" });
             Planted("geometry conflict", "b03-span-area-aspect-contradict", b => b with { Conflicts = [] });
+            StyledBrief Marked(StyledBrief b, string quantity, string? form) => b with { Readings = [.. b.Readings.Select(r => r.Quantity == quantity ? r with { Form = form } : r)] };
+            Planted("spanMm does not follow", "p03-two-bounds-phone-message", b => Marked(b, "spanMm", null));
+            Planted("areaCm2 does not follow", "p03-two-bounds-phone-message", b => Marked(b, "areaCm2", "upper-first"));
+            Planted("rootChordMm does not follow", "p03-two-bounds-phone-message", b => Marked(b, "rootChordMm", "upper-first"));
+            Planted("spanMm does not follow", "p03-two-bounds-phone-message", b => Marked(b, "spanMm", "a mark that nobody defined"));
             Planted("load conflict", "b02-load-that-cannot-be-carried", b => b with { Conflicts = [] });
         });
     }
@@ -171,8 +176,9 @@ internal static partial class BriefStyleCorpusTests
         return written switch
         {
             [var centre, var tolerance] when reading.Form == "centre-tolerance" => Is(reading.Min, centre - tolerance) && Is(reading.Max, centre + tolerance),
-            [var low, var high] => Is(reading.Min, low) && Is(reading.Max, high) && low < high,
-            [var only] => (reading.Min is null || Is(reading.Min, only)) && (reading.Max is null || Is(reading.Max, only)) && (reading.Min ?? reading.Max) is not null,
+            [var high, var low] when reading.Form == "upper-first" => Is(reading.Min, low) && Is(reading.Max, high) && low < high,
+            [var low, var high] when reading.Form is null => Is(reading.Min, low) && Is(reading.Max, high) && low < high,
+            [var only] when reading.Form is null => (reading.Min is null || Is(reading.Min, only)) && (reading.Max is null || Is(reading.Max, only)) && (reading.Min ?? reading.Max) is not null,
             _ => false
         };
     }
