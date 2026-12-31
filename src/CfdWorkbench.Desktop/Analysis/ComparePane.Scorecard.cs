@@ -96,6 +96,7 @@ public partial class ComparePane
 
             var goals = ActiveGoals(session);
             var snapshots = new List<RevisionSnapshotInput>();
+            var unknown = new List<byte[]>();
             var coefficientsOf = Compare.Derivation(session.AcceptedSourceOf);
             foreach (string label in labels)
             {
@@ -118,9 +119,11 @@ public partial class ComparePane
                     evidence = FormattableString.Invariant(
                         $"VLM + strip · {Labels.Speed(run.Op.Speed, prefs):0.###} {Labels.SpeedUnit(prefs)} · α {run.Op.AlphaDeg:0.###}° · {run.Water.TemperatureC:0.#} °C · {run.Water.SalinityGPerKg:0.#} g/kg · {depth}");
                 }
-                snapshots.Add(RevisionSnapshotInput.FromFoilBytes(revision.Source, label, evidence,
-                    goals.RiderLoadNewtons, controller.AnalysisWater.Rho, cruiseGlideLd: glide));
+                snapshots.Add(WingLowestSpeed.Into(RevisionSnapshotInput.FromFoilBytes(revision.Source, label, evidence, cruiseGlideLd: glide),
+                    revision.Source, goals.RiderLoadNewtons, controller.AnalysisWater.Rho, work: false));
+                if (snapshots[^1].LowestSpeedNotComputed == WingLowestSpeed.Working) unknown.Add(revision.Source);
             }
+            if (unknown.Count > 0) _ = WorkOutLowestSpeeds(unknown, goals.RiderLoadNewtons!.Value, controller.AnalysisWater.Rho);
             RenderScorecard(RevisionGoalScorecard.Compare(goals, snapshots), snapshots);
             if (goals.RiderLoadNewtons is { } load)
                 Note(FormattableString.Invariant($"Target load {Labels.Force(load, controller.UnitPreferences):0.##} {Labels.ForceUnit(controller.UnitPreferences)}"));
@@ -129,6 +132,21 @@ public partial class ComparePane
         {
             Note($"Cannot score this selection. {error.Reason ?? error.Message}");
         }
+    }
+
+    private Task lowestSpeedWork = Task.CompletedTask;
+
+    /// <summary>True while the lowest speed of a chosen revision is worked out, which takes about a second for a new shape.</summary>
+    internal bool IsWorkingOutLowestSpeed => !lowestSpeedWork.IsCompleted;
+
+    private async Task WorkOutLowestSpeeds(IReadOnlyList<byte[]> sources, double loadNewtons, double density)
+    {
+        if (IsWorkingOutLowestSpeed) return;   // the refresh at its end asks for what is still missing
+        await (lowestSpeedWork = Task.Run(() =>
+        {
+            foreach (byte[] source in sources) WingLowestSpeed.Knots(source, loadNewtons, density);
+        }));
+        RefreshScorecard();
     }
 
     private void FillRevisions(AuthoringSession session, int current)
@@ -177,7 +195,7 @@ public partial class ComparePane
     private void RenderScorecard(RevisionGoalScorecardReport report, IReadOnlyList<RevisionSnapshotInput> snapshots)
     {
         Note(report.PlainEnglishSummary);
-        Note("Deltas use the first selected revision. Takeoff is an estimate from area and load.");
+        Note("Deltas use the first selected revision.");
         if (snapshots.Any(s => s.CruiseGlideLd.HasValue))
             Note("Wing L/D uses each revision’s latest local run at Ncrit 4. Check speed and angle before comparing.");
         foreach (var snapshot in snapshots) Note($"{snapshot.RevisionLabel} · {snapshot.ProvenanceNote}");

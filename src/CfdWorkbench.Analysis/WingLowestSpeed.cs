@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Explain;
 
 namespace CfdWorkbench.Analysis;
 
@@ -22,12 +23,29 @@ public static class WingLowestSpeed
         string key = Identity.Blake3(foilDslBytes);
         if (!Known.TryGetValue(key, out var wing))
         {
-            var shape = new StudioLocalPoint.Shape(foilDslBytes, cancellation);
+            // A wing that the method does not take has no speed, and the answer stands as every other.
+            try { var shape = new StudioLocalPoint.Shape(foilDslBytes, cancellation); wing = (shape.AreaM2, shape.MostCl); }
+            catch (ContractError) { wing = default; }
             if (Known.Count >= 64) Known.Clear();
-            Known[key] = wing = (shape.AreaM2, shape.MostCl);
+            Known[key] = wing;
         }
         return Knots(loadNewtons, waterDensity, wing.AreaM2, wing.MostCl);
     }
+
+    /// <summary>
+    /// A snapshot of the scorecard with this speed in it, or with the reason why there is none. With <paramref name="work"/> false it only
+    /// takes what is known already, and says that the rest is being worked out.
+    /// </summary>
+    public static RevisionSnapshotInput Into(RevisionSnapshotInput snapshot, byte[] foilDslBytes, double? loadNewtons, double waterDensity, bool work)
+    {
+        if (loadNewtons is not > 0) return snapshot with { TakeoffSpeedKnots = null, LowestSpeedNotComputed = NoLoad };
+        if (!work && !Known.ContainsKey(Identity.Blake3(foilDslBytes))) return snapshot with { TakeoffSpeedKnots = null, LowestSpeedNotComputed = Working };
+        double? knots = Knots(foilDslBytes, loadNewtons.Value, waterDensity);
+        return snapshot with { TakeoffSpeedKnots = knots, LowestSpeedNotComputed = knots is null ? "Not computed: the lift method gives no value for this wing." : null };
+    }
+
+    public const string NoLoad = "Not computed: the brief gives no load."; // COPY-2449
+    public const string Working = "Working out the lowest speed…"; // COPY-2401
 
     /// <summary>Half a percent and the next tenth of a knot keep the trim inside, which stops within 1 % of the load.</summary>
     internal static double? Knots(double loadNewtons, double waterDensity, double areaM2, double mostCl) =>

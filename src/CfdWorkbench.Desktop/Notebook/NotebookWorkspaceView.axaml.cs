@@ -2203,7 +2203,7 @@ public partial class NotebookWorkspaceView : UserControl
             if (!IsCertified(cand)) continue;
             if (!seenLabels.Add(cand.CandidateId)) continue;
             seenHashes.Add(cand.SurfaceHash);
-            list.Add(SnapshotFromCandidate(cand, targets?.RiderLoadNewtons, brief));
+            list.Add(SnapshotFromCandidate(cand, brief));
         }
 
         // Also include accepted document revisions (r1, r2, r3...) from AuthoringSession when bound, cached by accepted ID.
@@ -2228,11 +2228,7 @@ public partial class NotebookWorkspaceView : UserControl
                         {
                             if (!sourceById.TryGetValue(acc.SourceId, out var src)) continue;
                             byte[] bytes = Convert.FromBase64String(string.Concat(src.Utf8Base64Chunks));
-                            snap = RevisionSnapshotInput.FromFoilBytes(
-                                bytes,
-                                revLabel,
-                                provenanceNote: $"Accepted revision {revLabel}",
-                                riderLoadNewtons: targets?.RiderLoadNewtons);
+                            snap = RevisionSnapshotInput.FromFoilBytes(bytes, revLabel, provenanceNote: $"Accepted revision {revLabel}") with { LowestSpeedNotComputed = NoLowestSpeedHere };
                             acceptedRevisionSnapshotCache[acc.Id] = snap;
                         }
                         list.Add(snap);
@@ -2247,7 +2243,10 @@ public partial class NotebookWorkspaceView : UserControl
         return list;
     }
 
-    internal static RevisionSnapshotInput SnapshotFromCandidate(CandidateIterationRecord cand, double? riderLoadNewtons, FoilReqValidationResult? brief)
+    // simplify: the estimate from the area alone is gone, and the one lowest speed is not asked for here yet. TV r3 does that (Ruling 438, AW-04).
+    private const string NoLowestSpeedHere = "Not computed in the notebook"; // COPY-2401
+
+    internal static RevisionSnapshotInput SnapshotFromCandidate(CandidateIterationRecord cand, FoilReqValidationResult? brief)
     {
         var d = cand.Delta;
         var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.ElementAtOrDefault(1) ?? cand.OperatingPoints.FirstOrDefault();
@@ -2271,11 +2270,11 @@ public partial class NotebookWorkspaceView : UserControl
             WashoutDeg: d.WashoutDeg,
             CruiseGlideLd: glideMark is null ? glOp?.WingOnlyLd : null,
             CruiseSpeedKnots: glOp?.SpeedKn,
-            TakeoffSpeedKnots: RevisionSnapshotInput.EstimateTakeoffKnots(riderLoadNewtons, d.AreaSquareMeters),
             MinCp: drOp?.CpMin,
             CavitationVCritKnots: criticalMark is null ? critical : null,
             CavitationMargin: criticalMark is null && drOp is { DepthUnset: false } ? drOp.CavMargin : null)
         {
+            LowestSpeedNotComputed = NoLowestSpeedHere,
             CruiseGlideNotAssessed = glideMark is null ? glOp?.DragReason : string.Create(Inv, $"{glOp!.WingOnlyLd:0.0}; {glideMark}"),
             VCritNotAssessed = criticalMark is null ? null : string.Create(Inv, $"{critical:0.0} kn; {criticalMark}")
         };

@@ -1,6 +1,7 @@
 using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
@@ -226,6 +227,15 @@ internal static class StudioLocalPointTests
         var words = StudioVerdictWords.Of(local)!;
         Equal(true, words.Details.Any(d => d.Contains("Half a percent is added, and the speed is rounded up to the next 0.1 kn.", StringComparison.Ordinal)) && !words.LowestSpeed!.Contains("percent", StringComparison.Ordinal), "the rounding stands behind Details and not on the front");
         Equal(null, WingLowestSpeed.Knots(Wing("made").Source, 0, local.Water.Rho), "no load, no speed");
+        // The scorecard shows the same number, says that it is being worked out, and says why there is none.
+        byte[] source2 = [.. Wing("made").Source, (byte)(char)10];
+        var row = RevisionSnapshotInput.FromFoilBytes(source2, "r1");
+        var before = WingLowestSpeed.Into(row, source2, 90 * 9.80665, local.Water.Rho, work: false);
+        var after = WingLowestSpeed.Into(row, source2, 90 * 9.80665, local.Water.Rho, work: true);
+        var without = WingLowestSpeed.Into(row, source2, null, local.Water.Rho, work: true);
+        Equal((null, WingLowestSpeed.Working), (before.TakeoffSpeedKnots, before.LowestSpeedNotComputed), "before");
+        Equal((local.TakeoffKnots, null), (after.TakeoffSpeedKnots, after.LowestSpeedNotComputed), "after");
+        Equal((null, WingLowestSpeed.NoLoad), (without.TakeoffSpeedKnots, without.LowestSpeedNotComputed), "without a load");
     }
 
     private static void TriesBounded()
