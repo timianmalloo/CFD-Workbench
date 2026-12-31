@@ -59,6 +59,13 @@ public sealed class MultiFidelityGoalSeeker
     private readonly Section2dEvaluator sectionEvaluator;
     private readonly Tier1StationScreener tier1Screener;
 
+    /// <summary>
+    /// The inner search over twist, sweep and thickness. No product path sets it (Ruling 440): the recipe is measured and offered. Its own checks
+    /// and the measurement over the disciplines reach it.
+    /// </summary>
+    // simplify: kept until that measurement is read. No gain above the grid floor: it is deleted with its checks. A gain: it goes back to the Owner.
+    internal bool SearchesBeyondTheRecipe { get; init; }
+
     public MultiFidelityGoalSeeker(IWingMethod? method = null, Section2dEvaluator? sectionEvaluator = null)
     {
         if (method is null) doubled = new MultiFidelityGoalSeeker(CreateTier2Method(2 * Tier2Strips), sectionEvaluator);
@@ -116,8 +123,7 @@ public sealed class MultiFidelityGoalSeeker
         IReadOnlyList<WingSpeedNote>? SpeedNotes = null,
         double? LowestSteadySpeedKn = null,
         IReadOnlyDictionary<double, (double Ncrit2, double Ncrit4)>? DragBySpeed = null,
-        (double LowKn, double HighKn)? DragRangeKn = null,
-        bool NoGain = false);
+        (double LowKn, double HighKn)? DragRangeKn = null);
 
     private sealed record ArchetypeSearchOutcome(
         int ArchetypeIndex,
@@ -168,7 +174,7 @@ public sealed class MultiFidelityGoalSeeker
                 cancellation.ThrowIfCancellationRequested();
                 if (trial != null) totalEvalsRun++;
                 progress?.Invoke(new WingGoalSeekProgress(tier, totalEvalsRun,
-                    candidates.Count * request.MaxEvalsPerArchetype, globalSw.Elapsed,
+                    candidates.Count * (SearchesBeyondTheRecipe ? request.MaxEvalsPerArchetype : 1), globalSw.Elapsed,
                     trial == null ? null : new WingTrial(slug, trial.EvaluationIndex + 1,
                         trial.Feasible ? trial.WeightedDragN : null, trial.RefusalReason)));
             }
@@ -222,7 +228,7 @@ public sealed class MultiFidelityGoalSeeker
             StrategyBlake3: strategy.StrategyBlake3,
             Brief: brief,
             Seed: request.Seed,
-            MaxEvalsPerArchetype: request.MaxEvalsPerArchetype,
+            MaxEvalsPerArchetype: SearchesBeyondTheRecipe ? request.MaxEvalsPerArchetype : 1,
             WallBudgetSeconds: request.WallBudgetSeconds,
             TerminationReason: terminationReason,
             EvaluationsRun: totalEvalsRun,
@@ -314,7 +320,7 @@ public sealed class MultiFidelityGoalSeeker
         var bestEval = baseEval;
         double[] bestVec = baselineVec.ToArray();
 
-        bool searching = baseEval.Feasible;
+        bool searching = SearchesBeyondTheRecipe && baseEval.Feasible;
         var rng = new Random(archSeed);
 
         // Phase 1: Deterministic seeded Latin-Hypercube exploration.
@@ -414,7 +420,7 @@ public sealed class MultiFidelityGoalSeeker
             }
         }
 
-        if (doubled is not null && !ReferenceEquals(bestEval, baseEval) && !HoldsOnDoubledStrips(baseEval, bestEval, request, cancellation)) bestEval = baseEval with { NoGain = true };
+        if (doubled is not null && !ReferenceEquals(bestEval, baseEval) && !HoldsOnDoubledStrips(baseEval, bestEval, request, cancellation)) bestEval = baseEval;
 
         return new ArchetypeSearchOutcome(
             ArchetypeIndex: archetypeIndex,
@@ -465,7 +471,7 @@ public sealed class MultiFidelityGoalSeeker
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, null, assessment.Code ?? "DSL-NOT-ASSESSED", assessment.Reason);
 
         string sourceBlake3 = Identity.Blake3(patched);
-        if (WingShapeSteps.Of(patched) is { } step)
+        if (edits.Count > 0 && WingShapeSteps.Of(patched) is { } step)
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, WingShapeSteps.RefusalCode, string.Create(CultureInfo.InvariantCulture, $"The {step.Channel} changes within less span than the lattice resolves, {step.SpanMm:0} mm from the root."));
         // The search moves the edges of the wing, so each stated size is held against the built wing again. One that gave way in the recipe is known.
         var known = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(baselineBytes, "recipe", 0));
@@ -914,7 +920,7 @@ public sealed class MultiFidelityGoalSeeker
             SurfaceHash: surfaceHash,
             FoilDslBase64Chunks: chunks,
             SpeedCavitation: b.SpeedCavitation,
-            SpeedNotes: b.SpeedNotes is { Count: > 0 } ? b.SpeedNotes : null) { LowestSteadySpeedKn = b.LowestSteadySpeedKn, GaveWay = s.GaveWay, TipStaysSharp = s.TipStaysSharp, SearchFoundNoGain = b.NoGain ? true : null };
+            SpeedNotes: b.SpeedNotes is { Count: > 0 } ? b.SpeedNotes : null) { LowestSteadySpeedKn = b.LowestSteadySpeedKn, GaveWay = s.GaveWay, TipStaysSharp = s.TipStaysSharp };
     }
 
     private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)

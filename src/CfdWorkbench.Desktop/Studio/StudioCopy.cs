@@ -606,8 +606,9 @@ public static class StudioCopy
     public static string WingBriefQuoted(IEnumerable<string> words) => $"Quoted, not used as a wish, and not sent to any model: {string.Join("; ", words.Select(w => "\"" + First(w) + "\""))}."; // COPY-2340
     private static string First(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 12 } many ? string.Join(' ', many.Take(12)) + " …" : words;
     public static string WingBriefSlip(string typed, string read) => $" Workbench took \"{typed}\" for \"{read}\"."; // COPY-2341
-    public const string WingNoGain = "This is the recipe: the search found no gain above its grid uncertainty."; // COPY-2465
-    public const string WingGridUncertainty = "The drag moves by up to about 3 % when the lattice has twice the strips."; // COPY-2466
+    public const string WingRecipesMeasured = "Each wing is a recipe for your brief, measured. Workbench did not search for a better one."; // COPY-2465
+    public const string WingGridUncertainty = "On fifteen recipes the drag moved by up to 3 % when the lattice had twice the strips. That is what was seen, and no ceiling."; // COPY-2466
+    public const string WingEarlierOrder = "Ordered by the earlier rule"; // COPY-2478
     public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343

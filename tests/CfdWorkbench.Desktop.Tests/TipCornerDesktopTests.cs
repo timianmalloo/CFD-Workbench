@@ -39,6 +39,7 @@ public static class TipCornerDesktopTests
         DesktopChecks.Check("T_TC_10_PlanHeldFramesBaselineOutlastsABuildInFlight", () => CheckHeldFramesQuiet(new HeldSurfaces()));
         DesktopChecks.Check("T_TC_10_PlanDragFrameDrawsThePlanOnce", CheckDragFrameWork);
         DesktopChecks.Check("T_TC_AnalysisDesktopPathMarksBlendStrips", CheckAnalysisBlends);
+        DesktopChecks.Check("T_TC_AnalysisDesktopPathNamesASharpBend", CheckAnalysisBend);
         DesktopChecks.Check("T_TC_ExportSummaryNamesTipCorners", CheckExportSummary);
         DesktopChecks.Check("T_TC_11_PaneTipChordIsTheFlatEdgeCornerChordTyped", CheckTipChordIsFlat);
         DesktopChecks.Check("T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged", CheckMovingDragWrites);
@@ -1394,6 +1395,26 @@ public static class TipCornerDesktopTests
             if (!rows.Any(row => row.Label == "Tip corners" && row.Value == Labels.TipCornersDisclosure))
                 throw new InvalidOperationException("The Desktop projection must carry the tip-corner disclosure (RTIP2-COPY-10)");
         });
+    }
+
+    /// <summary>The own wing of a person with a sharp bend keeps its bytes and its results, and the projection of the Studio names the bend (Ruling 440).</summary>
+    private static void CheckAnalysisBend()
+    {
+        foreach (bool bent in new[] { false, true })
+            WithShell((controller, host, window) =>
+            {
+                byte[] source = CfdWorkbench.Cli.Cli.ExampleBytes();
+                var tip = FoilSource.MasterCurveControls(source).Last(c => c.Channel == "dihedral");
+                if (bent) source = FoilSource.PatchControlValues(source, [("dihedral", tip.VertexId, tip.Value + 0.15)]);
+                Pump(controller.OpenFoilAsync(source, "bend"));
+                controller.ToggleAnalysis();
+                Pump(controller.EvaluateAnalysisAsync(controller.AnalysisOperatingPoint, controller.AnalysisWater));
+                Settle(window);
+                var rows = controller.AnalysisView.Groups.SelectMany(group => group.Rows).ToArray();
+                string shape = rows.SingleOrDefault(row => row.Label == "Shape")?.Value ?? "";
+                if (shape.StartsWith("The lattice cannot resolve the arch at ", StringComparison.Ordinal) != bent) throw new InvalidOperationException($"bent {bent}: \"{shape}\"");
+                if (!rows.Any(row => row.Label == "CL" && !row.Value.StartsWith("Unavailable", StringComparison.Ordinal))) throw new InvalidOperationException("the wing is measured all the same");
+            });
     }
 
     private static void CheckExportSummary()

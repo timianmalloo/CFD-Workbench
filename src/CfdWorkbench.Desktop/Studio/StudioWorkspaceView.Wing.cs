@@ -739,7 +739,7 @@ public partial class StudioWorkspaceView
         int targetStations = wing.Stations ?? (strategy.Candidates.Count > 0 ? strategy.Candidates[0].Stations.Count : 3);
         string laminateId = wing.LaminateId ?? "ud-sm-carbon-135";
         var source = CaptureWingSource(brief, seed, rawCommand);
-        int budget = targetCandidates * maxEvals;
+        int budget = targetCandidates;   // each recipe is measured once (Ruling 440)
         var completed = new List<WingTrial>();
 
         using var busyCts = new CancellationTokenSource();
@@ -1568,6 +1568,7 @@ public partial class StudioWorkspaceView
             }
         }
 
+        sb.AppendLine(StudioCopy.WingRecipesMeasured);
         if (report.FeasibleCount > 0) sb.AppendLine(StudioCopy.WingGridUncertainty);
         if (report.Candidates.Any(c => c.SmallestMargin is not null)) sb.AppendLine(StudioCopy.WingScreenScope(N(report.Brief.DepthM)));
         if (report.FeasibleCount > 1) sb.AppendLine(StudioCopy.WingOrder);
@@ -1636,7 +1637,6 @@ public partial class StudioWorkspaceView
             else if (note.State == WingSpeedState.Added) yield return $"{N(note.SpeedKn)} kn is {StudioCopy.WingBriefSpeedAdded}.";
         if (wing is { Feasible: true, DragSpeedsKn: { Count: > 0 } over }) yield return StudioCopy.WingDragOver($"{wing.WeightedDragNcrit2N.ToString("0.0", CultureInfo.InvariantCulture)} N", $"{wing.WeightedDragNcrit4N.ToString("0.0", CultureInfo.InvariantCulture)} N",
             And(over) + " kn", And(wing.NoDragSpeedsKn) + " kn", wing.NoDragSpeedsKn.Count > 1);
-        if (wing.SearchFoundNoGain == true) yield return StudioCopy.WingNoGain;
         // The screen at the added lowest speed has a row of its own.
         if (wing.SmallestMargin is { } least && least.SpeedKn != wing.LowestSteadyScreen?.SpeedKn) yield return MarginLine(least);
         if (wing.LowestSteadyScreen is { } screen) yield return StudioCopy.WingPressureScreen($"{N(screen.SpeedKn)} kn", screen.Margin ?? double.NaN, screen.Station ?? "the wing");
@@ -1654,7 +1654,7 @@ public partial class StudioWorkspaceView
     internal static string WingRank(WingGoalSeekCandidateResult candidate) =>
         IsNotDecided(candidate) ? StudioCopy.CouncilNotDecidedLabel
         : candidate.RefusalCode == CouncilRuledOutCode ? StudioCopy.CouncilRuledOutLabel
-        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : "Dominated";
+        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : candidate.RankedByEarlierRule ? StudioCopy.WingEarlierOrder : "Dominated";
 
     internal static string WingGuardReason(WingGoalSeekCandidateResult candidate)
     {

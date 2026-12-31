@@ -12,7 +12,7 @@ public sealed record ProjectionContext(IReadOnlyList<StripVerdict>? Verdicts = n
     byte[]? Source = null, SectionTierResult? SectionTier = null,
     RevisionLabel? Revision = null, string? HistoricalText = null, string? SectionFailureCode = null,
     bool RoundedTipCap = false, IReadOnlyList<TipBlendSpan>? TipBlends = null,
-    UnitPreferences? UnitPreferences = null);
+    UnitPreferences? UnitPreferences = null, WingDesign.WingShapeStep? ArchTurn = null);
 
 /// <summary>What the Compare projection reads besides the two runs: freshness, units, the coefficient source, the outcome of recording.</summary>
 public sealed record CompareContext(CurrentInputs Current, Units Units, Func<AnalysisRun, Coefficients> Values, Func<string, int?> Ordinal)
@@ -353,7 +353,7 @@ public static class AnalysisProjection
         bool roundedTipCap = context.RoundedTipCap || (context.Source is { } tipSrc && FoilSource.Parse(tipSrc).Authored().Tip == "rounded");
         if (roundedTipCap) basis.Add(Row("Tip cap", Labels.RoundedTipCapNotice));
         if (blends.Count > 0) basis.Add(Row("Tip corners", Labels.TipCornersDisclosure));
-        if (context.Source is { } drawn && run.Settings.SpanSpacing == "cosine" && WingDesign.WingShapeSteps.Of(drawn, run.Settings.NSpanPerHalf) is { } bend) basis.Add(Row("Shape", Labels.LatticeStep(bend.Channel, bend.SpanMm)));
+        if ((context.ArchTurn ?? (context.Source is { } drawn ? WingDesign.WingShapeSteps.ArchTurn(drawn, run.Settings.SpanSpacing, run.Settings.NSpanPerHalf) : null)) is { } bend) basis.Add(Row("Shape", Labels.LatticeStep(bend.Channel, bend.SpanMm)));
         if (depth)
         {
             double h = run.Op.HRef!.Value;

@@ -54,7 +54,6 @@ internal static class WingRecipeSizeTests
                 var brief = Brief(discipline, text);
                 var strategy = new OfflineWingStrategist().Strategize(brief);
                 var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy, 8, 300, 42) { OfferWithUnmetSpeed = true });
-                var recipes = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy, 1, 300, 42) { OfferWithUnmetSpeed = true });
                 foreach (var wing in report.Candidates)
                 {
                     var plan = strategy.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug);
@@ -65,9 +64,13 @@ internal static class WingRecipeSizeTests
                 {
                     // A speed at which a strip lies outside the lift method has no drag, and none of it is in the mean. Two others have one.
                     Equal(true, (wing.DragSpeedsKn?.Count ?? wing.SpeedCavitation!.Count) >= 2, name + " " + wing.CandidateSlug + ": two speeds with a drag");
-                    // A search that leaves the method at a slow speed drops its largest drag from the mean. It wins nothing by it: it keeps each speed of its recipe.
-                    double[] Speeds(WingGoalSeekCandidateResult w) => [.. w.DragSpeedsKn ?? w.SpeedCavitation!.Select(c => c.SpeedKn)];
-                    Equal("", string.Join(" ", Speeds(recipes.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug)).Except(Speeds(wing))), wing.CandidateSlug + ": the speeds of its recipe that it lost");
+                    // Per wing: where a drag is expected, and why there is none at the other speeds. R: above the Reynolds numbers of the section
+                    // data (1,000,000 at the root). M: a strip lies outside the lift method. S: no steady trim at a stated speed.
+                    string known = string.Join(" ", wing.SpeedCavitation!.Select(c => c.SpeedKn).Concat(wing.SpeedNotes!.Where(n => n.State == WingSpeedState.NotMet).Select(n => n.SpeedKn)).Order().Select(v => FormattableString.Invariant($"{v}") + (wing.SpeedNotes!.FirstOrDefault(n => n.SpeedKn == v && n.State is WingSpeedState.NoDrag or WingSpeedState.NoDragBeyondMethod or WingSpeedState.NotMet)?.State switch { WingSpeedState.NoDrag => "R", WingSpeedState.NoDragBeyondMethod => "M", WingSpeedState.NotMet => "S", _ => "" })));
+                    Equal(Expected[wing.PlanformOutline + " " + name], known, wing.CandidateSlug + ": its speeds");
+                    // The root of the longest chord passes 1,000,000 first: Reynolds number, counted here from speed, chord and water.
+                    foreach (var v in wing.SpeedNotes!.Where(n => n.State == WingSpeedState.NoDrag))
+                        Equal(true, v.SpeedKn * 0.514444 * WingEstimates.From(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "check", 0).RootChordMeters / brief.Water.Nu > 1e6, wing.CandidateSlug + ": above the section data at " + v.SpeedKn);
                     if (name == "brief 2")
                     {
                         Equal(true, wing.SpeedNotes!.Any(n => n.State == WingSpeedState.NoDragBeyondMethod && n.SpeedKn == wing.LowestSteadySpeedKn), wing.CandidateSlug + ": the drag at its lowest speed");
@@ -142,6 +145,12 @@ internal static class WingRecipeSizeTests
         return read.Limits.Any(l => l.Relation != WingLimitRelation.About && !l.Wish && !Holds(l)) ? 2 : sharp || read.Limits.Any(l => !Holds(l)) ? 1 : 0;
     }
 
+    private static readonly Dictionary<string, string> Expected = new()
+    {
+        ["SweptInflectedSurf Maui prompt"] = "10 10.9 12.8 15 20R", ["Tapered Maui prompt"] = "10 10.9 12.8 15R 20R", ["MoustacheSurf Maui prompt"] = "10M 10.9 12.8 15R 20R",
+        ["Bell brief 2"] = "8S 10.2M 12.7 15 22R", ["Tapered brief 2"] = "8S 9.6M 12.7 15 22R", ["LowSweepHighCamber brief 2"] = "8S 9.4M 12.7 15 22"
+    };
+
     /// <summary>
     /// A search gains by what the lattice cannot see (Ruling 434): the first offered wing rose by 13.6 mm in its last 0.4 mm. The slopes are
     /// counted here from the control points of the offered wing and of its recipe, and not taken from the product.
@@ -161,7 +170,7 @@ internal static class WingRecipeSizeTests
         {
             var brief = Brief(discipline, text);
             var strategy = new OfflineWingStrategist().Strategize(brief);
-            var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy, 8, 300, 42) { OfferWithUnmetSpeed = true });
+            var report = new MultiFidelityGoalSeeker { SearchesBeyondTheRecipe = true }.Run(new WingGoalSeekRequest(brief, strategy, 8, 300, 42) { OfferWithUnmetSpeed = true });
             // Counted again from the stored bytes on twice the strips. The recipes and the found wings are in one run, so they share its speeds.
             var found = strategy.Candidates.Select(c => report.Candidates.Single(w => w.CandidateSlug == c.CandidateSlug) is var w ? c with { CandidateSlug = "found-" + c.CandidateSlug, FoilDslBase64Chunks = w.FoilDslBase64Chunks, SourceBlake3 = w.SourceBlake3, SurfaceHash = w.SurfaceHash } : c);
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -222,6 +231,10 @@ internal static class WingRecipeSizeTests
         var fenced = read.Candidates.Single(c => c.CandidateSlug == first.CandidateSlug);
         Equal((false, (int?)null, "OPT-SHAPE-STEP", "Drag not valid: this wing has a step that the lattice cannot see."), (fenced.Feasible, fenced.ParetoRank, fenced.RefusalCode ?? "", fenced.RefusalReason ?? ""), "the stored wing");
         Equal(stored.FeasibleCount - 1, read.FeasibleCount, "the count");
+        Equal(true, read.Candidates.Where(c => c.Feasible).All(c => c.ParetoRank is null && c.RankedByEarlierRule), "no other wing keeps the place that it had beside it");
+        // A jump of the twist informs, and it bars nothing until the measure of it is mended (Ruling 440).
+        var twisted = stored with { Candidates = [first with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(FoilSource.PatchControlValues(bytes, [("twist", FoilSource.MasterCurveControls(bytes).Last(c => c.Channel == "twist").VertexId, -2.0)])) }] };
+        Equal(true, ReferenceEquals(twisted, WingShapeSteps.Judged(twisted)), "only the arch decides");
         Equal(true, old.Candidates[0].Feasible, "the stored report is not changed");
     }
 
