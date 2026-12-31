@@ -33095,7 +33095,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bea3d90a45db877fca560a51e71bcc6c185f168ae477161bd7619f736d1adf79"
+      "sourceSha256": "daed8390478873677f97af322ee57011d3749c14ab531e01cc6323708df0f9e1"
     },
     {
       "id": "proof-xs-r9-lift-slopes",
@@ -33107,7 +33107,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, XS r9 (asked by the CFD lens on XS r8; no ruling yet)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. On the six cambered sections that stay it is 14 % high at Re 1e6 and 3 % at 3e6, and so are the section estimate and XFOIL: high in general. On all twelve the lattice is 10 % high at Re 1e6, and \"in general\" is not shown.",
+      "summary": "Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. It is high on the four- and five-digit sections and two 6-series; on all twelve, 8 of 12, not shown in general. The section estimate and XFOIL are high in general on the same six. No factor follows. The cfdw sections are nearest to three 64-series sections, where the lattice is 3 to 10 % high at Re 1e6.",
       "tags": [
         "lift-slope",
         "neuralfoil",
@@ -33130,7 +33130,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7fc9cc4118745f652d7def48dd93375c9116276094a23351d7f25918959a9b0c"
+      "sourceSha256": "c9d8e6ed47fdfeb8ed1e6c2a03c80733895ecec8896b49956fbccb853fe23903"
     },
     {
       "id": "proof-xs-r9-reading-task",
@@ -38346,5 +38346,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d1633a91fde8377329dfd12c0df77f6161061aa19206484504dbb04fd0c2210b"
+  "graphSha256": "0a7068e850db9fb936b8624e393867200903870940516f097013f548a5efea00"
 };
