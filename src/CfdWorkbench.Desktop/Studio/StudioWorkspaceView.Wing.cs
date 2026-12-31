@@ -53,18 +53,18 @@ public partial class StudioWorkspaceView
 
     /// <summary>
     /// The compiled brief for a reader that only shows a point: the Live GPU view, the local flow, the offered answers of a solve.
-    /// When it is older than the words, the words that stand are compiled for that reader, so no preset stands in for them.
+    /// Without one, or when it is older than the words, the words that stand are compiled for that reader, so no preset stands in for them.
     /// </summary>
     private WingDesignBrief? StandingWingBrief
     {
         get
         {
-            if (!BriefIsOlder) return activeWingBrief;
+            if (activeWingBrief is { } compiled || string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)) return activeWingBrief;
             var key = (activeUserRawBriefPrompt, BriefDocumentHash());
             if (standingFor != key)
             {
                 standingFor = key;
-                try { standingWingBrief = WingBriefCompiler.Compile(BuildWingBriefRequest(new StudioWingBriefArgs(), StandingBrief(), activeFoilReq, activeUserRawBriefPrompt)); }
+                try { standingWingBrief = WingBriefCompiler.Compile(BuildWingBriefRequest(new StudioWingBriefArgs(), StandingBrief(), activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing: true)); }
                 catch (ContractError) { standingWingBrief = null; }
             }
             return standingWingBrief;
@@ -194,7 +194,8 @@ public partial class StudioWorkspaceView
 
     /// <summary>The one place that changes the designer's words. It stores them in the same step, so a reopened project holds the
     /// words that stood last and does not have to read them out of the transcript.</summary>
-    private void SetBriefWords(string? words)
+    /// <param name="show">False for `/wing brief`, whose receipt shows the reading itself.</param>
+    private void SetBriefWords(string? words, bool show = true)
     {
         if (words == activeUserRawBriefPrompt && activeWingRequest is null && activeWingBrief is null) return;
         activeUserRawBriefPrompt = words;
@@ -202,6 +203,8 @@ public partial class StudioWorkspaceView
         compiledFrom = "older words";
         wingPane?.SetCurrent(false);
         CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
+        // The document follows the words in the same step of the caller.
+        if (show) Dispatcher.UIThread.Post(ShowReading);
         if (!string.IsNullOrWhiteSpace(words))
             PersistTurnToEnvelope(StudioRecords.BriefWordsKind, words, "Words of the brief.", 0.0, mutatedGeometry: false);
     }
@@ -588,7 +591,7 @@ public partial class StudioWorkspaceView
         refusedBrief = null;
         if (text is not null && read is { MatchedAnyField: true })
             AdoptRidingBrief(read.Document);
-        if (text is not null) SetBriefWords(text);
+        if (text is not null) SetBriefWords(text, show: false);
         else CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
         activeWingRequest = request;
         activeWingBrief = compiled;
@@ -597,7 +600,8 @@ public partial class StudioWorkspaceView
         SetWingReport(null, null);
 
         string receipt = FormatWingBriefReceipt(compiled, args.SpeedsKn is null ? [.. SpeedsFor(read).Where(s => !s.Stated).Select(s => s.SpeedKn)] : [],
-            read?.Request is { } numbers ? StatedLines(numbers, args, request, compiled) : []);
+            read?.Request is { } numbers ? [.. StatedLines(numbers, args, request, compiled), .. KeptFromDocument(numbers, args, read.Document),
+                .. applyDefaultMassWhenMissing && WeightIsAssumed(args) ? new[] { StudioCopy.WingBriefAssumed("weight", WeightText(compiled)) } : []] : []);
         string shortHash = compiled.BriefBlake3.Length >= 8 ? compiled.BriefBlake3[..8] : compiled.BriefBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"brief \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -1341,7 +1345,7 @@ public partial class StudioWorkspaceView
             Taper: args.Taper ?? (extracted?.Document.FindConstraint("taper") is { Quantity: { } taper } tip ? taper.Value - (IsStrict(tip) ? 0.001 : 0) : null),
             RawUserPrompt: rawUserPrompt,
             Water: StatedWater(doc?.Water))
-            { StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)] };
+            { StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null };
     }
 
     private static bool IsStrict(FoilReqConstraint? limit) => limit?.Tag.Rationale == StudioBriefExtractor.StrictLimit;

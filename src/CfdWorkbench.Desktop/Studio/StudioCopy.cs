@@ -559,6 +559,8 @@ public static class StudioCopy
     public static string WingBriefRead(string reading) => $"read as {reading}."; // COPY-2135
     public static string WingBriefPlanned(string value) => $" The recipe plans {value}."; // COPY-2136
     public const string WingBriefNotPartOfRecipe = " The recipe does not use it."; // COPY-2137
+    public static string WingBriefKeptValues(string values) => $"Kept from your earlier words or answers: {values}."; // COPY-2320
+    public static string WingBriefAssumed(string what, string used) => $"No {what} in your words: {used} assumed."; // COPY-2321
     public const string WingBriefKept = " Kept from your earlier words."; // COPY-2138
     public static string WingBriefReplacedBy(string flag) => $" Replaced by your {flag}."; // COPY-2138
     public const string WingBriefUpperLoad = " The recipe counts it in full."; // COPY-2139
@@ -572,6 +574,8 @@ public static class StudioCopy
     public const string WingBriefConflict = "the words beside it can be read in more than one way"; // COPY-2152
     public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
     public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
+    public static string WingBriefOfThing(string thing) => $"it is read as a value of the {thing}"; // COPY-2322
+    public const string WingBriefReadBack = "What Workbench read:"; // COPY-2323
     public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
     public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156
     public const string WingBriefSpeedAdded = "added by Workbench"; // COPY-2140

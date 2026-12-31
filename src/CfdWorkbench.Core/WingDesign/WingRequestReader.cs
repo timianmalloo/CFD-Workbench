@@ -28,14 +28,14 @@ public sealed record WingValueRange(WingLimitKind? Limit, string Name, string Un
 public enum WingNumberUse { NotChecked, Speed, Limit, Rounding, LoadOrWater, Document }
 
 /// <summary>A value that the brief document holds beside the limits and the speeds.</summary>
-public enum WingBriefField { RiderMass, KitMass, Depth, RootThickness, Cavitation, TakeoffSpeed, TopSpeed, CruiseSpeed, DropSpeed, Wind }
+public enum WingBriefField { RiderMass, KitMass, Depth, RootThickness, Cavitation, TakeoffSpeed, TopSpeed, CruiseSpeed, DropSpeed, WaterTemperature }
 
 public sealed record WingBriefValue(WingBriefField Field, WingLimitRelation Relation, double Value, string Quote);
 
 /// <summary><see cref="TurnedAway"/>: a word that Workbench knows, such as "avoid" or "not", takes the value out.</summary>
 public enum WingUnusedCause { UnknownWord, TurnedAway, Wind, NoQuantity, NoUnit, TwoValues, Replaced, Conflict, UpperRadius, RangeEnd, OtherThing }
 
-/// <summary>Why a number was not used. <paramref name="Word"/> is the word that Workbench does not know there.</summary>
+/// <summary>Why a number was not used. <paramref name="Word"/> is the word that Workbench does not know there, or the thing that owns the value.</summary>
 public sealed record WingUnused(WingUnusedCause Cause, string? Word = null);
 
 public sealed record WingRequestNumber(int Index, string Text, WingNumberUse Use, WingLimitKind? Limit = null, WingUnused? Unused = null);
@@ -50,12 +50,19 @@ public sealed record WingRequestReading(string Words, WingNumberUse Use, WingLim
     public bool Earlier { get; init; }
 }
 
+/// <summary>The two ends of the speeds, stated as a range.</summary>
+public sealed record WingSpeedRange(double LowKn, double HighKn);
+
 /// <summary>What the approved text says that Workbench can measure. <paramref name="Numbers"/> holds every number of the text.</summary>
 public sealed record WingRequest(IReadOnlyList<WingRequestSpeed> Speeds, IReadOnlyList<WingLimit> Limits,
     WingRoundingRequest? Rounding, IReadOnlyList<WingRequestNumber> Numbers, IReadOnlyList<string> NotChecked)
 {
     public IReadOnlyList<WingBriefValue> Brief { get; init; } = [];
     public IReadOnlyList<WingRequestReading> Readings { get; init; } = [];
+    /// <summary>"10 to 20 kn", or "at least 12, at most 18 kn". Null for single speeds ("10 and 20 kn"), and when two ranges are stated.</summary>
+    public WingSpeedRange? SpeedRange { get; init; }
+    /// <summary>The stated cruise: "cruise 14 to 16 kn", or "cruise 15 kn" with equal ends. Null when none is stated, or two.</summary>
+    public WingSpeedRange? CruiseRange { get; init; }
 }
 
 /// <summary>
@@ -74,6 +81,8 @@ public static class WingRequestReader
     public const string LaterHeading = "Additional designer goal/criterion override:";
     private static readonly Regex LaterPart = new(@"^(?:" + Regex.Escape(LaterHeading) + @"|Clarification \([^)\r\n]*\):)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex NamedSpeed = new(@"\b(?:cruis(?:e|ing)|take-?off|take\s+off|stall|top|drops?)\b", Options);
+    private static readonly Regex Cruise = new(@"\bcruis(?:e|ing)\b", Options);
+    private static readonly Regex Me = P(@"i['’]?m|i\s+am|me");
     private static readonly Regex Adding = new(@"\b(?:also|too|as\s+well|plus|add)\b", Options);
 
     // assume: corner radii of 0.1 to 100 mm. The product admits one from 0.01 mm (TipCornerMath). If wrong, a real request is refused with its line.
@@ -153,7 +162,7 @@ public static class WingRequestReader
         "range ranges band width wide long tall deep level steady early earlier late easy fast quick slow smooth stable comfortable comfortably high low higher-speed low-speed primarily mainly mostly normally usually typically generally " +
         "surf surfing wave waves carving pumping pump downwind freeride free-ride race racing sup bump jump jumping glide turns turning control pitch roll lift drag pressure efficiency efficient " +
         "compact focus following requirements conditions constraints constraint criterion criteria brief request spec specification size sizes sized dimension dimensions value values " +
-        "corner corners tip tips root edge edges leading trailing outline rounding radius each both every one per wetted all also well there here salt fresh warm cold degree degrees celsius " +
+        "corner corners tip tips root edge edges leading trailing outline rounding radius each both every one per wetted all also well there here i'm i’m im am i've i’ve offshore inshore upwind salt fresh warm cold degree degrees celsius " +
         "near then once what which who whose where" ).Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whole phrases that change nothing, of words that alone could move a value: "800 cm² smaller" is not 800 cm².</summary>
@@ -166,10 +175,16 @@ public static class WingRequestReader
 
     // ---------------------------------------------------------------- values
 
-    private const string NumberStart = @"(?<![\p{L}\d]|(?<!\.)\.)";
-    private const string UnitWords = @"(?<area>cm\s*(?:2\b|²|\^2)|m(?:2\b|²|\^2)|m\s(?:²|\^2))|(?<other>m/s|km/?h\b|kph\b|mph\b)|(?<length>mm\b|cm\b|m\b)|(?<speed>(?:knots?|kts?|kn)\b)|(?<mass>(?:kgs?|kilos?|kilograms?)\b(?!\s*/))|" +
+    private const string NumberStart = @"(?<!\d|(?<!\.)\.)";
+    private const string OneToNine = "one|two|three|four|five|six|seven|eight|nine", Teens = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen",
+        Tens = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
+    private const string NumberWord = "(?:" + OneToNine + "|" + Teens + "|" + Tens + "|hundred|thousand|dozen)";
+    private static readonly string[] Ones = ("zero|" + OneToNine + "|" + Teens).Split('|'), TensOf = ("|ten|" + Tens).Split('|');
+    private const string UnitWords = @"(?<area>cm\s*(?:2\b|²|\^2)|m(?:2\b|²|\^2)|m\s(?:²|\^2))|(?<other>m/s)|(?<length>mm\b|cm\b|m\b)|(?<speed>(?:knots?|kts?|kn|km\s?/\s?h|kmh|kph|mph)\b)|(?<mass>(?:kgs?|kilos?|kilograms?)\b(?!\s*/))|" +
         @"(?<temp>°\s*C\b|degrees?\s*C(?:elsius)?\b|deg\s*C\b|celsius\b|(?-i:C)\b)|(?<angle>°|degrees?\b|deg\b)|(?<pct>%)";
     private static readonly Regex Value = new($@"{NumberStart}(?<n>\d+(?:\.\d+)*|\.\d+)(?!\d)(?<plus>\+)?(?:\s*(?:{UnitWords})(?<plus>\+)?|(?<other>[\p{{L}}²³][\p{{L}}\p{{N}}²³]*))?", Options);
+    // "Ninety kilograms". A run that is no number up to a hundred ("nine hundred fifty", "five and a half") is seen as a whole and not used.
+    private static readonly Regex WordValue = new($@"\b(?<n>(?:a\s+(?=hundred\b))?{NumberWord}(?:[\s-]+{NumberWord}|\s+and\s+an?\s+(?:half|quarter|third)\b|(?<=\b(?:hundred|thousand))\s+and\s+{NumberWord})*)(?:(?<plus>\+)?[\s-]*(?:{UnitWords})|\b(?<plus>\+)?)", Options);
     // What joins two numbers to one range or list, when nothing else stands between them.
     private static readonly Regex Joint = new(@"^\s*(?:(?<range>to|through|until|till|-|–|—|\.\.|…)|(?<list>,?\s*(?:and|or|then|to)\b|,|/|&))\s*$", Options);
     private static readonly Regex Separator = new(@"[,()\[\]""“”|]|(?<=\s|^)[-–—•*·](?=\s|$)|\b(?:and|but|with|for|so|while|when|because|or|nor)\b", Options);
@@ -194,7 +209,9 @@ public static class WingRequestReader
         public int End => match.Index + match.Length;
         public string Digits => match.Groups["n"].Value;
         public bool Plus => match.Groups["plus"].Success;
-        public double Typed { get; } = value;
+        /// <summary>The value as typed. A speed is in knots: km/h and mph are converted to 0.01 kn.</summary>
+        public double Typed => Unit != UnitClass.Speed || UnitText.Length == 0 || UnitText.StartsWith("kn", StringComparison.Ordinal) || UnitText.StartsWith("kt", StringComparison.Ordinal) ? value
+            : Math.Round(value * (UnitText == "mph" ? 1609.344 : 1000) / 1852, 2);
         public UnitClass Unit { get; set; } = unit;
         public string UnitText { get; set; } = unitText;
         public WingNumberUse Use;
@@ -215,6 +232,8 @@ public static class WingRequestReader
         public int End => Members[^1].End;
         public (int Start, int End) Left, Right;
         public bool UnitFilled;
+        /// <summary>The words on the right touch the next value, so a name in them can be that of the next one.</summary>
+        public bool Shared;
         /// <summary>The words between this value and the next one that say where or when. The next value owns them, and a speed answers for them too.</summary>
         public (int Start, int End) Place;
         /// <summary>Where the words before <see cref="Left"/> begin that belong to no other value.</summary>
@@ -234,6 +253,16 @@ public static class WingRequestReader
         return new Reading(approvedText).Result();
     }
 
+    /// <summary>
+    /// Where the numbers stand that are not used. The signs, ranges and fractions of a water temperature are read in
+    /// <see cref="Studio.StudioBriefExtractor.ReadTemperature(string?, out string?)"/>, which asks here before it takes a value.
+    /// </summary>
+    public static IReadOnlySet<int> NotUsedAt(string text)
+    {
+        try { return Read(text).Numbers.Where(n => n.Unused is not null).Select(n => n.Index).ToHashSet(); }
+        catch (ContractError) { return new HashSet<int>(); }   // Another value of the text cannot be read, and its own gate says so.
+    }
+
     private sealed class Reading
     {
         private readonly string approved;
@@ -241,13 +270,17 @@ public static class WingRequestReader
         private readonly string work;      // the comparisons as signs, same length
         private readonly List<Number> numbers = [];
         private readonly List<Group> groups = [];
+        /// <summary>Numbers that are a part of a word ("H105") or count something ("two boards"). They are named, and stay words for their neighbours.</summary>
+        private readonly List<Number> asides = [];
 
         public Reading(string approvedText)
         {
             approved = approvedText;
             text = Settle(approvedText);
             work = Sign(text);
-            foreach (Match m in Value.Matches(text)) numbers.Add(NumberOf(m));
+            var words = WordValue.Matches(text).ToArray();
+            foreach (Match m in Value.Matches(text).Concat(words).OrderBy(m => m.Index))
+                switch (Sight(m, words)) { case true: numbers.Add(NumberOf(m)); break; case false: asides.Add(NumberOf(m)); break; }
             string? heading = null;
             foreach (Match sentence in Sentence.Matches(text))
             {
@@ -256,11 +289,44 @@ public static class WingRequestReader
                 var own = numbers.Where(n => n.Start >= sentence.Index && n.Start < sentence.Index + sentence.Length).ToList();
                 var made = GroupsOf(own, sentence.Index, sentence.Index + sentence.Length);
                 Surround(made, sentence.Index, sentence.Index + sentence.Length);
+                Belong(made, sentence.Index, sentence.Index + sentence.Length, heading);
                 if (heading is not null)
                     foreach (var g in made) { g.Blocked |= Blocker.IsMatch(heading); if (RolesIn(heading).Contains(Role.Wind)) g.Inherited ??= Role.Wind; }
                 groups.AddRange(made);
                 if (own.Count == 0 && (!bullet || sentence.Value.TrimEnd().EndsWith(':'))) heading = Work(sentence.Index, sentence.Index + sentence.Length);
             }
+        }
+
+        /// <summary>True: a value. False: a number that is only named. Null: no number, as in "cm2".</summary>
+        private bool? Sight(Match m, Match[] words)
+        {
+            var n = m.Groups["n"];
+            bool unit = n.Index + n.Length < m.Index + m.Length && !(m.Groups["other"].Success && !m.Groups["other"].Value.Equals("m/s", StringComparison.OrdinalIgnoreCase));
+            if (!char.IsDigit(n.Value[^1]))
+            {
+                if (unit) return true;
+                // "Ten to twenty knots": the unit stands behind the last one.
+                var rest = text.AsSpan(n.Index + n.Length).ToString();
+                if (Joint.Match(Regex.Match(rest, $@"^[^\p{{L}}\d]*(?:(?:to|through|until|till|and|or|then)\b)?\s*(?=\d|{NumberWord}\b)", Options).Value) is { Success: true } joint)
+                    return Value.Match(text, n.Index + n.Length + joint.Length) is { Success: true } next && next.Index == n.Index + n.Length + joint.Length && Sight(next, words) == true ||
+                        words.FirstOrDefault(w => w.Index == n.Index + n.Length + joint.Length) is { } word && Sight(word, words) == true;
+                return n.Value.Equals("one", StringComparison.OrdinalIgnoreCase) ? null : false;
+            }
+            int start = n.Index;
+            if (start > 0 && text[start - 1] == '_' || n.Index + n.Length < text.Length && text[n.Index + n.Length] == '_') return null;
+            if (start == 0 || !char.IsLetter(text[start - 1])) return true;
+            int from = start;
+            while (from > 0 && char.IsLetter(text[from - 1])) from--;
+            string glued = text[from..start];
+            if (n.Value is "2" or "3" && Regex.IsMatch(glued, "^(?:[cdkm]?m|ft|in)$", Options)) return null;
+            return unit || RolesIn(glued).Count > 0;
+        }
+
+        private static double? ValueOf(string words)
+        {
+            string[] of = Regex.Split(words.Trim().ToLowerInvariant(), @"[\s-]+");
+            int tens = of.Length is 1 or 2 ? Array.IndexOf(TensOf, of[0]) : -1, one = Array.IndexOf(Ones, of[^1]);
+            return of is ["hundred"] or ["a", "hundred"] or ["one", "hundred"] ? 100 : of.Length == 1 ? one > 0 ? one : tens > 1 ? tens * 10 : null : tens > 1 && one is > 0 and < 10 ? tens * 10 + one : null;
         }
 
         private string Work(int start, int end) => start < end ? work[start..end] : "";
@@ -313,28 +379,55 @@ public static class WingRequestReader
                 AddBrief(g, brief);
             }
             CheckTipRatio(limits, this);
-            // One stated wind is no speed of the foil. The brief document derives a take-off from it, marked as derived.
-            var winds = groups.Where(g => g.Unused?.Cause == WingUnusedCause.Wind && g.Unit == UnitClass.Speed && !g.Blocked && g.Members.Count == 1).ToArray();
-            if (winds.Length == 1) brief.Add(new(WingBriefField.Wind, WingLimitRelation.About, winds[0].Members[0].Typed, winds[0].Quote!));
             speeds.Sort((a, b) => a.SpeedKn.CompareTo(b.SpeedKn));
             if (speeds.Count == 2) speeds.Insert(1, new((speeds[0].SpeedKn + speeds[1].SpeedKn) / 2, false, null));
-            var all = numbers.Select(n => new WingRequestNumber(n.Start, approved.Substring(n.Start, n.Digits.Length), n.Use, n.Limit, n.Use == WingNumberUse.NotChecked ? n.Unused : null)).ToArray();
+            foreach (var n in asides) n.Unused = new(WingUnusedCause.NoUnit);
+            var all = numbers.Union(asides).OrderBy(n => n.Start).Select(n => new WingRequestNumber(n.Start, approved.Substring(n.Start, n.Digits.Length), n.Use, n.Limit, n.Use == WingNumberUse.NotChecked ? n.Unused : null)).ToArray();
             int lastPart = LaterPart.Matches(approved).LastOrDefault()?.Index ?? -1;
             var readings = groups.Select(g => new WingRequestReading(g.Quote!, g.Members[0].Use, g.Members[0].Limit, g.Members[0].Plus && g.Members.Count == 1 ? WingLimitRelation.AtLeast : g.Relation,
-                g.Members.Select(n => n.Limit is { } k ? Shown(k, n) : n.Typed).ToArray(), g.Unused, g.Unit.ToString()) { UnitFilled = g.UnitFilled && g.Unused is null, Earlier = g.Start < lastPart }).ToArray();
+                g.Members.Select(n => n.Limit is { } k ? Shown(k, n) : g.Field == WingBriefField.Depth ? Metres(n) : n.Use == WingNumberUse.Rounding ? Math.Round(Metres(n) * 1000, 9) : n.Typed).ToArray(), g.Unused, g.Unit.ToString()) { UnitFilled = g.UnitFilled && g.Unused is null, Earlier = g.Start < lastPart })
+                .Concat(asides.DistinctBy(n => approved.LastIndexOfAny([' ', '\t', '\r', '\n'], n.Start)).Select(n => new WingRequestReading(WordsAt(n), WingNumberUse.NotChecked, null, WingLimitRelation.About, [n.Typed], n.Unused, UnitClass.Other.ToString()))).ToArray();
             return new(speeds, limits, rounding, all, all.Where(n => n.Use is WingNumberUse.NotChecked or WingNumberUse.Document).Select(n => LineAt(approved, n.Index)).Distinct().ToArray())
-                { Brief = brief, Readings = readings };
+                { Brief = brief, Readings = readings, SpeedRange = SpeedRangeOf(), CruiseRange = CruiseRangeOf() };
         }
+
+        private WingSpeedRange? SpeedRangeOf()
+        {
+            var own = groups.Where(g => g.Unused is null && g.Members[0].Use == WingNumberUse.Speed).ToArray();
+            var ranges = own.Where(g => g.Range).ToArray();
+            // "10 to 20 kn, cruise 14 to 16 kn": the range without a name is that of the foil.
+            if (ranges.Length > 1) ranges = [.. ranges.Where(g => !NamedSpeed.IsMatch(Naming(g)))];
+            if (ranges.Length == 1) return Ends(ranges[0].Members[0].Typed, ranges[0].Members[1].Typed);
+            if (own.Any(g => g.Range)) return null;
+            double[] low = [.. own.Where(g => g.Members.Count == 1 && (g.Members[0].Plus || g.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast)).Select(g => g.Members[0].Typed).Distinct()];
+            double[] high = [.. own.Where(g => g.Members.Count == 1 && IsUpper(g.Relation)).Select(g => g.Members[0].Typed).Distinct()];
+            return low.Length == 1 && high.Length == 1 && low[0] < high[0] ? new(low[0], high[0]) : null;
+
+            static WingSpeedRange Ends(double a, double b) => new(Math.Min(a, b), Math.Max(a, b));
+        }
+
+        private WingSpeedRange? CruiseRangeOf()
+        {
+            var cruise = groups.Where(g => g.Unused is null && g.Members[0].Use == WingNumberUse.Speed && Cruise.IsMatch(Naming(g))).ToArray();
+            return cruise.Length == 1 && (cruise[0].Range || cruise[0].Members.Count == 1 && cruise[0].Relation == WingLimitRelation.About && !cruise[0].Members[0].Plus)
+                ? new(cruise[0].Members.Min(n => n.Typed), cruise[0].Members.Max(n => n.Typed)) : null;
+        }
+
+        /// <summary>The words that can name a speed: "top", "cruise".</summary>
+        private string Naming(Group g) => g.Shared ? Work(g.Left.Start, g.Left.End) : Around(g);
+
+        private string Around(Group g) => Work(g.Left.Start, g.Left.End) + " " + Work(g.Right.Start, g.Right.End);
 
         // ------------------------------------------------------------ from numbers to groups
 
         private static Number NumberOf(Match m)
         {
             bool broken = !double.TryParse(m.Groups["n"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double value);
+            if (broken && ValueOf(m.Groups["n"].Value) is { } said) (broken, value) = (false, said);
             var unit = broken ? UnitClass.Other : m.Groups["area"].Success ? UnitClass.Area : m.Groups["length"].Success ? UnitClass.Length : m.Groups["speed"].Success ? UnitClass.Speed
                 : m.Groups["mass"].Success ? UnitClass.Mass : m.Groups["temp"].Success ? UnitClass.Temperature : m.Groups["angle"].Success ? UnitClass.Angle
                 : m.Groups["pct"].Success ? UnitClass.Percent : m.Groups["other"].Success ? UnitClass.Other : UnitClass.None;
-            return new(m, value, unit, (m.Groups["area"].Success ? m.Groups["area"] : m.Groups["length"]).Value.ToLowerInvariant());
+            return new(m, value, unit, (m.Groups["area"].Success ? m.Groups["area"] : m.Groups["length"].Success ? m.Groups["length"] : m.Groups["speed"]).Value.ToLowerInvariant());
         }
 
         private List<Group> GroupsOf(List<Number> own, int start, int end)
@@ -349,6 +442,7 @@ public static class WingRequestReader
                 // In "80 kg rider, 12 and 16 kn" the name belongs to the value before it.
                 bool labelled = LastName(made.Count == 0 ? before : before[(before.LastIndexOf(',') + 1)..]) is { } name && name is not (Role.Speed or Role.Wind or Role.Cavitation);
                 var joints = new List<bool>();
+                bool slashed = false;
                 while (i + 1 < own.Count && Joint.Match(text[own[i].End..own[i + 1].Start]) is { Success: true } joint)
                 {
                     var (a, b) = (own[i], own[i + 1]);
@@ -361,11 +455,16 @@ public static class WingRequestReader
                     if (comma && labelled || !isRange && labelled && a.Unit == UnitClass.None && b.Unit != UnitClass.None) break;
                     // Only speeds are listed with commas. "Span 950 mm, 115 mm root" are two things.
                     if (comma && ahead != UnitClass.Speed) break;
+                    // "6/12, 15 kn" is a date and a speed. "June 15, 10 to 20 kn" begins no list either.
+                    if (comma && (slashed || i + 2 < own.Count && !joints.Contains(true) && Joint.Match(text[b.End..own[i + 2].Start]).Groups["range"].Success)) break;
+                    slashed |= joint.Value.Contains('/');
                     joints.Add(isRange);
                     members.Add(b);
                     i++;
                 }
                 i++;
+                // "6/12/2027": a date or a fraction. It is named, and it takes no name from its neighbours.
+                if (slashed && members.All(n => n.Unit == UnitClass.None)) { asides.AddRange(members); continue; }
                 // An end without a unit takes that of the others.
                 if (members.FirstOrDefault(n => n.Unit != UnitClass.None) is { } known)
                 {
@@ -437,6 +536,9 @@ public static class WingRequestReader
         {
             var (a, b) = (made[i - 1], made[i]);
             var between = RolesIn(gap);
+            // "15 1/2 kn", "1 900 cm²": nobody can tell whether these are one number or two.
+            if (gap.Trim().Length == 0 && a.Unit == UnitClass.None && RolesIn(Work(a.Left.Start, a.Left.End)).Count == 0)
+            { a.Right = (from, from); b.Left = (from, b.Start); a.Unused = b.Unused = new(WingUnusedCause.Conflict); return; }
             // "17 kn gusts tip chord 18 mm": whoever owns the rest, a wind beside a speed makes it a wind.
             if (between.Contains(Role.Wind)) foreach (var g in new[] { a, b }) if (g.Unit == UnitClass.Speed) g.Inherited = Role.Wind;
             // "93 kg wingspan of 1056 mm": a name that fits one of the two units only belongs to that value.
@@ -451,7 +553,7 @@ public static class WingRequestReader
             bool nextNamed = RolesIn(behind).Count > 0;
             bool sign = gap.Any(IsSign);
             if (RolesIn(gap).Count == 0 && !sign || named && !nextNamed && RolesIn(gap).Count > 0 && !Regex.IsMatch(gap, $@"^\s*[{Below}-{AtLeastNot}]")) { a.Right = (from, from); b.Left = (from, b.Start); }
-            else if (!named && nextNamed && !sign) { a.Right = (from, b.Start); b.Left = (b.Start, b.Start); }
+            else if (!named && nextNamed && !sign) { a.Shared = true; a.Right = (from, b.Start); b.Left = (b.Start, b.Start); }
             else { a.Right = (from, b.Start); b.Left = (from, b.Start); a.Unused = b.Unused = new(WingUnusedCause.Conflict); }
         }
 
@@ -478,6 +580,81 @@ public static class WingRequestReader
                 if (RolesIn(bracket.Groups[1].Value).Contains(Role.Wind)) g.Inherited = Role.Wind;
             }
         }
+
+        /// <summary>
+        /// A value belongs to the thing that was named last before it, across a comma, until the front wing is named: "board, area
+        /// 900 cm²" is no area of the front wing. Behind a comma a thing owns a value that has no name of its own: "18 kn, wind".
+        /// </summary>
+        private void Belong(List<Group> made, int start, int end, string? heading)
+        {
+            Thing? standing = heading is null ? null : LastThing(heading, out _);
+            for (int i = 0; i < made.Count; i++)
+            {
+                var g = made[i];
+                // From the value before: in "80 kg board, area 900 cm²" the board can own both.
+                int from = i == 0 ? start : made[i - 1].End;
+                string own = Work(g.Left.Start, g.Left.End), right = Work(g.Right.Start, g.Right.End);
+                var named = RolesIn(own + " " + right);
+                var thing = LastThing(Work(from, g.Left.End), out int at);
+                bool direct = thing is not null && from + at >= g.Left.Start;
+                if (LastThing(right, out _) is { } behind && thing is null or Thing.Front && LastThing(right, out _) is { } same and not Thing.Front) (thing, direct, at) = (same, false, -1);
+                thing ??= standing;
+                if (thing is null && !named.Any(r => Fits(r, g.Unit)))
+                {
+                    string tail = Work(g.Right.End, i + 1 < made.Count ? made[i + 1].Left.Start : end);
+                    if (Regex.Match(tail, @"^\s*[,(]\s*([^,()]*)") is { Success: true } next) thing = LastThing(next.Groups[1].Value, out _);
+                    if (thing is not null and not Thing.Front && Owns(thing.Value, g.Unit, named)) { Give(g, thing.Value); }
+                    continue;
+                }
+                if (thing is Thing.Front) standing = null;
+                if (thing is null or Thing.Front) continue;
+                // "Wind speed, 27 kn cruise at 16 kn": a name between two values does not take the first one from the wind.
+                bool owned = Owns(thing.Value, g.Unit, at >= 0 ? RolesIn(own) : named);
+                if (owned) Give(g, thing.Value);
+                if (owned || direct) standing = thing;
+            }
+
+            static void Give(Group g, Thing thing)
+            {
+                if (thing == Thing.Wind) g.Inherited = Role.Wind;
+                else if (!g.Blocked) g.Unused = new(WingUnusedCause.OtherThing, thing switch
+                {
+                    Thing.Tail => "tail wing", Thing.Board => "board", Thing.Mast => "mast or fuselage", Thing.HandWing => "sail, kite or hand wing", Thing.Air => "air", _ => "other person"
+                });
+            }
+        }
+
+        private enum Thing { Front, Tail, Board, Mast, HandWing, Wave, Wind, Air, OtherPerson }
+
+        private static readonly (Regex Name, Thing Thing)[] Things =
+        [
+            (P(@"stabili[sz]ers?|stabs?|tails?|rear\s+wings?|elevators?"), Thing.Tail), (P("boards?"), Thing.Board), (P("masts?|fuselages?|fuse"), Thing.Mast),
+            (P(@"hand[\s-]?wings?|wings?\s+in\s+(?:the|my)\s+hands?|sails?|kites?|para-?wings?"), Thing.HandWing), (P("waves?|swells?|chop"), Thing.Wave),
+            (P(@"winds?|wind-?speeds?|gusts?|gusting|gusty|breezes?|gales?|storms?|squalls?|currents?|tides?"), Thing.Wind), (P("air"), Thing.Air),
+            (P("wife|husband|partner|friends?|sons?|daughters?|brothers?|sisters?|kids?|child|children|girlfriend|boyfriend"), Thing.OtherPerson),
+            (P(@"(?:wing|wind|surf|kite|hydro|wake)?-?foil(?:s|ing)?|wings?|riders?|pilot|water|sea|ocean|lake|me|i['’]?m|i"), Thing.Front)
+        ];
+
+        private static Thing? LastThing(string words, out int at)
+        {
+            at = -1;
+            Thing? last = null;
+            int end = -1;
+            foreach (var (name, thing) in Things)
+                foreach (Match m in name.Matches(words))
+                    // "Rear wing" holds "wing": the first name of the table that covers a place counts.
+                    if (m.Index + m.Length > end) (last, at, end) = (thing, m.Index, m.Index + m.Length);
+            return last;
+        }
+
+        private static bool Owns(Thing thing, UnitClass unit, HashSet<Role> named) => unit switch
+        {
+            UnitClass.Speed => thing == Thing.Wind && !named.Contains(Role.Speed),
+            UnitClass.Area => thing is Thing.Tail or Thing.Board or Thing.HandWing,
+            UnitClass.Length or UnitClass.None => thing is Thing.Tail or Thing.HandWing,
+            UnitClass.Percent => thing is Thing.Tail or Thing.HandWing or Thing.Mast,
+            UnitClass.Temperature => thing == Thing.Air, UnitClass.Mass => thing == Thing.OtherPerson && !named.Contains(Role.Rider), _ => false
+        };
 
         private bool HasNegation(Group g) => Work(g.Left.Start, g.Left.End).Any(c => c is AtMostNot or AtLeastNot);
 
@@ -605,13 +782,16 @@ public static class WingRequestReader
                     All(WingNumberUse.Limit, WingLimitKind.AspectRatio); break;
                 case UnitClass.Mass:
                     roles.Remove(Role.Speed);
+                    if (Me.IsMatch(Around(g))) roles.Add(Role.Rider);
                     if (g.Members.Count > 1) { Skip(WingUnusedCause.TwoValues); break; }
                     // "Rider and kit 98 kg" is a sum, and 5 kg with no name is no rider.
                     var named = RolesIn(Work(g.Before, g.Left.End));
                     if (roles.Count > 1 || !Only(Role.Rider, Role.Kit) || named.Contains(Role.Rider) && named.Contains(Role.Kit)) { Skip(WingUnusedCause.Conflict); break; }
+                    // assume: board, wing and gear weigh 40 kg at most. If wrong, a real mass is named with its words and asked about.
+                    if (roles.Contains(Role.Kit) && g.Members[0].Typed > 40) { Skip(WingUnusedCause.Conflict); break; }
                     if (roles.Count == 0 && g.Members[0].Typed < 25) { Skip(WingUnusedCause.NoQuantity); break; }
                     All(WingNumberUse.LoadOrWater); g.Field = roles.Contains(Role.Kit) ? WingBriefField.KitMass : WingBriefField.RiderMass; break;
-                case UnitClass.Temperature when roles.Count == 0 && g.Members.Count == 1: All(WingNumberUse.LoadOrWater); break;
+                case UnitClass.Temperature when roles.Count == 0 && g.Members.Count == 1: All(WingNumberUse.LoadOrWater); g.Field = WingBriefField.WaterTemperature; break;
                 case UnitClass.None: Skip(roles.Count == 0 ? WingUnusedCause.NoUnit : roles.Contains(Role.Other) ? WingUnusedCause.OtherThing : WingUnusedCause.NoUnit); break;
                 case UnitClass.Other or UnitClass.Angle: Skip(WingUnusedCause.OtherThing); break;
                 default: Skip(roles.Count == 0 ? WingUnusedCause.NoQuantity : roles.Overlaps([Role.Other, Role.HandWing, Role.Part, Role.Waves]) ? WingUnusedCause.OtherThing : WingUnusedCause.Conflict); break;
@@ -670,7 +850,6 @@ public static class WingRequestReader
                 Drop(earlier.ToArray(), WingUnusedCause.Replaced);
             }
 
-            string? SpeedName(Group g) => g.Members.Count == 1 && NamedSpeed.Match(Work(g.Left.Start, g.Left.End) + " " + Work(g.Right.Start, g.Right.End)) is { Success: true } m ? m.Value[..3].ToLowerInvariant() : null;
             bool OtherEnd(WingLimitKind kind, Group a, Group b)
             {
                 if (a.Members.Count > 1 || b.Members.Count > 1 || a.Relation == WingLimitRelation.About || b.Relation == WingLimitRelation.About || IsUpper(a.Relation) == IsUpper(b.Relation)) return false;
@@ -679,10 +858,15 @@ public static class WingRequestReader
             }
         }
 
+        private string? SpeedName(Group g) => g.Members.Count == 1 && NamedSpeed.Match(Naming(g)) is { Success: true } m ? m.Value[..3].ToLowerInvariant() : null;
+
         private void NoTwoValues()
         {
             Drop(groups.Where(g => g.Unused is null && OpenRange(g)).ToArray());
             foreach (var same in groups.Where(g => g.Unused is null && g.Field is not null).GroupBy(g => g.Field).ToArray())
+                if (same.Select(g => g.Members[0].Typed).Distinct().Count() > 1) Drop(same);
+            // "Top 18 kn. Top 22 kn": one named speed with two values.
+            foreach (var same in groups.Where(g => g.Unused is null && g.Members[0].Use == WingNumberUse.Speed && SpeedName(g) is not null).GroupBy(g => (SpeedName(g), g.Relation)).ToArray())
                 if (same.Select(g => g.Members[0].Typed).Distinct().Count() > 1) Drop(same);
             foreach (var kind in groups.Where(g => g.Unused is null && g.Members[0].Limit is not null).GroupBy(g => g.Members[0].Limit!.Value).ToArray())
             {
@@ -700,12 +884,12 @@ public static class WingRequestReader
         private void AddBrief(Group g, List<WingBriefValue> brief)
         {
             var n = g.Members[0];
-            string words = Work(g.Left.Start, g.Left.End) + " " + Work(g.Right.Start, g.Right.End);
+            string words = Naming(g);
             void Add(WingBriefField field, double value) => brief.Add(new(field, g.Relation, value, g.Quote!));
             if (g.Field is { } field)
             {
                 double value = field == WingBriefField.Depth ? Metres(n) : n.Typed;
-                Within(field switch { WingBriefField.Depth => DepthRange, WingBriefField.RootThickness => ThicknessRange, WingBriefField.Cavitation => SpeedRange, _ => MassRange }, value, g);
+                Within(field switch { WingBriefField.Depth => DepthRange, WingBriefField.RootThickness => ThicknessRange, WingBriefField.Cavitation => SpeedRange, WingBriefField.WaterTemperature => TemperatureRange, _ => MassRange }, value, g);
                 Add(field, value);
             }
             else if (n.Use == WingNumberUse.Speed)
@@ -715,6 +899,7 @@ public static class WingRequestReader
                 else if (g.Range && Regex.IsMatch(words, @"\brange\b", Options)) { Add(WingBriefField.TakeoffSpeed, n.Typed); Add(WingBriefField.TopSpeed, g.Members[1].Typed); }
                 else if (g.Members.Count == 1 && Regex.IsMatch(words, @"\b(?:take-?off|take\s+off|stall)\b", Options)) Add(WingBriefField.TakeoffSpeed, n.Typed);
                 else if (g.Members.Count == 1 && Regex.IsMatch(words, @"\btop(?:\s+speed)?\b", Options)) Add(WingBriefField.TopSpeed, n.Typed);
+                else if (g.Members.Count == 1 && g.Relation == WingLimitRelation.About && Cruise.IsMatch(words)) Add(WingBriefField.CruiseSpeed, n.Typed);
                 else if (g.Members.Count == 1 && Regex.IsMatch(words, @"\bdrops?\b", Options)) Add(WingBriefField.DropSpeed, n.Typed);
             }
         }
@@ -776,6 +961,14 @@ public static class WingRequestReader
         }
 
         // ------------------------------------------------------------ small things
+
+        /// <summary>The word that holds the number, and the one behind it.</summary>
+        private string WordsAt(Number n)
+        {
+            int from = n.Start;
+            while (from > 0 && !char.IsWhiteSpace(approved[from - 1])) from--;
+            return Regex.Match(approved[from..], @"^\S+(?:[^\S\r\n]+\p{L}+)?").Value.Trim(' ', ',', '.', ';', ':', '(', ')');
+        }
 
         private string QuoteOf(Group g)
         {

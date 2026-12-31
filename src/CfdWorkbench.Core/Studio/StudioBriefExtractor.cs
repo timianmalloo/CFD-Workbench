@@ -148,6 +148,7 @@ public static class StudioBriefExtractor
     {
         unreadable = null;
         text ??= "";
+        IReadOnlySet<int>? notUsed = null;
         foreach (Match match in CelsiusValueRegex.Matches(text))
         {
             string number = match.Groups["number"].Value;
@@ -173,10 +174,11 @@ public static class StudioBriefExtractor
                 unreadable = Regex.Replace(odd.Value + sign.Value + text[start..end] + tail.Value, @"\s+", " ").Trim();
                 return null;
             }
+            if ((notUsed ??= WingRequestReader.NotUsedAt(text)).Contains(start)) continue;   // "not 18 °C", or two values
             double magnitude = double.Parse(number.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
             return new FoilReqQty(sign.Groups["minus"].Success && magnitude > 0 ? -magnitude : magnitude, "C");
         }
-        if (CelsiusWithoutNumberRegex.Match(text) is { Success: true } words) unreadable = words.Value.Trim();
+        if (notUsed is null && CelsiusWithoutNumberRegex.Match(text) is { Success: true } words) unreadable = words.Value.Trim();
         return null;
     }
 
@@ -195,7 +197,7 @@ public static class StudioBriefExtractor
         var summaries = new List<string>();
         bool matched = false;
 
-        // One reader holds the answer for every number. Here only words are read, and the temperature by its own reader.
+        // One reader holds the answer for every number. Here only words are read.
         WingRequest request;
         try { request = WingRequestReader.Read(text); }
         catch (ContractError error)
@@ -243,7 +245,7 @@ public static class StudioBriefExtractor
             matched = true;
         }
 
-        if (ReadTemperature(text) is { Value: >= 0 and <= 50 } temperature)
+        if (Values(WingBriefField.WaterTemperature).Count > 0 && ReadTemperature(text) is { Value: >= 0 and <= 50 } temperature)
         {
             water = water with { Temp = temperature, TempTag = stated };
             matched = true;
@@ -332,23 +334,22 @@ public static class StudioBriefExtractor
             Aim("cavitation_ceiling", ">=", cavitation.Value, "high", stated);
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation >= {cavitation.Value:0.#} kn"));
         }
-        if (takeoff.Count > 0) Aim("takeoff_speed", "<=", takeoff[0].Value, "high", stated);
-        if (top.Count > 0) Aim("top_speed", ">=", top[0].Value, "medium", stated);
+        // A take-off is reached at the latest there, and a top at least there, unless the words say it the other way round.
+        string TakeoffSign() => takeoff[0].Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast ? ">=" : "<=";
+        string TopSign() => top[0].Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=";
+        if (takeoff.Count > 0) Aim("takeoff_speed", TakeoffSign(), takeoff[0].Value, "high", stated);
+        if (top.Count > 0) Aim("top_speed", TopSign(), top[0].Value, "medium", stated);
         if (takeoff.Count > 0 && top.Count > 0 && takeoff[0].Quote == top[0].Quote)
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"speed {takeoff[0].Value:0.#}-{top[0].Value:0.#} kn"));
         else
         {
-            if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {takeoff[0].Value:0.#} kn"));
-            if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed >= {top[0].Value:0.#} kn"));
+            if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {TakeoffSign()} {takeoff[0].Value:0.#} kn"));
+            if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {TopSign()} {top[0].Value:0.#} kn"));
         }
-        if (takeoff.Count == 0 && baseDoc.FindObjective("takeoff_speed")?.Tag.Kind != "@stated" && Values(WingBriefField.Wind) is [var wind])
+        if (Values(WingBriefField.CruiseSpeed) is [var cruise])
         {
-            double releaseKn = Math.Max(10.2, Math.Round(wind.Value * 1.04, 1));
-            double peakKn = Math.Round(Math.Max(21.0, wind.Value * 2.1), 1);
-            var inferred = new FoilReqTag("@inferred");
-            Aim("takeoff_speed", "<=", releaseKn, "high", inferred);
-            if (top.Count == 0 && baseDoc.FindObjective("top_speed")?.Tag.Kind != "@stated") Aim("top_speed", ">=", peakKn, "medium", inferred);
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {releaseKn:0.#} kn from {wind.Value:0.#} kn wind"));
+            Aim("cruise_speed", "~", cruise.Value, "high", stated);
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {cruise.Value:0.#} kn"));
         }
         if (Values(WingBriefField.CruiseSpeed) is [var slow, var fast])
         {

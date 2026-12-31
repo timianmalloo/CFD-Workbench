@@ -219,7 +219,7 @@ public static class WingBriefCompiler
             WallMs: sw.Elapsed.TotalMilliseconds,
             RawUserPrompt: normalizedRawPrompt,
             TargetWashoutDeg: targetWashoutDeg,
-            TargetRootThicknessPercent: targetRootTcPct) { StatedSpeedsKn = request.StatedSpeedsKn };
+            TargetRootThicknessPercent: targetRootTcPct) { StatedSpeedsKn = request.StatedSpeedsKn, StatedSpeedRangeKn = request.StatedSpeedRangeKn, StatedCruiseRangeKn = request.StatedCruiseRangeKn };
     }
 
     private static string ComputeBriefBlake3(

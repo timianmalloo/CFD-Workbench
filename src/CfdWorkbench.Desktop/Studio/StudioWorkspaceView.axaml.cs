@@ -6170,7 +6170,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {temperature}");
             string label = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {temperature}");
+                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg{(activeWingBrief is null && WeightIsAssumed() ? " (assumed)" : "")} · {depthCm:0} cm · {waterWord} {temperature}");
             return (label, answerText);
         }
 

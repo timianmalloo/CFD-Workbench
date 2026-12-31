@@ -44,8 +44,67 @@ public sealed partial class StudioWorkspaceView
     /// </summary>
     internal IReadOnlyList<double> StatedSpeedsKn => activeWingBrief?.StatedSpeedsKn ?? activeWingRequest?.StatedSpeedsKn ?? ReadableStanding()?.Request!.Speeds.Where(s => s.Stated).Select(s => s.SpeedKn).ToArray() ?? [];
 
+    /// <summary>The two ends when the person stated the speeds as a range ("10 to 20 kn", "at least 12, at most 18 kn"), else null.</summary>
+    internal WingSpeedRange? StatedSpeedRangeKn => activeWingBrief is { StatedSpeedsKn: not null } brief ? brief.StatedSpeedRangeKn
+        : activeWingRequest is { StatedSpeedsKn: not null } request ? request.StatedSpeedRangeKn : ReadableStanding()?.Request?.SpeedRange;
+
+    /// <summary>The cruise that the person stated, a single speed with equal ends, else null. The document keeps only the middle of a range.</summary>
+    internal WingSpeedRange? StatedCruiseRangeKn => activeWingBrief is { StatedSpeedsKn: not null } brief ? brief.StatedCruiseRangeKn
+        : activeWingRequest is { StatedSpeedsKn: not null } request ? request.StatedCruiseRangeKn : ReadableStanding()?.Request?.CruiseRange;
+
     /// <summary>The answer that a solve offers from the brief.</summary>
     internal string OfferedSolveAnswer => ResolveEffectiveStage2QuickAnswer().Command;
+
+    internal string OfferedSolveLabel => ResolveEffectiveStage2QuickAnswer().Label;
+    /// <summary>The replies of the stream, one after the other.</summary>
+    internal string StreamText => string.Join("\n", streamEntries.Select(e => e.Summary));
+
+    private bool WeightIsAssumed(StudioWingBriefArgs? args = null) =>
+        (args?.LoadN ?? args?.MassKg) is null && activeFoilReq?.Rider.Find("mass") is not { Tag.Kind: "@stated" };
+
+    private static string WeightText(WingDesignBrief brief) => string.Create(CultureInfo.InvariantCulture, $"{brief.LoadN / 9.80665:0.#} kg ({brief.LoadN:0} N)");
+
+    /// <summary>
+    /// What Workbench read, beside the words of the person, on each path that adopts words without `/wing brief`. It stands in the stream
+    /// before anything is screened or sent. A weight or a foil speed that the words lack is assumed by the views, and it is named here.
+    /// </summary>
+    private void ShowReading()
+    {
+        if (ReadableStanding() is not { Request: { } numbers } standing) return;
+        var args = new StudioWingBriefArgs();
+        var lines = new List<string>();
+        try
+        {
+            var request = BuildWingBriefRequest(args, standing, activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing: true);
+            var used = WingBriefCompiler.Compile(request);
+            lines.AddRange(StatedLines(numbers, args, request, used));
+            lines.AddRange(KeptFromDocument(numbers, args, standing.Document));
+            if (WeightIsAssumed()) lines.Add(StudioCopy.WingBriefAssumed("weight", WeightText(used)));
+            if (StatedSpeedsKn.Count == 0) lines.Add(StudioCopy.WingBriefAssumed("foil speed", string.Join(", ", used.OperatingTargets.Select(t => N(t.SpeedKn))) + " kn"));
+        }
+        // The earlier and the new values together make no brief. The values that are not used are still named.
+        catch (ContractError) { lines.AddRange(numbers.Readings.Where(r => r.Unused is not null).Select(r => StudioCopy.WingBriefStated(r.Words, NotUsed(r, r.Unused!)))); }
+        if (lines.Count > 0) AppendStreamEntry("brief", "", SanitizeUserText(string.Join("\n", lines.Prepend(StudioCopy.WingBriefReadBack))));
+    }
+
+    /// <summary>What the brief takes from the stored document although the words that stand do not say it: earlier words or answers.</summary>
+    private static IEnumerable<string> KeptFromDocument(WingRequest read, StudioWingBriefArgs args, FoilReq2Document document)
+    {
+        bool Says(params WingLimitKind[] kinds) => read.Limits.Any(l => kinds.Contains(l.Kind));
+        static bool Kept(FoilReqTag? tag) => tag?.Kind == "@stated" || tag is { Kind: "@inferred", Rationale: { } why } && why.StartsWith("Planned between", StringComparison.Ordinal);
+        var kept = new List<string>();
+        if ((args.LoadN ?? args.MassKg) is null && document.Rider.Find("mass") is { } mass && Kept(mass.Tag) && !read.Brief.Any(b => b.Field == WingBriefField.RiderMass)) kept.Add("rider " + mass.Quantity.Format());
+        foreach (var (key, name, typed, kinds) in new (string, string, object?, WingLimitKind[])[]
+        {
+            ("max_span", "span", args.MaxSpanM, [WingLimitKind.Span]), ("target_area", "area", args.TargetAreaM2, [WingLimitKind.Area]),
+            ("target_ar", "aspect ratio", args.MaxSpanM, [WingLimitKind.AspectRatio]), ("taper", "taper", args.Taper, [WingLimitKind.TipChordRatio, WingLimitKind.TipChord])
+        })
+            if (typed is null && !Says(kinds))
+                kept.AddRange(document.Envelope.Where(c => c.Key == key && c.Quantity is not null && Kept(c.Tag)).Select(c => $"{name} {c.Comparator} {c.Quantity!.Format()}"));
+        if (Kept(document.Water.TempTag) && !read.Readings.Any(r => r.UnitClass == "Temperature" && r.Unused is null)) kept.Add("water at " + document.Water.Temp.Format());
+        if (args.DepthM is null && Kept(document.Water.DepthRefTag) && document.Water.DepthRef is { } depth && !read.Brief.Any(b => b.Field == WingBriefField.Depth)) kept.Add("depth " + depth.Format());
+        return kept.Count == 0 ? [] : [StudioCopy.WingBriefKeptValues(string.Join(", ", kept))];
+    }
 
     /// <summary>The standing brief of a reopened project, or null when an earlier build stored words that cannot be read.</summary>
     private StudioBriefExtractionResult? ReadableStanding()
@@ -113,11 +172,14 @@ public sealed partial class StudioWorkspaceView
             "Percent" => $"tip chord under {value} % of the root chord", "None" => $"aspect ratio {value}", "Temperature" => $"water at {value} °C", _ => null
         };
         if (unused.Cause == WingUnusedCause.Replaced) return "not used." + StudioCopy.WingBriefReplacedBy("later words");
+        // One more word mends a value that was taken for another thing.
+        if (unused is { Cause: WingUnusedCause.OtherThing, Word: not null }) example = r.UnitClass == "Area" ? $"front wing area {value} cm2" : r.UnitClass == "Length" ? $"front wing span {value} mm" : null;
         return StudioCopy.WingBriefNotUsed(unused.Cause switch
         {
             WingUnusedCause.UnknownWord => StudioCopy.WingBriefUnknownWord(unused.Word), WingUnusedCause.TurnedAway => StudioCopy.WingBriefTurnedAway(unused.Word), WingUnusedCause.Wind => StudioCopy.WingBriefIsWind,
             WingUnusedCause.NoQuantity => StudioCopy.WingBriefNoQuantity, WingUnusedCause.NoUnit => StudioCopy.WingBriefNoUnit,
             WingUnusedCause.TwoValues => StudioCopy.WingBriefTwoValues, WingUnusedCause.Conflict => StudioCopy.WingBriefConflict,
+            WingUnusedCause.OtherThing when unused.Word is { } thing => StudioCopy.WingBriefOfThing(thing),
             WingUnusedCause.UpperRadius => StudioCopy.WingBriefUpperRadius, WingUnusedCause.RangeEnd => StudioCopy.WingBriefRangeEnd, _ => StudioCopy.WingBriefOtherThing
         }, example);
     }

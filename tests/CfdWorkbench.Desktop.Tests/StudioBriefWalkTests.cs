@@ -67,6 +67,7 @@ public static class StudioBriefWalkTests
         foreach (string path in new[] { "free_text", "other_goal", "question", "edit_question" })
             DesktopChecks.Check("WingBrief_NewWordsReplaceTheCompiledBrief_" + path, () => NewWordsReplace(path));
         DesktopChecks.Check("WingBrief_NewWordsWithdrawAnOpenConsent", NewWordsWithdrawConsent);
+        DesktopChecks.Check("WingBrief_MissingValuesAreNamed", MissingValuesAreNamed);
         DesktopChecks.Check("WingBrief_NewWordsAndApprove_SendsOnlyWhatStands", ApproveSendsWhatStands);
         DesktopChecks.Check("WingBrief_LowTaperStays", LowTaperStays);
         DesktopChecks.Check("WingBrief_EveryValueIsReadBack", EveryValueIsReadBack);
@@ -202,7 +203,8 @@ public static class StudioBriefWalkTests
                 Is("", studio, "a wind is no stated speed");
                 Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, area 900 cm2, 10 to 20 kn"));
                 Is("10 20", studio, "15 kn is added");
-                Require(!JsonSerializer.Serialize(studio.ActiveWingBrief).Contains("StatedSpeeds", StringComparison.OrdinalIgnoreCase), "An earlier build refuses a member that it does not know.");
+                Equal(new WingSpeedRange(10, 20), studio.StatedSpeedRangeKn, "a range");
+                Require(!JsonSerializer.Serialize(studio.ActiveWingBrief).Contains("StatedSpeed", StringComparison.OrdinalIgnoreCase), "An earlier build refuses a member that it does not know.");
                 Equal("OK", Wait(controller.SaveAsync(path)).Code);
             });
             StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
@@ -210,8 +212,13 @@ public static class StudioBriefWalkTests
                 Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
                 studio.BindController(controller);
                 Is("10 20", studio, "after a restart");
+                Equal(new WingSpeedRange(10, 20), studio.StatedSpeedRangeKn, "a range after a restart");
                 Wait(studio.ExecuteCommandAsync("/wing brief --speeds-kn 11,14,18"));
                 Is("11 14 18", studio, "typed as numbers");
+                Equal(null, studio.StatedSpeedRangeKn, "three numbers are no range");
+                Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, area 900 cm2, 10 to 20 kn, cruise 14 to 16 kn"));
+                Equal(new WingSpeedRange(10, 20), studio.StatedSpeedRangeKn, "the range of the foil");
+                Equal(new WingSpeedRange(14, 16), studio.StatedCruiseRangeKn, "the cruise");
             });
         }
         finally { Directory.Delete(folder, recursive: true); }
@@ -220,7 +227,7 @@ public static class StudioBriefWalkTests
     /// <summary>A compiled brief is never older than the words: new words on any path end it, for its speeds and for every other value.</summary>
     private static void NewWordsReplace(string path)
     {
-        const string text = "95 kg rider, area 950 cm2, 10 and 20 kn";
+        const string text = "95 kg rider, area 950 cm2, 10 and 20 kn, avoid 17 kn";
         string folder = Directory.CreateTempSubdirectory("cfdw-newer-").FullName, file = Path.Combine(folder, "newer.cfdw.json");
         void Holds(StudioWorkspaceView studio, string when)
         {
@@ -242,17 +249,20 @@ public static class StudioBriefWalkTests
                 Equal("12 14 16", string.Join(" ", studio.StatedSpeedsKn), "by flags");
                 switch (path)
                 {
-                    case "free_text": Wait(studio.ExecuteCommandAsync(text)); break;
+                    case "free_text": Paths.Single(p => p.Name == "free_text").Act(controller, studio, text); break;
                     case "question": studio.SetUxState(StudioUxState.Grilling); Wait(studio.ExecuteCommandAsync(text)); break;
                     case "other_goal": Paths.Single(p => p.Name == "other_goal").Act(controller, studio, text); break;
                     default:
                         Wait(studio.ExecuteCommandAsync("make the span wider"));
                         Require(studio.FindControl<Border>("EditGrillCard")!.IsVisible, "Setup: a question is open");
-                        Wait(studio.ExecuteCommandAsync(text));
+                        Wait(studio.ExecuteCommandAsync("sea water at 20 °C, " + text));
                         break;
                 }
                 StudioDesktopTests.WaitIdle(controller, studio);
                 Equal("10 20", string.Join(" ", studio.StatedSpeedsKn), "at once: words " + studio.BriefWords);
+                // The person sees the reading beside the own words, with what is not used, before anything is screened or sent.
+                foreach (string line in new[] { "What Workbench read:", "Stated \"10 and 20 kn\": read as foil speed 10 and 20 kn.", "Stated \"avoid 17 kn\": not used: your word \"avoid\" turns it away." })
+                    Require(studio.StreamText.Contains(line, StringComparison.Ordinal), $"the stream lacks: {line}\n{studio.StreamText}");
                 Require(studio.ActiveWingBrief is null, "the compiled brief of the older words still stands");
                 foreach (string command in new[] { "/wing strategize --structured-only", "/wing goal-seek", "/wing council" })
                 {
@@ -272,6 +282,29 @@ public static class StudioBriefWalkTests
             });
         }
         finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>A value that the new words lack is named: one that is assumed at once, and one that is kept in the receipt.</summary>
+    private static void MissingValuesAreNamed()
+    {
+        StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+        {
+            Require(Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 95 --speeds-kn 12,14,16")).Succeeded, "Setup: a brief by numbers");
+            Paths.Single(p => p.Name == "other_goal").Act(controller, studio, "10 to 20 kn, area 900 cm2");
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(studio.StreamText.Contains("No weight in your words: 85 kg (834 N) assumed.", StringComparison.Ordinal), "the assumed weight has no line: " + studio.StreamText);
+            Require(!studio.StreamText.Contains("No foil speed in your words", StringComparison.Ordinal), "a stated speed is not assumed");
+            Require(studio.OfferedSolveLabel.StartsWith("Use brief: 15 kn · 85 kg (assumed)", StringComparison.Ordinal), studio.OfferedSolveLabel);
+        });
+        StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+        {
+            Require(Wait(studio.ExecuteCommandAsync("/wing brief 95 kg rider, 12 and 16 kn, span under 900 mm")).Succeeded, "Setup: a brief in words");
+            Paths.Single(p => p.Name == "free_text").Act(controller, studio, "area 900 cm2, tip chord 30 % of the root chord");
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(studio.StreamText.Contains("No foil speed in your words: ", StringComparison.Ordinal) && !studio.StreamText.Contains("No weight in your words", StringComparison.Ordinal), studio.StreamText);
+            string receipt = Wait(studio.ExecuteCommandAsync("/wing brief")).ReceiptLine;
+            Require(receipt.Contains("Kept from your earlier words or answers: rider 95 kg, span <= 900 mm", StringComparison.Ordinal), "the kept values have no line: " + receipt);
+        });
     }
 
     /// <summary>An open consent card holds the packet of the older words. New words take it away, so Approve cannot send them.</summary>
@@ -355,11 +388,12 @@ public static class StudioBriefWalkTests
         ("80 kg rider in sea water at 25 °C, span under 1,000 m", "cannot read this line"),
         ("80 kg rider in sea water at 25 °C, area under 9 cm2", "outside 250 to 3500 cm²")
     ];
-    // The open question asks for a span. A text with a span answers it as an edit of the wing and is no brief, so these name none.
+    // The open question asks for a span, and its own parser takes the first quantity of a text as that span, "80 kg" too. A temperature is
+    // none, so these texts reach the gate of the brief.
     private static readonly (string Text, string Reason)[] RefusedBesideAQuestion =
     [
-        ("80 kg rider in sea water at 25 °C, area under 9 cm2", "outside 250 to 3500 cm²"), ("80 kg rider in sea water at 25 °C, area 1,000 m2", "cannot read this line"),
-        ("80 kg rider in sea water at 25 °C, 10, 20 and 120 kn", "outside 1 to 60 kn")
+        ("sea water at 25 °C, 80 kg rider, area under 9 cm2", "outside 250 to 3500 cm²"), ("sea water at 25 °C, 80 kg rider, area 1,000 m2", "cannot read this line"),
+        ("sea water at 25 °C, 80 kg rider, 10, 20 and 120 kn", "outside 1 to 60 kn")
     ];
 
     private static readonly (string Name, Func<WorkbenchController, StudioWorkspaceView, string, (string? Code, string? Words)> Act)[] Paths =

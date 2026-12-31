@@ -102,8 +102,8 @@ public static class StudioWave6GrillingAndChartsTests
         var studio = Seed(controller);
         var receipt = Run(studio, Surf);
         var brief = studio.ActiveWingBrief!;
-        True(Math.Abs(brief.LoadN - 98 * Labels.StandardGravity) < 0.01 && Math.Abs(brief.AspectRatio - 9.75) < 1e-6 &&
-             Math.Abs(brief.MaxSpanM - Math.Sqrt(0.07 * 9.75)) < 1e-6 && brief.EstimatedTaper == 0.25, receipt);
+        True(Math.Abs(brief.LoadN - 98 * Labels.StandardGravity) < 0.01 && Math.Abs(brief.AspectRatio - 9.755) < 1e-6 &&
+             Math.Abs(brief.MaxSpanM - Math.Sqrt(0.07 * 9.755)) < 1e-6 && Math.Abs(brief.EstimatedTaper - 0.249) < 1e-9, receipt);   // "above 8.5" and "less than 25 %" leave their own value out
         var card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
         foreach (var prompt in new[] { "/analyze the issues with the current candidate and grill me", "analyze the issues with the current candidate",
             "grill me on how to change the parameters", "/grill" })
