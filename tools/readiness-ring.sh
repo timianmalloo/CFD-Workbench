@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The join's readiness-ring step (docs/coordination/join.json checks, after tools/join-ring.sh). Ruling 297: on every join
-# that is not docs-only (Ruling 89's rule, join_ring_decide), run the Desktop readiness tier in Release and fail the join on
+# that is not docs-only (Ruling 89's rule, join_ring_decide), run the readiness tier of every test harness that has one, in
+# Release: Core and Analysis beside each other, then Desktop alone, because it measures frame times. Fail the join on
 # a readiness FAIL whose exact check name is not in tests/readiness-known-failures.txt. READINESS-MISS and SKIP lines are
 # reported, never failing (Ruling 81). tools/run-tests.sh never spawns this ring (m12b-points 12.3); the join's test ring
 # builds the exe first, and an exe older than HEAD's build inputs fails here instead of running stale code. A harness
@@ -12,7 +13,10 @@
 #   tools/readiness-ring.sh --self-test  planted logs, a stubbed harness and scratch repos (every join and push; 76 s
 #                                        beside other work on the Windows laptop, most of it git process starts)
 #
-# Log: $READINESS_LOG_DIR/readiness.log, default <repo>/.tmp-readiness/ (git-ignored; outside .tmp-tests, which
+# The last line gives the wall time and the counts of each harness. tests/test_harness_modes.py fails when a harness has a
+# readiness mode that is not named here.
+#
+# Logs: $READINESS_LOG_DIR/readiness.log (Desktop) and readiness-<project>.log, default <repo>/.tmp-readiness/ (git-ignored; outside .tmp-tests, which
 # run-tests.sh deletes). Bash 3.2-safe. Exit 0 when the ring passes or skips, else 1.
 
 READINESS_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -25,6 +29,8 @@ READINESS_EXE_DIR="tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0"
 # The harness's wall-clock limit: about 3x the measured ring walls of 130-135 s (docs/proof/track-v-join-hardening). It
 # is assigned here, never read from the environment, so no inherited variable changes it on a real join.
 READINESS_TIMEOUT_S=420
+# The harnesses whose readiness tier runs beside each other before Desktop.
+READINESS_BESIDE="Core Analysis"
 
 # Entry lines of a known-failures file: not blank, not a # comment.
 readiness_known_lines() {
@@ -65,9 +71,10 @@ readiness_known_check() {
   return "$bad"
 }
 
-# log, harness exit status, known-file. Prints the MISS, SKIP, FAIL and LISTED-STALE lines and one summary line.
+# log, harness exit status, known-file, end marker (default SPLIT-PARTS, the Desktop harness's). Prints the MISS, SKIP and
+# FAIL lines and one summary line.
 readiness_verdict() {
-  local log="$1" status="$2" known="$3" bad=0 names pass fails name line
+  local log="$1" status="$2" known="$3" marker="${4:-SPLIT-PARTS}" bad=0 names pass fails name line
   if [ ! -s "$log" ]; then echo "READINESS-FAIL no ring log at $log"; return 1; fi
   names=$(readiness_known_names "$known")
   grep -e '^READINESS-MISS ' -e '^SKIP ' "$log" || true
@@ -80,30 +87,67 @@ readiness_verdict() {
     else echo "READINESS-NEW-FAIL $line"; bad=1
     fi
   done < <(grep '^FAIL ' "$log" || true)
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    if awk -v n="$name" '$1 == "PASS" && $2 == n { found = 1 } END { exit !found }' "$log"; then
-      echo "LISTED-STALE $name passed"
-    elif ! awk -v n="$name" '($1 == "FAIL" || $1 == "SKIP" || $1 == "READINESS-MISS") && $2 == n { found = 1 } END { exit !found }' "$log"; then
-      echo "LISTED-STALE $name did not appear"
-    fi
-  done <<< "$names"
-  if ! grep -q '^SPLIT-PARTS ' "$log"; then echo "READINESS-FAIL the log has no end marker (SPLIT-PARTS): the harness did not finish"; bad=1; fi
+  if ! grep -q "^$marker " "$log"; then echo "READINESS-FAIL the log has no end marker ($marker): the harness did not finish"; bad=1; fi
   if [ "$pass" -eq 0 ]; then echo "READINESS-FAIL the log has zero PASS lines"; bad=1; fi
   if [ "$status" -ne 0 ] && [ "$fails" -eq 0 ]; then echo "READINESS-FAIL the harness exited $status with no FAIL line"; bad=1; fi
   echo "READINESS-COUNTS pass=$pass fail=$fails miss=$(grep -c '^READINESS-MISS ' "$log" || true) skip=$(grep -c '^SKIP ' "$log" || true) exit=$status"
   return "$bad"
 }
 
-# root, exe. Prints the first build input under the Desktop test's project graph that is newer than the newest build
+# known-file, log... Prints a LISTED-STALE line for each listed check that passed or that no log names.
+readiness_listed_stale() {
+  local known="$1" name
+  shift
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    if awk -v n="$name" '$1 == "PASS" && $2 == n { found = 1 } END { exit !found }' "$@"; then
+      echo "LISTED-STALE $name passed"
+    elif ! awk -v n="$name" '($1 == "FAIL" || $1 == "SKIP" || $1 == "READINESS-MISS") && $2 == n { found = 1 } END { exit !found }' "$@"; then
+      echo "LISTED-STALE $name did not appear"
+    fi
+  done < <(readiness_known_names "$known")
+}
+
+# root, project. Prints the path of the project's Release test exe.
+readiness_exe() {
+  local exe="$1/tests/CfdWorkbench.$2.Tests/bin/Release/net10.0/CfdWorkbench.$2.Tests"
+  if [ -f "$exe.exe" ]; then echo "$exe.exe"; else echo "$exe"; fi
+}
+
+# root, project. Says why the project's exe cannot be run, and returns 1.
+readiness_ready() {
+  local root="$1" project="$2" exe stale
+  exe=$(readiness_exe "$root" "$project")
+  if [ ! -f "$exe" ]; then echo "READINESS-FAIL no Release $project test exe at $exe (the join's test ring builds it)"; return 1; fi
+  stale=$(readiness_stale_input "$root" "$exe" "$project")
+  if [ -n "$stale" ]; then echo "READINESS-FAIL the $project test exe is older than HEAD's build input $stale"; return 1; fi
+}
+
+# root, folder of a project. Prints it and the folder of each project that it references, at any depth.
+readiness_project_folders() {
+  local name
+  echo "$2"
+  for name in $(sed -n 's/<ProjectReference/\n&/g;p' "$1/$2"/*.csproj 2>/dev/null | sed -n 's/^<ProjectReference Include="[^"]*\/\([^"/]*\)\.csproj".*/\1/p'); do
+    readiness_project_folders "$1" "src/$name"
+  done
+}
+
+# root, exe, project. Prints the first build input under the test project's graph that is newer than the newest build
 # output beside the exe; prints nothing when the build is current. Every file but *.md counts as an input, so an unknown
 # input type can only fail the ring, never let a stale exe run.
 readiness_stale_input() {
-  local root="$1" exe="$2" newest
+  local root="$1" exe="$2" project="$3" newest folders
+  # Desktop references every product project. A build leaves the exe of another harness alone when only a project outside its
+  # graph, or a fixture that is copied and not compiled, has changed.
+  case "$project" in
+    Desktop) folders="src tests/CfdWorkbench.Desktop.Tests tests/Shared";;
+    Core) folders="$(readiness_project_folders "$root" tests/CfdWorkbench.Core.Tests) tests/Shared/LoopbackServer.cs";;
+    *) folders="$(readiness_project_folders "$root" "tests/CfdWorkbench.$project.Tests") tests/Shared";;
+  esac
   newest=$(ls -t "$exe" "$(dirname "$exe")"/*.dll 2>/dev/null | head -1)
-  (cd "$root" && find src tests/CfdWorkbench.Desktop.Tests tests/HarnessTests.cs tests/Directory.Build.props \
+  (cd "$root" && find $folders tests/HarnessTests.cs tests/Directory.Build.props \
       global.json Directory.Build.props Directory.Packages.props \
-      \( -name bin -o -name obj \) -prune -o -type f ! -name '*.md' -newer "$newest" -print 2>/dev/null | head -1)
+      \( -name bin -o -name obj -o -path 'tests/CfdWorkbench.*.Tests/Fixtures' \) -prune -o -type f ! -name '*.md' -newer "$newest" -print 2>/dev/null | head -1)
 }
 
 # pid, the leader of its own process group. Kills the group and, on Git bash, the Windows PID tree from
@@ -147,30 +191,107 @@ readiness_main() {
   if ! join_ring_may_start "$root" || ! readiness_run "$root"; then join_ring_recovery; return 1; fi
 }
 
+# root, project, known-file, log. Runs the readiness tier of one harness and prints its verdict, then one READINESS-MODE line.
+readiness_one() {
+  local root="$1" project="$2" known="$3" log="$4" start=$SECONDS status wall marker=SPLIT-PARTS bad=0 out
+  [ "$project" = Desktop ] || marker=RESULT
+  readiness_run_bounded "$READINESS_TIMEOUT_S" "$log" "$root" "$(readiness_exe "$root" "$project")" --harness --readiness
+  status=$?; wall=$((SECONDS - start))
+  echo "READINESS-WALL $wall s, $project, log $log"
+  if [ "$READINESS_TIMED_OUT" -eq 1 ]; then
+    # D2: a timeout fails the join whatever the log says.
+    echo "READINESS-FAIL timeout after $READINESS_TIMEOUT_S s: the $project harness and its child processes were killed"
+    echo "READINESS-MODE $project $wall s timeout"; return 1
+  fi
+  out=$(readiness_verdict "$log" "$status" "$known" "$marker") || bad=1
+  printf '%s\n' "$out"
+  echo "READINESS-MODE $project $wall s$(printf '%s\n' "$out" | sed -n 's/^READINESS-COUNTS//p')"
+  return "$bad"
+}
+
 readiness_run() {  # repo
-  local root="$1" exe known log status start stale
+  local root="$1" exe known log start project dir pids="" pid bad=0 logs summary
   known="$root/tests/readiness-known-failures.txt"
   readiness_known_check "$known" "$root/docs/notes/rulings.md" "$READINESS_KNOWN_PIN" || return 1
   exe="$root/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests.exe"
   [ -f "$exe" ] || exe="$root/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
-  if [ ! -f "$exe" ]; then echo "READINESS-FAIL no Release Desktop test exe under $READINESS_EXE_DIR (the join's test ring builds it)"; return 1; fi
-  stale=$(readiness_stale_input "$root" "$exe")
-  if [ -n "$stale" ]; then echo "READINESS-FAIL the Desktop test exe is older than HEAD's build input $stale"; return 1; fi
-  mkdir -p "${READINESS_LOG_DIR:-$root/.tmp-readiness}"
-  log="${READINESS_LOG_DIR:-$root/.tmp-readiness}/readiness.log"
-  rm -f "$log"
+  for project in Desktop $READINESS_BESIDE; do readiness_ready "$root" "$project" || return 1; done
+  dir="${READINESS_LOG_DIR:-$root/.tmp-readiness}"; log="$dir/readiness.log"; logs="$log"
+  mkdir -p "$dir"
+  rm -f "$log" "$dir"/readiness-*.log "$dir"/readiness-*.verdict
   # The same selector and probe variables run-tests.sh clears, so an inherited shell cannot narrow the ring.
   unset CFD_TEST_ONLY CFD_NATIVE_CAPABILITY_PROBE CFD_DESKTOP_SLOTS_BASELINE CFD_TEST_CHILD_WRAPPER \
         CFD_FORCE_HEAP_CORRUPTION CFD_COMPARE_ENCODE_TIMING CFD_SF2_TIMING CFD_VERTICES_GC_PROBE CFDW_JOIN_RUN
   start=$SECONDS
-  readiness_run_bounded "$READINESS_TIMEOUT_S" "$log" "$root" "$exe" --harness --readiness
-  status=$?
-  echo "READINESS-WALL $((SECONDS - start)) s, log $log"
-  if [ "$READINESS_TIMED_OUT" -eq 1 ]; then
-    # D2: a timeout fails the join whatever the log says.
-    echo "READINESS-FAIL timeout after $READINESS_TIMEOUT_S s: the harness and its child processes were killed"; return 1
-  fi
-  readiness_verdict "$log" "$status" "$known"
+  for project in $READINESS_BESIDE; do
+    readiness_one "$root" "$project" "$known" "$dir/readiness-$project.log" > "$dir/readiness-$project.verdict" 2>&1 &
+    pids="$pids $!"; logs="$logs $dir/readiness-$project.log"
+  done
+  for pid in $pids; do wait "$pid" || bad=1; done
+  readiness_one "$root" Desktop "$known" "$log" > "$dir/readiness-Desktop.verdict" 2>&1 || bad=1
+  summary="READINESS-RING $((SECONDS - start)) s"
+  for project in $READINESS_BESIDE Desktop; do
+    grep -v '^READINESS-MODE ' "$dir/readiness-$project.verdict"
+    summary="$summary | $(sed -n 's/^READINESS-MODE //p' "$dir/readiness-$project.verdict")"
+  done
+  readiness_listed_stale "$known" "$log" $logs
+  echo "$summary"
+  return "$bad"
+}
+
+# repo. Writes a stub for each harness that runs beside the others: it prints its out.txt and exits with its rc.txt.
+readiness_plant_beside() {
+  local project exe
+  for project in $READINESS_BESIDE; do
+    exe="$1/tests/CfdWorkbench.$project.Tests/bin/Release/net10.0/CfdWorkbench.$project.Tests"
+    mkdir -p "$(dirname "$exe")"
+    printf '%s\n' '#!/usr/bin/env bash' 'd=$(dirname "$0")' 'echo "$*" > "$d/started"' 'cat "$d/out.txt"' \
+      'exit "$(cat "$d/rc.txt" 2>/dev/null || echo 0)"' > "$exe"
+    chmod +x "$exe"
+    printf '%s\n' "PASS $project" 'RESULT failures=0' > "$(dirname "$exe")/out.txt"
+  done
+}
+
+# The rows for the harnesses beside Desktop, on the scratch repo and with the expect of readiness_self_test. They have a
+# count of their own.
+readiness_mode_rows() {
+  local before="$total" core="$dir/run/tests/CfdWorkbench.Core.Tests/bin/Release/net10.0"
+  local analysis="$dir/run/tests/CfdWorkbench.Analysis.Tests/bin/Release/net10.0"
+  expect "the Core harness was started with --harness --readiness" 0 "--harness --readiness" cat "$core/started"
+  expect "the Analysis harness was started with --harness --readiness" 0 "--harness --readiness" cat "$analysis/started"
+  expect "the last line has the time and the counts of each harness" 0 "" \
+    readiness_last_line 'READINESS-RING [0-9]+ s \| Core [0-9]+ s pass=1 .*\| Analysis [0-9]+ s pass=1 .*\| Desktop [0-9]+ s pass=1 '
+  printf '%s\n' 'PASS A' 'FAIL Analysis_New E: x' 'RESULT failures=1' > "$analysis/out.txt"; echo 1 > "$analysis/rc.txt"
+  expect "a new FAIL of Analysis fails the ring" 1 "READINESS-NEW-FAIL FAIL Analysis_New" readiness_main
+  printf '%s\n' 'RESULT failures=0' > "$analysis/out.txt"; echo 0 > "$analysis/rc.txt"
+  expect "a harness that runs no check fails the ring" 1 "READINESS-FAIL the log has zero PASS lines" readiness_main
+  printf '%s\n' 'PASS A' > "$analysis/out.txt"
+  expect "a harness that stops before its last line fails the ring" 1 "no end marker (RESULT)" readiness_main
+  readiness_plant_beside "$dir/run"
+  mv "$core" "$core.away"
+  expect "a harness that is not built fails the ring" 1 "no Release Core test exe" readiness_main
+  mv "$core.away" "$core"
+  # A build changes an exe only for the projects that it references.
+  mkdir -p "$dir/run/src/CfdWorkbench.Core" "$dir/run/src/CfdWorkbench.Cli"
+  echo '<Project><ProjectReference Include="../../src/CfdWorkbench.Core/CfdWorkbench.Core.csproj" /></Project>' > "$dir/run/tests/CfdWorkbench.Core.Tests/x.csproj"
+  touch -t 200001010000 "$dir/run/tests/CfdWorkbench.Core.Tests/x.csproj"
+  touch -t 203001010000 "$dir/run/src/CfdWorkbench.Cli/C.cs"
+  expect "an input outside its projects does not make the Core exe stale" 0 "" readiness_ready "$dir/run" Core
+  touch -t 203001010000 "$dir/run/src/CfdWorkbench.Core/B.cs"
+  expect "an input of a referenced project makes the Core exe stale" 1 "older than HEAD's build input src/CfdWorkbench.Core/B.cs" readiness_ready "$dir/run" Core
+  rm -r "$dir/run/src/CfdWorkbench.Core" "$dir/run/src/CfdWorkbench.Cli" "$dir/run/tests/CfdWorkbench.Core.Tests/x.csproj"
+  if [ $((total - before)) -ne 9 ]; then echo "SELFTEST FAIL $((total - before)) of 9 harness rows ran"; fails=$((fails + 1)); fi
+  echo "SELFTEST $((total - before)) harness rows ran"
+  readiness_main > /dev/null 2>&1   # leaves the logs that the next rows read
+  total="$before"
+}
+
+# extended regular expression. Runs the ring; passes when its last line matches.
+readiness_last_line() {
+  local line
+  line=$(readiness_main | tail -1)
+  echo "$line"
+  printf '%s\n' "$line" | grep -qE "^$1"
 }
 
 readiness_self_test() {
@@ -208,9 +329,9 @@ readiness_self_test() {
   plant 'PASS A' 'FAIL Readiness_ListedTwo E: x' 'FAIL Readiness_Liste E: x' 'SPLIT-PARTS x'
   expect "a FAIL sharing only a prefix with a listed name fails" 1 "READINESS-NEW-FAIL FAIL Readiness_ListedTwo" readiness_verdict "$dir/log" 1 "$known"
   plant 'PASS A' 'PASS Readiness_Listed' 'SPLIT-PARTS x'
-  expect "a listed check that passed prints LISTED-STALE" 0 "LISTED-STALE Readiness_Listed passed" readiness_verdict "$dir/log" 0 "$known"
+  expect "a listed check that passed prints LISTED-STALE" 0 "LISTED-STALE Readiness_Listed passed" readiness_listed_stale "$known" "$dir/log"
   plant 'PASS A' 'SPLIT-PARTS x'
-  expect "a listed check that did not appear prints LISTED-STALE" 0 "LISTED-STALE Readiness_Listed did not appear" readiness_verdict "$dir/log" 0 "$known"
+  expect "a listed check that did not appear prints LISTED-STALE" 0 "LISTED-STALE Readiness_Listed did not appear" readiness_listed_stale "$known" "$dir/log"
 
   # The known-failures file (C4).
   expect "a well-formed known-failures line holds" 0 "" readiness_known_check "$known" "$rulings" 1
@@ -224,8 +345,9 @@ readiness_self_test() {
     readiness_known_check "$r/tests/readiness-known-failures.txt" "$r/docs/notes/rulings.md" "$READINESS_KNOWN_PIN"
 
   # The whole step against scratch repos and a stubbed harness.
-  make_repo() {  # <repo>: one commit with the files the step reads; the stub exe is written after the inputs
+  make_repo() {  # <repo>: one commit with the files the step reads; the stub exes are written after the inputs
     mkdir -p "$1/src" "$1/docs/notes" "$1/tests" "$1/$READINESS_EXE_DIR"
+    readiness_plant_beside "$1"
     git init -q "$1"; git -C "$1" config user.email t@t; git -C "$1" config user.name t; git -C "$1" config commit.gpgsign false
     git -C "$1" config core.autocrlf false
     echo 'class A {}' > "$1/src/A.cs"; cp "$rulings" "$1/docs/notes/rulings.md"
@@ -249,6 +371,7 @@ readiness_self_test() {
   READINESS_ROOT="$dir/run"
   expect "a current exe runs the ring and passes" 0 "READINESS-WALL" readiness_main
   expect "the stub was started with --harness --readiness" 0 "--harness --readiness" cat "$dir/run/$READINESS_EXE_DIR/started"
+  readiness_mode_rows
   expect "the ring log is kept under .tmp-readiness" 0 "SPLIT-PARTS" cat "$dir/run/.tmp-readiness/readiness.log"
   # A hung harness (D1, D2): its log passes on its own, yet the timeout fails the join and kills the process tree.
   printf '%s\n' 'PASS A' 'FAIL Readiness_Listed E: x' 'SPLIT-PARTS x' > "$dir/run/$READINESS_EXE_DIR/out.txt"
@@ -290,6 +413,7 @@ readiness_self_test() {
   git -C "$dir/run" worktree add -q --detach "$dir/track"
   mkdir -p "$dir/track/$READINESS_EXE_DIR" "$dir/run/.tmp-cfd"
   cp "$dir/run/$READINESS_EXE_DIR"/{CfdWorkbench.Desktop.Tests,out.txt} "$dir/track/$READINESS_EXE_DIR/"
+  readiness_plant_beside "$dir/track"
   touch -t 200001010000 "$dir/track/src/A.cs" "$dir/track/src/B.cs"
   READINESS_ROOT="$dir/track"
   expect "no hold: the ring in a worktree runs" 0 "READINESS-WALL" readiness_main

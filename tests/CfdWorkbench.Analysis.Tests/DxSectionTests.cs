@@ -534,16 +534,21 @@ internal static class DxSectionTests
         Equal(true, NeuralFoilPolarSource.ConfidenceWarning(0.499) is not null, "0.499 is low");
     }
 
+    // The fit residual of the default section grows with its thickness: 4.03e-4 c at t/c 0.45, 6.27e-4 c at 0.7, 7.16e-4 c at 0.8.
+    // The limit is 6.5e-4 c, so a section of t/c 0.8 is over it.
+    private static byte[] OverFitLimit() => SectionSeamTests.ThicknessSource(_ => 0.8);
+
     private static void CstResidual()
     {
         ProjectionContext ctx = new(SectionTier: WithPolar(0.97, false));
         Equal("CST fit residual: max 1.09 × 10⁻⁴ c · RMS 2.93 × 10⁻⁵ c (shape residual, not an aerodynamic error)",
             ProjectionTests.Cell(ProjectionTests.View(F.Run, ctx), "Section (2D)", "CST residual").Value, "residual");
         // a section the fit cannot represent: the point is Unavailable with the limit named, and no number is plotted
-        SectionView thick = Build(source: SectionSeamTests.ThicknessSource(_ => 0.45));
+        SectionView thick = Build(source: OverFitLimit());
         string row = Cell(thick, "Polar", "Ncrit 4").Value;
         Equal(true, row.StartsWith("Unavailable — section fit residual") && row.EndsWith("exceeds the limit 6.5 × 10⁻⁴ c"), "over the limit: " + row);
         Equal(true, thick.Charts.Single(c => c.Id == "polar").Plots.All(p => p.Series.All(s => s.Points.Count == 0)), "no polar number is drawn");
+        Equal(true, Cell(Build(source: SectionSeamTests.ThicknessSource(_ => 0.7)), "Polar", "Ncrit 4").Value.StartsWith("cl "), "just under the limit is computed");
     }
 
     private static void BracketAxes()
@@ -824,7 +829,7 @@ internal static class DxSectionTests
         }
         // the Section tab's error states 10, 18-23, 37, 48 and 54 are scanned above (Row10, ReasonRows, TrainingRange, MissingCd, FindNoRoot) and here
         string states = Text(ProjectionTests.View(F.Run, new ProjectionContext())) + Text(ProjectionTests.View(F.Run, new ProjectionContext(SectionFailureCode: "ANA-PANEL-GEOMETRY"))) +
-            Text(Build(source: SectionSeamTests.ThicknessSource(_ => 0.45))) + FindAlpha.Run(_ => new StripValue(null, "ANA-POLAR-NOT-CONVERGED"), 0.3, -2, 8).Sentence;
+            Text(Build(source: OverFitLimit())) + FindAlpha.Run(_ => new StripValue(null, "ANA-POLAR-NOT-CONVERGED"), 0.3, -2, 8).Sentence;
         Equal("", string.Join(",", Code.Matches(states).Select(m => m.Value).Distinct()), "raw code in an error state");
     }
 }
