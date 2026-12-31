@@ -4581,6 +4581,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "e8a4436a4e96122828f90787c0e14342ea630f7085d06136b47b364441896bca"
     },
     {
+      "id": "design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.md",
+      "title": "Design: briefs in many prompting styles, and how they are used at three levels",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - test data and a proposal (CN r5); no product code",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader in CI, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "tags": [
+        "council",
+        "assistant",
+        "brief",
+        "prompting-style",
+        "evaluation",
+        "replay",
+        "wing"
+      ],
+      "links": [
+        {
+          "to": "design-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-wing-council-benchmark",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4d5d9416e7d32255ca09271e45602f40fb15d7dbee11237e00011d0aca2065fe"
+    },
+    {
       "id": "design-byok-assistants",
       "path": "docs/design/byok-assistants.md",
       "title": "Design: Cross-Area Live BYOK LLM Assistants and Prior-Wave Non-Accessibility Carry-Forwards",
@@ -36395,6 +36432,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-ai-guided-design-notebook"
     },
     {
+      "id": "surface-design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.html",
+      "title": "Brief Style Corpus",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-brief-style-corpus"
+    },
+    {
       "id": "surface-design-byok-assistants",
       "path": "docs/design/byok-assistants.html",
       "title": "Byok Assistants",
@@ -38068,5 +38113,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "0e60a7857958015211d45514990355035efef47fb145a1f287bc2fe6a55b9e08"
+  "graphSha256": "70c19f572b46e704fbab43400fa5f0386d8a7692a1412460ea65d4d2e94a39a7"
 };
