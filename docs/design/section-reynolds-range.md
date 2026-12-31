@@ -390,6 +390,45 @@ These points were put to the lenses. Their answers are in the text above and in 
 - The value of ω at mid-layer, about 31 U / c, is the CFD lens's estimate.
 - The trailing edges of the default section and of XFOIL's built-in section were not compared.
 
+## 12. Delta of 2026-12-30: one wing's drag first (CN r3e)
+
+**Authority:** Ruling 425, on the words of the human: "yes computed not validated". Sections 0 to 11 stay as they are; where this section differs, it holds. **V** = opened or run by the author. **C** = calculated. **I** = inferred.
+
+**The split.** Section 9 put the whole build behind CN r3b. One wing's drag needs only the water of the brief, which has joined (ST r2f).
+
+| Part | What | Waits for |
+|---|---|---|
+| 1a | the type, the one limit in the free files, the wing drag that uses it, the words of D-5, the command line | nothing (Ruling 425) |
+| 1b | the Studio's local verdict and the Analysis pane; the limit in the files that CN r4 holds | CN r4 step 0, ST r6 |
+| 2 | shown speeds of candidates, the ranking and its bars, the brief of version 3 | CN r4, and what is left of CN r3b |
+
+**What later rulings changed here.**
+
+- **Ruling 417, D2, and Ruling 425, D2:** a stated speed is never moved or dropped. "The cut" of section 4.1 therefore only chooses which speeds rank. It never chooses which are evaluated or shown.
+- **Rulings 417 and 418:** a promotion needs a drag at two measured speeds. **A flagged drag is no drag for that rule** (Ruling 425, D1).
+- **Ruling 420** changes nothing in this design.
+- **Ruling 424, D1:** the Studio takes this flagged type and makes no second rule.
+
+**The type.** One function answers "what drag has this wing at this speed", as `WingSpeedDrag`. It has three cases, and a reader must name the case that it wants:
+
+- `Checked`: the two values of `Loads.WingDrag`, which does not change.
+- `Flagged`: a `FlaggedSectionDrag`, with the drag at Ncrit 2 and 4, the highest Re, the number of strips above the limit, and the flags of the strips with `ANA-POLAR-RE-ABOVE-CHECKED`. It has no conversion to a number or to a `StripValue`.
+- `None`: the reason, and the highest Re.
+
+A strip inside the range keeps its stored value. A strip above it is sampled from the same network at its own Re and angle. One strip above the limit flags the whole wing. The induced part is added as in the checked drag. The other refusals stay: a strip under 50,000, outside −12° to 14.5°, or with a section that cannot be fitted gives `None`. So does a strip above Re 1,500,000. Nothing is stored; the value is derived when it is shown.
+
+**How ST r6 picks its speed when a flagged drag exists.** A checked speed inside the stated range goes first, and the flagged value never moves it. The flagged value stands beside it, for the stated top speed (`local-verdict-speed.md`, section 6). For the human's root of 115 mm at 22 °C, 10 to 20 kn: checked up to 16.9 kn, flagged up to 25.4 kn, nothing above (C, section 1).
+
+**The words.** Where two numbers stand, this stands too: "The two numbers assume a rougher and a smoother flow (Ncrit 2 and 4); they are not an error band." Above the limit the two close up (hydrodynamics lens), so a bare pair would read as a tight band where the method is checked least. "The verdict and targets do not use it." takes the place of "Not used to rank" for one wing; section 4.2 stays for candidates (part 2).
+
+**Its error, honestly.** At Re 1.5e6, 37 of 39 points of NACA 0012 agree with XFOIL, the worst by 1.2 % in drag; XFOIL gave no value at the other two (the note, R7b). XFOIL is what the network was trained on. So this is agreement with its own training reference, on one section. It is not an error of the wing drag and not a comparison with a measurement. No error is known for another section. Every place that explains the value says so.
+
+**The limit.** `WingBriefCompiler.AdmittedReMin` and `AdmittedReMax` are the literals; `NeuralFoilPolarSource` reads them. The bound of 1,500,000 stands once, in `FlaggedSectionDrag`. Four uses of 950,000 stand in `StudioWorkspaceView.Wing.cs` on main; `8w/cn-r4-council-loop` has removed them (V). The check names that file as its one exception until 1b.
+
+**Who reads a wing drag.** Each goes on reading `Loads.WingDrag` or the strips, and so still gets no value: the optimizer, the goal seeker and its ranking, the sweeps and their charts, the results and their charts, the Compare scorecard, the notebook, the Studio's local estimate, the flow bundle and the Analysis pane. One check names the only files that may hold the flagged type; another runs the human's wing at 20 kn through the readers of the Analysis project.
+
+**Checks of 1a:** 1, 4 and 7 of section 8, the last for one wing. And: a flagged drag at 18 and 20 kn; none at 26 kn; at 16 kn the drag of today, bit for bit, with no flag; one strip above the limit flags the wing; the flag stands in the type, the text and the command line.
+
 ## Status and next action
 
 Proposed. Grok and the three lenses read the first version, and this version holds their changes. The answers of the Owner are in (Ruling 409, D4). They answer the questions; they do not build the rule. Next: the delta reads of the changed lines by the hydrodynamics and design-optimization lenses, and the join. Then the Coordinator writes the contract of the way B build.
