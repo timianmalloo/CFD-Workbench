@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T14:09:39Z",
+  "generated": "2026-12-31T14:23:27Z",
   "audit": [
     {
       "actor": null,
@@ -61199,6 +61199,29 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB67QZH6XAHK67AC0DC28M94",
+      "shortname": "fr006-local-app-record-design",
+      "datetime": "2026-12-31T14:23:27Z",
+      "session": "fr006",
+      "prompt": "FR-006, pulled forward by Ruling 441 D7, step 1, design only: docs/design/local-app-record.md, at most two pages. What the app records today, the questions after a crash, a pause, a failed setup or a slow 3D run, the smallest record that answers them, privacy with a switch, the cost on the UI thread, the existing piece used for each part, slices with a small first one. Build nothing; stop and report.",
+      "summary": "The design note of the local app record (FR-006), step 1: what the app records today, the questions, the smallest record, privacy, cost and four slices. Nothing is built.",
+      "kind": "skill",
+      "skill": "design-slice",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-app-record.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A design of the local app record that a reader can clear before the build",
+      "done_when": "docs/design/local-app-record.md is committed with green docs checks",
+      "tier": "T1",
+      "started_at": "2026-12-31T14:12:44Z",
+      "duration_seconds": 643.0
     }
   ],
   "changes": [

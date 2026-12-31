@@ -5439,6 +5439,49 @@ window.DOCS_INDEX = {
       "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
     },
     {
+      "id": "design-local-app-record",
+      "path": "docs/design/local-app-record.md",
+      "title": "Design: the local app record (FR-006)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design, revision 1 - not read yet; nothing is built",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One small JSONL file on the person's own computer says how the app started, ended, crashed and paused, how long drags took, and what each 3D run cost. It holds codes and numbers only, is written off the UI thread, has a size cap and can be turned off. No new dependency and no minidump.",
+      "tags": [
+        "desktop",
+        "observability",
+        "telemetry",
+        "privacy",
+        "crash"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-cfd-run-start-record",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-guided-solver-setup",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-u-stall-wait",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-desktop-native-crash",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "37171be845f8ed3dc9f03d0ad9a32d6ded719f502f09abf925f29aa19b7fbc57"
+    },
+    {
       "id": "design-local-optimization",
       "path": "docs/design/local-optimization.md",
       "title": "Design: Area 4 — Local VLM/Strip Multipoint Optimization Loop (XS-02, RES-05, CAND-01, COMMIT-01)",
@@ -36829,6 +36872,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-export-step-3dm"
     },
     {
+      "id": "surface-design-local-app-record",
+      "path": "docs/design/local-app-record.html",
+      "title": "Local App Record",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-local-app-record"
+    },
+    {
       "id": "surface-design-local-optimization",
       "path": "docs/design/local-optimization.html",
       "title": "Local Optimization",
@@ -38462,5 +38513,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "04b18d47d6c891b06bedbe530de3e8c4848b30d4b07f1bf6d22942aaa9d6eb69"
+  "graphSha256": "36a638cb939984a7b2588ba5bdf1b534be8fe714ee419b1eb995b51efea482d3"
 };
