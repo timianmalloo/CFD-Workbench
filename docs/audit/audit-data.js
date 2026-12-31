@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T10:14:29Z",
+  "generated": "2026-12-31T11:28:56Z",
   "audit": [
     {
       "actor": null,
@@ -60644,6 +60644,27 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T09:40:25Z",
       "duration_seconds": 2044.0
+    },
+    {
+      "id": "al-01MB5XRDYH89MZBC84STS9VYF6",
+      "shortname": "xs-r11-tip-strips",
+      "datetime": "2026-12-31T11:28:56Z",
+      "session": "xs-r11",
+      "prompt": "XS r11: three tests of the tip strips past 30 degrees on the sheared ellipse C, with B, R and a plain ellipse; rules committed before the run",
+      "summary": "Share of the profile drag past 30 degrees: C 3.2 %, R 1.46 %, C3 1.15 %, B 0.39 %. Cut test: B holds, C, R and C3 fail on profile drag at 10 kn. Span efficiency holds on all. Induced drag at 64 strips is 1.0 to 1.2 % under its limit on every wing. No product change.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r11-tip-strips/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Test whether tip strips past 30 degrees of sweep spoil the drag of a wing",
+      "done_when": "Three tests judged by rules committed first, with data and script in git",
+      "tier": "T1"
     }
   ],
   "changes": [
