@@ -107,3 +107,24 @@ The first call of the probe stopped at set A2: the largest residual of its fit i
 *Where it comes from (geometry only).* The residual sits at the nose, on the upper side at x = 0.001 to 0.002, between two measured points (0.00043 and 0.00518). There the contour is not measured: it is the curve that the author's probe draws through the points. At the measured points
 themselves the same kind of fit leaves at most 5.2e-4, at x = 0.00043, where the report prints its largest deviation from the design (-0.00037). The Illinois contour leaves 2.7e-4 (3.2e-4 at its measured points). The rule does not say on which points the residual is taken, and
 does not say how the contour is drawn between them. To choose now, after the limit was missed, would be the author bending his own rule. The CFD lens decides.
+
+## 6. Result, lift of NACA 4412 in water (after 345bcd73; one run)
+
+**Outside the uncertainty of the measurement: the product gives more lift than was measured.** No angle from -2 to 6 degrees passes at all three Ncrit, at either counted speed. The limit was "within 2.5 % and 0.013 of the measurement; the source states no uncertainty".
+
+| Re | Ncrit | Angles that pass | Product minus measured, over the angles | At 4 degrees |
+|---|---|---|---|---|
+| 1.09e6 | 2 | -2 to 0 | -0.005 to +0.082 | +0.055 of 0.771 (7 %) |
+| 1.09e6 | 4 | -2 | +0.004 to +0.109 | +0.109 (14 %) |
+| 1.09e6 | 9 | none | +0.019 to +0.137 | +0.125 (16 %) |
+| 1.31e6 | 2 | -2 to 0 | -0.002 to +0.059 | +0.046 of 0.785 (6 %) |
+| 1.31e6 | 4 | -2 to 0 | +0.006 to +0.093 | +0.093 (12 %) |
+| 1.31e6 | 9 | none | +0.020 to +0.116 | +0.116 (15 %) |
+| 0.80e6, shown | 2 / 4 / 9 | -2 / -2 / none | 0.000 to +0.162 | +0.086 / +0.139 / +0.153 of 0.736 |
+
+- **The difference grows with the angle**, and it is smallest at Ncrit 2, the most turbulent flow. That fits a tunnel whose turbulence the report calls high (Inferred).
+- **The miss is shared by XFOIL, and is not one of the network alone.** In XS r7 the product and XFOIL 6.99 agreed within 0.02 in lift for this section at Re 1e6 from -4 to 6 degrees, and here they stand together above the water data. This is what a comparison with XFOIL cannot show.
+- **Which side is wrong is not known.** The author of the report finds his lift "in excellent agreement" with the Langley data of 1949. Against that: one tunnel, a model of 3 inches with 2.9 inches of span, walls corrected by 2 to 3 %, and a turbulence with no number.
+- **What it means for a wing** (Inferred, not computed): the drag of a strip is looked up at its angle. If a real section carries less lift at an angle, the wing must fly at a larger angle for its load, and its drag is read at too small an angle. The drag in water was not judged here.
+
+**Still open:** the drag of the Eppler 387 (section 5.2 waits for the CFD lens). No estimate for that section was computed. Its lift has no verdict, and will be printed as information with the drag.
