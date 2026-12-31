@@ -279,7 +279,11 @@ internal static class StudioLocalPointTests
         Equal(fresh.Nu, local.Water.Nu, "and its viscosity");
         Equal(0.6, local.DepthMeters, "the stated depth");
         Equal(true, StudioVerdictWords.Point(local.Point!).EndsWith("fresh water, 22 °C", StringComparison.Ordinal), StudioVerdictWords.Point(local.Point!));
-        Equal((0.45, true), StudioLocalPoint.DepthOf(Brief()), "a brief without a depth");
+        StudioVerdictRequest Asked(FoilReq2Document brief, string seed) => new(Wing("made").Source, "r1", brief, StudioStatedSpeeds.None) { SeedPresetId = seed };
+        Equal((0.40, true), StudioLocalPoint.DepthOf(Asked(Brief(), "surf")), "a brief without a depth takes the preset's");
+        Equal((0.55, true), StudioLocalPoint.DepthOf(Asked(Brief(), "kitefoil")), "of its own discipline");
+        Equal((0.6, false), StudioLocalPoint.DepthOf(Asked(Brief(depth: 0.6), "surf")), "a stated one stands");
+        Equal((0.7, false), StudioLocalPoint.DepthOf(Asked(Brief(), "surf") with { Depth = (0.7, false) }), "the compiled brief goes first");
     }
 
     private static void ReasonsHaveWords()

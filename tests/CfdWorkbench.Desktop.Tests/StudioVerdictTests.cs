@@ -20,6 +20,7 @@ internal static class StudioVerdictTests
     {
         DesktopChecks.Check("StudioVerdict_FlaggedStandsBesideTheChecked", HumansCase);
         DesktopChecks.Check("StudioVerdict_EverySurfaceHoldsOnePoint", OnePoint);
+        DesktopChecks.Check("StudioVerdict_CardAndVerdictShowOneDepth", OneDepth);
         DesktopChecks.Check("StudioVerdict_WindowAnswersWhileItRuns", WindowAnswers);
         DesktopChecks.Check("StudioVerdict_ANewerEditCancelsTheOlderRun", NewerEditCancels);
         DesktopChecks.Check("StudioVerdict_ANewBriefReplacesTheEstimate", NewBriefReplaces);
@@ -55,15 +56,18 @@ internal static class StudioVerdictTests
         [.. studio.FindControl<Control>(name)!.GetSelfAndLogicalDescendants().OfType<TextBlock>().Where(t => t.IsVisible && !string.IsNullOrWhiteSpace(t.Text)).Select(t => t.Text!)];
 
     /// <summary>A picture for the reader when <c>CFD_SHOT_DIR</c> names a folder; the check does not read it.</summary>
-    private static void Picture(StudioWorkspaceView studio, string name)
+    private static void Picture(StudioWorkspaceView studio, string name, Action<StudioWorkspaceView>? before = null, Action<StudioWorkspaceView>? after = null)
     {
         if (Environment.GetEnvironmentVariable("CFD_SHOT_DIR") is not { Length: > 0 } folder) return;
         var window = (Window)TopLevel.GetTopLevel(studio)!;
         (studio.Width, studio.Height, window.Width, window.Height) = (1500, 1400, 1500, 1400);
+        before?.Invoke(studio);
+        studio.FindControl<Control>("VerdictPointText")!.BringIntoView();
         for (int i = 0; i < 20; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(20); }
         using var bitmap = new RenderTargetBitmap(new PixelSize(1500, 1400));
         bitmap.Render(window);
         bitmap.Save(Path.Combine(folder, name + ".png"));
+        after?.Invoke(studio);
     }
 
     /// <summary>The human's brief from text to verdict: 10 to 20 kn, 90 kg, 22 °C, on the wing that the recipe gives.</summary>
@@ -77,6 +81,7 @@ internal static class StudioVerdictTests
         Do(studio, "/verdict --offline");
         StudioDesktopTests.WaitIdle(controller, studio);
         Picture(studio, "verdict-humans-case");
+        Picture(studio, "verdict-humans-case-details", s => s.FindControl<Expander>("VerdictDetails")!.IsExpanded = true, s => s.FindControl<Expander>("VerdictDetails")!.IsExpanded = false);
         var local = studio.LatestLocalEvaluation!;
         var point = local.Point!;
         string line = studio.FindControl<TextBlock>("VerdictPointText")!.Text!;
@@ -112,6 +117,24 @@ internal static class StudioVerdictTests
         var metrics = controller.ActiveSession.ReadStudioSession()!.Decisions!.Last(d => d.KeyMetrics is { Count: > 0 } m && m.Any(f => f.Source == "local")).KeyMetrics!;
         Require(metrics.Any(f => f.Name == "Speed" && Math.Abs(f.Value - 13.5) < 1e-6) && metrics.Any(f => f.Name == "Angle"), "a new decision stores its point: " + string.Join(", ", metrics.Select(m => m.Name)));
     });
+
+    /// <summary>The cards of a brief and its verdict name one depth: the person's, or the preset's with the word assumed.</summary>
+    private static void OneDepth()
+    {
+        foreach (var (words, depth) in new[] { ("", "0.4 m (assumed)"), (", depth 0.6 m", "0.6 m") })
+            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+            {
+                Do(studio, "/seed surf --acknowledge-flagged");
+                Do(studio, "/wing brief --discipline surf 90 kg rider, 10 to 18 kn, water 22 °C" + words);
+                Do(studio, "/wing strategize --structured-only");
+                string card = Do(studio, "/wing goal-seek --budget 1").ReceiptLine;
+                Do(studio, "/verdict --offline");
+                StudioDesktopTests.WaitIdle(controller, studio);
+                string rows = string.Join("\n", Texts(studio, "VerdictGoalRows")), metres = depth.Replace(" (assumed)", "", StringComparison.Ordinal);
+                Require(card.Contains("deep-water pressures at " + metres + ";", StringComparison.Ordinal), $"the card is at {metres}: {card}");
+                Require(rows.Contains("°, " + depth + ": ", StringComparison.Ordinal), $"the verdict is at {depth}: {rows}");
+            });
+    }
 
     private static void WindowAnswers()
     {

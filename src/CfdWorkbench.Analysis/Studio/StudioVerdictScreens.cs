@@ -65,7 +65,7 @@ public sealed record StudioVerdictScreens(IReadOnlyList<StudioFlaggedSpeed> Flag
             var (at, local) = At(knots);
             pressure.Add(new(knots, role, at, local?.Sigma, local?.Sigma + local?.MinCp, local?.LowestPressureAt));
         }
-        var (depth, assumed) = StudioLocalPoint.DepthOf(request.Brief);
+        var (depth, assumed) = StudioLocalPoint.DepthOf(request);
         return new(flagged, pressure, depth, assumed, point.Source == StudioSpeedSource.BandMiddle && StatedCavitationKn(request.Brief) is null);
     }
 

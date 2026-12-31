@@ -38,7 +38,11 @@ public sealed partial class StudioWorkspaceView
             var snap = controller.ActiveSession.Snapshot();
             if (snap.AcceptedId is null) return null;
             string? seeded = controller.ActiveSession.RecipeStatus().PresetId;
-            return new(snap.Source, snap.AcceptedId, activeFoilReq, new(StatedSpeedsKn, StatedSpeedRangeKn, StatedCruiseRangeKn)) { SeedPresetId = seeded, Load = TypedLoad() };
+            return new(snap.Source, snap.AcceptedId, activeFoilReq, new(StatedSpeedsKn, StatedSpeedRangeKn, StatedCruiseRangeKn)) 
+            {
+                SeedPresetId = seeded, Load = TypedLoad(),
+                Depth = StandingWingBrief is { } brief ? (brief.DepthM, activeWingRequest?.DepthM is null) : null   // the cards of this brief show the same one
+            };
         }
         catch (ContractError) { return null; }   // the foil was closed under a queued refresh
     }
@@ -57,7 +61,7 @@ public sealed partial class StudioWorkspaceView
         static string Range(CfdWorkbench.Core.WingDesign.WingSpeedRange? range) => range is null ? "-" : FormattableString.Invariant($"{range.LowKn:R}..{range.HighKn:R}");
         return string.Join('|', controller!.Inspection!.Authored.Binding.SurfaceHash, request.Brief is null ? "-" : FoilReq2Serializer.ComputeContentHash(request.Brief),
             string.Join(',', request.Stated.SpeedsKn.Select(v => v.ToString("R", CultureInfo.InvariantCulture))), Range(request.Stated.Range), Range(request.Stated.Cruise),
-            request.SeedPresetId ?? "-", request.Load is null ? "-" : FormattableString.Invariant($"{request.Load.Newtons:R}"));
+            request.SeedPresetId ?? "-", request.Load is null ? "-" : FormattableString.Invariant($"{request.Load.Newtons:R}"), FormattableString.Invariant($"{request.Depth}"));
     }
 
     /// <summary>

@@ -35,6 +35,8 @@ public sealed record StudioVerdictRequest(byte[] FoilDslBytes, string AcceptedId
     public string? SeedPresetId { get; init; }
     /// <summary>A load that the person typed in newtons, or a wing brief's own; overrides the mass of the document.</summary>
     public StudioLocalLoad? Load { get; init; }
+    /// <summary>The depth of the compiled wing brief, and whether it is the preset's and not the person's.</summary>
+    public (double Meters, bool Assumed)? Depth { get; init; }
 }
 
 /// <summary>Where the speed of a verdict comes from, which is what the person reads beside it.</summary>
@@ -78,8 +80,6 @@ public static class StudioLocalPoint
 {
     /// <summary>The angle of a brief without any load.</summary>
     public const double FixedAlphaDeg = 2.5;
-    /// <summary>The depth of a brief without one. It is named as assumed.</summary>
-    public const double AssumedDepthMeters = 0.45;
     public const int MostTries = 3;
     private const double Knot = DisciplinePresets.KnotsToMps;
     private const double ReferenceKn = 10;
@@ -174,9 +174,9 @@ public static class StudioLocalPoint
         return WaterTable.At(celsius, string.Equals(brief?.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase) ? 0 : OperatingPoints.SaltSalinityGPerKg);
     }
 
-    /// <summary>The depth of the brief, or the assumed one.</summary>
-    public static (double Meters, bool Assumed) DepthOf(FoilReq2Document? brief) =>
-        brief?.Water is { IsDepthUnset: false, DepthRef: { } depth } && depth.TryToMeters(out double metres) && metres > 0 ? (metres, false) : (AssumedDepthMeters, true);
+    /// <summary>The depth of the compiled wing brief, which its cards show too; else the depth of the document; else the preset's, called assumed.</summary>
+    public static (double Meters, bool Assumed) DepthOf(StudioVerdictRequest request) => request.Depth
+        ?? (request.Brief?.Water is { IsDepthUnset: false, DepthRef: { } depth } && depth.TryToMeters(out double metres) && metres > 0 ? (metres, false) : (PresetOf(request).DefaultHRefMeters, true));
 
     private static DisciplinePreset PresetOf(StudioVerdictRequest request)
     {
@@ -297,7 +297,7 @@ public static class StudioLocalPoint
     internal static StudioLocalEvaluation Estimate(StudioVerdictRequest request, Shape shape, StudioPointTry at, StudioLocalLoad? load, WaterRecord water, CancellationToken cancellation) =>
         StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(shape.Source, request.AcceptedId, at.SpeedKn * Knot, at.AlphaDeg ?? at.LimitAlphaDeg, water.Rho)
         {
-            FoilReq = request.Brief, WaterTempC = water.TemperatureC, DepthRefMeters = DepthOf(request.Brief).Meters, TotalLoadNewtons = request.Load?.Newtons
+            FoilReq = request.Brief, WaterTempC = water.TemperatureC, DepthRefMeters = DepthOf(request).Meters, TotalLoadNewtons = request.Load?.Newtons
         }, cancellation);
 
     /// <summary>
