@@ -353,6 +353,7 @@ public static class AnalysisProjection
         bool roundedTipCap = context.RoundedTipCap || (context.Source is { } tipSrc && FoilSource.Parse(tipSrc).Authored().Tip == "rounded");
         if (roundedTipCap) basis.Add(Row("Tip cap", Labels.RoundedTipCapNotice));
         if (blends.Count > 0) basis.Add(Row("Tip corners", Labels.TipCornersDisclosure));
+        if (context.Source is { } drawn && run.Settings.SpanSpacing == "cosine" && WingDesign.WingShapeSteps.Of(drawn, run.Settings.NSpanPerHalf) is { } bend) basis.Add(Row("Shape", Labels.LatticeStep(bend.Channel, bend.SpanMm)));
         if (depth)
         {
             double h = run.Op.HRef!.Value;

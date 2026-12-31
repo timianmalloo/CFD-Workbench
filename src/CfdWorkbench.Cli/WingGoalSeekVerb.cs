@@ -808,7 +808,7 @@ internal static class WingGoalSeekVerb
 
         if (kind == WingReportModels.GoalSeekArtifactKind)
         {
-            var report = DeserializeStrict<WingGoalSeekReport>(rawText);
+            var report = WingShapeSteps.Judged(DeserializeStrict<WingGoalSeekReport>(rawText));
             foreach (var c in report.Candidates)
                 _ = WingReportModels.VerifyAndDecodeFoilDsl(c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash);
 
@@ -1067,6 +1067,7 @@ internal static class WingGoalSeekVerb
             string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
             foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
+            if (c.SearchFoundNoGain == true) await output.WriteLineAsync("  This is the recipe: the search found no gain above its grid uncertainty.");
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             if (c.Feasible)
             {
