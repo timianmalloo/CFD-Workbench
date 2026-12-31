@@ -214,22 +214,22 @@ One function answers "what drag has this wing at this speed": a checked drag, a 
 
 | | Where | Text |
 |---|---|---|
-| P1 | second line of the goal row | At {top} kn, the top of your range: drag {n2} to {n4} N, computed, not validated. The widest chords are at Reynolds number {re}, above {limit}, where the checked data ends. This value decides nothing here. |
-| | single stated speeds | At {top} kn, the highest speed in your brief: drag {n2} to {n4} N, computed, not validated. (then as above) |
-| | a cruise speed above the span, and the top speed | At {cruise} kn, your cruise speed: drag {n2} to {n4} N; at {top} kn, the top of your range: {n2} to {n4} N. Both computed, not validated. The widest chords are at Reynolds number {re} and {re}, above {limit}, where the checked data ends. These values decide nothing here. — for a cruise range: At {cruise} kn, the middle of your cruise range: … |
+| P1 | second line of the goal row | At {top} kn, the top of your range: front wing drag between {n2} and {n4} N, computed, not validated. The two numbers assume a rougher and a smoother flow (Ncrit 2 and 4); they are not an error band. The widest chords are at Reynolds number {re}, above {limit}, where the checked data ends. The verdict and targets do not use it. |
+| | single stated speeds | At {top} kn, the highest speed in your brief: front wing drag between {n2} and {n4} N, computed, not validated. (then as above) |
+| | a cruise speed above the span, and the top speed | At {cruise} kn, your cruise speed: front wing drag between {n2} and {n4} N; at {top} kn, the top of your range: between {n2} and {n4} N. Both computed, not validated. The two numbers of each pair assume a rougher and a smoother flow (Ncrit 2 and 4); they are not an error band. The widest chords are at Reynolds number {re} and {re}, above {limit}, where the checked data ends. The verdict and targets do not use them. — for a cruise range: At {cruise} kn, the middle of your cruise range: … |
 | | one of the two has no value | the other stands as above; then the sentence of P2 or P3 for this one |
 | P2 | above the bound | No drag at {top} kn: Reynolds number {re} is above {bound}, where the calculation stops. |
 | P3 | no angle, or outside the method | No drag at {top} kn: no angle from −4° to 10° carries {load}. — or: No drag at {top} kn: carrying {load} takes part of the wing beyond what the lift method covers. |
 | P4 | the explanation of P1 | Above Reynolds number {limit} the section drag was compared with XFOIL on one section only, NACA 0012, at 1,500,000. That is agreement with another calculation, not with a measurement. |
 
-{n2} and {n4} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350 to 2353. Ruling 425 approves the build. Hydrodynamics and UX read P1 to P4 now, and CFD with the build; until then the texts are proposed. The Coordinator decides who builds the display, after CN r4 has joined.
+{n2} and {n4} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350 to 2353. Ruling 425 approves the build. Hydrodynamics and UX have read P1 to P4 and the line for a stated cruise speed: cleared, with the two changes that P1 now holds. CFD reads the words with the build of CN r3e. The sentence on the two numbers is there because they close up above the limit: without it the pair would read as a tight measured band just where the method is checked least. The Coordinator decides who builds the display, after CN r4 has joined.
 
 | Check of the display | Fault that makes it red |
 |---|---|
 | `StudioVerdict_FlaggedStandsBesideTheChecked`: the human's wing is checked at 13.5 kn and flagged at 20 kn | the verdict moves to 20 kn, or the line is missing |
 | `StudioVerdict_FlaggedNamesCruiseFirst`: cruise 18 kn in 10 to 20 kn, verdict at 16 kn | 20 kn alone, two lines, or the verdict at 18 kn |
 | `StudioVerdict_FlaggedDecidesNothing`: with and without it the speed, span, status, counts and decision record are equal | let it answer for a speed |
-| `StudioVerdict_FlaggedSaysNotValidated`: in the view, `/analyze` and the ledger | the flag is lost on one of them |
+| `StudioVerdict_FlaggedSaysNotValidated`: in the view, `/analyze` and the ledger | the flag, or the sentence that the pair is no error band, is lost on one of them |
 
 ## 7. Files and checks
 

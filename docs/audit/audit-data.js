@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T02:10:16Z",
+  "generated": "2026-12-31T02:11:18Z",
   "audit": [
     {
       "actor": null,
@@ -60465,6 +60465,27 @@ window.AUDIT_DATA = {
       "outcome": "success",
       "compiled": false,
       "goal": "A stated cruise speed above the span gets the flagged line first",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB4XVBTA2CGTKHJYZA7YP0W5",
+      "shortname": "st-r6-design-9",
+      "datetime": "2026-12-31T02:11:18Z",
+      "session": "st-r6",
+      "prompt": "ST r6: P1 says that the pair is no error band and that verdict and targets do not use it",
+      "summary": "P1 cleared by hydrodynamics and UX with two changes; CFD reads the words with the build of CN r3e.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Take the reads of P1 to P4 into the ST r6 design",
       "done_when": "Committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
