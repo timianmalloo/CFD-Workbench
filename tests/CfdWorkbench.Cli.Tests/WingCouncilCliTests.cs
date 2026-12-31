@@ -681,7 +681,7 @@ internal static class WingCouncilCliTests
         string json = await CouncilAsync(dir, new Replay(), 0, "--json");
         var seat = JsonSerializer.Deserialize<JsonElement>(json).GetProperty("seats")[0];
         Require(!json.Contains("timeout", StringComparison.OrdinalIgnoreCase) && seat.GetProperty("outputTokensPerReply").GetInt32() == 128_000 &&
-            seat.GetProperty("cost").GetProperty("highest").GetDecimal() > seat.GetProperty("cost").GetProperty("likely").GetDecimal(), json);
+            seat.GetProperty("cost").GetProperty("highest").GetDecimal() > seat.GetProperty("cost").GetProperty("likelyHigh").GetDecimal(), json);
     }
 
     /// <summary>One slow stage: the engine waits until its first seat is dropped, and looks for the stage file before it goes on.</summary>
@@ -795,7 +795,7 @@ internal static class WingCouncilCliTests
         var preview0 = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed,
             "--store", Path.Combine(dir, "shown-json"), "--json"));
         Require(preview0.GetProperty("outgoingWords").GetString() == "  Round the tip.\r\n  Path [REDACTED_PATH] · η" &&
-            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 7, "The JSON preview hides the words.");
+            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 8, "The JSON preview hides the words.");
         string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
         Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
         // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.

@@ -391,6 +391,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         "ASSISTANT-RATE-LIMITED" or "ASSISTANT-DAILY-CAP" => "provider rate limit reached",
         "ASSISTANT-TIMEOUT" => "provider timed out",
         "ASSISTANT-NETWORK" => "network connection interrupted",
+        "ASSISTANT-PROVIDER-ERROR" => "provider reported an error",
+        StoreFailed => "Workbench could not write its record of the request",
         "ASSISTANT-INCOMPLETE-RESPONSE" => "reply stopped before completion",
         "ASSISTANT-RESPONSE-TRUNCATED" => "reply cut off at its output limit",
         "ASSISTANT-MODEL-REFUSED" => "model declined this prompt",
@@ -488,6 +490,12 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         {
             FlushPending(run, cancelled: false);
             result = Seal(run, CouncilOutcome.StoppedByRefusal, null, stop.Code, stop.Message);
+        }
+        // Between the calls too: whatever the disk does, the answers that were paid for are sealed and returned.
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            FlushPending(run, cancelled: false);
+            result = Seal(run, CouncilOutcome.StoppedByRefusal, null, StoreFailed, "Workbench could not read or write its own files. The answers so far are kept.");
         }
         finally
         {
@@ -1003,9 +1011,16 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     ("usageOutputTokens", (object?)t?.UsageOutputTokens ?? "Not recorded"),
                     ("usageThoughtsTokens", (object?)t?.UsageThoughtsTokens ?? "Not recorded"),
                     ("maxOutputTokens", allowance == CouncilModelTable.NotSent ? "Not sent" : allowance),
+                    ("stopReason", t?.StopReason ?? "Not recorded"),
                     ("result", exec.Succeeded ? "ok" : "refused"), ("code", exec.ErrorCode)));
                 // Only a native review: a recipe report is byte-identical on replay.
-                if (run.Consent.UsesSourceReplies) call.Attempts[^1]["waitedSeconds"] = Math.Round(sw.Elapsed.TotalSeconds, 1);
+                if (run.Consent.UsesSourceReplies)
+                {
+                    static object Seconds(long? ms) => ms is { } value ? Math.Round(value / 1000.0, 2) : "Not recorded";
+                    call.Attempts[^1]["waitedSeconds"] = Math.Round(sw.Elapsed.TotalSeconds, 1);
+                    call.Attempts[^1]["firstEventSeconds"] = Seconds(t?.FirstEventMs);
+                    call.Attempts[^1]["firstTextSeconds"] = Seconds(t?.FirstTextMs);
+                }
                 if (call.MendNumber > 0) call.Attempts[^1]["mend"] = call.MendNumber;
                 string model = seat.Spec.ModelId.Value;
                 decimal? cost = CouncilModelTable.Measured(seat.Spec.ProviderKind, model, t?.UsageInputTokens, t?.UsageOutputTokens, t?.UsageThoughtsTokens);
@@ -1039,16 +1054,18 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 if (exec.ErrorCode == "ASSISTANT-RESPONSE-TRUNCATED" && mayRepeat && CouncilModelTable.MoreRoom(model, allowance) is { } more)
                 {
                     allowance = more;
+                    call.Attempts[^1]["billing"] = SentAgain;
                     EmitSeatProgress("asking again", string.Create(CultureInfo.InvariantCulture,
                         $"{seatLabel} · the reply was cut off; asking once more with room for {more:N0} tokens"), force: true);
                     continue;
                 }
                 bool transient = t is { ErrorKind: AssistantTransportErrorKind.Timeout or AssistantTransportErrorKind.RateLimitedOrQuota or AssistantTransportErrorKind.NetworkUnavailable } ||
-                    t is { ErrorKind: AssistantTransportErrorKind.ProviderError, HttpStatusCode: 408 or >= 500 };
+                    t is { ErrorKind: AssistantTransportErrorKind.ProviderError, HttpStatusCode: 408 or >= 500 } || t is { Temporary: true };
                 if (transient && ordinal == 0 && !mayRepeat) call.Withheld = ("repeat", run.Spent);
                 if (transient && mayRepeat)
                 {
                     int wait = Math.Clamp(t!.RetryAfterSeconds ?? 1, 1, 60);
+                    call.Attempts[^1]["billing"] = SentAgain;
                     EmitSeatProgress($"retrying in {wait}s", $"{seatLabel} · temporary provider delay, retrying in {wait} s…", force: true);
                     await (options.RetryDelay ?? Task.Delay)(TimeSpan.FromSeconds(wait), stageCt).ConfigureAwait(false);
                     continue;
@@ -1100,6 +1117,25 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     : $"{seatLabel} · stage deadline reached",
                 force: true);
         }
+        // The store of Workbench failed, around a request that may be paid for. That costs this model its seat and nobody else anything.
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (call.InFlightOrdinal >= 0)
+            {
+                var lost = Aborted(run, call);
+                lost["result"] = "lost";
+                lost["code"] = StoreFailed;
+                call.Attempts.Add(lost);
+            }
+            call.InFlightOrdinal = -1;
+            lock (run.Sync)
+            {
+                LoseLocked(run, call, StoreFailed);
+                call.Finished = true;
+            }
+            result = "unavailable";
+            EmitSeatProgress("unavailable", $"{seatLabel} · unavailable ({PlainReasonForCode(StoreFailed)})", force: true);
+        }
         finally
         {
             lock (run.Sync)
@@ -1113,6 +1149,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 CouncilTelemetry.Tag("provider", seat.Provider));
         }
     }
+
+    private const string StoreFailed = "ASSISTANT-STORE-IO";
+    private const string SentAgain = "This request was sent again after a fault. It may be billed twice.";
 
     /// <summary>A failed call loses its seat. A failed mend does not: it is optional, and its draft is already kept.</summary>
     private void LoseLocked(Run run, SeatCall call, string code)
@@ -1198,7 +1237,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     ("line", mend.Check.Fault?.Line), ("column", mend.Check.Fault?.Column), ("token", mend.Check.Fault?.Token),
                     ("words", mend.Check.Fault?.Words), ("replacedFoilDsl", mend.Replaced), ("replacedBlake3", mend.Check.SourceBlake3),
                     ("received", mend.Call.SourceReply is { FoilDsl.Length: > 0 }), ("code", mend.Call.RefusalCode),
-                    ("note", mend.Call.SourceReply?.Answer)));
+                    ("note", mend.Call.SourceReply?.Answer),
+                    ("otherChanges", OtherChanges(call, mend).Select(c => (object?)c).ToList())));
             }
             foreach (var held in call.Mends.Select(m => m.Call).Prepend(call).Where(c => c.Withheld != null))
                 Fact(run, "money-stop", call.Stage, StopFact(run, held.Withheld!.Value.What, call.Seat.Id, held.Withheld.Value.Spent));

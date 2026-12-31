@@ -59,7 +59,11 @@ public sealed partial class MultiModelRigorCouncil
         PromptRedactor.NeutralizeDelimiters(source).NeutralizedCount == 0 &&
         PromptRedactor.RedactCouncilPayload("", source, [], run.Redaction).UserPrompt == source;
 
-    private sealed record Contribution(Seat Author, string Id, CouncilSourceReply Reply, CouncilSourceAssessment? Assessment);
+    private sealed record Contribution(Seat Author, string Id, CouncilSourceReply Reply, CouncilSourceAssessment? Assessment)
+    {
+        /// <summary>What each mend changed outside its fault; null when the draft is the first one.</summary>
+        public IReadOnlyList<string>? OtherChanges { get; init; }
+    }
 
     private static StagePrompt SourcePrompt(Run run, string stage, Seat recipient, string user, string shared,
         IReadOnlyList<Contribution> previous)
@@ -73,16 +77,25 @@ public sealed partial class MultiModelRigorCouncil
                     (other.Assessment?.SourceBlake3 == assessment.SourceBlake3 ||
                      assessment.SurfaceHash != null && other.Assessment?.SurfaceHash == assessment.SurfaceHash)))) continue;
 
-            string text = Scrub(run, item.Reply.Answer);
+            // The answer was written beside the first draft. A mend may have moved the wing since.
+            string text = (item.OtherChanges == null ? "" : "Commentary on the first draft, written before the mend:\n") + Scrub(run, item.Reply.Answer);
             string source = item.Reply.FoilDsl;
             if (source.Length > 0)
             {
-                text += PeerCopyIsExact(run, source) ? "\nFoilDSL:\n" + source : "\nSource withheld for blind review.";
+                text += PeerCopyIsExact(run, source) ? (item.OtherChanges == null ? "\nFoilDSL:\n" : "\nFoilDSL after the mend:\n") + source : "\nSource withheld for blind review.";
             }
             excerpts.Add(new("peer", item.Id, text));
             // Its own block: delimiters in model text are neutralized, so no answer can open one.
-            if (assessment != null) excerpts.Add(new("workbench-check", item.Id,
-                JsonSerializer.Serialize(assessment with { Fault = assessment.Fault?.ForPeers(source) })));
+            if (assessment != null)
+            {
+                var check = JsonSerializer.SerializeToNode(assessment with { Fault = assessment.Fault?.ForPeers(source) })!.AsObject();
+                if (item.OtherChanges is { } changes)
+                {
+                    check["CommentaryIsForTheFirstDraft"] = true;
+                    check["ChangedByTheMendOutsideTheFault"] = new JsonArray([.. changes.Select(c => (JsonNode?)c)]);
+                }
+                excerpts.Add(new("workbench-check", item.Id, check.ToJsonString()));
+            }
         }
         return new(WritesDrafts(stage) ? AssistantProposalKind.WingStrategy : AssistantProposalKind.WingCouncilReview,
             user, excerpts, shared, null, []);
@@ -143,6 +156,12 @@ public sealed partial class MultiModelRigorCouncil
             call.SourceReply = call.SourceReply with { FoilDsl = mended };
             call.Check = CouncilSourceAssessment.Assess(mended, userCt);
         }
+    }
+
+    private static IReadOnlyList<string> OtherChanges(SeatCall call, DraftMend mend)
+    {
+        string after = call.Mends.FirstOrDefault(m => m.Number == mend.Number + 1)?.Replaced ?? call.SourceReply?.FoilDsl ?? mend.Replaced;
+        return CouncilMendDiff.Outside(CouncilMendDiff.Of(mend.Replaced, after, mend.Check.Status, mend.Check.Fault));
     }
 
     /// <summary>The seats that may close, the designated one first and then those that answered, in roster order.</summary>
@@ -214,7 +233,9 @@ public sealed partial class MultiModelRigorCouncil
                         ("faultLine", check.Fault?.Line), ("faultColumn", check.Fault?.Column), ("faultToken", check.Fault?.Token),
                         ("faultWords", check.Fault?.Words)));
                 }
-                previous.Add(new(call.Seat, $"idea-{previous.Count + 1}", reply, check));
+                var received = call.Mends.Where(m => m.Call.SourceReply is { FoilDsl.Length: > 0 }).ToArray();
+                previous.Add(new(call.Seat, $"idea-{previous.Count + 1}", reply, check)
+                    { OtherChanges = received.Length == 0 ? null : [.. received.SelectMany(m => OtherChanges(call, m))] });
             }
             StageEnded(run, stage, progress);
             // No valid opening answer: there is nothing to discuss, so no later stage is sent.

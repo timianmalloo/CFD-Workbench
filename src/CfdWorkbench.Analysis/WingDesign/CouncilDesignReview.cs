@@ -9,7 +9,19 @@ namespace CfdWorkbench.Analysis.WingDesign;
 public sealed record CouncilDesignReview(string Stage, string Provider, string Model, string Answer, string FoilDsl,
     bool Withheld, CouncilSourceAssessment? Geometry)
 {
-    public string AssessmentText
+    /// <summary>What the mends changed outside their faults, compared here from the stored drafts; null without a mend.</summary>
+    public IReadOnlyList<string>? ChangedByMends { get; init; }
+
+    private string MendText => ChangedByMends switch
+    {
+        null => "",
+        { Count: 0 } => " The draft was mended by its model; the commentary was written for the first draft. Nothing else changed.",
+        { } changes => " The draft was mended by its model; the commentary was written for the first draft. Also changed: " + string.Join("; ", changes) + "."
+    };
+
+    public string AssessmentText => GeometryText + MendText;
+
+    private string GeometryText
     {
         get
         {
@@ -70,6 +82,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         if (consent.UsesSourceReplies)
             lines.Add($"A draft that fails the local check goes back to its own model, at most {CouncilBatchConsent.MendsPerDraft} times in a round. " +
                 "If the coordinator gives no closing answer, the next model that answered closes.");
+        lines.Add("A request that fails or breaks off is sent once more. It may be billed twice.");
         lines.Add("No time limit is set. You see how long each model takes, and you can skip one while the others go on.");
         using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
         if (packet.RootElement.TryGetProperty("sessionContext", out _))
@@ -121,7 +134,11 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
     /// <summary>That the person's money stop ended the run before its last stage; empty when it did not.</summary>
     internal static string Stopped(IReadOnlyList<CouncilFact> facts) =>
         facts.FirstOrDefault(f => f.Kind == "money-stop" && Text(f, "withheld") == "stage") is { } stop
-            ? $" Stopped at your limit of {Money(stop, "limitDollars")}. The finished calls cost {Money(stop, "measuredDollars")}. What they gave is kept." : "";
+            ? $" Stopped at your limit of {Money(stop, "limitDollars")}. The finished calls cost {Money(stop, "measuredDollars")}{Uncounted(facts)}. What they gave is kept." : "";
+
+    private static string Uncounted(IReadOnlyList<CouncilFact> facts) => facts.Count(f => f.Kind == "attempt" &&
+        f.Data.ValueKind == JsonValueKind.Object && Text(f, "costDollars") != null) is var silent and > 0
+            ? string.Create(CultureInfo.InvariantCulture, $", and {silent} {(silent == 1 ? "request" : "requests")} without a reported cost come on top") : "";
 
     private static string Money(CouncilFact fact, string name) => fact.Data.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.Number ? CouncilModelTable.Dollars(value.GetDecimal()) : "an amount that is not recorded";
@@ -151,7 +168,8 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
                             (CouncilModelTable.Find(seat?.ModelId ?? "")?.MaxOutputTokens == tokens ? ", the most that this model can write." : ".")
                         : " at the output limit."),
                 "attempt" when Text(fact, "result") == "aborted" => who + ": stopped by you. The request may still be billed.",
-                "attempt" when Text(fact, "code") is { } code => $"{who}: {MultiModelRigorCouncil.PlainReasonForCode(code)}.",
+                "attempt" when Text(fact, "code") is { } code => $"{who}: {MultiModelRigorCouncil.PlainReasonForCode(code)}." +
+                    (Text(fact, "result") != "lost" && Text(fact, "billing") != null ? " It was sent again and may be billed twice." : ""),
                 "draft-mend" => string.Create(CultureInfo.InvariantCulture, $"{who}: draft returned, mend {Whole(fact, "mend")} of {CouncilBatchConsent.MendsPerDraft} ({Text(fact, "status")}") +
                     (Whole(fact, "line") is { } at ? $", line {at}" : "") + $"): {Text(fact, "words")}" +
                     (fact.Data.TryGetProperty("received", out var received) && received.ValueKind == JsonValueKind.True ? "" : " No mended draft came back."),
@@ -173,6 +191,24 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int whole) ? whole : null;
     }
 
+    // Compared again from the drafts: a stored list of changes is a claim of the file.
+    private static IReadOnlyList<string>? MendsOf(WingCouncilReport report, string seat, string stage, string last, CancellationToken cancellation)
+    {
+        string[] replaced = [.. report.Facts.Where(f => f.Kind == "draft-mend" && f.Stage == stage && f.Data.ValueKind == JsonValueKind.Object && Text(f, "seat") == seat)
+            .Select(f => Text(f, "replacedFoilDsl")).OfType<string>()];
+        var changes = new List<string>();
+        bool mended = false;
+        for (int i = 0; i < replaced.Length; i++)
+        {
+            string next = i + 1 < replaced.Length ? replaced[i + 1] : last;
+            if (next == replaced[i]) continue;
+            mended = true;
+            var before = CouncilSourceAssessment.Assess(replaced[i], cancellation);
+            changes.AddRange(CouncilMendDiff.Outside(CouncilMendDiff.Of(replaced[i], next, before.Status, before.Fault)));
+        }
+        return mended ? changes : null;
+    }
+
     public static IReadOnlyList<CouncilDesignReview> Read(WingCouncilReport report, CancellationToken cancellation = default)
     {
         if (!report.Facts.Any(f => f.Kind == "model-answer")) return [];
@@ -185,7 +221,8 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             string source = data.GetProperty("foilDsl").GetString()!;
             answers.Add(new(fact.Stage, seat.ProviderKind, seat.ModelId, data.GetProperty("answer").GetString()!,
                 source, data.GetProperty("withheld").GetBoolean(),
-                source.Length == 0 ? null : CouncilSourceAssessment.Assess(source, cancellation)));
+                source.Length == 0 ? null : CouncilSourceAssessment.Assess(source, cancellation))
+                { ChangedByMends = source.Length == 0 ? null : MendsOf(report, seat.SeatId, fact.Stage, source, cancellation) });
         }
         return answers;
     }

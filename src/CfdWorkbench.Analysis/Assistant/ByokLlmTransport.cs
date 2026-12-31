@@ -61,7 +61,16 @@ public sealed record LlmTransportResponse(
     int? RetryAfterSeconds = null,
     int? UsageThoughtsTokens = null,
     string? PayloadSha256 = null,
-    string? ProviderErrorCode = null);
+    string? ProviderErrorCode = null)
+{
+    /// <summary>An error that the provider reported inside the stream, after HTTP 200, and that a second try can outlive.</summary>
+    public bool Temporary { get; init; }
+    /// <summary>The provider's own word for why the reply ended; null when it gave none.</summary>
+    public string? StopReason { get; init; }
+    /// <summary>Milliseconds to the first event of a streamed reply and to its first text.</summary>
+    public long? FirstEventMs { get; init; }
+    public long? FirstTextMs { get; init; }
+}
 
 /// <summary>
 /// Zero-new-NuGet <c>.NET 10</c> BCL <see cref="HttpClient"/> BYOK LLM wire transport
@@ -359,7 +368,9 @@ public sealed class ByokLlmTransport : IDisposable
             if (isSseResponse)
             {
                 ReportStreamProgress(request, LlmStreamPhase.Connected, sw, 0, 0, 0);
-                return await ReadAndParseSseAsync(request, response.Content, statusCode, sw, timeoutCts.Token).ConfigureAwait(false);
+                var course = new StreamCourse();
+                return await ReadAndParseSseAsync(request, response.Content, statusCode, sw, course, timeoutCts.Token).ConfigureAwait(false) with
+                    { StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs };
             }
 
             if (response.Content.Headers.ContentLength is { } contentLen && contentLen > MaxResponseBytes)
@@ -463,6 +474,11 @@ public sealed class ByokLlmTransport : IDisposable
         catch (DecoderFallbackException)
         {
             return Error(sw, null, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Invalid UTF-8.");
+        }
+        // A connection that breaks after the first bytes is an IOException, not an HttpRequestException.
+        catch (IOException ex)
+        {
+            return Error(sw, null, AssistantTransportErrorKind.NetworkUnavailable, "ASSISTANT-NETWORK", ScrubSecrets(ex.Message, request.ApiKey));
         }
         catch (HttpRequestException ex)
         {
@@ -779,11 +795,28 @@ public sealed class ByokLlmTransport : IDisposable
         }
     }
 
+    private sealed class StreamCourse
+    {
+        public string? StopReason;
+        public long? FirstEventMs, FirstTextMs;
+    }
+
+    // The error types and codes of the four providers that name their own trouble, not a fault of the request.
+    private static bool IsTemporary(JsonElement error)
+    {
+        if (error.ValueKind != JsonValueKind.Object) return false;
+        bool Named(string name) => StringProperty(error, name)?.ToLowerInvariant() is "overloaded_error" or "api_error" or "rate_limit_error" or "timeout_error"
+            or "server_error" or "internal_server_error" or "rate_limit_exceeded" or "service_unavailable" or "unavailable" or "internal" or "resource_exhausted" or "deadline_exceeded";
+        return Named("type") || Named("code") || Named("status") ||
+            error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out int number) && number is 408 or 429 or (>= 500 and <= 599);
+    }
+
     private async Task<LlmTransportResponse> ReadAndParseSseAsync(
         LlmTransportRequest request,
         HttpContent content,
         int statusCode,
         Stopwatch sw,
+        StreamCourse course,
         CancellationToken ct)
     {
         bool useOpenAiResponses = request.ProviderKind == AssistantProviderKind.OpenAiCompatible &&
@@ -817,6 +850,7 @@ public sealed class ByokLlmTransport : IDisposable
         void AppendOutputText(string chunk)
         {
             if (string.IsNullOrEmpty(chunk)) return;
+            course.FirstTextMs ??= sw.ElapsedMilliseconds;
             outputSb.Append(chunk);
             outputUtf8Bytes += Encoding.UTF8.GetByteCount(chunk);
         }
@@ -843,6 +877,7 @@ public sealed class ByokLlmTransport : IDisposable
         LlmTransportResponse? ProcessFrame(string evt, string rawData)
         {
             eventsReceived++;
+            course.FirstEventMs ??= sw.ElapsedMilliseconds;
             string data = rawData.Trim();
             if (data.Length == 0)
             {
@@ -871,7 +906,7 @@ public sealed class ByokLlmTransport : IDisposable
                     ? (errEl.ValueKind == JsonValueKind.Object ? StringProperty(errEl, "message") ?? errEl.GetRawText() : errEl.GetRawText())
                     : data;
                 return Error(sw, statusCode, AssistantTransportErrorKind.ProviderError, "ASSISTANT-PROVIDER-ERROR",
-                    ScrubAndBoundSnippet(errText, request.ApiKey));
+                    ScrubAndBoundSnippet(errText, request.ApiKey)) with { Temporary = IsTemporary(errEl.ValueKind == JsonValueKind.Object ? errEl : root) };
             }
 
             switch (request.ProviderKind)
@@ -920,12 +955,13 @@ public sealed class ByokLlmTransport : IDisposable
                         if (root.TryGetProperty("delta", out var mDelta) && mDelta.ValueKind == JsonValueKind.Object &&
                             StringProperty(mDelta, "stop_reason") is { Length: > 0 } sr)
                         {
-                            stopOrFinishReason = sr;
+                            stopOrFinishReason = course.StopReason = sr;
                         }
                         if (root.TryGetProperty("usage", out var uDelta) && uDelta.ValueKind == JsonValueKind.Object)
                         {
                             if (uDelta.TryGetProperty("input_tokens", out var inEl) && inEl.TryGetInt32(out int iv)) inputTokens = iv;
                             if (uDelta.TryGetProperty("output_tokens", out var outEl) && outEl.TryGetInt32(out int ov)) outputTokens = ov;
+                            thoughtsTokens = ThinkingTokens(uDelta) ?? thoughtsTokens;
                         }
                     }
                     break;
@@ -948,7 +984,7 @@ public sealed class ByokLlmTransport : IDisposable
                     {
                         var cand = cands[0];
                         if (StringProperty(cand, "finishReason") is { Length: > 0 } fr)
-                            stopOrFinishReason = fr;
+                            stopOrFinishReason = course.StopReason = fr;
                         if (cand.TryGetProperty("content", out var cObj) && cObj.ValueKind == JsonValueKind.Object &&
                             cObj.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Array)
                         {
@@ -1003,6 +1039,7 @@ public sealed class ByokLlmTransport : IDisposable
                              root.TryGetProperty("response", out var respEl) && respEl.ValueKind == JsonValueKind.Object)
                     {
                         completedOpenAiResponse = respEl.Clone();
+                        course.StopReason = StringProperty(respEl, "status");
                     }
                     break;
                 }
@@ -1022,7 +1059,7 @@ public sealed class ByokLlmTransport : IDisposable
                     {
                         var c0 = choices[0];
                         if (StringProperty(c0, "finish_reason") is { Length: > 0 } fr)
-                            stopOrFinishReason = fr;
+                            stopOrFinishReason = course.StopReason = fr;
                         if (c0.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
                         {
                             string? rChunk = StringProperty(delta, "reasoning_content") ?? StringProperty(delta, "reasoning");
@@ -1156,7 +1193,7 @@ public sealed class ByokLlmTransport : IDisposable
         {
             case AssistantProviderKind.Anthropic:
                 if (IncompleteReply(stopOrFinishReason, truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } antInc)
-                    return antInc;
+                    return antInc with { UsageThoughtsTokens = thoughtsTokens };
                 break;
             case AssistantProviderKind.GoogleGemini:
                 if (!string.IsNullOrEmpty(geminiBlockReason))
@@ -1321,8 +1358,10 @@ public sealed class ByokLlmTransport : IDisposable
 
                     int? inputTokens = null;
                     int? outputTokens = null;
+                    int? thinkingTokens = null;
                     if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
                     {
+                        thinkingTokens = ThinkingTokens(usageEl);
                         if (usageEl.TryGetProperty("input_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
                             inputTokens = inVal;
                         if (usageEl.TryGetProperty("output_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
@@ -1330,7 +1369,7 @@ public sealed class ByokLlmTransport : IDisposable
                     }
 
                     if (IncompleteReply(StringProperty(root, "stop_reason"), truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } incomplete)
-                        return incomplete;
+                        return incomplete with { UsageThoughtsTokens = thinkingTokens };
 
                     return new LlmTransportResponse(
                         Succeeded: true,
@@ -1341,7 +1380,8 @@ public sealed class ByokLlmTransport : IDisposable
                         HttpStatusCode: statusCode,
                         ErrorKind: AssistantTransportErrorKind.None,
                         ErrorCode: null,
-                        ErrorMessage: null);
+                        ErrorMessage: null,
+                        UsageThoughtsTokens: thinkingTokens);
                 }
                 case AssistantProviderKind.OpenAiCompatible:
                 {
@@ -1497,6 +1537,10 @@ public sealed class ByokLlmTransport : IDisposable
          msg.Contains("credit balance is too low", StringComparison.OrdinalIgnoreCase) ||
          msg.Contains("out of credits", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The part of Anthropic's output_tokens that went to thinking. It is inside that count, not beside it.</summary>
+    private static int? ThinkingTokens(JsonElement usage) => usage.TryGetProperty("output_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object &&
+        details.TryGetProperty("thinking_tokens", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out int tokens) && tokens >= 0 ? tokens : null;
+
     private static LlmTransportResponse ParseOpenAiResponses(JsonElement root, string activeApiKey, int statusCode, Stopwatch sw)
     {
         int? inputTokens = null;
@@ -1527,7 +1571,8 @@ public sealed class ByokLlmTransport : IDisposable
             {
                 UsageInputTokens = inputTokens,
                 UsageOutputTokens = outputTokens,
-                UsageThoughtsTokens = reasoningTokens
+                UsageThoughtsTokens = reasoningTokens,
+                Temporary = root.TryGetProperty("error", out var failure) && IsTemporary(failure)
             };
         }
 

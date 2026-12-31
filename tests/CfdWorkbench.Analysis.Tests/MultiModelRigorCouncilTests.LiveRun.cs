@@ -41,6 +41,14 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilLive_Money_ReachedLimitStopsARepeat", StopHoldsBackARepeat);
         Check("CouncilLive_Money_StopHoldsInARecipeCouncil", StopInARecipeCouncil);
         Check("CouncilLive_Money_WordsNameOverrunAndUncountedModels", StopWords);
+        Check("CouncilLens_ADropInMidStreamCostsOneRepeatThenTheSeat", DropInMidStream);
+        Check("CouncilLens_AFailedAuditWriteKeepsThePaidAnswers", FailedAuditWrite);
+        Check("CouncilLens_AnErrorEventAfter200IsRepeated", ErrorEventIsRepeated);
+        Check("CouncilLens_ARepeatMayBeBilledTwice_IsSaid", RepeatIsNamed);
+        Check("CouncilLens_EachAttemptRecordsItsCourse", AttemptRecordsItsCourse);
+        Check("CouncilLens_AMendNamesWhatElseItChanged", MendNamesOtherChanges);
+        Check("CouncilLens_TheLikelyCostIsARange", LikelyCostIsARange);
+        Check("CouncilLens_TheThreeFailedDraftsReplay", FailedDraftsReplay);
     }
 
     private static string DraftFile(string name) => File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(),
@@ -245,12 +253,11 @@ internal static partial class MultiModelRigorCouncilTests
         Equal(17, consent.LikelyCalls);
         var costs = CouncilModelTable.Estimate(consent, Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText));
         Equal(4, costs.Count);
-        Require(costs.All(c => c.Likely > 0 && c.Highest > c.Likely), "A figure is missing.");
+        Require(costs.All(c => c.LikelyLow > 0 && c.LikelyHigh > c.LikelyLow && c.Highest > c.LikelyHigh), "A figure is missing.");
         // Fable, highest: 8 calls sent twice, 128,000 tokens at 40 dollars a million each, before any input.
         Require(costs[0].Highest > 16 * 128_000 * 40m / 1_000_000m, $"The highest figure is no bound: {costs[0].Highest}");
         var lines = CouncilDesignReview.CostLines(consent);
-        Require(lines[0].StartsWith("Likely cost: $", StringComparison.Ordinal) && lines[0].Contains("for 17 calls. Basis: ") && lines[0].Contains(CouncilModelTable.ReadOn) &&
-            lines[0].Contains("The length of claude-fable-5-2 is assumed."), "The first line is not the likely figure with its basis: " + lines[0]);
+        Require(lines[0].StartsWith("Likely cost: $", StringComparison.Ordinal) && lines[0].Contains("for 17 calls. Basis: ") && lines[0].Contains(CouncilModelTable.ReadOn), "The first line is not the likely figure with its basis: " + lines[0]);
         Require(lines[1].StartsWith("At most $", StringComparison.Ordinal) && lines[1].Contains("for 32 calls (64 requests)"), lines[1]);
         Equal("No money stop is set.", lines[2]);
         // The long-prompt price holds for the whole request.
@@ -263,7 +270,7 @@ internal static partial class MultiModelRigorCouncilTests
     {
         var consent = NativeConsent(new Fixture(FourSettings(anthropicModel: "claude-fable-9"), [A, O, G, X]));
         var cost = CouncilModelTable.Estimate(consent, 10_000)[0];
-        Require(cost is { Likely: null, Highest: null } && CouncilModelTable.Text(cost) == "price not known", "An unknown price has a figure.");
+        Require(cost is { LikelyLow: null, LikelyHigh: null, Highest: null } && CouncilModelTable.Text(cost) == "price not known", "An unknown price has a figure.");
         Require(CouncilModelTable.CostLines(consent, 10_000)[0].Contains("Price not known for claude-fable-9; its cost comes on top.", StringComparison.Ordinal), "The sum hides the unknown price.");
         string alone = string.Join(' ', CouncilModelTable.CostLines(consent with { Seats = [consent.Seats[0]] }, 10_000));
         Require(alone.StartsWith("Likely cost: price not known (claude-fable-9)", StringComparison.Ordinal) && !alone.Contains('$'), alone);
@@ -421,6 +428,163 @@ internal static partial class MultiModelRigorCouncilTests
         Require(Regex.IsMatch(stop, @"^Stops at \$25\.00: .* run over by about \$[0-9.]+, at most \$[0-9.,]+\. ") &&
             stop.Contains("cannot count claude-fable-9: the price is not known", StringComparison.Ordinal), stop);
         Require(CouncilDesignReview.CostLines(consent with { Seats = [consent.Seats[0]] })[2].Contains("cannot work", StringComparison.Ordinal), "A stop that can count nothing is promised.");
+    }
+
+    /// <summary>One Anthropic reply as a stream of server-sent events.</summary>
+    private static string Events(string text, int output = 700, int thinking = 500) => string.Concat(new object[]
+    {
+        new { type = "message_start", message = new { usage = new { input_tokens = 1_000, output_tokens = 1 } } },
+        new { type = "content_block_start", content_block = new { type = "thinking" } },
+        new { type = "content_block_delta", delta = new { type = "text_delta", text } },
+        new { type = "message_delta", delta = new { stop_reason = "end_turn" }, usage = new { output_tokens = output, output_tokens_details = new { thinking_tokens = thinking } } },
+        new { type = "message_stop" }
+    }.Select(e => "data: " + JsonSerializer.Serialize(e) + "\n\n"));
+
+    private static HttpResponseMessage Stream(string events) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(events, Encoding.UTF8, "text/event-stream") };
+
+    /// <summary>A connection that gives its first bytes and then breaks, as HttpClient reports it.</summary>
+    private sealed class BrokenContent : HttpContent
+    {
+        private readonly byte[] first;
+        public BrokenContent(string text)
+        {
+            first = Encoding.UTF8.GetBytes(text);
+            Headers.ContentType = new("text/event-stream");
+        }
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new Breaking(first));
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new IOException("reset");
+        protected override bool TryComputeLength(out long length) { length = -1; return false; }
+
+        private sealed class Breaking(byte[] first) : MemoryStream(first)
+        {
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
+                Position < Length ? new(Read(buffer.Span)) : throw new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
+        }
+    }
+
+    private static string Envelope(Request req, string packet, string foil = "") => JsonSerializer.Serialize(new
+        { stage = req.Stage, packetBlake3 = packet, challenge = Line(req.Text, "challenge = "), answer = "A view.", foilDsl = foil });
+
+    /// <summary>A review of four in which Anthropic answers as <paramref name="answer"/> says: its first argument is the request, the second the try.</summary>
+    private static CouncilRunResult StreamedRun(Func<Request, string, int, HttpResponseMessage> answer, out Fixture fx, params AssistantProviderKind[] seats)
+    {
+        fx = new Fixture(FourSettings(), seats.Length == 0 ? [A, O, G, X] : seats);
+        var consent = NativeConsent(fx);
+        int tries = 0;
+        fx.Handler.Respond = (req, _) => Task.FromResult(req.Provider == A
+            ? answer(req, consent.Packet.PacketBlake3, Interlocked.Increment(ref tries)) : SourceReply(req, consent.Packet.PacketBlake3, "A view.", ""));
+        return fx.Council.RunDetailedAsync(consent with { Accepted = true }).GetAwaiter().GetResult();
+    }
+
+    private static JsonElement[] AttemptsOf(CouncilRunResult run, string seat, string stage) =>
+        [.. run.Report.Facts.Where(f => f.Kind == "attempt" && f.Stage == stage && f.Data.GetProperty("seat").GetString() == seat).Select(f => f.Data)];
+
+    private static void DropInMidStream()
+    {
+        string part = Events("{\"stage\":\"op")[..260];
+        // Twice: the seat is lost, the others go on, and what they gave is sealed.
+        var lost = StreamedRun((_, _, _) => new(HttpStatusCode.OK) { Content = new BrokenContent(part) }, out var fx);
+        Equal(2, fx.Handler.Seen.Count(r => r.Provider == A), "One repeat, then the seat is lost.");
+        Equal("SourcePartial", lost.Outcome.ToString());
+        Equal(3 * 3 + 1, WingCouncilReport.Read(lost.Report.ToJsonBytes()).Facts.Count(f => f.Kind == "model-answer"));
+        // Once: the repeat answers and nothing is missing.
+        var mended = StreamedRun((r, p, n) => n == 1 ? new(HttpStatusCode.OK) { Content = new BrokenContent(part) } : Stream(Events(Envelope(r, p))), out _);
+        Equal("SourceComplete", mended.Outcome.ToString());
+    }
+
+    private static void FailedAuditWrite()
+    {
+        // The audit row is written after the reply is paid for. A full disk there may cost that seat, never the run.
+        var fx = new Fixture(FourSettings(), [A, O, G, X]);
+        var consent = NativeConsent(fx);
+        fx.Handler.Respond = (req, _) => Task.FromResult(SourceReply(req, consent.Packet.PacketBlake3, "A view.", ""));
+        fx.Store.FailAppend = e => e.ProviderKind == A;
+        var run = fx.Council.RunDetailedAsync(consent with { Accepted = true }).GetAwaiter().GetResult();
+        Equal(3 * 3 + 1, run.Report.Facts.Count(f => f.Kind == "model-answer"));
+        Equal("SourcePartial", run.Outcome.ToString());
+    }
+
+    private static void ErrorEventIsRepeated()
+    {
+        const string overloaded = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n";
+        var run = StreamedRun((r, p, n) => Stream(n == 1 ? overloaded : Events(Envelope(r, p))), out var fx);
+        Equal(2, fx.Handler.Seen.Count(r => r is { Provider: A, Stage: "open" }), "An overloaded provider that says so after HTTP 200 is asked again.");
+        Equal("SourceComplete", run.Outcome.ToString());
+        // A fault of the request itself is not.
+        const string invalid = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"No\"}}\n\n";
+        StreamedRun((r, p, n) => Stream(n == 1 ? invalid : Events(Envelope(r, p))), out var once);
+        Equal(1, once.Handler.Seen.Count(r => r is { Provider: A, Stage: "open" }));
+    }
+
+    private static void RepeatIsNamed()
+    {
+        var run = StreamedRun((r, p, n) => n == 1 ? new(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") } : Stream(Events(Envelope(r, p))), out var fx);
+        var tries = AttemptsOf(run, "seat-1", "open");
+        Equal(2, tries.Length);
+        Require(tries[0].TryGetProperty("billing", out var said) && said.GetString()!.Contains("billed twice"), "The fact of the attempt does not say it.");
+        Require(!tries[1].TryGetProperty("billing", out _), "The good reply is not in doubt.");
+        var consent = NativeConsent(fx);
+        Require(string.Join(' ', CouncilDesignReview.Disclosures(consent)).Contains("may be billed twice"), "The consent does not say it.");
+        Require(CouncilDesignReview.CostLines(consent with { StopAtDollars = 25 })[2].Contains("not counted"), "The stop does not name what it cannot count.");
+        var stopped = StoppedRun(0.005m, _ => "", out _);
+        Require(!CouncilDesignReview.StatusText(stopped.Report)!.Contains("without a reported cost"), "Every cost was reported.");
+    }
+
+    private static void AttemptRecordsItsCourse()
+    {
+        var run = StreamedRun((r, p, _) => Stream(Events(Envelope(r, p))), out _);
+        var first = AttemptsOf(run, "seat-1", "open").Single();
+        Equal("end_turn", first.GetProperty("stopReason").GetString());
+        Equal(500, first.GetProperty("usageThoughtsTokens").GetInt32());
+        Equal(700, first.GetProperty("usageOutputTokens").GetInt32());
+        // Anthropic counts the thinking inside the output: 1,000 in at 8 dollars and 700 out at 40 dollars a million.
+        Equal(0.036, first.GetProperty("costDollars").GetDouble());
+        Require(first.GetProperty("firstEventSeconds").GetDouble() >= 0 && first.GetProperty("firstTextSeconds").GetDouble() >= first.GetProperty("firstEventSeconds").GetDouble(),
+            "The course of the reply is not recorded.");
+    }
+
+    private static void MendNamesOtherChanges()
+    {
+        string draft = DraftFile("mako-784-draft.foil"), mended = DraftFile("mako-784-mended.foil");
+        string moved = mended.Replace("(0.82,102)", "(0.82,97)");
+        Require(moved != mended, "Setup: nothing moved.");
+        CouncilRunResult Run(string answer, out Fixture fx) =>
+            LiveRun(r => ("The outline is my first one.", r is { Provider: A, Stage: "open" } ? IsMend(r) ? answer : draft : ""), out fx);
+
+        var run = Run(moved, out var fx);
+        string text = CouncilDesignReview.Read(run.Report).Single(a => a.FoilDsl.Length > 0).AssessmentText;
+        Require(text.Contains("written for the first draft") && text.Contains("trailing") && text.Contains("102") && text.Contains("97"), "The person is not told: " + text);
+        string check = fx.Handler.Seen.First(r => r is { Provider: G, Stage: "collaborate" }).Text.Split("kind=\"workbench-check\"")[1].Split("<<<END_CFDW_QUOTED_DATA>>>")[0];
+        Require(check.Contains("trailing") && check.Contains("102") && check.Contains("97") && !check.Contains("Mako"), "The peers are not told, or the block holds text of the model: " + check);
+        string peer = fx.Handler.Seen.First(r => r is { Provider: G, Stage: "collaborate" }).Text;
+        Require(peer.IndexOf("before the mend", StringComparison.Ordinal) is var mark and > 0 && mark < peer.IndexOf("The outline is my first one.", StringComparison.Ordinal),
+            "The first commentary stands beside a changed source unmarked.");
+
+        // Only the fault was mended.
+        text = CouncilDesignReview.Read(Run(mended, out _).Report).Single(a => a.FoilDsl.Length > 0).AssessmentText;
+        Require(text.Contains("written for the first draft") && text.Contains("Nothing else changed"), text);
+    }
+
+    private static void LikelyCostIsARange()
+    {
+        var consent = NativeConsent(new Fixture(FourSettings(), [A, O, G, X]));
+        string line = CouncilDesignReview.CostLines(consent)[0];
+        Require(Regex.IsMatch(line, @"^Likely cost: \$[0-9.]+ to \$[0-9.]+ for 17 calls\. Basis: "), line);
+        Require(line.Contains("claude-fable-5-2") && line.Contains("16,384") && line.Contains("60,000"), "The assumption is not named: " + line);
+    }
+
+    /// <summary>The three failed drafts of the first live run, offline: each fault is named, and a mend by the three rules alone certifies each.</summary>
+    private static void FailedDraftsReplay()
+    {
+        foreach (var (name, line, token, percent) in new[] { ("mako-784", 86, "\"Mako PR109 Drive\"", 55), ("evoshear", 29, "\"EvoMid\"", 45), ("shearpr735", 29, "\"DriveMid\"", 42) })
+        {
+            var failed = CouncilSourceAssessment.Assess(DraftFile(name + "-draft.foil"), default);
+            Equal(("DSL-SYNTAX", (int?)line, token), (failed.Status, failed.Fault!.Line, failed.Fault.Token), name);
+            Equal($"A station needs % or a length: write `at {percent} %`.", failed.Fault.Words);
+            var good = CouncilSourceAssessment.Assess(DraftFile(name + "-mended.foil"), default);
+            Equal("Certified", good.Status, $"{name}: {good.Fault?.Text}");
+        }
     }
 
     private static void NoTimeLimit()
