@@ -2,6 +2,7 @@
 
     python3 docs/proof/xs-r7-cambered-sections/fill.py <test|fill> <contour folder> <grid xfoil.tsv> <output .tsv> <xfoil binary> [strips.tsv wing-xfoil.tsv]
 
+`fill` appends each point as it is done, stops after 150 seconds and goes on from there at the next call, so that it holds a slot for a short time only; exit 3 while points are left.
 It never reads the estimate of the product. `test` treats 300 known points as absent; `fill` works on the absent ones.
 """
 
@@ -15,6 +16,7 @@ import random
 import shutil
 import sys
 import tempfile
+import time
 
 import judge as j
 import run_xfoil as x
@@ -22,6 +24,7 @@ import run_xfoil as x
 STEPS = (0.05, 0.10, 0.15, 0.20, 0.25, 0.30)
 SAME = (j.SAME_CL, j.SAME_LN_CD)
 CONFIRM = (0.005, 0.01)
+x.TIMEOUT = 30  # a process that has not ended by then counts as not converged
 
 
 def apart(a, b, limits=SAME):
@@ -166,11 +169,21 @@ def main():
                     if v and not ok:
                         print("   wrong:", name, r[0][0].replace("\t", " "), f"stored {r[0][5]}, filled ({v[0]:.4f}, {v[1]:.5f})")
             return
-        lines, count = ["section\tshape\tre\tncrit\talpha\tkind\tcl\tcd\thow\tpanels240"], defaultdict(int)
-        for point, kind, value, how, fine in pool.map(fill, absent):
-            count["wing" if point[0].startswith("wing") else "grid", kind, "" if kind != "absent" else how.split(":")[0]] += 1
-            lines.append("\t".join([point[0], kind, *(("", "") if value is None else (f"{value[0]:.5f}", f"{value[1]:.6f}")), how, fine]))
-        out.write_text("\n".join(lines) + "\n")
+        if not out.exists():
+            out.write_text("section\tshape\tre\tncrit\talpha\tkind\tcl\tcd\thow\tpanels240\n")
+        done = {"\t".join(line.split("\t")[:5]) for line in out.read_text().splitlines()[1:]}
+        left, end = [point for point in absent if point[0] not in done], time.monotonic() + 150
+        for point, kind, value, how, fine in pool.map(lambda point: fill(point) if time.monotonic() < end else (point, None, None, "", ""), left):
+            if kind:
+                with out.open("a") as stream:
+                    stream.write("\t".join([point[0], kind, *(("", "") if value is None else (f"{value[0]:.5f}", f"{value[1]:.6f}")), how, fine]) + "\n")
+        rows = [line.split("\t") for line in out.read_text().splitlines()[1:]]
+        print(f"{len(rows)} of {len(absent)} absent points tried")
+        if len(rows) < len(absent):
+            sys.exit(3)
+        count = defaultdict(int)
+        for r in rows:
+            count["wing" if r[0].startswith("wing") else "grid", r[5], r[8].split(":")[0] if r[5] == "absent" else ""] += 1
         for key, number in sorted(count.items()):
             print(number, *key)
 

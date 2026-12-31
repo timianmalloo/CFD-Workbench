@@ -20,6 +20,7 @@ BINARY_SHA256 = "a8753b948992d46d37cde3afa77a423bf4f7904fe2dea882d522f456e9cf5f7
 EXECUTABLE = Path.cwd() / ".tmp-cfd" / "xfoil" / "Xfoil" / "bin" / "xfoil"
 OWNER = ("cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084")
 NCRITS = (2, 4, 9)
+TIMEOUT = 120
 ALPHAS = range(-4, 11)
 HEADER = "set\tsection\tshape\tre\tncrit\tstart\talpha\tcl\tcd\tcm\txtr_upper\txtr_lower"
 
@@ -48,7 +49,7 @@ def solve(job):
             name = "s.dat"
         try:
             done = subprocess.run([BINARY], input=deck(name, reynolds, ncrit, sequence, **options), text=True,
-                                  capture_output=True, cwd=folder, timeout=120, check=False)
+                                  capture_output=True, cwd=folder, timeout=TIMEOUT, check=False)
         except subprocess.TimeoutExpired:
             return "timeout"
         polar = Path(folder) / "p.txt"
