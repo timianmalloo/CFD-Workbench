@@ -13,7 +13,7 @@ links:
 review-by: "2027-06-30"
 summary: >-
   The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside,
-  too high by 6 to 16 % at 4 degrees. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.
+  too high by 8 to 18 % at 4 degrees. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.
 ---
 
 # XS r8: the section estimate against measurements
@@ -112,15 +112,18 @@ does not say how the contour is drawn between them. To choose now, after the lim
 
 **Outside the uncertainty of the measurement: the product gives more lift than was measured.** No angle from -2 to 6 degrees passes at all three Ncrit, at either counted speed. The limit was "within 2.5 % and 0.013 of the measurement; the source states no uncertainty".
 
+**A correction of fact, 2026-12-31.** The first text of this section compared the two at the same number of degrees. But the catalog keeps each section on its own chord, from the point farthest from the trailing edge, and the tunnel used the NACA axis. For NACA 4412 the two lines are 0.174 degrees apart (`catalog.tsv`; checked against the
+ordinates of the tunnel in `docs/proof/xs-r9-lift-slopes/sections.py`). At the angle of the tunnel the product must be read 0.174 degrees higher. `assume:` the report counts its angle from the NACA axis, which it does not say. The correction makes the miss larger, by about 0.02. No limit changed. The first values are in git (45d2a92f).
+
 | Re | Ncrit | Angles that pass | Product minus measured, over the angles | At 4 degrees |
 |---|---|---|---|---|
-| 1.09e6 | 2 | -2 to 0 | -0.005 to +0.082 | +0.055 of 0.771 (7 %) |
-| 1.09e6 | 4 | -2 | +0.004 to +0.109 | +0.109 (14 %) |
-| 1.09e6 | 9 | none | +0.019 to +0.137 | +0.125 (16 %) |
-| 1.31e6 | 2 | -2 to 0 | -0.002 to +0.059 | +0.046 of 0.785 (6 %) |
-| 1.31e6 | 4 | -2 to 0 | +0.006 to +0.093 | +0.093 (12 %) |
-| 1.31e6 | 9 | none | +0.020 to +0.116 | +0.116 (15 %) |
-| 0.80e6, shown | 2 / 4 / 9 | -2 / -2 / none | 0.000 to +0.162 | +0.086 / +0.139 / +0.153 of 0.736 |
+| 1.09e6 | 2 | -2 | +0.014 to +0.095 | +0.067 of 0.771 (9 %) |
+| 1.09e6 | 4 | none | +0.022 to +0.125 | +0.125 (16 %) |
+| 1.09e6 | 9 | none | +0.037 to +0.152 | +0.141 (18 %) |
+| 1.31e6 | 2 | none | +0.017 to +0.080 | +0.060 of 0.785 (8 %) |
+| 1.31e6 | 4 | none | +0.024 to +0.112 | +0.112 (14 %) |
+| 1.31e6 | 9 | none | +0.038 to +0.132 | +0.132 (17 %) |
+| 0.80e6, shown | 2 / 4 / 9 | none | +0.018 to +0.177 | +0.118 / +0.154 / +0.169 of 0.736 |
 
 - **The difference grows with the angle**, and it is smallest at Ncrit 2, the most turbulent flow. That fits a tunnel whose turbulence the report calls high (Inferred).
 - **The miss is shared by XFOIL, and is not one of the network alone.** In XS r7 the product and XFOIL 6.99 agreed within 0.02 in lift for this section at Re 1e6 from -4 to 6 degrees, and here they stand together above the water data. This is what a comparison with XFOIL cannot show.

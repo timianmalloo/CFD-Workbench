@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 COUNTED, WATER = (200000, 300000), (1090000, 1310000)
 LIFTS, ANGLES = [round(0.2 + 0.1 * i, 1) for i in range(9)], list(range(-2, 7))
 WIDE_DRAG, WIDE_LIFT = 0.05, 0.02
+CATALOG_TURN = 0.174  # the catalog keeps NACA 4412 on its own chord, 0.174 degrees from the NACA axis of the tunnel (catalog.tsv; README, section 6)
 LANGLEY_CD = {200000: 0.00026, 300000: 0.00022}  # NASA TM-4062, table A1, at 4 degrees
 
 
@@ -165,7 +166,7 @@ def judge(data, path, asked):
         for ncrit in (2.0, 4.0, 9.0):
             rows, line_ = estimate["B", re, ncrit, "product"], []
             for alpha in ANGLES:
-                m, p = lift(data["B", re], alpha), lift(rows, alpha)
+                m, p = lift(data["B", re], alpha), lift(rows, alpha + CATALOG_TURN)
                 if m is not None and p is not None:
                     u = water_uncertainty(m)
                     line_.append(f"{alpha}: {p - m:+.3f} (U {u:.3f}) {'pass' if abs(p - m) <= u else 'OUTSIDE'}")
