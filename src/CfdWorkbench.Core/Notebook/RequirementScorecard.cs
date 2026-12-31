@@ -33,7 +33,11 @@ public sealed record RequirementScorecardResult(
     double MacMm,
     IReadOnlyList<ScorecardClauseResult> Clauses,
     IReadOnlyList<string> MandatoryNotices,
-    CandidateComparisonDelta? Comparison);
+    CandidateComparisonDelta? Comparison)
+{
+    /// <summary>The points that do not carry the brief's load, by id, with <see cref="RequirementScorecard.NotTrimmed"/>'s words.</summary>
+    public IReadOnlyDictionary<string, string> NotTrimmed { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>
 /// Derived pure C# Requirement Scorecard &amp; Tier-0 canonical <c>solver_context</c> formatter
@@ -79,15 +83,8 @@ public static class RequirementScorecard
 
         // The lift coefficient that carries the brief's load at a point's speed. Derived on read, so an old record is judged by it too.
         var brief = FoilReqValidator.Validate(req);
-        double? NeededCl(CandidateOperatingPointSummary op)
-        {
-            double v = op.SpeedKn * DisciplinePresets.KnotsToMps, qS = 0.5 * brief.WaterDensityKgPerM3 * v * v * d.AreaSquareMeters;
-            return brief.ImpliedLoadNewtons is { } load && qS > 0 ? load / qS : null;
-        }
-        string? NotTrimmed(CandidateOperatingPointSummary op) => op.UnavailableReason is not null ? null
-            : NeededCl(op) is not { } needed ? "; the brief states no rider mass to carry"
-            : Math.Abs(op.Cl / needed - 1.0) > TrimTolerance ? $"; not trimmed, the lift is {Fmt(op.Cl / needed, "0.00")} times the load" // COPY-2406
-            : null;
+        double? NeededCl(CandidateOperatingPointSummary op) => LiftCoefficientFor(brief, d.AreaSquareMeters, op.SpeedKn);
+        string? Mark(CandidateOperatingPointSummary op) => RequirementScorecard.NotTrimmed(brief, d.AreaSquareMeters, op) is { } mark ? "; " + mark : null;
         // A default is shown by name and judges nothing.
         static (string Target, string Status) Judged(FoilReqConstraint constraint, string target, string status) =>
             constraint.Tag.Kind == FoilReqTag.Defaulted ? ($"{target} (default)", "Info") : (target, status); // COPY-2408
@@ -155,7 +152,7 @@ public static class RequirementScorecard
         if (glideOp is not null)
         {
             string actual = glideOp.WingOnlyLd is { } ld
-                ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn{NotTrimmed(glideOp)}"
+                ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn{Mark(glideOp)}"
                 : glideOp.DragReason ?? "Unavailable";
             clauses.Add(new ScorecardClauseResult(
                 "op.glide",
@@ -196,7 +193,7 @@ public static class RequirementScorecard
             {
                 if (dropOp.CavMargin is { } margin && dropOp.Sigma is { } sigma && dropOp.CpMin is { } cpMin)
                 {
-                    string? notTrimmed = NotTrimmed(dropOp);
+                    string? notTrimmed = Mark(dropOp);
                     string status = margin >= 1.15 ? (notTrimmed is null ? "Pass" : NotAssessed) : margin >= 1.0 ? "Tradeoff" : "Violated";
                     string vCritPart = dropOp.VCritKn is { } vc ? $", V_crit {Fmt(vc, "0.0")} kn" : "";
                     clauses.Add(new ScorecardClauseResult(
@@ -288,7 +285,29 @@ public static class RequirementScorecard
             MacMm: macMm,
             Clauses: clauses,
             MandatoryNotices: notices,
-            Comparison: comparison);
+            Comparison: comparison)
+        {
+            NotTrimmed = candidate.OperatingPoints.Select(op => (op.OpId, Mark: RequirementScorecard.NotTrimmed(brief, d.AreaSquareMeters, op)))
+                .Where(p => p.Mark is not null).DistinctBy(p => p.OpId).ToDictionary(p => p.OpId, p => p.Mark!, StringComparer.Ordinal)
+        };
+    }
+
+    private static double? LiftCoefficientFor(FoilReqValidationResult brief, double areaSquareMeters, double speedKn)
+    {
+        double v = speedKn * DisciplinePresets.KnotsToMps, qS = 0.5 * brief.WaterDensityKgPerM3 * v * v * areaSquareMeters;
+        return brief.ImpliedLoadNewtons is { } load && qS > 0 ? load / qS : null;
+    }
+
+    /// <summary>
+    /// The one rule for a point that does not carry the brief's load, in words, or null when it does. Its L/D and its pressure
+    /// readings hold for another load: every surface shows them with these words, and they decide nothing.
+    /// </summary>
+    public static string? NotTrimmed(FoilReqValidationResult? brief, double areaSquareMeters, CandidateOperatingPointSummary op)
+    {
+        ArgumentNullException.ThrowIfNull(op);
+        if (op.UnavailableReason is not null) return null;
+        if (brief is null || LiftCoefficientFor(brief, areaSquareMeters, op.SpeedKn) is not { } needed) return "the brief states no rider mass to carry"; // COPY-2485
+        return Math.Abs(op.Cl / needed - 1.0) > TrimTolerance ? $"not trimmed, the lift is {Fmt(op.Cl / needed, "0.00")} times the load" : null; // COPY-2406
     }
 
     /// <summary>
@@ -349,7 +368,9 @@ public static class RequirementScorecard
                 if (op.HOverCRoot is { } hc) sb.Append(" h_over_c_root=").Append(Fmt(hc, "0.00"));
                 if (op.FrH is { } fr) sb.Append(" Fr_h=").Append(Fmt(fr, "0.00"));
             }
-            sb.Append(" method=").Append(op.MethodVersion).Append('\n');
+            sb.Append(" method=").Append(op.MethodVersion);
+            if (scorecard.NotTrimmed.TryGetValue(op.OpId, out string? mark)) sb.Append(" decides_nothing: ").Append(mark);
+            sb.Append('\n');
         }
 
         if (scorecard.Comparison is { } cmp && baseline is not null)

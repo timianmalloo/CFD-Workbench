@@ -1733,7 +1733,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2403 | No revision is ranked, because no row has a stated target. — proposed — tv-r2, 2026-12-30 (goal scorecard summary) |
 | COPY-2404 | CL `<cl>` needed to carry `<load>` N at `<speed>` kn (assumed: `<the rider mass, 15 kg of gear, the speed>`) — proposed — tv-r2, 2026-12-30 (Takeoff lift row of the notebook's scorecard, Target "CL needed <= 0.95"; the bracket names only what the brief does not state) |
 | COPY-2405 | Not assessed: the brief states no rider mass — proposed — tv-r2, 2026-12-30 (the same row, and the reason of a point that was not solved) |
-| COPY-2406 | …; not trimmed, the lift is `<ratio>` times the load — proposed — tv-r2, 2026-12-30 (after the glide and the cavitation reading of a point whose lift is more than 1 % off the load) |
+| COPY-2406 | …; not trimmed, the lift is `<ratio>` times the load — proposed — tv-r2, 2026-12-30 (after the glide and the pressure reading of a point whose lift is more than 1 % off the load, in the scorecard, the goal row, the section tab, the table twin and what a model reads; the metric strip shows "Not assessed" with it as the tip; such a value meets no goal and does not rank) |
 | COPY-2407 | ~ `<taper>` (+/-6%) — proposed — tv-r2, 2026-12-30 (Target of the taper row when the brief states a taper; `<=` or `>=` when it states a limit) |
 | COPY-2408 | `<target>` (default) — proposed — tv-r2, 2026-12-30 (a target that nobody stated: the row shows it by name and has no verdict) |
 | COPY-2409 | Takeoff point — proposed — tv-r2, 2026-12-30 (label in the notebook's metric strip, was "Takeoff": the cell shows the speed of the takeoff point, not an estimate) |
@@ -1742,6 +1742,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2482 | Not assessed at `<speed>` kn: no angle from −4° to 10° carries `<load>` N. At 10° the wing lifts `<lift>` N. — proposed — tv-r2, 2026-12-30 (text H of ST r6, for a point of the notebook; "At −4°" when the wing lifts too much) |
 | COPY-2483 | Not assessed at `<speed>` kn: carrying `<load>` N takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load. — proposed — tv-r2, 2026-12-30 (text I of ST r6, for a point of the notebook) |
 | COPY-2484 | …, beyond the lift method, which ends at 1.0 — proposed — tv-r2, 2026-12-30 (in COPY-2404 when the needed lift coefficient is over 1.0) |
+| COPY-2485 | the brief states no rider mass to carry — proposed — tv-r2, 2026-12-31 (in place of COPY-2406 after a glide or pressure reading, when there is no load to compare the lift with; neither decides anything) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

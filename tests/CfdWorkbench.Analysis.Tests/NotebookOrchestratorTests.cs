@@ -298,6 +298,26 @@ internal static class NotebookOrchestratorTests
             session);
         Equal(true, transOk.Succeeded, $"Grounded translation should pass AI-03: {transOk.ErrorCode}");
 
+        // TV r2: a stored answer about a point without the induced drag does not go to a model again, in any of the three requests with a history.
+        var oldPoint = glide with { MethodVersion = glide.MethodVersion.Replace(CandidateOperatingPointSummary.TrefftzDragMark, "", StringComparison.Ordinal) };
+        var oldSession = session.ReadNotebookSession()! with
+        {
+            Candidates = [candOut.Candidate with { OperatingPoints = [oldPoint] }],
+            Turns = [new NotebookTurnRecord("t", DateTimeOffset.UnixEpoch, "ai-translation", null, candOut.Candidate.CandidateId, ["The wing glides at 56.5."])]
+        };
+        foreach (var (kind, preview) in new[]
+        {
+            ("candidate", await orchestrator.PrepareCandidateDeltaPreviewAsync(decompOut.Document!, "Again", oldSession)),
+            ("repair", await orchestrator.PrepareRepairPreviewAsync(decompOut.Document!, 0, "DSL-TIP-CHORD-MIN", "Tip chord too small", existingSession: oldSession)),
+            ("translation", await orchestrator.PrepareTranslationPreviewAsync(candOut.Candidate.CandidateId, candOut.SolverContext!, oldSession))
+        })
+        {
+            Equal(true, preview.Allowed, $"{kind}: {preview.Message}");
+            string sent = preview.Prepared!.Payload.UserPrompt;
+            Equal(false, sent.Contains("glides at 56.5", StringComparison.Ordinal), $"the {kind} request repeats an old answer");
+            Equal(true, sent.Contains(NotebookRecords.AnswerFromLeftOutDrag, StringComparison.Ordinal), $"the {kind} request holds no history");
+        }
+
         // 7. Repair cap = 2: attempts 0 and 1 allowed (each requiring consent); 3rd attempt (index 2) blocked with NB-REPAIR-CAP-REACHED and 0 HTTP calls.
         var rep1 = await orchestrator.PrepareRepairPreviewAsync(decompOut.Document!, currentRepairAttemptIndex: 0, "DSL-TIP-CHORD-MIN", "Tip chord too small");
         Equal(true, rep1.Allowed, "Repair attempt 1 allowed with consent");

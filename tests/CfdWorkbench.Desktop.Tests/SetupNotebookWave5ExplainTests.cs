@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using CfdWorkbench.Analysis;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Explain;
@@ -29,6 +30,11 @@ public static class SetupNotebookWave5ExplainTests
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_Handoffs_SwitchStudioAnalysisAndExperiment", CheckSeamlessHandoffs);
         DesktopChecks.Check("Wave5T3_NotebookScorecard_ThreeWayRevisionVsPromptGoal_Comparison", CheckThreeWayGoalScorecard);
         DesktopChecks.Check("TvR2_NotebookScorecard_DrawsNoPassWithoutATargetOrALoad", CheckScorecardWords);
+        DesktopChecks.Check("TvR2_NotebookCandidate_TakeoffIsAnEstimateNotTheGoal", CheckCandidateTakeoff);
+        DesktopChecks.Check("TvR2_NotebookChart_HasNoBandForAMissingSide", CheckCandidateBand);
+        DesktopChecks.Check("TvR2_NotebookLiveWing_ItsOwnSizesAreNoGoal", CheckLiveWingGoals);
+        DesktopChecks.Check("TvR2_NotebookOldGlide_IsNotShown", CheckOldGlideOnScreen);
+        DesktopChecks.Check("TvR2_NotebookOldCriticalSpeed_DecidesNothing", CheckOldCriticalSpeedDecidesNothing);
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_UniversalAiNextActionsBar_AllTerminalStates", CheckUniversalNextActionsBars);
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_OfflineExplainFlyoutCards_AndLiveContext", CheckOfflineExplainFlyouts);
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_100PercentTooltips_AutomationNames_AndLab01Clean", CheckTooltipsAutomationAndCopyHygiene);
@@ -209,6 +215,116 @@ public static class SetupNotebookWave5ExplainTests
         {
             window.Close();
         }
+    }
+
+    private static CandidateIterationRecord StoredCandidate(double area, double? ncrit2, bool old = false)
+    {
+        CandidateOperatingPointSummary Point(string id, double knots) =>
+            new(id, knots, 5, 0.8, 0.03, 20, ncrit2, 21, 5e5, null, null, null, null, 0.0, null, null, true, old ? "vlm-strip/1" : "vlm-strip/1" + CandidateOperatingPointSummary.TrefftzDragMark, null, 1.0);
+        return NotebookRecords.CreateCandidateRecord(1, "00000000-0000-0000-0000-000000000001",
+            new CandidateIntentDelta(new string('0', 64), 0.84, area, 0.4, 0.11, 0, 0, 0, "cfdw-surf-118", "cfdw-surf-105", []),
+            new string('0', 64), nameof(GeometryStatus.Certified), null, [Point("takeoff", 10), Point("glide", 15)]);
+    }
+
+    private static void CheckCandidateTakeoff()
+    {
+        double? small = NotebookWorkspaceView.SnapshotFromCandidate(StoredCandidate(0.07, 19), 980.665, null).TakeoffSpeedKnots;
+        double? large = NotebookWorkspaceView.SnapshotFromCandidate(StoredCandidate(0.14, 19), 980.665, null).TakeoffSpeedKnots;
+        Require(small / large is { } ratio && Math.Abs(ratio - Math.Sqrt(2)) < 1e-9, $"Twice the area has the same takeoff speed: {small} and {large} kn");
+        Require(NotebookWorkspaceView.SnapshotFromCandidate(StoredCandidate(0.07, 19), null, null).TakeoffSpeedKnots is null, "A takeoff speed without a load");
+    }
+
+    private static void CheckCandidateBand()
+    {
+        foreach (var (ncrit2, bands) in new[] { ((double?)19, 1), (null, 0) })
+        {
+            var series = new List<SweepCurveSeries>();
+            NotebookWorkspaceView.AddCandidatePolarSeries(StoredCandidate(0.07, ncrit2), 0, UnitPreferences.ScientificLegacy(Units.Metric), series, []);
+            Require(series.Single().BandUpperSegments.Count == bands, $"L/D at Ncrit 2 '{ncrit2}': {series.Single().BandUpperSegments.Count} bands drawn");
+        }
+    }
+
+    private static void CheckLiveWingGoals()
+    {
+        using var controller = new WorkbenchController();
+        DesktopChecks.PumpToCompletion(controller.OpenExampleAsync(), "open example", TimeSpan.FromSeconds(15));
+        var notebook = new NotebookWorkspaceView();
+        var window = new Window { Content = notebook, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            // A session without a requirement: only then does the notebook make a brief from the open wing.
+            notebook.BindSession(new NotebookSessionRecord("s", "", DateTimeOffset.UnixEpoch, [], [], [], [], ""));
+            notebook.Bind(controller);
+            notebook.SelectTab(NotebookWorkspaceView.TabScorecard);
+            WaitIdle(controller, window);
+            string[] drawn = [.. notebook.FindControl<NotebookScorecardView>("ScorecardTabPanel")!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "")];
+            foreach (string label in new[] { "Max span", "Aspect ratio" })
+            {
+                int at = Array.IndexOf(drawn, label);
+                Require(at >= 0 && drawn[at + 1].EndsWith("(default)", StringComparison.Ordinal) && !drawn[(at + 1)..(at + 4)].Contains("Pass"),
+                    $"The open wing's own '{label}' reads as a goal: {(at < 0 ? string.Join(" | ", drawn) : string.Join(" | ", drawn[at..(at + 4)]))}");
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    private static void CheckOldGlideOnScreen()
+    {
+        const string words = "Not assessed: it left out the induced drag";
+        var candidate = StoredCandidate(0.07, 19, old: true);
+        Require(NotebookWorkspaceView.SnapshotFromCandidate(candidate, 980.665, null) is { CruiseGlideLd: null, CruiseGlideNotAssessed: words }, "The goal row reads the old L/D");
+        var brief = FoilReqParser.Parse("""foilreq "1.0" { brief { discipline: wingfoil-surf; skill: advanced; } rider { mass: 85 kg @stated; } water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; } envelope { max_span: <= 840 mm hard @stated; } }""").Document!;
+        var requirement = NotebookRecords.CreateRequirementVersion(brief, "v1");
+        var answer = new NotebookTurnRecord("t", DateTimeOffset.UnixEpoch, "ai-translation", requirement.ReqVersionId, candidate.CandidateId, ["The wing glides at 20.0."]);
+        var notebook = new NotebookWorkspaceView();
+        var window = new Window { Content = notebook, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            notebook.BindSession(new NotebookSessionRecord("s", "", DateTimeOffset.UnixEpoch, [requirement], [answer], [candidate], [], ""));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            string[] texts = [.. notebook.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "")];
+            string all = string.Join(" | ", texts.Where(t => t.Length > 0));
+            Require(notebook.FindControl<TextBlock>("MetricLdText")!.Text == "Not assessed", "The metric strip reads the old L/D: " + notebook.FindControl<TextBlock>("MetricLdText")!.Text);
+            Require(!all.Contains("glides at 20.0", StringComparison.Ordinal) && all.Contains(NotebookRecords.AnswerFromLeftOutDrag, StringComparison.Ordinal), "The old answer is repeated: " + all);
+            var chart = notebook.FindControl<CfdWorkbench.Desktop.Sweeps.PerformanceCurveChart>("NotebookPerformanceChart")!;
+            Require(chart.ChartData is { Series.Count: 0, UnavailableReason: words }, "The chart draws the old L/D, or does not say why not: " + chart.ChartData?.UnavailableReason);
+        }
+        finally { window.Close(); }
+    }
+
+    // The drop point of an old project: the lift is 1.22 times the load, and its critical speed is 4.8 % too high.
+    private static void CheckOldCriticalSpeedDecidesNothing()
+    {
+        const string mark = "not trimmed, the lift is 1.22 times the load";
+        var brief = FoilReqParser.Parse("""foilreq "1.0" { brief { discipline: wingfoil-surf; skill: advanced; } rider { mass: 85 kg @stated; } water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; } envelope { max_span: <= 900 mm hard @stated; } objectives { drop_speed: >= 24 kn high @stated; } }""").Document!;
+        var requirement = NotebookRecords.CreateRequirementVersion(brief, "v1");
+        CandidateIterationRecord Candidate(string id, double cl) => NotebookRecords.CreateCandidateRecord(1, requirement.ReqVersionId,
+            new CandidateIntentDelta(new string('0', 64), 0.84, 0.07, 0.4, 0.11, 0, 0, 0, "cfdw-surf-118", "cfdw-surf-105", []),
+            new string('0', 64), nameof(GeometryStatus.Certified), null,
+            [new("steep_drop", 24, 0, cl, 0, null, null, null, 8.6e5, -0.5, 1.02, 2.04, 34.3, 0.0, 4.0, 5.88, false, "cfdw.vlm-strip/1.4.0+PanelMethod200p", null, 1.0)], candidateId: id);
+
+        var notebook = new NotebookWorkspaceView();
+        var window = new Window { Content = notebook, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            notebook.BindSession(new NotebookSessionRecord("s", "", DateTimeOffset.UnixEpoch, [requirement], [], [Candidate("v2", 0.1791), Candidate("v1", 0.2185)], [], ""));
+            notebook.SelectTab(NotebookWorkspaceView.TabScorecard);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var report = notebook.FindControl<NotebookScorecardView>("ScorecardTabPanel")!.CurrentGoalComparisonReport!;
+            string row = string.Join(" | ", report.Rows.Single(r => r.MetricId == "vcrit_kn").Cells.Select(c => $"{c.RevisionLabel} {c.FormattedValue} {c.Status}"));
+            Require(row == $"v2 34.3 kn Met | v1 34.3 kn; {mark} Informational", "The goal row judges an old critical speed: " + row);
+            Require(report.PlainEnglishSummary.Contains("v2 is top-ranked", StringComparison.Ordinal), "An old critical speed ranks: " + report.PlainEnglishSummary);
+            string[] drawn = [.. notebook.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "")];
+            Require(drawn.Contains($"34.3 kn; {mark}"), "The goal row does not say why: " + string.Join(" | ", drawn));
+            var strip = notebook.FindControl<TextBlock>("MetricVCritText")!;
+            Require(strip.Text == "Not assessed" && ToolTip.GetTip(strip) is string tip && tip.Contains(mark, StringComparison.Ordinal), $"The metric strip shows an old critical speed: {strip.Text} ({ToolTip.GetTip(strip)})");
+            string live = notebook.FindControl<NotebookScorecardView>("ScorecardTabPanel")!.FindControl<ExplainFlyoutButton>("ExplainGoalScorecardButton")!.LiveContextProvider!()!;
+            Require(live.EndsWith($"V_crit 34.3 kn ({mark})", StringComparison.Ordinal), "The live context is silent on the trim: " + live);
+        }
+        finally { window.Close(); }
     }
 
     private static void CheckUniversalNextActionsBars()

@@ -266,6 +266,30 @@ internal static class ExplainAndScorecardTests
             Equal(true, Clause(brief, "op.cavitation", drop with { CavMargin = 0.9 })!.EndsWith("| Violated", StringComparison.Ordinal));
         });
 
+        Check("TvR2_ModelContext_MarksAPointThatDoesNotCarryTheLoad", () =>
+        {
+            var brief = Brief("mass: 85 kg @stated;", "max_span: <= 840 mm hard @stated;");
+            var drop = Point("steep_drop", 24.0, 0.0, 0.2185) with { DepthUnset = false, CpMin = -0.5, Sigma = 1.02, CavMargin = 2.04, VCritKn = 34.3 };
+            string Line(CandidateOperatingPointSummary op)
+            {
+                var candidate = Candidate(op);
+                return RequirementScorecard.FormatSolverContext(RequirementScorecard.Evaluate(brief, candidate.ReqVersionId, candidate), candidate).Split('\n')[1];
+            }
+            Equal(true, Line(drop).EndsWith(" decides_nothing: not trimmed, the lift is 1.22 times the load", StringComparison.Ordinal), Line(drop));
+            Equal(false, Line(drop with { Cl = 0.1791 }).Contains("decides_nothing", StringComparison.Ordinal));
+        });
+
+        Check("TvR2_StoredDrag_IsReadThroughItsRuleOnly", () =>
+        {
+            // The stored names are for the record and for the runner that writes it. Every other reader takes Cd, WingOnlyLd, Ncrit2Ld and Ncrit4Ld.
+            string src = Path.Combine(PlacementTests.RepoRoot(), "src");
+            var readers = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+                .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && Path.GetFileName(f) is not ("NotebookRecords.cs" or "NotebookCandidateRunner.cs")
+                    && Regex.IsMatch(File.ReadAllText(f), @"\bStored(Cd|WingOnlyLd|Ncrit2Ld|Ncrit4Ld)\b")).Select(Path.GetFileName).ToArray();
+            Equal("", string.Join(", ", readers));
+        });
+
         Check("TvR2_StoredGlide_ThatLeftOutTheInducedDrag_IsReadNowhere", () =>
         {
             const string words = "Not assessed: it left out the induced drag";

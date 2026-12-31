@@ -189,6 +189,9 @@ public sealed record RevisionSnapshotInput(
     /// <summary>Why there is no <see cref="CruiseGlideLd"/>, where the reason is known.</summary>
     public string? CruiseGlideNotAssessed { get; init; }
 
+    /// <summary>In place of <see cref="CavitationVCritKnots"/>: a critical speed that decides nothing, with the reason.</summary>
+    public string? VCritNotAssessed { get; init; }
+
     /// <summary>The largest lift coefficient that the takeoff estimate assumes for every wing. The row names it.</summary>
     public const double AssumedTakeoffCl = 0.88;
 
@@ -386,20 +389,21 @@ public static class RevisionGoalScorecard
         }
 
         // 7. Cavitation onset V_crit
-        if (revisions.Any(r => r.CavitationVCritKnots.HasValue) || targets.MinVCritKnots.HasValue)
+        if (revisions.Any(r => r.CavitationVCritKnots.HasValue || r.VCritNotAssessed is not null) || targets.MinVCritKnots.HasValue)
         {
             rows.Add(BuildOptionalRow(
                 metricId: "vcrit_kn",
                 label: "Cavitation ceiling (V_crit)",
                 explainTopicId: "hydro.critical-speed-vcrit",
-                targetDisplay: targets.MinVCritKnots is { } vc ? $">= {Fmt(vc, "0.0")} kn" : ">= top speed",
+                targetDisplay: targets.MinVCritKnots is { } vc ? $">= {Fmt(vc, "0.0")} kn" : NoTarget,
                 revisions: revisions,
                 valueOf: r => r.CavitationVCritKnots,
                 formatValue: v => $"{Fmt(v, "0.0")} kn",
                 formatDelta: d => $"{Signed(d, "0.0")} kn",
                 classify: v => targets.MinVCritKnots is { } vc
                     ? (v >= vc ? GoalSatisfactionKind.Met : v >= vc * 0.94 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)
-                    : GoalSatisfactionKind.Informational));
+                    : GoalSatisfactionKind.Informational,
+                missing: r => r.VCritNotAssessed));
         }
 
         // 8. Pitching moment trim |Cm|
