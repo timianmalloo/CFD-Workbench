@@ -9,9 +9,14 @@ On each platform verify wants Core, Cli and the Python tests once, each part k/n
 Analysis group, and no check name twice in one project. It prints the time of each job. The job limit is 45 minutes, so a job
 that creeps from 20 to 40 minutes stays green: over SLOW_S it prints a warning, and only a person acts on it. A harness that
 hangs is seen only at the limit.
+
+Each checks.json names its run, attempt and commit, and verify takes only those of its own run and commit. Allowed is an earlier
+attempt of the same run: when only the failed jobs are started again, the good jobs keep what they said. That is safe, because
+one run has one commit, and a job that ran in two attempts replaces its file (overwrite in tests.yml).
 """
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -55,8 +60,8 @@ def read_harness(text):
     return {"names": names, "part": part, "empty": empty}
 
 
-def collect(logs, out, seconds):
-    result = {"seconds": seconds, "projects": {}, "python": 0}
+def collect(logs, out, seconds, this):
+    result = {"seconds": seconds, "source": this, "projects": {}, "python": 0}
     for project in ("Core", "Analysis", "Cli"):
         log = logs / f"{project}-harness.log"
         if log.is_file():
@@ -69,9 +74,19 @@ def collect(logs, out, seconds):
     (out / "checks.json").write_text(json.dumps(result), encoding="utf-8")
 
 
-def problems(jobs):
+def this_run():
+    return {"run": os.environ.get("GITHUB_RUN_ID"), "attempt": int(os.environ.get("GITHUB_RUN_ATTEMPT", 0)), "commit": os.environ.get("GITHUB_SHA")}
+
+
+def problems(jobs, this):
     """jobs: (platform, result of collect). What is missing from the whole run, or stands in it twice."""
     found = []
+    for platform, job in jobs:
+        source = job.get("source") or {}
+        if not this["run"] or not this["commit"] or source.get("run") != this["run"] or source.get("commit") != this["commit"] \
+                or not 1 <= source.get("attempt", 0) <= this["attempt"]:
+            found.append(f"{platform}: a job of run {source.get('run')}, attempt {source.get('attempt')}, commit {source.get('commit')}; "
+                         f"this is run {this['run']}, attempt {this['attempt']}, commit {this['commit']}")
     for platform in PLATFORMS:
         mine = [job for where, job in jobs if where == platform]
         for project in ("Core", "Cli"):
@@ -84,6 +99,9 @@ def problems(jobs):
         parts = sorted(tuple(job["projects"]["Analysis"]["part"] or (1, 1)) for job in mine if "Analysis" in job["projects"])
         if not parts or parts != [(k, len(parts)) for k in range(1, len(parts) + 1)]:
             found.append(f"{platform}: the parts of Analysis are {parts}, not each of n once")
+        for one in (job["projects"]["Analysis"] for job in mine if "Analysis" in job["projects"]):
+            if not one["names"]:
+                found.append(f"{platform}: Analysis {'/'.join(map(str, one['part'] or ['whole']))} ran without a check")
         for project in ("Core", "Analysis", "Cli"):
             ran = [job["projects"][project] for job in mine if project in job["projects"]]
             twice = sorted(name for name, count in Counter(name for one in ran for name in one["names"]).items() if count > 1)
@@ -105,7 +123,7 @@ def verify(folder):
         print(f"JOB-TIME {platform} {job['seconds']} s: {', '.join(what)}{', Python ' + str(job['python']) if job['python'] else ''}")
         if job["seconds"] > SLOW_S:
             print(f"::warning::{platform}: a harness job took {job['seconds']} s, over {SLOW_S} s")
-    found = problems(jobs)
+    found = problems(jobs, this_run())
     for line in found:
         print("WHOLE-RUN " + line)
     print(f"whole run: {len(jobs)} jobs, {len(found)} problems")
@@ -113,10 +131,12 @@ def verify(folder):
 
 
 def workflow_problem(text):
-    if WHOLE_JOB not in text:
-        return "tests.yml has no job `whole` with the text of WHOLE_JOB"
-    if len(re.findall(r"^  whole:", text, re.M)) != 1:
-        return "tests.yml has the job `whole` twice"
+    """The complete job, from its name to the next job, is WHOLE_JOB: a line added at its end counts too."""
+    jobs = re.findall(r"^  whole:.*?(?=^ {0,2}[^ \n#]|\Z)", text, re.M | re.S)
+    if [job.rstrip() for job in jobs] != [WHOLE_JOB.rstrip()] or len(re.findall(r"^jobs:", text, re.M)) != 1:
+        return "tests.yml has no job `whole` that is WHOLE_JOB and nothing more, once"
+    if re.search(r"^(?:defaults|\"defaults\"|'defaults'):", text, re.M):
+        return "tests.yml sets `defaults` for all jobs, which can change what `whole` runs"
     return None
 
 
@@ -130,26 +150,36 @@ def self_test():
             jobs += [(platform, {"seconds": 1, "projects": {"Core": harness("ab"), "Cli": harness("a")}, "python": 3}),
                      (platform, {"seconds": 1, "projects": {"Analysis": harness("xy", [1, 2])}, "python": 0}),
                      (platform, {"seconds": 1, "projects": {"Analysis": harness("z", [2, 2])}, "python": 0})]
+        for _, job in jobs:
+            job["source"] = {"run": "7", "attempt": 2, "commit": "abc"}
         return jobs
+
+    this = {"run": "7", "attempt": 3, "commit": "abc"}
 
     def planted(change):
         jobs = run()
         change(jobs)
-        return problems(jobs)
+        return problems(jobs, this)
 
     def second_rest(jobs):
         jobs[2] = jobs[0]
 
     rows = [
-        ("the whole run", problems(run()), None),
+        ("the whole run", problems(run(), this), None),
         ("no `rest` on one platform", planted(lambda jobs: jobs.pop(0)), "Core ran in 0 jobs"),
         ("an excluded part", planted(lambda jobs: jobs.pop(2)), "the parts of Analysis are [(1, 2)]"),
         ("one part twice", planted(lambda jobs: jobs[2][1]["projects"]["Analysis"].update(part=[1, 2])), "[(1, 2), (1, 2)]"),
         ("`rest` in place of a part", planted(second_rest), "Core ran in 2 jobs"),
         ("a job that ran nothing", planted(lambda jobs: jobs[1][1].update(projects={})), "the parts of Analysis"),
         ("no platform ARM64", planted(lambda jobs: jobs.__delitem__(slice(3, 6))), "windows-11-arm: Core ran in 0 jobs"),
-        ("no job at all", problems([]), "Core ran in 0 jobs"),
+        ("no job at all", problems([], this), "Core ran in 0 jobs"),
         ("one name in both parts", planted(lambda jobs: jobs[2][1]["projects"]["Analysis"]["names"].append("x")), "a check name twice: x"),
+        ("a part without a check", planted(lambda jobs: jobs[2][1]["projects"]["Analysis"].update(names=[])), "Analysis 2/2 ran without a check"),
+        ("a job of another run", planted(lambda jobs: jobs[1][1]["source"].update(run="6")), "a job of run 6, attempt 2, commit abc"),
+        ("a job of another commit", planted(lambda jobs: jobs[1][1]["source"].update(commit="old")), "a job of run 7, attempt 2, commit old"),
+        ("a job of a later attempt", planted(lambda jobs: jobs[1][1]["source"].update(attempt=4)), "a job of run 7, attempt 4, commit abc"),
+        ("a job that does not say its run", planted(lambda jobs: jobs[1][1].pop("source")), "a job of run None"),
+        ("a job of an earlier attempt of the same run", planted(lambda jobs: jobs[1][1]["source"].update(attempt=1)), None),
         ("no Python tests", planted(lambda jobs: jobs[0][1].update(python=0)), "the Python tests ran in 0 jobs"),
         ("a group without a check", planted(lambda jobs: jobs[1][1]["projects"]["Analysis"]["empty"].append("Labels")), "without a check: Labels"),
     ]
@@ -160,12 +190,16 @@ def self_test():
         (scratch / "logs").mkdir()
         (scratch / "logs/Core-harness.log").write_text("PASS A\n", encoding="utf-8")
         (scratch / "logs/python-unittest.log").write_text("Ran 91 tests in 20 s\n", encoding="utf-8")
-        collect(scratch / "logs", scratch / "out", 7)
+        collect(scratch / "logs", scratch / "out", 7, this)
         got = json.loads((scratch / "out/checks.json").read_text(encoding="utf-8"))
-        rows.append(("what a job collects", [] if got == {"seconds": 7, "projects": {"Core": harness("A")}, "python": 91} else [str(got)], None))
+        rows.append(("what a job collects", [] if got == {"seconds": 7, "source": this, "projects": {"Core": harness("A")}, "python": 91} else [str(got)], None))
     text = "jobs:\n" + WHOLE_JOB
     rows += [("the job in the workflow", [workflow_problem(text) or ""], ""),
              ("no job in the workflow", [workflow_problem("jobs:\n") or ""], "no job `whole`"),
+             ("a step added to the job", [workflow_problem(text + "        if: false\n") or ""], "no job `whole`"),
+             ("a key added to the job", [workflow_problem(text + "    continue-on-error: true\n  docs:\n    runs-on: x\n") or ""], "no job `whole`"),
+             ("another job behind it", [workflow_problem(text + "  docs:\n    runs-on: x\n") or ""], ""),
+             ("a shell for all jobs", [workflow_problem("defaults:\n  run:\n    shell: echo {0}\n" + text) or ""], "defaults"),
              ("a job that always passes", [workflow_problem(text.replace("&& python3", "|| python3")) or ""], "no job `whole`")]
     bad = 0
     for label, got, wanted in rows:
@@ -184,7 +218,7 @@ def main(arguments):
         print(problem or "tests.yml has the job `whole`")
         return 1 if problem else 0
     if len(arguments) == 3 and arguments[0] == "collect":
-        collect(ROOT / ".tmp-tests", Path(arguments[1]), int(arguments[2]))
+        collect(ROOT / ".tmp-tests", Path(arguments[1]), int(arguments[2]), this_run())
         return 0
     if len(arguments) == 2 and arguments[0] == "verify":
         return verify(Path(arguments[1]))
