@@ -116,6 +116,8 @@ public static class WingRequestReader
     private static readonly Regex PlusMinus = new(@"(?:\+\s*/?\s*[-–−]|±)\s*$", Options);
     /// <summary>Words by which a person corrects what stands before them in the same text.</summary>
     private static readonly Regex Correction = new(@"\b(?:(?:oh|ah|no)\b[,\s]+)?(?:sorry|correction|scratch\s+that|on\s+second\s+thought|i\s+mean(?:t)?|make\s+(?:that|it)|(?:no\b[,\s]+)?wait|actually)\b[,:]?|(?<=[,.;–—-]\s*)\bno,(?=\s)", Options);
+    /// <summary>Words by which a person says that something written before is not right.</summary>
+    private static readonly Regex TakeBack = new(@"\b(?:mis-?typed?|mis-?spoke|mis-?wrote|mistakes?|mistaken|typos?|wrong(?:ly)?|errors?|incorrect(?:ly)?|(?:i|we)\s+meant|meant\s+to|should\s+have\s+(?:been|said|read)|instead|forget\s+(?:that|it|the)|not\s+(?:right|correct))\b", Options);
     private static readonly Regex Adding = new(@"\b(?:also|too|as\s+well|plus|add)\b", Options);
 
     // assume: corner radii of 0.1 to 100 mm. The product admits one from 0.01 mm (TipCornerMath). If wrong, a real request is refused with its line.
@@ -558,6 +560,7 @@ public static class WingRequestReader
             foreach (var g in groups.Where(g => g.Unused is null)) Assign(g);
             LaterReplaces();
             NoTwoValues();
+            TakenBack();
             var speeds = new List<WingRequestSpeed>();
             var limits = new List<WingLimit>();
             var brief = new List<WingBriefValue>();
@@ -1238,6 +1241,39 @@ public static class WingRequestReader
             }
             var temperatures = groups.Where(g => g.Unused is null && g.Unit == UnitClass.Temperature).ToArray();
             if (temperatures.Select(g => g.Members[0].Typed).Distinct().Count() > 1) Drop(temperatures);
+        }
+
+        /// <summary>
+        /// A second statement of a quantity with another value opens the first one too, also where the second itself is not understood
+        /// ("I mistyped, it is 900 mm"). Otherwise a wing is planned for a value that the person took back.
+        /// </summary>
+        private void TakenBack()
+        {
+            for (int i = 1; i < groups.Count; i++)
+            {
+                var b = groups[i];
+                int from = groups[i - 1].End, to = Math.Min(i + 1 < groups.Count ? groups[i + 1].Start : text.Length, Math.Max(b.End, b.SentenceSpan.End));
+                string around = text[from..to];
+                bool back = TakeBack.IsMatch(around);
+                bool unclear = b.Unused?.Cause is WingUnusedCause.UnknownWord or WingUnusedCause.NoQuantity or WingUnusedCause.NoUnit or WingUnusedCause.Conflict;
+                if (!unclear && !(back && b.Unused?.Cause is null or WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing)) continue;
+                var earlier = groups.Take(i).Where(a => a.Unused is null && (b.Unit == UnitClass.None || a.Unit == b.Unit) && !a.Members.Select(Size).SequenceEqual(b.Members.Select(Size)) && !TwoEnds(a, b)).ToArray();
+                if (earlier.Length == 0) continue;
+                var named = back ? RolesIn(around) : OwnRoles(b);
+                var same = earlier.Where(a => NameOf(a).Overlaps(named)).ToArray();
+                if (same.Length == 0 && back)
+                    same = b.Unit == UnitClass.None ? [.. earlier.Where(a => a == earlier[^1] || a.Members[0].Limit == WingLimitKind.AspectRatio)]
+                        : NamedSpeed.Match(around) is { Success: true } speed && earlier.Where(a => SpeedName(a) == speed.Value[..3].ToLowerInvariant()).ToArray() is { Length: > 0 } called ? called : earlier;
+                // simplify: without a name and without such a word, a value of the same kind is a second statement where it lies near the only one
+                // before it. A far one, or one in brackets, is another thing. Upgrade: ask which quantity it is.
+                else if (same.Length == 0 && named.Count == 0 && b.Unit != UnitClass.None && !around.TrimStart().StartsWith("(", StringComparison.Ordinal) && b.Unused!.Cause != WingUnusedCause.Conflict && earlier.Length == 1 && Size(b.Members[0]) / Size(earlier[0].Members[0]) is > 0.6 and < 1.6) same = earlier;
+                if (same.Length == 0) continue;
+                Drop(same);
+                if (b.Unused is null) Drop([b]);
+            }
+
+            static double Size(Number n) => n.Unit switch { UnitClass.Length => Metres(n), UnitClass.Area => Shown(WingLimitKind.Area, n), _ => n.Typed };
+            static bool TwoEnds(Group a, Group b) => a.Members.Count == 1 && b.Members.Count == 1 && a.Relation != WingLimitRelation.About && b.Relation != WingLimitRelation.About && IsUpper(a.Relation) != IsUpper(b.Relation);
         }
 
         private void AddBrief(Group g, List<WingBriefValue> brief)

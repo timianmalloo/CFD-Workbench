@@ -18,6 +18,7 @@ internal static class WingRequestRuleTests
         Check("CouncilRequest_TwentyFiveMoreBriefs", TwentyFiveMore);
         Check("CouncilRequest_TwentyThirdRead", TwentyThird);
         Check("CouncilRequest_FormsAndSlips", FormsAndSlips);
+        Check("CouncilRequest_AValueThatIsTakenBackIsNotUsed", TakenBack);
         Check("CouncilRequest_ASecondBoundBelongsToTheQuantityBeforeIt", SecondBounds);
         Check("CouncilRequest_AQuotationIsNoWish", Quotations);
         Check("CouncilRequest_NoModelGetsAQuotation", NoModelGetsAQuotation);
@@ -372,6 +373,39 @@ internal static class WingRequestRuleTests
     }
 
     /// <summary>The second reference brief of the human, with headings and lists. The table is in the design, round r4.</summary>
+    /// <summary>
+    /// A second statement of a quantity opens the first, whatever the words between, also where the second is not understood. The words of a
+    /// correction can settle the second. They never bring the first back.
+    /// </summary>
+    private static void TakenBack()
+    {
+        // The first statement, the name of the quantity, the value behind it, and how the first and the second read when they are used.
+        (string First, string Name, string Second, string[] Used)[] quantities =
+        [
+            ("span 950 mm", "span", "900 mm", ["Span950"]), ("span under 950 mm", "span", "900 mm", ["Span<950"]), ("root chord 115 mm", "root chord", "125 mm", ["RootChord115"]),
+            ("tip chord 20 mm", "tip chord", "25 mm", ["TipChord20"]), ("area 800 cm2", "area", "900 cm2", ["Area800"]), ("area 650 to 800 cm2", "area", "700 to 850 cm2", ["Area>=650", "Area<=800"]),
+            ("AR 9", "aspect ratio", "10", ["AspectRatio9"]), ("12 to 18 kn", "speeds", "13 to 19 kn", ["12kn", "18kn"]), ("cruise 14 kn", "cruise", "16 kn", ["14kn", "cruise_speed~14"]),
+            ("sea water at 18 °C", "water", "22 °C", ["water18"]), ("depth 0.4 m", "depth", "0.5 m", ["depth0.4"]), ("90 kg rider", "weight", "84 kg", ["RiderMass90"])
+        ];
+        string[] words = ["{0}. I mistyped, it is {2}.", "{0}, I mistyped the {1}, it is {2}", "{0}. That was a typo. It should have been {2}.", "{0}. The {1} was wrong, it is {2}.", "{0}. My mistake: {2}.", "{0}. I meant to write {2}.", "{0}. Forget that, {2}.",
+            "{0}. Sorry, I mistyped the {1}: it is {2}.", "{0}. Sorry, {2}.", "{0}\nI mistyped, it is {2}", "{0}. The {1} should be {2} instead."];
+        var wrong = new List<string>();
+        int n = 0;
+        foreach (var q in quantities)
+            foreach (string pattern in words)
+                foreach (string frame in new[] { "{0}", "surf. {0}", "{0} Rounded tips." })
+                {
+                    string text = string.Format(CultureInfo.InvariantCulture, frame, string.Format(CultureInfo.InvariantCulture, pattern, q.First, q.Name, q.Second));
+                    n++;
+                    string[] read = Whole(text).Split(" ", StringSplitOptions.RemoveEmptyEntries);
+                    if (read.Any(q.Used.Contains)) wrong.Add($"\"{text}\": {string.Join(" ", read)}");
+                }
+        Require(wrong.Count == 0, $"{wrong.Count} of {n} texts use the value that is taken back:\n  " + string.Join("\n  ", wrong.Take(40)));
+        // Another quantity between the two stays, and so does what stands beside a value that is only turned away.
+        Table([("area 800 cm2, 10 to 20 kn. I mistyped the area, it is 900 cm2", "10kn 20kn 800:TwoValues 900:TwoValues"), ("span 950 mm, area 800 cm2. The span was wrong, it is 900 mm.", "Area800 950:TwoValues 900:NoQuantity"),
+            ("span 900 mm, not 950 mm", "Span900 950:TurnedAway"), ("rider 80 kg, my friend is 95 kg, 12 to 18 kn", "12kn 18kn RiderMass80 95:OtherThing"), ("area at least 700 cm2. The area should be under 900 cm2", "Area>=700 Area<900")]);
+    }
+
     private static void Structured()
     {
         string typed = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Self())!, "..", "fixtures", "wing-brief", "human-prompt-2-structured.txt")).ReplaceLineEndings("\n");
