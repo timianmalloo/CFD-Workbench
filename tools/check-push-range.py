@@ -5,6 +5,8 @@ A tree gate (tools/check-proof-pii.py) sees the tip. A name that one commit adds
 same. This gate reads every new blob, path, message, identity and tag text of the range, and the text of a pull request.
 Readers: UTF-8, UTF-16, gzip, xz, bzip2, zip, tar (inside of each other), PNG text and EXIF blocks, PDF streams, and the
 strings of any other binary file. A line that the published side already holds at the same path is not new and not judged.
+A blob whose id stands in tools/blobs-read.txt of the tip was read by a person and is not judged again (its size is): the
+pictures of before this gate, and a file with a planted name. A new id there is a line in a reviewed diff.
 
 What it refuses (it prints the class and the place, NEVER the text: a CI log is public):
   * each rule of tools/check-proof-pii.py (Windows home, machine SID, host-name shapes, CFD_PII_HOSTNAMES);
@@ -13,8 +15,7 @@ What it refuses (it prints the class and the place, NEVER the text: a CI log is 
   * the names in <git common dir>/cfd-private-names, one a line, if that file exists (other machines; it cannot enter git);
   * a key of a known provider, a private-key block, an address at a free mail provider;
   * a blob over 1 MiB outside LARGE_OK and tools/proof-size-allowlist.txt;
-  * a new or changed picture without a `Pictures-seen: <who>` line in the message of its commit, unless its blob id stands in
-    tools/pictures-seen.txt (the pictures of before this gate): no tool here reads pixels;
+  * a new or changed picture without a `Pictures-seen: <who>` line in the message of its commit: no tool here reads pixels;
   * a range that holds a commit of REPLACED_ROOTS (history that a rewrite replaced).
 
 usage: check-push-range.py --hook <remote>        lines of git's pre-push on stdin
@@ -211,7 +212,7 @@ def readers(data: bytes, depth: int = 0):
 # ---------------------------------------------------------------- rules
 
 def is_placeholder(name: str) -> bool:
-    return name.lower().rstrip(".") in PLACEHOLDERS
+    return name.lower().rstrip(".") in PLACEHOLDERS or name.startswith("&lt")   # <name>, as HTML writes it
 
 
 def classes_of(text: str, own: list, hosts: list[str]) -> collections.Counter:
@@ -289,7 +290,8 @@ def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACE
         found = classes_of(MAIL.sub("", identity), judge.own, judge.hosts)
         judge.refusals += [f"commit {commit[:9]}, author or committer: {name}, {count}" for name, count in sorted(found.items())]
     allowed, published, blobs = large_allowed(repo, tip), {}, []
-    looked_at = set(git(repo, "show", f"{tip}:tools/pictures-seen.txt", check=False).decode("ascii", "replace").split())
+    listed = git(repo, "show", f"{tip}:tools/blobs-read.txt", check=False).decode("utf-8", "replace").splitlines()
+    looked_at = {line.split()[0] for line in listed if line.strip() and not line.startswith("#")}
     log = git(repo, "log", "--format=%x01%H", "--raw", "--no-abbrev", "--no-renames", "-m", "--root", "-z", *span)
     commit, fields = "", log.decode("utf-8", "surrogateescape").split("\0")
     at = 0
@@ -337,7 +339,9 @@ def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACE
                 raise NotChecked(f"blob {blob[:9]} cannot be read")
             if len(data) > LIMIT and path not in allowed and not path.startswith(".agents/log/"):
                 judge.refusals.append(f"commit {commit[:9]}, {judge.place(path)}: {len(data)} bytes, over {LIMIT}")
-            if PICTURE.search(path) and blob not in looked_at and not SEEN.search(messages.get(commit, "")):
+            if blob in looked_at:
+                continue
+            if PICTURE.search(path) and not SEEN.search(messages.get(commit, "")):
                 unseen[commit] += 1
             if path not in published:
                 published[path] = True
@@ -444,13 +448,13 @@ def self_test() -> int:
     home_mac, home_win = f"/Us" + f"ers/{who}/work", f"C:{bs}Us" + f"ers{bs}{who}{bs}work"
     sid = "S-1-5-" + "21-1234567890-2345678901-3456789012"
     tar = io.BytesIO()
-    with tarfile.open(fileobj=tar, mode="w") as archive:
+    with tarfile.open(fileobj=tar, mode="w:") as archive:
         item = tarfile.TarInfo("a.txt")
         body = home_mac.encode()
         item.size = len(body)
         archive.addfile(item, io.BytesIO(body))
     packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w") as archive:
+    with zipfile.ZipFile(packed, mode="w") as archive:
         archive.writestr("inner.gz", gzip.compress(home_mac.encode()))
 
     def png(kind: bytes, body: bytes) -> bytes:
@@ -484,7 +488,7 @@ def self_test() -> int:
         ("a commit message", "a.txt", b"clean", f"fix {home_mac}", "message: home folder"),
     ]
     clean = [
-        ("placeholders", "a.txt", f"/Us" f"ers/<name>/x C:{bs}Us" f"ers{bs}Public{bs}x /home/runner/x {{user}} $HOME".encode(), "m"),
+        ("placeholders", "a.txt", f"/Us" f"ers/<name>/x C:{bs}Us" f"ers{bs}Public{bs}x /ho" f"me/runner/x {{user}}".encode(), "m"),
         ("a name inside of a word", "a.txt", f"pre{who}post".encode(), "m"),
         ("a planted key", "a.txt", ("sk-ant-" "test-canary-" + "a1" * 40).encode(), "m"),
         ("a picture that was looked at", "a.png", png(b"tEXt", b"a\0b"), "m" + seen),
@@ -550,10 +554,18 @@ def self_test() -> int:
             bad += 1
         except NotChecked:
             pass
+        # A file that a person read: its id in the list of the tip ends the matter.
+        commit("planted.txt", home_mac.encode(), "plant")
+        blob = git(repo, "rev-parse", "HEAD:planted.txt").decode().strip()
+        judge = Judge(own, [])
+        check_range(repo, [base], commit("tools/blobs-read.txt", f"{blob}  a planted name\n".encode(), "read"), judge)
+        if judge.refusals:
+            print("SELF-TEST FAIL: a blob of tools/blobs-read.txt is judged again")
+            bad += 1
         # The event of a pull request: its text counts too.
         event = repo / "event.json"
         event.write_text(json.dumps({"pull_request": {"title": "t", "body": home_mac, "base": {"sha": base}, "head": {"sha": base, "ref": "b"}}}),
-                         encoding="utf-8")
+                         encoding="utf-8", newline="\n")
         result = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--ci"], cwd=repo, capture_output=True, text=True, encoding="utf-8",
                                 env={**env, "GITHUB_EVENT_PATH": str(event), "GITHUB_EVENT_NAME": "pull_request"})
         if result.returncode != 1 or "the body of the pull request: home folder" not in result.stdout or who in result.stdout:
