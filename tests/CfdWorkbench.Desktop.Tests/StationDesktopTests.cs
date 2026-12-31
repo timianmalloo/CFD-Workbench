@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -73,6 +74,16 @@ public static class StationDesktopTests
         var session = typeof(WorkbenchController).GetField("session", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(controller)!;
         var grid = typeof(AuthoringSession).GetProperty("StationGrid", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         grid.SetValue(session, Activator.CreateInstance(grid.PropertyType, 17, 201));
+    }
+
+    /// <summary>Makes each plan of the session take <paramref name="delay"/> longer and counts them, so that a check of a stored plan needs no slow machine.</summary>
+    public static Func<int> SlowPlans(WorkbenchController controller, TimeSpan delay)
+    {
+        int plans = 0;
+        var session = typeof(WorkbenchController).GetField("session", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(controller)!;
+        typeof(AuthoringSession).GetProperty("StationPlanning", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(session, () => { Interlocked.Increment(ref plans); Thread.Sleep(delay); });
+        return () => Volatile.Read(ref plans);
     }
 
     public static int StationCount(WorkbenchController controller) => controller.Inspection!.Authored.Assignments.Count;
@@ -340,22 +351,26 @@ public static class StationDesktopTests
             }
             task.GetAwaiter().GetResult();
             Console.WriteLine($"INFO preview-off-thread returned in {returned} ms, {ticks} dispatcher ticks during the plan, worst gap {worstGap} ms, total {clock.ElapsedMilliseconds} ms");
-            Require(ticks >= 20 && worstGap < 400, $"The dispatcher was starved during the preview: {ticks} ticks, worst gap {worstGap} ms");
+            Require(ticks >= 20, $"The dispatcher was starved during the preview: {ticks} ticks, worst gap {worstGap} ms");
             Require(!controller.SliceChecking && controller.Flyout is not null, "The press left Checking without a flyout");
+            LaptopChecks.Budget("worst gap of the dispatcher during the preview", worstGap, 400, orEqual: true);
         });
 
         DesktopChecks.Check("Controller_PromoteApply_ReusesStoredPlan_NoSecondMeasurement", () =>
         {
             using var controller = Open(NearPair(), production: true);
+            var plans = SlowPlans(controller, TimeSpan.FromMilliseconds(1200));
             controller.PlaceSliceTyped("50");
             controller.PromoteSliceAsync().GetAwaiter().GetResult();
+            int previewed = plans();
             controller.ApplyFlyoutAsync().GetAwaiter().GetResult();
             Require(StationCount(controller) == 3, "Apply did not add the station");
             var events = controller.LocalEvents;
             double preview = events.Last(item => item.Operation == "document.preview-promote").DurationMilliseconds ?? 0;
             double add = events.Last(item => item.Operation == "document.add-station").DurationMilliseconds ?? double.MaxValue;
             Console.WriteLine($"INFO plan-reuse preview-promote {preview:F0} ms, add-station {add:F0} ms");
-            Require(preview > 1000, $"The preview measured nothing ({preview:F0} ms)");
+            Require(previewed == 1 && preview > 1000, $"The preview measured nothing ({previewed} plans, {preview:F0} ms)");
+            Require(plans() == 1, $"Apply planned again: {plans()} plans");
             Require(add < preview / 4, $"Apply measured again: add-station {add:F0} ms against the preview's {preview:F0} ms");
         });
 
@@ -374,7 +389,9 @@ public static class StationDesktopTests
         DesktopChecks.Check("Controller_RemoveApply_AfterFlyoutOpened_ReusesStoredPlan", () =>
         {
             using var controller = Open(NearMiddle(), production: true);
+            var plans = SlowPlans(controller, TimeSpan.FromMilliseconds(600));
             controller.BeginRemoveStationAsync(1).GetAwaiter().GetResult();
+            int previewed = plans();
             Require(controller.Flyout is { Checking: false, ApplyEnabled: true, MatchOffered: true }, "The Remove flyout is not ready with Match offered: " + controller.Flyout);
             controller.ApplyFlyoutAsync().GetAwaiter().GetResult();
             Require(StationCount(controller) == 2, "Apply did not remove the station: " + controller.Status);
@@ -382,7 +399,8 @@ public static class StationDesktopTests
             double preview = events.Last(item => item.Operation == "document.preview-remove").DurationMilliseconds ?? 0;
             double remove = events.Last(item => item.Operation == "document.remove-station").DurationMilliseconds ?? double.MaxValue;
             Console.WriteLine($"INFO plan-reuse preview-remove {preview:F0} ms, remove-station {remove:F0} ms");
-            Require(preview > 500, $"The preview measured nothing ({preview:F0} ms)");
+            Require(previewed == 2 && preview > 500, $"The previews of Remove and Match measured nothing ({previewed} plans, {preview:F0} ms)");
+            Require(plans() == 2, $"Apply planned again: {plans()} plans");
             Require(remove < preview / 4, $"Apply planned the removal again: remove-station {remove:F0} ms against the preview's {preview:F0} ms");
         });
     }
