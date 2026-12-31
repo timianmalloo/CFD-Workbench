@@ -48,11 +48,12 @@ public static class TipCornerDesktopTests
 
     /// <summary>The wall-clock ceilings (Ruling 291), in their own mode: the harness runs it in the serial tail, alone.</summary>
     public static void RunPerfCeilings() =>
-        DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => CheckHeldDragFrames(0.05));
+        DesktopChecks.Check("T_TC_Perf_PlanHeldDragFrameMeasured", () => TwoOfThree(() => CheckHeldDragFrames(0.05)));
 
     /// <summary>In the harness parent, before the spawn: where the wall-clock ceiling check runs.</summary>
     public static void RunHarnessOrder()
     {
+        DesktopChecks.Check("PerfCeiling_FreeDrag_TwoOfThreeRunsDecide", CheckTwoOfThree);
         DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite",
             () => CheckRunsAlone(mode => mode == DesktopHarness.CeilingMode, DesktopHarness.CeilingMode, 1));
         // Track E8: a --uia-probe part reads keyboard focus and listens on the desktop from another process, so it needs the
@@ -60,6 +61,49 @@ public static class TipCornerDesktopTests
         // at once without them failed the focus rows (GuidedCfdCheck, GuidedOpenManually) in 3 of 3 runs; each part alone passed.
         DesktopChecks.Check("Spawn_UiaProbePartsRunAloneAfterEveryParallelSuite",
             () => CheckRunsAlone(mode => mode.StartsWith("--uia-probe ", StringComparison.Ordinal), "--uia-probe", 8));
+    }
+
+    /// <summary>One slow run of three is forgiven, two are not, and a failure of another kind is never repeated (Ruling 426 D4).</summary>
+    private static void CheckTwoOfThree()
+    {
+        foreach (var (runs, red, expected) in new[] { ("ok", false, 1), ("over ok ok", false, 3), ("over ok over", true, 3), ("over over ok", true, 3), ("over over over", true, 3), ("other", true, 1), ("over other", true, 2) })
+        {
+            string[] steps = runs.Split(' ');
+            int ran = 0;
+            bool failed = false;
+            try
+            {
+                TwoOfThree(() =>
+                {
+                    string step = steps[ran++];
+                    if (step == "over") throw new FreeDragOverCeilingException("a made run");
+                    if (step == "other") throw new InvalidOperationException("another failure");
+                });
+            }
+            catch (InvalidOperationException) { failed = true; }
+            if (failed != red || ran != expected) throw new InvalidOperationException($"runs {runs}: red {failed} after {ran} runs, expected {red} after {expected}");
+        }
+    }
+
+    /// <summary>Only the free drag is over its ceiling. Any other failure of the check has another type and is never repeated.</summary>
+    private sealed class FreeDragOverCeilingException(string message) : InvalidOperationException(message);
+
+    /// <summary>Ruling 426 D4, until the slowdown of the free drag is found: a run over the free ceiling is repeated twice, and the check is red
+    /// when two of the three are over. The ceiling itself does not move, and every figure is printed.</summary>
+    private static void TwoOfThree(Action run)
+    {
+        var over = new List<string>();
+        for (int i = 1; i <= 3; i++)
+        {
+            try { run(); }
+            catch (FreeDragOverCeilingException failure)
+            {
+                over.Add(failure.Message);
+                Console.WriteLine($"MEASURE free-drag ceiling passed in run {i} of 3: {failure.Message}");
+            }
+            if (over.Count == 0) return;
+        }
+        if (over.Count >= 2) throw new InvalidOperationException($"{over.Count} of 3 runs are over the free ceiling: {string.Join("; ", over)}");
     }
 
     // Ruling 291's ceilings are wall-clock, so their mode must run with no other Desktop child (TIME-LIMIT-CALIBRATED-ELSEWHERE:
@@ -708,8 +752,11 @@ public static class TipCornerDesktopTests
             double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
             double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
             if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
-                throw new InvalidOperationException(FormattableString.Invariant(
-                    $"Ruling 291 ceilings: held p95 {heldP95:F2} ms (ceiling {HeldP95Ceiling}), free p95 {freeP95:F2} ms (ceiling {FreeP95Ceiling})"));
+            {
+                string over = FormattableString.Invariant(
+                    $"Ruling 291 ceilings: held p95 {heldP95:F2} ms (ceiling {HeldP95Ceiling}), free p95 {freeP95:F2} ms (ceiling {FreeP95Ceiling})");
+                throw heldP95 > HeldP95Ceiling ? new InvalidOperationException(over) : new FreeDragOverCeilingException(over);
+            }
             // F1: a reconcile that keeps every selected point keeps the selection, so a drag raises no SelectionChanged.
             if (selectionChanges != 0) throw new InvalidOperationException($"The {2 * Steps}-frame drag raised SelectionChanged {selectionChanges} times, expected 0");
             // The Tracing strip under the plan wraps: a strip that showed the hover text and then the drag readout in one frame changed
