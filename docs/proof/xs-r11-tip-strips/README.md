@@ -11,7 +11,7 @@ links:
 review-by: "2027-06-30"
 summary: >-
   Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under
-  it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, half to four fifths of it in the last strip before the square end of the cut. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on the four wings and on the plain ellipse.
+  it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, half to four fifths of it in the last strip before the square end of the cut. At equal lift of the whole inboard part (test 5) three of five new wings miss 1 % and one has no value, so 10 knots stays out of every order. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on the four wings and on the plain ellipse.
 ---
 
 # XS r11: tip strips beyond 30 degrees of sweep
@@ -168,3 +168,23 @@ For 1 to 3 the chord is c₀ √(1 - η²) with c₀ = 4 S / (π b), and the qua
 
 **It holds** when the difference is at most **1 %** at Ncrit 2 and at 4 on **all five**. **One miss on one of them, and 10 knots stays out of every order.** C, C3, R and B are shown and decide nothing: their numbers are known from section 5, with the whole strips.
 **Refused first:** the cut wing turned up by 0.5 degrees must miss on all five.
+
+## 7. Test 5: the result (after 8e67e266; one run)
+
+**It fails: 10 knots stays out of every order.** Of the five counted wings one holds, three miss and one has no value. The planted 0.5 degrees is refused on each wing that has a value (6 to 10 %).
+
+| Counted wing | Cut at | Inboard lift | Ncrit 2 / 4 (limit 1 %) | |
+|---|---|---|---|---|
+| Plain ellipse | 0.950, no 30 degrees | 98.9 % | +0.92 / **+1.63 %** | misses |
+| Shear S1 | 0.965 | 99.3 % | +0.31 / +0.65 % | holds |
+| Shear S2 | 0.942 | 98.5 % | none | **no value** |
+| Recipe Elliptical | 0.950, no 30 degrees | 98.7 % | **+1.32 / +2.20 %** | misses |
+| Recipe Low Sweep High Camber | 0.950, no 30 degrees | 98.6 % | **+1.45 / +2.37 %** | misses |
+| *Shown:* C, C3, R, B | 0.937, 0.971, 0.962, 0.989 | 98.3 to 99.9 % | at Ncrit 4: +1.17, +0.46, +0.57, +0.30 % | |
+
+- **S2 has no value because its outermost strip gives no sense:** at 0.99985 of the half span, swept by 87 degrees, the lattice puts the section at 279 degrees, and the section estimate refuses that. The product marks the outermost strip as not judged, but its drag is still needed for a sum. So on such a tip the wing drag has a hole, whatever its share.
+- **The three that miss have no strip past 30 degrees at all.** What they show is the price of a square end at 0.95 of the span, and not a fault of swept strips. The size goes with how much is cut off: the wings that lose 0.1 to 0.8 % of their lift stay under 0.7 %, those that lose 1.1 to 1.7 % come to 1.2 to 2.4 %.
+- *How I read it* (Inferred, after the result): taking a tip off changes the load of the strips beside the cut and with it their drag, near a lift coefficient of 0.9, on any wing. A test by cutting cannot tell this from a disturbance by the tip strips at 10 knots. The rule stands as written and decides.
+
+The run of S2 first ended with an error at that strip. The probe was then changed to name such a strip and to give no sum; the ellipse run again gave the same row to the last digit. The rule calls for a value on all five, so no value is no pass.
+

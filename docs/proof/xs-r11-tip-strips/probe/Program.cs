@@ -205,7 +205,15 @@ void Whole(string name, byte[] foil, double[] ellipse)
     var (part, at) = Trim(cut, lattice, speed, share * LoadNewton);
     var sections = RunPolarResolver.SectionsAt(foil, [.. full.Strips.Concat(part.Strips).Select(s => Math.Abs(s.Eta)).Distinct()]);
     double Drag(LatticeSolution wing, double angle, double shift, double ncrit, Func<LatticeStrip, double> weight) => wing.Strips.Sum(s => weight(s) * q * s.Chord * s.Dy
-        * source.Evaluate(sections[Math.Abs(s.Eta)], angle + shift + s.TwistDeg - s.InducedAngleDeg, speed * s.Chord / water.Nu, ncrit, CancellationToken.None).Prediction!.Cd);
+        * Cd(s, angle + shift + s.TwistDeg - s.InducedAngleDeg, ncrit));
+    // Where the product gives no section drag the sum is NaN, and the strip is named with the product's reason.
+    double Cd(LatticeStrip s, double angle, double ncrit)
+    {
+        NeuralFoilEvaluation value = source.Evaluate(sections[Math.Abs(s.Eta)], angle, speed * s.Chord / water.Nu, ncrit, CancellationToken.None);
+        if (value.Prediction is { } found) return found.Cd;
+        if (s.Eta > 0) Console.WriteLine($"missing\t{name}\t{s.Eta:0.000000}\t{s.SweepDeg:0.00}\t{s.ClLocal:0.0000}\t{angle:0.000}\t{speed * s.Chord / water.Nu:0}\t{ncrit}\t{value.Reason}");
+        return double.NaN;
+    }
     string Pair(Func<double, double> of) => $"{of(2):0.00000000}\t{of(4):0.00000000}";
     Console.WriteLine($"whole\t{name}\t{cutEta:0.000000}\t{(last == fine.Length - 1 ? 0 : 1)}\t{share:0.000000}\t{alpha:0.0000}\t{at:0.0000}\t{Pair(n => Drag(full, alpha, 0, n, _ => 1))}\t{Pair(n => Drag(full, alpha, 0, n, Inboard))}\t{Pair(n => Drag(part, at, 0, n, _ => 1))}\t{Pair(n => Drag(part, at, Shift, n, _ => 1))}\t{full.Strips.Sum(s => s.Chord * s.Dy):0.000000}\t{2 * fine[^1].Frame.SpanMeters:0.000000}");
 }

@@ -171,17 +171,18 @@ FIVE = ("ellipse", "S1", "S2", "Elliptical", "LowSweepHighCamber")
 def equal_whole(d, say=print):
     """Test 5 (README, section 6): True when all five hold. Raises when a planted angle is not refused."""
     assert all(name in d.five for name in FIVE), "not all five are there"
+    # A strip without a section drag gives no sum (NaN): the wing has no value, and by the rule that is no pass.
     say("test 5: equal lift of the whole inboard part, 10 kn (limit 1 % on each of the five)")
     good = []
     for name in (*FIVE, *(k for k in d.five if k not in FIVE)):
         cut, swept, share, alpha, at, f2, f4, i2, i4, c2, c4, p2, p4, area, span = d.five[name]
         change, planted = [100 * (c2 - i2) / f2, 100 * (c4 - i4) / f4], [100 * (p2 - i2) / f2, 100 * (p4 - i4) / f4]
-        assert name not in FIVE or all(abs(v) > 1 for v in planted), f"{name}: the planted 0.5 degrees is not refused: {planted}"
+        assert name not in FIVE or not any(abs(v) <= 1 for v in planted), f"{name}: the planted 0.5 degrees is not refused: {planted}"
         ok = all(abs(v) <= 1 for v in change)
         if name in FIVE:
             good.append(ok)
-        say(f"  {('holds' if ok else 'FAILS') if name in FIVE else 'shown'}  {name}: {change[0]:+.3f} / {change[1]:+.3f} % at Ncrit 2 / 4; cut at {cut:.4f}{'' if swept else ' (no 30 degrees)'}, inboard lift {100 * share:.2f} %, angle {alpha:.3f} and {at:.3f} deg, area {area * 1e4:.1f} cm2, span {span * 1e3:.1f} mm; planted {planted[0]:+.2f} / {planted[1]:+.2f} %")
-    say("  TEST 5: " + ("all five hold" if all(good) else f"{good.count(False)} of five miss; 10 kn stays out of every order"))
+        say(f"  {('holds' if ok else 'NO VALUE' if math.isnan(change[1]) else 'FAILS') if name in FIVE else 'shown'}  {name}: {change[0]:+.3f} / {change[1]:+.3f} % at Ncrit 2 / 4; cut at {cut:.4f}{'' if swept else ' (no 30 degrees)'}, inboard lift {100 * share:.2f} %, angle {alpha:.3f} and {at:.3f} deg, area {area * 1e4:.1f} cm2, span {span * 1e3:.1f} mm; planted {planted[0]:+.2f} / {planted[1]:+.2f} %")
+    say("  TEST 5: " + ("all five hold" if all(good) else f"{good.count(False)} of five do not hold; 10 kn stays out of every order"))
     return all(good)
 
 
