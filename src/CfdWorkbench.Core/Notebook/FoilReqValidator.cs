@@ -80,7 +80,7 @@ public static class FoilReqValidator
             ? DefaultKitMassKg
             : (hasBoard ? boardKg : 0.0) + (hasFoil ? foilKg : 0.0) + (hasKit ? kitKg : 0.0));
 
-        // 2. Water density (anchored on DisciplinePresets salt/fresh 15 C rows with temperature adjustment).
+        // 2. Use the same ITTC row as the operating point.
         if (!doc.Water.Temp.TryToCelsius(out double tempC) || tempC < 0.0 || tempC > 50.0)
         {
             blockingError = true;
@@ -327,21 +327,8 @@ public static class FoilReqValidator
         return false;
     }
 
-    /// <summary>
-    /// Computes water density matching <c>DisciplinePresets.DefaultSaltWater15C</c> (1026.0210 kg/m³) /
-    /// <c>DefaultFreshWater15C</c> (999.1026 kg/m³) at 15 °C with smooth quadratic ITTC thermal adjustment over [0, 50] °C.
-    /// </summary>
-    public static double ComputeWaterDensity(string waterKind, double tempC)
-    {
-        bool isSalt = string.Equals(waterKind, "salt", StringComparison.OrdinalIgnoreCase);
-        double rho15 = isSalt ? DisciplinePresets.DefaultSaltWater15C.Rho : DisciplinePresets.DefaultFreshWater15C.Rho;
-        double dt = tempC - 15.0;
-        if (Math.Abs(dt) < 1e-12) return rho15;
-        // Pure zero-I/O ITTC thermal expansion approximation matching ITTC table within < 0.15% over 0..50 C.
-        double linear = isSalt ? -0.215 : -0.150;
-        double quad = -0.0046;
-        return rho15 + linear * dt + quad * dt * dt;
-    }
+    public static double ComputeWaterDensity(string waterKind, double tempC) =>
+        IttcWater.At(tempC, string.Equals(waterKind, "salt", StringComparison.OrdinalIgnoreCase) ? SetupStore.SaltSalinityGPerKg : 0).Rho;
 
     private static bool TryReadMassField(
         FoilReqRider rider,

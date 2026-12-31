@@ -9,7 +9,8 @@ using CfdWorkbench.Core.Studio;
 namespace CfdWorkbench.Cli;
 
 /// <summary>Water and depth flags read by the shared parser. Null means the command left that answer unstated (FR-172).</summary>
-internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null);
+internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null,
+    bool ProjectKind = false, bool ProjectTemperature = false);
 
 /// <summary>What one console <c>/solve</c> did: the receipt the command line prints, and what ended (null when nothing ran).</summary>
 internal sealed record StudioSolveStep(StudioCommandOutcome Outcome, object? Report, bool AllConverged, string? RetentionNote = null, string? Assumed = null);
@@ -101,14 +102,23 @@ internal sealed class StudioSolveConsole
         {
             if (solve.Experiment && !kept.Experiment) kept = StudioOrchestrator.WithExperiment(kept).Draft;
             var stated = new ConsoleSolveOptions(options.Fresh ?? draftOptions.Fresh, options.WaterTempC ?? draftOptions.WaterTempC,
-                options.DepthMeters ?? draftOptions.DepthMeters);
+                options.DepthMeters ?? draftOptions.DepthMeters, options.Fresh is null && draftOptions.ProjectKind,
+                options.WaterTempC is null && draftOptions.ProjectTemperature);
             string? answer = StudioSolvePlan.WaterAnswer(options.Fresh, options.WaterTempC, options.DepthMeters);
             return (StudioOrchestrator.AnswerSimReq(kept, answer ?? ""), stated);
         }
 
         var first = StudioOrchestrator.StartSimReqGrill($"r{session.RevisionOf(snapshot.AcceptedId).Ordinal}", snapshot.SurfaceHash, solve.PointCount, solve.PressureArm, solve.Experiment, solve.Points);
-        // assume: a command line that states no water means the salt water at 15 C the run command has always used, and no depth means unknown;
-        // confirmed when the Owner rules on the console defaults (decision request); if wrong, only these two defaults change.
+        var project = OperatingPoints.ProjectWater(session);
+        options = options with
+        {
+            ProjectKind = options.Fresh is null && project.SalinityGPerKg.HasValue,
+            ProjectTemperature = options.WaterTempC is null && project.TemperatureC.HasValue,
+            Fresh = options.Fresh ?? (project.SalinityGPerKg.HasValue ? project.SalinityGPerKg == 0 : null),
+            WaterTempC = options.WaterTempC ?? project.TemperatureC
+        };
+        // assume: when neither command nor project supplies a field, use salt water at 15 C and leave depth unknown.
+        // Confirm with the Owner's ruling on console defaults. A different ruling changes the fallback and its receipt.
         return (StudioOrchestrator.AnswerSimReq(first.Draft,
             StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, options.DepthMeters, depthUnknownWhenUnstated: true)!), options);
     }
@@ -124,7 +134,11 @@ internal sealed class StudioSolveConsole
                 _ => string.Create(CultureInfo.InvariantCulture, $"a water temperature of {OperatingPoints.DefaultTemperatureC:0.#} C"),
             });
         if (options.DepthMeters is null) assumes.Add("depth unknown");
-        return assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
+        string? note = assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
+        if (!options.ProjectKind && !options.ProjectTemperature) return note;
+        string source = options.ProjectKind && options.ProjectTemperature ? "kind and temperature" : options.ProjectKind ? "kind" : "temperature";
+        string water = StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, null)!;
+        return $"Using {water} ({source} from the project)." + (note is null ? "" : " " + note);
     }
 
     private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, string? assumed, TextWriter live, bool print, CancellationToken ct)
@@ -192,7 +206,7 @@ internal sealed class StudioSolveConsole
     private async Task<StudioSolveStep> SweepAsync(AuthoringSession session, StudioSlashCommand.Solve solve, ConsoleSolveOptions options, TextWriter live, bool print,
         CancellationToken ct)
     {
-        var (step, _) = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
+        var (step, stated) = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
         var water = StudioSolvePlan.TryWater(step.Draft.WaterKind, step.Draft.WaterTemp);
         if (StudioSolvePlan.FirstSpeedRefusal(step.Draft.Speeds, step.Draft.Trims, step.Draft.Experiment, water) is { } refused)
             return Refuse(StudioSolvePlan.SpeedCode, refused);
@@ -212,7 +226,7 @@ internal sealed class StudioSolveConsole
         var plan = study.Plan();
         if (print)
         {
-            if (Assumptions(options) is { } assumed) await live.WriteLineAsync(assumed).ConfigureAwait(false);
+            if (Assumptions(stated) is { } assumed) await live.WriteLineAsync(assumed).ConfigureAwait(false);
             await live.WriteLineAsync(StudioSweepCopy.Started(study)).ConfigureAwait(false);
             await live.WriteLineAsync(plan.CheckedOn()).ConfigureAwait(false);
         }

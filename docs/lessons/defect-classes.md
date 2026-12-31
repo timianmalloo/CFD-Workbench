@@ -23,6 +23,11 @@ review-suggested:
 
 # Defect classes
 
+**A correct default can hide a dropped input (FR-199).** Check each candidate
+by source position, including a second value beside a used one. The CLI water
+checks read the stated value and default flag, the quoted words on stderr, or
+the refusal. Dropping the notice must fail the owner table, rider and fixture checks.
+
 **DATA-E recurrence · Validation detached from its candidate or derived identity.**
 The first compiling port sketch allowed Apply to receive an unrelated validation result;
 the first repair still allowed its public definition hash to be replaced independently.

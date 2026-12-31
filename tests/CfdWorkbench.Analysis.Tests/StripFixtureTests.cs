@@ -345,7 +345,7 @@ internal static class StripFixtureTests
     private static void Provenance()
     {
         WaterRecord water = WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg);
-        if (water.TableHash != WaterTable.PinnedHash || water.TableHash != Identity.Blake3(WaterTable.TableBytes))
+        if (water.TableHash != IttcWater.PinnedHash || water.TableHash != Identity.Blake3(IttcWater.TableBytes))
             throw new InvalidOperationException("hash " + water.TableHash);
         if (water.Source != WaterTable.Source) throw new InvalidOperationException(water.Source);
         Near(1026.0210, water.Rho, "salt rho");
@@ -355,11 +355,11 @@ internal static class StripFixtureTests
         Near(999.1026, fresh.Rho, "fresh rho");
         Near(1.1386e-6, fresh.Nu, "fresh nu");
         Near(1705.8, fresh.Pv, "fresh pv");
-        byte[] flipped = (byte[])WaterTable.TableBytes.Clone();
+        byte[] flipped = (byte[])IttcWater.TableBytes.Clone();
         flipped[flipped.Length / 2] ^= 0x01;
         try
         {
-            WaterTable.At(15, 0, flipped);
+            IttcWater.At(15, 0, flipped);
             throw new InvalidOperationException("a flipped table loaded");
         }
         catch (ContractError error)

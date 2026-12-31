@@ -17,8 +17,8 @@ internal static class OptimizeVerb
     private sealed record CliOptimizeSpec(
         string Name,
         string Tier,
-        double TemperatureC,
-        double SalinityGPerKg,
+        double? TemperatureC,
+        double? SalinityGPerKg,
         int MaxEvaluations,
         double WallBudgetSeconds,
         int Seed,
@@ -56,10 +56,15 @@ internal static class OptimizeVerb
             cancellation.ThrowIfCancellationRequested();
             if (analysis is null) throw new ContractError("ANA-METHOD-UNAVAILABLE", "no wing method is installed in this build");
             var spec = ParseSpec(specJson);
-            var water = analysis.Water(spec.TemperatureC, spec.SalinityGPerKg);
-
             using var session = await Cli.OpenAsync(input, cancellation);
-            var (defaultPoints, goalRef, _) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+            var (defaultPoints, goalRef, inherited) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+            var water = analysis.Water(spec.TemperatureC ?? inherited.TemperatureC, spec.SalinityGPerKg ?? inherited.SalinityGPerKg);
+            var project = OperatingPoints.ProjectWater(session);
+            var waterSource = new
+            {
+                temperature = spec.TemperatureC.HasValue ? "spec" : project.TemperatureC.HasValue ? "project" : "default",
+                salinity = spec.SalinityGPerKg.HasValue ? "spec" : project.SalinityGPerKg.HasValue ? "project" : "default"
+            };
             var points = spec.Points ?? defaultPoints;
             var objectives = OptimizationValidator.BuildDefaultObjectives(points);
             var constraints = OptimizationValidator.BuildDefaultConstraints(spec.IncludeRootBendingProxy, spec.RootBendingStated);
@@ -103,6 +108,7 @@ internal static class OptimizeVerb
                 {
                     schemaVersion = 1,
                     canQueue = true,
+                    water, waterSource,
                     definitionHash = OptimizationRecords.DefinitionHash(preview.Definition),
                     tier = preview.Definition.Tier,
                     operatingPoints = preview.OperatingPointCount,
@@ -139,6 +145,7 @@ internal static class OptimizeVerb
             {
                 schemaVersion = 1,
                 experimentId = outcome.Experiment.Id,
+                water, waterSource,
                 definitionHash = outcome.Experiment.DefinitionHash,
                 tier = outcome.Experiment.Definition.Tier,
                 terminationReason = outcome.TerminationReason,
@@ -231,8 +238,8 @@ internal static class OptimizeVerb
             return new CliOptimizeSpec(
                 Name: "CLI multipoint optimization",
                 Tier: SweepRecords.TierEstimator,
-                TemperatureC: 15.0,
-                SalinityGPerKg: OperatingPoints.SaltSalinityGPerKg,
+                TemperatureC: null,
+                SalinityGPerKg: null,
                 MaxEvaluations: 12,
                 WallBudgetSeconds: 60.0,
                 Seed: 42,
@@ -247,8 +254,8 @@ internal static class OptimizeVerb
             var root = doc.RootElement;
             string name = root.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "CLI multipoint optimization";
             string tier = root.TryGetProperty("tier", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : SweepRecords.TierEstimator;
-            double temp = root.TryGetProperty("temperatureC", out var tc) ? tc.GetDouble() : 15.0;
-            double sal = root.TryGetProperty("salinityGPerKg", out var sc) ? sc.GetDouble() : OperatingPoints.SaltSalinityGPerKg;
+            double? temp = root.TryGetProperty("temperatureC", out var tc) ? tc.GetDouble() : null;
+            double? sal = root.TryGetProperty("salinityGPerKg", out var sc) ? sc.GetDouble() : null;
             int maxEvals = root.TryGetProperty("maxEvaluations", out var me) ? me.GetInt32() : 12;
             double wall = root.TryGetProperty("wallBudgetSeconds", out var wb) ? wb.GetDouble() : 60.0;
             int seed = root.TryGetProperty("seed", out var sd) ? sd.GetInt32() : 42;

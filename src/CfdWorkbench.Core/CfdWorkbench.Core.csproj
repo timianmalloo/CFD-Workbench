@@ -10,6 +10,7 @@
     <PackageReference Include="Rhino3dm" Version="8.35.0" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../CfdWorkbench.Analysis/IttcWater.csv" LogicalName="CfdWorkbench.Core.IttcWater.csv" />
     <EmbeddedResource Include="CatalogData\**\*">
       <LogicalName>CfdWorkbench.Core.CatalogData.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
