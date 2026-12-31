@@ -5,6 +5,7 @@
     <Content Include="..\..\DESIGN.md" Link="DESIGN.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\CfdWorkbench.Core.Tests\Fixtures\planform-verbs\**\*" Link="Fixtures\planform-verbs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\CfdWorkbench.Desktop\Assets\example.foil" Link="Assets\example.foil" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\fixtures\wing-brief\brief-styles.json" LinkBase="fixtures\wing-brief" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\Shared\LoopbackServer.cs" Link="Shared\LoopbackServer.cs" />
     <Compile Include="..\Shared\FakeCfdRunSubstrate.cs" Link="Shared\FakeCfdRunSubstrate.cs" />
     <Compile Include="..\Shared\SetupStubWorld.cs" Link="Shared\SetupStubWorld.cs" />

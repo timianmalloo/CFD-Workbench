@@ -27,7 +27,24 @@ public sealed record WingStrategyCandidateRecord(
     string SourceBlake3,
     string SurfaceHash,
     IReadOnlyList<string> FoilDslBase64Chunks,
-    bool GeometryCertified);
+    bool GeometryCertified)
+{
+    /// <summary>The stated sizes that this outline cannot hold. Null when it holds all. Not written: a strategy file has no stated ranges.</summary>
+    [JsonIgnore] public IReadOnlyList<WingGaveWay>? GaveWay { get; init; }
+    /// <summary>The words ask for a rounded tip, and the edges of this outline leave no room for one.</summary>
+    [JsonIgnore] public bool TipStaysSharp { get; init; }
+}
+
+/// <summary>A stated size that this outline cannot hold beside the others, and the value that the built wing has.</summary>
+public sealed record WingGaveWay(WingLimitKind Kind, WingLimitRelation Relation, double Stated, double Actual, bool Wish = false);
+
+/// <summary>What a speed of a wing is when it is not simply measured with its drag.</summary>
+public enum WingSpeedState { NotMet, LowestSteady, NoDrag, NoDragBeyondMethod, Added }
+
+/// <summary><see cref="WingSpeedState.NotMet"/> holds the lift coefficient that the speed needs and the most that the wing gives.
+/// <paramref name="BeyondMethod"/>: the pressure screen is not passed there, and the wing is at or beyond the limits of the lift method, so the screen informs.</summary>
+public sealed record WingSpeedNote(double SpeedKn, WingSpeedState State, double? NeededCl = null, double? GivenCl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool BeyondMethod = false);
 
 public sealed record WingStrategyReport(
     int SchemaVersion,
@@ -116,7 +133,35 @@ public sealed record WingGoalSeekCandidateResult(
     string SourceBlake3,
     string SurfaceHash,
     IReadOnlyList<string> FoilDslBase64Chunks,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WingSpeedCavitation>? SpeedCavitation = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WingSpeedCavitation>? SpeedCavitation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WingSpeedNote>? SpeedNotes = null)
+{
+    // SpeedNotes: the stated speeds that are not met, the lowest steady speed that stands for them, and the measured speeds without a
+    // drag. Written only when there is one, and the report then has UnmetSpeedSchemaVersion. Every other report stays as it was.
+
+    /// <summary>The lowest speed at which the wing trims, to 0.1 kn. Null when it was not asked for. Not written.</summary>
+    [JsonIgnore] public double? LowestSteadySpeedKn { get; init; } = SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady)?.SpeedKn;
+
+    /// <summary>The stated sizes that its outline cannot hold, as in its recipe. Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<WingGaveWay>? GaveWay { get; init; }
+    [JsonIgnore] public bool TipStaysSharp { get; init; }
+
+    /// <summary>0: it holds every stated size. 1: it misses a wish, such as "about 115 mm". 2: it is outside a constraint, and it is never chosen for the person.</summary>
+    [JsonIgnore] public int Misses => GaveWay?.Any(g => g.Relation != WingLimitRelation.About && !g.Wish) == true ? 2 : GaveWay is { Count: > 0 } || TipStaysSharp ? 1 : 0;
+
+    /// <summary>The pressure screen at the added lowest speed when it is not passed and the wing is at or beyond the lift method there (Ruling 428).</summary>
+    [JsonIgnore] public WingSpeedCavitation? LowestSteadyScreen => SpeedNotes?.FirstOrDefault(n => n.BeyondMethod) is { } added ? (SpeedCavitation ?? []).FirstOrDefault(c => c.SpeedKn == added.SpeedKn) : null;
+
+    /// <summary>The speeds over which the mean drag is taken, or null when it is over every measured speed.</summary>
+    [JsonIgnore] public IReadOnlyList<double>? DragSpeedsKn => NoDragSpeedsKn.Count == 0 ? null
+        : [.. (SpeedCavitation ?? []).Select(c => c.SpeedKn).Where(v => !NoDragSpeedsKn.Contains(v))];
+
+    /// <summary>The smallest margin of the pressure screen, with its own speed and angle. The critical speed is taken at the angle of one speed and says nothing of another.</summary>
+    [JsonIgnore] public WingSpeedCavitation? SmallestMargin => (SpeedCavitation ?? []).Where(c => c.Margin is not null).MinBy(c => c.Margin);
+
+    /// <summary>The measured speeds without a drag: above the section data, or with a part of the wing outside the lift method.</summary>
+    [JsonIgnore] public IReadOnlyList<double> NoDragSpeedsKn => [.. (SpeedNotes ?? []).Where(n => n.State is WingSpeedState.NoDrag or WingSpeedState.NoDragBeyondMethod).Select(n => n.SpeedKn).Order()];
+}
 
 public sealed record WingGoalSeekReport(
     int SchemaVersion,
@@ -141,6 +186,11 @@ public sealed record WingGoalSeekReport(
 public static class WingReportModels
 {
     public const int CurrentSchemaVersion = 1;
+    /// <summary>
+    /// A goal-seek report with a wing that does not fly at a stated speed, or that has no drag at a measured one. An earlier build skips a
+    /// member that it does not know, and it would show such a wing, and a mean over some speeds, without that word. It refuses this version instead. Every other report keeps version 1.
+    /// </summary>
+    public const int UnmetSpeedSchemaVersion = 2;
     public const string BriefArtifactKind = "wing-brief";
     public const string StrategyArtifactKind = "wing-strategy";
     public const string GoalSeekArtifactKind = "wing-goal-seek";

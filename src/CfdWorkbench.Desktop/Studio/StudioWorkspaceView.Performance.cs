@@ -23,7 +23,7 @@ public sealed partial class StudioWorkspaceView
     private UnitPreferences? curveUnits;
 
     private string ForceText(double newtons) =>
-        FormattableString.Invariant($"{Labels.Force(newtons, DisplayUnits):0.##} {Labels.ForceUnit(DisplayUnits)}");
+        double.IsNaN(newtons) ? StudioCopy.NotRecorded : FormattableString.Invariant($"{Labels.Force(newtons, DisplayUnits):0.##} {Labels.ForceUnit(DisplayUnits)}");
     private string SpeedText(double mps) =>
         FormattableString.Invariant($"{Labels.Speed(mps, DisplayUnits):0.##} {Labels.SpeedUnit(DisplayUnits)}");
     private string KnotText(double knots) => SpeedText(knots * DisciplinePresets.KnotsToMps);
@@ -162,8 +162,7 @@ public sealed partial class StudioWorkspaceView
         {
             lines.Add($"{selected.CandidateSlug} · " + (selected.Feasible ? "feasible" : WingGuardReason(selected)));
             if (selected.WeightedDragN > 0) lines.Add($"Candidate drag · {ForceText(selected.WeightedDragN)}");
-            if (selected.CriticalCavitationSpeedKn is double critical && input.TopSpeedKnots is double target)
-                lines.Add($"Candidate cavitation margin · {KnotText(critical - target)}");
+            if (selected.SmallestMargin is { } screen) lines.Add(MarginLine(screen));
         }
         lines.Add(FormattableString.Invariant($"Brief · AR {input.MinAspectRatio:0.##}–{input.MaxAspectRatio:0.##} · span {input.MaxSpanMm:0} mm · taper {input.TipTaperRatio:0.##}"));
         lines.Add(plan.DiagnosisSummary);

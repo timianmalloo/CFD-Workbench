@@ -484,6 +484,8 @@ public static class StudioCopy
     public const string WingNoBriefYet =
         "Compile a wing brief first with /wing brief before running /wing strategize."; // COPY-1577
 
+    /// <summary>A brief was compiled, and newer words ended it.</summary>
+    public static string WingBriefIsOlder(string command) => $"Your words changed since the last brief. Run /wing brief, then {command}."; // COPY-1577
     public const string WingNoStrategyYet =
         "Run /wing brief and /wing strategize before running /wing goal-seek."; // COPY-1578
 
@@ -546,6 +548,76 @@ public static class StudioCopy
     public static string WingBriefRefused(string reason) =>
         $"Could not compile wing brief: {reason}"; // COPY-1595
 
+    /// <summary>A brief by flags stops at an earlier text that was refused, because a default would stand in for its values.</summary>
+    public static string WingBriefEarlierRefused(string reason) =>
+        $"Your earlier brief was refused and none was accepted since: {reason} Type a new brief, or state load, speeds, span and area as flags."; // COPY-2158
+    public const string WingBriefBoundsReason = "Check discipline, load, span, area, and speed bounds.";
+
+    // CN r4, step 0: what became of each stated value of a brief.
+    /// <summary>Every value of the brief in the words of the person, beside what was read. The person sees it before anything is screened.</summary>
+    public static string WingBriefStated(string words, string outcome) => $"Stated \"{words}\": {outcome}"; // COPY-2134
+    public static string WingBriefRead(string reading) => $"read as {reading}."; // COPY-2135
+    public static string WingBriefPlanned(string value) => $" The recipe plans {value}."; // COPY-2136
+    public const string WingBriefNotPartOfRecipe = " The recipe does not use it."; // COPY-2137
+    public static string WingBriefKeptValues(string values) => $"Kept from your earlier words or answers: {values}."; // COPY-2320
+    public static string WingBriefAssumed(string what, string used) => $"No {what} in your words: {used} assumed."; // COPY-2321
+    public const string WingBriefKept = " Kept from your earlier words."; // COPY-2138
+    public static string WingBriefReplacedBy(string flag) => $" Replaced by your {flag}."; // COPY-2138
+    public const string WingBriefUpperLoad = " The recipe counts it in full."; // COPY-2139
+    public static string WingBriefNotUsed(string cause, string? example) => $"not used: {cause}." + (example is null ? "" : $" Type for example \"{example}\"."); // COPY-2145
+    public static string WingBriefUnknownWord(string? word) => word is null ? "Workbench cannot tell what the words do to the value" : $"Workbench does not know what \"{word}\" does to the value"; // COPY-2146
+    public static string WingBriefTurnedAway(string? word) => word is null ? "your words turn it away" : $"your word \"{word}\" turns it away"; // COPY-2157
+    public const string WingBriefIsWind = "it is a wind or a current, no speed of the foil"; // COPY-2147
+    public const string WingBriefNoQuantity = "the words do not say what it measures"; // COPY-2148
+    public const string WingBriefNoUnit = "it has no unit"; // COPY-2149
+    public const string WingBriefTwoValues = "there is more than one value for it, and Workbench does not choose"; // COPY-2151
+    public const string WingBriefConflict = "the words beside it can be read in more than one way"; // COPY-2152
+    public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
+    public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
+    public static string WingBriefOfThing(string thing) => $"it is read as a value of the {thing}"; // COPY-2322
+    public static string WingBriefWishes(IEnumerable<string> words) => $"In words, for the council. The recipe does not use them: {string.Join("; ", words)}."; // COPY-2324
+    public static string WingBriefGoal(bool met) => met ? " A goal, not a limit." : " A goal, not a limit. The recipe does not meet it."; // COPY-2325
+    public const string WingBriefNotation = "its comma, its blank or its fraction can be read in two ways"; // COPY-2327
+    public const string WingBriefOutOfRange = "no foil has this value"; // COPY-2328
+    public static string WingBriefNoDiscipline(string assumed) => $"Your words name no discipline that Workbench knows: {assumed} assumed."; // COPY-2329
+    public static string WingBriefNoStyle(string assumed) => $"Wing foiling without a style: {assumed} assumed."; // COPY-2330
+    public const string WingBriefEachWing = " Each recipe wing shows its own."; // COPY-2333
+    public static string WingSpeedNotMet(string speed, double needed, double given) => string.Create(CultureInfo.InvariantCulture, $"Your {speed} is not met: it needs a lift coefficient of {needed:0.00}, and this wing gives {given:0.00} at 10 degrees."); // COPY-2334
+    public static string WingSteadyFrom(string speed) => $"The lift method trims this wing from {speed}, at 10 degrees. Stall is not modelled; the real lowest speed may be higher."; // COPY-2335
+    public static string WingNoDragAt(string speed) => $"No drag at {speed}: the wing passes Reynolds 1,000,000 there, where the checked section data ends."; // COPY-2336
+    public static string WingDragNotAssessed(string speed) => $"Drag at {speed} is not assessed: part of the wing is beyond the lift method at this speed."; // COPY-2349
+    public static string WingDragOver(string low, string high, string speeds, string missing, bool several = false) => $"Mean drag {low} or {high} over {speeds}. {missing} {(several ? "are" : "is")} not in it. Compare wings over the same speeds only."; // COPY-2345
+    public static string WingPressureScreen(string speed, double margin, string station) => string.Create(CultureInfo.InvariantCulture, $"Pressure screen at {speed}: margin {margin:0.00} at {station}, with the wing at 10 degrees, beyond the lift method. A screen, not a prediction."); // COPY-2347
+    public static string WingSmallestMargin(string margin, string speed, string station, string angle) => $"Smallest pressure margin {margin}, at {speed}, at {station}, with the section at {angle} degrees. A screen, not a prediction."; // COPY-2450
+    public static string WingScreenScope(string depth) => $"Pressure screens on this card: smooth wing, steady straight flight, deep-water pressures at {depth} m; no roughness, gust, turn or tip vortex."; // COPY-2456
+    public static string WingSizesConflict(string span, string area, string gives, string asked) => $"Span {span} and area {area} give an aspect ratio of {gives}, not {asked}. Which of the three may give way?"; // COPY-2458
+    public static string WingPromoteAlthough(string speeds) => $"Promote, although {speeds} is not met"; // COPY-2451
+    public static string WingCorners(string leading, string trailing) => leading == trailing ? $"Tip corners rounded by {leading} mm." : $"Tip corners rounded by {leading} mm at the leading edge and {trailing} mm at the trailing edge."; // COPY-2452
+    public static string WingWishNotUsed(string words) => $" \"{words}\" is not used by the recipe yet."; // COPY-2453
+    public const string WingOrder = "The order of these wings takes their drag and a pressure screen."; // COPY-2455
+    public static string WingPromotedAlthough(string speeds) => $" {speeds} is not met."; // COPY-2454
+    public static string WingOutside(string size, string stated) => $"Outside your constraints: {size}, you asked for {stated}. No size of this outline holds every value that you state."; // COPY-2346
+    public static string WingGaveWay(string size, string stated, string actual) => $"Gave way: {size} is {actual}, not {stated}. No size of this outline holds every value that you state."; // COPY-2337
+    public static string WingPromoteUnmet(string speeds) => $"This wing does not fly at {speeds}, which you state. It is offered for review and is not promoted by this command."; // COPY-2338
+    public const string WingPromoteOutside = "It is shown for review and is not promoted."; // COPY-2348
+    public const string WingAllUnmet = "Next step: no wing flies at every speed that you state. Read the lines above, then change a speed, the area or the load."; // COPY-2339
+    public const string WingTipStaysSharp = "Gave way: the rounded tip. The edges of this outline leave no room for it."; // COPY-2344
+    public static string WingBriefQuoted(IEnumerable<string> words) => $"Quoted, not used as a wish, and not sent to any model: {string.Join("; ", words.Select(w => "\"" + First(w) + "\""))}."; // COPY-2340
+    private static string First(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 12 } many ? string.Join(' ', many.Take(12)) + " …" : words;
+    public static string WingBriefSlip(string typed, string read) => $" Workbench took \"{typed}\" for \"{read}\"."; // COPY-2341
+    public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
+    public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343
+    public const string WingBriefSizesWait = " Workbench checks your sizes against each other when this one is clear."; // COPY-2326
+    public const string WingBriefReadBack = "What Workbench read:"; // COPY-2323
+    public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
+    public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156
+    public const string WingBriefSpeedAdded = "added by Workbench"; // COPY-2140
+    public static string WingBriefDragNotAssessedRoot(string speed) =>
+        $"drag not assessed above {speed} in this water: the root passes Reynolds 1,000,000, where the checked section data ends. A limit of the data, not of the wing"; // COPY-2141
+    public const string WingBriefDragNotAssessedTip = "drag not assessed: the Reynolds number of the tip is under the checked range (50,000 to 1,000,000)"; // COPY-2142
+    public const string WingBriefPointInside = "inside the checked range"; // COPY-2143
+    public const string WingBriefHighLift = "The lowest speed needs a lift coefficient above 0.82. A larger area or a higher first speed lowers it."; // COPY-2144
+
     /// <summary>The setup reads decimal notation. Keep the precision of the brief even for values normally printed with an exponent.</summary>
     public static string WingTemperature(WaterRecord water) => WaterTemperatureText.Of(new FoilReqQty(water.TemperatureC, "C"));
 
@@ -560,8 +632,11 @@ public static class StudioCopy
     public static string WingWaterOutsideTable(FoilReqQty stated) =>
         $"Water at {WaterTemperatureText.Of(stated)} is outside the ITTC table (0 to 50 °C). State a temperature in that range."; // COPY-1941
 
-    public static string WingWaterUnreadable(string written) =>
-        $"The water temperature \"{written}\" cannot be read as one value. Write one number with its unit, for example \"22 °C\"."; // COPY-1944
+    /// <summary>The one question that a brief can leave open (Ruling 426 D2). Nothing is computed before its answer.</summary>
+    public static string WingWaterQuestion(string written, double defaultC) =>
+        $"Which water temperature? \"{written}\" is not one value that Workbench understands. Type one number with its unit, for example \"22 °C\", or take the default of {defaultC:0.##} °C."; // COPY-1944
+    public static string WingWaterDefault(double defaultC) => $"Use {defaultC:0.##} °C"; // COPY-2331
+    public const string WingWaterNotUsed = "it is not one value that Workbench understands"; // COPY-2332
 
     /// <summary>The water of an optimization study, beside the water its Studio screen uses: the screen's command carries no water.</summary>
     public static string TradeoffWater(WaterRecord? study) => (study is null
@@ -695,6 +770,8 @@ public static class StudioCopy
         "Review the design council terms above, then choose Send council run. Nothing was sent.";
     public const string CouncilConsentDeclinedReceipt =
         "Design council declined. Nothing was sent.";
+    public const string CouncilConsentClosedReceipt =
+        "Design council closed, because your words changed. Nothing was sent. Run /wing brief, then /wing council."; // COPY-2159
     public const string CouncilNothingToStop = "No design council run is active.";
     public const string CouncilStoppingReceipt = "Stopping the design council run and keeping completed results\u2026";
     public const string CouncilNoBriefYet =

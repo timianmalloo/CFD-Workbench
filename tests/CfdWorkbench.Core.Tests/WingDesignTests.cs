@@ -20,6 +20,7 @@ internal static class WingDesignTests
         Check("WingDesign_MultiSectionSeeder_ArchAndOutlineVariantsCertify", ArchAndOutlineVariantsCertify);
         Check("WingDesign_MultiSectionSeeder_RefusesLinkMissingStationSubMinTipAndThinTe", MultiSectionSeederRefusesViolations);
         Check("WingDesign_MultiSectionSeeder_ExplicitThinTeOverrideRecordsFlaggedProvenance", ExplicitThinTeOverrideRecordsFlagged);
+        Check("WingRecipe_DeclaredEdgeIsNoPass", DeclaredEdgeIsNoPass);
         Check("WingDesign_ReportModels_DataEChunkRoundTripAndTamperRejection", DataEChunkRoundTripAndTamperRejection);
         Check("WingDesign_ReportModels_LexDSlugSanitizer", LexDSlugSanitizer);
         Check("WingDesign_AssistantWingStrategy_ValidatesGenOnlyLab01Ai03AndForbiddenFields", AssistantWingStrategyValidation);
@@ -205,7 +206,6 @@ internal static class WingDesignTests
         Equal(result1.SurfaceHash, result2.SurfaceHash);
         Equal(true, result1.ManufacturingCheck.MeetsTeFloor);
         Equal(true, result1.ManufacturingCheck.RootSparZoneOk);
-        Equal("Verified", result1.ManufacturingProvenance);
 
         string dslText = Encoding.UTF8.GetString(result1.FoilDslBytes);
         Equal(true, dslText.Contains("foildsl \"4.3\"", StringComparison.Ordinal));
@@ -348,6 +348,20 @@ internal static class WingDesignTests
         var seeded = MultiSectionRecipeSeeder.EmitFoilDsl(spec);
         Equal("Flagged", seeded.ManufacturingProvenance);
         Equal(false, seeded.ManufacturingCheck.MeetsTeFloor);
+    }
+
+    /// <summary>The recipe repeats the thickness that was asked for. Nothing measures the edge of the emitted wing there.</summary>
+    private static void DeclaredEdgeIsNoPass()
+    {
+        foreach (double mm in new[] { 0.40, 0.50, 2.0 })
+        {
+            var seeded = MultiSectionRecipeSeeder.EmitFoilDsl(new MultiSectionWingSpec(
+                WingName: "Declared Edge", SpanMeters: 0.900, RootChordMeters: 0.115, TipChordMeters: 0.040, PlanformOutline: PlanformOutline.StraightMedian,
+                ArchFamily: ArchFamily.Flat, ArchAngleDeg: 0.0, SweepQuarterChordDeg: 4.0, WashoutDeg: -1.0,
+                Stations: [new("root", 0.0, "cfdw-glide-root-115", 0.110), new("55%", 0.55, "cfdw-speed-082", 0.082), new("tip", 1.0, "cfdw-tip-ramp-084", 0.080)],
+                TeThicknessMm: mm));
+            Equal("Declared, not measured", seeded.ManufacturingProvenance);
+        }
     }
 
     private static void DataEChunkRoundTripAndTamperRejection()

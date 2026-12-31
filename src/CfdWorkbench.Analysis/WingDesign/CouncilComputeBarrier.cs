@@ -130,8 +130,8 @@ public static class CouncilComputeBarrier
 
         var te = record.ManufacturingCheck;
         rows.Add(new($"{prefix}.te-floor.trailing-edge", display, generation, "manufacturing", "te-floor", "trailing-edge",
-            double.IsFinite(te.MinTeThicknessMm) ? te.MinTeThicknessMm : null, "mm", te.RequiredTeFloorMm, "<",
-            !te.MeetsTeFloor && !brief.AllowThinTeOverride));
+            double.IsFinite(te.MinTeThicknessMm) ? te.MinTeThicknessMm : null, "mm", te.RequiredTeFloorMm, "none",
+            null, Reason: "declared, not measured"));
 
         bool hasMetrics = double.IsFinite(measured.WeightedDragN) && measured.WeightedDragN > 0;
         if (!hasMetrics)

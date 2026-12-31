@@ -743,8 +743,9 @@ internal static class WingGoalSeekVerb
 
         using var doc = await ReadBoundedJsonAsync(path, cancellation);
         var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var svEl) || svEl.ValueKind != JsonValueKind.Number || !svEl.TryGetInt32(out int version) || version != WingReportModels.CurrentSchemaVersion)
-            throw new ContractError("WING-ARTIFACT-INVALID", "Artifact schemaVersion must be 1.");
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var svEl) || svEl.ValueKind != JsonValueKind.Number || !svEl.TryGetInt32(out int version) ||
+            version != WingReportModels.CurrentSchemaVersion && !(version == WingReportModels.UnmetSpeedSchemaVersion && root.TryGetProperty("artifactKind", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == WingReportModels.GoalSeekArtifactKind))
+            throw new ContractError("WING-ARTIFACT-INVALID", "Artifact schemaVersion must be 1, or 2 for a goal-seek report with an unmet speed or a missing drag.");
         if (!root.TryGetProperty("artifactKind", out var kindEl) || kindEl.ValueKind != JsonValueKind.String)
             throw new ContractError("WING-ARTIFACT-INVALID", "Artifact must declare artifactKind.");
 
@@ -842,6 +843,7 @@ internal static class WingGoalSeekVerb
                     tier1Screens = c.Tier1Screens,
                     proxies = c.Proxies,
                     guardVerdict = c.GuardVerdict,
+                    speedNotes = c.SpeedNotes?.Select(n => UnmetLine(n, c.DragSpeedsKn)),
                     c.SourceBlake3,
                     c.SurfaceHash,
                     principles = c.RuleCitations.Select(r => new { r.RuleId, r.Title, confidence = r.Confidence.ToString(), r.Rationale })
@@ -1047,6 +1049,16 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync("Next step: run cfd-workbench wing goal-seek and verify leading candidates with 3D RANS.");
     }
 
+    /// <summary>What the Studio says of the same speed (COPY-2334 to COPY-2336).</summary>
+    private static string UnmetLine(WingSpeedNote note, IReadOnlyList<double>? dragSpeeds) => note.State switch
+    {
+        WingSpeedState.NotMet => string.Create(CultureInfo.InvariantCulture, $"The stated {note.SpeedKn:0.##} kn is not met: it needs a lift coefficient of {note.NeededCl:0.00}, and this wing gives {note.GivenCl:0.00} at 10 degrees."),
+        WingSpeedState.LowestSteady => string.Create(CultureInfo.InvariantCulture, $"The lift method trims this wing from {note.SpeedKn:0.##} kn, at 10 degrees. Stall is not modelled; the real lowest speed may be higher.") + (note.BeyondMethod ? " The pressure screen is not passed there. The wing is beyond the lift method, so it is a screen, not a prediction." : ""),
+        WingSpeedState.Added => string.Create(CultureInfo.InvariantCulture, $"{note.SpeedKn:0.##} kn is added by Workbench."),
+        WingSpeedState.NoDragBeyondMethod => string.Create(CultureInfo.InvariantCulture, $"Drag at {note.SpeedKn:0.##} kn is not assessed: part of the wing is beyond the lift method at this speed."),
+        _ => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the wing passes Reynolds 1,000,000 there, where the checked section data ends. The mean drag is over {string.Join(" and ", (dragSpeeds ?? []).Select(v => v.ToString("0.##", CultureInfo.InvariantCulture)))} kn.")
+    };
+
     private static async Task WriteHumanExplainGoalSeekAsync(TextWriter output, WingGoalSeekReport report, IReadOnlyList<WingGoalSeekCandidateResult> candidates)
     {
         await output.WriteLineAsync($"EXPLAIN WING GOAL-SEEK | {report.Brief.Discipline} | Status: {report.VerificationStatus} | Evaluations: {report.EvaluationsRun}");
@@ -1054,6 +1066,7 @@ internal static class WingGoalSeekVerb
         {
             string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
+            foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             if (c.Feasible)
             {

@@ -583,7 +583,7 @@ public static class StudioExplainBuilder
             parts.Add($"area {area.Format()}");
         foreach (var ar in foilReq.Envelope.Where(c => c.Key == "target_ar" && c.Quantity != null))
             parts.Add($"AR {ar.Comparator} {ar.Quantity!.Format()}");
-        foreach (var goal in foilReq.Objectives.Where(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind == "@stated"))
+        foreach (var goal in foilReq.Objectives.Where(o => o.Key is "takeoff_speed" or "top_speed" && (o.Tag.Kind == "@stated" || o.Tag.Rationale?.StartsWith(StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) == true)))
             if (goal.Quantity != null)
                 parts.Add($"{goal.Key.Replace('_', ' ')} {goal.Comparator} {goal.Quantity.Format()}");
         if (foilReq.References.Count > 0)
