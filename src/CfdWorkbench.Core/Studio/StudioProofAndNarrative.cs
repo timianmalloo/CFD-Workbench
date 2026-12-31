@@ -377,7 +377,9 @@ public static class StudioNarrativeBuilder
 
     private static string BuildIntentRecap(StudioNarrativeInput input)
     {
-        if (input.FoilReq is null)
+        // The document of a wing without a brief holds the defaults of the program: they are no target of the person.
+        if (input.FoilReq is not { } doc || !doc.Rider.Fields.Select(f => f.Tag).Concat(doc.Envelope.Select(c => c.Tag)).Concat(doc.Objectives.Select(o => o.Tag))
+            .Concat(doc.Stiffness is { } stiff ? [stiff.LaminateTag, stiff.MaxTipDeflection?.Tag] : Array.Empty<FoilReqTag?>()).Any(IsStated))
         {
             return string.Create(CultureInfo.InvariantCulture,
                 $"Active hydrofoil revision {input.RevisionLabel} spans {input.SpanMeters * 1000.0:0} mm with {input.AreaSquareMeters * 1e4:0} cm2 projected area (AR {input.AspectRatio:0.00}).");
@@ -387,14 +389,16 @@ public static class StudioNarrativeBuilder
         {
             $"{input.FoilReq.Brief.Discipline} hydrofoil ({input.FoilReq.Brief.Skill} rider)"
         };
-        if (input.FoilReq.Rider.Find("mass") is { } mass)
+        if (input.FoilReq.Rider.Find("mass") is { } mass && IsStated(mass.Tag))
             parts.Add($"rider mass {mass.Quantity.Format()}");
-        if (input.FoilReq.FindConstraint("max_span")?.Quantity is { } sp)
+        if (input.FoilReq.FindConstraint("max_span") is { Quantity: { } sp } span && IsStated(span.Tag))
             parts.Add($"span <= {sp.Format()}");
         if (StatedKnots(input.FoilReq, "cavitation_ceiling") is { } cav)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation target >= {cav:0.#} kn"));
-        if (input.FoilReq.Stiffness is { } st)
-            parts.Add($"{st.Laminate} {st.Construction.Replace('_', ' ')} stiffness target");
+        if (input.FoilReq.Stiffness is { } st && IsStated(st.LaminateTag))
+            parts.Add($"{st.Laminate} {st.Construction.Replace('_', ' ')}");
+        if (input.FoilReq.Stiffness?.MaxTipDeflection is { Quantity: { } bend } limit && IsStated(limit.Tag))
+            parts.Add($"bending <= {bend.Format()}");
 
         return "Design target: " + string.Join(", ", parts) + ".";
     }
@@ -447,11 +451,14 @@ public static class StudioNarrativeBuilder
 
     /// <summary>The speed the brief asks the wing to reach without cavitation, in knots.</summary>
     public static double? CavitationTargetKnots(FoilReq2Document? foilReq) =>
-        StatedKnots(foilReq, "cavitation_ceiling") ?? StatedKnots(foilReq, "top_speed") ?? ResolveObjectiveKnots(foilReq, "max_speed");
+        StatedKnots(foilReq, "cavitation_ceiling") ?? StatedKnots(foilReq, "top_speed") ?? StatedKnots(foilReq, "max_speed");
 
     /// <summary>A goal that a person stated: a default, and a speed that Workbench inferred, is no target. The end of a stated range is one.</summary>
     private static double? StatedKnots(FoilReq2Document? doc, string key) =>
-        doc?.FindObjective(key)?.Tag is { } tag && (tag.Kind == "@stated" || tag.Rationale?.StartsWith(StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) == true) ? ResolveObjectiveKnots(doc, key) : null;
+        IsStated(doc?.FindObjective(key)?.Tag) ? ResolveObjectiveKnots(doc, key) : null;
+
+    private static bool IsStated(FoilReqTag? tag) =>
+        tag is not null && (tag.Kind == "@stated" || tag.Rationale?.StartsWith(StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) == true);
 
     private static double? ResolveObjectiveKnots(FoilReq2Document? doc, string key)
     {

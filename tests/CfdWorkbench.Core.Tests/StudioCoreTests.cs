@@ -120,6 +120,7 @@ internal static class StudioCoreTests
         Check("Studio_SlashEdit_PlanformParityDualRailDeltaAndFlagValidation", TestSlashEditPlanformParityAndSiblings);
         Check("Studio_BriefExtractor_OpenWingGuardComparatorsAndRanges", TestBriefExtractorComparatorsRangesAndOpenWingGuard);
         Check("Studio_BriefExtractor_AWishForStiffnessIsNoNumber", TestStiffnessWish);
+        Check("Studio_Narrative_AWingWithoutABriefHasNoTargets", TestDefaultsAreNoTargets);
         Check("Studio_EditIntentExtractor_ComparativeGrillingQuantifiedAutoRunAnd4StageOrder", TestEditIntentExtractorAndComparativeGrilling);
         Check("Studio_SetChordDimension_ValidatorSchemaEvalSuiteAnd4StagePlanning", TestSetChordDimensionValidatorSchemaAndPlanning);
         Check("Studio_SlashCommandAst_EveryFieldHasAuthoritativePerturbationCoverage", TestSlashCommandAstAuthoritativePerturbation);
@@ -369,6 +370,28 @@ internal static class StudioCoreTests
         var kept = StudioBriefExtractor.ExtractFromPlainText("as stiff as possible", stated).Document.Stiffness!.MaxTipDeflection!;
         Must(kept is { Tag.Kind: "@stated", Quantity.Value: 1.0 }, $"a stated 1.0 % became {kept.Quantity?.Format()} {kept.Tag.Kind}");
         Must(StudioNarrativeBuilder.BuildNarrative(new StudioNarrativeInput(stated, "r1", 0.88, 0.08, 9.7, TipDeflectionPercentSemispan1g: 1.4)).GoalEvaluations.Single(r => r.GoalName == "Bending and twist stiffness").Status == "Gap", "a stated limit judges");
+    }
+
+    /// <summary>A wing that was opened without a brief has the defaults of the program in its document. None of them is a target of the person.</summary>
+    private static void TestDefaultsAreNoTargets()
+    {
+        const string dsl = "foilreq \"2.0\" { brief { discipline: wingfoil-race; skill: advanced; } rider { mass: 85 kg TAG; } water { kind: salt TAG; temp: 15 C TAG; } envelope { max_span: <= 1050 mm soft(0.8) TAG; } stiffness { construction: skin_over_core TAG; laminate: ud-hm-carbon-175 TAG; max_tip_deflection: <= 2.0 % soft(0.8) TAG; scope: \"sizing-only-not-structural-signoff\"; } objectives { cavitation_ceiling: >= 28 kn high TAG; takeoff_speed: <= 10 kn medium TAG; } }";
+        StudioAssessmentNarrative Of(string tag)
+        {
+            var parsed = FoilReq2Parser.Parse(dsl.Replace("TAG", tag, StringComparison.Ordinal));
+            return StudioNarrativeBuilder.BuildNarrative(new StudioNarrativeInput(parsed.Document ?? throw new InvalidOperationException(parsed.ErrorMessage), "r1", 0.88, 0.08, 9.7,
+                LocalGlideLd: 20, LocalVCritKnots: 24, LocalTakeoffKnots: 12, TipDeflectionPercentSemispan1g: 2.4));
+        }
+        foreach (string tag in new[] { "@defaulted", "@inferred" })
+        {
+            var none = Of(tag);
+            Must(none.GoalEvaluations.All(r => r.Status is "Computed" or "Pending"), tag + ": " + string.Join(" / ", none.GoalEvaluations.Select(r => r.GoalName + " " + r.TargetDisplay + " " + r.Status)));
+            Must(!none.DesignIntentRecap.Contains("Design target", StringComparison.Ordinal) && !none.DesignIntentRecap.Contains("85 kg", StringComparison.Ordinal) && !none.DesignIntentRecap.Contains("1050", StringComparison.Ordinal) && none.DesignIntentRecap.Contains("spans 880 mm", StringComparison.Ordinal), tag + ": " + none.DesignIntentRecap);
+            Must(!none.FullPlainText.Contains("28 kn", StringComparison.Ordinal) && !none.FullPlainText.Contains("28.0", StringComparison.Ordinal), none.FullPlainText);
+        }
+        var stated = Of("@stated");
+        Must(stated.GoalEvaluations.Count(r => r.Status == "Gap") == 3, string.Join(" / ", stated.GoalEvaluations.Select(r => r.GoalName + " " + r.Status)));
+        Must(stated.DesignIntentRecap == "Design target: wingfoil-race hydrofoil (advanced rider), rider mass 85 kg, span <= 1050 mm, cavitation target >= 28 kn, ud-hm-carbon-175 skin over core, bending <= 2 %.", stated.DesignIntentRecap);
     }
 
     private static void TestMauiBriefAndArch()
