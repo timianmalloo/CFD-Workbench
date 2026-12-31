@@ -67,8 +67,9 @@ public static class ResultsService
     }
 
     /// <summary>
-    /// Maps surface Cp or Cf scalar values cleanly over <see cref="Placement.Surface"/> (ADR-0010 single placement authority).
-    /// Desktop receives these placed starboard nodes and applies only camera + <see cref="Point3.Port"/>.
+    /// The placed wing (<see cref="Placement.Surface"/>, ADR-0010 single placement authority) with the range and the table of a sample's surface
+    /// field. The nodes have no value: the sample does not say where on the wing its values lie, and a spread by list order would invent it.
+    /// Desktop applies only camera + <see cref="Point3.Port"/>.
     /// </summary>
     public static SurfaceFieldProjection ProjectSurfaceField(
         AuthoringSession session,
@@ -91,43 +92,21 @@ public static class ResultsService
             : sample.SurfaceCpData;
 
         var nodes = new List<SurfaceScalarNode>(surface.Sections.Count * chordSamples);
-        var tableEntries = new List<(string Location, double? Value, string? UnavailableReason, string? Flag)>(surface.Sections.Count * chordSamples);
-        double minVal = double.PositiveInfinity;
-        double maxVal = double.NegativeInfinity;
-        bool anyFinite = false;
-
-        int flatIndex = 0;
         foreach (var section in surface.Sections)
-        {
-            int count = section.Upper.Count;
-            for (int c = 0; c < count; c++)
+            foreach (var pt in section.Upper)
+                nodes.Add(new SurfaceScalarNode(section.Eta, pt.X, pt.Y, pt.Z, null));
+
+        if (sourceField is null)
+            return new SurfaceFieldProjection(sample.RunId, variable, "dimensionless", snapshot.SurfaceHash, null, null, nodes, sample.Provenance, sample.TableTwin)
             {
-                var pt = section.Upper[c];
-                double? val = null;
-                if (sourceField is not null && sourceField.Values.Count > 0)
-                {
-                    int mappedIdx = sourceField.Values.Count == 1
-                        ? 0
-                        : (int)((long)flatIndex * (sourceField.Values.Count - 1) / Math.Max(1, surface.Sections.Count * count - 1));
-                    double raw = sourceField.Values[Math.Clamp(mappedIdx, 0, sourceField.Values.Count - 1)];
-                    if (double.IsFinite(raw))
-                    {
-                        val = raw;
-                        if (raw < minVal) minVal = raw;
-                        if (raw > maxVal) maxVal = raw;
-                        anyFinite = true;
-                    }
-                }
+                NoValuesReason = sample.SourceKind == "local" ? FieldEvidenceManifest.LocalSurfaceCpNotAssessed : $"Unavailable — {variable} field not present in this sample"
+            };
 
-                nodes.Add(new SurfaceScalarNode(section.Eta, pt.X, pt.Y, pt.Z, val));
-                double xFrac = count > 1 ? (double)c / (count - 1) : 0.0;
-                string loc = string.Create(CultureInfo.InvariantCulture, $"η {section.Eta:0.00} · x/c {xFrac:0.00}");
-                tableEntries.Add((loc, val, val is null ? $"{variable} field not present in this sample" : null, val is null ? "Unavailable" : "OK"));
-                flatIndex++;
-            }
-        }
-
-        string unit = sourceField?.Unit ?? "dimensionless";
+        double minVal = sourceField.Values.Min();
+        double maxVal = sourceField.Values.Max();
+        var tableEntries = sourceField.Values.Select((v, i) =>
+            (sourceField.Locations is { } places && i < places.Count ? places[i] : $"value {i}", (double?)v, (string?)null, (string?)"OK")).ToList();
+        string unit = sourceField.Unit;
         string cmap = string.Equals(variable, "Cp", StringComparison.Ordinal)
             ? ProvenanceStrip.VikCrameri
             : ProvenanceStrip.BatlowCrameri;
@@ -135,7 +114,7 @@ public static class ResultsService
         var provenance = ProvenanceStrip.BuildProvenance(
             variable: variable,
             unit: unit,
-            rangeWithBasis: anyFinite ? ProvenanceStrip.FormatRange(minVal, maxVal, "sample-range") : ProvenanceStrip.NotRecorded,
+            rangeWithBasis: ProvenanceStrip.FormatRange(minVal, maxVal, "sample-range"),
             methodTierAndVersion: sample.MethodTierAndVersion,
             sourceRunAndSample: ResultsProjection.FormatRunSampleLabel(sample.RunId, sample.AlphaDeg, sample.SpeedMs),
             depthBasis: sample.Provenance.DepthBasis,
@@ -149,11 +128,14 @@ public static class ResultsService
             Variable: variable,
             Unit: unit,
             SurfaceHash: snapshot.SurfaceHash,
-            MinValue: anyFinite ? minVal : null,
-            MaxValue: anyFinite ? maxVal : null,
+            MinValue: minVal,
+            MaxValue: maxVal,
             Nodes: nodes,
             Provenance: provenance,
-            TableTwin: tableTwin);
+            TableTwin: tableTwin)
+        {
+            NoValuesReason = ResultsProjection.RangeOnlyNote
+        };
     }
 
     /// <summary>
@@ -257,8 +239,6 @@ public static class ResultsService
         string? dragNotAssessed = null;
         double? cm = null;
         var tableEntries = new List<(string Location, double? Value, string? UnavailableReason, string? Flag)>();
-        var cpValues = new List<double>();
-        var cpLocations = new List<string>();
 
         if (completed && run.Strips.Count > 0)
         {
@@ -287,8 +267,6 @@ public static class ResultsService
                 string loc = string.Create(CultureInfo.InvariantCulture, $"η {strip.Eta:0.000}");
                 string? flag = strip.Provisional ? Labels.TipNotJudged : "OK";
                 tableEntries.Add((loc, loading, null, flag));
-                cpValues.Add(-strip.ClLocal);
-                cpLocations.Add(loc);
             }
         }
         else if (!intact)
@@ -302,7 +280,6 @@ public static class ResultsService
 
         var manifest = FieldEvidenceManifest.BuildLocalVlmManifest(
             run.RunId,
-            hasPanelCp: completed && cpValues.Count > 0,
             hasForceVectors: completed,
             hasSpanwiseLoading: completed && run.Strips.Count > 0);
 
@@ -310,7 +287,6 @@ public static class ResultsService
         double? rangeMin = tableEntries.Where(e => e.Value is not null).Select(e => e.Value).DefaultIfEmpty(null).Min();
         double? rangeMax = tableEntries.Where(e => e.Value is not null).Select(e => e.Value).DefaultIfEmpty(null).Max();
 
-        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
         string methodLabel = run.Tier == "estimator"
             ? $"{Labels.EstimatorChip} ({run.Method.Id} {run.Method.Version})"
             : $"{Labels.VlmChip} ({run.Method.Id} {run.Method.Version})";
@@ -333,22 +309,6 @@ public static class ResultsService
             associationAndTimeBasis: "strip · local calculation",
             tableTwinRowCount: tableTwin.Rows.Count);
 
-        SampleFieldData? cpData = completed && cpValues.Count > 0
-            ? new SampleFieldData(
-                RunId: run.RunId,
-                SampleLabel: string.Create(CultureInfo.InvariantCulture, $"α {run.Op.AlphaDeg:0.0}° · V {Labels.Speed(run.Op.Speed, prefs):0.00} {Labels.SpeedUnit(prefs)}"),
-                MeshHash: null,
-                Variable: "Cp",
-                Unit: "dimensionless",
-                Association: "strip",
-                MethodTierAndVersion: methodLabel,
-                DepthBasis: depthBasis,
-                EvidenceLabel: evidenceLabel,
-                AssociationAndTimeBasis: "strip · local calculation",
-                Values: cpValues,
-                Locations: cpLocations)
-            : null;
-
         return new UnifiedResultSample(
             SampleId: run.RunId,
             RunId: run.RunId,
@@ -368,10 +328,11 @@ public static class ResultsService
             Manifest: manifest,
             Provenance: provenance,
             TableTwin: tableTwin,
-            SurfaceCpData: cpData,
+            SurfaceCpData: null,
             SurfaceCfData: null)
         {
-            DragNotAssessed = dragNotAssessed
+            DragNotAssessed = dragNotAssessed,
+            HRefMeters = run.Op.HRef
         };
     }
 
@@ -390,7 +351,7 @@ public static class ResultsService
             run.RunId,
             admitted ? runEvidence : [],
             hasForceVectors: admitted && run.ResidualSummary is not null,
-            hasSpanwiseLoading: admitted && run.ResidualSummary is not null);
+            hasSpanwiseLoading: false); // a solved run stores its total forces and no strip loads
 
         string methodLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})";
         string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum, unitPreferences);
@@ -431,7 +392,7 @@ public static class ResultsService
             {
                 cpData = new SampleFieldData(run.RunId, sampleLbl,
                     run.MeshHash ?? surfaceEv.MeshHash, "Cp", cpRange.Unit, surfaceEv.Association, methodLabel, depthBasis, evidenceLabel, assocBasis,
-                    [cpRange.Min, 0.5 * (cpRange.Min + cpRange.Max), cpRange.Max], ["min", "mid", "max"]);
+                    [cpRange.Min, cpRange.Max], ["min", "max"]);
             }
 
             if (diskCf is { Count: > 0 })
@@ -443,7 +404,7 @@ public static class ResultsService
             {
                 cfData = new SampleFieldData(run.RunId, sampleLbl,
                     run.MeshHash ?? surfaceEv.MeshHash, "Cf", cfRange.Unit, surfaceEv.Association, methodLabel, depthBasis, evidenceLabel, assocBasis,
-                    [cfRange.Min, 0.5 * (cfRange.Min + cfRange.Max), cfRange.Max], ["min", "mid", "max"]);
+                    [cfRange.Min, cfRange.Max], ["min", "max"]);
             }
         }
 
@@ -502,7 +463,10 @@ public static class ResultsService
             Provenance: provenance,
             TableTwin: tableTwin,
             SurfaceCpData: cpData,
-            SurfaceCfData: cfData);
+            SurfaceCfData: cfData)
+        {
+            HRefMeters = run.Op.HRef
+        };
     }
 
     private static (List<double>? Cp, List<double>? Cf, List<string>? Locations) TryReadSurfaceRaw(

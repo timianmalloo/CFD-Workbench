@@ -33,6 +33,7 @@ internal static class ResultsServiceTests
         Check("ResultsService_UnifiesLocalVlmAndCfd_NoCrossTierAveraging", ResultsService_UnifiesLocalVlmAndCfd_NoCrossTierAveraging);
         Check("ResultsService_TryReadSurfaceRaw_RejectsTraversalRootedAndSymlinkPaths", ResultsService_TryReadSurfaceRaw_RejectsTraversalRootedAndSymlinkPaths);
         Check("ParaViewHandoff_HonestAbsence_And_InjectedProcessOnlyLaunch", ParaViewHandoff_HonestAbsence_And_InjectedProcessOnlyLaunch);
+        TruthfulValuesTests.Run();
     }
 
     private static void ResultsService_UnifiesLocalVlmAndCfd_NoCrossTierAveraging()
@@ -150,7 +151,11 @@ internal static class ResultsServiceTests
             throw new InvalidOperationException("Surface field projection over Placement.Surface must produce placed nodes.");
         Equal(snap.SurfaceHash, surfaceProj.SurfaceHash);
         Equal(true, ProvenanceStrip.HasAllNineFields(surfaceProj.Provenance));
-        Equal(surfaceProj.Nodes.Count, surfaceProj.TableTwin.Rows.Count);
+        // The record holds a range and no position: no point of the wing gets a value, and the table holds the two ends of the range.
+        Equal(0, surfaceProj.Nodes.Count(n => n.Value is not null), "points of the wing with a value made from the recorded range");
+        Equal("min = -1.84; max = 1", string.Join("; ", surfaceProj.TableTwin.Rows.Select(r => $"{r.Location} = {r.Value}")), "the table of a range");
+        Equal("-1.84, 1", $"{surfaceProj.MinValue}, {surfaceProj.MaxValue}", "the range stays");
+        Equal("Unavailable — spanwise loading not recorded", cfdSample.Manifest.ResolveLayer(FieldLayerKind.SpanwiseLoading).UnavailableReason, "a run without strip loads has no spanwise loading");
 
         // Offline AI-10 AskAboutResult strictly refuses separation when tau_w is absent.
         var ask = ResultsService.AskAboutResult(cfdSample, "Does this wing show flow separation?");

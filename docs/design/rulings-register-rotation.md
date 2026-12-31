@@ -87,7 +87,9 @@ summary: >-
 - The seal is the SHA-256 of the volume from its first ruling heading to its end. The frontmatter is outside the seal, because `docs-graph.py flag` and `clear-flag` may edit it.
 - The numbers and the seal in a closed row are only compared, never used as a source. The headings stay the only definition of a ruling.
 - An open row has no last number and no seal.
-- The seal alone catches a one-sided edit only: who changes a closed volume and its row together passes it. So a gate compares each closed row with the branch's base; a changed closed row is red, except in a `rejoin` or cut commit. The gate knows a `rejoin` or cut commit by content, never by its message: over all volumes, the ruling blocks of the base, in order, are a byte-equal prefix of those of the head.
+- The seal alone catches a one-sided edit only: who changes a closed volume and its row together passes it. So a gate compares each closed row with the branch's base; a changed closed row is red, except in a `rejoin` or cut commit. The gate knows a `rejoin` or cut commit by content, never by its message: over all volumes, the ruling blocks of the base, in order, are a byte-equal prefix of those of the head. A changed closed row also has to be removed or to have another last ruling number (Ruling 420, AE-02), so a change of its line alone is red.
+- **Only one designated clone may issue rulings. Separate clones do not share the lock.**
+- **A recorded ruling does not change (Ruling 421).** Every ruling of a base, open or closed, heading included, is compared byte for byte, and new text is only appended. The bases are HEAD, its parents, the merge base with main and the last pushed head of main as the clone has it; a change two commits back on main that is already pushed is not seen. A difference is red unless a line of `docs/notes/rulings-exceptions.md` allows it: `| number | old SHA-256 | new SHA-256 | Ruling n, or human, date: direction |`. The refusal prints both hashes. The file only grows. A conflict marker in a volume is refused. A ruling never moves to another line of its volume, open or closed, except behind rulings that a cut or a `rejoin` brought in; no line of exception exists for a frontmatter edit that shifts lines, so such an edit is not made. A review flag of the graph is written on the one line of `review-suggested` and moves no line; a register without that key (`rulings.md` before the rotation) gains lines from a `flag`, and they are taken out by hand: `clear-flag`, then delete the `review-suggested: []` line that it leaves. An append adds nothing to the ruling before it. `decide rule` writes only in the primary checkout on `main`, under one exclusive lock, shared by the worktrees of a clone and never released by age.
 
 ### The function
 
@@ -188,7 +190,7 @@ The last sentence on an ADR decides, in the order of the whole register (`check-
 
 - **Who clears it:** the session that ran `flag`, in the same commit. If the flag is already on `main`, the Runner, before the next ruling.
 - **How:** `py -3.15 docs/ai-forward-pack/scripts/docs-graph.py clear-flag --id rulings-1 --by <id of the changed document>`, with the id of the volume that is flagged. The command also derives the index. A closed volume needs no review, because its text does not change.
-- **What makes that enough:** the frontmatter of every volume has the line `review-suggested: []` from the start. Without it, clearing leaves that line behind and the first ruling stays one line too low (measured with the edit function of the script on a copy of the register: line 24, flagged 26, cleared 25). With it, clearing gives the same bytes back (measured). In `rulings.md` the line takes the place of one line of the summary, so that no line moves.
+- **What makes that enough:** the frontmatter of every volume has the line `review-suggested: []` from the start. Without it, clearing leaves that line behind and the first ruling stays one line too low (measured with the edit function of the script on a copy of the register: line 24, flagged 26, cleared 25). With it, clearing gives the same bytes back (measured). `docs-graph.py` writes and clears the flag on that one line. In `rulings.md` the key takes the line that the one-line form of `links` frees, so that no line moves.
 
 **When a script must move them.** Only for the cut of section 9 and the undo of section 10. Both move one whole block of rulings, so all lines in it shift by one constant. The script:
 
@@ -256,7 +258,7 @@ The page does not list the titles. They would be a second copy, 58 kB today, and
 **The smallest step between two joins.** It has two parts:
 
 1. **The readers** (commits 1 to 4 of section 12). One join of tools and tests, with no page. All readers give what they give today. This is ordinary code work, not a rotation.
-2. **The rotation** (commit 5). Documents only: the page is added, and the id, title and summary of `rulings.md` change in place, with the line `review-suggested: []` in the room of one summary line. The next ruling then opens volume 2 by itself.
+2. **The rotation** (commit 5). Documents only: the page is added, and the id, title and summary of `rulings.md` change in place, with `links` written on one line and `review-suggested: []` on the line that this frees. The next ruling then opens volume 2 by itself.
 
 Why part 2 should be safe with code tracks open: only the Owner's command writes the register, so a track has no edit there that could conflict; no line moves; and a track that merges `main` gets readers and page together. Two conditions: part 1 is on `main` before, and no ruling is written while part 2 joins. This is Inferred, not run. **Whether part 2 may run is for the Owner** (D-1).
 
@@ -285,7 +287,7 @@ So the method is shown, and the command is a description until check 8 is green.
 
 One plain revert **cannot** be the undo after new rulings: they stand only in volume 2, and a revert does not move them. So `rejoin` is the undo. It puts the rulings of the later volumes behind volume 1, gives `rulings.md` its id back, moves the citations into the later volumes by one constant for each volume, and removes those files and the page. Checks 1 to 3 run on the result before it is committed. That commit can itself be taken back with one revert (measured in the rehearsal).
 
-`rejoin` refuses when the result would pass nine tenths of the limit. From there on the split cannot be undone without a higher limit. With no page the readers work on one file, so their commits stay.
+`rejoin` refuses, before it writes, when a reference that resolves today would not resolve afterwards (a line citation that cannot move, a link to a file that goes; also in the rulings of the later volumes, which survive it), over every tracked text file except the named list `LEFT_OUT` of `coord_rulings.py`, and when a view beside a file that goes was not written by the renderer. It refuses when the result would pass nine tenths of the limit. From there on the split cannot be undone without a higher limit. With no page the readers work on one file, so their commits stay.
 
 ## 11. The checks of the build
 

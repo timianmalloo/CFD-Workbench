@@ -12,8 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-11-arm]
+        group: [rest, analysis-1/2, analysis-2/2]   # one job for each; each builds for itself (about 100 s)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45   # green x64 runs take 17 to 25 minutes; run 52919723676 was cut at 30 on a slow runner
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
@@ -27,17 +28,42 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
-      - name: Build once and run the Core, Analysis and Cli harnesses
+      - name: Build and run this group of the Core, Analysis and Cli harnesses
         shell: bash
-        run: bash tools/run-tests.sh --no-desktop   # the Desktop harness needs a display; it runs on the developer machines (W1)
+        # The Desktop harness needs a display; it runs on the developer machines (W1).
+        run: |
+          bash tools/run-tests.sh --group=${{ matrix.group }}
+          python tools/ci_whole_run.py collect checks "$SECONDS"
+      - name: Say what this job ran
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: checks-${{ matrix.os }}-${{ strategy.job-index }}
+          path: checks
+          overwrite: true   # a job that is started again replaces what its first attempt said
+          retention-days: 14
       - name: Keep the harness logs of a red run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: harness-logs-${{ matrix.os }}
+          name: harness-logs-${{ matrix.os }}-${{ strategy.job-index }}   # a name takes no slash
           path: .tmp-tests/*.log
           include-hidden-files: true   # .tmp-tests is a dot-directory, which upload-artifact v4 skips by default
           retention-days: 14
+  whole:   # the harness jobs are together the whole run; tools/ci_whole_run.py checks this text too
+    needs: harnesses
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: checks-*
+          path: checks
+      - name: Every check of the whole run ran once on each platform
+        run: test "${{ needs.harnesses.result }}" = success && python3 tools/ci_whole_run.py verify checks
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10

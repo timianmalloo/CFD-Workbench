@@ -224,7 +224,8 @@ public static class LiveGpuSimulatorFactory
                     targetLoadNewtons: null,
                     depthRefMeters: options.DepthRefMeters,
                     water: currentWater,
-                    cancellation: cancellation);
+                    cancellation: cancellation,
+                    recoveryScreen: true);
 
                 var prov = synth.Provenance with
                 {

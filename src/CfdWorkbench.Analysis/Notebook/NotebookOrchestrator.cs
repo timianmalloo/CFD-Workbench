@@ -502,7 +502,7 @@ public sealed class NotebookOrchestrator
         for (int i = start; i < session.Turns.Count; i++)
         {
             var t = session.Turns[i];
-            string body = NotebookRecords.JoinChunks(t.BodyLines);
+            string body = NotebookRecords.ShownBody(session, t);
             if (string.IsNullOrWhiteSpace(body)) continue;
             excerpts.Add(new UntrustedExcerpt("turn-history", $"turn:{i + 1}:{t.Kind}", body));
         }

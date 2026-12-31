@@ -26,6 +26,9 @@ for _stream in (sys.stdout, sys.stderr):
         except (ValueError, OSError):
             pass
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs" / "ai-forward-pack" / "scripts"))
+import coord_rulings  # noqa: E402  (the one definition of the register)
+
 BEGIN = "process-honesty-cadence:begin"
 END = "process-honesty-cadence:end"
 DESIGN_REL = "docs/design/process-honesty-ci-cadence.md"
@@ -105,11 +108,6 @@ def _split_sha(rest: str) -> tuple[str, str]:
     return path.strip(), digest.strip()
 
 
-def _ruling_defined(rulings: str, number: str) -> bool:
-    pattern = re.compile(r"^#{2,3}[ \t]+Ruling[ \t]+" + re.escape(number) + r"\b", re.M)
-    return pattern.search(rulings) is not None
-
-
 def _pass_line(proof: str, check: str) -> bool:
     for line in proof.splitlines():
         if check in line and "PASS" in line:
@@ -148,14 +146,16 @@ def evaluate(root: Path) -> list[str]:
         for check in record["checks"]:
             if not _pass_line(proof_text, check):
                 errors.append("CADENCE-PROOF-METADATA: no PASS line for " + check)
-    rulings_path = _inside(root, RULINGS_REL)
-    rulings = ""
-    if rulings_path is None or not rulings_path.is_file():
-        errors.append("CADENCE-RULING-MISSING: " + RULINGS_REL)
-    else:
-        rulings = rulings_path.read_text(encoding="utf-8")
-        if RULING_NO.fullmatch(ruling) and not _ruling_defined(rulings, ruling):
-            errors.append("CADENCE-RULING-MISSING: Ruling " + ruling + " has no heading")
+    defined: set[str] = set()
+    try:
+        if not coord_rulings.volumes(root):
+            errors.append("CADENCE-RULING-MISSING: " + RULINGS_REL)
+        else:
+            defined = {str(entry.number) for entry in coord_rulings.rulings(root)}
+            if RULING_NO.fullmatch(ruling) and ruling not in defined:
+                errors.append("CADENCE-RULING-MISSING: Ruling " + ruling + " has no heading")
+    except coord_rulings.RegisterError as exc:
+        errors.append("CADENCE-RULING-MISSING: " + str(exc))
     if ruling and ("Ruling " + ruling) not in design:
         errors.append("CADENCE-RULING-MISSING: design does not cite Ruling " + ruling)
     if not record["substrates"]:
@@ -174,7 +174,7 @@ def evaluate(root: Path) -> list[str]:
         authorized = any(
             item_path == rel and item_digest == actual and item_ruling == ruling
             and RULING_NO.fullmatch(item_ruling or "")
-            and rulings and _ruling_defined(rulings, item_ruling)
+            and item_ruling in defined
             for item_path, item_digest, item_ruling in record["authorizes"]
         )
         if not authorized:
