@@ -354,7 +354,7 @@ internal sealed record CouncilReportProjection(
                 DragN: bag?.DragN,
                 DragNcrit2N: bag?.DragNcrit2N,
                 DragNcrit4N: bag?.DragNcrit4N,
-                EffectiveDragN: bag?.EffectiveDragN ?? bag?.DragN,
+                EffectiveDragN: bag?.EffectiveDragN,
                 VcritKn: bag?.VcritKn,
                 Confidence: bag?.Confidence,
                 TipLiftTopSpeed: bag?.TipLiftTopSpeed,

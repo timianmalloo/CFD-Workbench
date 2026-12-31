@@ -254,6 +254,7 @@ public static class ResultsService
 
         double? cl = null;
         double? cd = null;
+        string? dragNotAssessed = null;
         double? cm = null;
         var tableEntries = new List<(string Location, double? Value, string? UnavailableReason, string? Flag)>();
         var cpValues = new List<double>();
@@ -276,10 +277,8 @@ public static class ResultsService
                 cl = lift / qS;
                 if (run.Reference.CRef > 0) cm = momentY / (qS * run.Reference.CRef);
 
-                var wingDrag = Loads.WingDrag(run, 4);
-                var inducedDrag = Loads.InducedDrag(run);
-                double? dragN = wingDrag.Value ?? inducedDrag.Value;
-                if (dragN is { } d) cd = d / qS;
+                if (Loads.WingDrag(run, 4).Value is { } d) cd = d / qS;
+                else dragNotAssessed = Labels.DragNotAssessed(run.Strips);
             }
 
             foreach (var strip in run.Strips)
@@ -370,7 +369,10 @@ public static class ResultsService
             Provenance: provenance,
             TableTwin: tableTwin,
             SurfaceCpData: cpData,
-            SurfaceCfData: null);
+            SurfaceCfData: null)
+        {
+            DragNotAssessed = dragNotAssessed
+        };
     }
 
     private static UnifiedResultSample ProjectCfdRun(

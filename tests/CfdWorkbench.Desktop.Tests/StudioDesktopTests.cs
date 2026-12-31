@@ -90,6 +90,9 @@ public static class StudioDesktopTests
         // Ruling 366 §2: the t17 discovery seam, so StudioWingReviewTests.Run() executes once merged without editing this file.
         typeof(StudioDesktopTests).Assembly.GetType("CfdWorkbench.Desktop.Tests.StudioWingReviewTests")?.GetMethod("Run")?.Invoke(null, null);
         StudioWingCouncilTests.Run();
+        StudioBriefWalkTests.Run();
+        StudioRecipeSizeTests.Run();
+        BriefStyles.BriefStyleReadingTests.Run();
     }
 
     /// <summary>FR-165: waits for the held assistant proposal and applies it as one revision.</summary>
@@ -2362,12 +2365,18 @@ public static class StudioDesktopTests
             foreach (string copy in studio.CollectRenderedCopy())
                 AssertStudioCopyClean(copy);
 
+            // Ruling 399 D8: the size is the measured bytes alone; a chat request has no byte limit to state.
+            string payloadSize = (studio.FindControl<TextBlock>("ByokPayloadSizeText") ?? throw new InvalidOperationException("Missing ByokPayloadSizeText.")).Text ?? "";
+
             // Cancel MUST record declined audit entry and send 0 network requests!
             cancelBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cancelBtn));
             WaitIdle(controller, studio);
             if (consentCard.IsVisible || Volatile.Read(ref guidedRequests) != 0)
                 throw new InvalidOperationException("Cancelling ByokConsentCard must close card and send 0 network requests.");
             var auditAfterDecline = Wait(controller.Assistant.ReadAuditEntriesAsync(20));
+            if (!auditAfterDecline.Any(a => a.ConsentAction == "declined" &&
+                payloadSize == string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{a.PromptUtf8Bytes:N0} B (UTF-8)")))
+                throw new InvalidOperationException($"The Studio consent does not show the byte count of the payload alone: '{payloadSize}'.");
             if (!auditAfterDecline.Any(a => a.ConsentAction == "declined"))
                 throw new InvalidOperationException("Cancelling ByokConsentCard must record ConsentAction='declined' in audit log.");
 

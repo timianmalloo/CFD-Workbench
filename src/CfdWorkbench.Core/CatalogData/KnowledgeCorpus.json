@@ -48,7 +48,7 @@
       "title": "VLM plus strip local calculation and transition Ncrit band",
       "area": "analysis",
       "tags": ["analysis", "vlm", "strip", "ncrit", "reynolds", "cl", "cd", "polar"],
-      "body": "The local calculation couples a vortex-lattice lifting surface with 2D strip polars evaluated across the Ncrit transition band {2, 4} inside the polar Reynolds envelope (2e5 to 2e6). Outputs include spanwise Cl*c/c_bar loading, lift, drag, pitching moment, and envelope coverage flags. What-if parameter changes must be executed through deterministic recomputation rather than estimated in prose."
+      "body": "The local calculation couples a vortex-lattice lifting surface with 2D strip polars evaluated across the Ncrit transition band {2, 4} inside the polar Reynolds range (5e4 to 1e6). Outputs include spanwise Cl*c/c_bar loading, lift, drag, pitching moment, and envelope coverage flags. What-if parameter changes must be executed through deterministic recomputation rather than estimated in prose."
     },
     {
       "id": "kb:analysis-cavitation-screen",

@@ -124,6 +124,9 @@ public sealed class SweepController
         }
     }
 
+    /// <summary>Counts the projects that were bound, so that a view can tell a new project from a refresh of the same one.</summary>
+    internal int SessionsBound { get; private set; }
+
     public void BindSession(AuthoringSession next)
     {
         CancelRun();
@@ -143,7 +146,11 @@ public sealed class SweepController
         NextParentExperimentId = null;
         OptPreview = null;
         OptDraftVariables = [];
-        OptimizationLastBanner = null;
+        SetOptimizationBanner(null, null);
+        // The limit is an absolute number for the last wing; the root bending limit is a ratio and stays.
+        OptTipDeflectionLimit = null;
+        OptTipDeflectionInputError = null;
+        SessionsBound++;
         PendingTradeoffReview = null;
         var list = Experiments;
         SelectedExperimentId = list.Count > 0 ? list[^1].Experiment.Id : null;
@@ -492,6 +499,12 @@ public sealed class SweepController
     /// <summary>Set when the box is not empty and not a finite number greater than zero. The preview then refuses before launch.</summary>
     public string? OptRootBendingInputError { get; set; }
 
+    /// <summary>The tip deflection limit as typed, in percent of the semispan; null when the field is empty.</summary>
+    public double? OptTipDeflectionLimit { get; set; }
+
+    /// <summary>Set when the typed tip deflection limit is not a number. The preview refuses with these words.</summary>
+    public string? OptTipDeflectionInputError { get; set; }
+
     public const string RootBendingInputRefusal =
         "The root bending limit is a number greater than zero, such as 0.90. Leave the box empty for the default limit.";
 
@@ -499,9 +512,14 @@ public sealed class SweepController
     public IReadOnlyList<OptimizationVariable> OptDraftVariables { get; private set; } = [];
     public OptimizationPreview? OptPreview { get; private set; }
     public string? SelectedOptimizationId { get; private set; }
-    public bool IsOptimizationRunning { get; private set; }
+    public bool IsOptimizationRunning => RunningOptimizationId is not null;
+    /// <summary>The record that runs now; another one may be selected meanwhile.</summary>
+    public string? RunningOptimizationId { get; private set; }
     public OptimizationProgress? OptLiveProgress { get; private set; }
-    public string? OptimizationLastBanner { get; private set; }
+    /// <summary>The words of the last action, only while the record that they speak for is the selected one.</summary>
+    public string? OptimizationLastBanner => optimizationBanner.ExperimentId == SelectedOptimization?.Experiment.Id ? optimizationBanner.Text : null;
+    private (string? ExperimentId, string? Text) optimizationBanner;
+    private void SetOptimizationBanner(string? experimentId, string? text) => optimizationBanner = (experimentId, text);
     internal string? PendingTradeoffReview { get; set; }
 
     internal IReadOnlyList<OptimizationOperatingPoint> ReviewPoints =>
@@ -546,19 +564,21 @@ public sealed class SweepController
         OptRootBendingLimitStated = false;
         OptRootBendingLimit = null;
         OptRootBendingInputError = null;
+        OptTipDeflectionLimit = null;
+        OptTipDeflectionInputError = null;
         OptUnfreezeThickness = false;
         RefreshOptimizationPreview();
     }
 
     public void RefreshOptimizationPreview()
     {
-        if (OptRootBendingInputError is not null)
+        if ((OptRootBendingInputError ?? OptTipDeflectionInputError) is { } inputError)
         {
             OptPreview = new OptimizationPreview(
                 Definition: null,
                 CanQueue: false,
                 RefusalCode: null,
-                RefusalMessage: OptRootBendingInputError,
+                RefusalMessage: inputError,
                 AdvisoryCode: null,
                 AdvisoryMessage: null,
                 OperatingPointCount: 0,
@@ -596,7 +616,8 @@ public sealed class SweepController
                 MaxEvaluations: OptMaxEvaluations,
                 WallBudgetSeconds: OptWallBudgetSeconds,
                 Seed: OptSeed,
-                GoalStateRef: OptSinglePointMode ? null : goalRef);
+                GoalStateRef: OptSinglePointMode ? null : goalRef,
+                MaxTipDeflectionPercentSemispan: OptTipDeflectionLimit);
 
             OptPreview = OptimizationValidator.BuildPreview(session, method, req);
         }
@@ -645,13 +666,13 @@ public sealed class SweepController
         {
             var queued = optService.Queue(OptPreview, OptName);
             SelectedOptimizationId = queued.Id;
-            OptimizationLastBanner = $"Queued {queued.Name} (budget {queued.Definition.MaxEvaluations} evals, seed {queued.Definition.Seed}).";
+            SetOptimizationBanner(queued.Id, $"Queued {queued.Name} (budget {queued.Definition.MaxEvaluations} evals, seed {queued.Definition.Seed}).");
             Notify();
             return true;
         }
         catch (ContractError ex)
         {
-            OptimizationLastBanner = ex.Reason ?? ex.Message;
+            SetOptimizationBanner(SelectedOptimization?.Experiment.Id, ex.Reason ?? ex.Message);
             Notify();
             return false;
         }
@@ -660,8 +681,9 @@ public sealed class SweepController
     public async Task<OptimizationRunOutcome?> RunSelectedOptimizationAsync()
     {
         if (IsOptimizationRunning || SelectedOptimization is not { } stored) return null;
-        IsOptimizationRunning = true;
-        OptimizationLastBanner = "Running local optimization…";
+        string id = stored.Experiment.Id;
+        RunningOptimizationId = id;
+        SetOptimizationBanner(id, "Running local optimization…");
         activeOptCts?.Dispose();
         activeOptCts = new CancellationTokenSource();
         var progress = new Progress<OptimizationProgress>(p =>
@@ -673,23 +695,24 @@ public sealed class SweepController
 
         try
         {
-            var outcome = await optService.RunAsync(stored.Experiment.Id, activeOptCts.Token, progress);
+            var outcome = await optService.RunAsync(id, activeOptCts.Token, progress);
             PendingTradeoffReview = outcome is { FeasibleCount: 0, Cancelled: false, StoppedAtDocSize: false }
                 ? outcome.Experiment.Id : null;
-            OptimizationLastBanner = $"{OptimizationCopy.TerminationLabel(outcome.TerminationReason)} · {outcome.EvaluationsRun} evals · {outcome.FeasibleCount} feasible · {outcome.CandidateCount} Pareto candidates." +
+            string ended = $"{OptimizationCopy.TerminationLabel(outcome.TerminationReason)} · {outcome.EvaluationsRun} evals · {outcome.FeasibleCount} feasible · {outcome.CandidateCount} Pareto candidates." +
                 (outcome.NotJudgedStatement is { } notJudged ? $" {notJudged}" : "");
+            SetOptimizationBanner(id, ended);
             Workbench?.RecordAudit("optimize", "optimization.completed", outcome.TerminationReason,
-                OptimizationLastBanner, durationMs: outcome.WallMs, persistInProjectSession: false);
+                ended, durationMs: outcome.WallMs, persistInProjectSession: false);
             return outcome;
         }
         catch (ContractError ex)
         {
-            OptimizationLastBanner = ex.Reason ?? ex.Message;
+            SetOptimizationBanner(id, ex.Reason ?? ex.Message);
             return null;
         }
         finally
         {
-            IsOptimizationRunning = false;
+            RunningOptimizationId = null;
             OptLiveProgress = null;
             Notify();
         }
@@ -706,11 +729,11 @@ public sealed class SweepController
         try
         {
             optService.Archive(stored.Experiment.Id, "Archived by user");
-            OptimizationLastBanner = $"Archived {stored.Experiment.Name}.";
+            SetOptimizationBanner(stored.Experiment.Id, $"Archived {stored.Experiment.Name}.");
         }
         catch (ContractError ex)
         {
-            OptimizationLastBanner = ex.Reason ?? ex.Message;
+            SetOptimizationBanner(stored.Experiment.Id, ex.Reason ?? ex.Message);
         }
         Notify();
     }
@@ -721,14 +744,14 @@ public sealed class SweepController
         try
         {
             string acceptedId = optService.AcceptCandidate(stored.Experiment.Id, candidateId);
-            OptimizationLastBanner = $"Accepted candidate into CAD as revision {acceptedId[..8]}.";
+            SetOptimizationBanner(stored.Experiment.Id, $"Accepted candidate into CAD as revision {acceptedId[..8]}.");
             onOptimizationCandidateAccepted?.Invoke(acceptedId);
             Notify();
             return acceptedId;
         }
         catch (ContractError ex)
         {
-            OptimizationLastBanner = ex.Reason ?? ex.Message;
+            SetOptimizationBanner(stored.Experiment.Id, ex.Reason ?? ex.Message);
             Notify();
             return null;
         }

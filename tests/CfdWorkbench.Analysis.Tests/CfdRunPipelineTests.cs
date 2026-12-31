@@ -917,6 +917,7 @@ internal static class CfdRunPipelineTests
     private static void SilentDistro_StopEndsWithinItsSum()
     {
         string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-mute-" + Guid.NewGuid().ToString("N"));
+        Task<CfdPipelineOutcome>? running = null;
         try
         {
             using var session = OpenDefault();
@@ -925,15 +926,29 @@ internal static class CfdRunPipelineTests
             var runner = new SystemProcessRunner();
             Task<ProcessRunResult> Hang(ProcessRunRequest request, CancellationToken ct) =>
                 runner.RunAsync(request with { Executable = "cmd.exe", Arguments = ["/c", "ping -n 120 127.0.0.1"] }, ct);
-            var distro = new FakeDistro(solve: (request, ct) => { cancel.CancelAfter(500); return Hang(request, ct); }) { Hangs = "all", HangWith = Hang };
-            var running = new CfdCasePipelineService(session, new LocalSolve(root, distro))
+            double solveEnd = 0;   // from the host kill of the solver to its end
+            var distro = new FakeDistro(solve: async (request, ct) =>
+            {
+                var sinceKill = new Stopwatch();
+                using var killed = ct.Register(sinceKill.Start);
+                cancel.CancelAfter(500);
+                var ended = await Hang(request, ct);
+                solveEnd = sinceKill.Elapsed.TotalMilliseconds;
+                return ended;
+            }) { Hangs = "all", HangWith = Hang };
+            running = new CfdCasePipelineService(session, new LocalSolve(root, distro))
                 .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, ct: cancel.Token);
             Equal(true, SpinWait.SpinUntil(() => cancel.IsCancellationRequested, TimeSpan.FromSeconds(60)), "the Stop was asked for");
             var sinceStop = Stopwatch.StartNew();
-            Equal(true, running.Wait(TimeSpan.FromSeconds(12)), "the Stop ends within its stated sum of 12 s");
-            Console.WriteLine($"SILENT_STOP_MS {sinceStop.ElapsedMilliseconds}: " + string.Join(" | ", distro.Commands.Select(FakeDistro.Name))
+            // 46 s is the longest that the design allows. The run is waited for to its end, so its times are always printed.
+            Equal(true, running.Wait(TimeSpan.FromSeconds(46)), "the Stop ends within the longest possible wait of 46 s");
+            double took = sinceStop.Elapsed.TotalMilliseconds, machine = solveEnd + distro.Overruns.Sum();
+            Console.WriteLine($"SILENT_STOP_MS {took:0}, of it {machine:0} to end processes: " + string.Join(" | ", distro.Commands.Select(FakeDistro.Name))
                 + "; over the limit of each call, ms: " + string.Join(" ", distro.Overruns.Select(o => o.ToString("0", System.Globalization.CultureInfo.InvariantCulture))));
             Equal("solve | TERM | TERM | scan | KILL | scan", string.Join(" | ", distro.Commands.Select(FakeDistro.Name)), "every step was tried");
+            Equal("2 2 2 2 2", string.Join(' ', distro.Limits.Select(l => l.TotalSeconds)), "the limit of each call, in seconds");
+            // The stated sum is of the limits and the program's own work. How long this machine takes to end a process past its limit is measured and left out.
+            Equal(true, took - machine <= 12_000, $"the Stop ends within its stated sum of 12 s: {took:0} ms, of it {machine:0} ms to end processes");
             var outcome = running.Result;
             Equal(true, outcome.CancelResult is { OrphanScan: { Clean: false, ScanFailed: true }, SubstrateKillSent: false, TreeKillEscalated: false }, "nothing was seen to end");
             Equal(CfdRunState.Cancelled, outcome.Run.CurrentState);
@@ -943,6 +958,8 @@ internal static class CfdRunPipelineTests
         }
         finally
         {
+            // A run that still goes on owns its log: a removal beside it fails and hides what the check found.
+            running?.ContinueWith(_ => { }, TaskScheduler.Default).Wait(TimeSpan.FromMinutes(2));
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }

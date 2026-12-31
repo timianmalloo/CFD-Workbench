@@ -314,7 +314,7 @@ public static class EngineeringExplainCatalog
             "Speed Envelope Bounds vs Steady VLM Trim Points",
             "Riding Physics",
             "Distinction between a rider's full dynamic speed range (e.g. 8 kn pumping liftoff up to 25 kn wave drops) and steady 1g level-flight VLM cruise trim points.",
-            "At 8 kn on a 700 cm2 wave wing, 1g steady lift would require CL > 1.4 (achieved dynamically via pumping/unweighting), while 25 kn exceeds 1e6 root Re; bracketing steady VLM inside the trimmable cruise band prevents false infeasibility while still scoring 8 kn takeoff and 25 kn cavitation ceiling.",
+            "At 8 kn on a 700 cm2 wave wing, 1g steady lift would require CL > 1.4 (achieved dynamically via pumping/unweighting), while at 25 kn the root is above the checked Reynolds range of the section drag; bracketing steady VLM inside the trimmable cruise band prevents false infeasibility while still scoring 8 kn takeoff and 25 kn cavitation ceiling.",
             "Specify your full speed range naturally; Workbench automatically brackets 3 steady VLM trim speeds inside the physically trimmable attached-flow window and scores low-end stall and top-end V_crit separately.",
             "V_trim in [V(CL_max), V(Re_max)], V_crit >= V_top",
             "hydrodynamics"),

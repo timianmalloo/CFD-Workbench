@@ -67,6 +67,11 @@
                            FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource MutedBrush}"
                            TextWrapping="Wrap" />
+                <TextBlock x:Name="LeftOutText"
+                           IsVisible="False"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource InkBrush}"
+                           TextWrapping="Wrap" />
               </StackPanel>
             </Border>
 

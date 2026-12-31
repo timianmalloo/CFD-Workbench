@@ -20,6 +20,8 @@ internal static class SectionRangeTests
         AnalysisChecks.Check("NeuralFoil_Fr091_BracketCornersHaveAReference", BracketCornersHaveAReference);
         AnalysisChecks.Check("NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1", XfoilBuildAndR7DeckMatchSpike);
         AnalysisChecks.Check("NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249", AdmittedRangeIsTheRule);
+        FlaggedDragTests.Run();
+        ResultsDragTests.Run();
     }
 
     // README section 6 item 1: the Re values the 21 XFOIL polars were run at (Ruling 334), each at Ncrit 2, 4 and 9.

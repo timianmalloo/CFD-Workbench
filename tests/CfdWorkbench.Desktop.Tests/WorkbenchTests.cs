@@ -26,11 +26,11 @@ internal static class DesktopHarness
     internal static readonly string[] SuiteModes =
     [
         "--wave11-ai --part=1/4", "--wave11-ai --part=2/4", "--wave11-ai --part=3/4", "--wave11-ai --part=4/4",
-        "--studio-desktop --part=1/10", "--studio-desktop --part=2/10", "--studio-desktop --part=3/10", "--studio-desktop --part=4/10", "--studio-desktop --part=5/10", "--studio-desktop --part=6/10", "--studio-desktop --part=7/10", "--studio-desktop --part=8/10", "--studio-desktop --part=9/10", "--studio-desktop --part=10/10",
+        "--studio-desktop --part=1/16", "--studio-desktop --part=2/16", "--studio-desktop --part=3/16", "--studio-desktop --part=4/16", "--studio-desktop --part=5/16", "--studio-desktop --part=6/16", "--studio-desktop --part=7/16", "--studio-desktop --part=8/16", "--studio-desktop --part=9/16", "--studio-desktop --part=10/16", "--studio-desktop --part=11/16", "--studio-desktop --part=12/16", "--studio-desktop --part=13/16", "--studio-desktop --part=14/16", "--studio-desktop --part=15/16", "--studio-desktop --part=16/16",
         "--wave6-ux --part=1/3", "--wave6-ux --part=2/3", "--wave6-ux --part=3/3",
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
-        "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
+        "--properties-view --part=1/4", "--properties-view --part=2/4", "--properties-view --part=3/4", "--properties-view --part=4/4", "--analysis", "--notebook",
         "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
         "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
         "--properties-cells --part=2/2", "--ui-w7-cad", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",

@@ -623,6 +623,54 @@ public sealed class WorkbenchController : IDisposable
         set => UnitPreferences = unitPreferences.WithSystem(value);
     }
 
+    /// <summary>
+    /// The unit of the station-thickness field and of one Thicken or Thin (m12c §11.4.1): % of the station's chord, or mm. Kept until
+    /// the app closes and never stored; the field's switch, the menus and the palette read this one value.
+    /// </summary>
+    public bool SectionThicknessInMillimetres
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            SectionThicknessChoiceChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Whether that field and those steps move every station by the same amount (Ruling 420). Kept and never stored, as the unit is.</summary>
+    public bool SectionThicknessAllStations
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            SectionThicknessChoiceChanged?.Invoke();
+        }
+    } = SectionThickness.AllStationsAtStart;
+
+    public event Action? SectionThicknessChoiceChanged;
+
+    /// <summary>
+    /// The camber lines (m12c §11.4.1; Rulings 391, 395): in the section view, of the selected station in the side view, and of every authored
+    /// station in the side view (the body plan of a lines plan). Each keeps the person's last choice until the app closes; none is stored.
+    /// </summary>
+    public bool SectionCamberShown { get; set => SetCamberLine(ref field, value); } = true;
+    public bool SideCamberShown { get; set => SetCamberLine(ref field, value); }
+    public bool ShipLinesShown { get; set => SetCamberLine(ref field, value); }
+    public event Action? CamberLinesChanged;
+
+    private void SetCamberLine(ref bool shown, bool value)
+    {
+        if (shown == value) return;
+        shown = value;
+        CamberLinesChanged?.Invoke();
+    }
+
+    /// <summary>The accepted source as one array instance for each revision, for a reader that keeps what it derives from it.</summary>
+    internal byte[]? AcceptedSourceBytes => AcceptedBytes()?.Source;
+
     /// <summary>The display units changed (Ruling 115): the View ▸ Units items and the status-bar item follow it.</summary>
     public event Action? UnitsChanged;
 
@@ -2631,6 +2679,7 @@ public sealed class WorkbenchController : IDisposable
                 replaceNames[next.Profile] = replace.Source.DisplayName;
             sectionBeforeChecking = null;
             Section = Section! with { Draft = next, Assessment = null, FinishReason = SectionChecking };
+            EstimateSection(next);
             if (step is SectionStep.Replace) ClearReplacePreview();
             // One shell refresh per step: the assessment's "Checking…" write notifies in a later dispatcher job (Ruling 307),
             // after the strip has the step report.
@@ -2668,6 +2717,7 @@ public sealed class WorkbenchController : IDisposable
             Draft = next, Assessment = null,
             FinishReason = moved ? SectionChecking : delta < 0 ? "No earlier step." : "No later step."
         };
+        if (moved) EstimateSection(next);
         // A moved cursor refreshes the shell once, through the assessment's "Checking…" write in a later dispatcher job
         // (Ruling 307); a no-op says so at once.
         if (!moved) { NotifySection(); return; }
@@ -2729,6 +2779,7 @@ public sealed class WorkbenchController : IDisposable
             try
             {
                 for (int station = 0; station < stations; station++) _ = Sections.Facts(view.Bytes, station);
+                _ = StationSamples.Of(view.Bytes, view.Assignment);
             }
             catch (ContractError) { }   // the UI-thread reader meets the same refusal and reports it as it always has
             return (view, session.Snapshot().Draft);
@@ -3375,9 +3426,21 @@ public sealed class WorkbenchController : IDisposable
         SectionRefitRefusal = null;
         SectionMatchRefusal = null;
         draft = null;
+        UpdateEstimates();
         Status = "Section cancelled. Accepted source and history are unchanged.";
         Select(new Selection.Station(mode.Draft.Assignment, Inspection!.Authored.Assignments[mode.Draft.Assignment].Eta));
         NotifySection();
+    }
+
+    // A section step can change one wing estimate, Max t/c, through the Thickness curve; the Wing block shows the draft's (CAD-17).
+    private void EstimateSection(SectionDraftView view)
+    {
+        try
+        {
+            var estimates = EstimateOf(view.Bytes, "preview", view.Generation);
+            if (estimates.MaxThicknessRatio != Estimates?.MaxThicknessRatio) Estimates = estimates;
+        }
+        catch (ContractError) { Estimates = null; }
     }
 
     private void UpdateEstimates()

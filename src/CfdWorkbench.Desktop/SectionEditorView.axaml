@@ -28,6 +28,8 @@
                   ToolTip.Tip="Show or hide the curvature comb (C)" Classes="modebar" Content="Curvature" IsChecked="True" AutomationProperties.Name="Curvature comb" />
           <ToggleButton x:Name="ThicknessToggle"
                   ToolTip.Tip="Double the displayed thickness without changing the foil" Classes="modebar" Content="Thickness ×2" AutomationProperties.Name="Thickness drawn times two" />
+          <ToggleButton x:Name="CamberToggle"
+                  ToolTip.Tip="Show or hide the line halfway between the surfaces" Classes="modebar" Content="Camber line" IsChecked="True" AutomationProperties.Name="Camber line" />
           <Button x:Name="ModeCancelButton"
                   ToolTip.Tip="Discard section changes and return to CAD" Classes="modebar outline" Content="Cancel" AutomationProperties.Name="Cancel section" />
           <Button x:Name="ModeFinishButton"

@@ -22,6 +22,68 @@ internal static class OptimizationStoreTests
         Check("FoilSource_PatchControlValues_UpdatesOrdinatesCleanly", T_Opt04_PatchControlValues);
         Check("OptimizationStore_HandoffCandidate_UndoableAndVerifiesSurfaceHash", T_Opt07_HandoffAndTamper);
         Check("OptimizationStore_LadderRung_NewValueWritten_StoredVlmCheckedStillOpensUnrewritten", T_Fr224_OldRungStillOpens);
+        Check("OptimizationStore_BaseWrittenProject_KeepsHashAndBytes_RuleNotRecorded", T_Fr204_BaseWrittenProject);
+        Check("OptimizationStore_StiffnessRule_RoundTripRefusalsAndTamper", T_Fr204_StiffnessRule);
+    }
+
+    /// <summary>FR-204, OP r2b. default-run-925c6363.cfdw was written by the command line at 925c6363 (optimize run example --out), before
+    /// the stiffness rule was stored. Its hash and its bytes stay as that build wrote them, and no rule is filled in.</summary>
+    private static void T_Fr204_BaseWrittenProject()
+    {
+        foreach (string name in new[] { "default-run-925c6363.cfdw", "vlm-checked-rung.cfdw" })
+        {
+            byte[] old = File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "Fixtures", "optimization", name));
+            using var session = new AuthoringSession();
+            session.Reopen(old);
+            var stored = session.ReadOptimizations().Single();
+            Require(stored.Integrity == OptimizationIntegrity.Intact, $"{name}: the hash of the older build holds: {stored.Integrity}");
+            Require(session.SaveImage().AsSpan().SequenceEqual(old), $"{name}: the bytes of the older build are kept");
+            Require(!Encoding.UTF8.GetString(old).Contains("stiffnessRule", StringComparison.Ordinal) && stored.Experiment.Definition.StiffnessRule is null,
+                $"{name}: no rule is stored and none is filled in");
+        }
+    }
+
+    /// <summary>FR-204, OP r2b. The stored rule survives a save, a rule that has no meaning is refused, and an edited one fails its hash.</summary>
+    private static void T_Fr204_StiffnessRule()
+    {
+        using var session = new AuthoringSession();
+        session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), false);
+        var twistOnly = MakeValidExperiment(session);
+        var trailing = FoilSource.MasterCurveControls(session.Snapshot().Source).First(c => c.Channel == "trailing" && !c.IsLocked);
+        var chordFree = twistOnly with { Definition = twistOnly.Definition with { Variables =
+            [new OptimizationVariable($"trailing:{trailing.VertexId}", "trailing", trailing.VertexId, trailing.Value, trailing.Value - 0.01, trailing.Value + 0.01, Frozen: false)] } };
+        OptimizationExperiment With(OptimizationExperiment of, OptimizationStiffnessRule rule) => OptimizationRecords.Seal(of with
+            { Id = Guid.NewGuid().ToString("D"), SeriesId = Guid.NewGuid().ToString("D"), Definition = of.Definition with { StiffnessRule = rule } });
+
+        const string basis = "one-g-max-point-load/1";
+        var floor = new OptimizationStiffnessRule("relative-floor", basis);
+        var stated = new OptimizationStiffnessRule("stated-limit", basis, 2.5, "monolithic_spar", "ud-sm-carbon-135");
+        void Refused(OptimizationExperiment of, OptimizationStiffnessRule rule) => RequireContractError(() => session.RecordOptimization(With(of, rule)), "DOC-SCHEMA");
+        Refused(chordFree, floor with { Rule = "other" });
+        Refused(chordFree, floor with { Basis = "one-g-max-point-load/2" });
+        Refused(chordFree, floor with { MaxTipDeflectionPercentSemispan = 2.5 });
+        Refused(twistOnly, floor);
+        Refused(chordFree, stated with { Basis = "other" });
+        foreach (double? limit in new double?[] { null, 0.0, -1.0 }) Refused(chordFree, stated with { MaxTipDeflectionPercentSemispan = limit });
+        Refused(chordFree, stated with { LaminateId = null });
+        Refused(chordFree, stated with { Construction = "" });
+
+        session.RecordOptimization(With(chordFree, floor));
+        session.RecordOptimization(With(chordFree, stated));
+        session.RecordOptimization(With(twistOnly, stated));
+        byte[] image = session.SaveImage();
+        using var reopened = new AuthoringSession();
+        reopened.Reopen(image);
+        var read = reopened.ReadOptimizations();
+        Require(read.All(o => o.Integrity == OptimizationIntegrity.Intact) && read.Select(o => o.Experiment.Definition.StiffnessRule).SequenceEqual([floor, stated, stated]),
+            $"the rules come back as they were stored: {string.Join("; ", read.Select(o => $"{o.Integrity} {o.Experiment.Definition.StiffnessRule}"))}");
+
+        string text = Encoding.UTF8.GetString(image);
+        Require(text.Split("\"maxTipDeflectionPercentSemispan\"").Length == 3, "the relative floor writes no empty parts");
+        using var edited = new AuthoringSession();
+        edited.Reopen(Encoding.UTF8.GetBytes(text.Replace("\"maxTipDeflectionPercentSemispan\": 2.5", "\"maxTipDeflectionPercentSemispan\": 9.5", StringComparison.Ordinal)));
+        Require(edited.ReadOptimizations().Select(o => o.Integrity).SequenceEqual([OptimizationIntegrity.Intact, OptimizationIntegrity.PayloadFailedCheck, OptimizationIntegrity.PayloadFailedCheck]),
+            "an edited limit fails the check of its record");
     }
 
     /// <summary>FR-224. Fixtures/optimization/vlm-checked-rung.cfdw was written by the code at daec8a5d, when a search candidate was

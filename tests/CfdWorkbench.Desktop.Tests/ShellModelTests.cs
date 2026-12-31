@@ -451,6 +451,8 @@ public static class ShellModelTests
 
                           // Rail comb verbs (COPY-469): palette and menu only, no new single-key shortcut (SC 2.1.4).
                           row.Id.StartsWith("view.comb-", StringComparison.Ordinal);
+                // m12c §11.4.1: the camber lines are check items of the menu and the palette (and the mode bar), with no key.
+                choice |= ViewCommands.IsCamberLine(row.Id);
                 if (!pointCommand && !textSize && !choice && string.IsNullOrWhiteSpace(row.Gesture))
                     throw new Exception($"Row {row.Id} has no Gesture/key route");
             }

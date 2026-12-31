@@ -437,7 +437,10 @@ public static class SectionStrip
             case "thickness":
                 return new(mode.Draft.Intent == ThicknessIntent.UseSource
                     ? "Station t/c now comes from this section."
-                    : "Station t/c now comes from the Thickness curve.", null);
+                    : SectionThickness.BackToCurve(report.DroppedThickness, station), null);
+            case "station-thickness" when report.StationThickness is { } change && controller.Inspection is { } inspection:
+                return new(SectionThickness.Receipt(change, station, Sections.Facts(mode.Draft.Bytes, assignment).StationChordMeters,
+                    inspection.Authored.Assignments[^1].SpanMeters), null);
             default:
                 return new($"Section changed. {largest}", null);
         }
