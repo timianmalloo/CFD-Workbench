@@ -4615,7 +4615,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4d5d9416e7d32255ca09271e45602f40fb15d7dbee11237e00011d0aca2065fe"
+      "sourceSha256": "4720b2db0adabda05768caafc8f70a24fe91f540161c3200599a681e9de81fc8"
     },
     {
       "id": "design-byok-assistants",
@@ -38113,5 +38113,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "70c19f572b46e704fbab43400fa5f0386d8a7692a1412460ea65d4d2e94a39a7"
+  "graphSha256": "8019e9fa1da92b429939f9164f504875f0f3fb3741d55bfb1e7a4e1edccd7a99"
 };

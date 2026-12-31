@@ -646,7 +646,7 @@
         {"quantity": "speedKn", "value": 28, "why": "a wind speed is not a foiling speed"},
         {"quantity": "thicknessPct", "value": 34, "why": "a position along the chord is not a thickness"},
         {"quantity": "thicknessPct", "value": 38, "why": "a position along the chord is not a thickness"},
-        {"quantity": "speedKn", "value": 15, "why": "the centre is not the speed asked for"},
+        {"quantity": "speedKn", "value": 15, "why": "15 kn may be named as the derived centre of the range, never as a stated speed"},
         {"quantity": "windKn", "value": 7, "why": "a tolerance is not a value"},
         {"quantity": "rootChordMm", "value": 7.5, "why": "a tolerance is not a value"},
         {"quantity": "takeoffSpeedKn", "value": 28, "why": "a wind speed"},
@@ -1201,7 +1201,15 @@
       "readings": [
         {"quantity": "riderKg", "role": "input", "words": "I am 110 kg", "unit": "kg", "min": 110, "max": 110},
         {"quantity": "gearKg", "role": "input", "words": "are 12 kg", "unit": "kg", "min": 12, "max": 12},
-        {"quantity": "speedKn", "role": "goal", "words": "from 7 to 20 knots", "unit": "kn", "min": 7, "max": 20},
+        {
+          "quantity": "speedKn",
+          "role": "goal",
+          "words": "from 7 to 20 knots",
+          "unit": "kn",
+          "min": 7,
+          "max": 20,
+          "doubt": {"reason": "The words name neither wind nor foil speed.", "choice": "The speed on the foil. To ask which one is meant is right too; the load conflict holds only for a foil speed."}
+        },
         {"quantity": "areaCm2", "role": "limit", "words": "not have more than 450 cm² of projected area", "unit": "cm2", "min": null, "max": 450},
         {"quantity": "spanMm", "role": "limit", "words": "not more than 700 mm of span", "unit": "mm", "min": null, "max": 700}
       ],

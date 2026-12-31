@@ -46,7 +46,7 @@ Run each text through the reader. Compare the closed list of readings, the wishe
 | Wishes read, or named as not read | all |
 | Conflicts and missing facts named | all |
 
-A brief that fails goes on a named list with its reason. The list may only get shorter. Report the two families apart: a mean over both would hide a style that fails.
+Once this check is wired, a failure on an entry without a doubt stops a join (decided by the Coordinator, 2026-12-30). Report the two families apart: a mean over both would hide a style that fails.
 
 ## Level 2: the recipe and council path, offline, with recorded answers
 
@@ -59,7 +59,7 @@ The existing replays pin the answers of the models and score only what the produ
 | Wishes answered or named | Each wish has a line: met, weighed, or not used | none silent |
 | Spread between styles | Largest minus smallest of span, area, aspect ratio, root chord and drag at each speed | zero with the same recorded answers, when the readings are equal |
 
-With fixed answers a spread can come only from the product, so its limit is zero. `a09` is compared apart, because it states less; `a11` is compared within the rounding of its units (0.25 %). This level says nothing about how a model answers another style.
+With fixed answers a spread can come only from the product, so its limit is zero. `a09` is compared apart, because it states less: what it leaves out is answered with a question, or with a value that is named as Workbench's own, never in silence (decided by the Coordinator, 2026-12-30); `a11` is compared within the rounding of its units (0.25 %). This level says nothing about how a model answers another style.
 
 ## Level 3: a live run, only with the owner's word
 
@@ -69,14 +69,10 @@ With fixed answers a spread can come only from the product, so its limit is zero
 - **Spread:** a model differs from itself. Compare the spread *between* styles with the spread *within* one style. A style changes the answer when the first is clearly larger. The limit for "clearly" is set from the first run and not before it; five samples show only a large effect.
 - **After it:** the answers are pinned with provider, model and date, and feed level 2.
 
-## Questions for the owner
+## Question for the owner
 
-| # | Question | Fallback |
-|---|---|---|
-| 1 | Does a level 1 failure stop a join, or is it only reported? | It stops the join, except for briefs on the named list |
-| 2 | Does the beginner's brief get an answer, or questions first? | An answer that names what is not stated |
-| 3 | Is a live run wanted, and with what limit on its cost? | None is made |
+Is a live run wanted, and with what limit on its cost? Until the owner answers, none is made.
 
 ## Not known
 
-The reader was not run on the corpus here. `assume:` the recipe path can be driven from a text offline without a new seam; if not, level 2 starts from the reading. The lift limit of 2.0 that marks `b02` as impossible is a judgement: that brief needs 4.0 at 7 kn, and no other brief needs more than 1.3.
+The reader was not run on the corpus here. `assume:` the recipe path can be driven from a text offline without a new seam; if not, level 2 starts from the reading. The lift limit of 2.0 that marks `b02` as impossible is a judgement: that brief needs 4.0 if its 7 kn is a foil speed, which carries a doubt, and no other brief needs more than 1.3.
