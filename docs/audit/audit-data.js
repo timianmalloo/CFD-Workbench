@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T02:07:46Z",
+  "generated": "2026-12-31T02:10:16Z",
   "audit": [
     {
       "actor": null,
@@ -60445,6 +60445,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Say in the ST r6 design how a flagged drag stands beside the checked verdict",
       "done_when": "Section 6 committed with the texts in full, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB4XSF8KWXY7GGDPNWA9YFDJ",
+      "shortname": "st-r6-design-8",
+      "datetime": "2026-12-31T02:10:16Z",
+      "session": "st-r6",
+      "prompt": "ST r6: the flagged line names a stated cruise speed above the span, then the top speed",
+      "summary": "One flagged line holds the cruise speed and, in short, the top speed; the verdict keeps its rule.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A stated cruise speed above the span gets the flagged line first",
+      "done_when": "Committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],

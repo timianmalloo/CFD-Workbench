@@ -103,6 +103,7 @@ Braces are values. One row takes one number of COPY-2300 to 2319, with its varia
 | | that speed has no answer | {kn} kn: inside your {a} to {b} kn, the speed nearest to the middle of the {discipline} cruise band that can be assessed · then as A |
 | A6 | same, from a stated cruise range | {kn} kn: middle of your cruise range, {a} to {b} kn · then as A |
 | | that speed has no answer | {kn} kn: the speed nearest to the middle of your cruise range, {a} to {b} kn, that can be assessed · then as A |
+| | a single cruise speed has no answer | {kn} kn: the speed nearest to your cruise speed of {cruise} kn that can be assessed · then as A |
 | A3 | the angle in A, assumed load | {angle}°, the angle at which the front wing alone carries an assumed {load} — or, where C, H or I stands: an assumed {load} on the front wing alone |
 | A4 | the angle in A, no load | {angle}° fixed angle, no load given |
 | B | under the goal row | The brief also states {first} kn, but the drag data does not cover part of the wing there, so this verdict is at {kn} kn. |
@@ -203,25 +204,30 @@ One function answers "what drag has this wing at this speed": a checked drag, a 
 **The checked verdict goes first, and nothing in sections 1 to 5 changes.** A flagged drag never answers for a speed: it does not choose the speed, end the search, count as a try or widen the span of text S.
 
 **Beside it** stands one flagged line, for the **stated top speed**: the upper end of a stated range, or else the highest stated speed. It stands only when that speed is above the high end of the span because of Re. The human's wing, 10 to 20 kn, 22 °C: checked at 13.5 kn, flagged at 20 kn. With no stated speed there is no flagged line.
+
+**A stated cruise speed above the span goes first on that line**, since it is the speed the person cares about most: the single cruise speed, or the middle of a cruise range. The top speed follows in short, with one flag for both. If both are the same speed, it stands once, as cruise. The verdict keeps its own rule. The human's wing with "10 to 20 kn, cruise 18 kn", 22 °C, span to 16.9 kn: the verdict is at 16 kn, the nearest whole knot inside the range that can be assessed; 18 and 20 kn are flagged.
 - It has its own trim: the angle at which the front wing alone carries the load at that speed. The bracket and the method envelope hold as in section 2. Where one of them fails, no flagged drag stands, and text P3 says why.
 - It shows a drag and no lift-to-drag ratio, so nobody sets it against the checked L/D.
 - It has no status, no target and no δ. Text K, the last decision and the 3D row never take it. The decision record does not store it. The assistant's ledger holds it only under the name "drag at {top} kn, computed, not validated".
 - It is the second line of the goal row, so the limit of three texts holds. Where text B would name the same speed as passed over, the flagged line takes the place of B.
-- It costs one more trim and one estimate, about 1.3 s (calculated). It comes after the checked verdict is on the view and never delays it.
+- It costs one more trim and one estimate for each flagged speed, about 1.3 s, or 2.6 s for two (calculated). It comes after the checked verdict is on the view and never delays it.
 
 | | Where | Text |
 |---|---|---|
 | P1 | second line of the goal row | At {top} kn, the top of your range: drag {n2} to {n4} N, computed, not validated. The widest chords are at Reynolds number {re}, above {limit}, where the checked data ends. This value decides nothing here. |
 | | single stated speeds | At {top} kn, the highest speed in your brief: drag {n2} to {n4} N, computed, not validated. (then as above) |
+| | a cruise speed above the span, and the top speed | At {cruise} kn, your cruise speed: drag {n2} to {n4} N; at {top} kn, the top of your range: {n2} to {n4} N. Both computed, not validated. The widest chords are at Reynolds number {re} and {re}, above {limit}, where the checked data ends. These values decide nothing here. — for a cruise range: At {cruise} kn, the middle of your cruise range: … |
+| | one of the two has no value | the other stands as above; then the sentence of P2 or P3 for this one |
 | P2 | above the bound | No drag at {top} kn: Reynolds number {re} is above {bound}, where the calculation stops. |
 | P3 | no angle, or outside the method | No drag at {top} kn: no angle from −4° to 10° carries {load}. — or: No drag at {top} kn: carrying {load} takes part of the wing beyond what the lift method covers. |
 | P4 | the explanation of P1 | Above Reynolds number {limit} the section drag was compared with XFOIL on one section only, NACA 0012, at 1,500,000. That is agreement with another calculation, not with a measurement. |
 
-{n2} and {n4} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350 to 2353. **These four texts and the rule for the top speed are proposed: neither lens has read them.** The Coordinator decides who builds the display, after CN r4 has joined.
+{n2} and {n4} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350 to 2353. Ruling 425 approves the build. Hydrodynamics and UX read P1 to P4 now, and CFD with the build; until then the texts are proposed. The Coordinator decides who builds the display, after CN r4 has joined.
 
 | Check of the display | Fault that makes it red |
 |---|---|
 | `StudioVerdict_FlaggedStandsBesideTheChecked`: the human's wing is checked at 13.5 kn and flagged at 20 kn | the verdict moves to 20 kn, or the line is missing |
+| `StudioVerdict_FlaggedNamesCruiseFirst`: cruise 18 kn in 10 to 20 kn, verdict at 16 kn | 20 kn alone, two lines, or the verdict at 18 kn |
 | `StudioVerdict_FlaggedDecidesNothing`: with and without it the speed, span, status, counts and decision record are equal | let it answer for a speed |
 | `StudioVerdict_FlaggedSaysNotValidated`: in the view, `/analyze` and the ledger | the flag is lost on one of them |
 
