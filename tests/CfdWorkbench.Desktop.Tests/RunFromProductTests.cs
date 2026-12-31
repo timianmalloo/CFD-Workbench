@@ -707,6 +707,7 @@ public static class RunFromProductTests
             Require(!substrate.StagedBinary.Contains(SectionCase.DatPath, StringComparer.Ordinal), "no section file is staged");
             var wingRun = controller.ReadCfdLedger().Runs[^1].Run;
             Require(wingRun.Section is null, "a wing run is not labelled a section run");
+            view.RefreshFromController();   // the ledger holds the run a moment before the view does
             view.SelectRun(wingRun.RunId);
             Settle(window);
             Require(Need<TextBlock>(view, "CaseLabelText").IsVisible &&
@@ -1227,6 +1228,7 @@ public static class RunFromProductTests
             var runs = controller.ReadCfdLedger().Runs;
             Require(runs.Count == before + 1, "the live Run recorded no run within 40 minutes");
             var run = runs[^1].Run;
+            view.RefreshFromController();
             view.SelectRun(run.RunId);
             Settle(window);
             var r = run.ResidualSummary;
@@ -1316,6 +1318,7 @@ public static class RunFromProductTests
             Click(Need<Button>(view, "RunButton"));   // settle-only: followed below to its end
             Follow(() => controller.ReadCfdLedger().Runs.Count > before, TimeSpan.FromHours(6), "the wing run did not end within 6 hours");
             var run = controller.ReadCfdLedger().Runs[^1].Run;
+            view.RefreshFromController();
             view.SelectRun(run.RunId);
             Settle(window);
             var r = run.ResidualSummary;
