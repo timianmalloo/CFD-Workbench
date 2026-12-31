@@ -294,11 +294,11 @@ internal static class SolverSetupServiceTests
 
     private sealed class StubSurveyProbe(HostSurveyFact fact) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(fact);
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(fact);
     }
 
     private sealed class WorldSurveyProbe(SetupStubWorld world) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(world.Survey());
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(world.Survey());
     }
 }

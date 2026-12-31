@@ -6688,7 +6688,7 @@ window.DOCS_INDEX = {
       "phase": "design",
       "reviewBy": "2027-01-31",
       "reviewSuggested": [],
-      "summary": "Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do. Worst: setup never gets past \"Restart needed\" when Windows runs in most languages other than English, and \"Try this step again\" never tries the step again. Slices 1 to 3 are one round; two slices stay open. Section 6 asks the Security lens whether the solver's Linux may update itself (FR-243).",
+      "summary": "Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do. Worst: setup never gets past \"Restart needed\" when Windows runs in most languages other than English, and \"Try this step again\" never tries the step again. Slices 1 to 3 are one round; three slices stay open. Section 6 holds the Security lens's decision on the updates of the solver's Linux (FR-243): frozen, updated only by the app.",
       "tags": [
         "setup",
         "wsl",
@@ -6709,7 +6709,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3ddf3a28d92cbb12ba0bac8b2518bda9b30f39420fc87516252cbaaed240ed0d"
+      "sourceSha256": "b0152df70a22a5c4277ab9621ee8093caf154a12c186cf5bace0a500012f83d3"
     },
     {
       "id": "design-setup-seeding",
@@ -38503,5 +38503,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "e8658929888f523d8ff523d0d4a7ffe801634f3df9512676e46624cca091ca87"
+  "graphSha256": "ac35fdd78ed36580c42c18e7bdd6f8b011d9280fee1d1ab3dbcb28bd49d671cd"
 };

@@ -20,6 +20,9 @@ internal static class SolverSetupSelectorTests
         Check("SolverSetup_Selector_ExistingInstallVerifiedAndUnverifiedType2", ExistingInstallDrSec1A);
         Check("SolverSetup_Selector_ReadyOnlyFromPassingIdentifyAndSmokeWithDisallowing", ReadyDerivation);
         Check("SolverSetup_Selector_FailureHoldsUntilANewerSurvey_ThenItsStepCanStart", FailureUntilANewerSurvey);
+        Check("SolverSetup_WslReadiness_NoClockChangeMovesTheRestartNote", ClockNeverMovesTheNote);
+        Check("SolverSetup_WslReadiness_OldAnsweredNote_DoesNotHideALaterPendingRestart", LaterPendingRestart);
+        Check("SolverSetup_Selector_ReadyEndsWhenANewerSurveyListsNoLinux_NotWhenItIsSilent", ReadyNeedsItsLinux);
         Check("SolverSetup_Policy_ControlDictBannerArgvAndCleanEnv", LauncherPolicyRules);
         Check("SolverSetup_CopyLint_RejectsCommandsAndAllowsProse", CopyLintRules);
         Check("SolverSetup_ReportBuilder_StripsPiiAndCredentials", ReportBuilderZeroPii);
@@ -56,7 +59,7 @@ internal static class SolverSetupSelectorTests
         // Every cause code in the catalogue maps to a non-empty plain-words summary and one next step (R3).
         // 27 causes on main 9f2dfbbe, less the five causes that left with the removed second-platform route (Ruling 310 D1), plus
         // wsl.name-taken: the executor's refusal when the target name is already taken by a distro setup did not make (Ruling 340).
-        Equal(23, RouteCatalogue.AllCauses.Count);
+        Equal(30, RouteCatalogue.AllCauses.Count);
         Equal("wsl.name-taken", RouteCatalogue.GetCause("wsl.name-taken").Code);
         Equal(false, RouteCatalogue.AllCauses.Any(c => c.Code.StartsWith("mac.", StringComparison.Ordinal)));
         foreach (var cause in RouteCatalogue.AllCauses)
@@ -191,6 +194,74 @@ internal static class SolverSetupSelectorTests
             Equal("wsl.base.download", after.ActiveStepId);
             Equal(true, after.AllowedNext.Contains("wsl.base.download"));
         }
+    }
+
+    /// <summary>Setup's restart note, written in boot 7.</summary>
+    private static SetupFactEnvelope RestartNote(DateTimeOffset at) => SetupFactEnvelope.ForStep(new EnvironmentStepFact(
+        "note", "s1", RouteCatalogue.WinWslOpenFoamId, "2512.1.0", "wsl.enable", null, at, at, StepOutcome.NeedsRestart, null, 0, true, 0, null, 5, BootId: 7));
+
+    private static void ClockNeverMovesTheNote()
+    {
+        var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
+        var survey = MakeSurvey(SetupOs.Windows, 26100, SetupArch.X64);
+        List<SetupFactEnvelope> facts = [RestartNote(t0)];
+        // The clock is set two hours forward in the same boot: no restart happened. Fast startup keeps the number too.
+        var forward = survey with { AtUtc = t0.AddHours(2).AddMinutes(1), BootId = 7 };
+        Equal(WslState.RestartNeeded, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, forward, facts), "a clock set forward is no restart");
+        // Windows did restart, and the clock was set a day back.
+        var back = survey with { AtUtc = t0.AddDays(-1), BootId = 8 };
+        Equal(WslState.Ready, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, back, facts), "a clock set back hides no restart");
+        // Notes of an older app carry no number: Windows' signs decide, as they did then.
+        List<SetupFactEnvelope> old = [SetupFactEnvelope.ForStep(RestartNote(t0).Step! with { BootId = null })];
+        Equal(WslState.Ready, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, back, old));
+        Equal(WslState.RestartNeeded, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, back with { RebootPending = true }, old));
+    }
+
+    private static void LaterPendingRestart()
+    {
+        var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
+        string id = RouteCatalogue.WinWslOpenFoamId;
+        var after = MakeSurvey(SetupOs.Windows, 26100, SetupArch.X64) with { BootId = 8 };
+        var pending = after with { RebootPending = true };
+        List<SetupFactEnvelope> facts = [RestartNote(t0), SetupFactEnvelope.ForSurvey(pending)];
+        Equal(WslState.Ready, WslReadiness.Judge(id, pending, facts), "the sign that never went away has had its one restart");
+        facts.Add(SetupFactEnvelope.ForSurvey(after));
+        Equal(WslState.Ready, WslReadiness.Judge(id, after, facts));
+        facts.Add(SetupFactEnvelope.ForSurvey(pending));
+        Equal(WslState.RestartNeeded, WslReadiness.Judge(id, pending, facts), "a sign that went away and came back is a new one");
+        Equal(WslState.Ready, WslReadiness.Judge(id, pending with { WslDistros = [new WslDistroInfo("Ubuntu", "Stopped", 2, true)] }, facts), "a WSL 2 Linux is there, so WSL works");
+    }
+
+    private static void ReadyNeedsItsLinux()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
+        const string Linux = "cfdw-openfoam2512";
+        var with2 = MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64) with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true)] };
+        SetupFactEnvelope Step(string id) => SetupFactEnvelope.ForStep(new EnvironmentStepFact(
+            "f-" + id, "s1", route.Id, route.Version, id, null, t0, t0, StepOutcome.Succeeded, null, 0, false, 0, null, 10, Linux, "line"));
+        SetupFactEnvelope Chk(BackendCheckKind kind) => SetupFactEnvelope.ForCheck(new BackendCheckFact(
+            "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
+            kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null));
+        List<SetupFactEnvelope> ready =
+            [SetupFactEnvelope.ForSurvey(with2), Step("wsl.base.import"), Step("of.repo"), Step("of.install"), Chk(BackendCheckKind.Identify), Chk(BackendCheckKind.Smoke)];
+        SetupSessionState After(HostSurveyFact survey) => StepSelector.DeriveSessionState(route, survey, [.. ready, SetupFactEnvelope.ForSurvey(survey)], "s1");
+
+        Equal(SetupScreenKind.Ready, After(with2).Screen, "positive control: the Linux is there");
+        Equal(SetupScreenKind.Ready, After(with2 with { WslAvailable = null, WslDistros = [] }).Screen, "a silent WSL takes no Ready away");
+        foreach (var (what, survey) in new[]
+                 {
+                     ("removed", with2 with { WslDistros = [] }), ("another Linux only", with2 with { WslDistros = [new WslDistroInfo("Ubuntu", "Stopped", 2, true)] }),
+                     ("turned into WSL 1", with2 with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 1, true)] })
+                 })
+        {
+            var gone = After(survey);
+            Equal(false, gone.Ready, what);
+            Equal("wsl.base.download", gone.RailsNext, what + ": the way back is offered");
+        }
+        // The Linux made anew is a new one: the old one's test does not count for it.
+        List<SetupFactEnvelope> anew = [.. ready, SetupFactEnvelope.ForSurvey(with2 with { WslDistros = [] }), Step("wsl.base.import"), SetupFactEnvelope.ForSurvey(with2)];
+        Equal(false, StepSelector.IsReady(route, anew), "a Linux made anew has not been tested");
     }
 
     private static void ExistingInstallDrSec1A()

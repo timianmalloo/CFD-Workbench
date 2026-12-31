@@ -27,6 +27,27 @@ public static class SetupRunCopy
     public const string RemovedFormat = "Removed {0}.";                                                                             // COPY-1234
     public const string NotMadeBySetupFormat = "Setup did not make {0}, so it leaves it as it is.";                                // COPY-1235
 
+    // SETUP r1: a wait a person can see says what is awaited and for how long, and ends only by its result or by Stop.
+    public const string WaitingFormat = "Waiting for {0}: {1} seconds so far. It goes on by itself; Stop ends it.";                 // COPY-2760
+    public const string NoDataFormat = "No data for {0} seconds. {1} of {2} MB are here. The download goes on by itself when data comes."; // COPY-2761
+    public const string WslPartMissing = "On, but Windows' virtual machine part is missing. The step that turns on WSL adds it.";     // COPY-2762
+    public const string ForWsl = "WSL to answer";                                                                                   // COPY-2763
+    public const string ForWindows = "Windows to turn on WSL";                                                                      // COPY-2763
+    public const string ForImport = "Windows to create the private Linux";                                                          // COPY-2763
+    public const string ForLinux = "the private Linux to answer";                                                                   // COPY-2763
+    public const string ForLock = "the private Linux to finish its own updates";                                                    // COPY-2763
+    public const string ForIndex = "OpenFOAM's package list";                                                                       // COPY-2763
+    public const string ForPackages = "OpenFOAM's packages to be fetched and installed";                                            // COPY-2763
+    public const string ForRepair = "an earlier install to be repaired";                                                            // COPY-2763
+    public const string ForKey = "the package source's signing key";                                                                // COPY-2763
+    public const string ForStart = "OpenFOAM to start";                                                                             // COPY-2763
+    public const string ForTest = "the test run to finish";                                                                         // COPY-2763
+    public const string ForRemoval = "Windows to remove the private Linux";                                                         // COPY-2763
+
+    public static string Waiting(string what, int seconds) => string.Format(CultureInfo.InvariantCulture, WaitingFormat, what, seconds);
+    public static string NoData(int seconds, long bytes, long total) => string.Format(CultureInfo.InvariantCulture, NoDataFormat, seconds,
+        Math.Round(bytes / 1e6), Math.Round(total / 1e6));
+
     public static string HandInstalled(string distro) => string.Format(CultureInfo.InvariantCulture, HandInstalledFormat, distro);
     public static string NameTaken(string distro) => string.Format(CultureInfo.InvariantCulture, NameTakenFormat, distro);
     public static string RemovedByRun(string what) => string.Format(CultureInfo.InvariantCulture, RemovedByRunFormat, what);
@@ -50,6 +71,8 @@ public static class SetupRunCopy
     public static IReadOnlyList<string> All() =>
     [
         AlreadyDone, WslTurnedOn, RestartNeeded, HandInstalledFormat, NameTakenFormat, DiskLowFormat, DiskUnknown, KeyMismatch,
-        StoppedByYou, RemovedByRunFormat, DoneInFormat, DownloadedFormat, BusyElsewhere, NothingToRemove, RemovedFormat, NotMadeBySetupFormat
+        StoppedByYou, RemovedByRunFormat, DoneInFormat, DownloadedFormat, BusyElsewhere, NothingToRemove, RemovedFormat, NotMadeBySetupFormat,
+        WaitingFormat, NoDataFormat, WslPartMissing, ForWsl, ForWindows, ForImport, ForLinux, ForLock, ForIndex, ForPackages, ForRepair, ForKey,
+        ForStart, ForTest, ForRemoval
     ];
 }

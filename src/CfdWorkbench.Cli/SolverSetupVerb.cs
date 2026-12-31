@@ -87,7 +87,7 @@ internal static class SolverSetupVerb
                     wslAvailable = s.WslAvailable,
                     wslDefaultVersion = s.WslDefaultVersion,
                     virtualMachineService = s.VirtualMachineService,
-                    lastBootUtc = s.LastBootUtc,
+                    bootId = s.BootId,
                     wslDistros = s.WslDistros.Select(d => new { name = d.Name, state = d.State, version = d.Version, isDefault = d.IsDefault }).ToArray(),
                     recommendedRoute = res.RecommendedRoute?.Id,
                     availableRoutes = res.AvailableRoutes.Select(r => r.Id).ToArray(),
@@ -252,12 +252,26 @@ internal static class SolverSetupVerb
         string.Create(CultureInfo.InvariantCulture, $"{r.StepNumber}. {r.Title}: {r.Message} [{r.StepId} {r.Outcome} {r.DurationMs} ms {r.Bytes} B") +
         (r.CauseCode is null ? "]" : " " + r.CauseCode + "]");
 
-    /// <summary>Prints a line when a step starts, so a long step is seen running; byte counts are left to the end line.</summary>
+    /// <summary>
+    /// Prints a line when a step starts, so a long step is seen running, and at most every 30 s what a waiting step waits for (Ctrl+C stops
+    /// it); byte counts are left to the end line.
+    /// </summary>
     private sealed class LineProgress(TextWriter output) : IProgress<SetupProgress>
     {
+        private string? started;
+        private long lastWaitAt = long.MinValue;
+
         public void Report(SetupProgress value)
         {
-            if (value.Outcome is null && value.BytesDone is null)
+            if (value.Wait is { } wait)
+            {
+                if (lastWaitAt != long.MinValue && Environment.TickCount64 - lastWaitAt < 30_000) return;
+                lastWaitAt = Environment.TickCount64;
+                output.WriteLine(wait.Text);
+                return;
+            }
+            if (value.Outcome is not null || value.BytesDone is not null || value.StepId == started) return;
+            started = value.StepId;
                 output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Step {value.StepNumber} of {value.TotalSteps}: {value.Title}…"));
         }
     }

@@ -30,6 +30,11 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_RestartedAndWslStillOff_StepOneAgain_NotAnotherRestart", RestartedAndStillOff);
         Check("SetupExecutor_Stub_VirtualMachineServiceAbsent_TurnedOnBeforeTheDownload", VirtualMachineServiceAbsent);
         Check("SetupExecutor_Stub_WslBlockedByTheOrganisation_SaysSoBeforeThePrompt_AndNamesNoOtherSolver", BlockedByOrganisation);
+        Check("SetupExecutor_Stub_WslDoesNotAnswer_NoPrompt_SaysSo_AndReadyIsKept", SilentWsl);
+        Check("SetupExecutor_Stub_InterruptedPackages_RepairedOnce_LockedAndBrokenNamed", InstallHeals);
+        Check("SetupExecutor_Stub_WatchedRun_NoClockEndsAWait_LockIsSaid_StopEndsIt", WatchedWaits);
+        Check("SetupExecutor_Stub_IndexNotReached_IsANetworkFault_NotAVersionGone", IndexNotReached);
+        Check("SetupExecutor_Stub_KeptImageAndLittleDisk_RefusedBeforeTheImport", KeptImageLittleDisk);
         Check("SetupExecutor_EveryCatalogueStep_HasAnExecutorPath_AndEveryAdapterACaller", EveryStepHasAnExecutorPath);
         Check("SetupExecutor_TypedCommands_ShownEqualsRun_SigningKeyFingerprint", TypedCommandsAndKey);
         Check("SetupExecutor_ServiceForACheck_HasNoRealActions", ServiceForACheckHasNoRealActions);
@@ -375,6 +380,138 @@ internal static class SetupExecutorTests
             Require(!cause.NextStep.Contains("SU2", StringComparison.Ordinal), $"{cause.Code} names a solver the app does not set up: {cause.NextStep}");
     }
 
+    private static void SilentWsl()
+    {
+        using var t = new Trial(Scratch);
+        t.World.Silent = true;
+        var early = SolverSetupProjection.Build(t.Route, t.World.Survey(), [SetupFactEnvelope.ForSurvey(t.World.Survey())], "sess-0");
+        Equal("wsl.no-answer", early.CauseCode, "the window says so before anything is started");
+        var silent = t.Run();
+        Equal(StepOutcome.Refused, silent.Last!.Outcome, Lines(silent));
+        Equal("wsl.no-answer", silent.Last.CauseCode);
+        Equal(0, t.World.Calls.Count, "no prompt, no download: " + string.Join(",", t.World.Calls));
+        t.World.Silent = false;
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome, "and it goes on when WSL answers");
+
+        t.World.Silent = true;
+        int before = t.World.Calls.Count;
+        Equal(SetupScreenKind.Ready, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-3").Screen, "one silent look takes no Ready away");
+        Equal("wsl.no-answer", t.Run("sess-3").Last!.CauseCode);
+        var removal = t.Executor().RemoveAsync("sess-3").GetAwaiter().GetResult();
+        Equal(SetupRunOutcome.Stopped, removal.Outcome, "setup cannot say that there is nothing to remove");
+        Equal("wsl.no-answer", removal.Last!.CauseCode);
+        Equal(before, t.World.Calls.Count, "nothing was asked or removed");
+        Equal(Scratch, string.Join(",", t.World.DistroNames()));
+    }
+
+    private static void InstallHeals()
+    {
+        const string Interrupted = "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem.";
+        static int Count(Trial t, IReadOnlyList<string> argv) => t.World.Calls.Count(c => c.EndsWith(" " + string.Join(' ', argv), StringComparison.Ordinal));
+        // A Linux of an earlier run whose install was cut short: finished, and installed once more, in the same run.
+        Trial Earlier()
+        {
+            var t = new Trial(Scratch);
+            Equal(SetupRunOutcome.Paused, t.Executor().RunAsync("sess-1", step => step.Id != "of.install").GetAwaiter().GetResult().Outcome);
+            return t;
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue(Interrupted);
+            var result = t.Run("sess-2");
+            Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+            Equal(1, Count(t, SetupCommands.RepairPackages));
+            Equal(2, Count(t, SetupCommands.AptGetInstall));
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrorAlways = Interrupted;
+            var result = t.Run("sess-2");
+            Equal("apt.broken", result.Last!.CauseCode, Lines(result));
+            Equal(1, Count(t, SetupCommands.RepairPackages), "one repair, no loop");
+            Equal(Scratch, string.Join(",", t.World.DistroNames()), "this run did not make it, so only the person removes it");
+            Require(RouteCatalogue.GetCause("apt.broken").NextStep.Contains("Remove what setup installed", StringComparison.Ordinal), "and the text says how");
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue("E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 312 (unattended-upgr)");
+            var locked = t.Run("sess-2");
+            Equal(SetupRunOutcome.Ready, locked.Outcome, "setup waits for the lock and goes on: " + Lines(locked));
+            Equal(0, Count(t, SetupCommands.RepairPackages), "a repair would only meet the same lock");
+        }
+
+        // Days between two runs: the index names packages Ubuntu has replaced. It is refreshed, the pin is checked again, then one more try.
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue("E: Failed to fetch http://ports.ubuntu.com/pool/main/o/openmpi/x.deb  404  Not Found");
+            int updates = Count(t, SetupCommands.AptGetUpdate);
+            var result = t.Run("sess-2");
+            Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+            Equal(updates + 1, Count(t, SetupCommands.AptGetUpdate));
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue("E: Failed to fetch http://ports.ubuntu.com/pool/main/o/openmpi/x.deb  404  Not Found");
+            t.World.OnUpdate = () => t.World.CommonSha = new string('0', 64);
+            var result = t.Run("sess-2");
+            Equal("download.hash-mismatch", result.Last!.CauseCode, "a refreshed index is checked against the pins before anything of it is installed: " + Lines(result));
+            Equal(1, Count(t, SetupCommands.AptGetInstall));
+        }
+    }
+
+    private static void WatchedWaits()
+    {
+        using (var unseen = new Trial(Scratch))
+        {
+            Equal(SetupRunOutcome.Ready, unseen.Run().Outcome);
+            Require(unseen.World.Limits.Count > 0 && unseen.World.Limits.All(l => l > TimeSpan.Zero), "where nobody watches, every call has a limit");
+        }
+
+        using var t = new Trial(Scratch);
+        t.World.InstallErrorAlways = "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 312 (unattended-upgr)";
+        using var stop = new CancellationTokenSource();
+        var said = new List<string>();
+        var progress = new InlineProgress<SetupProgress>(p =>
+        {
+            if (p.Wait is not { } wait) return;
+            said.Add(p.StepId + ": " + wait.Text);
+            if (said.Count(w => w.Contains(SetupRunCopy.ForLock, StringComparison.Ordinal)) == 5) stop.Cancel();
+        });
+        var result = t.Executor().RunAsync("sess-1", _ => true, progress, stop.Token).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        Equal(SetupRunOutcome.Cancelled, result.Outcome, Lines(result));
+        Require(said.Any(w => w.StartsWith("of.install: " + SetupRunCopy.Waiting(SetupRunCopy.ForLock, 0)[..12], StringComparison.Ordinal)), string.Join("; ", said));
+        Require(t.World.Limits.Count > 0 && t.World.Limits.All(l => l == Timeout.InfiniteTimeSpan), "where a person looks on, no call has a limit: " + string.Join(",", t.World.Limits.Distinct()));
+    }
+
+    private static void IndexNotReached()
+    {
+        using var t = new Trial(Scratch);
+        t.World.UpdateOnlyWarns = true;
+        var result = t.Run();
+        Equal("of.repo", result.Last!.StepId, Lines(result));
+        Equal("apt.unreachable", result.Last.CauseCode);
+        t.World.UpdateOnlyWarns = false;
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome);
+    }
+
+    private static void KeptImageLittleDisk()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Paused, t.Executor().RunAsync("sess-1", step => step.Id != "wsl.base.import").GetAwaiter().GetResult().Outcome);
+        // What the image already takes is not asked for again.
+        t.World.Free = t.Route.RequiredDiskBytes - t.ImagePin.SizeBytes - 1;
+        var result = t.Run("sess-2");
+        Equal("disk.low", result.Last!.CauseCode, Lines(result));
+        Equal("wsl.base.import", result.Last.StepId);
+        Equal(0, t.World.DistroNames().Count);
+        t.World.Free = t.Route.RequiredDiskBytes - t.ImagePin.SizeBytes;
+        Equal(SetupRunOutcome.Ready, t.Run("sess-3").Outcome);
+    }
+
     private static void VirtualMachineServiceAbsent()
     {
         using var t = new Trial(Scratch);
@@ -692,7 +829,10 @@ internal static class SetupExecutorTests
         public Trial(string target, params string[] existing)
         {
             Root = NewRoot();
-            Options = new SetupExecutorOptions(Root, target);
+            Options = new SetupExecutorOptions(Root, target)
+            {
+                Pace = new SetupPace(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(5), TimeSpan.FromSeconds(5))
+            };
             Store = new SetupFactStore(Path.Combine(Root, "solver-setup"));
             World = new SetupStubWorld();
             foreach (string name in existing) World.AddDistro(name);
@@ -717,6 +857,6 @@ internal static class SetupExecutorTests
 
     private sealed class StubProbe(SetupStubWorld world) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(world.Survey());
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(world.Survey());
     }
 }

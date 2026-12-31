@@ -132,9 +132,7 @@ public static class SetupReportBuilder
             sb.Append("  Hypervisor present: ").AppendLine(FormatBool(survey.HypervisorPresent));
             sb.Append("  WSL available: ").AppendLine(FormatBool(survey.WslAvailable));
             sb.Append("  Virtual machine service: ").AppendLine(FormatBool(survey.VirtualMachineService));
-            sb.Append("  Windows started: ").AppendLine(survey.LastBootUtc is { } boot
-                ? boot.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
-                : "Not recorded");
+            sb.Append("  Windows' boot number: ").AppendLine(survey.BootId?.ToString(CultureInfo.InvariantCulture) ?? "Not recorded");
             sb.Append("  WSL distros: ").AppendLine(survey.WslDistros.Count == 0
                 ? "none"
                 : string.Join(", ", survey.WslDistros.Select(d => $"{d.Name}({d.State},v{d.Version})")));

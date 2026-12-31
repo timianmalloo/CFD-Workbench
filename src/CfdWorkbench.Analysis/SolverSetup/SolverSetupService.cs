@@ -62,19 +62,24 @@ public sealed class SolverSetupService
         return store.RecoverInterruptedOnLaunch(nowUtc);
     }
 
-    /// <summary>Runs the read-only host survey without consent and appends a <see cref="HostSurveyFact"/>.</summary>
-    public async Task<SurveyRunResult> RunSurveyAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Runs the read-only host survey without consent and appends a <see cref="HostSurveyFact"/>. With <paramref name="verifyExisting"/> it
+    /// then starts and tests an OpenFOAM that is installed but not yet tested; the look before a retry does not, because the step the
+    /// person asked for may be that very start or test.
+    /// </summary>
+    public async Task<SurveyRunResult> RunSurveyAsync(
+        CancellationToken cancellationToken = default, IProgress<SetupWait?>? watcher = null, bool verifyExisting = true)
     {
-        var survey = await surveyProbe.SurveyAsync(cancellationToken);
+        var survey = await surveyProbe.SurveyAsync(cancellationToken, watcher);
         store.Append(SetupFactEnvelope.ForSurvey(survey));
-        if (Executor is not null &&
+        if (verifyExisting && Executor is not null &&
             survey.Os == SetupOs.Windows &&
             RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null &&
             !StepSelector.IsReady(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), store.ReadAll()))
         {
             try
             {
-                await Executor.TryVerifyExistingReadOnlyAsync(survey, cancellationToken);
+                await Executor.TryVerifyExistingReadOnlyAsync(survey, cancellationToken, watcher);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -84,6 +89,22 @@ public sealed class SolverSetupService
         var (recommended, blocker) = StepSelector.RecommendRoute(survey);
         var available = StepSelector.AvailableRoutes(survey);
         return new SurveyRunResult(survey, recommended, available, blocker);
+    }
+
+    /// <summary>
+    /// The window shows that Windows has to restart: noted once in each boot, so that after the restart setup knows that it happened. The
+    /// executor writes the same note when a run stops there.
+    /// </summary>
+    public void NoteRestartShown(string sessionId)
+    {
+        var facts = store.ReadAll();
+        var survey = facts.LastOrDefault(f => f.Kind == SetupFactEnvelope.KindSurvey && f.Survey is not null)?.Survey;
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        if (survey is null || WslReadiness.Judge(route.Id, survey, facts) != WslState.RestartNeeded || WslReadiness.RestartIsNoted(route.Id, survey, facts)) return;
+        var at = DateTimeOffset.UtcNow;
+        store.Append(SetupFactEnvelope.ForStep(new EnvironmentStepFact(
+            "step-" + Guid.NewGuid().ToString("N")[..12], sessionId, route.Id, route.Version, "os.restart", null, at, at,
+            StepOutcome.NeedsRestart, null, null, false, 0, null, 0, null, SetupRunCopy.RestartNeeded, survey.BootId)));
     }
 
     public ConsentRecordFact RecordConsent(

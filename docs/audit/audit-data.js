@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T14:05:17Z",
+  "generated": "2026-12-31T20:10:21Z",
   "audit": [
     {
       "actor": null,
@@ -61178,6 +61178,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-31T13:52:05Z",
       "duration_seconds": 791.0
+    },
+    {
+      "id": "al-01MB6VK4VZ1GH6TJVXP054RGZR",
+      "shortname": "setup-resilience-round",
+      "datetime": "2026-12-31T20:10:20Z",
+      "session": "setup-r1",
+      "prompt": "Round SETUP r1, slices 1 to 3 as one round (Ruling 441 D4), with Astra's findings on 02f09251f and the product owner's rule that no limit ends a wait a person can see.",
+      "summary": "WSL readiness without words or clock, a retry that runs only what was asked, Ready only with its Linux, self-repair, true causes, visible waits with Stop. Red first on the stub computer; one planted fault found.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/setup-resilience.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "From the starting states of slices 1 to 3 a person goes on, or reads one true next step.",
+      "done_when": "Every finding has a check seen red and green, the four suites' setup checks pass, and one hash goes to the reader.",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [

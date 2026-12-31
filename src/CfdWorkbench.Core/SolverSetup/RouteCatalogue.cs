@@ -117,14 +117,21 @@ public static class RouteCatalogue
         new("win.policy-blocked", "Your organisation's settings block WSL on this PC.", "The 3D solve needs WSL, so it cannot run on this computer now. Designing wings and the quick analyses work without it. Ask your IT team to allow WSL. Solving in Azure is planned, but not available yet.", null, "Flagged"),
         new("win.store-blocked", "Windows could not download WSL.", "Check your internet connection and try step 1 again.", "wsl.enable", "Flagged"),
         new("net.offline", "No internet connection.", "Reconnect to the internet and try this step again.", null, "Inferred"),
+        new("net.proxy-auth", "This network asks for a sign-in before it allows the download.", "Sign in to the network, or try another one, then try this step again. If it stays, copy a report for your IT team.", null, "Verified"),
+        new("net.server", "The download server did not answer as it should.", "Nothing is wrong on this computer. Try this step again later.", null, "Verified"),
+        new("net.file-gone", "The tested file is no longer at its address.", "Copy a report so a new tested file can be pinned.", null, "Verified"),
+        new("net.interrupted", "The download was cut off before it was complete.", "What came so far is kept. Check your internet connection and try this step again; it goes on from there.", null, "Verified"),
         new("net.proxy-tls", "A network filter blocked the download.", "Try another network, or copy a report to share with your IT team.", null, "Flagged"),
         new("download.hash-mismatch", "The download did not match the tested file and was deleted.", "Try downloading once more; if it repeats, copy a report.", null, "Verified"),
         new("disk.low", "Not enough free disk space on the target drive.", "Free up disk space, then click Check again.", null, "Inferred"),
         new("route.parent-missing", "The setup folder could not be created or written to.", "Check folder permissions and disk space, then try this step again.", null, "Verified"),
+        new("wsl.no-answer", "WSL, Windows' built-in Linux, does not answer.", "Nothing was changed. Save your work, restart Windows, then open Solver setup again.", null, "Inferred"),
         new("wsl.import-failed", "Windows could not create the private Linux.", "Try this step again, or copy a report.", "wsl.base.import", "Flagged"),
         new("wsl.name-taken", "A Linux with the name setup uses is already on this computer, and setup did not make it.", "Setup leaves it as it is. Copy a report so whoever helps you can decide what to keep.", null, "Verified"),
         new("apt.unreachable", "The private Linux could not reach OpenFOAM's package server.", "Check your internet connection and try again.", null, "Inferred"),
         new("apt.version-gone", "The tested OpenFOAM build is no longer offered by its publisher.", "Copy a report so a new tested build can be pinned.", null, "Inferred"),
+        new("apt.locked", "The private Linux is busy with its own updates, so OpenFOAM could not be installed yet.", "Wait a few minutes, then try this step again.", null, "Inferred"),
+        new("apt.broken", "An earlier install in the private Linux was cut short and could not be repaired.", "Choose Remove what setup installed, then start setup again. Your designs stay as they are.", null, "Inferred"),
         new("av.quarantined", "Your security software removed SU2 after unpacking.", "Copy a report so we can help; do not turn off your security software.", null, "Flagged"),
         new("smoke.banner", "CFD Workbench could not switch off case code; this is an app fault.", "Copy a report so this app fault can be fixed.", null, "Verified"),
         new("smoke.build-mismatch", "This is a different OpenFOAM build than the tested one.", "Install the tested build.", null, "Verified"),
@@ -346,7 +353,7 @@ public static class RouteCatalogue
                     "Downloads and installs the pinned OpenFOAM runtime packages and verifies the package hash.",
                     "about 3 min", "68 MB", false, false, true, "wsl.unregister", "of.installed",
                     $"wsl.exe -d {WslDistroName} -u root -e /usr/bin/env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends openfoam2512=2512.0-2 openfoam2512-common=2512.0-2",
-                    "GPL-3.0", ["apt.unreachable", "apt.version-gone", "download.hash-mismatch", "disk.low"]),
+                    "GPL-3.0", ["apt.unreachable", "apt.version-gone", "apt.locked", "apt.broken", "download.hash-mismatch", "disk.low"]),
                 new("of.identify", StepKind.Run, "Start OpenFOAM once",
                     "Confirms OpenFOAM starts inside the private Linux and prints its build banner.",
                     "Starts OpenFOAM through CFD Workbench's clean launcher to read its build identifier.",
@@ -444,6 +451,10 @@ public static class SetupCommands
         "/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "install", "-y", "--no-install-recommends",
         "openfoam2512=" + OpenFoamPackageVersion, "openfoam2512-common=" + OpenFoamPackageVersion
     ];
+
+    /// <summary>Finishes a package install that was cut short, in a Linux setup made; the install is then tried once more.</summary>
+    public static IReadOnlyList<string> RepairPackages { get; } =
+        ["/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/dpkg", "--configure", "-a"];
 
     /// <summary>The installed state of both packages: one line each, "name version status" (status <c>ii</c> when installed).</summary>
     public static IReadOnlyList<string> InstalledQuery { get; } =

@@ -127,8 +127,8 @@ public sealed record WslDistroInfo(
 
 /// <summary>
 /// Append-only Host survey fact (docs/design/guided-solver-setup.md §2). <paramref name="VirtualMachineService"/> says whether Windows'
-/// virtual machine service, which WSL 2 runs on, is installed; <paramref name="LastBootUtc"/> is when Windows last started. Both are
-/// null in a fact stored before they were recorded.
+/// virtual machine service, which WSL 2 runs on, is installed; <paramref name="BootId"/> is Windows' own number of this boot, which no
+/// change of the clock moves. Both are null in a fact stored before they were recorded.
 /// </summary>
 public sealed record HostSurveyFact(
     string FactId,
@@ -150,7 +150,7 @@ public sealed record HostSurveyFact(
     bool? ProxyDetected,
     long DurationMs,
     bool? VirtualMachineService = null,
-    DateTimeOffset? LastBootUtc = null);
+    long? BootId = null);
 
 /// <summary>Append-only per-step Consent fact (A5.10, DR-SETUP-5).</summary>
 public sealed record ConsentRecordFact(
@@ -166,7 +166,7 @@ public sealed record ConsentRecordFact(
 /// <summary>
 /// Append-only Environment step attempt fact (<c>environment.step</c>). <see cref="Target"/> names what the step acted on (the WSL
 /// distro, or the cached file), so the executor can tell what setup made from what it found (Ruling 340); null on older facts.
-/// <see cref="Message"/> is the plain outcome line the window and the console both show.
+/// <see cref="Message"/> is the plain outcome line the window and the console both show. <see cref="BootId"/> is the boot the step ran in.
 /// </summary>
 public sealed record EnvironmentStepFact(
     string FactId,
@@ -185,7 +185,8 @@ public sealed record EnvironmentStepFact(
     string? OutputExcerptRedacted,
     long? DurationMs,
     string? Target = null,
-    string? Message = null);
+    string? Message = null,
+    long? BootId = null);
 
 /// <summary>Append-only Install acceptance fact (Type-2 by install identity hash; DR-SEC-1 A).</summary>
 public sealed record InstallAcceptanceFact(

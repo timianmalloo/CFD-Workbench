@@ -33,6 +33,11 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_ProductService_InTheHarness_RefusesEveryRealAction", CheckProductServiceRefusesRealActions);
         DesktopChecks.Check("SolverSetup_RunAll_ListFirst_OneActionToReady_StopsOnlyAtLicenceElevationRestartFailure", CheckRunAll);
         DesktopChecks.Check("SolverSetup_TryThisStepAgain_RunsTheFailedStep_AndOnlyThat", CheckTryStepAgain);
+        DesktopChecks.Check("SolverSetup_BrokenPackages_FailureOffersRemove_ThenSetupStartsAgain", CheckBrokenPackagesOfferRemove);
+        DesktopChecks.Check("SolverSetup_WaitLine_SaysWhatAndHowLong_WithTryAgainAndStop", CheckWaitLine);
+        DesktopChecks.Check("SolverSetup_PendingRestartOfWindows_AsksForOneRestart_InTheWindow", CheckOneRestartInTheWindow);
+        DesktopChecks.Check("SolverSetup_TryThisStepAgain_NoOtherStepRuns_AndNoneTwice", CheckRetryRunsNothingElse);
+        DesktopChecks.Check("SolverSetup_ClosedWhileTheRetryLooks_StartsNothing", CheckCloseEndsPendingRetry);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
         DesktopChecks.Check("SolverSetup_LicenceReadiness_ReachesWindowsUia", CheckLicenceReadinessReachesUia);
@@ -684,7 +689,7 @@ public static class SolverSetupViewTests
         foreach (var (name, call) in new (string, Func<Task>)[]
         {
             ("download", () => actions!.DownloadAsync(pin, TestTemp.Combine("never"), null, CancellationToken.None)),
-            ("import", () => actions!.ImportAsync("cfdw-never", "never", "never", CancellationToken.None)),
+            ("import", () => actions!.ImportAsync("cfdw-never", "never", "never", TimeSpan.Zero, CancellationToken.None)),
             ("elevate", () => actions!.EnableWslElevatedAsync(CancellationToken.None)),
             ("survey", () => actions!.SurveyAsync(CancellationToken.None)),
         })
@@ -811,7 +816,7 @@ public static class SolverSetupViewTests
         {
             void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
             var retry = Need<Button>(view, "RetryStepButton");
-            Press("RunAllButton");
+            Press("PrimaryActionButton");
             Require(view.ViewModel.Screen == SetupScreenKind.FailedKnown && retry.IsEffectivelyVisible && (string?)retry.Content == SolverSetupCopy.TryStepAgainButton,
                 $"positive control: the failure offers the button: {view.ViewModel.Screen}, {retry.Content}");
             Press("RetryStepButton");
@@ -824,6 +829,18 @@ public static class SolverSetupViewTests
             Require(Count(world, "import ") == 0 && view.ViewModel is { Screen: SetupScreenKind.StepReady, CurrentCard.StepId: "wsl.base.import" },
                 $"no other step ran, and the next one is offered: {view.ViewModel.Screen}, {view.ViewModel.CurrentCard?.StepId}");
             Require(Consents(service, "wsl.base.download") == 3, "each start of the step has its consent");
+        });
+
+        // The whole plan was started: the button says that it goes on with it, and does, up to the licence that needs its own click.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { FailStep = "wsl.base.download" }, (world, service, view, window) =>
+        {
+            void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
+            Press("RunAllButton");
+            Require((string?)Need<Button>(view, "RetryStepButton").Content == SolverSetupCopy.TryAgainAndGoOnButton, $"the button says it: {Need<Button>(view, "RetryStepButton").Content}");
+            world.FailStep = null;
+            Press("RetryStepButton");
+            Require(view.LastRunOutcome == SetupRunOutcome.Paused && view.ViewModel.CurrentCard?.StepId == "of.install" && Consents(service, "of.install") == 0,
+                $"it goes on to the licence and stops there: {view.LastRunOutcome}, {view.ViewModel.CurrentCard?.StepId}");
         });
 
         // No in Windows' prompt: the button asks Windows again.
@@ -839,10 +856,10 @@ public static class SolverSetupViewTests
             Require(world.ElevationCalls == 2 && view.ViewModel.Screen == SetupScreenKind.NeedsRestart, $"{world.ElevationCalls} prompts, {view.ViewModel.Screen}");
         });
 
-        // The cause went away together with the step's work: nothing is started, the next step is offered.
+        // One step was started, and its cause went away together with its work: nothing is started, the next step is offered.
         RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { WslOn = false, DeclineElevation = true }, (world, _, view, window) =>
         {
-            Click(Need<Button>(view, "RunAllButton"));
+            Click(Need<Button>(view, "PrimaryActionButton"));
             Pump(view.CurrentRun!);
             Settle(window);
             world.WslOn = true;
@@ -870,6 +887,181 @@ public static class SolverSetupViewTests
                     && Need<Button>(view, "RunAllButton").IsEffectivelyVisible,
                 $"it only looks, and the step's card is back: {world.ElevationCalls} prompts, {view.ViewModel.Screen}");
         });
+    }
+
+    /// <summary>Packages that cannot be repaired: the failure itself offers to remove what setup made, and setup then starts from its download.</summary>
+    private static void CheckBrokenPackagesOfferRemove()
+    {
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld(), (world, service, view, window) =>
+        {
+            void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
+            Press("RunAllButton");
+            Need<Expander>(view, "TermsExpander").IsExpanded = true;
+            Settle(window);
+            world.InstallErrorAlways = "Temporary failure resolving 'ports.ubuntu.com'";
+            Press("RunAllButton");
+            var remove = view.FindControl<Button>("FailureRemoveButton");
+            Require(remove is { IsVisible: false }, "another failure does not offer to remove anything");
+            world.InstallErrorAlways = "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem.";
+            Press("RetryStepButton");
+            Require(view.ViewModel.CauseCode == "apt.broken" && remove!.IsEffectivelyVisible, $"the failure offers it: {view.ViewModel.CauseCode}");
+            Require(world.DistroNames().Count == 1, "nothing is removed before the person says so");
+            Press("FailureRemoveButton");
+            Require(world.DistroNames().Count == 0 && Consents(service, "wsl.unregister") == 1, "the click removes it, with its consent");
+            Require(view.ViewModel is { Screen: SetupScreenKind.StepReady, CurrentCard.StepId: "wsl.base.download" }
+                    && Need<Button>(view, "RunAllButton").IsEffectivelyVisible, $"setup starts again: {view.ViewModel.Screen}, {view.ViewModel.CurrentCard?.StepId}");
+        });
+    }
+
+    /// <summary>A silent download in the window: what is awaited and for how long, Try again that reaches the download, and Stop.</summary>
+    private static void CheckWaitLine()
+    {
+        string dir = NewScratchDir("slv-wait");
+        try
+        {
+            var again = new TaskCompletionSource();
+            var survey = MakeWindowsSurvey(wslAvailable: true, wslVersion: 2);
+            var actions = new StubSetupActions(survey) { HoldDownload = true, Wait = new SetupWait(SetupRunCopy.NoData(75, 200_000_000, 388_000_000), () => again.SetResult()) };
+            var service = new SolverSetupService(dir, new StubSurveyProbe(survey), setupActions: actions,
+                executorOptions: new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "desk-wait"));
+            var view = new SolverSetupView();
+            var window = new Window { Content = view, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                view.BindService(service, RouteCatalogue.WinWslOpenFoamId);
+                Pump(view.RunSurveyAsync());
+                Settle(window);
+                var panel = Need<Control>(view, "WaitPanel");
+                Require(!panel.IsVisible, "nothing is awaited yet");
+                Click(Need<Button>(view, "PrimaryActionButton"));
+                Pump(actions.DownloadReached.Task);
+                Settle(window);
+                Require(panel.IsEffectivelyVisible && NeedText(view, "WaitText") == "No data for 75 seconds. 200 of 388 MB are here. The download goes on by itself when data comes.",
+                    "the wait is said: " + NeedText(view, "WaitText"));
+                Click(Need<Button>(view, "WaitTryAgainButton"));
+                Pump(again.Task);
+                Require(view.CurrentRun is { IsCompleted: false }, "Try again reaches the download and ends nothing");
+                Click(Need<Button>(view, "WaitStopButton"));
+                Pump(view.CurrentRun!);
+                Settle(window);
+                Require(view.LastRunSteps[^1].Outcome == StepOutcome.Interrupted && !panel.IsVisible, $"Stop ends it: {view.LastRunSteps[^1].Outcome}");
+            }
+            finally { window.Close(); }
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    /// <summary>
+    /// WSL turned on by hand, Windows' own pending sign set for ever, no Linux: the window asks for one restart. The note is written where
+    /// the person sees the screen, not only by a run of the executor, so the same screen does not come back after the restart.
+    /// </summary>
+    private static void CheckOneRestartInTheWindow()
+    {
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { RebootPending = true }, (world, service, view, window) =>
+        {
+            int Notes() => service.Store.ReadAll().Count(f => f.Step is { StepId: "os.restart", Outcome: StepOutcome.NeedsRestart });
+            Require(view.ViewModel.Screen == SetupScreenKind.NeedsRestart, $"the screen asks for a restart: {view.ViewModel.Screen}");
+            Require(Notes() == 1, $"shown once, noted once: {Notes()}");
+            Pump(view.RunSurveyAsync());
+            Settle(window);
+            Require(view.ViewModel.Screen == SetupScreenKind.NeedsRestart && Notes() == 1, $"another look before the restart changes nothing: {view.ViewModel.Screen}, {Notes()}");
+            world.RestartWindows();
+            var next = new SolverSetupView();
+            window.Content = next;
+            next.BindService(service, RouteCatalogue.WinWslOpenFoamId);
+            Pump(next.RunSurveyAsync());
+            Settle(window);
+            Require(next.ViewModel is { Screen: SetupScreenKind.StepReady, CurrentCard.StepId: "wsl.base.download" },
+                $"after the restart setup goes on, though the sign is still set: {next.ViewModel.Screen}, {next.ViewModel.CurrentCard?.StepId}");
+        });
+    }
+
+    /// <summary>
+    /// The look of a retry runs no solver: with the packages installed, a failed start or test of OpenFOAM is run once by the button, not
+    /// once by the look and once by the step, and a start that now works does not run the test as well.
+    /// </summary>
+    private static void CheckRetryRunsNothingElse()
+    {
+        static CfdWorkbench.Tests.Shared.SetupStubWorld Installed(string fails)
+        {
+            var world = new CfdWorkbench.Tests.Shared.SetupStubWorld { FailStep = fails };
+            world.PreInstall(RouteCatalogue.LegacyArm64WslDistroName);
+            return world;
+        }
+        static int Count(CfdWorkbench.Tests.Shared.SetupStubWorld world, string start) => world.Calls.Count(c => c.StartsWith(start, StringComparison.Ordinal));
+
+        RunAllTrial(Installed("smoke.openfoam"), (world, _, view, window) =>
+        {
+            void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
+            Require(view.ViewModel.CurrentCard?.StepId == "smoke.openfoam", $"positive control: {view.ViewModel.CurrentCard?.StepId}");
+            Press("PrimaryActionButton");
+            Require(view.ViewModel.CauseCode == "smoke.scalar", $"the test failed: {view.ViewModel.CauseCode}");
+            int starts = Count(world, "identify "), tests = Count(world, "smoke ");
+            Press("RetryStepButton");
+            Require(Count(world, "smoke ") == tests + 1 && Count(world, "identify ") == starts,
+                $"one press, one test: {Count(world, "smoke ") - tests} tests and {Count(world, "identify ") - starts} starts");
+        }, RouteCatalogue.WslDistroName);
+
+        RunAllTrial(Installed("of.identify"), (world, _, view, window) =>
+        {
+            void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
+            Press("PrimaryActionButton");
+            Require(view.ViewModel.Screen == SetupScreenKind.FailedKnown, $"the start failed: {view.ViewModel.Screen}");
+            world.FailStep = null;
+            Press("RetryStepButton");
+            Require(Count(world, "smoke ") == 0 && view.ViewModel.CurrentCard?.StepId == "smoke.openfoam",
+                $"the start works now, and the test waits for its own click: {Count(world, "smoke ")} tests, {view.ViewModel.Screen}");
+        }, RouteCatalogue.WslDistroName);
+    }
+
+    private sealed class HeldProbe(CfdWorkbench.Tests.Shared.SetupStubWorld world) : IHostSurveyProbe
+    {
+        public TaskCompletionSource? Hold { get; set; }
+
+        public async Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default, IProgress<SetupWait?>? watcher = null)
+        {
+            if (Hold is { } hold) await hold.Task;
+            return world.Survey();
+        }
+    }
+
+    private static void CheckCloseEndsPendingRetry()
+    {
+        string dir = NewScratchDir("slv-close");
+        try
+        {
+            var world = new CfdWorkbench.Tests.Shared.SetupStubWorld { FailStep = "wsl.base.download" };
+            var probe = new HeldProbe(world);
+            var service = new SolverSetupService(dir, probe, setupActions: world,
+                executorOptions: new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "desk-close"));
+            using var controller = new WorkbenchController();
+            var host = new ShellHost(controller);
+            host.BindSolverSetup(service);
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                host.OpenSolverSetup();
+                Pump(host.SolverSetup.RunSurveyAsync());
+                Settle(window);
+                Click(Need<Button>(host.SolverSetup, "PrimaryActionButton"));
+                Pump(host.SolverSetup.CurrentRun!);
+                Settle(window);
+                world.FailStep = null;
+                probe.Hold = new TaskCompletionSource();
+                Click(Need<Button>(host.SolverSetup, "RetryStepButton"));
+                Settle(window);
+                host.CloseSolverSetup();
+                probe.Hold.SetResult();
+                Pump(host.SolverSetup.CurrentRun!);
+                Settle(window);
+                int downloads = world.Calls.Count(c => c.StartsWith("download ", StringComparison.Ordinal));
+                Require(downloads == 1, $"setup was closed while the retry still looked, so nothing may start: {downloads} downloads");
+            }
+            finally { window.Close(); }
+        }
+        finally { DeleteDir(dir); }
     }
 
     /// <summary>
@@ -1052,13 +1244,14 @@ public static class SolverSetupViewTests
     private static int Consents(SolverSetupService service, string stepId) =>
         service.Store.ReadAll().Count(f => f.Kind == SetupFactEnvelope.KindConsent && f.Consent!.StepId == stepId);
 
-    private static void RunAllTrial(CfdWorkbench.Tests.Shared.SetupStubWorld world, Action<CfdWorkbench.Tests.Shared.SetupStubWorld, SolverSetupService, SolverSetupView, Window> body)
+    private static void RunAllTrial(CfdWorkbench.Tests.Shared.SetupStubWorld world, Action<CfdWorkbench.Tests.Shared.SetupStubWorld, SolverSetupService, SolverSetupView, Window> body,
+        string distro = SetupExecutorOptions.ScratchPrefix + "desk-runall")
     {
         string dir = NewScratchDir("slv-runall");
         try
         {
             var service = new SolverSetupService(dir, new WorldProbe(world), setupActions: world,
-                executorOptions: new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "desk-runall"));
+                executorOptions: new SetupExecutorOptions(dir, distro));
             var view = new SolverSetupView();
             var window = new Window { Content = view, Width = 1280, Height = 800 };
             try
@@ -1079,7 +1272,7 @@ public static class SolverSetupViewTests
 
     private sealed class WorldProbe(CfdWorkbench.Tests.Shared.SetupStubWorld world) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default) => Task.FromResult(world.Survey());
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default, IProgress<SetupWait?>? watcher = null) => Task.FromResult(world.Survey());
     }
 
     private static Exception? Record(Action action)
@@ -1092,10 +1285,11 @@ public static class SolverSetupViewTests
     private sealed class StubSetupActions(HostSurveyFact survey) : ISetupActions
     {
         public bool HoldDownload { get; set; }
+        public SetupWait? Wait { get; set; }
         public TaskCompletionSource DownloadReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<string> Calls { get; } = [];
 
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(survey);
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(survey);
 
         public long? FreeBytes(string folder) => 200_000_000_000L;
 
@@ -1104,7 +1298,7 @@ public static class SolverSetupViewTests
         public async Task<AdapterStepResult> DownloadAsync(RoutePin pin, string destinationPath, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
         {
             Calls.Add("download");
-            progress?.Report(new DownloadProgress(pin.SizeBytes / 2, pin.SizeBytes));
+            progress?.Report(new DownloadProgress(pin.SizeBytes / 2, pin.SizeBytes, Wait));
             if (HoldDownload)
             {
                 DownloadReached.TrySetResult();
@@ -1115,14 +1309,14 @@ public static class SolverSetupViewTests
             return new AdapterStepResult(true, null, "ok", BytesDownloaded: pin.SizeBytes);
         }
 
-        public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken) => throw Never("fetch");
+        public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) => throw Never("fetch");
         public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Never("elevate");
-        public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) => throw Never("import");
+        public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) => throw Never("import");
         public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken) => throw Never("unregister");
         public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Never("base path");
         public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Never("root");
-        public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Never("identify");
-        public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Never("smoke");
+        public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Never("identify");
+        public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Never("smoke");
 
         private InvalidOperationException Never(string action)
         {
@@ -1135,7 +1329,7 @@ public static class SolverSetupViewTests
     {
         public int Calls { get; private set; }
 
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default)
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default, IProgress<SetupWait?>? watcher = null)
         {
             Calls++;
             return Task.FromResult(fact);
@@ -1215,18 +1409,18 @@ internal sealed class NoRealSetupActions : ISetupActions
     public const string Message = "A check reached this computer's setup actions: give the service stub ISetupActions before it runs a step.";
     public static bool LiveSetupAllowed => Environment.GetEnvironmentVariable("CFDW_LIVE_SETUP_EXECUTOR") == "1";
 
-    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => throw Refused();
+    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => throw Refused();
     public long? FreeBytes(string folder) => throw Refused();
     public Task<bool> FileMatchesPinAsync(string path, RoutePin pin, CancellationToken cancellationToken) => throw Refused();
     public Task<AdapterStepResult> DownloadAsync(RoutePin pin, string destinationPath, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken) => throw Refused();
-    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken) => throw Refused();
+    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
     public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Refused();
-    public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) => throw Refused();
+    public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
     public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken) => throw Refused();
     public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Refused();
     public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Refused();
-    public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Refused();
-    public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) => throw Refused();
+    public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
+    public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
 
     private static InvalidOperationException Refused() => new(Message);
 }

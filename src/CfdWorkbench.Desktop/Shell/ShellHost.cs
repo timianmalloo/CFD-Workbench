@@ -1561,6 +1561,7 @@ public sealed class ShellHost : Grid
     /// <summary>Closes the Guided Solver Setup Dock document tab and returns focus to the model document.</summary>
     public void CloseSolverSetup()
     {
+        SolverSetup.EndPendingLook();
         var docs = LayoutFactory.MainDocumentDock.VisibleDockables;
         if (docs is not null && docs.Remove(SolverSetupDocument))
             MarkDockFixupNeeded();

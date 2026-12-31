@@ -10,26 +10,27 @@ namespace CfdWorkbench.Analysis.SolverSetup;
 
 /// <summary>
 /// What the setup executor does to the computer, one member per adapter (Ruling 340). <see cref="WindowsSetupActions"/> is the real
-/// one; checks drive the executor end to end over a stub. Every member is typed: no member takes command text.
+/// one; checks drive the executor end to end over a stub. Every member is typed: no member takes command text. A <c>limit</c> is
+/// <see cref="Timeout.InfiniteTimeSpan"/> where a person sees the wait and can stop it.
 /// </summary>
 public interface ISetupActions
 {
-    Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken);
+    Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null);
     /// <summary>Free bytes on the drive holding <paramref name="folder"/>, or null when it cannot be read.</summary>
     long? FreeBytes(string folder);
     /// <summary>True when the file exists with the pin's size and SHA-256.</summary>
     Task<bool> FileMatchesPinAsync(string path, RoutePin pin, CancellationToken cancellationToken);
     Task<AdapterStepResult> DownloadAsync(RoutePin pin, string destinationPath, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken);
-    Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken);
+    Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken);
     /// <summary>The one elevated action: Windows' administrator prompt turns on WSL.</summary>
     Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken);
-    Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken);
+    Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken);
     Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken);
     /// <summary>The folder WSL keeps the distro's disk in (its BasePath), or null when no distro has that name.</summary>
     Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken);
     Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken);
-    Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken);
-    Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken);
+    Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken);
+    Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -46,6 +47,9 @@ public sealed record SetupExecutorOptions(string AppRoot, string DistroName)
 
     public static SetupExecutorOptions Product() => new(DefaultAppRoot(), RouteCatalogue.WslDistroName);
 
+    /// <summary>When waits are said and how often they are looked at; checks set a fast one.</summary>
+    public SetupPace Pace { get; init; } = SetupPace.Normal;
+
     public string CacheFolder => Path.Combine(AppRoot, "cache");
     public string ImportFolder => Path.Combine(AppRoot, "wsl", DistroName);
     public string StagingFolder => Path.Combine(AppRoot, "solver-setup", "staging");
@@ -61,9 +65,10 @@ public sealed record SetupExecutorOptions(string AppRoot, string DistroName)
     }
 }
 
-/// <summary>One step as it is happening (Running) or as it ended (Outcome set).</summary>
+/// <summary>One step as it is happening (Running) or as it ended (Outcome set); <paramref name="Wait"/> is set while it only waits.</summary>
 public sealed record SetupProgress(
-    string StepId, int StepNumber, int TotalSteps, string Title, StepOutcome? Outcome, string Message, long? BytesDone, long? BytesTotal);
+    string StepId, int StepNumber, int TotalSteps, string Title, StepOutcome? Outcome, string Message, long? BytesDone, long? BytesTotal,
+    SetupWait? Wait = null);
 
 /// <summary>One step's outcome on the normal path: its time, bytes and outcome (Ruling 340), and the line both surfaces show.</summary>
 public sealed record SetupStepReport(
@@ -148,12 +153,13 @@ public sealed class SetupExecutor
     /// Three read-only commands run as root: dpkg-query and apt-cache show for each package. Internal: the live proof and the stub
     /// check call it; the run itself checks a hand-installed distro read-only in of.install.
     /// </summary>
-    internal async Task<PackageCheck> CheckPackagesAsync(string distro, SetupArch arch, CancellationToken cancellationToken = default)
+    internal async Task<PackageCheck> CheckPackagesAsync(string distro, SetupArch arch, CancellationToken cancellationToken = default,
+        IProgress<SetupWait?>? watcher = null)
     {
         var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         var debPin = RouteCatalogue.PinsFor(route, arch).Single(p => p.FileName.EndsWith(".deb", StringComparison.Ordinal));
-        bool installed = await InstalledAsync(distro, cancellationToken).ConfigureAwait(false);
-        var index = await ReadIndexAsync(distro, cancellationToken).ConfigureAwait(false);
+        bool installed = await InstalledAsync(distro, watcher, cancellationToken).ConfigureAwait(false);
+        var index = await ReadIndexAsync(distro, watcher, cancellationToken).ConfigureAwait(false);
         bool main = index.Arch == SetupCommands.DebArch(arch) && index.Sha is { } sha &&
             SolverLauncher.VerifyInstallIdentity(route, new Dictionary<string, string> { [debPin.Id] = sha }).Verified;
         return new PackageCheck(distro, installed, index.Arch, index.Sha, main, index.CommonMatches);
@@ -164,7 +170,8 @@ public sealed class SetupExecutor
     /// <c>cfdw-openfoam2512-arm64</c>) using strictly read-only package queries plus <c>Identify</c> and <c>Smoke</c> checks,
     /// recording authentic <see cref="BackendCheckFact"/> entries (<c>SETUP-08</c>) without downloading, importing, or elevating.
     /// </summary>
-    public async Task<bool> TryVerifyExistingReadOnlyAsync(HostSurveyFact survey, CancellationToken cancellationToken = default)
+    public async Task<bool> TryVerifyExistingReadOnlyAsync(HostSurveyFact survey, CancellationToken cancellationToken = default,
+        IProgress<SetupWait?>? watcher = null)
     {
         ArgumentNullException.ThrowIfNull(survey);
         if (survey.Os != SetupOs.Windows || Wsl(survey) != WslState.Ready)
@@ -189,7 +196,7 @@ public sealed class SetupExecutor
         if (hold is null)
             return false;
 
-        var pkg = await CheckPackagesAsync(qualified, survey.Arch, cancellationToken).ConfigureAwait(false);
+        var pkg = await CheckPackagesAsync(qualified, survey.Arch, cancellationToken, watcher).ConfigureAwait(false);
         if (!pkg.Matches || string.IsNullOrWhiteSpace(pkg.IndexSha256))
             return false;
 
@@ -199,7 +206,8 @@ public sealed class SetupExecutor
             return false;
 
         string installRoot = "wsl://" + qualified;
-        var idRes = await actions.IdentifyAsync(qualified, RunKey("identify"), route.ExpectedBuildId, cancellationToken).ConfigureAwait(false);
+        var idRes = await Seen(watcher, SetupRunCopy.ForStart,
+            actions.IdentifyAsync(qualified, RunKey("identify"), route.ExpectedBuildId, Limit(watcher, SolverLimit), cancellationToken)).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "chk-" + Guid.NewGuid().ToString("N")[..12],
@@ -223,7 +231,8 @@ public sealed class SetupExecutor
         if (!idRes.Succeeded)
             return false;
 
-        var smRes = await actions.SmokeAsync(qualified, RunKey("smoke"), route.ExpectedBuildId, cancellationToken).ConfigureAwait(false);
+        var smRes = await Seen(watcher, SetupRunCopy.ForTest,
+            actions.SmokeAsync(qualified, RunKey("smoke"), route.ExpectedBuildId, Limit(watcher, SolverLimit), cancellationToken)).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         double reference = route.SmokeScalarReference!.Value;
         double tolerance = route.SmokeRelativeTolerance!.Value;
@@ -309,12 +318,50 @@ public sealed class SetupExecutor
         public bool VerifiedInstall { get; set; }
         public StepDefinition Step { get; set; } = null!;
         public int StepNumber { get; set; }
+        /// <summary>Set where a person looks on: each wait is said there, and none is ended by a clock.</summary>
+        public IProgress<SetupWait?>? Watcher => Progress is null ? null : new InlineProgress<SetupWait?>(wait => Progress.Report(
+            new SetupProgress(Step.Id, StepNumber, Route.Steps.Count, Step.Title, null, Step.PlainWhat, null, null, wait)));
+    }
+
+    private static readonly TimeSpan SolverLimit = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan QueryLimit = TimeSpan.FromMinutes(2);
+
+    private static TimeSpan Limit(IProgress<SetupWait?>? watcher, TimeSpan unseen) => watcher is null ? unseen : Timeout.InfiniteTimeSpan;
+
+    private Task<T> Seen<T>(IProgress<SetupWait?>? watcher, string what, Task<T> work) =>
+        WatchedWait.RunAsync(work, seconds => SetupRunCopy.Waiting(what, seconds), watcher, options.Pace);
+
+    private Task<ProcessRunResult> RootAsync(
+        string distro, IReadOnlyList<string> argv, string what, TimeSpan unseen, IProgress<SetupWait?>? watcher, CancellationToken ct) =>
+        Seen(watcher, what, actions.RunAsRootAsync(distro, argv, Limit(watcher, unseen), ct));
+
+    /// <summary>
+    /// One apt or dpkg command. While the Linux holds its package lock for its own updates, setup waits and tries again: a person who
+    /// looks on sees for how long and can stop; where nobody does, it gives up after five minutes and says why.
+    /// </summary>
+    private async Task<ProcessRunResult> PackagesAsync(RunState s, string stepId, IReadOnlyList<string> argv, string what, TimeSpan unseen, CancellationToken ct)
+    {
+        var held = Stopwatch.StartNew();
+        bool said = false;
+        while (true)
+        {
+            var result = await RootAsync(s.SolverDistro, argv, what, unseen, s.Watcher, ct).ConfigureAwait(false);
+            if (result.ExitCode == 0 || WindowsSetupAdapters.ClassifyWindowsFailure(stepId, result.ExitCode, Excerpt(result)) != "apt.locked" ||
+                (s.Watcher is null && held.Elapsed > TimeSpan.FromMinutes(5)))
+            {
+                if (said) s.Watcher?.Report(null);
+                return result;
+            }
+            said = true;
+            s.Watcher?.Report(new SetupWait(SetupRunCopy.Waiting(SetupRunCopy.ForLock, (int)held.Elapsed.TotalSeconds)));
+            await Task.Delay(options.Pace.LockPoll, ct).ConfigureAwait(false);
+        }
     }
 
     private static readonly Dictionary<string, StepHandler> Handlers = new(StringComparer.Ordinal)
     {
         ["survey.win"] = new((_, _, _) => Task.FromResult(Verdict.Run), (x, s, ct) => x.SurveyAsync(s, ct)),
-        ["wsl.enable"] = new((x, s, _) => Task.FromResult(x.CheckWslEnable(s)), (x, s, ct) => x.EnableWslAsync(ct)),
+        ["wsl.enable"] = new((x, s, _) => Task.FromResult(x.CheckWslEnable(s)), (x, s, ct) => x.EnableWslAsync(s, ct)),
         ["os.restart"] = new((x, s, _) => Task.FromResult(x.CheckRestart(s)), (_, _, _) => Task.FromResult(new Done(StepOutcome.NeedsRestart, SetupRunCopy.RestartNeeded))),
         ["wsl.base.download"] = new((x, s, ct) => x.CheckDownloadAsync(s, ct), (x, s, ct) => x.DownloadAsync(s, ct)),
         ["wsl.base.import"] = new((x, s, ct) => x.CheckImportAsync(s, ct), (x, s, ct) => x.ImportAsync(s, ct)),
@@ -446,17 +493,21 @@ public sealed class SetupExecutor
             return new SetupRunResult(SetupRunOutcome.Stopped, reports, [], null, total.ElapsedMilliseconds);
         }
         store.RecoverInterruptedOnLaunch();
-        var state = new RunState(sessionId, route, progress);
-        var survey = await actions.SurveyAsync(cancellationToken).ConfigureAwait(false);
+        var state = new RunState(sessionId, route, progress) { Step = UndoStep("wsl.unregister"), StepNumber = 1 };
+        var survey = await actions.SurveyAsync(cancellationToken, state.Watcher).ConfigureAwait(false);
         store.Append(SetupFactEnvelope.ForSurvey(survey));
         state.Survey = survey;
         await ReadTargetAsync(state, cancellationToken).ConfigureAwait(false);
 
-        var undoStep = UndoStep("wsl.unregister");
-        state.Step = undoStep;
-        state.StepNumber = 1;
         var watch = Stopwatch.StartNew();
         var started = DateTimeOffset.UtcNow;
+        if (survey.WslAvailable is null)
+        {
+            // An unknown list is not an empty one: setup cannot say that there is nothing to remove.
+            reports.Add(Record(state, null, started, watch,
+                new Done(StepOutcome.Refused, RouteCatalogue.GetCause("wsl.no-answer").Summary, "wsl.no-answer", Target: options.DistroName)));
+            return new SetupRunResult(SetupRunOutcome.Stopped, reports, [], null, total.ElapsedMilliseconds);
+        }
         if (!state.TargetListed)
         {
             reports.Add(Record(state, null, started, watch, new Done(StepOutcome.Skipped, SetupRunCopy.NothingToRemove, Target: options.DistroName)));
@@ -469,7 +520,8 @@ public sealed class SetupExecutor
         else
         {
             var open = Open(state, started, options.DistroName);
-            var un = await actions.UnregisterAsync(options.DistroName, CancellationToken.None).ConfigureAwait(false);
+            // A removal is not stopped half-way, so it keeps its own limit; the person sees how long it takes.
+            var un = await Seen(state.Watcher, SetupRunCopy.ForRemoval, actions.UnregisterAsync(options.DistroName, CancellationToken.None)).ConfigureAwait(false);
             if (un.Succeeded) TryDeleteFolder(options.ImportFolder);
             reports.Add(Record(state, open, started, watch, un.Succeeded
                 ? new Done(StepOutcome.Succeeded, SetupRunCopy.Removed(options.DistroName), ExitCode: un.ExitCode, Target: options.DistroName)
@@ -500,7 +552,7 @@ public sealed class SetupExecutor
 
     private async Task<Done> SurveyAsync(RunState s, CancellationToken ct)
     {
-        var survey = await actions.SurveyAsync(ct).ConfigureAwait(false);
+        var survey = await actions.SurveyAsync(ct, s.Watcher).ConfigureAwait(false);
         store.Append(SetupFactEnvelope.ForSurvey(survey));
         s.Survey = survey;
         if (survey.Os != SetupOs.Windows || !s.Route.SupportedArches.Contains(survey.Arch) || survey.OsBuild < s.Route.MinOsBuild)
@@ -556,14 +608,15 @@ public sealed class SetupExecutor
     {
         _ when s.Survey.ManagedDeviceHint == true => Verdict.Refuse("win.policy-blocked", RouteCatalogue.GetCause("win.policy-blocked").Summary),
         WslState.Ready => Verdict.Skip(SetupRunCopy.AlreadyDone),
+        WslState.NoAnswer => Verdict.Refuse("wsl.no-answer", RouteCatalogue.GetCause("wsl.no-answer").Summary),
         // Turned on already and waiting for the restart: never ask Windows twice.
         WslState.RestartNeeded => Verdict.Skip(SetupRunCopy.WslTurnedOn),
         _ => Verdict.Run
     };
 
-    private async Task<Done> EnableWslAsync(CancellationToken ct)
+    private async Task<Done> EnableWslAsync(RunState s, CancellationToken ct)
     {
-        var r = await actions.EnableWslElevatedAsync(ct).ConfigureAwait(false);
+        var r = await Seen(s.Watcher, SetupRunCopy.ForWindows, actions.EnableWslElevatedAsync(ct)).ConfigureAwait(false);
         if (r.Succeeded) return new Done(StepOutcome.NeedsRestart, SetupRunCopy.WslTurnedOn, ExitCode: r.ExitCode, Elevation: true);
         var outcome = r.CauseCode == "win.uac-declined" ? StepOutcome.Declined : StepOutcome.Failed;
         return new Done(outcome, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Elevation: true);
@@ -595,8 +648,8 @@ public sealed class SetupExecutor
     private async Task<Done> DownloadAsync(RunState s, CancellationToken ct)
     {
         RequireHttps(s.ImagePin.Url);
-        var bytes = new InlineProgress<DownloadProgress>(p => Report(s, null, s.Step.PlainWhat, p.BytesRead, p.TotalBytes ?? s.ImagePin.SizeBytes));
-        var r = await actions.DownloadAsync(s.ImagePin, CachedImage(s), bytes, ct).ConfigureAwait(false);
+        var bytes = new InlineProgress<DownloadProgress>(p => Report(s, null, s.Step.PlainWhat, p.BytesRead, p.TotalBytes ?? s.ImagePin.SizeBytes, p.Wait));
+        var r = await actions.DownloadAsync(s.ImagePin, CachedImage(s), s.Progress is null ? null : bytes, ct).ConfigureAwait(false);
         return r.Succeeded
             ? new Done(StepOutcome.Succeeded, "", Bytes: r.BytesDownloaded, Target: s.ImagePin.FileName)
             : new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, r.BytesDownloaded, Excerpt: r.Message);
@@ -612,15 +665,19 @@ public sealed class SetupExecutor
         if (s.TargetListed && s.TargetOrigin == Origin.Made) return Verdict.Skip(SetupRunCopy.AlreadyDone, options.DistroName);
         if (!await actions.FileMatchesPinAsync(CachedImage(s), s.ImagePin, ct).ConfigureAwait(false))
             return Verdict.Refuse("download.hash-mismatch", RouteCatalogue.GetCause("download.hash-mismatch").Summary, s.ImagePin.FileName);
-        return Verdict.Run;
+        // An image kept from an earlier try skipped the check before the download; what it takes itself is not needed again.
+        return actions.FreeBytes(options.AppRoot) is { } free && free < s.Route.RequiredDiskBytes - s.ImagePin.SizeBytes
+            ? Verdict.Refuse("disk.low", RouteCatalogue.GetCause("disk.low").Summary)
+            : Verdict.Run;
     }
 
     private async Task<Done> ImportAsync(RunState s, CancellationToken ct)
     {
         // The name may have been taken since the survey at step 1 (by hand, or by a run from another app root): look again.
-        var now = await actions.SurveyAsync(ct).ConfigureAwait(false);
+        var now = await actions.SurveyAsync(ct, s.Watcher).ConfigureAwait(false);
         store.Append(SetupFactEnvelope.ForSurvey(now));
         s.Survey = now;
+        if (now.WslAvailable is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("wsl.no-answer").Summary, "wsl.no-answer", Target: options.DistroName);
         await ReadTargetAsync(s, ct).ConfigureAwait(false);
         if (s.TargetListed && s.TargetOrigin == Origin.None)
             return new Done(StepOutcome.Refused, SetupRunCopy.NameTaken(options.DistroName), "wsl.name-taken", Target: options.DistroName);
@@ -643,7 +700,8 @@ public sealed class SetupExecutor
             return new Done(StepOutcome.Refused, RouteCatalogue.GetCause("download.hash-mismatch").Summary, "download.hash-mismatch", Target: s.ImagePin.FileName);
         // The name was free when this attempt began, so whatever holds it from here on is this run's.
         s.MayHaveImported = true;
-        var r = await actions.ImportAsync(options.DistroName, options.ImportFolder, CachedImage(s), ct).ConfigureAwait(false);
+        var r = await Seen(s.Watcher, SetupRunCopy.ForImport, actions.ImportAsync(options.DistroName, options.ImportFolder, CachedImage(s),
+            Limit(s.Watcher, TimeSpan.FromMinutes(10)), ct)).ConfigureAwait(false);
         if (r.CauseCode == "wsl.name-taken")
         {
             // WSL refused because the name exists: this attempt made nothing, so nothing of it may be removed.
@@ -653,9 +711,10 @@ public sealed class SetupExecutor
         if (!r.Succeeded)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Target: options.DistroName);
         // The import asks for version 2 by name; the list says what was made. Anything else than version 2 cannot run the solver.
-        var made = await actions.SurveyAsync(ct).ConfigureAwait(false);
+        var made = await actions.SurveyAsync(ct, s.Watcher).ConfigureAwait(false);
         store.Append(SetupFactEnvelope.ForSurvey(made));
         s.Survey = made;
+        if (made.WslAvailable is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("wsl.no-answer").Summary, "wsl.no-answer", ExitCode: r.ExitCode, Target: options.DistroName);
         var linux = made.WslDistros.FirstOrDefault(d => string.Equals(d.Name, options.DistroName, StringComparison.OrdinalIgnoreCase));
         if (linux is not { Version: >= 2 })
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("wsl.import-failed").Summary, "wsl.import-failed", ExitCode: r.ExitCode,
@@ -676,17 +735,17 @@ public sealed class SetupExecutor
     /// <summary>The source line is this processor's, and the signed index knows the pinned package version.</summary>
     private async Task<bool> RepoReadyAsync(RunState s, CancellationToken ct)
     {
-        var list = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.ReadSourceList, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        var list = await RootAsync(s.SolverDistro, SetupCommands.ReadSourceList, SetupRunCopy.ForLinux, QueryLimit, s.Watcher, ct).ConfigureAwait(false);
         if (list.ExitCode != 0 || !string.Equals(list.StandardOutput.Trim(), SetupCommands.SourceLine(s.Survey.Arch), StringComparison.Ordinal))
             return false;
-        var entry = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.IndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        var entry = await RootAsync(s.SolverDistro, SetupCommands.IndexEntry, SetupRunCopy.ForLinux, QueryLimit, s.Watcher, ct).ConfigureAwait(false);
         return entry.ExitCode == 0 && entry.StandardOutput.Contains("Version: " + SetupCommands.OpenFoamPackageVersion, StringComparison.Ordinal);
     }
 
     private async Task<Done> WriteRepoAsync(RunState s, CancellationToken ct)
     {
         RequireHttps(s.KeyPin.Url);
-        var (fetched, key) = await actions.FetchAsync(new Uri(s.KeyPin.Url), ct).ConfigureAwait(false);
+        var (fetched, key) = await Seen(s.Watcher, SetupRunCopy.ForKey, actions.FetchAsync(new Uri(s.KeyPin.Url), Limit(s.Watcher, QueryLimit), ct)).ConfigureAwait(false);
         if (!fetched.Succeeded || key is null)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(fetched.CauseCode).Summary, fetched.CauseCode, Excerpt: fetched.Message);
         string fingerprint;
@@ -718,9 +777,9 @@ public sealed class SetupExecutor
             await File.WriteAllTextAsync(sourceList, SetupCommands.SourceLine(s.Survey.Arch) + "\n", new UTF8Encoding(false), ct).ConfigureAwait(false);
             foreach (var (staged, destination) in new[] { (keyring, SetupCommands.KeyringPath), (sourceList, SetupCommands.SourceListPath) })
             {
-                var place = await actions.RunAsRootAsync(s.SolverDistro,
-                    SetupCommands.Place(SolverLauncherPolicy.ToWslPath(staged), destination), TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-                if (place.ExitCode != 0) return Failed("of.repo", place);
+                var place = await RootAsync(s.SolverDistro, SetupCommands.Place(SolverLauncherPolicy.ToWslPath(staged), destination),
+                    SetupRunCopy.ForLinux, QueryLimit, s.Watcher, ct).ConfigureAwait(false);
+                if (place.ExitCode != 0) return Failed("of.repo", place, "wsl.no-answer");
             }
         }
         finally
@@ -728,11 +787,15 @@ public sealed class SetupExecutor
             TryDeleteFile(keyring);
             TryDeleteFile(sourceList);
         }
-        var update = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.AptGetUpdate, TimeSpan.FromMinutes(10), ct).ConfigureAwait(false);
-        if (update.ExitCode != 0) return Failed("of.repo", update);
+        var update = await PackagesAsync(s, "of.repo", SetupCommands.AptGetUpdate, SetupRunCopy.ForIndex, TimeSpan.FromMinutes(10), ct).ConfigureAwait(false);
+        if (update.ExitCode != 0) return Failed("of.repo", update, "apt.unreachable");
         long bytes = key.Length + FetchedBytes(update.StandardOutput);
         if (!await RepoReadyAsync(s, ct).ConfigureAwait(false))
-            return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("apt.version-gone").Summary, "apt.version-gone", bytes, Excerpt: Excerpt(update));
+        {
+            // apt only warns when it could not reach a server, and ends with 0: then the version is not gone, it was not looked up.
+            string cause = WindowsSetupAdapters.ClassifyWindowsFailure("of.repo", update.ExitCode, Excerpt(update)) == "apt.unreachable" ? "apt.unreachable" : "apt.version-gone";
+            return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(cause).Summary, cause, bytes, Excerpt: Excerpt(update));
+        }
         return new Done(StepOutcome.Succeeded, "", Bytes: bytes, Target: s.SolverDistro);
     }
 
@@ -740,7 +803,7 @@ public sealed class SetupExecutor
 
     private async Task<Verdict> CheckInstallAsync(RunState s, CancellationToken ct)
     {
-        bool installed = await InstalledAsync(s.SolverDistro, ct).ConfigureAwait(false);
+        bool installed = await InstalledAsync(s.SolverDistro, s.Watcher, ct).ConfigureAwait(false);
         if (s.HandInstalled is { } hand)
         {
             // Read-only: the hand-installed packages must be the tested ones, read from the signed index; nothing is changed.
@@ -754,9 +817,9 @@ public sealed class SetupExecutor
             : Verdict.Refuse("download.hash-mismatch", RouteCatalogue.GetCause("download.hash-mismatch").Summary, s.SolverDistro);
     }
 
-    private async Task<bool> InstalledAsync(string distro, CancellationToken ct)
+    private async Task<bool> InstalledAsync(string distro, IProgress<SetupWait?>? watcher, CancellationToken ct)
     {
-        var query = await actions.RunAsRootAsync(distro, SetupCommands.InstalledQuery, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        var query = await RootAsync(distro, SetupCommands.InstalledQuery, SetupRunCopy.ForLinux, QueryLimit, watcher, ct).ConfigureAwait(false);
         if (query.ExitCode != 0) return false;
         var rows = query.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(parts => parts.Length >= 3).ToList();
@@ -770,7 +833,7 @@ public sealed class SetupExecutor
     /// </summary>
     private async Task<bool> IdentifyPackageAsync(RunState s, CancellationToken ct)
     {
-        var (arch, sha, commonMatches) = await ReadIndexAsync(s.SolverDistro, ct).ConfigureAwait(false);
+        var (arch, sha, commonMatches) = await ReadIndexAsync(s.SolverDistro, s.Watcher, ct).ConfigureAwait(false);
         if (arch != SetupCommands.DebArch(s.Survey.Arch) || sha is null || !commonMatches) return false;
         var identity = SolverLauncher.VerifyInstallIdentity(s.Route, new Dictionary<string, string> { [s.DebPin.Id] = sha });
         s.InstallIdentity = identity.CombinedIdentitySha256;
@@ -782,10 +845,10 @@ public sealed class SetupExecutor
     /// The signed index's openfoam2512 Architecture and SHA-256, and whether openfoam2512-common's entry is the pinned one: it comes
     /// in the same install, so its index hash is pinned too (apt checks each package against the index).
     /// </summary>
-    private async Task<(string? Arch, string? Sha, bool CommonMatches)> ReadIndexAsync(string distro, CancellationToken ct)
+    private async Task<(string? Arch, string? Sha, bool CommonMatches)> ReadIndexAsync(string distro, IProgress<SetupWait?>? watcher, CancellationToken ct)
     {
-        var entry = await actions.RunAsRootAsync(distro, SetupCommands.IndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-        var common = await actions.RunAsRootAsync(distro, SetupCommands.CommonIndexEntry, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+        var entry = await RootAsync(distro, SetupCommands.IndexEntry, SetupRunCopy.ForLinux, QueryLimit, watcher, ct).ConfigureAwait(false);
+        var common = await RootAsync(distro, SetupCommands.CommonIndexEntry, SetupRunCopy.ForLinux, QueryLimit, watcher, ct).ConfigureAwait(false);
         bool commonMatches = common.ExitCode == 0 && Field(common.StandardOutput, "Architecture") == "all" &&
             string.Equals(Field(common.StandardOutput, "SHA256"), SetupCommands.OpenFoamCommonSha256, StringComparison.OrdinalIgnoreCase);
         return entry.ExitCode == 0
@@ -797,9 +860,26 @@ public sealed class SetupExecutor
     {
         if (!await IdentifyPackageAsync(s, ct).ConfigureAwait(false))
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("download.hash-mismatch").Summary, "download.hash-mismatch", Target: s.SolverDistro);
-        var install = await actions.RunAsRootAsync(s.SolverDistro, SetupCommands.AptGetInstall, TimeSpan.FromMinutes(30), ct).ConfigureAwait(false);
-        if (install.ExitCode != 0) return Failed("of.install", install);
-        if (!await InstalledAsync(s.SolverDistro, ct).ConfigureAwait(false))
+        var install = await PackagesAsync(s, "of.install", SetupCommands.AptGetInstall, SetupRunCopy.ForPackages, TimeSpan.FromMinutes(30), ct).ConfigureAwait(false);
+        if (install.ExitCode != 0)
+        {
+            // One repair, then one more try. Only in a Linux setup made: a hand-installed one never comes here.
+            string text = Excerpt(install);
+            bool interrupted = WindowsSetupAdapters.ClassifyWindowsFailure("of.install", install.ExitCode, text) == "apt.broken";
+            bool staleIndex = !interrupted && text.Contains("Failed to fetch", StringComparison.Ordinal) && text.Contains("404", StringComparison.Ordinal);
+            if (!install.TimedOut && (interrupted || staleIndex))
+            {
+                var cure = await PackagesAsync(s, "of.install", interrupted ? SetupCommands.RepairPackages : SetupCommands.AptGetUpdate,
+                    interrupted ? SetupRunCopy.ForRepair : SetupRunCopy.ForIndex, TimeSpan.FromMinutes(10), ct).ConfigureAwait(false);
+                // A refreshed index is checked against the pins before anything it names is installed.
+                if (staleIndex && !await IdentifyPackageAsync(s, ct).ConfigureAwait(false))
+                    return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("download.hash-mismatch").Summary, "download.hash-mismatch", Target: s.SolverDistro);
+                if (cure.ExitCode == 0)
+                    install = await PackagesAsync(s, "of.install", SetupCommands.AptGetInstall, SetupRunCopy.ForPackages, TimeSpan.FromMinutes(30), ct).ConfigureAwait(false);
+            }
+            if (install.ExitCode != 0) return Failed("of.install", install, "apt.unreachable");
+        }
+        if (!await InstalledAsync(s.SolverDistro, s.Watcher, ct).ConfigureAwait(false))
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("apt.version-gone").Summary, "apt.version-gone", Excerpt: Excerpt(install));
         return new Done(StepOutcome.Succeeded, "", Bytes: FetchedBytes(install.StandardOutput), Target: s.SolverDistro);
     }
@@ -810,21 +890,8 @@ public sealed class SetupExecutor
 
     private BackendCheckFact? LatestCheck(RunState s, BackendCheckKind kind)
     {
-        var facts = store.ReadAll();
-        int voided = -1;
-        for (int i = facts.Count - 1; i >= 0; i--)
-        {
-            if (facts[i].Kind == SetupFactEnvelope.KindStep && facts[i].Step is { StepId: "wsl.unregister", Outcome: StepOutcome.Succeeded })
-            {
-                voided = i;
-                break;
-            }
-        }
-        BackendCheckFact? latest = null;
-        for (int i = voided + 1; i < facts.Count; i++)
-            if (facts[i].Kind == SetupFactEnvelope.KindCheck && facts[i].Check is { } c && c.RouteId == s.Route.Id && c.Kind == kind)
-                latest = c;
-        return latest;
+        var (identify, smoke) = StepSelector.LatestChecks(s.Route.Id, store.ReadAll());
+        return kind == BackendCheckKind.Identify ? identify : smoke;
     }
 
     private bool CheckMatches(RunState s, BackendCheckFact? check) =>
@@ -844,7 +911,8 @@ public sealed class SetupExecutor
     private async Task<Done> IdentifyAsync(RunState s, CancellationToken ct)
     {
         if (s.InstallIdentity is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("smoke.build-mismatch").Summary, "smoke.build-mismatch");
-        var r = await actions.IdentifyAsync(s.SolverDistro, RunKey("identify"), s.Route.ExpectedBuildId, ct).ConfigureAwait(false);
+        var r = await Seen(s.Watcher, SetupRunCopy.ForStart, actions.IdentifyAsync(s.SolverDistro, RunKey("identify"), s.Route.ExpectedBuildId,
+            Limit(s.Watcher, SolverLimit), ct)).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "chk-" + Guid.NewGuid().ToString("N")[..12], DateTimeOffset.UtcNow, s.Route.Id, Backend, Version, InstallRoot(s), s.InstallIdentity,
@@ -857,7 +925,8 @@ public sealed class SetupExecutor
     private async Task<Done> SmokeAsync(RunState s, CancellationToken ct)
     {
         if (s.InstallIdentity is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("smoke.build-mismatch").Summary, "smoke.build-mismatch");
-        var r = await actions.SmokeAsync(s.SolverDistro, RunKey("smoke"), s.Route.ExpectedBuildId, ct).ConfigureAwait(false);
+        var r = await Seen(s.Watcher, SetupRunCopy.ForTest, actions.SmokeAsync(s.SolverDistro, RunKey("smoke"), s.Route.ExpectedBuildId,
+            Limit(s.Watcher, SolverLimit), ct)).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         double reference = s.Route.SmokeScalarReference!.Value, tolerance = s.Route.SmokeRelativeTolerance!.Value;
         bool withinTolerance = r.CourantMean is { } c && double.IsFinite(c) && Math.Abs(c - reference) / Math.Abs(reference) <= tolerance;
@@ -943,19 +1012,19 @@ public sealed class SetupExecutor
         var fact = new EnvironmentStepFact(
             open?.FactId is { } id ? id + "-end" : "step-" + Guid.NewGuid().ToString("N")[..12],
             s.SessionId, s.Route.Id, s.Route.Version, s.Step.Id, null, open?.StartedUtc ?? started, DateTimeOffset.UtcNow,
-            done.Outcome, done.CauseCode, done.ExitCode, done.Elevation, done.Bytes, excerpt, ms, target, done.Message);
+            done.Outcome, done.CauseCode, done.ExitCode, done.Elevation, done.Bytes, excerpt, ms, target, done.Message, s.Survey?.BootId);
         store.Append(SetupFactEnvelope.ForStep(fact));
         Report(s, done.Outcome, done.Message, done.Bytes > 0 ? done.Bytes : null, null);
         return new SetupStepReport(s.Step.Id, s.StepNumber, s.Step.Title, done.Outcome, ms, done.Bytes, done.CauseCode, done.Message, target);
     }
 
-    private static void Report(RunState s, StepOutcome? outcome, string message, long? bytesDone, long? bytesTotal) =>
-        s.Progress?.Report(new SetupProgress(s.Step.Id, s.StepNumber, s.Route.Steps.Count, s.Step.Title, outcome, message, bytesDone, bytesTotal));
+    private static void Report(RunState s, StepOutcome? outcome, string message, long? bytesDone, long? bytesTotal, SetupWait? wait = null) =>
+        s.Progress?.Report(new SetupProgress(s.Step.Id, s.StepNumber, s.Route.Steps.Count, s.Step.Title, outcome, message, bytesDone, bytesTotal, wait));
 
-    private static Done Failed(string stepId, ProcessRunResult result)
+    private static Done Failed(string stepId, ProcessRunResult result, string causeAtUnseenLimit)
     {
         string text = result.StandardOutput + "\n" + result.StandardError;
-        string cause = result.TimedOut ? "unknown" : WindowsSetupAdapters.ClassifyWindowsFailure(stepId, result.ExitCode, text);
+        string cause = result.TimedOut ? causeAtUnseenLimit : WindowsSetupAdapters.ClassifyWindowsFailure(stepId, result.ExitCode, text);
         return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(cause).Summary, cause, ExitCode: result.ExitCode, Excerpt: Excerpt(result));
     }
 

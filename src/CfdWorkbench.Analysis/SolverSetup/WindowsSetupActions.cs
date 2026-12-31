@@ -25,7 +25,7 @@ public sealed class WindowsSetupActions : ISetupActions
         launcher = new SolverLauncher(options.LauncherRoot, this.runner);
     }
 
-    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => surveyProbe.SurveyAsync(cancellationToken);
+    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => surveyProbe.SurveyAsync(cancellationToken, watcher);
 
     public long? FreeBytes(string folder)
     {
@@ -45,16 +45,16 @@ public sealed class WindowsSetupActions : ISetupActions
                        string.Equals(SolverLauncher.ComputeFileSha256(path), pin.Sha256, StringComparison.OrdinalIgnoreCase), cancellationToken);
 
     public Task<AdapterStepResult> DownloadAsync(RoutePin pin, string destinationPath, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken) =>
-        WindowsSetupAdapters.DownloadAndVerifyAsync(new Uri(pin.Url), destinationPath, pin.Sha256, pin.SizeBytes, progress, cancellationToken);
+        WindowsSetupAdapters.DownloadAndVerifyAsync(new Uri(pin.Url), destinationPath, pin.Sha256, pin.SizeBytes, progress, cancellationToken, pace: options.Pace);
 
-    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken) =>
-        WindowsSetupAdapters.FetchHttpsAsync(url, 65536, cancellationToken);
+    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) =>
+        WindowsSetupAdapters.FetchHttpsAsync(url, 65536, cancellationToken, limit: limit);
 
     public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) =>
         WindowsSetupAdapters.RunElevatedWslEnableAsync(cancellationToken);
 
-    public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) =>
-        WindowsSetupAdapters.RunWslImportStepAsync(distro, folder, imagePath, runner, cancellationToken);
+    public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) =>
+        WindowsSetupAdapters.RunWslImportStepAsync(distro, folder, imagePath, runner, cancellationToken, limit);
 
     public async Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken)
     {
@@ -93,14 +93,14 @@ public sealed class WindowsSetupActions : ISetupActions
         return WindowsSetupAdapters.RunWslAsRootAsync(distro, argv, WorkingDirectory(), timeout, runner, cancellationToken);
     }
 
-    public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) =>
-        launcher.IdentifyOpenFoamAsync(SetupOs.Windows, distro, runKey, expectedBuildId, cancellationToken);
+    public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) =>
+        launcher.IdentifyOpenFoamAsync(SetupOs.Windows, distro, runKey, expectedBuildId, cancellationToken, limit);
 
-    public async Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken)
+    public async Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken)
     {
         try
         {
-            return await launcher.RunOpenFoamSmokeAsync(SetupOs.Windows, distro, runKey, expectedBuildId, cancellationToken: cancellationToken);
+            return await launcher.RunOpenFoamSmokeAsync(SetupOs.Windows, distro, runKey, expectedBuildId, perStepTimeout: limit, cancellationToken: cancellationToken);
         }
         finally
         {

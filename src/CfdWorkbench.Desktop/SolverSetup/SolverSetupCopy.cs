@@ -47,6 +47,8 @@ public static class SolverSetupCopy
 
     public const string CheckAgainButton = "Check again";                                                   // COPY-798
     public const string TryStepAgainButton = "Try this step again";                                         // COPY-798
+    public const string TryAgainAndGoOnButton = "Try again and go on with the remaining steps";             // COPY-2764
+    public const string WaitTryAgainButton = "Try again";                                                   // COPY-2765
     public const string CauseHeading = "What happened";                                                     // COPY-799
     public const string NextStepHeading = "Next step";                                                      // COPY-799
     public const string OutputExcerptHeading = "Last lines of output";                                      // COPY-799
@@ -181,6 +183,8 @@ public static class SolverSetupCopy
         (nameof(RestartLaterButton), RestartLaterButton),
         (nameof(CheckAgainButton), CheckAgainButton),
         (nameof(TryStepAgainButton), TryStepAgainButton),
+        (nameof(TryAgainAndGoOnButton), TryAgainAndGoOnButton),
+        (nameof(WaitTryAgainButton), WaitTryAgainButton),
         (nameof(CauseHeading), CauseHeading),
         (nameof(NextStepHeading), NextStepHeading),
         (nameof(OutputExcerptHeading), OutputExcerptHeading),

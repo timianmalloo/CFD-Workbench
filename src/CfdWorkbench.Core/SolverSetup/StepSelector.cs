@@ -234,6 +234,16 @@ public static class StepSelector
                 false, false, null, null, null, completedSteps, totalSteps, null, null);
         }
 
+        // No answer from WSL: say so at once, before a step is offered that would ask Windows for what may already be on.
+        if (route.Id == RouteCatalogue.WinWslOpenFoamId && latestSurvey is not null &&
+            WslReadiness.Judge(route.Id, latestSurvey, facts) == WslState.NoAnswer)
+        {
+            var silent = RouteCatalogue.GetCause("wsl.no-answer");
+            return new SetupSessionState(
+                sessionId, route.Id, SetupScreenKind.FailedKnown, allowed, rails, rails,
+                false, resumed, false, false, silent.Code, silent.Summary, silent.NextStep, completedSteps, totalSteps, null, null);
+        }
+
         // Check for existing unverified install awaiting decision (DR-SEC-1 A).
         var existing = FindSupportedExistingInstall(route, latestSurvey);
         if (existing is { MatchesPin: false } && !HasMatchingAcceptance(route.Id, existing.InstallIdentitySha256, facts))
@@ -399,7 +409,7 @@ public static class StepSelector
 
         if (route.Id == RouteCatalogue.WinWslOpenFoamId)
         {
-            if (stepId == "wsl.enable") return WslReadiness.Judge(route.Id, survey, facts) != WslState.Off;
+            if (stepId == "wsl.enable") return WslReadiness.Judge(route.Id, survey, facts) is WslState.Ready or WslState.RestartNeeded;
             if (stepId == "os.restart") return WslReadiness.Judge(route.Id, survey, facts) == WslState.Ready;
             if (stepId is "wsl.base.download" or "wsl.base.import")
             {
@@ -484,7 +494,24 @@ public static class StepSelector
         return -1;
     }
 
-    private static (BackendCheckFact? Identify, BackendCheckFact? Smoke) LatestChecks(string routeId, IReadOnlyList<SetupFactEnvelope> facts)
+    /// <summary>
+    /// Whether a survey after fact <paramref name="index"/> looked for the Linux and did not find it as WSL 2: removed by hand, turned into
+    /// WSL 1, or WSL turned off. What was done or tested in it before that no longer counts, also when one of the same name is made
+    /// anew. A survey that got no answer says nothing.
+    /// </summary>
+    private static bool LinuxGoneAfter(IReadOnlyList<SetupFactEnvelope> facts, int index, string linux)
+    {
+        for (int i = index + 1; i < facts.Count; i++)
+            if (facts[i] is { Kind: SetupFactEnvelope.KindSurvey, Survey: { Os: SetupOs.Windows, WslAvailable: not null } seen } &&
+                !seen.WslDistros.Any(d => d.Version >= 2 && string.Equals(d.Name, linux, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        return false;
+    }
+
+    private const string LinuxRoot = "wsl://";
+
+    /// <summary>The newest start and test of the solver that still count: not voided by a removal, and their Linux still there.</summary>
+    public static (BackendCheckFact? Identify, BackendCheckFact? Smoke) LatestChecks(string routeId, IReadOnlyList<SetupFactEnvelope> facts)
     {
         BackendCheckFact? identify = null, smoke = null;
         string smokeStep = routeId == RouteCatalogue.WinSu2Id ? "smoke.su2" : "smoke.openfoam";
@@ -494,6 +521,7 @@ public static class StepSelector
             var f = facts[i];
             if (f.Kind != SetupFactEnvelope.KindCheck || f.Check is not { } c) continue;
             if (!string.Equals(c.RouteId, routeId, StringComparison.Ordinal)) continue;
+            if (c.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal) && LinuxGoneAfter(facts, i, c.InstallRoot[LinuxRoot.Length..])) continue;
             if (c.Kind == BackendCheckKind.Identify) identify = c;
             else if (c.Kind == BackendCheckKind.Smoke) smoke = c;
         }
@@ -522,13 +550,20 @@ public static class StepSelector
     }
 
     /// <summary>Done by this session: succeeded, or skipped because the step found its own result already in place (Ruling 340).</summary>
-    private static bool HasStepSucceeded(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId) =>
-        facts.Skip(LastUndoIndex(routeId, VoidingUndoStep(routeId, stepId), facts) + 1).Any(f =>
-            f.Kind == SetupFactEnvelope.KindStep &&
-            f.Step is { Outcome: StepOutcome.Succeeded or StepOutcome.Skipped } s &&
-            string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
-            string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
-            (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)));
+    private static bool HasStepSucceeded(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
+    {
+        string? undo = VoidingUndoStep(routeId, stepId);
+        for (int i = LastUndoIndex(routeId, undo, facts) + 1; i < facts.Count; i++)
+        {
+            if (facts[i] is { Kind: SetupFactEnvelope.KindStep, Step: { Outcome: StepOutcome.Succeeded or StepOutcome.Skipped } s } &&
+                string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
+                string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
+                (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)) &&
+                !(undo == "wsl.unregister" && s.Target is { } linux && LinuxGoneAfter(facts, i, linux)))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>Setup itself made it (a skip made nothing), and no later undo removed it: what an undo step may offer to remove.</summary>
     private static bool HasAnySucceededStep(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts) =>

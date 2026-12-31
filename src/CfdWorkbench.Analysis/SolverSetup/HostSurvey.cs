@@ -11,7 +11,8 @@ namespace CfdWorkbench.Analysis.SolverSetup;
 
 public interface IHostSurveyProbe
 {
-    Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken);
+    /// <param name="watcher">Set where a person looks on: a WSL that does not answer is then waited for until it does or the person stops.</param>
+    Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null);
 }
 
 /// <summary>
@@ -20,7 +21,7 @@ public interface IHostSurveyProbe
 public static class HostSurveyParsers
 {
     private static readonly Regex WslDistroLine = new(
-        @"^\s*(\*)?\s*(\S+)\s+(\S+)\s+(\d+)\s*$",
+        @"^\s*(\*)?\s*(\S.*?)\s{2,}(\S.*?)\s+(\d+)\s*$",
         RegexOptions.CultureInvariant);
 
     /// <summary>Decodes wsl.exe raw stdout bytes whether UTF-16 LE (with or without BOM) or UTF-8.</summary>
@@ -83,19 +84,27 @@ public static class HostSurveyParsers
 /// </summary>
 public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 {
-    private readonly Func<string[], CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl;
+    private static readonly TimeSpan FirstLimit = TimeSpan.FromMilliseconds(2500);
+    /// <summary>The second look at a WSL that did not answer, where nobody watches: its service may only be starting.</summary>
+    private static readonly TimeSpan UnseenLimit = TimeSpan.FromSeconds(15);
+    private readonly Func<string[], TimeSpan, CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl;
     private readonly Func<bool?> virtualMachineService;
+    private readonly Func<bool?> linuxRegistered;
+    private readonly SetupPace pace;
 
     public WindowsHostSurveyProbe() : this(RunReadOnlyWslAsync, ReadVirtualMachineService) { }
 
-    /// <summary>A check gives WSL's answers and the service's presence; everything else is read from this computer.</summary>
-    internal WindowsHostSurveyProbe(Func<string[], CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl, Func<bool?> virtualMachineService)
+    /// <summary>A check gives WSL's answers, the service's presence and whether any Linux is registered; the rest is read from this computer.</summary>
+    internal WindowsHostSurveyProbe(Func<string[], TimeSpan, CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl, Func<bool?> virtualMachineService,
+        Func<bool?>? linuxRegistered = null, SetupPace? pace = null)
     {
+        this.linuxRegistered = linuxRegistered ?? ReadLinuxRegistered;
+        this.pace = pace ?? SetupPace.Normal;
         this.wsl = wsl;
         this.virtualMachineService = virtualMachineService;
     }
 
-    public async Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken)
+    public async Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null)
     {
         var sw = Stopwatch.StartNew();
 
@@ -130,7 +139,7 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 
         if (OperatingSystem.IsWindows())
         {
-            var statusRun = await wsl(["--status"], cancellationToken);
+            var statusRun = await AskAsync(["--status"], watcher, cancellationToken);
             if (statusRun is not null)
             {
                 // The exit code only: WSL translates every line it prints here.
@@ -138,12 +147,16 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
                 if (wslAvailable == true) wslDefaultVersion = ReadWslDefaultVersion();
             }
 
-            var listRun = await wsl(["--list", "--verbose"], cancellationToken);
-            if (listRun is not null)
+            var listRun = statusRun is null ? null : await AskAsync(["--list", "--verbose"], watcher, cancellationToken);
+            // With no Linux at all WSL ends the list with an error too, so its own record tells an empty list from a failed one.
+            if (listRun is { ExitCode: 0 })
             {
                 string decoded = HostSurveyParsers.DecodeWslOutput(listRun.Value.RawOut);
                 distros = HostSurveyParsers.ParseWslListVerbose(decoded);
             }
+            // WSL is on, but nobody knows which Linux is there: that is no answer, and not an empty list.
+            else if (wslAvailable == true && (listRun is null || linuxRegistered() != false))
+                wslAvailable = null;
         }
 
         var existingInstalls = DetectLocalSu2Installs();
@@ -169,11 +182,47 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             ProxyDetected: null,
             DurationMs: sw.ElapsedMilliseconds,
             VirtualMachineService: virtualMachineService(),
-            // The time since Windows started counts sleep. A shutdown with fast startup keeps it running, and that is no restart either.
-            LastBootUtc: DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64));
+            BootId: ReadBootId());
     }
 
-    private static async Task<(int ExitCode, byte[] RawOut)?> RunReadOnlyWslAsync(string[] args, CancellationToken ct)
+    private async Task<(int ExitCode, byte[] RawOut)?> AskAsync(string[] args, IProgress<SetupWait?>? watcher, CancellationToken ct)
+    {
+        if (await wsl(args, FirstLimit, ct).ConfigureAwait(false) is { } first) return first;
+        if (watcher is null) return await wsl(args, UnseenLimit, ct).ConfigureAwait(false);
+        return await WatchedWait.RunAsync(wsl(args, Timeout.InfiniteTimeSpan, ct), s => SetupRunCopy.Waiting(SetupRunCopy.ForWsl, s), watcher, pace).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Windows' number of this boot ("incremented for each boot attempt by the OS loader": KUSER_SHARED_DATA.BootId, ntddk.h), read from the
+    /// page Windows shows every process at a fixed address, on x64 and ARM64 alike. It is no time, so a changed clock does not move it.
+    /// assume: a shutdown with fast startup brings the same kernel back and so keeps the number, which is right, for it is no restart
+    /// (inferred: the page belongs to the kernel that is saved and restored). If false, setup takes such a shutdown for a restart; the
+    /// virtual machine service and Windows' pending sign still stand before a false Ready.
+    /// </summary>
+    internal static long? ReadBootId()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        uint id = unchecked((uint)Marshal.ReadInt32((nint)0x7FFE_02C4));
+        return id == 0 ? null : id;
+    }
+
+    /// <summary>Whether WSL's own record names any Linux of this user; null when it cannot be read.</summary>
+    private static bool? ReadLinuxRegistered()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
+            return key is not null && key.GetSubKeyNames().Any(name => Guid.TryParse(name, out _));
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>One read-only call: null when it gave no answer within <paramref name="limit"/>, exit code -1 when wsl.exe cannot be started.</summary>
+    private static async Task<(int ExitCode, byte[] RawOut)?> RunReadOnlyWslAsync(string[] args, TimeSpan limit, CancellationToken ct)
     {
         try
         {
@@ -191,16 +240,27 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 
             using var ms = new MemoryStream();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMilliseconds(2500));
+            timeout.CancelAfter(limit);
 
             var copyTask = proc.StandardOutput.BaseStream.CopyToAsync(ms, timeout.Token);
             var errDrain = proc.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
-            await Task.WhenAll(copyTask, errDrain, proc.WaitForExitAsync(timeout.Token));
+            try
+            {
+                await Task.WhenAll(copyTask, errDrain, proc.WaitForExitAsync(timeout.Token)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The silent wsl.exe goes; the Linux it asked about is not touched.
+                try { proc.Kill(); }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                ct.ThrowIfCancellationRequested();
+                return null;
+            }
             return (proc.ExitCode, ms.ToArray());
         }
-        catch
+        catch (System.ComponentModel.Win32Exception)
         {
-            return null;
+            return (-1, []);
         }
     }
 

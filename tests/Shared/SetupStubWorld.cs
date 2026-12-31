@@ -23,17 +23,30 @@ internal sealed class SetupStubWorld : ISetupActions
 
     public bool WslOn { get; set; } = true;
     public bool RebootPending { get; set; }
+    /// <summary>WSL gives no answer to the survey: neither its state nor its list is known.</summary>
+    public bool Silent { get; set; }
+    /// <summary>What each next package install fails with, in turn; then it works.</summary>
+    public Queue<string> InstallErrors { get; } = new();
+    /// <summary>What every package install fails with; null: it works.</summary>
+    public string? InstallErrorAlways { get; set; }
+    /// <summary>Runs when an index refresh worked.</summary>
+    public Action? OnUpdate { get; set; }
+    /// <summary>The index refresh reaches nothing, warns and ends with 0, as apt does.</summary>
+    public bool UpdateOnlyWarns { get; set; }
     /// <summary>The default WSL version the survey read; null: it could not read one.</summary>
     public int? DefaultVersion { get; set; } = 2;
     /// <summary>The organisation's policy turns WSL off.</summary>
     public bool WslBlockedByPolicy { get; set; }
     /// <summary>Whether Windows' virtual machine service is installed.</summary>
     public bool? VirtualMachineService { get; set; } = true;
-    public DateTimeOffset LastBootUtc { get; private set; } = DateTimeOffset.UtcNow.AddHours(-1);
+    /// <summary>Windows' number of this boot.</summary>
+    public long BootId { get; private set; } = 7;
     /// <summary>The WSL version an import makes, whatever it was asked for.</summary>
     public int ImportedVersion { get; set; } = 2;
     /// <summary>The person restarts Windows.</summary>
-    public void RestartWindows() => LastBootUtc = DateTimeOffset.UtcNow;
+    public void RestartWindows() => BootId++;
+    /// <summary>The limit each call was given, in order.</summary>
+    public List<TimeSpan> Limits { get; } = [];
     public long? Free { get; set; } = 200_000_000_000L;
     public string? FailStep { get; set; }
     public string? StopAfter { get; set; }
@@ -71,11 +84,13 @@ internal sealed class SetupStubWorld : ISetupActions
 
     public IReadOnlyList<string> DistroNames() => distros.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList();
 
-    public HostSurveyFact Survey() => new(
+    public HostSurveyFact Survey() => Silent ? Known() with { WslAvailable = null, WslDefaultVersion = null, WslDistros = [] } : Known();
+
+    private HostSurveyFact Known() => new(
         "survey-" + Guid.NewGuid().ToString("N")[..8], DateTimeOffset.UtcNow, SetupOs.Windows, "Windows 11", 26100, SetupArch.Arm64,
         Free, RebootPending, true, true, WslOn, WslOn ? DefaultVersion : null,
         distros.Select(d => new WslDistroInfo(d.Key, "Stopped", d.Value.Version, false)).ToList(), [], "Stub", WslBlockedByPolicy, false, 10,
-        VirtualMachineService, LastBootUtc);
+        VirtualMachineService, BootId);
 
     /// <summary>A stop after the step's work landed: the run parks for ever, as a killed process would.</summary>
     private async Task Park(string step)
@@ -93,7 +108,7 @@ internal sealed class SetupStubWorld : ISetupActions
         await Task.Delay(Timeout.Infinite, ct);
     }
 
-    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(Survey());
+    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(Survey());
 
     public long? FreeBytes(string folder) => Free;
 
@@ -114,9 +129,10 @@ internal sealed class SetupStubWorld : ISetupActions
         return new AdapterStepResult(true, null, "ok", BytesDownloaded: pin.SizeBytes);
     }
 
-    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken)
+    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken)
     {
         Calls.Add("fetch " + url);
+        Limits.Add(limit);
         if (url.Scheme != Uri.UriSchemeHttps) throw new InvalidOperationException("not HTTPS");
         byte[] key = Key ?? SigningKey();
         return Task.FromResult<(AdapterStepResult, byte[]?)>((new AdapterStepResult(true, null, "ok", key.Length), key));
@@ -131,9 +147,10 @@ internal sealed class SetupStubWorld : ISetupActions
             : new AdapterStepResult(true, null, "ok", ExitCode: 0));
     }
 
-    public async Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken)
+    public async Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken)
     {
         Calls.Add("import " + distro);
+        Limits.Add(limit);
         if (TakeNameAtImport) AddDistro(distro);
         if (TamperAtImport)
         {
@@ -178,6 +195,7 @@ internal sealed class SetupStubWorld : ISetupActions
     public async Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken)
     {
         Calls.Add("root " + distro + " " + string.Join(' ', argv));
+        Limits.Add(timeout);
         if (!distros.TryGetValue(distro, out var d)) return Result(1, "", "no such distro");
         foreach (string a in argv)
             if (a.Contains(';', StringComparison.Ordinal) || a.Contains("&&", StringComparison.Ordinal) || a == "-c" || a.EndsWith("/sh", StringComparison.Ordinal))
@@ -213,25 +231,31 @@ internal sealed class SetupStubWorld : ISetupActions
             await Hang("of.repo", cancellationToken);
             if (FailStep == "of.repo") return Result(100, "", "Could not resolve 'dl.openfoam.com'");
             if (!d.Keyring || d.SourceList != SetupCommands.SourceLine(SetupArch.Arm64)) return Result(100, "", "NO_PUBKEY");
+            if (UpdateOnlyWarns) return Result(0, "", "W: Some index files failed to download. They have been ignored, or old ones used instead.");
             d.IndexUpdated = true;
+            OnUpdate?.Invoke();
             var result = Result(0, "Fetched 285 kB in 2s (142 kB/s)\n");
             await Park("of.repo");
             return result;
         }
         if (argv.SequenceEqual(SetupCommands.AptGetInstall))
         {
+            string? error = InstallErrorAlways ?? (InstallErrors.TryDequeue(out string? once) ? once : null);
+            if (error is not null) return Result(100, "", error);
             if (FailStep == "of.install") return Result(100, "", "E: Version '2512.0-2' for 'openfoam2512' was not found");
             if (!d.IndexUpdated) return Result(100, "", "E: Unable to locate package");
             d.Installed = true;
             await Park("of.install");
             return Result(0, "Fetched 63.2 MB in 9s (7,012 kB/s)\n");
         }
+        if (argv.SequenceEqual(SetupCommands.RepairPackages)) return Result(0, "");
         throw new InvalidOperationException("an untyped command: " + string.Join(' ', argv));
     }
 
-    public async Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken)
+    public async Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken)
     {
         Calls.Add("identify " + distro);
+        Limits.Add(limit);
         if (!distros.TryGetValue(distro, out var d) || !d.Installed) return Launch(false, "smoke.banner");
         await Park("of.identify");
         return FailStep == "of.identify"
@@ -239,9 +263,10 @@ internal sealed class SetupStubWorld : ISetupActions
             : Launch(true, null, expectedBuildId);
     }
 
-    public async Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken)
+    public async Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken)
     {
         Calls.Add("smoke " + distro);
+        Limits.Add(limit);
         if (!distros.TryGetValue(distro, out var d) || !d.Installed) return Launch(false, "smoke.banner");
         await Park("smoke.openfoam");
         return FailStep == "smoke.openfoam"

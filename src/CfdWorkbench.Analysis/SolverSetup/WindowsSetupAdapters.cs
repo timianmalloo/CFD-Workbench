@@ -1,5 +1,7 @@
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Runtime.Versioning;
 using System.Security.Authentication;
 using System.Security.Cryptography;
@@ -7,7 +9,8 @@ using CfdWorkbench.Core.SolverSetup;
 
 namespace CfdWorkbench.Analysis.SolverSetup;
 
-public sealed record DownloadProgress(long BytesRead, long? TotalBytes);
+/// <summary>What has arrived so far; <paramref name="Wait"/> is set while no data comes.</summary>
+public sealed record DownloadProgress(long BytesRead, long? TotalBytes, SetupWait? Wait = null);
 
 public sealed record AdapterStepResult(
     bool Succeeded,
@@ -63,8 +66,10 @@ public static class WindowsSetupAdapters
     }
 
     /// <summary>
-    /// Downloads a pinned artifact to <c>.part</c>, verifies size and SHA-256, and renames atomically.
-    /// Any hash mismatch or truncation deletes <c>.part</c> and returns <c>download.hash-mismatch</c>.
+    /// Downloads a pinned artifact to <c>.part</c>, verifies size and SHA-256 of the whole file, and renames atomically. A wrong file is
+    /// deleted. What arrived before a cut or a stop is kept, and the next call goes on from it where the server allows that.
+    /// With <paramref name="progress"/> a person looks on: a download that gets no data says so with its seconds and size and offers to
+    /// connect again, and no clock ends it. Without it, <see cref="SetupPace.UnseenSilence"/> does.
     /// </summary>
     public static async Task<AdapterStepResult> DownloadAndVerifyAsync(
         Uri url,
@@ -73,86 +78,151 @@ public static class WindowsSetupAdapters
         long? expectedSizeBytes,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken,
-        HttpClient? httpClient = null)
+        HttpClient? httpClient = null,
+        SetupPace? pace = null)
     {
         var parentOk = EnsureOwnedParentDirectory(destinationPath);
         if (!parentOk.Succeeded) return parentOk;
 
-        string partPath = destinationPath + ".part";
         bool ownsClient = httpClient is null;
-        var client = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-
+        var client = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         try
         {
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            while (true)
             {
-                return new AdapterStepResult(false, "net.offline",
-                    $"Server returned HTTP {(int)response.StatusCode}.");
-            }
-
-            long? contentLength = response.Content.Headers.ContentLength ?? expectedSizeBytes;
-            long totalRead = 0;
-
-            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var remote = await response.Content.ReadAsStreamAsync(cancellationToken))
-            await using (var local = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                byte[] buffer = new byte[81920];
-                int read;
-                while ((read = await remote.ReadAsync(buffer, cancellationToken)) > 0)
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                bool again = false;
+                void TryAgain()
                 {
-                    await local.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    hasher.AppendData(buffer, 0, read);
-                    totalRead += read;
-                    progress?.Report(new DownloadProgress(totalRead, contentLength));
+                    again = true;
+                    // The attempt may have ended by itself in the moment of the click.
+                    try { attempt.Cancel(); }
+                    catch (ObjectDisposedException) { }
                 }
-                local.Flush(flushToDisk: true);
+                try
+                {
+                    return await TransferAsync(client, url, destinationPath, expectedSha256, expectedSizeBytes, progress, pace ?? SetupPace.Normal, TryAgain, attempt.Token)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or IOException or OperationCanceledException)
+                {
+                    if (again) continue;
+                    string cause = CauseOf(ex);
+                    if (cause == "disk.low") TryDeleteQuietly(destinationPath + ".part");
+                    return new AdapterStepResult(false, cause, "The download did not finish (" + ex.GetType().Name + ").");
+                }
             }
-
-            string actualSha = Convert.ToHexStringLower(hasher.GetHashAndReset());
-            bool sizeMismatch = expectedSizeBytes is { } expSize && totalRead != expSize;
-            bool hashMismatch = !string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase);
-
-            if (sizeMismatch || hashMismatch)
-            {
-                TryDeleteQuietly(partPath);
-                return new AdapterStepResult(false, "download.hash-mismatch",
-                    sizeMismatch
-                        ? $"Downloaded {totalRead} bytes; expected {expectedSizeBytes} bytes. Deleted partial file."
-                        : "Downloaded file SHA-256 did not match the pinned hash. Deleted partial file.",
-                    BytesDownloaded: totalRead);
-            }
-
-            File.Move(partPath, destinationPath, overwrite: true);
-            return new AdapterStepResult(true, null, "Download verified and stored.", BytesDownloaded: totalRead);
-        }
-        catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException ||
-                                              ex.Message.Contains("SSL", StringComparison.OrdinalIgnoreCase) ||
-                                              ex.Message.Contains("certificate", StringComparison.OrdinalIgnoreCase))
-        {
-            TryDeleteQuietly(partPath);
-            return new AdapterStepResult(false, "net.proxy-tls", "A network filter or untrusted certificate blocked the download.");
-        }
-        catch (HttpRequestException)
-        {
-            TryDeleteQuietly(partPath);
-            return new AdapterStepResult(false, "net.offline", "Network connection failed during download.");
-        }
-        catch (IOException)
-        {
-            TryDeleteQuietly(partPath);
-            return new AdapterStepResult(false, "download.hash-mismatch", "Download stream ended unexpectedly; partial file deleted.");
-        }
-        catch (OperationCanceledException)
-        {
-            TryDeleteQuietly(partPath);
-            throw;
         }
         finally
         {
             if (ownsClient) client.Dispose();
         }
+    }
+
+    private static async Task<AdapterStepResult> TransferAsync(
+        HttpClient client, Uri url, string destinationPath, string expectedSha256, long? expectedSizeBytes, IProgress<DownloadProgress>? progress,
+        SetupPace pace, Action tryAgain, CancellationToken ct)
+    {
+        string partPath = destinationPath + ".part";
+        long have = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
+        long? total = expectedSizeBytes;
+
+        // Awaits data. While none comes, a person who looks on is told so and may connect again; where nobody does, the silence has a limit.
+        async Task<T> DataAsync<T>(Task<T> work)
+        {
+            var silent = System.Diagnostics.Stopwatch.StartNew();
+            while (await Task.WhenAny(work, Task.Delay(pace.Tick, CancellationToken.None)).ConfigureAwait(false) != work)
+            {
+                if (progress is null)
+                {
+                    if (silent.Elapsed >= pace.UnseenSilence) throw new IOException("No data arrived.");
+                }
+                else if (silent.Elapsed >= pace.SaidAfter)
+                {
+                    progress.Report(new DownloadProgress(have, total, new SetupWait(SetupRunCopy.NoData((int)silent.Elapsed.TotalSeconds, have, total ?? have), tryAgain)));
+                }
+            }
+            return await work.ConfigureAwait(false);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (have > 0) request.Headers.Range = new RangeHeaderValue(have, null);
+        using var response = await DataAsync(client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)).ConfigureAwait(false);
+        bool goesOn = response.StatusCode == HttpStatusCode.PartialContent && response.Content.Headers.ContentRange?.From == have;
+        if (have > 0 && !goesOn && response.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            // The server cannot go on from here: start once more without what was kept.
+            File.Delete(partPath);
+            return await TransferAsync(client, url, destinationPath, expectedSha256, expectedSizeBytes, progress, pace, tryAgain, ct).ConfigureAwait(false);
+        }
+        if (!response.IsSuccessStatusCode)
+            return new AdapterStepResult(false, CauseOf(response.StatusCode), $"Server returned HTTP {(int)response.StatusCode}.");
+
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[81920];
+        int read;
+        if (goesOn)
+        {
+            await using var kept = new FileStream(partPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            while ((read = await kept.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0) hasher.AppendData(buffer, 0, read);
+        }
+        else
+        {
+            have = 0;
+        }
+        total ??= response.Content.Headers.ContentLength is { } length ? have + length : null;
+
+        await using (var remote = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+        await using (var local = new FileStream(partPath, goesOn ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            while (true)
+            {
+                var next = remote.ReadAsync(buffer, ct);
+                read = next.IsCompleted ? await next.ConfigureAwait(false) : await DataAsync(next.AsTask()).ConfigureAwait(false);
+                if (read == 0) break;
+                await local.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                hasher.AppendData(buffer, 0, read);
+                have += read;
+                progress?.Report(new DownloadProgress(have, total));
+            }
+            local.Flush(flushToDisk: true);
+        }
+
+        // A connection that ended early without an error: what came is kept, and the next try goes on from it.
+        if (expectedSizeBytes is { } expected && have < expected)
+            return new AdapterStepResult(false, "net.interrupted", $"Downloaded {have} of {expected} bytes.", BytesDownloaded: have);
+        if ((expectedSizeBytes is { } size && have != size) ||
+            !string.Equals(Convert.ToHexStringLower(hasher.GetHashAndReset()), expectedSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            TryDeleteQuietly(partPath);
+            return new AdapterStepResult(false, "download.hash-mismatch", "The downloaded file did not match the pinned size and SHA-256. It was deleted.", BytesDownloaded: have);
+        }
+        File.Move(partPath, destinationPath, overwrite: true);
+        return new AdapterStepResult(true, null, "Download verified and stored.", BytesDownloaded: have);
+    }
+
+    private static string CauseOf(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.ProxyAuthenticationRequired => "net.proxy-auth",
+        HttpStatusCode.NotFound or HttpStatusCode.Gone => "net.file-gone",
+        _ => "net.server"
+    };
+
+    /// <summary>The cause of a transfer that ended with an exception: a full disk, a proxy, a filter, a cut connection, or no connection.</summary>
+    private static string CauseOf(Exception fault)
+    {
+        if (fault is HttpRequestException request)
+        {
+            // An HTTPS tunnel the proxy refused: .NET gives the proxy's status in the message only.
+            if (request.StatusCode == HttpStatusCode.ProxyAuthenticationRequired ||
+                (request.HttpRequestError == HttpRequestError.ProxyTunnelError && request.Message.Contains("407", StringComparison.Ordinal)))
+                return "net.proxy-auth";
+            if (request.HttpRequestError is HttpRequestError.ProxyTunnelError or HttpRequestError.SecureConnectionError || request.InnerException is AuthenticationException)
+                return "net.proxy-tls";
+            return request.HttpRequestError == HttpRequestError.ResponseEnded ? "net.interrupted" : "net.offline";
+        }
+        // ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL.
+        return fault is IOException && (fault.HResult & 0xFFFF) is 112 or 39 ? "disk.low" : "net.interrupted";
     }
 
     /// <summary>
@@ -163,7 +233,8 @@ public static class WindowsSetupAdapters
         string destinationFolder,
         string wslImagePath,
         IProcessRunner runner,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? limit = null)
     {
         var parentCheck = EnsureOwnedParentDirectory(destinationFolder);
         if (!parentCheck.Succeeded) return parentCheck;
@@ -176,7 +247,7 @@ public static class WindowsSetupAdapters
             Arguments: ["--import", distroName, destinationFolder, wslImagePath, "--version", "2"],
             WorkingDirectory: Path.GetDirectoryName(Path.GetFullPath(destinationFolder))!,
             Environment: WslEnvironment(Path.GetDirectoryName(Path.GetFullPath(destinationFolder))!),
-            Timeout: TimeSpan.FromMinutes(10),
+            Timeout: limit ?? TimeSpan.FromMinutes(10),
             KillGracePeriod: TimeSpan.FromSeconds(2));
 
         var res = await runner.RunAsync(req, cancellationToken);
@@ -244,25 +315,27 @@ public static class WindowsSetupAdapters
     /// anything above <paramref name="maxBytes"/> is refused. The caller checks the content (the key's fingerprint).
     /// </summary>
     public static async Task<(AdapterStepResult Result, byte[]? Bytes)> FetchHttpsAsync(
-        Uri url, long maxBytes, CancellationToken cancellationToken, HttpClient? httpClient = null)
+        Uri url, long maxBytes, CancellationToken cancellationToken, HttpClient? httpClient = null, TimeSpan? limit = null)
     {
         ArgumentNullException.ThrowIfNull(url);
         if (url.Scheme != Uri.UriSchemeHttps)
             throw new Core.ContractError("SETUP-NOT-HTTPS", $"Setup downloads over HTTPS only: {url}");
         bool ownsClient = httpClient is null;
-        var client = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+        var client = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var timed = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timed.CancelAfter(limit ?? TimeSpan.FromMinutes(2));
         try
         {
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timed.Token);
             if (!response.IsSuccessStatusCode)
-                return (new AdapterStepResult(false, "net.offline", $"Server returned HTTP {(int)response.StatusCode}."), null);
+                return (new AdapterStepResult(false, CauseOf(response.StatusCode), $"Server returned HTTP {(int)response.StatusCode}."), null);
             if (response.RequestMessage?.RequestUri is { } final && final.Scheme != Uri.UriSchemeHttps)
                 return (new AdapterStepResult(false, "net.proxy-tls", "The download was redirected away from HTTPS."), null);
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await using var stream = await response.Content.ReadAsStreamAsync(timed.Token);
             using var buffer = new MemoryStream();
             byte[] chunk = new byte[16384];
             int read;
-            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            while ((read = await stream.ReadAsync(chunk, timed.Token)) > 0)
             {
                 buffer.Write(chunk, 0, read);
                 if (buffer.Length > maxBytes)
@@ -271,13 +344,9 @@ public static class WindowsSetupAdapters
             byte[] bytes = buffer.ToArray();
             return (new AdapterStepResult(true, null, "Fetched.", BytesDownloaded: bytes.Length), bytes);
         }
-        catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or IOException or OperationCanceledException)
         {
-            return (new AdapterStepResult(false, "net.proxy-tls", "A network filter or untrusted certificate blocked the download."), null);
-        }
-        catch (HttpRequestException)
-        {
-            return (new AdapterStepResult(false, "net.offline", "Network connection failed during download."), null);
+            return (new AdapterStepResult(false, CauseOf(ex), "The file could not be fetched (" + ex.GetType().Name + ")."), null);
         }
         finally
         {
@@ -366,6 +435,7 @@ public static class WindowsSetupAdapters
     public static string ClassifyWindowsFailure(string stepId, int exitCode, string output)
     {
         string text = output ?? "";
+        bool Any(params string[] parts) => parts.Any(p => text.Contains(p, StringComparison.OrdinalIgnoreCase));
         if (exitCode == 1223 || text.Contains("ERROR_CANCELLED", StringComparison.OrdinalIgnoreCase))
             return "win.uac-declined";
         if (text.Contains("0x80370102", StringComparison.OrdinalIgnoreCase) ||
@@ -373,13 +443,17 @@ public static class WindowsSetupAdapters
             return "win.virtualization-off";
         if (text.Contains("0x8007019e", StringComparison.OrdinalIgnoreCase))
             return "win.wsl-feature-missing";
-        if (text.Contains("Could not resolve", StringComparison.OrdinalIgnoreCase))
-            return "apt.unreachable";
-        if (text.Contains("was not found", StringComparison.OrdinalIgnoreCase) && stepId == "of.install")
-            return "apt.version-gone";
-        if (text.Contains("No space left on device", StringComparison.OrdinalIgnoreCase) ||
-            text.Contains("ERROR_DISK_FULL", StringComparison.OrdinalIgnoreCase))
+        // A full disk first: dpkg then also says that it failed.
+        if (Any("No space left on device", "ERROR_DISK_FULL", "0x80070070"))
             return "disk.low";
+        if (Any("Could not get lock", "Unable to acquire the dpkg frontend lock", "Unable to lock"))
+            return "apt.locked";
+        if (Any("dpkg was interrupted", "Sub-process /usr/bin/dpkg returned an error code", "unmet dependencies"))
+            return "apt.broken";
+        if (Any("Could not resolve", "Temporary failure resolving", "Could not connect", "Unable to connect", "Failed to fetch", "Some index files failed"))
+            return "apt.unreachable";
+        if (stepId == "of.install" && Any("was not found"))
+            return "apt.version-gone";
         // A name already registered (ERROR_ALREADY_EXISTS): the import made nothing, and the name is someone else's.
         if (stepId == "wsl.base.import" && (text.Contains("0x800700b7", StringComparison.OrdinalIgnoreCase) ||
                                             text.Contains("ERROR_ALREADY_EXISTS", StringComparison.OrdinalIgnoreCase) ||

@@ -13,8 +13,8 @@ review-by: "2027-01-31"
 summary: >-
   Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do.
   Worst: setup never gets past "Restart needed" when Windows runs in most languages other than English, and
-  "Try this step again" never tries the step again. Slices 1 to 3 are one round; two slices stay open. Section 6 asks the
-  Security lens whether the solver's Linux may update itself (FR-243).
+  "Try this step again" never tries the step again. Slices 1 to 3 are one round; three slices stay open. Section 6 holds the
+  Security lens's decision on the updates of the solver's Linux (FR-243): frozen, updated only by the app.
 ---
 
 # Design: setup resilience
@@ -269,8 +269,9 @@ Each slice is red first, uses the stub computer, and changes no real computer.
 | **2. The button does what it says** | rank 2 | this round |
 | **The text for a blocked organisation** | rank 8 | this round |
 | **3. The install heals itself; causes are true; no answer is not "off"; Ready needs its Linux** | rank 3, 4, 5, 7 | this round |
-| **4. An old WSL is named, and updated by one button** | rank 9 | open |
-| **5. A computer that is not ours** (the hosted x64 job of section 5, with a small 3D case at the end) | S5, S16, S18 | open |
+| **4. The solver's Linux is frozen and hardened** (FR-243, section 6) | S14 | open, next after this join |
+| **5. An old WSL is named, and updated by one button** | rank 9 | open |
+| **6. A computer that is not ours** (the hosted x64 job of section 5, with a small 3D case at the end) | S5, S16, S18 | open |
 
 ### Is WSL ready? One rule
 
@@ -339,12 +340,30 @@ of a Linux, which cannot be stopped half-way.
 
 So a hosted runner is **not** a clean computer, but it is a good stand-in for "WSL is on, nothing else is". A public project tests
 WSL 2 on `windows-2025` in its workflow (**W** that the workflow names it; its results per job were not read), so the first job of
-slice 5 must prove this before anything rests on it. It has 14 GB of disk, which is enough for the 4 GB of setup.
+slice 6 must prove this before anything rests on it. It has 14 GB of disk, which is enough for the 4 GB of setup.
 
 **For the backlog row `clean-computer`:** its next step, "use a fresh Azure computer", can serve x64 only. ARM64 from nothing needs
 a real computer.
 
-## 6. For the Security lens: may the solver's Linux update itself? (FR-243)
+## 6. The solver's Linux and its updates (FR-243)
+
+**Decided by the Security lens, 2026-12-31: option C, with option A as its first step.** It is slice 4, after the join of this round.
+Nothing of it is built.
+
+- **Frozen.** Between the updates that the app leads, the Linux makes no network request: apt's timers, the automatic updates and the news
+  of the login message are off, and a check proves it. A fingerprint of the packages is stored with each run. After 90 days a notice
+  says so; it never blocks a run. An update takes apt, gpgv, ca-certificates, openssl and libc6 first, and then repeats the test.
+- **Hardened.** Windows programs cannot be started from the Linux, and the Windows path is not appended (`wsl.conf`; setup writes none
+  today). Solves run as a user without root rights, and root is used by setup only (today `-u root`, `ICfdRunSubstrate.cs:642`). That
+  neither breaks a run is **I**: one real section run proves each, with a look at the MPI flag that root needs.
+- **Later.** Limiting which Windows drives the Linux sees breaks the paths of today.
+- **The words.** "The solver's Linux does not update itself, so results stay the same. Workbench updates it only when you say so, tests it
+  again and records the change. Last updated: {date}."
+- **Present users.** A Linux that setup made before gets these settings at the first look of the new version, after the person has read these
+  words.
+
+### The question as it was put
+
 
 1. **Today:** Ubuntu's automatic updates stay on in the Linux that setup makes; Ruling 383 (X-9) saw packages change under the solver.
 2. **What is at stake:** results that change without a trace; and the package lock, which can hold up a setup (S14).
