@@ -1,0 +1,353 @@
+source,page_printed,page_file,table_figure,run,re_nominal,re_printed,alpha,cl,cd,remark
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,-6.24,-0.332,0.0705,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,-5.20,-0.138,0.0352,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,-4.17,-0.015,0.0192,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,-3.14,0.081,0.0150,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,-2.14,0.178,0.0125,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,-1.09,0.271,0.0102,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,-0.05,0.381,0.0104,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,0.97,0.483,0.0110,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,2.01,0.593,0.0118,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,3.00,0.698,0.0126,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,4.09,0.806,0.0134,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,5.02,0.902,0.0138,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,6.09,1.017,0.0140,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,7.14,1.119,0.0149,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,8.15,1.191,0.0181,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,9.18,1.226,0.0265,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,10.12,1.234,0.0358,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,11.18,1.227,0.0550,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04979,200000,199879,12.20,1.218,0.0774,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,-6.25,-0.304,0.0669,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,-5.21,-0.139,0.0341,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,-4.18,-0.028,0.0169,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,-3.20,0.064,0.0131,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,-2.07,0.184,0.0110,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,-1.11,0.288,0.0092,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,-0.04,0.393,0.0083,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,1.02,0.502,0.0088,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,1.96,0.610,0.0092,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,3.02,0.714,0.0098,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,4.00,0.817,0.0105,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,5.06,0.935,0.0112,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,6.11,1.041,0.0115,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,7.15,1.135,0.0131,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,8.14,1.201,0.0176,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,9.15,1.241,0.0246,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,10.12,1.250,0.0343,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,11.16,1.245,0.0537,clean
+Illinois,114,135,"App. B, Fig. 5.3 (Cl & Cd)",BM04981,300000,300289,12.17,1.236,0.0774,clean
+Illinois,119,140,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-10.14,-0.495,,"clean; lift table, no cd; angle rising; cm=0.049"
+Illinois,119,140,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-9.26,-0.495,,"clean; lift table, no cd; angle rising; cm=0.041"
+Illinois,119,140,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-8.25,-0.470,,"clean; lift table, no cd; angle rising; cm=0.028"
+Illinois,119,140,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-7.21,-0.425,,"clean; lift table, no cd; angle rising; cm=0.003"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-6.08,-0.331,,"clean; lift table, no cd; angle rising; cm=-0.041"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-5.08,-0.142,,"clean; lift table, no cd; angle rising; cm=-0.088"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-4.22,-0.035,,"clean; lift table, no cd; angle rising; cm=-0.092"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-3.22,0.055,,"clean; lift table, no cd; angle rising; cm=-0.087"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-2.04,0.171,,"clean; lift table, no cd; angle rising; cm=-0.089"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-1.09,0.253,,"clean; lift table, no cd; angle rising; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,0.00,0.367,,"clean; lift table, no cd; angle rising; cm=-0.085"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,0.99,0.467,,"clean; lift table, no cd; angle rising; cm=-0.085"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,1.93,0.563,,"clean; lift table, no cd; angle rising; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,3.01,0.670,,"clean; lift table, no cd; angle rising; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,4.00,0.766,,"clean; lift table, no cd; angle rising; cm=-0.082"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,5.12,0.882,,"clean; lift table, no cd; angle rising; cm=-0.082"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,6.15,0.986,,"clean; lift table, no cd; angle rising; cm=-0.080"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,7.17,1.088,,"clean; lift table, no cd; angle rising; cm=-0.078"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,8.18,1.160,,"clean; lift table, no cd; angle rising; cm=-0.072"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,9.15,1.207,,"clean; lift table, no cd; angle rising; cm=-0.067"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,10.11,1.222,,"clean; lift table, no cd; angle rising; cm=-0.059"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,11.17,1.222,,"clean; lift table, no cd; angle rising; cm=-0.055"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,12.22,1.227,,"clean; lift table, no cd; angle rising; cm=-0.056"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,13.24,1.224,,"clean; lift table, no cd; angle rising; cm=-0.059"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,14.03,1.219,,"clean; lift table, no cd; angle rising; cm=-0.064"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,15.08,1.158,,"clean; lift table, no cd; angle rising; cm=-0.147"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,15.98,1.149,,"clean; lift table, no cd; angle rising; cm=-0.173"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,16.95,1.061,,"clean; lift table, no cd; angle rising; cm=-0.170"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,18.03,1.055,,"clean; lift table, no cd; angle rising; cm=-0.174"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,18.95,1.079,,"clean; lift table, no cd; angle rising; cm=-0.180"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,19.96,1.048,,"clean; lift table, no cd; angle rising; cm=-0.179"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,19.44,1.061,,"clean; lift table, no cd; angle falling; cm=-0.179"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,18.41,1.049,,"clean; lift table, no cd; angle falling; cm=-0.176"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,17.52,1.054,,"clean; lift table, no cd; angle falling; cm=-0.172"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,16.50,1.068,,"clean; lift table, no cd; angle falling; cm=-0.172"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,15.49,1.137,,"clean; lift table, no cd; angle falling; cm=-0.162"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,14.59,1.272,,"clean; lift table, no cd; angle falling; cm=-0.110"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,13.61,1.221,,"clean; lift table, no cd; angle falling; cm=-0.061"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,12.63,1.224,,"clean; lift table, no cd; angle falling; cm=-0.056"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,11.70,1.225,,"clean; lift table, no cd; angle falling; cm=-0.056"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,10.62,1.224,,"clean; lift table, no cd; angle falling; cm=-0.057"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,9.61,1.220,,"clean; lift table, no cd; angle falling; cm=-0.064"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,8.66,1.186,,"clean; lift table, no cd; angle falling; cm=-0.071"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,7.61,1.132,,"clean; lift table, no cd; angle falling; cm=-0.076"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,6.57,1.035,,"clean; lift table, no cd; angle falling; cm=-0.079"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,5.56,0.939,,"clean; lift table, no cd; angle falling; cm=-0.081"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,4.49,0.823,,"clean; lift table, no cd; angle falling; cm=-0.082"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,3.46,0.720,,"clean; lift table, no cd; angle falling; cm=-0.082"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,2.51,0.623,,"clean; lift table, no cd; angle falling; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,1.44,0.518,,"clean; lift table, no cd; angle falling; cm=-0.085"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,0.47,0.416,,"clean; lift table, no cd; angle falling; cm=-0.086"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-0.62,0.305,,"clean; lift table, no cd; angle falling; cm=-0.085"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-1.62,0.211,,"clean; lift table, no cd; angle falling; cm=-0.087"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-2.63,0.115,,"clean; lift table, no cd; angle falling; cm=-0.086"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-3.65,0.023,,"clean; lift table, no cd; angle falling; cm=-0.091"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-4.70,-0.077,,"clean; lift table, no cd; angle falling; cm=-0.092"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-5.67,-0.258,,"clean; lift table, no cd; angle falling; cm=-0.060"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-6.65,-0.396,,"clean; lift table, no cd; angle falling; cm=-0.013"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-7.66,-0.444,,"clean; lift table, no cd; angle falling; cm=0.018"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-8.63,-0.470,,"clean; lift table, no cd; angle falling; cm=0.033"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04978,200000,200083,-9.69,-0.489,,"clean; lift table, no cd; angle falling; cm=0.044"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-8.19,-0.488,,"clean; lift table, no cd; angle rising; cm=0.027"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-7.24,-0.438,,"clean; lift table, no cd; angle rising; cm=-0.001"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-6.19,-0.313,,"clean; lift table, no cd; angle rising; cm=-0.049"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-5.22,-0.151,,"clean; lift table, no cd; angle rising; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-4.22,-0.043,,"clean; lift table, no cd; angle rising; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-3.18,0.057,,"clean; lift table, no cd; angle rising; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-2.07,0.174,,"clean; lift table, no cd; angle rising; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-1.14,0.263,,"clean; lift table, no cd; angle rising; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-0.10,0.368,,"clean; lift table, no cd; angle rising; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,0.94,0.480,,"clean; lift table, no cd; angle rising; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,1.98,0.592,,"clean; lift table, no cd; angle rising; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,2.99,0.692,,"clean; lift table, no cd; angle rising; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,4.06,0.802,,"clean; lift table, no cd; angle rising; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,5.03,0.905,,"clean; lift table, no cd; angle rising; cm=-0.082"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,6.08,1.013,,"clean; lift table, no cd; angle rising; cm=-0.081"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,7.08,1.104,,"clean; lift table, no cd; angle rising; cm=-0.078"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,8.16,1.182,,"clean; lift table, no cd; angle rising; cm=-0.073"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,9.19,1.223,,"clean; lift table, no cd; angle rising; cm=-0.067"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,10.15,1.239,,"clean; lift table, no cd; angle rising; cm=-0.060"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,11.15,1.247,,"clean; lift table, no cd; angle rising; cm=-0.058"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,12.13,1.243,,"clean; lift table, no cd; angle rising; cm=-0.057"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,13.17,1.247,,"clean; lift table, no cd; angle rising; cm=-0.062"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,14.04,1.291,,"clean; lift table, no cd; angle rising; cm=-0.086"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,15.02,1.273,,"clean; lift table, no cd; angle rising; cm=-0.133"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,14.65,1.281,,"clean; lift table, no cd; angle falling; cm=-0.123"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,13.65,1.245,,"clean; lift table, no cd; angle falling; cm=-0.066"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,12.64,1.244,,"clean; lift table, no cd; angle falling; cm=-0.060"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,11.62,1.249,,"clean; lift table, no cd; angle falling; cm=-0.058"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,10.65,1.242,,"clean; lift table, no cd; angle falling; cm=-0.058"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,9.69,1.233,,"clean; lift table, no cd; angle falling; cm=-0.064"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,8.62,1.209,,"clean; lift table, no cd; angle falling; cm=-0.072"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,7.59,1.142,,"clean; lift table, no cd; angle falling; cm=-0.077"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,6.58,1.061,,"clean; lift table, no cd; angle falling; cm=-0.081"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,5.61,0.962,,"clean; lift table, no cd; angle falling; cm=-0.082"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,4.58,0.861,,"clean; lift table, no cd; angle falling; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,3.55,0.745,,"clean; lift table, no cd; angle falling; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,2.50,0.636,,"clean; lift table, no cd; angle falling; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,1.43,0.530,,"clean; lift table, no cd; angle falling; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,0.45,0.427,,"clean; lift table, no cd; angle falling; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-0.56,0.320,,"clean; lift table, no cd; angle falling; cm=-0.083"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-1.62,0.214,,"clean; lift table, no cd; angle falling; cm=-0.085"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-2.64,0.112,,"clean; lift table, no cd; angle falling; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-3.70,0.006,,"clean; lift table, no cd; angle falling; cm=-0.084"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-4.74,-0.095,,"clean; lift table, no cd; angle falling; cm=-0.085"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-5.78,-0.230,,"clean; lift table, no cd; angle falling; cm=-0.071"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-6.67,-0.390,,"clean; lift table, no cd; angle falling; cm=-0.023"
+Illinois,120,141,"App. B, Fig. 5.4 (Cl & Cm)",BM04980,300000,300096,-7.68,-0.464,,"clean; lift table, no cd; angle falling; cm=0.013"
+Langley,91,95,Table B1,"3,4,5",300000,300000,-2.93,.051,.0140,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,-2.01,.146,.0118,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,-1.00,.254,.0101,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,-.75,.277,.0093,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,-.50,.300,.0089,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,.00,.352,.0087,"rising angle, no tape; digit broken in cd: 8 or 3"
+Langley,91,95,Table B1,"3,4,5",300000,300000,.00,.351,.0089,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,.01,.352,.0089,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,1.01,.465,.0093,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,2.00,.573,.0099,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,3.00,.685,.0104,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,4.00,.792,.0109,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,5.01,.901,.0114,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,6.01,1.009,.0118,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,6.01,1.009,.0117,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,6.02,1.010,.0116,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,6.12,1.020,.0119,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,6.26,1.034,.0119,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,6.52,1.059,.0123,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,7.02,1.106,.0129,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,8.02,1.180,.0168,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,9.01,1.226,.0228,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,10.02,1.251,.0316,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,11.02,1.241,.0621,"rising angle, no tape"
+Langley,91,95,Table B1,"3,4,5",300000,300000,12.01,1.215,,"rising angle, no tape; cd printed ****"
+Langley,91,95,Table B1,"3,4,5",300000,300000,13.01,1.197,,"rising angle, no tape; cd printed ****"
+Langley,91,95,Table B1,"3,4,5",300000,300000,14.01,1.179,,"rising angle, no tape; cd printed ****"
+Langley,91,95,Table B1,"3,4,5",300000,300000,15.01,1.225,,"rising angle, no tape; cd printed ****"
+Langley,91,95,Table B1,"3,4,5",300000,300000,16.00,.999,,"rising angle, no tape; cd printed ****"
+Langley,91,95,Table B1,8,300000,300000,16.01,1.002,,"decreasing angle (hysteresis), no tape; cd printed ****"
+Langley,91,95,Table B1,8,300000,300000,14.02,1.173,,"decreasing angle (hysteresis), no tape; cd printed ****"
+Langley,91,95,Table B1,8,300000,300000,12.00,1.214,,"decreasing angle (hysteresis), no tape; cd printed ****"
+Langley,91,95,Table B1,8,300000,300000,10.04,1.251,.0322,"decreasing angle (hysteresis), no tape"
+Langley,91,95,Table B1,8,300000,300000,7.95,1.174,.0166,"decreasing angle (hysteresis), no tape"
+Langley,91,95,Table B1,8,300000,300000,5.99,1.006,.0119,"decreasing angle (hysteresis), no tape"
+Langley,91,95,Table B1,8,300000,300000,4.03,.797,.0110,"decreasing angle (hysteresis), no tape"
+Langley,91,95,Table B1,8,300000,300000,2.00,.574,.0098,"decreasing angle (hysteresis), no tape"
+Langley,91,95,Table B1,8,300000,300000,-.01,.351,.0090,"decreasing angle (hysteresis), no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,-2.84,.066,.0163,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,-1.99,.156,.0133,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,-.99,.249,.0105,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,-.01,.350,.0106,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,.01,.352,.0105,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,1.04,.466,.0113,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,2.04,.574,.0118,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,2.99,.680,.0127,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,3.99,.785,.0133,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,5.00,.891,.0138,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,5.03,.895,.0139,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,5.06,.894,.0137,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,5.06,.897,.0137,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,5.52,.948,.0142,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,6.03,1.004,.0141,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,6.04,.999,.0144,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,6.51,1.052,.0143,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,7.02,1.103,.0145,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,7.06,1.107,.0144,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,7.23,1.127,.0145,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,7.57,1.155,.0152,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,7.77,1.166,.0160,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,8.01,1.180,.0175,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,8.03,1.182,.0174,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,9.01,1.219,.0244,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,10.02,1.231,.0357,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,11.04,1.214,.0570,"rising angle, no tape"
+Langley,92,96,Table B1,"9,10,13",200000,200000,12.09,1.174,,"rising angle, no tape; cd printed ****"
+Langley,92,96,Table B1,"9,10,13",200000,200000,13.02,1.170,,"rising angle, no tape; cd printed ****"
+Langley,92,96,Table B1,"9,10,13",200000,200000,14.01,1.155,,"rising angle, no tape; cd printed ****"
+Langley,92,96,Table B1,"9,10,13",200000,200000,14.99,.882,,"rising angle, no tape; cd printed ****"
+Langley,92,96,Table B1,"9,10,13",200000,200000,16.09,.851,,"rising angle, no tape; cd printed ****"
+Langley,92,96,Table B1,11,200000,200000,16.09,.849,,"decreasing angle (hysteresis), no tape; cd printed ****"
+Langley,92,96,Table B1,11,200000,200000,14.04,1.156,,"decreasing angle (hysteresis), no tape; cd printed ****"
+Langley,92,96,Table B1,11,200000,200000,12.03,1.177,,"decreasing angle (hysteresis), no tape; cd printed ****"
+Langley,92,96,Table B1,11,200000,200000,10.05,1.231,.0367,"decreasing angle (hysteresis), no tape"
+Langley,92,96,Table B1,11,200000,200000,8.02,1.179,.0171,"decreasing angle (hysteresis), no tape"
+Langley,92,96,Table B1,11,200000,200000,5.98,.999,.0144,"decreasing angle (hysteresis), no tape"
+Langley,92,96,Table B1,11,200000,200000,4.03,.791,.0135,"decreasing angle (hysteresis), no tape"
+Langley,92,96,Table B1,11,200000,200000,2.01,.574,.0121,"decreasing angle (hysteresis), no tape"
+Langley,92,96,Table B1,11,200000,200000,.03,.359,.0107,"decreasing angle (hysteresis), no tape"
+Langley,92,96,Table B1,11,200000,200000,.03,.356,.0107,"decreasing angle (hysteresis), no tape"
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,0,.362,.0153,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,0.5,.406,.0161,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,1.0,.445,.0169,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,1.5,.481,.0166,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,2.0,.538,.0173,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,2.5,.584,.0180,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,3.0,.639,.0195,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,3.5,.692,.0208,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,4.0,.737,.0215,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,4.5,.799,.0237,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,5.0,.861,.0244,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,6.0,.946,.0271,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,7.0,1.021,.0308,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,8.0,1.098,.0368,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,9.0,1.157,.0405,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,10.0,1.216,.0468,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,11.0,1.276,.0526,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,12.0,1.321,.0584,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,13.0,1.357,.0647,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,14.0,1.372,.0774,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,15.0,1.401,.0919,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,16.0,1.397,.1076,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,18.0,1.352,.1420,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,550000,550000,20.0,1.280,.1782,V=21.1 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,0,.358,.0164,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-0.5,.333,.0155,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-1.0,.278,.0149,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-1.5,.233,.0133,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-2.0,.194,.0123,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-2.5,.142,.0120,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-3.0,.107,.0115,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-3.5,.062,.0107,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-4.0,.019,.0130,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-4.5,-0.030,.0120,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-5.0,-0.079,.0117,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-6.0,-0.178,.0166,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-7.0,-0.273,.0167,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-8.0,-0.372,.0220,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-9.0,-0.476,.0260,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-10.0,-0.581,.0297,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,-5.0,-0.082,.0134,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,555000,555000,0,.354,.0188,V=21.3 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,0,.378,.0133,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,1,.463,.0138,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,2,.553,.0134,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,3,.643,.0150,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,4,.736,.0168,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,5,.835,.0190,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,6,.909,.0221,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,7,.982,.0252,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,8,1.056,.0301,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,9,1.134,.0343,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,10,1.190,.0391,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,11,1.231,.0475,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,12,1.300,.0503,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,13,1.330,.0607,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,14,1.372,.0744,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,15,1.377,.0905,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,16,1.368,.1074,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,17,1.338,.1282,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,18,1.289,.1550,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,19,1.224,.1836,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,20,1.199,.2639,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,15,1.376,.0893,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,10,1.214,.0373,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,5,.846,.0171,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,0,.381,.0119,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-1,.294,.0103,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-2,.209,.0099,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-3,.114,.0103,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-4,.020,.0110,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-5,-0.080,.0122,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-6,-0.175,.0134,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-7,-0.271,.0147,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-8,-0.367,.0176,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-9,-0.469,.0211,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,-5,-0.068,.0119,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,800000,800000,0,.374,.0108,V=31.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,0,.409,.0086,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-5,-0.057,.0106,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-9,-0.419,.0356,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-8,-0.363,.0179,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-7,-0.250,.0146,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-6,-0.164,.0125,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-5,-0.060,.0110,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-4,.028,.0107,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-3,.121,.0099,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-2,.215,.0091,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,-1,.304,.0082,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,0,.401,.0080,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,1,.497,.0081,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,2,.584,.0076,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,3,.684,.0088,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,4,.771,.0106,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,5,.855,.0127,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,6,.939,.0150,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,7,1.022,.0184,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,8,1.054,.0215,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,9,1.135,.0257,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,10,1.197,.0297,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,5,.873,.0135,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1090000,1090000,0,.414,.0084,V=41.9 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,0,.417,.0087,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-5,-0.074,.0134,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-7,-0.270,.0155,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-6,-0.171,.0121,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-5,-0.071,.0108,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-4,.024,.0100,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-3,.121,.0094,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-2,.213,.0083,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,-1,.311,.0074,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,0,.412,.0071,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,1,.505,.0071,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,2,.598,.0070,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,3,.698,.0077,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,4,.785,.0099,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,5,.878,.0133,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1310000,1310000,0,.423,.0070,V=50.5 fps; in order of the table
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,0,.425,.0096,V=57.7 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,-4,.018,.0107,V=57.7 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,-3,.117,.0117,V=57.7 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,-2,.220,.0112,V=57.7 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,-1,.319,.0102,V=57.7 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,0,.421,.0097,V=57.7 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,1,.523,.0096,V=57.7 fps; in order of the table; speed not named by the rule
+Kermeen,not numbered (App. D),77,Table IA,,1494000,1494000,2,.624,.0107,V=57.7 fps; in order of the table; speed not named by the rule

@@ -21,7 +21,11 @@ public sealed record SurfaceFieldProjection(
     double? MaxValue,
     IReadOnlyList<SurfaceScalarNode> Nodes,
     ProvenanceStrip Provenance,
-    TableTwin TableTwin);
+    TableTwin TableTwin)
+{
+    /// <summary>Why the points of the wing have no value.</summary>
+    public string? NoValuesReason { get; init; }
+}
 
 /// <summary>
 /// One unified Area 6 result sample (local VLM/Sweep or Area 5 CFD). Tiers stay strictly separate and are NEVER averaged.
@@ -50,6 +54,9 @@ public sealed record UnifiedResultSample(
 {
     /// <summary>Why <see cref="Cd"/> is empty though the run completed: a strip has no section drag. The induced part alone is never shown as a drag.</summary>
     public string? DragNotAssessed { get; init; }
+
+    /// <summary>The depth of the run's reference point; null when the run states none.</summary>
+    public double? HRefMeters { get; init; }
 }
 
 /// <summary>One sweep small-multiple summary tile for Area 6 ResultsWorkspaceView.</summary>
@@ -81,6 +88,9 @@ public sealed record ResultsWorkspaceModel(
 /// </summary>
 public static class ResultsProjection
 {
+    public const string LayerNotDrawnNote = "Not drawn here: the run records no position for the separation line or the vortex cores"; // COPY-2388
+    public const string RangeOnlyNote = "Range only: the position of each value on the wing is not known, so the wing has no colours"; // COPY-2381
+
     public static IReadOnlyList<SmallMultipleTile> BuildSmallMultiples(
         IReadOnlyList<UnifiedResultSample> samples,
         UnitPreferences? unitPreferences = null)

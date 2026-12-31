@@ -1,0 +1,87 @@
+panel,section,re_million,symbol_slope,line_slope,remark
+1,64-409,0.7,0.0976,0.0975,symbol half-difference 0.00000; line half-difference 0.00006; line starts at this symbol: read just right of it and extended back to R
+1,64-409,1.0,0.0990,0.0980,symbol half-difference 0.00002; line half-difference 0.00001
+1,64-409,1.5,0.1000,0.1004,symbol half-difference 0.00002; line half-difference 0.00003
+1,64-409,2.0,0.1029,0.1040,symbol half-difference 0.00000; line half-difference 0.00001
+1,64-409,3.0,0.1115,0.1095,symbol half-difference 0.00005; line half-difference 0.00001
+1,641-412,0.7,0.1019,0.1016,"symbol half-difference 0.00000; line half-difference 0.00003; line starts at this symbol: read just right of it and extended back to R; symbol overlaps the diamond, outline visible"
+1,641-412,1.0,0.1023,0.1018,symbol half-difference 0.00000; line half-difference 0.00002
+1,641-412,1.5,0.1038,0.1039,symbol half-difference 0.00002; line half-difference 0.00001
+1,641-412,2.0,0.1079,0.1076,symbol half-difference 0.00000; line half-difference 0.00002
+1,641-412,3.0,0.1139,0.1127,symbol half-difference 0.00002; line half-difference 0.00003
+1,642-415,0.7,0.1028,0.1027,"symbol half-difference 0.00000; line half-difference 0.00001; line starts at this symbol: read just right of it and extended back to R; symbol overlaps the square, outline visible"
+1,642-415,1.0,0.1050,0.1038,symbol half-difference 0.00002; line half-difference 0.00000
+1,642-415,1.5,0.1059,0.1067,symbol half-difference 0.00007; line half-difference 0.00002
+1,642-415,2.0,0.1100,0.1107,symbol half-difference 0.00005; line half-difference 0.00004
+1,642-415,3.0,0.1180,0.1162,symbol half-difference 0.00002; line half-difference 0.00005; symbol stands a little right of 3.0; line passes behind the triangle
+1,643-418,0.7,0.1150,0.1151,symbol half-difference 0.00005; line half-difference 0.00002; line starts at this symbol: read just right of it and extended back to R
+1,643-418,1.0,0.1149,0.1151,symbol half-difference 0.00002; line half-difference 0.00001
+1,643-418,1.5,0.1129,0.1140,symbol half-difference 0.00002; line half-difference 0.00001
+1,643-418,2.0,0.1119,0.1141,symbol half-difference 0.00002; line half-difference 0.00001
+1,643-418,3.0,0.1159,0.1152,symbol half-difference 0.00002; line half-difference 0.00003
+2,641-012,0.7,0.0981,0.0979,symbol half-difference 0.00002; line half-difference 0.00001; line starts at this symbol: read just right of it and extended back to R
+2,641-012,1.0,0.1049,0.1024,"symbol half-difference 0.00005; line half-difference 0.00009; symbol overlaps the triangle, outline visible; line runs close to that of 641-412 inside the diamond"
+2,641-012,1.5,0.1001,0.1059,symbol half-difference 0.00007; line half-difference 0.00001
+2,641-012,2.0,0.1058,0.1078,symbol half-difference 0.00007; line half-difference 0.00001; top of the circle covered by the diamond
+2,641-012,3.0,0.1114,0.1095,"symbol half-difference 0.00005; line half-difference 0.00004; symbol overlaps the triangle, outline visible"
+2,641A212,0.7,0.0924,0.0922,symbol half-difference 0.00002; line half-difference 0.00001; line starts at this symbol: read just right of it and extended back to R
+2,641A212,1.0,0.0934,0.0942,symbol half-difference 0.00007; line half-difference 0.00001
+2,641A212,1.5,0.0956,0.0960,symbol half-difference 0.00002; line half-difference 0.00002
+2,641A212,2.0,0.0978,0.0970,symbol half-difference 0.00000; line half-difference 0.00001
+2,641A212,3.0,0.0976,0.0987,symbol half-difference 0.00002; line half-difference 0.00001
+2,641-412,0.7,0.1019,0.1016,"symbol half-difference 0.00000; line half-difference 0.00001; line starts at this symbol: read just right of it and extended back to R; symbol overlaps the triangle, corners visible"
+2,641-412,1.0,0.1022,0.1021,symbol half-difference 0.00002; line half-difference 0.00005; line runs close to that of 641-012 inside the symbol
+2,641-412,1.5,0.1039,0.1042,symbol half-difference 0.00000; line half-difference 0.00002
+2,641-412,2.0,0.1080,0.1069,"symbol half-difference 0.00005; line half-difference 0.00001; symbol overlaps triangle and circle, outline visible"
+2,641-412,3.0,0.1139,0.1118,"symbol half-difference 0.00002; line half-difference 0.00004; symbol overlaps the triangle, outline visible; lines 641-412 and 641-612 told apart by following them"
+2,641-612,0.7,0.1018,0.1019,"symbol half-difference 0.00005; line half-difference 0.00001; line starts at this symbol: read just right of it and extended back to R; symbol overlaps the diamond, outline visible; the two centres nearly coincide"
+2,641-612,1.0,0.1063,0.1061,"symbol half-difference 0.00005; line half-difference 0.00000; symbol overlaps the circle, outline visible"
+2,641-612,1.5,0.1109,0.1096,symbol half-difference 0.00005; line half-difference 0.00003
+2,641-612,2.0,0.1096,0.1116,"symbol half-difference 0.00002; line half-difference 0.00000; symbol overlaps the diamond, outline visible"
+2,641-612,3.0,0.1125,0.1135,"symbol half-difference 0.00002; line half-difference 0.00000; symbol overlaps diamond and circle; apex and right side visible, base seen as a thin line inside the circle"
+3,632-415,0.7,0.1088,0.1086,symbol half-difference 0.00007; line half-difference 0.00003; line starts at this symbol: read just right of it and extended back to R
+3,632-415,1.0,0.1082,0.1089,"symbol half-difference 0.00000; line half-difference 0.00001; symbol overlaps the diamond, outline visible"
+3,632-415,1.5,0.1122,0.1107,symbol half-difference 0.00005; line half-difference 0.00001
+3,632-415,2.0,0.1112,0.1130,"symbol half-difference 0.00005; line half-difference 0.00001; symbol overlaps the square, outline visible"
+3,632-415,3.0,0.1193,0.1168,symbol half-difference 0.00000; line half-difference 0.00002
+3,642-415,0.7,0.1029,0.1027,"symbol half-difference 0.00002; line half-difference 0.00001; line starts at this symbol: read just right of it and extended back to R; symbol overlaps the diamond, outline visible"
+3,642-415,1.0,0.1050,0.1043,"symbol half-difference 0.00000; line half-difference 0.00002; symbol overlaps the diamond, outline visible"
+3,642-415,1.5,0.1060,0.1070,symbol half-difference 0.00007; line half-difference 0.00001
+3,642-415,2.0,0.1100,0.1098,"symbol half-difference 0.00000; line half-difference 0.00001; symbol overlaps circle and diamond, outline visible; line runs close to that of 652-415"
+3,642-415,3.0,0.1180,0.1145,symbol half-difference 0.00000; line half-difference 0.00001; symbol stands a little right of 3.0; line passes behind the diamond
+3,652-415,0.7,0.1044,0.1041,"symbol half-difference 0.00005; line half-difference 0.00005; line starts at this symbol: read just right of it and extended back to R; symbol overlaps the square, outline visible"
+3,652-415,1.0,0.1066,0.1067,"symbol half-difference 0.00002; line half-difference 0.00001; symbol overlaps circle and square, outline visible"
+3,652-415,1.5,0.1086,0.1089,symbol half-difference 0.00010; line half-difference 0.00000
+3,652-415,2.0,0.1089,0.1105,"symbol half-difference 0.00005; line half-difference 0.00002; top half inside the square, sides and lower corner visible; doubtful line: merged with the 0.11 grid line on the left, read from the right side only"
+3,652-415,3.0,0.1145,0.1131,symbol half-difference 0.00007; line half-difference 0.00002
+3,662-415,0.7,0.0930,0.0929,symbol half-difference 0.00002; line half-difference 0.00005; line starts at this symbol: read just right of it and extended back to R
+3,662-415,1.0,0.0951,0.0948,symbol half-difference 0.00002; line half-difference 0.00001
+3,662-415,1.5,0.0988,0.0961,symbol half-difference 0.00007; line half-difference 0.00001
+3,662-415,2.0,0.0970,0.0974,symbol half-difference 0.00005; line half-difference 0.00002
+3,662-415,3.0,0.0988,0.1003,symbol half-difference 0.00005; line half-difference 0.00004
+4,0012,0.7,0.0880,0.0879,"symbol half-difference 0.00002; line half-difference 0.00007; line starts at this symbol: read just right of it and extended back to R; circle and square on the same place, both outlines visible"
+4,0012,1.0,0.0899,0.0897,symbol half-difference 0.00002; line half-difference 0.00001
+4,0012,1.5,0.0909,0.0906,symbol half-difference 0.00000; line half-difference 0.00001
+4,0012,2.0,0.0931,0.0930,symbol half-difference 0.00007; line half-difference 0.00001
+4,0012,3.0,0.1026,0.1023,"symbol half-difference 0.00005; line half-difference 0.00008; symbol overlaps the triangle, outline visible; line joins those of 23012 and 23015 left of the symbol, doubtful to 0.0003"
+4,4412,0.7,0.0880,0.0876,"symbol half-difference 0.00005; line half-difference 0.00013; line starts at this symbol: read just right of it and extended back to R; circle and square on the same place, both outlines visible; doubtful line: steep and short before it meets the 0.09 grid line"
+4,4412,1.0,0.0949,0.0946,"symbol half-difference 0.00000; line half-difference 0.00005; three symbols overlap; lower corners visible; lines of 4412, 4415 and 23015 run together at this place, doubtful to 0.0003"
+4,4412,1.5,0.1014,0.1006,"symbol half-difference 0.00005; line half-difference 0.00002; symbol overlaps the triangle, outline visible"
+4,4412,2.0,,0.1042,line half-difference 0.00001; no symbol drawn at 2.0
+4,4412,3.0,0.1093,0.1079,"symbol half-difference 0.00002; line half-difference 0.00002; square and diamond on nearly the same place, corners of both visible"
+4,4415,0.7,0.0906,0.0905,symbol half-difference 0.00002; line half-difference 0.00009; line starts at this symbol: read just right of it and extended back to R
+4,4415,1.0,0.0953,0.0949,"symbol half-difference 0.00000; line half-difference 0.00021; three symbols overlap; upper and side corners visible; lines of 4412, 4415 and 23015 run together at this place, doubtful to 0.0003"
+4,4415,1.5,0.0986,0.0990,"symbol half-difference 0.00000; line half-difference 0.00001; overlaps triangle and 23015; apex and sides visible, lower corner doubtful: to 0.0003; line merged with others just right of the symbol, joined to its next clear stretch"
+4,4415,2.0,0.1018,0.1018,symbol half-difference 0.00007; line half-difference 0.00001
+4,4415,3.0,0.1096,0.1050,"symbol half-difference 0.00000; line half-difference 0.00002; square and diamond on nearly the same place, corners of both visible"
+4,23012,0.7,0.0991,0.0990,symbol half-difference 0.00005; line half-difference 0.00003; line starts at this symbol: read just right of it and extended back to R
+4,23012,1.0,0.0991,0.0987,symbol half-difference 0.00002; line half-difference 0.00002
+4,23012,1.5,0.1000,0.0992,"symbol half-difference 0.00007; line half-difference 0.00007; apex visible in the square, base merged with the diamond and 23015: symbol doubtful to 0.0003; line clear on the left only, merged with the 0.10 grid line on the right, doubtful to 0.0003"
+4,23012,2.0,0.0960,,symbol half-difference 0.00002; line: cannot tell; it runs in the ink of the 0.10 grid line and of the line of 23015
+4,23012,3.0,0.1037,0.1018,"symbol half-difference 0.00002; line half-difference 0.00007; symbol overlaps the circle, outline visible; lower of two close lines, told from 23015 by following both to 9.0 (they cross near 2.3 and 4.5)"
+4,23015,0.7,0.0934,0.0932,symbol half-difference 0.00014; line half-difference 0.00005; line starts at this symbol: read just right of it and extended back to R
+4,23015,1.0,0.0949,0.0948,"symbol half-difference 0.00005; line half-difference 0.00007; three symbols overlap; inner outline visible; lines of 4412, 4415 and 23015 run together at this place, doubtful to 0.0003"
+4,23015,1.5,0.0981,0.0976,"symbol half-difference 0.00010; line half-difference 0.00002; overlaps the diamond; lower corner visible, upper side merged: symbol doubtful to 0.0003"
+4,23015,2.0,,0.0999,"line half-difference 0.00002; no symbol drawn at 2.0; line meets the 0.10 grid line here, read from the left side, doubtful to 0.0003"
+4,23015,2.6,0.1032,0.1016,symbol half-difference 0.00012; line half-difference 0.00008; the symbol between 2.0 and 3.0; its Reynolds number read on the log scale
+4,23015,3.0,,0.1023,"line half-difference 0.00002; no symbol drawn at 3.0; upper of two close lines, told from 23012 by following both to 9.0"

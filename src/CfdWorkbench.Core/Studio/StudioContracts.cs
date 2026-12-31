@@ -200,7 +200,8 @@ public sealed record FlowArtifactBundle(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(JsonStringEnumConverter))]
     public WallTreatmentKind? WallTreatment { get; init; }
 
-    /// <summary>Why the streamlines or the tip-vortex core are not drawn, in plain words; null when both are drawn from the solved flow.</summary>
+    /// <summary>Why the streamlines or the tip-vortex core are not drawn, in plain words, or that a local preview is not trimmed to its load; null when
+    /// there is nothing to say.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlowFieldNote { get; init; }
 
