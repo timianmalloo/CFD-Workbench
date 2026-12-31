@@ -603,6 +603,10 @@ def self_test() -> int:
     (a) a clean branch completes, and the audit entry carries tier T1, fan_out 0 and a
     measured duration; (b) a branch that commits a file with a conflict marker - DC-136's
     shape, a hand-resolved file - stops at step 3 with NO join commit."""
+    # CFD-Workbench: a join runs this in its own environment; the scratch joins must not see its run (tools/join-ring.sh).
+    for name in ("CFDW_HOSTED_RUN", "CFDW_HOSTED_PROOF_READ", "CFDW_JOIN_RUN"):
+        os.environ.pop(name, None)
+
     def git(cwd, *a):
         done = subprocess.run(["git", *a], cwd=str(cwd), capture_output=True, text=True,
                               encoding="utf-8", errors="replace")

@@ -328,7 +328,7 @@ readiness_last_line() {
 
 readiness_self_test() {
   local dir fails=0 total=0 out rc known rulings r gc saved_n saved_pin began=$SECONDS beside=0 repo plan name wanted ran restore="RECOVERY 2: when docs/docs-index.js is the one modified file"
-  unset CFDW_JOIN_RUN   # the join has it set, and the rows set it themselves
+  join_ring_own_environment   # the rows set the join's variables themselves
   dir=$(mktemp -d "${TMPDIR:-/tmp}/readiness-ring-test.XXXXXX") || return 1
   # expect <label> <want exit> <text the output must contain, or ""> <command...>
   expect() {

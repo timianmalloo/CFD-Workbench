@@ -43,6 +43,7 @@ laptop_run() {  # repo
 }
 
 laptop_self_test() {
+  join_ring_own_environment
   local dir fails=0 rows=0 out rc
   dir=$(mktemp -d "${TMPDIR:-/tmp}/laptop-checks.XXXXXX") || return 1
   row() {  # label, wanted exit, wanted text
