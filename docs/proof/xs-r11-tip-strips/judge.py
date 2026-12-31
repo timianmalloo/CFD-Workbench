@@ -17,7 +17,7 @@ STRIP = ("eta", "sweep", "chord", "area", "lift", "cl", "effective", "re", "p2",
 class Data:
     def __init__(self, text):
         self.wing, self.strips, self.cut, self.a, self.b, self.judged = {}, defaultdict(list), {}, {}, {}, defaultdict(set)
-        self.equal, self.whole = defaultdict(list), {}
+        self.equal, self.whole, self.five = defaultdict(list), {}, {}
         for line in text.splitlines():
             f = line.split("\t")
             if f[0] == "wing":
@@ -28,6 +28,8 @@ class Data:
                 self.cut[f[1]] = float(f[3])
             elif f[0] == "equal":
                 self.equal[f[1]].append([float(v) for v in f[2:]])
+            elif f[0] == "whole":
+                self.five[f[1]] = [float(v) for v in f[2:]]
             elif f[0] == "equal-sum":
                 self.whole[f[1]] = [float(v) for v in f[2:]]
             elif f[0] == "label" and f[4] == "judged":
@@ -163,6 +165,26 @@ def equal_lift(d, say=print):
     return out
 
 
+FIVE = ("ellipse", "S1", "S2", "Elliptical", "LowSweepHighCamber")
+
+
+def equal_whole(d, say=print):
+    """Test 5 (README, section 6): True when all five hold. Raises when a planted angle is not refused."""
+    assert all(name in d.five for name in FIVE), "not all five are there"
+    say("test 5: equal lift of the whole inboard part, 10 kn (limit 1 % on each of the five)")
+    good = []
+    for name in (*FIVE, *(k for k in d.five if k not in FIVE)):
+        cut, swept, share, alpha, at, f2, f4, i2, i4, c2, c4, p2, p4, area, span = d.five[name]
+        change, planted = [100 * (c2 - i2) / f2, 100 * (c4 - i4) / f4], [100 * (p2 - i2) / f2, 100 * (p4 - i4) / f4]
+        assert name not in FIVE or all(abs(v) > 1 for v in planted), f"{name}: the planted 0.5 degrees is not refused: {planted}"
+        ok = all(abs(v) <= 1 for v in change)
+        if name in FIVE:
+            good.append(ok)
+        say(f"  {('holds' if ok else 'FAILS') if name in FIVE else 'shown'}  {name}: {change[0]:+.3f} / {change[1]:+.3f} % at Ncrit 2 / 4; cut at {cut:.4f}{'' if swept else ' (no 30 degrees)'}, inboard lift {100 * share:.2f} %, angle {alpha:.3f} and {at:.3f} deg, area {area * 1e4:.1f} cm2, span {span * 1e3:.1f} mm; planted {planted[0]:+.2f} / {planted[1]:+.2f} %")
+    say("  TEST 5: " + ("all five hold" if all(good) else f"{good.count(False)} of five miss; 10 kn stays out of every order"))
+    return all(good)
+
+
 def refinement(d, name, say=print):
     """Shown: the induced drag of any wing against its Richardson value."""
     for kn in KNOTS:
@@ -216,6 +238,8 @@ if __name__ == "__main__":
     refinement(data, "ellipse")
     verdicts = {name: judge(data, name) for name in dict.fromkeys(k[0] for k in data.wing) if name != "ellipse" and not name.endswith("-cut")}
     equal_lift(data)
+    if data.five:
+        equal_whole(data)
     print("\nwing | " + " | ".join(next(iter(verdicts.values()))))
     for name, v in verdicts.items():
         print(name + " | " + " | ".join("yes" if x else "NO" for x in v.values()))

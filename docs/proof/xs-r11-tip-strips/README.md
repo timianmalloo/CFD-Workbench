@@ -148,3 +148,23 @@ The CFD lens asks whether my reading of test 1 is right: that the inboard strips
 
 **What is left standing.** The last column asks the same question without that end: the cut wing carries as a whole what the inboard strips carry. There C3 and R stand within 0.6 %, and C is over 1 % at Ncrit 4. So for C3 and R most of the 1.4 to 1.8 % of test 1 is indeed the drag of more lift; for C about 3 of its 4.2 points. The rule named this column "deciding nothing", so it decides nothing here.
 
+## 6. Test 5, equal lift of the whole inboard part: the rule (written before the run)
+
+The CFD lens takes the fault of test 4 on itself: a cut makes a free end, and full lift forced there is not the wing. Test 5 asks what the last column of section 5 asked, on wings that nobody has looked at.
+
+**How.** 10 knots, 64 strips, 98 kg on the full wing. The cut wing is trimmed so that it carries as a whole the lift that the full wing carries inboard of the cut. Compared is the profile drag of the cut wing with that of the full wing inboard of the cut, as a part of the profile drag of the full wing.
+**The strip that holds the cut counts by the part of its width that lies inboard**, for lift and for drag. In tests 1 and 4 a strip counted whole or not at all, so the two parts differed by up to half a strip. No strip is dropped.
+**The cut** is the station from which on the quarter-chord line stays above 30 degrees, as before. A wing without such a station is cut at 0.95 of the half span.
+
+| Counted wing | Outline |
+|---|---|
+| **1. Plain ellipse** | 800 cm² and 883.4 mm; straight quarter-chord line; s = 0 |
+| **2. Shear S1** | 800 cm² and 883.4 mm; s = 0.60 |
+| **3. Shear S2** | 900 cm² and 1000 mm; s = 0.90 |
+| **4. Recipe Elliptical** | `Elliptical-today.foil` of the tip spike, `737021982c03067c81cc34f9eebb15e3d9afaf490cdd257d689537440f420e53` |
+| **5. Recipe Low Sweep High Camber** | `LowSweepHighCamber-today.foil`, `0f08b725c6e58ca6d4411b0ac5a7f113fffe301a06f5d7a90dce36e19ac98233` |
+
+For 1 to 3 the chord is c₀ √(1 - η²) with c₀ = 4 S / (π b), and the quarter-chord line stands s × c₀ × (1 - √(1 - η²)) behind that of the root. So s = 0.75 would be a straight trailing edge; S1 closes a little forward of it and S2 a little behind. Sections, twist and front view are those of C, the front view scaled with the span.
+
+**It holds** when the difference is at most **1 %** at Ncrit 2 and at 4 on **all five**. **One miss on one of them, and 10 knots stays out of every order.** C, C3, R and B are shown and decide nothing: their numbers are known from section 5, with the whole strips.
+**Refused first:** the cut wing turned up by 0.5 degrees must miss on all five.

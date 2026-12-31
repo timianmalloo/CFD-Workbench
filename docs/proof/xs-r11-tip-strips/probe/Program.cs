@@ -9,6 +9,7 @@ using CfdWorkbench.Core;
 //   probe cut <name> <foil> <strips>        the same wing cut where its quarter-chord line passes 30 degrees
 //   probe labels <name> <foil>              which strips past 30 degrees the product judges, and which it leaves unjudged at the tip
 //   probe equal <name> <foil>               test 4: the inboard strips of the full and of the cut wing at equal local lift, 10 kn
+//   probe whole <name> <foil> [<area m2> <span m> <s>]    test 5: equal lift of the whole inboard part, 10 kn; with numbers, the sections of the file on a sheared ellipse
 //   probe ellipse <foil> <strips>           the plain ellipse with the area and span of that wing
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 const double LoadNewton = 98 * 9.80665, Limit = 30;
@@ -28,6 +29,7 @@ switch (args[0])
         break;
     case "labels": Labelled(args[1], Accepted(File.ReadAllBytes(args[2]))); break;
     case "equal": Equal(args[1], Accepted(File.ReadAllBytes(args[2]))); break;
+    case "whole": Whole(args[1], Accepted(File.ReadAllBytes(args[2])), [.. args.Skip(3).Select(double.Parse)]); break;
     case "ellipse": Ellipse(Accepted(File.ReadAllBytes(args[1])), int.Parse(args[2])); break;
     default: throw new ArgumentException(args[0]);
 }
@@ -174,6 +176,38 @@ void Equal(string name, byte[] foil)
     var own = RunPolarResolver.SectionsAt(foil, [.. trimmed.Strips.Select(s => Math.Abs(s.Eta)).Distinct()]);
     double Sum(double ncrit) => trimmed.Strips.Sum(s => q * s.Chord * s.Dy * source.Evaluate(own[Math.Abs(s.Eta)], at + s.TwistDeg - s.InducedAngleDeg, speed * s.Chord / water.Nu, ncrit, CancellationToken.None).Prediction!.Cd);
     Console.WriteLine($"equal-sum\t{name}\t{share:0.000000}\t{at:0.0000}\t{Sum(2):0.00000000}\t{Sum(4):0.00000000}");
+}
+
+void Whole(string name, byte[] foil, double[] ellipse)
+{
+    const double Shift = 0.5, NoSweepCut = 0.95;
+    RunSettings lattice = Lattice(64);
+    double speed = 10 * DisciplinePresets.KnotsToMps, q = 0.5 * water.Rho * speed * speed;
+    SectionSample Drawn(SectionSample s)
+    {
+        if (ellipse.Length == 0) return s;
+        double span = ellipse[1], root = 4 * ellipse[0] / (Math.PI * span), g = Math.Sqrt(Math.Max(0, 1 - s.Frame.Eta * s.Frame.Eta)), chord = root * g;
+        double lead = root / 4 + ellipse[2] * root * (1 - g) - chord / 4, y = s.Frame.Eta * span / 2, up = s.Frame.Eta == 0 ? 1 : y / s.Frame.SpanMeters, k = chord / s.Frame.ChordMeters;
+        // The placement turns about a fixed part of the chord, so a new chord is a scaling about the leading edge and the elevation.
+        return s with { Frame = s.Frame with { SpanMeters = y, LeadingMeters = lead, TrailingMeters = lead + chord, ElevationMeters = s.Frame.ElevationMeters * up },
+            PlacedCamber = [.. s.PlacedCamber.Select(p => new Point3(lead + (p.X - s.Frame.LeadingMeters) * k, y, s.Frame.ElevationMeters * up + (p.Z - s.Frame.ElevationMeters) * k))] };
+    }
+    SectionSample[] Starboard(IEnumerable<double> etas, double[] xs) => [.. Placement.Sections(foil, [.. etas], xs, CancellationToken.None).Select(Drawn)];
+    SectionSample[] fine = Starboard(Enumerable.Range(0, 4001).Select(i => i / 4000.0), [0.0, 1.0]);
+    double Quarter(SectionSample s) => s.Frame.LeadingMeters + 0.25 * s.Frame.ChordMeters;
+    int last = fine.Length - 1;
+    while (last > 0 && Math.Abs(Math.Atan2(Quarter(fine[last]) - Quarter(fine[last - 1]), fine[last].Frame.SpanMeters - fine[last - 1].Frame.SpanMeters)) * 180 / Math.PI > Limit) last--;
+    double cutEta = last == fine.Length - 1 ? NoSweepCut : fine[last].Frame.Eta, cutY = cutEta * fine[^1].Frame.SpanMeters;
+    SectionSample[] whole = Mirror(Starboard(lattice.SectionEtas!, [.. lattice.SectionXs!])), cut = Mirror(Starboard(lattice.SectionEtas!.Select(eta => eta * cutEta), [.. lattice.SectionXs!]));
+    var (full, alpha) = Trim(whole, lattice, speed);
+    double Inboard(LatticeStrip s) => Math.Clamp((cutY - Math.Min(Math.Abs(s.YInboard), Math.Abs(s.YOutboard))) / s.Dy, 0, 1);
+    double share = full.Strips.Sum(s => Inboard(s) * s.Gamma * s.Dy) / full.Strips.Sum(s => s.Gamma * s.Dy);
+    var (part, at) = Trim(cut, lattice, speed, share * LoadNewton);
+    var sections = RunPolarResolver.SectionsAt(foil, [.. full.Strips.Concat(part.Strips).Select(s => Math.Abs(s.Eta)).Distinct()]);
+    double Drag(LatticeSolution wing, double angle, double shift, double ncrit, Func<LatticeStrip, double> weight) => wing.Strips.Sum(s => weight(s) * q * s.Chord * s.Dy
+        * source.Evaluate(sections[Math.Abs(s.Eta)], angle + shift + s.TwistDeg - s.InducedAngleDeg, speed * s.Chord / water.Nu, ncrit, CancellationToken.None).Prediction!.Cd);
+    string Pair(Func<double, double> of) => $"{of(2):0.00000000}\t{of(4):0.00000000}";
+    Console.WriteLine($"whole\t{name}\t{cutEta:0.000000}\t{(last == fine.Length - 1 ? 0 : 1)}\t{share:0.000000}\t{alpha:0.0000}\t{at:0.0000}\t{Pair(n => Drag(full, alpha, 0, n, _ => 1))}\t{Pair(n => Drag(full, alpha, 0, n, Inboard))}\t{Pair(n => Drag(part, at, 0, n, _ => 1))}\t{Pair(n => Drag(part, at, Shift, n, _ => 1))}\t{full.Strips.Sum(s => s.Chord * s.Dy):0.000000}\t{2 * fine[^1].Frame.SpanMeters:0.000000}");
 }
 
 void Labelled(string name, byte[] foil)
