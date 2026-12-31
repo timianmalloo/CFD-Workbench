@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T17:32:46Z",
+  "generated": "2026-12-31T18:04:21Z",
   "audit": [
     {
       "actor": null,
@@ -61290,6 +61290,31 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "A join may rest on a hosted run whose proof cannot be shortened, and no timed check hides a slow trial",
       "done_when": "each example of the reader is red before and green after, the timed checks hold with the median on the laptop, and the self-tests, check-docs and the gates pass",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      }
+    },
+    {
+      "id": "al-01MB6MCEDY7KQE0F1P4ZZFAT5N",
+      "shortname": "gv-r3j-second-repairs",
+      "datetime": "2026-12-31T18:04:21Z",
+      "session": "gv-r3j",
+      "prompt": "GV r3j: repair the three points and the two rows of Astra's second read, and what the rehearsal of f70765dd0 shows",
+      "summary": "Rehearsal 53009606953: 21 min, 14 harness jobs, one red check, Wave5T4_CompareThreeAcceptedRevisions, a hang guard of 15 s on a slow x64 runner; the proof, replayed on its files, names the three SKIP lines twice on both platforms, as the reader predicted. Both are repaired. The lazy reader passed before and is red after 30 s now; two failures and a miss gave a miss before and give a failure now. Not proven here: the repaired whole hosted run.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The cut suites, the median of three and the reader check hold what they claim, and a slow hosted runner stops no wait that judges no speed",
+      "done_when": "each example is red before and green after, and the self-tests, check-docs and the gates pass",
       "tier": "T1",
       "fan_out": 0,
       "signals": {
