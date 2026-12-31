@@ -33071,7 +33071,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, XS r8 (Ruling 431, part D4)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside, too high by 6 to 16 % at 4 degrees. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.",
+      "summary": "The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside, too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9). Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.",
       "tags": [
         "neuralfoil",
         "wind-tunnel",
@@ -33095,19 +33095,19 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "756eea2e8871d929df09f1efc09a60a15cf9e29f5595f2b57b31e3dccf2c744f"
+      "sourceSha256": "bea3d90a45db877fca560a51e71bcc6c185f168ae477161bd7619f736d1adf79"
     },
     {
       "id": "proof-xs-r9-lift-slopes",
       "path": "docs/proof/xs-r9-lift-slopes/README.md",
-      "title": "XS r9 (rule, before the CFD lens's read): is the lift slope of the section estimate too high, and by how much?",
+      "title": "XS r9: is the lift slope of the section estimate too high, and by how much?",
       "type": "proof-pack",
-      "status": "draft",
+      "status": "active",
       "owner": "@timianmalloo",
       "phase": "eight waves, XS r9 (asked by the CFD lens on XS r8; no ruling yet)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The rule for comparing the lift slope of the product's section estimate, and of XFOIL, with slopes measured at Langley on five cambered sections at Re 1e6 to 3e6, with a second tunnel for one of them. Nothing was typed or run.",
+      "summary": "Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. On the six cambered sections that stay it is 14 % high at Re 1e6 and 3 % at 3e6, and so are the section estimate and XFOIL: high in general. On all twelve the lattice is 10 % high at Re 1e6, and \"in general\" is not shown.",
       "tags": [
         "lift-slope",
         "neuralfoil",
@@ -33130,7 +33130,57 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5fdd86c08204f71cadd2fcbe10859e8d4fd1b9f611d24a307e806ed204ad2fda"
+      "sourceSha256": "453e093fef5b937812953404fae4c7e341393100eedd8ec60ab9963abe141006"
+    },
+    {
+      "id": "proof-xs-r9-reading-task",
+      "path": "docs/proof/xs-r9-lift-slopes/reading-task.md",
+      "title": "XS r9: what to read from figure 17(a) of NACA TN 1945, for two readers who do not see each other's values",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The list of curves, Reynolds numbers and columns that both readers of figure 17(a) of NACA TN 1945 fill in. It holds no reading. The rule of the study names a few values by eye, so a second reader does not open it first.",
+      "tags": [
+        "lift-slope",
+        "digitising",
+        "wind-tunnel"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e7dbad3cc4a4c4f54b89f05e6846deaeda71cb283df7c820860ff31703dddcfa"
+    },
+    {
+      "id": "proof-xs-r9-typing-task",
+      "path": "docs/proof/xs-r9-lift-slopes/typing-task.md",
+      "title": "XS r9: the ordinates of 15 sections to type from NACA TN 1945, for two typists who do not see each other's values",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The pages, tables and form for typing the printed ordinates of the 15 sections of NACA TN 1945 twice. It holds no value. It is used only if the CFD lens lets the study take the tunnel's own sections.",
+      "tags": [
+        "ordinates",
+        "typing",
+        "wind-tunnel"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "15f525280d84ea722f89589b23fa9c166a04cd53cc3532a1cddde55e9a325ef0"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38296,5 +38346,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "719fe9b6c04bd35a24287a7325b1eb778b079e216e360aadd21824b697342881"
+  "graphSha256": "ec0e3dcdc36518351463cb658594f16995232967b329761551f1aa4db6298043"
 };
