@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T10:14:29Z",
+  "generated": "2026-12-31T11:23:04Z",
   "audit": [
     {
       "actor": null,
@@ -60644,6 +60644,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T09:40:25Z",
       "duration_seconds": 2044.0
+    },
+    {
+      "id": "al-01MB5XDNH4EGEA6TSRGV8WNYCR",
+      "shortname": "ms-r4 step 1",
+      "datetime": "2026-12-31T11:23:04Z",
+      "session": "ms-r4",
+      "prompt": "Contract r21/ms-r4-closing-tip-spike.md, step 1 only: the paper plan",
+      "summary": "MS r4 step 1: the block plan of a closing-tip mesher on paper. Four kinds of block, 6.3 M cells at 1.40 um and 7.6 M at 1.15 um without a vortex corridor; needs a trailing edge rounded by 0.03 mm. No mesh was built.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/closing-tip-mesh/plan.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A paper block plan for a mesher of wings with a closing tip",
+      "done_when": "plan.md holds the block diagram, the cell count by block and the hardest join, and is committed",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-31T10:59:37Z",
+      "duration_seconds": 1407.0
     }
   ],
   "changes": [

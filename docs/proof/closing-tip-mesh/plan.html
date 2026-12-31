@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plan</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from plan.md</div><h1>A mesher for wings with a closing tip: the block plan</h1>
+<p>Step 1, for a specialist to read before any mesher is written. Shape numbers are measured by <code>probe/</code> (<code>geometry.txt</code>); counts come from <code>count.py</code>. Every statement about mesh quality is <strong>Inferred</strong>: nothing has been meshed.</p>
+<h2>1. The drawn wing (measured, <code>sheared-ellipse-C3.foil</code>)</h2>
+<ul><li>Half span 441.7 mm, root chord 115.5 mm, tip face 5.05 mm long and 0.42 mm thick. Both rails reach the tip plane at 90 degrees of sweep.</li><li><strong>The nose is blunter than supposed.</strong> Cut along the chord, its radius falls to 0.025 mm. Cut square to the leading edge it is 1.49 mm at the</li></ul>
+<p>root and never under <strong>0.112 mm</strong> (3 mm inboard).</p>
+<ul><li><strong>The trailing edge is a wedge</strong> of 6.3 degrees at the root and 4.4 at the tip, and it turns through 90 degrees round the tip corner.</li><li><strong>The rounded cap leaves an inward crease.</strong> At the tip plane the surface falls almost straight down, and the cap then starts straight</li></ul>
+<p>outward. Layers 0.5 mm high would cross there. A line spanning the crease is 0.01 to 0.07 mm above its floor (four cuts at fixed X), so it can be filled.</p>
+<ul><li>The file says <code>tip open</code> (flat). The spike applies the product&#x27;s rounded cap at ratio 1, which adds 0.21 mm of span.</li></ul>
+<h2>2. The blocks</h2>
+<p>The grid treats the wing as a flat disc. Directions: <strong>i</strong> along the rim (root leading edge, tip, trailing edge, root), <strong>n</strong> over the rim from upper to lower, <strong>m</strong> from the rim onto a face, <strong>c, s</strong> along chord and span in the core patch, <strong>w</strong> through the wall layers, <strong>j</strong> away from the faces, <strong>k</strong> outward in the wing&#x27;s plane.</p>
+<pre><code> plan, one face                              cut square to the rim (nose, tip or trailing edge)
+ root LE ----------- i -----------.                 T_up (j)       |  V_up (j x k)
+   | rim band (n) + m band         \             __________________|______________
+   |   .-------------------------Y  \            shell S (w)       C  B (n x k)  --&gt; far field
+   |   |  core patch  c x s      |c  | tip       wing (((          |
+   |   &#x27;-------------------------Y  /            __________________C______________
+   | m band + rim band (n)         /                T_low          |  V_low
+ root TE ----------- i -----------&#x27;</code></pre>
+<table><thead><tr><th>Block</th><th>Directions</th><th>Neighbours</th></tr></thead><tbody><tr><td><strong>S</strong> layers, 0.5 mm, whole wing</td><td>surface x w</td><td>the wall; T over the faces; B over the rim band</td></tr><tr><td><strong>T</strong> upper, lower</td><td>(m x i and c x s) x j</td><td>S below, V along the rim, far field above</td></tr><tr><td><strong>B</strong> slab in the wing&#x27;s plane</td><td>n x k x i</td><td>S inside, V above and below, far field outside</td></tr><tr><td><strong>V</strong> upper, lower</td><td>j x k x i</td><td>T inside, B on its plane side, far field on two sides</td></tr></tbody></table>
+<ul><li><strong>Root:</strong> every block ends on the symmetry plane. <strong>Far field:</strong> 12 chords ahead, above and below, 24 behind, 6 half spans beside.</li><li><strong>Leading edge at the tip:</strong> grid lines follow the rail, so its slope no longer enters the grid angle. That slope is what fails today.</li><li><strong>Trailing edge:</strong> the rim band wraps it, and B leaves it as the wake block. There is no wake cut.</li><li><strong>Irregular lines:</strong> two points <strong>Y</strong> on each face, where three cells meet, rise to the far field. Two corner lines <strong>C</strong> on the outside of S, where</li></ul>
+<p>five cells meet, run from root to root. None ends inside the volume: no pole, no collapsed cell.</p>
+<p><strong>The price is a rounded trailing edge.</strong> A sharp edge needs a wake cut, and the cut must end where the edge meets the cap. There it leaves a collapsed line, or an irregular line that starts on the wall. I found no layout that avoids both. So the edge gets a radius of 0.03 mm by adding thickness that fades out over a few mm; the surface moves by about 0.03 mm. Cutting back to that radius instead would take 0.75 mm off the chord.</p>
+<h2>3. Cells</h2>
+<p>n 24, c 50, growth 1.18 in S and along k, 1.2 elsewhere. The longest wall cell is 850 first-cell heights (<code>checkMesh</code> fails an aspect ratio over 1000).</p>
+<table><thead><tr><th>Block</th><th>1.40 um</th><th>1.15 um</th></tr></thead><tbody><tr><td>S (22 / 23 layers)</td><td>1.36 M</td><td>1.70 M</td></tr><tr><td>T, both</td><td>2.32 M</td><td>2.77 M</td></tr><tr><td>B</td><td>0.55 M</td><td>0.66 M</td></tr><tr><td>V, both</td><td>2.08 M</td><td>2.46 M</td></tr><tr><td><strong>Total</strong></td><td><strong>6.3 M</strong></td><td><strong>7.6 M</strong></td></tr><tr><td>Total with k at most 3 mm / 0.5 mm for 120 mm</td><td>8.1 / 18.0 M</td><td>9.6 / 21.4 M</td></tr></tbody></table>
+<ul><li><strong>The nose does not explode the count.</strong> Twenty-four cells over the rim are R/7.6 at every station, whatever R is (R/8 would take 26).</li><li><strong>The vortex corridor does.</strong> Every k line runs round the whole rim, so 0.5 mm steps add 12 to 14 million cells, before the proposed 0.20 mm</li></ul>
+<p>cross spacing. The count stays under 8 million only without a corridor. One would need split cells (hanging nodes). Feasibility does not need it; any claim about the tip vortex does.</p>
+<ul><li>At 1.15 um only 0.4 M is left for smoothing.</li></ul>
+<h2>4. The hardest join</h2>
+<p><strong>The corner lines C along the trailing edge and round the tip.</strong> On the wall, 24 cells wrap a 0.03 mm radius at 0.004 mm each. At the top of the layers they wrap about 0.53 mm at 0.07 mm each, while the m cells beside them still start at 0.004 mm. That is a jump of 18 to 1 and a face weight near 0.05, the gate&#x27;s limit. The m lines must therefore lean toward the rim through the outer layers, and lean costs angle.</p>
+<p>Next hardest: the filled crease, which lies under the same lines, and the Y points 4 to 6 mm inboard of the tip.</p>
+<p><strong>Proposed early stop:</strong> in step 3, mesh the trailing edge at mid span first. If the weight falls under 0.05 or the angle passes 65 degrees there, stop.</p>
+<h2>5. Against the design of Astra (version 2)</h2>
+<ul><li><strong>Wrong:</strong> the nose radii it was given (0.04 to 0.3 mm) are too small near the tip; see section 1.</li><li><strong>Wrong:</strong> both sides of a sharp edge carried into the wake, together with no collapsed line; see section 2.</li><li><strong>Missing:</strong> the crease under the cap, the end of the sharp edge at the tip, the spread of the corridor&#x27;s spacing, and a cell count.</li><li><strong>Changed:</strong> no C-grid to 90 % of the span. One layout covers the whole wing, so nothing changes layout on the way.</li></ul>
+<h2>6. Questions</h2>
+<ol><li>May the meshed trailing edge be rounded by 0.03 mm and named so in the result? <em>Recommended: yes for the spike.</em> Without it this plan falls.</li><li>May the crease be filled by up to about 0.1 mm? <em>Recommended: yes.</em> The alternative is the flat tip that the file holds.</li><li>Is a mesh without a vortex corridor enough for this test? <em>Recommended: yes.</em></li></ol></main></body></html>
