@@ -969,7 +969,7 @@ Reused: COPY-117, COPY-119, COPY-122, COPY-123, COPY-124, and "Finish or cancel 
 
 #### 11.4.1 The thickness of a section at a station, and the camber line (delta of round ST r2b, 2026-12-30)
 
-*Authority: Rulings 390, 391, 394 (D2) and 395. Status: specified, not built. The UX Researcher and the
+*Authority: Rulings 390, 391, 394 (D2) and 395. Status: built (ST r2b). The UX Researcher and the
 marine-CAD lens read it on 2026-12-30: both clear with changes. The changes are in the text; the ones that were not taken as
 written have their reason below.*
 
@@ -1068,8 +1068,8 @@ flowchart TD
 
 | Subject | Behaviour |
 |---|---|
-| **Station outline** | When the station's t/c and the own t/c differ at the shown precision (0.01 %), the view also draws the section at the station's t/c: the camber plus and minus half the thickness, from Core's samples. It is not editable. Its label gives its t/c (COPY-1991). When they are equal there is one outline. The points stay on the own outline. The own outline is the strong one: the points, the control polygons and the comb belong to it, and it keeps its present weight. The station outline is reference geometry: a thinner solid line in the station colour, drawn under the own curves. It is never dashed; dashes mean the entry shape and the control polygon. The thumbnails do not change |
-| **Camber line** | The line halfway between the surfaces at one place along the chord. A toggle on the mode bar and in the View menu; **on** the first time Section mode opens after the app starts. After that the toggle keeps the person's last choice until the app closes, as the unit switch does. The two side toggles keep their state in the same way |
+| **Station outline** | When the station's t/c and the own t/c differ at the shown precision (0.01 %), the view also draws the section at the station's t/c: the camber plus and minus half the thickness, from Core's samples. It is not editable. Its label gives its t/c (COPY-1991). When they are equal there is one outline. The points stay on the own outline. The own outline is the strong one: the points, the control polygons and the comb belong to it, and it keeps its present weight. The station outline is reference geometry: a thinner solid line in the station colour, drawn under the own curves. It is never dashed; dashes mean the entry shape and the control polygon. The thumbnails still show the own shape, now whole: a thick or cambered section was cut off at the top of its box (2026-12-31) |
+| **Camber line** | The line halfway between the surfaces at one place along the chord: a chain line, 1.5 px, in the outline's colour. A toggle on the mode bar and in the View menu; **on** the first time Section mode opens after the app starts. After that the toggle keeps the person's last choice until the app closes, as the unit switch does. The two side toggles keep their state in the same way |
 | **Thickness ×2** | Moves the outlines and the camber line together. Values are never scaled |
 | **While a point moves** | While the canvas draws the moved points and not the step's bytes (a pointer drag, or a run of nudge keys), the camber line and the station outline hide. A press that only selects a point does not hide them. They return from the samples of the new step, never from those of the old one. `simplify:` a live line would need a second camber in the view (Ruling 391 D2). Ceiling: no camber feedback during a drag; the comb and the probe stay live. Upgrade when Core can sample for each frame inside the drag budget |
 | **Max camber** | A fact row after "Own t/c": signed, % of chord, with its place in % of chord. The largest magnitude keeps its sign; a tie takes the forward place. A positive value has no sign and a negative one has a true minus, as in the probe. When the magnitude rounds to 0.00 the row reads "0.00 %" with no sign and no place. The place is found on the spacing of Own t/c (4001 on the cosine spacing), taken around the crest of 201 samples only, so the two rows carry the same precision. On hover the row says: "Measured on the curve this app holds, halfway between the surfaces. An imported section is a fit, so the place can differ from its nominal value." |
@@ -1164,7 +1164,7 @@ the choice at the start; This station holds every other station.
 | `SectionThickness_StepRows_NameTheStepInTheUnitOfTheSwitch` | buttons' tooltips, menu and palette rows, in both units; one press makes that step |
 | `SectionThickness_EntryGrammar_IsThatOfX` | "12 + 0.5" gives 12.50 % |
 | `SectionThickness_UnitSwitch_ConvertsAndMakesNoStep` | the shown value converts; generation and step count stay |
-| `SectionThickness_Receipt_MaxIsTheMaximumOfTheChannel` | on a foil with six stations, "Max t/c" equals Core's maximum of the curve |
+| `SectionThickness_Receipt_MaxIsTheMaximumOfTheChannel` | on a foil with four stations, "Max t/c" equals Core's maximum of the curve |
 | `SectionThickness_Target_EverySurfaceShowsTheSameStationValue` | field, outline label, probe, station strip, and the LE and TE station rows agree after a step |
 | `SectionThickness_TwoFastPresses_AreTwoSteps` | with the first step held, a second press gives two steps and twice the change |
 | `SectionThickness_ButtonRefusal_ShowsAtTheField` | the refusal of a button at the field, of a menu row in the strip |
@@ -1173,14 +1173,18 @@ the choice at the start; This station holds every other station.
 | `SectionThickness_DetourThroughSource_ReceiptNamesTheDroppedTarget` | COPY-1986; the second Undo returns the target; the short form after a recovery |
 | `SectionView_StationOutline_FollowsTheTarget` | the outline is Core's samples transformed; the points do not move; the label gives the target |
 | `SectionView_Drag_HidesLinesFromFirstMovement` | a press alone keeps both lines; the first movement and a run of nudge keys hide them; a typed edit and Thicken do not |
-| `CamberLine_AfterPointDrag_IsTheNewStepsSamples` | after the release the line is that of the new step |
+| `CamberLine_AfterPointDrag_IsTheNewStepsSamples` | after the release the line is that of the new step; asserted inside `SectionView_Drag_HidesLinesFromFirstMovement` |
 | `SectionView_StationOutline_IsReferenceGeometry` | thinner than the own curves, solid, under them; absent when the two t/c agree at 0.01 % |
 | `CamberLine_SymmetricSection_IsTheChordLine` | within 0.5 px of the chord line |
 | `CamberLine_SectionView_PointsAreCoreSamplesTransformed` | at ×1 and ×2 |
 | `CamberLine_AfterThicknessEdit_HasNotMoved` | the drawn points are equal before and after |
 | `CamberFact_KnownSection_GivesMaximumAndPosition` | an analytic NACA 4-digit camber line: the value within 0.05 % of chord; the shown place is within one fine sample of the crest of the **imported** line, found by an independent search (its kink of curvature is rounded by the fit, so that crest is not the textbook's); on a smooth analytic line, within one fine sample of the analytic crest |
 | `CamberFact_ZeroAndSign_ReadAsTheProbe` | noise of 1e-10 reads "0.00 %" with no place; a negative camber has a true minus |
-| `CamberFact_CoreRefuses_ReadsUnavailable` | no number, and no line or station outline is drawn |
+| `CamberFact_CoreRefuses_ReadsUnavailable` | "Unavailable", no number, and no line or station outline is drawn |
+| `SectionThickness_Bound_IsHalfAgainstAndOneAndAHalfWith` | the two numbers of Ruling 420, with a case on each side of each |
+| `SectionThickness_StepOfZero_MakesNoStepAndNoNewText` | a change of zero and a target equal to the present value: no step, the same bytes |
+| `SectionThickness_MoreStations_ReceiptAndFieldGiveTheMeasuredChange` | with a station between root and tip, the strip and the field give Core's lowest and highest change, not the step |
+| `SectionEditor_StripThumbnail_WholeOutlineLiesInsideItsBox` | 9 and 20 % thick, symmetric and cambered: every point of the outline lies inside its box |
 | `CamberLine_Toggles_StartOnInSectionOffInSide` | the state at the first open; each toggle changes only its own view |
 | `CamberLine_SectionToggle_KeepsTheLastChoice` | off stays off at the next open; a new shell starts at on |
 | `CamberLine_SectionViewRow_RunsInTheModeAndIsRefusedOutside` | the View row and the mode bar button share one state; outside, the present reason |
@@ -1196,7 +1200,7 @@ the choice at the start; This station holds every other station.
 | `ShipLines_FourViewLayout_DrawsInTheSidePane` | drawn in the side pane of Four views |
 | `SideLines_Drag_HidesPanZoomKeep` | a drag of the foil hides the lines; pan, zoom and camera keep them |
 
-**Not in this delta:** a scaled copy of a section, one edit for all stations, a thickness-normal mean line, a stored
+**Not in this delta:** a scaled copy of a section, a thickness-normal mean line, a stored
 toggle, any change of a hydrodynamic value.
 
 ### 11.5 Component states

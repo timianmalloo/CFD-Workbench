@@ -2814,6 +2814,7 @@ public sealed class AuthoringSession : IDisposable
             var state = RequireSection(draftId);
             Guard.Require(draft!.Generation == generation && generation < 9007199254740991, "DSL-CONFLICT");
             Guard.Require(step is not null, "DSL-TARGET");
+            if (step is SectionStep.StationThickness asked && StationThickness.AsksForPresent(Sections.Facts(draft.Bytes, draft.Assignment).StationThicknessRatio, asked)) return SectionView();
             var next = PatchSectionStep(draft.Bytes, state.Steps[state.Cursor].Intent, draft.Assignment, step!, BaseBytes(draft.Base));
             if (step is SectionStep.Thickness { Intent: ThicknessIntent.KeepCurrent })
                 next = next with { Report = next.Report! with { DroppedThickness = StandingTarget(state) } };

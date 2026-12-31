@@ -909,7 +909,8 @@ public partial class PropertiesPane : UserControl
             string typed = box.Text ?? "";
             if (SectionThickness.Parse(typed, view.Row.Label, facts.StationChordMeters, controller.SectionThicknessInMillimetres,
                 controller.SectionThicknessAllStations, out var step, out bool millimetres, out var hint) is { } unread) return Refuse(view, box, unread);
-            if (step is not ({ Change: true, Ratio: 0 }))
+            // While a step is applying the shown value is not the present one: Core decides then.
+            if (controller.SectionStepPending || !StationThickness.AsksForPresent(facts.StationThicknessRatio, step!))
             {
                 string? refused = await ApplyThicknessAsync(controller, step!, facts.StationChordMeters, millimetres);
                 if (refused is not null)

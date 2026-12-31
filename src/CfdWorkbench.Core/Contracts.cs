@@ -239,6 +239,19 @@ public static class StationThickness
     /// </summary>
     public const double LargestAgainst = 0.5, LargestWith = 1.5;
 
+    // Rounding of the curve's evaluation, in t/c: the residual that the fit accepts.
+    internal const double Rounding = 1e-9;
+
+    /// <summary>Whether the change between the stations, <paramref name="lowest"/> to <paramref name="highest"/>, is within the bound for a step of this size.</summary>
+    internal static bool WithinBound(double step, double lowest, double highest)
+    {
+        var (against, with) = step >= 0 ? (-lowest, highest) : (highest, -lowest);
+        return against <= LargestAgainst * Math.Abs(step) + Rounding && with <= LargestWith * Math.Abs(step) + Rounding;
+    }
+
+    /// <summary>Whether a step asks for the t/c that the station already has. It is not an edit: no step is made and no byte is rewritten.</summary>
+    public static bool AsksForPresent(double present, SectionStep.StationThickness step) => Math.Abs(step.Change ? step.Ratio : step.Ratio - present) <= Rounding;
+
     /// <summary>
     /// The keys of <see cref="Exception.Data"/> on a refusal: the target t/c (double), the names of the stations that could not hold, and the
     /// change between the stations as <see cref="Changes"/> writes it (null when the refusal is another).

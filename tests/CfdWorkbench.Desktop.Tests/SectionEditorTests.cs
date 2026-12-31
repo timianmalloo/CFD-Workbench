@@ -121,6 +121,25 @@ public static class SectionEditorTests
                 if (Point.Distance(after[index], fixture.Canvas.ModelToScreen(sample.X[index], sample.Camber[index])) > 1e-6) throw new Exception($"point {index} is not the new step's sample");
             if (before.Zip(after).Max(pair => Math.Abs(pair.First.Y - pair.Second.Y)) < 1) throw new Exception("the drag did not move the camber line");
         });
+        DesktopChecks.Check("SectionEditor_StripThumbnail_WholeOutlineLiesInsideItsBox", () =>
+        {
+            fixture.Reset();
+            fixture.Window.UpdateLayout();
+            var box = fixture.View.GetVisualDescendants().OfType<SectionThumb>().First().Bounds.Size;
+            if (box.Width <= 16 || box.Height <= 0) throw new Exception($"no box: {box}");
+            foreach (double thickness in new[] { 0.09, 0.20 })
+                foreach (double camber in new[] { 0, 0.02, 0.06, -0.04 })
+                {
+                    double Half(double x) => thickness * 5 * (0.2969 * Math.Sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+                    var xs = Enumerable.Range(0, 101).Select(index => (1 - Math.Cos(Math.PI * index / 100)) / 2).ToArray();
+                    ProfilePoint[] Side(double sign) => xs.Select(x => new ProfilePoint(x, 4 * camber * x * (1 - x) + sign * Half(x))).ToArray();
+                    var profile = new CfdWorkbench.Core.ProfileView("t", "t", [], [], Side(1), Side(-1), "closed");
+                    var points = SectionThumb.Outline(profile, box).SelectMany(curve => curve).ToArray();
+                    // The stroke is 1.5 px wide, so its middle stays that far inside.
+                    if (points.Any(point => point.X < 0.75 || point.X > box.Width - 0.75 || point.Y < 0.75 || point.Y > box.Height - 0.75))
+                        throw new Exception($"t/c {thickness:P0}, camber {camber:P0}: y {points.Min(point => point.Y):F1} to {points.Max(point => point.Y):F1} in a box {box.Height:F1} high");
+                }
+        });
         DesktopChecks.Check("SectionEditor_StripThumbnails_OnePerStationCurrentMarked", () =>
         {
             fixture.Reset();

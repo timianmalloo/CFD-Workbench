@@ -747,10 +747,39 @@ public static class PointsPaneTests
             var drawn = new Avalonia.Media.FormattedText(seen, System.Globalization.CultureInfo.InvariantCulture, Avalonia.Media.FlowDirection.LeftToRight,
                 new Avalonia.Media.Typeface(block.FontFamily, block.FontStyle, block.FontWeight), block.FontSize, null);
             if (window.Width != 1280 || drawn.Width > block.Bounds.Width) throw new InvalidOperationException($"Max t/c ends at {drawn.Width:F0} of {block.Bounds.Width:F0} px");
-            controller.Undo();
-            WaitAssessed(controller, window);
             Pump(controller.UndoSectionStepAsync());
             if (!controller.Section.Draft.Bytes.AsSpan().SequenceEqual(baseBytes)) throw new InvalidOperationException("one Undo did not restore the source");
+        });
+        Section("SectionThickness_MoreStations_ReceiptAndFieldGiveTheMeasuredChange", (controller, host, window) =>
+        {
+            // With two stations the step and the change between the stations read the same; with a station between them they do not.
+            void Open(double[] etas, int station)
+            {
+                if (controller.Section is not null) controller.CancelSection();
+                using var session = new AuthoringSession();
+                session.Open(CfdWorkbench.Cli.Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
+                foreach (double eta in etas) session.AddStation(Guid.NewGuid().ToString("D"), eta, FormattableString.Invariant($"{(decimal)eta * 100} %"), approximate: true);
+                Pump(controller.OpenFoilAsync(session.Snapshot().Source, "Stations"));
+                Pump(controller.EnterSectionAsync(station, EntryOrigin.Properties));
+                WaitAssessed(controller, window);
+                ThicknessUnit(host, window, "ThicknessScopeThis");
+            }
+            Open([0.5], 0);
+            ClickThickness(controller, host, window, "ThicknessThicken");
+            var change = controller.Section!.Draft.Last!.StationThickness!;
+            if (change.LowestChange > -0.001) throw new InvalidOperationException($"the case does not tell the two apart: {change.LowestChange}");
+            const string between = "Between stations the thickness changed by −0.14 to +0.50 %.";
+            ExpectText(between, ThicknessMessage(host));
+            if (!host.StatusStrip.Text.Contains(" Max t/c 12.5 %. " + between + " ", StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
+            // A typed target equal to the shown value, spelled another way, is not an edit.
+            int steps = controller.Section.Draft.StepCount;
+            TypeThickness(controller, host, window, "12.5");
+            if (controller.Section.Draft.StepCount != steps) throw new InvalidOperationException("the present value made a step");
+            Open([0.5, 0.55], 1);
+            ClickThickness(controller, host, window, "ThicknessThicken");
+            string refusal = ThicknessMessage(host);
+            if (controller.Section.Draft.StepCount != 0 || !refusal.Contains(" alone: with the other stations held, the thickness between the stations would swing by ", StringComparison.Ordinal) ||
+                !refusal.EndsWith("Nothing changed. Choose All stations in Properties to change every station by the same amount.", StringComparison.Ordinal)) throw new InvalidOperationException(refusal);
         });
         OneStation("SectionThickness_FromThisSection_ReceiptGivesTheConsequence", (controller, host, window) =>
         {
@@ -861,7 +890,7 @@ public static class PointsPaneTests
     }
 
     /// <summary>A section from an analytic camber line and a NACA thickness, both along the chord normal, so the mean of the surfaces is that line.</summary>
-    private static byte[] Dat(Func<double, double> camber, double thickness = 0.12)
+    internal static byte[] Dat(Func<double, double> camber, double thickness = 0.12)
     {
         static double Half(double x) => 5 * (0.2969 * Math.Sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
         double[] xs = CosineStations(80);
@@ -871,7 +900,7 @@ public static class PointsPaneTests
         return System.Text.Encoding.UTF8.GetBytes(text.ToString());
     }
 
-    private static double Naca24(double x) => x < 0.4 ? 0.02 / 0.16 * (0.8 * x - x * x) : 0.02 / 0.36 * (0.2 + 0.8 * x - x * x);
+    internal static double Naca24(double x) => x < 0.4 ? 0.02 / 0.16 * (0.8 * x - x * x) : 0.02 / 0.36 * (0.2 + 0.8 * x - x * x);
 
     /// <summary>The uniform-load mean line (a = 1): symmetric about mid-chord, with a flat crest.</summary>
     private static double FlatCrest(double x) => x is <= 0 or >= 1 ? 0 : -0.3 / (4 * Math.PI) * ((1 - x) * Math.Log(1 - x) + x * Math.Log(x));
@@ -894,6 +923,7 @@ public static class PointsPaneTests
             var line = CamberDrawn(host, window);
             double chord = ModeCanvas(host).ModelToScreen(0, 0).Y;
             if (line.Length < 100 || line.Any(point => Math.Abs(point.Y - chord) > 0.5)) throw new InvalidOperationException($"{line.Length} points");
+            if (ModeCanvas(host).CamberPen is not { Thickness: 1.5 } pen || !ReferenceEquals(pen.Brush, ModeCanvas(host).FoilBrush)) throw new InvalidOperationException("the edited station's camber line is not 1.5 px in the outline's colour");
             if (CoreSamples(controller, CosineStations(200)).Camber.Any(value => Math.Abs(value) > 1e-9)) throw new InvalidOperationException("the fixture is not symmetric");
         });
         Section("CamberLine_SectionView_PointsAreCoreSamplesTransformed", (controller, host, window) =>
@@ -1007,6 +1037,22 @@ public static class PointsPaneTests
                 Console.WriteLine($"MEASURED {name}: row '{CamberRow(host).Value}', 4001 samples '{expected}'");
                 ExpectText(expected, CamberRow(host).Value);
             }
+        });
+        Section("CamberFact_CoreRefuses_ReadsUnavailable", (controller, host, window) =>
+        {
+            ImportSection(controller, host, window, Naca24);
+            TypeThickness(controller, host, window, "15");
+            var (canvas, draft) = (ModeCanvas(host), controller.Section!.Draft);
+            Redraw(canvas, window);
+            if (canvas.DrawnCamberLine.Count == 0 || canvas.DrawnStationOutline.Count == 0 || !CamberRow(host).Value.Contains(" at ", StringComparison.Ordinal)) throw new InvalidOperationException("nothing to lose");
+            if (!ReferenceEquals(StationSamples.Of(draft.Bytes, draft.Assignment), StationSamples.Of(draft.Bytes, draft.Assignment))) throw new InvalidOperationException("one source is sampled twice");
+            // Core refuses: no shape. The draft's own bytes always pass Core, so that answer is put in the place of theirs.
+            if (StationSamples.Of("not a foil"u8.ToArray(), 0) is not null) throw new InvalidOperationException("a refusal gave a shape");
+            StationSamples.Shapes.GetOrCreateValue(draft.Bytes)[draft.Assignment] = null;
+            ThicknessUnit(host, window, "ThicknessUnitMillimetres");
+            Redraw(canvas, window);
+            ExpectText("Unavailable", CamberRow(host).Value);
+            if (canvas.DrawnCamberLine.Count != 0 || canvas.DrawnStationOutline.Count != 0) throw new InvalidOperationException($"drawn: {canvas.DrawnCamberLine.Count}, {canvas.DrawnStationOutline.Count}");
         });
         Section("CamberFact_ZeroAndSign_ReadAsTheProbe", (controller, host, window) =>
         {

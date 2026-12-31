@@ -28,7 +28,7 @@ internal static class StationSamples
     private static double Abscissa(int fine) => (1 - Math.Cos(Math.PI * fine / (Intervals * FineSteps))) / 2;
     private static readonly double[] Abscissae = Enumerable.Range(0, Intervals + 1).Select(index => Abscissa(index * FineSteps)).ToArray();
     // Keyed by the array instance, as the facts memo is: the next step's bytes are a new array and always miss.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], System.Collections.Concurrent.ConcurrentDictionary<int, Shape?>> Shapes = new();
+    internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], System.Collections.Concurrent.ConcurrentDictionary<int, Shape?>> Shapes = new();
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], StrongBox> Placed = new();
     private sealed record StrongBox(IReadOnlyList<SectionSample>? Samples);
 
@@ -49,7 +49,7 @@ internal static class StationSamples
                 for (int i = 1; i < fine.Length; i++) if (Math.Abs(crest[i]) > Math.Abs(crest[peak])) peak = i;
                 return new(sample, crest[peak], fine[peak]);
             }
-            catch (ContractError) { return null; }
+            catch (Exception error) when (error is ContractError or ArgumentOutOfRangeException) { return null; }   // a source that does not read has no stations
         }, source);
 
     /// <summary>Every authored station of the foil in one call, for the side view: <see cref="SectionSample.PlacedCamber"/> is Core's placed line.</summary>
@@ -61,15 +61,16 @@ internal static class StationSamples
 }
 
 /// <summary>
-/// The one style of the camber line in both views: a chain line, apart from the solid chord line and outlines. The selected station's line
-/// stands out in the ink of the viewport; every other line is as thin as an outline and in the outline's colour, so it is no brighter.
+/// The one style of the camber line in both views: a chain line, apart from the solid chord line and outlines. In the side view the selected
+/// station's line stands out in the ink of the viewport and every other line is as thin as an outline and in the outline's colour, so it is no
+/// brighter. The section view has one line, of the station that is edited: the outline's colour, a little stronger than the entry shape's dashes.
 /// </summary>
 internal static class SectionLines
 {
     /// <summary>A camber that reads 0.00 % has no sign and no place.</summary>
     internal const double NoCamber = 5e-5;
-    internal const double FullWidth = 2, Width = 1;
-    internal static Pen Camber(IBrush brush, bool full) => new(brush, full ? FullWidth : Width, new DashStyle([8, 2, 2, 2], 0));
+    internal const double FullWidth = 2, Width = 1, SectionWidth = 1.5;
+    internal static Pen Camber(IBrush brush, double width) => new(brush, width, new DashStyle([8, 2, 2, 2], 0));
 }
 
 public class SectionCanvas : Control
@@ -100,6 +101,7 @@ public class SectionCanvas : Control
     public string? StationOutlineLabel { get; private set; }
     /// <summary>The camber line as drawn (m12c §11.4.1), leading to trailing edge: empty when its toggle is off, or while a point moves.</summary>
     public IReadOnlyList<Point> DrawnCamberLine { get; private set; } = [];
+    internal Pen? CamberPen { get; private set; }
     public (double X0, double X1)? CrossingInterval { get; private set; }
     /// <summary>Candidate outline; set from a landed preview and drawn above the current section.</summary>
     public ProfileView? PreviewProfile { get; set; }
@@ -699,7 +701,8 @@ public class SectionCanvas : Control
     {
         DrawnCamberLine = !live && Controller!.SectionCamberShown && StationSamples.Of(mode.Draft.Bytes, mode.Draft.Assignment) is { Sample: var sample }
             ? sample.X.Select((x, index) => ModelToScreen(x, sample.Camber[index])).ToArray() : [];
-        if (DrawnCamberLine.Count > 0) DrawPolyline(context, SectionLines.Camber(outline, full: false), DrawnCamberLine);
+        CamberPen = SectionLines.Camber(outline, SectionLines.SectionWidth);
+        if (DrawnCamberLine.Count > 0) DrawPolyline(context, CamberPen, DrawnCamberLine);
     }
 
     // Per-bytes projections: a drag frame re-reads none of them (each Sections call re-parses the source).

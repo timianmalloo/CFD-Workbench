@@ -502,7 +502,7 @@ internal static class SectionDraftTests
                     catch (ContractError error) { Equal(StationThickness.Swing, error.Code); refused++; continue; }
                     accepted++;
                     double[] change = Placed(view.Bytes).Zip(before, (after, was) => after - was).ToArray();
-                    if (change.Min() < -StationThickness.LargestAgainst * 0.005 - 1e-6 || change.Max() > StationThickness.LargestWith * 0.005 + 1e-6)
+                    if (change.Min() < -0.5 * 0.005 - 1e-6 || change.Max() > 1.5 * 0.005 + 1e-6)
                         throw new InvalidOperationException($"[{string.Join(", ", layout)}] station {assignment}: {change.Min() * 100:F3} to {change.Max() * 100:F3} %");
                     // The receipt's figures are the placed surface's. A sampled section reads its t/c up to 1e-4 of it low.
                     Near(change.Min(), view.Last!.StationThickness!.LowestChange, 2e-6);
@@ -510,7 +510,36 @@ internal static class SectionDraftTests
                 }
             }
             Console.WriteLine($"MEASURED one press on six made layouts: {accepted} accepted, {refused} refused by the bound");
-            Equal(true, accepted > 10 && refused > 0);
+            Equal((19, 7), (accepted, refused));
+        });
+        Check("SectionThickness_Bound_IsHalfAgainstAndOneAndAHalfWith", () =>
+        {
+            // The numbers of Ruling 420, written here: no made layout reaches 1.5 with the step before 0.5 against it.
+            foreach (double step in new[] { 0.01, -0.01 })
+                foreach (var (against, with, expected) in new[] { (0.49, 1.0, true), (0.51, 1.0, false), (0.0, 1.49, true), (0.0, 1.51, false), (0.49, 1.49, true) })
+                {
+                    double[] ends = [-against * step, with * step];
+                    if (StationThickness.WithinBound(step, ends.Min(), ends.Max()) != expected)
+                        throw new InvalidOperationException($"step {step}, {against} against and {with} with: expected {(expected ? "accepted" : "refused")}");
+                }
+            // One press at Station 3 of six even stations moves the wing 0.72 of the step against it.
+            using var session = OpenedWith(Stations([0.2, 0.4, 0.6, 0.8]));
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 2);
+            Refused(session, StationThickness.Swing, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.005, Change: true)));
+        });
+        Check("SectionThickness_StepOfZero_MakesNoStepAndNoNewText", () =>
+        {
+            using var session = OpenedWith(FourStations());
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 1);
+            foreach (bool all in new[] { false, true })
+                foreach (var step in new[] { new SectionStep.StationThickness(0, Change: true, AllStations: all), new SectionStep.StationThickness(Sections.Facts(begun.Bytes, 1).StationThicknessRatio, AllStations: all) })
+                {
+                    var view = session.ApplySectionStep(id, begun.Generation, step);
+                    Equal((begun.StepCount, begun.Generation), (view.StepCount, view.Generation));
+                    Same(begun.Bytes, view.Bytes);
+                }
         });
         Check("SectionThickness_AllStations_AdmitsWhatOneStationCannotDo", () =>
         {
@@ -564,8 +593,9 @@ internal static class SectionDraftTests
         Check("SectionThickness_Refusal_ListsStationsAsASentence", () =>
         {
             foreach (var (names, expected) in new (string[], string)[] { (["Root"], "Root could not keep its"), (["Root", "Tip"], "Root and Tip could not keep their"), (["Root", "Station 2", "Station 3"], "Root, Station 2 and Station 3 could not keep their") })
-                Equal(true, StationThickness.Refusal(StationThickness.Held, "Tip", "12 %", names, null).StartsWith($"Tip can't be set to 12 %: {expected} t/c.", StringComparison.Ordinal));
-            Equal(true, StationThickness.Refusal(StationThickness.Outside, "Tip", "2 %", ["Root", "Station 2", "Station 3"], null).Contains(": Root, Station 2 and Station 3 would go below 0 % or above 100 %.", StringComparison.Ordinal));
+                Equal($"Tip can't be set to 12 %: {expected} t/c", StationThickness.Refusal(StationThickness.Held, "Tip", "12 %", names, null).Split('.')[0]);
+            Equal("Tip can't be set to 2 % with all stations: Root, Station 2 and Station 3 would go below 0 % or above 100 %",
+                StationThickness.Refusal(StationThickness.Outside, "Tip", "2 %", ["Root", "Station 2", "Station 3"], null).Split('.')[0]);
         });
         Check("SectionThickness_DependentStations_AreHeldWhenTheyAgree", () =>
         {

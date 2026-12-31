@@ -485,7 +485,7 @@ public sealed class ElevationView : Control
 
     private bool CamberDrawable => !IsFront && controller is { Section: null, Draft: null, SurfaceUpdating: false, Inspection: not null };
 
-    internal Pen CamberPen(CamberLine line) => SectionLines.Camber((line.Full ? InkBrush : FoilEdgeBrush) ?? FoilBrush ?? Brushes.White, line.Full);
+    internal Pen CamberPen(CamberLine line) => SectionLines.Camber((line.Full ? InkBrush : FoilEdgeBrush) ?? FoilBrush ?? Brushes.White, line.Full ? SectionLines.FullWidth : SectionLines.Width);
 
     /// <summary>COPY-1996 while the side camber line is on and no station is selected, else null.</summary>
     public string? CamberNote => !IsFront && controller is { Section: null, Inspection: not null, SideCamberShown: true, ShipLinesShown: false } &&

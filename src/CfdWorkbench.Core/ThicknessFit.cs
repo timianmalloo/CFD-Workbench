@@ -9,7 +9,7 @@ internal static class ThicknessFit
 {
     private const double Lambda = 1e-6;
     private const int Samples = 101;
-    private const double ResidualLimit = 1e-9;
+    private const double ResidualLimit = StationThickness.Rounding;
     private const double ChangeFloor = 1e-12;
     private const double BasisDust = 1e-15;
     private const int Grid = 1001;
@@ -84,10 +84,8 @@ internal static class ThicknessFit
             (lowest, highest) = (Math.Min(lowest, moved), Math.Max(highest, moved));
             inside &= now is > 0 and < 1;
         }
-        var (against, with) = difference >= 0 ? (-lowest, highest) : (highest, -lowest);
         changes = StationThickness.Changes(lowest, highest);
-        if (against > StationThickness.LargestAgainst * Math.Abs(difference) + ResidualLimit || with > StationThickness.LargestWith * Math.Abs(difference) + ResidualLimit)
-            throw Refuse(StationThickness.Swing);
+        if (!StationThickness.WithinBound(difference, lowest, highest)) throw Refuse(StationThickness.Swing);
         if (!inside) throw Refuse(StationThickness.Between);
         byte[] bytes = FoilSource.PatchChannelOrdinates(source, solved);
         var (start, end) = Affected(loaded, loaded.Ordinates, solved);

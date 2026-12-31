@@ -208,7 +208,7 @@ public static class ElevationTests
     private static Fixture? camber;
     private static Fixture Camber => camber ??= new Fixture(bytes: CamberBytes());
 
-    /// <summary>Three stations with dihedral and up to 8° of twist.</summary>
+    /// <summary>Three stations with a section of 4 % camber, dihedral and up to 8° of twist.</summary>
     private static byte[] CamberBytes()
     {
         string source = System.Text.Encoding.UTF8.GetString(DihedralBytes());
@@ -217,6 +217,10 @@ public static class ElevationTests
         source = source.Replace(authored, "points [(0, 3), (0.1, 3), (0.3, 1), (0.5, -1), (0.7, -4), (0.9, -7), (1, -8)]", StringComparison.Ordinal);
         using var session = new AuthoringSession();
         session.Open(System.Text.Encoding.UTF8.GetBytes(source), Guid.NewGuid().ToString("D"), true);
+        // Root and tip share the section, and the station between them starts from it.
+        string id = Guid.NewGuid().ToString("D");
+        var view = session.ApplySectionStep(id, session.BeginSectionDraft(id, 0).Generation, new SectionStep.Import(PointsPaneTests.Dat(x => 2 * PointsPaneTests.Naca24(x))));
+        session.FinishSection(Guid.NewGuid().ToString("D"), session.AssessSection(id, view.Generation, CancellationToken.None));
         session.AddStation(Guid.NewGuid().ToString("D"), 0.5, "50 %", approximate: true);
         return session.Snapshot().Source;
     }
@@ -259,6 +263,9 @@ public static class ElevationTests
             for (int index = 0; index < xs.Length; index++)
                 if (Point.Distance(line.Points[index], f.Side.Camera!.Value.Project(placed[index], f.Side.BandRect.Size)) > 1e-6)
                     throw new Exception($"station {line.Station}, point {index} is not Core's placed camber");
+            // The section is cambered, so its line leaves the straight line between its ends.
+            double bow = line.Points.Max(point => SegmentDistance(point, line.Points[0], line.Points[^1]));
+            if (bow <= 1) throw new Exception($"station {line.Station}: the camber does not show, {bow:F2} px");
         }
     }
 
@@ -297,7 +304,7 @@ public static class ElevationTests
             var lines = f.Side.CamberLines();
             if (lines.Count != 1) throw new Exception($"{lines.Count} lines");
             RequireCoreLines(f, lines);
-            // The Example's section is symmetric, so with no twist its line would be level.
+            // With no twist both ends would stand at one height.
             if (Math.Abs(lines[0].Points[0].Y - lines[0].Points[^1].Y) <= 1) throw new Exception("the twist does not show");
         });
         DesktopChecks.Check("CamberLine_SideRows_RefusedWithoutASideView", () =>

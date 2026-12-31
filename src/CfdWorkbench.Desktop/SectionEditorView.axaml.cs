@@ -418,11 +418,20 @@ public sealed class SectionThumb : Control
         if (Profile is null || Bounds.Width <= 16 || Bounds.Height <= 0) return;
         var foil = this.TryFindResource("FoilBrush", ActualThemeVariant, out var value) ? value as IBrush : null;
         if (foil is null) return;
-        double scale = Bounds.Width - 16, middle = Bounds.Height / 2;
         var pen = new Pen(foil, 1.5);
-        foreach (var curve in new[] { Profile.UpperCurve, Profile.LowerCurve })
-            for (int index = 1; index < curve.Count; index++)
-                context.DrawLine(pen, new Point(8 + curve[index - 1].X * scale, middle - curve[index - 1].Y * scale * 2),
-                    new Point(8 + curve[index].X * scale, middle - curve[index].Y * scale * 2));
+        foreach (var curve in Outline(Profile, Bounds.Size))
+            for (int index = 1; index < curve.Length; index++) context.DrawLine(pen, curve[index - 1], curve[index]);
+    }
+
+    /// <summary>
+    /// The upper and the lower surface, whole, in a box of this size: the chord spans the width and y is drawn at twice its scale, or at
+    /// less when a thick or cambered section would not fit; the outline is centred on its own height.
+    /// </summary>
+    internal static Point[][] Outline(ProfileView profile, Size box)
+    {
+        const double margin = 3;
+        double scale = box.Width - 16, top = profile.UpperCurve.Concat(profile.LowerCurve).Max(point => point.Y), bottom = profile.UpperCurve.Concat(profile.LowerCurve).Min(point => point.Y);
+        double rise = top > bottom ? Math.Min(2 * scale, Math.Max(0, box.Height - 2 * margin) / (top - bottom)) : 2 * scale, middle = box.Height / 2 + (top + bottom) / 2 * rise;
+        return new[] { profile.UpperCurve, profile.LowerCurve }.Select(curve => curve.Select(point => new Point(8 + point.X * scale, middle - point.Y * rise)).ToArray()).ToArray();
     }
 }
