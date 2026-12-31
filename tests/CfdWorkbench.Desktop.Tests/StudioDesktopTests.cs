@@ -959,13 +959,13 @@ public static class StudioDesktopTests
             if (!controller.CanUndo)
                 throw new InvalidOperationException("Controller.CanUndo must be true after Studio /edit.");
 
-            // Warm up toggle once, then measure best-of-3 warmed Ctrl+\ Studio -> Manual Workbench (< 50 ms)
+            // Warm up toggle once, then measure three warmed Ctrl+\ Studio -> Manual Workbench (< 50 ms)
             PressKey(window, Key.OemPipe, KeyModifiers.Control);
             Settle();
             PressKey(window, Key.OemPipe, KeyModifiers.Control);
             Settle();
 
-            double bestToManualMs = double.PositiveInfinity;
+            var toManualMs = new double[3];
             for (int trial = 0; trial < 3; trial++)
             {
                 if (trial > 0)
@@ -977,13 +977,12 @@ public static class StudioDesktopTests
                 PressKey(window, Key.OemPipe, KeyModifiers.Control);
                 clock.Stop();
                 Settle();
-                bestToManualMs = Math.Min(bestToManualMs, clock.Elapsed.TotalMilliseconds);
+                toManualMs[trial] = clock.Elapsed.TotalMilliseconds;
             }
-            Console.WriteLine($"MEASURE StudioDesktop_ToggleToManualMs={bestToManualMs:F2}");
 
             if (window.IsStudioActive || !window.Shell.DockHost.IsVisible)
                 throw new InvalidOperationException("Ctrl+\\ did not switch from Studio to Manual Workbench.");
-            LaptopChecks.Budget("toggle to Manual Workbench", bestToManualMs, 50, orEqual: true);
+            LaptopChecks.MedianBudget("toggle to Manual Workbench", toManualMs, 50, orEqual: true);
 
             // Manual Workbench PropertiesPane reflects the Studio edit on the shared controller
             double manualSpanMm = (window.Shell.Controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
@@ -1005,8 +1004,8 @@ public static class StudioDesktopTests
             controller.ApplySpan($"{manualEditedSpanMm:0}");
             Settle();
 
-            // Measure best-of-3 Ctrl+\ back to Studio (< 50 ms)
-            double bestToStudioMs = double.PositiveInfinity;
+            // Measure three Ctrl+\ back to Studio (< 50 ms)
+            var toStudioMs = new double[3];
             for (int trial = 0; trial < 3; trial++)
             {
                 if (trial > 0)
@@ -1018,13 +1017,12 @@ public static class StudioDesktopTests
                 PressKey(window, Key.OemPipe, KeyModifiers.Control);
                 clock.Stop();
                 Settle();
-                bestToStudioMs = Math.Min(bestToStudioMs, clock.Elapsed.TotalMilliseconds);
+                toStudioMs[trial] = clock.Elapsed.TotalMilliseconds;
             }
-            Console.WriteLine($"MEASURE StudioDesktop_ToggleToStudioMs={bestToStudioMs:F2}");
 
             if (!window.IsStudioActive || !window.StudioView.IsVisible)
                 throw new InvalidOperationException("Second Ctrl+\\ did not return to CFD Studio.");
-            LaptopChecks.Budget("toggle to Studio", bestToStudioMs, 50, orEqual: true);
+            LaptopChecks.MedianBudget("toggle to Studio", toStudioMs, 50, orEqual: true);
             if (studio.StreamEntries.Count <= entriesBeforeManual ||
                 !studio.StreamEntries.Any(e => e.Kind == "manual-edit"))
                 throw new InvalidOperationException("Manual Workbench edit did not append a 1-line CLI receipt upon returning to Studio (UX-STU-2).");

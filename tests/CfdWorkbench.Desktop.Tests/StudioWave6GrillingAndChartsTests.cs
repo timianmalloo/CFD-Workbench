@@ -24,12 +24,17 @@ public static class StudioWave6GrillingAndChartsTests
         "keep total span under 950mm, keep AR above 8.5 but no more than 11, target surface area between 600cm2 and 800 cm2, " +
         "tip chord less than 25% of root chord, takeoff <= 11 kn, cruise 13..17 kn, top speed 22 kn";
 
+    /// <summary>The mode --wave6-long.</summary>
+    public static void RunLong()
+    {
+        DesktopChecks.Check("Wave6Studio_SurfBriefAndWalkthrough", Walkthrough);
+        DesktopChecks.Check("Wave6Studio_BriefOfNumbers_ApplyScreensIt", BriefOfNumbers);
+    }
+
     public static void Run()
     {
         DesktopChecks.Check("Wave6Studio_RepairConsensus", Consensus);
-        DesktopChecks.Check("Wave6Studio_SurfBriefAndWalkthrough", Walkthrough);
         DesktopChecks.Check("Wave6Studio_StatedTipTaper_StaysAndIsDisclosed", StatedTipTaper);
-        DesktopChecks.Check("Wave6Studio_BriefOfNumbers_ApplyScreensIt", BriefOfNumbers);
         DesktopChecks.Check("Wave6Studio_UnitsChartAndLedger", Chart);
         DesktopChecks.Check("Wave6Studio_SessionRoundTripAndAudit", Session);
         DesktopChecks.Check("Wave7Studio_GrillingAlwaysHasOtherAndFoldsCriteria", Wave7GrillingOtherAcrossSurfaces);

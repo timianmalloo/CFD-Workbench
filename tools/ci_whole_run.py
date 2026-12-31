@@ -35,6 +35,7 @@ import ci_desktop
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = {"windows-latest": "x64", "windows-11-arm": "arm64"}
 SLOW_S = 30 * 60
+SLOW_MODE_S = 85   # one hosted machine took up to 1.8 times as long as another for the same checks; run 52970238483 lost a suite so
 WHOLE_JOB = """  whole:   # the harness jobs are together the whole run; tools/ci_whole_run.py checks this text too
     needs: [harnesses, desktop]
     if: always()
@@ -104,7 +105,9 @@ def left_to_the_laptop():
     return sorted(name for project, _, name, kind in rows if project == "Desktop" and kind in ("timed", "drag"))
 
 
-def desktop_problems(platform, ran, modes, left):
+def desktop_problems(platform, ran, modes, left, scale):
+    """The list of modes is read from the tree that ran, so it can lack what the run lacks. The parts and the scale lines are
+    asked for beside it, as the parent process of the harness does on the laptop (WorkbenchTests.cs)."""
     found = []
     count = Counter(one["mode"] for one in ran)
     wrong = sorted(set(modes) ^ set(count)) + [mode for mode, times in count.items() if times > 1]
@@ -113,11 +116,18 @@ def desktop_problems(platform, ran, modes, left):
     red = [one["mode"] for one in ran if one["red"]]
     if red:
         found.append(f"{platform}: red Desktop modes: {', '.join(red)}")
-    counts = {}
+    parts, counts = {}, {}
     for one in ran:
         asked = re.search(r"^(\S+) --part=(\d+)/(\d+)$", one["mode"])
         if asked:
+            parts.setdefault(asked[1], []).append((int(asked[2]), int(asked[3])))
             counts.setdefault(asked[1], set()).add(one["partition"][2] if one["partition"] and one["partition"][:2] == [int(asked[2]), int(asked[3])] else None)
+    lost = sorted(suite for suite, seen in parts.items() if sorted(seen) != [(k, len(seen)) for k in range(1, len(seen) + 1)])
+    if lost:
+        found.append(f"{platform}: these Desktop suites do not have each part of n once: {', '.join(lost)}")
+    unscaled = sorted(base for base in scale if {one["scale"] for one in ran if one["mode"].split(" ")[0] == base} != {True})
+    if unscaled:
+        found.append(f"{platform}: Desktop modes that did not run, or printed no scale line: {', '.join(unscaled)}")
     split = sorted(suite for suite, seen in counts.items() if len(seen) != 1 or None in seen)
     if split:
         found.append(f"{platform}: the parts of these Desktop suites do not agree: {', '.join(split)}")
@@ -130,7 +140,7 @@ def desktop_problems(platform, ran, modes, left):
     return found
 
 
-def problems(jobs, this, modes, left):
+def problems(jobs, this, modes, left, scale):
     """jobs: (platform, result of collect). What is missing from the whole run, or stands in it twice."""
     found = []
     for platform, job in jobs:
@@ -168,8 +178,13 @@ def problems(jobs, this, modes, left):
                     found.append(f"{platform}: {project} has failed checks: {', '.join(one['failed'][:10])}")
                 if one["empty"]:
                     found.append(f"{platform}: {project} groups without a check: {', '.join(one['empty'])}")
-        found += desktop_problems(platform, [one for job in mine for one in job.get("desktop", [])], modes, left)
+        found += desktop_problems(platform, [one for job in mine for one in job.get("desktop", [])], modes, left, scale)
     return found
+
+
+def slow_modes(platform, ran):
+    return [f"::warning::{platform}: {one['mode']} took {one['seconds']} s; at {ci_desktop.CHILD_LIMIT_S} s it is stopped. Cut the suite in more parts, or its longest check"
+            for one in ran if one["seconds"] > SLOW_MODE_S]
 
 
 def verify(folder):
@@ -183,8 +198,10 @@ def verify(folder):
         print(f"JOB-TIME {platform} {job['seconds']} s: {', '.join(what)}{', Python ' + str(job['python']) if job['python'] else ''}")
         if job["seconds"] > SLOW_S:
             print(f"::warning::{platform}: a harness job took {job['seconds']} s, over {SLOW_S} s")
+        for line in slow_modes(platform, job.get("desktop", [])):
+            print(line)
     suites, tail = ci_desktop.all_modes()
-    found = problems(jobs, this_run(), [ci_desktop.BEFORE, *suites, *tail], left_to_the_laptop())
+    found = problems(jobs, this_run(), [ci_desktop.BEFORE, *suites, *tail], left_to_the_laptop(), ci_desktop.scale_modes())
     for line in found:
         print("WHOLE-RUN " + line)
     print(f"whole run: {len(jobs)} jobs, {len(found)} problems")
@@ -206,7 +223,7 @@ def self_test():
         return {"names": list(names), "failed": [], "part": part, "empty": list(empty)}
 
     def mode(name, names, partition=None, skipped=()):
-        return {"mode": name, "names": [*names, *skipped], "left": list(skipped), "partition": partition, "seconds": 1, "red": False}
+        return {"mode": name, "names": [*names, *skipped], "left": list(skipped), "partition": partition, "scale": True, "seconds": 1, "red": False}
 
     def run():
         jobs = []
@@ -223,27 +240,33 @@ def self_test():
         return jobs
 
     this = {"run": "7", "attempt": 3, "commit": "abc"}
-    modes, left = ["--a --part=1/2", "--a --part=2/2", "--b"], ["Slow"]
+    modes, left, scale = ["--a --part=1/2", "--a --part=2/2", "--b"], ["Slow"], ["--a"]
 
-    def planted(change):
+    def planted(change, modes=modes):
         jobs = run()
         change(jobs)
-        return problems(jobs, this, modes, left)
+        return problems(jobs, this, modes, left, scale)
+
+    def without_share_2(jobs):   # and the list of modes is as short: both read the same source
+        del jobs[9], jobs[4]
 
     def second_rest(jobs):
         jobs[2] = jobs[0]
 
     rows = [
-        ("the whole run", problems(run(), this, modes, left), None),
+        ("the whole run", problems(run(), this, modes, left, scale), None),
         ("no `rest` on one platform", planted(lambda jobs: jobs.pop(0)), "Core ran in 0 jobs"),
         ("an excluded part", planted(lambda jobs: jobs.pop(2)), "the parts of Analysis are [(1, 2)]"),
         ("one part twice", planted(lambda jobs: jobs[2][1]["projects"]["Analysis"].update(part=[1, 2])), "[(1, 2), (1, 2)]"),
         ("`rest` in place of a part", planted(second_rest), "Core ran in 2 jobs"),
         ("a job that ran nothing", planted(lambda jobs: jobs[1][1].update(projects={})), "the parts of Analysis"),
         ("no platform ARM64", planted(lambda jobs: jobs.__delitem__(slice(5, 10))), "windows-11-arm: Core ran in 0 jobs"),
-        ("no job at all", problems([], this, modes, left), "Core ran in 0 jobs"),
+        ("no job at all", problems([], this, modes, left, scale), "Core ran in 0 jobs"),
         ("an x64 Desktop on ARM64", planted(lambda jobs: jobs[8][1]["arch"].update(Desktop="x64")), "windows-11-arm: a job ran on arm64 and x64, not arm64"),
         ("a Desktop share that did not run", planted(lambda jobs: jobs.pop(4)), "Desktop modes not run once: --a --part=2/2"),
+        ("a part that the list of modes lost too", planted(without_share_2, ["--a --part=1/2", "--b"]), "Desktop suites do not have each part of n once: --a"),
+        ("a suite that the list of modes lost too", planted(lambda jobs: (without_share_2(jobs), jobs[3][1]["desktop"].pop(0), jobs[7][1]["desktop"].pop(0)), ["--b"]), "no scale line: --a"),
+        ("a window mode without its scale line", planted(lambda jobs: jobs[4][1]["desktop"][0].update(scale=False)), "no scale line: --a"),
         ("a Desktop share twice", planted(lambda jobs: jobs.insert(4, jobs[4])), "Desktop modes not run once: --a --part=2/2"),
         ("a red Desktop mode", planted(lambda jobs: jobs[4][1]["desktop"][0].update(red=True)), "red Desktop modes: --a --part=2/2"),
         ("parts with other counts", planted(lambda jobs: jobs[4][1]["desktop"][0].update(partition=[2, 2, 6])), "do not agree: --a"),
@@ -279,6 +302,8 @@ def self_test():
         machine = got.get("arch", {}).pop("machine", None)
         rows.append(("the machine of a job", [] if machine in ("x64", "arm64") else [str(machine)], None))
         rows.append(("what a job collects", [] if got == {"seconds": 7, "source": this, "arch": {"Core": "arm64"}, "projects": {"Core": harness("A")}, "python": 91} else [str(got)], None))
+    rows += [("a slow Desktop suite", slow_modes("x", [{"mode": "--a", "seconds": SLOW_MODE_S + 1}]), "::warning::x: --a took"),
+             ("a Desktop suite with room", slow_modes("x", [{"mode": "--a", "seconds": SLOW_MODE_S}]), None)]
     text = "jobs:\n" + WHOLE_JOB
     rows += [("the job in the workflow", [workflow_problem(text) or ""], ""),
              ("no job in the workflow", [workflow_problem("jobs:\n") or ""], "no job `whole`"),

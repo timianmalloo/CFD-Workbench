@@ -8,6 +8,7 @@ Yes needs all of this:
 - the run is of this repository and of tests.yml, started by request, completed, with success;
 - the commit that ran has the tree of the merge, and the same two parents: the tip of main and the tip of the branch. The tree
   is compared because the two merge commits differ in their time;
+- the jobs are those that the workflow of the merge names, each once (expected_jobs);
 - each job is completed with success, a skipped one is a no, and the job `whole` is among them: it proves that the jobs were
   the whole run (tools/ci_whole_run.py). Each step of `whole` succeeded, and in the merge its text is the one that the tool holds:
   a step that is skipped leaves its job green;
@@ -15,6 +16,7 @@ Yes needs all of this:
 - the branch does not change what proves it (PROOF), unless CFDW_HOSTED_PROOF_READ names who read that change.
 """
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -27,7 +29,9 @@ import ci_whole_run
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/tests.yml"
 PROOF = (WORKFLOW, "tools/ci_whole_run.py", "tools/ci_desktop.py", "tools/check-hosted-run.py", "tools/run-tests.sh",
-         "tools/join-ring.sh", "tools/laptop-checks.sh", "tests/laptop-checks.txt", "tests/HarnessTests.cs")
+         "tools/join-ring.sh", "tools/laptop-checks.sh", "tests/laptop-checks.txt", "tests/HarnessTests.cs",
+         "tests/Shared/LaptopChecks.cs", "tests/test_laptop_checks.py", "tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs",   # which checks run, and where
+         "docs/ai-forward-pack/scripts/conductor-join.py", "docs/coordination/join.json")
 
 
 class No(Exception):
@@ -54,6 +58,23 @@ def api(path):
         return json.loads(said)
     except (OSError, subprocess.SubprocessError, ValueError) as error:
         raise No(f"GitHub gave no answer for {path} ({type(error).__name__})") from error
+
+
+def expected_jobs(text):
+    """The names of all jobs of the workflow, as GitHub writes them: `job`, or `job (value, value)` for each cell of its matrix.
+    It reads the plain form that tests.yml has. Another form of a matrix, or a job with a name of its own, is refused."""
+    names = []
+    for job, body in re.findall(r"^  ([\w-]+):[^\n]*\n(.*?)(?=^  [\w-]+:|\Z)", text.partition("\njobs:\n")[2] or text.partition("jobs:\n")[2], re.M | re.S):
+        cells, matrix = [()], re.search(r"^      matrix:.*\n((?: {8}.*\n)*)", body, re.M)
+        for line in matrix[1].splitlines() if matrix else []:
+            row = re.fullmatch(r" {8}[\w-]+: \[([^\]]+)\]\s*(?:#.*)?", line)
+            if not row or re.match(r" {8}(?:include|exclude):", line):
+                raise No(f"the jobs of {Path(WORKFLOW).name} cannot be named: {line.strip()!r}")
+            cells = [(*cell, value.strip().strip("'\"")) for cell in cells for value in row[1].split(",")]
+        if re.search(r"^    name:", body, re.M) or (re.search(r"^    strategy:", body, re.M) and cells == [()]):
+            raise No(f"the jobs of {Path(WORKFLOW).name} cannot be named: job {job}")
+        names += [job + (f" ({', '.join(cell)})" if cell else "") for cell in cells]
+    return names
 
 
 def judge(run_id, merge, git, api, show, reader=""):
@@ -84,8 +105,11 @@ def judge(run_id, merge, git, api, show, reader=""):
         named = re.search(r"\((windows-[\w-]+), ", job["name"])
         if named and job.get("labels") != [named[1]]:
             raise No(f"job {job['name']} ran on {job.get('labels')}")
-    if [job["name"] for job in listed].count("whole") != 1:
-        raise No("no job `whole` proves that the jobs were the whole run")
+    ran_jobs, named_jobs = Counter(job["name"] for job in listed), Counter(expected_jobs(show(f"{merge}:{WORKFLOW}")))
+    if named_jobs - ran_jobs:
+        raise No(f"the workflow of the merge has jobs that run {run_id} lacks: {sorted(named_jobs - ran_jobs)}")
+    if ran_jobs - named_jobs:
+        raise No(f"run {run_id} has jobs that the workflow of the merge lacks: {sorted(ran_jobs - named_jobs)}")
     whole = next(job for job in listed if job["name"] == "whole")
     steps = [step.get("conclusion") for step in whole.get("steps") or []]
     if not steps or set(steps) != {"success"}:
@@ -110,7 +134,8 @@ def self_test():
                         "repository": {"full_name": "o/r"}, "head_repository": {"full_name": "o/r"}},
                 "jobs": [{"name": name, "status": "completed", "conclusion": "success", "head_sha": ran, "run_id": 1234567,
                           "labels": ["windows-11-arm"], "steps": [{"name": "s", "conclusion": "success"}]} for name in ("harnesses (windows-11-arm, a)", "whole", "docs")],
-                "workflow": "jobs:\n" + ci_whole_run.WHOLE_JOB, "count": None}
+                "workflow": "jobs:\n  harnesses:\n    strategy:\n      matrix:\n        os: [windows-11-arm]\n        group: [a]   # one\n  docs:\n    steps: []\n"
+                + ci_whole_run.WHOLE_JOB, "count": None}
 
     def ask(change, run_id="1234567", reader=""):
         w = world()
@@ -159,18 +184,30 @@ def self_test():
         ("a job on another machine than its name", ask(put("jobs", 0, "labels", value=["windows-latest"])), "NO job harnesses (windows-11-arm, a) ran on ['windows-latest']"),
         ("a skipped step of `whole`", ask(put("jobs", 1, "steps", 0, "conclusion", value="skipped")), "NO the steps of `whole` ended ['skipped']"),
         ("a `whole` without steps", ask(put("jobs", 1, "steps", value=[])), "NO the steps of `whole` ended []"),
-        ("a `whole` with a line more", ask(put("workflow", value="jobs:\n" + ci_whole_run.WHOLE_JOB + "        if: false\n")), "NO tests.yml has no job `whole` that is WHOLE_JOB"),
-        ("no job `whole`", ask(lambda w: w["jobs"].pop(1)), "NO no job `whole`"),
+        ("a `whole` with a line more", ask(lambda w: w.update(workflow=w["workflow"] + "        if: false\n")), "NO tests.yml has no job `whole` that is WHOLE_JOB"),
+        ("no job `whole`", ask(lambda w: w["jobs"].pop(1)), "NO the workflow of the merge has jobs that run 1234567 lacks: ['whole']"),
+        ("only the job `whole`", ask(lambda w: w.update(jobs=w["jobs"][1:2])), "NO the workflow of the merge has jobs that run 1234567 lacks: ['docs', 'harnesses (windows-11-arm, a)']"),
+        ("a job that the workflow does not have", ask(lambda w: w["jobs"].append({**w["jobs"][2], "name": "more"})), "NO run 1234567 has jobs that the workflow of the merge lacks: ['more']"),
+        ("a job twice", ask(lambda w: w["jobs"].append(w["jobs"][2])), "NO run 1234567 has jobs that the workflow of the merge lacks: ['docs']"),
+        ("a matrix that cannot be read", ask(lambda w: w.update(workflow=w["workflow"].replace("        group: [a]", "        include:\n          - group: a"))),
+         "NO the jobs of tests.yml cannot be named"),
         ("no job at all", ask(put("jobs", value=[])), "NO run 1234567 has 0 jobs"),
         ("more jobs than were read", ask(put("count", value=120)), "NO run 1234567 has 120 jobs, and 3 were read"),
         ("GitHub does not answer", ask(put("run", value=None)), "NO GitHub gave no answer"),
         ("no id", ask(lambda w: None, run_id="latest"), "NO 'latest' is no run id"),
         ("a branch that changes its proof", ask(put("changed", value=[WORKFLOW])), "NO the branch changes what proves it"),
+        ("a branch that changes the selector of the laptop's checks", ask(put("changed", value=["tests/Shared/LaptopChecks.cs"])), "NO the branch changes what proves it"),
+        ("a branch that changes the join tool", ask(put("changed", value=["docs/ai-forward-pack/scripts/conductor-join.py"])), "NO the branch changes what proves it"),
+        ("a branch that changes the list of modes", ask(put("changed", value=["tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs"])), "NO the branch changes what proves it"),
         ("such a branch, read", ask(put("changed", value=[WORKFLOW]), reader="A. Reader"), "HOSTED-RUN 1234567"),
     ]
     red = [(label, got, wanted) for label, got, wanted in rows if not got.startswith(wanted)]
     for label, got, wanted in red:
         print(f"hosted run self-test: {label}: wanted {wanted!r}, got {got!r}")
+    real = expected_jobs((ROOT / WORKFLOW).read_text(encoding="utf-8"))
+    if len(real) != 16 or "desktop (windows-11-arm, 4)" not in real or "harnesses (windows-latest, analysis-2/2)" not in real:
+        print(f"hosted run self-test: the jobs of tests.yml were read as {real}")
+        return 1
     missing = [path for path in PROOF if not (ROOT / path).is_file()]
     if missing:
         print(f"hosted run self-test: PROOF names files that are not there: {missing}")

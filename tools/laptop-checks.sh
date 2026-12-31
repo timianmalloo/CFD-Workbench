@@ -9,6 +9,7 @@
 # Each harness log: <repo>/.tmp-readiness/laptop-<project><mode>.log. Exit 0 when each check of the list passed, else 1.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+. "$here/join-ring.sh"   # join_ring_figures
 
 laptop_run() {  # repo
   local root="$1" list="$1/tests/laptop-checks.txt" group project mode names exe log name rows bad=0 passed=0 total start=$SECONDS s
@@ -30,7 +31,7 @@ laptop_run() {  # repo
     (cd "$root" && CFD_TEST_ONLY="$names" CFD_REQUIRE_GPU=1 "$exe" --harness "$@") < /dev/null > "$log" 2>&1 ||
       { echo "LAPTOP-FAIL $project $mode exited $?"; bad=1; }
     grep -E '^(FIGURES|MEASURE free-drag|MEASURE plan held-drag|GPU-PATH|FAIL) ' "$log" | cut -c1-300
-    grep '^FIGURES ' "$log" >> "$root/.tmp-readiness/laptop-figures.txt"
+    join_ring_figures "$log" >> "$root/.tmp-readiness/laptop-figures.txt"
     for name in $(printf '%s' "$names" | tr ',' ' '); do
       if grep -q "^PASS $name\$" "$log" && ! grep -q "^FAIL $name " "$log"; then passed=$((passed + 1))
       else echo "LAPTOP-FAIL $name did not pass"; bad=1; fi

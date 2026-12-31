@@ -1,4 +1,5 @@
 using CfdWorkbench.Tests;
+using System.Globalization;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -108,6 +109,21 @@ public static class TipCornerDesktopTests
             catch (InvalidOperationException error) { failure = error.Message; }
             if (failure.Length > 0 != red || ran != expected || samples.EndsWith("other", StringComparison.Ordinal) && failure != "another failure")
                 throw new InvalidOperationException($"samples {samples}: '{failure}' after {ran}, expected red {red} after {expected}");
+        }
+        // Three batches of 20, 45 and 45 ms hold six slow frames: a batch is judged by its median, and each frame stands in the line.
+        foreach (var (batch, red) in new[] { (new[] { 45.0, 20, 45 }, true), (new[] { 20.0, 45, 20 }, false) })
+        {
+            bool slow = false;
+            string printed;
+            var console = Console.Out;
+            var kept = new StringWriter();
+            Console.SetOut(kept);
+            try { LaptopChecks.MedianOfThree("batches", () => LaptopChecks.MedianBudget("frame", batch, 33)); }
+            catch (BudgetException) { slow = true; }
+            finally { Console.SetOut(console); printed = kept.ToString(); }
+            string each = "(" + string.Join(", ", batch.Select(ms => ms.ToString("F1", CultureInfo.InvariantCulture))) + ")";
+            if (slow != red || printed.Split(each).Length != 4)
+                throw new InvalidOperationException($"batches {each}: red {slow}, expected {red}, each frame printed in: {printed}");
         }
     }
 

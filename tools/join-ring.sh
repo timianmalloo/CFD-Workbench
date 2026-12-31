@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The join's test-ring step (docs/coordination/join.json checks). Ruling 89 (DR-JOIN-1): a join whose merge changes no path
-# under src/, tests/, tools/, cases/ and no *.csproj, *.slnx, global.json or Directory.*.props skips tools/run-tests.sh
+# under src/, tests/, tools/, cases/, .github/workflows/, no part of the join tool, and no *.csproj, *.slnx, global.json or Directory.*.props skips tools/run-tests.sh
 # and prints `RING-SKIPPED docs-only: <changed paths, truncated>`. check-docs, the other join
 # checks and the verify gates still run (they are their own join.json entries). The rule is derived from the join range
 # (from the merge's first parent, merge^1, to HEAD — covering HEAD when it is the merge commit plus any post-merge
@@ -19,7 +19,7 @@
 
 # stdin: changed paths, one per line. Prints the code paths (those that need the ring), none when docs-only.
 join_ring_code_paths() {
-  grep -E '^(src|tests|tools|cases)/|(^|/)[^/]*\.csproj$|(^|/)[^/]*\.slnx$|(^|/)global\.json$|(^|/)Directory\.[^/]*\.props$' || true
+  grep -E '^(src|tests|tools|cases|\.github/workflows)/|^docs/ai-forward-pack/scripts/conductor-join\.py$|^docs/coordination/join\.json$|(^|/)[^/]*\.csproj$|(^|/)[^/]*\.slnx$|(^|/)global\.json$|(^|/)Directory\.[^/]*\.props$' || true
 }
 
 # Prints "run" or "skip <paths>" for the repo at $1.
@@ -192,6 +192,8 @@ join_ring_wait_for_desktop() {  # repo
   done
 }
 
+# log. Prints the figures of the timed checks and of the plan drag, which the join puts into its audit entry.
+join_ring_figures() { grep -E '^(FIGURES|MEASURE free-drag|MEASURE plan held-drag) ' "$1" | sed 's/; canvas .*//'; }
 join_ring_hosted_judge() { "$(bash tools/ensure-python.sh --check)" tools/check-hosted-run.py --run "$1"; }
 join_ring_build() { dotnet build CFDWorkbench.slnx -c Release -nologo -v q; }
 join_ring_laptop() { bash tools/laptop-checks.sh; }
@@ -200,29 +202,35 @@ join_ring_remind() { bash tools/desktop-daily.sh --remind; }
 # run id, in the repo. The join that rests on a hosted run.
 join_ring_hosted() {
   if ! join_ring_hosted_judge "$1"; then echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
+  mkdir -p .tmp-readiness; echo "$1" > .tmp-readiness/hosted-run.txt   # judged: conductor-join.py puts it into the audit entry
   unset CFDW_JOIN_RUN
   if ! join_ring_build; then echo "RING-RED build failed"; return 1; fi
   if ! join_ring_laptop; then echo "RING-RED a check of the laptop"; return 1; fi
   echo "RING-GREEN on the hosted run $1 and the checks of the laptop"
 }
 
+# repo. What an earlier join left for its audit entry does not belong to this one.
+join_ring_forget() { rm -f "$1/.tmp-readiness/laptop-figures.txt" "$1/.tmp-readiness/hosted-run.txt"; }
+
 join_ring_main() {
   local root verdict code=0
   root="${JOIN_RING_ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}"
   verdict=$(join_ring_decide "$root")
   case "$verdict" in
-    skip*) echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
+    skip*) join_ring_forget "$root"; echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
   esac
   if ! join_ring_may_start "$root" || ! join_ring_wait_for_desktop "$root"; then return 1; fi
   cd "$root"
   join_ring_remind
-  rm -f .tmp-readiness/laptop-figures.txt   # of an earlier join
+  join_ring_forget "$root"
+  # Ruling 437: the GPU checks are red on the software adapter, also in the whole ring. And no check is left to a laptop: this is it.
+  export CFD_REQUIRE_GPU=1; unset CFD_HOSTED_RUN
   if [ -n "${CFDW_HOSTED_RUN:-}" ]; then join_ring_hosted "$CFDW_HOSTED_RUN"; return $?; fi
   # tools/run-tests.sh is the whole ring; nothing else runs here, so it
   # printed every rule as a COST-MISS and added nothing (docs/proof/rdh/readiness.md).
   "${JOIN_RING_TESTS:-tools/run-tests.sh}" || code=$?
   # The figures of the timed checks, for the audit entry of the join (tools/laptop-checks.sh writes the same file).
-  if [ -f .tmp-tests/Desktop-harness.log ]; then mkdir -p .tmp-readiness; grep '^FIGURES ' .tmp-tests/Desktop-harness.log > .tmp-readiness/laptop-figures.txt; fi
+  if [ -f .tmp-tests/Desktop-harness.log ]; then mkdir -p .tmp-readiness; join_ring_figures .tmp-tests/Desktop-harness.log > .tmp-readiness/laptop-figures.txt; fi
   if [ "$code" -ne 0 ]; then
     join_ring_log "$root" "ring-red exit=$code failed=$(join_ring_failed_checks "$root")"
   fi
@@ -277,6 +285,9 @@ join_ring_self_test() {
     plant_merge props build/Directory.Build.props
     plant_merge slnx X.slnx
     plant_merge lookalike docs/tools/readme.md
+    plant_merge workflow .github/workflows/tests.yml
+    plant_merge conductor docs/ai-forward-pack/scripts/conductor-join.py
+    plant_merge contract docs/coordination/join.json
     plant lookalike-repair lookalike "" "code repair" src/A.cs
   } | git -C "$repo" fast-import --quiet
   path_rows() {
@@ -290,6 +301,9 @@ join_ring_self_test() {
     expect "Directory.*.props runs" props "run code-changed"
     expect "a .slnx runs" slnx "run code-changed"
     expect "docs/tools/ is not tools/ (skips)" lookalike skip
+    expect "a workflow runs" workflow "run code-changed"
+    expect "the join tool runs" conductor "run code-changed"
+    expect "the join's list of steps runs" contract "run code-changed"
   }
   range_rows() {
     expect "docs-only merge + docs repair skips" docs-repair skip
@@ -415,27 +429,30 @@ join_ring_self_test() {
       *) result 1 "a self-test that fails says how to restore the index" "expected exit 1 and '$restore'; got exit $status, '$out'";; esac
   }
   hosted_rows() {  # a join on a hosted run: the steps are stubs that write their name
-    local out code said label wanted
-    said="$work/said"
-    join_ring_may_start() { :; }; join_ring_wait_for_desktop() { :; }; join_ring_decide() { echo "run code-changed"; }
+    local out code said label wanted kept="$repo/.tmp-readiness"
+    said="$work/said"; mkdir -p "$kept" "$repo/.tmp-tests"
+    join_ring_may_start() { :; }; join_ring_wait_for_desktop() { :; }; join_ring_decide() { echo "$DECIDE"; }
     join_ring_hosted_judge() { echo "judge $1" >> "$said"; [ "${RED:-}" != judge ]; }
     join_ring_build() { echo build >> "$said"; [ "${RED:-}" != build ]; }
     join_ring_laptop() { echo "laptop join=[${CFDW_JOIN_RUN:-}]" >> "$said"; [ "${RED:-}" != laptop ]; }
     join_ring_remind() { echo remind >> "$said"; }
-    JOIN_RING_ROOT="$repo"; JOIN_RING_TESTS="$work/tests"; printf '%s\n' '#!/usr/bin/env bash' "echo tests >> '$said'" > "$JOIN_RING_TESTS"; chmod +x "$JOIN_RING_TESTS"
-    while IFS='|' read -r label run RED code wanted; do
-      : > "$said"
-      out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; join_ring_main 2>&1); got=$?
+    JOIN_RING_ROOT="$repo"; JOIN_RING_TESTS="$work/tests"; printf '%s\n' '#!/usr/bin/env bash' "echo \"tests gpu=[\${CFD_REQUIRE_GPU:-}] hosted=[\${CFD_HOSTED_RUN:-}]\" >> '$said'" \
+      "printf '%s\\n' 'FIGURES A 1; 2; 3' 'MEASURE plan held-drag 9; canvas 1' 'PASS A' > '$repo/.tmp-tests/Desktop-harness.log'" > "$JOIN_RING_TESTS"; chmod +x "$JOIN_RING_TESTS"
+    while IFS='|' read -r label DECIDE run RED code wanted; do
+      : > "$said"; echo old > "$kept/laptop-figures.txt"; echo old > "$kept/hosted-run.txt"
+      out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; export CFD_HOSTED_RUN=1; unset CFD_REQUIRE_GPU; join_ring_main 2>&1); got=$?
+      echo "figures=[$(paste -sd+ "$kept/laptop-figures.txt" 2>/dev/null)] run=[$(cat "$kept/hosted-run.txt" 2>/dev/null)]" >> "$said"
       if [ "$got" -eq "$code" ] && [ "$(tr '\n' ' ' < "$said")" = "$wanted " ]; then result 0 "$label"
       else result 1 "$label" "expected exit $code and '$wanted', got exit $got and '$(tr '\n' ' ' < "$said")'"; fi
-    done <<< "no hosted run: the whole ring|||0|remind tests
-a hosted run that stands: the laptop's checks alone|77||0|remind judge 77 build laptop join=[]
-a refused hosted run is a red, and nothing runs|77|judge|1|remind judge 77
-a red build|77|build|1|remind judge 77 build
-a red check of the laptop|77|laptop|1|remind judge 77 build laptop join=[]"
+    done <<< "no hosted run: the whole ring, on the real GPU, no check left out|run x|||0|remind tests gpu=[1] hosted=[] figures=[FIGURES A 1; 2; 3+MEASURE plan held-drag 9] run=[]
+a hosted run that stands: the laptop's checks alone|run x|77||0|remind judge 77 build laptop join=[] figures=[] run=[77]
+a refused hosted run is a red, and nothing runs|run x|77|judge|1|remind judge 77 figures=[] run=[]
+a red build|run x|77|build|1|remind judge 77 build figures=[] run=[77]
+a red check of the laptop|run x|77|laptop|1|remind judge 77 build laptop join=[] figures=[] run=[77]
+a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|77||0|figures=[] run=[]"
   }
   # Each group with the number of its rows: a row that does not run is a red, and so is a line that no row wrote.
-  local plan="path_rows:10 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:5"
+  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:6"
   for name in $plan; do group "${name%:*}"; done
   wait
   out=$(cat "$base"/*_rows/out)

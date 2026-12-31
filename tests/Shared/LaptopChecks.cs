@@ -39,7 +39,19 @@ internal static class LaptopChecks
     /// <summary>Notes the time and throws a <see cref="BudgetException"/> when it is over the budget (or at it, with <paramref name="orEqual"/>).</summary>
     public static void Budget(string what, double milliseconds, double budget, bool orEqual = false)
     {
-        string figure = FormattableString.Invariant($"{what} {milliseconds:F1} ms of {budget:0}");
+        Judge(milliseconds, budget, orEqual, FormattableString.Invariant($"{what} {milliseconds:F1} ms of {budget:0}"));
+    }
+
+    /// <summary>As <see cref="Budget"/>, for one sample that measures several times: their median is judged, never the best of them, and each is noted.</summary>
+    public static void MedianBudget(string what, IReadOnlyCollection<double> trials, double budget, bool orEqual = false)
+    {
+        double median = trials.Order().ElementAt(trials.Count / 2);
+        string each = string.Join(", ", trials.Select(ms => FormattableString.Invariant($"{ms:F1}")));
+        Judge(median, budget, orEqual, FormattableString.Invariant($"{what} {median:F1} ms of {budget:0} ({each})"));
+    }
+
+    private static void Judge(double milliseconds, double budget, bool orEqual, string figure)
+    {
         figures.Add(figure);
         if (milliseconds > budget || orEqual && milliseconds >= budget) throw new BudgetException(figure);
     }

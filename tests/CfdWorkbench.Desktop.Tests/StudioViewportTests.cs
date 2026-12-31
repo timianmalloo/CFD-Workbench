@@ -1085,7 +1085,7 @@ public static class StudioViewportTests
         // Warm up one-time cached topology + JIT
         viewport.BuildRenderStats(new Size(960, 640));
 
-        // Sample three distinct views so one scheduler or GC pause cannot fail the frame budget.
+        // Three distinct views; their median is judged, so one scheduler or GC pause cannot fail the frame budget.
         var frames = new StudioViewportRenderStats[3];
         for (int i = 0; i < frames.Length; i++)
         {
@@ -1097,9 +1097,8 @@ public static class StudioViewportTests
             if (frame.MeshTriangleCount < 48_000)
                 throw new Exception($"Expected >= 48,000 triangles in 50k stress mesh, got {frame.MeshTriangleCount}.");
         }
-        var stats = frames.MinBy(frame => frame.BuildDurationMs)!;
-        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={stats.MeshTriangleCount} build_ms={stats.BuildDurationMs:F2} samples_ms={string.Join(",", frames.Select(f => f.BuildDurationMs.ToString("F2")))}");
-        LaptopChecks.Budget("50k-triangle orbit frame build (30 fps)", stats.BuildDurationMs, 33);
+        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={frames[0].MeshTriangleCount} samples_ms={string.Join(",", frames.Select(f => f.BuildDurationMs.ToString("F2")))}");
+        LaptopChecks.MedianBudget("50k-triangle orbit frame build (30 fps)", [.. frames.Select(frame => frame.BuildDurationMs)], 33);
     }
 
     private static unsafe (byte R, byte G, byte B) SampleRgb(RenderTargetBitmap bitmap, int x, int y)

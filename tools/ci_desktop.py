@@ -40,6 +40,11 @@ def all_modes():
     return mode_list(text, "SuiteModes"), mode_list(text, "TailModes")
 
 
+def scale_modes():
+    """The modes that open windows: each prints its scale line, or the harness is red (WorkbenchTests.cs)."""
+    return mode_list(SOURCE.read_text(encoding="utf-8-sig"), "ScaleModes")
+
+
 def share_of(suites, tail, share, count):
     return ([BEFORE] if share == 1 else []) + suites[share - 1::count] + tail[share - 1::count]
 
@@ -96,6 +101,15 @@ def read_log(text):
     return names, left, partition
 
 
+def judged(mode, text, code, scaled):
+    """What the log of a mode says. `scaled` are the modes that must print their scale line."""
+    names, left, partition = read_log(text)
+    base = mode.split(" ")[0]
+    scale = re.search(rf"^SCALE_CONTEXT mode={re.escape(base[2:])} ", text, re.M) is not None
+    return {"mode": mode, "names": names["PASS"] + names["FAIL"] + names["SKIP"], "left": left, "partition": partition, "scale": scale,
+            "red": bool(code or names["FAIL"] or not names["PASS"] or (base in scaled and not scale))}, names
+
+
 def run_mode(mode, out):
     log = out / (re.sub(r"[^A-Za-z0-9]+", "-", mode).strip("-") + ".log")
     environment = {key: value for key, value in os.environ.items() if not key.startswith("CFD_")} | {"CFD_HOSTED_RUN": "1"}
@@ -108,14 +122,15 @@ def run_mode(mode, out):
         except subprocess.TimeoutExpired:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True, check=False)
             code, stopped = child.wait(), True
-    names, left, partition = read_log(log.read_text(encoding="utf-8", errors="replace"))
+    text = log.read_text(encoding="utf-8", errors="replace")
+    result, names = judged(mode, text, code or stopped, scale_modes())
     seconds = round(time.monotonic() - began, 1)
     print(f"MODE {mode} exit {code} {seconds} s pass={len(names['PASS'])} fail={len(names['FAIL'])} skip={len(names['SKIP'])}"
-          + (f" STOPPED at {CHILD_LIMIT_S} s" if stopped else ""), flush=True)
-    if names["FAIL"] or code:
-        print("\n".join(line[:400] for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if line.startswith("FAIL ")), flush=True)
-    return {"mode": mode, "names": names["PASS"] + names["FAIL"] + names["SKIP"], "left": left, "partition": partition, "seconds": seconds,
-            "red": bool(code or stopped or names["FAIL"] or not names["PASS"])}
+          + (f" STOPPED at {CHILD_LIMIT_S} s" if stopped else "") + (" RED" if result["red"] else "")
+          + ("" if result["scale"] else " no SCALE_CONTEXT line"), flush=True)
+    if names["FAIL"]:
+        print("\n".join(line[:400] for line in text.splitlines() if line.startswith("FAIL ")), flush=True)
+    return result | {"seconds": seconds}
 
 
 def self_test():
@@ -128,6 +143,14 @@ def self_test():
     names, left, partition = read_log("PASS A\nCOST A 1\nSKIP B laptop-only\nSKIP C live only\nFAIL D x\nPARTITION 2/3 of 9 checks\n")
     if (names, left, partition) != ({"PASS": ["A"], "FAIL": ["D"], "SKIP": ["B", "C"]}, ["B"], [2, 3, 9]):
         problems.append(f"a log was misread: {names} {left} {partition}")
+    said = "SCALE_CONTEXT mode=a scale=1.5\nPASS A\n"
+    for mode, text, code, wanted in (("--a --part=1/2", said, 0, False), ("--a", "PASS A\n", 0, True), ("--b", "PASS A\n", 0, False),
+                                     ("--a", said.replace("mode=a ", "mode=ab "), 0, True), ("--b", "PASS A\n", 1, True), ("--b", "SKIP A x\n", 0, True)):
+        if judged(mode, text, code, ["--a"])[0]["red"] != wanted:
+            problems.append(f"mode {mode} with exit {code} and {text!r} is not red={wanted}")
+    unknown = sorted(set(scale_modes()) - {mode.split(" ")[0] for mode in suites + tail})
+    if len(scale_modes()) < 20 or unknown:
+        problems.append(f"ScaleModes was not read, or names modes that no list has: {unknown}")
     for machine, wanted in ((0x8664, "x64"), (0xAA64, "arm64"), (0x14C, None)):
         made = b"MZ".ljust(0x3C, b"\0") + struct.pack("<I", 0x40) + b"PE\0\0" + struct.pack("<H", machine)
         if exe_processor(made) != wanted:
