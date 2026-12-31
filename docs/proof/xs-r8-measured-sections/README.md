@@ -1,74 +1,69 @@
 ---
 id: proof-xs-r8-measured-sections
-title: "XS r8 (draft rule): the section estimate against measured lift and drag of two cambered sections"
+title: "XS r8 (rule, not cleared): the section estimate against measured lift and drag of two cambered sections"
 type: proof-pack
 status: draft
 owner: "@timianmalloo"
 phase: eight waves, XS r8 (proposed; no ruling yet)
-tags: [neuralfoil, wind-tunnel, water-tunnel, section-drag, cambered-section, validation]
+tags: [neuralfoil, wind-tunnel, water-tunnel, section-drag, cambered-section, uncertainty]
 links:
   - { to: proof-xs-r7-measured-data, rel: depends-on }
   - { to: proof-xs-r7-cambered-sections, rel: depends-on }
 review-by: "2027-06-30"
 summary: >-
-  A draft of the rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and
-  drag, and NACA 4412 in water for lift alone. Nothing was run. It binds nothing until it is ruled, read by both lenses and committed.
+  The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA
+  4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; it waits for a ruling and for the lenses.
 ---
 
-# XS r8, draft rule: the section estimate against measurements
+# XS r8, the rule: the section estimate against measurements
 
-**A draft. Nothing was run, and it needs a ruling and the reads of the CFD and hydrodynamics lenses.** Its author has seen the measured tables, and has seen
-no estimate and no XFOIL value for the Eppler 387. The author has seen the estimate for the catalog NACA 4412, but not beside the water data.
+**Nothing was run. It waits for the Owner's ruling and for the clearance of the lenses.** After the clearance it changes only to correct a fact.
 
-## 1. The question
+## 1. The question, and how independent the data are
 
-Is the lift and the drag that the product gives for a cambered section inside what two good tunnels measured? XS r7 could not ask this: XFOIL trained the network.
+Does the product give the lift and the drag that were measured on a cambered section? XS r7 could not ask this, because XFOIL trained the network. The sources, opened on 2026-12-30:
 
-## 2. The data
+- **The network saw no measurement in training** (Verified in its paper, arXiv 2503.16323, section III.E): it learned from 7.9 million XFOIL results on random mixtures of a database of 2,174 airfoils. **The Eppler 387 is in that database** as it stands today
+  (`e387.dat` in AeroSandbox); that it was there at the time of training is Inferred. So its shape is no new shape for the network.
+- **XFOIL was first shown on this section and this tunnel** (Verified: Drela, 1989, section 3.4 and figure 6, XFOIL 5.4, Re 6e4, 1e5 and 2e5, Ncrit 9 and 12, against Langley data that he cites as AIAA-88-6070). Whether its formulas were adjusted to those data is not said on the
+  pages that were read. So the Langley set is **not an independent test of XFOIL**, nor of what the network learned from it. A pass there is weaker evidence than it looks; Re 3e5 is not in his figure, and the Illinois set came 15 years later.
+- **What the author has seen:** both measured tables, and that figure, where XFOIL at Re 2e5 lies close to the measured drag. No estimate of the product and no XFOIL 6.99 value for the Eppler 387.
 
-| Set | Used for | Reynolds numbers | Shape |
+## 2. The data and the estimate
+
+| Set | For | Counted | Shape |
 |---|---|---|---|
-| **A1** Eppler 387, NREL/SR-500-34515, clean, appendix B | lift and drag | 2e5 and 3e5 counted; 1e5, 3.5e5, 4.6e5 and 5e5 shown | the contour as built, "E387 (E)", appendix A |
-| **A2** Eppler 387, NASA TM-4062, table B1, rising angle, no tape | lift and drag | 2e5 and 3e5 counted; 1e5 shown | measured contour, table I; its edge is thickened to 0.01 in. on a 6 in. chord |
-| **B** NACA 4412 in water, Caltech 47-5, table IA | lift alone | 0.80e6, 1.09e6 and 1.31e6 | the catalog section, 12 % |
+| **A1** Eppler 387, Illinois, NREL/SR-500-34515, clean, appendix B | lift, drag | Re 2e5 and 3e5; 1e5, 3.5e5, 4.6e5 and 5e5 shown | as built, "E387 (E)", appendix A |
+| **A2** Eppler 387, Langley, NASA TM-4062, table B1, rising angle, no tape | lift, drag | Re 2e5 and 3e5; 1e5 shown | measured contour, table I |
+| **B** NACA 4412 **in water**, Caltech report 47-5, table IA | lift alone | Re 0.80e6, 1.09e6, 1.31e6 | the catalog section, 12 % |
 
-Both reports print Re 1e5, but there a separation bubble rules the drag and A1 states 3 % for the spanwise spread alone; it is shown. Only A1 has tables above 3e5.
-Each table is typed from the page image by one session and typed again by another. The two must be equal before anything is computed. Points with no printed drag are left out by name.
+Re 1e5 is shown only: a separation bubble rules the drag there. Each table is typed from the page image twice, by two sessions, and must be equal. The estimate is the product's own (`CstFit.Fit`, `NeuralFoilPolarSource.Evaluate`) on each model's contour, at the printed Re.
+**Ncrit 9 counts for A**, named now, for tunnels near 0.1 % turbulence; 7 and 11 are shown, and 2 and 4, which a wing drag uses. For B the turbulence is called high, with no number: the lift is computed at 2, 4 and 9 and must pass at all three. A fit residual above 6.5e-4 chords ends the set, by name.
 
-## 3. The estimate
+## 3. The rule
 
-`CstFit.Fit` and `NeuralFoilPolarSource.Evaluate` of the product, on each model's own contour, at the printed Re and angle. The largest residual of each fit is printed. **Ncrit 9 counts**, named now:
-both tunnels stand near 0.1 % turbulence, the edge of Mack's relation. 7 and 11 are shown, and so are 2 and 4, which the product reports. For B the turbulence of the tunnel is called high with no number, so
-Ncrit 2, 4 and 9 are all computed, and the lift must hold at all three. XFOIL on the same contours is shown and decides nothing.
+**A point passes when the difference lies within the combined uncertainty U of the measurement**, both tunnels and the reading of the source included. No allowance is made for the estimate.
 
-## 4. The rule
+- **Drag**, at equal lift, for Cl 0.2, 0.3 to 1.0. For each tunnel e = ln(Cd estimate / Cd measured), on its own contour; E is the mean of the two. **U² = (u₁² + u₂²) / 4 + (Δ / 2)² + r².**
+  u₁ = 2.3 % (A1 states under 1 %, 1.5 % and about 1.5 %; root of the squares). u₂ = 0.00026 / Cd at Re 2e5 and 0.00022 / Cd at 3e5 (A2, table A1, given at 4 degrees and used for all angles: `assume:`). Δ = ln(Cd A1 / Cd A2).
+  r = 0.00005 / Cd, half of the last printed digit. If the tunnels agree, U is about 1.6 %; at Δ = 5 % it is about 3 % (calculated).
+- **Lift**, at equal angle, -2 to 6 degrees by 1. E and U in the same way. u₁ = root of (1.5 % of Cl)² and (0.08 degrees × 0.11 per degree)². u₂ = 0.001 (A2, table A1); it states no uncertainty of its angle, and that is written beside each result. For B: U² = (2.5 % of Cl)² + 0.013². That is its
+  whole wall correction and the spread of its repeats; the report states no uncertainty of its lift, so this is the author's reading, and the CFD lens may change it before clearance.
+- **Too wide to decide.** A drag point with |Δ| over 0.05 is *undecided*: a wide disagreement of the tunnels may not make a pass easier. If more than half of the points of a Re are undecided, that Re has no verdict.
+- **Order.** Δ and U are computed and committed first, from the tables alone. Only then is the estimate computed.
 
-**First step, tunnels alone, before any estimate is computed.** At each counted Re, both drags are read by straight lines between points at lift 0.2, 0.3 to 1.0. The difference of the tunnels, ln(Cd A1 / Cd A2), is
-committed as a table. A lift value where they differ by more than 0.05 is **undecided**, whatever the estimate says. If more than half of the 18 values are undecided, drag has no verdict and the study ends for drag.
-
-**Drag** is compared at equal lift, so that an error of the angle does not enter as drag. The estimate *agrees* at a lift value when |ln(Cd estimate / Cd measured)| ≤ 0.05 against both tunnels, each with its own contour.
-
-**Lift** is compared at equal angle, from -2 to 6 degrees: |ΔCl| ≤ 0.03 against both tunnels; for B, ≤ 0.04.
-
-- *Why 0.05.* A1 states under 1 %, 1.5 % and about 1.5 % for its drag: 2.3 % together (calculated, root of the squares). A2 states about 0.0002, which is 2 % at a drag of 0.01. With 3 % for the estimate itself this gives
-  about 0.04; 0.05 leaves a margin. 3 % would ask more of the estimate than the measurements can show.
-- *Why 0.03 and 0.04.* A1 states 1.5 % in lift and 0.08 degrees: about 0.017 at lift 1. B corrects its lift by 2 to 3 % for the walls, and it repeats within 0.013.
-
-| Outcome for A drag, at each Re | Words |
+| Outcome, for each set, quantity and Re | Words, and nothing more |
 |---|---|
-| Agrees at every decided lift value | "Agrees with two tunnels within 5 % for the Eppler 387, Re …, lift … to …, at low turbulence" |
-| Agrees at some | The same, for the unbroken lift ranges of three values or more; the others are named with sign and size |
-| Neither | "Does not agree"; the mean difference and its sign are given |
+| Every decided point passes | "Within the uncertainty of the measurement, for Eppler 387, in air, at Ncrit 9", with Re and the range of lift. For B: "Lift within the uncertainty of the measurement, for NACA 4412, in water" |
+| Some pass | The same for unbroken ranges of three points or more; every other point with its sign and size |
+| None | "Outside the uncertainty of the measurement", with the mean difference and its sign |
 
-Lift has its own line for A and for B. **No outcome says "validated"**: two sections at low turbulence are not the sections, the water or the Reynolds numbers of the wing.
+**No outcome says "validated" or "checked".** XFOIL 6.99 on the same contours is shown and decides nothing; it tells whether a miss belongs to the network or to XFOIL.
 
-## 5. The judge, and what stops the study
+## 4. The judge, and the limits of the study
 
-Before the first estimate the judge must refuse three planted faults, with a tunnel table standing in for the estimate: a drag 10 % off, an angle 0.5 degrees off in lift, and the table of Re 2e5 judged as 3e5. Afterwards nothing changes: no limit, no Ncrit, no contour, no
-dropped point. A fit residual above the product's limit of 6.5e-4 chords ends set A or B, by name.
+Before the estimate is computed the judge must refuse three planted faults, with a tunnel table in the place of the estimate: the drag 10 % off, the angle 0.5 degrees off, and the Re 3e5 table judged as 2e5. Afterwards no limit, Ncrit, contour or point changes.
 
-## 6. What it can and cannot do
+It cannot judge the drag at Ncrit 2 and 4, any drag in water, Re above 3e5 with two tunnels, or a cfdw section. No label, rank or drag of the product changes; the result goes to the Owner. Cost: tables typed twice and seconds of computing, no solver, nothing bought.
 
-It can show a bias that XFOIL and the network share. It cannot judge the drag at Ncrit 2 and 4, above Re 3e5 with two tunnels, or a cfdw section. No label, rank or drag changes; the result goes to the Owner. Cost: two tables typed twice, seconds of computing, no solver, nothing bought.
-
-**Open for the lenses:** the limit of 0.05; Ncrit 9 as the counted value; whether 3.5e5 to 5e5 may count with one tunnel.
+**Sources beyond `measured-data.md`:** Drela 1989, `http://web.mit.edu/drela/Public/papers/xfoil_sv.pdf` (pages 7 to 9 and 12, as images); Sharpe and Hansman, `https://arxiv.org/pdf/2503.16323`.
