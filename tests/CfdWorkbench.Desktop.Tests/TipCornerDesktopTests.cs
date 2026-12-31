@@ -747,16 +747,6 @@ public static class TipCornerDesktopTests
             if (!(moved > 1e-4)) throw new InvalidOperationException($"The drag did not move the point: {moved * 1e3:F3} mm");
             if (held.Count < 40) throw new InvalidOperationException($"Too few held frames sampled: {held.Count}, expected ≥ 40");
             if (free.Count < 20) throw new InvalidOperationException($"Too few free frames sampled: {free.Count}, expected ≥ 20");
-            // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
-            const double HeldP95Ceiling = 14.2, FreeP95Ceiling = 138.1;
-            double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
-            double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
-            if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
-            {
-                string over = FormattableString.Invariant(
-                    $"Ruling 291 ceilings: held p95 {heldP95:F2} ms (ceiling {HeldP95Ceiling}), free p95 {freeP95:F2} ms (ceiling {FreeP95Ceiling})");
-                throw heldP95 > HeldP95Ceiling ? new InvalidOperationException(over) : new FreeDragOverCeilingException(over);
-            }
             // F1: a reconcile that keeps every selected point keeps the selection, so a drag raises no SelectionChanged.
             if (selectionChanges != 0) throw new InvalidOperationException($"The {2 * Steps}-frame drag raised SelectionChanged {selectionChanges} times, expected 0");
             // The Tracing strip under the plan wraps: a strip that showed the hover text and then the drag readout in one frame changed
@@ -771,6 +761,17 @@ public static class TipCornerDesktopTests
             // counts a frame's window when the next frame opens it.
             int steadyHeld = Enumerable.Range(1, frames.Count - 2).Count(i => frames[i].Held && frames[i - 1].Held);
             ExpectHeldFanout(gesture?.Fanout, steadyHeld);
+            // Last, so that a run forgiven for its free ceiling (TwoOfThree) has passed every other assertion.
+            // Ruling 291: regression ceilings, not spec A7 (16.7 ms is the target, not met).
+            const double HeldP95Ceiling = 14.2, FreeP95Ceiling = 138.1;
+            double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
+            double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
+            if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
+            {
+                string over = FormattableString.Invariant(
+                    $"Ruling 291 ceilings: held p95 {heldP95:F2} ms (ceiling {HeldP95Ceiling}), free p95 {freeP95:F2} ms (ceiling {FreeP95Ceiling})");
+                throw heldP95 > HeldP95Ceiling ? new InvalidOperationException(over) : new FreeDragOverCeilingException(over);
+            }
         }
         finally { window.Close(); }
     }
