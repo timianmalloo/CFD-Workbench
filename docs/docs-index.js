@@ -33095,7 +33095,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e33f56f392c76dc72f97daca9d2dbd2354fb428acce1e61ae10abef24d0163be"
+      "sourceSha256": "3783c5b3529a4ecb38156c7d607b4d1cf968298180c2259f48cc9cccf0799600"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38261,5 +38261,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d3b9492a378f206bcc6623d86b27738ccc7cdf5dc8203c7936bcaeb2de45646b"
+  "graphSha256": "617646e43df3969fc1a58c7e47feafa1af90910d8a6189c6863a64a86447d530"
 };
