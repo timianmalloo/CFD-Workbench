@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T19:25:41Z",
+  "generated": "2026-12-31T20:23:37Z",
   "audit": [
     {
       "actor": null,
@@ -61383,6 +61383,134 @@ window.AUDIT_DATA = {
     {
       "actor": null,
       "artifacts": [
+        "docs/proof/xs-r11-tip-strips/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T11:28:56Z",
+      "done_when": "Three tests judged by rules committed first, with data and script in git",
+      "goal": "Test whether tip strips past 30 degrees of sweep spoil the drag of a wing",
+      "id": "al-01MB5XRDYH89MZBC84STS9VYF6",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "XS r11: three tests of the tip strips past 30 degrees on the sheared ellipse C, with B, R and a plain ellipse; rules committed before the run",
+      "session": "xs-r11",
+      "shortname": "xs-r11-tip-strips",
+      "skill": "implement",
+      "summary": "Share of the profile drag past 30 degrees: C 3.2 %, R 1.46 %, C3 1.15 %, B 0.39 %. Cut test: B holds, C, R and C3 fail on profile drag at 10 kn. Span efficiency holds on all. Induced drag at 64 strips is 1.0 to 1.2 % under its limit on every wing. No product change.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r11-tip-strips/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T11:36:49Z",
+      "done_when": "Test 4 is judged by a rule committed first and recorded",
+      "goal": "Settle whether the inboard strips of the cut wing take more drag only because they lift more",
+      "id": "al-01MB5Y6VHVVJK82EAF6F2CG034",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Test 4 of XS r11: the cut wing's inboard strips against the whole wing's at equal local lift, 10 kn, C, C3 and R, within 1 percent of the profile drag",
+      "session": "xs-r11",
+      "shortname": "xs-r11-equal-lift",
+      "skill": "implement",
+      "summary": "Fails on every wing: C 2.7, C3 2.7, R 6.3, B 2.5 % at Ncrit 4. Half to four fifths sits in the last strip before the cut, a free end that the test forces to full lift. At equal lift of the whole inboard part C3 and R are within 0.6 %, shown only.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r11-tip-strips/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T11:48:46Z",
+      "done_when": "The named sentences and the threshold are corrected, the judge runs again, the gates are green",
+      "goal": "Meet the conditions of the read of record",
+      "id": "al-01MB5YWQCDRTR5HA2R0Z3DXSX8",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "XS r11: the plain ellipse stands on the 1 percent line, and control b is judged at the registered 1e-9",
+      "session": "xs-r11",
+      "shortname": "xs-r11-read-closed",
+      "skill": "implement",
+      "summary": "The plain ellipse misses at 10 kn (1.0045 percent) and passes at 15 (0.9957). Control b holds at 1e-9 (8.3e-11). No verdict changed.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r11-tip-strips/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T12:32:45Z",
+      "done_when": "Test 5 is judged on five wings not looked at, by a rule committed first",
+      "goal": "Settle whether 10 knots may enter an order for wings with swept tip strips",
+      "id": "al-01MB61D90HNF4XW5CCFGSYQK72",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Test 5 of XS r11: inboard profile drag at equal lift of the whole inboard part, limit 1 percent, five new wings",
+      "session": "xs-r11",
+      "shortname": "xs-r11-test-5",
+      "skill": "implement",
+      "summary": "Fails: ellipse 1.63, Elliptical 2.20, Low Sweep High Camber 2.37 % at Ncrit 4; S1 holds with 0.65; S2 has no value, its outermost strip stands at 279 degrees. 10 kn stays out of every order.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r13-lattice-floor/README.md",
+        "tests/CfdWorkbench.Analysis.Tests/LatticeFixtureTests.cs"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T15:40:55Z",
+      "done_when": "The cause and the size are measured, F-22 is red on the plant and green without it, the whole Analysis harness is green",
+      "goal": "Give the floor of the lattice its row and its check (Rulings 438 and 441)",
+      "id": "al-01MB6C5TCDERDJ9FK34MH2J4J0",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "The floor of the lattice: the induced drag is about 1 percent low; cause, size over the wings that we offer, whether it moves an order, the smallest honest mend; build the row and the check",
+      "session": "xs-r13",
+      "shortname": "xs-r13-lattice-floor",
+      "skill": "implement",
+      "summary": "The drag sum reads the wash at the middle of the width of a strip: -0.95 % on an exact ellipse at 64 strips, +0.02 % at the middle angle. 0.9 to 1.2 % low on fourteen wings, no order moves. F-22 pins it; FR-354 holds the mend. The plant showed that InRange let NaN pass: class TEST-NAN, FR-355.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/wing-family/README.md"
+      ],
+      "datetime": "2026-12-31T14:28:00Z",
+      "done_when": "Family, table, comparison, compact set, held-back seeds and planted faults stand",
+      "duration_seconds": 6994.0,
+      "goal": "Every change of the mesher shows which wings got better or worse",
+      "id": "al-01MB680A73W8NV3ACNTHGGV49M",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Round MS r5, part 1: a permanent family of drawable wings as a test of every change of the mesher, with a first table",
+      "session": "ms-r5",
+      "shortname": "ms-r5-wing-family",
+      "skill": "implement",
+      "started_at": "2026-12-31T12:31:26Z",
+      "summary": "100 wings, 12 held back. 70 of 88 pass at 1.40 um and 57 within 0.3 mm in plan; 54 and 44 at 1.15 um. No recipe outline is within 0.3 mm. Four planted faults found.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
         "docs/design/local-verdict-speed.md"
       ],
       "compiled": false,
@@ -61685,138 +61813,61 @@ window.AUDIT_DATA = {
     {
       "actor": null,
       "artifacts": [
-        "docs/proof/xs-r11-tip-strips/README.md"
+        "docs/proof/council-live-run-2/README.md",
+        "docs/adr/0020-compute-mediated-multi-model-rigor-council.md"
       ],
       "compiled": false,
-      "datetime": "2026-12-31T11:28:56Z",
-      "done_when": "Three tests judged by rules committed first, with data and script in git",
-      "goal": "Test whether tip strips past 30 degrees of sweep spoil the drag of a wing",
-      "id": "al-01MB5XRDYH89MZBC84STS9VYF6",
-      "kind": "skill",
-      "outcome": "success",
-      "prompt": "XS r11: three tests of the tip strips past 30 degrees on the sheared ellipse C, with B, R and a plain ellipse; rules committed before the run",
-      "session": "xs-r11",
-      "shortname": "xs-r11-tip-strips",
-      "skill": "implement",
-      "summary": "Share of the profile drag past 30 degrees: C 3.2 %, R 1.46 %, C3 1.15 %, B 0.39 %. Cut test: B holds, C, R and C3 fail on profile drag at 10 kn. Span efficiency holds on all. Induced drag at 64 strips is 1.0 to 1.2 % under its limit on every wing. No product change.",
-      "tags": [],
-      "tier": "T1",
-      "tool": null
-    },
-    {
-      "actor": null,
-      "artifacts": [
-        "docs/proof/xs-r11-tip-strips/README.md"
-      ],
-      "compiled": false,
-      "datetime": "2026-12-31T11:36:49Z",
-      "done_when": "Test 4 is judged by a rule committed first and recorded",
-      "goal": "Settle whether the inboard strips of the cut wing take more drag only because they lift more",
-      "id": "al-01MB5Y6VHVVJK82EAF6F2CG034",
-      "kind": "skill",
-      "outcome": "success",
-      "prompt": "Test 4 of XS r11: the cut wing's inboard strips against the whole wing's at equal local lift, 10 kn, C, C3 and R, within 1 percent of the profile drag",
-      "session": "xs-r11",
-      "shortname": "xs-r11-equal-lift",
-      "skill": "implement",
-      "summary": "Fails on every wing: C 2.7, C3 2.7, R 6.3, B 2.5 % at Ncrit 4. Half to four fifths sits in the last strip before the cut, a free end that the test forces to full lift. At equal lift of the whole inboard part C3 and R are within 0.6 %, shown only.",
-      "tags": [],
-      "tier": "T1",
-      "tool": null
-    },
-    {
-      "actor": null,
-      "artifacts": [
-        "docs/proof/xs-r11-tip-strips/README.md"
-      ],
-      "compiled": false,
-      "datetime": "2026-12-31T11:48:46Z",
-      "done_when": "The named sentences and the threshold are corrected, the judge runs again, the gates are green",
-      "goal": "Meet the conditions of the read of record",
-      "id": "al-01MB5YWQCDRTR5HA2R0Z3DXSX8",
-      "kind": "skill",
-      "outcome": "success",
-      "prompt": "XS r11: the plain ellipse stands on the 1 percent line, and control b is judged at the registered 1e-9",
-      "session": "xs-r11",
-      "shortname": "xs-r11-read-closed",
-      "skill": "implement",
-      "summary": "The plain ellipse misses at 10 kn (1.0045 percent) and passes at 15 (0.9957). Control b holds at 1e-9 (8.3e-11). No verdict changed.",
-      "tags": [],
-      "tier": "T1",
-      "tool": null
-    },
-    {
-      "actor": null,
-      "artifacts": [
-        "docs/proof/xs-r11-tip-strips/README.md"
-      ],
-      "compiled": false,
-      "datetime": "2026-12-31T12:32:45Z",
-      "done_when": "Test 5 is judged on five wings not looked at, by a rule committed first",
-      "goal": "Settle whether 10 knots may enter an order for wings with swept tip strips",
-      "id": "al-01MB61D90HNF4XW5CCFGSYQK72",
-      "kind": "skill",
-      "outcome": "success",
-      "prompt": "Test 5 of XS r11: inboard profile drag at equal lift of the whole inboard part, limit 1 percent, five new wings",
-      "session": "xs-r11",
-      "shortname": "xs-r11-test-5",
-      "skill": "implement",
-      "summary": "Fails: ellipse 1.63, Elliptical 2.20, Low Sweep High Camber 2.37 % at Ncrit 4; S1 holds with 0.65; S2 has no value, its outermost strip stands at 279 degrees. 10 kn stays out of every order.",
-      "tags": [],
-      "tier": "T1",
-      "tool": null
-    },
-    {
-      "actor": null,
-      "artifacts": [
-        "docs/proof/xs-r13-lattice-floor/README.md",
-        "tests/CfdWorkbench.Analysis.Tests/LatticeFixtureTests.cs"
-      ],
-      "compiled": false,
-      "datetime": "2026-12-31T15:40:55Z",
-      "done_when": "The cause and the size are measured, F-22 is red on the plant and green without it, the whole Analysis harness is green",
-      "goal": "Give the floor of the lattice its row and its check (Rulings 438 and 441)",
-      "id": "al-01MB6C5TCDERDJ9FK34MH2J4J0",
-      "kind": "skill",
-      "outcome": "success",
-      "prompt": "The floor of the lattice: the induced drag is about 1 percent low; cause, size over the wings that we offer, whether it moves an order, the smallest honest mend; build the row and the check",
-      "session": "xs-r13",
-      "shortname": "xs-r13-lattice-floor",
-      "skill": "implement",
-      "summary": "The drag sum reads the wash at the middle of the width of a strip: -0.95 % on an exact ellipse at 64 strips, +0.02 % at the middle angle. 0.9 to 1.2 % low on fourteen wings, no order moves. F-22 pins it; FR-354 holds the mend. The plant showed that InRange let NaN pass: class TEST-NAN, FR-355.",
-      "tags": [],
-      "tier": "T1",
-      "tool": null
-    },
-    {
-      "id": "al-01MB6S1BA963J6YFB24JCHEH39",
-      "shortname": "cn-r7-live-council",
       "datetime": "2026-12-31T19:25:40Z",
-      "session": "cn-r7",
+      "done_when": "The points a to d of the contract, the nine conditions of the lens, each red first; the second live run is the Coordinator's",
+      "duration_seconds": 17384.0,
+      "git": {
+        "branch": "8w/cn-r7-live-council",
+        "pushed": null,
+        "sha": "5e4907fbfe40f7a5366aaac146511fba43e07c34",
+        "short": "5e4907fbf"
+      },
+      "goal": "A live council that ends with a certified draft and a closing answer, and shows a person its time and cost",
+      "id": "al-01MB6S1BA963J6YFB24JCHEH39",
+      "kind": "skill",
+      "outcome": "partial",
       "prompt": "Round CN r7: the council after its first live run (2026-12-31). No model is cut off by us; a draft that fails goes back to its model with line, token and expected form, at most twice; the coordinator's failure passes the role on; progress, waiting time, skip and each stage on disk in the command line; honest likely and highest cost; a money stop that the person sets; the nine conditions of the AI Systems lens; no live model call by the author.",
+      "session": "cn-r7",
+      "shortname": "cn-r7-live-council",
+      "skill": "implement",
+      "started_at": "2026-12-31T14:35:56Z",
       "summary": "The first live council paid for 13 calls and gave no design: our own output limit cut Claude Fable in four stages and Gemini in two, three of four drafts wrote a station as 0.55 where the language needs 55 %, and nobody replaced the silent coordinator. Now the allowance follows each model's own page, the parser names the missing unit, a draft is mended by its own model at most twice and every other change of a mend is named, the closing role passes on, a dropped connection costs one repeat and then one seat, each stage is on disk before the next one spends, and a person can skip a model or set a stop in dollars. ADR-0020 Amendment 2 is proposed (8n calls, Ruling 442 D3). The pass rule of the second live run stands in docs/proof/council-live-run-2.",
+      "tags": [
+        "council"
+      ],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "id": "al-01MB6WBEE1EE64JNB4TEHHJ49S",
+      "shortname": "cn-r7-astra-findings",
+      "datetime": "2026-12-31T20:23:37Z",
+      "session": "cn-r7",
+      "prompt": "CN r7, after the read of GPT-6.3 Astra (BLOCK on 0a337f861): five findings on money, keys, cut streams, dropping any model and a crash, each red first as a sequence; then a fresh branch on joint 10 without ST r6; the terms of the second live run (30 dollars, 40 in all) with the cost of each round.",
+      "summary": "Nine sequences were red on the old code and are green: spent and set-aside money never pass the amount of the person together, a repeat is judged after its delay, a silent request counts in full, too small an amount is refused before the start, an echoed key reaches no record, a stream without the closing event of its provider is cut, and any waiting model can be dropped. A tenth checks that the amount of a request is stored before it leaves and counts at the next start. The Studio lists each waiting model with its running time and its own button. All commits were picked onto joint 10 without a conflict.",
       "kind": "skill",
       "skill": "implement",
       "tool": null,
       "actor": null,
       "artifacts": [
-        "docs/proof/council-live-run-2/README.md",
-        "docs/adr/0020-compute-mediated-multi-model-rigor-council.md"
+        "docs/proof/council-live-run-2/README.md"
       ],
       "tags": [
         "council"
       ],
       "outcome": "partial",
       "compiled": false,
-      "goal": "A live council that ends with a certified draft and a closing answer, and shows a person its time and cost",
-      "done_when": "The points a to d of the contract, the nine conditions of the lens, each red first; the second live run is the Coordinator's",
+      "goal": "The five findings of the reader of record are held, each shown as a sequence",
+      "done_when": "Ten sequence checks green, the branch stands on joint 10, one hash for the delta read",
       "tier": "T2",
-      "started_at": "2026-12-31T14:35:56Z",
-      "duration_seconds": 17384.0,
       "git": {
-        "sha": "5e4907fbfe40f7a5366aaac146511fba43e07c34",
-        "short": "5e4907fbf",
-        "branch": "8w/cn-r7-live-council",
+        "sha": "3ee3c39c4901134c8b7903fe4e8e450266865dda",
+        "short": "3ee3c39c4",
+        "branch": "8w/cn-r7-on-joint10",
         "pushed": null
       }
     }

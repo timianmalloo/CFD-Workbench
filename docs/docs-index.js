@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b4b3408345a419126ba2d96b74fc95a7cd83e88eb9ee30e77cb6b9c08fe05fa8"
+      "sourceSha256": "61bbcfb18b9af6035e2299bfdbad841367ddf2636bc258437a3e9dd022755a91"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -23600,6 +23600,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "1646f7378b02642dd23a6b88a34fc74fce098505edc9be68faf93772d364d6ee"
     },
     {
+      "id": "proof-council-live-run-2",
+      "path": "docs/proof/council-live-run-2/README.md",
+      "title": "Second live council run: the pass rule, written before the run",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@cn-r7",
+      "phase": "validation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The second live run of the design council passes when the four named models all answer in the three rounds, at least one draft is certified, and one closing answer exists. A small program applies the rule to the stored report; the first run fails it.",
+      "tags": [
+        "council",
+        "wing-design",
+        "live-run",
+        "evaluation"
+      ],
+      "links": [
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "88551686a374531b7cc3e5e66ddfa38f453d5553930d00bd47697288bea22918"
+    },
+    {
       "id": "proof-cpv-captures",
       "path": "docs/proof/cpv/captures.md",
       "title": "CPV captures of the Cp-coloured Section profile against the approved mockups",
@@ -38130,6 +38160,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-council-intent-rev4"
     },
     {
+      "id": "surface-proof-council-live-run-2-readme",
+      "path": "docs/proof/council-live-run-2/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-live-run-2"
+    },
+    {
       "id": "surface-proof-council-native-design-readme",
       "path": "docs/proof/council-native-design/README.html",
       "title": "Readme",
@@ -38593,5 +38631,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "68e70908f854c6b4eedd2006d234655c3eb0a1a5eec0979c2f0683b03f08079b"
+  "graphSha256": "df626ca65374082705bbc6cc4ae8380ca52ea6290c3155b74c857c998aa2a9d9"
 };
