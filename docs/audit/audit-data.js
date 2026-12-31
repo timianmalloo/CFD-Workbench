@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T02:01:15Z",
+  "generated": "2026-12-31T02:02:26Z",
   "audit": [
     {
       "actor": null,
@@ -60403,6 +60403,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Take the UX read into the ST r6 design",
       "done_when": "Texts and reasons in the design, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB4XB4H6MJ8SYK4SDHBKFV7R",
+      "shortname": "st-r6-design-6",
+      "datetime": "2026-12-31T02:02:26Z",
+      "session": "st-r6",
+      "prompt": "ST r6: the whole load goes into text A, F keeps the drag",
+      "summary": "Text A names the load on the front wing alone, also where C, H or I stands.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Text A says in every state that the front wing alone carries the load",
+      "done_when": "Committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],
