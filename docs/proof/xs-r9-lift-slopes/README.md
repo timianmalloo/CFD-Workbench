@@ -43,6 +43,9 @@ All of this is committed first.
 - **Estimate:** the product on the catalog section at its own thickness, by the path of XS r7 (spline, 101 stations, fit), at the same Re, Ncrit 9, angles in steps of 0.25 degrees. The slope is the least-squares line between zero lift and the **design lift: 0.51** for NACA 44xx (the mean line NACA 64 of Report 824 has 0.76
   at 6 % camber, scaled to 4 %), **0.4** for 64₁-412 and **0.30** for 230xx (Report 824). XFOIL 6.99 the same way, with the points that converge. Above Re 1e6 the product marks its own values; they are computed here all the same.
 - **Is it the same section?** The catalog ordinates are compared with the tables of TN 1945 at ten stations a side. More than 1e-3 chords ends the section, by name.
+- **The tunnel's own section** (the CFD lens, 2026-12-31, in the place of the catalog section and of the five sections of section 1). "The estimate, XFOIL and the lattice take the ordinates that TN 1945 prints, typed twice, the edge as printed. Counted: every cambered section of the report no thicker than the thickest cambered section
+  of the catalog; none is chosen. The fit residual is taken at the printed points; above 6.5e-4 chords a section ends, by name. 'High in general' needs a positive mean q on four fifths of the counted sections, rounded up, and Student's t for their number. The catalog shapes of NACA 4412 and 64₁-412 are shown beside. Chosen before any
+  estimate." **That leaves 12 of the 13 cambered sections:** the thickest cambered one of the catalog is NACA 4415, 15.0 %, so only 64₃-418 is out. The lens had not seen the list when it wrote this. Ten of the twelve must then have a positive mean q, and t is 2.20 where all twelve have a point.
 - **For each section and Re:** q = slope of the estimate / slope measured - 1, with U_q = U / slope. *High* when q > U_q, *low* when q < -U_q, else *within*.
 - **In general:** at each Re the mean of q over the five sections, with the interval of Student's t for five sections (95 %, 2.78 standard errors). The sections are the sample, not the 20 points.
 
@@ -115,4 +118,4 @@ the lattice can take **the tunnel's own section**, as XS r8 did for the Eppler 3
 
 **The judge finds its planted faults:** the measured slopes in the place of the estimate give "within"; 5 % more gives "high in general"; 5 % more on two sections alone does not.
 
-Held here: the CFD lens says first which sections are computed (section 6).
+The CFD lens has said which sections are computed: the tunnel's own (section 3). No estimate exists yet; the ordinates are typed twice first (`typing-task.md`).

@@ -15,7 +15,7 @@ summary: >-
 
 # XS r9: the ordinates to type from NACA TN 1945
 
-**This page holds no value. Second typist: do not open any other file of this folder; `sections.py` holds some of these numbers.** Wait for the word of the coordinator: the CFD lens has not yet said that the study takes these sections.
+**This page holds no value. Second typist: do not open any other file of this folder; `sections.py` holds some of these numbers.** The CFD lens has said that the study takes these sections.
 
 **The source.** `https://archive.org/download/NASA_NTRS_Archive_19930082618/NASA_NTRS_Archive_19930082618.pdf`, tables I to XV:
 
@@ -26,7 +26,7 @@ summary: >-
 | 20 | 22 | VIII 63₂-415; IX 65₂-415; X 66₂-415 |
 | 21 | 23 | XI 0012; XII 4412; XIII 4415; XIV 23012; XV 23015 |
 
-**Order, if time is short:** the 13 cambered sections first, XII, XIII, II, XIV, XV, then I, III, IV, VI, VII, VIII, IX, X; the two symmetric ones, V and XI, last.
+**Order:** the 12 cambered sections that count first: XII, XIII, II, XIV, XV, then I, III, VI, VII, VIII, IX, X. Then the two symmetric ones, V and XI, which are shown. Table IV (64₃-418) is not needed.
 
 **How.** Type from a picture of the page at 2,500 pixels of width or more. Do not use the text layer of the PDF: it is wrong in many places. Type each number as it is printed, in percent of the chord, with its sign and all its decimals. Never correct a number that looks wrong; write what is printed and a remark.
 
