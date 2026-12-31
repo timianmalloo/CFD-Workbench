@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T21:17:46Z",
+  "generated": "2026-12-31T22:02:14Z",
   "audit": [
     {
       "actor": null,
@@ -61549,6 +61549,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB72012DWFK0GMEHNBYKJ5HA",
+      "shortname": "joint-11",
+      "datetime": "2026-12-31T22:02:14Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/joint-11 into main",
+      "summary": "FR-200 (MS r3): the distance of the meshed wing from the drawing is measured and stored with each run, shown beside the result, and above 3 mm a run starts only by a button that names it (\"Solve with a squared tip, 10.5 mm from your design\"); a typed confirm is refused by name; runs on two shapes are not compared. The quality measures of a mesh moved from the tests into Core, unchanged on the 88 wings. FS r1: the design and the study for tuned sections at root, middle and tip from pressure recovery; today's sections stay until a gain is proven. recount_seconds=0 (docs_only=False). hosted_run=53040210209. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 18.0 ms of 400; worst gap of the dispatcher during the preview 18.0 ms of 400; worst gap of the dispatcher during the preview 18.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 131.90 median 51.48 max 135.75 (update median 49.80, render median 1.79); held n=89 p95 9.87 median 6.81 max 64.56 (update median 2.61, render median 3.41) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 97.9 ms of 200; Studio mount 57.4 ms of 200; Studio mount 66.4 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 0.9 ms of 50 (0.9, 1.0, 0.7); warm toggle to Studio 1.4 ms of 50 (2.1, 1.4, 1.4); warm toggle to Manual Workbench 0.6 ms of 50 (0.7, 0.6, 0.5); warm toggle to Studio 1.5 ms of 50 (1.8, 1.5, 1.1); warm toggle to Manual Workbench 0.4 ms of 50 (0.6, 0.4, 0.4); warm toggle to Studio 1.1 ms of 50 (3.6, 1.1, 1.0) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1220.3 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1370.6 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1293.6 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 7.0 ms of 250; viewport frame build 0.9 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.7 ms of 33 (15.7, 17.7, 15.3); 50k-triangle orbit frame build (30 fps) 16.1 ms of 33 (16.1, 16.5, 15.2); 50k-triangle orbit frame build (30 fps) 15.2 ms of 33 (15.2, 14.3, 21.6) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 2.72; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.17 ms of 3 at load 7.15; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 1.21.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 436, 439 D5, 443 D4 and D6. Open: no mesher holds the eight recipes within 0.3 mm yet, so nothing chooses a mesher by itself; the check for not-a-number in the moved measures; the XFOIL runs of the section study.",
+      "done_when": "Readers of record: the Coordinator (FR-200, after two reads by GPT-6.3 Astra), four lenses and Grok 4.7 as advice (FS r1); authors Opus 5.6 and Codex GPT-6.3 Astra.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-31T21:49:34Z",
+      "duration_seconds": 760.0
     }
   ],
   "changes": [
