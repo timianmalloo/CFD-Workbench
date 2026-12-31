@@ -39,6 +39,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs" / "ai-forward-pack" / "scripts"))
+import coord_rulings  # noqa: E402  (the one definition of the register)
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -73,10 +76,9 @@ PS_ASSIGN = re.compile(r"^\s*(\$[\w:]+)\s*=(.*)$")
 PS_VAR = re.compile(r"\$[\w:]+")
 PS_MARKER = re.compile(r"#\s*reader-share:\s*reviewed\s+\S+", re.IGNORECASE)
 # C# (T9, coordinator grant 2026-12-16): `// reader-share: reviewed Ruling <n>` on the hit's line or the line before, where
-# Ruling <n> is a heading in docs/notes/rulings.md and (file, n) is in CS_MARKER_ALLOWED. One line carries it: SetupExecutor.HoldAgainstWrites (Ruling 340), which
+# Ruling <n> is a heading in the ruling register and (file, n) is in CS_MARKER_ALLOWED. One line carries it: SetupExecutor.HoldAgainstWrites (Ruling 340), which
 # refuses writes and deletes to the checked WSL image through the import on purpose.
 CS_MARKER = re.compile(r"//\s*reader-share:\s*reviewed\s+Ruling\s+(\d+)\b")
-RULING_HEADING = re.compile(r"^#+\s*Ruling\s+(\d+)\b", re.MULTILINE)
 # The reviewed (file, ruling) pairs, each allowed exactly one marker. A marker elsewhere, or a second one, fails until reviewed.
 CS_MARKER_ALLOWED = {("src/CfdWorkbench.Analysis/SolverSetup/SetupExecutor.cs", 340)}
 
@@ -103,11 +105,8 @@ def cs_markers(text: str) -> list[tuple[int, int]]:
 
 
 def known_rulings(root: Path) -> set[int]:
-    """The ruling numbers headed in docs/notes/rulings.md; empty when the file is missing (every marker then fails)."""
-    path = root / "docs" / "notes" / "rulings.md"
-    if not path.exists():
-        return set()
-    return {int(n) for n in RULING_HEADING.findall(path.read_text(encoding="utf-8", errors="replace"))}
+    """The ruling numbers over every volume; empty when there is no register (every marker then fails)."""
+    return {entry.number for entry in coord_rulings.rulings(root)}
 
 
 def _cs_marked(lines: list[str], i: int, rulings: set[int], rel: str, allowed: set[tuple[str, int]]) -> bool:
@@ -318,7 +317,11 @@ def main(argv: list[str]) -> int:
     if "--self-test" in argv:
         return self_test()
     root = Path(argv[argv.index("--root") + 1]) if "--root" in argv else Path(__file__).resolve().parent.parent
-    found = scan_tree(root)
+    try:
+        found = scan_tree(root)
+    except coord_rulings.RegisterError as exc:
+        print(f"READER-SHARE {exc}")
+        return 1
     for rel, hits in found.items():
         for number, line in hits:
             print(f"READER-SHARE: {rel}:{number}: {line}")

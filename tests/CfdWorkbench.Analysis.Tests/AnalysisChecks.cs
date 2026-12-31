@@ -23,26 +23,25 @@ internal static class AnalysisChecks
 
     internal static int Run(string[] args)
     {
-        // Readiness tier: never spawned by tools/run-tests.sh, which calls this harness with no arguments.
-        if (args.Contains("--readiness"))
-        {
-            LatticeFixtureTests.RunReadiness();
-            RunStoreTests.RunReadiness();
-            FreshnessTests.RunReadiness();
-            PanelCpTests.RunReadiness();
-            StripFixtureTests.RunReadiness();
-            SectionSeamTests.RunReadiness();
-            TipCavitationTests.RunReadiness();
-            DxSectionTests.RunReadiness();
-            SectionForceTests.RunReadiness();
-            ProjectionTests.RunReadiness();
-            PolarSeamTests.RunReadiness();
-            PolarNumericsTests.RunReadiness();
-            return Finish();
-        }
         (int Index, int Count)? part;
         try { part = ParsePart(args); }
         catch (ArgumentException error) { Console.WriteLine("FAIL PARTITION " + error.Message); return 1; }
+        // Readiness tier: tools/readiness-ring.sh starts it, in parts; tools/run-tests.sh never does. The hints are the summed COST
+        // lines of a run of 2026-12-30 (Release, ARM64 laptop); a stale hint costs balance, never coverage.
+        if (args.Contains("--readiness"))
+        {
+            var tier = new (int CostHintMs, Action Run)[]
+            {
+                (8760, LatticeFixtureTests.RunReadiness), (852, RunStoreTests.RunReadiness), (623, FreshnessTests.RunReadiness),
+                (145, PanelCpTests.RunReadiness), (1279, StripFixtureTests.RunReadiness), (3428, SectionSeamTests.RunReadiness),
+                (3302, TipCavitationTests.RunReadiness), (5739, DxSectionTests.RunReadiness), (15636, SectionForceTests.RunReadiness),
+                (1311, ProjectionTests.RunReadiness), (152, PolarSeamTests.RunReadiness), (194, PolarNumericsTests.RunReadiness),
+            };
+            int[] share = Assign(tier.Select(suite => suite.CostHintMs).ToArray(), part?.Count ?? 1);
+            for (int i = 0; i < tier.Length; i++)
+                if (part is not { } mine || share[i] == mine.Index - 1) tier[i].Run();
+            return Finish();
+        }
         // B4 (ANALYSIS-HARNESS-GROWTH): the fast ring runs this harness as parts, `--part=k/n`. A group is one test class and
         // runs whole, because checks inside a class share fixtures (F-6's trio feeds F-15, F-15b). Every group lands in exactly
         // one part: groups are placed longest first onto the least-loaded part by CostHintMs (ties to the lower part), the same
