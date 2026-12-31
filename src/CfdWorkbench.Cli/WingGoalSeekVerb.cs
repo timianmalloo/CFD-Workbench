@@ -885,7 +885,7 @@ internal static class WingGoalSeekVerb
 
         if (kind == WingReportModels.GoalSeekArtifactKind)
         {
-            var report = DeserializeStrict<WingGoalSeekReport>(rawText);
+            var report = WingShapeSteps.Judged(DeserializeStrict<WingGoalSeekReport>(rawText));
             foreach (var c in report.Candidates)
                 _ = WingReportModels.VerifyAndDecodeFoilDsl(c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash);
 
@@ -1125,6 +1125,7 @@ internal static class WingGoalSeekVerb
             string gdStr = c.Feasible && c.GuardVerdict.Passed ? "OK" : "FAIL";
             await output.WriteLineAsync($"{rankStr,4} | {c.ArchetypeTitle,-20} | {secStr,-30} | {dragStr,-16} | {vcStr,6} | {gdStr}");
         }
+        await output.WriteLineAsync("Each wing is a recipe for your brief, measured. Workbench did not search for a better one.");
         await output.WriteLineAsync("Note: Low-order Tier-2 screening output (Tier2UnverifiedFor3dRans) — 3D RANS verification required.");
     }
 
@@ -1159,7 +1160,7 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync($"EXPLAIN WING GOAL-SEEK | {report.Brief.Discipline} | {WaterText(report.Brief)} | Status: {report.VerificationStatus} | Evaluations: {report.EvaluationsRun}");
         foreach (var c in candidates)
         {
-            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
+            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
             foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");

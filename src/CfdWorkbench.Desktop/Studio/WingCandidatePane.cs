@@ -162,8 +162,8 @@ internal sealed class WingCandidatePane : StackPanel
             if (c.CandidateId == id) index = candidates.Items.Count;
             candidates.Items.Add(row);
         }
-        // A wing outside a constraint is shown, and it is never the one that is chosen for the person.
-        if (candidates.Items.Count > 0 && !(id is null && (candidates.Items[index] as ListBoxItem)?.Tag is WingGoalSeekCandidateResult { Feasible: true, Misses: 2 })) candidates.SelectedIndex = index;
+        // A wing outside a constraint is shown, and it is never the one that is chosen for the person. Neither is one whose place is that of an earlier rule.
+        if (candidates.Items.Count > 0 && !(id is null && (candidates.Items[index] as ListBoxItem)?.Tag is WingGoalSeekCandidateResult { Feasible: true, Misses: 2 } or WingGoalSeekCandidateResult { RankedByEarlierRule: true })) candidates.SelectedIndex = index;
     }
 
     private void HandleKeys(object? sender, KeyEventArgs e)
@@ -208,7 +208,7 @@ internal sealed class WingCandidatePane : StackPanel
         string warnings = string.Join(" ", c.GuardVerdict.Warnings.Where(w => !w.StartsWith("Suction-peak air-dam", StringComparison.Ordinal)).Select(w => WingUserText(w, "Screening warning.")));
         string rules = string.Join(" · ", c.RuleCitations.Select(r => r.Title));
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +
-            string.Concat(WingLines(c, report.Brief.StatedLimits).Concat(c.SmallestMargin is null ? [] : [StudioCopy.WingScreenScope(report.Brief.DepthM.ToString("0.##", CultureInfo.InvariantCulture))]).Select(l => l + "\n")) +
+            string.Concat(WingLines(c, report.Brief.StatedLimits).Concat(c.Feasible ? [StudioCopy.WingRecipesMeasured, StudioCopy.WingGridUncertainty] : []).Concat(c.SmallestMargin is null ? [] : [StudioCopy.WingScreenScope(report.Brief.DepthM.ToString("0.##", CultureInfo.InvariantCulture))]).Select(l => l + "\n")) +
             (c.Feasible ? $"Trim · {WingUserText(c.Proxies.FuselageTrimProvenance, "not applied")}" : WingGuardReason(c)) +
             (c is { Feasible: true, Misses: 2 } ? "\n" + StudioCopy.WingPromoteOutside : "") + (warnings.Length == 0 ? "" : $"\n{warnings}") + (rules.Length == 0 ? "" : $"\nRules · {rules}");
         ToolTip.SetTip(detail, string.Join("\n", c.RuleCitations.Select(r => r.Title)));

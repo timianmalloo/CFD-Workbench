@@ -54,20 +54,53 @@ public sealed class MultiFidelityGoalSeeker
     private static readonly double[] CavEtas = [0.0, 0.25, 0.50, 0.75, 0.92];
 
     private readonly IWingMethod method;
+    /// <summary>The same method on twice the strips, for the wings that a search leaves. Null for a method that is given from outside.</summary>
+    private readonly MultiFidelityGoalSeeker? doubled;
     private readonly Section2dEvaluator sectionEvaluator;
     private readonly Tier1StationScreener tier1Screener;
 
+    /// <summary>
+    /// The inner search over twist, sweep and thickness. No product path sets it (Ruling 440): the recipe is measured and offered. Its own checks
+    /// and the measurement over the disciplines reach it.
+    /// </summary>
+    // simplify: kept until that measurement is read. No gain above the grid floor: it is deleted with its checks. A gain: it goes back to the Owner.
+    internal bool SearchesBeyondTheRecipe { get; init; }
+
     public MultiFidelityGoalSeeker(IWingMethod? method = null, Section2dEvaluator? sectionEvaluator = null)
     {
+        if (method is null) doubled = new MultiFidelityGoalSeeker(CreateTier2Method(2 * Tier2Strips), sectionEvaluator);
         this.method = method ?? CreateDefaultTier2Method();
         this.sectionEvaluator = sectionEvaluator ?? new Section2dEvaluator();
         this.tier1Screener = new Tier1StationScreener(this.sectionEvaluator);
     }
 
-    public static IWingMethod CreateDefaultTier2Method() =>
-        new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 24, NChord = 3 }));
+    internal const int Tier2Strips = 24;
+    public static IWingMethod CreateDefaultTier2Method() => CreateTier2Method(Tier2Strips);
+    internal static IWingMethod CreateTier2Method(int stripsPerHalf) => new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = stripsPerHalf, NChord = 3 }));
 
-    private sealed record InnerVariable(string Channel, string VertexId, double BaselineValue, double LowerBound, double UpperBound);
+    /// <summary>
+    /// How far the mean drag of one wing may move when the strips are doubled. The recipes before a search move by at most 3.02 %
+    /// (fifteen recipes of five disciplines, 2026-12-31), and the limit was written down before a searched wing was held against it.
+    /// </summary>
+    internal const double MostChangeOnDoubledStrips = 0.031;
+
+    /// <summary>
+    /// A gain that comes from the lattice goes with it (Ruling 434). The wing must have less drag than its recipe on both lattices, each time by
+    /// more than its own drag moves between the two, which is what is known of its uncertainty.
+    /// </summary>
+    internal static bool GainHolds(double recipe, double found, double recipeDoubled, double foundDoubled) =>
+        Math.Min(recipe - found, recipeDoubled - foundDoubled) > Math.Abs(foundDoubled - found) && Math.Abs(foundDoubled / found - 1) <= MostChangeOnDoubledStrips;
+
+    private bool HoldsOnDoubledStrips(InnerEvaluation recipe, InnerEvaluation found, WingGoalSeekRequest request, CancellationToken cancellation)
+    {
+        var (planned, own) = (doubled!.EvaluateCandidateVector(0, recipe.PatchedBytes!, [], [], request, cancellation), doubled.EvaluateCandidateVector(0, found.PatchedBytes!, [], [], request, cancellation));
+        if (!planned.Feasible || !own.Feasible) return false;
+        double[] common = [.. new[] { recipe, found, planned, own }.Select(e => (IEnumerable<double>)e.DragBySpeed!.Keys).Aggregate((a, b) => a.Intersect(b))];
+        return common.Length > 0 && GainHolds(Compared(recipe, common), Compared(found, common), Compared(planned, common), Compared(own, common));
+    }
+
+    /// <summary>One smooth change of the shape. Its value is the change at the last point; each point takes its share of it.</summary>
+    private sealed record InnerVariable(IReadOnlyList<(string Channel, string VertexId, double Own, double Share)> Moves, double LowerBound, double UpperBound);
 
     private sealed record InnerEvaluation(
         int EvaluationIndex,
@@ -141,7 +174,7 @@ public sealed class MultiFidelityGoalSeeker
                 cancellation.ThrowIfCancellationRequested();
                 if (trial != null) totalEvalsRun++;
                 progress?.Invoke(new WingGoalSeekProgress(tier, totalEvalsRun,
-                    candidates.Count * request.MaxEvalsPerArchetype, globalSw.Elapsed,
+                    candidates.Count * (SearchesBeyondTheRecipe ? request.MaxEvalsPerArchetype : 1), globalSw.Elapsed,
                     trial == null ? null : new WingTrial(slug, trial.EvaluationIndex + 1,
                         trial.Feasible ? trial.WeightedDragN : null, trial.RefusalReason)));
             }
@@ -195,7 +228,7 @@ public sealed class MultiFidelityGoalSeeker
             StrategyBlake3: strategy.StrategyBlake3,
             Brief: brief,
             Seed: request.Seed,
-            MaxEvalsPerArchetype: request.MaxEvalsPerArchetype,
+            MaxEvalsPerArchetype: SearchesBeyondTheRecipe ? request.MaxEvalsPerArchetype : 1,
             WallBudgetSeconds: request.WallBudgetSeconds,
             TerminationReason: terminationReason,
             EvaluationsRun: totalEvalsRun,
@@ -252,7 +285,7 @@ public sealed class MultiFidelityGoalSeeker
         var tier1Screens = tier1Screener.ScreenStations(request.Brief, stratCand, baselineBytes, cancellation);
         publish(2, stratCand.CandidateSlug, null);
         var vars = BuildSearchVariables(baselineBytes, request.UnfreezeThickness);
-        double[] baselineVec = vars.Select(v => v.BaselineValue).ToArray();
+        double[] baselineVec = new double[vars.Count];
 
         int evalsRun = 0;
         bool wallBudgetHit = false;
@@ -287,7 +320,7 @@ public sealed class MultiFidelityGoalSeeker
         var bestEval = baseEval;
         double[] bestVec = baselineVec.ToArray();
 
-        bool searching = baseEval.Feasible;
+        bool searching = SearchesBeyondTheRecipe && baseEval.Feasible;
         var rng = new Random(archSeed);
 
         // Phase 1: Deterministic seeded Latin-Hypercube exploration.
@@ -387,6 +420,8 @@ public sealed class MultiFidelityGoalSeeker
             }
         }
 
+        if (doubled is not null && !ReferenceEquals(bestEval, baseEval) && !HoldsOnDoubledStrips(baseEval, bestEval, request, cancellation)) bestEval = baseEval;
+
         return new ArchetypeSearchOutcome(
             ArchetypeIndex: archetypeIndex,
             StrategyCandidate: stratCand,
@@ -409,8 +444,9 @@ public sealed class MultiFidelityGoalSeeker
 
         // 1. Patch FoilDSL via single geometric authority (ADR-0010).
         var edits = new List<(string Channel, string VertexId, double Value)>(vars.Count);
-        for (int i = 0; i < vars.Count; i++)
-            edits.Add((vars[i].Channel, vars[i].VertexId, vector[i]));
+        // Two changes can move the same point, so their shares add up.
+        foreach (var point in vars.SelectMany((v, i) => v.Moves.Select(m => (m.Channel, m.VertexId, m.Own, Change: m.Share * vector[i]))).GroupBy(m => (m.Channel, m.VertexId)))
+            edits.Add((point.Key.Channel, point.Key.VertexId, point.First().Own + point.Sum(m => m.Change)));
 
         byte[] patched;
         try
@@ -435,6 +471,9 @@ public sealed class MultiFidelityGoalSeeker
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, null, assessment.Code ?? "DSL-NOT-ASSESSED", assessment.Reason);
 
         string sourceBlake3 = Identity.Blake3(patched);
+        // A trial of the search alone: the unchanged recipe has a vector of zeros, and the check only informs about it.
+        if (vector.Any(v => v != 0) && WingShapeSteps.Of(patched) is { } step)
+            return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, WingShapeSteps.RefusalCode, string.Create(CultureInfo.InvariantCulture, $"The {step.Channel} changes within less span than the lattice resolves, {step.SpanMm:0} mm from the root."));
         // The search moves the edges of the wing, so each stated size is held against the built wing again. One that gave way in the recipe is known.
         var known = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(baselineBytes, "recipe", 0));
         if (edits.Count > 0 && RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(patched, "trial", 0)).FirstOrDefault(m => m.Relation != WingLimitRelation.About && !known.Any(k => k.Kind == m.Kind)) is { } left)
@@ -887,33 +926,42 @@ public sealed class MultiFidelityGoalSeeker
 
     private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)
     {
-        var controls = FoilSource.MasterCurveControls(source);
+        // The search changes the outer part of a channel as one smooth curve, and never one point beside another that stands 0.4 mm away
+        // (Ruling 434). The arch is no part of it: its shape is what the person asked for. The chords stay, so no trial wins by losing area.
+        var controls = FoilSource.MasterCurveControls(source).ToLookup(c => c.Channel);
         var vars = new List<InnerVariable>();
 
-        void AddAtIndices(string channel, int[] indices, double delta, double? minCeil, double? maxCeil)
+        // Shares grow with the square of the way from the inboard point to the tip.
+        void Outer(string[] channels, double inboard, double most, double? least = null, double? greatest = null)
         {
-            var pts = controls.Where(c => c.Channel == channel).ToArray();
-            foreach (int idx in indices)
+            var moves = new List<(string, string, double, double)>();
+            foreach (string channel in channels)
             {
-                if (idx < 2 || idx >= pts.Length) continue; // preserve root_mirror P1.y == P0.y
-                var pt = pts[idx];
-                if (pt.IsLocked) continue;
-                double lo = minCeil.HasValue ? Math.Max(minCeil.Value, pt.Value - delta) : pt.Value - delta;
-                double hi = maxCeil.HasValue ? Math.Min(maxCeil.Value, pt.Value + delta) : pt.Value + delta;
-                if (lo > pt.Value) lo = pt.Value;
-                if (hi < pt.Value) hi = pt.Value;
-                if (hi > lo + 1e-9)
-                    vars.Add(new InnerVariable(channel, pt.VertexId, pt.Value, lo, hi));
+                var places = Channels.View(source, channel, "search", 0).Points;
+                var own = controls[channel].ToArray();
+                for (int k = 2; k < places.Count; k++)
+                {
+                    double way = Math.Max(0, (places[k].Eta - inboard) / (1 - inboard)), share = way * way;
+                    if (share == 0) continue;
+                    if (own[k].IsLocked) return;
+                    moves.Add((channel, own[k].VertexId, own[k].Value, share));
+                }
             }
+            if (moves.Count == 0) return;
+            double low = Math.Max(-most, least is { } l ? moves.Max(m => (l - m.Item3) / m.Item4) : -most), high = Math.Min(most, greatest is { } g ? moves.Min(m => (g - m.Item3) / m.Item4) : most);
+            if (Math.Min(low, 0) < Math.Max(high, 0) - 1e-9) vars.Add(new InnerVariable(moves, Math.Min(low, 0), Math.Max(high, 0)));
         }
 
-        // Twist, trailing, leading, dihedral active in Tier-2; thickness unlocked ONLY with --unfreeze-thickness + stiffness gate.
-        AddAtIndices("twist", [5, 9], delta: 1.5, minCeil: -6.0, maxCeil: 4.0);
-        AddAtIndices("trailing", [3, 5], delta: 0.008, minCeil: null, maxCeil: null);
-        AddAtIndices("leading", [3, 5], delta: 0.006, minCeil: null, maxCeil: null);
-        AddAtIndices("dihedral", [5, 9], delta: 0.015, minCeil: -0.20, maxCeil: 0.20);
+        Outer(["twist"], 0.15, 1.5, -6, 4);
+        Outer(["twist"], 0.55, 1.5, -6, 4);
+        // Both edges move aft or forward together: sweep, and no chord.
+        Outer(["leading", "trailing"], 0.15, 0.012);
+        Outer(["leading", "trailing"], 0.55, 0.012);
         if (unfreezeThickness)
-            AddAtIndices("thickness", [5, 9], delta: 0.015, minCeil: 0.06, maxCeil: 0.18);
+        {
+            Outer(["thickness"], 0.15, 0.015, 0.06, 0.18);
+            Outer(["thickness"], 0.55, 0.015, 0.06, 0.18);
+        }
 
         return vars;
     }

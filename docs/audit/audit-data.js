@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T14:09:39Z",
+  "generated": "2026-12-31T16:56:31Z",
   "audit": [
     {
       "actor": null,
@@ -61199,6 +61199,56 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB67CS9DV2H7EZ189R19CBW2",
+      "shortname": "human-rider-store-2026-12-31",
+      "datetime": "2026-12-31T14:17:20Z",
+      "session": "opus-coord-8w",
+      "prompt": "On docs/proposals/rider-feel-store.html (2026-12-31): i think we want a rider to maybe give a \"1 to 10\" rating as opposed to a comparative rating; i am worried about two things... each rider is subjective and so saying more than without a true control is suspect AND in most cases a rider will not be comparing to the \"math\" just what they felt; also it would be inteeresting to be able to capture wind/water conditions and speeds (assume waterspeed as a source); redo the proposal with this input, give a new html and open in chrome again",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB67RBND2AB32BZYKDTQKW28",
+      "shortname": "human-no-timeouts-2026-12-31",
+      "datetime": "2026-12-31T14:23:40Z",
+      "session": "opus-coord-8w",
+      "prompt": "On time limits for council models (2026-12-31): i dont like limits as timeouts become annoying; I would rather know a given model backend is slow and have the option to cancel that model so a council can stil complete without blocking",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB6GG7Q5P7F4BEAAAXAQWT73",
+      "shortname": "cn-r4c-tip",
+      "datetime": "2026-12-31T16:56:31Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/cn-r4c-tip into main",
+      "summary": "The inner search of the goal seek stands off in every product path (it had built a 13.6 mm step at the tip that the lattice did not see); the offered wing equals its recipe byte for byte, and a check holds it. Reports of the old search keep their numbers and lose their places: nothing of them is chosen for the person. The arch of a wing is read on 24 and 48 strips whatever a run uses, and a bend that they do not resolve is named, for a person's own wing too. The request reader gives each value one owner: a bound belongs to the quantity before it, and a value taken back is not used. THE JOIN: first ring red on one check, StudioViewport_CompositionThreadConcurrentRender_ZeroLegendSnapshotTears (its own reader task was never scheduled; 5 of 5 alone). Everything repeated on the same tree: Core 1375, Desktop 1709, Analysis 888, Cli 139 passed, 0 failed; then the readiness ring red on one stopwatch, AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 6.47 ms over 3 ms at load 2.35 (3 of 3 alone). By the Owner's word of 2026-12-31 the failed step was repeated whole once on the unchanged tree and was green, and the remaining steps were done by hand. Tree 07700a0729b121b532cb90a7f3ca308e672e17a3, the one of the green run. Repeat: readiness-ring exit 0 186 s;READINESS-COUNTS pass=105 fail=0 miss=0 skip=0 exit=0;self-test exit 0;[exited with code 0]. Exit codes of the steps by hand: gates-before=0 lint=0 events=0 ringself=0 checkdocs-before=0.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 434, 435, 438, 440. Open for the ellipse: the card and the receipt still give the flat end after the rounding as tip chord (the human ruled: the chord before it); a stored council report holds no date and no mark of the search.",
+      "done_when": "Reader: GPT-6.3 Astra in two passes (both BLOCK, mended), the last delta read by the Coordinator; the request reader against 49 hidden briefs, all right (d1786da5); author Opus 5.6.",
+      "started_at": "2026-12-31T16:16:30Z",
+      "duration_seconds": 2401.0
     }
   ],
   "changes": [
