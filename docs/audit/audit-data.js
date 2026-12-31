@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T02:11:54Z",
+  "generated": "2026-12-31T02:27:05Z",
   "audit": [
     {
       "actor": null,
@@ -60342,6 +60342,34 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB4YR8CV8CDYTFHM4P70M1BB",
+      "shortname": "cn-r5-brief-styles",
+      "datetime": "2026-12-31T02:27:05Z",
+      "session": "cn-r5",
+      "prompt": "Build an independent corpus of design briefs in many prompting styles with the reading that is right for each, a form test, and a proposal of its use at three levels.",
+      "summary": "37 briefs: 15 styles of one set of facts, 22 with other facts. The form test passes in Release and finds six planted faults. The reader was neither read nor run.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "Claude Opus 5.6",
+      "artifacts": [
+        "tests/fixtures/wing-brief/brief-styles.json",
+        "docs/design/brief-style-corpus.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "An independent corpus of briefs with expected readings",
+      "done_when": "Data, form test and proposal are committed; check-docs passes",
+      "tier": "T1",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true
+      },
+      "started_at": "2026-12-31T02:12:10Z",
+      "duration_seconds": 895.0
     }
   ],
   "changes": [

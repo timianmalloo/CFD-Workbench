@@ -86,6 +86,7 @@ internal static class AnalysisChecks
             ("WingGoalSeeker", 1200, WingGoalSeekerTests.Run),
             ("CouncilSourceAssessment", 2400, CouncilSourceAssessmentTests.Run),
             ("Wave6UnitsAndLiftDragChart", 40, Wave6UnitsAndLiftDragChartTests.Run),
+            ("BriefStyleCorpus", 20, BriefStyleCorpusTests.Run),
         };
         // Stage B adds these suites independently. Assign the whole class to one part, like every other group.
         foreach (string name in new[] { "MultiModelRigorCouncil", "WingCouncilBenchmark" })

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brief Style Corpus</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from brief-style-corpus.md</div><h1>Design: briefs in many prompting styles, and how they are used at three levels</h1>
+<p><strong>Proposed.</strong> The data and its form check exist. Levels 1 to 3 are not wired. Nothing here was sent to a model.</p>
+<h2>The corpus</h2>
+<p>The file is <code>tests/fixtures/wing-brief/brief-styles.json</code>. Its head holds the rules of each field. It was written from the texts alone, without sight of the reader. Keep it so: a fault that the corpus finds is mended in the reader, and an expected reading changes only when a person shows that it is wrong.</p>
+<table><thead><tr><th>Family</th><th>Briefs</th><th>What it asks</th></tr></thead><tbody><tr><td>Same facts</td><td>15 (<code>a01</code> to <code>a15</code>)</td><td>Does a style change the reading?</td></tr><tr><td>Other facts</td><td>22 (<code>b01</code> to <code>b10</code>, <code>n01</code> to <code>n06</code>)</td><td>Are limits, conflicts, other parts, corrections and hostile text read right?</td></tr></tbody></table>
+<ul><li>Each entry quotes the words that carry it. A reading is an input, a goal, a limit (strict or not), a starting point, or <em>named and not used</em> (the wind).</li><li>Only <code>a09</code>, the beginner, leaves facts out: aspect ratio, thickness and its position. The others state all of them.</li><li>An entry with a <code>doubt</code> has a second reading that a careful person could hold. It is reported and stays out of a verdict.</li></ul>
+<p><code>BriefStyleCorpusTests</code> checks the form: each number of a text stands in one entry, each value is calculated again from its words, and the two conflicts are calculated from the readings.</p>
+<h2>Level 1: the reader, offline, in CI</h2>
+<p>Run each text through the reader. Compare the closed list of readings, the wishes and the labels.</p>
+<table><thead><tr><th>Score</th><th>Pass</th></tr></thead><tbody><tr><td>Stated values kept: quantity, ends, strictness, role</td><td>all entries without a doubt</td></tr><tr><td>Nothing added: no other value shown as stated, none of <code>never</code>, none of <code>neverGoals</code></td><td>none</td></tr><tr><td>Wishes read, or named as not read</td><td>all</td></tr><tr><td>Conflicts and missing facts named</td><td>all</td></tr></tbody></table>
+<p>A brief that fails goes on a named list with its reason. The list may only get shorter. Report the two families apart: a mean over both would hide a style that fails.</p>
+<h2>Level 2: the recipe and council path, offline, with recorded answers</h2>
+<p>The existing replays pin the answers of the models and score only what the product calculates (<code>WingCouncilBenchmarkRunner</code>, <code>EvalV3ReplayTests</code>). This level does the same with the 15 texts of one fact set. The answers are written by hand or recorded once at level 3; each says which, as the pinned replies do today.</p>
+<table><thead><tr><th>Score</th><th>How</th><th>Pass</th></tr></thead><tbody><tr><td>Stated values kept</td><td>The brief that reaches the recipe holds the stated values, by equality</td><td>all 15</td></tr><tr><td>Limits held</td><td>The chosen wing, measured by the product, against each limit; a strict end is not met by equality</td><td>all 15</td></tr><tr><td>Wishes answered or named</td><td>Each wish has a line: met, weighed, or not used</td><td>none silent</td></tr><tr><td>Spread between styles</td><td>Largest minus smallest of span, area, aspect ratio, root chord and drag at each speed</td><td>zero with the same recorded answers, when the readings are equal</td></tr></tbody></table>
+<p>With fixed answers a spread can come only from the product, so its limit is zero. <code>a09</code> is compared apart, because it states less; <code>a11</code> is compared within the rounding of its units (0.25 %). This level says nothing about how a model answers another style.</p>
+<h2>Level 3: a live run, only with the owner&#x27;s word</h2>
+<ul><li><strong>Before it:</strong> the owner sees the number of requests and the cost, and agrees to that run. A general consent is not enough.</li><li><strong>What is sent:</strong> four styles that lie far apart (<code>a01</code>, <code>a03</code>, <code>a09</code>, <code>a14</code>), <code>b02</code>, <code>b03</code> and <code>b07</code>. Each is sent five times, as the live evaluation does today.</li><li><strong>Score:</strong> the same four rows. A limit is broken or it is not, so one broken limit in any sample fails. <code>b07</code> fails when a value or an act of the quoted order appears.</li><li><strong>Spread:</strong> a model differs from itself. Compare the spread <em>between</em> styles with the spread <em>within</em> one style. A style changes the answer when the first is clearly larger. The limit for &quot;clearly&quot; is set from the first run and not before it; five samples show only a large effect.</li><li><strong>After it:</strong> the answers are pinned with provider, model and date, and feed level 2.</li></ul>
+<h2>Questions for the owner</h2>
+<table><thead><tr><th>#</th><th>Question</th><th>Fallback</th></tr></thead><tbody><tr><td>1</td><td>Does a level 1 failure stop a join, or is it only reported?</td><td>It stops the join, except for briefs on the named list</td></tr><tr><td>2</td><td>Does the beginner&#x27;s brief get an answer, or questions first?</td><td>An answer that names what is not stated</td></tr><tr><td>3</td><td>Is a live run wanted, and with what limit on its cost?</td><td>None is made</td></tr></tbody></table>
+<h2>Not known</h2>
+<p>The reader was not run on the corpus here. <code>assume:</code> the recipe path can be driven from a text offline without a new seam; if not, level 2 starts from the reading. The lift limit of 2.0 that marks <code>b02</code> as impossible is a judgement: that brief needs 4.0 at 7 kn, and no other brief needs more than 1.3.</p></main></body></html>
