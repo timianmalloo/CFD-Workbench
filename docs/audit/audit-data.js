@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T10:18:07Z",
+  "generated": "2026-12-31T10:42:45Z",
   "audit": [
     {
       "actor": null,
@@ -60512,6 +60512,28 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-31T07:45:15Z",
       "duration_seconds": 9172.0
+    },
+    {
+      "id": "al-01MB5V3VXB2C5Y21T5VS1Y8Y94",
+      "shortname": "xs-r7-r9-read-closed",
+      "datetime": "2026-12-31T10:42:45Z",
+      "session": "xs-r8",
+      "prompt": "Close the read of record on b413237e: commit the list of the filled points and the second typing, make the comparator refuse a missing table and a further row, correct two overstatements and the sentences on the water test",
+      "summary": "filled-points.csv with walks, neighbours and states, 207 of 207 rows follow by the rule; measured-second.csv, 154 rows equal, nine planted faults refused; wording corrected. No verdict and no figure changed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r7-cambered-sections/filled-points.csv",
+        "docs/proof/xs-r8-measured-sections/compare.py"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the read of record of XS r7 to r9",
+      "done_when": "The point list and the second typing are in git and audited, the comparator refuses its planted faults, gates green",
+      "tier": "T1"
     }
   ],
   "changes": [
