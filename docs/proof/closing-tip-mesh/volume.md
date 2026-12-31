@@ -219,3 +219,17 @@ No inverted cell, no bad face tet, and every wall face has at least 13 layers. W
 | Above and below the middle of the wing | 12.25 c = 1.415 m | 1.415 m |
 | Beyond the tip | 6 half spans = 2.650 m | 2.650 m |
 | Shape | an arc round the quarter chord in front; the same at every station out to the side | a box with its two outer upright edges rounded by 0.9 m |
+
+### 13.3 A control wing for both meshers: none was found
+
+**So wings of the two meshers are not compared.** `probes.py` draws twelve outlines just under the slope of 0.55, with a flat face of 12 to 50 mm, at 1.40 um:
+
+| Outline | Present mesher, distance | This mesher |
+|---|---|---|
+| Sharp corners, both rails at 0.54, tip 12, 20, 30, 46, 50 mm; or the leading one only | 0.02 to 0.03 mm | fails: folded quads on the wall, over 12,000 inverted cells |
+| Corners of 0.3 to 0.8 mm, slopes of 0.30 to 0.50, tip 20 to 50 mm | **1.8 to 4.5 mm: squared off** | fails the same way |
+
+The two conditions exclude each other. The present mesher keeps an outline only while no corner is rounded, for even 0.3 mm of radius counts as a slope over 0.55 near the tip. This one needs an outline
+that turns over some millimetres. The gate was not asked for the present mesher's six faithful meshes, since the other half of the pair is missing.
+
+The four cut-tip wings were run again with the new edges: `SweptInflectedSurf-today` has 60 bad face tets where it had 79, and Bell, Tapered and Elliptical still have thousands of inverted cells.
