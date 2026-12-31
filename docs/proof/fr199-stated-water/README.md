@@ -22,6 +22,66 @@ The compiler and the Studio wing receipt already used the brief's water at
 fixed density with the brief's other properties. The Optimize screen can also
 lose the study water on its way back to Studio.
 
+## Third pass, 2026-12-31
+
+The wing CLI assigns each temperature to a nearby name before conversion or
+range checks. A name such as “Glider Pro” stops the search, as does a clause
+boundary. Bare C, F and K need water, sea, lake or river beside the value.
+“Water at 72 F” is a direct statement. Lowercase letters alone supply no unit.
+The Kelvin conversion check now uses “water at 295 K”. The separate “295 K”
+check expects default water and a notice, superseding the second pass.
+
+With the brief flags below, the compiled baseline at `281a62ec7` failed all
+eight regression checks. The same checks read the CLI JSON after the change.
+
+| Prompt | Baseline | After |
+| --- | --- | --- |
+| front wing 80 F | 26.666666666666668 C, defaulted=False | Exit 0, default 15 C |
+| water 0.45 m deep | Exit 2 | Exit 0, default 15 C |
+| lifts out of the water at 10 kn | Exit 2 | Exit 0, default 15 C |
+| rider 90 k | Exit 2 | Exit 0, default 15 C |
+| a 1100 F front wing | Exit 2 | Exit 0, default 15 C |
+| mast 85 C | Exit 2 | Exit 0, default 15 C |
+| air 25 C | Exit 2 | Exit 0, default 15 C |
+| 20 C air, 16 C water | Exit 2 | Exit 0, stated 16 C |
+
+“22 degree Celsius sea water (maui)” gave 22 C on both builds.
+“22 degrees” alone kept the default. The CLI printed this line, on stderr
+when asked for JSON.
+
+```text
+I read a temperature '22 degrees' but it was not used for water. Write 'water at 18 C' to state it.
+```
+
+`WingCouncilCli_Water_OwnerTable` sends 792 sentences through `wing brief`.
+Ten other owners × eleven unit forms × two word orders × three contexts
+give 660 rows. The expected water is default 15 C alone and stated 16 C with
+a separate water statement on either side. Six water names × eleven forms
+× two orders give 132 rows with stated 20 C. Those expectations are constants
+in the test. Each row checks the default flag as well as the temperature.
+
+All three Release test projects built with zero warnings and errors using
+`dotnet build` with `-c Release --no-restore -m:1 -p:UseSharedCompilation=false`.
+The harnesses ran with `--harness`. The join markers were absent.
+
+| Run | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Core, full run before the final prompt conflict wording | 1,325 | 30 | 5 |
+| Cli, full run | 160 | 20 | 2 |
+| Analysis, water selection including the FR-199 proof checks | 25 | 0 | 9 |
+
+The final Core rebuild passed all six selected checks, the five from
+`check.py` plus `Studio_SolveWaterFlags`. The full Core failures were in
+Windows storage, preferences, recent files and layouts. Of 42 CLI checks
+under `WingCouncilCli_Water_`, 41 passed. `Preview` failed in `SeedAsync`
+with `ASSISTANT-IO` before the replay reached the brief. The other CLI
+failures included assistant settings, HTTP listeners and audit output.
+The nine Analysis skips were opt-in measurements or required live fixtures.
+
+| Next round | Recommendation |
+| --- | --- |
+| Should the two readers become one? | Share one owner and unit reader in Core. On main, `src/CfdWorkbench.Core/WingDesign/WingRequestReader.cs` already uses the names on either side of each value. Give both callers the same source span, owner and unit. Keep Studio’s follow-up question and the CLI’s immediate notice or refusal separate. Run the ownership table against both before retiring the separate CLI rules. |
+
 ## Second pass, 2026-12-31
 
 **Builds and updated C# checks were not run.** The join still held

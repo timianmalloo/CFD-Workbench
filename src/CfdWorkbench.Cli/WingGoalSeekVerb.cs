@@ -133,6 +133,7 @@ internal static class WingGoalSeekVerb
         public string? WaterKind;
         public double? TemperatureC;
         private string? convertedFrom;
+        private string? unownedTemperature;
         public bool HasAnyFlag;
 
         public bool TryConsume(string flag, string[] args, ref int index)
@@ -179,20 +180,30 @@ internal static class WingGoalSeekVerb
                 // The stored prompt is historical context. Only a new prompt can conflict with the saved record.
                 if (prompt is null) return;
             }
-            var (kind, degrees, original) = StudioBriefExtractor.ReadWingWater(prompt ?? "");
+            var (kind, degrees, original) = StudioBriefExtractor.ReadWingWater(prompt ?? "", out var words);
+            unownedTemperature = words.Unowned;
             convertedFrom = original;
             if (TemperatureC is < 0 or > 50)
                 throw new ContractError("WING-BRIEF-INVALID", "State one water temperature from 0 to 50 C.");
             if (kind != null && WaterKind != null && kind != WaterKind)
-                throw new ContractError("WING-BRIEF-INVALID", "Conflicting water kinds. Write either fresh water or salt water.");
+                throw new ContractError("WING-BRIEF-INVALID", $"Conflicting water kinds '{words.Kind}' and '--water {WaterKind}'. Write either fresh water or salt water.");
             if (degrees != null && TemperatureC != null && degrees != TemperatureC)
-                throw new ContractError("WING-BRIEF-INVALID", "Conflicting water temperatures. Write one, for example --water-temp 18.");
+                throw new ContractError("WING-BRIEF-INVALID", FormattableString.Invariant(
+                    $"Conflicting water temperatures '{words.Temperature}' and '--water-temp {TemperatureC}'. Write one temperature."));
             WaterKind ??= kind;
             TemperatureC ??= degrees;
-            if (saved != null && (WaterKind != null && (WaterKind == "fresh") != (saved.Water.SalinityGPerKg == 0) ||
-                TemperatureC != null && TemperatureC != saved.Water.TemperatureC))
-                throw new ContractError("WING-BRIEF-INVALID", "The prompt and saved water disagree. Compile a new brief with the stated water.");
+            if (saved != null)
+            {
+                bool kindConflict = WaterKind != null && (WaterKind == "fresh") != (saved.Water.SalinityGPerKg == 0);
+                if (kindConflict || TemperatureC != null && TemperatureC != saved.Water.TemperatureC)
+                    throw new ContractError("WING-BRIEF-INVALID",
+                        $"The prompt '{(kindConflict ? words.Kind : words.Temperature)}' and saved water disagree. Compile a new brief with the stated water.");
+            }
         }
+
+        public Task WriteTemperatureNoticeAsync(TextWriter output, bool json) =>
+            unownedTemperature is null ? Task.CompletedTask : (json ? Console.Error : output).WriteLineAsync(
+                $"I read a temperature '{unownedTemperature}' but it was not used for water. Write 'water at 18 C' to state it.");
 
         public WingDesignBrief CompileBrief()
         {
@@ -246,6 +257,7 @@ internal static class WingGoalSeekVerb
 
         flags.ReadWater(flags.RawUserPrompt);
         var brief = flags.CompileBrief();
+        await flags.WriteTemperatureNoticeAsync(output, asJson);
         string serialized = JsonSerializer.Serialize(brief, PrettyJson);
         if (!string.IsNullOrWhiteSpace(outPath))
             await WriteAtomicUtf8Async(outPath, serialized, cancellation);
@@ -297,6 +309,7 @@ internal static class WingGoalSeekVerb
         }
 
         var brief = await ResolveBriefAsync(briefPath, briefFlags, cancellation, prompt);
+        await briefFlags.WriteTemperatureNoticeAsync(output, asJson);
         var offlineStrategist = new OfflineWingStrategist(new CatalogEnvelopeEvaluator());
 
         if (byok)
@@ -434,6 +447,7 @@ internal static class WingGoalSeekVerb
             strategy = strategist.Strategize(brief, candidates, stations, seed, cancellation);
         }
 
+        await briefFlags.WriteTemperatureNoticeAsync(output, asJson);
         _ = analysis;
         var seeker = new MultiFidelityGoalSeeker();
         var req = new WingGoalSeekRequest(
@@ -513,6 +527,7 @@ internal static class WingGoalSeekVerb
             flags.SpeedsRaw ??= FormattableString.Invariant($"{defaults.CruiseMinKnots},{defaults.CruiseMaxKnots}");
         }
         var brief = await ResolveBriefAsync(briefPath, flags, ct);
+        await flags.WriteTemperatureNoticeAsync(output, json);
         var store = new AssistantSettingsStore(CouncilPath(storeDir ?? AssistantVerb.DefaultStoreDirectory()));
         if (HasReparsePointInPath(store.AssistantDirectory))
             throw new ContractError("DOC-IO", "Linked assistant directories are refused.");

@@ -200,56 +200,132 @@ public static class StudioBriefExtractor
     private static readonly Regex SaltWater = new(
         @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", WaterOptions);
 
-    public static string? ReadWaterKind(string text) => WaterKindIn(WingRequestReader.WithoutQuotations(text));
+    public static string? ReadWaterKind(string text)
+    {
+        text = WingRequestReader.WithoutQuotations(text);
+        return WaterKind(FreshWater.Match(text), SaltWater.Match(text));
+    }
 
-    private static string? WaterKindIn(string text) =>
-        FreshWater.IsMatch(text) ? "fresh" : SaltWater.IsMatch(text) ? "salt" : null;
+    private static string? WaterKind(Match fresh, Match salt) =>
+        fresh.Success ? "fresh" : salt.Success ? "salt" : null;
 
-    private static readonly Regex TemperatureWithUnit = new(
-        @"(?<!\w)(?<![0-9][.,])(?<value>[+-]?[0-9]+(?:[.,][0-9]+)?)\s*(?:°|deg(?:rees?|\.)?)?\s*(?<unit>F(?:ahrenheit)?|K(?:elvin)?|C(?:elsius)?)\b",
-        WaterOptions);
+    // Keep the spelling and position of each value. A bare letter is case-sensitive.
+    private const string Scale = @"(?:Celsius|Fahrenheit|Kelvin|[CFK])\b";
+    private const string TemperatureWithUnit =
+        @"(?<!\w)(?<range>[+-]?\d+(?:[.,]\d+)?[ \t]*(?:or|and|to|[/" + Dash + @"])[ \t]*)?" +
+        @"(?<value>[+\u2212-]?[0-9][0-9.,]*)[ \t]*" +
+        @"(?:(?:°|deg(?:rees?|\.)?(?!\p{L}))(?:[ \t]*(?<unit>" + Scale + @"))?" +
+        @"|(?<unit>Celsius|Fahrenheit|Kelvin|(?<bare>(?-i:[CFK])))\b)";
 
-    /// <summary>A command has no follow-up question. Convert units before the Celsius reader
-    /// checks signs, ranges and context, and refuse a stated value it cannot use.</summary>
-    public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(string prompt)
+    // Only linking words may stand between an owner and a temperature. An unfamiliar name
+    // (including a product) stops the search just as "wing" does. Never cross a clause or value.
+    private static readonly Regex WaterWords = new(
+        TemperatureWithUnit +
+        @"|(?<water>\b(?:(?:sea|fresh|salt)[ \t-]*)?(?:water|sea|lake|river|(?<ocean>ocean))\b)" +
+        @"|(?<link>\b(?:at|is|of|temp(?:erature)?|in|the|was|currently|about|around|minus|negative|not)\b)" +
+        @"|(?<break>\b(?:and|or|to|but|with|for|while|versus|vs|today|below|above|over|under)\b|[^\w \t:=])|[\w-]+", WaterOptions);
+
+    // Keep the existing request for a unit on an unfinished "water at 21".
+    // A following measurement unit ("water at 10 kn") is a different quantity.
+    private static readonly Regex MissingScale = new(
+        @"\bwater[ \t]+(?:at|temp(?:erature)?)[ \t:=]+[+-]?\d+(?:[.,]\d+)?(?=[ \t]*(?:$|[;!?]|[.,](?![\d.,])))", WaterOptions);
+
+    private static readonly Regex DirectLink = new(@"^(?:temp(?:erature)?\b)?[ \t:=]*(?:is\b[ \t]*)?(?:at|of)?$", WaterOptions);
+
+    private static Match? TemperatureOwner(Match[] words, int i, string text)
+    {
+        Match? Name(int index) => index >= 0 && index < words.Length &&
+            !words[index].Groups["break"].Success && !words[index].Groups["value"].Success ? words[index] : null;
+
+        var left = Name(i - 1);
+        var right = Name(i + 1);
+        if (left == null || right == null) return left ?? right;
+
+        // Leave the middle name to the value that needs it in "air 20 C water 16 C"
+        // and "20 C air 16 C water".
+        if (i >= 2 && words[i - 2].Groups["value"].Success && Name(i - 3) == null) return right;
+        if (i + 2 < words.Length && words[i + 2].Groups["value"].Success && Name(i + 3) == null) return left;
+
+        // An adjacent name beats a linked name. A tie with another owner cannot state water.
+        static int Distance(string gap) => gap.Length == 0 ? 0 : DirectLink.IsMatch(gap) ? 1 : 2;
+        var value = words[i];
+        int before = Distance(text[(left.Index + left.Length)..value.Index].Trim());
+        int after = Distance(text[(value.Index + value.Length)..right.Index].Trim());
+        if (before != after) return before < after ? left : right;
+        return left.Groups["water"].Success ? right : left;
+    }
+
+    public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(string prompt) =>
+        ReadWingWater(prompt, out _);
+
+    /// <summary>Bind first. Only a temperature belonging to water can change or invalidate the brief.</summary>
+    public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(
+        string prompt, out (string? Kind, string? Temperature, string? Unowned) wordsRead)
     {
         string text = WingRequestReader.WithoutQuotations(prompt);
-        if (Regex.IsMatch(text, @"\bbrackish\b", WaterOptions))
-            throw new ContractError("WING-BRIEF-INVALID", "Brackish water is unsupported. Write 'fresh water' or 'salt water'.");
-        if (FreshWater.IsMatch(text) && SaltWater.IsMatch(text))
-            throw new ContractError("WING-BRIEF-INVALID", "Conflicting water kinds. Write either 'fresh water' or 'salt water'.");
+        if (Regex.Match(text, @"\bbrackish(?:\s+water)?\b", WaterOptions) is { Success: true } brackish)
+            throw new ContractError("WING-BRIEF-INVALID", $"Unsupported '{brackish.Value}'. Write 'fresh water' or 'salt water'.");
+        var fresh = FreshWater.Match(text);
+        var salt = SaltWater.Match(text);
+        if (fresh.Success && salt.Success)
+            throw new ContractError("WING-BRIEF-INVALID", $"Conflicting water kinds '{fresh.Value}' and '{salt.Value}'. Write either 'fresh water' or 'salt water'.");
+        wordsRead = (fresh.Success ? fresh.Value : salt.Success ? salt.Value : null, null, null);
 
-        const string one = "Write one water temperature from 0 to 50 C, for example 'water at 18 C'.";
-        var conversions = new Dictionary<double, string>();
-        string normalized = TemperatureWithUnit.Replace(text, match =>
+        static ContractError Invalid(string words) => new("WING-BRIEF-INVALID",
+            $"Unclear or conflicting water temperatures in '{words}'. Write one water temperature from 0 to 50 C, for example 'water at 18 C'.");
+        if (MissingScale.Match(text) is { Success: true } missing) throw Invalid(missing.Value);
+
+        Match[] words = WaterWords.Matches(text).Where(m => !m.Groups["link"].Success).ToArray();
+        int lastWater = -1;
+        double? temperature = null;
+        string? convertedFrom = null;
+        for (int i = 0; i < words.Length; i++)
         {
-            char unit = char.ToUpperInvariant(match.Groups["unit"].Value[0]);
-            string number = match.Groups["value"].Value.Replace(',', '.');
-            if (unit == 'C') return number + " C";
-            if (!decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value)
-                || (unit == 'F' ? value is < 32 or > 122 : value is < 273.15m or > 323.15m))
-                throw new ContractError("WING-BRIEF-INVALID", one);
-            decimal degrees = unit == 'F' ? (value - 32) * 5 / 9 : value - 273.15m;
-            string celsius = degrees.ToString(CultureInfo.InvariantCulture);
-            conversions[double.Parse(celsius, CultureInfo.InvariantCulture)] = FormattableString.Invariant($"{value} {unit}");
-            return celsius + " C";
-        });
-        var values = CelsiusValueRegex.Matches(normalized);
-        if (values.Count > 1)
-        {
-            // A separate air temperature is not a second water temperature.
-            var unused = WingRequestReader.NotUsedAt(normalized);
-            var distinct = values.Where(m => !unused.TryGetValue(m.Index, out var cause) || cause != WingUnusedCause.OtherThing)
-                .Select(m => m.Groups["number"].Value).Distinct().Take(2);
-            if (distinct.Count() > 1)
-                throw new ContractError("WING-BRIEF-INVALID", "Conflicting water temperatures. " + one);
+            var value = words[i];
+            if (!value.Groups["value"].Success) continue;
+            var owner = TemperatureOwner(words, i, text);
+            int end = value.Index + value.Length;
+            if (owner == null)
+            {
+                // Two alternatives for one water statement are still a refusal.
+                if (lastWater >= 0 && i == lastWater + 2 &&
+                    Regex.IsMatch(words[i - 1].Value, @"^(and|or|to|[/" + Dash + @"])$", WaterOptions))
+                    throw Invalid(text[words[i - 2].Index..end]);
+                wordsRead.Unowned ??= value.Value;
+                continue;
+            }
+            if (!owner.Groups["water"].Success) continue;
+            bool precedes = owner.Index < value.Index;
+            string link = (precedes ? text[(owner.Index + owner.Length)..value.Index] : text[end..owner.Index]).Trim();
+            string phrase = precedes ? text[owner.Index..end] : text[value.Index..(owner.Index + owner.Length)];
+            if (value.Groups["range"].Success || UnknownBeforeRegex.IsMatch(link + " ") || link.Equals("not", StringComparison.OrdinalIgnoreCase))
+                throw Invalid(phrase);
+            if (value.Groups["bare"].Success && (owner.Groups["ocean"].Success || !DirectLink.IsMatch(link)))
+            {
+                wordsRead.Unowned ??= value.Value;
+                continue;
+            }
+
+            var tail = UnknownAfterRegex.Match(text[end..Math.Min(text.Length, end + 48)]);
+            if (tail.Success && !(i + 2 < words.Length && words[i + 2].Groups["value"].Success &&
+                TemperatureOwner(words, i + 2, text) != null))
+                throw Invalid(phrase + tail.Value);
+            string number = value.Groups["value"].Value.Replace(',', '.').Replace('−', '-');
+            if (!PlainNumberRegex.IsMatch(number.TrimStart('+', '-')) ||
+                !decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal raw))
+                throw Invalid(phrase);
+            char unit = value.Groups["unit"].Success ? char.ToUpperInvariant(value.Groups["unit"].Value[0]) : 'C';
+            if (unit switch { 'F' => raw is < 32 or > 122, 'K' => raw is < 273.15m or > 323.15m, _ => raw is < 0 or > 50 })
+                throw Invalid(phrase);
+            decimal degrees = unit switch { 'F' => (raw - 32) * 5 / 9, 'K' => raw - 273.15m, _ => raw };
+            double celsius = double.Parse(degrees.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            if (temperature != null && temperature != celsius) throw Invalid($"{wordsRead.Temperature}' and '{phrase}");
+            lastWater = i;
+            wordsRead.Temperature = phrase;
+            temperature = celsius;
+            if (unit != 'C') convertedFrom = FormattableString.Invariant($"{raw} {unit}");
         }
-        var temperature = ReadTemperature(normalized, out string? unreadable);
-        if (unreadable != null || temperature is { Value: < 0 or > 50 } ||
-            temperature is null && (values.Count != 0 || conversions.Count != 0 ||
-                Regex.IsMatch(text, @"\bwater\s*(?:at\b|temp(?:erature)?\b)?\s*[:=]?\s*[+-]?[0-9]", WaterOptions)))
-            throw new ContractError("WING-BRIEF-INVALID", "Unclear or conflicting water temperatures. " + one);
-        return (WaterKindIn(text), temperature?.Value, temperature is null ? null : conversions.GetValueOrDefault(temperature.Value));
+        return (WaterKind(fresh, salt), temperature, convertedFrom);
     }
 
     public static StudioBriefExtractionResult ExtractFromPlainText(string? rawText, FoilReq2Document? baseline = null)
