@@ -1,23 +1,24 @@
 ---
 id: proof-xs-r8-measured-sections
-title: "XS r8 (rule, not cleared): the section estimate against measured lift and drag of two cambered sections"
+title: "XS r8 (rule, before the CFD lens's read): the section estimate against measured lift and drag of two cambered sections"
 type: proof-pack
 status: draft
 owner: "@timianmalloo"
-phase: eight waves, XS r8 (proposed; no ruling yet)
+phase: eight waves, XS r8 (Ruling 431, part D4)
 tags: [neuralfoil, wind-tunnel, water-tunnel, section-drag, cambered-section, uncertainty]
 links:
+  - { to: rulings, rel: implements }
   - { to: proof-xs-r7-measured-data, rel: depends-on }
   - { to: proof-xs-r7-cambered-sections, rel: depends-on }
 review-by: "2027-06-30"
 summary: >-
   The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA
-  4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; it waits for a ruling and for the lenses.
+  4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; the CFD lens reads the rule first, with its veto.
 ---
 
 # XS r8, the rule: the section estimate against measurements
 
-**Nothing was run. It waits for the Owner's ruling and for the clearance of the lenses.** After the clearance it changes only to correct a fact.
+**Nothing was run.** Ruling 431 (part D4) orders the study; the CFD lens reads this rule, with its veto, before any comparison. After its clearance the rule changes only to correct a fact.
 
 ## 1. The question, and how independent the data are
 
