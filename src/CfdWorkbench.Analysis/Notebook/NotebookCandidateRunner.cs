@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Notebook;
 
@@ -197,8 +198,19 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
         double? statedLoadN = val.ImpliedLoadNewtons;
 
         // Derive 3 operating points: takeoff, glide, steep_drop.
-        var opSpecs = BuildOperatingPoints(req, statedLoadN, reference.SRef, water.Rho);
+        var opSpecs = BuildOperatingPoints(req);
         var summaries = new List<CandidateOperatingPointSummary>(opSpecs.Count);
+
+        // The zero-lift angles and the sweeps belong to the shape, so the points share them.
+        Dictionary<double, double>? alphaL0 = null;
+        double[]? sweeps = null;
+        bool OutsideTheMethod(IReadOnlyList<StripLoad> strips)
+        {
+            alphaL0 ??= strips.Select(s => Math.Abs(s.Eta)).Distinct().ToDictionary(eta => eta,
+                eta => SectionEstimator.Estimate(foilBytes, eta, 0, 1e6, PanelMethod.DefaultPanelCount, ct).AlphaL0Deg);
+            sweeps ??= VortexLattice.StripSweeps(ProductWingMethod.Mirror(sections), strips.Select(s => (s.YLow!.Value, s.YHigh!.Value)).ToArray());
+            return strips.Where((s, i) => !Labels.IsNotJudged(s) && !MethodRecord.JudgeStrip(s.AlphaEff, alphaL0[Math.Abs(s.Eta)], s.ClLocal, sweeps[i]).Inside).Any();
+        }
 
         for (int idx = 0; idx < opSpecs.Count; idx++)
         {
@@ -206,27 +218,57 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             var spec = opSpecs[idx];
             if (statedLoadN is not { } targetLoadN)
             {
-                summaries.Add(NotSolved(spec, RequirementScorecard.NoRiderMass, 0.0));
+                summaries.Add(NotSolved(spec, RequirementScorecard.NoRiderMass, 0.0, 0.0));
                 continue;
             }
             progress?.Report(new NotebookProgressUpdate(
                 "solver",
-                string.Create(CultureInfo.InvariantCulture, $"Solving {spec.OpId} ({spec.SpeedKn:0.0} kn, alpha {spec.AlphaDeg:0.0} deg)..."),
+                string.Create(CultureInfo.InvariantCulture, $"Solving {spec.OpId} ({spec.SpeedKn:0.0} kn)..."),
                 0.35 + 0.55 * (idx + 1) / opSpecs.Count));
 
             var opSw = Stopwatch.StartNew();
-            var op = new OperatingPoint(spec.SpeedMps, pAtm, hRef, DisciplinePresets.RootLeadingEdgeDatum, spec.AlphaDeg, targetLoadN);
+            var op = new OperatingPoint(spec.SpeedMps, pAtm, hRef, DisciplinePresets.RootLeadingEdgeDatum, 0.0, targetLoadN);
 
             try
             {
-                var solution = wingMethod.Solve(sections, op, water, ct);
-                var strips = wingMethod.Couple(foilBytes, sections, solution, op, water, ct);
+                // The angle that carries the load, by the goal seeker's search: the lattice solved again at each angle.
+                double qS = 0.5 * water.Rho * spec.SpeedMps * spec.SpeedMps * reference.SRef;
+                LatticeSolution? solution = null;
+                double solvedAt = double.NaN;
+                double LiftAt(double alpha)
+                {
+                    solution = wingMethod.Solve(sections, op with { AlphaDeg = alpha }, water, ct);
+                    solvedAt = alpha;
+                    return solution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, alpha));
+                }
+                var found = OperatingSearch.FindAlpha(alpha => new StripValue(LiftAt(alpha) / qS, null), targetLoadN / qS,
+                    StudioSolvePlan.MinHoldAlphaDeg, StudioSolvePlan.MaxHoldAlphaDeg, "deep water, uncorrected", ct);
+                string point = string.Create(CultureInfo.InvariantCulture, $"Not assessed at {spec.SpeedKn:0.0} kn");
+                if (found.Value is not { } trimmed)
+                {
+                    if (found.TerminationCode != "ANA-FIND-NO-SIGN-CHANGE") throw new ContractError(found.TerminationCode);
+                    double lift = LiftAt(StudioSolvePlan.MaxHoldAlphaDeg);
+                    string end = "10°";
+                    if (lift > targetLoadN) (lift, end) = (LiftAt(StudioSolvePlan.MinHoldAlphaDeg), "−4°");
+                    summaries.Add(NotSolved(spec, string.Create(CultureInfo.InvariantCulture,
+                        $"{point}: no angle from −4° to 10° carries {targetLoadN:0} N. At {end} the wing lifts {lift:0} N."), 0.0, opSw.Elapsed.TotalMilliseconds)); // COPY-2482
+                    continue;
+                }
+                if (solvedAt != trimmed) LiftAt(trimmed);
+                op = op with { AlphaDeg = trimmed };
+                var strips = wingMethod.Couple(foilBytes, sections, solution!, op, water, ct);
+                if (OutsideTheMethod(strips))
+                {
+                    summaries.Add(NotSolved(spec, string.Create(CultureInfo.InvariantCulture,
+                        $"{point}: carrying {targetLoadN:0} N takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load."),
+                        trimmed, opSw.Elapsed.TotalMilliseconds)); // COPY-2483
+                    continue;
+                }
                 var sectionTier = SectionTier.Evaluate(foilBytes, etas, strips, op, water, ct);
                 opSw.Stop();
 
                 double qDyn = 0.5 * water.Rho * spec.SpeedMps * spec.SpeedMps;
-                double totalLift = strips.Sum(s => s.Fz);
-                double cl = reference.SRef > 1e-9 && qDyn > 1e-9 ? totalLift / (qDyn * reference.SRef) : 0.0;
+                double cl = strips.Sum(s => Loads.Lift(s.Fx, s.Fz, trimmed)) / qS;   // the strips' forces are in the wing's axes
 
                 // Induced + profile drag from coupled strips (Ncrit 2 and Ncrit 4 bands).
                 double inducedDrag = Loads.InducedDrag(strips, water.Rho, s => s.YHigh - s.YLow ?? 0).Value
@@ -255,7 +297,7 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                 summaries.Add(new CandidateOperatingPointSummary(
                     OpId: spec.OpId,
                     SpeedKn: spec.SpeedKn,
-                    AlphaDeg: spec.AlphaDeg,
+                    AlphaDeg: trimmed,
                     Cl: cl,
                     StoredCd: cdMid,
                     StoredWingOnlyLd: wingOnlyLd,
@@ -277,15 +319,15 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             catch (ContractError ex) when (ex.Code.StartsWith("ANA-", StringComparison.Ordinal))
             {
                 opSw.Stop();
-                summaries.Add(NotSolved(spec, $"Unavailable — {ex.Code}: {ex.Reason ?? ex.Message}", opSw.Elapsed.TotalMilliseconds));
+                summaries.Add(NotSolved(spec, $"Unavailable — {ex.Code}: {ex.Reason ?? ex.Message}", 0.0, opSw.Elapsed.TotalMilliseconds));
             }
         }
 
         // The record holds zeros for a point that was not solved; its reason says so.
-        CandidateOperatingPointSummary NotSolved(OpSpec spec, string reason, double wallMs) => new(
+        CandidateOperatingPointSummary NotSolved(OpSpec spec, string reason, double alphaDeg, double wallMs) => new(
             OpId: spec.OpId,
             SpeedKn: spec.SpeedKn,
-            AlphaDeg: spec.AlphaDeg,
+            AlphaDeg: alphaDeg,
             Cl: 0.0,
             StoredCd: 0.0,
             StoredWingOnlyLd: null,
@@ -317,34 +359,19 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             TotalWallMs: totalSw.Elapsed.TotalMilliseconds);
     }
 
-    private sealed record OpSpec(string OpId, double SpeedKn, double SpeedMps, double AlphaDeg);
+    private sealed record OpSpec(string OpId, double SpeedKn, double SpeedMps);
 
-    private static List<OpSpec> BuildOperatingPoints(
-        FoilReqDocument req,
-        double? statedLoadN,
-        double areaM2,
-        double rho)
+    private static List<OpSpec> BuildOperatingPoints(FoilReqDocument req)
     {
         double toKn = req.FindObjective("takeoff_speed") is { Quantity: { } tq } && tq.TryToKnots(out double tk) && tk > 3.0 ? tk : 10.5;
         double dropKn = req.FindObjective("drop_speed") is { Quantity: { } dq } && dq.TryToKnots(out double dk) && dk > toKn ? dk : 24.0;
         double glideKn = req.FindObjective("glide_speed") is { Quantity: { } gq } && gq.TryToKnots(out double gk) && gk > toKn ? gk : Math.Round(0.5 * (toKn + Math.Min(dropKn, 20.0)), 1);
 
-        // Estimate reasonable attached-flow angle of attack from required CL = W / (q S) using 2*pi*AR/(AR+2) slope (clamped safely to [-1, 7.5] deg).
-        double EstimateAlpha(double speedKn)
-        {
-            if (statedLoadN is not { } loadN) return 0.0;   // no load, no angle: the point is not solved
-            double v = speedKn * DisciplinePresets.KnotsToMps;
-            double clReq = areaM2 > 1e-9 && v > 1e-6 ? loadN / (0.5 * rho * v * v * areaM2) : 0.4;
-            double clSlopePerDeg = 0.088; // ~5.05 / rad for finite wing AR~10
-            double alpha = (clReq - 0.18) / clSlopePerDeg;
-            return Math.Round(Math.Clamp(alpha, -1.0, 7.5), 2);
-        }
-
         return
         [
-            new("takeoff", toKn, toKn * DisciplinePresets.KnotsToMps, EstimateAlpha(toKn)),
-            new("glide", glideKn, glideKn * DisciplinePresets.KnotsToMps, EstimateAlpha(glideKn)),
-            new("steep_drop", dropKn, dropKn * DisciplinePresets.KnotsToMps, EstimateAlpha(dropKn))
+            new("takeoff", toKn, toKn * DisciplinePresets.KnotsToMps),
+            new("glide", glideKn, glideKn * DisciplinePresets.KnotsToMps),
+            new("steep_drop", dropKn, dropKn * DisciplinePresets.KnotsToMps)
         ];
     }
 

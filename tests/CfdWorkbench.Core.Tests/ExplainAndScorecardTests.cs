@@ -202,7 +202,7 @@ internal static class ExplainAndScorecardTests
             var at = Wing("r1") with { TakeoffSpeedKnots = 10.0 };
             var report = RevisionGoalScorecard.Compare(goals, [at, at with { RevisionLabel = "r2", TakeoffSpeedKnots = 11.7 }]);
             Equal("<= 10.0 kn | 10.0 kn Met | 11.7 kn Gap", Shown(report, "takeoff_kn"));
-            Equal("Takeoff speed estimate (assumes a lift coefficient of 0.88)", report.Rows.Single(r => r.MetricId == "takeoff_kn").Label);
+            Equal("Takeoff speed estimate (assumes a lift coefficient of 0.88, the same for every wing: this row compares area and load only)", report.Rows.Single(r => r.MetricId == "takeoff_kn").Label);
         });
 
         Check("TvR2_Taper_IsScoredOnlyAgainstTheBrief_AndAnInventedTargetDoesNotRank", () =>
@@ -237,12 +237,15 @@ internal static class ExplainAndScorecardTests
             // 110 kg and 15 kg of assumed gear at 10 kn on 700 cm2 need CL 1.290. The stored point, from the fixed lift line, has CL 0.84.
             string rider = "mass: 110 kg @stated;", span = "max_span: <= 840 mm hard @stated;";
             var takeoff = Point("takeoff", 10.0, 7.5, 0.84);
-            Equal("CL needed <= 0.95 | CL 1.290 needed to carry 1226 N at 10.0 kn (assumed: 15 kg of gear) | Tradeoff",
+            Equal("CL needed <= 0.95 | CL 1.290, beyond the lift method, which ends at 1.0, needed to carry 1226 N at 10.0 kn (assumed: 15 kg of gear) | Tradeoff",
                 Clause(Brief(rider, span, "takeoff_speed: <= 10 kn high @stated;"), "op.takeoff", takeoff));
             Equal("CL needed <= 0.95 | CL 0.573 needed to carry 1226 N at 15.0 kn (assumed: the rider mass, 15 kg of gear, the speed) | Pass",
                 Clause(Brief("mass: 110 kg @defaulted;", span), "op.takeoff", takeoff with { SpeedKn = 15.0 }));
             Equal("CL needed <= 0.95 | Not assessed: the brief states no rider mass | Not assessed",
                 Clause(Brief("foil_mass: 5 kg @stated;", span), "op.takeoff", takeoff));
+            // A point that the method refused does not hide what the load needs.
+            Equal("CL needed <= 0.95 | CL 0.573 needed to carry 1226 N at 15.0 kn (assumed: 15 kg of gear, the speed). Not assessed at 15.0 kn: test | Unavailable",
+                Clause(Brief(rider, span), "op.takeoff", takeoff with { SpeedKn = 15.0, UnavailableReason = "Not assessed at 15.0 kn: test" }));
             // Another point never stands in for the takeoff.
             Equal(null, Clause(Brief(rider, span), "op.takeoff", takeoff with { OpId = "steep_drop", SpeedKn = 24.0 }));
         });

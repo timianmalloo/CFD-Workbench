@@ -45,7 +45,9 @@ public static class RequirementScorecard
     public const string DragNotAssessed = "Not assessed: a part of the wing has no section drag at this speed"; // COPY-2365
     public const string NoRiderMass = "Not assessed: the brief states no rider mass"; // COPY-2405
     private const string NotAssessed = "Not assessed";
-    private const double TrimTolerance = 0.01; // ANA-05 and ANA-12: a trimmed point carries its load within 1 %
+    // ANA-05 and ANA-12: a trimmed point carries its load within 1 %. The brief's density formula is within 0.15 % of the table that the runner uses.
+    private const double TrimTolerance = 0.0115;
+    private const double LiftMethodClMax = 1.0; // the strip limit of the lift method (MethodRecord.VlmStrip): a wing above it has strips above it
     public const string DepthUnsetNotice = "Unavailable — depth not set";
     public const string SurrogateNotice = "XFOIL-class surrogate; accuracy relative to XFOIL, not experiment.";
     public const string AttachedFlowNotice = "Attached-flow polar limit, not measured stall; pumping not modelled.";
@@ -125,9 +127,9 @@ public static class RequirementScorecard
         if (takeoffOp is not null)
         {
             double? needed = NeededCl(takeoffOp);
-            string status = takeoffOp.UnavailableReason is not null ? "Unavailable"
-                : needed is null ? NotAssessed
-                : needed <= FoilReqValidator.PhysicsTensionClLimit ? "Pass" : "Tradeoff";
+            string status = needed > FoilReqValidator.PhysicsTensionClLimit ? "Tradeoff"
+                : takeoffOp.UnavailableReason is not null ? "Unavailable"
+                : needed is null ? NotAssessed : "Pass";
             string[] assumed =
             [
                 .. req.Rider.Find("mass") is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "the rider mass" } : [],
@@ -138,9 +140,10 @@ public static class RequirementScorecard
                 "op.takeoff",
                 "Takeoff lift",
                 $"CL needed <= {Fmt(FoilReqValidator.PhysicsTensionClLimit, "0.00")}",
-                takeoffOp.UnavailableReason ?? (needed is not { } cl ? NoRiderMass
-                    : $"CL {Fmt(cl, "0.000")} needed to carry {Fmt(brief.ImpliedLoadNewtons!.Value, "0")} N at {Fmt(takeoffOp.SpeedKn, "0.0")} kn" + // COPY-2404
-                      (assumed.Length > 0 ? $" (assumed: {string.Join(", ", assumed)})" : "")),
+                needed is not { } cl ? NoRiderMass
+                    : $"CL {Fmt(cl, "0.000")}{(cl > LiftMethodClMax ? $", beyond the lift method, which ends at {Fmt(LiftMethodClMax, "0.0")}," : "")} needed to carry {Fmt(brief.ImpliedLoadNewtons!.Value, "0")} N at {Fmt(takeoffOp.SpeedKn, "0.0")} kn" + // COPY-2404
+                      (assumed.Length > 0 ? $" (assumed: {string.Join(", ", assumed)})" : "") +
+                      (takeoffOp.UnavailableReason is { } refused ? $". {refused}" : ""),
                 status,
                 takeoffOp.MethodVersion,
                 AttachedFlowNotice));

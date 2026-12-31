@@ -1728,7 +1728,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2364 | Drag at `<speeds or angles>` `<unit>`: `<reason>` — proposed — cn-r3e, 2026-12-30 (under the lift and drag chart of Results: the points with a lift and no section drag; the reason is COPY-1955 or its like; the induced part alone is never drawn as a drag) |
 | COPY-2365 | Not assessed: a part of the wing has no section drag at this speed — proposed — cn-r3e, 2026-12-30 (the glide row of the notebook's scorecard, for a point with a lift and no drag; the stored record holds no cause) |
 | COPY-2400 | No target stated — proposed — tv-r2, 2026-12-30 (Target column of the goal scorecards and of the glide row of the notebook's scorecard; the row then has no verdict and does not rank) |
-| COPY-2401 | Takeoff speed estimate (assumes a lift coefficient of `<0.88>`) — proposed — tv-r2, 2026-12-30 (row label in Studio, Compare and the notebook) |
+| COPY-2401 | Takeoff speed estimate (assumes a lift coefficient of `<0.88>`, the same for every wing: this row compares area and load only) — proposed — tv-r2, 2026-12-30 (row label in Studio, Compare and the notebook; the value has no source, the knowledge base gives 0.6 to 0.8) |
 | COPY-2402 | <= `<speed>` kn — proposed — tv-r2, 2026-12-30 (Target of the takeoff row; without "(with pump)", because pumping is not modelled) |
 | COPY-2403 | No revision is ranked, because no row has a stated target. — proposed — tv-r2, 2026-12-30 (goal scorecard summary) |
 | COPY-2404 | CL `<cl>` needed to carry `<load>` N at `<speed>` kn (assumed: `<the rider mass, 15 kg of gear, the speed>`) — proposed — tv-r2, 2026-12-30 (Takeoff lift row of the notebook's scorecard, Target "CL needed <= 0.95"; the bracket names only what the brief does not state) |
@@ -1739,6 +1739,9 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2409 | Takeoff point — proposed — tv-r2, 2026-12-30 (label in the notebook's metric strip, was "Takeoff": the cell shows the speed of the takeoff point, not an estimate) |
 | COPY-2480 | Not assessed: it left out the induced drag — proposed — tv-r2, 2026-12-30 (in place of a stored L/D or drag of the notebook from before this round: scorecard, comparison, goal row, chart) |
 | COPY-2481 | Not shown: this answer used a lift-to-drag ratio that left out the induced drag — proposed — tv-r2, 2026-12-30 (in place of a stored model answer about such a candidate, on the screen and in what a later request sends) |
+| COPY-2482 | Not assessed at `<speed>` kn: no angle from −4° to 10° carries `<load>` N. At 10° the wing lifts `<lift>` N. — proposed — tv-r2, 2026-12-30 (text H of ST r6, for a point of the notebook; "At −4°" when the wing lifts too much) |
+| COPY-2483 | Not assessed at `<speed>` kn: carrying `<load>` N takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load. — proposed — tv-r2, 2026-12-30 (text I of ST r6, for a point of the notebook) |
+| COPY-2484 | …, beyond the lift method, which ends at 1.0 — proposed — tv-r2, 2026-12-30 (in COPY-2404 when the needed lift coefficient is over 1.0) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

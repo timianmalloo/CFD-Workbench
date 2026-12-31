@@ -24,6 +24,7 @@ internal static class NotebookOrchestratorTests
         Check("T_NB_07_LoopbackEndToEnd_UntrustedExcerptFencing_LocalPhysics_RepairCap_Ai03Withhold_AndCancel",
             () => RunEndToEndLoopbackAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_DragHoldsTheInducedPart", () => RunInducedDragAsync().GetAwaiter().GetResult());
+        Check("TvR2_NotebookRunner_PointsCarryTheLoadOrSayWhyNot", () => RunTrimmedPointsAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_TakeoffPassNeedsTheLoad", () => RunTruthfulPointsAsync().GetAwaiter().GetResult());
     }
 
@@ -48,7 +49,42 @@ internal static class NotebookOrchestratorTests
         Equal(true, glide.SpeedKn == 15.0 && glide.WingOnlyLd is > 29.5 and < 30.5, read);
         // The elliptic wing has the least induced drag: CL squared over pi and the aspect ratio of 10.08. The section drag comes on top.
         Equal(true, glide.Cd > glide.Cl * glide.Cl / (Math.PI * 10.08), read);
-        Equal(true, points.Single(p => p.OpId == "takeoff").WingOnlyLd is > 24.0 and < 25.0, read);
+    }
+
+    // The trim is the goal seeker's search; the envelope is the method record's (10 degrees from zero lift, strip lift coefficient 1.0).
+    private static async Task RunTrimmedPointsAsync()
+    {
+        async Task<IReadOnlyList<CandidateOperatingPointSummary>> Points(string rider, string takeoff)
+        {
+            var brief = FoilReqParser.Parse($$"""
+                foilreq "1.0" {
+                  brief { discipline: wingfoil-surf; skill: advanced; }
+                  rider { mass: {{rider}} kg @stated; }
+                  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }
+                  envelope { max_span: <= 840 mm hard @stated; }
+                  objectives { takeoff_speed: <= {{takeoff}} kn high @stated; glide_speed: >= 15 kn high @stated; drop_speed: >= 24 kn high @stated; }
+                }
+                """).Document!;
+            return (await new NotebookCandidateRunner().EvaluateCandidateAsync(brief, CandidateIntentValidator.Validate(PlainWing).Delta!)).OperatingPoints;
+        }
+        static string Read(IEnumerable<CandidateOperatingPointSummary> points) => string.Join("; ", points.Select(p =>
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.OpId} alpha {p.AlphaDeg:0.00} CL {p.Cl:0.000} L/D {p.WingOnlyLd:0.0} {p.UnavailableReason}")));
+
+        // 100 kg on 700 cm2 need CL 0.4586 at 15 kn and 0.1791 at 24 kn, within 1 %.
+        var points = await Points("85", "10");
+        Equal(true, Math.Abs(points[1].Cl / 0.4586 - 1) < 0.0105 && Math.Abs(points[2].Cl / 0.1791 - 1) < 0.0105, Read(points));
+        // At 10 kn they need CL 1.032: an angle carries it, but parts of the wing are past the strip limit of 1.0. No drag and no L/D stand.
+        Equal("Not assessed at 10.0 kn: carrying 981 N takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load.",
+            points[0].UnavailableReason!, Read(points));
+        Equal((0.0, null), (points[0].Cd, points[0].WingOnlyLd));
+
+        // At 6 kn no angle from -4 to 10 degrees carries it.
+        var slow = await Points("85", "6");
+        Equal(true, System.Text.RegularExpressions.Regex.IsMatch(slow[0].UnavailableReason ?? "",
+            @"^Not assessed at 6\.0 kn: no angle from −4° to 10° carries 981 N\. At 10° the wing lifts 3\d\d N\.$"), Read(slow));
+        // A light rider at speed: even at -4 degrees this cambered wing may lift too much, and then the sentence names that end.
+        var light = await Points("20", "24");
+        Equal(true, light.All(p => p.UnavailableReason is null || p.UnavailableReason.Contains("At −4° the wing lifts", StringComparison.Ordinal)), Read(light));
     }
 
     // TV r2: from the brief through the local method to the words of the scorecard.
@@ -75,6 +111,7 @@ internal static class NotebookOrchestratorTests
         // 125 kg at 10 kn on 700 cm2 need CL 1.290. The local method answers at the angle of the runner.
         var (_, heavy) = await Score("mass: 110 kg @stated;");
         Equal("Tradeoff", heavy.Status, heavy.ActualDisplay);
+        Equal(true, heavy.ActualDisplay.StartsWith("CL 1.290, beyond the lift method, which ends at 1.0, needed to carry 1226 N at 10.0 kn (assumed: 15 kg of gear). Not assessed at 10.0 kn: ", StringComparison.Ordinal), heavy.ActualDisplay);
 
         // No rider mass is no load: the gear alone, or a load of nobody, must not choose the angles.
         var (points, none) = await Score("foil_mass: 5 kg @stated;");
@@ -220,8 +257,9 @@ internal static class NotebookOrchestratorTests
         Equal(nameof(GeometryStatus.Certified), candOut.Candidate!.GeometryStatus, "Candidate must be Certified");
         Equal(3, candOut.Candidate.OperatingPoints.Count, "All 3 operating points evaluated locally");
         var takeoff = candOut.Candidate.OperatingPoints.Single(o => o.OpId == "takeoff");
+        var glide = candOut.Candidate.OperatingPoints.Single(o => o.OpId == "glide");
         var drop = candOut.Candidate.OperatingPoints.Single(o => o.OpId == "steep_drop");
-        Equal(true, candOut.Candidate.OperatingPoints.All(o => o.ReMac > 1e5) && takeoff.WingOnlyLd is > 5.0 && takeoff.Cd > 0, "Local VLM+NeuralFoil+PanelMethod produced physical L/D & Re");
+        Equal(true, candOut.Candidate.OperatingPoints.All(o => o.ReMac > 1e5) && glide.WingOnlyLd is > 5.0 && glide.Cd > 0 && takeoff.ReMac > 1e5, "Local VLM+NeuralFoil+PanelMethod produced physical L/D & Re");
         // The wide strips are above the Reynolds range of the section data at the drop speed: a sum over the rest is no drag of the wing.
         Equal((null, null, null, 0.0), (drop.WingOnlyLd, drop.Ncrit2Ld, drop.Ncrit4Ld, drop.Cd), "no drag and no L/D over a part of the wing");
         string dropLine = candOut.SolverContext!.Split('\n').Single(l => l.StartsWith("op=steep_drop", StringComparison.Ordinal));
@@ -248,7 +286,7 @@ internal static class NotebookOrchestratorTests
 
         // 6b. Grounded translation passes AI-03 cleanly.
         var transPrev2 = await orchestrator.PrepareTranslationPreviewAsync(candOut.Candidate.CandidateId, candOut.SolverContext!, session.ReadNotebookSession());
-        double glideLd = takeoff.WingOnlyLd!.Value;
+        double glideLd = glide.WingOnlyLd!.Value;
         string ldTok = glideLd.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
         nextModelText = $$"""{"kind":"explanation","text":"In v1 at 930.0 mm span, wing-only L/D is {{ldTok}}.","citations":["v1"]}""";
         var transOk = await orchestrator.ExecuteTranslationAsync(

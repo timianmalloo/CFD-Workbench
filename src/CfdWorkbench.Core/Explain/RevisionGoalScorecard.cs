@@ -373,7 +373,7 @@ public static class RevisionGoalScorecard
         {
             rows.Add(BuildOptionalRow(
                 metricId: "takeoff_kn",
-                label: $"Takeoff speed estimate (assumes a lift coefficient of {Fmt(RevisionSnapshotInput.AssumedTakeoffCl, "0.00")})", // COPY-2401
+                label: $"Takeoff speed estimate (assumes a lift coefficient of {Fmt(RevisionSnapshotInput.AssumedTakeoffCl, "0.00")}, the same for every wing: this row compares area and load only)", // COPY-2401
                 explainTopicId: "setup.takeoff-stall-speed",
                 targetDisplay: targets.MaxTakeoffKnots is { } tk ? $"<= {Fmt(tk, "0.0")} kn" : NoTarget, // COPY-2402
                 revisions: revisions,
