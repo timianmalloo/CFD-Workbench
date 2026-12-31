@@ -1896,7 +1896,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5307ff601bb2cf29d921fcbd31c33f4409431c354ef9c0872be196b2ad2e4cdc"
+      "sourceSha256": "801af2258337257f3ca9a805257b00418c3e3d7df936d47c2ce519a58d3663fe"
     },
     {
       "id": "architecture-entry",
@@ -4147,7 +4147,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "89f0434110fcf8c44494aaadf51dd6df9e26271effa422e113afc8ea40c2dad7"
+      "sourceSha256": "07547c7d8b7a25f598bd4d3cf3ff8a48c34162a4c4ad74d53e862286f002f394"
     },
     {
       "id": "design-app-shell",
@@ -4581,6 +4581,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "e8a4436a4e96122828f90787c0e14342ea630f7085d06136b47b364441896bca"
     },
     {
+      "id": "design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.md",
+      "title": "Design: briefs in many prompting styles, and how they are used at three levels",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - test data and a proposal (CN r5); no product code",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "tags": [
+        "council",
+        "assistant",
+        "brief",
+        "prompting-style",
+        "evaluation",
+        "replay",
+        "wing"
+      ],
+      "links": [
+        {
+          "to": "design-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-wing-council-benchmark",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
+    },
+    {
       "id": "design-byok-assistants",
       "path": "docs/design/byok-assistants.md",
       "title": "Design: Cross-Area Live BYOK LLM Assistants and Prior-Wave Non-Accessibility Carry-Forwards",
@@ -4793,7 +4830,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5bec0f2fd890e72e226cb034b9051bcdf4025e78bb3cf17d682bf96b3c4c2b54"
+      "sourceSha256": "eb2069171cafbce1b74866d1bb869b2968c425536e8cefd65feae84ef03831b3"
     },
     {
       "id": "design-compatible-fit",
@@ -4884,7 +4921,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "515a9c81f5f6852f6d845afe5d90c904aec6826530f6292defb16f2a388917a1"
+      "sourceSha256": "9e9d4da743ecd643477353aeb85f9d4b2ce4b359111d5b25a65d66c10c1dec6a"
     },
     {
       "id": "design-cross-profile-abscissa",
@@ -5564,7 +5601,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e31306a44c62593d6b2b328743db315f17c86b00cd6b1bb19cc18d65f452fc61"
+      "sourceSha256": "bc3d91b86e3c0f74eb859f69d83b6ccd10b6614a23dd37ca4ce6149cc90d53ef"
     },
     {
       "id": "design-m12b-points",
@@ -5934,8 +5971,14 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         }
       ],
-      "diagrams": [],
-      "sourceSha256": "01fb2bec796867ea87a8fe864d097b66cef4b3ba2b55b37ec4a035e74343e266"
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "11.4.1 The thickness of a section at a station, and the camber line (delta of round ST r2b, 2026-12-30)",
+          "mermaid": "flowchart TD\n  A[Section mode: Thickness at station] --> B{Entry}\n  B -->|typed value| C{A number, above 0 % and below 100 %?}\n  B -->|Thicken, Thin, or an entry that starts with + or -| D[Present value plus or minus the step] --> C\n  C -->|no| R1[Refused at the field. Nothing commits]\n  C -->|yes| E{Fit: station = T, every other station holds}\n  E -->|others cannot hold| R2[COPY-1987]\n  E -->|lock or limit| R3[COPY-1988]\n  E -->|curve swings past the bound, or leaves its range, between stations| R4[COPY-1990. All stations is the way on]\n  E -->|solved| F{Station t/c from this section?}\n  F -->|yes| G[One step: curve and choice. COPY-1984 + 1985]\n  F -->|no| H[One step: curve. COPY-1984]\n  G --> I[Station outline drawn. Camber line has not moved]\n  H --> I\n  I -->|Undo| K[Back one step]\n  I -->|From this section, then From the Thickness curve| L[Target dropped. COPY-1986. Undo steps back]\n  I -->|Finish| M[One undo step in the views]\n  I -->|Cancel| N[Entry state]"
+        }
+      ],
+      "sourceSha256": "5f9677b229bf7c47883aef8756e8fa8f3caca4565560e43f25cf96febc846e77"
     },
     {
       "id": "design-m12d-catalog",
@@ -6076,6 +6119,36 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "6e740747c19fbb2f10f079f02dd51a792982fffd166d0b10de877389b9f7feed"
+    },
+    {
+      "id": "design-op-r2b-stated-stiffness-limit",
+      "path": "docs/proof/optimizer-frozen-stiffness/stated-limit.md",
+      "title": "OP r2b design: a stated stiffness limit, the stored rule, and the count of refused designs",
+      "type": "design",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "design",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "A person may state a tip deflection limit in percent of the semispan. It replaces the comparison with the starting wing. One optional member of the optimization definition names the rule. A build of the base refuses a project with that member (DOC-SCHEMA, shown as not recognised) and leaves the file unchanged. The optimizer and the goal seeker give the same value, bit for bit, for one wing, one load and one laminate.",
+      "tags": [
+        "optimizer",
+        "stiffness",
+        "fr-204",
+        "storage"
+      ],
+      "links": [
+        {
+          "to": "proof-optimizer-frozen-stiffness",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3a5daadb035da0232357cc797c37a60ec9ec552bdd1ff1ebcb7419477652327a"
     },
     {
       "id": "design-planform-point-verbs",
@@ -6494,7 +6567,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b4f744918bda152b4c6b20ddad868b6579c82146efc37dd1664b7068e3f71a66"
+      "sourceSha256": "075785636e53f0a83fabbad27f6919e8f09ed8ccc036b4869de4cd266fbb11dc"
     },
     {
       "id": "design-section-catalog-expansion",
@@ -6640,7 +6713,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0f2762a91eb7fcad1d6dbd681409be8c9b60b2e380f54aa44915895e971b083c"
+      "sourceSha256": "f427712d883879d1f3ca881e600e9429edde93d4e65df6dc25dce7b4871c9972"
     },
     {
       "id": "design-setup-seeding",
@@ -9181,7 +9254,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b6eeeca9366476b2563e1150aa8e25a6689dadac0f5835dfe82a5729a1d30d77"
+      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
     },
     {
       "id": "domain-experts",
@@ -15288,7 +15361,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3338d4f7e00dd5de9306b48eaa40d572cea98305dae0cd99cb2cefdf0ac2151e"
+      "sourceSha256": "73be8ad46be86e56e09a26093732a6e1610da75e5b8ed887ed969b824f8bd2c9"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17463,7 +17536,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e8b1446bec5960594cd70b724bb2c41c37a8b061a7d3335d01dd858f197005e5"
+      "sourceSha256": "2955ef108a65761fd90cc7610b162a3a7937fd90687c0e83bf0b2451ecc70caa"
     },
     {
       "id": "kb-modern-wingfoil-benchmarks",
@@ -27767,6 +27840,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "5c2105ed15a9dde7f397ff6b90476dffa15091be4ae36de093a7d381908cf2d4"
     },
     {
+      "id": "proof-rulings-rotation",
+      "path": "docs/proof/rulings-rotation/README.md",
+      "title": "Rotation of the rulings register: the script for conditions 2 and 3 of Ruling 409 D7",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "One script that says, in a scratch clone, whether the rotated main of the rulings register can run between two joins: check 8 green, and every open track branch merges with it with the citation check and check-docs green.",
+      "tags": [
+        "rulings",
+        "register",
+        "rotation",
+        "fr-291"
+      ],
+      "links": [
+        {
+          "to": "design-rulings-register-rotation",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4a40fe81efa01e297a40e7f9be0a5c05e0be67fbdfd6e5d3c4f074193e918684"
+    },
+    {
       "id": "proof-runs-folder-choice",
       "path": "docs/proof/runs-folder-choice/README.md",
       "title": "A runs folder chosen in the app, and setup's one action that runs every step still to do",
@@ -32958,6 +33061,267 @@ window.DOCS_INDEX = {
       "sourceSha256": "ae8add84f0b01b39dc68613aabca41eb60830221ccf2e6b5251e2b0b2ec605b4"
     },
     {
+      "id": "proof-xs-r10-allowance",
+      "path": "docs/proof/xs-r10-allowance/README.md",
+      "title": "XS r10: does the allowance of 1.15 on the load hold on the Eppler 387 at Re 3e5?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r10 (Rulings 432 and 433)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The recipes ask for 1.15 times the load at the lowest speed, because the lattice has no viscosity. Tested at Re 3e5 and 2e5 on one slim-edged section in two tunnels, by a rule committed first: it stands. The section needs 1.04 to 1.05 at Re 3e5 and 1.05 to 1.10 at 2e5. One section, in air; it says nothing of water. At Re 1e5 it needed up to 1.13.",
+      "tags": [
+        "lift-slope",
+        "vortex-lattice",
+        "allowance",
+        "wind-tunnel",
+        "eppler-387"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3946afc7a3a8fe132b184c57ab36735908fc2d201a708a3305a3daf4d7c8bd8b"
+    },
+    {
+      "id": "proof-xs-r7-absent-points",
+      "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
+      "title": "XS r7, second part: the XFOIL points that were absent, and how they were filled",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Rulings 430 and 431)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, one of them (-2 degrees) resting on one walk of four; cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209 stay not checked. Agreement with XFOIL is not validation.",
+      "tags": [
+        "xfoil",
+        "convergence",
+        "section-drag",
+        "cambered-section"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr091-section-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0b7073e767cbf9f8d5554a2964ee6776ce29fb76f7c47433f11516c6a40000ea"
+    },
+    {
+      "id": "proof-xs-r7-cambered-sections",
+      "path": "docs/proof/xs-r7-cambered-sections/README.md",
+      "title": "XS r7: the section estimate against XFOIL on the cambered sections of the product",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Ruling 430)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Ruling 430 asks how well the section estimate of the product agrees with XFOIL 6.99 on cambered sections; before this it was compared on NACA 0012 alone. The rule (sections 1 to 4) was committed first. The nine cfdw sections are checked in part, naca-64-210, naca-66-209 and naca-63-210 are not checked. The human's wing: compared with XFOIL strip by strip at 10, 15 and 20 kn, the profile drag differs by at most 0.04 N of 13 to 33 N, over 92 to 100 % of it; largest strip 1.2 %. Not validated.",
+      "tags": [
+        "neuralfoil",
+        "xfoil",
+        "section-drag",
+        "cambered-section",
+        "reynolds-number"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-fr091-section-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-ana-1",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-section-reynolds-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "150f9980d4e4aa4a80dd63ade94eb8a357a9e236df96b614fb840b74109bb23f"
+    },
+    {
+      "id": "proof-xs-r7-measured-data",
+      "path": "docs/proof/xs-r7-cambered-sections/measured-data.md",
+      "title": "XS r7: measured lift and drag of cambered sections near the Reynolds numbers of a wing foil, and a proposed check",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Ruling 430)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The best measured set found is the Eppler 387, 9 % thick and cambered, in two low-turbulence tunnels with tables, a measured contour and a stated drag uncertainty, at Re 1e5 to 5e5. NACA 4412 in water exists at Re 0.55e6 to 1.49e6, but its drag repeats only within about 20 %. A check against the first is proposed, with the second for lift alone. Nothing was run.",
+      "tags": [
+        "section-drag",
+        "wind-tunnel",
+        "water-tunnel",
+        "cambered-section",
+        "turbulence",
+        "validation"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c4d8bc58237f9de26e8d04b6acb0ebdf95995781d4b96f5c11d8ae5528be6c29"
+    },
+    {
+      "id": "proof-xs-r8-measured-sections",
+      "path": "docs/proof/xs-r8-measured-sections/README.md",
+      "title": "XS r8: the section estimate against measured lift and drag of two cambered sections",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r8 (Ruling 431, part D4)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift of the section estimate is outside, too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9); the lift of a wing comes from the lattice and not from this estimate. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.",
+      "tags": [
+        "neuralfoil",
+        "wind-tunnel",
+        "water-tunnel",
+        "section-drag",
+        "cambered-section",
+        "uncertainty"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-xs-r7-measured-data",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e97e5739fe254c7e497e8ea1de2d71e33dc42e04c7f18664ca47489d9263b9e5"
+    },
+    {
+      "id": "proof-xs-r9-lift-slopes",
+      "path": "docs/proof/xs-r9-lift-slopes/README.md",
+      "title": "XS r9: is the lift slope of the section estimate too high, and by how much?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9 (asked by the CFD lens on XS r8; no ruling yet)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. It is high on the four- and five-digit sections and two 6-series; on all twelve, 8 of 12, not shown in general. The section estimate and XFOIL are high in general on the same six. No factor follows. The cfdw sections are nearest to three 64-series sections, where the lattice is 3 to 10 % high at Re 1e6.",
+      "tags": [
+        "lift-slope",
+        "neuralfoil",
+        "xfoil",
+        "wind-tunnel",
+        "cambered-section"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r7-measured-data",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "691851a0d081a2e1e7cbb559853dc61b716766c9cd7fc1384471c902522eabd2"
+    },
+    {
+      "id": "proof-xs-r9-reading-task",
+      "path": "docs/proof/xs-r9-lift-slopes/reading-task.md",
+      "title": "XS r9: what to read from figure 17(a) of NACA TN 1945, for two readers who do not see each other's values",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The list of curves, Reynolds numbers and columns that both readers of figure 17(a) of NACA TN 1945 fill in. It holds no reading. The rule of the study names a few values by eye, so a second reader does not open it first.",
+      "tags": [
+        "lift-slope",
+        "digitising",
+        "wind-tunnel"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e7dbad3cc4a4c4f54b89f05e6846deaeda71cb283df7c820860ff31703dddcfa"
+    },
+    {
+      "id": "proof-xs-r9-typing-task",
+      "path": "docs/proof/xs-r9-lift-slopes/typing-task.md",
+      "title": "XS r9: the ordinates of 15 sections to type from NACA TN 1945, for two typists who do not see each other's values",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The pages, tables and form for typing the printed ordinates of the 15 sections of NACA TN 1945 twice. It holds no value. It is used only if the CFD lens lets the study take the tunnel's own sections.",
+      "tags": [
+        "ordinates",
+        "typing",
+        "wind-tunnel"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "15f525280d84ea722f89589b23fa9c166a04cd53cc3532a1cddde55e9a325ef0"
+    },
+    {
       "id": "receipt-win-gpu-b1-r199",
       "path": "docs/proof/win-gpu-b1/receipt.md",
       "title": "Windows GPU B1 inventory receipt",
@@ -35670,7 +36034,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "efe4cff954b344d916aae22e89e9574adb7d76d36886374af5eb6337b5d7ea89"
+      "sourceSha256": "d78eaaa355d4bd618b5f7c1aa7d6b1401e19cc9ae045ffaf6ca74f4d8d59af5a"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -35806,8 +36170,14 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         }
       ],
-      "diagrams": [],
-      "sourceSha256": "ddec70695c9fc16c52e4bc41e51c88a86f021a5c2777c559c99b1b93e30baa96"
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "The flow",
+          "mermaid": "flowchart TD\n  A[Compose] --> B[Consent]\n  B -->|Not now| A\n  B -->|text, seat or model changed| B\n  B -->|Send| C[Round 1: drafts, then local check]\n  C -->|no valid answer, or fewer than two models left| X[Failed: read what came, promote nothing]\n  C --> E[Round 2: improve, then local check]\n  E --> F[Round 3: review]\n  F --> G[Round 4: summary]\n  C & E & F & G -->|Stop| Y[Stopped: read what came, promote nothing]\n  E & F & G -->|a model is lost, two or more left| H\n  G --> H[Result]\n  H -->|no draft can be promoted| N[Reason that most share, one next act] --> A\n  H -->|a draft can be promoted| P[Preview change]\n  P -->|the open wing was edited| P\n  P -->|the request changed, or a second run started| H\n  P -->|Close| H\n  P -->|Promote| R[Receipt]\n  R -->|Undo| H"
+        }
+      ],
+      "sourceSha256": "c00ce8546a3a9a977c69108a727b04259490335fbff57884be6e33cbb4c6ad8b"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -36432,6 +36802,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-ai-guided-design-notebook"
     },
     {
+      "id": "surface-design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.html",
+      "title": "Brief Style Corpus",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-brief-style-corpus"
+    },
+    {
       "id": "surface-design-byok-assistants",
       "path": "docs/design/byok-assistants.html",
       "title": "Byok Assistants",
@@ -36510,6 +36888,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-local-verdict-speed"
+    },
+    {
+      "id": "surface-design-m12c-section-editor",
+      "path": "docs/design/m12c-section-editor.html",
+      "title": "M12C Section Editor",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m12c-section-editor"
     },
     {
       "id": "surface-design-process-honesty-ci-cadence",
@@ -37937,6 +38323,14 @@ window.DOCS_INDEX = {
       "artifactId": "architecture-solver-time"
     },
     {
+      "id": "surface-proof-optimizer-frozen-stiffness-stated-limit",
+      "path": "docs/proof/optimizer-frozen-stiffness/stated-limit.html",
+      "title": "Stated Limit",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "design-op-r2b-stated-stiffness-limit"
+    },
+    {
       "id": "surface-mockups-status-bar",
       "path": "docs/mockups/status-bar.html",
       "title": "Status bar — where reports go",
@@ -38113,5 +38507,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "443d41dcc71806d9f4595fee29004851045cea8585759f18a9af7453c5c7a673"
+  "graphSha256": "ee92a3fe3bac9ded8f9b0b28f880e795478432e3d35d5b159c770c5f04f2015d"
 };
