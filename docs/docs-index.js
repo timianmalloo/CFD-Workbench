@@ -4519,7 +4519,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "68a2ceef8cb81b87b3758d89251b221b0a2a2ed2856a462e81924e55ee8a6da4"
+      "sourceSha256": "c7f42bfd008557ad9d7fe8ba3ae4e2363b2896feaf6eb4a3b6e1303c7bc7a755"
     },
     {
       "id": "design-authoring-decisions",
@@ -9217,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
+      "sourceSha256": "32ec73f2a271c9f58cef0e5324f18722ebd9578478b627e6f6f4dcdb02edaf84"
     },
     {
       "id": "domain-experts",
@@ -9576,7 +9576,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4408cfee77018f1f0c2e4899177ee34a48ede1086540888e257020383c71f720"
+      "sourceSha256": "d676e4e5844d6dff3780e512ba6b94fb0684a0221c5133fd503b34dd1125b487"
     },
     {
       "id": "forensic-review-rev4",
@@ -33059,6 +33059,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "3946afc7a3a8fe132b184c57ab36735908fc2d201a708a3305a3daf4d7c8bd8b"
     },
     {
+      "id": "proof-xs-r13-lattice-floor",
+      "path": "docs/proof/xs-r13-lattice-floor/README.md",
+      "title": "XS r13: why the induced drag of the lattice is about 1 % low, and why it stays so for now",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r13 (Rulings 438 D3 and 441 D7)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The drag from lift is about 1 % low on every wing that was run, because the sum reads the wash at the middle of the width of each strip. No order between wings moves by more than the tie band. It is pinned by a check (F-22) and not mended; the mend and its cost are in FR-354.",
+      "tags": [
+        "vortex-lattice",
+        "induced-drag",
+        "trefftz",
+        "convergence"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r11-tip-strips",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "af4af284a0a692df5ee087563a571c4b2899cfcd8eaccf9b3d48a03a6640ea86"
+    },
+    {
       "id": "proof-xs-r7-absent-points",
       "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
       "title": "XS r7, second part: the XFOIL points that were absent, and how they were filled",
@@ -38462,5 +38492,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "04b18d47d6c891b06bedbe530de3e8c4848b30d4b07f1bf6d22942aaa9d6eb69"
+  "graphSha256": "e52d87c70cbffd54321eb860c77378552c573591d5721a4774ef9c7d1b8c254e"
 };
