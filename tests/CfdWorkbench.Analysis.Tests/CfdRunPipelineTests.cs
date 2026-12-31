@@ -70,6 +70,7 @@ internal static class CfdRunPipelineTests
     /// <summary>The converged stub run with the Studio fixture's wall sample, and a sampling step held until <see cref="Release"/>.</summary>
     private sealed class HeldSampler(string root) : ICfdRunSubstrate
     {
+        public string? DistroName => "fake-distro";
         private readonly FakeCfdRunSubstrate inner = new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
             { OnSolveOutputs = UseFixtureWallSample, DistroCores = 16 };
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -109,12 +110,18 @@ internal static class CfdRunPipelineTests
         Check("OpenFoamEmitter_RealFoamDictLint_CleanExit0_HostileExit3", RealFoamDictLint_CleanAndHostile);
         Check("Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume", CancelEscalation_And_CheckpointResume);
         Check("Pipeline_ResumeRefusesAlteredPolyMesh_And_OlderMeshGateEvaluatorVersion", ResumeRefusesAlteredPolyMesh_And_OlderGateVersion);
+        Check("Pipeline_ResumeRefusesATimeDirectoryCutOnOneRank_StartsNothing", ResumeRefusesACutRank);
+        Check("Pipeline_WingMeshPreCheck_RefusesBeforeStagingAndAnyProcess", WingMeshPreCheck_RefusesBeforeStaging);
+        Check("Projection_CanResume_FollowsTheResumeGate", Projection_CanResumeFollowsTheGate);
         Check("Pipeline_ExitZeroMissingOutputs_FailedNoOutputs", ExitZeroMissingOutputs_FailedNoOutputs);
         Check("Pipeline_SolveReachesItsTimeLimit_FailedNamingTheLimit", SolveTimedOut_NamesTheLimit);
         Check("Pipeline_LostSolverOutput_CompleteFiles_NotConverged", LostSolverOutput_NotConverged);
         Check("Pipeline_TimedOutSolver_IsKilledInTheDistro", TimedOutSolver_IsKilledInTheDistro);
         Check("Pipeline_UserCancel_TermThenHostKillThenScan_NoWriteNow", UserCancel_TermThenHostKillThenScan);
         Check("Pipeline_CancelWithAFailingDistro_StillEndsAndRecords", CancelWithAFailingDistro_StillEndsAndRecords);
+        Check("Pipeline_SilentDistro_EachCallAtTheEndOfAStopHasALimit", SilentDistro_EachEndCallHasALimit);
+        Check("Pipeline_SilentDistro_TheStopEndsWithinItsStatedSum_AndIsNotConfirmed", SilentDistro_StopEndsWithinItsSum);
+        Check("Pipeline_EndOfARun_LooksInTheDistroBeforeTheEndedLine", EndOfARun_LooksInTheDistro);
         Check("Pipeline_TimedOutMesh_IsKilledInTheDistro_NamesTheLimit", TimedOutMesh_IsKilledInTheDistro);
         Check("Pipeline_ChangedBuild_FailsBeforeTheSolve", ChangedBuild_FailsBeforeTheSolve);
         Check("Pipeline_ExitCodeCopy_SaysWhatDidNotHappen", ExitCodeCopy_SaysWhatDidNotHappen);
@@ -127,6 +134,7 @@ internal static class CfdRunPipelineTests
         CfdSubstrateFactoryTests.Run();
         CfdRunPathTests.Run();
         CfdRunRetentionTests.Run();
+        CfdRunLogTests.Run();
         CfdRunProgressTests.Run();
         FlowSamplingTests.Run();
     }
@@ -400,6 +408,156 @@ internal static class CfdRunPipelineTests
         }
     }
 
+    /// <summary>
+    /// F6 (Ruling 402): the solver goes on from the newest time of its own ranks, so that time must be the validated one and whole on each
+    /// rank. A refusal starts no process and removes nothing.
+    /// </summary>
+    private static void ResumeRefusesACutRank()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-rank-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var model = BuildSampleModel(session);
+            var fresh = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = WriteSamplePolyMesh };
+            var run = new CfdCasePipelineService(session, fresh).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            string caseDir = fresh.LastCaseDirectory!, rank0 = Path.Combine(caseDir, "processor0"), rank1 = Path.Combine(caseDir, "processor1"), last = Path.Combine(caseDir, "processor" + (StructuredCase.Ranks - 1));
+            string[] ranks = [.. Enumerable.Range(0, StructuredCase.Ranks).Select(i => Path.Combine(caseDir, "processor" + i))];
+
+            void Whole()
+            {
+                foreach (string extra in Directory.GetDirectories(caseDir, "processor*").Except(ranks)) Directory.Delete(extra, recursive: true);
+                foreach (string rank in ranks)
+                {
+                    if (Directory.Exists(rank)) Directory.Delete(rank, recursive: true);
+                    CfdRunFakes.WriteValidOpenFoamCheckpoint(rank, "500");
+                    Directory.CreateDirectory(Path.Combine(rank, "500", "uniform"));
+                    File.WriteAllText(Path.Combine(rank, "500", "uniform", "time"), "FoamFile { object time; }\nindex 500;\n" + CfdRunFakes.FoamFooter + "\n");
+                }
+            }
+            static void Cut(string field) => File.WriteAllText(field, File.ReadAllText(field)[..^40]);
+            void Refused(string what, string names, Action damage)
+            {
+                Whole();
+                damage();
+                int files = Directory.GetFiles(caseDir, "*", SearchOption.AllDirectories).Length;
+                var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+                string answer;
+                try
+                {
+                    new CfdCasePipelineService(session, substrate).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult();
+                    answer = "resumed";
+                }
+                catch (ContractError e) { answer = e.Code + ": " + e.Reason; }
+                Equal(true, answer.StartsWith("CFD-RESUME-RANKS: ", StringComparison.Ordinal) && answer.Contains(names, StringComparison.Ordinal), $"{what}: expected a refusal naming '{names}', got {answer}");
+                Equal(false, substrate.SolveStepExecuted, what + ": no process started");
+                Equal(files, Directory.GetFiles(caseDir, "*", SearchOption.AllDirectories).Length, what + ": nothing removed");
+            }
+
+            Refused("a newer time on rank 1 with a field cut short", "processor1", () =>
+            {
+                CfdRunFakes.WriteValidOpenFoamCheckpoint(rank1, "600");
+                Cut(Path.Combine(rank1, "600", "p"));
+            });
+            Refused("the validated time with a field cut short on rank 1", "processor1/500/p", () => Cut(Path.Combine(rank1, "500", "p")));
+            Refused("a cut file below the time directory", "processor0/500/uniform/time", () => Cut(Path.Combine(rank0, "500", "uniform", "time")));
+            Refused("a field that one rank does not have", "processor1/500", () => File.Delete(Path.Combine(rank1, "500", "nuTilda")));
+            Refused("a time that one rank does not have", "processor1", () => Directory.Delete(Path.Combine(rank1, "500"), recursive: true));
+            Refused("a newer whole time on every rank", "processor0", () => { foreach (string rank in ranks) CfdRunFakes.WriteValidOpenFoamCheckpoint(rank, "600"); });
+            Refused("a rank that is gone", "processor1", () => Directory.Delete(rank1, recursive: true));
+            // The solver starts on the ranks the case was cut for, so the folders are counted against that and not against each other.
+            Refused("the last rank is gone", "16", () => Directory.Delete(last, recursive: true));
+            Refused("one rank too many", "16", () => CfdRunFakes.WriteValidOpenFoamCheckpoint(Path.Combine(caseDir, "processor16"), "500"));
+            Refused("the ranks in one folder", "16", () =>
+            {
+                foreach (string rank in ranks) Directory.Delete(rank, recursive: true);
+                Directory.CreateDirectory(Path.Combine(caseDir, "processors16"));
+            });
+
+            Whole();
+            var whole = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            new CfdCasePipelineService(session, whole).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult();
+            Equal(true, whole.SolveStepExecuted, "whole ranks resume");
+
+            // A case solved on one rank has no processor folders: the solver goes on from the case's own time directory.
+            foreach (string rank in ranks) Directory.Delete(rank, recursive: true);
+            string p = Path.Combine(caseDir, "500", "p"), kept = File.ReadAllText(p);
+            Cut(p);
+            AssertContractError("CFD-RESUME-RANKS", () => new CfdCasePipelineService(session, whole).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult());
+            File.WriteAllText(p, kept);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>The call site for FR-083 (MS r3): a wing that the pre-check refuses is recorded with its reason, and nothing is staged or started.</summary>
+    private static void WingMeshPreCheck_RefusesBeforeStaging()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-precheck-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here"));
+            var wing = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg));
+            byte[]? asked = null;
+            var refusing = new CfdCasePipelineService(session, new LocalCfdRunSubstrate(root, distro, SetupOs.Windows, RouteCatalogue.WslDistroName))
+                { WingMeshPreCheck = (_, foil, _) => { asked = foil; return ("CFD-MESH-HOPELESS", "the reason"); } };
+            var run = refusing.ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(CfdRunState.Failed, run.CurrentState);
+            Equal("CFD-MESH-HOPELESS: the reason", run.Events[^1].Code + ": " + run.Events[^1].Reason);
+            Equal(true, asked is not null && asked.AsSpan().SequenceEqual(session.Snapshot().Source), "it is asked about the accepted revision");
+            Equal(0, distro.Commands.Count, "no process, not even the core count: " + string.Join(" | ", distro.Commands));
+            Equal(false, Directory.Exists(root), "nothing was staged");
+
+            // It is a wing question: a case of another mesher is not asked.
+            var other = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var kept = new CfdCasePipelineService(session, other) { WingMeshPreCheck = (_, _, _) => ("CFD-MESH-HOPELESS", "the reason") };
+            Equal(CfdRunState.Completed, kept.ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run.CurrentState);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>G-13, P7: what the list says can be resumed is what the gate reads in the record; the folder is judged at the resume.</summary>
+    private static void Projection_CanResumeFollowsTheGate()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-canresume-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var good = new CfdCasePipelineService(session, new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+                { OnSolveOutputs = WriteSamplePolyMesh, SolveOutput = FakeCfdRunSubstrate.SolverLog(500) })
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(CfdRunState.CompletedResidualNotMet, good.CurrentState);
+            bool CanResume(Func<CfdRunRecord, CfdRunRecord> change)
+            {
+                using var other = new AuthoringSession();
+                other.Reopen(session.SaveImage());
+                string id = Guid.NewGuid().ToString("D");
+                other.RecordCfdRun(CfdRunRecords.Seal(change(good) with { RunId = id }));
+                return CfdRunProjection.ProjectLedger(other.ReadCfdLedger()).Single(v => v.RunId == id).CanResume;
+            }
+            Equal(true, CanResume(r => r), "a valid checkpoint under the current gate");
+            Equal(false, CanResume(r => r with { MeshGate = r.MeshGate! with { EvaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion - 1 } }), "an older gate version");
+            Equal(false, CanResume(r => r with { MeshGate = null }), "no gate");
+            Equal(false, CanResume(r => r with { Checkpoint = r.Checkpoint! with { PolyMeshHash = null } }), "no mesh digest");
+            Equal(false, CanResume(r => r with { Checkpoint = r.Checkpoint! with { HarvesterValidated = false } }), "a checkpoint nobody validated");
+            Equal(false, CanResume(r => r with { Checkpoint = null }), "no checkpoint");
+
+            var lost = RunFake(at => new(at, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = "" }, out _);
+            Equal("The solver's output did not reach the app. Choose Retry sample. If it happens again, open Solver setup and check the solver.",
+                CfdRunProjection.ExplainFailure(lost.Run).SuggestedNextStep, "the advice for a lost output");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static void WriteSamplePolyMesh(string caseDir)
     {
         string polyMeshDir = Path.Combine(caseDir, "constant", "polyMesh");
@@ -515,6 +673,12 @@ internal static class CfdRunPipelineTests
             Equal(true, partial.Run.Events[^1].Reason?.Contains($"the solver log was not read past iteration {last}", StringComparison.Ordinal) == true,
                 "the reason names the iteration: " + partial.Run.Events[^1].Reason);
         }
+
+        // The solver's End line is the completion oracle: every iteration is there, the exit code is 0, and the run is still not complete.
+        var noEnd = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = FakeCfdRunSubstrate.SolverLog(500) }, out _);
+        Equal<string?>(null, noEnd.ConvergedLabel, "no Converged label for a log without the End line");
+        Equal(CfdRunState.CompletedResidualNotMet, noEnd.Run.CurrentState);
+        Equal("the solver log was not read to its end", noEnd.Run.Events[^1].Reason);
 
         var limit = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveTimesOut = true, SolveOutput = "" }, out _);
         Equal(true, limit.Run.Events[^1].Reason?.Contains("time limit", StringComparison.Ordinal) == true, "a killed solve with no output still names its limit");
@@ -676,6 +840,113 @@ internal static class CfdRunPipelineTests
         }
     }
 
+    /// <summary>
+    /// T-03b: TERM, KILL and each scan at the end of a Stop have a limit of 2 s, on a distro whose call hangs until its own limit. A scan
+    /// asked for outside a Stop (recovery, the study queue) keeps the general limit: there the distro may be starting cold.
+    /// </summary>
+    private static void SilentDistro_EachEndCallHasALimit()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-silent-" + Guid.NewGuid().ToString("N"));
+        const string key = "silent-distro-run";
+        try
+        {
+            foreach (string hangs in new[] { "TERM", "KILL", "scan" })
+            {
+                var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here")) { Hangs = hangs, SurvivesTerm = true };
+                var local = new LocalCfdRunSubstrate(root, distro, SetupOs.Windows, RouteCatalogue.WslDistroName);
+                var stop = local.CancelRunAsync(key, TimeSpan.Zero, CancellationToken.None);   // zero: one scan before KILL and one after
+                Equal(true, stop.Wait(TimeSpan.FromSeconds(8)), hangs + " hangs: the Stop goes on after the limit of the call");
+                Equal("TERM | scan | KILL | scan", string.Join(" | ", distro.Commands.Select(FakeDistro.Name)), hangs + " hangs: every step is still taken");
+                Equal(true, distro.Limits.All(l => l == TimeSpan.FromSeconds(2)), hangs + " hangs: each call has 2 s: " + string.Join(", ", distro.Limits));
+                Equal(hangs == "TERM", stop.Result.OrphanScan.Clean, hangs + " hangs: clean only when a scan after KILL saw nothing");
+                Equal(hangs == "scan", stop.Result.OrphanScan.ScanFailed, hangs + " hangs: a scan that did not answer failed");
+                Equal(hangs != "KILL", stop.Result.TreeKillEscalated, hangs + " hangs: only a KILL that was sent is recorded");
+            }
+
+            var cold = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here")) { AnswersAfter = TimeSpan.FromSeconds(3) };
+            var scan = new LocalCfdRunSubstrate(root, cold, SetupOs.Windows, RouteCatalogue.WslDistroName).ScanOrphansAsync(key, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(true, scan.Clean, "a scan outside a Stop waits for a distro that takes 3 s to start");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Ruling 403 D4: with a distro that answers no call, a Stop ends within the sum of its limits that docs/design/cfd-run-pipeline.md
+    /// states (12 s), and the record says that the end of the solver was not confirmed.
+    /// </summary>
+    private static void EndOfARun_LooksInTheDistro()
+    {
+        using var session = OpenDefault();
+        var model = BuildSampleModel(session);
+        const string head = "  PID COMMAND\n", tail = "    2 /init\n    1 /sbin/init\n";
+        string solver = "  700 simpleFoam -case /mnt/c/runs/" + model.ComputeCaseKey() + "\n";
+        foreach (var (what, list, hangs, expected) in new (string, string, string?, CfdRunLogState)[]
+        {
+            ("a whole list without the run", head + tail, null, CfdRunLogState.Ended), ("a process that lives on", head + solver + tail, null, CfdRunLogState.Interrupted),
+            ("a list that was cut", head + "    2 /init\n", null, CfdRunLogState.Interrupted), ("a list that was lost", "", null, CfdRunLogState.Interrupted),
+            ("a distro that gives no answer", "", "scan", CfdRunLogState.Interrupted)
+        })
+        {
+            string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-end-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var distro = new FakeDistro(solve: (r, _) =>
+                {
+                    CfdRunFakes.WriteValidOpenFoamOutputs(r.WorkingDirectory, "500");
+                    return Task.FromResult(new ProcessRunResult(0, FakeCfdRunSubstrate.SolverLog(500) + "End\n", "", false, false, 5));
+                }) { ProcessList = list, Hangs = hangs };
+                var run = new CfdCasePipelineService(session, new LocalSolve(root, distro)).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+                Equal(CfdRunState.Completed, run.CurrentState, what + ": the solve ended with code 0");
+                var log = CfdRunLog.Read(CfdRunLog.CaseFolders(root).Single());
+                Equal(expected, log.State, what);
+                Equal(expected == CfdRunLogState.Ended ? "Completed, " : ", solve", log.Runs.Single().EndState + ", " + log.Runs.Single().UnconfirmedStep, what + ": the last line");
+                Equal("scan", FakeDistro.Name(distro.Commands[^1]), what + ": the last thing that ran");
+                Equal(TimeSpan.FromSeconds(2), distro.Limits[^1], what + ": the limit of that call");
+            }
+            finally
+            {
+                foreach (string made in new[] { root, root + "-mesh" })
+                    if (Directory.Exists(made)) Directory.Delete(made, recursive: true);
+            }
+        }
+    }
+
+    private static void SilentDistro_StopEndsWithinItsSum()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-mute-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            using var cancel = new CancellationTokenSource();
+            // The hanging calls and the solver are real processes of this machine, so the time holds the runner's own wait after each limit.
+            var runner = new SystemProcessRunner();
+            Task<ProcessRunResult> Hang(ProcessRunRequest request, CancellationToken ct) =>
+                runner.RunAsync(request with { Executable = "cmd.exe", Arguments = ["/c", "ping -n 120 127.0.0.1"] }, ct);
+            var distro = new FakeDistro(solve: (request, ct) => { cancel.CancelAfter(500); return Hang(request, ct); }) { Hangs = "all", HangWith = Hang };
+            var running = new CfdCasePipelineService(session, new LocalSolve(root, distro))
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, ct: cancel.Token);
+            Equal(true, SpinWait.SpinUntil(() => cancel.IsCancellationRequested, TimeSpan.FromSeconds(60)), "the Stop was asked for");
+            var sinceStop = Stopwatch.StartNew();
+            Equal(true, running.Wait(TimeSpan.FromSeconds(12)), "the Stop ends within its stated sum of 12 s");
+            Console.WriteLine($"SILENT_STOP_MS {sinceStop.ElapsedMilliseconds}: " + string.Join(" | ", distro.Commands.Select(FakeDistro.Name))
+                + "; over the limit of each call, ms: " + string.Join(" ", distro.Overruns.Select(o => o.ToString("0", System.Globalization.CultureInfo.InvariantCulture))));
+            Equal("solve | TERM | TERM | scan | KILL | scan", string.Join(" | ", distro.Commands.Select(FakeDistro.Name)), "every step was tried");
+            var outcome = running.Result;
+            Equal(true, outcome.CancelResult is { OrphanScan: { Clean: false, ScanFailed: true }, SubstrateKillSent: false, TreeKillEscalated: false }, "nothing was seen to end");
+            Equal(CfdRunState.Cancelled, outcome.Run.CurrentState);
+            Equal("Cancelled by user request; partial outputs retained. The kill inside the solver's Linux system was not confirmed, so the solver may still be running.",
+                outcome.Run.Events[^1].Reason);
+            Equal<double?>(null, session.ReadLocalEvents().Last(e => e.Operation == "cfd.cancel").DurationMilliseconds, "no clean scan: the time to it is Not recorded");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>G-05: a mesh step stopped at its time limit is ended inside the distro, and its reason names the limit.</summary>
     private static void TimedOutMesh_IsKilledInTheDistro()
     {
@@ -718,6 +989,8 @@ internal static class CfdRunPipelineTests
         public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) =>
             CancelThrows ? throw new TimeoutException("the cancel failed") : local.CancelRunAsync(runKey, boundedWait, ct);
         public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => local.ScanOrphansAsync(runKey, ct);
+        public Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => local.ScanEndedRunAsync(runKey, ct);
+        public string? DistroName => local.DistroName;
     }
 
     /// <summary>
@@ -735,6 +1008,18 @@ internal static class CfdRunPipelineTests
         public bool SurvivesTerm { get; init; }
         /// <summary>The call that throws: "TERM", "KILL", "scan", or "all" three.</summary>
         public string? Fails { get; init; }
+        /// <summary>The call that gives no answer until its own time limit ends it: "TERM", "KILL", "scan", or "all" three.</summary>
+        public string? Hangs { get; init; }
+        /// <summary>Runs a hanging call as a real process that outlives its limit; null waits the limit out.</summary>
+        public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>>? HangWith { get; init; }
+        /// <summary>For each call that hung as a real process: how long the runner took past the limit, in milliseconds.</summary>
+        public List<double> Overruns { get; } = [];
+        /// <summary>What the scan prints, in place of a list that follows TERM and KILL.</summary>
+        public string? ProcessList { get; init; }
+        /// <summary>How long every distro call takes to answer, when its limit lets it.</summary>
+        public TimeSpan AnswersAfter { get; init; }
+        /// <summary>The time limit of each distro call, in order.</summary>
+        public List<TimeSpan> Limits { get; } = [];
 
         /// <summary>A solver that asks for the Stop once it runs, and ends only when the host tree is killed.</summary>
         public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> UntilHostKill(CancellationTokenSource stop) => async (_, ct) =>
@@ -750,18 +1035,31 @@ internal static class CfdRunPipelineTests
             : command.Contains("/usr/bin/ps", StringComparison.Ordinal) ? "scan"
             : command.Contains("/usr/bin/openfoam2512", StringComparison.Ordinal) ? "solve" : command;
 
-        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
+        public async Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
         {
             string command = request.Executable + " " + string.Join(' ', request.Arguments);
             lock (Commands) Commands.Add(command);
             string name = Name(command);
-            if (name == "solve") return Solve(request, cancellationToken);
+            if (name == "solve") return await Solve(request, cancellationToken);
+            Limits.Add(request.Timeout);
+            if (name == "TERM") RunKey = request.Arguments[^1];
+            bool hangs = Hangs == name || Hangs == "all";
+            if (hangs && HangWith is { } real)
+            {
+                var watch = Stopwatch.StartNew();
+                var ended = await real(request, cancellationToken);
+                Overruns.Add(watch.Elapsed.TotalMilliseconds - request.Timeout.TotalMilliseconds);
+                return ended;
+            }
+            await Task.Delay(hangs || AnswersAfter > request.Timeout ? request.Timeout : AnswersAfter, cancellationToken);
+            if (hangs || AnswersAfter > request.Timeout)
+                return new ProcessRunResult(-1, "", "", Cancelled: false, TimedOut: true, (long)request.Timeout.TotalMilliseconds);
             if (name == "TERM") TermLimit ??= request.Timeout;
             if (name is "TERM" or "KILL" or "scan" && (Fails == name || Fails == "all")) throw new TimeoutException(name + " failed");
             if (name == "KILL" || name == "TERM" && !SurvivesTerm) ended = true;
-            string ps = name == "scan" && SurvivesTerm && !ended ? "  PID COMMAND\n  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "";
-            if (name == "TERM") RunKey = request.Arguments[^1];
-            return Task.FromResult(new ProcessRunResult(0, ps, "", false, false, 1));
+            // As the distro prints it: the highest process id first, so process 1 is the last line of a whole list.
+            string ps = name != "scan" ? "" : ProcessList ?? "  PID COMMAND\n" + (SurvivesTerm && !ended ? "  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "") + "    2 /init\n    1 /sbin/init\n";
+            return new ProcessRunResult(0, ps, "", false, false, 1);
         }
 
         private string RunKey { get; set; } = "";

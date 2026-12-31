@@ -959,7 +959,7 @@ public partial class ResultsWorkspaceView : UserControl
                 "Velocity & Spanwise Forces",
                 "m/s & N/m",
                 ProvenanceStrip.BatlowCrameri,
-                live ? "L' & D' vectors, qualitative preview" : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")}"),
+                live ? LiveGpuEstimate.LiftVectors : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")}"),
             FlowVisualizationPreset.SurfacePressureAndSeparation => (
                 "Cp & Cf,x separation",
                 "dimensionless",

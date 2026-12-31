@@ -173,9 +173,20 @@ public static class StudioWave6GrillingAndChartsTests
             True(chart.ChartData!.YAxisLabel.Contains("lb") && chart.ChartData.SecondaryYAxisLabel!.Contains("lb") &&
                 chart.ChartData.XAxisLabel.Contains("kn") && chart.ChartData.SelectedAlphaDeg == 6, "Imperial readback");
             var ledger = StudioOrchestrator.BuildLedger(studio.LatestLocalEvaluation, null, null);
-            foreach (string name in new[] { "lift", "drag", "load" })
+            // The wide strips of this wing have no section drag at the Studio's fixed speed: the estimate says so, and the ledger holds no drag.
+            const string noDrag = "Not assessed: a part of the wing has no section drag, because Re is outside the polar's range";
+            Equal(noDrag, studio.LatestLocalEvaluation!.DragNotAssessed!);
+            True(!ledger.Any(f => f.Name.StartsWith("drag")), "a drag that is not assessed is no fact");
+            foreach (string name in new[] { "lift", "load" })
                 foreach (string unit in new[] { "N", "kg", "lb" })
                     True(ledger.Any(f => f.Name.StartsWith(name) && f.Unit == unit), $"{name} {unit}");
+            // The same wing where every strip has its section drag: the drag stands in three units, each the same force.
+            var snap = controller.ActiveSession.Snapshot();
+            var slow = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(snap.Source, snap.AcceptedId!, 5.0, 2.5, 1026.02));
+            double force = slow.TotalDragNewtons ?? throw new InvalidOperationException("the seeded wing has a drag at 5 m/s: " + slow.DragNotAssessed);
+            var drags = StudioOrchestrator.BuildLedger(slow, null, null).Where(f => f.Name.StartsWith("drag")).ToArray();
+            foreach (var (unit, value) in new[] { ("N", force), ("kg", force / 9.80665), ("lb", force / 4.4482216152605) })
+                True(drags.Any(f => f.Unit == unit && Math.Abs(f.Value - value) < 1e-6 * value), $"drag {value:0.###} {unit} in {string.Join(", ", drags.Select(f => $"{f.Value:0.###} {f.Unit}"))}");
             True(ledger.Any(f => f.Unit == "kn") && ledger.Any(f => f.Unit == "m/s"), "Speed facts");
         }
         finally { window.Close(); }

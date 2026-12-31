@@ -1990,7 +1990,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "93af924c5031d14fd95bb3111066e480f0744253189e41be982a0d4ba687b562"
+      "sourceSha256": "b1cb7b1e39ab4d8ad75dd42d0c63488b619f808232c31675da375ad2a9397c08"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -3158,7 +3158,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f1e4bb16db6eb5b78838e6737f8d1e4fa2ef4cfe112b60686f3332442c1a158f"
+      "sourceSha256": "f95a9ae688e1b6df95407c68113c60fba60976f731936458a243826875aedd8d"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -4753,7 +4753,47 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9438b72a2bb0b5f0b3c270812c89dd9676665e32d925f58d190c4e606244cc2b"
+      "sourceSha256": "b7d9d4b2a0448123ccccdcbb41a8a5ed327df694dc76ed3b94375c7f9e0aaef4"
+    },
+    {
+      "id": "design-cfd-run-start-record",
+      "path": "docs/design/cfd-run-start-record.md",
+      "title": "Design: the start record of a CFD run (FR-197)",
+      "type": "design",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design, revision 6 — revision 5 was cleared with changes by the Data and Persistence lens (Astra, on 99ae21b2) and built in RL r2; revision 6 takes the reads of the build (020d3722) and is not read again yet",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One append-only file in the case folder says that a CFD run started and that its work has ended. A run is in flight while its process holds a lock on the file, and interrupted when it has a start line, no later line and no holder; a Stop whose kill was not confirmed stays interrupted. A file that cannot be judged protects its folder. Start-up, retention and the refusal of a second solve read that one file. The project file does not change.",
+      "tags": [
+        "cfd",
+        "run-loop",
+        "persistence",
+        "data-model",
+        "recovery",
+        "retention"
+      ],
+      "links": [
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0011-analysis-run-storage",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5bec0f2fd890e72e226cb034b9051bcdf4025e78bb3cf17d682bf96b3c4c2b54"
     },
     {
       "id": "design-compatible-fit",
@@ -15211,7 +15251,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "81c9a9febcd7f262d4936738fc394c73010adf1859b7694283d5f4ca59258bec"
+      "sourceSha256": "3338d4f7e00dd5de9306b48eaa40d572cea98305dae0cd99cb2cefdf0ac2151e"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -25384,6 +25424,59 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c5fb18d7b7b0f9f2acb5b22e6a7a413d1d133b98929c270c8fb333b53dd7bae"
     },
     {
+      "id": "proof-live-gpu-cl-paths",
+      "path": "docs/proof/live-gpu-cl-paths/README.md",
+      "title": "Live GPU lift coefficient: the hardware path against the managed paths, before a choice of decimals",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@track-st-r1c",
+      "phase": "implementation",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "The wing lift coefficient of the Live GPU headline on each path that can produce it, on ten wings from -4 to +6 degrees. The three lattice paths give the same number, because it comes from a vortex lattice on the processor. The preview fallback differs by up to 0.0023.",
+      "tags": [
+        "live-gpu",
+        "lift-coefficient",
+        "precision",
+        "fallback"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b220a36698f1a1c927a0cd284d201c0b45126b8f15141ab03ff3bcd55f7efbb6"
+    },
+    {
+      "id": "proof-live-gpu-screen-anchors",
+      "path": "docs/proof/live-gpu-screen-anchors/README.md",
+      "title": "Live GPU screen: the angles where the panels are solved, chosen by measurement",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@track-st-r1c",
+      "phase": "implementation",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to 24 % low near +3 degrees. With -1.5, +1.5 and +3.5 added, on 400 panels, it reads at most 3.4 % low and never above the direct 400-panel solve, on four wings 6.7 to 17.9 % thick. This is about the blend, not water: 200 panels read 3.4 % above 400, so 400 may read above a finer solve.",
+      "tags": [
+        "live-gpu",
+        "critical-speed",
+        "cavitation",
+        "panel-method",
+        "interpolation"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b5e8eca7f5e31666a50c8d60639c8602f8824b21048845cf390ce016f6b7785a"
+    },
+    {
       "id": "proof-live-sweep-pass-rule",
       "path": "docs/proof/sweep/live-sweep-pass-rule.md",
       "title": "W2-S step 1 live proof (five-speed sweep with a restart): pass rule, registered before the run",
@@ -28842,7 +28935,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "472ae46f4481bc27615ce846e50b40bdb2645f67259422aded9b2543af3f98b9"
+      "sourceSha256": "000538f6896f1e0cbb333470b196d4f677b577f1444931022fa19ee3759bfe96"
     },
     {
       "id": "proof-structured-determinant",
@@ -36326,6 +36419,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-cfd-run-pipeline"
     },
     {
+      "id": "surface-design-cfd-run-start-record",
+      "path": "docs/design/cfd-run-start-record.html",
+      "title": "Cfd Run Start Record",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-cfd-run-start-record"
+    },
+    {
       "id": "surface-design-council-native-design",
       "path": "docs/design/council-native-design.html",
       "title": "Council Native Design",
@@ -37552,6 +37653,22 @@ window.DOCS_INDEX = {
       "artifactId": "proof-fr137-dpi150"
     },
     {
+      "id": "surface-proof-live-gpu-cl-paths-readme",
+      "path": "docs/proof/live-gpu-cl-paths/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-live-gpu-cl-paths"
+    },
+    {
+      "id": "surface-proof-live-gpu-screen-anchors-readme",
+      "path": "docs/proof/live-gpu-screen-anchors/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-live-gpu-screen-anchors"
+    },
+    {
       "id": "surface-proof-notebook-schema-refusal-readme",
       "path": "docs/proof/notebook-schema-refusal/README.html",
       "title": "Readme",
@@ -37951,5 +38068,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "59537148f90d485bd99973d0af6458511ff437cb3794e407b1024a83c81f2574"
+  "graphSha256": "656536abdf1d8168cc8d836adc071bfa86e26d2d96faa64c2f1297a1d8674ab4"
 };

@@ -175,7 +175,7 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
             clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture),
             "-", Guid.NewGuid().ToString("N")[..8]));
         if (trimmed is { Statement: { } statement }) RecordTrims(root, trimmed.Trimmed, statement);
-        return new CfdSubstrateChoice(new LocalCfdRunSubstrate(root, activationPathOrDistro: distro), distro, null, trimmed?.Statement);
+        return new CfdSubstrateChoice(new LocalCfdRunSubstrate(root, activationPathOrDistro: distro, runsRoot: runsRoot), distro, null, trimmed?.Statement);
     }
 
     /// <summary>

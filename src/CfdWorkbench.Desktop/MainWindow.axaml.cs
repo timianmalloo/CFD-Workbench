@@ -224,6 +224,7 @@ public sealed partial class MainWindow : Window
             else
             {
                 ApplyReviewMotionPreference();
+                _ = ReportInterruptedRunsAsync();
                 if (liveSolverService is not null && !shellHost.IsSolverReady)
                     _ = QualifyLiveSolverOnStartupAsync(liveSolverService);
                 if (shellHost.IsStudioActive)
@@ -233,6 +234,17 @@ public sealed partial class MainWindow : Window
             }
         };
         if (OsAccessibility.IsReducedMotion()) LayoutUpdated += (_, _) => ApplyReviewMotionPreference();
+    }
+
+    /// <summary>FR-197: a CFD run that was cut off is said once at start-up, whatever project is opened later.</summary>
+    private async Task ReportInterruptedRunsAsync()
+    {
+        try
+        {
+            if (await workbench.InterruptedRunsLineAsync() is { } line && !closed) shellHost.Report(new StatusReport(line, ReportKind.Warning));
+        }
+        // Best effort: a runs folder that cannot be listed says nothing here; cfd-run interrupted names the fault.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     private async Task QualifyLiveSolverOnStartupAsync(CfdWorkbench.Analysis.SolverSetup.SolverSetupService solverService)

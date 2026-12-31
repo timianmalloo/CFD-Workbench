@@ -99,15 +99,14 @@ public static class LocalFlowBundleSynthesizer
         double clWing = totalLiftN / Math.Max(1.0, q * reference.SRef);
 
         double inducedDragN = lattice.Forces.Sum(f => f.Fx * Math.Cos(alphaRad) + f.Fz * Math.Sin(alphaRad));
-        double profileDragN = 0.0;
+        double? profileDragN = 0.0;
         foreach (var s in strips)
         {
-            double cd = s.CdNcrit4.Value ?? s.CdNcrit2.Value ?? 0.0085;
+            double? cd = s.CdNcrit4.Value ?? s.CdNcrit2.Value; // one strip without a section drag: no total
             double dy = (s.YHigh.HasValue && s.YLow.HasValue) ? Math.Abs(s.YHigh.Value - s.YLow.Value) : (reference.BRef / Math.Max(4, strips.Count));
             profileDragN += q * s.Chord * dy * cd;
         }
-        double totalDragN = Math.Max(0.1, Math.Abs(inducedDragN) + profileDragN);
-        double cdWing = totalDragN / Math.Max(1.0, q * reference.SRef);
+        double? cdWing = (Math.Abs(inducedDragN) + profileDragN) / Math.Max(1.0, q * reference.SRef);
 
         var (tipMode, halfSpanM) = Placement.TipOf(foilDslBytes);
         _ = tipMode;
@@ -582,7 +581,8 @@ public static class LocalFlowBundleSynthesizer
 
             double liftN = -s.Fx * sinA + s.Fz * cosA;
             double indDragN = Math.Max(0.0, s.Fx * cosA + s.Fz * sinA);
-            double cdProf = s.CdNcrit4.Value ?? s.CdNcrit2.Value ?? 0.0085;
+            double? sectionCd = s.CdNcrit4.Value ?? s.CdNcrit2.Value;
+            double cdProf = sectionCd ?? 0.0;
             double profDragN = q * s.Chord * dy * cdProf;
             double totalStripDragN = indDragN + profDragN;
 
@@ -591,7 +591,7 @@ public static class LocalFlowBundleSynthesizer
             double localCd = totalStripDragN / Math.Max(1e-3, q * s.Chord * dy);
 
             // Lift acts perpendicular to freestream (-sinA, 0, cosA); Drag acts along freestream (cosA, 0, sinA)
-            list.Add(new FlowSpanForceVector3D(
+            var force = new FlowSpanForceVector3D(
                 Eta: s.Eta,
                 X: qx,
                 Y: s.Y,
@@ -605,7 +605,8 @@ public static class LocalFlowBundleSynthesizer
                 LiftPerMeterN: liftPerM,
                 DragPerMeterN: dragPerM,
                 LocalCl: s.ClLocal,
-                LocalCd: localCd));
+                LocalCd: localCd);
+            list.Add(sectionCd is null ? LiveGpu.LiveGpuEstimate.LiftOnly(force) : force);
         }
         return list;
     }
@@ -639,9 +640,9 @@ public static class LocalFlowBundleSynthesizer
             double qx = up[qIdx].X;
             double qz = 0.5 * (up[qIdx].Z + lo[Math.Min(qIdx, lo.Length - 1)].Z);
 
-            // Integrate Cn = integral (Cp_lower - Cp_upper) d(x/c) and Cf = integral Cf,x d(x/c)
+            // Integrate Cn = integral (Cp_lower - Cp_upper) d(x/c). The wall samples give no section drag: a drag from them was an estimate
+            // that stood under the badge of the solved run (Ruling 414, item 6).
             double cn = 0.0;
-            double cf = 0.0;
             for (int i = 1; i < up.Length; i++)
             {
                 double dxoc = Math.Max(0.0, up[i].XOverC - up[i - 1].XOverC);
@@ -649,15 +650,11 @@ public static class LocalFlowBundleSynthesizer
                 int li = Math.Min(i, lo.Length - 1);
                 double cpL = 0.5 * (lo[li].Cp + lo[Math.Max(0, li - 1)].Cp);
                 cn += (cpL - cpU) * dxoc;
-                double cfUp = double.IsFinite(up[i].CfX) ? Math.Abs(up[i].CfX) : 0.0;
-                double cfLo = double.IsFinite(lo[li].CfX) ? Math.Abs(lo[li].CfX) : 0.0;
-                cf += 0.5 * (cfUp + cfLo) * dxoc;
             }
 
             double liftPerM = q * chord * cn;
-            double dragPerM = Math.Max(0.5, q * chord * (cf + 0.012 * cn * cn));
-            if (!double.IsFinite(liftPerM) || !double.IsFinite(dragPerM)) continue;
-            list.Add(new FlowSpanForceVector3D(
+            if (!double.IsFinite(liftPerM)) continue;
+            list.Add(LiveGpu.LiveGpuEstimate.LiftOnly(new FlowSpanForceVector3D(
                 Eta: eta,
                 X: qx,
                 Y: y,
@@ -665,13 +662,13 @@ public static class LocalFlowBundleSynthesizer
                 LiftFx: -liftPerM * sinA,
                 LiftFy: 0.0,
                 LiftFz: liftPerM * cosA,
-                DragFx: dragPerM * cosA,
+                DragFx: 0.0,
                 DragFy: 0.0,
-                DragFz: dragPerM * sinA,
+                DragFz: 0.0,
                 LiftPerMeterN: liftPerM,
-                DragPerMeterN: dragPerM,
+                DragPerMeterN: 0.0,
                 LocalCl: cn,
-                LocalCd: dragPerM / Math.Max(1.0, q * chord)));
+                LocalCd: 0.0)));
         }
         return list;
     }

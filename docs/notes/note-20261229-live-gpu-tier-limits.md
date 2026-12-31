@@ -40,9 +40,8 @@ summary: >-
 | The lattice's viscosity is one constant. It does not follow the speed, the chord or the water, so its Reynolds number is not the wing's | `LiveGpuLbmSimulator.cs`: `LatticeOmegaBgk = 1.93`, passed as `OmegaBgk` |
 | The grid is 128 × 96 × 64 or 64 × 48 × 32 cells round the wing. It cannot resolve a boundary layer, so it says nothing of transition or separation | `LiveGpuContracts.cs`: `LiveGpuGridPreset` |
 | The grid is not to scale along the span, and the status line says so (H-22) | `LiveGpuEstimate.GridLimit` |
-| The steady estimate is interpolated from three low-order solutions, at -4, 0 and +6 degrees. It has no stall and no free surface, and outside those angles it is extrapolated, so it is not shown there | `LiveGpuLbmSimulator.cs`, `EvaluateAeroFromBasis` |
+| The steady estimate is interpolated from six low-order solutions, at -4, -1.5, 0, +1.5, +3.5 and +6 degrees ([why these](../proof/live-gpu-screen-anchors/README.md)). It has no stall and no free surface, and outside those angles it is extrapolated, so it is not shown there | `LiveGpuLbmSimulator.cs`, `EvaluateAeroFromBasis` |
 | The reversal test has no recorded source | `LiveGpuLbmSimulator.cs`, the wall shear of the surface samples |
-| The steady drag formula is still computed and nothing reads it (H-27) | `LiveGpuLbmSimulator.cs`, `cdSteady` |
 | The velocity of the 2D slice is still a mix of the lattice and the low-order field. It is a picture; no number is written from it | `LiveSlice2DSynthesizer.cs`, `wGpu` |
 | There is no recorded comparison of this tier with a converged OpenFOAM run | none found under `docs/proof/`, 2026-12-29 |
 
