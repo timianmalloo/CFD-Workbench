@@ -401,8 +401,8 @@ public sealed class WorkbenchController : IDisposable
     public async Task<bool> MeasureTipAsync()
     {
         if (Inspection?.Authored.Binding.SurfaceHash is not { } surface || tipShape?.Surface == surface) return false;
-        var open = session;
-        var shape = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open));
+        var (open, revision) = (session, Inspection.Authored.Binding.AcceptedId);   // of this wing, also when another is open before the measure starts
+        var shape = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open, revision));
         if (!ReferenceEquals(open, session) || Inspection?.Authored.Binding.SurfaceHash != surface) return false;
         tipShape = (surface, shape);
         return true;

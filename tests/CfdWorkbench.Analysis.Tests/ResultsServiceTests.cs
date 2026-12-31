@@ -181,7 +181,7 @@ internal static class ResultsServiceTests
         }));
         var gatedRows = ResultsService.ProjectWorkspace(session, paraViewLocator: new FakeParaViewLocator(null))
             .Samples.Single(s => s.RunId == gatedId).TableTwin.Rows;
-        Equal("Converged: residuals <= 3.2e-04 · outputs complete · remaining drift not checked · grid uncertainty not quantified (single mesh)",
+        Equal("Converged; the tip was not compared with the design: residuals <= 3.2e-04 · outputs complete · remaining drift not checked · grid uncertainty not quantified (single mesh)",
             gatedRows[0].StatusFlag, "the coefficient rows' label");
     }
 

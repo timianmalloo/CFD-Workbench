@@ -421,10 +421,12 @@ internal static class StructuredWingMeshTests
             double fourSeconds = clock.Elapsed.TotalSeconds;
             clock.Restart();
             var all = WingShapeRule.Worst(WingShapeDeviation.Between(source, y, sections, adapted, peaksInARegion: 400))!;
-            Console.WriteLine(FormattableString.Invariant($"PEAKS {name}: four {four.MaxMeters * 1000:0.00000} mm in {fourSeconds:0.0} s, all {all.MaxMeters * 1000:0.00000} mm in {clock.Elapsed.TotalSeconds:0.0} s"));
+            double gain = four.MaxMeters - WingShapeRule.Worst(WingShapeDeviation.Between(source, y, sections, adapted, betweenSamples: false))!.MaxMeters;
+            True(gain is >= 0 and < WingShapeDeviation.SamplingMarginMeters, $"{name}: looking between the samples adds {gain * 1000:0.00000} mm, the margin holds it");
+            Console.WriteLine(FormattableString.Invariant($"PEAKS {name}: gain {gain * 1000:0.00000} mm, four {four.MaxMeters * 1000:0.00000} mm in {fourSeconds:0.0} s, all {all.MaxMeters * 1000:0.00000} mm in {clock.Elapsed.TotalSeconds:0.0} s"));
             True(Math.Abs(four.MaxMeters - all.MaxMeters) < 1e-7, $"{name}: four peaks a region give {four.MaxMeters * 1000:0.00000} mm, all give {all.MaxMeters * 1000:0.00000} mm");
         }
-        Equal((true, false, false), (WingShapeRule.CouldPass(2.9e-3, 3.0e-3), WingShapeRule.CouldPass(2.9e-3, 2.95e-3), WingShapeRule.CouldPass(4e-3, 9e-3)), "only a peak that could pass a size matters");
+        Equal((true, false, false), (WingShapeRule.CouldPass(2.9e-3, 2.96e-3), WingShapeRule.CouldPass(2.9e-3, 2.94e-3), WingShapeRule.CouldPass(4e-3, 9e-3)), "only a peak that could pass a size matters");
         byte[] mine = FoilSource.PatchTipCap(Wing(150, 70, 40, -15, 0.11), "rounded", 0.5);
         int before = WingShapeDeviation.Measures;
         var asked = Enumerable.Range(0, 4).Select(_ => Task.Run(() => WingShapeDeviation.Measure(mine, 1.4e-6))).ToArray();
@@ -520,17 +522,17 @@ internal static class StructuredWingMeshTests
     {
         static CfdShapeDeviation Of(double mm, string region = WingShapeDeviation.Nose, double? cap = null, string mesher = "structured") =>
             new(mesher, 5, true, cap, [new CfdShapeRegion(WingShapeDeviation.Inboard, 1e-7, 0, 0.5, 0.5), new CfdShapeRegion(region, mm / 1000, 0.1, 1, 0.01)], 1);
-        foreach (var (mm, flagged, tip, asks) in new[] { (0.28, false, true, false), (0.299, true, true, false), (0.98, true, true, false), (0.999, true, false, false), (2.98, true, false, false), (2.999879, true, false, true), (3.01, true, false, true) })
+        foreach (var (mm, flagged, tip, asks) in new[] { (0.24, false, true, false), (0.26, true, true, false), (0.94, true, true, false), (0.96, true, false, false), (2.94, true, false, false), (2.96, true, false, true), (3.01, true, false, true) })
             Equal((flagged, tip, asks), (WingShapeRule.Flagged(Of(mm)), WingShapeRule.StatesTipQuantities(Of(mm)), WingShapeRule.NeedsAsking(Of(mm))), $"{mm} mm");
         Equal((false, false, false), (WingShapeRule.Flagged(null), WingShapeRule.StatesTipQuantities(null), WingShapeRule.NeedsAsking(null)), "not recorded");
-        Equal(null, WingShapeCopy.Line(Of(0.28)), "no line");
+        Equal(null, WingShapeCopy.Line(Of(0.24)), "no line");
         Equal("Solved on a squared tip, 10.4 mm from the design.", WingShapeCopy.Line(Of(10.4)), "a squared tip");
         Equal("Solved on a squared tip, 10.4 mm from the design (computed after the run).", WingShapeCopy.Line(Of(10.4), computedAfter: true), "derived");
         Equal("Solved with an open tip, 1.1 mm from the design.", WingShapeCopy.Line(Of(1.1, WingShapeDeviation.Cap)), "a missing cap");
         Equal("Solved on a shape 0.5 mm from the design.", WingShapeCopy.Line(Of(0.5, WingShapeDeviation.Inboard + "")), "not at the tip");
         Equal("Deviation from the design not recorded.", WingShapeCopy.Line(null), "unknown");
         string? Refusal(CfdShapeDeviation? a, CfdShapeDeviation? b) => WingShapeRule.ComparisonRefusal(("A", a), ("B", b));
-        Equal(null, Refusal(Of(0.98), Of(0.2)), "both within 1 mm");
+        Equal(null, Refusal(Of(0.94), Of(0.2)), "both within 1 mm");
         Equal("Not compared: B was solved on a squared tip, 2.6 mm from the design.", Refusal(Of(0.2), Of(2.6)), "one over");
         Equal("Not compared: deviation from the design not recorded.", Refusal(Of(0.2), null), "one unknown");
         Equal("Not compared: the two runs were meshed by different meshers.", Refusal(Of(0.2), Of(0.2, mesher: "closing-tip")), "two meshers");

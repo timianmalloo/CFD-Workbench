@@ -54,13 +54,14 @@ public sealed record CaseDiffValidationResult(
 public static class CfdRunProjection
 {
     /// <summary>The LAB-01 three-part converged label of a run, or null when it is not intact, did not complete, or did not meet its
-    /// criterion before the limit. Every surface that labels a run reads it here (the Run area, the guided CFD check).</summary>
+    /// criterion before the limit. Of a wing whose deviation is neither recorded nor given it says that the tip was not compared. Every surface that labels a run reads it here (the Run area, the guided CFD check).</summary>
     public static string? ConvergedLabel(CfdRunRecord run, bool intact, CfdShapeDeviation? derivedShape = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         bool outputsComplete = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
         var shape = run.ShapeDeviation ?? derivedShape;
-        return intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate, shape) : null;
+        string? label = intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate, shape) : null;
+        return label is not null && run.Section is null && shape is null ? WingShapeCopy.ConvergedDeviationUnknown + label["Converged: ".Length..] : label;
     }
 
     /// <summary>The mesh gate's verdict as every surface shows it: not evaluated, screen only, passed with its branch, or failed with

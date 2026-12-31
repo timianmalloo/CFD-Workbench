@@ -22,6 +22,12 @@ public static class WingShapeDeviation
     /// <summary>How far a measured value can be from the true one: the drawn surface is read as flat facets, and a plain tip that lies on it reads up to this.</summary>
     public const double ResolutionMeters = 1.5e-5;
 
+    /// <summary>
+    /// How much a true deviation can be above the measured one: the drawn surface is looked at in points, and a ridge narrower than their steps can
+    /// stand between two that are no peak (0.035 mm on a made cap). Looking between the points added at most 0.0007 mm on the 88 wings of the family (docs/proof/wing-family).
+    /// </summary>
+    public const double SamplingMarginMeters = 5e-5;
+
     /// <summary>The peaks of a region that are always looked into; each costs about a tenth of a second.</summary>
     private const int PeaksInARegion = 4;
 
@@ -49,6 +55,7 @@ public static class WingShapeDeviation
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), CfdShapeDeviation> measured = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), object> asked = new();
     private static int measures;
+    private const int KeptMeasures = 32;
 
     /// <summary>How often a wall was worked out in this process, for a check.</summary>
     internal static int Measures => Volatile.Read(ref measures);
@@ -62,6 +69,7 @@ public static class WingShapeDeviation
         {
             if (measured.TryGetValue(made, out var known)) return known;
             Interlocked.Increment(ref measures);
+            if (measured.Count >= KeptMeasures) { measured.Clear(); asked.Clear(); }   // who already waits for one of them measures it again
             var (y, sections, adapted) = StructuredWingMesh.Wall(source, firstLayerHeightMeters, options, cancellation);
             return measured[made] = Between(source, y, sections, adapted, cancellation);
         }
@@ -79,7 +87,7 @@ public static class WingShapeDeviation
 
     /// <summary>The measure for a wall given as sections at spanwise stations, closed by a flat cap at the last one. A check asks for one of the two ways.</summary>
     internal static CfdShapeDeviation Between(byte[] source, IReadOnlyList<double> wallY, IReadOnlyList<PlacedSection> wall, bool adapted,
-        CancellationToken cancellation = default, bool fromWall = true, bool fromDrawing = true, int peaksInARegion = PeaksInARegion)
+        CancellationToken cancellation = default, bool fromWall = true, bool fromDrawing = true, int peaksInARegion = PeaksInARegion, bool betweenSamples = true)
     {
         var (_, half) = Placement.TipOf(source);
         // Even steps over the span, and steps that shrink to the tip, where a closing outline turns within a millimetre.
@@ -98,6 +106,7 @@ public static class WingShapeDeviation
         var toWall = new Tree(wallNets);
         var peaks = new List<(int Net, int Row, int Column, double Distance)>();
         if (fromDrawing) Farthest(drawnNets, toWall, peaks);
+        if (!betweenSamples) peaks.Clear();
         // Between the samples: round every sample that is as far as its neighbours, on ever finer steps, and over a region's border where it leads there.
         // Of each region its largest peaks, and then every other that could still carry the wing over a size of the rule. A distance to a surface changes by
         // no more than the way walked, so near a peak it is at most the sample and the way to the farthest point that the sample stands for.

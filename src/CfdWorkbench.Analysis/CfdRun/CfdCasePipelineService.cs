@@ -110,6 +110,9 @@ public sealed class CfdCasePipelineService
     public const string StartRecordFailedFormat =
         "The run was not started, because its start record could not be written in the case folder ({0}). Nothing was solved. Check the disk, then choose Run again."; // COPY-2014
 
+    /// <summary>The project does not hold the revision that the case was made of.</summary>
+    public const string WingNotHeld = "The project no longer holds the wing this case was made for, so it was not solved. Choose Run again."; // COPY-2076
+
     /// <summary>Where the staged case carries the wing surface that system/snappyHexMeshDict refers to.</summary>
     public const string WingStlPath = "constant/triSurface/wing.stl";
 
@@ -122,10 +125,13 @@ public sealed class CfdCasePipelineService
     {
         ArgumentNullException.ThrowIfNull(session);
         var snapshot = session.Snapshot();
-        string name = session.InspectAccepted().Authored.Name ?? "foil";
-        int revision = session.RevisionOf(snapshot.AcceptedId).Ordinal;
-        return StlExport.Build(snapshot.Source, name, revision, StlScope.Half, StlExport.PrintMm);
+        return WingStl(session, snapshot.AcceptedId, snapshot.Source, flatTip: false);
     }
+
+    /// <summary>The half-wing STL of one revision's own bytes, so that whoever holds them gets the surface of that revision, whatever is open by now.</summary>
+    internal static StlExportResult WingStl(AuthoringSession session, string acceptedId, byte[] source, bool flatTip) =>
+        StlExport.Build(flatTip ? StructuredWingMesh.FlatTipLoftSource(source) : source, FoilSource.Parse(source).Authored().Name ?? "foil",
+            session.RevisionOf(acceptedId).Ordinal, StlScope.Half, StlExport.PrintMm);
 
     /// <summary>
     /// Builds the half-wing reference STL matched to <see cref="StructuredWingMesh"/> (which closes the wing loft at
@@ -136,10 +142,7 @@ public sealed class CfdCasePipelineService
     {
         ArgumentNullException.ThrowIfNull(session);
         var snapshot = session.Snapshot();
-        string name = session.InspectAccepted().Authored.Name ?? "foil";
-        int revision = session.RevisionOf(snapshot.AcceptedId).Ordinal;
-        byte[] loftSource = StructuredWingMesh.FlatTipLoftSource(snapshot.Source);
-        return StlExport.Build(loftSource, name, revision, StlScope.Half, StlExport.PrintMm);
+        return WingStl(session, snapshot.AcceptedId, snapshot.Source, flatTip: true);
     }
 
     /// <summary>
@@ -338,7 +341,13 @@ public sealed class CfdCasePipelineService
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         byte[] wingStl = [];
         double gateChord;
-        string? meshedSurface = null;   // of the very bytes that are staged and meshed
+        // The wing of the whole run: the bytes of the revision that the model was made of, taken once. An edit meanwhile is another revision (FR-200).
+        if (session.AcceptedSourceOf(model.Inputs.AcceptedId) is not { } wing)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-WING-NOT-HELD", WingNotHeld);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+        }
         if (model.Section is { } section)
         {
             // The 2D-section case (Ruling 317): the section is rebuilt from the accepted revision and must be the model's; the
@@ -360,10 +369,10 @@ public sealed class CfdCasePipelineService
         {
             bool structuredRef = model.EffectiveMesh.Mesher == MeshGenerator.Structured;
             wingStl = await Task.Run(
-                () => (structuredRef ? BuildStructuredReferenceWingStl(session) : BuildWingStl(session)).Bytes,
+                () => WingStl(session, model.Inputs.AcceptedId, wing, flatTip: structuredRef).Bytes,
                 CancellationToken.None);   // off the app's window thread
             geometry[WingStlPath] = wingStl;
-            gateChord = StructuredWingMesh.LargestChordMeters(session.Snapshot().Source);
+            gateChord = StructuredWingMesh.LargestChordMeters(wing);
         }
         if (model.EffectiveMesh.Mesher == MeshGenerator.Gmsh)
         {
@@ -372,10 +381,8 @@ public sealed class CfdCasePipelineService
         }
         else if (model.EffectiveMesh.Mesher == MeshGenerator.Structured)
         {
-            // The structured wing mesh (FR-057) is built in the mesh step from the accepted revision's own source.
-            var meshed = session.Snapshot();
-            geometry[StructuredCase.FoilPath] = meshed.Source;
-            meshedSurface = meshed.SurfaceHash;
+            // The structured wing mesh (FR-057) is built in the mesh step from the revision's own source.
+            geometry[StructuredCase.FoilPath] = wing;
         }
         else if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
         {
@@ -388,8 +395,8 @@ public sealed class CfdCasePipelineService
         // person asked for it; the mesh gate judges the mesh either way.
         if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
         {
-            shapeDeviation = await Task.Run(() => MeasureShape(model, geometry[StructuredCase.FoilPath], ct), CancellationToken.None);
-            if (WingShapeRule.SolveRefusal(meshedSurface!, shapeDeviation, squaredTip) is { } unasked)
+            shapeDeviation = await Task.Run(() => MeasureShape(model, wing, ct), CancellationToken.None);
+            if (WingShapeRule.SolveRefusal(model.Inputs.SurfaceHash, shapeDeviation, squaredTip) is { } unasked)
             {
                 events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), WingShapeRule.RefusalCode, unasked);
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
@@ -958,7 +965,7 @@ public sealed class CfdCasePipelineService
         progress?.Report(new CfdRunProgress(runId, runKey, record.CurrentState, caseDirectoryNow, model.MaxIterations));
 
         bool outputsComplete = record.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
-        string? convergedLabel = CfdRunStateMachine.FormatConvergedLabel(residualSummary, outputsComplete, meshGate, shapeDeviation);
+        string? convergedLabel = CfdRunProjection.ConvergedLabel(record, intact: true);
         return new CfdPipelineOutcome(record, evidence, convergedLabel, cancelResult, lastMeshStep);
     }
 }

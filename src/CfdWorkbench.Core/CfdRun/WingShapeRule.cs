@@ -49,8 +49,8 @@ public static class WingShapeRule
     /// <summary>The largest of the regions; null when nothing was measured.</summary>
     public static CfdShapeRegion? Worst(CfdShapeDeviation? shape) => shape?.Regions.MaxBy(r => r.MaxMeters);
 
-    /// <summary>A value that the measure cannot tell from a limit counts as over it.</summary>
-    private static bool Over(double meters, double limit) => meters > limit - WingShapeDeviation.ResolutionMeters;
+    /// <summary>A value that the measure cannot tell from a limit counts as over it: from 0.25, 0.95 and 2.95 mm on.</summary>
+    private static bool Over(double meters, double limit) => meters > limit - WingShapeDeviation.SamplingMarginMeters;
 
     public static bool Flagged(CfdShapeDeviation? shape) => Worst(shape) is { } worst && Over(worst.MaxMeters, FlagMeters);
 
@@ -133,8 +133,8 @@ public static class WingShapeCopy
     /// <summary>Shown while the meshed tip is compared with the drawn one, a few seconds.</summary>
     public const string Measuring = "Comparing the meshed tip with your design…"; // COPY-2075
 
-    /// <summary>In place of Converged where a run's deviation is not known.</summary>
-    public const string ConvergedDeviationUnknown = "Converged on the meshed shape (deviation from the design not recorded): "; // COPY-2072
+    /// <summary>In place of Converged where the deviation of a wing's run is not recorded and cannot be worked out.</summary>
+    public const string ConvergedDeviationUnknown = "Converged; the tip was not compared with the design: "; // COPY-2072
 
     /// <summary>The start control's name while the open wing needs asking; it stands in place of the plain one.</summary>
     public static string SolveSquared(CfdShapeDeviation shape) => $"Solve with a squared tip, {Millimetres(WingShapeRule.Worst(shape)!)} mm from your design"; // COPY-2069

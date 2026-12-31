@@ -48,7 +48,11 @@ public static class CfdCaseModels
     public static TypedCaseModel Wing(AuthoringSession session, CfdBackendKind backend, OperatingPoint op, WaterRecord water)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var snapshot = session.Snapshot();
+        return Wing(session.Snapshot(), backend, op, water);
+    }
+
+    private static TypedCaseModel Wing(SessionView snapshot, CfdBackendKind backend, OperatingPoint op, WaterRecord water)
+    {
         var parsed = FoilSource.Parse(snapshot.Source);
         var profiles = parsed.Authored().Assignments.Select(a => a.ProfileIdentity).ToArray();
         string evaluator = Evaluator.IdFor(snapshot.Source);
@@ -68,13 +72,13 @@ public static class CfdCaseModels
     public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null)
     {
         var resolvedMesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) };
-        var stlForBounds = resolvedMesh.Mesher == MeshGenerator.Structured
-            ? CfdCasePipelineService.BuildStructuredReferenceWingStl(session)
-            : CfdCasePipelineService.BuildWingStl(session);
+        ArgumentNullException.ThrowIfNull(session);
+        var snapshot = session.Snapshot();   // once: the bounds and the identity are of the same wing
+        var stlForBounds = CfdCasePipelineService.WingStl(session, snapshot.AcceptedId, snapshot.Source, flatTip: resolvedMesh.Mesher == MeshGenerator.Structured);
         var wallTreatment = resolvedMesh.Mesher == MeshGenerator.Structured && StructuredWingMesh.RequiresSpaldingWallLaw(op.Speed, water.Nu, op.AlphaDeg)
             ? WallTreatmentKind.SpaldingAllYPlus
             : WallTreatmentKind.WallResolved;
-        return Wing(session, CfdBackendKind.OpenFoamEsi, op, water) with
+        return Wing(snapshot, CfdBackendKind.OpenFoamEsi, op, water) with
         {
             Bounds = BoundsOf(stlForBounds),
             Mesh = resolvedMesh,

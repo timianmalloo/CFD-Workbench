@@ -36,13 +36,13 @@ public static class CfdCaseRun
     }
 
     /// <summary>
-    /// How far the mesh of the accepted wing would be from it, at the standard first cell; null when it lies on the drawing or cannot be made. The
+    /// How far the mesh of the accepted wing, or of the named revision, would be from it, at the standard first cell; null when it lies on the drawing or cannot be made. The
     /// run measures again at its own settings, and that measure decides.
     /// </summary>
-    public static CfdShapeDeviation? TipShape(AuthoringSession session)
+    public static CfdShapeDeviation? TipShape(AuthoringSession session, string? acceptedId = null)
     {
         ArgumentNullException.ThrowIfNull(session);
-        byte[] source = session.Snapshot().Source;
+        if ((acceptedId is null ? session.Snapshot().Source : session.AcceptedSourceOf(acceptedId)) is not { } source) return null;
         try { return WingShapeDeviation.CanBeOff(source) ? WingShapeDeviation.Measure(source, CfdCaseModels.StructuredMesh.FirstLayerHeightMeters) : null; }
         catch (ContractError) { return null; }
     }

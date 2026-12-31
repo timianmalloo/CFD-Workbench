@@ -394,7 +394,7 @@ public static class ResultsService
 
         string methodLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})";
         string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum, unitPreferences);
-        string? converged = admitted ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete: true, run.MeshGate, shape) : null;
+        string? converged = CfdRun.CfdRunProjection.ConvergedLabel(run, intact, shape);
         string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason);
         string evidenceLabel = !intact
             ? Labels.CfdPayloadFailed

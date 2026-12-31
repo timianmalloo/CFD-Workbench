@@ -29,6 +29,7 @@ internal static class MeshHashInvarianceTests
         Check("MeshGateFailure_StructuredRoute_AdviceNamesOnlyActionsThatExist", MeshAdvice);
         Check("CfdRunShape_ARunSavedBeforeTheField_IsIntact_AndComputedOnReading", ShapeOfAnOldRun);
         Check("Pipeline_SquaredTip_IsNotSolvedUnlessAPersonAsked", SquaredTip);
+        Check("Pipeline_ARunIsOfOneRevision_AnEditMeanwhileChangesNothing", OneRevision);
     }
 
     /// <summary>
@@ -134,11 +135,63 @@ internal static class MeshHashInvarianceTests
             var sample = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == before.RunId);
             Equal(true, sample.EvidenceLabel.StartsWith(WingShapeCopy.ConvergedOnMeshedShape, StringComparison.Ordinal), "an old run in Results: " + sample.EvidenceLabel);
             string inStudy = CfdWorkbench.Analysis.Studio.StudioStudyView.ConvergedLabel(before)!;
-            Equal(true, inStudy.StartsWith("Converged on the meshed shape (deviation from the design not recorded): residuals", StringComparison.Ordinal), "an old run in a study: " + inStudy);
+            Equal(true, inStudy.StartsWith("Converged; the tip was not compared with the design: residuals", StringComparison.Ordinal), "an old run in a study: " + inStudy);
+            // An old run on a mesh that no setup of today gives: nothing can be worked out, and Results says so too.
+            var lost = CfdRunRecords.Seal(before with { RunId = Guid.NewGuid().ToString("D"), MeshHash = new string('a', 64) });
+            session.RecordCfdRun(lost);
+            string inResults = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == lost.RunId).EvidenceLabel;
+            Equal(true, inResults.StartsWith("Converged; the tip was not compared with the design: residuals", StringComparison.Ordinal), "an old run that cannot be derived: " + inResults);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
 
         static string? Assert(Action act) { try { act(); return null; } catch (ContractError e) { return e.Code; } }
+    }
+
+    /// <summary>
+    /// A run is of the revision its case was made of: the wing is edited (or the edit undone) once the run has started, before it reads the wing, and
+    /// the staged wing, its surface, the deviation, the consent and the record are still of the first one.
+    /// </summary>
+    private static void OneRevision()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-revision-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = new AuthoringSession();
+            byte[] squared = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "mesh-wings", "closing-tip-C.foil"));
+            session.Open(squared, Guid.NewGuid().ToString("D"), true);
+            byte[] capped = FoilSource.PatchTipCap(session.Snapshot().Source, "rounded", 0.5);
+            Go("edited", () => session.CommitAssistantEdit(Guid.NewGuid().ToString("D"), session.Snapshot().AcceptedId, capped));
+            Go("undone", () => session.Undo(Guid.NewGuid().ToString("D")));
+
+            void Go(string what, Action edit)
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+                var (wing, shape) = (session.Snapshot(), CfdCaseRun.TipShape(session)!);
+                byte[] stl = CfdCasePipelineService.BuildStructuredReferenceWingStl(session).Bytes;
+                var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt));
+                var substrate = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+                var run = new CfdCasePipelineService(session, substrate, progress: new AtReadiness(edit)).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512,
+                    squaredTip: SquaredTipConsent.Offer(wing.SurfaceHash, shape)).GetAwaiter().GetResult().Run;
+                Equal(true, session.Snapshot().SurfaceHash != wing.SurfaceHash, what + ": another wing is open now");
+                Equal(CfdRunState.Completed, run.CurrentState, $"{what}: {run.Events[^1].Reason}");
+                Equal((wing.AcceptedId, wing.SurfaceHash), (run.Inputs.AcceptedId, run.Inputs.SurfaceHash), what + ": the record's wing");
+                Equal(true, File.ReadAllBytes(Path.Combine(substrate.LastCaseDirectory!, StructuredCase.FoilPath)).AsSpan().SequenceEqual(wing.Source), what + ": the wing that is meshed");
+                Equal(true, File.ReadAllBytes(Path.Combine(substrate.LastCaseDirectory!, CfdCasePipelineService.WingStlPath)).AsSpan().SequenceEqual(stl), what + ": its surface");
+                Equal(WingShapeRule.Worst(shape), WingShapeRule.Worst(run.ShapeDeviation), what + ": the deviation");
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class AtReadiness(Action edit) : IProgress<CfdRunProgress>
+    {
+        private bool done;
+        public void Report(CfdRunProgress value)
+        {
+            if (done || value.State != CfdRunState.Readiness) return;
+            done = true;
+            edit();
+        }
     }
 
     /// <summary>A checkpoint of a squared tip goes on only with the same consent, also one whose run was saved before the deviation was recorded.</summary>

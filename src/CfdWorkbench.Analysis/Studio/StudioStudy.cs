@@ -511,11 +511,7 @@ public sealed record StudioStudyView(StudioStudyDefinition Definition, IReadOnly
 
     /// <summary>The label every surface gives a run (<see cref="CfdRunProjection.ConvergedLabel"/>), for a sealed copy that is intact.
     /// A study has no revisions at hand, so of a run saved before its deviation was recorded it says that this is not known.</summary>
-    public static string? ConvergedLabel(CfdRunRecord run)
-    {
-        string? label = CfdRunProjection.ConvergedLabel(run, intact: true);
-        return label is not null && run is { Section: null, ShapeDeviation: null } ? WingShapeCopy.ConvergedDeviationUnknown + label["Converged: ".Length..] : label;
-    }
+    public static string? ConvergedLabel(CfdRunRecord run) => CfdRunProjection.ConvergedLabel(run, intact: true);
 
     public static StudioStudyView Of(StudioStudyRecord study)
     {
