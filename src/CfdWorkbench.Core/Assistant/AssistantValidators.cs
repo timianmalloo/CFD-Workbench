@@ -503,12 +503,14 @@ public static class AssistantValidators
 
         WaterRecord? water = null;
         FieldProvenance? waterProvenance = null;
-        if (proposal.IsSaltWater is { } salt)
+        if (proposal.IsSaltWater.HasValue || proposal.WaterTemperatureC.HasValue)
         {
-            water = salt ? DisciplinePresets.DefaultSaltWater15C : DisciplinePresets.DefaultFreshWater15C;
-            if (proposal.WaterTemperatureC is { } tC && Math.Abs(tC - 15.0) > 1e-9)
-                water = water with { TemperatureC = tC };
-            (string wProv, string wSrc) = ResolveFieldProvenance(proposal.Provenance, "isSaltWater", true, presetDefaultSource);
+            water = IttcWater.At(proposal.WaterTemperatureC ?? DisciplinePresets.DefaultSaltWater15C.TemperatureC,
+                proposal.IsSaltWater == false ? 0 : SetupStore.SaltSalinityGPerKg);
+            string field = proposal.IsSaltWater.HasValue ? "isSaltWater" : "waterTemperatureC";
+            (string wProv, string wSrc) = ResolveFieldProvenance(proposal.Provenance, field, true, presetDefaultSource);
+            if (!proposal.IsSaltWater.HasValue) wSrc += " (default salt water)";
+            if (!proposal.WaterTemperatureC.HasValue) wSrc += " (default 15 °C)";
             waterProvenance = new FieldProvenance(wProv, wProv == "Stated" ? "Verified" : "Inferred", wSrc);
         }
 

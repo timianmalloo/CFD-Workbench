@@ -57,7 +57,6 @@ public sealed record WingfoilBenchmarkSizingPrior(
 public static class WingfoilOutlineCatalog
 {
     private const double Gravity = 9.80665;
-    private const double SaltRho = 1025.0;
     private const double KnotsToMps = 0.5144444444444445;
 
     /// <summary>Hand-wing upward force share during pumped wingfoil takeoff (~18% unweighting).</summary>
@@ -369,7 +368,8 @@ public static class WingfoilOutlineCatalog
         double gearMassKg = 8.0,
         double statedLowSpeedOrWindKn = 10.0,
         double? targetAspectRatio = null,
-        string? rawPromptHint = null)
+        string? rawPromptHint = null,
+        WaterRecord? water = null)
     {
         double clampedRider = Math.Clamp(double.IsFinite(riderMassKg) ? riderMassKg : 85.0, 40.0, 160.0);
         double clampedGear = Math.Clamp(double.IsFinite(gearMassKg) ? gearMassKg : 8.0, 0.0, 35.0);
@@ -385,7 +385,8 @@ public static class WingfoilOutlineCatalog
             releaseWaterKn = statedLowSpeedOrWindKn;
 
         double vReleaseMps = releaseWaterKn * KnotsToMps;
-        double qRelease = 0.5 * SaltRho * vReleaseMps * vReleaseMps;
+        double rho = (water ?? DisciplinePresets.DefaultSaltWater15C).Rho;
+        double qRelease = 0.5 * rho * vReleaseMps * vReleaseMps;
 
         // Minimum area from pumped release physics (F_eff = 0.82 * W, CL_pump_max = 1.28):
         double physicsMinAreaCm2 = ((totalLoadN * PumpedHandWingLoadFactor) / Math.Max(1.0, qRelease * MaxPumpedReleaseCl)) * 10_000.0;
@@ -401,13 +402,13 @@ public static class WingfoilOutlineCatalog
         double spanMm = Math.Round(Math.Sqrt(targetAreaM2 * ar) * 1000.0 / 5.0) * 5.0;
 
         // Steady 1g stall-floor water speed at CL = 1.12:
-        double vSteadyMinMps = Math.Sqrt((2.0 * totalLoadN) / Math.Max(1.0, SaltRho * targetAreaM2 * SteadyLowEndClCeiling));
+        double vSteadyMinMps = Math.Sqrt((2.0 * totalLoadN) / Math.Max(1.0, rho * targetAreaM2 * SteadyLowEndClCeiling));
         double steadyMinKn = vSteadyMinMps / KnotsToMps;
 
         // Apparent-wind on-foil cruise speed (~1.48x true wind / release speed, typically 14.5-17.5 kn in 10-12 kn wind):
         double cruiseKn = Math.Clamp(releaseWaterKn * 1.48, steadyMinKn + 2.5, 24.0);
         double vCruiseMps = cruiseKn * KnotsToMps;
-        double qCruise = 0.5 * SaltRho * vCruiseMps * vCruiseMps;
+        double qCruise = 0.5 * rho * vCruiseMps * vCruiseMps;
 
         double pumpedCl = (totalLoadN * PumpedHandWingLoadFactor) / Math.Max(1.0, qRelease * targetAreaM2);
         double cruiseCl = totalLoadN / Math.Max(1.0, qCruise * targetAreaM2);

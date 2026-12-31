@@ -27,7 +27,7 @@ internal static class CfdRunVerb
         "       cfd-workbench cfd-run interrupted --runs <dir> [--close <run-id> | --delete <run-id or folder name>] [--json]\n" +
         "         interrupted: lists every run under the folder whose end nothing confirms, and every run log that cannot be used. --close acknowledges one run; --delete removes its case folder with the results in it. Both look for a live process of the run first, and change nothing when there is one or when they cannot tell\n" +
         "         emit and run: [--first-cell <height>] sets the first cell centre distance from the wall (metres, or suffix m, um or µm, range 0.5 to 100 um). Requires --experiment [<label>] or --beyond-checked-limit. The optional label appears in the JSON receipt.\n" +
-        "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
+        "         --water, --water-temp override the project water. Missing values default to salt water at 15 C. Temperatures outside the ITTC table (0 to 50 C) are refused as ANA-INPUT-WATER.\n" +
         "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder that holds another case; a folder that emit did not write has no identity record, and harvest then prints no hashes\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         grid study (run, on the structured mesh only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
@@ -70,7 +70,7 @@ internal static class CfdRunVerb
         double? clBand = null, cdBand = null;
         int? maxIterations = null;
         double? waterTempC = null;
-        bool freshWater = false;
+        bool? freshWater = null;
         bool beyondLimit = false;
         bool experiment = false;
         string? experimentLabel = null;
@@ -172,7 +172,6 @@ internal static class CfdRunVerb
             return 2;
         }
 
-        var conditions = new WaterChoice(freshWater ? 0.0 : OperatingPoints.SaltSalinityGPerKg, waterTempC ?? OperatingPoints.DefaultTemperatureC);
         MeshGenerator? mesher = mesherName switch { "gmsh" => MeshGenerator.Gmsh, "cfmesh" => MeshGenerator.CfMesh, "snappy" => MeshGenerator.SnappyHexMesh, "structured" => MeshGenerator.Structured, _ => null };
         if (mesher is null)
         {
@@ -194,29 +193,32 @@ internal static class CfdRunVerb
 
             var backend = backendName == "su2" ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi;
             var overrides = new CaseOverrides(beyondLimit || experiment, experimentLabel, wallTreatmentOverride, firstCellMeters);
-            if (sub == "run")
-            {
-                if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                // The setup refusals (Rulings 342, 344; FR-126), before the foil is opened or anything is staged. The speed limit is the 3D wing
-                // mesh's; a 2D section case has its own mesh and is not held to it.
-                if (RunSetupRefusals.CheckRunsFolder(runsRoot, RunsFolderChoice.CfdRunCommand) is { } badFolder)
-                    throw new ContractError(badFolder.Code, badFolder.Message);
-                if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
-                    throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, overrides);
-            }
-            if (sub == "emit")
-            {
-                if (string.IsNullOrWhiteSpace(outDir)) { await output.WriteLineAsync(Usage); return 2; }
-                return await EmitAsync(input, backend, outDir, mesher.Value, sectionName, alphaDeg, speedMs, conditions, overrides, output, cancellation);
-            }
-
-            if (string.IsNullOrWhiteSpace(caseDir) || string.IsNullOrWhiteSpace(runId))
+            if (sub is "run" or "emit" && string.IsNullOrWhiteSpace(outDir) ||
+                sub == "run" && string.IsNullOrWhiteSpace(runsRoot) ||
+                sub == "harvest" && (string.IsNullOrWhiteSpace(caseDir) || string.IsNullOrWhiteSpace(runId)))
             {
                 await output.WriteLineAsync(Usage);
                 return 2;
             }
-            return await HarvestAsync(input, backend, mesher.Value, caseDir, runId, alphaDeg, speedMs, conditions, output, cancellation);
+            if (sub == "run" && RunSetupRefusals.CheckRunsFolder(runsRoot!, RunsFolderChoice.CfdRunCommand) is { } badFolder)
+                throw new ContractError(badFolder.Code, badFolder.Message);
+            using var session = await Cli.OpenAsync(input, cancellation);
+            var project = OperatingPoints.ProjectWater(session);
+            var conditions = new WaterChoice(
+                freshWater is { } fresh ? (fresh ? 0 : OperatingPoints.SaltSalinityGPerKg) : project.SalinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg,
+                waterTempC ?? project.TemperatureC ?? OperatingPoints.DefaultTemperatureC,
+                freshWater.HasValue ? "flag" : project.SalinityGPerKg.HasValue ? "project" : "default",
+                waterTempC.HasValue ? "flag" : project.TemperatureC.HasValue ? "project" : "default");
+            if (sub == "run")
+            {
+                // Check the effective 3D water before building or staging the mesh.
+                if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
+                    throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
+                return await RunPipelineAsync(session, backend, outDir!, runsRoot!, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, overrides);
+            }
+            if (sub == "emit")
+                return await EmitAsync(session, backend, outDir!, mesher.Value, sectionName, alphaDeg, speedMs, conditions, overrides, output, cancellation);
+            return await HarvestAsync(session, backend, mesher.Value, caseDir!, runId!, alphaDeg, speedMs, conditions, output, cancellation);
         }
         catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}"); return 130; }
         catch (ContractError error)
@@ -267,7 +269,7 @@ internal static class CfdRunVerb
         ?? (Directory.Exists(Path.Combine(folder, "constant", "polyMesh")) ? "constant/polyMesh" : null);
 
     private static async Task<int> EmitAsync(
-        string input,
+        AuthoringSession session,
         CfdBackendKind backend,
         string outDir,
         MeshGenerator mesher,
@@ -280,7 +282,6 @@ internal static class CfdRunVerb
         CancellationToken cancellation)
     {
         if (backend == CfdBackendKind.Su2 && sectionName is not null) throw new ContractError("CFD-BACKEND-UNSUPPORTED", Su2SectionRefused);
-        using var session = await Cli.OpenAsync(input, cancellation);
         var model = sectionName is not null
             ? BuildSectionModel(session, sectionName, alphaDeg, speedMs, water)
             : BuildModelFromSession(session, backend, mesher, alphaDeg, speedMs, water);
@@ -304,6 +305,7 @@ internal static class CfdRunVerb
         {
             schemaVersion = 1,
             backend = model.BackendPin.Backend,
+            model.Water, water.SalinitySource, water.TemperatureSource,
             version = model.BackendPin.Version,
             runKey = model.ComputeCaseKey(),
             caseModelHash = model.ComputeCaseModelHash(),
@@ -406,7 +408,7 @@ internal static class CfdRunVerb
     }
 
     private static async Task<int> HarvestAsync(
-        string input,
+        AuthoringSession session,
         CfdBackendKind backend,
         MeshGenerator mesher,
         string caseDir,
@@ -417,7 +419,6 @@ internal static class CfdRunVerb
         TextWriter output,
         CancellationToken cancellation)
     {
-        using var session = await Cli.OpenAsync(input, cancellation);
         var model = BuildModelFromSession(session, backend, mesher, alphaDeg, speedMs, water);
         (model, var identity) = await FolderCaseAsync(backend, caseDir, model, cancellation);
         string meshHash = model.ComputeMeshHash();
@@ -441,6 +442,7 @@ internal static class CfdRunVerb
             schemaVersion = 1,
             runId,
             identity = identity is null ? "not recorded" : "recorded",
+            model.Water, water.SalinitySource, water.TemperatureSource,
             identity?.RunKey,
             identity?.CaseModelHash,
             identity?.MeshHash,
@@ -583,7 +585,8 @@ internal static class CfdRunVerb
         "The case folder does not exist. Check the --case path, or emit the case first."; // COPY-2053
 
     /// <summary>The water a run states: its salinity (salt or fresh) and temperature, which <see cref="WaterTable"/> looks up and refuses out of range.</summary>
-    internal readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC);
+    internal readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC,
+        string SalinitySource = "flag", string TemperatureSource = "flag");
 
     /// <summary>The CLI's operating point and water: sea water at the product default temperature unless stated, h_ref 0.5 m.</summary>
     private static (OperatingPoint Op, WaterRecord Water) Conditions(double alphaDeg, double speedMs, WaterChoice water) =>
@@ -638,7 +641,7 @@ internal static class CfdRunVerb
     }
 
     private static async Task<int> RunPipelineAsync(
-        string input,
+        AuthoringSession session,
         CfdBackendKind backend,
         string outPath,
         string runsRoot,
@@ -658,7 +661,6 @@ internal static class CfdRunVerb
         bool beyondLimit,
         CaseOverrides overrides)
     {
-        using var session = await Cli.OpenAsync(input, cancellation);
         var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
         model = overrides.Apply(model);
         if (study is not null) model = model with { Mesh = model.EffectiveMesh with { Study = study } };
@@ -691,6 +693,7 @@ internal static class CfdRunVerb
         {
             schemaVersion = 1,
             runId = run.RunId,
+            model.Water, water.SalinitySource, water.TemperatureSource,
             runKey = run.RunKey,
             run.CaseModelHash,
             run.MeshHash,

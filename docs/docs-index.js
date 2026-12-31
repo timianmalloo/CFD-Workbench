@@ -4519,7 +4519,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "68a2ceef8cb81b87b3758d89251b221b0a2a2ed2856a462e81924e55ee8a6da4"
+      "sourceSha256": "c7f42bfd008557ad9d7fe8ba3ae4e2363b2896feaf6eb4a3b6e1303c7bc7a755"
     },
     {
       "id": "design-authoring-decisions",
@@ -4590,7 +4590,7 @@ window.DOCS_INDEX = {
       "phase": "design - test data and a proposal (CN r5); no product code",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "summary": "A corpus of 43 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
       "tags": [
         "council",
         "assistant",
@@ -4615,7 +4615,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
+      "sourceSha256": "68d4a90320afeed17915380bc0ece63ef196bbf6e2d36b63734a4f2beb24e889"
     },
     {
       "id": "design-byok-assistants",
@@ -9217,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
+      "sourceSha256": "50a875edcb6cc3f4fd5eb5076a3a351a6f4e07e45c865e524ad075c5efbbf796"
     },
     {
       "id": "domain-experts",
@@ -9576,7 +9576,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4408cfee77018f1f0c2e4899177ee34a48ede1086540888e257020383c71f720"
+      "sourceSha256": "d676e4e5844d6dff3780e512ba6b94fb0684a0221c5133fd503b34dd1125b487"
     },
     {
       "id": "forensic-review-rev4",
@@ -24937,6 +24937,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "32b9f127aa9f56c65f6ffb244ddaac0b862c2cb43d5740f0d3f65925dd44cf71"
     },
     {
+      "id": "proof-fr199-stated-water",
+      "path": "docs/proof/fr199-stated-water/README.md",
+      "title": "FR-199 — stated water from brief to calculation",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "CFD-Workbench",
+      "phase": "Forensic review revision 3",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Traces the water used by wing design, optimization and run preparation. The local verdict and the transfer of a study to Studio still need their owners.",
+      "tags": [
+        "water",
+        "brief",
+        "cavitation",
+        "optimization"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b9650e07481fc595a0915b13d051acbee01cf355f8a660e0b2ebc4b1f2fa5728"
+    },
+    {
       "id": "proof-frz-red-first",
       "path": "docs/proof/frz/red-first.md",
       "title": "FRZ red-first - frozen-paths registry and the Python recovery suite in the ring",
@@ -32605,6 +32635,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "a152b863101498e919a0832024fce61fc432ceec1578337983749caf26bd009a"
     },
     {
+      "id": "proof-wing-family",
+      "path": "docs/proof/wing-family/README.md",
+      "title": "Which wings mesh today: the wing family and its first table",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r5",
+      "phase": "Eight waves rev3, MS r5",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Meshes only, no solve. Of 88 drawable wings, 70 pass the mesh gate at a first cell of 1.40 um and 57 of them keep the drawn shape within 0.3 mm; at 1.15 um it is 54 and 44. A plain, open tip on a wing of ordinary thickness meshes as drawn. Every wing whose outline turns into the tip is squared off, by 0.7 to 8.7 mm, and no recipe outline is among the 57. Twelve more wings are held back.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "mesh-gate",
+        "fr-083",
+        "fr-200"
+      ],
+      "links": [
+        {
+          "to": "design-adaptive-structured-wing-spacing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "62621492c1ad08ae858ce4698ba22b8ebc37cb325ad8fe51fe270488e9df99e2"
+    },
+    {
       "id": "proof-wlk-red-first",
       "path": "docs/proof/wlk/red-first.md",
       "title": "WLK red-first receipt",
@@ -33057,6 +33119,59 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "3946afc7a3a8fe132b184c57ab36735908fc2d201a708a3305a3daf4d7c8bd8b"
+    },
+    {
+      "id": "proof-xs-r11-tip-strips",
+      "path": "docs/proof/xs-r11-tip-strips/README.md",
+      "title": "XS r11: do the tip strips beyond 30 degrees of sweep spoil the drag of the wing?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r11 (findings batch 42, AU-04)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, half to four fifths of it in the last strip before the square end of the cut. At equal lift of the whole inboard part (test 5) three of five new wings miss 1 % and one has no value, so 10 knots stays out of every order. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on the four wings and on the plain ellipse.",
+      "tags": [
+        "vortex-lattice",
+        "sweep",
+        "wing-tip",
+        "envelope",
+        "induced-drag"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e5df911db083f648c68797c8542c282a7ed0bef836fa9880af076bf3be39c879"
+    },
+    {
+      "id": "proof-xs-r13-lattice-floor",
+      "path": "docs/proof/xs-r13-lattice-floor/README.md",
+      "title": "XS r13: why the induced drag of the lattice is about 1 % low, and why it stays so for now",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r13 (Rulings 438 D3 and 441 D7)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The drag from lift is about 1 % low on every wing that was run, because the sum reads the wash at the middle of the width of each strip. No order between wings moves by more than the tie band. It is pinned by a check (F-22) and not mended; the mend and its cost are in FR-354.",
+      "tags": [
+        "vortex-lattice",
+        "induced-drag",
+        "trefftz",
+        "convergence"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d3d4201e9cd3c6296247a76cf8aead5c7a00c32b2dbed862070effd8b70dabd8"
     },
     {
       "id": "proof-xs-r7-absent-points",
@@ -38039,6 +38154,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-fr137-dpi150"
     },
     {
+      "id": "surface-proof-fr199-stated-water-readme",
+      "path": "docs/proof/fr199-stated-water/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-fr199-stated-water"
+    },
+    {
       "id": "surface-proof-live-gpu-cl-paths-readme",
       "path": "docs/proof/live-gpu-cl-paths/README.html",
       "title": "Readme",
@@ -38165,6 +38288,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-wing-council-benchmark"
+    },
+    {
+      "id": "surface-proof-wing-family-readme",
+      "path": "docs/proof/wing-family/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-wing-family"
     },
     {
       "id": "surface-proof-wsl-area5-build-readme",
@@ -38462,5 +38593,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "09baa2c848155c2eade03220a2002d3d7ba9949d493ea06dfa8076a27510f32f"
+  "graphSha256": "68e70908f854c6b4eedd2006d234655c3eb0a1a5eec0979c2f0683b03f08079b"
 };
