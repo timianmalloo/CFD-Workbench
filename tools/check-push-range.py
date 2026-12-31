@@ -340,6 +340,8 @@ def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACE
             if len(data) > LIMIT and path not in allowed and not path.startswith(".agents/log/"):
                 judge.refusals.append(f"commit {commit[:9]}, {judge.place(path)}: {len(data)} bytes, over {LIMIT}")
             if blob in looked_at:
+                for text in readers(data):   # the lines that were read are known in the next version of the file too
+                    judge.known(text)
                 continue
             if PICTURE.search(path) and not SEEN.search(messages.get(commit, "")):
                 unseen[commit] += 1
