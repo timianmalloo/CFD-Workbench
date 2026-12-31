@@ -1103,6 +1103,7 @@ namespace CfdWorkbench.Desktop.Tests
             double? load = LoadSince(mark);
             Console.WriteLine(FormattableString.Invariant(
                 $"READINESS-LOAD {name} load={LoadText(load)} gate={GateText(ReadinessGateHere)} source={(OperatingSystem.IsWindows() ? "other-busy-cpus" : "loadavg-1m")}"));
+            LaptopChecks.Note(FormattableString.Invariant($"{name} {valueMs:F2} ms of {limitMs:F0} at load {LoadText(load)}"));
             RequireFrameBudget(name, valueMs, limitMs, load, ReadinessGateHere, ReadinessGateFailsAtValue);
         }
 
@@ -1112,7 +1113,7 @@ namespace CfdWorkbench.Desktop.Tests
             switch (FrameBudgetVerdict(valueMs, limitMs, load, gate, failsAtGate))
             {
                 case FrameVerdict.Fail:
-                    throw new Exception(FormattableString.Invariant($"{name} {valueMs:F2} ms is over {limitMs:F0} ms at load {LoadText(load)} (gate {GateText(gate)})"));
+                    throw new BudgetException(FormattableString.Invariant($"{name} {valueMs:F2} ms is over {limitMs:F0} ms at load {LoadText(load)} (gate {GateText(gate)})"));
                 case FrameVerdict.Miss:
                     throw new ReadinessMissException(FormattableString.Invariant(
                         $"READINESS-MISS {name} value_ms={valueMs:F2} target_ms={limitMs:F0} load={LoadText(load)} gate={GateText(gate)}"));
@@ -1227,7 +1228,7 @@ namespace CfdWorkbench.Desktop.Tests
                 return;
             }
             Action body = assertion;
-            if (LaptopChecks.Kind(name) == "timed") assertion = () => LaptopChecks.MedianOfThree(name, body);
+            if (LaptopChecks.MedianJudged(name)) assertion = () => LaptopChecks.MedianOfThree(name, body);
             if (firstCheck == 0) firstCheck = System.Diagnostics.Stopwatch.GetTimestamp();
             RecordInFlight(name);
             // Test-runner boundary: report unexpected exceptions as failures and continue. The STACK line keeps a one-off

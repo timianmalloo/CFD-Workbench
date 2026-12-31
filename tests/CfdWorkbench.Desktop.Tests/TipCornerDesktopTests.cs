@@ -147,6 +147,7 @@ public static class TipCornerDesktopTests
     private static void CheckLaptopList()
     {
         if (LaptopChecks.Kind("T_TC_Perf_PlanHeldDragFrameMeasured") != "drag") throw new InvalidOperationException("the list was not read");
+        if (!LaptopChecks.MedianJudged("AnalysisLayers_WindowRendersAndPeersFollowVisibility")) throw new InvalidOperationException("the camera step is judged by one sample");
         foreach (string bad in new[] { "Desktop | --a | X", "Desktop | --a | X | slow", "Desktop | --a | X | timed\nDesktop | --b | X | timed" })
         {
             bool refused = false;

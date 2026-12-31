@@ -78,7 +78,7 @@ class LaptopCheckTests(unittest.TestCase):
     def test_each_row_names_a_check_of_its_project(self):
         for project, mode, name, kind in rows():
             with self.subTest(name):
-                self.assertIn(kind, ("timed", "drag", "gpu"))
+                self.assertIn(kind, ("timed", "drag", "gpu", "readiness"))
                 self.assertTrue(any(f'"{name}"' in text for text in sources(project)))
                 self.assertTrue(mode == "-" or any(f'"{mode}"' in text for text in sources(project)))
 

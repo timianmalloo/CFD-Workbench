@@ -5,7 +5,8 @@
 #   drag:  a wall-clock budget with the rule of Ruling 426 D4. A hosted run leaves it out.
 #   gpu:   takes the hardware adapter when there is one. A hosted run has it too, on the software adapter; here it must be the GPU.
 # tools/laptop-checks.sh runs exactly these and is red for each one that does not pass, so no check is in neither place.
-# The readiness checks are not here: tools/readiness-ring.sh runs them on the laptop.
+#   readiness: a wall-clock budget that tools/readiness-ring.sh runs on the laptop at each join. The median of three is judged, as for
+#          timed; tools/laptop-checks.sh does not run it again. The other readiness checks are not here: they are judged once.
 Desktop | --studio-desktop | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench | timed
 Desktop | --studio-desktop | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench | timed
 Desktop | --studio-desktop | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss | timed
@@ -13,6 +14,7 @@ Desktop | --controller-shell | Controller_PromoteSlice_PreviewOffUiThread_Window
 Desktop | --studio-viewport | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget | timed
 Desktop | --studio-viewport | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget | timed
 Desktop | --perf-ceilings | T_TC_Perf_PlanHeldDragFrameMeasured | drag
+Desktop | --readiness | AnalysisLayers_WindowRendersAndPeersFollowVisibility | readiness
 Analysis | - | LiveGpu_HardwareAndWarpCreation_ExecutesRealD3Q19StepsWithZeroNaNs | gpu
 Analysis | - | LiveGpu_PositiveLiftSlopeAndCavitationResponse | gpu
 Analysis | - | LiveGpu_HotSwapGeometryAndAlpha_PreservesWakeWithoutReset | gpu

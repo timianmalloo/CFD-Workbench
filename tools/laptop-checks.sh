@@ -14,8 +14,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 laptop_run() {  # repo
   local root="$1" list="$1/tests/laptop-checks.txt" group project mode names exe log name rows bad=0 passed=0 total start=$SECONDS s
   [ -f "$list" ] || { echo "LAPTOP-FAIL no list at $list"; return 1; }
-  # project|mode|check|kind, without spaces and comments
-  rows=$(grep -v -e '^#' -e '^[[:space:]]*$' "$list" | tr -d ' \r')
+  # project|mode|check|kind, without spaces and comments; the readiness ring runs its own kind
+  rows=$(grep -v -e '^#' -e '^[[:space:]]*$' "$list" | tr -d ' \r' | grep -v '|readiness$')
   total=$(printf '%s\n' "$rows" | grep -c .)
   [ "$total" -gt 0 ] || { echo "LAPTOP-FAIL the list is empty"; return 1; }
   mkdir -p "$root/.tmp-readiness"; rm -f "$root/.tmp-readiness/laptop-figures.txt"
@@ -56,7 +56,7 @@ laptop_self_test() {
     chmod +x "$exe"; echo "$2" > "$exe.rc"; shift 2; printf '%s\n' "$@" > "$exe.out"
   }
   mkdir -p "$dir/tests"
-  printf '%s\n' '# a comment' 'Desktop | --a | Slow_One | timed' 'Desktop | --a | Slow_Two | timed' 'Analysis | - | Gpu_One | gpu' > "$dir/tests/laptop-checks.txt"
+  printf '%s\n' '# a comment' 'Desktop | --a | Slow_One | timed' 'Desktop | --a | Slow_Two | timed' 'Desktop | --readiness | Frame_One | readiness' 'Analysis | - | Gpu_One | gpu' > "$dir/tests/laptop-checks.txt"
   stub Desktop 0 'PASS Slow_One' 'PASS Slow_Two'; stub Analysis 0 'PASS Gpu_One'
   row "each check of the list passes" 0 "LAPTOP-CHECKS 3 of 3 passed"
   rows=$((rows + 1))

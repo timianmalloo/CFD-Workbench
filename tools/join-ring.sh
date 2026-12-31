@@ -192,8 +192,9 @@ join_ring_wait_for_desktop() {  # repo
   done
 }
 
-# log. Prints the figures of the timed checks and of the plan drag, which the join puts into its audit entry.
-join_ring_figures() { grep -E '^(FIGURES|MEASURE free-drag|MEASURE plan held-drag) ' "$1" | sed 's/; canvas .*//'; }
+# log. Prints the figures of the timed checks and of the plan drag, which the join puts into its audit entry. A check has a capital
+# letter; the lower-case names are the made-up samples of the check of the median.
+join_ring_figures() { grep -E '^(FIGURES [A-Z]|MEASURE (free-drag|plan held-drag) )' "$1" | sed 's/; canvas .*//'; }
 join_ring_hosted_judge() { "$(bash tools/ensure-python.sh --check)" tools/check-hosted-run.py --run "$1"; }
 join_ring_build() { dotnet build CFDWorkbench.slnx -c Release -nologo -v q; }
 join_ring_laptop() { bash tools/laptop-checks.sh; }
@@ -437,7 +438,7 @@ join_ring_self_test() {
     join_ring_laptop() { echo "laptop join=[${CFDW_JOIN_RUN:-}]" >> "$said"; [ "${RED:-}" != laptop ]; }
     join_ring_remind() { echo remind >> "$said"; }
     JOIN_RING_ROOT="$repo"; JOIN_RING_TESTS="$work/tests"; printf '%s\n' '#!/usr/bin/env bash' "echo \"tests gpu=[\${CFD_REQUIRE_GPU:-}] hosted=[\${CFD_HOSTED_RUN:-}]\" >> '$said'" \
-      "printf '%s\\n' 'FIGURES A 1; 2; 3' 'MEASURE plan held-drag 9; canvas 1' 'PASS A' > '$repo/.tmp-tests/Desktop-harness.log'" > "$JOIN_RING_TESTS"; chmod +x "$JOIN_RING_TESTS"
+      "printf '%s\\n' 'FIGURES A 1; 2; 3' 'FIGURES made 9' 'MEASURE plan held-drag 9; canvas 1' 'PASS A' > '$repo/.tmp-tests/Desktop-harness.log'" > "$JOIN_RING_TESTS"; chmod +x "$JOIN_RING_TESTS"
     while IFS='|' read -r label DECIDE run RED code wanted; do
       : > "$said"; echo old > "$kept/laptop-figures.txt"; echo old > "$kept/hosted-run.txt"
       out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; export CFD_HOSTED_RUN=1; unset CFD_REQUIRE_GPU; join_ring_main 2>&1); got=$?

@@ -16,7 +16,7 @@ internal static class LaptopChecks
     /// <summary>Set by tools/laptop-checks.sh: a check of the kind gpu fails when it did not get the hardware adapter.</summary>
     public static bool GpuRequired { get; } = Environment.GetEnvironmentVariable("CFD_REQUIRE_GPU") == "1";
 
-    /// <summary>timed, drag or gpu; null for a check that is not in the list.</summary>
+    /// <summary>timed, drag, gpu or readiness; null for a check that is not in the list.</summary>
     public static string? Kind(string name) => kinds.Value.GetValueOrDefault(name);
 
     /// <summary>True when this run leaves the check to the laptop.</summary>
@@ -28,13 +28,19 @@ internal static class LaptopChecks
         foreach (string line in lines.Where(line => line.Trim().Length > 0 && line[0] != '#'))
         {
             string[] fields = line.Split('|', StringSplitOptions.TrimEntries);
-            if (fields.Length != 4 || fields[3] is not ("timed" or "drag" or "gpu") || !found.TryAdd(fields[2], fields[3]))
-                throw new InvalidDataException("tests/laptop-checks.txt: not `project | mode | check | timed, drag or gpu`, or a check twice: " + line);
+            if (fields.Length != 4 || fields[3] is not ("timed" or "drag" or "gpu" or "readiness") || !found.TryAdd(fields[2], fields[3]))
+                throw new InvalidDataException("tests/laptop-checks.txt: not `project | mode | check | timed, drag, gpu or readiness`, or a check twice: " + line);
         }
         return found;
     }
 
     private static readonly List<string> figures = [];
+
+    /// <summary>A check whose median of three is judged.</summary>
+    public static bool MedianJudged(string name) => Kind(name) is "timed" or "readiness";
+
+    /// <summary>Notes the figure of a budget that is judged elsewhere (DesktopChecks.RequireFrameBudget).</summary>
+    public static void Note(string figure) => figures.Add(figure);
 
     /// <summary>Notes the time and throws a <see cref="BudgetException"/> when it is over the budget (or at it, with <paramref name="orEqual"/>).</summary>
     public static void Budget(string what, double milliseconds, double budget, bool orEqual = false)
