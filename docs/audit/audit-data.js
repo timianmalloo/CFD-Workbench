@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T00:39:05Z",
+  "generated": "2026-12-31T00:53:33Z",
   "audit": [
     {
       "actor": null,
@@ -60297,6 +60297,29 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T00:13:28Z",
       "duration_seconds": 1536.0
+    },
+    {
+      "id": "al-01MB4SD029KDNYHZ6MKBSRGEDT",
+      "shortname": "st-r6-design",
+      "datetime": "2026-12-31T00:53:33Z",
+      "session": "st-r6",
+      "prompt": "ST r6 step 1: design only, per Ruling 424 D1 (2)",
+      "summary": "Design proposed: the stated speed nearest the middle of the cruise band, a named move where it has no drag, the brief's water, 2.5 degrees kept until the hydrodynamics lens rules. Measured on nine seeds and one made wing.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Design of ST r6: the speed, angle and water of the Studio's local verdict",
+      "done_when": "The design is committed for the reads; no product code",
+      "tier": "T1",
+      "started_at": "2026-12-31T00:40:20Z",
+      "duration_seconds": 793.0
     }
   ],
   "changes": [
