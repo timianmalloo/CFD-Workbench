@@ -13,7 +13,7 @@ links:
 review-by: "2027-06-30"
 summary: >-
   The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside,
-  too high by 8 to 18 % at 4 degrees. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.
+  too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9). Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.
 ---
 
 # XS r8: the section estimate against measurements
@@ -128,7 +128,9 @@ ordinates of the tunnel in `docs/proof/xs-r9-lift-slopes/sections.py`). At the a
 - **The difference grows with the angle**, and it is smallest at Ncrit 2, the most turbulent flow. That fits a tunnel whose turbulence the report calls high (Inferred).
 - **The miss is shared by XFOIL, and is not one of the network alone.** In XS r7 the product and XFOIL 6.99 agreed within 0.02 in lift for this section at Re 1e6 from -4 to 6 degrees, and here they stand together above the water data. This is what a comparison with XFOIL cannot show.
 - **Which side is wrong is not known.** The author of the report finds his lift "in excellent agreement" with the Langley data of 1949. Against that: one tunnel, a model of 3 inches with 2.9 inches of span, walls corrected by 2 to 3 %, and a turbulence with no number.
-- **What it means for a wing** (Inferred, not computed): the drag of a strip is looked up at its angle. If a real section carries less lift at an angle, the wing must fly at a larger angle for its load, and its drag is read at too small an angle. The drag in water was not judged here.
+- **The offset can be charged to nobody** (the CFD lens): it depends on the axis from which a report counts its angle, and this report does not name one. The slope is what counts, and XS r9 asks for it in air.
+- **What it means for a wing** (Inferred, not computed): the lift of a wing in the product comes from its vortex lattice, whose section slope is 0.109 per degree (XS r9, section 5), and not from this estimate. If a real section carries less lift at an angle, the wing must fly at a larger angle for its load, and its drag is read at too small an
+  angle. The hydrodynamics lens puts the lowest speed of the human's wing, at 10 degrees, at about 9.7 kn instead of 9.2 with the slope of the lattice, and at 9.6 to 10.2 by this water test. The drag in water was not judged here.
 
 ## 7. Result, Eppler 387 in air (after 1524d60c; one run)
 
