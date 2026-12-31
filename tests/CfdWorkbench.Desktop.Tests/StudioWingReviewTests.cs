@@ -373,12 +373,12 @@ public static class StudioWingReviewTests
         var stop = f.Studio.FindControl<Button>("StudioBusyCancelButton")!;
         var pending = f.Studio.ExecuteCommandAsync(command);
         var phase = f.Studio.FindControl<TextBlock>("StudioBusyPhaseText")!;
-        Require(Equals(stop.Content, "Stop") && phase.Text!.Contains(local) && phase.Text.Contains("0 / 4"),
+        Require(Equals(stop.Content, "Stop") && phase.Text!.Contains(local) && phase.Text.Contains("0 / 2"),
             "Missing local Stop action.");
         Click(stop);
         var zero = Wait(pending);
         f.WaitIdle();
-        Require(zero.RefusalCode == "WING-CANCELLED" && zero.ReceiptLine.Contains("0 / 4") &&
+        Require(zero.RefusalCode == "WING-CANCELLED" && zero.ReceiptLine.Contains("0 / 2") &&
             f.Studio.ActiveWingGoalSeek == null, zero.ReceiptLine);
         Require(f.Controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-wing-local-test").Succeeded,
             "Could not configure an in-memory key.");
@@ -391,11 +391,11 @@ public static class StudioWingReviewTests
         f.Studio.OnStatusReported = status =>
         {
             statuses.Add(status.Text);
-            if (status.Text.Contains("Tier 2 · 1 / 4"))
+            if (status.Text.Contains("Tier 2 · 1 / 2"))
             {
-                liveProgress = phase.Text!.Contains(local) && phase.Text.Contains("Tier 2 · 1 / 4") &&
+                liveProgress = phase.Text!.Contains(local) && phase.Text.Contains("Tier 2 · 1 / 2") &&
                     f.Studio.FindControl<TextBlock>("StudioBusyDetailText")!.Text!.Contains("Elapsed") &&
-                    f.Studio.FindControl<ProgressBar>("StudioBusyProgressBar")!.Value == 25;
+                    f.Studio.FindControl<ProgressBar>("StudioBusyProgressBar")!.Value == 50;
                 clock.Start();
                 Click(stop);
             }
@@ -406,13 +406,13 @@ public static class StudioWingReviewTests
         var partial = Wait(stopped.Task);
         clock.Stop();
         f.WaitIdle();
-        Require(liveProgress && statuses.Any(s => s.Contains("Tier 1 · 0 / 4")) && clock.Elapsed > TimeSpan.Zero &&
+        Require(liveProgress && statuses.Any(s => s.Contains("Tier 1 · 0 / 2")) && clock.Elapsed > TimeSpan.Zero &&
             clock.Elapsed < TimeSpan.FromSeconds(2) && partial.RefusalCode == "WING-CANCELLED" &&
             partial.ReceiptLine.Contains("Partial results only") && partial.ReceiptLine.Contains("read-only"),
             $"Stop after first completion took {clock.Elapsed}. {partial}");
         int rows = partial.ReceiptLine.Split('\n').Count(line => line.Contains(" #1 · "));
         Console.WriteLine($"INFO StudioWing Stop {clock.Elapsed.TotalMilliseconds:0} ms, trials={rows}, requests={calls}");
-        Require(rows is 1 or 2 && partial.ReceiptLine.Contains($"{rows} / 4") && partial.RepairCommand == command &&
+        Require(rows is 1 or 2 && partial.ReceiptLine.Contains($"{rows} / 2") && partial.RepairCommand == command &&
             ReferenceEquals(prior, f.Studio.ActiveWingGoalSeek)
             && f.Controller.Inspection == null && calls == 0 && f.Controller.Assistant.DailyRequestsUsedUtc == 0,
             $"Partial results drifted, mutated the wing or used a provider. {partial}");
