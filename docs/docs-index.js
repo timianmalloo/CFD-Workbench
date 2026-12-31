@@ -5436,7 +5436,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
+      "sourceSha256": "e1df585a3c0706b33a6ebf3e0fb05766fa1c9b40938751ccc53735c5d534b716"
     },
     {
       "id": "design-local-optimization",
@@ -6683,12 +6683,12 @@ window.DOCS_INDEX = {
       "path": "docs/design/setup-resilience.md",
       "title": "Design: setup resilience — from any starting state to a working 3D solve, or one plain next step",
       "type": "design",
-      "status": "proposed",
+      "status": "active",
       "owner": "@pc-laptop-leader",
       "phase": "design",
       "reviewBy": "2027-01-31",
       "reviewSuggested": [],
-      "summary": "Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do. Worst: setup never gets past \"Restart needed\" when Windows runs in most languages other than English, and \"Try this step again\" never tries the step again. Five slices are proposed; no product code is written yet.",
+      "summary": "Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do. Worst: setup never gets past \"Restart needed\" when Windows runs in most languages other than English, and \"Try this step again\" never tries the step again. Slices 1 to 3 are one round; two slices stay open. Section 6 asks the Security lens whether the solver's Linux may update itself (FR-243).",
       "tags": [
         "setup",
         "wsl",
@@ -6709,7 +6709,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a0d5c251111bbdd1ce79746ccdd8d992c60b433418e858bee15febec101afa91"
+      "sourceSha256": "3ddf3a28d92cbb12ba0bac8b2518bda9b30f39420fc87516252cbaaed240ed0d"
     },
     {
       "id": "design-setup-seeding",
@@ -38503,5 +38503,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f651b051e94bb7e9defcd4feeade563bc83dee889896834b1bd6b36eb9c7c649"
+  "graphSha256": "e8658929888f523d8ff523d0d4a7ffe801634f3df9512676e46624cca091ca87"
 };

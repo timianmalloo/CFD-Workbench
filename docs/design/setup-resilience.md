@@ -2,7 +2,7 @@
 id: design-setup-resilience
 title: "Design: setup resilience — from any starting state to a working 3D solve, or one plain next step"
 type: design
-status: proposed
+status: active
 owner: "@pc-laptop-leader"
 phase: design
 tags: [setup, wsl, openfoam, windows, arm64, resilience, solver]
@@ -13,7 +13,8 @@ review-by: "2027-01-31"
 summary: >-
   Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do.
   Worst: setup never gets past "Restart needed" when Windows runs in most languages other than English, and
-  "Try this step again" never tries the step again. Five slices are proposed; no product code is written yet.
+  "Try this step again" never tries the step again. Slices 1 to 3 are one round; two slices stay open. Section 6 asks the
+  Security lens whether the solver's Linux may update itself (FR-243).
 ---
 
 # Design: setup resilience
@@ -21,18 +22,19 @@ summary: >-
 **Goal (product owner, 2026-12-31).** A person on a Windows 11 x64 or ARM64 computer reaches a working 3D solve, or a
 plain sentence that says what is missing and the one next step, from any starting state.
 
-**Status.** Analysis and proposal. No product code has changed. The first slice waits for the Coordinator and a reader.
+**Status.** Ruling 441 D4 cleared the slices; slices 1 to 3 join as one round. In sections 2 and 3, "today" and the line numbers mean
+the code before the round, at commit 87bdef13. Section 4 says what the round changes.
 
 ## 1. How this was checked
 
 | Mark | Meaning |
 |---|---|
-| **P** | Observed on 2026-12-31: a throwaway program drove the real `SolverSetupService`, `SetupExecutor`, `StepSelector` and classifier over the stub computer of the tests (`tests/Shared/SetupStubWorld.cs`). It is not in git; the check named in the row replaces it. |
+| **P** | Observed on 2026-12-31: a throwaway program drove the real `SolverSetupService`, `SetupExecutor`, `StepSelector` and classifier over the stub computer of the tests (`tests/Shared/SetupStubWorld.cs`). It is not in git; the checks of the round replace it. |
 | **R** | Verified by reading our code at the line given. |
-| **W** | Verified by reading the current source or documents of WSL or GitHub (section 6). |
+| **W** | Verified by reading the current source or documents of WSL, Windows, apt or GitHub (section 7). |
 | **I** | Inferred. Nobody has seen it. |
 
-Nothing was installed or changed on a computer for this document. No computer without WSL was available, so no row about a
+Nothing was installed or changed on a computer for this document or for the round. No computer without WSL was available, so no row about a
 real first installation is observed.
 
 Files: `HS` = `src/CfdWorkbench.Analysis/SolverSetup/HostSurvey.cs`, `EX` = `SetupExecutor.cs`, `AD` =
@@ -165,7 +167,7 @@ first even though rank 2 meets more people.
 - **Today.** Every answer other than success is "No internet connection": 407 (proxy wants a sign-in), 404 (file gone) and 503
   (server fault) (AD:88-92, **P**). Inside Linux, `apt-get update` can end with success and a warning when it reached nothing;
   setup then says that OpenFOAM is "no longer offered by its publisher" and removes the Linux it had made (EX:729-733, **P** for our
-  side, **I** for apt's exit status). "Temporary failure resolving" is not recognised (AD:376, **P**). The survey never looks for
+  side, **W** for apt: 2.7.14 only warns when a server cannot be reached, and ends with 0). "Temporary failure resolving" is not recognised (AD:376, **P**). The survey never looks for
   a proxy (HS:177).
 - **Should.** Separate four causes: no network, a proxy that wants a sign-in, the server's fault, the file is gone. Make apt fail
   when it reached nothing. Keep the Linux after a network fault. WSL can pass on the proxy of Windows (**W**); whether that
@@ -178,7 +180,7 @@ first even though rank 2 meets more people.
 - **Today.** Setup asks for 4 GB before the download (EX:595-597, **R**). A disk that fills during the download gives "The download
   did not match the tested file" (AD:142-145, **R**). With the image already there, no space is checked before the import
   (EX:592-593). The import error 0x80070070 becomes "could not create the private Linux" (**P**). When the notes of setup cannot be
-  written, the run ends with an error that no screen shows (EX:945, UI:967-993, **R** that nothing catches it).
+  written, the run ends with an error that no screen shows; see the open row at the end of section 4.
 - **Should.** One cause, `disk.low`, with the number of GB to free, at each of these places.
 - **Resume.** Yes after freeing space.
 - **Proof.** Adapter check with a stream that ends in a disk-full error; a check with a kept image and little space.
@@ -257,44 +259,74 @@ first even though rank 2 meets more people.
 three presses, still "No internet connection", one download tried in all (**P**). A new start of the app shows the step again,
 because it opens a new session.
 
-## 4. Proposed slices
+## 4. The slices
 
 Each slice is red first, uses the stub computer, and changes no real computer.
 
-| Slice | Removes | Change | Size |
-|---|---|---|---|
-| **1. WSL is judged without words** | rank 1, 6 | below | Core and Analysis, about 40 lines and 5 checks |
-| **2. The button does what it says** | rank 2 | A look at the computer that is newer than the failure clears the failure, so the step's own card with its run buttons returns. One rule in `DeriveSessionState`; the button says "Check again". A click-through check in the window | Core, one Desktop line |
-| **3. No answer is not "off"; Ready needs its Linux** | rank 5, 7 | Three-valued WSL state; Ready checks the newest survey | Core and Analysis |
-| **4. The install heals itself, and causes are true** | rank 3, 4, 9 | Lock wait, `dpkg --configure -a`, rebuild once; HTTP, apt, disk and old-WSL causes; one decoder for `wsl.exe` | Analysis and the cause table |
-| **5. A computer that is not ours** | S5, S16, S18 | The hosted x64 job of section 5, with a small 3D case at the end | One workflow |
+| Slice | Removes | State |
+|---|---|---|
+| **1. WSL is judged without words and without a clock** | rank 1, 6 | this round |
+| **2. The button does what it says** | rank 2 | this round |
+| **The text for a blocked organisation** | rank 8 | this round |
+| **3. The install heals itself; causes are true; no answer is not "off"; Ready needs its Linux** | rank 3, 4, 5, 7 | this round |
+| **4. An old WSL is named, and updated by one button** | rank 9 | open |
+| **5. A computer that is not ours** (the hosted x64 job of section 5, with a small 3D case at the end) | S5, S16, S18 | open |
 
-Left for a decision, not a slice: frozen or patched Linux (FR-243, Security lens), and the text for a blocked organisation (rank 8)
-until SU2 runs in the app.
+### Is WSL ready? One rule
 
-### Slice 1 in detail
+`WslReadiness.Judge` in Core answers Off, No answer, Restart needed or Ready. The window, the executor and the read-only check of an
+existing Linux all ask it.
 
-1. **WSL is ready when** `wsl.exe --status` ended with 0 **and** the virtual machine service of Windows (`vmcompute`) is present.
-   WSL itself uses this service for its own warning (**W**). The default version no longer counts, because setup always imports
-   with `--version 2`. The rule gets one home in Core; today it is written three times (SEL:404, SEL:410, EX:553).
-2. **The restart note counts until Windows has restarted**, by the start time of Windows (S15). A skipped step no longer hides it.
-3. **After a real restart with WSL still off**, setup shows step 1 again and does not ask for another restart.
+1. **Restart needed.** Setup's note of a restart holds for the whole boot in which it was written, whatever `wsl --status` says. Which boot
+   it is tells Windows' own boot number (`KUSER_SHARED_DATA.BootId`, "incremented for each boot attempt by the OS loader", **W**). It is no
+   time, so a changed clock does not move it. The window writes the note when it shows the screen; the executor when it stops there.
+2. **WSL turned on by hand, without a note.** Windows' "restart pending" sign asks for a restart, unless a WSL 2 Linux exists, which only a
+   working WSL can have made. The sign can stay for ever, so it gets one restart. It asks again only after a look at which it was gone.
+3. **No answer.** Never treated as off, so Windows is asked for nothing. An earlier Ready stays.
+4. **Ready** needs exit code 0 and Windows' virtual machine service. If the service is missing, the window names it and step 1 adds it before
+   the download.
 
-Surfaces: survey record (two new optional fields: service present, start time of Windows) → survey probe → selector and executor →
-window, console `survey --json` and the report. Old records without the fields must still read: a missing field means "not known",
-and for the service "not known" counts as present, so that no computer that works today stops.
+No translated text is read. The checks hold 20 texts: the 19 different translations of WSL's 22 languages, and one with version 1. The
+default version is not used: setup imports with `--version 2` and then accepts only a Linux that WSL lists as version 2.
 
-Checks, all red today except the last:
+### Ready needs its Linux
 
-- `Survey_StatusInEveryWslLanguage_IsReady`: the 22 lines from the WSL source.
-- `Survey_DefaultVersionOne_IsReady`: no prompt, setup reaches Ready.
-- `Setup_StatusSaysTwo_BeforeTheRestart_NothingDownloaded`.
-- `Setup_AfterARestart_WslStillOff_OffersStepOneAgain_NotAnotherRestart`.
-- `Setup_VirtualMachineServiceAbsent_TurnsItOn_BeforeTheDownload`.
-- The existing setup checks stay green.
+What was done and tested in a Linux counts until a look finds that Linux gone, turned into WSL 1, or WSL off. A Linux of the same name that is
+made anew is tested anew.
 
-`assume:` before the restart, `vmcompute` is absent or the start-time rule holds; confirmed only on a computer that never had WSL. If
-both fail, the person gets today's import error, not a loop.
+### After a failure
+
+The button looks at the computer again and then runs the step that failed, and no other. If the person had started all remaining steps,
+the button says "Try again and go on with the remaining steps". The look itself starts and tests no solver. With firmware steps on the
+screen it only looks. Closing setup during the look ends it, and nothing starts.
+
+An interrupted package install is repaired once and tried once more. An outdated package list is refreshed, checked against the pins again, and
+tried once more. If the repair fails, the failure offers "Remove what setup installed"; setup removes no Linux of an earlier run by itself
+(Ruling 340).
+
+### Waiting (the product owner, 2026-12-31)
+
+Where a person looks on, no clock ends anything. After five seconds the window says what is awaited and for how long, on every screen, with
+Stop. A download without data also shows its size so far and offers "Try again", which goes on from what is here if the server allows it. It
+goes on by itself when data comes. The whole file is checked against its pin at the end, the kept part included.
+
+Time limits stay in two places: where nobody can see the wait (the look at the start of the app, the console with `--json`), and on the removal
+of a Linux, which cannot be stopped half-way.
+
+### Beliefs carried in the code
+
+- `assume:` a shutdown with fast startup keeps the boot number, because it brings the same kernel back. If false, setup takes it for a restart.
+- WSL turned on by hand, not restarted, with the service present and no pending sign, reads as Ready. The import then fails with its error; it
+  does not loop. Only a computer that never had WSL can show whether this state exists.
+
+### Open: the disk is so full that setup cannot write its own notes
+
+| | |
+|---|---|
+| **Where** | `SetupFactStore.Append` (`SetupFactStore.cs:43-44`) throws. `SetupExecutor.RunAsync` records each outcome outside its `try` (`SetupExecutor.cs:371-425`), and `SolverSetupView.DriveAsync` has a `finally` but no `catch` (`SolverSetupView.axaml.cs:967-993`). A click also records its consent first (`SolverSetupView.axaml.cs:889`), before any `try`. |
+| **The person sees** | The step stops and nothing says why; on the click itself the error reaches the window's event loop. **R**; not tried on a full disk. |
+| **Should** | "Setup cannot write its notes: this drive is full", with the GB to free, and the step can start again. |
+| **Proof** | A window check with a store that cannot be written. |
 
 ## 5. A computer to prove it on
 
@@ -312,7 +344,23 @@ slice 5 must prove this before anything rests on it. It has 14 GB of disk, which
 **For the backlog row `clean-computer`:** its next step, "use a fresh Azure computer", can serve x64 only. ARM64 from nothing needs
 a real computer.
 
-## 6. Sources
+## 6. For the Security lens: may the solver's Linux update itself? (FR-243)
+
+1. **Today:** Ubuntu's automatic updates stay on in the Linux that setup makes; Ruling 383 (X-9) saw packages change under the solver.
+2. **What is at stake:** results that change without a trace; and the package lock, which can hold up a setup (S14).
+3. **What the Linux is exposed to:** setup opens no port in it. It runs only our typed commands on our own cases, with case code switched
+   off. It runs as root and can reach the person's Windows files. It needs the network only during setup.
+4. **Option A, frozen:** setup turns the automatic updates off. Results stay the same. Holes in its packages stay open until a new setup.
+5. **Option B, patched:** updates stay on. The app stores a fingerprint of the packages and repeats its test when it has changed. A run may
+   meet a change in the middle, and two runs of one wing may differ.
+6. **Option C, frozen, updated by the app:** as A, and the app offers "Update the solver's Linux" when no run is active, repeats its test,
+   and stores the fingerprint with each run.
+7. **Recommendation:** C, with A as its first step. Only there does a change have a moment, a consent and a record.
+8. **OpenFOAM itself** is pinned by version and hash in all three; it changes only with a new pin.
+9. **For every option:** a hand-made Linux is never changed; there the app can only show the fingerprint.
+10. **Not verified:** which packages Ubuntu's updates take in this image, and whether the solver's libraries are among them.
+
+## 7. Sources
 
 Read on 2026-12-31.
 
@@ -321,6 +369,10 @@ Read on 2026-12-31.
   [`wslpolicies.h`](https://github.com/microsoft/WSL/blob/master/src/windows/inc/wslpolicies.h), and the 22
   [translations](https://github.com/microsoft/WSL/tree/master/localization/strings), entry `MessageStatusDefaultVersion`. This is the
   current WSL; an older one may differ.
+- [`KUSER_SHARED_DATA`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data): `BootId`. Read here, it
+  equals the number in the registry.
+- apt 2.7.14, the version of Ubuntu 24.04: [`update.cc`](https://salsa.debian.org/apt-team/apt/-/blob/2.7.14/apt-pkg/update.cc) and
+  [`debsystem.cc`](https://salsa.debian.org/apt-team/apt/-/blob/2.7.14/apt-pkg/deb/debsystem.cc).
 - [WSL for companies](https://learn.microsoft.com/en-us/windows/wsl/enterprise): `autoProxy`.
 - [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners): sizes, administrator, prompt off.
 - [Windows Server 2025 image](https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md), 20261213: WSL versions.
@@ -328,11 +380,12 @@ Read on 2026-12-31.
   [issue 14076](https://github.com/actions/runner-images/issues/14076): no working WSL on `windows-11-arm`.
 - [setup-wsl workflow](https://github.com/Vampire/setup-wsl/blob/master/.github/workflows/test.main.kts): WSL 2 on `windows-2025`.
 
-## 7. Not verified
+## 8. Not verified
 
 - Any real installation on a computer without WSL, with WSL 1, with an old WSL, or with virtualization off.
 - What `wsl.exe --status` prints and returns between the installation and the restart.
-- Whether `apt-get update` returns 0 with no network in this Ubuntu image, and how often its automatic updates hold the lock.
+- How often the automatic updates of this Ubuntu image hold the package lock.
+- That a shutdown with fast startup keeps Windows' boot number.
 - Whether the proxy of Windows reaches our calls inside Linux.
 - Whether an account name with an apostrophe fails as described.
-- The window itself: the failure and restart screens were read, and their state was observed, but no window was opened.
+- The new screens on a real computer in one of these states; the window checks press them over the stub computer.
