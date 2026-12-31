@@ -421,6 +421,8 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   # The push gate's whole self-test runs here; tools/check-docs.py runs its light part.
   expect "the push gate refuses what it must (tools/check-push-range.py)" 0 "PUSH-RANGE self-test ok" \
     "$(bash "$READINESS_HERE/ensure-python.sh" --check)" "$READINESS_HERE/check-push-range.py" --self-test
+  expect "the merge driver of the defect register gets a Python that runs (tools/install-merge-drivers.sh)" 0 "4 rows, 0 red" \
+    bash "$READINESS_HERE/install-merge-drivers.sh" --self-test
   # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
     env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
@@ -509,7 +511,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 47 ]; then echo "SELFTEST FAIL $total of 47 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 48 ]; then echo "SELFTEST FAIL $total of 48 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }

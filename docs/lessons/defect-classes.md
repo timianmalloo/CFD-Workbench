@@ -5261,3 +5261,15 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `tools/check-push-range.py`: the pre-push hook, `.github/workflows/range.yml`, and `--check-active` in the readiness ring. Its
   self-test plants each class in a middle commit that the next commit takes out. Residual: pixels are looked at by a reader, who signs with
   `Pictures-seen:`, and a name that no shape shows is known only to a machine that bears it or to the private list of a clone.
+
+## 2026-12-31 · INTERPRETER-REGISTERED-BY-NAME
+
+- **Class.** A setup step finds a program by its name on PATH, writes the hit into a config, and reports success. Nobody runs what was written.
+  It fails much later, inside of another tool.
+- **Instance.** `tools/install-merge-drivers.sh` took `command -v python3`. On Windows that is the Store alias: it exists, exits 49 and runs
+  nothing. Each merge of this register would have failed. The path stood in the output of the setup test, and its author did not report it.
+- **Near.** Ruling 327 D3 and `tools/py-resolve.sh`: a command name is not proof. This script was older and was not taken along.
+- **Sweep.** `command -v python` and `which python` in `tools`, the workflows and the pack's hooks: this one place.
+- **Derive.** Take the interpreter from the one resolver, read the registration back, and run it.
+- **Prevent.** `check_driver` in that script ends the setup red when the registered Python prints no version. Its self-test, a row of the
+  readiness ring's, puts a fake `python3` first on PATH.
