@@ -63,7 +63,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
 
     /// <summary>The first lines of a preview: the likely cost with its basis, the bound, and the money stop.</summary>
     public static IReadOnlyList<string> CostLines(CouncilBatchConsent consent) =>
-        CouncilModelTable.CostLines(consent, System.Text.Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText));
+        [.. CouncilModelTable.CostLines(consent, System.Text.Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText)), .. consent.Earlier.Lines];
 
     /// <summary>What a person must know before the send, for the card and the CLI (COPY-2129..2133).</summary>
     public static IReadOnlyList<string> Disclosures(CouncilBatchConsent consent)
@@ -92,7 +92,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
     }
 
     /// <summary>The sentence for a review state (COPY-2117..2119 and 2123).</summary>
-    internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats, int drafts, int passed)
+    internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats, int drafts, int passed, string? alone = null)
     {
         string Named(IReadOnlyList<(string SeatId, string Stage)> gaps) => string.Join("; ", gaps.GroupBy(g => g.SeatId)
             .Select(g => $"{Label(seats, g.Key)} ({string.Join(", ", g.Select(x => x.Stage))})")) + ". ";
@@ -103,7 +103,8 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             CouncilReviewState.Partial => "Design review incomplete. " +
                 (review.Missing.Count > 0 ? "Missing: " + Named(review.Missing) : "") +
                 (review.Withheld.Count > 0 ? "Draft not shown to the other models: " + Named(review.Withheld) : "") + "No design was applied.",
-            _ when review.BelowQuorum => "Design review failed. Fewer than two models remained. No design was applied.",
+            _ when review.BelowQuorum => "This is not a council: " + (alone == null ? "no model was left. " :
+                $"only {Label(seats, alone)} was left. What it wrote is one model's opinion. Nobody challenged it, and there was no vote and no agreement. ") + "No design was applied.",
             _ => "No valid opening answers. No design was applied."
         };
     }
@@ -119,7 +120,15 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         // Counted from the drafts themselves: a stored verdict is a claim of the file.
         var drafts = Read(report).Where(a => a.Geometry != null).ToArray();
         return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats, drafts.Length,
-            drafts.Count(a => a.Geometry!.Certified)) + Closing(report.Seats, report.Facts) + Stopped(report.Facts);
+            drafts.Count(a => a.Geometry!.Certified), Alone(report.Seats, report.Facts)) + Closing(report.Seats, report.Facts) + Stopped(report.Facts);
+    }
+
+    /// <summary>The one seat that was never lost; null when more or none are left.</summary>
+    internal static string? Alone(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts)
+    {
+        var lost = facts.Where(f => f.Kind == "seat-unavailable").Select(f => Text(f, "seat")).ToHashSet();
+        string[] left = [.. seats.Select(s => s.SeatId).Where(id => !lost.Contains(id))];
+        return left is [var one] ? one : null;
     }
 
     /// <summary>Who closed a review in place of the designated coordinator; empty when nobody did.</summary>
@@ -134,7 +143,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
     /// <summary>That the person's money stop ended the run before its last stage; empty when it did not.</summary>
     internal static string Stopped(IReadOnlyList<CouncilFact> facts) =>
         facts.FirstOrDefault(f => f.Kind == "money-stop" && Text(f, "withheld") == "stage") is { } stop
-            ? $" Stopped at your limit of {Money(stop, "limitDollars")}. The finished calls cost {Money(stop, "measuredDollars")}{Uncounted(facts)}. What they gave is kept." : "";
+            ? $" Stopped at your limit of {Money(stop, "limitDollars")}: the rest could not carry another round. The finished calls cost {Money(stop, "measuredDollars")}{Uncounted(facts)}. What they gave is kept." : "";
 
     private static string Uncounted(IReadOnlyList<CouncilFact> facts) => facts.Count(f => f.Kind == "attempt" &&
         f.Data.ValueKind == JsonValueKind.Object && Text(f, "costDollars") != null) is var silent and > 0

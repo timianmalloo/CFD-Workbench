@@ -84,9 +84,12 @@ public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket 
     IReadOnlyList<CouncilSeatSpec> Seats, AssistantProviderKind CoordinatorProvider,
     IReadOnlyDictionary<string, string> TemplateVersions, CouncilMode Mode, bool Accepted = false)
 {
-    /// <summary>The person's own limit in dollars; null, the default, is no limit. It only narrows the terms, so it can be set after
-    /// the preview. No new call starts once the measured cost of the finished ones has reached it.</summary>
+    /// <summary>The person's own amount in dollars; null, the default, is no limit. It only narrows the terms, so it can be set after
+    /// the preview. What is spent and what is set aside for open requests never pass it together (<see cref="CouncilPurse"/>).</summary>
     public decimal? StopAtDollars { get; init; }
+
+    /// <summary>What earlier wing requests of this computer cost. Shown before the send; no term of the consent.</summary>
+    public CouncilLedger Earlier { get; init; } = CouncilLedger.Empty;
 
     /// <summary>How often a draft that fails the local check goes back to its model, in each stage that writes drafts.</summary>
     public const int MendsPerDraft = 2;

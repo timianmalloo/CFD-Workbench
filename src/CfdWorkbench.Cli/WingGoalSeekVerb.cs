@@ -109,7 +109,7 @@ internal static class WingGoalSeekVerb
             "             [--out <report.json>] [--out-dir <dir>] [--json]",
             "  council    (--brief <brief.json> | --preset <id> | <brief flags>) [--prompt <text>] [--seats <kinds>] [--coordinator <kind>]",
             "             [--seed <k>] [--confirm-packet-blake3 <hex>] [--store <dir>] [--out <file.json>] [--out-dir <dir>] [--json]",
-            "             [--stop-at-dollars <n>] (your own limit; off by default. Calls that are out are not cut)",
+            "             [--stop-at-dollars <n>] (never more than this for one council) [--stop-at-total-dollars <n>] (for all runs together)",
             "             While it runs, type skip <number> and Enter to drop one model. Progress goes to the error stream,",
             "             and each stage is saved beside --out, in --out-dir, or in the assistant folder.",
             "  explain    <report-or-strategy.json> [--candidate <slug>] [--json]",
@@ -504,7 +504,7 @@ internal static class WingGoalSeekVerb
         string? briefPath = null, preset = null, seatList = null, coordinator = null, confirm = null;
         string? storeDir = null, outPath = null, outDir = null;
         bool json = false, structuredOnly = false;
-        decimal? stopAt = null;
+        decimal? stopAt = null, stopAtTotal = null;
         int seed = 42;
         var flags = new BriefFlagAccumulator();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -523,8 +523,11 @@ internal static class WingGoalSeekVerb
                 case "--seed": seed = ParseIntArg(NextArg(args, ref i, flag), flag, int.MinValue, int.MaxValue, "WING-BRIEF-INVALID"); break;
                 case "--confirm-packet-blake3": confirm = NextArg(args, ref i, flag); break;
                 case "--stop-at-dollars":
-                    stopAt = decimal.TryParse(NextArg(args, ref i, flag), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal most) && most > 0
-                        ? most : throw new ContractError("WING-COUNCIL-USAGE", "--stop-at-dollars takes a number above 0, such as 25.");
+                case "--stop-at-total-dollars":
+                    decimal most = decimal.TryParse(NextArg(args, ref i, flag), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal typed) && typed > 0
+                        ? typed : throw new ContractError("WING-COUNCIL-USAGE", $"{flag} takes a number above 0, such as 25.");
+                    if (flag == "--stop-at-dollars") stopAt = most;
+                    else stopAtTotal = most;
                     break;
                 case "--store": storeDir = NextArg(args, ref i, flag); break;
                 case "--out": outPath = NextArg(args, ref i, flag); break;
@@ -573,7 +576,17 @@ internal static class WingGoalSeekVerb
 
         using var transport = council == null ? new ByokLlmTransport() : null;
         council ??= ResolveCouncil(new AssistantService(credStore, store, transport!), store);
-        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, CouncilModes.For(brief, structuredOnly), ct) with { StopAtDollars = stopAt };
+        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, CouncilModes.For(brief, structuredOnly), ct);
+        if (stopAtTotal is { } total)
+        {
+            decimal left = total - consent.Earlier.Total;
+            if (left <= 0)
+                throw new ContractError("WING-COUNCIL-STOP-TOO-LOW", $"Earlier runs used {CouncilModelTable.Dollars(consent.Earlier.Total)} of {CouncilModelTable.Dollars(total)}. Nothing is left for another.");
+            stopAt = Math.Min(stopAt ?? left, left);
+        }
+        consent = consent with { StopAtDollars = stopAt };
+        if (CouncilModelTable.StopProblem(consent, Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText)) is { } problem)
+            throw new ContractError(problem.Code, problem.Reason);
         if (consent.Packet.PacketBlake3.Length != 64 || !consent.Packet.PacketBlake3.All(Uri.IsHexDigit))
             throw new ContractError("WING-COUNCIL-STALE-PACKET", "Invalid preview packet hash.");
         if (confirm == null)

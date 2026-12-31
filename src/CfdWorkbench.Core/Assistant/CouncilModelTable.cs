@@ -69,6 +69,53 @@ public static class CouncilModelTable
         ? row.MaxOutputTokens == null && current == NotSent ? GrokSecondTokens : null
         : 2 * current;
 
+    /// <summary>The most that one request can cost: each byte of its text one token, and the longest reply that it allows.</summary>
+    /// <param name="allowance">The output limit that is sent; <see cref="NotSent"/> leaves only the context window.</param>
+    public static decimal? HighestRequest(string modelId, int textBytes, int allowance) => Find(modelId) is { } row
+        ? row.Price(textBytes + EnvelopeTokens, allowance == NotSent ? row.HighestOutputTokens : allowance) : null;
+
+    // The reply schema and the names of the fields around the text of a request.
+    private const int EnvelopeTokens = 2_000;
+
+    /// <summary>The most that the first round can cost; null when a price is not known.</summary>
+    public static decimal? FirstRound(CouncilBatchConsent consent, int packetBytes)
+    {
+        ArgumentNullException.ThrowIfNull(consent);
+        var costs = consent.Seats.Select(s => HighestRequest(s.ModelId.Value, packetBytes + HighestFrame, s.PerRequestMaxTokens)).ToArray();
+        return costs.Any(c => c == null) ? null : costs.Sum(c => c!.Value);
+    }
+
+    /// <summary>Why a money stop cannot start this council, with the amount that could; null when it can.</summary>
+    public static (string Code, string Reason)? StopProblem(CouncilBatchConsent consent, int packetBytes)
+    {
+        ArgumentNullException.ThrowIfNull(consent);
+        if (consent.StopAtDollars is not { } stop) return null;
+        if (stop <= 0) return ("WING-COUNCIL-USAGE", "A money stop is more than 0 dollars.");
+        if (FirstRound(consent, packetBytes) is not { } needed)
+            return ("WING-COUNCIL-STOP-UNPRICED", $"A money stop needs the price of every model. Price not known: {string.Join(", ", Unknown(consent))}. Leave it out, or run without a stop.");
+        return stop >= needed ? null : ("WING-COUNCIL-STOP-TOO-LOW", $"{Dollars(stop)} cannot carry the first round, which can cost up to {Dollars(needed)}. Set at least {Dollars(Math.Ceiling(needed))}, or leave a model out.");
+    }
+
+    /// <summary>What must stay free for the closing answer before a mend may go out.</summary>
+    public static decimal ClosingReserve(CouncilBatchConsent consent)
+    {
+        ArgumentNullException.ThrowIfNull(consent);
+        var closer = consent.Seats.First(s => s.ProviderKind == consent.CoordinatorProvider);
+        return HighestRequest(closer.ModelId.Value, ClosingBytes, closer.PerRequestMaxTokens) ?? 0;
+    }
+
+    // The closing request of the first live run had 112,889 bytes.
+    private const int ClosingBytes = 150_000;
+
+    private const int PricesGoOldAfterDays = 30;
+
+    /// <summary>The date of the prices, and a warning when it is long ago.</summary>
+    public static string PriceDate(DateOnly today)
+    {
+        int days = today.DayNumber - DateOnly.ParseExact(ReadOn, "yyyy-MM-dd", CultureInfo.InvariantCulture).DayNumber;
+        return $"list prices read on {ReadOn}" + (days > PricesGoOldAfterDays ? string.Create(CultureInfo.InvariantCulture, $", {days} days ago: check them before you rely on these figures") : "");
+    }
+
     // Tokens that each earlier stage adds to a request, per seat; measured in the first live run with four seats.
     private static readonly int[] LikelyGrowth = [0, 3_000, 6_000, 9_600];
     private const int LikelyMendInput = 5_000;
@@ -124,29 +171,11 @@ public static class CouncilModelTable
 
     private static decimal LikelyMend(CouncilModelFacts row) => row.Price(LikelyMendInput, row.LongOutputTokens);
 
-    /// <summary>What a mend needs under a money stop: its own likely cost and that of the closing answer, which goes first.</summary>
-    public static decimal NeededForAMend(CouncilBatchConsent consent, string modelId, int packetBytes)
-    {
-        ArgumentNullException.ThrowIfNull(consent);
-        var closer = consent.Seats.First(s => s.ProviderKind == consent.CoordinatorProvider);
-        return (Find(modelId) is { } own ? LikelyMend(own) : 0) +
-            (Find(closer.ModelId.Value) is { } row ? LikelyCall(row, ClosingStage, consent.Seats.Count, packetBytes, longest: true) : 0);
-    }
-
-    /// <summary>How far a money stop can run over: one request of each seat can be out when the limit is reached.</summary>
-    private static (decimal Likely, decimal Highest) Overrun(CouncilBatchConsent consent, int packetBytes)
-    {
-        var rows = consent.Seats.Select(s => Find(s.ModelId.Value)).OfType<CouncilModelFacts>().ToArray();
-        long everyReply = EveryReply(consent);
-        return (Enumerable.Range(0, ClosingStage).Max(stage => rows.Sum(r => LikelyCall(r, stage, consent.Seats.Count, packetBytes, longest: true))),
-            Enumerable.Range(0, ClosingStage).Max(stage => rows.Sum(r => HighestCall(r, stage, everyReply, packetBytes))));
-    }
-
-    /// <summary>What a finished request cost by the usage that its provider reported; null without a price or without usage.
+    /// <summary>What a finished request cost by the usage that its provider reported; null without a price or without the whole usage.
     /// Google and xAI report the thinking beside the answer. Anthropic and OpenAI count it in the output.</summary>
     public static decimal? Measured(AssistantProviderKind kind, string modelId, int? input, int? output, int? thoughts) =>
-        Find(modelId) is { } row && (input ?? output ?? thoughts) != null
-            ? row.Price(input ?? 0, (output ?? 0) + (kind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ? thoughts ?? 0 : 0))
+        Find(modelId) is { } row && input != null && (output ?? thoughts) != null
+            ? row.Price(input.Value, (output ?? 0) + (kind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ? thoughts ?? 0 : 0))
             : null;
 
     public const string NoPrice = "Price not known", NoUsage = "No usage reported";
@@ -167,7 +196,10 @@ public static class CouncilModelTable
         }
         if (seen == 0) return null;
         string[] left = [.. new[] { silent == 0 ? "" : $"{silent} without reported usage", unpriced == 0 ? "" : $"{unpriced} of a model whose price is not known" }.Where(s => s.Length > 0)];
-        return $"Measured cost: {Dollars(sum)} at list prices." + (left.Length == 0 ? "" : $" Not counted: requests, {string.Join(" and ", left)}.");
+        decimal more = facts.LastOrDefault(f => f.Kind == "terminal") is { Data.ValueKind: JsonValueKind.Object } end && end.Data.TryGetProperty("mayBeBilledDollars", out var rest) &&
+            rest.ValueKind == JsonValueKind.Number ? rest.GetDecimal() : 0;
+        return $"Measured cost: {Dollars(sum)} at list prices." + (left.Length == 0 ? "" : $" Not in it: requests, {string.Join(" and ", left)}" +
+            (more > 0 ? $"; they may have cost up to {Dollars(more)}." : "."));
     }
 
     public static string Dollars(decimal value) => value >= 100
@@ -183,8 +215,9 @@ public static class CouncilModelTable
 
     /// <summary>What a person must know about money before the send. The likely figure and its basis come first; the bound
     /// stands below it; the last line is the money stop, which only the person sets.</summary>
-    public static IReadOnlyList<string> CostLines(CouncilBatchConsent consent, int packetBytes)
+    public static IReadOnlyList<string> CostLines(CouncilBatchConsent consent, int packetBytes, DateOnly? today = null)
     {
+        string prices = PriceDate(today ?? DateOnly.FromDateTime(DateTime.UtcNow));
         var costs = Estimate(consent, packetBytes);
         string[] unknown = Unknown(consent);
         string names = string.Join(", ", unknown);
@@ -195,7 +228,7 @@ public static class CouncilModelTable
         string[] notes = [.. consent.Seats.Select(s => Find(s.ModelId.Value)?.LengthNote).OfType<string>()];
         return
         [
-            $"Likely cost: {Dollars(costs.Sum(c => c.LikelyLow ?? 0))} to {Dollars(costs.Sum(c => c.LikelyHigh ?? 0))} for {calls}. Basis: the shortest and the longest reply of each model in the first live run, and list prices read on {ReadOn}." +
+            $"Likely cost: {Dollars(costs.Sum(c => c.LikelyLow ?? 0))} to {Dollars(costs.Sum(c => c.LikelyHigh ?? 0))} for {calls}. Basis: the shortest and the longest reply of each model in the first live run, and {prices}." +
                 (notes.Length == 0 ? "" : $" {string.Join("; ", notes)}.") +
                 (unknown.Length == 0 ? "" : $" Price not known for {names}; its cost comes on top."),
             $"At most {Dollars(costs.Sum(c => c.Highest ?? 0))} for {bound}: every model fills its longest possible reply each time, and every request is sent twice.",
@@ -206,11 +239,8 @@ public static class CouncilModelTable
     private static string StopText(CouncilBatchConsent consent, int packetBytes)
     {
         if (consent.StopAtDollars is not { } stop) return "No money stop is set.";
-        string[] unknown = Unknown(consent);
-        if (unknown.Length == consent.Seats.Count) return $"The stop at {Dollars(stop)} cannot work: no price is known for these models.";
-        var (likely, highest) = Overrun(consent, packetBytes);
-        return $"Stops at {Dollars(stop)}: no new call starts once the finished calls have cost that much. Calls that are out are not cut, so it can " +
-            $"run over by about {Dollars(likely)}, at most {Dollars(highest)}. The closing answer goes before further mends. A request that fails or is skipped reports no cost, so it is not counted." +
-            (unknown.Length == 0 ? "" : $" It cannot count {string.Join(", ", unknown)}: the price is not known.");
+        if (StopProblem(consent, packetBytes) is { } problem) return problem.Reason;
+        return $"Never more than {Dollars(stop)}, by the list prices: before a request goes out, the most that it can cost is set aside. " +
+            "A request without a reported cost counts in full. When the rest cannot carry a round, the council closes with what it has.";
     }
 }

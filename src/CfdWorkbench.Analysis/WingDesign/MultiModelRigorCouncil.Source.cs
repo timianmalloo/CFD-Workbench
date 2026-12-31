@@ -134,15 +134,17 @@ public sealed partial class MultiModelRigorCouncil
         for (int number = 1; number <= CouncilBatchConsent.MendsPerDraft && !call.Check.Certified && call.Seat.Available && !seatCt.IsCancellationRequested; number++)
         {
             string draft = call.SourceReply.FoilDsl;
-            lock (run.Sync)
-                if (run.Consent.StopAtDollars is { } stop &&
-                    run.Spent + CouncilModelTable.NeededForAMend(run.Consent, call.Seat.Spec.ModelId.Value, run.PacketBytes) > stop)
-                    call.Withheld = ("mend", run.Spent);
-            if (call.Withheld != null) return;
             var mend = await PrepareCallAsync(run, call.Stage, call.Seat,
                 MendPrompt(call.Prepared.Payload.UserPrompt, call.Stage, number, draft, call.Check), "\n" + CouncilSourceReply.Mend, userCt).ConfigureAwait(false);
             if (mend == null) return;
             mend.MendNumber = number;
+            decimal cost = HighestCost(mend, call.Seat.Spec.PerRequestMaxTokens);
+            if (!run.Purse.TryReserve([cost], keep: CouncilModelTable.ClosingReserve(run.Consent)))
+            {
+                call.Withheld = ("mend", run.Purse.Standing.Measured);
+                return;
+            }
+            mend.Reserved = cost;
             lock (run.Sync)
             {
                 mend.SeatCts = call.SeatCts;
@@ -184,7 +186,8 @@ public sealed partial class MultiModelRigorCouncil
         string stopped = CouncilDesignReview.Stopped(run.Facts);
         if (stopped.Length > 0 && review.State != CouncilReviewState.Complete) code = "WING-COUNCIL-MONEY-STOP";
         return Seal(run, outcome, null, code, CouncilDesignReview.Sentence(review, seats,
-            kept.Count(c => c.Assessment != null), kept.Count(c => c.Assessment is { Certified: true })) +
+            kept.Count(c => c.Assessment != null), kept.Count(c => c.Assessment is { Certified: true }),
+            CouncilDesignReview.Alone(seats, run.Facts)) +
             CouncilDesignReview.Closing(seats, run.Facts) + stopped);
     }
 
@@ -198,11 +201,6 @@ public sealed partial class MultiModelRigorCouncil
         foreach (string stage in CouncilStageTemplates.Stages)
         {
             ct.ThrowIfCancellationRequested();
-            if (StopReached(run))
-            {
-                NoteStop(run, stage);
-                break;
-            }
             Enter(run, stage, progress);
             var live = run.Seats.Where(s => s.Available).ToArray();
             if (live.Length < 2)
@@ -216,6 +214,14 @@ public sealed partial class MultiModelRigorCouncil
 
             var plan = live.Select(seat => (seat, SourcePrompt(run, stage, seat, user, shared, previous))).ToArray();
             var calls = await StageAsync(run, stage, plan, progress, ct).ConfigureAwait(false);
+            // The amount carries no further round. It may still carry the one closing answer, which is worth more than none.
+            if (run.Stopped && previous.Count > 0)
+            {
+                Enter(run, CouncilStageTemplates.Converge, progress);
+                await CloseAsync(run, user, shared, previous, progress, ct).ConfigureAwait(false);
+                StageEnded(run, CouncilStageTemplates.Converge, progress);
+                break;
+            }
             foreach (var call in calls.OrderBy(c => c.Seat.Index))
             {
                 if (call.SourceReply is not { } reply) continue;
@@ -264,11 +270,7 @@ public sealed partial class MultiModelRigorCouncil
                 previous.Add(new(closer, $"idea-{previous.Count + 1}", reply, null));
                 return;
             }
-            if (StopReached(run))
-            {
-                NoteStop(run, stage);
-                return;
-            }
+            if (calls.Count == 0 && run.Stopped) return;
             from = closer;
             reason = calls.FirstOrDefault()?.RefusalCode ?? closer.LostCode ?? "WING-COUNCIL-NO-CONVERGENCE";
         }

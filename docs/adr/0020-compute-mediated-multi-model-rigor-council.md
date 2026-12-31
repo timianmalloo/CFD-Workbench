@@ -110,10 +110,15 @@ nobody closed. The decision above allowed no call to repair either. For a native
 - **Closing.** The sentence "Never open another final slot" no longer applies. If a seat gives no closing answer, the next one
   that answered takes the role, while at least two seats are left. The result names both.
 - **Output allowance.** It is the documented maximum of the model, not the value in the settings. The consent shows it.
-- **Time.** A council sets no time limit. The person sees the wait for each model and can skip one.
-- **Money.** The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set a stop in dollars;
-  it is off by default. No new call starts once the measured cost of the finished calls has reached it. Calls that are out
-  are not cut. Before a mend is sent, the likely cost of the closing answer is held back.
+- **Time.** A council sets no time limit. The person sees the wait for each model and can drop any of them, the last but one
+  too. With one model left there is no council: the result is shown as one model's opinion, without a vote or an agreement.
+- **Whole replies.** A reply counts only after the provider's own closing event. A stream that ends before it is cut.
+- **Money.** The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set an amount in dollars;
+  it is off by default. Before a request goes out, the most that it can cost is set aside. What is spent and what is set
+  aside never pass the amount together. A request without a reported cost counts in full, and a repeat is judged when it
+  would go out. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another
+  round, the council closes with what it has. The amount of each request is on disk before the request leaves, so a run
+  that was cut off is named at the next start and counts toward a total for all runs.
 
 The consent still binds every request: packet, seats, templates and both bounds. [Ruling 442](../notes/rulings.md) (part D3) sets
 the bound of 8n and its conditions, in place of the 3n + 1 of Ruling 370. CN r7 builds under that part. This amendment stays

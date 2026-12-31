@@ -143,6 +143,7 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_Live_ProgressSkipAndStageFiles", LiveProgressAsync);
         await Check("WingCouncilCli_Water_NoticeOnTheCouncil", CouncilNoticeAsync);
         await Check("WingCouncilCli_Live_MoneyStopIsATermOfTheConsent", LiveMoneyStopAsync);
+        await Check("WingCouncilCli_Live_ACutOffCouncilIsSaidAndCountsTowardTheTotal", LiveCutOffAsync);
         await Check("WingCouncilCli_Live_AnUnwritableStageFileDoesNotEndTheRun", LiveUnwritableAsync);
         if (ran == 0) throw new InvalidOperationException("No matching council CLI tests.");
         return failures;
@@ -758,6 +759,27 @@ internal static class WingCouncilCliTests
         Require(!stated.Contains("Possible temperature") && !stated.Contains("as Celsius because"), stated);
     }
 
+    /// <summary>The real store and the real engine: one process reserved and died, the next one reads what it left on disk.</summary>
+    private static async Task LiveCutOffAsync(string dir)
+    {
+        await SeedAsync(dir);
+        var profile = (await new AssistantSettingsStore(dir).LoadSettingsAsync()).Settings.Providers.Single(p => p.ProviderKind == AssistantProviderKind.Anthropic);
+        var out1 = new AssistantAuditEntry("request-1", DateTimeOffset.UtcNow, AssistantArea.Setup, AssistantProposalKind.WingStrategy, AssistantProviderKind.Anthropic,
+            AssistantEvalSuite.CanonicalizeEndpointOrigin(profile.EndpointUrl), profile.FrontierModelId, new string('b', 64), 9_000, "consented", "reserved", null, null, null, null) { ReservedDollars = 5.25m };
+        Require(await new AssistantSettingsStore(dir).ReserveRequestCreditAsync(out1, 50), "Setup: the row was not written.");
+        // No stand-in engine: the preview comes from the engine that a person gets.
+        async Task<(int Exit, string Text)> Preview(params string[] more)
+        {
+            var writer = new StringWriter();
+            int exit = await WingGoalSeekVerb.RunAsync(["wing", "council", "--preset", "downwind", "--seed", "42", "--store", dir, .. more], writer, credentials: new Credentials());
+            return (exit, writer.ToString());
+        }
+        var (exit, text) = await Preview("--stop-at-total-dollars", "30");
+        Require(exit == 0 && text.Contains("A council was cut off") && text.Contains("At most $5.25 may have been billed") && text.Contains("Never more than $24.75"), text);
+        (exit, text) = await Preview("--stop-at-total-dollars", "5");
+        Require(exit == 2 && text.Contains("Nothing is left"), text);
+    }
+
     private static async Task LiveMoneyStopAsync(string dir)
     {
         await SeedAsync(dir);
@@ -765,7 +787,9 @@ internal static class WingCouncilCliTests
         foreach (string bad in new[] { "0", "-5", "many", "1e3", "NaN" })
             Require((await CouncilAsync(dir, engine, 2, "--stop-at-dollars", bad)).Contains("WING-COUNCIL-USAGE"), bad);
         string text = await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");
-        Require(text.Contains("Stops at $25.00") && text.Contains($"--confirm-packet-blake3 {Hash} --stop-at-dollars 25"), text);
+        Require(text.Contains("Never more than $25.00") && text.Contains($"--confirm-packet-blake3 {Hash} --stop-at-dollars 25"), text);
+        Require((await CouncilAsync(dir, engine, 2, "--stop-at-dollars", "2")).Contains("WING-COUNCIL-STOP-TOO-LOW") && engine.Calls == 0, "Two dollars cannot carry a round.");
+        await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");
         // A confirmation without the stop is another agreement than the one that was shown.
         Require((await CouncilAsync(dir, engine, 2, "--confirm-packet-blake3", Hash)).Contains("WING-COUNCIL-CONSENT-MISMATCH") && engine.Calls == 0, "The stop was dropped.");
         await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");

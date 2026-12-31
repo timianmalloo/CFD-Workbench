@@ -297,7 +297,14 @@ public sealed class ByokLlmTransport : IDisposable
         if (reserve != null && !await reserve(hash, bodyBytes.Length, ct).ConfigureAwait(false))
             return Error(sw, null, AssistantTransportErrorKind.ProviderError, "ASSISTANT-DAILY-CAP", "Request credit unavailable.");
         var result = await PostAsync(request, targetUri, bodyBytes, useStreaming, isExactLoopback, sw, ct).ConfigureAwait(false);
-        return result with { PayloadSha256 = hash };
+        // The one door for every text of a provider that is stored or shown: a provider can echo the credential anywhere.
+        return result with
+        {
+            PayloadSha256 = hash,
+            StopReason = result.StopReason is { } reason ? KnownStopReasons.Contains(reason) ? reason : "other" : null,
+            ProviderErrorCode = result.ProviderErrorCode is { } code ? ScrubSecrets(code, request.ApiKey) : null,
+            ErrorMessage = result.ErrorMessage is { } message ? ScrubSecrets(message, request.ApiKey) : null
+        };
     }
 
     private async Task<LlmTransportResponse> PostAsync(LlmTransportRequest request, Uri targetUri, byte[] bodyBytes,
@@ -795,6 +802,14 @@ public sealed class ByokLlmTransport : IDisposable
         }
     }
 
+    private static readonly HashSet<string> KnownStopReasons = new(StringComparer.Ordinal)
+    {
+        "end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn", "refusal", "schema_enforcement_failed", // Anthropic
+        "stop", "length", "content_filter", "tool_calls", // chat completions
+        "completed", "failed", "cancelled", "incomplete", "incomplete: max_output_tokens", "incomplete: content_filter", // OpenAI responses
+        "STOP", "MAX_TOKENS", "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "OTHER" // Gemini
+    };
+
     private sealed class StreamCourse
     {
         public string? StopReason;
@@ -844,6 +859,8 @@ public sealed class ByokLlmTransport : IDisposable
         string? geminiBlockReason = null;
         JsonElement? completedOpenAiResponse = null;
         bool sawJsonFrame = false;
+        // Set by the provider's own closing event: message_stop, or the finish reason of Gemini and of a chat completion.
+        bool closed = false;
         var activePhase = LlmStreamPhase.Connected;
         long lastProgressReportMs = -1000;
 
@@ -950,6 +967,7 @@ public sealed class ByokLlmTransport : IDisposable
                             activePhase = LlmStreamPhase.ReceivingJson;
                         }
                     }
+                    else if (frameType == "message_stop") closed = true;
                     else if (frameType == "message_delta")
                     {
                         if (root.TryGetProperty("delta", out var mDelta) && mDelta.ValueKind == JsonValueKind.Object &&
@@ -977,14 +995,14 @@ public sealed class ByokLlmTransport : IDisposable
                     if (root.TryGetProperty("promptFeedback", out var fb) && fb.ValueKind == JsonValueKind.Object &&
                         StringProperty(fb, "blockReason") is { Length: > 0 } br)
                     {
-                        geminiBlockReason = br;
+                        (geminiBlockReason, closed) = (br, true);
                     }
                     if (root.TryGetProperty("candidates", out var cands) && cands.ValueKind == JsonValueKind.Array &&
                         cands.GetArrayLength() > 0 && cands[0].ValueKind == JsonValueKind.Object)
                     {
                         var cand = cands[0];
                         if (StringProperty(cand, "finishReason") is { Length: > 0 } fr)
-                            stopOrFinishReason = course.StopReason = fr;
+                            (stopOrFinishReason, course.StopReason, closed) = (fr, fr, true);
                         if (cand.TryGetProperty("content", out var cObj) && cObj.ValueKind == JsonValueKind.Object &&
                             cObj.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Array)
                         {
@@ -1039,7 +1057,9 @@ public sealed class ByokLlmTransport : IDisposable
                              root.TryGetProperty("response", out var respEl) && respEl.ValueKind == JsonValueKind.Object)
                     {
                         completedOpenAiResponse = respEl.Clone();
-                        course.StopReason = StringProperty(respEl, "status");
+                        // "incomplete" alone does not say whether a limit or a filter ended the reply.
+                        course.StopReason = StringProperty(respEl, "status") + (respEl.TryGetProperty("incomplete_details", out var why) &&
+                            why.ValueKind == JsonValueKind.Object && StringProperty(why, "reason") is { Length: > 0 } cause ? ": " + cause : "");
                     }
                     break;
                 }
@@ -1059,7 +1079,7 @@ public sealed class ByokLlmTransport : IDisposable
                     {
                         var c0 = choices[0];
                         if (StringProperty(c0, "finish_reason") is { Length: > 0 } fr)
-                            stopOrFinishReason = course.StopReason = fr;
+                            (stopOrFinishReason, course.StopReason, closed) = (fr, fr, true);
                         if (c0.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
                         {
                             string? rChunk = StringProperty(delta, "reasoning_content") ?? StringProperty(delta, "reasoning");
@@ -1188,6 +1208,10 @@ public sealed class ByokLlmTransport : IDisposable
                 parsedOai.UsageInputTokens, parsedOai.UsageOutputTokens, parsedOai.UsageThoughtsTokens);
             return parsedOai;
         }
+
+        // Valid text and a clean end prove nothing: only the provider can say that this was the whole reply.
+        if (!closed)
+            return Error(sw, statusCode, AssistantTransportErrorKind.NetworkUnavailable, "ASSISTANT-STREAM-CUT", "The reply ended before the provider closed it.");
 
         switch (request.ProviderKind)
         {

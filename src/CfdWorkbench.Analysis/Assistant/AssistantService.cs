@@ -64,6 +64,8 @@ public sealed record PreparedAssistantCall(
     internal string? SourceChallenge { get; init; }
     /// <summary>A larger output allowance for the one repeat of a cut council reply; null keeps the consented one.</summary>
     internal int? MoreRoom { get; init; }
+    /// <summary>The most that this request can cost; it goes into the audit row that is on disk before the request leaves.</summary>
+    internal decimal? ReservedDollars { get; init; }
 
     /// <summary>The quotations of the person that the request does not hold. The consent names them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
@@ -1569,7 +1571,7 @@ public sealed class AssistantService
             UsageInputTokens: usageIn,
             UsageOutputTokens: usageOut,
             DurationMs: durationMs,
-            ErrorCode: errorCode);
+            ErrorCode: errorCode) { ReservedDollars = prepared.ReservedDollars };
 
     private void EmitTelemetry(AssistantAuditEntry entry)
     {

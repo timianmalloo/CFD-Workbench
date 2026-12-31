@@ -950,6 +950,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             if (entry.UsageOutputTokens is { } outTok) writer.WriteNumber("usageOutputTokens", outTok);
             else writer.WriteNull("usageOutputTokens");
             if (entry.UsageThoughtsTokens is int thoughts) writer.WriteNumber("usageThoughtsTokens", thoughts);
+            if (entry.ReservedDollars is { } reserved) writer.WriteNumber("reservedDollars", reserved);
             if (entry.DurationMs is { } durMs) writer.WriteNumber("durationMs", durMs);
             else writer.WriteNull("durationMs");
             if (entry.ErrorCode is not null) writer.WriteString("errorCode", entry.ErrorCode);
@@ -1015,7 +1016,11 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 UsageOutputTokens: usageOut,
                 DurationMs: durationMs,
                 ErrorCode: errorCode,
-                UsageThoughtsTokens: TryGetNullableInt(root, "usageThoughtsTokens"));
+                UsageThoughtsTokens: TryGetNullableInt(root, "usageThoughtsTokens"))
+            {
+                ReservedDollars = root.TryGetProperty("reservedDollars", out var reserved) && reserved.ValueKind == JsonValueKind.Number &&
+                    reserved.TryGetDecimal(out decimal dollars) && dollars >= 0 ? dollars : null
+            };
             return true;
         }
         catch (JsonException)

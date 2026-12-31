@@ -2117,6 +2117,11 @@ public partial class StudioWorkspaceView
         AppendStudioBusyConsoleLine($"Starting {pending.Consent.Seats.Count}-model design council ({string.Join(", ", pending.Consent.Seats.Select(s => AssistantCopy.ProviderDisplayName(s.ProviderKind)))})…");
 
         var skippableEngine = pending.Engine as ISkippableRigorCouncil;
+        CouncilWaitList? waiting = skippableEngine == null ? null : new CouncilWaitList(kind =>
+        {
+            if (skippableEngine.TrySkipSeat(kind))
+                AppendStudioBusyConsoleLine(StudioCopy.CouncilSeatSkippedNotice(AssistantCopy.ProviderDisplayName(kind)));
+        });
         void RefreshSkipButtons(IReadOnlyList<AssistantProviderKind>? inFlight = null)
         {
             if (skippableEngine is null)
@@ -2152,7 +2157,17 @@ public partial class StudioWorkspaceView
                 UpdateStudioBusyPhase(StudioCopy.CouncilBusyHeader, line.TrimEnd(), null, null, false, true);
                 StudioBusyProgressBar.Value = Math.Clamp(stageNum * 25.0, 25.0, 100.0);
                 AppendStudioBusyConsoleLine(update.ConsoleLine ?? line);
-                RefreshSkipButtons(update.InFlightProviders);
+                if (waiting != null && update.Seats.Count > 0)
+                {
+                    waiting.Show(update.Seats);
+                    if (!StudioBusySkipSeatPanel.Children.Contains(waiting))
+                    {
+                        StudioBusySkipSeatPanel.Children.Clear();
+                        StudioBusySkipSeatPanel.Children.Add(waiting);
+                    }
+                    StudioBusySkipSeatPanel.IsVisible = waiting.IsVisible;
+                }
+                else RefreshSkipButtons(update.InFlightProviders);
                 OnStatusReported?.Invoke(new StatusReport(line));
             });
         });

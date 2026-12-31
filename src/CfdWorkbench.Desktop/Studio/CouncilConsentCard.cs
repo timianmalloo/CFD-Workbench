@@ -109,7 +109,7 @@ internal sealed class CouncilConsentCard : Border
         stopLabel.Classes.Add("pnl-note");
         StopBox = new TextBox { Name = "CouncilStopAtDollarsBox", MinWidth = 80 };
         AutomationProperties.SetName(StopBox, StopLabel);
-        ToolTip.SetTip(StopBox, "Your own limit for this run. Calls that are out are not cut.");
+        ToolTip.SetTip(StopBox, "Your own limit for this run. It is never passed.");
         root.Children.Add(new WrapPanel { Classes = { "toolbar-wrap" }, Children = { stopLabel, StopBox } });
         StopText = new TextBlock { Name = "CouncilStopText", TextWrapping = TextWrapping.Wrap };
         StopText.Classes.Add("pnl-note");
@@ -519,8 +519,10 @@ internal sealed class CouncilConsentCard : Border
         var lines = CouncilDesignReview.CostLines(currentConsent);
         LikelyCostText.Text = lines[0];
         HighestCostText.Text = lines[1];
-        StopText.Text = valid ? lines[2] : StopInvalid;
-        ApproveButton.IsEnabled = selectionStands && valid;
+        // Earlier runs, and a council that was cut off, stand below the stop.
+        StopText.Text = valid ? string.Join("\n", lines.Skip(2)) : StopInvalid;
+        ApproveButton.IsEnabled = selectionStands && valid &&
+            CouncilModelTable.StopProblem(currentConsent, Encoding.UTF8.GetByteCount(currentConsent.Packet.CanonicalText)) == null;
     }
 
     private static string FormatOptionLine(CouncilInSituSeatOption opt, int index, bool isCoordinator)

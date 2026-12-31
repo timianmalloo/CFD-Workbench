@@ -94,13 +94,16 @@ public static class StudioWingCouncilTests
         {
             string likely = card.LikelyCostText.Text!;
             Require(likely.StartsWith("Likely cost: $", StringComparison.Ordinal) && card.HighestCostText.Text!.StartsWith("At most $", StringComparison.Ordinal) &&
-                card.StopText.Text == "No money stop is set." && card.CurrentConsent.StopAtDollars == null && card.ApproveButton.IsEnabled, "The stop is not off by default: " + likely);
+                card.StopText.Text!.StartsWith("No money stop is set.", StringComparison.Ordinal) && card.CurrentConsent.StopAtDollars == null && card.ApproveButton.IsEnabled, "The stop is not off by default: " + likely);
             card.StopBox.Text = "25";
             DrainUi(window);
-            Require(card.CurrentConsent.StopAtDollars == 25 && card.StopText.Text!.StartsWith("Stops at $25.00", StringComparison.Ordinal), "The typed stop is not in the terms.");
+            Require(card.CurrentConsent.StopAtDollars == 25 && card.StopText.Text!.StartsWith("Never more than $25.00", StringComparison.Ordinal), "The typed stop is not in the terms.");
             card.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Name == "CouncilSeatCheck_OpenAiCompatible").IsChecked = false;
             DrainUi(window);
             Require(card.CurrentConsent is { StopAtDollars: 25, Seats.Count: 2 } && card.LikelyCostText.Text != likely, "Another choice of models dropped the stop or kept the old cost.");
+            card.StopBox.Text = "2";
+            DrainUi(window);
+            Require(!card.ApproveButton.IsEnabled && card.StopText.Text!.Contains("cannot carry the first round"), "An amount that one round can pass lets the run go.");
             card.StopBox.Text = "a lot";
             DrainUi(window);
             Require(!card.ApproveButton.IsEnabled && card.StopText.Text!.StartsWith("Type an amount", StringComparison.Ordinal), "A limit that cannot be read lets the run go.");
@@ -1012,7 +1015,7 @@ public static class StudioWingCouncilTests
             ("SourcePartial", every[..^1], "Design review incomplete. Missing: Google Gemini (converge). No design was applied.", false),
             ("SourceFailed", [every[0], RealFact("gone", "seat-unavailable", "open", new { seat = seats[1].SeatId, code = "ASSISTANT-AUTH-FAILED" }),
                 .. seats.Length > 2 ? [RealFact("gone2", "seat-unavailable", "open", new { seat = seats[2].SeatId, code = "ASSISTANT-AUTH-FAILED" })] : Array.Empty<CouncilFact>()],
-                "Design review failed. Fewer than two models remained. No design was applied.", false),
+                "This is not a council: only Google Gemini was left. What it wrote is one model's opinion. Nobody challenged it, and there was no vote and no agreement. No design was applied.", false),
             ("SourceComplete", every, "Design review complete. Drafts received: 0. Drafts that passed the geometry check: 0. Inspect the model answers", true)
         })
         {
@@ -1236,7 +1239,16 @@ public static class StudioWingCouncilTests
                     "Waiting on xAI Grok while 3 peers completed",
                     ["Anthropic done", "OpenAI-compatible done", "Google Gemini done", "xAI Grok thinking"],
                     InFlightProviders: [AssistantProviderKind.XaiGrok],
-                    ConsoleLine: "xAI Grok · thinking (3,400 chars)…"));
+                    ConsoleLine: "xAI Grok · thinking (3,400 chars)…")
+                {
+                    Seats =
+                    [
+                        new(AssistantProviderKind.Anthropic, "claude-fable-5-2", "writing (900 chars)", 48, true),
+                        new(AssistantProviderKind.OpenAiCompatible, "gpt-6.3-astra", "done", null, false),
+                        new(AssistantProviderKind.GoogleGemini, "gemini-4-carbon", "done", null, false),
+                        new(AssistantProviderKind.XaiGrok, "grok-4.7", "thinking (3400 chars)", 161, true)
+                    ]
+                });
                 EnteredRun.TrySetResult(true);
                 using var reg = ct.Register(() => slowSeatSkipped.TrySetCanceled());
                 await slowSeatSkipped.Task.ConfigureAwait(false);
@@ -1538,6 +1550,22 @@ public static class StudioWingCouncilTests
 
             Require(studio.IsCouncilRunning && (busyConsole.Text ?? "").Contains("xAI Grok", StringComparison.Ordinal),
                 $"Expected live CLI console line for xAI Grok while waiting, got '{busyConsole.Text}'");
+            // Each waiting model stands there with its name, what it does and its time so far, and with its own button.
+            string Row(string part, string kind) => studio.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == $"CouncilWait{part}_{kind}" && t.IsEffectivelyVisible).Text ?? "";
+            Require(Row("Name", "XaiGrok").Contains("xAI Grok · grok-4.7") && Row("State", "XaiGrok") == "thinking" && Row("Time", "XaiGrok").StartsWith("2:4", StringComparison.Ordinal) &&
+                Row("Name", "Anthropic").Contains("claude-fable-5-2") && Row("State", "Anthropic") == "writing" && Row("Time", "Anthropic").StartsWith("0:", StringComparison.Ordinal),
+                $"The waiting models are not shown: {Row("Name", "XaiGrok")} {Row("State", "XaiGrok")} {Row("Time", "XaiGrok")}");
+            Require(!studio.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "CouncilWaitName_GoogleGemini"), "A model that has answered still counts as waiting.");
+            string before = Row("Time", "XaiGrok");
+            var second = Stopwatch.StartNew();
+            while (Row("Time", "XaiGrok") == before && second.ElapsedMilliseconds < 5_000) DrainUi(window);
+            Require(Row("Time", "XaiGrok") != before, "The time stands still while the model works.");
+            if (Environment.GetEnvironmentVariable("CFDW_COUNCIL_SHOT") is { Length: > 0 } shot)
+            {
+                using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)window.Bounds.Width * 2, (int)window.Bounds.Height * 2), new Vector(192, 192));
+                bitmap.Render(window);
+                bitmap.Save(shot);
+            }
             var skipGrokBtn = Need<Button>(studio, "CouncilSkipSeatButton_XaiGrok");
             Click(skipGrokBtn);
             var slowOutcome = Wait(slowLoopTask);

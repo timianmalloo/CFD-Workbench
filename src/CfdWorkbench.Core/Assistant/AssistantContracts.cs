@@ -281,7 +281,11 @@ public sealed record AssistantAuditEntry(
     int? UsageOutputTokens,
     long? DurationMs,
     string? ErrorCode,
-    int? UsageThoughtsTokens = null);
+    int? UsageThoughtsTokens = null)
+{
+    /// <summary>The most that this request can cost, written before it goes out. Null for a request outside a council.</summary>
+    public decimal? ReservedDollars { get; init; }
+}
 
 public sealed record CredentialStoreResult(
     bool Succeeded,

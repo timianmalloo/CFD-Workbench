@@ -23,20 +23,23 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 .source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
 @media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
 </style></head><body><main><div class="source">Rendered from README.md</div><h1>Second live council run: the pass rule</h1>
-<p>Written on 2026-12-31, before the run. The run is made by the Coordinator with the brief of the first run, four models and a money stop. No result stands here yet.</p>
+<p>Written on 2026-12-31, before the run. The Coordinator makes the run, with the brief of the first run. No result stands here yet.</p>
+<h2>The terms of the run</h2>
+<table><thead><tr><th>Term</th><th>Value</th></tr></thead><tbody><tr><td>Models</td><td>claude-fable-5-2 (coordinator), gpt-6.3-astra, gemini-4-carbon, grok-4.7</td></tr><tr><td>Mode</td><td>the written request, with full FoilDSL answers (<code>native-source</code>)</td></tr><tr><td>Money stop</td><td>25 dollars (<code>--stop-at-dollars 25</code>). It is never passed, by the list prices. When the rest cannot carry another round, the council closes with what it has; this rule is then not passed.</td></tr><tr><td>Allowed for all live councils together</td><td>50 dollars, by the word of the human (Ruling 442, part D4). The first run cost about 6.</td></tr><tr><td>Build</td><td>the commit on main: not known yet; the Coordinator names it before the run</td></tr></tbody></table>
 <h2>The rule</h2>
-<p>The run passes when all three hold:</p>
+<p>The run counts only when it is a run of its own, a native review, and a council of the four models above. It passes when all three hold:</p>
 <ol><li>Every model answers in each of the three rounds: open, collaborate, disconfirm.</li><li>At least one draft is certified by the local geometry check.</li><li>There is one closing answer, from the coordinator or from the model that took the role.</li></ol>
-<p>A model that the person skips has not answered, so the run does not pass; the report then says who was skipped. A run that ends at the money stop before the closing answer does not pass either.</p>
+<p>A person may drop a slow model. That is no error of the run, and the program says so with the name of the model. It is still not a full council, so this rule is not passed (exit 2). A run that ends at the money stop before all three rounds, or before the closing answer, does not pass either.</p>
 <p>The rule says nothing about how good a wing is. A certified draft is valid geometry. Its performance is not assessed here.</p>
 <h2>What is counted for each model</h2>
 <ul><li>Certified drafts before a mend and after, and how many mends that took. This shows whether the new instruction works,</li></ul>
 <p>or only the repair.</p>
-<ul><li>Cut replies, the longest reply in tokens (thinking included) and the cost by the reported usage. The lengths replace</li></ul>
-<p>the assumed ones in <code>CouncilModelTable</code> (60,000 for Claude Fable 5.2, 16,384 for Gemini 4 Carbon).</p>
+<ul><li>Changes that a mend made outside its fault, each by name.</li><li>Cut replies, the longest reply in tokens (thinking included), the share of thinking, the longest wait, the longest wait</li></ul>
+<p>for the first text, and the cost by the reported usage. The lengths replace the assumed ones in <code>CouncilModelTable</code> (60,000 for Claude Fable 5.2, 16,384 for Gemini 4 Carbon).</p>
 <h2>Apply it</h2>
-<pre><code>py -3.15 docs/proof/council-live-run-2/check.py &lt;council.json&gt;</code></pre>
-<p>Exit 0 is a pass, exit 1 is not. The report of the run stays out of the repository, because it holds the words of the brief.</p>
+<pre><code>py -3.15 docs/proof/council-live-run-2/check.py &lt;council.json&gt;
+py -3.15 docs/proof/council-live-run-2/check.py --self-test</code></pre>
+<p>Exit 0 is a pass, exit 1 is not, exit 2 is not a pass only because the person dropped a model. The self-test holds the made records that an earlier form of this rule let through: a council of two models, one from numbers only, and the first run itself. The report of the run stays out of the repository, because it holds the words of the brief.</p>
 <h2>The first run under this rule</h2>
 <p>It fails, as it should. Claude Fable 5.2 answered in no round and Gemini 4 Carbon only in the third, because our own limit cut their replies. One of four drafts was certified. Nobody closed.</p>
 <table><thead><tr><th>Model</th><th>Drafts</th><th>Certified before a mend</th><th>Cut replies</th><th>Longest reply (tokens)</th></tr></thead><tbody><tr><td>claude-fable-5-2</td><td>0</td><td>0</td><td>4</td><td>16,384</td></tr><tr><td>gpt-6.3-astra</td><td>2</td><td>1</td><td>0</td><td>4,780</td></tr><tr><td>gemini-4-carbon</td><td>0</td><td>0</td><td>2</td><td>8,192</td></tr><tr><td>grok-4.7</td><td>2</td><td>0</td><td>0</td><td>81,914</td></tr></tbody></table>

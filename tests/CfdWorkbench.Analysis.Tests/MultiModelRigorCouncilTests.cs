@@ -115,6 +115,7 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilSource_InstructionsAndSchemaArePinnedToTheirVersion", InstructionsArePinned);
         Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
         LiveRunChecks();
+        SequenceChecks();
         Check("CouncilSource_DecorationExampleCanBeAssessed", () => Equal(true,
             CouncilSourceAssessment.Assess(CouncilSourceReply.Example, default).Certified));
     }
@@ -208,7 +209,7 @@ internal static partial class MultiModelRigorCouncilTests
         Equal(4 + 4, fx.Handler.Seen.Count, "Two seats, two stages, and two mends for each opening draft.");
         Equal("SourceFailed", lost.Outcome.ToString());
         Equal("WING-COUNCIL-BELOW-QUORUM", lost.StopCode);
-        Equal("Design review failed. Fewer than two models remained. No design was applied.", CouncilDesignReview.StatusText(lost.Report));
+        Equal("This is not a council: only Anthropic was left. What it wrote is one model's opinion. Nobody challenged it, and there was no vote and no agreement. No design was applied.", CouncilDesignReview.StatusText(lost.Report));
         var kept = CouncilDesignReview.Read(WingCouncilReport.Read(lost.Report.ToJsonBytes()));
         Equal(3, kept.Count);
         Equal(2, kept.Count(a => a.Stage == "open" && a.FoilDsl == "unfinished draft" && a.Answer == $"open from {a.Provider}"));
@@ -744,8 +745,9 @@ internal static partial class MultiModelRigorCouncilTests
 
         // Wait for Stage 2 (collaborate) where only 2 seats remain (O and G): quorum floor MUST refuse skipping a 2nd seat!
         Require(collabParked.Wait(TimeSpan.FromSeconds(5)), "Seat O did not reach collaborate stage");
-        Equal(0, fx.Council.GetSkippableProviders().Count, "At 2 remaining seats, GetSkippableProviders must be empty");
-        Equal(false, fx.Council.TrySkipSeat(O), "At 2 remaining seats, TrySkipSeat(O) must refuse to preserve 2-seat council quorum");
+        // The human's rule (2026-12-31): any waiting model can be dropped, the last but one too. What then remains is one model's
+        // opinion; CouncilSequence_Skip_* follows that to the result. Here O goes on, so that the council of two can end.
+        Require(fx.Council.GetSkippableProviders().Contains(O), "The last but one cannot be dropped while it works.");
         collabRelease.Set();
 
         var result = runTask.GetAwaiter().GetResult();
@@ -1929,6 +1931,9 @@ internal static partial class MultiModelRigorCouncilTests
         public MultiModelRigorCouncil Council { get; }
         public IReadOnlyList<CouncilSeatSpec> Seats { get; }
         public List<TimeSpan> Delays { get; } = [];
+        /// <summary>What passes while a repeat waits.</summary>
+        public Func<Task> OnDelay = () => Task.CompletedTask;
+        public string SeatId(AssistantProviderKind kind) => $"seat-{Seats.ToList().FindIndex(s => s.ProviderKind == kind) + 1}";
         public List<int> Budgets => scripted.Budgets;
         public double Sigma => Brief.OperatingTargets[^1].CavitationNumberSigma;
         public AssistantProviderKind Coordinator = A;
@@ -1959,7 +1964,7 @@ internal static partial class MultiModelRigorCouncilTests
             keys.WriteKey(X, "xai-council-grok-test-key-00044444444444");
             var service = new AssistantService(keys, Store, new ByokLlmTransport(Handler), KnowledgeRetriever.LoadEmbedded());
             Council = new MultiModelRigorCouncil(service, Store, Envelopes, measurer ?? scripted,
-                (options ?? new CouncilEngineOptions()) with { RetryDelay = (wait, _) => { lock (Delays) Delays.Add(wait); return Task.CompletedTask; } });
+                (options ?? new CouncilEngineOptions()) with { RetryDelay = (wait, _) => { lock (Delays) Delays.Add(wait); return OnDelay(); } });
             Seats = (seats ?? [A, O, G]).Select(k => s.Providers.Single(p => p.ProviderKind == k).FrontierModelId.Contains("mini")
                 ? CouncilSeatSpec.Resolve(Settings(), k, 0) : CouncilSeatSpec.Resolve(s, k, 0)).ToArray();
             Handler.Respond = RespondAsync;
@@ -2148,6 +2153,8 @@ internal static partial class MultiModelRigorCouncilTests
         public IReadOnlyList<AssistantAuditEntry> Audit { get { lock (gate) return audit.ToArray(); } }
 
         public void Preuse(AssistantProviderKind kind, int used) => preused[kind] = used;
+        /// <summary>The rows that another process left behind.</summary>
+        public void Restore(IReadOnlyList<AssistantAuditEntry> rows) { lock (gate) { audit.Clear(); audit.AddRange(rows); } }
         /// <summary>A disk that refuses the row of a finished request.</summary>
         public Func<AssistantAuditEntry, bool>? FailAppend;
 
