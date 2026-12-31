@@ -32994,6 +32994,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "ae8add84f0b01b39dc68613aabca41eb60830221ccf2e6b5251e2b0b2ec605b4"
     },
     {
+      "id": "proof-xs-r11-tip-strips",
+      "path": "docs/proof/xs-r11-tip-strips/README.md",
+      "title": "XS r11: do the tip strips beyond 30 degrees of sweep spoil the drag of the wing?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r11 (findings batch 42, AU-04)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under it only if the strips count that the product judges. B holds. The span efficiency holds for all. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on every wing, the plain ellipse too.",
+      "tags": [
+        "vortex-lattice",
+        "sweep",
+        "wing-tip",
+        "envelope",
+        "induced-drag"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "265d7425def60b83f7defd592397197ece4c512caf6930ac02dac3fb11325191"
+    },
+    {
       "id": "receipt-win-gpu-b1-r199",
       "path": "docs/proof/win-gpu-b1/receipt.md",
       "title": "Windows GPU B1 inventory receipt",
@@ -38171,5 +38198,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a288cd694d263ab0da2a5e2d3c70335eb37c797e401a56c584652520ac68eb79"
+  "graphSha256": "40c175cf3794e1b962ea03449aa47e679804feb20b5a41b6c1e82b42c7d02eb6"
 };
