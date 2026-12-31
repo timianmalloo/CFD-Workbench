@@ -17,8 +17,11 @@ summary: >-
 
 # The surface and the wall layers
 
-**Result.** Steps 2 and 3 are green for `sheared-ellipse-C3.foil` at both first cells, on every measure below. This is not yet a mesh one can solve on:
-the blocks T, B and V of [the plan](plan.md) are step 4. `checkMesh` has not run; the cell measures are this program's own, by the formulas of the Core tests,
+> **Changed in step 4.** The numbers and `results.txt` below are of commit `38a1a1e2`. Step 4 changed the surface's settings and made the volume; the numbers
+> that hold now are in [volume.md](volume.md). The pictures here are the new ones.
+
+**Result.** Steps 2 and 3 are green for `sheared-ellipse-C3.foil` at both first cells, on every measure below. At this commit the
+blocks T, B and V of [the plan](plan.md) did not exist and `checkMesh` had not run; the cell measures are this program's own, by the formulas of the Core tests,
 and the layer count is the gate's own probe (`PolyMeshProbe`). Full outputs: `results.txt`.
 
 ## 1. Numbers

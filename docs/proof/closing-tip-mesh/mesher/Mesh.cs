@@ -105,11 +105,21 @@ sealed class Mesh
     {
         public int Cells, Faces, Inverted, Over65, BadTets;
         public double Corner = 1, Aspect, Angle, Weight = 1, Skew;
-        public V BadTetsAt, CornerAt, AspectAt, AngleAt, WeightAt, SkewAt;
+        public V BadLow = new(1e9, 1e9, 1e9), BadHigh = new(-1e9, -1e9, -1e9);
+        public void Bad(V q)
+        {
+            BadTets++;
+            BadLow = new(Math.Min(BadLow.X, q.X), Math.Min(BadLow.Y, q.Y), Math.Min(BadLow.Z, q.Z));
+            BadHigh = new(Math.Max(BadHigh.X, q.X), Math.Max(BadHigh.Y, q.Y), Math.Max(BadHigh.Z, q.Z));
+        }
+        public V CornerAt, AspectAt, AngleAt, WeightAt, SkewAt;
         public void Take(Worst o)
         {
             Cells += o.Cells; Faces += o.Faces; Inverted += o.Inverted; Over65 += o.Over65; BadTets += o.BadTets;
-            if (o.BadTets > 0) BadTetsAt = o.BadTetsAt;
+            if (o.BadTets > 0)
+            {
+                int had = BadTets; Bad(o.BadLow); Bad(o.BadHigh); BadTets = had;
+            }
             if (o.Corner < Corner) (Corner, CornerAt) = (o.Corner, o.CornerAt);
             if (o.Aspect > Aspect) (Aspect, AspectAt) = (o.Aspect, o.AspectAt);
             if (o.Angle > Angle) (Angle, AngleAt) = (o.Angle, o.AngleAt);
@@ -150,7 +160,7 @@ sealed class Mesh
             for (int e = 0; e < 6; e++)
             {
                 int o = other[6 * c + e];
-                if (o < 0 && BadTets(6 * c + e, centre[c], null)) { var w0 = In(own.Own, Name(of[c])); w0.BadTets++; w0.BadTetsAt = FaceOf(6 * c + e).Centre; }
+                if (o < 0 && BadTets(6 * c + e, centre[c], null)) { var w0 = In(own.Own, Name(of[c])); w0.Bad(FaceOf(6 * c + e).Centre); }
                 if (o <= c) continue;
                 string a = Name(of[c]), b = Name(of[o]);
                 var w = In(own.Own, a == b ? a : string.CompareOrdinal(a, b) < 0 ? a + "-" + b : b + "-" + a);
@@ -165,7 +175,7 @@ sealed class Mesh
                 double skew = sv.Length / fd;
                 w.Faces++;
                 if (angle > 65) w.Over65++;
-                if (BadTets(6 * c + e, centre[c], centre[o])) { w.BadTets++; w.BadTetsAt = fc; }
+                if (BadTets(6 * c + e, centre[c], centre[o])) w.Bad(fc);
                 if (angle > w.Angle) (w.Angle, w.AngleAt) = (angle, fc);
                 if (weight < w.Weight) (w.Weight, w.WeightAt) = (weight, fc);
                 if (skew > w.Skew) (w.Skew, w.SkewAt) = (skew, fc);
@@ -204,6 +214,30 @@ sealed class Mesh
             if (worst > Least) return false;
         }
         return true;
+    }
+
+    /// <summary>The faces that fail it, with the reason: the split on the face's centre, or no base point that serves both cells.</summary>
+    public IEnumerable<(int Cell, int Side, string Why)> BadTetFaces()
+    {
+        V Centre(int c)
+        {
+            V est = default, cc = default; double vol = 0;
+            for (int e = 0; e < 6; e++) est += 1 / 6.0 * FaceOf(6 * c + e).Centre;
+            for (int e = 0; e < 6; e++) { var (f, a) = FaceOf(6 * c + e); double v = a.Dot(f - est); cc += v * (0.75 * f + 0.25 * est); vol += v; }
+            return 1 / vol * cc;
+        }
+        for (int h = 0; h < other.Length; h++)
+        {
+            int c = h / 6, o = other[h];
+            if (o >= 0 && o < c || (h % 6 == 1 && of[c] != Volume.Block.Shell)) continue;
+            V a = Centre(c); V? b = o >= 0 ? Centre(o) : null;
+            if (!BadTets(h, a, b)) continue;
+            var (n0, n1, n2, n3) = Nodes(h);
+            V[] f = [p[n0], p[n1], p[n2], p[n3]];
+            V fc = FaceOf(h).Centre, u = FaceOf(h).Area.Unit();
+            bool split = Enumerable.Range(0, 4).Any(i => Quality(f[i], f[(i + 1) % 4], fc, a) > -1e-15 || (b is { } n && Quality(f[i], f[(i + 1) % 4], fc, n) < 1e-15));
+            yield return (c, h % 6, FormattableString.Invariant($"{(split ? "centre split" : "base point")}, edges {(f[1] - f[0]).Length * 1e3:0.0} {(f[2] - f[1]).Length * 1e3:0.0} {(f[3] - f[2]).Length * 1e3:0.0} {(f[0] - f[3]).Length * 1e3:0.0} um, centres off the face {(a - fc).Dot(u) * 1e3:0.00} {(b is { } m ? (m - fc).Dot(u) * 1e3 : 0):0.00} um, corners off its plane {string.Join(" ", f.Select(q => FormattableString.Invariant($"{(q - fc).Dot(u) * 1e3:0.00}")))}"));
+        }
     }
 
     // Signed volume over that of the regular tetrahedron in the same sphere.

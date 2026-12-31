@@ -18,8 +18,8 @@ summary: >-
 # A mesher for wings with a closing tip: the block plan
 
 Step 1, changed on 2026-12-31 by the decisions after it (contract r21, "Decisions after step 1"). Shape numbers are measured by `probe/`
-(`geometry.txt`); counts come from `count.py`. The surface (step 2) and the wall layers (step 3) exist, see `surface-and-layers.md`. The outer
-blocks are paper, and what is said of their quality is **Inferred**.
+(`geometry.txt`); counts come from `count.py`. **Everything here is built now:** [surface and layers](surface-and-layers.md), [volume and result](volume.md). Those hold the
+measured numbers. Built with n 14, c 62 and s 221 / 267: 6.55 M and 7.80 M cells, where section 3 estimates 5.8 M and 6.9 M.
 
 ## 1. The drawn wing (measured, `sheared-ellipse-C3.foil`)
 
@@ -91,7 +91,7 @@ shear is strong and the cells change direction. At 3 mm they lie outside it, and
 of the first 3 mm then forms in the turned cells of S.
 
 **The wake leaves the plane of B.** At 6 degrees it climbs 0.105 chord per chord, so it is out of a flat 6 mm slab within half a root chord. B and V
-must follow the free stream's angle from the trailing edge on, and the mesh then depends on the angle. Not tried; it belongs to step 4.
+must follow the free stream's angle from the trailing edge on, and the mesh then depends on the angle. Step 4 does this and it passes from -2 to 10 degrees.
 
 **The far field equals the present mesher's:** 12 root chords ahead, above and below, 24 behind the wing's last point, and 6 half spans beyond the tip
 (`DomainExtents`). The present one curves its front round the quarter chord with radius 12.25 chords; this one is a box with a rounded front.

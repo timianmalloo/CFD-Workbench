@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 
 // Steps 2 to 4 of ../plan.md: the surface, the wall layers and the volume of a wing with a closing tip. No solve.
-// Usage: mesher <wing.foil> [--cell um] [--radius mm] [--stack mm] [--lean f] [--n cells] [--c cells] [--ease passes] [--hold cells] [--dense] [--pictures folder] [--plant quad|fold|node|layers]
+// Usage: mesher <wing.foil> [--cell um] [--radius mm] [--stack mm] [--lean f] [--n cells] [--ease passes] [--face-end mm] [--tip-cell mm] [--hold cells] [--dense] [--pictures folder] [--plant quad|fold|node|layers]
 //        [--volume] [--angle deg] [--bend share] [--growth g] [--write case folder] [--volume-only]
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string? Text(string name) { int k = Array.IndexOf(args, name); return k < 0 ? null : args[k + 1]; }
@@ -17,10 +17,11 @@ static string At(V p, double half) => $"x {p.X:0.00} z {p.Z:0.00}, {half - p.Y:0
 
 byte[] source = File.ReadAllBytes(args[0]);
 var wing = new Wing(source, radius);
-var s = Surface.Build(wing, h1, (int)Number("--c", 56), n, (int)Number("--ease", 32), Number("--hold", 14));
+var s = Surface.Build(wing, h1, n, (int)Number("--ease", 32), Number("--hold", 14), Number("--face-end", 0.2), Number("--tip-cell", 0.3));
 Console.WriteLine($"cell centre {cell} um, trailing edge radius {radius} mm in the mesh, layers {stack} mm, lean {lean}, plant {plant ?? "none"}");
 Console.WriteLine($"surface: {s.Quads.Length} quads, {s.P.Length} nodes, rim {s.I} (s {s.S}, c {s.C}), across the rim {s.N}");
 Console.WriteLine($"line held on the lower edge of the tip face: moved by {s.Drift.Least:0.0} to {s.Drift.Most:0.0} cells");
+Console.WriteLine($"core corners: rim ({s.LeCorner.Rim.X:0.0}, {wing.Half - s.LeCorner.Rim.Y:0.0} inboard) core ({s.LeCorner.Core.X:0.0}, {wing.Half - s.LeCorner.Core.Y:0.0}); rim ({s.TeCorner.Rim.X:0.0}, {wing.Half - s.TeCorner.Rim.Y:0.0}) core ({s.TeCorner.Core.X:0.0}, {wing.Half - s.TeCorner.Core.Y:0.0}); widest angle there {s.WorstSector:0} degrees; c {s.C}");
 int coarse = Array.IndexOf(s.Scale, s.Scale.Max());
 Console.WriteLine($"cells asked over given across the rim: worst {s.Scale[coarse]:0.00} at cut {coarse}, {At(s.P[s.Band(coarse, n / 2)], wing.Half)}");
 foreach (var (name, from, to) in new[] { ("leading edge", 0, s.S), ("round the tip", s.S, s.S + s.C), ("trailing edge", s.S + s.C, s.I) })
@@ -106,16 +107,22 @@ if (!quick && plant is null or "layers")
         CutPicture("layers-te-midspan.svg", "Layers at the trailing edge, mid span: x against z, 8 mm wide", mid, 4, p => (p.X, p.Z));
         CutPicture("layers-te-midspan-near.svg", "Layers at the trailing edge, mid span: x against z, 0.6 mm wide", mid, 0.3, p => (p.X, p.Z));
         CutPicture("layers-tip-face.svg", "Layers at the middle of the tip face: y against z, 2.4 mm wide", s.S + s.C / 2, 1.2, p => (p.Y, p.Z));
-        var plan = new Draw("Upper surface mesh, outer 14 mm of the wing seen from above: y against -x", wing.Half - 14, wing.Half + 0.3, -114, -88);
+        var plan = new Draw("Upper surface mesh, outer 14 mm of the wing seen from above: y against -x", wing.Half - 14, wing.Half + 0.3, -(wing.Te(wing.Half) + 7), -(wing.Le(wing.Half) - 14));
         for (int i = 0; i <= s.I; i++) plan.Line(Enumerable.Range(n / 2, n - n / 2 + 1).Select(k => s.P[s.Band(i, k)]).Select(p => (p.Y, -p.X)));
         for (int k = n / 2; k <= n; k++) plan.Line(Enumerable.Range(0, s.I + 1).Select(i => s.P[s.Band(i, k)]).Select(p => (p.Y, -p.X)), "#246", 0.4);
         for (int a = 0; a <= s.C; a++) plan.Line(Enumerable.Range(0, s.S + 1).Select(b => s.P[s.Core(true, a, b)]).Select(p => (p.Y, -p.X)), "#a50");
         for (int b = 0; b <= s.S; b++) plan.Line(Enumerable.Range(0, s.C + 1).Select(a => s.P[s.Core(true, a, b)]).Select(p => (p.Y, -p.X)), "#a50");
         plan.Save(Path.Combine(pictures, "surface-tip-plan.svg"));
-        var face = new Draw("The tip seen from outboard: x against z, 13 mm wide", 98.2, 111.2, s.P[s.Band(s.S + s.C / 2, n / 2)].Z - 1.5, s.P[s.Band(s.S + s.C / 2, n / 2)].Z + 1.5);
+        double faceA = wing.Le(wing.Half) - 3.7, faceB = wing.Te(wing.Half) + 4.3;
+        var face = new Draw($"The tip seen from outboard: x against z, {faceB - faceA:0} mm wide", faceA, faceB, s.P[s.Band(s.S + s.C / 2, n / 2)].Z - 1.5, s.P[s.Band(s.S + s.C / 2, n / 2)].Z + 1.5);
         for (int i = s.S; i <= s.S + s.C; i++) face.Line(Enumerable.Range(0, n + 1).Select(k => s.P[s.Band(i, k)]).Select(p => (p.X, p.Z)));
         for (int k = 0; k <= n; k++) face.Line(Enumerable.Range(s.S, s.C + 1).Select(i => s.P[s.Band(i, k)]).Select(p => (p.X, p.Z)), "#246", 0.4);
         face.Save(Path.Combine(pictures, "surface-tip-face.svg"));
+        double frontX = wing.Le(wing.Half), frontZ = s.P[s.Band(s.S + s.C / 2, n / 2)].Z;
+        var end = new Draw("The front end of the tip face seen from outboard: x against z, 4 mm wide", frontX - 1, frontX + 3, frontZ - 1.2, frontZ + 1.2);
+        for (int i = s.S; i <= s.S + s.C; i++) end.Line(Enumerable.Range(0, n + 1).Select(k => s.P[s.Band(i, k)]).Where(p => p.Y > wing.Half - 0.3).Select(p => (p.X, p.Z)));
+        for (int k = 0; k <= n; k++) end.Line(Enumerable.Range(s.S, s.C + 1).Select(i => s.P[s.Band(i, k)]).Where(p => p.Y > wing.Half - 0.3).Select(p => (p.X, p.Z)), k == n / 2 - Surface.HalfRim || k == n / 2 + Surface.HalfRim ? "#c00" : "#246", k == n / 2 - Surface.HalfRim || k == n / 2 + Surface.HalfRim ? 1.2 : 0.4);
+        end.Save(Path.Combine(pictures, "surface-tip-face-front.svg"));
     }
 }
 if (args.Contains("--volume"))
@@ -135,7 +142,7 @@ if (args.Contains("--volume"))
             + (q.Cells > 0 ? $" | inverted {q.Inverted}, corner {q.Corner:0.00} {Where(q.CornerAt)} | aspect {q.Aspect:0} {Where(q.AspectAt)}" : ""));
     Check(mesh.WrongPairs == 0, $"MESH-FACES inner faces without exactly one partner: {mesh.WrongPairs}");
     Check(all.Inverted == 0, $"MESH-INVERTED {all.Inverted} (least corner {all.Corner:0.000})");
-    Check(all.BadTets == 0, $"MESH-TETS faces with a bad tetrahedral split: {all.BadTets}{(all.BadTets > 0 ? $", one at {Where(all.BadTetsAt)}, {wing.Half - all.BadTetsAt.Y:0.0000} mm inboard" : "")}");
+    Check(all.BadTets == 0, $"MESH-TETS faces with a bad tetrahedral split: {all.BadTets}{(all.BadTets > 0 ? $", within {Where(all.BadLow)} to {Where(all.BadHigh)}, inboard {wing.Half - all.BadHigh.Y:0.000} to {wing.Half - all.BadLow.Y:0.000}" : "")}");
     Check(all.Angle <= 65, $"MESH-ANGLE {all.Angle:0.0} degrees (pass line 65), mean {mean:0.0}, over 65: {all.Over65}");
     Check(all.Weight >= 0.05, $"MESH-WEIGHT {all.Weight:0.000} (limit 0.05)");
     Check(all.Aspect <= 1000, $"MESH-ASPECT {all.Aspect:0} (limit 1000)");
@@ -159,7 +166,7 @@ if (args.Contains("--volume"))
     if (Text("--section") is { } sections)
     {
         var near = new Draw($"The volume cut at mid span, 60 mm wide: x against z, wake at {o.Angle} degrees", te0 - 20, te0 + 40, z0 - 15, z0 + 20);
-        var wide = new Draw($"The same, 1000 mm wide", te0 - 300, te0 + 700, z0 - 250, z0 + 300);
+        var wide = new Draw($"The volume cut at mid span, 1000 mm wide: x against z, wake at {o.Angle} degrees", te0 - 300, te0 + 700, z0 - 250, z0 + 300);
         foreach (var picture in new[] { near, wide })
         {
             foreach (int i in new[] { cut })
@@ -169,6 +176,11 @@ if (args.Contains("--volume"))
         }
         near.Save(Path.Combine(sections, "volume-wake-near.svg")); wide.Save(Path.Combine(sections, "volume-wake.svg"));
     }
+    if (args.Contains("--list-tets"))
+        foreach (var (c, e, why) in mesh.BadTetFaces().Take(40))
+            if (c < volume.WallQuads * (fronts.Length - 1) && c % volume.WallQuads < s.I * s.N)
+                Console.WriteLine($"  tet: level {c / volume.WallQuads} cut {c % volume.WallQuads / s.N} line {c % volume.WallQuads % s.N} side {e}: {why}");
+            else Console.WriteLine($"  tet: cell {c} side {e}: {why}");
     if (Text("--plans") is { } plans)
         foreach (var (level, name) in new[] { (12, "low"), (20, "mid"), (volume.J, "top") })
         {

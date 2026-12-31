@@ -21,9 +21,9 @@ sealed class Volume
         /// <summary>The side of T leans outward by this much a unit of height.</summary>
         public double TopSlope { get; init; } = 0.2;
         public double TurnLength { get; init; } = 12;
-        public double WallTurnLength { get; init; } = 5;
-        public int EaseHeading { get; init; } = 60;
-        public int EaseTurn { get; init; } = 60;
+        public double WallTurnLength { get; init; } = 3;
+        public int EaseHeading { get; init; } = 120;
+        public int EaseTurn { get; init; } = 200;
         public double Upstream { get; init; } = 12;
         public double Downstream { get; init; } = 24;
         public double HalfSpans { get; init; } = 6;

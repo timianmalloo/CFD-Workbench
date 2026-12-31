@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T12:42:45Z",
+  "generated": "2026-12-31T18:21:42Z",
   "audit": [
     {
       "actor": null,
@@ -60692,6 +60692,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-31T11:26:35Z",
       "duration_seconds": 4570.0
+    },
+    {
+      "id": "al-01MB6NC6RR146A4B0MF6K9QPEF",
+      "shortname": "ms-r4 step 4",
+      "datetime": "2026-12-31T18:21:42Z",
+      "session": "ms-r4",
+      "prompt": "Contract r21/ms-r4-closing-tip-spike.md, step 4: a to c with report 3, then d and e",
+      "summary": "MS r4 step 4: whole hexahedral meshes round the closing tip with the wake; the drawn wing and two gull wings pass at both first cells, confirmed by checkMesh but for the report-only determinant count; an ordinary cut-tip wing fails on 77 faces. No solve.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/closing-tip-mesh/volume.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The whole mesh round the closing tip with its wake, measured and checked by checkMesh, on more than one wing",
+      "done_when": "both cell heights pass the kill rule or the failure is reported; checkMesh compared; other wings run; list for a first solve",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-31T12:45:41Z",
+      "duration_seconds": 20161.0
     }
   ],
   "changes": [

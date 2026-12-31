@@ -23452,7 +23452,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "319379597dd1f4d715aa3e4f865d1c1499c19479b4a745479c77cc9a0bad8c3c"
+      "sourceSha256": "f9b6f0bd641a10ad24ce903cc140a68d97f9173687fa3202c117c4869177868b"
     },
     {
       "id": "proof-closing-tip-mesh-surface-and-layers",
@@ -23483,7 +23483,44 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b888102d68f3da12ff2e3f10574790ff46c5674812972f3990a7a099ebe8f0d0"
+      "sourceSha256": "16c6c3d653af37d898d550c97804d65a4e20259059e2c51607ce5259bacfe7b3"
+    },
+    {
+      "id": "proof-closing-tip-mesh-volume",
+      "path": "docs/proof/closing-tip-mesh/volume.md",
+      "title": "A mesher for wings with a closing tip: the volume, the wake and the result of the spike",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 and 5 of 5",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the mesh gate reads from checkMesh. An ordinary wing with a cut tip fails on 77 faces. No solve was made, so nothing here speaks of forces or y+.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "structured-mesh",
+        "wing-tip",
+        "wake",
+        "spike",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-plan",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-closing-tip-mesh-surface-and-layers",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "033ed267a959f64f2b6f139c7194b6416727f0222c5e0ad77d644a5e71ad6d5f"
     },
     {
       "id": "proof-clx-red-first",
@@ -38193,6 +38230,14 @@ window.DOCS_INDEX = {
       "artifactId": "ui-review-studio-solve-and-shell"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-volume",
+      "path": "docs/proof/closing-tip-mesh/volume.html",
+      "title": "Volume",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-volume"
+    },
+    {
       "id": "surface-mockups-w2-save-picker",
       "path": "docs/mockups/w2-save-picker.html",
       "title": "W-2 Save Picker",
@@ -38249,5 +38294,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "14be89b96828bb7a539cc3e3b3b08b248f57468c6bc370707411c550d51a9716"
+  "graphSha256": "b9e6af2208b0552057c2edf367a668b81659ead2c5612118681194d91f8046a7"
 };

@@ -11,14 +11,15 @@ sealed class Surface
     public required (double Least, double Most) Drift; // cells the line held on the lower edge of the tip face was moved from its natural place
     public required double[] Radius;                   // per cut: the least radius over a turn of 7.5 degrees (mm)
 
-    // The corners of the core patch: the rim point (mm inboard) and the core corner (x, mm inboard), chosen by eye on the drawn outline.
-    const double LeRimInboard = 0.9, TeRimInboard = 2.6;
-    static readonly (double X, double Inboard) LeCorner = (99.3, 4.0), TeCorner = (107.2, 4.9);
+    // Cells round the tip: small at the two ends of the flat face, where the wall changes its shape within a cell or two, and larger away from them.
+    const int LeastTipCells = 50;                      // they are the core's chordwise cells too, at the root
+    public required double WorstSector;                // degrees: the largest angle between two lines at a corner of the core patch
+    public required ((double X, double Y) Rim, (double X, double Y) Core) LeCorner, TeCorner;
     const double RimTurn = 7.5;                        // degrees a cell may turn
     const double AnchorTurn = 50;                      // degrees
     public const int HalfRim = 7;                      // cells from the rim's middle to an anchored line
 
-    public static Surface Build(Wing w, double h1, int c, int n, int passes, double width, double growth = 0.18)
+    public static Surface Build(Wing w, double h1, int n, int passes, double width, double faceEndCell, double tipCell, double growth = 0.18)
     {
         double step = 760 * h1;
         // 1. The rim in the chart: leading rail out, tip face, trailing rail back.
@@ -44,24 +45,88 @@ sealed class Surface
             double f = arc[k + 1] > arc[k] ? (s - arc[k]) / (arc[k + 1] - arc[k]) : 0;
             return (rail[k].X + f * (rail[k + 1].X - rail[k].X), rail[k].Y + f * (rail[k + 1].Y - rail[k].Y));
         }
-        double aLe = ArcAt(true, LeRimInboard), aTe = ArcAt(false, TeRimInboard), total = arc[^1], tipCell = (aTe - aLe) / c;
-        double[] Side(double length, int count)
+        double total = arc[^1], atLe = ArcAt(true, 8), atTe = ArcAt(false, 8);
+        // Heading along the way round, degrees from +y toward +x: 0 out along an unswept leading edge, 90 along the tip, 180 back.
+        double Heading(double v)
         {
-            // Spacing tipCell + growth x distance, held at step; count cells share the integral.
-            double knee = (step - tipCell) / growth, atKnee = Math.Log(step / tipCell) / growth, all = atKnee + (length - knee) / step;
+            var a = RimAt(Math.Max(0, v - 0.05)); var b = RimAt(Math.Min(total, v + 0.05));
+            return Math.Atan2(b.X - a.X, b.Y - a.Y) * 180 / Math.PI is var h && h < -90 ? h + 360 : Math.Atan2(b.X - a.X, b.Y - a.Y) * 180 / Math.PI;
+        }
+        double Where(double heading)
+        {
+            for (double v = atLe; v < atTe; v += 0.01) if (Heading(v) >= heading) return v;
+            return atTe;
+        }
+        // The two corners of the core patch, found by search: three lines meet at each, and the largest of the angles between them is made as
+        // small as it goes (120 degrees at best). A corner stands off the rim by a share of the chord 5 mm inboard, turned from the square by a little.
+        double near = w.Te(w.Half - 5) - w.Le(w.Half - 5), fromLe = Heading(atLe), fromTe = Heading(atTe);
+        (double X, double Y) Unit(double degrees) { var (sin, cos) = Math.SinCos(degrees * Math.PI / 180); return (sin, cos); }
+        List<(double V, (double X, double Y) Core, double Back, double Band)> Places(bool leading)
+        {
+            var list = new List<(double, (double, double), double, double)>();
+            for (double share = 0.1; share < 0.85; share += 0.1)
+            {
+                double v = leading ? Where(fromLe + share * (90 - fromLe)) : Where(fromTe - share * (fromTe - 90)), h = Heading(v);
+                var r = RimAt(v);
+                foreach (double off in new[] { 0.14, 0.17, 0.2, 0.23 })
+                    for (double turn = -40; turn <= 40; turn += 10)
+                    {
+                        var u = Unit(h + 90 + turn);
+                        // The side of the core runs along the rim; the band's line arrives half turned (the parabola of Cut).
+                        double band = h - 90 + Math.Atan(2 * Math.Tan(turn * Math.PI / 180)) * 180 / Math.PI;
+                        list.Add((v, (r.X + off * near * u.X, r.Y + off * near * u.Y), leading ? h + 180 : h, band));
+                    }
+            }
+            return list;
+        }
+        static double Apart(double a, double b) { double x = Math.Abs(a - b) % 360; return x > 180 ? 360 - x : x; }
+        var (best, aLe, aTe, cornerA, cornerB) = (double.MaxValue, 0.0, 0.0, (X: 0.0, Y: 0.0), (X: 0.0, Y: 0.0));
+        double worst = 0;
+        foreach (var l in Places(true))
+            foreach (var q in Places(false))
+            {
+                double tip = Math.Atan2(q.Core.X - l.Core.X, q.Core.Y - l.Core.Y) * 180 / Math.PI;
+                if (q.Core.X - l.Core.X < 0.4 * near) continue;
+                double most = 0;
+                foreach (var (back, band, along) in new[] { (l.Back, l.Band, tip), (q.Back, q.Band, tip + 180) })
+                {
+                    double one = Apart(back, band), two = Apart(band, along), three = 360 - one - two;
+                    most = Math.Max(most, Math.Max(one, Math.Max(two, three)));
+                }
+                if (most < best - 1e-9) (best, worst, aLe, aTe, cornerA, cornerB) = (most, most, l.V, q.V, l.Core, q.Core);
+            }
+
+        double end1 = arc[tipA], end2 = arc[tipA + 1];
+        double TipSize(double v) => Math.Min(tipCell, faceEndCell + growth * Math.Min(Math.Abs(v - end1), Math.Abs(v - end2)));
+        const int Fine = 4000;
+        var tipSum = new double[Fine + 1];
+        for (int k = 1; k <= Fine; k++) tipSum[k] = tipSum[k - 1] + (aTe - aLe) / Fine / TipSize(aLe + (aTe - aLe) * (k - 0.5) / Fine);
+        int c = Math.Max(LeastTipCells, (int)Math.Ceiling(tipSum[Fine]));
+        double cellLe = TipSize(aLe) * tipSum[Fine] / c, cellTe = TipSize(aTe) * tipSum[Fine] / c;
+        double[] Side(double length, int count, double cell)
+        {
+            // Spacing cell + growth x distance, held at step; count cells share the integral.
+            double knee = (step - cell) / growth, atKnee = Math.Log(step / cell) / growth, all = atKnee + (length - knee) / step;
             return [.. Enumerable.Range(0, count + 1).Select(k =>
             {
                 double v = all * k / count;
-                return v < atKnee ? tipCell * (Math.Exp(growth * v) - 1) / growth : knee + (v - atKnee) * step;
+                return v < atKnee ? cell * (Math.Exp(growth * v) - 1) / growth : knee + (v - atKnee) * step;
             })];
         }
-        double Cells(double length) => Math.Log(step / tipCell) / growth + (length - (step - tipCell) / growth) / step;
-        int s = (int)Math.Ceiling(Math.Max(Cells(aLe), Cells(total - aTe)));
-        double[] leSide = Side(aLe, s), teSide = Side(total - aTe, s);
+        double Cells(double length, double cell) => Math.Log(step / cell) / growth + (length - (step - cell) / growth) / step;
+        int s = (int)Math.Ceiling(Math.Max(Cells(aLe, cellLe), Cells(total - aTe, cellTe)));
+        double[] leSide = Side(aLe, s, cellLe), teSide = Side(total - aTe, s, cellTe);
         int I = 2 * s + c;
         var rimArc = new double[I + 1];
         for (int k = 0; k <= s; k++) { rimArc[k] = aLe - leSide[s - k]; rimArc[I - k] = aTe + teSide[s - k]; }
-        for (int k = 1; k < c; k++) rimArc[s + k] = aLe + (aTe - aLe) * k / c;
+        for (int k = 1; k < c; k++)
+        {
+            double want = tipSum[Fine] * k / c;
+            int at = Array.BinarySearch(tipSum, want);
+            if (at < 0) at = ~at;
+            rimArc[s + k] = aLe + (aTe - aLe) * (at - 1 + (want - tipSum[at - 1]) / (tipSum[at] - tipSum[at - 1])) / Fine;
+        }
+        Ease(rimArc, 6);
         var rim = new (double X, double Y)[I + 1];
         for (int i = 0; i <= I; i++) rim[i] = RimAt(rimArc[i]);
         // On the rails themselves, not on the chords between their samples.
@@ -72,7 +137,7 @@ sealed class Surface
         var inward = new (double X, double Y)[I + 1];
         for (int i = 0; i <= I; i++)
         {
-            double e = Math.Min(0.05, 0.2 * tipCell);
+            const double e = 0.03;
             var a = RimAt(Math.Max(0, rimArc[i] - e)); var b = RimAt(Math.Min(total, rimArc[i] + e));
             double tx = b.X - a.X, ty = b.Y - a.Y, l = Hypot(tx, ty);
             inward[i] = i == 0 ? (1, 0) : i == I ? (-1, 0) : (ty / l, -tx / l);      // right of the way round
@@ -80,7 +145,6 @@ sealed class Surface
 
         // 2. The core's outline: off the rails by 12 % of the chord along the inward normal, easing into the two corners.
         var inner = new (double X, double Y)[I + 1];
-        (double X, double Y) cornerA = (LeCorner.X, w.Half - LeCorner.Inboard), cornerB = (TeCorner.X, w.Half - TeCorner.Inboard);
         void Offset(int i, (double X, double Y) corner, (double X, double Y) cornerRim, double along)
         {
             var (nx, ny) = inward[i];
@@ -96,7 +160,7 @@ sealed class Surface
         }
         for (int k = 0; k <= c; k++)
         {
-            double f = k / (double)c;
+            double f = 0.5 * k / c + 0.5 * (rimArc[s + k] - rimArc[s]) / (rimArc[s + c] - rimArc[s]);
             inner[s + k] = (cornerA.X + f * (cornerB.X - cornerA.X), cornerA.Y + f * (cornerB.Y - cornerA.Y));
         }
 
@@ -190,7 +254,7 @@ sealed class Surface
                 quads.Add([Core(true, a, b), Core(true, a + 1, b), Core(true, a + 1, b + 1), Core(true, a, b + 1)]);
                 quads.Add([Core(false, a, b), Core(false, a, b + 1), Core(false, a + 1, b + 1), Core(false, a + 1, b)]);
             }
-        return new Surface { P = points, Quads = [.. quads], S = s, C = c, N = n, I = I, Band = Band, Core = Core, Root = root, Scale = scale, Radius = radius, Drift = (drift.Min(), drift.Max()) };
+        return new Surface { P = points, Quads = [.. quads], S = s, C = c, N = n, I = I, Band = Band, Core = Core, Root = root, Scale = scale, Radius = radius, Drift = (drift.Min(), drift.Max()), WorstSector = worst, LeCorner = (rim[s], cornerA), TeCorner = (rim[s + c], cornerB) };
     }
 
     /// <summary>

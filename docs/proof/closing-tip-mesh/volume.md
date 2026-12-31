@@ -1,0 +1,122 @@
+---
+id: proof-closing-tip-mesh-volume
+title: "A mesher for wings with a closing tip: the volume, the wake and the result of the spike"
+type: proof-pack
+status: active
+owner: "@ms-r4"
+phase: Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 and 5 of 5
+tags: [3d-wing, mesh-gate, structured-mesh, wing-tip, wake, spike, openfoam]
+links:
+  - { to: proof-closing-tip-mesh-plan, rel: depends-on }
+  - { to: proof-closing-tip-mesh-surface-and-layers, rel: depends-on }
+  - { to: rulings, rel: depends-on }
+review-by: "2027-03-31"
+summary: >-
+  The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the
+  mesh gate reads from checkMesh. An ordinary wing with a cut tip fails on 77 faces. No solve was made, so nothing here speaks of forces or y+.
+---
+
+# The volume, the wake and the result of the spike
+
+**Result: the spike survives its kill rule for wings whose tip closes.** Largest angle 50 to 62 degrees against 65, distance to the drawn wing 0.03 mm against
+0.30, no inverted cell, at 1.40 and 1.15 um. **It does not replace the present mesher:** the ordinary cut-tip wing fails. Full outputs:
+`results-volume.txt`.
+
+## 1. The four wings
+
+| Wing | First cell | Cells | Largest angle | Aspect ratio | Least weight | Bad face tets | Verdict |
+|---|---|---|---|---|---|---|---|
+| Limit | | | 65 | 1000 | 0.05 | 0 | |
+| `sheared-ellipse-C3` (the drawn one) | 1.40 | 6.55 M | 50.1 | 898 | 0.147 | 0 | pass |
+| | 1.15 | 7.80 M | 53.5 | 851 | 0.148 | 0 | pass |
+| the same, gull 5 (`crest-5`) | 1.40 | 6.55 M | 61.1 | 695 | 0.147 | 0 | pass |
+| | 1.15 | 7.80 M | 61.6 | 686 | 0.147 | 0 | pass |
+| the same, gull 3 (`crest-3`) | 1.40 | 6.55 M | 57.1 | 698 | 0.147 | 0 | pass |
+| | 1.15 | 7.80 M | 57.7 | 712 | 0.147 | 0 | pass |
+| `SweptInflectedSurf-today` (cut tip) | 1.40 | 7.37 M | 57.7 | 748 | 0.184 | **79** | **fail** |
+| | 1.15 | 8.72 M | 59.8 | 752 | 0.184 | **134** | **fail** |
+
+At least 96.4 % of the wall faces have 20 layers, and none has under 11.
+
+**Worst angle by block and join** (drawn wing, 1.15 um): S 50, T 54, B 48, V 48; B-S 21, B-V 34, S-T 18, T-V 36. The largest size ratio across a join is 5.8
+(T-V, 1.3 m above the wing), and 2.7 near the wing.
+
+## 2. OpenFOAM's `checkMesh` (v2512, `-allGeometry -allTopology`)
+
+Four meshes: the drawn wing at 1.40 um with the wake at 10 degrees and at 1.15 um with 6, gull 5 at 1.15 um with 6, and the cut-tip wing.
+
+- **The first three fail one check only,** the count of cells with a determinant under 0.001 (1.6 to 2.0 million). The gate reports that count and does not
+  fail on it. The first mesh, checked without the extra options, read "Mesh OK".
+- **Angle, aspect ratio and weight agree with this program.** Skewness reads 1.9 to 2.0 there and 1.1 here, because mine leaves out the boundary faces.
+- **It found what I had not measured:** one bad face tet in an earlier mesh at 1.15 um. The check is now in this program.
+- On the cut-tip wing it counts 77 bad face tets and this program 79.
+
+The gate's own structured determinant (0.15 local, 0.30 in bulk) is computed by nothing yet, here as in the product. Least corner value here: 0.57 on the drawn wing.
+
+## 3. The wake
+
+- **Every angle tried passes: -2, 0, 6 and 10 degrees,** at both heights on the drawn wing, and -2, 0 and 10 on gull 5 at 1.15 um (62.5 at the most).
+- **One mesh for each angle is simplest,** and it is what the product does. The angle is the last displacement, behind the wing only: wall, layers, counts and
+  numbering stay the same, so two angles compare cell by cell.
+- **Off its angle, a mesh is good for about 2 degrees.** Height of the cells that the wake meets, in mm (drawn wing, 1.40 um, straight wake):
+
+| Behind the wing | on the angle | 2 degrees off | 3 degrees off | 5 degrees off |
+|---|---|---|---|---|
+| 1 chord | 1.1 | 1.1 | 1.1 | 1.1 |
+| 3 chords | 1.5 | 1.0 | 1.9 | 3.7 |
+| 10 chords | 2.9 | 4.4 | 7.6 | 13.2 |
+
+- The cells grow by 1.18 along the wake and are about 150 mm long 8 chords behind. There is no vortex corridor.
+
+## 4. Which settings follow the geometry
+
+| Setting | Before | Now |
+|---|---|---|
+| Corners of the core patch | set by eye on one wing | found by search: the widest of the three angles at each is made small |
+| Cells round the tip | 50 or 56 | from the outline: 0.2 mm at the ends of the flat face, growing to 0.3 |
+| Lines that front the wake slab | a fixed count from the rim | where the wall has turned 50 degrees, all the way round |
+| Starting directions of the outer blocks | each cut its own | eased along the rim |
+| Edge radius, stack, growth, lean, far field | fixed | fixed; no wing here asked for another value |
+
+**Why the cut tip fails.** Where the flat face begins to curve, the grid crosses that border at a slant. A wall quad then bends by 1 to 4 um, while the centre of
+the first cell is 1.2 um away. Shorter cells round the tip lowered the count (79 to 24) and then broke the angle. Holding a grid line on the border moved the
+faults to the front end of the face. A cure needs the border as a grid line from end to end, so a change of the surface blocks at the tip face.
+The drawn wing has the same weakness in small: it failed on 6 faces with cells of 0.4 mm round the tip and passed from 0.3 to 0.2.
+
+## 5. The trailing edge's radius
+
+| Radius | Largest angle, 1.40 / 1.15 um | Aspect ratio, 1.40 / 1.15 um |
+|---|---|---|
+| 0.02 mm | 52.9 / 58.5 | **1045** / 962 |
+| 0.03 mm | 50.1 / 53.5 | 898 / 851 |
+| 0.04 mm | 49.2 / 54.4 | 833 / 802 |
+
+The angle no longer depends on it. 0.02 fails the aspect ratio at 1.40 um only. **A paired solve at two radii is possible with 0.03 and 0.04**, or at 1.15 um with all three.
+
+## 6. Against the kill rule
+
+| Rule | Drawn wing |
+|---|---|
+| Any gate failure at either height | none among those a mesh can show; y+ needs a solve, and the structured determinant is not computed |
+| Inverted cell, split layer, open join | none |
+| Angle over 65 | 53.5 at the most |
+| Distance over 0.30 mm | 0.029 |
+| The two wings of the present mesher's pole failure | **not run** |
+| The present mesher's own meshes unchanged | its code is untouched; its pins were not run |
+
+## 7. What a first solve would need (not done)
+
+1. **A ruling on the named rule** "trailing edge rounded by 0.03 mm in the mesh", with the radius and the measured distance in the run record.
+2. **The reference shape:** the gate compares area and bounding box with an STL. It must be the drawn flat tip, not the squared one.
+3. **Reading the mesh.** This program writes binary polyMesh files; the product's layer probe reads text.
+4. **y+ at the edges of the tip face.** The present mesher thins the first cell at the tip because y+ passed 2 there. This one keeps one height everywhere,
+   and the lower edge has a radius of 0.004 to 0.008 mm. Expect y+ over the limit there; Inferred.
+5. **The operating point's angle** passed to the mesh, and a decision on trim angles between two solves.
+6. **A control:** one wing that both meshers can mesh, solved on both. Until the cut tip passes, no such wing is known.
+7. **Then:** three grids for the discretisation error, and the pair of radii. A solve of 6.5 M cells was not timed.
+8. **The wake's length step** and a corridor for the vortex, before any claim about the tip vortex or induced drag at the tip.
+
+## 8. Run it
+
+`bash docs/proof/closing-tip-mesh/checkmesh.sh <out folder> <wing.foil> [--cell 1.15] [--angle 6]` writes the mesh and checks it in WSL (about 90 s). The mesher alone
+with `--volume` takes about 24 s. Pictures: `volume-wake.svg`, `volume-wake-near.svg` (cut at mid span), `T-mid.svg` (the block above the wing, over the tip).
