@@ -136,7 +136,8 @@ in the physics; the rule says that a section ends, and it ends for all three. Th
 | *Shown: the lattice on all twelve* | +9.6 % (5.4 to 13.8) | +6.6 % (2.6 to 10.5) | +5.1 % (0.4 to 9.8) | -0.2 % (-5.0 to 4.7) | ***not shown***: 8 of 12 positive, 10 are needed |
 | *Shown: XFOIL on all twelve* | +11.8 % (8.6 to 15.0) | +9.5 % (6.4 to 12.6) | +9.9 % (5.2 to 14.6) | +3.6 % (0.0 to 7.3) | high in general, 12 of 12 positive |
 
-For the six that ended the lattice is taken at 0.1093 per degree; it has 0.1092 to 0.1095 on every section that was run, so this is Inferred until it is run.
+**The lattice was run on the six that ended too** (Verified, 2026-12-31): 0.1092 to 0.1093 per degree, so the table holds as it stood. The product draws them all; only its section estimate refuses them, also when the ordinates are brought in as a .dat file (fit residual 7.7e-4 to 1.2e-3 chords). For the six counted sections that way of bringing them in
+gives the same verdict for the estimate: +14.5, +12.8, +13.4 and +7.0 %.
 
 **The words of the rule:** "The lift slope of the estimate, between zero lift and design lift, is 7 to 15 % above six cambered sections measured at Langley, Re 1e6 to 3e6, in air, at Ncrit 9." For the lattice: 3 to 14 %.
 
@@ -170,7 +171,7 @@ For the six that ended the lattice is taken at 0.1093 per degree; it has 0.1092 
 
 The two numbers behind it: 0.0933 per degree measured (NACA 64₁A212, Re 1.0e6) and 0.1094 in the lattice; 0.0933 / 0.1094 = 0.853. The lens first wrote 17 %, which is the same pair seen from the other side: the lattice stands 17 % above the measured slope. The author asked, and the coordinator settled it.
 
-**Not verified:** a cfdw section; water; Ncrit 2 and 4 against a measurement; the lattice on the six sections that ended; the turbulence of the Ohio State tunnel, whose slopes are 2 to 6 % above those of Langley.
+**Not verified:** a cfdw section; water; Ncrit 2 and 4 against a measurement; the turbulence of the Ohio State tunnel, whose slopes are 2 to 6 % above those of Langley.
 
 ## 9. Which measured sections are nearest to the product's own (geometry only)
 

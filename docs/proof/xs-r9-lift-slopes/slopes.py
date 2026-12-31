@@ -149,9 +149,6 @@ def main():
         verdict("shown: the estimate on the sections as the product brings them in, Ncrit 9", of("imported", 9), slopes, u, extra)
         verdict("shown: XFOIL 6.99, Ncrit 9, all twelve sections", of("xfoil", 9), slopes, u, extra)
         verdict("shown: the lattice at Re 0.7e6, the sections that stay (the verdict word does not apply)", lambda s, re: drawn[s][0] if s in stays else None, slopes, u, extra, counted=(0.7,))
-        for name, chosen in (("the sections that stay", stays), ("all twelve", set(drawn))):
-            factors = [(re, [slopes[s, re] / drawn[s][0] for s in DESIGN if s in chosen and s in drawn and (s, re) in slopes]) for re in (0.7, *COUNTED)]
-            print(f"\nmeasured slope over that of the lattice, mean and range, {name}: " + "; ".join(f"Re {re}e6: {sum(f) / len(f):.3f} ({min(f):.2f} to {max(f):.2f}, {len(f)})" for re, f in factors))
         for ncrit in (4, 2):
             verdict(f"shown: the estimate, Ncrit {ncrit}", of("product", ncrit), slopes, u, extra)
         verdict("shown: the estimate, Ncrit 9, window 0 to 0.8", of("product", 9, dict.fromkeys(DESIGN, 0.8)), slopes, u, extra)
