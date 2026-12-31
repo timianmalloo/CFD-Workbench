@@ -15,11 +15,22 @@ var printed = new Dictionary<(string, int), double>
 {
     [("A1", 100000)] = 100029, [("A1", 200000)] = 199879, [("A1", 300000)] = 300289, [("A1", 350000)] = 349865, [("A1", 460000)] = 459961, [("A1", 500000)] = 500094
 };
+// The product refuses this contour for its residual between the measured points; the CFD lens lets this set alone go on (README, section 5.2).
+const string PastTheLimit = "A2";
+var measured = File.ReadLines(args[0]).Skip(1).Select(line => line.Split(',')).ToLookup(field => field[0], field => (X: double.Parse(field[1]), Y: double.Parse(field[2])));
 var table = new StringBuilder("contour,re,ncrit,source,alpha,cl,cd\n");
 foreach (var (name, section) in contours.Where(set => args.Skip(2).Contains(set.Key)))
 {
     CstFitResult fit = CstFit.Fit(section);
     Console.WriteLine($"{name}: largest residual of the fit {fit.MaxResidual:0.0e+00} c (rms {fit.RmsResidual:0.0e+00}), trailing edge {section.Upper[^1] - section.Lower[^1]:0.00000} c, fitted {fit.Parameters.TrailingEdge:0.00000} c");
+    if (measured.Contains(name))
+    {
+        (double X, double Y)[] points = [.. measured[name]];
+        int nose = Array.IndexOf(points, points.MinBy(point => point.X));
+        double worst = points.Select((point, i) => Math.Abs(CstFit.Ordinate(fit.Parameters, point.X, i <= nose) - point.Y)).Max();
+        Console.WriteLine($"{name}: largest residual at the measured points {worst:0.0e+00} c");
+        if (worst > NeuralFoilPolarSource.MaxCstResidual) throw new InvalidOperationException(name + " ends: the residual at its measured points is over the limit.");
+    }
     var text = new StringBuilder(name + "\n");
     for (int i = section.X.Count - 1; i >= 0; i--) text.Append($"{section.X[i]:0.00000000} {section.Upper[i]:0.00000000}\n");
     for (int i = 1; i < section.X.Count; i++) text.Append($"{section.X[i]:0.00000000} {section.Lower[i]:0.00000000}\n");
@@ -29,8 +40,9 @@ foreach (var (name, section) in contours.Where(set => args.Skip(2).Contains(set.
         foreach (double ncrit in new double[] { 2, 4, 7, 9, 11 })
             for (int quarter = -20; quarter <= 36; quarter++)
             {
-                NeuralFoilEvaluation at = source.Evaluate(section, quarter / 4.0, printed.GetValueOrDefault((name, re), re), ncrit, CancellationToken.None);
-                NeuralFoilPrediction value = at.Prediction ?? throw new InvalidOperationException(name + ": " + at.Reason);
+                double reynolds = printed.GetValueOrDefault((name, re), re);
+                NeuralFoilPrediction value = name == PastTheLimit ? NeuralFoilNetwork.FromEmbedded().Predict(fit.Parameters, quarter / 4.0, reynolds, ncrit)
+                    : source.Evaluate(section, quarter / 4.0, reynolds, ncrit, CancellationToken.None).Prediction ?? throw new InvalidOperationException(name);
                 table.Append($"{name},{re},{ncrit},product,{quarter / 4.0},{value.Cl:0.000000},{value.Cd:0.0000000}\n");
             }
 }

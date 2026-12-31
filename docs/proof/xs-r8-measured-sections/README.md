@@ -40,7 +40,7 @@ Does the product give the lift and the drag that were measured on a cambered sec
 | **B** NACA 4412 **in water**, Caltech report 47-5, table IA | lift alone | Re 1.09e6 and 1.31e6; 0.80e6 shown, because the author of the report trusts his two lowest speeds less (gaps at the ends of the model) | the catalog section, 12 % |
 
 Re 1e5 is shown only: a separation bubble rules the drag there. Each table is typed from the page image twice, by two sessions, and must be equal. The estimate is the product's own (`CstFit.Fit`, `NeuralFoilPolarSource.Evaluate`) on each model's contour, at the printed Re.
-**Ncrit 9 counts for A**, named now, for tunnels near 0.1 % turbulence; 7 and 11 are shown, and 2 and 4, which a wing drag uses. For B the turbulence is called high, with no number: the lift is computed at 2, 4 and 9 and must pass at all three. A fit residual above 6.5e-4 chords ends the set, by name.
+**Ncrit 9 counts for A**, named now, for tunnels near 0.1 % turbulence; 7 and 11 are shown, and 2 and 4, which a wing drag uses. For B the turbulence is called high, with no number: the lift is computed at 2, 4 and 9 and must pass at all three. A fit residual above 6.5e-4 chords ends the set, by name. **The residual is taken at the measured points** (the CFD lens, before any estimate; section 5.2). For the Langley set alone, by name, the probe goes round the limit of the product, which looks between the points too.
 
 ## 3. The rule
 
@@ -58,7 +58,7 @@ Re 1e5 is shown only: a separation bubble rules the drag there. Each table is ty
 
 | Outcome, for each set, quantity and Re | Words, and nothing more |
 |---|---|
-| Every decided point passes | "Within the uncertainty of the measurement, for Eppler 387, in air, at Ncrit 9", with Re and the range of lift. For B: "Lift within 2.5 % and 0.013 of the measurement, for NACA 4412, in water; the source states no uncertainty." |
+| Every decided point passes | "Within the uncertainty of the measurement, for Eppler 387, in air, at Ncrit 9", with Re and the range of lift, and: "the product itself refuses this contour as drawn (6.7e-4 between measured points)", for the Langley contour. For B: "Lift within 2.5 % and 0.013 of the measurement, for NACA 4412, in water; the source states no uncertainty." |
 | Some pass | The same for unbroken ranges of three points or more; every other point with its sign and size |
 | None | "Outside the uncertainty of the measurement", with the mean difference and its sign |
 
@@ -106,7 +106,7 @@ The first call of the probe stopped at set A2: the largest residual of its fit i
 
 *Where it comes from (geometry only).* The residual sits at the nose, on the upper side at x = 0.001 to 0.002, between two measured points (0.00043 and 0.00518). There the contour is not measured: it is the curve that the author's probe draws through the points. At the measured points
 themselves the same kind of fit leaves at most 5.2e-4, at x = 0.00043, where the report prints its largest deviation from the design (-0.00037). The Illinois contour leaves 2.7e-4 (3.2e-4 at its measured points). The rule does not say on which points the residual is taken, and
-does not say how the contour is drawn between them. To choose now, after the limit was missed, would be the author bending his own rule. The CFD lens decides.
+does not say how the contour is drawn between them. To choose now, after the limit was missed, would be the author bending his own rule. The CFD lens decided, before any estimate: at the measured points, and the set goes on (section 3 and the words of a pass hold it).
 
 ## 6. Result, lift of NACA 4412 in water (after 345bcd73; one run)
 

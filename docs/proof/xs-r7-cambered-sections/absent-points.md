@@ -1,6 +1,6 @@
 ---
 id: proof-xs-r7-absent-points
-title: "XS r7, second part (rule, before the CFD lens's read): how an XFOIL point that is absent may be filled"
+title: "XS r7, second part (rule): how an XFOIL point that is absent may be filled"
 type: proof-pack
 status: draft
 owner: "@timianmalloo"
@@ -17,7 +17,7 @@ summary: >-
 
 # XS r7, second part: how an absent XFOIL point may be filled
 
-**The rule, written before any run; the CFD lens reads it first.** The result of XS r7 stays as it is. This adds a second verdict beside it, "with filled points", and never replaces the first.
+**The rule, written before any run.** The CFD lens cleared it with two changes, which it holds: the lines of the two sides must meet, and the planted jump. The result of XS r7 stays as it is. This adds a second verdict beside it, "with filled points", and never replaces the first.
 
 ## 1. What is absent
 
@@ -34,7 +34,7 @@ The tries are made in this order, on every absent point, and the first that succ
 |---|---|---|
 | **1. Other starts** (160 panels, the exact angle) | A walk from 1 degree below in steps of 0.1, a walk from 1 degree above in steps of -0.1, and the same two in steps of 0.05 | One walk or more converges at the exact angle, and all that do agree within 0.002 in Cl and 0.003 in ln Cd. It is an XFOIL value like any other: *filled by start* |
 | **2. More iterations** (160 panels, the exact angle) | A fresh start with `ITER 1000` | It converges. *Filled by start*. FR-091 found the residual frozen from iteration 20, so little is expected |
-| **3. Between neighbours** (160 panels) | Fresh starts at 0.05, 0.10, 0.15, 0.20, 0.25 and 0.30 degrees to each side. The two nearest that converge on each side are taken | Two exist on **each** side, and the straight line through the inner pair and the cubic through all four agree within 0.002 in Cl and 0.003 in ln Cd. The value of the cubic is taken: *filled between neighbours* |
+| **3. Between neighbours** (160 panels) | Fresh starts at 0.05, 0.10, 0.15, 0.20, 0.25 and 0.30 degrees to each side. The two nearest that converge on each side are taken | Two exist on **each** side, and the straight line through the inner pair and the cubic through all four agree within 0.002 in Cl and 0.003 in ln Cd, **and the lines through the two left and the two right neighbours agree at the exact angle within 0.002 and 0.003**. The value of the cubic is taken: *filled between neighbours* |
 | **4. The check with 240 panels** | Fresh start, the exact angle, 240 panels | **It fills nothing.** It can only refuse a point of try 3: if it converges and differs from it by more than 0.005 in Cl or 0.01 in ln Cd, the point stays absent. If it does not converge, the point is filled and marked "not confirmed" |
 
 **A point stays absent** when no try fills it, when starts disagree, or when try 4 refuses it. **A point with two answers is not tried**: XFOIL has two solutions there, and to choose one would be to choose the verdict.
@@ -46,7 +46,7 @@ Everything else is the rule of XS r7, unchanged: both shapes, the Reynolds numbe
 ## 3. The tests of the method, before any absent point is filled
 
 1. **It gives back known points.** 300 converged points of XS r7, drawn with a fixed seed (7) among the sections, are treated as absent. Try 1 must give the stored value within 0.002 and 0.003 at every point that it fills. Try 3 must do so at 99 % of the points that it fills. If not, that try is not used.
-2. **It refuses what it should.** In try 3, one neighbour with a drag 2 % off must make the lines disagree at 95 % of the test points or more; the 8 points with two answers must stay out.
+2. **It refuses what it should.** In try 3, one neighbour with a drag 2 % off must make the lines disagree at 95 % of the test points or more; **both neighbours of one side 2 % off must be refused** at 95 % or more, since that is what a jump looks like; the 8 points with two answers must stay out.
 3. The share of the 300 that each try fills is printed. It says how much the method can do at all.
 
 If test 1 or 2 fails, the try is dropped, not repaired.

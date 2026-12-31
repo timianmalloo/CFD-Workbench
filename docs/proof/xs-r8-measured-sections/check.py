@@ -158,7 +158,7 @@ def judge(data, path, asked):
                     means = [r[3] for r in mine if r[5] in ("pass", "outside")]
                     print(f"\n{counts} {source} Ncrit {ncrit:g} Re {re} {quantity}: {len([r for r in mine if r[5] == 'pass'])} pass, {len([r for r in mine if r[5] == 'outside'])} outside, "
                           f"{len([r for r in mine if r[5] == 'undecided'])} undecided; mean of the decided {sum(means) / len(means) if means else math.nan:+.3f}")
-                    if counts == "COUNTED" or source == "xfoil" and ncrit == 9:
+                    if counts == "COUNTED" or source == "xfoil" and ncrit == 9 or quantity == "lift" and ncrit in (2, 4):
                         for _, x, e, mean, u, verdict in mine:
                             print(f"  {x} | {'-' if e is None else f'{e[0]:+.3f} / {e[1]:+.3f} | {mean:+.3f}'} | U {u:.3f} | {verdict}")
     for re in (*WATER, 800000) if asked == "lift" else ():
