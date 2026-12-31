@@ -46,7 +46,11 @@ public sealed record UnifiedResultSample(
     ProvenanceStrip Provenance,
     TableTwin TableTwin,
     SampleFieldData? SurfaceCpData,
-    SampleFieldData? SurfaceCfData);
+    SampleFieldData? SurfaceCfData)
+{
+    /// <summary>Why <see cref="Cd"/> is empty though the run completed: a strip has no section drag. The induced part alone is never shown as a drag.</summary>
+    public string? DragNotAssessed { get; init; }
+}
 
 /// <summary>One sweep small-multiple summary tile for Area 6 ResultsWorkspaceView.</summary>
 public sealed record SmallMultipleTile(

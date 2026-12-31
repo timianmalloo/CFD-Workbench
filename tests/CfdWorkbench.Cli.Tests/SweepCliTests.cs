@@ -43,6 +43,11 @@ internal static class SweepCliTests
             using var inspected = JsonDocument.Parse(output.ToString());
             var bySpeed = inspected.RootElement.GetProperty("samples").EnumerateArray().OrderBy(s => s.GetProperty("speedMs").GetDouble()).ToArray();
             JudgeThree(JsonSerializer.SerializeToElement(bySpeed), "results inspect");
+            // The file holds the strips and no cd, so a stored project reads the same rule: the induced part alone is no drag.
+            Require(bySpeed[0].GetProperty("cd").GetDouble() > 0 && bySpeed[0].GetProperty("cdNotAssessed").ValueKind == JsonValueKind.Null, "12 kn has a cd");
+            for (int i = 1; i < 3; i++)
+                Require(bySpeed[i].GetProperty("cd").ValueKind == JsonValueKind.Null &&
+                    bySpeed[i].GetProperty("cdNotAssessed").GetString()!.StartsWith("Not assessed: a part of the wing has no section drag", StringComparison.Ordinal), $"point {i}: no cd from the induced part, and the reason");
         }
         finally { File.Delete(outPath); }
 

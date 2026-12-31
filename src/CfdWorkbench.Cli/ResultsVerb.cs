@@ -104,6 +104,7 @@ internal static class ResultsVerb
                 speedMs = s.SpeedMs,
                 cl = s.Cl,
                 cd = s.Cd,
+                cdNotAssessed = s.DragNotAssessed,
                 dragAboveCheckedRange = flaggedDrag(s.RunId),
                 cm = s.Cm,
                 meshHash = s.MeshHash,

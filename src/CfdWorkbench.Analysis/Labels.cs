@@ -296,6 +296,12 @@ public static class Labels
         _ => code
     };
 
+    /// <summary>Why a wing has no drag though it has a lift: the first strip without a section drag. It holds no count of strips, because a count in a text that grounds a reply would support other numbers (V-26).</summary>
+    public static string DragNotAssessed(IReadOnlyList<Core.StripLoad> strips) => "Not assessed: a part of the wing has no section drag, because " + // COPY-1955
+        FindReason(strips.SelectMany(s => new[] { s.CdNcrit2, s.CdNcrit4 }).FirstOrDefault(v => v.Value is null)?.UnavailableReason ?? "the drag could not be computed");
+    /// <summary>The note under a lift and drag chart for the points without a drag.</summary>
+    public static string DragGapNote(IEnumerable<string> at, string unit, string reason) => $"Drag at {string.Join(", ", at)} {unit}: {reason}"; // COPY-2364
+
     /// <summary>Compact scientific form used by the approved strings: 1.09 × 10⁻⁴.</summary>
     public static string Sci(double value)
     {
