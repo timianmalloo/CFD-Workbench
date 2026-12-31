@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T05:48:30Z",
+  "generated": "2026-12-31T07:06:59Z",
   "audit": [
     {
       "actor": null,
@@ -60436,6 +60436,28 @@ window.AUDIT_DATA = {
       "goal": "The conditions of the three reads are closed",
       "done_when": "Each condition is red with its plant, then green; the whole Desktop harness is green on the head",
       "tier": "T2"
+    },
+    {
+      "id": "al-01MB5ERS5F3A04BTX96H1Y11N3",
+      "shortname": "tv-r2-scorecard-and-notebook",
+      "datetime": "2026-12-31T07:06:59Z",
+      "session": "tv-r2",
+      "prompt": "Round TV r2: the scorecard and notebook rows of the sweep of values that nobody computed, measured or stated",
+      "summary": "Scorecards judge only a stated target or a computed quantity; the notebook's takeoff row reads the lift that the load needs. The change of NotebookWorkspaceView.axaml.cs is prepared and checked in a scratch copy and waits for CN r4. Open: a trimmed point, and the induced drag that the notebook's L/D leaves out.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "claude",
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "No scorecard row reads Met or Pass without a stated target or a computed quantity",
+      "done_when": "Each row is red before and green after at the words a person reads",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-31T06:15:52Z",
+      "duration_seconds": 3067.0
     }
   ],
   "changes": [
