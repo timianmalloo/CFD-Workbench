@@ -253,3 +253,11 @@ The steps have not run on this case. Not known: time, memory, whether the residu
 2. `dotnet run -c Release docs/proof/closing-tip-mesh/first-solve/prepare.cs -- <wing.foil> <case> 0.04`
 3. `bash docs/proof/closing-tip-mesh/first-solve/start.sh <case> --check`, then without `--check`
 4. `py -3.15 docs/proof/closing-tip-mesh/first-solve/judge.py <case>`
+
+### 13.5 Into the product, and a row for the exporter
+
+The first slice as a design of one page: [first-slice.md](first-slice.md).
+
+**STL export, a finding without a mend.** On these wings the export reports 0.41 mm where 0.02 was asked, and the STL is within 0.013 mm of the drawing. The number comes from
+`src/CfdWorkbench.Core/StlExport.cs:74`, through `Deviation` at line 118: it takes the distance between points of equal span and chord share, not to the nearest point of the surface. Two harms: the export
+says that it missed a tolerance it met, and it climbs to its finest step, one million triangles, for nothing.

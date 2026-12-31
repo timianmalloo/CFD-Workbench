@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T19:50:02Z",
+  "generated": "2026-12-31T21:43:47Z",
   "audit": [
     {
       "actor": null,
@@ -60740,6 +60740,31 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-31T18:28:17Z",
       "duration_seconds": 4905.0
+    },
+    {
+      "id": "al-01MB70Y7TKKACG19HPQR58X0GF",
+      "shortname": "ms-r4 step 6",
+      "datetime": "2026-12-31T21:43:47Z",
+      "session": "ms-r4",
+      "prompt": "Contract r21/ms-r4-closing-tip-spike.md, step 6: points 1 to 5 and the addition, each as a commit of its own",
+      "summary": "MS r4 step 6: every edge of the closing-tip mesh rounded by 0.04 mm and a size step of 4.1 in its layers mended to 2.0; the table the CFD lens asked for; no control wing for the two meshers among twelve probes; the first solve prepared with start script and judge, not run; the first product slice as a one-page design; the STL exporter's wrong deviation as a row.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/closing-tip-mesh/volume.md",
+        "docs/proof/closing-tip-mesh/first-slice.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Clear the spike for a first solve and a first slice into the product",
+      "done_when": "five commits; both heights green; case READY; report written",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-31T19:55:05Z",
+      "duration_seconds": 6522.0
     }
   ],
   "changes": [

@@ -23424,6 +23424,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "1a103e1e04d4794c8fbb5d26860c268732d941c19a4b0e35a03ddb6fd8185505"
     },
     {
+      "id": "proof-closing-tip-mesh-first-slice",
+      "path": "docs/proof/closing-tip-mesh/first-slice.md",
+      "title": "The closing-tip mesher in the product: the first slice",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4, step 6",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One page. A second mesher in Core for wings whose outline closes into the tip, chosen by the measured distance and the gate, recorded by name and revision, never compared with the present one, and switched on nowhere until a solve has been judged.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "wing-tip",
+        "design"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1b23300518f371a029a77d8170900a66f714413a1d28112d5f6ef34dd85c5e61"
+    },
+    {
       "id": "proof-closing-tip-mesh-plan",
       "path": "docs/proof/closing-tip-mesh/plan.md",
       "title": "A mesher for wings with a closing tip: the block plan",
@@ -23520,7 +23550,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9b57dfe72f57d3975c3357a23754d5c1c2da7a962c12819a7b131f339aa41be1"
+      "sourceSha256": "e03366eed3a07acbf11c13272e10dafe2eebdde9635ab29067594b4437436e3b"
     },
     {
       "id": "proof-clx-red-first",
@@ -37384,6 +37414,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-export"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-first-slice",
+      "path": "docs/proof/closing-tip-mesh/first-slice.html",
+      "title": "First Slice",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-first-slice"
+    },
+    {
       "id": "surface-proposals-foil-import-3d-scanning-export-and-rider-verbatims",
       "path": "docs/proposals/foil-import-3d-scanning-export-and-rider-verbatims.html",
       "title": "Foil Import 3D Scanning Export And Rider Verbatims",
@@ -38294,5 +38332,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "788a0b49dc52c19b3dbea2548fe45bdfe95c7d022beffa3fbbed8253fb41496b"
+  "graphSha256": "773508dfbd546b07c9600c6b568131a567e269390658fca33acabd0701baa206"
 };
