@@ -67,6 +67,8 @@ public sealed record LlmTransportResponse(
     public bool Temporary { get; init; }
     /// <summary>The provider's own word for why the reply ended; null when it gave none.</summary>
     public string? StopReason { get; init; }
+    /// <summary>The usage came with the end of the reply. A count that a provider gives earlier is not the cost, and it never leaves the transport.</summary>
+    public bool UsageIsFinal { get; init; }
     /// <summary>Milliseconds to the first event of a streamed reply and to its first text.</summary>
     public long? FirstEventMs { get; init; }
     public long? FirstTextMs { get; init; }
@@ -301,6 +303,9 @@ public sealed class ByokLlmTransport : IDisposable
         return result with
         {
             PayloadSha256 = hash,
+            UsageInputTokens = result.UsageIsFinal ? result.UsageInputTokens : null,
+            UsageOutputTokens = result.UsageIsFinal ? result.UsageOutputTokens : null,
+            UsageThoughtsTokens = result.UsageIsFinal ? result.UsageThoughtsTokens : null,
             StopReason = result.StopReason is { } reason ? KnownStopReasons.Contains(reason) ? reason : "other" : null,
             ProviderErrorCode = result.ProviderErrorCode is { } code ? ScrubSecrets(code, request.ApiKey) : null,
             ErrorMessage = result.ErrorMessage is { } message ? ScrubSecrets(message, request.ApiKey) : null
@@ -377,7 +382,7 @@ public sealed class ByokLlmTransport : IDisposable
                 ReportStreamProgress(request, LlmStreamPhase.Connected, sw, 0, 0, 0);
                 var course = new StreamCourse();
                 return await ReadAndParseSseAsync(request, response.Content, statusCode, sw, course, timeoutCts.Token).ConfigureAwait(false) with
-                    { StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs };
+                    { UsageIsFinal = course.FinalUsage, StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs };
             }
 
             if (response.Content.Headers.ContentLength is { } contentLen && contentLen > MaxResponseBytes)
@@ -453,7 +458,7 @@ public sealed class ByokLlmTransport : IDisposable
                 };
             }
 
-            var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw);
+            var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw) with { UsageIsFinal = true };
             if (parsedUnary.Succeeded)
             {
                 ReportStreamProgress(
@@ -813,6 +818,7 @@ public sealed class ByokLlmTransport : IDisposable
     private sealed class StreamCourse
     {
         public string? StopReason;
+        public bool FinalUsage;
         public long? FirstEventMs, FirstTextMs;
     }
 
@@ -858,6 +864,7 @@ public sealed class ByokLlmTransport : IDisposable
         string? stopOrFinishReason = null;
         string? geminiBlockReason = null;
         JsonElement? completedOpenAiResponse = null;
+        string openAiEnd = "";
         bool sawJsonFrame = false;
         // Set by the provider's own closing event: message_stop, or the finish reason of Gemini and of a chat completion.
         bool closed = false;
@@ -980,6 +987,7 @@ public sealed class ByokLlmTransport : IDisposable
                             if (uDelta.TryGetProperty("input_tokens", out var inEl) && inEl.TryGetInt32(out int iv)) inputTokens = iv;
                             if (uDelta.TryGetProperty("output_tokens", out var outEl) && outEl.TryGetInt32(out int ov)) outputTokens = ov;
                             thoughtsTokens = ThinkingTokens(uDelta) ?? thoughtsTokens;
+                            course.FinalUsage |= stopOrFinishReason != null && uDelta.TryGetProperty("output_tokens", out _);
                         }
                     }
                     break;
@@ -1024,6 +1032,7 @@ public sealed class ByokLlmTransport : IDisposable
                             }
                         }
                     }
+                    course.FinalUsage |= closed && root.TryGetProperty("usageMetadata", out _);
                     break;
                 }
                 case AssistantProviderKind.OpenAiCompatible when useOpenAiResponses || frameType.StartsWith("response.", StringComparison.Ordinal):
@@ -1057,8 +1066,10 @@ public sealed class ByokLlmTransport : IDisposable
                              root.TryGetProperty("response", out var respEl) && respEl.ValueKind == JsonValueKind.Object)
                     {
                         completedOpenAiResponse = respEl.Clone();
+                        openAiEnd = frameType["response.".Length..];
+                        course.FinalUsage = respEl.TryGetProperty("usage", out var whole) && whole.ValueKind == JsonValueKind.Object;
                         // "incomplete" alone does not say whether a limit or a filter ended the reply.
-                        course.StopReason = StringProperty(respEl, "status") + (respEl.TryGetProperty("incomplete_details", out var why) &&
+                        course.StopReason = (StringProperty(respEl, "status") ?? openAiEnd) + (respEl.TryGetProperty("incomplete_details", out var why) &&
                             why.ValueKind == JsonValueKind.Object && StringProperty(why, "reason") is { Length: > 0 } cause ? ": " + cause : "");
                     }
                     break;
@@ -1095,6 +1106,8 @@ public sealed class ByokLlmTransport : IDisposable
                             }
                         }
                     }
+                    // The usage chunk of a chat completion follows the one with the finish reason.
+                    course.FinalUsage |= closed && root.TryGetProperty("usage", out var last) && last.ValueKind == JsonValueKind.Object;
                     break;
                 }
                 default:
@@ -1183,7 +1196,10 @@ public sealed class ByokLlmTransport : IDisposable
 
         if (completedOpenAiResponse is { } oaiFinal)
         {
-            var parsedOai = ParseOpenAiResponses(oaiFinal, request.ApiKey, statusCode, sw);
+            // The name of the event says how the reply ended. Its text is an answer only after "completed".
+            var parsedOai = ParseOpenAiResponses(oaiFinal, request.ApiKey, statusCode, sw, openAiEnd == "completed" ? null : openAiEnd);
+            bool isWhole = openAiEnd == "completed" && StringProperty(oaiFinal, "status") is null or "completed";
+            if (!isWhole && (parsedOai.Succeeded || parsedOai.ErrorCode == "ASSISTANT-MALFORMED-RESPONSE")) return Cut(sw, statusCode);
             if (!parsedOai.Succeeded && parsedOai.ErrorCode == "ASSISTANT-MALFORMED-RESPONSE" && outputSb.Length > 0)
             {
                 parsedOai = new LlmTransportResponse(
@@ -1210,8 +1226,8 @@ public sealed class ByokLlmTransport : IDisposable
         }
 
         // Valid text and a clean end prove nothing: only the provider can say that this was the whole reply.
-        if (!closed)
-            return Error(sw, statusCode, AssistantTransportErrorKind.NetworkUnavailable, "ASSISTANT-STREAM-CUT", "The reply ended before the provider closed it.");
+        // A stated failure needs no closing event: it is no answer either way, and its own reason says more than "cut".
+        if (!closed && stopOrFinishReason is not ("max_tokens" or "refusal")) return Cut(sw, statusCode);
 
         switch (request.ProviderKind)
         {
@@ -1241,6 +1257,9 @@ public sealed class ByokLlmTransport : IDisposable
                 break;
         }
 
+        // Every other end is no whole reply: a pause, a tool call, a reason that nobody knows, or none.
+        if (stopOrFinishReason is not ("end_turn" or "stop_sequence" or "STOP" or "stop")) return Cut(sw, statusCode);
+
         string assembled = outputSb.ToString();
         activePhase = LlmStreamPhase.Completed;
         ReportStreamProgress(request, LlmStreamPhase.Completed, sw, eventsReceived, reasoningChars, assembled.Length,
@@ -1258,6 +1277,9 @@ public sealed class ByokLlmTransport : IDisposable
             ErrorMessage: null,
             UsageThoughtsTokens: thoughtsTokens);
     }
+
+    private static LlmTransportResponse Cut(Stopwatch sw, int statusCode) =>
+        Error(sw, statusCode, AssistantTransportErrorKind.NetworkUnavailable, "ASSISTANT-STREAM-CUT", "The reply ended before the provider closed it as whole.");
 
     private sealed class SseStreamTooLargeException : IOException;
 
@@ -1565,7 +1587,8 @@ public sealed class ByokLlmTransport : IDisposable
     private static int? ThinkingTokens(JsonElement usage) => usage.TryGetProperty("output_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object &&
         details.TryGetProperty("thinking_tokens", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out int tokens) && tokens >= 0 ? tokens : null;
 
-    private static LlmTransportResponse ParseOpenAiResponses(JsonElement root, string activeApiKey, int statusCode, Stopwatch sw)
+    /// <param name="end">How the closing event of a stream says that it ended, when that is not "completed".</param>
+    private static LlmTransportResponse ParseOpenAiResponses(JsonElement root, string activeApiKey, int statusCode, Stopwatch sw, string? end = null)
     {
         int? inputTokens = null;
         int? outputTokens = null;
@@ -1583,7 +1606,7 @@ public sealed class ByokLlmTransport : IDisposable
                 reasoningTokens = topRVal;
         }
 
-        string? status = StringProperty(root, "status");
+        string? status = end ?? StringProperty(root, "status");
         if (string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase) ||
             root.TryGetProperty("error", out var errObj) && errObj.ValueKind == JsonValueKind.Object)
         {

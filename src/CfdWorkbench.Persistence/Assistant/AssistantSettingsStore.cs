@@ -316,6 +316,72 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
     public Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default) =>
         WriteAuditAsync(attempt with { ConsentAction = "consented", Verdict = "reserved" }, cap, ct);
 
+    /// <summary>
+    /// One file for each running council, open as long as the run lives. Windows deletes it when the run ends or its process dies, so
+    /// a file that can be opened alone belongs to nobody. All of it happens under the lock of the store: two runs that start at
+    /// once cannot both count on the same money.
+    /// </summary>
+    public async Task<CouncilAllowance> TakeAllowanceAsync(string run, decimal? stop, decimal? total, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(run);
+        string folder = Path.Combine(AssistantDirectory, "council-live");
+        if (IsLinked(Root) || IsLinked(AssistantDirectory) || IsLinked(folder) || !EnsurePrivateDirectory(AssistantDirectory) || !EnsurePrivateDirectory(folder))
+            throw NotReserved();
+        try { return await TakeUnderLockAsync(folder, run, stop, total, ct).ConfigureAwait(false); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw NotReserved(); }
+    }
+
+    private static ContractError NotReserved() => new("ASSISTANT-IO", "The amount of this council could not be reserved. Nothing was sent.");
+
+    private async Task<CouncilAllowance> TakeUnderLockAsync(string folder, string run, decimal? stop, decimal? total, CancellationToken ct)
+    {
+        using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
+        var rows = await ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false);
+        decimal held = 0;
+        foreach (string file in Directory.EnumerateFiles(folder, "*.run"))
+        {
+            if (IsLinked(file) || IsAbandoned(file)) continue;
+            if (ReadAllowance(file) is not { } other)
+            {
+                if (total == null) continue;
+                throw new ContractError("WING-COUNCIL-RUNNING", "Another council runs without an amount, so a total for all runs cannot be kept. Wait until it ends, or stop it.");
+            }
+            // What that run has used stands in the rows already. The rest of its amount is still its own.
+            string id = Path.GetFileNameWithoutExtension(file);
+            held += Math.Max(0, other - CouncilLedger.Of(rows.Where(r => r.CouncilRun == id)).Total);
+        }
+        decimal? mine = CouncilLedger.Lesser(stop, total - CouncilLedger.Of(rows).Total - held);
+        if (mine <= 0) return new(mine);
+        var live = new FileStream(Path.Combine(folder, run + ".run"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1, FileOptions.DeleteOnClose | FileOptions.WriteThrough);
+        live.Write(Encoding.UTF8.GetBytes(mine?.ToString(CultureInfo.InvariantCulture) ?? "no limit"));
+        live.Flush(flushToDisk: true);
+        return new(mine, live);
+    }
+
+    private static bool IsAbandoned(string file)
+    {
+        try
+        {
+            using var alone = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (FileNotFoundException) { return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    // Null: that run has no limit, or its file cannot be read, which says no more.
+    private static decimal? ReadAllowance(string file)
+    {
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return decimal.TryParse(reader.ReadToEnd(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal dollars) ? dollars : null;
+        }
+        catch (FileNotFoundException) { return 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     private async Task<bool> WriteAuditAsync(AssistantAuditEntry entry, int? cap, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -951,6 +1017,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             else writer.WriteNull("usageOutputTokens");
             if (entry.UsageThoughtsTokens is int thoughts) writer.WriteNumber("usageThoughtsTokens", thoughts);
             if (entry.ReservedDollars is { } reserved) writer.WriteNumber("reservedDollars", reserved);
+            if (entry.CouncilRun is { } run) writer.WriteString("councilRun", run);
             if (entry.DurationMs is { } durMs) writer.WriteNumber("durationMs", durMs);
             else writer.WriteNull("durationMs");
             if (entry.ErrorCode is not null) writer.WriteString("errorCode", entry.ErrorCode);
@@ -1019,7 +1086,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 UsageThoughtsTokens: TryGetNullableInt(root, "usageThoughtsTokens"))
             {
                 ReservedDollars = root.TryGetProperty("reservedDollars", out var reserved) && reserved.ValueKind == JsonValueKind.Number &&
-                    reserved.TryGetDecimal(out decimal dollars) && dollars >= 0 ? dollars : null
+                    reserved.TryGetDecimal(out decimal dollars) && dollars >= 0 ? dollars : null,
+                CouncilRun = root.TryGetProperty("councilRun", out var run) && run.ValueKind == JsonValueKind.String ? run.GetString() : null
             };
             return true;
         }

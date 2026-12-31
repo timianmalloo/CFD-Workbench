@@ -1857,6 +1857,10 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2748 | Earlier runs used `<dollars>` of `<dollars>`. Nothing is left for another. — proposed — CN r7, 2026-12-31 (`WingGoalSeekVerb`, `--stop-at-total-dollars`) |
 | COPY-2749 | list prices read on `<date>`, `<n>` days ago: check them before you rely on these figures — proposed — CN r7, 2026-12-31 (`CouncilModelTable.PriceDate`: from 31 days on) |
 | COPY-2750 | reply broke off before the provider closed it — proposed — CN r7, 2026-12-31 (`MultiModelRigorCouncil.PlainReasonForCode`) |
+| COPY-2751 | Not a council: fewer than two models answered — proposed — CN r7, 2026-12-31 (badge of a failed review) |
+| COPY-2752 | Earlier and running councils use all of `<amount>`. Nothing is left for another. — proposed — CN r7, 2026-12-31 (`WING-COUNCIL-STOP-TOO-LOW`) |
+| COPY-2753 | Another council runs without an amount, so a total for all runs cannot be kept. Wait until it ends, or stop it. — proposed — CN r7, 2026-12-31 (`WING-COUNCIL-RUNNING`) |
+| COPY-2754 | The amount of this council could not be reserved. Nothing was sent. — proposed — CN r7, 2026-12-31 (`ASSISTANT-IO`) |
 | COPY-2346 | Outside your constraints: `<size and value>`, you asked for `<stated>`. No size of this outline holds every value that you state. — proposed — CN r4 step 0, 2026-12-30 (a wing of `/wing strategize` and `/wing goal-seek`; COPY-2337 is for a wish; `StudioCopy.WingOutside`) |
 | COPY-2347 | Pressure screen at `<speed>`: margin `<number>` at `<station>`, with the wing at 10 degrees, beyond the lift method. A screen, not a prediction. — proposed — CN r4 step 0, 2026-12-30 (words of the hydrodynamics lens; shown when the screen at the added lowest speed is not passed; `StudioCopy.WingPressureScreen`) |
 | COPY-2348 | It is shown for review and is not promoted. — proposed — CN r4 step 0, 2026-12-30 (behind COPY-2346, `/wing promote` of a wing outside a constraint, Ruling 428 D2; `StudioCopy.WingPromoteOutside`) |

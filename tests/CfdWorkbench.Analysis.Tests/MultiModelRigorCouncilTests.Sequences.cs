@@ -1,10 +1,12 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Persistence.Assistant;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -23,7 +25,190 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilSequence_Stream_ACleanEndBeforeTheClosingEventIsCut", CleanEndIsCut);
         Check("CouncilSequence_Skip_TheLastButOneCanBeDropped", LastButOneCanBeDropped);
         Check("CouncilSequence_Skip_InARecipeCouncilTooAndTheResultIsOneModels", LastButOneInARecipeCouncil);
+        Check("CouncilSequence_Money_AnEarlyUsageFreesNothing", EarlyUsageFreesNothing);
+        Check("CouncilSequence_Keys_AModelsOwnTextReachesNoRecordWithAKey", KeyInAReviewersCitation);
+        Check("CouncilSequence_Stream_OnlyAPositiveEndIsWhole", OnlyAPositiveEndIsWhole);
+        Check("CouncilSequence_OneLeft_IsNoCouncilInAnyStageOrFormat", OneLeftIsNoCouncil);
+        Check("CouncilSequence_Money_TwoRunsAtOnceShareOneTotal", TwoRunsAtOnce);
         Check("CouncilSequence_Crash_TheAmountIsOnDiskBeforeTheRequestAndCountsAtTheNextStart", CrashBetweenRequestAndReply);
+    }
+
+    private static string Sse(params object[] events) => string.Concat(events.Select(e => "data: " + JsonSerializer.Serialize(e) + "\n\n"));
+
+    /// <summary>A whole reply whose first event reports a small usage and whose closing event reports none.</summary>
+    private static string OnlyEarlyUsage(AssistantProviderKind provider, string text) => provider switch
+    {
+        A => Sse(new { type = "message_start", message = new { usage = new { input_tokens = 900, output_tokens = 1 } } },
+            new { type = "content_block_delta", delta = new { type = "text_delta", text } },
+            new { type = "message_delta", delta = new { stop_reason = "end_turn" } }, new { type = "message_stop" }),
+        O => Sse(new { type = "response.created", response = new { status = "in_progress", usage = new { input_tokens = 900, output_tokens = 1 } } },
+            new { type = "response.output_text.delta", delta = text },
+            new { type = "response.completed", response = new { status = "completed", output = new[] { new { type = "message", content = new[] { new { type = "output_text", text } } } } } }),
+        G => Sse(new { usageMetadata = new { promptTokenCount = 900, candidatesTokenCount = 1 }, candidates = new[] { new { content = new { parts = new[] { new { text } } } } } },
+            new { candidates = new[] { new { finishReason = "STOP" } } }),
+        _ => Sse(new { usage = new { prompt_tokens = 900, completion_tokens = 1 }, choices = new[] { new { index = 0, delta = new { content = text } } } },
+            new { choices = new[] { new { index = 0, delta = new { }, finish_reason = "stop" } } })
+    };
+
+    private static void EarlyUsageFreesNothing()
+    {
+        foreach (var kind in new[] { A, O, G, X })
+        {
+            var fx = new Fixture(FourSettings(), [A, O, G, X]);
+            var consent = NativeConsent(fx);
+            fx.Handler.Respond = (req, _) => Task.FromResult(req.Provider == kind && req.Stage == "open"
+                ? Stream(OnlyEarlyUsage(kind, Envelope(req, consent.Packet.PacketBlake3))) : Used(req, consent.Packet.PacketBlake3, 100, 50));
+            var run = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 20 }).GetAwaiter().GetResult();
+            Require(run.Report.Facts.Any(f => f.Kind == "model-answer" && f.Stage == "open" && f.Data.GetProperty("seat").GetString() == fx.SeatId(kind)), $"{kind}: Setup: the reply is whole.");
+            var attempt = AttemptsOf(run, fx.SeatId(kind), "open").Single();
+            Equal("No usage reported", attempt.GetProperty("costDollars").ToString(), $"{kind}: the count of the first event settled the cost.");
+            Require(run.Report.Facts.Single(f => f.Kind == "terminal").Data.GetProperty("mayBeBilledDollars").GetDouble() > 1, $"{kind}: the money set aside was given back.");
+            // Fable and GPT-6.3 Astra: five dollars stay set aside, and 20 do not carry a second round beside them.
+            if (kind is A or O) Require(!fx.Handler.Seen.Any(r => r.Stage == "collaborate"), $"{kind}: a round went out on money that may be spent.");
+        }
+    }
+
+    private static void KeyInAReviewersCitation()
+    {
+        const string key = "sk-council-openai-test-key-0002";
+        var fx = new Fixture();
+        fx.Disconfirm = (seat, _) => HonestReview(extra: user => seat != O ? [] :
+            [new { findingId = "k1", candidateId = Ledger(user)[0].GetProperty("id").GetString(), dimension = "cavitation", severity = "Advisory", computeReceiptCitation = key, rationale = "The suction looks deep." }]);
+        var shown = new List<string>();
+        var run = fx.RunAsync(progress: new SimpleProgress<CouncilProgressUpdate>(u =>
+        {
+            lock (shown) shown.AddRange([u.Summary, u.ConsoleLine ?? "", .. u.SeatStatuses, .. (u.StageFacts ?? []).Select(f => f.Data.GetRawText())]);
+        })).GetAwaiter().GetResult();
+        Require(fx.Handler.Seen.Any(r => r.Stage == "disconfirm" && r.Reply.Contains(key)), "Setup: no reviewer wrote the key.");
+        Require(run.Report.Facts.Any(f => f.Kind == "finding"), "Setup: the finding was refused.");
+        Require(!Encoding.UTF8.GetString(run.Report.ToJsonBytes()).Contains(key, StringComparison.Ordinal), "The key stands in the stored report.");
+        Require(!shown.Any(s => s.Contains(key, StringComparison.Ordinal)), "The key is in the facts of a stage or on the screen.");
+        WingCouncilReport.Read(run.Report.ToJsonBytes());
+        // In a native review a model writes free text into the answer, the draft and its note on a mend.
+        var native = LiveRun(r => r.Provider != O ? ("A view.", "") : ("I saw " + key, IsMend(r) ? CouncilSourceReply.Example + "\n# " + key : "unfinished " + key), out _);
+        Require(!Encoding.UTF8.GetString(native.Report.ToJsonBytes()).Contains(key, StringComparison.Ordinal), "The key stands in the stored review.");
+        // The key of another provider in a good draft: the run is still sealed, and its record still reads.
+        const string other = "AIzaCouncilGeminiTestKey000000003";
+        var foreign = LiveRun(r => r.Provider != O ? ("A view.", "") : ("I saw " + other, CouncilSourceReply.Example + "\n# " + other), out _);
+        byte[] stored = foreign.Report.ToJsonBytes();
+        Require(!Encoding.UTF8.GetString(stored).Contains(other, StringComparison.Ordinal), "Another provider's key stands in the stored review.");
+        WingCouncilReport.Read(stored);
+    }
+
+    private static void OnlyAPositiveEndIsWhole()
+    {
+        // Every end that is not the provider's own "this was the whole reply", after text that would be a valid answer.
+        (AssistantProviderKind Kind, string Name, Func<string, string> Events)[] ends =
+        [
+            (O, "response.incomplete without a status", text => Sse(new { type = "response.output_text.delta", delta = text }, new { type = "response.incomplete", response = new { } })),
+            (O, "response.completed that says in_progress", text => Sse(new { type = "response.output_text.delta", delta = text }, new { type = "response.completed", response = new { status = "in_progress" } })),
+            (O, "response.failed without an error", text => Sse(new { type = "response.output_text.delta", delta = text }, new { type = "response.failed", response = new { } })),
+            (A, "message_stop without a reason", text => Sse(new { type = "content_block_delta", delta = new { type = "text_delta", text } }, new { type = "message_stop" })),
+            (A, "a pause", text => Sse(new { type = "content_block_delta", delta = new { type = "text_delta", text } }, new { type = "message_delta", delta = new { stop_reason = "pause_turn" } }, new { type = "message_stop" })),
+            (X, "an unknown finish", text => Sse(new { choices = new[] { new { index = 0, delta = new { content = text } } } }, new { choices = new[] { new { index = 0, delta = new { }, finish_reason = "paused" } } })),
+            (G, "an unknown finish", text => Sse(new { candidates = new[] { new { finishReason = "PAUSED", content = new { parts = new[] { new { text } } } } } }))
+        ];
+        foreach (var (kind, name, events) in ends)
+        {
+            var fx = new Fixture(FourSettings(), [A, O, G, X]);
+            var consent = NativeConsent(fx);
+            fx.Handler.Respond = (req, _) => Task.FromResult(req.Provider == kind && req.Stage == "open"
+                ? Stream(events(Envelope(req, consent.Packet.PacketBlake3))) : SourceReply(req, consent.Packet.PacketBlake3, "A view.", ""));
+            var run = fx.Council.RunDetailedAsync(consent with { Accepted = true }).GetAwaiter().GetResult();
+            Require(!run.Report.Facts.Any(f => f.Kind == "model-answer" && f.Stage == "open" && f.Data.GetProperty("seat").GetString() == fx.SeatId(kind)),
+                $"{kind}, {name}: it counts as a whole answer.");
+        }
+    }
+
+    private static void OneLeftIsNoCouncil()
+    {
+        // Two seats from numbers only. The coordinator hangs at the last stage and the person drops it.
+        using var parked = new CountdownEvent(1);
+        var fx = new Fixture(seats: [A, O]) { Hold = (provider, stage) => (provider, stage) == (A, "converge") ? parked : null };
+        var preview = fx.PreviewAsync().GetAwaiter().GetResult();
+        var run = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true });
+        Require(parked.Wait(TimeSpan.FromSeconds(30)), "Setup: the closing request was not sent.");
+        Equal(true, fx.Council.TrySkipSeat(A));
+        var result = run.GetAwaiter().GetResult();
+        Require(result.PickCandidateId == null && result.Outcome == CouncilOutcome.FellBackToT2 && result.Badge.Contains("Single-model"), $"One model gave a council's pick: {result.Outcome}, {result.Badge}");
+
+        // A native review of two in which one never gives a valid answer: the other's view stands alone.
+        var native = SourceRun(_ => null, r => r.Provider == G, out _);
+        Equal("SourceFailed", native.Outcome.ToString());
+        Equal("Not a council: fewer than two models answered", native.Badge);
+        string text = CouncilDesignReview.StatusText(WingCouncilReport.Read(native.Report.ToJsonBytes()))!;
+        Require(text.Contains("not a council") && text.Contains("only Anthropic") && text.Contains("one model's opinion"), text);
+    }
+
+    /// <summary>The store of a person on disk, and two programs that open it at once.</summary>
+    private static void TwoRunsAtOnce()
+    {
+        string dir = Path.Combine(AppContext.BaseDirectory, "council-overlap-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = FourSettings();
+            Equal(true, new AssistantSettingsStore(dir).SaveSettingsAsync(settings).GetAwaiter().GetResult().Succeeded, "Setup: the settings were not saved.");
+            // Both programs show their preview while nothing is spent, then both are confirmed. The total is 20 dollars.
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            (Fixture Fx, MultiModelRigorCouncil Council, CouncilBatchConsent Consent) Program()
+            {
+                var fx = new Fixture(settings, [A, O, G, X]);
+                var store = new AssistantSettingsStore(dir);
+                var council = new MultiModelRigorCouncil(new AssistantService(fx.Keys, store, new ByokLlmTransport(fx.Handler)), store, Envelopes);
+                var consent = council.PreviewAsync(Brief with { RawUserPrompt = "Round the tip." }, fx.Seats, A, 72, CouncilMode.NativeSource, default).GetAwaiter().GetResult();
+                // No provider says what it used, so all that was set aside may be billed.
+                fx.Handler.Respond = async (req, _) => { await gate.Task; return Used(req, consent.Packet.PacketBlake3, null, null); };
+                return (fx, council, consent with { Accepted = true, StopAtTotalDollars = 20 });
+            }
+            var one = Program();
+            var two = Program();
+            string Run((Fixture Fx, MultiModelRigorCouncil Council, CouncilBatchConsent Consent) p)
+            {
+                try { return p.Council.RunDetailedAsync(p.Consent).GetAwaiter().GetResult().Outcome.ToString(); }
+                catch (ContractError e) { return e.Code; }
+            }
+            var runs = new[] { Task.Run(() => Run(one)), Task.Run(() => Run(two)) };
+            // One is refused before it sends anything; the other waits for its models.
+            var first = Task.WhenAny(runs).WaitAsync(TimeSpan.FromSeconds(8)).ContinueWith(t => t.IsCompletedSuccessfully).GetAwaiter().GetResult();
+            gate.SetResult();
+            string[] ends = Task.WhenAll(runs).GetAwaiter().GetResult();
+            decimal used = CouncilLedger.Of(new AssistantSettingsStore(dir).ReadAuditEntriesAsync(int.MaxValue).GetAwaiter().GetResult()).Total;
+            Require(used <= 20, $"Two runs at once took {used} of 20 dollars: {string.Join(", ", ends)}");
+            Require(first && ends.Count(e => e == "WING-COUNCIL-STOP-TOO-LOW") == 1, string.Join(", ", ends));
+            Require(one.Fx.Handler.Seen.Count == 0 || two.Fx.Handler.Seen.Count == 0, "The refused run sent a request.");
+
+            // The amounts themselves. A run holds its whole amount until it ends, not only what it has reserved so far.
+            IAssistantSettingsStore Store() => new AssistantSettingsStore(dir);
+            decimal total = used + 40;
+            CouncilAllowance Take(string id, decimal? stop, decimal? all) => Store().TakeAllowanceAsync(id, stop, all).GetAwaiter().GetResult();
+            using (var a = Take("a", 18, total))
+            using (var b = Take("b", null, total))
+            using (var c = Take("c", 5, total))
+                Equal("18, 22, 0", FormattableString.Invariant($"{a.Dollars}, {b.Dollars:0.##}, {c.Dollars:0.##}"));
+            using (var again = Take("d", null, total)) Equal(40m, again.Dollars, "An ended run gave nothing back.");
+            // What a running council has used counts once, not in the rows and in its amount.
+            using (var a = Take("e", 18, null))
+            {
+                var row = Store().ReadAuditEntriesAsync(int.MaxValue).GetAwaiter().GetResult()[0] with { RequestId = "of-e", Verdict = "reserved", ReservedDollars = 6, CouncilRun = "e" };
+                Equal(true, Store().ReserveRequestCreditAsync(row, 1000).GetAwaiter().GetResult(), "Setup: the row was not written.");
+                using var b = Take("f", null, total);
+                Equal(22m, b.Dollars);
+            }
+            // A program that died leaves a file that nobody holds.
+            File.WriteAllText(Path.Combine(dir, "assistant", "council-live", "dead.run"), "30");
+            using (var after = Take("g", null, total)) Equal(34m, after.Dollars, "A dead run still holds its amount.");
+            // A run without an amount can use any sum, so no total can be promised beside it.
+            using (Take("h", null, null))
+            {
+                string code = "";
+                try { using var none = Take("i", 5, total); }
+                catch (ContractError e) { code = e.Code; }
+                Equal("WING-COUNCIL-RUNNING", code);
+                using var free = Take("j", 5, null);
+                Equal(5m, free.Dollars);
+            }
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
 
     /// <summary>One reply with the usage that the check wants; null usage is a reply that reports none.</summary>

@@ -584,7 +584,7 @@ internal static class WingGoalSeekVerb
                 throw new ContractError("WING-COUNCIL-STOP-TOO-LOW", $"Earlier runs used {CouncilModelTable.Dollars(consent.Earlier.Total)} of {CouncilModelTable.Dollars(total)}. Nothing is left for another.");
             stopAt = Math.Min(stopAt ?? left, left);
         }
-        consent = consent with { StopAtDollars = stopAt };
+        consent = consent with { StopAtDollars = stopAt, StopAtTotalDollars = stopAtTotal };
         if (CouncilModelTable.StopProblem(consent, Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText)) is { } problem)
             throw new ContractError(problem.Code, problem.Reason);
         if (consent.Packet.PacketBlake3.Length != 64 || !consent.Packet.PacketBlake3.All(Uri.IsHexDigit))
@@ -686,7 +686,7 @@ internal static class WingGoalSeekVerb
         var terms = new
         {
             day, consent.Packet.PacketBlake3, consent.Packet.BriefBlake3, consent.Packet.Seed,
-            consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, consent.Mode, consent.StopAtDollars,
+            consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, consent.Mode, consent.StopAtDollars, consent.StopAtTotalDollars,
             templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
         };
         byte[] packet = Convert.FromHexString(consent.Packet.PacketBlake3);
@@ -766,7 +766,8 @@ internal static class WingGoalSeekVerb
             $"The design packet is {packetUtf8Bytes:N0} bytes. Later stages also send the designs, findings and results of earlier stages, so their requests are larger. The app sets no size limit."));
         await output.WriteLineAsync("Templates: " + string.Join(", ", consent.TemplateVersions.Select(t => $"{t.Key} {t.Value}")));
         await output.WriteLineAsync($"No requests sent. Confirm with --confirm-packet-blake3 {consent.Packet.PacketBlake3}" +
-            (consent.StopAtDollars is { } stop ? string.Create(CultureInfo.InvariantCulture, $" --stop-at-dollars {stop}") : ""));
+            (consent.StopAtDollars is { } stop ? string.Create(CultureInfo.InvariantCulture, $" --stop-at-dollars {stop}") : "") +
+            (consent.StopAtTotalDollars is { } all ? string.Create(CultureInfo.InvariantCulture, $" --stop-at-total-dollars {all}") : ""));
     }
 
     private static string? Field(CouncilFact? fact, string key) =>

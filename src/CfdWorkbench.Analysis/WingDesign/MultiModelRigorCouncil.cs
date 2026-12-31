@@ -153,6 +153,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         public bool Coordinator { get; } = coordinator;
         public string Provider => Spec.ProviderKind.ToString();
         public volatile bool Available = true;
+        public volatile bool Answered;
         public string? LostCode;
     }
 
@@ -221,6 +222,15 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
     private sealed class Run(PreviewState state, CouncilBatchConsent consent, Seat[] seats, RedactionContext redaction)
     {
+        // Each saved key, longest form first, also as JSON, a link or base64 would write it.
+        private readonly string[] keyForms = [.. (redaction.AdditionalSecrets ?? []).Select(k => k.Trim()).Where(k => k.Length >= 8)
+            .SelectMany(k => new[] { k, JsonEncodedText.Encode(k).ToString(), Uri.EscapeDataString(k), Convert.ToBase64String(Encoding.UTF8.GetBytes(k)) })
+            .Distinct().OrderByDescending(k => k.Length)];
+
+        /// <summary>Every text of this run passes it on its way to a file or a screen, whoever wrote the text and whichever field holds it.</summary>
+        public string Door(string text) => keyForms.Aggregate(text, (t, key) => t.Replace(key, "[REDACTED_SECRET]", StringComparison.Ordinal));
+        /// <summary>This run alone, also when two runs have one consent.</summary>
+        public string AllowanceId { get; init; } = "";
         public RedactionContext Redaction { get; } = redaction;
         public object Sync { get; } = new();
         public PreviewState State { get; } = state;
@@ -468,13 +478,19 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         ArgumentNullException.ThrowIfNull(accepted);
         if (!accepted.Accepted || !issued.TryGetValue(accepted.ConsentId, out var state) || !SameTerms(state.Consent, accepted))
             throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "The run is not covered by an accepted consent preview.");
+        // From here on this run holds its amount, and another one that starts now cannot count on it.
+        string id = Guid.NewGuid().ToString("N");
+        using var allowance = await store.TakeAllowanceAsync(id, accepted.StopAtDollars, accepted.StopAtTotalDollars, ct).ConfigureAwait(false);
+        if (accepted.StopAtTotalDollars is { } all && allowance.Dollars <= 0)
+            throw new ContractError("WING-COUNCIL-STOP-TOO-LOW", $"Earlier and running councils use all of {CouncilModelTable.Dollars(all)}. Nothing is left for another.");
+        accepted = accepted with { StopAtDollars = allowance.Dollars };
         if (CouncilModelTable.StopProblem(accepted, Encoding.UTF8.GetByteCount(accepted.Packet.CanonicalText)) is { } problem)
             throw new ContractError(problem.Code, problem.Reason);
         if (!spent.TryAdd(accepted.ConsentId, 0))
             throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "This consent was already spent. Preview again.");
 
         var seats = accepted.Seats.Select((s, i) => new Seat(i, s, s.ProviderKind == accepted.CoordinatorProvider)).ToArray();
-        var run = new Run(state, accepted, seats, assistant.CouncilRedaction());
+        var run = new Run(state, accepted, seats, assistant.CouncilRedaction()) { AllowanceId = id };
         activeRun = run;
         using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.council");
         var sw = Stopwatch.StartNew();
@@ -556,7 +572,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             }
             hypotheses.Add((call.Seat, proposal, record));
         }
-        if (QuorumLost(run)) return FallbackBelowQuorum(run, hypotheses.Select(h => (h.Seat, h.Record)).ToList());
+        if (NoCouncil(run)) return FallbackBelowQuorum(run, hypotheses.Select(h => (h.Seat, h.Record)).ToList());
         if (hypotheses.Count == 0)
             return SealFallback(run, CouncilOutcome.FellBackToT1, null, "No valid Stage 1 hypothesis.", ct);
 
@@ -593,7 +609,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 finalists = CarryForward(run, round1);
             }
         }
-        if (QuorumLost(run)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
+        if (NoCouncil(run)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
         Fact(run, "goal-seek-clamp", run.Stage, Map(("maxEvalsPerArchetype", GoalSeekEvals), ("wallBudgetSeconds", GoalSeekWall),
             ("maxWorkers", Math.Max(1, Environment.ProcessorCount / 2))));
         Measure(run, finalists, GoalSeekEvals, adoptMeasuredBytes: true, ct);
@@ -623,13 +639,14 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     ("reason", "Every reviewer of this wing also endorsed it.")));
         }
         var repairs = Repair(run, finalists, findings, ct);
-        if (QuorumLost(run)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
+        if (NoCouncil(run)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
 
         // Stage 4 · CONVERGE (designated coordinator, or the earliest available roster seat) ──────────────────────────
         Enter(run, CouncilStageTemplates.Converge, progress);
         var pool = finalists.Concat(repairs).ToList();
         var review = await ConvergeAsync(run, pool, findings, progress, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested(); // a cancel during the reply callback ends the run before a pick exists
+        if (NoCouncil(run, atTheEnd: true)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
         string? missingCode = review.Review == null ? review.Code ?? "WING-COUNCIL-NO-CONVERGENCE" : null;
         return Adjudicate(run, pool, findings, review.Review, review.Coordinator, missingCode);
     }
@@ -642,11 +659,12 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     }
 
     private CouncilProgressUpdate Update(Run run, string stage, string summary, string? consoleLine) =>
-        new(stage, summary, BuildSeatStatuses(run), GetSkippableProviders(), consoleLine) { Seats = SeatProgress(run) };
+        new(stage, run.Door(summary), BuildSeatStatuses(run), GetSkippableProviders(), consoleLine == null ? null : run.Door(consoleLine)) { Seats = SeatProgress(run) };
 
     /// <summary>Every fact so far goes to the caller before the next stage spends anything.</summary>
     private void StageEnded(Run run, string stage, IProgress<CouncilProgressUpdate>? progress) =>
-        progress?.Report(Update(run, stage, $"Stage {stage} ended", $"Stage '{stage}' ended") with { StageFacts = run.Facts.ToArray() });
+        progress?.Report(Update(run, stage, $"Stage {stage} ended", $"Stage '{stage}' ended") with
+            { StageFacts = JsonSerializer.Deserialize<CouncilFact[]>(run.Door(JsonSerializer.Serialize(run.Facts))) });
 
     private static CouncilSeatProgress[] SeatProgress(Run run)
     {
@@ -986,7 +1004,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 }
                 // A retry reuses the exact consented body under a new request id (architecture §5 item 3).
                 var prepared = ordinal == 0 ? call.Prepared : call.Prepared with { RequestId = Guid.NewGuid().ToString("D"), MoreRoom = allowance };
-                prepared = prepared with { ReservedDollars = call.Reserved };
+                prepared = prepared with { ReservedDollars = call.Reserved, CouncilRun = run.AllowanceId };
                 call.InFlightOrdinal = ordinal;
                 EmitSeatProgress("connecting", $"{seatLabel} ({seat.Spec.ModelId.Value}) · connecting…", force: true);
                 var exec = await assistant.ExecuteConsentedAsync(
@@ -1054,6 +1072,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                         {
                             call.Validation = validation;
                             call.SourceReply = exec.SourceReply;
+                            seat.Answered = true;
                         }
                         call.Finished = true;
                     }
@@ -1638,7 +1657,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
     // ── Degradation (MRC-13): 3 → 2 → T2 → T1 with zero further requests ──────────────────────────────────────────
 
-    private static bool QuorumLost(Run run) => run.Seats.Count(s => s.Available) < 2;
+    /// <summary>The one rule: fewer than two seats that answer are no council. Between the stages a silent seat may still speak;
+    /// at the end it has not. A native review applies the same rule to its stored answers (<see cref="WingCouncilReport.ReviewOf"/>).</summary>
+    private static bool NoCouncil(Run run, bool atTheEnd = false) => run.Seats.Count(s => s.Available && (s.Answered || !atTheEnd)) < 2;
 
     private static Seat SeatOf(Run run, string id) => run.Seats.First(s => s.Id == id);
 
@@ -1714,6 +1735,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             CouncilOutcome.Cancelled => "Council cancelled. An aborted request may still be billed.",
             CouncilOutcome.FellBackToT2 => "Single-model strategy (council below quorum)",
             CouncilOutcome.FellBackToT1 => "Offline strategy (council unavailable)",
+            CouncilOutcome.SourceFailed when NoCouncil(run, atTheEnd: true) => "Not a council: fewer than two models answered", // COPY-2751
             _ when degraded => $"{seated}-model council ({lost} {(lost == 1 ? "seat" : "seats")} unavailable)",
             _ => $"{seated}-model council"
         };
@@ -1734,7 +1756,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         var rows = run.Ledger.Select(c => new CouncilCandidateLedgerRow(c.Display, c.Authors, c.Record.FoilDslBase64Chunks,
             c.Record.SourceBlake3, c.Record.SurfaceHash, c.ParentKey, c.Slug, c.Generation)).ToArray();
         var report = new WingCouncilReport(run.RunId, run.Consent.ConsentId, run.Consent.Packet.PacketBlake3,
-            run.Consent.Packet.BriefBlake3, run.Seed, versions, Snapshots(run), rows, run.Facts.ToArray());
+            run.Consent.Packet.BriefBlake3, run.Seed, versions, Snapshots(run), rows, run.Facts.ToArray()).Through(run.Door);
         report.VerifyArtifacts();
         return new CouncilRunResult(report, outcome, degraded, run.Lean, pick?.Key, runnerUp?.Key, badge, fallback, stopCode,
             run.Logical, run.Physical) { OfflineBaseline = baseline };

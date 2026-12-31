@@ -1015,7 +1015,7 @@ public static class StudioWingCouncilTests
             ("SourcePartial", every[..^1], "Design review incomplete. Missing: Google Gemini (converge). No design was applied.", false),
             ("SourceFailed", [every[0], RealFact("gone", "seat-unavailable", "open", new { seat = seats[1].SeatId, code = "ASSISTANT-AUTH-FAILED" }),
                 .. seats.Length > 2 ? [RealFact("gone2", "seat-unavailable", "open", new { seat = seats[2].SeatId, code = "ASSISTANT-AUTH-FAILED" })] : Array.Empty<CouncilFact>()],
-                "This is not a council: only Google Gemini was left. What it wrote is one model's opinion. Nobody challenged it, and there was no vote and no agreement. No design was applied.", false),
+                "This is not a council: only Anthropic was left. What it wrote is one model's opinion. Nobody challenged it, and there was no vote and no agreement. No design was applied.", false),
             ("SourceComplete", every, "Design review complete. Drafts received: 0. Drafts that passed the geometry check: 0. Inspect the model answers", true)
         })
         {
@@ -1558,7 +1558,13 @@ public static class StudioWingCouncilTests
             Require(!studio.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "CouncilWaitName_GoogleGemini"), "A model that has answered still counts as waiting.");
             string before = Row("Time", "XaiGrok");
             var second = Stopwatch.StartNew();
-            while (Row("Time", "XaiGrok") == before && second.ElapsedMilliseconds < 5_000) DrainUi(window);
+            // RunJobs alone never lets a timer of the window system fire, so the message loop itself runs here.
+            while (Row("Time", "XaiGrok") == before && second.ElapsedMilliseconds < 5_000)
+            {
+                var turn = new DispatcherFrame();
+                DispatcherTimer.RunOnce(() => turn.Continue = false, TimeSpan.FromMilliseconds(100));
+                Dispatcher.UIThread.PushFrame(turn);
+            }
             Require(Row("Time", "XaiGrok") != before, "The time stands still while the model works.");
             if (Environment.GetEnvironmentVariable("CFDW_COUNCIL_SHOT") is { Length: > 0 } shot)
             {
@@ -1752,14 +1758,14 @@ public static class StudioWingCouncilTests
             string hash3Seats = secondCard.CurrentConsent.ConsentId;
             Equal(3, secondCard.CurrentConsent.Seats.Count);
 
-            // Uncheck OpenAI in-situ -> rebinds live to 2-seat council (Anthropic + Gemini) with new ConsentId and 7 logical calls!
+            // Uncheck OpenAI in-situ -> rebinds live to 2-seat council (Anthropic + Gemini) with new ConsentId and at most 8 x 2 calls.
             oaiCheck.IsChecked = false;
             DrainUi(window);
             Equal(2, secondCard.CurrentConsent.Seats.Count);
             Require(secondCard.CurrentConsent.ConsentId != hash3Seats && secondCard.ApproveButton.IsEnabled,
                 "Unchecking 1 of 3 seats in-situ must rebind ConsentId live and keep Send enabled at 2-seat quorum.");
-            Require((secondCard.SummaryControl.Text ?? "").Contains("7 model calls", StringComparison.Ordinal),
-                $"Expected 2-seat bound '7 model calls' after unchecking 1 seat, got '{secondCard.SummaryControl.Text}'");
+            Require((secondCard.SummaryControl.Text ?? "").Contains("Up to 16 model calls; up to 32 requests", StringComparison.Ordinal),
+                $"Expected the bound of 2 seats, 16 model calls, after unchecking 1 seat, got '{secondCard.SummaryControl.Text}'");
 
             // Unchecking a 2nd seat drops below 2-model quorum -> disables Send and displays calm quorum notice!
             gemCheck.IsChecked = false;

@@ -88,6 +88,9 @@ public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket 
     /// the preview. What is spent and what is set aside for open requests never pass it together (<see cref="CouncilPurse"/>).</summary>
     public decimal? StopAtDollars { get; init; }
 
+    /// <summary>The person's amount for all runs of this computer together; null is no limit. The store applies it when the run starts.</summary>
+    public decimal? StopAtTotalDollars { get; init; }
+
     /// <summary>What earlier wing requests of this computer cost. Shown before the send; no term of the consent.</summary>
     public CouncilLedger Earlier { get; init; } = CouncilLedger.Empty;
 
@@ -165,6 +168,14 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
         return bytes;
     }
 
+    /// <summary>The same record after <paramref name="door"/> has seen every word of it at once.</summary>
+    public WingCouncilReport Through(Func<string, string> door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        string before = JsonSerializer.Serialize(this, Wire), after = door(before);
+        return after == before ? this : JsonSerializer.Deserialize<WingCouncilReport>(after, Wire) ?? throw new ContractError("WING-ARTIFACT-INVALID");
+    }
+
     public static WingCouncilReport Read(ReadOnlySpan<byte> utf8)
     {
         if (utf8.Length is 0 or > 4_194_304) throw new ContractError("WING-ARTIFACT-INVALID");
@@ -214,7 +225,8 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
     /// fact, so it can never count. Failed: no opening answer, or fewer than two seats left. Complete: each seat answered the
     /// three rounds and the coordinator, or its stand-in, closed. Everything else is Partial and names what is missing.
     /// </summary>
-    public static CouncilReview ReviewOf(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts)
+    /// <param name="countSilent">Reports of the first template counted a seat that never answered; they keep their state.</param>
+    public static CouncilReview ReviewOf(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts, bool countSilent = false)
     {
         var answered = facts.Where(f => f.Kind == "model-answer").Select(f => (Text(f.Data, "seat"), f.Stage)).ToHashSet();
         var lost = facts.Where(f => f.Kind == "seat-unavailable").Select(f => Text(f.Data, "seat")).ToHashSet();
@@ -229,10 +241,14 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
                 f.Data.TryGetProperty("withheld", out var flag) && flag.ValueKind == JsonValueKind.True)
             .Select(f => (SeatId: Text(f.Data, "seat")!, f.Stage)).ToArray();
         bool opened = answered.Any(a => a.Stage == "open");
-        bool belowQuorum = opened && seats.Count(s => !lost.Contains(s.SeatId)) < 2;
+        bool belowQuorum = opened && seats.Count(s => !lost.Contains(s.SeatId) && (countSilent || answered.Any(a => a.Item1 == s.SeatId))) < 2;
         return new(!opened || belowQuorum ? CouncilReviewState.Failed : missing.Count + withheld.Length > 0 ? CouncilReviewState.Partial : CouncilReviewState.Complete,
             belowQuorum, missing, withheld);
     }
+
+    /// <summary>The state of this stored review, by the rule of its own template.</summary>
+    public CouncilReview Review() => ReviewOf(Seats, Facts, countSilent: CountsSilentSeats());
+    public bool CountsSilentSeats() => Versions?.GetValueOrDefault("template.open") == "council-source-open/1";
 
     private static string? Text(JsonElement d, string name) =>
         d.ValueKind == JsonValueKind.Object && d.TryGetProperty(name, out var value) &&
@@ -254,7 +270,7 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
             if (fact.Kind == "terminal")
                 Check(Text(d, "pick") == null && Text(d, "runnerUp") == null &&
                     (Text(d, "outcome") is "Cancelled" or "StoppedByRefusal" ||
-                     Text(d, "outcome") == "Source" + ReviewOf(Seats, Facts).State));
+                     Text(d, "outcome") == "Source" + Review().State));
             if (fact.Kind is not ("model-answer" or "draft-assessment" or "draft-withheld")) continue;
             string? seat = Text(d, "seat");
             Check(seat != null && Seats.Any(s => s.SeatId == seat));

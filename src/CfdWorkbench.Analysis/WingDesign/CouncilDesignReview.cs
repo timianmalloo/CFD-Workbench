@@ -119,15 +119,16 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         report.VerifyArtifacts();
         // Counted from the drafts themselves: a stored verdict is a claim of the file.
         var drafts = Read(report).Where(a => a.Geometry != null).ToArray();
-        return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats, drafts.Length,
-            drafts.Count(a => a.Geometry!.Certified), Alone(report.Seats, report.Facts)) + Closing(report.Seats, report.Facts) + Stopped(report.Facts);
+        return Sentence(report.Review(), report.Seats, drafts.Length,
+            drafts.Count(a => a.Geometry!.Certified), Alone(report.Seats, report.Facts, report.CountsSilentSeats())) + Closing(report.Seats, report.Facts) + Stopped(report.Facts);
     }
 
-    /// <summary>The one seat that was never lost; null when more or none are left.</summary>
-    internal static string? Alone(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts)
+    /// <summary>The one seat that answered and was never lost; null when more or none are left.</summary>
+    internal static string? Alone(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts, bool countSilent = false)
     {
+        var spoke = facts.Where(f => f.Kind == "model-answer").Select(f => Text(f, "seat")).ToHashSet();
         var lost = facts.Where(f => f.Kind == "seat-unavailable").Select(f => Text(f, "seat")).ToHashSet();
-        string[] left = [.. seats.Select(s => s.SeatId).Where(id => !lost.Contains(id))];
+        string[] left = [.. seats.Select(s => s.SeatId).Where(id => !lost.Contains(id) && (countSilent || spoke.Contains(id)))];
         return left is [var one] ? one : null;
     }
 

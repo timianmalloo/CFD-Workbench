@@ -285,6 +285,15 @@ public sealed record AssistantAuditEntry(
 {
     /// <summary>The most that this request can cost, written before it goes out. Null for a request outside a council.</summary>
     public decimal? ReservedDollars { get; init; }
+    /// <summary>The run whose allowance this request is part of.</summary>
+    public string? CouncilRun { get; init; }
+}
+
+/// <summary>The amount that one run holds for itself until it is disposed; null dollars: it has no limit.</summary>
+public sealed class CouncilAllowance(decimal? dollars, IDisposable? held = null) : IDisposable
+{
+    public decimal? Dollars { get; } = dollars;
+    public void Dispose() => held?.Dispose();
 }
 
 public sealed record CredentialStoreResult(
@@ -324,6 +333,11 @@ public interface IAssistantSettingsStore
     Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default);
     Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
         => CountDailyRequestsUtcAsync(utcDate, ct);
+
+    /// <summary>Takes the allowance of one run: its own stop, or what earlier and running councils leave of a total for all runs, whichever is less.</summary>
+    // Adapter for in-memory harness stores, which hold one run at a time. The durable implementation decides under the lock of the store.
+    async Task<CouncilAllowance> TakeAllowanceAsync(string run, decimal? stop, decimal? total, CancellationToken ct = default) =>
+        new(CouncilLedger.Lesser(stop, total - CouncilLedger.Of(await ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false)).Total));
 
     // Adapter for in-memory harness stores. The durable implementation locks, checks and flushes before dispatch.
     async Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default)

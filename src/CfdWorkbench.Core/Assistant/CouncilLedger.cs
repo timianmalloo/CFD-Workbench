@@ -15,6 +15,9 @@ public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decima
 {
     public static readonly CouncilLedger Empty = new(0, 0, 0, 0, null, 0);
 
+    /// <summary>The smaller of two amounts; null is no limit.</summary>
+    public static decimal? Lesser(decimal? a, decimal? b) => a is { } x && b is { } y ? Math.Min(x, y) : a ?? b;
+
     /// <summary>What counts toward a total for all runs.</summary>
     public decimal Total => Measured + MayBeBilled + CutOff;
 

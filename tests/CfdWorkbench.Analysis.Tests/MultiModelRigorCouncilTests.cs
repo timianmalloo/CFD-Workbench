@@ -1318,23 +1318,22 @@ internal static partial class MultiModelRigorCouncilTests
         Equal((string?)null, noneResult.PickCandidateId);
         Equal(CouncilOutcome.AllVetoedFallbackToT1, noneResult.Outcome, Why(noneResult));
 
-        // Two seats and the coordinator is lost: the quorum held through review and repair, so the pick stands.
+        // Two seats and the coordinator is lost: one model is left, and one model is no council, whatever was reviewed before.
         var pair = OneSurvivor(new Fixture(seats: [A, O]));
         pair.FailFirstAttempt = missing.FailFirstAttempt;
         pair.FailSecondAttempt = missing.FailFirstAttempt;
         var pairResult = pair.RunAsync().GetAwaiter().GetResult();
-        Picked(pairResult, pairResult.Report.Facts.Single(f => f.Kind == "seat-unavailable").Data.GetProperty("code").GetString()!);
-        Equal(true, pairResult.DegradedQuorum);
+        Equal((string?)null, pairResult.PickCandidateId);
+        Equal(CouncilOutcome.FellBackToT2, pairResult.Outcome, Why(pairResult));
 
-        // The same loss with a standing veto on every wing: the fallback, no pick.
+        // The same loss with a standing veto on every wing: again no council, so no vetoes of a council either.
         var vetoed = new Fixture(seats: [A, O]);
         vetoed.Measure = none.MeasureScript;
         vetoed.FailFirstAttempt = missing.FailFirstAttempt;
         vetoed.FailSecondAttempt = missing.FailFirstAttempt;
         var vetoedResult = vetoed.RunAsync().GetAwaiter().GetResult();
-        Equal(CouncilOutcome.AllVetoedFallbackToT1, vetoedResult.Outcome, Why(vetoedResult));
+        Equal(CouncilOutcome.FellBackToT2, vetoedResult.Outcome, Why(vetoedResult));
         Equal((string?)null, vetoedResult.PickCandidateId);
-        Equal(2, vetoedResult.Report.Facts.Count(f => f.Kind == "disposition" && f.Data.GetProperty("reason").GetString() == "standing HardVeto"));
     }
 
     private static Fixture SharedSignature(AssistantProviderKind coordinator)
