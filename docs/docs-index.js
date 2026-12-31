@@ -33030,14 +33030,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-xs-r8-measured-sections",
       "path": "docs/proof/xs-r8-measured-sections/README.md",
-      "title": "XS r8 (rule, before the CFD lens's read): the section estimate against measured lift and drag of two cambered sections",
+      "title": "XS r8 (rule): the section estimate against measured lift and drag of two cambered sections",
       "type": "proof-pack",
       "status": "draft",
       "owner": "@timianmalloo",
       "phase": "eight waves, XS r8 (Ruling 431, part D4)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; the CFD lens reads the rule first, with its veto.",
+      "summary": "The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. The CFD lens cleared the rule with four changes, which it holds, before any comparison.",
       "tags": [
         "neuralfoil",
         "wind-tunnel",
@@ -33061,7 +33061,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b60333391d8c6b8e125f8448516a386acf74b454bfcd17352ae1482ad5c434d2"
+      "sourceSha256": "9b41cdb8a651bd204ff9c740c075dbc0d4dee24d87d964ef5039bcf02e9d677d"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38227,5 +38227,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "0fab2acb1c0f43d62d70c222a76ec2488eba71329b75221687c7985a72f947c8"
+  "graphSha256": "758f4140310d3d003f1489cd87292b0383b432401b1c284eb7f55e3b640929b2"
 };
