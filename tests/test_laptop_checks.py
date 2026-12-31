@@ -31,6 +31,7 @@ EXEMPT = {
     "T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged": HOSTED,
     "RunFromProduct_LiveWing_CancelThenConverge": "hours of a live solver, run by hand alone (CFDW_LIVE_WSL_WING=1)",
     "SolverTime_GpuThreshold_RequiresBothCpuComparisons": "a made-up time is its input; it measures none",
+    "LaptopChecks_KnownMiss_IsPrintedAndMustNotGrow": "the check of the budget functions themselves, on made-up times",
     "LaptopChecks_MedianOfThree_OneSlowSamplePassesTwoFail": "the check of the budget functions themselves, on made-up times",
 }
 
@@ -82,11 +83,11 @@ class LaptopCheckTests(unittest.TestCase):
                 self.assertTrue(mode == "-" or any(f'"{mode}"' in text for text in sources(project)))
 
     def test_each_timed_check_is_listed(self):
-        listed = {name for project, _, name, kind in rows() if project == "Desktop" and kind != "gpu"} | {"LaptopChecks_MedianOfThree_OneSlowSamplePassesTwoFail"}
+        listed = {name for project, _, name, kind in rows() if project == "Desktop" and kind != "gpu"} | {name for name in EXEMPT if name.startswith("LaptopChecks_")}
         texts = sources("Desktop")
         named = {mark[1] for text in map(without_readiness, texts) for mark in CHECK.finditer(text) if TIMED.search(mark[1])}
         self.assertEqual(sorted(named - listed), [])
-        self.assertEqual(unlisted(texts, listed, lambda body: re.search(r"LaptopChecks\.(?:Median)?Budget\(", body)), [])
+        self.assertEqual(unlisted(texts, listed, lambda body: re.search(r"LaptopChecks\.(?:(?:Median)?Budget|KnownMiss)\(", body)), [])
 
     def test_each_check_of_the_real_gpu_is_listed(self):
         listed = {name for _, _, name, kind in rows() if kind == "gpu"}
@@ -95,7 +96,7 @@ class LaptopCheckTests(unittest.TestCase):
 
     def test_each_budget_of_a_time_is_listed_or_exempt(self):
         listed = {name for _, _, name, kind in rows() if kind != "gpu"}
-        found = {name for project in PROJECTS for name in unlisted(sources(project), listed, lambda body: has_budget(body) or "LaptopChecks.MedianBudget(" in body)}
+        found = {name for project in PROJECTS for name in unlisted(sources(project), listed, lambda body: has_budget(body) or "LaptopChecks.MedianBudget(" in body or "LaptopChecks.KnownMiss(" in body)}
         self.assertEqual(sorted(found - set(EXEMPT)), [])
         self.assertEqual(sorted(set(EXEMPT) - found), [], "an exemption without its check")
 

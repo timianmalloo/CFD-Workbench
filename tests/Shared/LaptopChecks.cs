@@ -50,6 +50,16 @@ internal static class LaptopChecks
         Judge(median, budget, orEqual, FormattableString.Invariant($"{what} {median:F1} ms of {budget:0} ({each})"));
     }
 
+    /// <summary>
+    /// A budget that the product misses today, with the repair open. The figure is printed at every join under the name KNOWN MISS, so it
+    /// is not forgotten; it is red only over <paramref name="redOver"/>, so it cannot grow. The repair replaces the call by <see cref="Budget"/>.
+    /// </summary>
+    public static void KnownMiss(string what, double milliseconds, double budget, double redOver, string row)
+    {
+        string state = milliseconds <= budget ? "budget met: make this check judge it" : "KNOWN MISS, " + row;
+        Judge(milliseconds, redOver, false, FormattableString.Invariant($"{what} {milliseconds:F1} ms of {budget:0} ({state}; red over {redOver:0})"));
+    }
+
     private static void Judge(double milliseconds, double budget, bool orEqual, string figure)
     {
         figures.Add(figure);

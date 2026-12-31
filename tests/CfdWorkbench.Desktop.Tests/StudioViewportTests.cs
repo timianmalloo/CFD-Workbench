@@ -867,6 +867,7 @@ public static class StudioViewportTests
                 int tearCount = 0;
                 string? firstTear = null;
 
+                var firstPoll = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var reader = Task.Run(() =>
                 {
                     while (!cts.IsCancellationRequested)
@@ -898,8 +899,11 @@ public static class StudioViewportTests
                                 null);
                         }
                         Interlocked.Increment(ref pollCount);
+                        firstPoll.TrySetResult();
                     }
                 });
+                // On a busy machine the drawing could end before the pool started the reader. A reader that fails ends the wait too.
+                Task.WaitAny(firstPoll.Task, reader);
 
                 // Phase 1: Steady y+ mode while hammering both compositor invalidations and synchronous Draw(viewport).
                 for (int iter = 0; iter < 12; iter++)

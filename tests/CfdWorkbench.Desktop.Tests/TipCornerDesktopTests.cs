@@ -58,6 +58,7 @@ public static class TipCornerDesktopTests
     {
         DesktopChecks.Check("PerfCeiling_FreeDrag_TwoOfThreeRunsDecide", CheckTwoOfThree);
         DesktopChecks.Check("LaptopChecks_MedianOfThree_OneSlowSamplePassesTwoFail", CheckMedianOfThree);
+        DesktopChecks.Check("LaptopChecks_KnownMiss_IsPrintedAndMustNotGrow", CheckKnownMiss);
         DesktopChecks.Check("LaptopChecks_List_NamesEachCheckOnce", CheckLaptopList);
         DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite",
             () => CheckRunsAlone(mode => mode == DesktopHarness.CeilingMode, DesktopHarness.CeilingMode, 1));
@@ -124,6 +125,22 @@ public static class TipCornerDesktopTests
             string each = "(" + string.Join(", ", batch.Select(ms => ms.ToString("F1", CultureInfo.InvariantCulture))) + ")";
             if (slow != red || printed.Split(each).Length != 4)
                 throw new InvalidOperationException($"batches {each}: red {slow}, expected {red}, each frame printed in: {printed}");
+        }
+    }
+
+    private static void CheckKnownMiss()
+    {
+        foreach (var (ms, red, said) in new[] { (1900.0, false, "KNOWN MISS, a row"), (3001.0, true, "KNOWN MISS, a row"), (40.0, false, "make this check judge it") })
+        {
+            bool failed = false;
+            var console = Console.Out;
+            var kept = new StringWriter();
+            Console.SetOut(kept);
+            try { LaptopChecks.MedianOfThree("known", () => LaptopChecks.KnownMiss("toggle", ms, 50, 3000, "a row")); }
+            catch (BudgetException) { failed = true; }
+            finally { Console.SetOut(console); }
+            if (failed != red || !kept.ToString().Contains(said, StringComparison.Ordinal))
+                throw new InvalidOperationException($"{ms} ms: red {failed}, expected {red}, printed {kept}");
         }
     }
 

@@ -46,7 +46,8 @@ public static class StudioDesktopTests
     {
         DesktopChecks.Check("StudioDesktop_CommandTable_ViewStudioToggle_ModalFalseAndCtrlBackslash_AndZeroEvents", CheckCommandTableAndReflection);
         DesktopChecks.Check("StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench", CheckStartupDefaultAndMountBudget);
-        DesktopChecks.Check("StudioDesktop_CtrlBackslashToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench", CheckToggleSharedEditAndUndo);
+        DesktopChecks.Check("StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench", CheckToggleSharedEditAndUndo);
+        DesktopChecks.Check("StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss", CheckFirstToggleAfterEdit);
         DesktopChecks.Check("StudioDesktop_AllNineUxStates_AcrossAllThreeThemes_LayoutAndRenderCleanly", CheckNineStatesByThreeThemes);
         DesktopChecks.Check("StudioDesktop_SectionSliceCardAndViewport_BidirectionalSyncAndFiveCameraPresets", CheckSliceSyncAndCameraPresets);
         DesktopChecks.Check("StudioDesktop_ThreePartVerdict_SideBySideDelta_Ruling329D1_ClickableAction_AndCopyHygiene", CheckVerdictAndCopyHygiene);
@@ -982,7 +983,7 @@ public static class StudioDesktopTests
 
             if (window.IsStudioActive || !window.Shell.DockHost.IsVisible)
                 throw new InvalidOperationException("Ctrl+\\ did not switch from Studio to Manual Workbench.");
-            LaptopChecks.MedianBudget("toggle to Manual Workbench", toManualMs, 50, orEqual: true);
+            LaptopChecks.MedianBudget("warm toggle to Manual Workbench", toManualMs, 50, orEqual: true);
 
             // Manual Workbench PropertiesPane reflects the Studio edit on the shared controller
             double manualSpanMm = (window.Shell.Controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
@@ -1004,15 +1005,14 @@ public static class StudioDesktopTests
             controller.ApplySpan($"{manualEditedSpanMm:0}");
             Settle();
 
-            // Measure three Ctrl+\ back to Studio (< 50 ms)
+            // The first toggle after the edit has its own check (CheckFirstToggleAfterEdit). Then measure three warm Ctrl+\ back to Studio (< 50 ms)
+            PressKey(window, Key.OemPipe, KeyModifiers.Control);
+            Settle();
             var toStudioMs = new double[3];
             for (int trial = 0; trial < 3; trial++)
             {
-                if (trial > 0)
-                {
-                    PressKey(window, Key.OemPipe, KeyModifiers.Control);
-                    Settle();
-                }
+                PressKey(window, Key.OemPipe, KeyModifiers.Control);
+                Settle();
                 var clock = Stopwatch.StartNew();
                 PressKey(window, Key.OemPipe, KeyModifiers.Control);
                 clock.Stop();
@@ -1022,7 +1022,7 @@ public static class StudioDesktopTests
 
             if (!window.IsStudioActive || !window.StudioView.IsVisible)
                 throw new InvalidOperationException("Second Ctrl+\\ did not return to CFD Studio.");
-            LaptopChecks.MedianBudget("toggle to Studio", toStudioMs, 50, orEqual: true);
+            LaptopChecks.MedianBudget("warm toggle to Studio", toStudioMs, 50, orEqual: true);
             if (studio.StreamEntries.Count <= entriesBeforeManual ||
                 !studio.StreamEntries.Any(e => e.Kind == "manual-edit"))
                 throw new InvalidOperationException("Manual Workbench edit did not append a 1-line CLI receipt upon returning to Studio (UX-STU-2).");
@@ -1036,6 +1036,42 @@ public static class StudioDesktopTests
             double afterStudioCtrlZMm = (controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
             if (Math.Abs(afterStudioCtrlZMm - initialSpanMm) > 2.0)
                 throw new InvalidOperationException($"In-Studio Ctrl+Z with empty CommandInput did not undo manual edit back to {initialSpanMm:0.0} mm (got {afterStudioCtrlZMm:0.0} mm).");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>The way back to Studio after an edit in the Manual Workbench: 1.1 to 1.9 s against 50 ms (GV r3j, 2026-12-31). The best of three toggles hid it.</summary>
+    private static void CheckFirstToggleAfterEdit()
+    {
+        var window = new MainWindow(null, startInStudio: true) { Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle();
+            var controller = window.Shell.Controller;
+            Wait(controller.OpenExampleAsync());
+            Settle();
+            window.StudioView.SyncFromController();
+            for (int press = 0; press < 3; press++)   // there, back and there: only the edit is new
+            {
+                PressKey(window, Key.OemPipe, KeyModifiers.Control);
+                Settle();
+            }
+            if (window.IsStudioActive) throw new InvalidOperationException("The Manual Workbench is not open before the edit.");
+            int entries = window.StudioView.StreamEntries.Count;
+            controller.ApplySpan($"{Math.Round(controller.Estimates!.SpanMeters * 1000 + 25):0}");
+            Settle();
+            var clock = Stopwatch.StartNew();
+            PressKey(window, Key.OemPipe, KeyModifiers.Control);
+            clock.Stop();
+            Settle();
+            if (!window.IsStudioActive || window.StudioView.StreamEntries.Count <= entries)
+                throw new InvalidOperationException("The toggle did not bring the edit back to Studio.");
+            LaptopChecks.KnownMiss("first toggle to Studio after an edit", clock.Elapsed.TotalMilliseconds, 50, 3000,
+                "measured 1.1 to 1.9 s, repair open with the FR-037 investigation");
         }
         finally
         {
