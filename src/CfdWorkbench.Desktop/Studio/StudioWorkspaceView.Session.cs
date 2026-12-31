@@ -23,12 +23,7 @@ public sealed partial class StudioWorkspaceView
         bool restore = ShouldRestoreTranscript(persisted);
         if (persisted is not null)
         {
-            if (persisted.FoilReqs.Count > 0)
-            {
-                var parsedReq = FoilReq2Parser.Parse(StudioRecords.JoinChunks(persisted.FoilReqs[^1].DslLines));
-                if (parsedReq.IsValid && parsedReq.Document is not null)
-                    activeFoilReq = parsedReq.Document;
-            }
+            if (StoredBrief.Latest(persisted) is { } stored) activeFoilReq = stored;
             if (restore)
             {
                 activeUserRawBriefPrompt = RestoredWords(persisted);

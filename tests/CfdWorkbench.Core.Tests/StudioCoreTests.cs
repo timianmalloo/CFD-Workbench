@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Studio;
 using static CfdWorkbench.Core.Tests.IdentityTests;
 
@@ -121,6 +122,7 @@ internal static class StudioCoreTests
         Check("Studio_BriefExtractor_OpenWingGuardComparatorsAndRanges", TestBriefExtractorComparatorsRangesAndOpenWingGuard);
         Check("Studio_BriefExtractor_AWishForStiffnessIsNoNumber", TestStiffnessWish);
         Check("Studio_Narrative_AWingWithoutABriefHasNoTargets", TestDefaultsAreNoTargets);
+        Check("Studio_StoredBrief_TheOldDefaultOf28KnotsJudgesNothing", TestStoredBriefOfBefore);
         Check("Studio_EditIntentExtractor_ComparativeGrillingQuantifiedAutoRunAnd4StageOrder", TestEditIntentExtractorAndComparativeGrilling);
         Check("Studio_SetChordDimension_ValidatorSchemaEvalSuiteAnd4StagePlanning", TestSetChordDimensionValidatorSchemaAndPlanning);
         Check("Studio_SlashCommandAst_EveryFieldHasAuthoritativePerturbationCoverage", TestSlashCommandAstAuthoritativePerturbation);
@@ -392,6 +394,23 @@ internal static class StudioCoreTests
         var stated = Of("@stated");
         Must(stated.GoalEvaluations.Count(r => r.Status == "Gap") == 3, string.Join(" / ", stated.GoalEvaluations.Select(r => r.GoalName + " " + r.Status)));
         Must(stated.DesignIntentRecap == "Design target: wingfoil-race hydrofoil (advanced rider), rider mass 85 kg, span <= 1050 mm, cavitation target >= 28 kn, ud-hm-carbon-175 skin over core, bending <= 2 %.", stated.DesignIntentRecap);
+    }
+
+    /// <summary>The Studio's own brief once held 28 kn as stated by the person. In a project from then it judges nothing; a later 28 kn is the person's.</summary>
+    private static void TestStoredBriefOfBefore()
+    {
+        var doc = FoilReq2Parser.Parse("foilreq \"2.0\" { brief { discipline: wingfoil-race; skill: advanced; } rider { mass: 85 kg @defaulted; } water { kind: salt @defaulted; temp: 15 C @defaulted; } objectives { cavitation_ceiling: >= 28 kn high @stated; takeoff_speed: <= 9 kn medium @stated; } }").Document!;
+        FoilReq2Document Read(FoilReq2Document stored, DateTimeOffset at) => StoredBrief.Latest(StudioRecords.FinalizeSession(new StudioSessionRecord(Guid.NewGuid().ToString("D"), "s", at,
+            [StudioRecords.CreateFoilReqVersion(stored, "v1", createdUtc: at)], [], [], [], "")))!;
+        var before = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+        var old = Read(doc, before);
+        var narrative = StudioNarrativeBuilder.BuildNarrative(new StudioNarrativeInput(old, "r1", 0.88, 0.08, 9.7, LocalVCritKnots: 24, LocalTakeoffKnots: 8));
+        Must(old.FindObjective("cavitation_ceiling")!.Tag is { Kind: "@defaulted", Rationale: "Not known whether you stated it" } && !narrative.FullPlainText.Contains("28", StringComparison.Ordinal), narrative.FullPlainText);
+        Must(narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation screen").Status == "Computed" && narrative.GoalEvaluations.Single(r => r.GoalName == "Takeoff speed").Status == "Met", "the other goal still judges");
+        Must(RevisionGoalTargets.FromFoilReq2(old).Defaulted.Contains("vcrit_kn"), "the scorecard shows it and judges nothing");
+        Must(Read(doc, new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero)).FindObjective("cavitation_ceiling")!.Tag.Kind == "@stated", "a goal of today is the person's");
+        var other = doc with { Objectives = [.. doc.Objectives.Select(o => o.Key == "cavitation_ceiling" ? o with { Quantity = new(24, "kn") } : o)] };
+        Must(Read(other, before).FindObjective("cavitation_ceiling")!.Tag.Kind == "@stated", "24 kn was never a default");
     }
 
     private static void TestMauiBriefAndArch()

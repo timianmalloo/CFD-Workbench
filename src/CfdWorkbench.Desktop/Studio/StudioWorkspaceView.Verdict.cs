@@ -78,7 +78,7 @@ public sealed partial class StudioWorkspaceView
         }
         string key = KeyOf(request);
         if (verdictRun is { } running && running.Key == key) return latestVerdictKey == key ? Task.CompletedTask : running.Work;
-        if (latestVerdictKey == key && latestLocalEval is not null)
+        if (latestVerdictKey == key && latestLocalEval is { Screens: not null })
         {
             RebuildNarrative();
             return Task.CompletedTask;
@@ -148,8 +148,12 @@ public sealed partial class StudioWorkspaceView
 
     private void ShowVerdict(string key, StudioLocalEvaluation verdict)
     {
-        if (localEvalCache.Count >= 64) localEvalCache.Clear();
-        localEvalCache[key] = verdict;
+        // Only a whole verdict is kept: a run can be stopped between the verdict and its screens.
+        if (verdict.Screens is not null)
+        {
+            if (localEvalCache.Count >= 64) localEvalCache.Clear();
+            localEvalCache[key] = verdict;
+        }
         if (key != latestVerdictKey) assistantVerdictOverride = null;   // a rewritten summary belongs to one shape, brief and speed
         (latestLocalEval, latestVerdictKey) = (verdict, key);
         FlowViewport.StiffnessGhost = verdict.Stiffness;

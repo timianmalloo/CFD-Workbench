@@ -221,6 +221,17 @@ internal static class StudioLocalPointTests
             both.Add(FormattableString.Invariant($"{wing} {atTen:0.0} / {low:0.0}"));
         }
         Console.WriteLine("ST-R6 lowest speed at 10 degrees / inside every limit, kn: " + string.Join("; ", both));
+        // The screens and the span take the same function: a heavy rider reads one lowest speed.
+        foreach (double kg in new[] { 98.0, 150.0 })
+        {
+            var (source, shape) = Wing("made");
+            var heavy = new StudioLocalLoad(kg * 9.80665, false, kg);
+            var water = StudioLocalPoint.WaterOf(Brief());
+            double low = WingLowestSpeed.Knots(source, heavy.Newtons, water.Rho)!.Value;
+            var screens = Screens("made", TenToTwenty, Brief(kg), out var point, heavy);
+            Equal(Math.Max(10, low), screens.Pressure.Single(p => p.Role == StudioSpeedRole.Lowest).SpeedKn, $"{kg} kg: the pressure screen against {low} kn");
+            Equal(low, StudioLocalPoint.LowestLift(shape, heavy, water), $"{kg} kg: the span");
+        }
         var local = Verdict("made", TenToTwenty, Brief());
         Equal(WingLowestSpeed.Knots(Wing("made").Source, 90 * 9.80665, local.Water!.Rho), local.TakeoffKnots, "the verdict takes the same function");
         Equal(true, StudioVerdictWords.Of(local, UnitPreferences.RiderDefault())!.LowestSpeed!.StartsWith("The front wing alone carries 90 kg from ", StringComparison.Ordinal), "the load is named");
@@ -355,6 +366,13 @@ internal static class StudioLocalPointTests
         var request = new StudioVerdictRequest(source, "r1", brief, stated) { SeedPresetId = wing == "made" ? "downwind" : wing, Load = load };
         local = StudioLocalPoint.Work(request, shape, null, CancellationToken.None);
         return StudioVerdictScreens.Take(request, shape, local, CancellationToken.None);
+    }
+
+    /// <summary>The made wing with a brief of 10 to 20 kn: its verdict with the screens, and the first flagged drag at 20 kn in newtons.</summary>
+    internal static (StudioLocalEvaluation Local, double DragN) FlaggedVerdict()
+    {
+        var screens = Screens("made", TenToTwenty, Brief(), out var local);
+        return (local with { Screens = screens }, ((WingSpeedDrag.Flagged)screens.Flagged.Single().Drag!).Drag.DragNcrit2N);
     }
 
     private static void FlaggedBeside()

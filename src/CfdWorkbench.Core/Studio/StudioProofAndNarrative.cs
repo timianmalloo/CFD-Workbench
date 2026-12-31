@@ -334,12 +334,15 @@ public static class StudioNarrativeBuilder
             Counts: counts) { Local = input.LocalWords };
     }
 
+    /// <summary>The words that a drag above the checked range never stands without (Ruling 425).</summary>
+    public const string FlaggedWords = "computed, not validated";
+
     /// <summary>Verifies user-facing copy carries zero <c>LAB-01</c> superlatives and zero <c>FR-020</c> internal IDs.</summary>
     public static bool IsCopyClean(string? text, out string? violation)
     {
         violation = null;
         if (string.IsNullOrWhiteSpace(text)) return true;
-        text = text.Replace("computed, not validated", "computed", StringComparison.Ordinal);   // it denies the claim that the lint looks for (Ruling 425)
+        text = text.Replace(FlaggedWords, "computed", StringComparison.Ordinal);   // it denies the claim that the lint looks for (Ruling 425)
 
         var lab = Lab01CopyLint.CheckText(text);
         if (!lab.Passed)

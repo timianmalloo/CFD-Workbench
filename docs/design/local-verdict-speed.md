@@ -311,3 +311,6 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 - **Computed, not Measured.** Rows without a target read "Computed".
 - **The terms of the method** (Reynolds number, Ncrit) stand behind Details and not in the row of the flagged drag.
 - **Pressure screen:** the row says how much of the available pressure is used, in per cent.
+- **The assistant's rewrite** is refused when it holds a drag above the checked range without "computed, not validated" in the same sentence, or with a word beside it that claims a check. The local text then stands. The assistant's own lint refuses "validated" in any sentence, so today a rewrite never names such a drag.
+- **The 28 kn of the old built-in brief** judges nothing in a project from before 2027: it is not known who stated it. `StoredBrief` is the one place for this rule; TV r3 adds the words of the person as evidence there.
+- **Only a verdict with its screens is kept.** A run that is stopped between the two is worked out again.

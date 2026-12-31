@@ -171,8 +171,7 @@ public partial class ComparePane
 
     private static RevisionGoalTargets ActiveGoals(AuthoringSession session)
     {
-        if (session.ReadStudioSession()?.FoilReqs.LastOrDefault() is { } studio &&
-            FoilReq2Parser.Parse(StudioRecords.JoinChunks(studio.DslLines)) is { IsValid: true, Document: { } req2 })
+        if (session.ReadStudioSession() is { } studio && StoredBrief.Latest(studio) is { } req2)
             return RevisionGoalTargets.FromFoilReq2(req2);
         if (session.ReadNotebookSession()?.Requirements.LastOrDefault() is { } notebook &&
             FoilReqParser.Parse(NotebookRecords.JoinChunks(notebook.DslLines)) is { IsValid: true, Document: { } req1 })

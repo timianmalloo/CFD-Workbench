@@ -56,6 +56,7 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
+        Check("Studio_Orchestrator_ByokLoopbackWithholdsAFlaggedDragWithoutItsWords", OrchestratorByokFlaggedDragKeepsItsWords);
         Check("Studio_Numerals_ARankOfOurOwnTextSupportsNoNumber", RankIsNoEvidence);
         Check("Studio_Orchestrator_ByokLoopbackTakesListMarksOut_AndChecksWhatItShows", OrchestratorByokListMarks);
         Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
@@ -1315,6 +1316,39 @@ internal static class StudioAnalysisTests
         var quoted = RunConsented(rig.Orchestrator, input, ledger);
         Must(quoted.Mode == "withheld" && quoted.UngroundedNumerals.SequenceEqual(planted.Select(n => $"{n}")), $"a quotation of the count has no exemption: {quoted.Mode} [{string.Join(",", quoted.UngroundedNumerals)}]");
         Must(StudioOrchestrator.FindUngroundedNumerals("The tip has 57 mm.", [], $"It has 5{counts.MetWords}7 mm.", counts).Count == 1, "the texts on both sides of a count do not become one new number");
+    }
+
+    /// <summary>
+    /// Ruling 425: a drag above the checked range stands in the ledger, so its number has support. It is shown only in one sentence with
+    /// "computed, not validated", and never beside a word that claims a check of it. The ledger names it, so the check starts there.
+    /// </summary>
+    private static void OrchestratorByokFlaggedDragKeepsItsWords()
+    {
+        var (local, drag) = StudioLocalPointTests.FlaggedVerdict();
+        var input = StudioOrchestrator.BuildNarrativeInput(local, null, StudioLocalPointTests.Brief(), "r1");
+        var ledger = StudioOrchestrator.BuildLedger(local, null, null);
+        string newtons = drag.ToString("0.0", CultureInfo.InvariantCulture), whole = drag.ToString("0", CultureInfo.InvariantCulture);
+        string[] refused =
+        [
+            $"The front wing has {newtons} N of drag at 20 kn.",
+            $"At 20 kn its drag is only {newtons} N, which the checked data confirms.",
+            $"At 20 kn its drag is {newtons} N, computed, not validated, and the checked data confirms it.",
+            $"At 20 kn its drag is {newtons} N, computed, not validated. A measurement verifies this.",
+            $"At 20 kn the drag is about {whole} newtons. It is computed, not validated.",
+        ];
+        string[] shown = ["The wing runs at 13.5 kn inside your range."];
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. refused.Concat(shown).Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
+        var wrong = new List<string>();
+        foreach (string text in refused)
+            if (RunConsented(rig.Orchestrator, input, ledger) is not { Mode: "withheld" } reply || reply.Text != reply.Grounded.FullPlainText) wrong.Add("shown: " + text);
+        foreach (string text in shown)
+            if (RunConsented(rig.Orchestrator, input, ledger) is { Mode: not "assistant" } reply) wrong.Add($"{reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.CopyViolation} {reply.ErrorCode}: {text}");
+        Must(wrong.Count == 0, "a flagged drag and its words: " + string.Join("; ", wrong));
+        // Each sentence is refused by this rule itself. The assistant's own lint refuses "validated" in any sentence, so today it withholds the cleared words too.
+        string[] passed = [.. refused.Where(t => StudioOrchestrator.FlaggedWithoutWords(t, ledger) is null)];
+        Must(passed.Length == 0, "the rule lets through: " + string.Join("; ", passed));
+        Must(StudioOrchestrator.FlaggedWithoutWords($"At 20 kn its drag is {newtons} N, computed, not validated.", ledger) is null && StudioOrchestrator.FlaggedWithoutWords(input.LocalWords!.Flagged!, ledger) is null, "the cleared words stand");
+        Must(StudioOrchestrator.FlaggedWithoutWords($"The drag is {drag / 9.80665:0.00} kg at 20 kn.", ledger) is not null && StudioOrchestrator.FlaggedWithoutWords($"The drag is {newtons} N.", []) is null, "in kilograms too, and nothing without a flagged fact");
     }
 
     /// <summary>V-26: the ranks of our own list of next actions are positions, so they support no number in the reply.</summary>

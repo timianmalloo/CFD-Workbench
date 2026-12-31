@@ -821,7 +821,7 @@ public sealed class StudioOrchestrator
             foreach (var flagged in local.Screens?.Flagged ?? [])
                 if (flagged.Drag is WingSpeedDrag.Flagged { Drag: var drag })
                 {
-                    string at = string.Create(CultureInfo.InvariantCulture, $"drag at {flagged.SpeedKn:0.##} kn, computed, not validated");
+                    string at = string.Create(CultureInfo.InvariantCulture, $"drag at {flagged.SpeedKn:0.##} kn, {StudioNarrativeBuilder.FlaggedWords}");
                     Add(at + " (more disturbed inflow)", drag.DragNcrit2N, "N", source);
                     Add(at + " (less disturbed inflow)", drag.DragNcrit4N, "N", source);
                 }
@@ -899,6 +899,41 @@ public sealed class StudioOrchestrator
         }
     }
 
+    /// <summary>
+    /// What is wrong with a drag above the checked range in <paramref name="prose"/>; null when nothing is. Its number needs
+    /// <see cref="StudioNarrativeBuilder.FlaggedWords"/> in its own sentence, and no word there or in the sentences beside it that claims a
+    /// check. A number that happens to equal such a drag is refused too: the local text then stands, which is always right.
+    /// </summary>
+    public static string? FlaggedWithoutWords(string prose, IReadOnlyList<StudioGroundedFact> ledger)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        // The view shows a force in the unit of the setting, and the ledger holds newtons.
+        double[] values = [.. ledger.Where(f => f.Name.Contains(StudioNarrativeBuilder.FlaggedWords, StringComparison.Ordinal))
+            .SelectMany(f => new[] { f.Value, f.Value / GoalStateVersion.StandardGravity, Labels.Force(f.Value, Units.Imperial) })];
+        if (values.Length == 0 || string.IsNullOrWhiteSpace(prose)) return null;
+        string[] sentences = [.. SentenceEndRegex.Split(prose).Where(s => !string.IsNullOrWhiteSpace(s))];
+        for (int i = 0; i < sentences.Length; i++)
+        {
+            if (!ForceNumberRegex.Matches(sentences[i]).Any(m => IsFlagged(m.Value))) continue;
+            if (!sentences[i].Contains(StudioNarrativeBuilder.FlaggedWords, StringComparison.OrdinalIgnoreCase)) return $"a drag that is {StudioNarrativeBuilder.FlaggedWords} stands without these words";
+            string around = string.Join(" ", sentences[Math.Max(0, i - 1)..Math.Min(sentences.Length, i + 2)]).Replace(StudioNarrativeBuilder.FlaggedWords, "", StringComparison.OrdinalIgnoreCase);
+            if (ClaimedCheckRegex.Match(around) is { Success: true } claim) return $"\"{claim.Value}\" beside a drag that is {StudioNarrativeBuilder.FlaggedWords}";
+        }
+        return null;
+
+        bool IsFlagged(string token)
+        {
+            int decimals = token.Contains('.') ? token.Length - token.IndexOf('.') - 1 : 0;
+            return double.TryParse(token, NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double value)
+                && values.Any(v => Math.Abs(Math.Round(v, Math.Min(decimals, 15), MidpointRounding.AwayFromZero) - value) < 1e-9);
+        }
+    }
+
+    private static readonly Regex SentenceEndRegex = new(@"(?<=[.!?])\s+|[\r\n]+", RegexOptions.CultureInvariant);
+    // A number that is no force by its own unit, or that names the inflow, is not taken for a drag.
+    private static readonly Regex ForceNumberRegex = new(@"(?<![\w.,])(?<!Ncrit\s*)\d+(?:,\d{3})*(?:\.\d+)?(?![\w.,]*\d)(?!\s*(?:kn\b|knots?\b|°|deg|%|percent|mm\b|cm|m\b|km/h|mph|ft\b))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex ClaimedCheckRegex = new(@"\b(?:confirm|validat|verif|check|prove[ns]?\b|proof|measur|certif|reliabl|accurate)\w*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
     private static readonly Lazy<IReadOnlySet<string>> DefaultKnowledgeIds = new(() =>
         new HashSet<string>(KnowledgeRetriever.LoadEmbedded().Entries.Select(e => e.Id), StringComparer.Ordinal));
 
@@ -963,7 +998,7 @@ public sealed class StudioOrchestrator
 
         string prose = text.Trim();
         var numerals = FindUngroundedNumerals(prose, ledger, grounded.FullPlainText, grounded.Counts);
-        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
+        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation) && (violation = FlaggedWithoutWords(prose, ledger)) is null;
         return numerals.Count > 0 || !clean
             ? Reply(grounded, grounded.FullPlainText, "withheld", clock, numerals, clean ? null : violation)
             : Reply(grounded, prose, "assistant", clock);
@@ -1084,7 +1119,7 @@ public sealed class StudioOrchestrator
         }
 
         var numerals = FindUngroundedNumerals(prose, prepared.Ledger, report.ExplanationText);
-        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
+        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation) && (violation = FlaggedWithoutWords(prose, prepared.Ledger)) is null;
         return numerals.Count > 0 || !clean
             ? ExplainReply(report, report.ExplanationText, "withheld", clock, numerals, clean ? null : violation)
             : ExplainReply(report, prose, "assistant", clock);

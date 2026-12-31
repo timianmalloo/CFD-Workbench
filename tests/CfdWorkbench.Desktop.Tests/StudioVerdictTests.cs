@@ -24,6 +24,7 @@ internal static class StudioVerdictTests
         DesktopChecks.Check("StudioVerdict_WindowAnswersWhileItRuns", WindowAnswers);
         DesktopChecks.Check("StudioVerdict_ANewerEditCancelsTheOlderRun", NewerEditCancels);
         DesktopChecks.Check("StudioVerdict_ANewBriefReplacesTheEstimate", NewBriefReplaces);
+        DesktopChecks.Check("StudioVerdict_AStoppedRunIsNotShownAsWhole", StoppedRunIsNotWhole);
         DesktopChecks.Check("StudioVerdict_TwoSpeedsAreNotCompared", NotCompared);
         DesktopChecks.Check("StudioVerdict_OneUnitThatOfTheSetting", OneUnit);
     }
@@ -193,6 +194,26 @@ internal static class StudioVerdictTests
         Require(!ReferenceEquals(studio.LatestLocalEvaluation, first), "the older verdict stands for the newer brief");
         StudioDesktopTests.WaitIdle(controller, studio);
         Require(studio.LatestLocalEvaluation!.Point!.SpeedKn == 12 && first.Point!.SpeedKn == 13.5, $"12 kn after 13.5: {studio.LatestLocalEvaluation.Point.SpeedKn}");
+    });
+
+    /// <summary>A run that is stopped between its verdict and its screens leaves nothing that stands for the whole when the same brief comes back.</summary>
+    private static void StoppedRunIsNotWhole() => WithSeed("", (controller, studio) =>
+    {
+        const string first = "/wing brief 90 kg rider, 10 to 20 kn, water 22 °C", second = "/wing brief 90 kg rider, cruise 12 kn, water 22 °C";
+        string Brief() => FoilReq2Serializer.ComputeContentHash(studio.ActiveFoilReq!);
+        Do(studio, second);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Do(studio, first);
+        string stopped = Brief();
+        for (var clock = Stopwatch.StartNew(); studio.LatestLocalEvaluation is null && clock.Elapsed.TotalSeconds < 20; Thread.Sleep(1)) Dispatcher.UIThread.RunJobs();
+        var part = studio.LatestLocalEvaluation;
+        Require(studio.IsWorkingOutVerdict && part is { Screens: null }, "the check stops the run after the verdict and before its screens");
+        Do(studio, second);
+        Require(!ReferenceEquals(studio.LatestLocalEvaluation, part), "the verdict of the other brief takes its place");
+        Do(studio, first);
+        Require(Brief() == stopped, "the same brief comes back");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.LatestLocalEvaluation is { Screens: not null }, "the verdict that came back has no flagged line and no pressure screen");
     });
 
     private static void NotCompared() => WithSeed("90 kg rider, 10 to 18 kn, water 15 °C", (controller, studio) =>

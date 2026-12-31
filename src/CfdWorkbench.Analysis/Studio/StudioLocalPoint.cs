@@ -119,7 +119,8 @@ public static class StudioLocalPoint
                 }
                 most = good;
             }
-            MostCl = most == StudioSolvePlan.MaxHoldAlphaDeg ? BracketCl : Cl(most, cancellation);
+            // The search starts from an angle inside. Where 0 degrees is not, no lift is inside, and the wing has no lowest speed.
+            MostCl = most == StudioSolvePlan.MaxHoldAlphaDeg ? BracketCl : Inside(most, cancellation) ? Cl(most, cancellation) : 0;
         }
 
         public byte[] Source { get; }
@@ -163,9 +164,9 @@ public static class StudioLocalPoint
         return (Math.Max(low, LowestLift(shape, load, water)), high);
     }
 
-    /// <summary>The lowest speed at which the wing carries the load inside the lift method; 0 without a load.</summary>
+    /// <summary>The one lowest speed (<see cref="WingLowestSpeed"/>) as a limit: 0 without a load, and beyond every speed when the wing has none.</summary>
     internal static double LowestLift(Shape shape, StudioLocalLoad? load, WaterRecord water) =>
-        load is null ? 0 : shape.MostCl > 0 ? Math.Sqrt(load.Newtons / (0.5 * water.Rho * shape.AreaM2 * shape.MostCl)) / Knot : double.PositiveInfinity;
+        load is null ? 0 : WingLowestSpeed.Knots(load.Newtons, water.Rho, shape.AreaM2, shape.MostCl) ?? double.PositiveInfinity;
 
     /// <summary>The water of the brief: kind, temperature and density from one row of the table.</summary>
     public static WaterRecord WaterOf(FoilReq2Document? brief)
