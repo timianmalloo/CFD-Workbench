@@ -5601,7 +5601,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bc3d91b86e3c0f74eb859f69d83b6ccd10b6614a23dd37ca4ce6149cc90d53ef"
+      "sourceSha256": "876db605838adae1a7d9277266299526caada18d4b987e345d3f1aa3a34c87df"
     },
     {
       "id": "design-m12b-points",
@@ -15361,7 +15361,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "73be8ad46be86e56e09a26093732a6e1610da75e5b8ed887ed969b824f8bd2c9"
+      "sourceSha256": "b827c6685f8001185b152fed919ab8c10616e7a076d1c823cf46ed643831093c"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -38507,5 +38507,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ee92a3fe3bac9ded8f9b0b28f880e795478432e3d35d5b159c770c5f04f2015d"
+  "graphSha256": "6899b8309d3abba2cfbf2a081140edb7fb2e6467a28b4b228bfc82f65b714054"
 };
