@@ -11,7 +11,7 @@
 # machine (Ruling 410 D1; the rows are in tools/join-ring.sh --self-test), 1 otherwise.
 #
 # --group (CI, one job for each): `analysis-k/n` runs part k of n of the Analysis harness alone; `rest` runs everything else but
-# Desktop. The groups of tests.yml are together the whole run (tests/test_ci_groups.py). A run without it is whole.
+# Desktop. The job `whole` of tests.yml proves that the groups were the whole run (tools/ci_whole_run.py). A run without it is whole.
 #
 # TMPDIR is set to a directory under the repository because the store tests refuse symlinked paths and a temp root can be one.
 set -uo pipefail
