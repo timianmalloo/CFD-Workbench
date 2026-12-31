@@ -134,6 +134,7 @@ internal static class WingGoalSeekVerb
         public double? TemperatureC;
         private string? convertedFrom;
         private string? unownedTemperature;
+        private string? assumedCelsius;
         public bool HasAnyFlag;
 
         public bool TryConsume(string flag, string[] args, ref int index)
@@ -180,7 +181,7 @@ internal static class WingGoalSeekVerb
                 // The stored prompt is historical context. Only a new prompt can conflict with the saved record.
                 if (prompt is null) return;
             }
-            var (kind, degrees, original) = StudioBriefExtractor.ReadWingWater(prompt ?? "", out var words);
+            var (kind, degrees, original) = StudioBriefExtractor.ReadWingWater(prompt ?? "", out var words, out assumedCelsius);
             unownedTemperature = words.Unowned;
             convertedFrom = original;
             if (TemperatureC is < 0 or > 50)
@@ -201,9 +202,14 @@ internal static class WingGoalSeekVerb
             }
         }
 
-        public Task WriteTemperatureNoticeAsync(TextWriter output, bool json) =>
-            unownedTemperature is null ? Task.CompletedTask : (json ? Console.Error : output).WriteLineAsync(
-                $"I read a temperature '{unownedTemperature}' but it was not used for water. Write 'water at 18 C' to state it.");
+        public async Task WriteTemperatureNoticeAsync(TextWriter output, bool json)
+        {
+            var writer = json ? Console.Error : output;
+            if (assumedCelsius != null)
+                await writer.WriteLineAsync($"I read '{assumedCelsius}' as Celsius because no scale was given.");
+            if (unownedTemperature != null)
+                await writer.WriteLineAsync($"Possible temperature not used for water: '{unownedTemperature}'. Write 'water at 18 C' to state it.");
+        }
 
         public WingDesignBrief CompileBrief()
         {

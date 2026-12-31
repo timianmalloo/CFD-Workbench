@@ -88,6 +88,8 @@ internal static class WingCouncilCliTests
             await Check("WingCouncilCli_Water_Owner" + name, _ => CheckPromptAsync(prompt, expected));
         await Check("WingCouncilCli_Water_OwnerTable", OwnerTableAsync);
         await Check("WingCouncilCli_Water_OwnerNotice", OwnerNoticeAsync);
+        await Check("WingCouncilCli_Water_Riders", RiderWaterAsync);
+        await Check("WingCouncilCli_Water_Fixtures", FixtureWaterAsync);
         await Check("WingCouncilCli_Water_Brackish", dir => RefusedWaterAsync("brackish water at 18 C", "brackish", "fresh", "salt"));
         await Check("WingCouncilCli_Water_Contradiction", dir => RefusedWaterAsync("water at 18 C, water at 22 C", "temperatures", "one", "18 C"));
         await Check("WingCouncilCli_Water_MixedUnits", async dir =>
@@ -270,13 +272,26 @@ internal static class WingCouncilCliTests
     private static readonly string[] BriefFlags = ["--discipline", "downwind", "--load-n", "1050", "--speeds-kn", "9.5,14,19.5"];
     private const string FreshTake = "a fresh take on a downwind wing for the open sea";
 
-    private static async Task CheckPromptAsync(string prompt, double? expected)
+    private static async Task<WingDesignBrief> CheckPromptAsync(string prompt, double? expected, params string[] unused)
     {
-        var text = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--prompt", prompt, "--json"]);
+        // The serial harness can read the same stderr notice as a JSON caller.
+        using var error = new StringWriter();
+        var previous = Console.Error;
+        string text;
+        try
+        {
+            Console.SetError(error);
+            text = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--prompt", prompt, "--json"]);
+        }
+        finally { Console.SetError(previous); }
         var brief = JsonSerializer.Deserialize<WingDesignBrief>(text, JsonSerializerOptions.Web)!;
         Require(brief.Water.TemperatureC == (expected ?? 15) && brief.WaterTemperatureDefaulted == (expected is null) &&
             (expected != null || brief.WaterTemperatureConvertedFrom == null),
             $"{prompt} gave {brief.Water.TemperatureC:R} C, defaulted={brief.WaterTemperatureDefaulted}");
+        foreach (string words in unused)
+            Require(error.ToString().Split('\n').Any(line => line.Contains($"'{words}'") && line.Contains("not used for water")),
+                $"Missing notice for '{words}' in '{prompt}'. Received '{error}'");
+        return brief;
     }
 
     private static async Task OwnerTableAsync(string dir)
@@ -291,8 +306,8 @@ internal static class WingCouncilCliTests
         foreach (string foreign in new[] { $"{owner} {value}", $"{value} {owner}" })
         {
             await CheckPromptAsync(foreign, null);
-            await CheckPromptAsync($"{foreign}, 16 C water", 16);
-            await CheckPromptAsync($"water 16 C and {foreign}", 16);
+            await CheckPromptAsync($"{foreign}, 16 C water", 16, value);
+            await CheckPromptAsync($"water 16 C and {foreign}", 16, value);
             count += 3;
         }
         foreach (string owner in new[] { "water", "sea", "lake", "river", "salt water", "fresh water" })
@@ -302,7 +317,68 @@ internal static class WingCouncilCliTests
             await CheckPromptAsync($"{value} {owner}", 20);
             count += 2;
         }
+        Require(count == 792, $"Checked {count} sentences");
         Console.WriteLine($"Water temperature ownership checked {count} sentences");
+    }
+
+    private static async Task RiderWaterAsync(string dir)
+    {
+        await CheckPromptAsync("It's 30 degrees out but the water's only 16 C.", 16, "30 degrees");
+        await RefusedWaterAsync("Water is usually 18 to 22 C in summer.", "18 to 22 C", "one water temperature");
+        var florida = await CheckPromptAsync("Water's about 72 F here in Florida, air 85 F.", 22.22222222222222, "85 F");
+        Require(florida.WaterTemperatureConvertedFrom == "72 F", "Missing Fahrenheit source");
+        await CheckPromptAsync("North Sea, water 14c, air 12c, 90 kg.", 14, "12c");
+        await RefusedWaterAsync("Cold water, 8 C in winter and 19 C in summer.", "8 C in winter and 19 C", "one water temperature");
+        const string fresh = "fresh water around 20 degrees";
+        var brief = await CheckPromptAsync(fresh, 20);
+        Require(brief.Water.SalinityGPerKg == 0 && brief.WaterKindDefaulted == false, fresh);
+        string receipt = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--prompt", fresh]);
+        Require(receipt.Contains("20 degrees") && receipt.Contains("Celsius"), receipt);
+        await CheckPromptAsync("water's about 72", null, "72");
+        await CheckPromptAsync("water 20", null, "20");
+        await CheckPromptAsync("water 18c", 18);
+        await CheckPromptAsync("the water here is 18 C", 18);
+        await CheckPromptAsync("lake’s 68f", 20);
+        await CheckPromptAsync("water 16 C, air 16 C", 16, "16 C");
+        await CheckPromptAsync("sea 16 C. Ocean’s maybe 19, then 23.", 16, "19", "23");
+        await CheckPromptAsync("river 20, 90 kg", null, "20");
+        await CheckPromptAsync("ocean 20 C", null, "20 C");
+        await CheckPromptAsync("water 0 degrees", 0);
+        await CheckPromptAsync("water 40 degrees", 40);
+        await CheckPromptAsync("water 41 degrees", null, "41 degrees");
+        string other = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--prompt",
+            "Water 0.45 m deep, 90 kg, 85L, 10 to 22 kn, 12 kts, 700 cm2, 11%, 950mm, 12 cm, 3 years. Air 25 C. I am 30."]);
+        Require(!other.Contains("not used for water"), other);
+    }
+
+    private static async Task FixtureWaterAsync(string dir)
+    {
+        string folder = Path.Combine("tests", "fixtures", "wing-brief");
+        await CheckPromptAsync(File.ReadAllText(Path.Combine(folder, "human-prompt-2026-12-30.txt")), 22);
+        await CheckPromptAsync(File.ReadAllText(Path.Combine(folder, "human-prompt-2-structured.txt")), null);
+        var cases = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(folder, "brief-styles.json"))).GetProperty("briefs");
+        Require(cases.GetArrayLength() >= 37, "Incomplete brief-style corpus");
+        foreach (var item in cases.EnumerateArray())
+        {
+            string prompt = string.Join("\n\n", item.GetProperty("messages").EnumerateArray().Select(message =>
+                string.Join("\n", message.EnumerateArray().Select(line => line.GetString()))));
+            var water = item.GetProperty("readings").EnumerateArray().FirstOrDefault(r => r.GetProperty("quantity").GetString() == "waterTempC");
+            // The fixture supplies the temperature. Name the numeric readings left for a question independently.
+            switch (item.GetProperty("name").GetString()!.Split('-')[0])
+            {
+                case "a03": case "a13": case "n03c": await CheckPromptAsync(prompt, null); break; // typo or words only
+                case "a05": case "a06": case "a15": await CheckPromptAsync(prompt, null, "18"); break;
+                case "a08": await CheckPromptAsync(prompt, null, "18 °C"); break;
+                case "n03e": await CheckPromptAsync(prompt, null, "16-degree", "25-degree"); break;
+                case "n03g": await CheckPromptAsync(prompt, null, "14 to 18 °C", "25 °C"); break;
+                case "n03a": await CheckPromptAsync(prompt, 16, "25 °C"); break;
+                case "n03b": await CheckPromptAsync(prompt, 16, "25C"); break;
+                case "n03d": await CheckPromptAsync(prompt, 16, "77 °F"); break;
+                case "n03f": await CheckPromptAsync(prompt, 16, "60.8 °F", "25 °C"); break;
+                default: await CheckPromptAsync(prompt, water.ValueKind == JsonValueKind.Undefined ? null : water.GetProperty("min").GetDouble()); break;
+            }
+        }
+        Console.WriteLine($"Checked two human prompts and {cases.GetArrayLength()} brief styles");
     }
 
     private static async Task OwnerNoticeAsync(string dir)
@@ -323,7 +399,7 @@ internal static class WingCouncilCliTests
         await CheckPromptAsync("water at 16 C and 20 C air", 16);
         await CheckPromptAsync("water at 16 C and air 20 C", 16);
         await CheckPromptAsync("90kg rider in 22 degree Celsius sea water (maui)", 22);
-        await CheckPromptAsync("water at 16 C, 20 °C air and 68 F", 16);
+        await CheckPromptAsync("water at 16 C, 20 °C air and 68 F", 16, "20 °C", "68 F");
         await CheckPromptAsync("salt water at 68 F and water 20 C", 20);
         await CheckPromptAsync("fresh water at 21,5 °C", 21.5);
         await CheckPromptAsync("20 degrees in the ocean", 20);
