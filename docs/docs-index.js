@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "61bbcfb18b9af6035e2299bfdbad841367ddf2636bc258437a3e9dd022755a91"
+      "sourceSha256": "26f463009101f017127f1f54cbed5cbd7f5a6a7b84f916619eb7ae8f72d515c9"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -9217,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "50a875edcb6cc3f4fd5eb5076a3a351a6f4e07e45c865e524ad075c5efbbf796"
+      "sourceSha256": "f7eb580c0a02809c558c26bc805e3c4710a08fea7b6537416f11eb43c1d8dc05"
     },
     {
       "id": "domain-experts",
@@ -15324,7 +15324,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b827c6685f8001185b152fed919ab8c10616e7a076d1c823cf46ed643831093c"
+      "sourceSha256": "f32041497d76aaca47ab9addb95266d42a14bab7fb917feef795aff545ed2496"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -23627,7 +23627,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "88551686a374531b7cc3e5e66ddfa38f453d5553930d00bd47697288bea22918"
+      "sourceSha256": "8efb454f174726339ae35b1d9be474ff04d83ee7078a52c3c70885c3909bc1d5"
     },
     {
       "id": "proof-cpv-captures",
@@ -38631,5 +38631,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "df626ca65374082705bbc6cc4ae8380ca52ea6290c3155b74c857c998aa2a9d9"
+  "graphSha256": "91b4755517739a85fd150030934bc6b733de382dbed07c399db38282a78e8bc0"
 };

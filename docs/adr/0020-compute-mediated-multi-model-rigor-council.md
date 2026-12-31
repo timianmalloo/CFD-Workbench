@@ -112,13 +112,18 @@ nobody closed. The decision above allowed no call to repair either. For a native
 - **Output allowance.** It is the documented maximum of the model, not the value in the settings. The consent shows it.
 - **Time.** A council sets no time limit. The person sees the wait for each model and can drop any of them, the last but one
   too. With one model left there is no council: the result is shown as one model's opinion, without a vote or an agreement.
-- **Whole replies.** A reply counts only after the provider's own closing event. A stream that ends before it is cut.
+  The rule holds in every stage and in both formats. A model that never answered counts as absent at the end.
+- **Whole replies.** A streamed reply counts only when the provider's own closing event says that it is whole. Every other end is a cut or a
+  stated failure, however good its text looks.
+- **Keys.** The whole record of a run passes one scrub for every saved key before it is stored or shown, whoever wrote the text.
 - **Money.** The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set an amount in dollars;
   it is off by default. Before a request goes out, the most that it can cost is set aside. What is spent and what is set
   aside never pass the amount together. A request without a reported cost counts in full, and a repeat is judged when it
-  would go out. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another
+  would go out. Only the usage of the closing event settles a request. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another
   round, the council closes with what it has. The amount of each request is on disk before the request leaves, so a run
-  that was cut off is named at the next start and counts toward a total for all runs.
+  that was cut off is named at the next start and counts toward a total for all runs. A run takes its whole amount in the store,
+  under the lock of the store, before its first request, and gives the rest back when it ends. So two runs at once share one total.
+  A run without an amount can use any sum: beside it, a run with a total does not start.
 
 The consent still binds every request: packet, seats, templates and both bounds. [Ruling 442](../notes/rulings.md) (part D3) sets
 the bound of 8n and its conditions, in place of the 3n + 1 of Ruling 370. CN r7 builds under that part. This amendment stays

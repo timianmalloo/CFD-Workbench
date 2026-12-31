@@ -5261,3 +5261,18 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `tools/check-push-range.py`: the pre-push hook, `.github/workflows/range.yml`, and `--check-active` in the readiness ring. Its
   self-test plants each class in a middle commit that the next commit takes out. Residual: pixels are looked at by a reader, who signs with
   `Pictures-seen:`, and a name that no shape shows is known only to a machine that bears it or to the private list of a clone.
+
+## 2026-12-31 · ONE-DOOR · A rule kept at the place that was named, and not at the door that all pass
+
+- **Class.** A rule holds for every path, and the code keeps it on the paths that someone has listed. The next path is open.
+- **Instances.** CN r7, two reads of GPT-6.3 Astra. (1) A key was scrubbed in three fields of a reply; a fourth field reached the stored report.
+  (2) A clean end of a stream was refused; an end that said "incomplete" passed. (3) A native review of one model was refused; a council from
+  numbers still gave a pick, and a check asked for it. (4) Money was set aside before a request, and set free by the first count of usage, not
+  the last. (5) Each run kept its amount; two runs at once kept two.
+- **Near.** TEST-A: a check can state the wrong rule. Three checks of this round did, and were turned round.
+- **Sweep.** Every way in which a reply ends, for four providers; every text that leaves a run (report, stage file, progress line); every stage
+  at which a model can be lost; every start of a run.
+- **Derive.** Name the one point that all paths pass, and keep the rule there: the end of the transport, the seal of the record, one function
+  for "is this a council", the lock of the store. A list of forbidden cases is replaced by the one allowed case.
+- **Prevent.** The fifteen `CouncilSequence_*` checks: each plays a whole course for each provider, not one call. The overlap check is red with
+  the old formula planted. Residual: a reply that is not streamed has no closing event; the council always streams from a provider.

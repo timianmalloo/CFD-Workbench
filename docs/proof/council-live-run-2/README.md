@@ -30,7 +30,7 @@ Written on 2026-12-31, before the run. The Coordinator makes the run, with the b
 ## What it is expected to cost
 
 Dollars at the list prices read on 2026-12-31, with the largest request of each round in the first run. Before a round goes out,
-the most that all its requests can cost is set aside. When a reply reports its usage, that sum is free again and only the
+the most that all its requests can cost is set aside. When the closing event of a reply reports its usage, that sum is free again and only the
 real cost stays. So a round needs what is spent before it plus the sum that it sets aside.
 
 | Round | Set aside | Likely cost | Spent before it, likely | Needed for it |
