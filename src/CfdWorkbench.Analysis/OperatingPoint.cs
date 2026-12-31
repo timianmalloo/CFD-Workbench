@@ -1,4 +1,5 @@
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis;
 
@@ -40,7 +41,27 @@ public static class OperatingPoints
     public const double DefaultTemperatureC = 15;
 
     /// <summary>Standard seawater absolute salinity, g/kg (the design manifest's salt row, §5.6).</summary>
-    public const double SaltSalinityGPerKg = 35.16504;
+    public const double SaltSalinityGPerKg = SetupStore.SaltSalinityGPerKg;
+
+    /// <summary>A stated field in the latest Studio brief takes precedence over the project's goal.
+    /// Missing fields remain open for the caller to label as defaults.</summary>
+    public static (double? TemperatureC, double? SalinityGPerKg) ProjectWater(AuthoringSession session)
+    {
+        var goal = session.ReadSetup()?.GoalStates.LastOrDefault();
+        var origin = goal?.WaterProvenance;
+        double? temperature = origin == DisciplinePresets.DefaultWater || origin == DisciplinePresets.DefaultWaterTemperature
+            ? null : goal?.Water.TemperatureC;
+        double? salinity = origin == DisciplinePresets.DefaultWater || origin == DisciplinePresets.DefaultWaterKind
+            ? null : goal?.Water.SalinityGPerKg;
+        if (session.ReadStudioSession()?.FoilReqs.LastOrDefault() is { } latest)
+        {
+            var water = FoilReq2Parser.Parse(StudioRecords.JoinChunks(latest.DslLines)).Document?.Water
+                ?? throw new ContractError("ANA-INPUT-WATER", "Cannot read the saved Studio brief.");
+            if (water.TempTag.Kind == "@stated") temperature = water.ToWaterRecord().TemperatureC;
+            if (water.KindTag.Kind == "@stated") salinity = water.Kind == "fresh" ? 0 : SaltSalinityGPerKg;
+        }
+        return (temperature, salinity);
+    }
 
     /// <summary>A Custom operating point (DR-ANA-9): speed in m/s, α in degrees, h_ref in metres or null for "depth not set".</summary>
     public static OperatingPoint Custom(double speed, double alphaDeg, double? hRef) =>

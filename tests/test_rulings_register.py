@@ -560,6 +560,7 @@ NOT_READERS = {
     "docs/ai-forward-pack/scripts/coord_rulings.py": "the one definition",
     "docs/ai-forward-pack/scripts/docs-graph.py": "a comment on a limit; each volume is an ordinary source",
     "tools/check-docs.py": "the graph headroom walk; each volume is an ordinary source",
+    "tools/check-push-range.py": "names the files that may be large; reads no ruling",
     "tests/test_fr051_coord_resume.py": "writes a fixture register",
     "tests/test_wave3_repo_gates.py": "writes a fixture register",
     "tests/test_rulings_register.py": "these checks; the flag check copies the register and reads it for no result",

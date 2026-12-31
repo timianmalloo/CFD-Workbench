@@ -15,8 +15,11 @@ the managed block below.
   `tests/test_*.py`); run it when src/, tests/ or a build file changed. Each project is an xunit v3 assembly around a
   console harness: `tests/HarnessTests.cs` runs the harness once (`<assembly> --harness`, from the repo root) and reports
   every `PASS`/`FAIL`/`SKIP` line as one test, so `dotnet test CFDWorkbench.slnx` and an IDE test explorer work too. CI
-  (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects on `windows-latest` (x64) and `windows-11-arm` (ARM64) runners (`--no-desktop`:
-  the Desktop harness samples pixels and focus and needs a real display, so it runs on the developer machines) and
+  (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects and the Desktop harness, each in parts, on `windows-latest` (x64) and
+  `windows-11-arm` (ARM64) runners; its job `whole` proves that the parts were everything (`tools/ci_whole_run.py`). The timed
+  checks and the real GPU stay on the laptop: `tests/laptop-checks.txt`, run by `tools/laptop-checks.sh`. A join may rest on a
+  hosted run of the exact merge (`CFDW_HOSTED_RUN=<run id>`, judged by `tools/check-hosted-run.py`). After the last join of a
+  day, `tools/desktop-daily.sh` runs the whole Desktop harness on the laptop. CI also runs
   `tools/check-docs.py` on Ubuntu for every push to main. `tools/readiness-ring.sh` is the local readiness ring run at
   every code join per `docs/coordination/join.json` (`tools/readiness-ring.sh --self-test` runs on every join); there is no
   test-count budget.
@@ -27,6 +30,10 @@ the managed block below.
 - `run-tests.sh` runs Desktop first beside Core on half the processors, then Analysis and Cli, and keeps the full Desktop
   log in `.tmp-tests/Desktop-harness.log` (`MARGIN`, `SUITE-TIME`, `STARTUP-SPLIT`): 12 slots beside co-load starved
   the 400 ms dispatcher check and the optimize check's 30 s wait (track B, 2026-12-03).
+- A fresh clone runs `bash tools/setup-clone.sh` once: it switches on the tracked hooks (`tools/hooks`). Before each push
+  `tools/check-push-range.py` judges every commit that the push publishes; `.github/workflows/range.yml` does it again for main and
+  for pull requests with their text. A commit that adds a picture needs a line `Pictures-seen: <who>`: look for names and folders first. A false red gets a line with its reason in
+  `tools/push-range-allow.txt`; never `--no-verify`: it leaves no trace.
 - Messages between the two laptops (ARM64 and x64 GPU) go through `tools/xmsg.py` and `docs/coordination/xmsg.jsonl`; run `py -3.15 tools/xmsg.py unread --as <arm64|x64-gpu> --mark` after `git fetch` and merge, at the start of every task (`docs/coordination/second-machine-gpu.md`, Messages).
 - A proof folder is a short note plus the script that reproduces it (`docs/proof/wsl-preflight` is the shape);
   large captures stay out of git. Windows-facing work is bash in WSL or Git bash, never PowerShell.

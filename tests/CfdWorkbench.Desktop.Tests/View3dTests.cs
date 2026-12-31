@@ -418,6 +418,23 @@ public static class View3dTests
             Equal("3D view: Front.", fixture.Host.StatusStrip.Text, "announced");
         });
 
+        // FR-034: a hit test reads the last frame that was rendered, and not the layout. Here the last frame has the F button
+        // where the S button now is.
+        DesktopChecks.Check("View3d_CubeFaceClick_RightAfterACameraChange_ReachesTheFaceShownNow", () =>
+        {
+            var fixture = Fixture.Shared();
+            var iso = fixture.Camera;
+            for (int turn = 0; turn < 20; turn++)
+            {
+                fixture.Reset(iso.Orbit(-90, 0));
+                fixture.Rendered();
+                fixture.Reset(iso);
+                var side = fixture.View.Faces.Single(face => face.Camera == NamedCamera.Side);
+                fixture.ClickView(Lerp(side.Centre, side.Corners[2], 0.6));
+                Equal<NamedCamera?>(NamedCamera.Side, fixture.Camera.Name, $"turn {turn}");
+            }
+        });
+
         DesktopChecks.Check("View3d_CubeChevron_Orbits90", () =>
         {
             var fixture = Fixture.Shared();
@@ -1163,11 +1180,20 @@ public static class View3dTests
             EndDrag(local + steps[^1], modifiers);
         }
 
+        /// <summary>Waits until the renderer has drawn the layout of now.</summary>
+        public void Rendered()
+        {
+            var drawn = Avalonia.Rendering.Composition.ElementComposition.GetElementVisual(Window)!.Compositor.RequestCompositionBatchCommitAsync().Rendered;
+            Pump(() => drawn.IsCompleted, "a rendered frame");
+        }
+
         public void ClickView(Point local)
         {
             using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
             var at = ToWindow(local);
-            // Hit-test as the window would, so a press on a cube button reaches the button, not the view.
+            // Hit-test as the window would, so a press on a cube button reaches the button, not the view. A person presses on
+            // what is drawn, so the frame comes first.
+            Rendered();
             var target = (Window.InputHitTest(at) as Interactive) ?? View;
             target.RaiseEvent(new PointerPressedEventArgs(target, pointer, Window, at, 1,
                 new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None));

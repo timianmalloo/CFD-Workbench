@@ -337,6 +337,18 @@ def dirty_fence(j: Join, branch: str, log) -> None:
     raise SystemExit(EXIT_DIRTY)
 
 
+def _hosted_run(root: Path) -> str:
+    """The hosted run that tools/join-ring.sh judged in this join. An id that is only in the environment is not one."""
+    path = root / ".tmp-readiness" / "hosted-run.txt"
+    return f" hosted_run={path.read_text(encoding='utf-8').strip()}." if path.is_file() else ""
+
+
+def _timed_figures(root: Path) -> str:
+    path = root / ".tmp-readiness" / "laptop-figures.txt"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    return " timed checks: " + " | ".join(line.removeprefix("FIGURES ") for line in lines) + "." if lines else ""
+
+
 def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> int:
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -456,7 +468,11 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
              "--skill", SKILL, "--kind", "skill", "--tier", "T1", "--fan-out", "0",
              "--prompt", "the join of {0} into {1}".format(args.branch or "the resolved merge", branch_now),
              "--summary", "{0} recount_seconds={1} (docs_only={2}).".format(
-                 args.audit_summary, recount_seconds, args.docs_only),
+                 args.audit_summary, recount_seconds, args.docs_only)
+             # CFD-Workbench, Ruling 433 D4: the hosted run that the join rests on stands in its audit entry.
+             + _hosted_run(root)
+             # Ruling 433 D5: every figure of the timed checks, as the ring of this join wrote them.
+             + _timed_figures(root),
              "--goal", args.audit_goal, "--done-when", args.audit_done_when,
              "--signal-verification-path", "true", "--signal-verification-executed", "true",
              "--signal-acceptance-met", "true"]
@@ -1036,6 +1052,19 @@ def self_test() -> int:
     r2_case("R2 registry: no .agents/artifacts.yml refused before the merge, exit 14", registry_refused(None))
     r2_case("R2 registry: an invalid registry refused before the merge, exit 14", registry_refused("no colon here\n"))
     r2_case("R2 registry: a missing audit hub is created and committed by the join", hub_missing)
+    def hosted_run_in_audit(root, args, lines, run):
+        # A run id in the environment is not proof: only the one that the join's ring judged and wrote down is recorded.
+        os.environ["CFDW_HOSTED_RUN"] = "7654321"
+        try:
+            status = run()
+        finally:
+            del os.environ["CFDW_HOSTED_RUN"]
+        unjudged = "hosted_run" in git(root, "show", "HEAD:docs/audit/audit-log.jsonl")
+        (root / ".tmp-readiness").mkdir()
+        (root / ".tmp-readiness/hosted-run.txt").write_text("1234567\n", encoding="utf-8", newline="\n")
+        return status == 0 and not unjudged and _hosted_run(root) == " hosted_run=1234567."
+
+    r2_case("CFD-Workbench: only a judged hosted run stands in the audit entry", hosted_run_in_audit)
     r2_case("R2 case A: post-fence write stays dirty, outside commit; post-commit check exits 7", late_write)
     r2_case("R2 case B: untracked overwrite refusal names path and exits 13", refusal)
     r2_case("R2 case B: tracked overwrite refusal names path and exits 13", tracked_refusal)
