@@ -36,11 +36,15 @@ readiness_known_names() {
   readiness_known_lines "$1" | awk -F'|' '{ gsub(/^[ \t]+|[ \t\r]+$/, "", $1); print $1 }'
 }
 
-# known-file, rulings.md, pin. Each entry is `name | reason | clearing track | Ruling NN`, every field non-empty, and
-# NN is a `### Ruling NN ` heading in rulings.md (C4); the entry count equals the pin.
+# known-file, repository root, pin. Each entry is `name | reason | clearing track | Ruling NN`, every field non-empty,
+# and NN is a heading in the ruling register under the root, in any of its volumes (C4); the entry count equals the pin.
 readiness_known_check() {
-  local file="$1" rulings="$2" pin="$3" bad=0 count=0 line name reason track ruling extra
+  local file="$1" root="$2" pin="$3" bad=0 count=0 line name reason track ruling extra py="" out rc
   if [ ! -f "$file" ]; then echo "READINESS-FAIL known-failures file missing: $file"; return 1; fi
+  # The register is validated first, whether the file has entries or none.
+  py=$(bash "$READINESS_HERE/ensure-python.sh" --check) || { echo "READINESS-FAIL $py"; return 1; }
+  out=$($py "$READINESS_HERE/../docs/ai-forward-pack/scripts/coord_rulings.py" --root "$root" check 2>&1) || {
+    echo "READINESS-FAIL the register cannot be read: $out"; return 1; }
   while IFS= read -r line; do
     count=$((count + 1))
     IFS='|' read -r name reason track ruling extra <<< "$line"
@@ -55,8 +59,13 @@ readiness_known_check() {
       "Ruling "[0-9]*) ;;
       *) echo "READINESS-FAIL known-failures line cites no ruling: $line"; bad=1; continue;;
     esac
-    if ! grep -q "^### ${ruling} " "$rulings" 2>/dev/null; then
-      echo "READINESS-FAIL known-failures line cites ${ruling}, which is not a heading in $rulings"; bad=1
+    # coord_rulings reads every volume. Exit 1 is "not a heading"; anything else is "not checked", never read as 1.
+    out=$($py "$READINESS_HERE/../docs/ai-forward-pack/scripts/coord_rulings.py" --root "$root" has "${ruling#Ruling }" 2>&1)
+    rc=$?
+    if [ "$rc" -eq 1 ]; then
+      echo "READINESS-FAIL known-failures line cites ${ruling}, which is not a heading in the register of $root"; bad=1
+    elif [ "$rc" -ne 0 ]; then
+      echo "READINESS-FAIL the register cannot be read for ${ruling} (exit $rc): $out"; bad=1
     fi
   done < <(readiness_known_lines "$file")
   if [ "$count" -ne "$pin" ]; then
@@ -150,7 +159,7 @@ readiness_main() {
 readiness_run() {  # repo
   local root="$1" exe known log status start stale
   known="$root/tests/readiness-known-failures.txt"
-  readiness_known_check "$known" "$root/docs/notes/rulings.md" "$READINESS_KNOWN_PIN" || return 1
+  readiness_known_check "$known" "$root" "$READINESS_KNOWN_PIN" || return 1
   exe="$root/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests.exe"
   [ -f "$exe" ] || exe="$root/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
   if [ ! -f "$exe" ]; then echo "READINESS-FAIL no Release Desktop test exe under $READINESS_EXE_DIR (the join's test ring builds it)"; return 1; fi
@@ -187,7 +196,7 @@ readiness_self_test() {
     fi
   }
   plant() { printf '%s\n' "$@" > "$dir/log"; }
-  rulings="$dir/rulings.md"; printf '%s\n' '### Ruling 81 — x' '### Ruling 297 — y' '### Ruling 298 — z' > "$rulings"
+  mkdir -p "$dir/root/docs/notes"; rulings="$dir/root/docs/notes/rulings.md"; printf '%s\n' '### Ruling 81 — x' '### Ruling 297 — y' '### Ruling 298 — z' > "$rulings"
   known="$dir/known.txt"; printf '%s\n' '# name | reason | clearing track | Ruling NN' 'Readiness_Listed | slow on ARM64 | N2 | Ruling 297' > "$known"
 
   # The verdict on planted logs (C3).
@@ -213,15 +222,27 @@ readiness_self_test() {
   expect "a listed check that did not appear prints LISTED-STALE" 0 "LISTED-STALE Readiness_Listed did not appear" readiness_verdict "$dir/log" 0 "$known"
 
   # The known-failures file (C4).
-  expect "a well-formed known-failures line holds" 0 "" readiness_known_check "$known" "$rulings" 1
+  expect "a well-formed known-failures line holds" 0 "" readiness_known_check "$known" "$dir/root" 1
   printf '%s\n' 'Readiness_X | slow | N2 | Ruling 999' > "$dir/bad1"
-  expect "a line citing a ruling that is not in rulings.md fails" 1 "Ruling 999, which is not a heading" readiness_known_check "$dir/bad1" "$rulings" 1
+  expect "a line citing a ruling that is not in the register fails" 1 "Ruling 999, which is not a heading" readiness_known_check "$dir/bad1" "$dir/root" 1
   printf '%s\n' 'Readiness_X | slow |  | Ruling 297' > "$dir/bad2"
-  expect "a line without a clearing track fails" 1 "needs name | reason | clearing track" readiness_known_check "$dir/bad2" "$rulings" 1
-  expect "a line count off the pin fails" 1 "the pin (READINESS_KNOWN_PIN) is 0" readiness_known_check "$known" "$rulings" 0
+  expect "a line without a clearing track fails" 1 "needs name | reason | clearing track" readiness_known_check "$dir/bad2" "$dir/root" 1
+  expect "a line count off the pin fails" 1 "the pin (READINESS_KNOWN_PIN) is 0" readiness_known_check "$known" "$dir/root" 0
   r="$(cd "$READINESS_HERE/.." && pwd -P)"
+  rm -rf "$dir/split"; mkdir -p "$dir/split/docs/notes"; printf '%s\n' '# none' > "$dir/none"
+  expect "no entries: a register that cannot be read still fails" 1 "RULINGS-VOLUME-MISSING" readiness_known_check "$dir/none" "$dir/split" 0
   expect "the committed file's rulings exist and its count is the pin ($READINESS_KNOWN_PIN)" 0 "" \
-    readiness_known_check "$r/tests/readiness-known-failures.txt" "$r/docs/notes/rulings.md" "$READINESS_KNOWN_PIN"
+    readiness_known_check "$r/tests/readiness-known-failures.txt" "$r" "$READINESS_KNOWN_PIN"
+  # A register in volumes (RULINGS-READERS-CLOSED): a missing volume is named, never read as "not a heading".
+  "$(bash "$READINESS_HERE/ensure-python.sh" --check)" -c 'import sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path
+import coord_rulings as c
+c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))' "$r/docs/ai-forward-pack/scripts" "$dir/split"
+  printf '%s\n' 'Readiness_X | slow | N2 | Ruling 298' > "$dir/second"
+  expect "a ruling of volume 2 is found" 0 "" readiness_known_check "$dir/second" "$dir/split" 1
+  rm "$dir/split/docs/notes/rulings-2.md"
+  expect "a missing volume 2 is named" 1 "RULINGS-VOLUME-MISSING  docs/notes/rulings-2.md" readiness_known_check "$dir/second" "$dir/split" 1
+  rm "$dir/split/docs/notes/rulings.md"
+  expect "a missing volume 1 is named" 1 "RULINGS-VOLUME-MISSING  docs/notes/rulings.md" readiness_known_check "$dir/second" "$dir/split" 1
 
   # The whole step against scratch repos and a stubbed harness.
   make_repo() {  # <repo>: one commit with the files the step reads; the stub exe is written after the inputs
@@ -307,7 +328,7 @@ readiness_self_test() {
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 40 ]; then echo "SELFTEST FAIL $total of 40 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 44 ]; then echo "SELFTEST FAIL $total of 44 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }
