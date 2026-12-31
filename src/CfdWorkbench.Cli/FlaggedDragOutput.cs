@@ -23,7 +23,7 @@ internal static class FlaggedDragOutput
         var runs = session.ReadRuns().Runs.Where(stored => stored.Integrity == RunIntegrity.Intact)
             .GroupBy(stored => stored.Run.RunId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Last().Run, StringComparer.Ordinal);
         return runId => runId is not null && runs.TryGetValue(runId, out AnalysisRun? run) && run.Strips.Count > 0 && session.AcceptedSourceOf(run.Inputs.AcceptedId) is { } source &&
-            CfdWorkbench.Analysis.WingDesign.WingShapeSteps.ArchTurn(source, run.Settings.SpanSpacing, run.Settings.NSpanPerHalf) is { } bend ? Labels.LatticeStep(bend.Channel, bend.SpanMm) : null;
+            CfdWorkbench.Analysis.WingDesign.WingShapeSteps.ArchTurn(source) is { } bend ? Labels.LatticeStep(bend.Channel, bend.SpanMm) : null;
     }
 
     private static object? Member(double knots, WingSpeedDrag drag) => drag switch

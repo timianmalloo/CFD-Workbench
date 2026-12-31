@@ -473,7 +473,8 @@ public sealed class MultiFidelityGoalSeeker
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, null, assessment.Code ?? "DSL-NOT-ASSESSED", assessment.Reason);
 
         string sourceBlake3 = Identity.Blake3(patched);
-        if (edits.Count > 0 && WingShapeSteps.Of(patched) is { } step)
+        // A trial of the search alone: the unchanged recipe has a vector of zeros, and the check only informs about it.
+        if (vector.Any(v => v != 0) && WingShapeSteps.Of(patched) is { } step)
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, WingShapeSteps.RefusalCode, string.Create(CultureInfo.InvariantCulture, $"The {step.Channel} changes within less span than the lattice resolves, {step.SpanMm:0} mm from the root."));
         // The search moves the edges of the wing, so each stated size is held against the built wing again. One that gave way in the recipe is known.
         var known = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(baselineBytes, "recipe", 0));

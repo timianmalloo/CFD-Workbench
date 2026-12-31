@@ -26,31 +26,34 @@ public static class WingShapeSteps
     /// <summary>The worst step on the strips of the search and on twice as many, or null.</summary>
     public static WingShapeStep? Of(byte[] source) => Of(source, MultiFidelityGoalSeeker.Tier2Strips, 2 * MultiFidelityGoalSeeker.Tier2Strips);
 
-    /// <summary>A turn of the arch that these strips do not resolve, or null. This alone marks a stored wing, and the drag of a wing that a person drew.</summary>
-    public static WingShapeStep? ArchTurn(byte[] source, string spacing, params int[] stripsPerHalf) =>
-        stripsPerHalf.SelectMany(n => Changes(source, n, spacing)).Where(s => s.Channel == "arch" && s.Change > s.Allowed).MaxBy(s => s.Change);
+    /// <summary>
+    /// A turn of the arch that 24 or 48 strips a half do not resolve, or null. This alone marks a stored wing, and the drag of a wing that a person
+    /// drew. The two grids are fixed, whatever a run uses: on fewer strips a smooth gull would be marked and a fence would escape.
+    /// </summary>
+    public static WingShapeStep? ArchTurn(byte[] source) =>
+        new[] { MultiFidelityGoalSeeker.Tier2Strips, 2 * MultiFidelityGoalSeeker.Tier2Strips }.SelectMany(n => Changes(source, n)).Where(s => s.Channel == "arch" && s.Change > s.Allowed).MaxBy(s => s.Change);
 
     /// <summary>The worst step on these lattices.</summary>
     internal static WingShapeStep? Of(byte[] source, params int[] stripsPerHalf)
     {
         WingShapeStep? worst = null;
         foreach (int strips in stripsPerHalf)
-            foreach (var step in Changes(source, strips, "cosine"))
+            foreach (var step in Changes(source, strips))
                 if (step.Change > step.Allowed && (worst is null || step.Change / step.Allowed > worst.Change / worst.Allowed)) worst = step;
         return worst;
     }
 
     /// <summary>The largest change of each curve over three neighbouring strips of a half.</summary>
-    internal static IReadOnlyList<WingShapeStep> Largest(byte[] source, int stripsPerHalf) => [.. Changes(source, stripsPerHalf, "cosine").GroupBy(c => c.Channel).Select(g => g.MaxBy(c => c.Change)!)];
+    internal static IReadOnlyList<WingShapeStep> Largest(byte[] source, int stripsPerHalf) => [.. Changes(source, stripsPerHalf).GroupBy(c => c.Channel).Select(g => g.MaxBy(c => c.Change)!)];
 
-    private static IEnumerable<WingShapeStep> Changes(byte[] source, int stripsPerHalf, string spacing)
+    private static IEnumerable<WingShapeStep> Changes(byte[] source, int stripsPerHalf)
     {
         // A jump that is narrower than a strip is under-read at the centres, so the outermost strip is read on the curve itself.
         const int Inside = 16;
-        double inner = Spacing.Edge(2 * stripsPerHalf - 1, 2 * stripsPerHalf, spacing);
+        double inner = Spacing.Edge(2 * stripsPerHalf - 1, 2 * stripsPerHalf, "cosine");
         var last = Placement.Sections(source, [.. Enumerable.Range(0, Inside + 1).Select(i => i == Inside ? 1 : inner + (1 - inner) * i / Inside)], [0, 1], CancellationToken.None).Select(s => s.Frame).ToArray();
         yield return new("twist", last[0].SpanMeters * 1000, last.Max(f => f.TwistDegrees) - last.Min(f => f.TwistDegrees), TwistDeg);
-        double[] centres = [.. Enumerable.Range(stripsPerHalf, stripsPerHalf).Select(i => 0.5 * (Spacing.Edge(i, 2 * stripsPerHalf, spacing) + Spacing.Edge(i + 1, 2 * stripsPerHalf, spacing)))];
+        double[] centres = [.. Enumerable.Range(stripsPerHalf, stripsPerHalf).Select(i => 0.5 * (Spacing.Edge(i, 2 * stripsPerHalf, "cosine") + Spacing.Edge(i + 1, 2 * stripsPerHalf, "cosine")))];
         var at = Placement.Sections(source, centres, [0, 1], CancellationToken.None).Select(s => s.Frame).ToList();
         // The first strip of the other half, so that the pair across the mirror plane counts too.
         at.Insert(0, at[0] with { SpanMeters = -at[0].SpanMeters });
@@ -68,18 +71,21 @@ public static class WingShapeSteps
     }
 
     /// <summary>
-    /// A report that an earlier build stored, as this build reads it: a wing whose arch turns between two strips is not offered, and no other wing
-    /// keeps the place that it had beside it. It is derived from the stored geometry, and the stored report stays as it is.
+    /// A report that an earlier build stored, as this build reads it. A wing whose arch turns between two strips is not offered. Where such a wing
+    /// goes, or where a search found the wings, no wing keeps a place: a person may still promote each by hand. It is derived from what is stored,
+    /// and the stored report stays as it is.
     /// </summary>
     public static WingGoalSeekReport Judged(WingGoalSeekReport report)
     {
-        static bool Steps(WingGoalSeekCandidateResult wing)
+        static bool Turns(WingGoalSeekCandidateResult wing)
         {
-            try { return wing.Feasible && ArchTurn(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "cosine", MultiFidelityGoalSeeker.Tier2Strips, 2 * MultiFidelityGoalSeeker.Tier2Strips) is not null; }
+            try { return wing.Feasible && ArchTurn(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks))) is not null; }
             catch (Exception ex) when (ex is FormatException or ContractError) { return false; }   // the check of the stored bytes refuses it, with its own words
         }
-        if (!report.Candidates.Any(Steps)) return report;
-        var candidates = report.Candidates.Select(c => Steps(c) ? c with { Feasible = false, ParetoRank = null, RefusalCode = RefusalCode, RefusalReason = StoredReason } : c.Feasible ? c with { ParetoRank = null, RankedByEarlierRule = true } : c).OrderBy(c => !c.Feasible).ToArray();
+        // Each recipe is measured once now. More trials than wings are those of the search that Ruling 440 took out.
+        bool searched = report.EvaluationsRun > report.Candidates.Count;
+        if (!searched && !report.Candidates.Any(Turns)) return report;
+        var candidates = report.Candidates.Select(c => Turns(c) ? c with { Feasible = false, ParetoRank = null, RefusalCode = RefusalCode, RefusalReason = StoredReason } : c.Feasible ? c with { ParetoRank = null, RankedByEarlierRule = true } : c).OrderBy(c => !c.Feasible).ToArray();
         return report with { Candidates = candidates, FeasibleCount = candidates.Count(c => c.Feasible) };
     }
 }

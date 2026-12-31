@@ -517,8 +517,8 @@ public partial class StudioWorkspaceView
         if (!gsOutcome.Succeeded || activeWingGoalSeek is not { } gsReport)
             return gsOutcome;
 
-        var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1)
-            ?? gsReport.Candidates.FirstOrDefault(c => c is { Feasible: true, TakesPartInTheOrder: true });
+        // Without a first place nothing is chosen for the person.
+        var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
         if (winner is null)
             return gsOutcome;
 
@@ -750,7 +750,7 @@ public partial class StudioWorkspaceView
         AutomationProperties.SetName(StudioBusyCancelButton, "Stop local screening");
         StartStudioBusy(
             StudioCopy.WingBusyGoalSeekHeader,
-            $"{LocalScreening}\nPreparing · 0 / {budget} evaluations. {StudioCopy.WingBusyGoalSeekPhase(targetCandidates, maxEvals)}",
+            $"{LocalScreening}\nPreparing · 0 / {budget} evaluations. {StudioCopy.WingBusyGoalSeekPhase(targetCandidates)}",
             modelId: null,
             timeoutSeconds: null,
             isNetworkCall: false,
@@ -1575,7 +1575,7 @@ public partial class StudioWorkspaceView
         if (report.FeasibleCount > 0) sb.AppendLine(StudioCopy.WingGridUncertainty);
         if (report.Candidates.Any(c => c.SmallestMargin is not null)) sb.AppendLine(StudioCopy.WingScreenScope(N(report.Brief.DepthM)));
         if (report.FeasibleCount > 1) sb.AppendLine(StudioCopy.WingOrder);
-        var leader = report.Candidates.FirstOrDefault(c => c is { Feasible: true, TakesPartInTheOrder: true } && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
+        var leader = report.Candidates.FirstOrDefault(c => c is { Feasible: true, TakesPartInTheOrder: true, RankedByEarlierRule: false } && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
         sb.AppendLine(leader is not null ? StudioCopy.WingPromoteNextHint(leader.CandidateSlug) : report.Candidates.Any(c => c.Feasible) ? StudioCopy.WingAllUnmet : StudioCopy.WingGoalSeekNoFeasible);
         sb.Append(StudioCopy.WingTier2Disclosure);
         return sb.ToString();

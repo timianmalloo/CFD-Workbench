@@ -505,10 +505,10 @@ public static class StudioCopy
 
     public const string WingBusyGoalSeekHeader = "RUNNING MULTI-FIDELITY WING GOAL-SEEK"; // COPY-1583
 
-    public static string WingBusyGoalSeekPhase(int count, int maxEvals) =>
+    public static string WingBusyGoalSeekPhase(int count) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"Screening {count} archetype(s) up to {maxEvals} evaluation(s) each\u2026"); // COPY-1584
+            $"Measuring {count} recipe(s) at the speeds of your brief\u2026"); // COPY-1584
 
     public static string WingCancelledReceipt(string step) =>
         $"Cancelled /wing {step}. Active wing geometry is unchanged."; // COPY-1585

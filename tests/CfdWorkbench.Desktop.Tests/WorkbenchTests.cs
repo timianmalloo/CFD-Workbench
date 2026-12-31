@@ -249,6 +249,7 @@ internal static class DesktopHarness
             CfdWorkbench.Desktop.Tests.ControllerSectionTests.Run();
             CfdWorkbench.Desktop.Tests.SectionEditorTests.Run();
             CfdWorkbench.Desktop.Tests.CatalogDialogTests.Run();
+            CfdWorkbench.Desktop.Tests.SourceTextTests.Run();
             CfdWorkbench.Desktop.Tests.FolderRefusalDialogTests.Run();
             CfdWorkbench.Desktop.Tests.FolderRefusalDialogTests.RunWindowsStore();
             CfdWorkbench.Desktop.Tests.SaveBlockedDialogTests.Run();

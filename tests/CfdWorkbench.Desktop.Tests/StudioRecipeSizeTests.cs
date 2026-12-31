@@ -23,6 +23,7 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingRecipe_AWingOutsideAConstraintIsNotPromoted", OutsideIsNotPromoted);
         DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", TooLow);
         DesktopChecks.Check("WingEllipse_ItsButtonNamesTheTipStrips", TipStrips);
+        DesktopChecks.Check("WingRecipe_AStoredSearchSelectsNothing", StoredSearch);
         DesktopChecks.Check("WingRecipe_ASpeedStatedAsALimitBars", () => InStudio("90 kg rider, must fly at 8 kn, 15 kn and 20 kn, area 800 cm2, span under 950 mm", (studio, _) =>
             Require(studio.ActiveWingGoalSeek!.FeasibleCount == 0, "a wing is offered although 8 kn is a limit")));
     }
@@ -161,6 +162,25 @@ internal static class StudioRecipeSizeTests
         var promoted = Wait(applied.Task);
         WaitIdle();
         Require(promoted.MutatedGeometry && promoted.ReceiptLine.Contains("tip strips not judged", StringComparison.Ordinal), "the promotion: " + promoted.ReceiptLine);
+    });
+
+    /// <summary>The wings that a search of an earlier build found: none has a place, none is selected, and a person may promote each by hand (Ruling 440).</summary>
+    private static void StoredSearch() => InStudio("surf, 90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm", (studio, receipt) =>
+    {
+        var fresh = studio.ActiveWingGoalSeek!;
+        Require(receipt.Contains("Each wing is a recipe for your brief, measured. Workbench did not search for a better one.", StringComparison.Ordinal), receipt);
+        Require(studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single().Selected is not null, "a measured recipe is selected");
+        studio.ReplaceWingGoalSeekForTesting(fresh with { MaxEvalsPerArchetype = 8, EvaluationsRun = 24 });
+        WaitIdle();
+        var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+        Require(pane.Selected is null && !pane.Promote.IsEnabled, "it is chosen for the person: " + pane.Selected?.CandidateSlug);
+        var feasible = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
+        Require(feasible.Length > 0 && feasible.All(c => StudioWorkspaceView.WingRank(c) == "Ordered by the earlier rule"), string.Join(" ", feasible.Select(StudioWorkspaceView.WingRank)));
+        var list = pane.GetLogicalDescendants().OfType<ListBox>().First();
+        list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(i => (i.Tag as WingGoalSeekCandidateResult)?.CandidateId == feasible[0].CandidateId);
+        Wait(pane.PreviewReady);
+        WaitIdle();
+        Require(pane.Promote.IsEnabled, "a person may promote it by hand");
     });
 
     private static void TooLow()

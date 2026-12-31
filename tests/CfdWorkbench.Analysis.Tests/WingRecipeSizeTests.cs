@@ -50,6 +50,9 @@ internal static class WingRecipeSizeTests
         Check("WingEllipse_IsOfferedAndNotOrdered", EllipseOffered);
         Check("WingEllipse_OnlyTipStripsAreLeftUnjudged", TipSwept);
         Check("WingEllipse_ATipBelowTheSectionDataHasNoDragThere", SlowTip);
+        Check("WingRecipe_AStoredSearchHasNoFirstPlace", StoredSearch);
+        Check("WingRecipe_TheShapeCheckRefusesNoRecipe", NoRecipeIsRefused);
+        Check("WingRecipe_TheSearchEndsWithItsMeasurement", SearchEnds);
         Check("WingRecipe_ReferenceBriefsFromTextToResult", () =>
         {
             foreach (var (name, discipline, text) in new[]
@@ -75,6 +78,10 @@ internal static class WingRecipeSizeTests
                     // data (1,000,000 at the root). M: a strip lies outside the lift method. S: no steady trim at a stated speed.
                     string known = string.Join(" ", wing.SpeedCavitation!.Select(c => c.SpeedKn).Concat(wing.SpeedNotes!.Where(n => n.State == WingSpeedState.NotMet).Select(n => n.SpeedKn)).Order().Select(v => FormattableString.Invariant($"{v}") + (wing.SpeedNotes!.FirstOrDefault(n => n.SpeedKn == v && n.State is WingSpeedState.NoDrag or WingSpeedState.NoDragBeyondMethod or WingSpeedState.NotMet)?.State switch { WingSpeedState.NoDrag => "R", WingSpeedState.NoDragBeyondMethod => "M", WingSpeedState.NotMet => "S", _ => "" })));
                     Equal(Expected[wing.PlanformOutline + " " + name], known, wing.CandidateSlug + ": its speeds");
+                    // Ruling 440: what is offered is the recipe, byte for byte. Eight trials were asked for, and none is made.
+                    var recipe = strategy.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug);
+                    Equal(string.Concat(recipe.FoilDslBase64Chunks), string.Concat(wing.FoilDslBase64Chunks), wing.CandidateSlug + ": the bytes of its recipe");
+                    Equal((recipe.SourceBlake3, 3, 1), (wing.SourceBlake3, report.EvaluationsRun, report.MaxEvalsPerArchetype), wing.CandidateSlug);
                     // The root of the longest chord passes 1,000,000 first: Reynolds number, counted here from speed, chord and water.
                     foreach (var v in wing.SpeedNotes!.Where(n => n.State == WingSpeedState.NoDrag))
                         Equal(true, v.SpeedKn * 0.514444 * WingEstimates.From(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "check", 0).RootChordMeters / brief.Water.Nu > 1e6, wing.CandidateSlug + ": above the section data at " + v.SpeedKn);
@@ -240,7 +247,7 @@ internal static class WingRecipeSizeTests
         Equal(stored.FeasibleCount - 1, read.FeasibleCount, "the count");
         Equal(true, read.Candidates.Where(c => c.Feasible).All(c => c.ParetoRank is null && c.RankedByEarlierRule), "no other wing keeps the place that it had beside it");
         // A jump of the twist informs, and it bars nothing until the measure of it is mended (Ruling 440).
-        var twisted = stored with { Candidates = [first with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(FoilSource.PatchControlValues(bytes, [("twist", FoilSource.MasterCurveControls(bytes).Last(c => c.Channel == "twist").VertexId, -2.0)])) }] };
+        var twisted = stored with { EvaluationsRun = 1, Candidates = [first with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(FoilSource.PatchControlValues(bytes, [("twist", FoilSource.MasterCurveControls(bytes).Last(c => c.Channel == "twist").VertexId, -2.0)])) }] };
         Equal(true, ReferenceEquals(twisted, WingShapeSteps.Judged(twisted)), "only the arch decides");
         Equal(true, old.Candidates[0].Feasible, "the stored report is not changed");
     }
@@ -259,7 +266,7 @@ internal static class WingRecipeSizeTests
             Equal(48, run.Strips.Count, "the wing is measured");
             var view = AnalysisProjection.Build(run, Freshness.Current(session.Snapshot(), Fixture.Salt, Fixture.Op(3), method.Method, method.Settings), Units.Metric, new ProjectionContext(Source: session.AcceptedSourceOf(run.Inputs.AcceptedId)));
             string shape = view.Groups.Single(g => g.Title == "Labels").Rows.SingleOrDefault(r => r.Label == "Shape")?.Value ?? "";
-            Equal(bent, shape.StartsWith("The lattice cannot resolve the arch at ", StringComparison.Ordinal) && shape.EndsWith(" mm from the root. The drag is not valid.", StringComparison.Ordinal), "bent " + bent + ": " + shape);
+            Equal(bent, shape.StartsWith("The lattice cannot resolve the arch at ", StringComparison.Ordinal) && shape.EndsWith(" mm from the root, read on 24 and 48 strips a half. The drag is not valid.", StringComparison.Ordinal), "bent " + bent + ": " + shape);
         }
     }
 
@@ -455,6 +462,65 @@ internal static class WingRecipeSizeTests
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO mean chord: {missing.Count} of {n} wings without one, {second} by the second rule; they differ from the plain sum by at most {worst:E1}"));
         Equal("", string.Join(", ", missing), "wings without a mean aerodynamic chord");
         Equal(true, worst < 1e-6, "the mean chord against a plain sum: " + worst);
+    }
+
+    /// <summary>
+    /// What the search of an earlier build found keeps no authority (Ruling 440): its twist could pass its bound with a smooth arch, and no
+    /// measure of the shape marks that. The report itself says that a search made it: it holds more trials than wings.
+    /// </summary>
+    private static void StoredSearch()
+    {
+        var brief = Brief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm");
+        var fresh = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist().Strategize(brief), 8, 300, 42) { OfferWithUnmetSpeed = true });
+        Equal(true, ReferenceEquals(fresh, WingShapeSteps.Judged(fresh)), "a measured recipe keeps its place");
+        var first = fresh.Candidates.First(c => c.ParetoRank == 1);
+        byte[] bytes = Convert.FromBase64String(string.Concat(first.FoilDslBase64Chunks));
+        byte[] twisted = FoilSource.PatchControlValues(bytes, SmoothTwist(bytes, -6.8));
+        var stored = fresh with { MaxEvalsPerArchetype = 8, EvaluationsRun = 24, Candidates = [first with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(twisted) }, .. fresh.Candidates.Where(c => c != first)] };
+        var read = WingShapeSteps.Judged(stored);
+        Equal(stored.FeasibleCount, read.FeasibleCount, "a person may still promote each of them by hand");
+        Equal(string.Join(" ", stored.Candidates.Select(c => c.CandidateSlug)), string.Join(" ", read.Candidates.Select(c => c.CandidateSlug)), "the list is as it was stored");
+        foreach (var wing in read.Candidates.Where(c => c.Feasible)) Equal(((int?)null, true), (wing.ParetoRank, wing.RankedByEarlierRule), wing.CandidateSlug + ": no first place");
+        Equal(1, stored.Candidates.Count(c => c.ParetoRank == 1), "the stored report is not changed");
+    }
+
+    /// <summary>The twist 3 x² - 2 x³ times <paramref name="tipDeg"/> along the half span, exactly: the control values are its blossom at the knots.</summary>
+    private static (string, string, double)[] SmoothTwist(byte[] source, double tipDeg)
+    {
+        double[] knots = [0, 0, 0, 0, .. Enumerable.Range(1, 6).Select(i => 1 - Math.Pow(1 - i / 7.0, 3)), 1, 1, 1, 1];
+        return [.. FoilSource.MasterCurveControls(source).Where(c => c.Channel == "twist").Select((c, i) =>
+        {
+            var (a, b, d) = (knots[i + 1], knots[i + 2], knots[i + 3]);
+            return ("twist", c.VertexId, tipDeg * ((a * b + a * d + b * d) - 2 * a * b * d));
+        })];
+    }
+
+    /// <summary>A smooth twist of 5 degrees passes the limit of the twist at the mirror plane. The check informs, so it refuses a trial of the search and no recipe.</summary>
+    private static void NoRecipeIsRefused()
+    {
+        var brief = Brief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm");
+        var strategy = new OfflineWingStrategist().Strategize(brief);
+        byte[] bytes = Convert.FromBase64String(string.Concat(strategy.Candidates[0].FoilDslBase64Chunks));
+        byte[] twisted = FoilSource.PatchControlValues(bytes, SmoothTwist(bytes, -5));
+        Equal("twist", WingShapeSteps.Of(twisted)?.Channel, "the case: the check marks this smooth twist");
+        var recipe = strategy.Candidates[0] with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(twisted), SourceBlake3 = Identity.Blake3(twisted), SurfaceHash = FoilSource.Parse(twisted).SurfaceHash! };
+        foreach (bool searches in new[] { false, true })
+        {
+            var wing = new MultiFidelityGoalSeeker { SearchesBeyondTheRecipe = searches }.Run(new WingGoalSeekRequest(brief, strategy with { Candidates = [recipe] }, 2, 300, 42) { OfferWithUnmetSpeed = true }).Candidates.Single();
+            Console.WriteLine($"INFO smooth twist of 5 degrees, search {searches}: offered {wing.Feasible} {wing.RefusalCode} {wing.RefusalReason}");
+            Equal(false, wing.RefusalCode == WingShapeSteps.RefusalCode, "the unchanged recipe is refused for its shape");
+        }
+    }
+
+    /// <summary>
+    /// The switch of the search has an end (Ruling 440). When its measurement over the disciplines is recorded, or on the day below at the latest,
+    /// it is deleted with its checks, or the Owner has ruled that it returns and this check goes.
+    /// </summary>
+    private static void SearchEnds()
+    {
+        bool stands = typeof(MultiFidelityGoalSeeker).GetProperty("SearchesBeyondTheRecipe", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic) is not null;
+        bool measured = Directory.Exists(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "proof", "cn-r4c-worth-of-the-search"));
+        Equal(false, stands && (measured || DateTime.UtcNow >= new DateTime(2027, 1, 31)), "MultiFidelityGoalSeeker.SearchesBeyondTheRecipe is past its end: delete the search with its checks, or bring its gain to the Owner");
     }
 
     private static WingEstimates Built(WingStrategyCandidateRecord wing) => WingEstimates.From(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "check", 0);

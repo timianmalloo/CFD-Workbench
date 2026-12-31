@@ -776,7 +776,7 @@ public sealed class WorkbenchController : IDisposable
         CfdWorkbench.Analysis.WingDesign.WingShapeStep? archTurn = null;
         try
         {
-            archTurn = CfdWorkbench.Analysis.WingDesign.WingShapeSteps.ArchTurn(source, run.Settings.SpanSpacing, run.Settings.NSpanPerHalf);
+            archTurn = CfdWorkbench.Analysis.WingDesign.WingShapeSteps.ArchTurn(source);
             var parsed = FoilSource.Parse(source);
             roundedTipCap = parsed.IsParsed && parsed.Authored().Tip == "rounded";
             tipBlends = CfdWorkbench.Core.Planform.TipBlends(source);
