@@ -17,6 +17,7 @@ STRIP = ("eta", "sweep", "chord", "area", "lift", "cl", "effective", "re", "p2",
 class Data:
     def __init__(self, text):
         self.wing, self.strips, self.cut, self.a, self.b, self.judged = {}, defaultdict(list), {}, {}, {}, defaultdict(set)
+        self.equal, self.whole = defaultdict(list), {}
         for line in text.splitlines():
             f = line.split("\t")
             if f[0] == "wing":
@@ -25,6 +26,10 @@ class Data:
                 self.strips[f[1], int(f[2]), float(f[3])].append(dict(zip(STRIP, map(float, f[4:]))))
             elif f[0] == "#cut":
                 self.cut[f[1]] = float(f[3])
+            elif f[0] == "equal":
+                self.equal[f[1]].append([float(v) for v in f[2:]])
+            elif f[0] == "equal-sum":
+                self.whole[f[1]] = [float(v) for v in f[2:]]
             elif f[0] == "label" and f[4] == "judged":
                 self.judged[f[1]].add(float(f[2]))
             elif f[0] == "control-a":
@@ -138,6 +143,26 @@ def RHO(d):
     return w["lift"] ** 2 / (w["e"] * w["induced"] * 0.5 * (kn * 1852 / 3600) ** 2 * math.pi * w["span"] ** 2)
 
 
+def equal_lift(d, say=print):
+    """Test 4 (README, section 4): {wing: bool}. Raises when the planted angle is not refused."""
+    out = {}
+    say("test 4: the inboard strips at equal local lift, 10 kn")
+    for name, rows in d.equal.items():
+        assert len(rows) == sum(abs(s["sweep"]) <= LIMIT for s in d.strips[name, 64, 10.0]), "not every inboard strip is there"
+        full, change, planted, summed = d.wing[name, 64, 10.0], {}, {}, {}
+        for i, p in enumerate(("p2", "p4")):
+            mine = 2 * sum(r[4 + i] for r in rows)
+            change[p] = 100 * (2 * sum(r[6 + i] for r in rows) - mine) / full[p]
+            planted[p] = 100 * (2 * sum(r[8 + i] for r in rows) - mine) / full[p]
+            summed[p] = 100 * (d.whole[name][2 + i] - mine) / full[p]
+        out[name] = all(abs(v) <= 1 for v in change.values())
+        assert all(abs(v) > 1 for v in planted.values()), f"{name}: the planted 0.5 degrees is not refused: {planted}"
+        worst = max(rows, key=lambda r: abs(r[3] - r[2]))
+        say(f"  {'holds' if out[name] else 'FAILS'}  {name}: Ncrit 2 / 4 {change['p2']:+.3f} / {change['p4']:+.3f} % of the profile drag (1 %); largest difference of a section's angle {worst[3] - worst[2]:+.3f} deg at eta {worst[0]:.3f}; "
+            f"planted 0.5 deg: {planted['p2']:+.2f} / {planted['p4']:+.2f} %; shown, equal lift of the whole inboard part: {summed['p2']:+.2f} / {summed['p4']:+.2f} %")
+    return out
+
+
 def refinement(d, name, say=print):
     """Shown: the induced drag of any wing against its Richardson value."""
     for kn in KNOTS:
@@ -190,6 +215,7 @@ if __name__ == "__main__":
     good = controls(data)
     refinement(data, "ellipse")
     verdicts = {name: judge(data, name) for name in dict.fromkeys(k[0] for k in data.wing) if name != "ellipse" and not name.endswith("-cut")}
+    equal_lift(data)
     print("\nwing | " + " | ".join(next(iter(verdicts.values()))))
     for name, v in verdicts.items():
         print(name + " | " + " | ".join("yes" if x else "NO" for x in v.values()))

@@ -8,6 +8,7 @@ using CfdWorkbench.Core;
 //   probe wing <name> <foil> <strips>       one wing at one lattice, 10 and 15 kn: totals, and strips.tsv lines
 //   probe cut <name> <foil> <strips>        the same wing cut where its quarter-chord line passes 30 degrees
 //   probe labels <name> <foil>              which strips past 30 degrees the product judges, and which it leaves unjudged at the tip
+//   probe equal <name> <foil>               test 4: the inboard strips of the full and of the cut wing at equal local lift, 10 kn
 //   probe ellipse <foil> <strips>           the plain ellipse with the area and span of that wing
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 const double LoadNewton = 98 * 9.80665, Limit = 30;
@@ -26,6 +27,7 @@ switch (args[0])
         Wing(args[1] + "-cut", foil, int.Parse(args[3]), at);
         break;
     case "labels": Labelled(args[1], Accepted(File.ReadAllBytes(args[2]))); break;
+    case "equal": Equal(args[1], Accepted(File.ReadAllBytes(args[2]))); break;
     case "ellipse": Ellipse(Accepted(File.ReadAllBytes(args[1])), int.Parse(args[2])); break;
     default: throw new ArgumentException(args[0]);
 }
@@ -56,15 +58,15 @@ double CutEta(byte[] foil)
     return etas[k];
 }
 
-(LatticeSolution Solved, double Alpha) Trim(SectionSample[] wing, RunSettings lattice, double speed)
+(LatticeSolution Solved, double Alpha) Trim(SectionSample[] wing, RunSettings lattice, double speed, double load = LoadNewton)
 {
     LatticeSolution At(double a) => VortexLattice.Solve(wing, lattice, OperatingPoints.Custom(speed, a, 0.5), water.Rho, CancellationToken.None);
-    double a0 = 1, a1 = 5, f0 = NearLift(At(a0), a0) - LoadNewton;
+    double a0 = 1, a1 = 5, f0 = NearLift(At(a0), a0) - load;
     LatticeSolution solved = At(a1);
     for (int i = 0; i < 12; i++)
     {
-        double f1 = NearLift(solved, a1) - LoadNewton;
-        if (Math.Abs(f1) < 1e-9 * LoadNewton) return (solved, a1);
+        double f1 = NearLift(solved, a1) - load;
+        if (Math.Abs(f1) < 1e-9 * load) return (solved, a1);
         (a0, a1, f0) = (a1, a1 - f1 * (a1 - a0) / (f1 - f0), f1);
         solved = At(a1);
     }
@@ -131,6 +133,47 @@ void Ellipse(byte[] foil, int strips)
         Console.WriteLine($"wing\tellipse\t{strips}\t{kn}\t{alpha:0.000000}\t{span:0.000000}\t{solved.Strips.Sum(s => s.Chord * s.Dy):0.000000000}\t{lift:0.000000}\t{drag:0.00000000}\tNaN\tNaN\t{lift * lift / (q * Math.PI * span * span * drag):0.000000}\t{(NearLift(other, alpha + 1) - NearLift(solved, alpha)) / q:0.0000000000}\t{Loads.InducedDragGap(solved, alpha, water.Rho):0.00000}");
         Console.WriteLine($"#ellipse\t{strips}\t{kn}\tlargest sweep\t{solved.Strips.Max(s => Math.Abs(s.SweepDeg)):0.000000}");
     }
+}
+
+void Equal(string name, byte[] foil)
+{
+    const double Shift = 0.5;
+    RunSettings lattice = Lattice(64);
+    double cutEta = CutEta(foil), speed = 10 * DisciplinePresets.KnotsToMps, q = 0.5 * water.Rho * speed * speed;
+    SectionSample[] Placed(double upTo) => Mirror(Placement.Sections(foil, [.. lattice.SectionEtas!.Select(eta => eta * upTo)], lattice.SectionXs!, CancellationToken.None));
+    SectionSample[] whole = Placed(1), cut = Placed(cutEta);
+    var (full, alpha) = Trim(whole, lattice, speed);
+    LatticeStrip[] inboard = [.. full.Strips.Where(s => s.Eta > 0 && Math.Abs(s.SweepDeg) <= Limit)];
+    // The angle of each section of the cut wing as a line of its lift, from two angles of the wing.
+    LatticeSolution At(double a) => VortexLattice.Solve(cut, lattice, OperatingPoints.Custom(speed, a, 0.5), water.Rho, CancellationToken.None);
+    LatticeSolution low = At(alpha - 1), high = At(alpha + 1);
+    var lines = low.Strips.Zip(high.Strips).Where(p => p.First.Eta > 0).Select(p =>
+    {
+        double e0 = alpha - 1 + p.First.TwistDeg - p.First.InducedAngleDeg, e1 = alpha + 1 + p.Second.TwistDeg - p.Second.InducedAngleDeg;
+        double slope = (e1 - e0) / (p.Second.ClLocal - p.First.ClLocal);
+        return (p.First.Eta, Slope: slope, Zero: e0 - slope * p.First.ClLocal);
+    }).ToArray();
+    double AngleAt(double eta, double cl)
+    {
+        int i = Math.Clamp(Array.FindIndex(lines, l => l.Eta >= eta), 1, lines.Length - 1);
+        if (eta > lines[^1].Eta) i = lines.Length - 1;
+        double w = Math.Clamp((eta - lines[i - 1].Eta) / (lines[i].Eta - lines[i - 1].Eta), 0, 1);
+        double Value((double Eta, double Slope, double Zero) l) => l.Zero + l.Slope * cl;
+        return (1 - w) * Value(lines[i - 1]) + w * Value(lines[i]);
+    }
+    var sections = RunPolarResolver.SectionsAt(foil, [.. inboard.Select(s => s.Eta)]);
+    foreach (LatticeStrip s in inboard)
+    {
+        double mine = alpha + s.TwistDeg - s.InducedAngleDeg, other = AngleAt(s.Eta, s.ClLocal), re = speed * s.Chord / water.Nu;
+        double Drag(double angle, double ncrit) => q * s.Chord * s.Dy * source.Evaluate(sections[s.Eta], angle, re, ncrit, CancellationToken.None).Prediction!.Cd;
+        Console.WriteLine($"equal\t{name}\t{s.Eta:0.000000}\t{s.ClLocal:0.0000}\t{mine:0.0000}\t{other:0.0000}\t{Drag(mine, 2):0.00000000}\t{Drag(mine, 4):0.00000000}\t{Drag(other, 2):0.00000000}\t{Drag(other, 4):0.00000000}\t{Drag(other + Shift, 2):0.00000000}\t{Drag(other + Shift, 4):0.00000000}");
+    }
+    // Shown: the cut wing trimmed to the lift of the inboard strips of the full wing.
+    double share = full.Strips.Where(s => Math.Abs(s.SweepDeg) <= Limit).Sum(s => s.Gamma * s.Dy) / full.Strips.Sum(s => s.Gamma * s.Dy);
+    var (trimmed, at) = Trim(cut, lattice, speed, share * LoadNewton);
+    var own = RunPolarResolver.SectionsAt(foil, [.. trimmed.Strips.Select(s => Math.Abs(s.Eta)).Distinct()]);
+    double Sum(double ncrit) => trimmed.Strips.Sum(s => q * s.Chord * s.Dy * source.Evaluate(own[Math.Abs(s.Eta)], at + s.TwistDeg - s.InducedAngleDeg, speed * s.Chord / water.Nu, ncrit, CancellationToken.None).Prediction!.Cd);
+    Console.WriteLine($"equal-sum\t{name}\t{share:0.000000}\t{at:0.0000}\t{Sum(2):0.00000000}\t{Sum(4):0.00000000}");
 }
 
 void Labelled(string name, byte[] foil)

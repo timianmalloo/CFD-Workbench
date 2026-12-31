@@ -114,3 +114,16 @@ At 10 knots C has 28.14 N, so the sheared ellipse costs about 1 % more induced d
 1. **C stays flagged** by the bound of the lens. C3 and R are flagged if all strips past 30 degrees count, and pass if only the judged ones do. The lens must say which it means, before a card uses it. B passes either way.
 2. A bound of 1 % on the edge of what a lattice of 64 strips resolves will flip with small changes of the outline: R moves between 1.46 and 1.89 % from one lattice to another.
 3. Still unknown: whether the lift method is right on those strips. A higher tier would have to say that.
+
+## 4. Test 4, the cut wing at equal local lift: the rule (written before the run)
+
+The CFD lens asks whether my reading of test 1 is right: that the inboard strips take more drag because they lift more, and not because the tip strips disturb them. So the two wings are compared where each section lifts the same.
+
+**How.** 10 knots, 64 strips. The full wing carries its 98 kg. The cut wing is solved at two angles, and that gives for each of its strips the angle of the section as a straight line of its lift. For each inboard strip of the full wing that line is taken at the same station (straight between the strips of the cut wing; beyond its last one, that one) and at the lift of the full wing. The section estimate gives the drag at that angle, with the same section, chord, width and Reynolds number.
+
+**It holds** for a wing when the profile drag of all inboard strips together differs by at most **1 %** of the profile drag of the full wing, at Ncrit 2 and at 4. Counted: C, C3 and R; B is shown.
+**Refused first:** the same comparison with the angle of the cut wing put 0.5 degrees up must fail on all of them.
+
+**Shown beside it, and deciding nothing:** the cut wing trimmed so that it carries as a whole what the inboard strips of the full wing carry, and its profile drag. There the lift may still be spread in another way.
+
+**What a pass is worth, said before the run.** In a lattice the lift of a strip and the angle of its section hang together almost by themselves, as in thin-wing theory. So a pass is likely. It can fail only where the end of the wing changes that relation. It does show if the drag of test 1 is that of more lift, and nothing about whether the method is right on a swept tip.
