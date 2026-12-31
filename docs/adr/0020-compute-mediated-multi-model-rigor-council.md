@@ -93,3 +93,28 @@ it from the engine, and [Ruling 399](../notes/rulings.md) confirms the removal.
 - The consent names no byte bound. It shows the measured UTF-8 bytes of the packet, and it says that later stages send more.
 - Under *Consequences*, a full ledger no longer stops a run by its size. A provider can still refuse a request that is above
   the context window of its model.
+
+## Amendment 2 (2026-12-31, proposed): the call bound of a native review is 8n, and the person can set a money stop
+
+The first live run of a native review (2026-12-31, four seats, 13 calls, about 6 dollars at list prices) gave no design. Three
+of four drafts failed on one missing `%`, and the coordinator was cut off by our own output limit in all four stages, so
+nobody closed. The decision above allowed no call to repair either. For a native review (`native-source`) this changes:
+
+- **Bound.** `3n + 1` stage calls, `4n` mends (at most two for each draft in each of the two draft stages) and `n - 1` further
+  closing calls: `8n` logical calls, `16n` HTTP requests. Four seats: 32 and 64. A council from numbers only keeps `3n + 1`.
+- **Retry.** Each call may be sent once more after a rate limit, a server fault or a lost connection. A reply that was cut is asked
+  for once more only when its model can write more than it was allowed. No answer is continued or joined from parts: an
+  answer is one reply, and its digest covers the whole of it.
+- **Mend.** Workbench never changes a draft. A draft that fails the local check goes back to its own model with the fault: code, line, token and expected form.
+  A mend that fails costs neither the seat nor the draft. After two mends the draft stands as failed and its fault is named.
+- **Closing.** The sentence "Never open another final slot" no longer applies. If a seat gives no closing answer, the next one
+  that answered takes the role, while at least two seats are left. The result names both.
+- **Output allowance.** It is the documented maximum of the model, not the value in the settings. The consent shows it.
+- **Time.** A council sets no time limit. The person sees the wait for each model and can skip one.
+- **Money.** The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set a stop in dollars;
+  it is off by default. No new call starts once the measured cost of the finished calls has reached it. Calls that are out
+  are not cut. Before a mend is sent, the likely cost of the closing answer is held back.
+
+The consent still binds every request: packet, seats, templates and both bounds. [Ruling 442](../notes/rulings.md) (part D3) sets
+the bound of 8n and its conditions, in place of the 3n + 1 of Ruling 370. CN r7 builds under that part. This amendment stays
+proposed until its own review, by the procedure of Ruling 387.

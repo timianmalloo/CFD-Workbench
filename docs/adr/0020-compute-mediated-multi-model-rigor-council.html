@@ -54,4 +54,17 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 <ul><li>One rule of that sentence stays: a stage prompt is sent whole or not at all. If a prompt was cut short, the run stops with</li></ul>
 <p><code>WING-COUNCIL-PROMPT-OVERSIZE</code>, and completed results are kept.</p>
 <ul><li>The consent names no byte bound. It shows the measured UTF-8 bytes of the packet, and it says that later stages send more.</li><li>Under <em>Consequences</em>, a full ledger no longer stops a run by its size. A provider can still refuse a request that is above</li></ul>
-<p>the context window of its model.</p></main></body></html>
+<p>the context window of its model.</p>
+<h2>Amendment 2 (2026-12-31, proposed): the call bound of a native review is 8n, and the person can set a money stop</h2>
+<p>The first live run of a native review (2026-12-31, four seats, 13 calls, about 6 dollars at list prices) gave no design. Three of four drafts failed on one missing <code>%</code>, and the coordinator was cut off by our own output limit in all four stages, so nobody closed. The decision above allowed no call to repair either. For a native review (<code>native-source</code>) this changes:</p>
+<ul><li><strong>Bound.</strong> <code>3n + 1</code> stage calls, <code>4n</code> mends (at most two for each draft in each of the two draft stages) and <code>n - 1</code> further</li></ul>
+<p>closing calls: <code>8n</code> logical calls, <code>16n</code> HTTP requests. Four seats: 32 and 64. A council from numbers only keeps <code>3n + 1</code>.</p>
+<ul><li><strong>Retry.</strong> Each call may be sent once more after a rate limit, a server fault or a lost connection. A reply that was cut is asked</li></ul>
+<p>for once more only when its model can write more than it was allowed. No answer is continued or joined from parts: an answer is one reply, and its digest covers the whole of it.</p>
+<ul><li><strong>Mend.</strong> Workbench never changes a draft. A draft that fails the local check goes back to its own model with the fault: code, line, token and expected form.</li></ul>
+<p>A mend that fails costs neither the seat nor the draft. After two mends the draft stands as failed and its fault is named.</p>
+<ul><li><strong>Closing.</strong> The sentence &quot;Never open another final slot&quot; no longer applies. If a seat gives no closing answer, the next one</li></ul>
+<p>that answered takes the role, while at least two seats are left. The result names both.</p>
+<ul><li><strong>Output allowance.</strong> It is the documented maximum of the model, not the value in the settings. The consent shows it.</li><li><strong>Time.</strong> A council sets no time limit. The person sees the wait for each model and can skip one.</li><li><strong>Money.</strong> The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set a stop in dollars;</li></ul>
+<p>it is off by default. No new call starts once the measured cost of the finished calls has reached it. Calls that are out are not cut. Before a mend is sent, the likely cost of the closing answer is held back.</p>
+<p>The consent still binds every request: packet, seats, templates and both bounds. <a href="../notes/rulings.md">Ruling 442</a> (part D3) sets the bound of 8n and its conditions, in place of the 3n + 1 of Ruling 370. CN r7 builds under that part. This amendment stays proposed until its own review, by the procedure of Ruling 387.</p></main></body></html>
