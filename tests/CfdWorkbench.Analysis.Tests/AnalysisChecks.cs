@@ -45,51 +45,51 @@ internal static class AnalysisChecks
         // B4 (ANALYSIS-HARNESS-GROWTH): the fast ring runs this harness as parts, `--part=k/n`. A group is one test class and
         // runs whole, because checks inside a class share fixtures (F-6's trio feeds F-15, F-15b). Every group lands in exactly
         // one part: groups are placed longest first onto the least-loaded part by CostHintMs (ties to the lower part), the same
-        // arithmetic in every part, so the parts together run each check once. Hints are the median of three GROUP wall times of the whole harness in one process (2026-10-10, Release, load ~3; docs/proof/etc/c2-cost.md); a group costs more cold than after the groups that warm it, so do not feed a part's own GROUP lines back in (docs/proof/abl/measure.md). Re-measure when a track adds checks. A stale hint costs balance, never coverage.
+        // arithmetic in every part, so the parts together run each check once. Hints are the GROUP wall times of one whole run (2026-12-31, Release, the join ring of the ARM64 laptop); a group costs more cold than after the groups that warm it, so do not feed a part's own GROUP lines back in (docs/proof/abl/measure.md). Re-measure when a track adds checks. A stale hint costs balance, never coverage.
         var groups = new List<(string Name, int CostHintMs, Action Run)>
         {
-            ("Architecture", 6, ArchitectureTests.Run), ("RunStore", 756, RunStoreTests.Run), ("Lattice", 453, LatticeFixtureTests.Run),
-            ("Strip", 322, StripFixtureTests.Run), ("Service", 1084, ServiceTests.Run), ("Freshness", 630, FreshnessTests.Run),
-            ("Projection", 31, ProjectionTests.Run), ("Labels", 48, LabelsTests.Run), ("LoadsView", 9, LoadsViewTests.Run),
-            ("PanelCp", 25, PanelCpTests.Run), ("SectionEstimator", 61, SectionEstimatorTests.Run),
-            ("Cavitation", 6, CavitationTests.Run), ("NeuralFoil", 100, NeuralFoilTests.Run), ("SectionRange", 60, SectionRangeTests.Run),
+            ("Architecture", 6, ArchitectureTests.Run), ("RunStore", 681, RunStoreTests.Run), ("Lattice", 593, LatticeFixtureTests.Run),
+            ("Strip", 171, StripFixtureTests.Run), ("Service", 882, ServiceTests.Run), ("Freshness", 581, FreshnessTests.Run),
+            ("Projection", 34, ProjectionTests.Run), ("Labels", 151, LabelsTests.Run), ("LoadsView", 6, LoadsViewTests.Run),
+            ("PanelCp", 28, PanelCpTests.Run), ("SectionEstimator", 49, SectionEstimatorTests.Run),
+            ("Cavitation", 7, CavitationTests.Run), ("NeuralFoil", 1755, NeuralFoilTests.Run), ("SectionRange", 26955, SectionRangeTests.Run),
             ("PolarSeam", 14, PolarSeamTests.Run),
-            ("SectionSeam", 1299, SectionSeamTests.Run),
-            ("ProvenanceSeam", 50, ProvenanceSeamTests.Run),
-            ("PolarNumerics", 29, PolarNumericsTests.Run),
-            ("OperatingSearch", 40, OperatingSearchTests.Run),
-            ("TipPolar", 2, TipPolarTests.Run),
-            ("DxSection", 1060, DxSectionTests.Run),
-            ("NotResolved+SectionForce", 937, () => { NotResolvedTests.Run(); SectionForceTests.Run(); }),
-            ("TeFloor", 1, () => { TeFloorLabelTests.Run(); StationGoldenTests.Run(); }),
-            ("WingEstimator", 60, WingEstimatorTests.Run),
-            ("Compare", 400, CompareTests.Run),
-            ("Sweeps", 800, SweepTests.Run),
-            ("SetupFeasibility", 50, SetupFeasibilityTests.Run),
-            ("SolverLauncherSecurity", 150, SolverLauncherSecurityTests.Run),
-            ("SolverSetupAdapters", 200, SolverSetupAdapterTests.Run),
-            ("SolverSetupService", 80, SolverSetupServiceTests.Run),
-            ("SetupExecutor", 300, SetupExecutorTests.Run),
-            ("CfdRunPipeline", 180, CfdRunPipelineTests.Run),
-            ("CfdHarvester", 80, CfdHarvesterTests.Run),
-            ("ResultsService", 120, ResultsServiceTests.Run),
-            ("AssistantService", 250, AssistantServiceTests.Run),
-            ("Guided", 300, () => { GuidedLoopbackTests.Run(); GuidedServiceTests.Run(); }),
-            ("EvalGateHardening", 400, EvalGateHardeningServiceTests.Run), ("EvalV3", 400, EvalV3ReplayTests.Run),
-            ("NotebookOrchestrator", 400, NotebookOrchestratorTests.Run),
-            ("RoundedTipAnalysis", 200, RoundedTipAnalysisTests.Run),
-            ("OptimizationEngine", 300, OptimizationEngineTests.Run),
-            ("StudioAnalysis", 2100, StudioAnalysisTests.Run),
-            ("MeshHashInvariance", 300, MeshHashInvarianceTests.Run),
-            ("SpaldingContingency", 50, SpaldingWallLawContingencyTests.Run),
-            ("WingGoalSeeker", 1200, WingGoalSeekerTests.Run),
-            ("CouncilSourceAssessment", 2400, CouncilSourceAssessmentTests.Run),
-            ("WingDraft", 15000, () => { WingRequestReaderTests.Run(); WingRequestRuleTests.Run(); WingRecipeSizeTests.Run(); WingRoundingCheckTests.Run(); WingSourceEvaluatorTests.Run(); }),
-            ("Wave6UnitsAndLiftDragChart", 40, Wave6UnitsAndLiftDragChartTests.Run),
-            ("BriefStyleCorpus", 20, BriefStyleCorpusTests.Run),
+            ("SectionSeam", 1207, SectionSeamTests.Run),
+            ("ProvenanceSeam", 35, ProvenanceSeamTests.Run),
+            ("PolarNumerics", 20, PolarNumericsTests.Run),
+            ("OperatingSearch", 21, OperatingSearchTests.Run),
+            ("TipPolar", 3, TipPolarTests.Run),
+            ("DxSection", 980, DxSectionTests.Run),
+            ("NotResolved+SectionForce", 797, () => { NotResolvedTests.Run(); SectionForceTests.Run(); }),
+            ("TeFloor", 27, () => { TeFloorLabelTests.Run(); StationGoldenTests.Run(); }),
+            ("WingEstimator", 387, WingEstimatorTests.Run),
+            ("Compare", 4216, CompareTests.Run),
+            ("Sweeps", 5167, SweepTests.Run),
+            ("SetupFeasibility", 13, SetupFeasibilityTests.Run),
+            ("SolverLauncherSecurity", 2271, SolverLauncherSecurityTests.Run),
+            ("SolverSetupAdapters", 845, SolverSetupAdapterTests.Run),
+            ("SolverSetupService", 159, SolverSetupServiceTests.Run),
+            ("SetupExecutor", 1503, SetupExecutorTests.Run),
+            ("CfdRunPipeline", 104191, CfdRunPipelineTests.Run),
+            ("CfdHarvester", 1209, CfdHarvesterTests.Run),
+            ("ResultsService", 1251, ResultsServiceTests.Run),
+            ("AssistantService", 6587, AssistantServiceTests.Run),
+            ("Guided", 5562, () => { GuidedLoopbackTests.Run(); GuidedServiceTests.Run(); }),
+            ("EvalGateHardening", 17119, EvalGateHardeningServiceTests.Run), ("EvalV3", 10193, EvalV3ReplayTests.Run),
+            ("NotebookOrchestrator", 4477, NotebookOrchestratorTests.Run),
+            ("RoundedTipAnalysis", 9896, RoundedTipAnalysisTests.Run),
+            ("OptimizationEngine", 239829, OptimizationEngineTests.Run),
+            ("StudioAnalysis", 20837, StudioAnalysisTests.Run),
+            ("MeshHashInvariance", 682, MeshHashInvarianceTests.Run),
+            ("SpaldingContingency", 492, SpaldingWallLawContingencyTests.Run),
+            ("WingGoalSeeker", 56966, WingGoalSeekerTests.Run),
+            ("CouncilSourceAssessment", 942, CouncilSourceAssessmentTests.Run),
+            ("WingDraft", 96900, () => { WingRequestReaderTests.Run(); WingRequestRuleTests.Run(); WingRecipeSizeTests.Run(); WingRoundingCheckTests.Run(); WingSourceEvaluatorTests.Run(); }),
+            ("Wave6UnitsAndLiftDragChart", 2116, Wave6UnitsAndLiftDragChartTests.Run),
+            ("BriefStyleCorpus", 44, BriefStyleCorpusTests.Run),
         };
         // Stage B adds these suites independently. Assign the whole class to one part, like every other group.
-        foreach (string name in new[] { "MultiModelRigorCouncil", "WingCouncilBenchmark" })
+        foreach (var (name, costHintMs) in new[] { ("MultiModelRigorCouncil", 74419), ("WingCouncilBenchmark", 22917) })
         {
             var type = typeof(AnalysisChecks).Assembly.GetType($"{typeof(AnalysisChecks).Namespace}.{name}Tests");
             if (type == null) continue;
@@ -103,7 +103,7 @@ internal static class AnalysisChecks
                 run = () => suite([]); // The harness already handled --part.
             }
             else throw new MissingMethodException(type.FullName, "Run");
-            groups.Add((name, 1, run));
+            groups.Add((name, costHintMs, run));
         }
         int[] owner = Assign(groups.Select(group => group.CostHintMs).ToArray(), part?.Count ?? 1);
         for (int i = 0; i < groups.Count; i++)
