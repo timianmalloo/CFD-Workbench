@@ -53,6 +53,7 @@ Usage (from the checkout the join lands on):
   python3 conductor-join.py <branch> --title "<merge title>" --audit-shortname <name>
       --audit-summary "<text>" --audit-goal "<text>" --audit-done-when "<text>"
       [--artifact <path> ...] [--docs-only] [--no-push] [--no-build] [--continue]
+      [--continue --repeat-failed [--flake "<check>|<branch>|<cause>"] ...]   (CFD-Workbench: tools/join_repeat.py)
       [--join <join.json>] [--session <id>] [--self-test]
 
 Exit 0 on a complete join; the failing step's number otherwise; 11 when the leader fence (step
@@ -204,6 +205,7 @@ class Join:
         self.log("\n== step {0}: {1}\n   $ {2}".format(step, what, " ".join(command)))
         completed = subprocess.run(command, cwd=str(self.root), env=self.env, text=True,
                                    encoding="utf-8", errors="replace", capture_output=True)
+        self.last = completed
         tail = (completed.stdout + completed.stderr).strip().splitlines()
         for line in tail[-8:]:
             self.log("   | " + line[:200])
@@ -450,8 +452,29 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
 
     j.run(3, "no conflict markers", [PY, _sibling("verify-no-conflict-markers.py")])
 
+    # CFD-Workbench, Ruling 442 D1: a record of each check step, so that a join may end on one repeat of the ring that failed.
+    steps = None
+    if (root / "tools/join_repeat.py").is_file():
+        rule = runpy.run_path(str(root / "tools/join_repeat.py"))
+        try:
+            steps = rule["Steps"](root, args.repeat_failed, args.flake)
+        except rule["Refused"] as reason:
+            log("\nconductor-join: no repeat [COORD-JOIN-NO-REPEAT]: {0}. Run the whole join again with --continue "
+                "alone, or back the merge out.".format(reason))
+            return 4
+    elif args.repeat_failed or args.flake:
+        log("conductor-join: --repeat-failed needs tools/join_repeat.py")
+        return 2
     for command in contract.get("checks") or []:
-        run_output(4, "check", _interp(command))
+        if steps and steps.green_before(command):
+            log("\n== step 4: green on this tree before the repeat, not run again: " + " ".join(command))
+            continue
+        began = time.time()
+        try:
+            run_output(4, "check", _interp(command))
+        finally:
+            if steps:
+                steps.note(command, j.last.returncode, j.last.stdout + j.last.stderr, began)
     recount_started = time.monotonic()
     recount = contract.get("recount") or []
     if args.docs_only:
@@ -472,7 +495,8 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
              # CFD-Workbench, Ruling 433 D4: the hosted run that the join rests on stands in its audit entry.
              + _hosted_run(root)
              # Ruling 433 D5: every figure of the timed checks, as the ring of this join wrote them.
-             + _timed_figures(root),
+             + _timed_figures(root)
+             + (steps.summary() if steps else ""),
              "--goal", args.audit_goal, "--done-when", args.audit_done_when,
              "--signal-verification-path", "true", "--signal-verification-executed", "true",
              "--signal-acceptance-met", "true"]
@@ -1064,6 +1088,40 @@ def self_test() -> int:
         (root / ".tmp-readiness/hosted-run.txt").write_text("1234567\n", encoding="utf-8", newline="\n")
         return status == 0 and not unjudged and _hosted_run(root) == " hosted_run=1234567."
 
+    def one_repeat(root, args, lines, run):
+        # The camera step of join 39: red once by its budget, green in the repeat; the green ring before it runs once only.
+        source = Path(__file__).resolve().parents[3] / "tools/join_repeat.py"
+        for name, text in {
+            ".gitignore": ".tmp-*\n", "tests/laptop-checks.txt": "Desktop | --readiness | Frame | readiness\n",
+            "tools/join_repeat.py": source.read_text(encoding="utf-8"),
+            "tools/join-ring.sh": "echo ring >> .tmp-ran\n",
+            "tools/readiness-ring.sh": "echo ready >> .tmp-ran; mkdir -p .tmp-readiness; [ -f .tmp-green ] && exit 0\n"
+                                       "echo 'FAIL Frame BudgetException: 6.47 ms' > .tmp-readiness/readiness.log; exit 1\n",
+        }.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8", newline="\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "rings")
+        first = run(checks=[["tools/join-ring.sh"], ["tools/readiness-ring.sh"]])
+        args.cont = args.repeat_failed = True
+        (root / ".tmp-green").write_text("x", encoding="utf-8", newline="\n")
+        second = run()
+        audit = git(root, "show", "HEAD:docs/audit/audit-log.jsonl")
+        ran = (root / ".tmp-ran").read_text(encoding="utf-8").split()
+        return (first, second, ran) == (4, 0, ["ring", "ready", "ready"]) and "ONE REPEAT (Ruling 442 D1)" in audit and "6.47 ms" in audit
+
+    def no_repeat(root, args, lines, run):
+        (root / "tools").mkdir()
+        shutil.copy(Path(__file__).resolve().parents[3] / "tools/join_repeat.py", root / "tools")
+        (root / ".gitignore").write_text(".tmp-*\n", encoding="utf-8", newline="\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "the rule")
+        head = git(root, "rev-parse", "HEAD").strip()
+        args.cont = args.repeat_failed = True
+        return run() == 4 and any("COORD-JOIN-NO-REPEAT" in l for l in lines) and git(root, "rev-parse", "HEAD").strip() == head
+
+    r2_case("CFD-Workbench: a join ends on one repeat of the ring that failed by a stopwatch", one_repeat)
+    r2_case("CFD-Workbench: a repeat without a recorded run is refused, exit 4", no_repeat)
     r2_case("CFD-Workbench: only a judged hosted run stands in the audit entry", hosted_run_in_audit)
     r2_case("R2 case A: post-fence write stays dirty, outside commit; post-commit check exits 7", late_write)
     r2_case("R2 case B: untracked overwrite refusal names path and exits 13", refusal)
@@ -1102,6 +1160,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--docs-only", action="store_true", help="skip the recount (no test or product change)")
     parser.add_argument("--continue", dest="cont", action="store_true",
                         help="the merge was resolved and committed by hand; fence the tree, then start at step 2")
+    parser.add_argument("--repeat-failed", action="store_true",
+                        help="with --continue: repeat the ring that failed, once, on the unchanged tree (tools/join_repeat.py)")
+    parser.add_argument("--flake", action="append", default=[], metavar="CHECK|BRANCH|CAUSE",
+                        help="with --repeat-failed: a red whose cause is known and whose mend stands on a branch")
     parser.add_argument("--no-push", action="store_true")
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--join", help="the join contract (default docs/coordination/join.json)")
@@ -1119,6 +1181,8 @@ def main(argv: list[str]) -> int:
     args = _parser().parse_args(argv)
     if args.self_test:
         return self_test()
+    if args.repeat_failed and not args.cont:
+        parser.error("--repeat-failed goes with --continue: the merge stands already")
     if not args.audit_shortname or not args.title:
         print("conductor-join: --title and --audit-shortname are required", file=sys.stderr)
         return 2

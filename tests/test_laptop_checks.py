@@ -132,6 +132,10 @@ class LaptopCheckTests(unittest.TestCase):
         self.assertEqual(bare_skips(["if (DesktopChecks.FirstPartOrWhole)\n    Console.WriteLine(\"SKIP Live set it\");"]), [])
         self.assertEqual(bare_skips(sources("Desktop")), [])
 
+    def test_desktop_has_no_plain_xunit_test(self):
+        """The hosted jobs start the Desktop harness by its modes and not through dotnet test, so a plain test would run on no runner."""
+        self.assertEqual([text[:80] for text in sources("Desktop") if re.search(r"\[(?:Xunit\.)?(?:Fact|Theory)\b", text)], [])
+
     def test_the_default_options_take_the_gpu(self):
         for body, wanted in (("new LiveGpuSimulatorOptions(GridPreset: Compact)", True), ("new LiveGpuSimulatorOptions(\n A: F(1),\n AllowHardwareGpu: false)", False),
                              ("LiveGpuSimulatorFactory.Create()", True), ("new LiveGpuLbmSimulator()", True), ("LiveGpuSimulatorFactory.Create(options)", False)):

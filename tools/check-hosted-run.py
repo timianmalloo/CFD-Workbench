@@ -31,7 +31,7 @@ WORKFLOW = ".github/workflows/tests.yml"
 PROOF = (WORKFLOW, "tools/ci_whole_run.py", "tools/ci_desktop.py", "tools/check-hosted-run.py", "tools/run-tests.sh",
          "tools/join-ring.sh", "tools/laptop-checks.sh", "tests/laptop-checks.txt", "tests/HarnessTests.cs",
          "tests/Shared/LaptopChecks.cs", "tests/test_laptop_checks.py", "tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs",   # which checks run, and where
-         "docs/ai-forward-pack/scripts/conductor-join.py", "docs/coordination/join.json")
+         "docs/ai-forward-pack/scripts/conductor-join.py", "docs/coordination/join.json", "tools/join_repeat.py")
 
 
 class No(Exception):
