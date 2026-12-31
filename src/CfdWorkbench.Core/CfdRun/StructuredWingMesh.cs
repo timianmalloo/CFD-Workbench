@@ -399,6 +399,13 @@ public static class StructuredWingMesh
     /// </summary>
     public static bool WallStandsFor(int revision, bool tipAdapted) => revision == 5 || revision == 4 && !tipAdapted;
 
+    /// <summary>Whether the mesher changes this wing's tip sections: a narrow tip, or edges that run steeply across the span near it.</summary>
+    internal static bool AdaptsTip(byte[] source)
+    {
+        var tip = Placement.PlacedSections(source, [1.0], [0.0, 1.0])[0];
+        return tip.Upper[^1].X - tip.Upper[0].X < Options.NarrowTipChordMeters || MaxOuterPlanformSlope(source, Placement.TipOf(source).HalfSpanMeters, default) > Options.SteepTipSlopeThreshold;
+    }
+
     private static WallPlan PlanWall(byte[] source, double firstLayerHeightMeters, Options? options, CancellationToken cancellation)
     {
         var o = options ?? new Options();

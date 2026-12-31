@@ -426,12 +426,14 @@ public static class CfdRunRecords
         if (run.ShapeDeviation is { } shape)
         {
             Guard.Require(Present(shape.Mesher, shape.Regions) && shape is { MesherRevision: > 0, MeasureVersion: > 0, Regions.Count: > 0 }, "DOC-SCHEMA");
-            RequireFinite(shape.CapRatio);
-            Guard.Require(shape.Regions.Select(r => r?.Region).Distinct().Count() == shape.Regions.Count, "DOC-SCHEMA");
+            Guard.Require(shape.CapRatio is null or >= TipCapMath.MinCapRatio and <= TipCapMath.MaxCapRatio, "DOC-SCHEMA");
+            // Every region once, the cap where the drawing has one: a missing region would hide what was largest there.
+            var named = shape.Regions.Select(r => r?.Region).ToArray();
+            Guard.Require(named.Length == named.Distinct().Count() && named.ToHashSet().SetEquals(WingShapeDeviation.Regions.Where(r => r != WingShapeDeviation.Cap || shape.CapRatio is not null)), "DOC-SCHEMA");
             foreach (var r in shape.Regions)
             {
-                Guard.Require(r is not null && WingShapeDeviation.Regions.Contains(r.Region) && r.MaxMeters >= 0, "DOC-SCHEMA");
-                RequireFinite(r!.MaxMeters, r.Eta, r.ChordFraction);
+                RequireFinite(r.MaxMeters);
+                Guard.Require(r is { MaxMeters: >= 0, ShareOfLocalThickness: null or >= 0, Eta: >= 0 and <= 1, ChordFraction: >= 0 and <= 1 }, "DOC-SCHEMA");
                 RequireFinite(r.ShareOfLocalThickness);
             }
         }

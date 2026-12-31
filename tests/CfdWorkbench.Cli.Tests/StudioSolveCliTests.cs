@@ -30,6 +30,7 @@ internal static class StudioSolveCliTests
         failures += await RunOne("StudioSolveCli_Fr129_EveryPrintedLine_PassesTheLab01ClaimLint", CheckLab01LintAsync);
         failures += await RunOne("StudioSolveCli_Fr172_WaterFlagsReadByTheSharedParser_EchoedWithUnits_InvalidRefused", CheckWaterFlagsSharedAsync);
         failures += await RunOne("StudioSolveCli_Fr226_ARepeatedPoint_ReturnsTheStoredResult_StartsNothing", CheckRepeatedPointAsync);
+        failures += await RunOne("StudioSolveCli_SquaredTip_RefusedByName_SolvedOnlyWithTheFlag_AndSaysSo", CheckSquaredTipAsync);
         failures += await RunOne("StudioSolveCli_Fr171_SamplingPhaseAndSampleFailure_SaidInCleanCopy", CheckSamplingCopy);
         failures += await RunOne("StudioSolveCli_Fr171_HeldSampler_ProgressBeforeRelease_FailureKeepsForces", CheckHeldSamplerAsync);
         return failures;
@@ -110,6 +111,33 @@ internal static class StudioSolveCliTests
         Directory.Delete(Path.Combine(runs, "one", "runs", stored.RunKey, StudioFlowStore.FolderName), recursive: true);
         Require((await Solve("four", "15kn@3deg")).Solver.SolveStepExecuted, "a stored run whose flow is gone is solved again");
     }
+
+    /// <summary>FR-200, Ruling 436: LowSweepHighCamber's tip would be meshed 4.6 mm off. The console refuses it by name, and solves it with --squared-tip under that name.</summary>
+    private static async Task CheckSquaredTipAsync()
+    {
+        using var session = await Cli.OpenAsync(SquaredTipPath(), CancellationToken.None);
+        double halfSpan = Placement.TipOf(session.Snapshot().Source).HalfSpanMeters;
+        async Task<(FakeCfdRunSubstrate Solver, string Text)> Solve(string flag)
+        {
+            var solver = new FakeCfdRunSubstrate(TestTemp.NewDirectory("studio-solve-squared-"), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) };
+            StudioSolveConsole.SubstrateFactory = new StubFactory(solver, null);
+            var parsed = StudioSolveConsole.Parse("/solve confirm --points 15kn@3deg --depth 45cm" + flag, out var options);
+            using var output = new StringWriter();
+            var step = await new StudioSolveConsole().RunAsync(session, (CfdWorkbench.Core.Studio.StudioSlashCommand.Solve)parsed.Command!, options, output, print: true, CancellationToken.None);
+            return (solver, output + step.Outcome.ReceiptLine);
+        }
+        var refused = await Solve("");
+        var run = session.ReadCfdLedger().Runs.Single().Run;
+        Require(!refused.Solver.MeshStepExecuted && run.Events[^1].Code == WingShapeRule.RefusalCode && refused.Text.Contains("would square off this tip, 4.6 mm from the design", StringComparison.Ordinal), "refused by name, nothing staged: " + refused.Text);
+        var solved = await Solve(" --squared-tip");
+        run = session.ReadCfdLedger().Runs[^1].Run;
+        Require(solved.Solver.SolveStepExecuted && run.CurrentState == CfdRunState.Completed && WingShapeRule.Accepted(run), "solved when asked for: " + solved.Text);
+        Require(!solved.Text.Contains("Converged: ", StringComparison.Ordinal), "no line says that the design converged: " + solved.Text);
+        Require(!StudioSolveConsole.Parse("/solve status --squared-tip", out _).IsValid, "the flag belongs to a start");
+    }
+
+    private static string SquaredTipPath([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "mesh-wings", "LowSweepHighCamber.foil"));
 
     private static async Task CheckHeldSamplerAsync()
     {

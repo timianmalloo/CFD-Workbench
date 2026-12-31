@@ -379,10 +379,27 @@ public sealed class WorkbenchController : IDisposable
         CfdWorkbench.Analysis.CfdRun.CfdCaseKind kind,
         CfdRunRecord? priorRun = null,
         IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool acceptSquaredTip = false)
     {
         var (op, water) = (AnalysisOperatingPoint, AnalysisWater);
-        return RunCfdCaseAsync(substrate, open => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), priorRun, progress, ct);
+        return RunCfdCaseAsync(substrate, open => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), priorRun, progress, ct, acceptSquaredTip: acceptSquaredTip);
+    }
+
+    private (string Surface, CfdShapeDeviation? Shape)? tipShape;
+
+    /// <summary>The open wing's squared tip when its solve needs asking (Ruling 436); null when it does not, or is not measured yet.</summary>
+    public CfdShapeDeviation? SquaredTip => tipShape is { } known && known.Surface == Inspection?.Authored.Binding.SurfaceHash && WingShapeRule.NeedsAsking(known.Shape) ? known.Shape : null;
+
+    /// <summary>Measures the open wing's meshed tip off this thread, once a surface. True when <see cref="SquaredTip"/> may have changed.</summary>
+    public async Task<bool> MeasureTipAsync()
+    {
+        if (Inspection?.Authored.Binding.SurfaceHash is not { } surface || tipShape?.Surface == surface) return false;
+        var open = session;
+        var shape = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open));
+        if (!ReferenceEquals(open, session) || Inspection?.Authored.Binding.SurfaceHash != surface) return false;
+        tipShape = (surface, shape);
+        return true;
     }
 
     /// <summary>The one way the app starts a CFD run: the case <paramref name="build"/> makes of the open foil, off this thread. The run is known
@@ -395,7 +412,8 @@ public sealed class WorkbenchController : IDisposable
         IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
         CancellationToken ct = default,
         string? experimentId = null,
-        int? caseIndex = null)
+        int? caseIndex = null,
+        bool acceptSquaredTip = false)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var run = ExecuteAsync(stop.Token);
@@ -407,7 +425,10 @@ public sealed class WorkbenchController : IDisposable
         {
             var open = session;
             var model = await Task.Run(() => build(open), CancellationToken.None);
-            var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped, experimentId, caseIndex);
+            var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped, experimentId, caseIndex,
+                acceptSquaredTip || CfdWorkbench.Analysis.CfdRun.CfdCaseRun.StudyAccepted(open, experimentId));
+            // The run's own measure decides, so a wing it refused is asked about by name the next time.
+            if (ReferenceEquals(session, open) && outcome.Run.Events[^1].Code == WingShapeRule.RefusalCode) tipShape = (outcome.Run.Inputs.SurfaceHash, outcome.Run.ShapeDeviation);
             if (ReferenceEquals(session, open)) cfdRecords++;
             return outcome;
         }

@@ -35,6 +35,25 @@ public static class CfdCaseRun
                 "This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one."); // COPY-1070
     }
 
+    /// <summary>
+    /// How far the mesh of the accepted wing would be from it, at the standard first cell; null when it lies on the drawing or cannot be made. The
+    /// run measures again at its own settings, and that measure decides.
+    /// </summary>
+    public static CfdShapeDeviation? TipShape(AuthoringSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        byte[] source = session.Snapshot().Source;
+        try { return WingShapeDeviation.CanBeOff(source) ? WingShapeDeviation.Measure(source, CfdCaseModels.StructuredMesh.FirstLayerHeightMeters) : null; }
+        catch (ContractError) { return null; }
+    }
+
+    /// <summary>Whether a person already asked for the squared tip in a case of this study: a sweep that goes on keeps the consent it was started with.</summary>
+    public static bool StudyAccepted(AuthoringSession session, string? studyId)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return studyId is not null && session.ReadCfdLedger().Runs.Any(r => r.Run.ExperimentId == studyId && WingShapeRule.Accepted(r.Run));
+    }
+
     /// <summary>Runs <paramref name="model"/> on <paramref name="substrate"/> against the qualified OpenFOAM build; the record is sealed
     /// in the session's ledger. A Retry carries the prior run's experiment, case index and id; a case of a Studio sweep carries its study's id
     /// and its case index (<paramref name="experimentId"/>, <paramref name="caseIndex"/>). <paramref name="progress"/> hears every

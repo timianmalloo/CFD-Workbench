@@ -100,7 +100,7 @@ public static class StudioPlanRunner
     private static StudioPointResult? Stored(AuthoringSession session, string runKey, int index, string runsRoot)
     {
         var ledger = session.ReadCfdLedger();
-        var labels = CfdRunProjection.ProjectLedger(ledger).Where(v => v.RunKey == runKey && v.ConvergedLabel is not null).ToDictionary(v => v.RunId, v => v.ConvergedLabel, StringComparer.Ordinal);
+        var labels = CfdRunProjection.ProjectLedger(ledger, session).Where(v => v.RunKey == runKey && v.ConvergedLabel is not null).ToDictionary(v => v.RunId, v => v.ConvergedLabel, StringComparer.Ordinal);
         foreach (var run in ledger.Runs.Select(s => s.Run).Reverse().Where(r => labels.ContainsKey(r.RunId)))
             if (StudioFlowStore.Of(run, runsRoot) is var (flow, path))
                 return new StudioPointResult(index, new CfdPipelineOutcome(run, [], labels[run.RunId]), flow, path, null, false, null) { StoredFrom = run.Events[^1].AtUtc };

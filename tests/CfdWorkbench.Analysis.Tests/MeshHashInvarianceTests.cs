@@ -53,6 +53,15 @@ internal static class MeshHashInvarianceTests
         var model = CfdCaseModels.WingRun(session, old.Run.Op, old.Run.Water);
         Equal(4, CfdRunShape.Of(old.Run with { MeshHash = model.MeshHashAt(4) }, session).Shape?.MesherRevision, "a plain tip of revision 4");
         Equal((null, false), CfdRunShape.Of(old.Run with { MeshHash = new string('a', 64) }, session), "a mesh with no name");
+        // A project that does not hold the revision says so, also after another one gave the answer.
+        using var other = new AuthoringSession();
+        other.Open(File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "mesh-wings", "LowSweepHighCamber.foil")), Guid.NewGuid().ToString("D"), true);
+        Equal((null, false), CfdRunShape.Of(old.Run, other), "a revision that is not held");
+        // An adapted tip: revision 5's wall stands, and revision 4 names more than one mesh.
+        var adapted = CfdCaseModels.WingRun(other, old.Run.Op, old.Run.Water);
+        CfdRunRecord At(int revision) => old.Run with { Inputs = adapted.Inputs, Reference = adapted.Reference, MeshHash = adapted.MeshHashAt(revision) };
+        Equal((5, true), (CfdRunShape.Of(At(5), other).Shape?.MesherRevision, WingShapeRule.NeedsAsking(CfdRunShape.Of(At(5), other).Shape)), "an adapted tip of revision 5");
+        Equal((null, false), CfdRunShape.Of(At(4), other), "an adapted tip of revision 4");
     }
 
     /// <summary>
@@ -89,12 +98,22 @@ internal static class MeshHashInvarianceTests
             Equal(true, WingShapeRule.Accepted(both), "read back beside a setup note");
             var gated = Go(accept: true, metrics: CfdWorkbench.Tests.Shared.CfdRunFakes.GoodMeshMetrics() with { MaxNonOrthogonalityDeg = 71 });
             Equal((CfdRunState.Failed, "MESH-GATE-FAIL"), (gated.CurrentState, gated.Events[^1].Code), "the consent passes no limit of the gate");
+            var lines = CfdRunProjection.ProjectLedger(session.ReadCfdLedger(), session).ToDictionary(v => v.RunId, v => v.ShapeLine);
+            Equal((null, null, WingShapeCopy.Line(solved.ShapeDeviation)), (lines[gated.RunId], lines[refused.RunId], lines[solved.RunId]), "only a run that was solved says Solved");
             // The record goes through a saved project, and a region with an unknown name does not.
             using var again = new AuthoringSession();
             again.Reopen(NativeProject.Encode(session.Envelope()));
             Equal(true, again.ReadCfdLedger().Runs.All(r => r.Integrity == CfdRecordIntegrity.Intact && r.Run.ShapeDeviation is not null), "saved and read");
             var wrong = solved with { ShapeDeviation = solved.ShapeDeviation! with { Regions = [solved.ShapeDeviation.Regions[0] with { Region = "wingtip" }] } };
+            string? Store(CfdShapeDeviation shape) => Assert(() => CfdRunRecords.CheckStore(new CfdRecords([solved with { ShapeDeviation = shape }], [], []), _ => true));
+            var good = solved.ShapeDeviation!;
+            Equal(null, Store(good), "the measured regions");
             Equal("DOC-SCHEMA", Assert(() => CfdRunRecords.CheckStore(new CfdRecords([wrong], [], []), _ => true)), "an unknown region");
+            Equal("DOC-SCHEMA", Store(good with { Regions = [.. good.Regions.Skip(1)] }), "a missing region");
+            Equal("DOC-SCHEMA", Store(good with { Regions = [new CfdShapeRegion(WingShapeDeviation.Cap, 0.001, 0.1, 1, 0.3)] }), "a cap row of an open tip");
+            Equal("DOC-SCHEMA", Store(good with { CapRatio = 1 }), "a rounded cap without its row");
+            Equal("DOC-SCHEMA", Store(good with { CapRatio = 9 }), "a ratio no drawing can have");
+            Equal("DOC-SCHEMA", Store(good with { Regions = [good.Regions[0] with { Eta = 1.2 }, .. good.Regions.Skip(1)] }), "a place off the wing");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
 

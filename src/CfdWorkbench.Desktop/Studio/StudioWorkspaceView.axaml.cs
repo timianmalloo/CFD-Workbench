@@ -971,7 +971,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (parsed.Command is StudioSlashCommand.Solve { Action: "confirm" } confirming)
         {
             ApplyStatedWater(confirming);   // FR-172: /solve confirm --water fresh answers the setup, then confirms it
-            var confirmed = await ConfirmSimReqSetupAsync();
+            var confirmed = await ConfirmSimReqSetupAsync(confirming.SquaredTip);
             if (!confirmed.Succeeded) RecordDecision("solve.confirm", "refused", text, confirmed.ReceiptLine, sw.Elapsed.TotalMilliseconds);
             return confirmed;
         }
@@ -3635,7 +3635,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             if (TryRejectWhileStudioBusy(out _))
                 return;
-            _ = ConfirmSimReqSetupAsync();
+            _ = ConfirmSimReqSetupAsync(stage2NamesSquaredTip);
         };
         Stage2CancelButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("no");
         Stage2OtherApplyButton.Click += async (_, _) => await SubmitStage2OtherInputAsync();
@@ -5385,7 +5385,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// confirmed (P3), and the points then solve one after another (<see cref="SolvePlanAsync"/>). Without a solver the setup stays
     /// confirmed and the answer says what to do; nothing here claims a run that did not start.
     /// </summary>
-    public async Task<StudioCommandOutcome> ConfirmSimReqSetupAsync()
+    /// <param name="squaredTip">The person asked for it by the button that names it, or by <c>/solve confirm --squared-tip</c> (Ruling 436).</param>
+    public async Task<StudioCommandOutcome> ConfirmSimReqSetupAsync(bool squaredTip = false)
     {
         if (IsSolveRunning || confirmingSolve || controller is { CfdRunInProgress: true })
             return FailSimReqConfirm(IsSolveRunning || confirmingSolve ? StudioCopy.SolveAlreadyRunning : StudioCopy.SolveRunningElsewhere, "STU-SOLVE-BUSY");
@@ -5393,7 +5394,18 @@ public sealed partial class StudioWorkspaceView : UserControl
             return FailSimReqConfirm("Open or seed a foil before confirming simulation setup.", "DOC-EMPTY");
         if (activeSimReqStep?.Document is not { } doc)
             return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
-        if (pendingSweep is { } sweep && PendingSweepBound(sweep)) return await ConfirmSweepAsync(doc, sweep);
+        if (!squaredTip)
+        {
+            confirmingSolve = true;
+            try { await controller.MeasureTipAsync(); }
+            finally { confirmingSolve = false; }
+            if (controller.SquaredTip is { } squared)
+            {
+                NameStage2Confirm();
+                return FailSimReqConfirm(WingShapeCopy.Refusal(squared), WingShapeRule.RefusalCode);
+            }
+        }
+        if (pendingSweep is { } sweep && PendingSweepBound(sweep)) return await ConfirmSweepAsync(doc, sweep, squaredTip);
         pendingSweep = null; // FR-162: a sweep asked on another surface or setup never rides on this confirm.
 
         var sw = Stopwatch.StartNew();
@@ -5432,7 +5444,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (IsLiveGpuActive)
             StopLiveGpuFlow(restoreStaticPreview: false);
         BeginSidePaneRun();
-        ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId);
+        ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId, squaredTip);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt));
         var outcome = new StudioCommandOutcome(true, false, "solve-confirm", receipt, AcceptedId: plan.AcceptedId, SurfaceHash: plan.SurfaceHash);
@@ -5485,7 +5497,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     /// <summary>Solves the plan's points in order on this computer's solver, through the runner the command line uses too, and shows each
     /// while it solves. A stop, another foil or a point that could not start ends the plan.</summary>
-    private async Task SolvePlanAsync(StudioSolvePlan plan, ICfdRunSubstrate substrate, string? simReqId)
+    private async Task SolvePlanAsync(StudioSolvePlan plan, ICfdRunSubstrate substrate, string? simReqId, bool squaredTip)
     {
         using var stop = new CancellationTokenSource();
         solveCts = stop;
@@ -5499,7 +5511,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         try
         {
             await StudioPlanRunner.RunAsync(plan,
-                (build, progress, ct) => controller.RunCfdCaseAsync(substrate, build, null, progress, ct),
+                (build, progress, ct) => controller.RunCfdCaseAsync(substrate, build, null, progress, ct, acceptSquaredTip: squaredTip),
                 index => (current = StartPoint(plan, index, stop.Token)).Progress,
                 async result => await EndPointAsync(plan, result, current!, open, solved, simReqId) && !stop.IsCancellationRequested && stops == controller.CfdRunStops,
                 stop.Token);
@@ -6206,6 +6218,24 @@ public sealed partial class StudioWorkspaceView : UserControl
         Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
     }
 
+    private bool stage2NamesSquaredTip;
+
+    /// <summary>The confirm of a wing whose tip the mesh would square off names that, in place of the plain start (Ruling 436); the measure is made once a wing.</summary>
+    private void NameStage2Confirm()
+    {
+        var squared = controller?.SquaredTip;
+        stage2NamesSquaredTip = squared is not null;
+        Stage2ConfirmRunButton.Content = squared is null ? "Confirm & start solve" : WingShapeCopy.SolveSquared(squared);
+        if (activeSimReqStep is not { Ready: true }) return;
+        if (squared is not null) Stage2QuestionText.Text = WingShapeCopy.SetupSquared(squared);
+        else if (controller is { } open) _ = MeasureAsync(open);
+
+        async Task MeasureAsync(WorkbenchController measured)
+        {
+            if (await measured.MeasureTipAsync() && ReferenceEquals(controller, measured)) NameStage2Confirm();
+        }
+    }
+
     private void RefreshStage2GrillCard()
     {
         if (activeSimReqStep is null)
@@ -6274,6 +6304,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         Stage2QuickAnswerButton.Content = quick.Label;
         Stage2QuickAnswerButton.IsVisible = !activeSimReqStep.Ready;
         Stage2ConfirmRunButton.IsEnabled = activeSimReqStep.Ready;
+        NameStage2Confirm();
     }
 
     private void PopulateStage2InteractiveOptions(StudioSimReqGrillStep step)

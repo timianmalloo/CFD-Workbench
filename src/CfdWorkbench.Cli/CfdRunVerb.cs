@@ -30,6 +30,7 @@ internal static class CfdRunVerb
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
         "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder that holds another case; a folder that emit did not write has no identity record, and harvest then prints no hashes\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
+        "         run: [--squared-tip] solves a wing whose tip the mesh squares off by over 3 mm; without it such a wing is refused as CFD-TIP-SQUARED. The result is for the squared shape and says so\n" +
         "         grid study (run, on the structured mesh only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
         "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
@@ -71,7 +72,7 @@ internal static class CfdRunVerb
         int? maxIterations = null;
         double? waterTempC = null;
         bool freshWater = false;
-        bool beyondLimit = false;
+        bool beyondLimit = false, squaredTip = false;
         bool experiment = false;
         string? experimentLabel = null;
         double? firstCellMeters = null;
@@ -81,6 +82,7 @@ internal static class CfdRunVerb
         {
             if (args[i] == "--json") continue;
             if (args[i] == RunSetupRefusals.BeyondLimitFlag && sub is "run" or "emit") { beyondLimit = true; continue; }
+            if (args[i] == WingShapeRule.AcceptedFlag && sub == "run") { squaredTip = true; continue; }
             if (args[i] == "--experiment" && sub is "run" or "emit")
             {
                 experiment = true;
@@ -203,7 +205,7 @@ internal static class CfdRunVerb
                     throw new ContractError(badFolder.Code, badFolder.Message);
                 if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
                     throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, overrides);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, overrides, squaredTip);
             }
             if (sub == "emit")
             {
@@ -324,7 +326,7 @@ internal static class CfdRunVerb
         }
         using var session = await Cli.OpenAsync(input, cancellation);
         var ledger = session.ReadCfdLedger();
-        var views = CfdRunProjection.ProjectLedger(ledger);
+        var views = CfdRunProjection.ProjectLedger(ledger, session);
         await Cli.WriteAsync(output, new
         {
             schemaVersion = 1,
@@ -337,6 +339,7 @@ internal static class CfdRunVerb
                 stateDisplay = v.StateDisplay,
                 integrity = v.Integrity.ToString(),
                 convergedLabel = v.ConvergedLabel,
+                shape = v.ShapeLine,
                 meshGatePassed = v.MeshGatePassed,
                 meshGateIsScreenOnly = v.MeshGateIsScreenOnly,
                 residualSummary = v.ResidualSummary,
@@ -656,7 +659,8 @@ internal static class CfdRunVerb
         TextWriter output,
         CancellationToken cancellation,
         bool beyondLimit,
-        CaseOverrides overrides)
+        CaseOverrides overrides,
+        bool squaredTip)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
         var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
@@ -671,7 +675,7 @@ internal static class CfdRunVerb
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: runDistro);
         // Ruling 345 item 2: a run started past the speed limit with the override says so in its record and beside its result.
         var startNote = beyondLimit && sectionName is null ? RunSetupRefusals.BeyondLimitNote(speedMs, model.Water, alphaDeg) : null;
-        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, startNote: startNote, ct: cancellation);
+        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, startNote: startNote, ct: cancellation, acceptSquaredTip: squaredTip);
 
         string fullOut = Path.GetFullPath(outPath);
         byte[] image = session.SaveImage();
@@ -755,6 +759,8 @@ internal static class CfdRunVerb
             resources = run.Resources,
             residualSummary = run.ResidualSummary,
             convergedLabel = outcome.ConvergedLabel,
+            shape = CfdRunShape.Applies(run) ? WingShapeCopy.Line(run.ShapeDeviation) : null,
+            shapeDeviation = run.ShapeDeviation,
             beyondCheckedLimit = run.Events[0].Code == RunSetupRefusals.BeyondLimitCode ? run.Events[0].Reason : null,
             savedTo = fullOut
         });

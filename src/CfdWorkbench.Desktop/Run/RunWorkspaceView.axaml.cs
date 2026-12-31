@@ -87,6 +87,7 @@ public partial class RunWorkspaceView : UserControl
 
         CaseKindBox.ItemsSource = new[] { RunCopy.SectionCaseChoice, RunCopy.WingCaseChoice };
         CaseKindBox.SelectionChanged += (_, _) => CaseKindNoteText.Text = SelectedCaseKind == CfdCaseKind.Wing ? RunCopy.WingCaseNote : RunCopy.SectionCaseNote;
+        CaseKindBox.SelectionChanged += (_, _) => NameRunButton();
         CaseKindBox.SelectedIndex = 0;
         SetUpSolverButton.Click += (_, _) => SolverSetupRequested?.Invoke();
         InspectFieldResultsButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.OpenResultsForRun(selectedRunId);
@@ -365,7 +366,8 @@ public partial class RunWorkspaceView : UserControl
 
         CfdLedger ledger = hasFoil ? controller.ReadCfdLedger() : new CfdLedger([], [], []);
         storedRuns = ledger.Runs;
-        summaries = CfdRunProjection.ProjectLedger(ledger);
+        summaries = CfdRunProjection.ProjectLedger(ledger, hasFoil ? controller.ActiveSession : null);
+        NameRunButton();
 
         QueueSummaryText.Text = string.Create(CultureInfo.InvariantCulture,
             $"{summaries.Count} {(summaries.Count == 1 ? "run" : "runs")} recorded");
@@ -672,8 +674,30 @@ public partial class RunWorkspaceView : UserControl
         ResourcesText.Text = resources is null ? RunCopy.RunResourcesUnavailable : RunCopy.RunResources(resources);
     }
 
+    /// <summary>
+    /// The run button of a wing whose tip the mesh would square off names that, in place of the plain start (Ruling 436). The measure takes a
+    /// second or two and is made off this thread once a wing; a run asked for before it is known waits for it.
+    /// </summary>
+    private void NameRunButton()
+    {
+        var squared = SelectedCaseKind == CfdCaseKind.Wing ? controller?.SquaredTip : null;
+        runNamesSquaredTip = squared is not null;
+        RunButton.Content = squared is null ? "Run" : WingShapeCopy.SolveSquared(squared);
+        Avalonia.Automation.AutomationProperties.SetName(RunButton, squared is null ? "Run CFD case" : WingShapeCopy.SolveSquared(squared));
+        if (squared is null && SelectedCaseKind == CfdCaseKind.Wing && controller is { } open) _ = MeasureAsync(open);
+
+        async Task MeasureAsync(WorkbenchController measured)
+        {
+            if (await measured.MeasureTipAsync() && ReferenceEquals(controller, measured)) NameRunButton();
+        }
+    }
+
+    private bool runNamesSquaredTip;
+
     private async Task HandleRunActionAsync(bool isRetry)
     {
+        // What the button said when it was pressed is what the person asked for.
+        bool acceptSquaredTip = !isRetry && runNamesSquaredTip;
         if (controller is null || controller.Inspection is null)
         {
             StatusReported?.Invoke(new StatusReport("Open a foil before starting a CFD run.", ReportKind.Warning));
@@ -701,6 +725,19 @@ public partial class RunWorkspaceView : UserControl
             : SpeedUnit.MetresPerSecond;
         string? refused = wing ? RunSetupRefusals.SpeedRefusal(op.Speed, water, unit, op.AlphaDeg) : null;
         CfdSubstrateChoice? choice = null;
+        if (refused is null && wing && !acceptSquaredTip)
+        {
+            // A Retry of a squared tip that a person asked for keeps that consent.
+            if (priorRun is not null) acceptSquaredTip = WingShapeRule.Accepted(priorRun);
+            else
+            {
+                RunButton.IsEnabled = false;
+                try { await controller.MeasureTipAsync(); }
+                finally { RunButton.IsEnabled = true; }
+                NameRunButton();
+                if (controller.SquaredTip is { } squared) refused = WingShapeCopy.Refusal(squared);
+            }
+        }
         if (refused is null)
         {
             try { choice = SubstrateFactory.Create(); }
@@ -756,7 +793,7 @@ public partial class RunWorkspaceView : UserControl
 
         try
         {
-            var outcome = await controller.RunCfdCaseAsync(choice.Substrate!, SelectedCaseKind, priorRun, progress, cts.Token);
+            var outcome = await controller.RunCfdCaseAsync(choice.Substrate!, SelectedCaseKind, priorRun, progress, cts.Token, acceptSquaredTip);
 
             selectedRunId = outcome.Run.RunId;
             var lastEvent = outcome.Run.Events[^1];

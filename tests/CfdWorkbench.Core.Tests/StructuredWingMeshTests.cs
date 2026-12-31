@@ -36,6 +36,7 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_ThinnerLayerAbove30Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thinner", null, Wing(200, 100, 60, 0, 0.12), StructuredWingMesh.ThinnerFirstLayerHeightMeters));
         Check("WingShape_PlainTipIsOnTheDrawing_CapAndAdaptedTipAreNot", ShapeOfTheWall);
         Check("WingShape_AKnownMoveIsRead_EachWay", ShapeEachWay);
+        Check("WingShape_TheFlatEndUnderACap_IsMeasuredFromTheWallToo", ShapeUnderACap);
         Check("WingShape_TheWallIsThatOfTheMesh", ShapeWallIsTheMesh);
         Check("WingShape_SizesAndWords", ShapeRule);
         if (MeshSurvey.Cells is { Length: > 0 } survey && !StructuredWingMeshDeterminantTests.Asked)
@@ -376,9 +377,23 @@ internal static class StructuredWingMeshTests
         True(r37.TipAdapted && WingShapeRule.Worst(r37)! is { Region: WingShapeDeviation.Nose } nose && Math.Abs(nose.MaxMeters - 4.2645e-3) < 1e-5, $"r37's adapted tip: {Shape(r37)}");
         True(WingShapeCopy.Line(r37) == "Solved on a squared tip, 4.3 mm from the design." && WingShapeCopy.Line(round) == "Solved with an open tip, 3.8 mm from the design.", $"{WingShapeCopy.Line(r37)} {WingShapeCopy.Line(round)}");
         True(plain.Regions.Concat(r37.Regions).All(r => r.Region != WingShapeDeviation.Cap), "an open tip has no cap region");
+        // The thickest point (0.3308 of the chord) lies between two samples: with this ratio the cap is 3.000074 mm high, and the largest sample 2.999879 mm.
+        var atLimit = WingShapeRule.Worst(WingShapeDeviation.Measure(FoilSource.PatchTipCap(Wing(150, 70, 40, -15, 0.11), "rounded", 0.77924), 1.4e-6))!;
+        True(Math.Abs(atLimit.MaxMeters - 3.000074e-3) < 2e-8, $"the cap's height between the samples: {atLimit.MaxMeters * 1000:0.000000} mm");
         Console.WriteLine("SHAPE example " + Shape(plain) + " | rounded cap " + Shape(round) + " | r37 " + Shape(r37));
         foreach (string outline in FixtureWings) Console.WriteLine($"SHAPE {outline} " + Shape(WingShapeDeviation.Measure(FixtureWing(outline), 1.4e-6)));
         Equal(1, WingShapeDeviation.MeasureVersion, "the version the values above belong to");
+    }
+
+    /// <summary>A wall whose flat end alone stands 0.5 mm inside a drawn cap is seen from the wall too: under a cap 0.4 mm high the rim is on the drawing and the middle is not.</summary>
+    private static void ShapeUnderACap()
+    {
+        byte[] source = FoilSource.PatchTipCap(Wing(150, 70, 40, -15, 0.11), "rounded", 0.25);
+        var (y, sections, _) = StructuredWingMesh.Wall(source, 1.4e-6);
+        double height = 0.25 * 0.5 * 0.070 * 0.11;
+        // The drawn cap's own points taken away, what is left is what the wall's flat face sees: the cap's height above its middle.
+        var seen = WingShapeDeviation.Between(source, y, sections, false, fromWallOnly: true).Regions.Single(r => r.Region == WingShapeDeviation.Cap);
+        True(Math.Abs(seen.MaxMeters - height) < 2e-5, $"the flat face under a cap {height * 1000:0.0000} mm high reads {seen.MaxMeters * 1000:0.0000} mm");
     }
 
     private static string Shape(CfdShapeDeviation shape) => string.Join(", ", shape.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.MaxMeters * 1000:0.0000} mm at {r.Eta:0.0000}/{r.ChordFraction:0.000}")));
@@ -403,7 +418,8 @@ internal static class StructuredWingMeshTests
         True(Math.Abs(spike - 5e-4) < 1e-5, $"one wall node 0.5 mm out reads {spike * 1000:0.0000} mm");
     }
 
-    /// <summary>What is measured is what is meshed: every node of the wing patch below the tip plane is a point of the wall's section at its station.</summary>
+    /// <summary>What is measured is what is meshed: every node of the wing patch below the tip plane is a point of the wall's section at its station,
+    /// and every node in it lies in the flat face between the last section's two sides.</summary>
     private static void ShapeWallIsTheMesh()
     {
         foreach (var (name, source) in new[] { ("example", Example()), ("r37", R37()) })
@@ -415,6 +431,21 @@ internal static class StructuredWingMeshTests
             double worst = 0;
             foreach (int p in Enumerable.Range(mesh.FaceStart[wing.Start], mesh.FaceStart[wing.Start + wing.Count] - mesh.FaceStart[wing.Start]).Select(at => mesh.FaceNodes[at]).Distinct())
                 if (mesh.Y[p] < y[^1]) worst = Math.Max(worst, points[mesh.Y[p]].Min(q => Math.Abs(q.X - mesh.X[p]) + Math.Abs(q.Z - mesh.Z[p])));
+            var (above, below) = (sections[^1].Upper, sections[^1].Lower);
+            double outside = 0;
+            int inPlane = 0;
+            foreach (int p in Enumerable.Range(mesh.FaceStart[wing.Start], mesh.FaceStart[wing.Start + wing.Count] - mesh.FaceStart[wing.Start]).Select(at => mesh.FaceNodes[at]).Distinct())
+            {
+                if (mesh.Y[p] < y[^1]) continue;
+                inPlane++;
+                static double At(IReadOnlyList<Point3> side, double x)
+                {
+                    int i = Math.Clamp(Enumerable.Range(1, side.Count - 1).FirstOrDefault(k => side[k].X >= x, side.Count - 1), 1, side.Count - 1);
+                    return side[i - 1].Z + (side[i].Z - side[i - 1].Z) * Math.Clamp((x - side[i - 1].X) / (side[i].X - side[i - 1].X), 0, 1);
+                }
+                outside = Math.Max(outside, Math.Max(mesh.Y[p] - y[^1], Math.Max(Math.Max(above[0].X - mesh.X[p], mesh.X[p] - above[^1].X), Math.Max(mesh.Z[p] - At(above, mesh.X[p]), At(below, mesh.X[p]) - mesh.Z[p]))));
+            }
+            True(inPlane > 2 * above.Count && outside < 1e-9, $"{name}: {inPlane} nodes close the tip, the farthest {outside:R} m outside the wall's flat end");
             True(worst < 1e-9, $"{name}: a wall node of the mesh is {worst:R} m from the wall that is measured");
         }
         True(StructuredWingMesh.WallStandsFor(StructuredWingMesh.Revision, true) && StructuredWingMesh.WallStandsFor(StructuredWingMesh.Revision, false), "today's revision has today's wall");
@@ -425,22 +456,23 @@ internal static class StructuredWingMeshTests
     {
         static CfdShapeDeviation Of(double mm, string region = WingShapeDeviation.Nose, double? cap = null, string mesher = "structured") =>
             new(mesher, 5, true, cap, [new CfdShapeRegion(WingShapeDeviation.Inboard, 1e-7, 0, 0.5, 0.5), new CfdShapeRegion(region, mm / 1000, 0.1, 1, 0.01)], 1);
-        foreach (var (mm, flagged, tip, asks) in new[] { (0.3, false, true, false), (0.31, true, true, false), (1.0, true, true, false), (1.01, true, false, false), (3.0, true, false, false), (3.01, true, false, true) })
+        foreach (var (mm, flagged, tip, asks) in new[] { (0.28, false, true, false), (0.299, true, true, false), (0.98, true, true, false), (0.999, true, false, false), (2.98, true, false, false), (2.999879, true, false, true), (3.01, true, false, true) })
             Equal((flagged, tip, asks), (WingShapeRule.Flagged(Of(mm)), WingShapeRule.StatesTipQuantities(Of(mm)), WingShapeRule.NeedsAsking(Of(mm))), $"{mm} mm");
         Equal((false, false, false), (WingShapeRule.Flagged(null), WingShapeRule.StatesTipQuantities(null), WingShapeRule.NeedsAsking(null)), "not recorded");
-        Equal(null, WingShapeCopy.Line(Of(0.3)), "no line");
+        Equal(null, WingShapeCopy.Line(Of(0.28)), "no line");
         Equal("Solved on a squared tip, 10.4 mm from the design.", WingShapeCopy.Line(Of(10.4)), "a squared tip");
         Equal("Solved on a squared tip, 10.4 mm from the design (computed after the run).", WingShapeCopy.Line(Of(10.4), computedAfter: true), "derived");
         Equal("Solved with an open tip, 1.1 mm from the design.", WingShapeCopy.Line(Of(1.1, WingShapeDeviation.Cap)), "a missing cap");
         Equal("Solved on a shape 0.5 mm from the design.", WingShapeCopy.Line(Of(0.5, WingShapeDeviation.Inboard + "")), "not at the tip");
         Equal("Deviation from the design not recorded.", WingShapeCopy.Line(null), "unknown");
         string? Refusal(CfdShapeDeviation? a, CfdShapeDeviation? b) => WingShapeRule.ComparisonRefusal(("A", a), ("B", b));
-        Equal(null, Refusal(Of(1), Of(0.2)), "both within 1 mm");
+        Equal(null, Refusal(Of(0.98), Of(0.2)), "both within 1 mm");
         Equal("Not compared: B was solved on a squared tip, 2.6 mm from the design.", Refusal(Of(0.2), Of(2.6)), "one over");
         Equal("Not compared: deviation from the design not recorded.", Refusal(Of(0.2), null), "one unknown");
         Equal("Not compared: the two runs were meshed by different meshers.", Refusal(Of(0.2), Of(0.2, mesher: "closing-tip")), "two meshers");
         const string Cap = WingShapeDeviation.Cap;
         Equal(null, Refusal(Of(1.1, Cap, 1), Of(1.4, Cap, 1)), "the same missing cap");
+        Equal("Not compared: B was solved with an open tip, 3.9 mm from the design.", Refusal(Of(3.85, Cap, 1), Of(3.9, Cap, 1)), "the same missing cap over 3 mm");
         True(Refusal(Of(1.1, Cap, 1), Of(1.5, Cap, 1)) is not null && Refusal(Of(1.1, Cap, 1), Of(1.1, Cap, 0.5)) is not null && Refusal(Of(1.1, Cap, 1), Of(1.1)) is not null, "caps that differ");
         True(WingShapeCopy.Refusal(Of(10.4)).StartsWith("Not solved: the mesh would square off this tip, 10.4 mm from the design.", StringComparison.Ordinal), "the refusal");
     }

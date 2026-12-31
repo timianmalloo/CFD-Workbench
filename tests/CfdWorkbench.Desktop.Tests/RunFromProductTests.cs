@@ -28,6 +28,7 @@ public static class RunFromProductTests
         DesktopChecks.Check("RunFromProduct_Qualified_FactoryBuildsSubstrate_SealedSectionRecord", CheckQualified);
         DesktopChecks.Check("RunArea_RetentionNote_StatedWhenTheRunTrimmed_NotRepeated", CheckRetentionNote);
         DesktopChecks.Check("RunFromProduct_WingChoice_StagesTheStructuredWing_RecordHasNoSection", CheckWingChoice);
+        DesktopChecks.Check("RunArea_SquaredTip_TheButtonNamesIt_AndOnlyThatStartsTheSolve", CheckSquaredTip);
         DesktopChecks.Check("RunFromProduct_Running_ProgressLineShows_ThenGoes", CheckProgressLine);
         DesktopChecks.Check("RunFromProduct_LeavingTheFoil_AsksFirst_StopEndsAndRecordsTheRun", CheckLeaveWhileRunning);
         DesktopChecks.Check("RunFromProduct_CloseWindow_StopThenDiscard_Closes_SecondCloseAsksNothing", CheckCloseWhileRunning);
@@ -720,6 +721,42 @@ public static class RunFromProductTests
             controller.Dispose();
         }
     }
+
+    /// <summary>
+    /// FR-200, Ruling 436: the wing whose tip the mesh would square off by 4.6 mm has one start, the button that names it; the 2D section has the
+    /// plain one. Pressed, the run is solved with the consent on its record, and the list says what it was solved on.
+    /// </summary>
+    private static void CheckSquaredTip()
+    {
+        var (controller, _, window, view) = Open();
+        try
+        {
+            Pump(controller.OpenFoilAsync(SquaredTipFoil(), "low sweep"));
+            view.SubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate());
+            view.RefreshFromController();
+            Settle(window);
+            var button = Need<Button>(view, "RunButton");
+            Require((string)button.Content! == "Run", "the 2D section has the plain start");
+            Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 1;
+            WaitFor(window, () => (string)button.Content! == "Solve with a squared tip, 4.6 mm from your design", "the button does not name the squared tip: " + button.Content);
+            Require(Avalonia.Automation.AutomationProperties.GetName(button) == (string)button.Content!, "its spoken name is the same");
+            int before = controller.ReadCfdLedger().Runs.Count;
+            Click(button);
+            Settle(window);
+            WaitFor(window, () => controller.ReadCfdLedger().Runs.Count > before, "the run recorded nothing");
+            var run = controller.ReadCfdLedger().Runs[^1].Run;
+            Require(WingShapeRule.Accepted(run) && run.Events[^1].Code != WingShapeRule.RefusalCode, "the person's choice is on the record: " + run.Events[^1].Reason);
+            Require(CfdRunProjection.ProjectLedger(controller.ReadCfdLedger(), controller.ActiveSession)[^1].ShapeLine == "Solved on a squared tip, 4.6 mm from the design.", "what it was solved on");
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+    }
+
+    private static byte[] SquaredTipFoil([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "mesh-wings", "LowSweepHighCamber.foil"));
 
     private static void CheckProgressLine()
     {
