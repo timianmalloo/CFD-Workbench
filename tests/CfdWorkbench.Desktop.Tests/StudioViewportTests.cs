@@ -1439,6 +1439,20 @@ public static class StudioViewportTests
         if (!localBundle.IsLocalSynthesis)
             throw new Exception("Synthesized bundle must mark IsLocalSynthesis=true.");
 
+        // The 2D slice of the same preview says so too, inside and outside the angles of the Live GPU screen.
+        foreach (double alpha in new[] { 3.5, 8.5 })
+        {
+            var cut = LocalFlowBundleSynthesizer.Synthesize(foilBytes, "rev-w7-local", surfaceHash, 18.0, alpha);
+            var slice = new StudioSlice2DViewportControl { Width = 720, Height = 420, Snapshot = CfdWorkbench.Analysis.LiveGpu.LiveSlice2DSynthesizer.Build(foilBytes, 0.38, cut) };
+            slice.Measure(new Size(720, 420));
+            slice.Arrange(new Rect(0, 0, 720, 420));
+            using var frame = new RenderTargetBitmap(new PixelSize(720, 420), new Vector(96, 96));
+            frame.Render(slice);
+            string sliceSaid = string.Join(" | ", slice.LastDrawnText);
+            if (!sliceSaid.Contains("separation not assessed: the local preview computes no wall shear", StringComparison.Ordinal) || sliceSaid.Contains("pressure recovery flagged", StringComparison.Ordinal))
+                throw new Exception($"the slice of the local preview at {alpha}° says: {sliceSaid}");
+        }
+
         // 2. OpenFOAM RANS bundle (un-enriched on input; StudioFlowViewportControl enriches in memory without altering ContentHash)
         var openFoamBundle = BuildSampleFlowBundle();
         string originalHash = openFoamBundle.ContentHash;
