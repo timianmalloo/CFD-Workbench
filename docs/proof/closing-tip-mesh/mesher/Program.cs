@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 
-// Steps 2 and 3 of ../plan.md: the surface and the wall layers of a wing with a closing tip. No volume, no solve.
+// Steps 2 to 4 of ../plan.md: the surface, the wall layers and the volume of a wing with a closing tip. No solve.
 // Usage: mesher <wing.foil> [--cell um] [--radius mm] [--stack mm] [--lean f] [--n cells] [--c cells] [--ease passes] [--hold cells] [--dense] [--pictures folder] [--plant quad|fold|node|layers]
+//        [--volume] [--angle deg] [--bend share] [--growth g] [--write case folder] [--volume-only]
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string? Text(string name) { int k = Array.IndexOf(args, name); return k < 0 ? null : args[k + 1]; }
 double Number(string name, double other) => Text(name) is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : other;
@@ -16,7 +17,7 @@ static string At(V p, double half) => $"x {p.X:0.00} z {p.Z:0.00}, {half - p.Y:0
 
 byte[] source = File.ReadAllBytes(args[0]);
 var wing = new Wing(source, radius);
-var s = Surface.Build(wing, h1, (int)Number("--c", 50), n, (int)Number("--ease", 24), Number("--hold", 14));
+var s = Surface.Build(wing, h1, (int)Number("--c", 56), n, (int)Number("--ease", 32), Number("--hold", 14));
 Console.WriteLine($"cell centre {cell} um, trailing edge radius {radius} mm in the mesh, layers {stack} mm, lean {lean}, plant {plant ?? "none"}");
 Console.WriteLine($"surface: {s.Quads.Length} quads, {s.P.Length} nodes, rim {s.I} (s {s.S}, c {s.C}), across the rim {s.N}");
 Console.WriteLine($"line held on the lower edge of the tip face: moved by {s.Drift.Least:0.0} to {s.Drift.Most:0.0} cells");
@@ -53,13 +54,17 @@ Check(edges == 0, $"SURFACE-EDGES each edge shared once each way: {edges} faults
 Check(folded == 0, $"SURFACE-FOLDED folded quads: {folded}");
 Check(inward == 0, $"SURFACE-INWARD quads that face into the wing: {inward}");
 Console.WriteLine($"largest corner angle off 90 degrees: {corner:0.0} at {At(cornerAt, wing.Half)}");
+bool quick = args.Contains("--volume-only");
+if (!quick)
+{
 var drawn = Measure.Drawn(source, wing.Half, 1600 * dense, 300 * dense);
 var (there, back, worst) = Measure.Distances(wing, s, drawn, new Nearest(drawn.Points, drawn.Triangles));
 for (int r = 0; r < 4; r++) Console.WriteLine($"  {Measure.Regions[r],-22} mesh to drawn {there[r]:0.0000} mm, drawn to mesh {back[r]:0.0000} mm");
 Check(Math.Max(there.Max(), back.Max()) <= 0.3, $"SURFACE-DISTANCE largest distance {Math.Max(there.Max(), back.Max()):0.0000} mm (limit 0.3) at {At(worst, wing.Half)}");
+}
 Console.WriteLine($"[{clock.Elapsed.TotalSeconds:0} s]");
 
-if (plant is null or "layers")
+if (!quick && plant is null or "layers")
 {
     var fronts = Layers.March(s, h1, 1.18, stack, lean);
     if (plant == "layers") { int k = s.Core(true, s.C / 2, s.S / 2); (fronts[5][k], fronts[6][k]) = (fronts[6][k], fronts[5][k]); }
@@ -112,6 +117,73 @@ if (plant is null or "layers")
         for (int k = 0; k <= n; k++) face.Line(Enumerable.Range(s.S, s.C + 1).Select(i => s.P[s.Band(i, k)]).Select(p => (p.X, p.Z)), "#246", 0.4);
         face.Save(Path.Combine(pictures, "surface-tip-face.svg"));
     }
+}
+if (args.Contains("--volume"))
+{
+    var fronts = Layers.March(s, h1, 1.18, stack, lean);
+    var o = new Volume.Settings();
+    o = o with { Angle = Number("--angle", 0), Bend = Number("--bend", o.Bend), Growth = Number("--growth", o.Growth), WallTurnLength = Number("--wall-turn", o.WallTurnLength), TurnLength = Number("--turn", o.TurnLength),
+        EaseHeading = (int)Number("--ease-heading", o.EaseHeading), EaseTurn = (int)Number("--ease-turn", o.EaseTurn) };
+    var volume = Volume.Build(wing, s, fronts, o);
+    var mesh = new Mesh(volume);
+    Console.WriteLine($"volume: {mesh.Cells} cells, {volume.P.Length} nodes, J {volume.J}, K {volume.K}, wake angle {o.Angle} deg, slab {2 * Surface.HalfRim} cells [{clock.Elapsed.TotalSeconds:0} s]");
+    Console.WriteLine($"  front's turn at the corner line, upper side: {volume.CornerTurn.Min():0} to {volume.CornerTurn.Max():0} degrees (root LE {volume.CornerTurn[0]:0}, tip {volume.CornerTurn[s.S + s.C / 2]:0}, root TE {volume.CornerTurn[^1]:0}); lower {volume.CornerTurnLow.Min():0} to {volume.CornerTurnLow.Max():0}");
+    var (by, all, mean) = mesh.Measure();
+    string Where(V p) => $"({p.X:0.0} {p.Y:0.0} {p.Z:0.0})";
+    foreach (var (name, q) in by.OrderBy(b => b.Key.Length).ThenBy(b => b.Key, StringComparer.Ordinal))
+        Console.WriteLine($"  {name,-4}{(q.Cells > 0 ? $"{q.Cells,8} cells" : $"{q.Faces,8} faces")} | angle {q.Angle:0.0} {Where(q.AngleAt)} over 65: {q.Over65} | size ratio {(1 - q.Weight) / q.Weight:0.0} {Where(q.WeightAt)} | skew {q.Skew:0.00} {Where(q.SkewAt)}"
+            + (q.Cells > 0 ? $" | inverted {q.Inverted}, corner {q.Corner:0.00} {Where(q.CornerAt)} | aspect {q.Aspect:0} {Where(q.AspectAt)}" : ""));
+    Check(mesh.WrongPairs == 0, $"MESH-FACES inner faces without exactly one partner: {mesh.WrongPairs}");
+    Check(all.Inverted == 0, $"MESH-INVERTED {all.Inverted} (least corner {all.Corner:0.000})");
+    Check(all.BadTets == 0, $"MESH-TETS faces with a bad tetrahedral split: {all.BadTets}{(all.BadTets > 0 ? $", one at {Where(all.BadTetsAt)}, {wing.Half - all.BadTetsAt.Y:0.0000} mm inboard" : "")}");
+    Check(all.Angle <= 65, $"MESH-ANGLE {all.Angle:0.0} degrees (pass line 65), mean {mean:0.0}, over 65: {all.Over65}");
+    Check(all.Weight >= 0.05, $"MESH-WEIGHT {all.Weight:0.000} (limit 0.05)");
+    Check(all.Aspect <= 1000, $"MESH-ASPECT {all.Aspect:0} (limit 1000)");
+    Check(all.Skew <= 4, $"MESH-SKEWNESS {all.Skew:0.00} (limit 4)");
+    // The cell height that the wake meets when the flow is off the mesh's angle, at mid span.
+    int cut = s.I - s.S / 2;
+    double te0 = s.P[s.Band(cut, n / 2)].X, z0 = s.P[s.Band(cut, n / 2)].Z, root = wing.Te(0) - wing.Le(0);
+    foreach (double behind in new[] { 0.5, 1, 3, 10 })
+    {
+        int r = Enumerable.Range(0, volume.K).MinBy(q => Math.Abs(volume.Along(cut, q) - te0 - behind * root));
+        double[] z = volume.Column(cut, r);
+        double run = volume.Along(cut, r) - te0;
+        double Height(double off)
+        {
+            double at = z0 + run * Math.Tan((o.Angle + off) * Math.PI / 180);
+            int k = Array.FindIndex(z, v => v > at);
+            return z[k] - z[k - 1];
+        }
+        Console.WriteLine($"  wake {run / root:0.0} chords behind: cell height {Height(0):0.00} mm on the mesh's angle, " + string.Join(", ", new[] { 1.0, 2, 3, 5 }.Select(v => $"{Math.Max(Height(v), Height(-v)):0.0} at {v:0} deg off")));
+    }
+    if (Text("--section") is { } sections)
+    {
+        var near = new Draw($"The volume cut at mid span, 60 mm wide: x against z, wake at {o.Angle} degrees", te0 - 20, te0 + 40, z0 - 15, z0 + 20);
+        var wide = new Draw($"The same, 1000 mm wide", te0 - 300, te0 + 700, z0 - 250, z0 + 300);
+        foreach (var picture in new[] { near, wide })
+        {
+            foreach (int i in new[] { cut })
+                for (int r = 0; r <= volume.K; r++) picture.Line(volume.Column(i, r).Select(q => (volume.Along(i, r), q)), "#246", 0.4);
+            int columns = volume.Column(cut, 0).Length;
+            for (int k = 0; k < columns; k++) picture.Line(Enumerable.Range(0, volume.K + 1).Select(r => (volume.Along(cut, r), volume.Column(cut, r)[k])), k >= volume.J && k < columns - volume.J ? "#a50" : "#246", 0.4);
+        }
+        near.Save(Path.Combine(sections, "volume-wake-near.svg")); wide.Save(Path.Combine(sections, "volume-wake.svg"));
+    }
+    if (Text("--plans") is { } plans)
+        foreach (var (level, name) in new[] { (12, "low"), (20, "mid"), (volume.J, "top") })
+        {
+            V[] at = [.. Enumerable.Range(0, s.P.Length).Select(k => { try { return volume.P[volume.Top(true, k, level)]; } catch (IndexOutOfRangeException) { return new V(1e9, 0, 0); } })];
+            int kB = n / 2 + Surface.HalfRim;
+            V tip = at[s.Band(s.S + s.C / 2, kB)], core = at[s.Core(true, s.C / 2, s.S)];
+            double size = 1.3 * Math.Abs(tip.Y - core.Y) + 3;
+            var plan = new Draw($"T from above at level {level}, z {tip.Z:0}: x against y", core.X - size, core.X + size, tip.Y - 1.8 * size, tip.Y + 0.1 * size);
+            for (int i = 0; i <= s.I; i++) plan.Line(Enumerable.Range(kB, n - kB + 1).Select(k => at[s.Band(i, k)]).Select(q => (q.X, q.Y)));
+            for (int k = kB; k <= n; k++) plan.Line(Enumerable.Range(0, s.I + 1).Select(i => at[s.Band(i, k)]).Select(q => (q.X, q.Y)));
+            for (int a = 0; a <= s.C; a++) plan.Line(Enumerable.Range(0, s.S + 1).Select(b => at[s.Core(true, a, b)]).Select(q => (q.X, q.Y)), "#a50");
+            for (int b = 0; b <= s.S; b++) plan.Line(Enumerable.Range(0, s.C + 1).Select(a => at[s.Core(true, a, b)]).Select(q => (q.X, q.Y)), "#a50");
+            plan.Save(Path.Combine(plans, $"T-{name}.svg"));
+        }
+    if (Text("--write") is { } folder) mesh.Write(Path.Combine(folder, "constant", "polyMesh"));
 }
 Console.WriteLine($"{(failed.Count == 0 ? "GREEN" : "RED " + string.Join("; ", failed.Select(f => f.Split(' ')[0])))} [{clock.Elapsed.TotalSeconds:0} s]");
 return failed.Count == 0 ? 0 : 1;

@@ -15,10 +15,12 @@ sealed class Surface
     const double LeRimInboard = 0.9, TeRimInboard = 2.6;
     static readonly (double X, double Inboard) LeCorner = (99.3, 4.0), TeCorner = (107.2, 4.9);
     const double RimTurn = 7.5;                        // degrees a cell may turn
+    const double AnchorTurn = 50;                      // degrees
+    public const int HalfRim = 7;                      // cells from the rim's middle to an anchored line
 
     public static Surface Build(Wing w, double h1, int c, int n, int passes, double width, double growth = 0.18)
     {
-        double step = 850 * h1;
+        double step = 760 * h1;
         // 1. The rim in the chart: leading rail out, tip face, trailing rail back.
         var rail = new List<(double X, double Y)>();
         const int M = 6000;
@@ -82,7 +84,7 @@ sealed class Surface
         void Offset(int i, (double X, double Y) corner, (double X, double Y) cornerRim, double along)
         {
             var (nx, ny) = inward[i];
-            double d = 0.12 * (w.Te(rim[i].Y) - w.Le(rim[i].Y));
+            double d = (i <= s ? 0.2 : 0.12) * (w.Te(rim[i].Y) - w.Le(rim[i].Y));
             double f = SmoothStep(along / 12.0);
             double ox = f * d * nx + (1 - f) * (corner.X - cornerRim.X), oy = f * d * ny + (1 - f) * (corner.Y - cornerRim.Y);
             inner[i] = (rim[i].X + ox, i == 0 || i == I ? 0 : rim[i].Y + oy);
@@ -160,7 +162,7 @@ sealed class Surface
             return k - 1 + (cuts[i].Edge - v[k - 1]) / (v[k] - v[k - 1]);
         }
         int[] face = [.. Enumerable.Range(0, I + 1).Where(i => rim[i].Y > w.Half - 1e-6)];
-        int held = (int)Math.Round(face.Average(Index));
+        int held = n / 2 - HalfRim;
         double[] drift = [.. face.Select(i => Index(i) - held)];
         for (int i = 0; i <= I; i++)
         {
@@ -250,18 +252,28 @@ sealed class Surface
         for (int k = m - 2; k >= 0; k--) size[k] = Math.Min(size[k], size[k + 1] + 0.18 * (s[k + 1] - s[k]));
         var sum = new double[m];
         for (int k = 1; k < m; k++) sum[k] = sum[k - 1] + (s[k] - s[k - 1]) * 2 / (size[k] + size[k - 1]);
-        scale = sum[^1] / n;
+        // Two grid lines are anchored where the surface has turned AnchorTurn from the rim: the corner lines of the outer blocks stand on
+        // them, all the way round. The three parts share their cells by the asked sizes, and the steps between the parts are smoothed.
         V rimPoint = 0.5 * (up[0] + lo[0]);
-        double middle = s[Enumerable.Range(0, m).MinBy(k => (line[k] - rimPoint).Length)];
+        int centre = Enumerable.Range(0, m).MinBy(k => (line[k] - rimPoint).Length);
+        double middle = s[centre];
+        double[] part = [0, At(turn, sum, turn[centre] - AnchorTurn), At(turn, sum, turn[centre] + AnchorTurn), sum[^1]];
+        int[] at0 = [0, n / 2 - HalfRim, n / 2 + HalfRim, n];
+        var share = new double[n + 1];
+        scale = 0;
+        for (int g = 0; g < 3; g++)
+        {
+            scale = Math.Max(scale, (part[g + 1] - part[g]) / (at0[g + 1] - at0[g]));
+            for (int k = at0[g]; k <= at0[g + 1]; k++) share[k] = part[g] + (part[g + 1] - part[g]) * (k - at0[g]) / (at0[g + 1] - at0[g]);
+        }
+        for (int pass = 0; pass < 8; pass++)
+        {
+            var old = (double[])share.Clone();
+            for (int k = 1; k < n; k++) share[k] = 0.25 * old[k - 1] + 0.5 * old[k] + 0.25 * old[k + 1];
+        }
         var nodes = new double[n + 1];     // mm from the rim: the edge, or the middle of the tip face
         nodes[0] = -middle; nodes[n] = s[^1] - middle;
-        for (int k = 1; k < n; k++)
-        {
-            double v = sum[^1] * k / n;
-            int at = Array.BinarySearch(sum, v);
-            if (at < 0) at = ~at;
-            nodes[k] = s[at - 1] + (v - sum[at - 1]) / (sum[at] - sum[at - 1]) * (s[at] - s[at - 1]) - middle;
-        }
+        for (int k = 1; k < n; k++) nodes[k] = At(sum, s, share[k]) - middle;
         return ([.. line], s, nodes, At(turn, s, 0.25 * turn[^1]) - middle);
     }
 
@@ -274,7 +286,7 @@ sealed class Surface
         return line[at - 1] + (v - arc[at - 1]) / (arc[at] - arc[at - 1]) * (line[at] - line[at - 1]);
     }
 
-    static void Ease(double[] v, int passes)
+    public static void Ease(double[] v, int passes)
     {
         for (int pass = 0; pass < passes; pass++)
         {
