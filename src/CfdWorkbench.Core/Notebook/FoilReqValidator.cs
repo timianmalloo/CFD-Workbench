@@ -192,7 +192,7 @@ public static class FoilReqValidator
 
         // 4. Physical envelope pre-check: S_implied = b^2 / AR, W = m_total * g, CL_req = W / (0.5 * rho * V_to^2 * S_implied).
         double? impliedAreaM2 = null;
-        double? impliedLoadN = totalMassKg > 0.0 ? totalMassKg * GoalStateVersion.StandardGravity : null;
+        double? impliedLoadN = riderMassKg > 0.0 ? totalMassKg * GoalStateVersion.StandardGravity : null;   // the gear alone is no load
         double? impliedTakeoffCl = null;
 
         var areaConstraint = doc.FindConstraint("target_area");
