@@ -92,10 +92,30 @@ static class Measure
         return (open, folded, inward, corner, cornerAt);
     }
 
+    /// <summary>The largest step in size between two neighbouring wall quads, square to their edge, and which two they are.</summary>
+    public static (double Ratio, V At, string Which) WallStep(Surface s)
+    {
+        var beyond = new Dictionary<(int, int), int>();
+        for (int q = 0; q < s.Quads.Length; q++) for (int e = 0; e < 4; e++) beyond[(s.Quads[q][e], s.Quads[q][(e + 1) % 4])] = q;
+        V Middle(int q) => 0.25 * (s.P[s.Quads[q][0]] + s.P[s.Quads[q][1]] + s.P[s.Quads[q][2]] + s.P[s.Quads[q][3]]);
+        string Name(int q) => q < s.I * s.N ? $"band cut {q / s.N} line {q % s.N}" : $"core {(((q - s.I * s.N) & 1) == 0 ? "upper" : "lower")} a {(q - s.I * s.N) / 2 / s.S} b {(q - s.I * s.N) / 2 % s.S}";
+        (double, V, string) worst = (1, default, "");
+        foreach (var ((a, b), q) in beyond)
+        {
+            if (!beyond.TryGetValue((b, a), out int o) || o < q) continue;
+            V along = (s.P[b] - s.P[a]).Unit(), mid = 0.5 * (s.P[a] + s.P[b]);
+            double Off(int k) { V v = Middle(k) - mid; return (v - v.Dot(along) * along).Length; }
+            double r = Math.Max(Off(q) / Off(o), Off(o) / Off(q));
+            if (r > worst.Item1) worst = (r, mid, $"{Name(q)} / {Name(o)}");
+        }
+        return worst;
+    }
+
     // ---- the layers --------------------------------------------------------------------------------------------------------------
 
     public sealed record Shell(int Cells, int Inverted, double LeastJacobian, double NonOrthogonality, V NonOrthogonalityAt, double Aspect, V AspectAt,
-        double Weight, V WeightAt, double Skewness, double WallAngle, V WallAngleAt, double Lean, V LeanAt, double Reach, V ReachAt, WallLayerReport? Gate, string Over);
+        double Weight, V WeightAt, double Skewness, double WallAngle, V WallAngleAt, double Lean, V LeanAt, double Reach, V ReachAt, WallLayerReport? Gate, string Over,
+        double LeanOver20, double LeanOver30, string LeanWhere, string Few);
 
     public static Shell Volume(Surface s, V[][] fronts, bool gate = true)
     {
@@ -179,12 +199,14 @@ static class Measure
             skew = Math.Max(skew, sv.Length / fd);
         }
         // The first cell's centre over its wall face against that face's normal, and the largest lean of a whole line against its wall normal.
+        var leans = new double[quads];
         double wall = 0, lean = 0, reach = double.MaxValue; V wallAt = default, leanAt = default, reachAt = default;
         for (int q = 0; q < quads; q++)
         {
             int f = start + q;
             double a = Math.Acos(Math.Clamp((cc[q] - fc[f]).Unit().Dot(-1 * fa[f].Unit()), -1, 1)) * 180 / Math.PI;
             if (a > wall) { wall = a; wallAt = fc[f]; }
+            leans[q] = a;
         }
         var normal = new V[nodes];
         for (int q = 0; q < quads; q++) foreach (int k in s.Quads[q]) normal[k] += -1 * fa[start + q].Unit();
@@ -208,9 +230,28 @@ static class Measure
             for (int id = 0; id < points.Length; id++) { V p = P(id); points[id] = (p.X * 1e-3, p.Y * 1e-3, p.Z * 1e-3); }
             report = PolyMeshProbe.MeasureWallLayers(points, [.. faces], [.. owner], [.. neighbour], start, quads);
         }
+        string Box(List<int> of) => of.Count == 0 ? "none" : FormattableString.Invariant($"{of.Count} faces, x {of.Min(q => fc[start + q].X):0.0} to {of.Max(q => fc[start + q].X):0.0}, y {of.Min(q => fc[start + q].Y):0.0} to {of.Max(q => fc[start + q].Y):0.0}");
+        // The gate's rule for a layer: lower than half the square root of its cap's area, counted from the wall.
+        var few = new List<(int Quad, int Layers)>();
+        for (int q = 0; q < quads; q++)
+        {
+            int count = 0;
+            for (int w = 0; w < levels; w++)
+            {
+                V c0 = default, c1 = default;
+                foreach (int k in s.Quads[q]) { c0 += 0.25 * fronts[w][k]; c1 += 0.25 * fronts[w + 1][k]; }
+                V area = (fronts[w][s.Quads[q][2]] - fronts[w][s.Quads[q][0]]).Cross(fronts[w][s.Quads[q][3]] - fronts[w][s.Quads[q][1]]);
+                if ((c1 - c0).Length >= 0.5 * Math.Sqrt(0.5 * area.Length)) break;
+                count++;
+            }
+            if (count < 15) few.Add((q, count));
+        }
+        string fewer = string.Join("; ", few.GroupBy(f => f.Layers).OrderBy(g => g.Key).Take(4).Select(g => $"{g.Key} layers: {Box([.. g.Select(f => f.Quad)])}"));
         return new Shell(cells, inverted, leastJacobian, no, noAt, aspect, aspectAt, weight, weightAt, skew, wall, wallAt, lean, leanAt, reach, reachAt, report,
             over.Count == 0 ? "none" : FormattableString.Invariant($"{over.Count}, x {over.Min(o => o.At.X):0.00} to {over.Max(o => o.At.X):0.00}, y {over.Min(o => o.At.Y):0.00} to {over.Max(o => o.At.Y):0.00}, levels {over.Min(o => o.Level)} to {over.Max(o => o.Level)}, ")
-                + "by level " + string.Join(" ", over.GroupBy(o => o.Level).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}")));
+                + "by level " + string.Join(" ", over.GroupBy(o => o.Level).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}")),
+            leans.Count(a => a > 20) / (double)quads, leans.Count(a => a > 30) / (double)quads,
+            $"over 20: {Box([.. Enumerable.Range(0, quads).Where(q => leans[q] > 20)])}; over 30: {Box([.. Enumerable.Range(0, quads).Where(q => leans[q] > 30)])}", fewer);
     }
 
     /// <summary>The largest ratio of neighbouring cells across the rim on one front, over the cuts from <paramref name="from"/> to <paramref name="to"/>.</summary>

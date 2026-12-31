@@ -12,14 +12,15 @@ links:
 review-by: "2027-03-31"
 summary: >-
   A whole-wing block diagram for the drawn wing whose leading edge closes into the tip, its cell count, and its hardest join. The flat tip is
-  meshed as drawn, the trailing edge is rounded by 0.03 mm in the mesh, and there is no vortex corridor. Surface and wall layers: surface-and-layers.md.
+  meshed as drawn, the edges are rounded in the mesh (0.03 mm here, 0.04 mm since step 6), and there is no vortex corridor. Surface and wall layers: surface-and-layers.md.
 ---
 
 # A mesher for wings with a closing tip: the block plan
 
 Step 1, changed on 2026-12-31 by the decisions after it (contract r21, "Decisions after step 1"). Shape numbers are measured by `probe/`
 (`geometry.txt`); counts come from `count.py`. **Everything here is built now:** [surface and layers](surface-and-layers.md), [volume and result](volume.md). Those hold the
-measured numbers. Built with n 14, c 62 and s 221 / 267: 6.55 M and 7.80 M cells, where section 3 estimates 5.8 M and 6.9 M.
+measured numbers. Since step 6 every edge, the tip face's too, is rounded by 0.04 mm in place of the 0.03 mm below, and it is built with n 18, c 62 and s 221 / 267:
+6.69 M and 7.97 M cells, where section 3 estimates 5.8 M and 6.9 M.
 
 ## 1. The drawn wing (measured, `sheared-ellipse-C3.foil`)
 

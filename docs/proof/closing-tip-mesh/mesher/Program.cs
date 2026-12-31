@@ -6,12 +6,12 @@ using CfdWorkbench.Core.CfdRun;
 // Steps 2 to 4 of ../plan.md: the surface, the wall layers and the volume of a wing with a closing tip. No solve.
 // Usage: mesher <wing.foil> [--cell um] [--radius mm] [--stack mm] [--lean f] [--n cells] [--ease passes] [--face-end mm] [--tip-cell mm] [--hold cells] [--dense] [--pictures folder] [--plant quad|fold|node|layers]
 //        [--volume] [--angle deg] [--bend share] [--growth g] [--volume-only] [--write case folder] [--su2 file]
-//        [--stl file] [--compare svg file]
+//        [--stl file] [--compare svg file] [--today]
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string? Text(string name) { int k = Array.IndexOf(args, name); return k < 0 ? null : args[k + 1]; }
 double Number(string name, double other) => Text(name) is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : other;
-double cell = Number("--cell", 1.40), radius = Number("--radius", 0.03), stack = Number("--stack", 3), lean = Number("--lean", 0.5), h1 = 2e-3 * cell;
-int n = (int)Number("--n", 98), dense = args.Contains("--dense") ? 2 : 1;
+double cell = Number("--cell", 1.40), radius = Number("--radius", 0.04), stack = Number("--stack", 3), lean = Number("--lean", 0.5), h1 = 2e-3 * cell;
+int n = (int)Number("--n", 102), dense = args.Contains("--dense") ? 2 : 1;
 string? plant = Text("--plant"), pictures = Text("--pictures");
 var failed = new List<string>();
 var clock = Stopwatch.StartNew();
@@ -19,9 +19,26 @@ void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} 
 static string At(V p, double half) => $"x {p.X:0.00} z {p.Z:0.00}, {half - p.Y:0.000} mm inboard";
 
 byte[] source = File.ReadAllBytes(args[0]);
+if (args.Contains("--today"))
+{
+    // The present mesher on this wing, for a comparison: its distance from the drawing by this program's measure, and its polyMesh for checkmesh.sh.
+    var its = StructuredWingMesh.Build(source, cell * 1e-6, new DomainExtents());
+    var (points, faces, _) = Compare.Patch(its);
+    double halfSpan = Placement.TipOf(source).HalfSpanMeters * 1e3;
+    var drawing0 = Measure.Drawn(source, halfSpan, 1600, 300);
+    var (largest, where) = Compare.Distance(points, faces, drawing0, new Nearest(drawing0.Points, drawing0.Triangles), -1);
+    Console.WriteLine($"today's mesher, revision {StructuredWingMesh.Revision}: {its.Cells} cells, {largest:0.000} mm from the drawing at {At(where, halfSpan)}");
+    if (Text("--write") is { } case0)
+    {
+        string poly0 = Path.Combine(case0, "constant", "polyMesh");
+        Directory.CreateDirectory(poly0);
+        StructuredWingMesh.Write(its, name => new StreamWriter(Path.Combine(poly0, name), false, new System.Text.UTF8Encoding(false), 1 << 20));
+    }
+    return 0;
+}
 var wing = new Wing(source, radius);
 var s = Surface.Build(wing, h1, n, (int)Number("--ease", 32), Number("--hold", 14), Number("--face-end", 0.2), Number("--tip-cell", 0.3));
-Console.WriteLine($"cell centre {cell} um, trailing edge radius {radius} mm in the mesh, layers {stack} mm, lean {lean}, plant {plant ?? "none"}");
+Console.WriteLine($"cell centre {cell} um, edges rounded by {radius} mm in the mesh (trailing edge and tip face); influence not measured; layers {stack} mm, lean {lean}, plant {plant ?? "none"}");
 Console.WriteLine($"surface: {s.Quads.Length} quads, {s.P.Length} nodes, rim {s.I} (s {s.S}, c {s.C}), across the rim {s.N}");
 Console.WriteLine($"line held on the lower edge of the tip face: moved by {s.Drift.Least:0.0} to {s.Drift.Most:0.0} cells");
 Console.WriteLine($"core corners: rim ({s.LeCorner.Rim.X:0.0}, {wing.Half - s.LeCorner.Rim.Y:0.0} inboard) core ({s.LeCorner.Core.X:0.0}, {wing.Half - s.LeCorner.Core.Y:0.0}); rim ({s.TeCorner.Rim.X:0.0}, {wing.Half - s.TeCorner.Rim.Y:0.0}) core ({s.TeCorner.Core.X:0.0}, {wing.Half - s.TeCorner.Core.Y:0.0}); widest angle there {s.WorstSector:0} degrees; c {s.C}");
@@ -35,6 +52,7 @@ foreach (var (name, from, to) in new[] { ("leading edge", 0, s.S), ("round the t
 }
 // The edges of the drawn tip face: beside the face the surface rises as b sqrt(d), a parabola of radius b^2 / 2 at the edge.
 var bare = new Wing(source, 0);
+if (args.Contains("--radii")) for (int i = s.S; i <= s.S + s.C; i++) Console.WriteLine($"  cut {i} x {s.P[s.Band(i, n / 2)].X:0.00} {wing.Half - s.P[s.Band(i, n / 2)].Y:0.000} inboard: least radius {s.Radius[i]:0.0000}");
 foreach (bool upper in new[] { true, false })
 {
     double least = 1e9, where = 0;
@@ -57,6 +75,8 @@ var (edges, folded, inward, corner, cornerAt) = Measure.Quads(wing, s);
 Check(edges == 0, $"SURFACE-EDGES each edge shared once each way: {edges} faults");
 Check(folded == 0, $"SURFACE-FOLDED folded quads: {folded}");
 Check(inward == 0, $"SURFACE-INWARD quads that face into the wing: {inward}");
+var (stepRatio, stepAt, stepWhich) = Measure.WallStep(s);
+Console.WriteLine($"largest size step on the wall: {stepRatio:0.00} at {At(stepAt, wing.Half)}, {stepWhich}");
 Console.WriteLine($"largest corner angle off 90 degrees: {corner:0.0} at {At(cornerAt, wing.Half)}");
 bool quick = args.Contains("--volume-only");
 if (!quick)
@@ -130,6 +150,8 @@ if (!quick && plant is null or "layers")
         foreach (var region in g.Regions) Console.WriteLine($"  {region.Region}: {region.Faces} faces, least layers {region.MinLayers}");
     }
     Console.WriteLine($"first cell centre against the wall normal: at most {v.WallAngle:0.0} degrees at {At(v.WallAngleAt, wing.Half)}");
+    Console.WriteLine($"first cells leaning over 20 degrees: {100 * v.LeanOver20:0.00} % of the wall faces, over 30: {100 * v.LeanOver30:0.00} %; {v.LeanWhere}");
+    Console.WriteLine($"fewest layers: {v.Few}");
     Console.WriteLine($"whole line against the wall normal: at most {v.Lean:0.0} degrees at {At(v.LeanAt, wing.Half)}");
     int mid = s.I - s.S / 2;
     foreach (int w in new[] { 0, 10, 15, 18, 20, 22, 26, 30, fronts.Length - 1 }.Where(k => k < fronts.Length).Distinct())
@@ -184,6 +206,8 @@ if (args.Contains("--volume"))
     foreach (var (name, q) in by.OrderBy(b => b.Key.Length).ThenBy(b => b.Key, StringComparer.Ordinal))
         Console.WriteLine($"  {name,-4}{(q.Cells > 0 ? $"{q.Cells,8} cells" : $"{q.Faces,8} faces")} | angle {q.Angle:0.0} {Where(q.AngleAt)} over 65: {q.Over65} | size ratio {(1 - q.Weight) / q.Weight:0.0} {Where(q.WeightAt)} | skew {q.Skew:0.00} {Where(q.SkewAt)}"
             + (q.Cells > 0 ? $" | inverted {q.Inverted}, corner {q.Corner:0.00} {Where(q.CornerAt)} | aspect {q.Aspect:0} {Where(q.AspectAt)}" : ""));
+    var (wakeRatio, wakeAt) = mesh.LargestStep(q => q.Y < wing.Half && q.X > wing.Te(Math.Max(0, q.Y)) && Math.Abs(q.Z - wing.At(wing.Te(Math.Max(0, q.Y)), Math.Max(0, q.Y)).Upper.Z - (q.X - wing.Te(Math.Max(0, q.Y))) * Math.Tan(o.Angle * Math.PI / 180)) < 8 + 0.02 * (q.X - wing.Te(Math.Max(0, q.Y))));
+    Console.WriteLine($"  largest size ratio on the path of the wake (8 mm either side at the edge, 2 % wider with the way): {wakeRatio:0.00} {Where(wakeAt)}");
     Check(mesh.WrongPairs == 0, $"MESH-FACES inner faces without exactly one partner: {mesh.WrongPairs}");
     Check(all.Inverted == 0, $"MESH-INVERTED {all.Inverted} (least corner {all.Corner:0.000})");
     Check(all.BadTets == 0, $"MESH-TETS faces with a bad tetrahedral split: {all.BadTets}{(all.BadTets > 0 ? $", within {Where(all.BadLow)} to {Where(all.BadHigh)}, inboard {wing.Half - all.BadHigh.Y:0.000} to {wing.Half - all.BadLow.Y:0.000}" : "")}");

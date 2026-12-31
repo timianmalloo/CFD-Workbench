@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # checkMesh of OpenFOAM v2512 (WSL) on the meshes this spike writes. No solve.
 # Usage (Git bash, repo root): bash docs/proof/closing-tip-mesh/checkmesh.sh <out folder> <wing.foil> [mesher arguments...]
+#   With --today among the arguments it checks the mesh of the present mesher on that wing.
 # The mesh is copied into the distro's own file system for the check (reading it over the shared drive is slow) and removed after it.
 # SOLVER-BUSY is held while checkMesh runs, when CFDW_LEASE_DIR names the folder of the machine's locks. Five minutes at most.
 set -uo pipefail
@@ -8,7 +9,7 @@ out="${1:?out folder}"; foil="${2:?foil}"; shift 2
 distro="${CFDW_DISTRO:-cfdw-openfoam2512-arm64}"
 mkdir -p "$out/system"
 exe=docs/proof/closing-tip-mesh/mesher/bin/Release/net10.0/ClosingTipMesh.exe
-"$exe" "$foil" "$@" --volume --volume-only --write "$out" > "$out/mesher.txt" 2>&1
+"$exe" "$foil" "$@" --volume --write "$out" > "$out/mesher.txt" 2>&1
 echo "mesher exit $?"
 head='FoamFile { version 2.0; format ascii; class dictionary; object'
 printf '%s controlDict; }\napplication simpleFoam; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1;\n' "$head" > "$out/system/controlDict"

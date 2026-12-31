@@ -17,7 +17,7 @@ sealed class Surface
     public required ((double X, double Y) Rim, (double X, double Y) Core) LeCorner, TeCorner;
     const double RimTurn = 7.5;                        // degrees a cell may turn
     const double AnchorTurn = 50;                      // degrees
-    public const int HalfRim = 7;                      // cells from the rim's middle to an anchored line
+    public const int HalfRim = 9;                      // cells from the rim's middle to an anchored line
 
     public static Surface Build(Wing w, double h1, int n, int passes, double width, double faceEndCell, double tipCell, double growth = 0.18)
     {
@@ -165,6 +165,30 @@ sealed class Surface
         }
 
         // 3. The core in the chart: linear between the sides, then smoothed.
+        // Beside the leading corner the band round the tip is short for its cells and ends finer than the core's first rows are far apart. Those rows
+        // are drawn toward the corner along the core's own sides, and let go over the next sixty: a step of 2.6 to 1 stood there inside the wall layers.
+        foreach (bool leading in new[] { true, false })
+        {
+            int corner = leading ? s : s + c, inland = leading ? -1 : 1, beside = leading ? s + 1 : s + c - 1;
+            double row = Hypot(inner[corner + inland].X - inner[corner].X, inner[corner + inland].Y - inner[corner].Y);
+            double[] band = Cut(w, rim[beside], inward[beside], inner[beside], n, row, w.TeRadius, out _, out _).Node;
+            double share = 1 - 0.5 * (band[n] - band[n - 1] + band[1] - band[0]) / row;
+            if (share <= 0) continue;
+            var side = Enumerable.Range(0, s + 1).Select(j => inner[corner + inland * j]).ToArray();
+            var way = new double[s + 1];
+            for (int j = 1; j <= s; j++) way[j] = way[j - 1] + Hypot(side[j].X - side[j - 1].X, side[j].Y - side[j - 1].Y);
+            double drawn = 0;
+            for (int j = 1; j < s; j++)
+            {
+                drawn += (way[j] - way[j - 1]) * share * Math.Exp(-(j - 1) / 6.0);
+                double want = way[j] - drawn * (1 - SmoothStep((j - 20) / 60.0));
+                int at = Array.BinarySearch(way, want);
+                if (at < 0) at = ~at;
+                double f = (want - way[at - 1]) / (way[at] - way[at - 1]);
+                inner[corner + inland * j] = (side[at - 1].X + f * (side[at].X - side[at - 1].X), side[at - 1].Y + f * (side[at].Y - side[at - 1].Y));
+            }
+        }
+
         var core = new (double X, double Y)[c + 1, s + 1];
         for (int a = 0; a <= c; a++)
             for (int b = 0; b <= s; b++)
@@ -183,19 +207,12 @@ sealed class Surface
         var points = new V[bandCount + 2 * coreInner];
         var root = new bool[points.Length];
         for (int k = 0; k <= n; k++) root[Band(0, k)] = root[Band(I, k)] = true;
-        for (int a = 1; a < c; a++)
-            for (int b = 0; b < s; b++)
-            {
-                var (up, lo) = w.At(core[a, b].X, core[a, b].Y);
-                points[Core(true, a, b)] = up; points[Core(false, a, b)] = lo;
-                if (b == 0) root[Core(true, a, 0)] = root[Core(false, a, 0)] = true;
-            }
         var scale = new double[I + 1]; var radius = new double[I + 1];
         double[] end = [.. Enumerable.Range(0, I + 1).Select(i =>
             i <= s ? Hypot(core[1, i].X - core[0, i].X, core[1, i].Y - core[0, i].Y)
             : i >= s + c ? Hypot(core[1, I - i].X - core[0, I - i].X, core[1, I - i].Y - core[0, I - i].Y)
             : Hypot(core[i - s, s].X - core[i - s, s - 1].X, core[i - s, s].Y - core[i - s, s - 1].Y))];
-        Ease(end, passes);
+        Ease(end, 6);
         // Each cut spaces its own nodes; the spacings are then eased along the rim, so that neighbouring cuts agree.
         var cuts = new (V[] Line, double[] Arc, double[] Node, double Edge)[I + 1];
         Parallel.For(0, I + 1, i => cuts[i] = Cut(w, rim[i], inward[i], inner[i], n, end[i], w.TeRadius, out scale[i], out radius[i]));
@@ -244,6 +261,13 @@ sealed class Surface
                 points[Band(i, k)] = i == 0 || i == I ? v with { Y = 0 } : v;
             }
 
+        for (int a = 1; a < c; a++)
+            for (int b = 0; b < s; b++)
+            {
+                var (up, lo) = w.At(core[a, b].X, core[a, b].Y);
+                points[Core(true, a, b)] = up; points[Core(false, a, b)] = lo;
+                if (b == 0) root[Core(true, a, 0)] = root[Core(false, a, 0)] = true;
+            }
         // 5. Quads, wound so that their normal points out of the wing.
         var quads = new List<int[]>();
         for (int i = 0; i < I; i++)
@@ -272,6 +296,7 @@ sealed class Surface
             double f = Sq(k / (double)M), g = 2 * f * (1 - f) * reach;
             (up[k], lo[k]) = w.At(rim.X + g * inward.X + f * f * ox, rim.Y + g * inward.Y + f * f * oy);
         }
+        if ((up[0] - lo[0]).Length > 1e-6) RoundFace(lo, up, inward, r);
         var line = new List<V>();
         for (int k = M; k >= 0; k--) line.Add(lo[k]);
         if ((up[0] - lo[0]).Length > 1e-6)
@@ -312,33 +337,97 @@ sealed class Surface
             if (turn[k] > RimTurn && turn[k] < turn[^1] - RimTurn) radius = Math.Min(radius, window / (RimTurn * Math.PI / 180));
             size[k] = Math.Clamp(window, floor, end);
         }
-        for (int k = 1; k < m; k++) size[k] = Math.Min(size[k], size[k - 1] + 0.18 * (s[k] - s[k - 1]));
-        for (int k = m - 2; k >= 0; k--) size[k] = Math.Min(size[k], size[k + 1] + 0.18 * (s[k + 1] - s[k]));
-        var sum = new double[m];
-        for (int k = 1; k < m; k++) sum[k] = sum[k - 1] + (s[k] - s[k - 1]) * 2 / (size[k] + size[k - 1]);
+        // The cells counted from the lower end when sizes may grow by a share of the way.
+        double[] Sums(double growth)
+        {
+            var own = (double[])size.Clone();
+            for (int k = 1; k < m; k++) own[k] = Math.Min(own[k], own[k - 1] + growth * (s[k] - s[k - 1]));
+            for (int k = m - 2; k >= 0; k--) own[k] = Math.Min(own[k], own[k + 1] + growth * (s[k + 1] - s[k]));
+            var all = new double[m];
+            for (int k = 1; k < m; k++) all[k] = all[k - 1] + (s[k] - s[k - 1]) * 2 / (own[k] + own[k - 1]);
+            return all;
+        }
         // Two grid lines are anchored where the surface has turned AnchorTurn from the rim: the corner lines of the outer blocks stand on
-        // them, all the way round. The three parts share their cells by the asked sizes, and the steps between the parts are smoothed.
+        // them, all the way round. The part between them takes its cells by the asked sizes. A part outside has a fixed count: where that is more than
+        // it needs, its sizes grow more gently, so that it still ends on the core's own size; a band that was finer all along left a step of 4 to 1
+        // beside the core, inside the wall layers.
         V rimPoint = 0.5 * (up[0] + lo[0]);
         int centre = Enumerable.Range(0, m).MinBy(k => (line[k] - rimPoint).Length);
-        double middle = s[centre];
-        double[] part = [0, At(turn, sum, turn[centre] - AnchorTurn), At(turn, sum, turn[centre] + AnchorTurn), sum[^1]];
-        int[] at0 = [0, n / 2 - HalfRim, n / 2 + HalfRim, n];
-        var share = new double[n + 1];
-        scale = 0;
-        for (int g = 0; g < 3; g++)
+        double middle = s[centre], from = At(turn, s, turn[centre] - AnchorTurn), to = At(turn, s, turn[centre] + AnchorTurn);
+        var steep = Sums(0.18);
+        var nodes = new double[n + 1];     // mm from the rim: the edge, or the middle of the tip face
+        double most = 0;
+        void Part(int first, int last, double start, double stop, bool gentle)
         {
-            scale = Math.Max(scale, (part[g + 1] - part[g]) / (at0[g + 1] - at0[g]));
-            for (int k = at0[g]; k <= at0[g + 1]; k++) share[k] = part[g] + (part[g + 1] - part[g]) * (k - at0[g]) / (at0[g + 1] - at0[g]);
+            double[] sum = steep;
+            int cells = last - first;
+            double Asked(double[] all) => At(s, all, stop) - At(s, all, start);
+            if (gentle && Asked(steep) < cells)
+            {
+                double low = 0.01, high = 0.18;
+                for (int k = 0; k < 24; k++) { double g = 0.5 * (low + high); if (Asked(Sums(g)) > cells) low = g; else high = g; }
+                sum = Sums(high);
+            }
+            double begin = At(s, sum, start), asked = Asked(sum);
+            most = Math.Max(most, asked / cells);
+            for (int k = first; k <= last; k++) nodes[k] = At(sum, s, begin + asked * (k - first) / cells) - middle;
         }
+        Part(0, n / 2 - HalfRim, 0, from, true);
+        Part(n / 2 + HalfRim, n, to, s[^1], true);
+        Part(n / 2 - HalfRim, n / 2 + HalfRim, from, to, false);
+        scale = most;
         for (int pass = 0; pass < 8; pass++)
         {
-            var old = (double[])share.Clone();
-            for (int k = 1; k < n; k++) share[k] = 0.25 * old[k - 1] + 0.5 * old[k] + 0.25 * old[k + 1];
+            var old = (double[])nodes.Clone();
+            for (int k = 1; k < n; k++) nodes[k] = 0.25 * old[k - 1] + 0.5 * old[k] + 0.25 * old[k + 1];
         }
-        var nodes = new double[n + 1];     // mm from the rim: the edge, or the middle of the tip face
-        nodes[0] = -middle; nodes[n] = s[^1] - middle;
-        for (int k = 1; k < n; k++) nodes[k] = At(sum, s, share[k]) - middle;
         return ([.. line], s, nodes, At(turn, s, 0.25 * turn[^1]) - middle);
+    }
+
+    /// <summary>
+    /// The rule "edges rounded in the mesh", at the flat tip face: where the upper or the lower surface meets the face in less than the radius,
+    /// the edge becomes an arc of that radius that touches both. Material is cut here, at the most 0.41 of the radius deep. Where the face runs out
+    /// and is too low for two arcs, the radius shrinks to what fits.
+    /// </summary>
+    static void RoundFace(V[] lower, V[] upper, (double X, double Y) inward, double radius)
+    {
+        V rim = 0.5 * (lower[0] + upper[0]);
+        (double U, double Z) Flat(V q) => (-(q.X - rim.X) * inward.X - (q.Y - rim.Y) * inward.Y, q.Z);
+        // The twist shifts the two sides against each other along the face: a side keeps its own shift, or the arc would meet it with a jog.
+        double Shift(V q) => -(q.X - rim.X) * inward.Y + (q.Y - rim.Y) * inward.X;
+        V Lift((double U, double Z) q, double shift) => new(rim.X - q.U * inward.X - shift * inward.Y, rim.Y - q.U * inward.Y + shift * inward.X, q.Z);
+        // A disc of the radius that touches the face from inside is let down (or up) until it rests on the side: the sample it rests on, and the height
+        // of its centre. Sample 0: it rests on the face's own edge, so the side turns wide enough by itself.
+        (int At, double Z) Touch(V[] side, double sign, double r)
+        {
+            int at = 0; double height = side[0].Z;
+            for (int k = 1; k < side.Length; k++)
+            {
+                var q = Flat(side[k]);
+                if (q.U < -2 * r) break;
+                double reach = q.Z - sign * Math.Sqrt(Math.Max(0, r * r - Sq(q.U + r)));
+                if (sign * (reach - height) < 0) (at, height) = (k, reach);
+            }
+            return (at, height);
+        }
+        double fit = radius;
+        for (int pass = 0; pass < 12; pass++, fit *= 0.8)
+        {
+            var low = Touch(lower, -1, fit); var high = Touch(upper, 1, fit);
+            if ((low.At > 1 ? low.Z : lower[0].Z) > (high.At > 1 ? high.Z : upper[0].Z)) continue;
+            foreach (var (side, touch) in new[] { (lower, low), (upper, high) })
+            {
+                if (touch.At <= 1) continue;
+                var q = Flat(side[touch.At]);
+                double end = Math.Atan2(q.Z - touch.Z, q.U + fit), shift0 = Shift(side[0]), shift1 = Shift(side[touch.At]);
+                for (int k = 0; k <= touch.At; k++)
+                {
+                    var (sin, cos) = Math.SinCos(end * k / touch.At);
+                    side[k] = Lift((-fit + fit * cos, touch.Z + fit * sin), shift0 + (shift1 - shift0) * k / touch.At);
+                }
+            }
+            return;
+        }
     }
 
     static V On(V[] line, double[] arc, double v)

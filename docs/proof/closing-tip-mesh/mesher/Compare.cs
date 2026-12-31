@@ -9,9 +9,10 @@ static class Compare
     const double Scale = 28, Inboard = 28, Column = 890, Margin = 24;       // pixels a millimetre; millimetres of span shown; pixels
 
     /// <summary>The wing patch of the product's mesher (StructuredWingMesh, unchanged) in millimetres.</summary>
-    public static (V[] Points, int[][] Faces, int Cells) Today(byte[] source, double cellUm)
+    public static (V[] Points, int[][] Faces, int Cells) Today(byte[] source, double cellUm) => Patch(StructuredWingMesh.Build(source, cellUm * 1e-6, new DomainExtents()));
+
+    public static (V[] Points, int[][] Faces, int Cells) Patch(StructuredWingMeshData m)
     {
-        var m = StructuredWingMesh.Build(source, cellUm * 1e-6, new DomainExtents());
         var wing = m.Patches.Single(p => p.Name == "wing");
         var points = new V[m.Points];
         for (int k = 0; k < points.Length; k++) points[k] = new(m.X[k] * 1e3, m.Y[k] * 1e3, m.Z[k] * 1e3);

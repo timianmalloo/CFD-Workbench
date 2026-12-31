@@ -4,7 +4,7 @@ title: "A mesher for wings with a closing tip: the volume, the wake and the resu
 type: proof-pack
 status: active
 owner: "@ms-r4"
-phase: Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 and 5 of 5
+phase: Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 to 6
 tags: [3d-wing, mesh-gate, structured-mesh, wing-tip, wake, spike, openfoam]
 links:
   - { to: proof-closing-tip-mesh-plan, rel: depends-on }
@@ -17,6 +17,9 @@ summary: >-
 ---
 
 # The volume, the wake and the result of the spike
+
+> **The numbers that hold now are in section 13** (step 6: edges rounded by 0.04 mm, sizes mended). Sections 1 to 12 and `results-volume.txt` are of commit `3bbbf15e0`, with
+> 0.03 mm at the trailing edge only.
 
 **Result: the spike survives its kill rule for wings whose tip closes.** Largest angle 50 to 62 degrees against 65, distance to the drawn wing 0.03 mm against
 0.30, no inverted cell, at 1.40 and 1.15 um. **It does not replace the present mesher:** all four ordinary cut-tip wings that were tried fail. Full outputs:
@@ -170,3 +173,28 @@ The ends of that failure are 71.20 degrees (Bell) and 70.69 (Tapered and Ellipti
 
 The faults lie round the front corner of the tip and above it. These tips turn a nearly right angle within 2 mm or at a point, where the drawn wing turns over 17 mm. The mesher is
 for tips that close; a cut tip needs its own surface blocks (section 4).
+
+## 13. Step 6: after the CFD lens
+
+Full outputs: `results-step6.txt`.
+
+### 13.1 The edges, and where the mesh stands now
+
+**One rule, one radius:** "edges rounded by 0.04 mm in the mesh (trailing edge and tip face); influence not measured". At the trailing edge thickness is added, as before. At the flat tip
+face a disc of the radius is laid into the corner, so material is cut there, at the most 0.017 mm deep.
+
+| Wing | First cell | Cells | Largest angle (65) | Aspect ratio (1000) | Least weight (0.05) | From the drawing, mm (0.3) | Largest size step on the wall | On the wake's path |
+|---|---|---|---|---|---|---|---|---|
+| Drawn | 1.40 | 6.69 M | 52.8 | 887 | 0.147 | 0.0386 | 1.96 | 1.90 |
+| Drawn | 1.15 | 7.97 M | 52.9 | 844 | 0.148 | 0.0384 | 1.93 | 1.92 |
+| Gull 5 | 1.40 | 6.69 M | 61.1 | 695 | 0.147 | 0.0415 | 1.98 | 1.94 |
+| Gull 5 | 1.15 | 7.97 M | 61.6 | 686 | 0.147 | 0.0401 | 1.95 | 1.94 |
+| Gull 3 | 1.40 | 6.69 M | 57.2 | 706 | 0.147 | 0.0400 | 1.96 | 1.91 |
+| Gull 3 | 1.15 | 7.97 M | 57.7 | 720 | 0.147 | 0.0392 | 1.93 | 1.92 |
+
+No inverted cell, no bad face tet, and every wall face has at least 13 layers. Wakes at -2 and 10 degrees pass on the drawn wing at both heights, and 10 on gull 5.
+
+- **The lower edge of the tip face had 0.004 to 0.008 mm; it has 0.040 now** from x 102.8 to 106.3 mm. Just before that stretch the drawn edge itself turns in 0.027 mm.
+  At the aft end of the face, where it runs out into the trailing corner, the radius falls to **0.021 mm**, the least of the whole wall. y+ there still wants a look.
+- **A fault of my own was mended on the way.** The first arcs met the wall with a sideways jog of 0.002 mm, because the wing's twist was left out. It bent the wall's quads and caused
+  bad face tets.

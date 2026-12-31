@@ -314,6 +314,26 @@ sealed class Mesh
         }
     }
 
+    /// <summary>The largest ratio of two neighbours' sizes across their face, over the faces in a region.</summary>
+    public (double Ratio, V At) LargestStep(Func<V, bool> region)
+    {
+        V Middle(int c) { V m = default; for (int k = 0; k < 8; k++) m += 0.125 * p[hex[8 * c + k]]; return m; }
+        var gate = new Lock(); double most = 1; V at = default;
+        Parallel.For(0, Cells, c =>
+        {
+            for (int e = 0; e < 6; e++)
+            {
+                int o = other[6 * c + e];
+                if (o <= c) continue;
+                var (fc, fa) = FaceOf(6 * c + e);
+                if (!region(fc)) continue;
+                V u = fa.Unit(); double a = Math.Abs((fc - Middle(c)).Dot(u)), b = Math.Abs((Middle(o) - fc).Dot(u)), r = Math.Max(a / b, b / a);
+                if (r > most) lock (gate) if (r > most) (most, at) = (r, fc);
+            }
+        });
+        return (most, at);
+    }
+
     /// <summary>The area of the wing patch in square millimetres.</summary>
     public double WingArea() => Enumerable.Range(0, other.Length).Where(h => other[h] == -1).Sum(h => FaceOf(h).Area.Length);
 }

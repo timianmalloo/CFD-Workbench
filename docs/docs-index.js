@@ -23433,7 +23433,7 @@ window.DOCS_INDEX = {
       "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), step 1 of 5",
       "reviewBy": "2027-03-31",
       "reviewSuggested": [],
-      "summary": "A whole-wing block diagram for the drawn wing whose leading edge closes into the tip, its cell count, and its hardest join. The flat tip is meshed as drawn, the trailing edge is rounded by 0.03 mm in the mesh, and there is no vortex corridor. Surface and wall layers: surface-and-layers.md.",
+      "summary": "A whole-wing block diagram for the drawn wing whose leading edge closes into the tip, its cell count, and its hardest join. The flat tip is meshed as drawn, the edges are rounded in the mesh (0.03 mm here, 0.04 mm since step 6), and there is no vortex corridor. Surface and wall layers: surface-and-layers.md.",
       "tags": [
         "3d-wing",
         "mesh-gate",
@@ -23452,7 +23452,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f9b6f0bd641a10ad24ce903cc140a68d97f9173687fa3202c117c4869177868b"
+      "sourceSha256": "b16cc2e1d532792bf71082312c7df92f1da47cd96fe3f7fe038113a2f2aa0f0d"
     },
     {
       "id": "proof-closing-tip-mesh-surface-and-layers",
@@ -23492,7 +23492,7 @@ window.DOCS_INDEX = {
       "type": "proof-pack",
       "status": "active",
       "owner": "@ms-r4",
-      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 and 5 of 5",
+      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 to 6",
       "reviewBy": "2027-03-31",
       "reviewSuggested": [],
       "summary": "The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the mesh gate reads from checkMesh. Ordinary wings with a cut tip fail. No solve was made, so nothing here speaks of forces or y+.",
@@ -23520,7 +23520,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5de241667f189e8b3f8e4ce5977c6884d1de5cd86551cf0685e0a912c264ca79"
+      "sourceSha256": "783d384fcfb71de08fdae5c70ee92c0f5dbc90bf588f1f3de13a2106d7ebd71c"
     },
     {
       "id": "proof-clx-red-first",
@@ -38294,5 +38294,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "30ff173bd17fee65b4c43b9301328546124d8bb054637b52f4f9fe862e4cdc8c"
+  "graphSha256": "9cc8f4c02949d33f6afac51731f73464c8f3b8ba29961664c45965326bac9423"
 };
