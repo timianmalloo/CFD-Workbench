@@ -64,7 +64,7 @@ CFD Studio v2 elevates CFD-Workbench into a sparse, industrial-design CLI + sing
 ## 2. Candidate Shapes, LOA Archetype & Capability-Tier Allocation
 
 ### Candidate System Shapes Evaluated
-1. **Selected — Single-Process Native `.NET 10` / Avalonia Modular Monolith (`StudioWorkspaceView` + `Manual Workbench` Toggle) + WSL2 OpenFOAM v2512 Worker (`ADR-0015`, `ADR-0016`, `ADR-0017`):** Zero IPC serialization lag between CLI commands and 7-area CAD (`≤ 50 ms` workspace toggle, shared Undo/Redo), zero new NuGet packages (`SkiaSharp 2.88` `DrawVertices`), zero ParaView install, and full reuse of `214,746` verified LOC.
+1. **Selected — Single-Process Native `.NET 10` / Avalonia Modular Monolith (`StudioWorkspaceView` + `Manual Workbench` Toggle) + WSL2 OpenFOAM v2512 Worker (`ADR-0015`, `ADR-0016`, `ADR-0017`):** Zero IPC serialization lag between CLI commands and 7-area CAD (`≤ 50 ms` workspace toggle (measured for a switch with no new edit; the first one back to Studio after a manual edit took 1.1 to 1.9 s on 2026-12-31, repair open), shared Undo/Redo), zero new NuGet packages (`SkiaSharp 2.88` `DrawVertices`), zero ParaView install, and full reuse of `214,746` verified LOC.
 2. **Rejected — Full Rust + `wgpu` / GPUI Rewrite:** Months of re-implementing exact-rational `FoilDSL 4.3`, STEP/3DM CAD kernels, and 7-area `Manual Workbench` for `0%` OpenFOAM solver speedup (`note-20261212-studio-stack-and-flow-decisions` D1).
 3. **Rejected — Embedded WebView2 Hosting HTML/Three.js + Local HTTP Daemon:** Splits accessibility (`UIA`), theme tokens, focus restoration, and pointer capture across two UI runtimes and introduces a loopback IPC attack/desync surface (`ADR-0003`).
 
@@ -243,7 +243,7 @@ Re-checked against source at commit `1a2cfc28`. The old `Verified` labels in §4
 | `RouteCatalogue.WslDistroName` is neutral `cfdw-openfoam2512`, with `cfdw-openfoam2512-arm64` kept only as legacy fallback (not the sole distro as §1/§4 say) | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`) | Verified |
 | `CfdWorkbench.Core.csproj` pins `Rhino3dm` `8.35.0`, so the "zero new NuGet packages" statement holds only for the SkiaSharp viewport, not the whole repo | `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
 | `tools/check-event-subscribers.py` checks that every C# `event` declared under `src/` has a `<name> +=` subscriber under `src/` (ignoring test subscriptions) except the four entries in `ALLOWED`, and fails on stale `ALLOWED` entries | `tools/check-event-subscribers.py:2` (`every event declared in src/ has a subscriber in src/`); `tools/check-event-subscribers.py:38` (`ALLOWED`); `tools/check-event-subscribers.py:59` (`subscribed =`) | Verified |
-| Runtime latencies (`<= 200 ms` launch, `<= 50 ms` toggle, `0.09 ms` beam, `< 3%` I/O overhead) were not re-measured in this sweep | — | Flagged |
+| Runtime latencies (`<= 200 ms` launch, `<= 50 ms` toggle (measured for a switch with no new edit; the first one back to Studio after a manual edit took 1.1 to 1.9 s on 2026-12-31, repair open), `0.09 ms` beam, `< 3%` I/O overhead) were not re-measured in this sweep | — | Flagged |
 
 ### The optional records of the envelope
 

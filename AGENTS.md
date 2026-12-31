@@ -15,8 +15,11 @@ the managed block below.
   `tests/test_*.py`); run it when src/, tests/ or a build file changed. Each project is an xunit v3 assembly around a
   console harness: `tests/HarnessTests.cs` runs the harness once (`<assembly> --harness`, from the repo root) and reports
   every `PASS`/`FAIL`/`SKIP` line as one test, so `dotnet test CFDWorkbench.slnx` and an IDE test explorer work too. CI
-  (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects on `windows-latest` (x64) and `windows-11-arm` (ARM64) runners (`--no-desktop`:
-  the Desktop harness samples pixels and focus and needs a real display, so it runs on the developer machines) and
+  (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects and the Desktop harness, each in parts, on `windows-latest` (x64) and
+  `windows-11-arm` (ARM64) runners; its job `whole` proves that the parts were everything (`tools/ci_whole_run.py`). The timed
+  checks and the real GPU stay on the laptop: `tests/laptop-checks.txt`, run by `tools/laptop-checks.sh`. A join may rest on a
+  hosted run of the exact merge (`CFDW_HOSTED_RUN=<run id>`, judged by `tools/check-hosted-run.py`). After the last join of a
+  day, `tools/desktop-daily.sh` runs the whole Desktop harness on the laptop. CI also runs
   `tools/check-docs.py` on Ubuntu for every push to main. `tools/readiness-ring.sh` is the local readiness ring run at
   every code join per `docs/coordination/join.json` (`tools/readiness-ring.sh --self-test` runs on every join); there is no
   test-count budget.

@@ -259,6 +259,7 @@ readiness_run() {  # repo
   for pid in $pids; do wait "$pid" || bad=1; done
   readiness_one "$root" Desktop "$exe" "$known" "$log" > "$dir/readiness-desktop.verdict" 2>&1 || bad=1
   cat "$dir"/readiness-*.verdict | grep -v '^READINESS-MODE '
+  grep '^FIGURES ' "$log" >> "$dir/laptop-figures.txt"   # beside those of tools/join-ring.sh, for the audit entry of the join
   readiness_listed_stale "$known" "$dir"/readiness*.log
   echo "READINESS-RING $((SECONDS - start)) s$(cat "$dir"/readiness-*.verdict | readiness_summary)"
   return "$bad"
@@ -403,7 +404,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
       'if [ -f "$d/hang" ]; then sleep 60 & echo "$!" > "$d/grandchild"; sleep 30; fi' 'exit "$(cat "$d/rc.txt" 2>/dev/null || echo 0)"' \
       > "$1/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
     chmod +x "$1/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
-    printf '%s\n' 'PASS A' 'READINESS-MISS Readiness_Orbit load=not-recorded' 'SPLIT-PARTS x' > "$1/$READINESS_EXE_DIR/out.txt"
+    printf '%s\n' 'PASS A' 'FIGURES Frame 1; 2; 3' 'READINESS-MISS Readiness_Orbit load=not-recorded' 'SPLIT-PARTS x' > "$1/$READINESS_EXE_DIR/out.txt"
   }
   # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
@@ -414,6 +415,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
     expect "a current exe runs the ring and passes" 0 "READINESS-WALL" readiness_main
     expect "the stub was started with --harness --readiness" 0 "--harness --readiness" cat "$repo/$READINESS_EXE_DIR/started"
     expect "the ring log is kept under .tmp-readiness" 0 "SPLIT-PARTS" cat "$repo/.tmp-readiness/readiness.log"
+    expect "the figures of a readiness check go beside the laptop's" 0 "FIGURES Frame 1; 2; 3" cat "$repo/.tmp-readiness/laptop-figures.txt"
     # A hung harness (D1, D2): its log passes on its own, yet the timeout fails the join and kills the process tree.
     printf '%s\n' 'PASS A' 'FAIL Readiness_Listed E: x' 'SPLIT-PARTS x' > "$repo/$READINESS_EXE_DIR/out.txt"
     touch "$repo/$READINESS_EXE_DIR/hang"; READINESS_TIMEOUT_S=3
@@ -473,7 +475,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   group() {  # the function that holds the rows
     ( repo="$dir/$1"; READINESS_ROOT="$repo"; total=0; fails=0; make_repo "$repo"; "$1"; echo "GROUP-END $total $fails" ) > "$dir/$1.out" 2>&1 &
   }
-  plan="run_rows:10 docs_rows:4 merge_rows:8 harness_rows:6 build_rows:5"
+  plan="run_rows:11 docs_rows:4 merge_rows:8 harness_rows:6 build_rows:5"
   for name in $plan; do group "${name%:*}"; done
   wait
   for name in $plan; do
@@ -489,7 +491,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 44 ]; then echo "SELFTEST FAIL $total of 44 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 45 ]; then echo "SELFTEST FAIL $total of 45 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }

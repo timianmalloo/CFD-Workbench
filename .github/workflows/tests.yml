@@ -49,8 +49,45 @@ jobs:
           path: .tmp-tests/*.log
           include-hidden-files: true   # .tmp-tests is a dot-directory, which upload-artifact v4 skips by default
           retention-days: 14
+  desktop:   # the whole Desktop harness but its timed checks (tests/laptop-checks.txt); about 14 minutes a share
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        share: [1, 2, 3, 4]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_TieredPGO: '0'   # as tools/run-tests.sh sets it
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: .python-version
+      - name: Build and run this share of the Desktop harness
+        shell: bash
+        run: |
+          dotnet build tests/CfdWorkbench.Desktop.Tests -c Release -nologo -v q
+          mkdir -p .tmp-tests/tmp
+          export TMP="$PWD/.tmp-tests/tmp" TEMP="$PWD/.tmp-tests/tmp" TMPDIR="$PWD/.tmp-tests/tmp"
+          python tools/ci_desktop.py run checks ${{ matrix.share }} 4
+      - name: Say what this job ran, and keep its logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: checks-${{ matrix.os }}-1${{ strategy.job-index }}   # 10 to 17, beside the harness jobs' 0 to 5
+          path: checks
+          overwrite: true   # a job that is started again replaces what its first attempt said
+          retention-days: 14
   whole:   # the harness jobs are together the whole run; tools/ci_whole_run.py checks this text too
-    needs: harnesses
+    needs: [harnesses, desktop]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -63,7 +100,7 @@ jobs:
           pattern: checks-*
           path: checks
       - name: Every check of the whole run ran once on each platform
-        run: test "${{ needs.harnesses.result }}" = success && python3 tools/ci_whole_run.py verify checks
+        run: test "${{ needs.harnesses.result }} ${{ needs.desktop.result }}" = "success success" && python3 tools/ci_whole_run.py verify checks
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -78,5 +115,7 @@ jobs:
         run: python3 -m pip install --quiet jsonschema pyyaml
       - name: Documentation graph and repository checks
         run: python3 tools/check-docs.py
+      - name: The gates of the join, as docs/coordination/join.json lists them
+        run: python3 -c "import json, subprocess, sys; sys.exit(max(subprocess.run([sys.executable, *gate[1:]]).returncode for gate in json.load(open('docs/coordination/join.json'))['gates']))"
       - name: Readiness-ring step self-test (Ruling 297)
         run: bash tools/readiness-ring.sh --self-test

@@ -266,7 +266,7 @@ public static class SectionDisplay
         _ => Labels.CstOverLimit(ev.CstResidualMax)
     };
 
-    private static (double X, string Side) CpMinLocation(PanelResult panel)
+    internal static (double X, string Side) CpMinLocation(PanelResult panel)
     {
         (PanelCp at, string side) = CpMinPanel(panel);
         return (at.X, side);

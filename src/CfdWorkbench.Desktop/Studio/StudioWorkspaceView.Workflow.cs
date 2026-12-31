@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Studio;
@@ -91,15 +93,13 @@ public partial class StudioWorkspaceView
     {
         activeFoilReq = doc;
         PersistFoilReqVersion(doc);
-        // Geometry alone no longer identifies the local evaluation after a brief change.
-        localEvalCache.Clear();
-        latestLocalEval = null;
-        latestNarrative = null;
+        StopVerdict();
+        (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
         FlowViewport.StiffnessGhost = null;
         localAtFlow = null;
         assistantVerdictOverride = null;
-        if (controller?.Inspection?.Authored.Binding.SurfaceHash is { } hash)
-            ScheduleLocalEvaluation(hash);
+        if (controller?.Inspection is not null)
+            _ = WorkOutVerdictAsync();
         RefreshAllSurfaces();
     }
 
@@ -127,10 +127,10 @@ public partial class StudioWorkspaceView
         int count = controller.CurrentRevisionOrdinal;
         var labels = Enumerable.Range(1, count).Select(n => $"r{n}").ToArray();
         var targets = RevisionGoalTargets.FromFoilReq2(activeFoilReq);
-        // The scorecard sums equipment masses. An upper bound is not an additional measured load.
-        if (activeFoilReq.Rider.Find("foil_mass") is { Tag.Rationale: "Upper limit" } limit &&
-            limit.Quantity.TryToKg(out double kg) && targets.RiderLoadNewtons is { } total)
-            targets = targets with { RiderLoadNewtons = total - kg * GoalStateVersion.StandardGravity };
+        // The same load and water as the verdict, so that the lowest speed is one number on both (Ruling 438, AW-04).
+        var load = TypedLoad() ?? StudioLocalLoad.Of(activeFoilReq);
+        double density = StudioLocalPoint.WaterOf(activeFoilReq).Rho;
+        targets = targets with { RiderLoadNewtons = load?.Newtons };
         var pickers = new WrapPanel { Classes = { "toolbar-wrap" } };
         var output = new StackPanel();
         output.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
@@ -156,6 +156,15 @@ public partial class StudioWorkspaceView
         foreach (var box in boxes) box.SelectionChanged += (_, _) => Render();
         Render();
 
+        // The first question about a shape takes about a second, so it is asked off the UI thread and the row is drawn again.
+        async Task WorkOut(string label, byte[] source)
+        {
+            var waiting = cache[label];
+            var known = await Task.Run(() => WingLowestSpeed.Into(waiting, source, load?.Newtons, density, work: true));
+            cache[label] = known;
+            if (output.Parent == panel) Render();
+        }
+
         void Render()
         {
             output.Children.Clear();
@@ -170,8 +179,10 @@ public partial class StudioWorkspaceView
             {
                 foreach (string label in selected)
                     if (!cache.ContainsKey(label) && session.AcceptedByLabel(label) is { } revision)
-                        cache[label] = RevisionSnapshotInput.FromFoilBytes(revision.Source, label,
-                            riderLoadNewtons: targets.RiderLoadNewtons);
+                    {
+                        cache[label] = WingLowestSpeed.Into(RevisionSnapshotInput.FromFoilBytes(revision.Source, label), revision.Source, load?.Newtons, density, work: false);
+                        if (cache[label].LowestSpeedNotComputed == WingLowestSpeed.Working) _ = WorkOut(label, revision.Source);
+                    }
                 if (selected.Any(label => !cache.ContainsKey(label))) return;
                 var report = RevisionGoalScorecard.Compare(targets, selected.Select(label => cache[label]).ToArray());
                 output.Children.Add(Note(report.PlainEnglishSummary));

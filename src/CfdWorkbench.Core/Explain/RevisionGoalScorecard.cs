@@ -42,6 +42,18 @@ public sealed record RevisionGoalTargets(
     /// <summary>The metric ids whose target is a default that nobody stated. Such a target is shown by name and judges nothing.</summary>
     public IReadOnlyList<string> Defaulted { get; init; } = [];
 
+    /// <summary>The metric ids whose target Workbench inferred. Such a target is shown by name and judges nothing, as a default does.</summary>
+    public IReadOnlyList<string> Inferred { get; init; } = [];
+
+    /// <summary>The stated limits of the area. A stated range is judged by its two ends, not by the middle that the plan takes from it.</summary>
+    public double? MinAreaCm2 { get; init; }
+    public double? MaxAreaCm2 { get; init; }
+
+    /// <summary>What the ends of a stated range say is the person's own, although the document derives them. All else that is inferred is not.</summary>
+    private static bool IsInferred(FoilReqTag tag) => tag.Kind == "@inferred"
+        && !(tag.Rationale?.StartsWith(StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) ?? false)
+        && StudioBriefExtractor.StatedAreaRange(tag) is null;
+
     public static RevisionGoalTargets FromFoilReq2(FoilReq2Document doc, string sourceLabel = "Active Studio brief")
     {
         ArgumentNullException.ThrowIfNull(doc);
@@ -56,7 +68,10 @@ public sealed record RevisionGoalTargets(
             Taper = taper,
             Defaulted = [.. baseTargets.Defaulted,
                 .. taper is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "taper" } : [],
-                .. doc.Stiffness?.MaxTipDeflection is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "spar_deflection" } : []]
+                .. doc.Stiffness?.MaxTipDeflection is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "spar_deflection" } : []],
+            Inferred = [.. baseTargets.Inferred,
+                .. taper is not null && IsInferred(taper.Tag) ? new[] { "taper" } : [],
+                .. doc.Stiffness?.MaxTipDeflection is { } bend && IsInferred(bend.Tag) ? new[] { "spar_deflection" } : []]
         };
     }
 
@@ -65,7 +80,9 @@ public sealed record RevisionGoalTargets(
         ArgumentNullException.ThrowIfNull(doc);
         double? maxSpanMm = doc.FindConstraint("max_span")?.Quantity is { } ms && ms.TryToMeters(out double msM) ? Math.Round(msM * 1000.0, 6) : null;
         double? minSpanMm = doc.FindConstraint("min_span")?.Quantity is { } mns && mns.TryToMeters(out double mnsM) ? Math.Round(mnsM * 1000.0, 6) : null;
-        double? targetArea = doc.FindConstraint("target_area")?.Quantity is { } ta && ta.TryToSquareMeters(out double taM2) ? Math.Round(taM2 * 1e4, 6) : null;
+        var area = doc.FindConstraint("target_area");
+        double? targetArea = area?.Quantity is { } ta && ta.TryToSquareMeters(out double taM2) ? Math.Round(taM2 * 1e4, 6) : null;
+        var areaRange = area is null ? null : StudioBriefExtractor.StatedAreaRange(area.Tag);
 
         double? targetAr = null;
         double? minAr = null;
@@ -86,10 +103,13 @@ public sealed record RevisionGoalTargets(
         double? maxTakeoffKn = null;
         double? minVCritKn = null;
         var defaulted = new List<string>();
+        var inferred = new List<string>();
         void NoteDefault(string metricId, IEnumerable<FoilReqTag> tags)
         {
             defaulted.Remove(metricId);
-            if (tags.Any() && tags.All(t => t.Kind == FoilReqTag.Defaulted)) defaulted.Add(metricId);
+            inferred.Remove(metricId);
+            if (!tags.Any() || tags.Any(t => t.Kind != FoilReqTag.Defaulted && !IsInferred(t))) return;
+            (tags.Any(IsInferred) ? inferred : defaulted).Add(metricId);
         }
         IEnumerable<FoilReqTag> TagsOf(params string[] keys) => doc.Envelope.Where(c => keys.Contains(c.Key) && c.Quantity is not null).Select(c => c.Tag);
         NoteDefault("span", TagsOf("max_span", "min_span"));
@@ -135,9 +155,13 @@ public sealed record RevisionGoalTargets(
             MaxTakeoffKnots: maxTakeoffKn,
             MinVCritKnots: minVCritKn,
             MinCavitationMargin: 1.15,
-            MaxAbsPitchCm: 0.08,
             RiderLoadNewtons: loadN,
-            SubmergenceMeters: depthM) { Defaulted = defaulted };
+            SubmergenceMeters: depthM)
+        {
+            Defaulted = defaulted, Inferred = inferred,
+            MinAreaCm2 = areaRange?.LowCm2 ?? (area?.Comparator is ">=" or ">" ? targetArea : null),
+            MaxAreaCm2 = areaRange?.HighCm2 ?? (area?.Comparator is "<=" or "<" ? targetArea : null)
+        };
     }
 
     public static RevisionGoalTargets FromGoalState(GoalStateVersion goal, string sourceLabel = "Active Setup goal state")
@@ -159,7 +183,6 @@ public sealed record RevisionGoalTargets(
             MaxTakeoffKnots: takeoffKn,
             MinVCritKnots: topKn,
             MinCavitationMargin: 1.15,
-            MaxAbsPitchCm: 0.08,
             RiderLoadNewtons: goal.FrontWingLoadN > 0 ? goal.FrontWingLoadN : goal.SystemWeightN,
             SubmergenceMeters: depthM);
     }
@@ -192,23 +215,17 @@ public sealed record RevisionSnapshotInput(
     /// <summary>In place of <see cref="CavitationVCritKnots"/>: a critical speed that decides nothing, with the reason.</summary>
     public string? VCritNotAssessed { get; init; }
 
-    /// <summary>The largest lift coefficient that the takeoff estimate assumes for every wing. The row names it.</summary>
-    public const double AssumedTakeoffCl = 0.88;
+    /// <summary>In place of <see cref="TakeoffSpeedKnots"/>, the lowest speed of the lift method: why it is not there.</summary>
+    public string? LowestSpeedNotComputed { get; init; }
 
     private static readonly double[] QuickChordGrid = [0.0, 0.25, 0.5, 0.75, 1.0];
 
-    /// <summary>The speed at which the load rides on the area at <see cref="AssumedTakeoffCl"/>, or null without a load or an area.</summary>
-    public static double? EstimateTakeoffKnots(double? loadNewtons, double areaSquareMeters, double waterDensityKgM3 = 1024.0) =>
-        loadNewtons is > 10.0 and { } load && areaSquareMeters > 1e-4
-            ? Math.Sqrt(2.0 * load / (waterDensityKgM3 * areaSquareMeters * AssumedTakeoffCl)) / DisciplinePresets.KnotsToMps
-            : null;
-
+    /// <summary>The snapshot of a source. The lowest speed comes from the caller, who takes it from the one function of the analysis.</summary>
     public static RevisionSnapshotInput FromFoilBytes(
         byte[] foilDslBytes,
         string revisionLabel,
         string provenanceNote = "Tier 0 Geometry",
-        double? riderLoadNewtons = null,
-        double waterDensityKgM3 = 1024.0,
+        double? lowestSpeedKnots = null,
         double? cruiseGlideLd = null,
         double? cruiseSpeedKnots = null,
         double? minCp = null,
@@ -244,7 +261,7 @@ public sealed record RevisionSnapshotInput(
             WashoutDeg: washoutDeg,
             CruiseGlideLd: cruiseGlideLd,
             CruiseSpeedKnots: cruiseSpeedKnots,
-            TakeoffSpeedKnots: EstimateTakeoffKnots(riderLoadNewtons, estimates.AreaSquareMeters, waterDensityKgM3),
+            TakeoffSpeedKnots: lowestSpeedKnots,
             MinCp: minCp,
             CavitationVCritKnots: cavitationVCritKnots,
             CavitationMargin: cavitationMargin,
@@ -282,6 +299,7 @@ public sealed record RevisionGoalScorecardReport(
 public static class RevisionGoalScorecard
 {
     public const string NoTarget = "No target stated"; // COPY-2400
+    public const string LowestSpeedNotice = "The lowest speed is computed: from there the wing carries the load inside every limit of the lift method. Stall is not modelled; the real lowest speed may be higher."; // COPY-2401
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     public static RevisionGoalScorecardReport Compare(
@@ -314,12 +332,14 @@ public static class RevisionGoalScorecard
             metricId: "area",
             label: "Projected area",
             explainTopicId: "cad.projected-area",
-            targetDisplay: targets.TargetAreaCm2 is { } ta ? $"~ {Fmt(ta, "0")} cm2 (+/-6%)" : "Recorded",
+            targetDisplay: targets.MinAreaCm2 is not null || targets.MaxAreaCm2 is not null ? FormatBound(targets.MinAreaCm2, targets.MaxAreaCm2, null, "0", "cm2")
+                : targets.TargetAreaCm2 is { } ta ? $"~ {Fmt(ta, "0")} cm2 (+/-6%)" : "Recorded",
             revisions: revisions,
             valueOf: r => r.AreaCm2,
             formatValue: v => $"{Fmt(v, "0.0")} cm2",
             formatDelta: d => $"{Signed(d, "0.0")} cm2",
-            classify: v => targets.TargetAreaCm2 is { } tgt
+            classify: v => targets.MinAreaCm2 is not null || targets.MaxAreaCm2 is not null ? ClassifyRange(v, targets.MinAreaCm2, targets.MaxAreaCm2, toleranceFrac: 0.02)
+                : targets.TargetAreaCm2 is { } tgt
                 ? ClassifyTarget(v, tgt, metFrac: 0.06, tightFrac: 0.12)
                 : GoalSatisfactionKind.Informational));
 
@@ -371,12 +391,12 @@ public static class RevisionGoalScorecard
                 missing: r => r.CruiseGlideNotAssessed));
         }
 
-        // 6. Takeoff speed estimate
-        if (revisions.Any(r => r.TakeoffSpeedKnots.HasValue) || targets.MaxTakeoffKnots.HasValue)
+        // 6. The lowest speed that carries the load inside the lift method (Ruling 438, AW-04)
+        if (revisions.Any(r => r.TakeoffSpeedKnots.HasValue || r.LowestSpeedNotComputed is not null) || targets.MaxTakeoffKnots.HasValue)
         {
             rows.Add(BuildOptionalRow(
                 metricId: "takeoff_kn",
-                label: $"Takeoff speed estimate (assumes a lift coefficient of {Fmt(RevisionSnapshotInput.AssumedTakeoffCl, "0.00")}, the same for every wing: this row compares area and load only)", // COPY-2401
+                label: $"Lowest speed{(targets.RiderLoadNewtons is { } load ? $" (load {Fmt(load, "0")} N)" : "")}", // COPY-2401
                 explainTopicId: "setup.takeoff-stall-speed",
                 targetDisplay: targets.MaxTakeoffKnots is { } tk ? $"<= {Fmt(tk, "0.0")} kn" : NoTarget, // COPY-2402
                 revisions: revisions,
@@ -384,8 +404,9 @@ public static class RevisionGoalScorecard
                 formatValue: v => $"{Fmt(v, "0.0")} kn",
                 formatDelta: d => $"{Signed(d, "0.0")} kn",
                 classify: v => targets.MaxTakeoffKnots is { } tk
-                    ? (v <= tk ? GoalSatisfactionKind.Met : GoalSatisfactionKind.Gap)
-                    : GoalSatisfactionKind.Informational));
+                    ? (v <= tk - 0.5 ? GoalSatisfactionKind.Met : v <= tk ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)   // as the verdict says it
+                    : GoalSatisfactionKind.Informational,
+                missing: r => r.LowestSpeedNotComputed));
         }
 
         // 7. Cavitation onset V_crit
@@ -409,17 +430,17 @@ public static class RevisionGoalScorecard
         // 8. Pitching moment trim |Cm|
         if (revisions.Any(r => r.PitchMomentCm.HasValue))
         {
-            double maxCm = targets.MaxAbsPitchCm ?? 0.08;
             rows.Add(BuildOptionalRow(
                 metricId: "pitch_cm",
                 label: "Pitching moment (Cm)",
                 explainTopicId: "hydro.pitching-moment",
-                targetDisplay: $"|Cm| <= {Fmt(maxCm, "0.00")}",
+                targetDisplay: targets.MaxAbsPitchCm is { } cm ? $"|Cm| <= {Fmt(cm, "0.00")}" : NoTarget,
                 revisions: revisions,
                 valueOf: r => r.PitchMomentCm,
                 formatValue: v => Fmt(v, "0.000"),
                 formatDelta: d => Signed(d, "0.000"),
-                classify: v => Math.Abs(v) <= maxCm
+                classify: v => targets.MaxAbsPitchCm is not { } maxCm ? GoalSatisfactionKind.Informational
+                    : Math.Abs(v) <= maxCm
                     ? GoalSatisfactionKind.Met
                     : Math.Abs(v) <= maxCm * 1.25 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap));
         }
@@ -442,10 +463,10 @@ public static class RevisionGoalScorecard
         }
 
         for (int i = 0; i < rows.Count; i++)
-            if (targets.Defaulted.Contains(rows[i].MetricId))
+            if ((targets.Defaulted.Contains(rows[i].MetricId) ? " (default)" : targets.Inferred.Contains(rows[i].MetricId) ? " (inferred)" : null) is { } nobodys) // COPY-2408, COPY-2353
                 rows[i] = rows[i] with
                 {
-                    TargetDisplay = rows[i].TargetDisplay + " (default)", // COPY-2408
+                    TargetDisplay = rows[i].TargetDisplay + nobodys,
                     Cells = [.. rows[i].Cells.Select(c => c with { Status = GoalSatisfactionKind.Informational })]
                 };
 
@@ -496,7 +517,8 @@ public static class RevisionGoalScorecard
         [
             RequirementScorecard.WingOnlyNotice,
             RequirementScorecard.AttachedFlowNotice,
-            RequirementScorecard.VentilationNotice
+            RequirementScorecard.VentilationNotice,
+            .. revisions.Any(r => r.TakeoffSpeedKnots.HasValue) ? new[] { LowestSpeedNotice } : []
         ];
 
         return new RevisionGoalScorecardReport(

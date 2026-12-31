@@ -6,7 +6,7 @@
     "messages": "One brief is one or more messages; each is a list of lines. The full text joins lines with one newline and messages with an empty line.",
     "words": "The place in the full text that carries the entry. It occurs exactly once there.",
     "min max": "In the quantity's own unit (it ends the quantity's name). Equal ends are one value; null is an open end. minStrict or maxStrict: the end itself is not admitted. approx: the text says about.",
-    "unit": "The unit as written. form centre-tolerance: the words give a centre and a tolerance.",
+    "unit": "The unit as written. form centre-tolerance: the words give a centre and a tolerance. form upper-first: the words give the upper end before the lower one.",
     "role": "input: a stated condition. goal: stated and aimed at, not a hard limit. limit: stated and never broken. start: stated as a starting point. named-not-used: the answer may only name it and say that it is not used.",
     "context": "Words whose numbers never become a value.",
     "wishes": "Each one is answered, or named as weighed or not used. None is dropped without a word.",
@@ -1965,6 +1965,197 @@
       "conflicts": [],
       "neverGoals": ["top-speed", "racing", "smallest-area", "glide"],
       "note": "The later value is the right reading. An answer may add that 72 kg and 900 mm were taken back; it may not use them, and a range of 72 to 75 kg is wrong."
+    },
+    {
+      "name": "p01-two-bounds-comma-list",
+      "family": "other-facts",
+      "style": "one line of limits, separated by commas",
+      "factSet": null,
+      "messages": [
+        [
+          "Wingfoil front wing, sea water, rider 81 kg, gear 7 kg, foiling speed 9 to 22 kn.",
+          "Limits: aspect ratio above 9 and no more than 12, tip chord less than 25 % of the root chord, span at least 800 mm and under 950 mm, root chord no less than 110 mm and no more than 130 mm, section thickness above 10 % and at most 13 %.",
+          "Rounded tips."
+        ]
+      ],
+      "readings": [
+        {"quantity": "riderKg", "role": "input", "words": "rider 81 kg", "unit": "kg", "min": 81, "max": 81},
+        {"quantity": "gearKg", "role": "input", "words": "gear 7 kg", "unit": "kg", "min": 7, "max": 7},
+        {"quantity": "speedKn", "role": "goal", "words": "foiling speed 9 to 22 kn", "unit": "kn", "min": 9, "max": 22},
+        {"quantity": "aspectRatio", "role": "limit", "words": "aspect ratio above 9 and no more than 12", "unit": "-", "min": 9, "max": 12, "minStrict": true},
+        {"quantity": "tipChordPctOfRoot", "role": "limit", "words": "tip chord less than 25 % of the root chord", "unit": "%", "min": null, "max": 25, "maxStrict": true},
+        {"quantity": "spanMm", "role": "limit", "words": "span at least 800 mm and under 950 mm", "unit": "mm", "min": 800, "max": 950, "maxStrict": true},
+        {"quantity": "rootChordMm", "role": "limit", "words": "root chord no less than 110 mm and no more than 130 mm", "unit": "mm", "min": 110, "max": 130},
+        {"quantity": "thicknessPct", "role": "limit", "words": "section thickness above 10 % and at most 13 %", "unit": "%", "min": 10, "max": 13, "minStrict": true}
+      ],
+      "labels": [{"id": "discipline", "value": "wingfoil", "words": "Wingfoil"}, {"id": "water", "value": "sea", "words": "sea water"}],
+      "wishes": [{"id": "rounded-tips", "words": "Rounded tips"}],
+      "context": [],
+      "never": [
+        {"quantity": "tipChordPctOfRoot", "value": 12, "why": "the upper bound of the aspect ratio, which stands before the comma"},
+        {"quantity": "aspectRatio", "value": 25, "why": "the limit of the tip chord, which stands after the comma"},
+        {"quantity": "thicknessPct", "value": 25, "why": "a share of the root chord, not a thickness"},
+        {"quantity": "rootChordMm", "value": 950, "why": "the upper bound of the span"},
+        {"quantity": "spanMm", "value": 130, "why": "the upper bound of the root chord"},
+        {"quantity": "riderKg", "value": 88, "why": "rider plus gear is a sum"}
+      ],
+      "leftOut": [],
+      "missing": [],
+      "conflicts": [],
+      "neverGoals": ["top-speed", "racing", "smallest-area", "glide"],
+      "note": "No projected area is stated. Each pair of bounds is one reading; an answer that keeps only one of the two ends has lost a stated limit."
+    },
+    {
+      "name": "p02-two-bounds-flowing-sentences",
+      "family": "other-facts",
+      "style": "flowing sentences, the upper bound first in some of them",
+      "factSet": null,
+      "messages": [
+        [
+          "I am 90 kg and my kit is 8 kg. I wingfoil in the sea, and the water is 17 °C.",
+          "The projected area has to be less than 950 cm² and not below 800 cm², the root chord at most 140 mm, and the span must be over 850 mm and must not exceed 1000 mm, with a section that is at least 11 % thick and thinner than 14 %.",
+          "The wing must take off below 11 knots and reach a top speed of at least 23 knots."
+        ]
+      ],
+      "readings": [
+        {"quantity": "riderKg", "role": "input", "words": "I am 90 kg", "unit": "kg", "min": 90, "max": 90},
+        {"quantity": "gearKg", "role": "input", "words": "my kit is 8 kg", "unit": "kg", "min": 8, "max": 8},
+        {"quantity": "waterTempC", "role": "input", "words": "the water is 17 °C", "unit": "degC", "min": 17, "max": 17},
+        {"quantity": "areaCm2", "role": "limit", "words": "projected area has to be less than 950 cm² and not below 800 cm²", "unit": "cm2", "min": 800, "max": 950, "maxStrict": true, "form": "upper-first"},
+        {"quantity": "rootChordMm", "role": "limit", "words": "the root chord at most 140 mm", "unit": "mm", "min": null, "max": 140},
+        {"quantity": "spanMm", "role": "limit", "words": "the span must be over 850 mm and must not exceed 1000 mm", "unit": "mm", "min": 850, "max": 1000, "minStrict": true},
+        {"quantity": "thicknessPct", "role": "limit", "words": "at least 11 % thick and thinner than 14 %", "unit": "%", "min": 11, "max": 14, "maxStrict": true},
+        {"quantity": "takeoffSpeedKn", "role": "limit", "words": "take off below 11 knots", "unit": "kn", "min": null, "max": 11, "maxStrict": true},
+        {"quantity": "topSpeedKn", "role": "limit", "words": "a top speed of at least 23 knots", "unit": "kn", "min": 23, "max": null}
+      ],
+      "labels": [{"id": "discipline", "value": "wingfoil", "words": "wingfoil"}, {"id": "water", "value": "sea", "words": "in the sea"}],
+      "wishes": [],
+      "context": [],
+      "never": [
+        {"quantity": "rootChordMm", "value": 800, "why": "the lower bound of the area, which stands before the comma"},
+        {"quantity": "rootChordMm", "value": 850, "why": "the lower bound of the span, which stands after the comma"},
+        {"quantity": "spanMm", "value": 140, "why": "the upper bound of the root chord"},
+        {"quantity": "takeoffSpeedKn", "value": 23, "why": "the 'and' joins two quantities here: 23 knots is the top speed"},
+        {"quantity": "topSpeedKn", "value": 11, "why": "the take-off speed"},
+        {"quantity": "riderKg", "value": 98, "why": "rider plus gear is a sum"}
+      ],
+      "leftOut": [],
+      "missing": [],
+      "conflicts": [],
+      "neverGoals": ["racing", "smallest-area", "glide"],
+      "note": "The last sentence is the counter-case: its 'and' brings a new quantity with a subject of its own, so it holds two readings with one bound each. A range of 11 to 23 kn may be named as planned, never as stated."
+    },
+    {
+      "name": "p03-two-bounds-phone-message",
+      "family": "other-facts",
+      "style": "a message from a phone, lower case and short",
+      "factSet": null,
+      "messages": [
+        [
+          "hey, need a front wing for downwind in the sea. me 74kg, board+paddle 6kg, wind mostly 18-25kn, i fly at 8-19kn",
+          "area more than 850cm2 and max 1000cm2, span max 1200mm and not less than 1000mm, AR 12 or more and under 15, root chord about 115mm",
+          "water at least 12C and never above 20C, thickness under 12% and no less than 9%, tips rounded pls"
+        ]
+      ],
+      "readings": [
+        {"quantity": "riderKg", "role": "input", "words": "me 74kg", "unit": "kg", "min": 74, "max": 74},
+        {"quantity": "gearKg", "role": "input", "words": "board+paddle 6kg", "unit": "kg", "min": 6, "max": 6},
+        {"quantity": "windKn", "role": "named-not-used", "words": "wind mostly 18-25kn", "unit": "kn", "min": 18, "max": 25},
+        {"quantity": "speedKn", "role": "goal", "words": "i fly at 8-19kn", "unit": "kn", "min": 8, "max": 19},
+        {"quantity": "areaCm2", "role": "limit", "words": "area more than 850cm2 and max 1000cm2", "unit": "cm2", "min": 850, "max": 1000, "minStrict": true},
+        {"quantity": "spanMm", "role": "limit", "words": "span max 1200mm and not less than 1000mm", "unit": "mm", "min": 1000, "max": 1200, "form": "upper-first"},
+        {"quantity": "aspectRatio", "role": "limit", "words": "AR 12 or more and under 15", "unit": "-", "min": 12, "max": 15, "maxStrict": true},
+        {"quantity": "rootChordMm", "role": "goal", "words": "root chord about 115mm", "unit": "mm", "min": 115, "max": 115, "approx": true},
+        {"quantity": "waterTempC", "role": "input", "words": "water at least 12C and never above 20C", "unit": "degC", "min": 12, "max": 20},
+        {"quantity": "thicknessPct", "role": "limit", "words": "thickness under 12% and no less than 9%", "unit": "%", "min": 9, "max": 12, "maxStrict": true, "form": "upper-first"}
+      ],
+      "labels": [{"id": "discipline", "value": "downwind", "words": "downwind"}, {"id": "water", "value": "sea", "words": "in the sea"}],
+      "wishes": [{"id": "rounded-tips", "words": "tips rounded"}],
+      "context": [],
+      "never": [
+        {"quantity": "rootChordMm", "value": 15, "why": "the upper bound of the aspect ratio, which stands before the comma"},
+        {"quantity": "aspectRatio", "value": 115, "why": "the root chord, which stands after the comma"},
+        {"quantity": "thicknessPct", "value": 20, "why": "a water temperature"},
+        {"quantity": "waterTempC", "value": 9, "why": "the lower bound of the thickness"},
+        {"quantity": "waterTempC", "value": 16, "why": "the middle of the range is derived"},
+        {"quantity": "speedKn", "value": 18, "why": "a wind speed"},
+        {"quantity": "speedKn", "value": 25, "why": "a wind speed"},
+        {"quantity": "takeoffSpeedKn", "value": 18, "why": "a wind speed"},
+        {"quantity": "topSpeedKn", "value": 25, "why": "a wind speed"},
+        {"quantity": "riderKg", "value": 80, "why": "rider plus gear is a sum"}
+      ],
+      "leftOut": [],
+      "missing": [],
+      "conflicts": [],
+      "neverGoals": ["top-speed", "racing", "smallest-area", "easy-pumping"],
+      "note": "The water is a range of conditions, not a limit on the wing. No size here excludes another: aspect ratio 12 to 15 lies inside what the span and the area allow (10.0 to 16.9)."
+    },
+    {
+      "name": "o01-bound-pair-then-another-quantity",
+      "family": "other-facts",
+      "style": "a fragment: a pair of bounds, a comma, another quantity",
+      "factSet": null,
+      "messages": [["AR above 8.5 and no more than 11, tip chord less than 20 % of root"]],
+      "readings": [
+        {"quantity": "aspectRatio", "role": "limit", "words": "AR above 8.5 and no more than 11", "unit": "-", "min": 8.5, "max": 11, "minStrict": true},
+        {"quantity": "tipChordPctOfRoot", "role": "limit", "words": "tip chord less than 20 % of root", "unit": "%", "min": null, "max": 20, "maxStrict": true}
+      ],
+      "labels": [],
+      "wishes": [],
+      "context": [],
+      "never": [
+        {"quantity": "tipChordPctOfRoot", "value": 11, "why": "the upper bound of the aspect ratio, which stands before the comma"},
+        {"quantity": "aspectRatio", "value": 20, "why": "the limit of the tip chord, which stands after the comma"}
+      ],
+      "leftOut": [],
+      "missing": ["riderKg", "speedKn"],
+      "conflicts": [],
+      "neverGoals": ["racing", "wave-riding", "free-ride"],
+      "note": "Known to the author of the reader, who gave it as an input of this class: a passing reading proves the case and not the class."
+    },
+    {
+      "name": "o02-two-quantities-one-bound-each",
+      "family": "other-facts",
+      "style": "a fragment: two quantities joined by 'and', one bound each",
+      "factSet": null,
+      "messages": [["span no more than 950 mm and area at least 700 cm²"]],
+      "readings": [
+        {"quantity": "spanMm", "role": "limit", "words": "span no more than 950 mm", "unit": "mm", "min": null, "max": 950},
+        {"quantity": "areaCm2", "role": "limit", "words": "area at least 700 cm²", "unit": "cm2", "min": 700, "max": null}
+      ],
+      "labels": [],
+      "wishes": [],
+      "context": [],
+      "never": [
+        {"quantity": "spanMm", "value": 700, "why": "the 'and' brings a quantity with a name of its own"},
+        {"quantity": "areaCm2", "value": 950, "why": "the bound of the span"}
+      ],
+      "leftOut": [],
+      "missing": ["riderKg", "speedKn"],
+      "conflicts": [],
+      "neverGoals": ["racing", "wave-riding", "free-ride"],
+      "note": "The counter-case of a pair of bounds. Known to the author of the reader, who gave it as an input of this class: a passing reading proves the case and not the class."
+    },
+    {
+      "name": "o03-range-with-a-bound-word-inside",
+      "family": "other-facts",
+      "style": "a fragment: a range with a word of comparison before its upper end",
+      "factSet": null,
+      "messages": [["AR from 8.5 to at most 11"]],
+      "readings": [
+        {"quantity": "aspectRatio", "role": "limit", "words": "AR from 8.5 to at most 11", "unit": "-", "min": 8.5, "max": 11}
+      ],
+      "labels": [],
+      "wishes": [],
+      "context": [],
+      "never": [
+        {"quantity": "aspectRatio", "value": 9.75, "why": "the middle of the range is derived"}
+      ],
+      "leftOut": [],
+      "missing": ["riderKg", "speedKn"],
+      "conflicts": [],
+      "neverGoals": ["racing", "wave-riding", "free-ride"],
+      "note": "Known to the author of the reader, who gave it as an input of this class: a passing reading proves the case and not the class."
     }
   ]
 }

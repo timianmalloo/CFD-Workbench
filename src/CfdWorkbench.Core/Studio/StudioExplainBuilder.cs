@@ -145,10 +145,34 @@ public static class StudioExplainBuilder
             lines.Add("Standing vetoes · " + string.Join(" · ", vetoes));
         if (decision.AppliedRepairs is { Count: > 0 } repairs)
             lines.Add("Applied repairs · " + string.Join(" · ", repairs));
-        foreach (var fact in decision.KeyMetrics ?? [])
-            lines.Add($"{fact.Name} {format?.Invoke(fact) ?? FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}")}");
+        lines.AddRange(DecisionLines(decision, format));
         lines.Add("Use /analyze to check limits or /grill to adjust the brief.");
         return ScrubCopy(string.Join("\n", lines));
+    }
+
+    /// <summary>
+    /// The numbers of a decision. A local estimate stored without its speed keeps its lift, and its drag and ratio are not shown: at that time
+    /// a part of the wing without section drag was left out of the sum. Beside an open wing at another speed nothing is compared.
+    /// </summary>
+    /// <param name="besideKnots">The speed of the open wing's verdict when both stand in one text.</param>
+    public static IReadOnlyList<string> DecisionLines(StudioDecisionSnapshot decision, Func<StudioExplainScalarFact, string>? format = null, double? besideKnots = null)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        string Text(StudioExplainScalarFact fact) => format?.Invoke(fact) ?? FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}");
+        var lines = new List<string>();
+        var facts = decision.KeyMetrics ?? [];
+        var local = facts.Where(f => f.Source == "local").ToArray();
+        lines.AddRange(facts.Except(local).Select(f => $"{f.Name} {Text(f)}"));
+        if (local.Length == 0) return lines;
+        if (local.FirstOrDefault(f => f.Name == "Speed") is not { } speed)
+        {
+            if (local.FirstOrDefault(f => f.Name == "Lift") is { } lift) lines.Add($"Lift {Text(lift)}, speed not recorded. Drag not shown: older drags could leave out a part of the wing."); // COPY-2315
+            lines.AddRange(local.Where(f => f.Name == "Takeoff").Select(f => $"{f.Name} {Text(f)}"));
+        }
+        else if (besideKnots is { } open && Math.Abs(open - speed.Value) > 0.05)
+            lines.Add($"Not compared: this wing is at {Text(speed with { Value = Math.Round(open, 2) })}, the last decision at {Text(speed)}. To compare two revisions, run both in 3D at the same speed, load and water, then type /compare r1 r2."); // COPY-2319
+        else lines.AddRange(local.Select(f => $"{f.Name} {Text(f)}"));
+        return lines;
     }
 
     public static StudioExplainReport BuildFromSession(AuthoringSession session, string? topic = null)

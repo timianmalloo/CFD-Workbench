@@ -80,7 +80,8 @@ public static class StudioBriefExtractor
     private const string ExplicitCelsius = @"(?:\u00B0\s*C|deg(?:rees?|\.)?\s*C(?:elsius)?|celsius)\b";
     // "Water 19 degrees": without a letter only behind a water.
     private const string WaterDegree = @"(?<=\b(?:water|sea|ocean|lake|river)\b(?:\s+(?:temp(?:erature)?|is|at|of|about|around))*[\s:=]*[0-9.,]+\s*)(?:\u00B0|deg(?:rees?)?\b)(?!\s*[CFK]\b)";
-    private const string Celsius = @"(?:" + ExplicitCelsius + "|" + WaterDegree + @"|(?<bare>(?-i:C)\b))";
+    private const string BeforeWater = @"(?:\u00B0|degrees?\b)(?=\s*(?:(?:fresh|salt)\s*-?\s*)?water\b)";
+    private const string Celsius = @"(?:" + ExplicitCelsius + "|" + WaterDegree + "|" + BeforeWater + @"|(?<bare>(?-i:C)\b))";
     private const string OtherUnit =
         @"(?:%|(?:kgs?|lbs?|kn|kts?|knots?|[ckm]?m[23]?|km/?h|mph|m/s|ft|feet|inch(?:es)?|sq|\u00B0?\s*F|deg(?:rees?)?(?!\s*C))\b)";
 
@@ -193,6 +194,168 @@ public static class StudioBriefExtractor
         @"\b(?:stiff(?:er|ness)?|jump(?:ed|ing|s)?\s+high|high\s+jumps?|hm\s+carbon|high[- ]modulus)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private const RegexOptions WaterOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex FreshWater = new(
+        @"\b(?:fresh\s*-?\s*water|water\s*(?:is\s+|[:=,]\s*)?fresh|lakes?|rivers?|reservoir|pond|loch)\b", WaterOptions);
+    private static readonly Regex SaltWater = new(
+        @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", WaterOptions);
+
+    public static string? ReadWaterKind(string text)
+    {
+        text = WingRequestReader.WithoutQuotations(text);
+        return WaterKind(FreshWater.Match(text), SaltWater.Match(text));
+    }
+
+    private static string? WaterKind(Match fresh, Match salt) =>
+        fresh.Success ? "fresh" : salt.Success ? "salt" : null;
+
+    // A lowercase scale letter must touch the number.
+    private const string Scale = @"(?:Celsius|Fahrenheit|Kelvin|[CFK])\b";
+    private const string WaterName = @"\b(?:(?:sea|fresh|salt)[ \t-]*)?(?:water|sea|lake|river|(?<ocean>ocean))\b(?:['’]s\b)?";
+    private const string TemperatureWithUnit =
+        @"(?<!\w)(?<range>[+-]?\d+(?:[.,]\d+)?[ \t]*(?:or|and|to|[/" + Dash + @"])[ \t]*)?" +
+        @"(?<value>[+\u2212-]?[0-9][0-9.,]*)[ \t]*" +
+        @"(?:(?:°|deg(?:rees?|\.)?(?!\p{L}))(?:[ \t]*(?<unit>" + Scale + @"))?" +
+        @"|(?<unit>Celsius|Fahrenheit|Kelvin|(?<bare>(?-i:[CFK]))|(?<=\d)[cf])\b)";
+
+    // Only linking words may stand between an owner and a temperature. An unfamiliar name
+    // (including a product) stops the search just as "wing" does. Never cross a clause or value.
+    private static readonly Regex WaterWords = new(
+        TemperatureWithUnit +
+        @"|(?<water>" + WaterName + @",?)" +
+        @"|(?<link>\b(?:at|is|of|temp(?:erature)?|in|the|was|currently|about|around|only|usually|here|minus|negative|not)\b)" +
+        @"|(?<break>\b(?:and|or|to|but|with|for|while|versus|vs|today|below|above|over|under)\b|[^\w \t:=])|[\w-]+", WaterOptions);
+
+    // Independent of ownership. Skip whole measurements, including ranges sharing a unit.
+    private static readonly Regex Sentence = new(@"(?:[^.!?\r\n]|\.(?=\d)|(?<=\bdeg)\.)+", WaterOptions);
+    private static readonly Regex PossibleTemperature = new(
+        TemperatureWithUnit + @"|(?<!\w)[+-]?\d+(?:[.,]\d+)?" +
+        @"(?:(?<other>(?:[ \t]*(?:to|[" + Dash + @"])[ \t]*\d+(?:[.,]\d+)?)*[ \t]*" +
+        @"(?:%|(?:kgs?|lbs?|mm|cm[2²]?|m[2²]?|kn|kts?|knots?|L|years?|ft|seconds?)\b))|-degrees?\b|[ \t]+[cfk]\b|\b)", WaterOptions);
+
+    // Keep the existing request for a unit on an unfinished "water at 21".
+    // A following measurement unit ("water at 10 kn") is a different quantity.
+    private static readonly Regex MissingScale = new(
+        @"\bwater[ \t]+(?:at|temp(?:erature)?)[ \t:=]+[+-]?\d+(?:[.,]\d+)?(?=[ \t]*(?:$|[;!?]|[.,](?![\d.,])))", WaterOptions);
+
+    private static readonly Regex DirectLink = new(@"^(?:temp(?:erature)?\b|here\b)?[ \t:=]*(?:is\b[ \t]*)?(?:(?:at|of)\b[ \t]*)?(?:only|about|around|usually)?$", WaterOptions);
+
+    private static Match? TemperatureOwner(Match[] words, int i, string text)
+    {
+        Match? Name(int index) => index >= 0 && index < words.Length &&
+            !words[index].Groups["break"].Success && !words[index].Groups["value"].Success ? words[index] : null;
+
+        var left = Name(i - 1);
+        var right = Name(i + 1);
+        if (left == null || right == null) return left ?? right;
+
+        // Leave the middle name to the value that needs it in "air 20 C water 16 C"
+        // and "20 C air 16 C water".
+        if (i >= 2 && words[i - 2].Groups["value"].Success && Name(i - 3) == null) return right;
+        if (i + 2 < words.Length && words[i + 2].Groups["value"].Success && Name(i + 3) == null) return left;
+
+        // An adjacent name beats a linked name. A tie with another owner cannot state water.
+        static int Distance(string gap) => gap.Length == 0 ? 0 : DirectLink.IsMatch(gap) ? 1 : 2;
+        var value = words[i];
+        int before = Distance(text[(left.Index + left.Length)..value.Index].Trim());
+        int after = Distance(text[(value.Index + value.Length)..right.Index].Trim());
+        if (before != after) return before < after ? left : right;
+        return left.Groups["water"].Success ? right : left;
+    }
+
+    public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(string prompt) =>
+        ReadWingWater(prompt, out _);
+
+    public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(
+        string prompt, out (string? Kind, string? Temperature, string? Unowned) wordsRead) =>
+        ReadWingWater(prompt, out wordsRead, out _);
+
+    /// <summary>Only a temperature belonging to water can change or invalidate the brief.</summary>
+    public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(
+        string prompt, out (string? Kind, string? Temperature, string? Unowned) wordsRead, out string? assumedCelsius)
+    {
+        string text = WingRequestReader.WithoutQuotations(prompt);
+        if (Regex.Match(text, @"\bbrackish(?:\s+water)?\b", WaterOptions) is { Success: true } brackish)
+            throw new ContractError("WING-BRIEF-INVALID", $"Unsupported '{brackish.Value}'. Write 'fresh water' or 'salt water'.");
+        var fresh = FreshWater.Match(text);
+        var salt = SaltWater.Match(text);
+        if (fresh.Success && salt.Success)
+            throw new ContractError("WING-BRIEF-INVALID", $"Conflicting water kinds '{fresh.Value}' and '{salt.Value}'. Write either 'fresh water' or 'salt water'.");
+        wordsRead = (fresh.Success ? fresh.Value : salt.Success ? salt.Value : null, null, null);
+        assumedCelsius = null;
+
+        static ContractError Invalid(string words) => new("WING-BRIEF-INVALID",
+            $"Unclear or conflicting water temperatures in '{words}'. Write one water temperature from 0 to 50 C, for example 'water at 18 C'.");
+        if (MissingScale.Match(text) is { Success: true } missing) throw Invalid(missing.Value);
+
+        // Start with every plausible reading. Only using that exact occurrence clears it.
+        Dictionary<int, string> unused = [];
+        foreach (Match sentence in Sentence.Matches(text))
+        {
+            if (!Regex.IsMatch(sentence.Value, WaterName + @"|\bwater_", WaterOptions)) continue;
+            foreach (Match candidate in PossibleTemperature.Matches(sentence.Value))
+                if (!candidate.Groups["other"].Success)
+                    unused[sentence.Index + candidate.Index] = candidate.Value;
+        }
+
+        Match[] words = WaterWords.Matches(text).Where(m => !m.Groups["link"].Success).ToArray();
+        Match? lastWater = null;
+        double? temperature = null;
+        string? convertedFrom = null;
+        for (int i = 0; i < words.Length; i++)
+        {
+            var value = words[i];
+            if (!value.Groups["value"].Success) continue;
+            var owner = TemperatureOwner(words, i, text);
+            int end = value.Index + value.Length;
+            // A second alternative, including "8 C in winter and 19 C in summer".
+            if (lastWater != null && (owner == null || owner.Index > end && text[end..owner.Index].Trim().Equals("in", StringComparison.OrdinalIgnoreCase)) &&
+                Regex.IsMatch(text[(lastWater.Index + lastWater.Length)..value.Index],
+                    @"^[ \t]*(?:in\s+\w+\s+)?(?:and|or|to|[/" + Dash + @"])[ \t]*$", WaterOptions))
+                throw Invalid(text[lastWater.Index..end]);
+            if (owner == null)
+            {
+                unused[value.Index] = value.Value;
+                continue;
+            }
+            if (!owner.Groups["water"].Success) continue;
+            bool precedes = owner.Index < value.Index;
+            string link = (precedes ? text[(owner.Index + owner.Length)..value.Index] : text[end..owner.Index]).Trim();
+            string phrase = precedes ? text[owner.Index..end] : text[value.Index..(owner.Index + owner.Length)];
+            if (value.Groups["range"].Success || Regex.IsMatch(link, @"\b(?:not|minus|negative)\b", WaterOptions))
+                throw Invalid(phrase);
+            if (value.Groups["bare"].Success && (owner.Groups["ocean"].Success || !DirectLink.IsMatch(link)))
+                continue;
+
+            var tail = UnknownAfterRegex.Match(text[end..Math.Min(text.Length, end + 48)]);
+            if (tail.Success && !(i + 2 < words.Length && words[i + 2].Groups["value"].Success &&
+                TemperatureOwner(words, i + 2, text) != null))
+                throw Invalid(phrase + tail.Value);
+            string number = value.Groups["value"].Value.Replace(',', '.').Replace('−', '-');
+            if (!PlainNumberRegex.IsMatch(number.TrimStart('+', '-')) ||
+                !decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal raw))
+                throw Invalid(phrase);
+            if (!value.Groups["unit"].Success)
+            {
+                if (raw is < 0 or > 40) continue;
+                assumedCelsius = value.Value;
+            }
+            char unit = value.Groups["unit"].Success ? char.ToUpperInvariant(value.Groups["unit"].Value[0]) : 'C';
+            if (unit switch { 'F' => raw is < 32 or > 122, 'K' => raw is < 273.15m or > 323.15m, _ => raw is < 0 or > 50 })
+                throw Invalid(phrase);
+            decimal degrees = unit switch { 'F' => (raw - 32) * 5 / 9, 'K' => raw - 273.15m, _ => raw };
+            double celsius = double.Parse(degrees.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            if (temperature != null && temperature != celsius) throw Invalid($"{wordsRead.Temperature}' and '{phrase}");
+            lastWater = value;
+            unused.Remove(value.Index);
+            wordsRead.Temperature = phrase;
+            temperature = celsius;
+            if (unit != 'C') convertedFrom = FormattableString.Invariant($"{raw} {unit}");
+        }
+        if (unused.Count != 0) wordsRead.Unowned = string.Join("', '", unused.Values);
+        return (WaterKind(fresh, salt), temperature, convertedFrom);
+    }
+
     public static StudioBriefExtractionResult ExtractFromPlainText(string? rawText, FoilReq2Document? baseline = null)
     {
         var baseDoc = baseline ?? CreateDefaultBaseline();
@@ -246,14 +409,9 @@ public static class StudioBriefExtractor
 
         // 3. Water properties
         var water = baseDoc.Water;
-        if (Regex.IsMatch(text, @"\b(?:fresh\s*-?water|fresh|lakes?|rivers?|reservoir|pond|loch)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (ReadWaterKind(text) is { } kind)
         {
-            water = water with { Kind = "fresh", KindTag = stated };
-            matched = true;
-        }
-        else if (Regex.IsMatch(text, @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-        {
-            water = water with { Kind = "salt", KindTag = stated };
+            water = water with { Kind = kind, KindTag = stated };
             matched = true;
         }
 
@@ -295,7 +453,7 @@ public static class StudioBriefExtractor
             AddArea("~", area.Value, stated);
         else if (Lower(WingLimitKind.Area) is { } least && Upper(WingLimitKind.Area) is { } most)
             AddArea("~", least.Value + (CompactAreaRegex.IsMatch(text) ? 0.35 : 0.5) * (most.Value - least.Value), new FoilReqTag("@inferred",
-                string.Create(CultureInfo.InvariantCulture, $"Planned between {least.Value:0.##} and {most.Value:0.##} cm2")));
+                string.Create(CultureInfo.InvariantCulture, $"{AreaRange} {least.Value:0.##} and {most.Value:0.##} cm2")));
         else if ((Upper(WingLimitKind.Area) ?? Lower(WingLimitKind.Area)) is { } one)
             AddArea(one.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=", one.Value, Tag(one));
         void AddArea(string comparator, double cm2, FoilReqTag tag)
@@ -407,13 +565,9 @@ public static class StudioBriefExtractor
             {
                 Laminate = "ud-hm-carbon-175",
                 LaminateTag = stated,
-                MaxTipDeflection = new FoilReqConstraint(
-                    "max_tip_deflection",
-                    "<=",
-                    new FoilReqQty(1.5, "%"),
-                    false,
-                    new FoilReqPriority("soft", 0.9),
-                    stated),
+                // The words are a wish and no number. A limit that the person stated earlier stays.
+                MaxTipDeflection = baseStiff.MaxTipDeflection is { Tag.Kind: "@stated" } own ? own
+                    : new FoilReqConstraint("max_tip_deflection", "<=", new FoilReqQty(1.5, "%"), false, new FoilReqPriority("soft", 0.9), new FoilReqTag("@inferred", OwnValueForWish)),
                 Scope = FoilReq2Document.SizingOnlyScope
             };
             matched = true;
@@ -451,6 +605,19 @@ public static class StudioBriefExtractor
 
     /// <summary>The rationale of a stated limit that leaves its own value out ("under 930 mm").</summary>
     public const string StrictLimit = "Strict limit";
+
+    /// <summary>The rationale of an area taken from inside a stated range starts with this and names both ends.</summary>
+    public const string AreaRange = "Planned between";
+
+    /// <summary>The two ends of the range that the person stated for the area; null when the area comes from no range.</summary>
+    public static (double LowCm2, double HighCm2)? StatedAreaRange(FoilReqTag tag) =>
+        tag.Kind == "@inferred" && tag.Rationale is { } why && why.StartsWith(AreaRange, StringComparison.Ordinal)
+        && why[AreaRange.Length..].Replace("cm2", "", StringComparison.Ordinal).Split(" and ") is [var low, var high]
+        && double.TryParse(low, NumberStyles.Float, CultureInfo.InvariantCulture, out double least) && double.TryParse(high, NumberStyles.Float, CultureInfo.InvariantCulture, out double most)
+            ? (least, most) : null;
+
+    /// <summary>The rationale of a number that Workbench puts in the place of a wish. It judges no wing.</summary>
+    public const string OwnValueForWish = "Workbench's own value for your wish";
 
     private static bool SeedRequested(string text) =>
         SeedIntentRegex.IsMatch(text) && (!PostSeedPlanformEditCueRegex.IsMatch(text) || RequestsExplicitNewWingReset(text)) || RequestsExplicitNewWingReset(text);

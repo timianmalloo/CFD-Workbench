@@ -925,7 +925,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "160516d57f24df605e65c2d19f09c23f4c3d99079fe7eba64d13315c2162bb2e"
+      "sourceSha256": "55781e3813a87b8c1f2f291ff0913fcb0b30f6651746943860d4c097748a3f8a"
     },
     {
       "id": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
@@ -1854,7 +1854,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "4179ff4b470511d057d0f99f701bbb348869717fb7fa4693ee43aa1c1c4a9b84"
+      "sourceSha256": "beaa37809e143580330c3ff03794032081e1d3e065a107a76e9a768b5c98e42a"
     },
     {
       "id": "architecture-council-native-design",
@@ -4519,7 +4519,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "68a2ceef8cb81b87b3758d89251b221b0a2a2ed2856a462e81924e55ee8a6da4"
+      "sourceSha256": "c7f42bfd008557ad9d7fe8ba3ae4e2363b2896feaf6eb4a3b6e1303c7bc7a755"
     },
     {
       "id": "design-authoring-decisions",
@@ -4590,7 +4590,7 @@ window.DOCS_INDEX = {
       "phase": "design - test data and a proposal (CN r5); no product code",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "summary": "A corpus of 43 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
       "tags": [
         "council",
         "assistant",
@@ -4615,7 +4615,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
+      "sourceSha256": "68d4a90320afeed17915380bc0ece63ef196bbf6e2d36b63734a4f2beb24e889"
     },
     {
       "id": "design-byok-assistants",
@@ -5565,6 +5565,43 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "8b78e9b0a8f37676cddef8a8734670c93c73540b26c704085d73a3f8e959523c"
+    },
+    {
+      "id": "design-local-verdict-speed",
+      "path": "docs/design/local-verdict-speed.md",
+      "title": "Design: the speed, angle and water of the Studio's local verdict (ST r6)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only; no product code before the reads",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The local verdict leaves its fixed 25 knots. It takes the stated speed nearest to the middle of the cruise band, or that middle when none is stated, in the brief's water. The angle is the one that carries the brief's load. Where that speed has no drag it takes another stated one and says so, or names the highest speed that has a drag.",
+      "tags": [
+        "studio",
+        "verdict",
+        "speed",
+        "section-drag",
+        "brief",
+        "water",
+        "st-r6"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "design-council-native-design",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-section-reynolds-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "876db605838adae1a7d9277266299526caada18d4b987e345d3f1aa3a34c87df"
     },
     {
       "id": "design-m12b-points",
@@ -9217,7 +9254,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
+      "sourceSha256": "4cdb485c22cb88f075efde8eb5b58157222a61c6deffd711122d900d40ed3dcf"
     },
     {
       "id": "domain-experts",
@@ -9576,7 +9613,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4408cfee77018f1f0c2e4899177ee34a48ede1086540888e257020383c71f720"
+      "sourceSha256": "d676e4e5844d6dff3780e512ba6b94fb0684a0221c5133fd503b34dd1125b487"
     },
     {
       "id": "forensic-review-rev4",
@@ -9736,7 +9773,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0e13e06f079cbdf8af90d43f050fa49fc3923a02c3d3b13420b7b2d0d857eea6"
+      "sourceSha256": "42dfd38d39288661545793d319f09e5132d31b823fde679d0d9aa4707f0e4b48"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -18032,7 +18069,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7e4d7ba4205c465c20877ec2e0f22447ea0b703ecb2a44e8fd41492e349d743d"
+      "sourceSha256": "81c2fbf40bbd0c89e1138539a41c86c487d3c2d596e3fab038441d8687ceb2bc"
     },
     {
       "id": "coordination-cfd-studio-v2",
@@ -18093,7 +18130,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "187f624b949246e65ed1df802897fb811d6de95a0d4996d574c48a0ed29aacd7"
+      "sourceSha256": "a10f87c94d012e77966aacefe2baece77b36f838f9ea22c463aedb4a86200cd2"
     },
     {
       "id": "coordination-channel-cache-followups",
@@ -24935,6 +24972,36 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "32b9f127aa9f56c65f6ffb244ddaac0b862c2cb43d5740f0d3f65925dd44cf71"
+    },
+    {
+      "id": "proof-fr199-stated-water",
+      "path": "docs/proof/fr199-stated-water/README.md",
+      "title": "FR-199 — stated water from brief to calculation",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "CFD-Workbench",
+      "phase": "Forensic review revision 3",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Traces the water used by wing design, optimization and run preparation. The local verdict and the transfer of a study to Studio still need their owners.",
+      "tags": [
+        "water",
+        "brief",
+        "cavitation",
+        "optimization"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b9650e07481fc595a0915b13d051acbee01cf355f8a660e0b2ebc4b1f2fa5728"
     },
     {
       "id": "proof-frz-red-first",
@@ -33059,6 +33126,59 @@ window.DOCS_INDEX = {
       "sourceSha256": "3946afc7a3a8fe132b184c57ab36735908fc2d201a708a3305a3daf4d7c8bd8b"
     },
     {
+      "id": "proof-xs-r11-tip-strips",
+      "path": "docs/proof/xs-r11-tip-strips/README.md",
+      "title": "XS r11: do the tip strips beyond 30 degrees of sweep spoil the drag of the wing?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r11 (findings batch 42, AU-04)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, half to four fifths of it in the last strip before the square end of the cut. At equal lift of the whole inboard part (test 5) three of five new wings miss 1 % and one has no value, so 10 knots stays out of every order. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on the four wings and on the plain ellipse.",
+      "tags": [
+        "vortex-lattice",
+        "sweep",
+        "wing-tip",
+        "envelope",
+        "induced-drag"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e5df911db083f648c68797c8542c282a7ed0bef836fa9880af076bf3be39c879"
+    },
+    {
+      "id": "proof-xs-r13-lattice-floor",
+      "path": "docs/proof/xs-r13-lattice-floor/README.md",
+      "title": "XS r13: why the induced drag of the lattice is about 1 % low, and why it stays so for now",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r13 (Rulings 438 D3 and 441 D7)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The drag from lift is about 1 % low on every wing that was run, because the sum reads the wash at the middle of the width of each strip. No order between wings moves by more than the tie band. It is pinned by a check (F-22) and not mended; the mend and its cost are in FR-354.",
+      "tags": [
+        "vortex-lattice",
+        "induced-drag",
+        "trefftz",
+        "convergence"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d3d4201e9cd3c6296247a76cf8aead5c7a00c32b2dbed862070effd8b70dabd8"
+    },
+    {
       "id": "proof-xs-r7-absent-points",
       "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
       "title": "XS r7, second part: the XFOIL points that were absent, and how they were filled",
@@ -36100,7 +36220,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    open([\"/solve\"]) --> has{A draft for this project?}\n    has -->|No| read\n    has -->|Yes| resume[Open the draft at its first open question<br/>its date, the answers given, Start over]\n    resume --> read[Fixed reader reads the line I typed<br/>takes each answer, names what it replaced<br/>shows the words not used]\n    read --> pre[Preflight line, not a question<br/>solver · wing · brief]\n    pre --> next{First open question}\n\n    next --> q1[Q1 What do you want to learn?]\n    next --> q2[Q2 Which speeds?]\n    next --> q3[Q3 Hold your weight, or a fixed angle?]\n    next --> q4[Q4 Which water?]\n    next --> q5[Q5 How deep?]\n    q1 & q2 & q3 & q4 & q5 -->|Answer| chk{Can the engine run it?}\n    q1 & q2 & q3 & q4 & q5 -->|Back| prev[Previous question, its answer still selected]\n    q1 & q2 & q3 & q4 & q5 -->|Review| review\n    q1 & q2 & q3 & q4 & q5 -->|Close| kept([Panel closed, draft kept])\n    chk -->|No: reason and nearest limit| next\n    chk -->|Yes: store it| next\n    prev --> next\n\n    next -->|None open| review[Review: every answer with its source,<br/>time, disk, finish, what a failed point does]\n    review -->|Change a row| next\n    review -->|Accept all suggested| review\n    review --> can{All answered · solver ready ·<br/>no run in progress · review current?}\n    can -->|No| why[Start unavailable, with the reason] --> review\n    can -->|Yes| start[Start simulation]\n    start -->|My act| again{Revision and facts<br/>still as shown?}\n    again -->|No: what changed| review\n    again -->|Yes| run([The run of the review starts;<br/>the draft becomes the confirmed setup])"
         }
       ],
-      "sourceSha256": "345efd7cff5f3aa8ef58b976d89df6cad566435748baf006b5a83169c5df0764"
+      "sourceSha256": "338c623bc4ebdf2d6dc93a746fd4555bb0dd2e41ffc6ac48c0d7b66f88cbbba2"
     },
     {
       "id": "spec-council-native-design",
@@ -36843,6 +36963,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-local-sweeps"
+    },
+    {
+      "id": "surface-design-local-verdict-speed",
+      "path": "docs/design/local-verdict-speed.html",
+      "title": "Local Verdict Speed",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-local-verdict-speed"
     },
     {
       "id": "surface-design-m12c-section-editor",
@@ -38039,6 +38167,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-fr137-dpi150"
     },
     {
+      "id": "surface-proof-fr199-stated-water-readme",
+      "path": "docs/proof/fr199-stated-water/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-fr199-stated-water"
+    },
+    {
       "id": "surface-proof-live-gpu-cl-paths-readme",
       "path": "docs/proof/live-gpu-cl-paths/README.html",
       "title": "Readme",
@@ -38462,5 +38598,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a33789758b98aad3bcc7eddcd1f114019bb54eb2aa0d99f15878e30d82852f8c"
+  "graphSha256": "31b289108323887c8beef8b84dfb574058167c942407aa0157d7e2bffc26a6c4"
 };
