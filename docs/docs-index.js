@@ -15324,7 +15324,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7c898ae512d1f0b076323b3b05f7aff922bb06918e5573fdc6f90b40deeb3687"
+      "sourceSha256": "ca073bff448d6bd8b710eab84a249e059c72fa59c94c1ac6f9a77e58bdf5f794"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -33003,7 +33003,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, XS r11 (findings batch 42, AU-04)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under it only if the strips count that the product judges. B holds. The span efficiency holds for all. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on every wing, the plain ellipse too.",
+      "summary": "Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, nearly all of it at the square end of the cut. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on every wing, the plain ellipse too.",
       "tags": [
         "vortex-lattice",
         "sweep",
@@ -33018,7 +33018,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "265d7425def60b83f7defd592397197ece4c512caf6930ac02dac3fb11325191"
+      "sourceSha256": "ddb311c666f157c38ef5c2042a40896456b18245623e73ab07a2ee09eaaea3c5"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38198,5 +38198,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "40c175cf3794e1b962ea03449aa47e679804feb20b5a41b6c1e82b42c7d02eb6"
+  "graphSha256": "f9fb145b5654cf000ff712ddc1e79da029f6de01e325a378cd139331dd900187"
 };
