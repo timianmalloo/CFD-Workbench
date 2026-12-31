@@ -125,7 +125,7 @@ public partial class StudioWorkspaceView
             activeFoilReq ??= DefaultFoilReq2.Value;
             SetBriefWords(withGoal);
             if (check.Words is { } goal)
-                AdoptRidingBrief(goal.Extracted.Document);
+                AdoptRidingBrief(goal.Document);
             else
                 PersistFoilReqVersion(activeFoilReq);
 
@@ -495,7 +495,7 @@ public partial class StudioWorkspaceView
         var args = wing.Brief ?? new StudioWingBriefArgs();
         WingBriefRequest request;
         WingDesignBrief compiled;
-        WingBriefWords? read;
+        StudioBriefExtractionResult? read;
         string? text = string.IsNullOrWhiteSpace(args.NaturalBriefText) ? null : args.NaturalBriefText;
         try
         {
@@ -503,7 +503,8 @@ public partial class StudioWorkspaceView
             if (text is not null)
             {
                 if (WaterRefusal(text) is { } water) throw new ContractError("WING-BRIEF-INVALID", water);
-                read = WingBriefWords.Read(text, activeFoilReq);
+                read = StudioBriefExtractor.ExtractFromPlainText(text, activeFoilReq);
+                if (read.Unreadable is { } line) throw new ContractError(WingRequestReader.UnreadableCode, line);
             }
             else
             {
@@ -513,9 +514,9 @@ public partial class StudioWorkspaceView
                 if (WaterRefusal(activeUserRawBriefPrompt) is { } water) throw new ContractError("WING-BRIEF-INVALID", water);
                 read = StandingBrief();
             }
-            if (WaterRefusal(null, read?.Extracted.Document.Water ?? activeFoilReq?.Water) is { } stored)
+            if (WaterRefusal(null, read?.Document.Water ?? activeFoilReq?.Water) is { } stored)
                 throw new ContractError("WING-BRIEF-INVALID", stored);
-            request = BuildWingBriefRequest(args, read, read?.Extracted.Document ?? activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing);
+            request = BuildWingBriefRequest(args, read, read?.Document ?? activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing);
             if (applyingInfeasibleGrillAdjustment)
                 request = request with { TargetWashoutDeg = pendingGrillWashoutDeg, TargetRootThicknessPercent = pendingGrillRootTcPercent };
             compiled = WingBriefCompiler.Compile(request);
@@ -528,8 +529,8 @@ public partial class StudioWorkspaceView
         }
 
         refusedBrief = null;
-        if (text is not null && read is { Extracted.MatchedAnyField: true })
-            AdoptRidingBrief(read.Extracted.Document);
+        if (text is not null && read is { MatchedAnyField: true })
+            AdoptRidingBrief(read.Document);
         SetBriefWords(request.RawUserPrompt);
         activeWingRequest = request;
         activeWingBrief = compiled;
@@ -538,7 +539,7 @@ public partial class StudioWorkspaceView
         SetWingReport(null, null);
 
         string receipt = FormatWingBriefReceipt(compiled, args.SpeedsKn is null ? [.. SpeedsFor(read).Where(s => !s.Stated).Select(s => s.SpeedKn)] : [],
-            read is not null && request.RawUserPrompt is { } said ? StatedLines(said, read, args, request, compiled) : []);
+            read?.Request is { } numbers ? StatedLines(numbers, args, request, compiled) : []);
         string shortHash = compiled.BriefBlake3.Length >= 8 ? compiled.BriefBlake3[..8] : compiled.BriefBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"brief \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -1180,10 +1181,10 @@ public partial class StudioWorkspaceView
 
     /// <param name="words">The words that the numbers come from: the new ones, or the standing ones for a brief by flags.</param>
     /// <param name="doc">The document that these words made.</param>
-    private static WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, WingBriefWords? words, FoilReq2Document? doc,
+    private static WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, StudioBriefExtractionResult? words, FoilReq2Document? doc,
         string? standingWords, bool applyDefaultMassWhenMissing = false)
     {
-        var extracted = words?.Extracted;
+        var extracted = words;
         string? rawUserPrompt;
         if (!string.IsNullOrWhiteSpace(args.NaturalBriefText))
         {
@@ -1216,19 +1217,6 @@ public partial class StudioWorkspaceView
         {
             kitKg = riderKit.Quantity.Value;
         }
-        if (!loadN.HasValue && !kitKg.HasValue && words is not null && !string.IsNullOrWhiteSpace(rawUserPrompt))
-        {
-            var kitMatch = Regex.Match(WingRequestReader.Settle(rawUserPrompt), @"(?i)\b(\d+(?:\.\d+)?)\s*kg\s+kit\b|\bkit\s*[:=]?\s*(\d+(?:\.\d+)?)\s*kg\b");
-            if (kitMatch.Success)
-            {
-                string rawKit = kitMatch.Groups[1].Success ? kitMatch.Groups[1].Value : kitMatch.Groups[2].Value;
-                if (double.TryParse(rawKit, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedKit) &&
-                    parsedKit is >= 0.0 and <= 500.0)
-                {
-                    kitKg = parsedKit;
-                }
-            }
-        }
         if (!loadN.HasValue && !massKg.HasValue && applyDefaultMassWhenMissing)
         {
             if (doc?.Rider.Find("mass") is { Quantity.Value: > 0.0 and <= 500.0 } fallbackMass)
@@ -1241,22 +1229,23 @@ public partial class StudioWorkspaceView
         if (!maxSpanM.HasValue && extracted is { MatchedAnyField: true } &&
             extracted.Document.FindConstraint("max_span") is { Tag.Kind: "@stated", Quantity: { } spQ })
         {
-            maxSpanM = QuantityToMeters(spQ);
+            // A strict limit leaves its own value out, so the plan stays 1 mm under it.
+            maxSpanM = QuantityToMeters(spQ) - (IsStrict(extracted.Document.FindConstraint("max_span")) ? 0.001 : 0);
         }
 
         double? targetAreaM2 = args.TargetAreaM2;
         if (!targetAreaM2.HasValue && extracted is { MatchedAnyField: true } &&
-            extracted.Document.FindConstraint("target_area") is { Tag.Kind: "@stated", Quantity: { } arQ })
+            extracted.Document.FindConstraint("target_area") is { Tag.Kind: "@stated" or "@inferred", Quantity: { } arQ } plannedArea)
         {
-            targetAreaM2 = QuantityToSquareMeters(arQ);
+            targetAreaM2 = QuantityToSquareMeters(arQ) + (IsStrict(plannedArea) ? plannedArea.Comparator == "<=" ? -1e-4 : 1e-4 : 0);
         }
 
         // A span typed as a flag stands as it is.
         if (args.MaxSpanM is null && targetAreaM2 is > 0 && extracted is { MatchedAnyField: true } && doc != null)
         {
             var bounds = doc.Envelope.Where(c => c is { Key: "target_ar", Tag.Kind: "@stated", Quantity: not null }).ToArray();
-            double? min = bounds.FirstOrDefault(c => c.Comparator == ">=")?.Quantity?.Value;
-            double? max = bounds.FirstOrDefault(c => c.Comparator == "<=")?.Quantity?.Value;
+            double? min = bounds.FirstOrDefault(c => c.Comparator == ">=") is { } low ? low.Quantity!.Value + (IsStrict(low) ? 0.01 : 0) : null;
+            double? max = bounds.FirstOrDefault(c => c.Comparator == "<=") is { } high ? high.Quantity!.Value - (IsStrict(high) ? 0.01 : 0) : null;
             double? target = min.HasValue && max.HasValue ? (min + max) / 2 : max ?? min ?? bounds.FirstOrDefault()?.Quantity?.Value;
             if (target is > 0)
             {
@@ -1291,10 +1280,12 @@ public partial class StudioWorkspaceView
             TeFloorMm: args.TeFloorMm ?? 0.50,
             AllowThinTeOverride: args.AllowThinTeOverride,
             ThinTeOverrideReason: args.ThinTeOverrideReason,
-            Taper: args.Taper ?? extracted?.Document.FindConstraint("taper")?.Quantity?.Value,
+            Taper: args.Taper ?? (extracted?.Document.FindConstraint("taper") is { Quantity: { } taper } tip ? taper.Value - (IsStrict(tip) ? 0.001 : 0) : null),
             RawUserPrompt: rawUserPrompt,
             Water: StatedWater(doc?.Water));
     }
+
+    private static bool IsStrict(FoilReqConstraint? limit) => limit?.Tag.Rationale == StudioBriefExtractor.StrictLimit;
 
     private static bool IsStated(FoilReqTag? tag) => tag?.Kind == "@stated";
 
@@ -1357,18 +1348,19 @@ public partial class StudioWorkspaceView
     /// <summary>
     /// The speeds of a brief: every stated one. With none in the words, the stated goals of the document, and then the preset.
     /// </summary>
-    private static IReadOnlyList<WingRequestSpeed> SpeedsFor(WingBriefWords? words)
+    private static IReadOnlyList<WingRequestSpeed> SpeedsFor(StudioBriefExtractionResult? words)
     {
-        if (words is { Request.Speeds.Count: 0 })
+        // The document speaks only where the words hold no speed at all: a goal that was chosen from a list. A speed that the
+        // reader left out stays out.
+        if (words is { Request: { Speeds.Count: 0 } read } && read.Readings.All(q => q.UnitClass != "Speed"))
         {
-            var doc = words.Extracted.Document;
+            var doc = words.Document;
             var takeoff = doc.Objectives.FirstOrDefault(o => o.Key == "takeoff_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value;
-            var top = doc.Objectives.FirstOrDefault(o => o.Key == "top_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value ??
-                doc.Objectives.FirstOrDefault(o => o.Key == "cavitation_ceiling" && o.Tag.Kind == "@stated")?.Quantity?.Value;
+            var top = doc.Objectives.FirstOrDefault(o => o.Key == "top_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value;
             if (takeoff is >= 5.0 and <= 20.0 && top is > 10.0 and <= 35.0 && top > takeoff + 2.0)
                 return [new(takeoff.Value, true, null), new((takeoff.Value + top.Value) / 2, false, null), new(top.Value, true, null)];
         }
-        return WingBriefWords.SpeedsOf(words?.Request);
+        return WingRequestSpeeds.Of(words?.Request);
     }
 
     private static double? QuantityToMeters(FoilReqQty qty)

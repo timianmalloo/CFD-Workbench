@@ -55,7 +55,7 @@ public static class StudioWave5SeamlessUxTests
             var speeds = brief.OperatingTargets;
             // Rulings 417 D2 and 420 D5: the stated 8 and 25 kn stay, and the receipt says what cannot be computed there. Before, they were cut to 11.5 and 18 kn.
             True(speeds.Select(s => s.SpeedKn).SequenceEqual([8.0, 16.5, 25.0]) && command.ReceiptLine.Contains("added by Workbench") &&
-                command.ReceiptLine.Contains("the root is above the checked range") && command.ReceiptLine.Contains("lift coefficient above 0.82") &&
+                command.ReceiptLine.Contains("the root passes Reynolds 1,000,000") && command.ReceiptLine.Contains("lift coefficient above 0.82") &&
                 command.ReceiptLine.Contains("Steady 1g"), command.ReceiptLine);
             Console.WriteLine($"INFO Maui screening {string.Join(", ", speeds.Select(t => t.SpeedKn))} kn, AR {brief.AspectRatio:0.00}");
             var active = studio.ActiveFoilReq!;
@@ -134,7 +134,7 @@ public static class StudioWave5SeamlessUxTests
             RunCommand(studio, "/wing strategize --candidates 2 --stations 3 --seed 42 --structured-only");
             RunCommand(studio, "/wing goal-seek --budget 1 --seed 42");
             // Rulings 417 D2 and 420 D5: no recipe wing of 700 cm2 carries 98 kg at the stated 8 kn, and that is said. Before, the speeds were cut in silence.
-            True(studio.ActiveWingGoalSeek is { FeasibleCount: 0 } wide && wide.Candidates.All(item => StudioWorkspaceView.WingGuardReason(item).Contains("8 kn")),
+            True(studio.ActiveWingGoalSeek is { FeasibleCount: 0 } wide && wide.Candidates.All(item => StudioWorkspaceView.WingGuardReason(item).StartsWith("No steady trim at 8 kn: 961 N on ")),
                 "The refusal at the stated speed: " + string.Join(" ", studio.ActiveWingGoalSeek!.Candidates.Select(StudioWorkspaceView.WingGuardReason)));
             // The person narrows the speeds. The words stay.
             RunCommand(studio, "/wing brief --speeds-kn 11.5,15,18");

@@ -476,7 +476,8 @@ public static class StudioWingReviewTests
             string receipt = f.Execute($"/wing brief 90kg rider in {celsius} degree Celsius sea water" + Root115).ReceiptLine;
             Require(Math.Abs(f.Studio.ActiveWingBrief!.EstimatedRootChordM - 0.115) < 1e-6, "the fixture has a root of 115 mm");
             Require(Speeds(f).SequenceEqual([10.0, 15.0, 20.0]), $"at {celsius} \u00B0C the typed speeds stay: " + string.Join(", ", Speeds(f)));
-            Require(receipt.Contains("the root is above the checked range", StringComparison.Ordinal) == !covered, $"at {celsius} \u00B0C the drag at 20 kn is {(covered ? "" : "not ")}covered: " + receipt);
+            // 1,000,000 x 1.0027e-6 / 0.115 m is 16.95 kn. It is rounded down, so the speed that is named still has a drag.
+            Require(receipt.Contains("drag not assessed above 16.9 kn in this water: the root passes Reynolds 1,000,000, where the checked section data ends. A limit of the data, not of the wing", StringComparison.Ordinal) == !covered, $"at {celsius} \u00B0C the drag at 20 kn is {(covered ? "" : "not ")}covered: " + receipt);
         }
     }
 

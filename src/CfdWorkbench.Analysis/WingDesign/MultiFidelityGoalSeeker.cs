@@ -481,7 +481,10 @@ public sealed class MultiFidelityGoalSeeker
             }
 
             if (found.Value is not double alphaSolved)
-                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, found.TerminationCode, $"Could not trim to CL={targetCl:0.000} at {target.SpeedKn:0.#} kn.");
+                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, found.TerminationCode,
+                    clAt(FindAlphaUpperDeg).Value is { } most && most < targetCl
+                        ? string.Create(CultureInfo.InvariantCulture, $"No steady trim at {target.SpeedKn:0.##} kn: {brief.LoadN:0} N on {reference.SRef * 1e4:0} cm² needs CL {targetCl:0.00}, more than the wing gives up to {FindAlphaUpperDeg:0.#} degrees. Lower the load, raise the area or raise the lowest speed.")
+                        : string.Create(CultureInfo.InvariantCulture, $"Could not trim to CL={targetCl:0.000} at {target.SpeedKn:0.##} kn."));
 
             var atSolved = baseOp with { AlphaDeg = alphaSolved };
             var solvedLattice = lastSol is not null && Math.Abs(lastAlpha - alphaSolved) <= 1e-12

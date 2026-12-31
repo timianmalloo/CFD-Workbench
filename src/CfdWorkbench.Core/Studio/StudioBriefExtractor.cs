@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Core.Studio;
 
@@ -10,7 +11,13 @@ public sealed record StudioBriefExtractionResult(
     bool MatchedAnyField,
     bool RequestsImmediateSeed,
     FoilReq2Document Document,
-    IReadOnlyList<string> SummaryParts);
+    IReadOnlyList<string> SummaryParts)
+{
+    /// <summary>The numbers of the text, each with what became of it. Null when the text cannot be read.</summary>
+    public WingRequest? Request { get; init; }
+    /// <summary>Why the numbers cannot be read. The document is the baseline then, unchanged.</summary>
+    public string? Unreadable { get; init; }
+}
 
 /// <summary>
 /// Pure zero-I/O deterministic plain-English riding brief extractor and brief-to-<c>/seed</c> compiler for CFD Studio.
@@ -62,100 +69,8 @@ public static class StudioBriefExtractor
         @"\b(?:reshape|re-?profile|sculpt|modify|adjust|tweak|refine|tune|thin|thicken|narrow|widen|flatten|camber|sweep|taper|twist|attach|add|remove)\b|\b(?:outer\s+(?:foil|wing|panel|span)|inner\s+(?:foil|wing)|wing-?tips?|mid-?span|root\s+section|tip\s+section)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex GearMassRegex = new(
-        @"\b(?:board(?:,\s*wing\s+and\s+additional\s+components|\s+and\s+foil)?|gear|kit|foil)\s+weigh(?:t|s)?\s*(?:less\s+than|under|below|<=?|:|=|of)?\s*(\d+(?:\.\d+)?)\s*kg\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex FoilMassRegex = new(
-        @"\b(?:total\s+)?foil\s+(?:mass|weight)\s*(?:less\s+than|under|below|<=?|:|=|of)?\s*(\d+(?:\.\d+)?)\s*kg\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex RiderMassNounBeforeRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(?:kg|kilos?)\b\s+(?:rider|pilot|surfer|foiler|person|body)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex RiderMassBareRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(?:kg|kilos?)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex RiderMassAfterRegex = new(
-        @"\b(?:rider|pilot|body\s*weight|weight|mass)\b[^0-9\n]{0,18}?(\d+(?:\.\d+)?)\s*(?:kg|kilos?)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex MaxSpanComparatorWithSpanWordRegex = new(
-        @"(?:\b(?:must\s+)?(?:be\s+|stay\s+|keep\s+)?(?:under|below|less\s+than|no\s+more\s+than|at\s+most|up\s+to|<=|<)|\b(?:must\s+)?not\s+exceed|\bmax(?:imum)?)\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)\b\s+(?:in\s+)?(?:max(?:imum)?\s+)?(?:wing\s*)?span\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex MaxSpanAfterWordRegex = new(
-        @"\b(?:max(?:imum)?\s+)?(?:wing\s*)?span\b[^0-9\n.;]{0,32}?(?:(?:must\s+)?(?:be\s+|not\s+exceed\s+|stay\s+)?(?:under|below|less\s+than|no\s+more\s+than|at\s+most|up\s+to|around|about|of|max(?:imum)?|~|<=|<|:|=)\s*)?~?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?\b(?!\s*(?:2|\u00B2|/s|%|kn|kts?|knots?|kg|deg))",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex MaxSpanTrailingWordRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(mm|cm|m)\s+(?:in\s+)?(?:max(?:imum)?\s+)?(?:wing\s*)?span\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex HigherAspectRatioCapRegex = new(
-        @"\b(?:higher|high)\s+(?:aspect\s+ratio|ar)\b[^0-9\n.;]{0,40}?\b(?:not\s+above|no\s+more\s+than|under|below|at\s+most|<=|<)\s*(\d+(?:\.\d+)?)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex AreaRangeRegex = new(
-        @"(?:\bbetween\s+(\d+(?:\.\d+)?)\s*(?:cm2|cm\u00B2|m2|m\u00B2)?\s+and\s+(\d+(?:\.\d+)?)\s*(cm2|cm\u00B2|m2|m\u00B2)|\b(\d+(?:\.\d+)?)\s*(?:cm2|cm\u00B2|m2|m\u00B2)?\s*(?:to|-|\.\.|\u2013)\s*(\d+(?:\.\d+)?)\s*(cm2|cm\u00B2|m2|m\u00B2))(?![A-Za-z0-9_])",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
     private static readonly Regex CompactAreaRegex = new(
         @"\b(?:smaller\s+is\s+better|compact|as\s+small\s+as)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex AreaRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(cm2|cm\u00B2|m2|m\u00B2)(?![A-Za-z0-9_])",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex AspectRatioRangeRegex = new(
-        @"\b(?:aspect\s+ratio|ar)\b\s*(?:(?<between>between)|above|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:to|-|\.\.|\u2013|but\s+no\s+more\s+than|(?(between)and|(?!)))\s*(\d+(?:\.\d+)?)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex AspectRatioRegex = new(
-        @"\b(?:aspect\s+ratio|ar)\s*(>=|<=|>|<|~|=|:|of|around|about|over|above|at\s+least|under|below|at\s+most)?\s*(\d+(?:\.\d+)?)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex RootThicknessRangeRegex = new(
-        @"\b(?:root\s+)?(?:t\s*/\s*c|thickness)\b[^0-9\n.;]{0,20}?(\d+(?:\.\d+)?)\s*%?\s*(?:to|-|\.\.|\u2013)\s*(\d+(?:\.\d+)?)\s*%",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex RootThicknessRegex = new(
-        @"\b(?:root\s+)?(?:t\s*/\s*c|thickness)\s*(>=|<=|>|<|~|=|:|of|around|about|over|above|at\s+least|under|below|at\s+most)?\s*(\d+(?:\.\d+)?)\s*%",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex CavitationBeforeRegex = new(
-        @"\b(?:min(?:imum)?\s+)?cavitation(?:\s+(?:speed|ceiling|threshold|onset|floor|margin))?[^0-9\n]{0,18}?(\d+(?:\.\d+)?)\s*(?:kn|kts|knots?)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex CavitationAfterRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(?:kn|kts|knots?)\s+cavitation\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex SpeedRangeRegex = new(
-        @"\b(?:foiling\s+)?(?:velocity|speed)\s+range[^0-9\n]{0,16}?(\d+(?:\.\d+)?)\s*(?:kn|kts|knots?)?\s*(?:to|-|\.\.)\s*(\d+(?:\.\d+)?)\s*(?:kn|kts|knots?)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex TakeoffSpeedRegex = new(
-        @"\b(?:take-?off|stall|low-?end)[\s_]*(?:speed|velocity)?[^0-9\n]{0,16}?(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\b(?!\s+of\s+(?:true\s+)?wind\b)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex WindSpeedRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\s+of\s+(?:true\s+)?wind\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex WaveDropSpeedRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(?:kn|kts|knots?)\s+(?:steep\s+|wave\s+)?drops?\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex DepthBeforeRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)\s*(?:deep|depth|submerg\w*)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex DepthAfterRegex = new(
-        @"\b(?:depth|submerg\w*)\D{0,18}?(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // Character sets for the Celsius reader: every dash, the vulgar fractions, and blanks that stay on one line.
@@ -280,6 +195,16 @@ public static class StudioBriefExtractor
         var summaries = new List<string>();
         bool matched = false;
 
+        // One reader holds the answer for every number. Here only words are read, and the temperature by its own reader.
+        WingRequest request;
+        try { request = WingRequestReader.Read(text); }
+        catch (ContractError error)
+        {
+            bool words = TryDetectDiscipline(text, out _) || Regex.IsMatch(text, @"\d\s*\+?\s*(?:mm|cm|m|kg|kn|kts?|knots?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return new StudioBriefExtractionResult(words, SeedRequested(text), baseDoc, []) { Unreadable = error.Reason };
+        }
+        IReadOnlyList<WingBriefValue> Values(WingBriefField field) => request.Brief.Where(b => b.Field == field).ToArray();
+
         // 1. Discipline
         var brief = baseDoc.Brief;
         if (TryDetectDiscipline(text, out string? detectedDiscipline) && detectedDiscipline is not null)
@@ -289,28 +214,20 @@ public static class StudioBriefExtractor
             summaries.Add(detectedDiscipline);
         }
 
-        // 2. Rider mass
+        // 2. Rider and equipment
         var riderFields = baseDoc.Rider.Fields.ToList();
-        var foil = FoilMassRegex.Match(text);
-        if (!foil.Success) foil = GearMassRegex.Match(text);
-        if (foil.Success &&
-            TryParseDouble(foil.Groups[1].Value, out double foilKg) && foilKg is > 0 and <= 200)
+        if (Values(WingBriefField.KitMass) is [var kit, ..])
         {
-            var tag = Regex.IsMatch(foil.Value, @"less\s+than|under|below|<", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-                ? stated with { Rationale = "Upper limit" } : stated;
-            ReplaceOrAdd(riderFields, f => f.Key == "foil_mass",
-                new FoilReqRiderField("foil_mass", new FoilReqQty(foilKg, "kg"), tag));
-            summaries.Add(foil.Value);
+            ReplaceOrAdd(riderFields, f => f.Key == "foil_mass", new FoilReqRiderField("foil_mass", new FoilReqQty(kit.Value, "kg"),
+                kit.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? stated with { Rationale = "Upper limit" } : stated));
+            summaries.Add(kit.Quote);
             matched = true;
         }
-        if (TryExtractRiderMassKg(GearMassRegex.Replace(FoilMassRegex.Replace(text, " "), " "), out double riderKg))
+        if (Values(WingBriefField.RiderMass) is [var rider, ..])
         {
-            ReplaceOrAdd(
-                riderFields,
-                f => f.Key == "mass",
-                new FoilReqRiderField("mass", new FoilReqQty(riderKg, "kg"), stated));
+            ReplaceOrAdd(riderFields, f => f.Key == "mass", new FoilReqRiderField("mass", new FoilReqQty(rider.Value, "kg"), stated));
             matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"{riderKg:0.#} kg rider"));
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"{rider.Value:0.#} kg rider"));
         }
 
         // 3. Water properties
@@ -332,243 +249,120 @@ public static class StudioBriefExtractor
             matched = true;
         }
 
-        var depthMatch = DepthBeforeRegex.Match(text);
-        if (!depthMatch.Success) depthMatch = DepthAfterRegex.Match(text);
-        if (depthMatch.Success && TryParseDouble(depthMatch.Groups[1].Value, out double depthVal) && depthVal > 0.0)
+        if (Values(WingBriefField.Depth) is [var depth, ..])
         {
-            double depthM = depthMatch.Groups[2].Value.ToLowerInvariant() switch
-            {
-                "cm" => depthVal * 0.01,
-                "mm" => depthVal * 0.001,
-                _ => depthVal
-            };
-            if (depthM is >= 0.05 and <= 3.0)
-            {
-                water = water with { DepthRef = new FoilReqQty(Math.Round(depthM, 4), "m"), DepthRefTag = stated, DepthExplicitUnknown = false };
-                matched = true;
-            }
+            water = water with { DepthRef = new FoilReqQty(Math.Round(depth.Value, 4), "m"), DepthRefTag = stated, DepthExplicitUnknown = false };
+            matched = true;
         }
 
-        // 4. Envelope constraints (max_span, target_area, target_ar, root_tc)
+        // 4. Envelope constraints. A stated limit is stored as typed. A middle that nobody typed is marked as derived.
         var envelope = baseDoc.Envelope.ToList();
-        if (TryExtractMaxSpan(text, out FoilReqQty? spanQty) && spanQty is not null)
+        WingLimit? Upper(WingLimitKind kind) => request.Limits.Where(l => l.Kind == kind && l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).MinBy(l => l.Value);
+        WingLimit? Lower(WingLimitKind kind) => request.Limits.Where(l => l.Kind == kind && l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).MaxBy(l => l.Value);
+        WingLimit? About(WingLimitKind kind) => request.Limits.FirstOrDefault(l => l.Kind == kind && l.Relation == WingLimitRelation.About);
+        // FoilReq has no strict sign, so a strict limit says it in its tag.
+        FoilReqTag Tag(WingLimit limit) => limit.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? stated with { Rationale = StrictLimit } : stated;
+        void Constrain(string key, string comparator, FoilReqQty quantity, FoilReqPriority priority, FoilReqTag tag)
         {
-            ReplaceOrAdd(
-                envelope,
-                c => c.Key == "max_span",
-                new FoilReqConstraint("max_span", "<=", spanQty, false, new FoilReqPriority("hard"), stated));
+            ReplaceOrAdd(envelope, c => c.Key == key, new FoilReqConstraint(key, comparator, quantity, false, priority, tag));
             matched = true;
+        }
+        if ((Upper(WingLimitKind.Span) ?? About(WingLimitKind.Span)) is { } span)
+        {
+            var spanQty = new FoilReqQty(span.Value, "mm");
+            Constrain("max_span", "<=", spanQty, new FoilReqPriority("hard"), Tag(span));
             summaries.Add($"span <= {spanQty.Format()}");
         }
 
-        bool matchedArea = false;
-        foreach (Match rangeAreaMatch in AreaRangeRegex.Matches(text))
+        if (About(WingLimitKind.Area) is { } area)
+            AddArea("~", area.Value, stated);
+        else if (Lower(WingLimitKind.Area) is { } least && Upper(WingLimitKind.Area) is { } most)
+            AddArea("~", least.Value + (CompactAreaRegex.IsMatch(text) ? 0.35 : 0.5) * (most.Value - least.Value), new FoilReqTag("@inferred",
+                string.Create(CultureInfo.InvariantCulture, $"Planned between {least.Value:0.##} and {most.Value:0.##} cm2")));
+        else if ((Upper(WingLimitKind.Area) ?? Lower(WingLimitKind.Area)) is { } one)
+            AddArea(one.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=", one.Value, Tag(one));
+        void AddArea(string comparator, double cm2, FoilReqTag tag)
         {
-            string minTok = rangeAreaMatch.Groups[1].Success ? rangeAreaMatch.Groups[1].Value : rangeAreaMatch.Groups[4].Value;
-            string maxTok = rangeAreaMatch.Groups[1].Success ? rangeAreaMatch.Groups[2].Value : rangeAreaMatch.Groups[5].Value;
-            string unitTok = rangeAreaMatch.Groups[1].Success ? rangeAreaMatch.Groups[3].Value : rangeAreaMatch.Groups[6].Value;
-            if (!TryParseDouble(minTok, out double aMin) ||
-                !TryParseDouble(maxTok, out double aMax) ||
-                aMin <= 0.0 || aMax < aMin)
-                continue;
-            string rawUnit = unitTok.ToLowerInvariant();
-            double factor = rawUnit.StartsWith('m') ? 10_000.0 : 1.0;
-            double targetCm2 = (CompactAreaRegex.IsMatch(text) ? aMin + 0.35 * (aMax - aMin) : 0.5 * (aMin + aMax)) * factor;
-            if (targetCm2 is >= 250.0 and <= 3500.0)
-            {
-                var areaQty = new FoilReqQty(Math.Round(targetCm2, 1), "cm2");
-                ReplaceOrAdd(
-                    envelope,
-                    c => c.Key == "target_area",
-                    new FoilReqConstraint("target_area", "~", areaQty, false, new FoilReqPriority("soft", 0.85), stated));
-                matched = true;
-                matchedArea = true;
-                summaries.Add($"area ~ {areaQty.Format()}");
-                break;
-            }
+            var areaQty = new FoilReqQty(Math.Round(cm2, 1), "cm2");
+            Constrain("target_area", comparator, areaQty, new FoilReqPriority("soft", 0.85), tag);
+            summaries.Add($"area {comparator} {areaQty.Format()}");
         }
 
-        if (!matchedArea)
+        if ((Upper(WingLimitKind.TipChordRatio) ?? About(WingLimitKind.TipChordRatio)) is { } tip)
         {
-            foreach (Match areaMatch in AreaRegex.Matches(text))
-            {
-                if (!TryParseDouble(areaMatch.Groups[1].Value, out double areaVal) || areaVal <= 0.0)
-                    continue;
-                string rawUnit = areaMatch.Groups[2].Value.ToLowerInvariant();
-                double cm2 = rawUnit.StartsWith('m') ? areaVal * 10_000.0 : areaVal;
-                if (cm2 is >= 250.0 and <= 3500.0)
-                {
-                    var areaQty = new FoilReqQty(Math.Round(cm2, 1), "cm2");
-                    ReplaceOrAdd(
-                        envelope,
-                        c => c.Key == "target_area",
-                        new FoilReqConstraint("target_area", "~", areaQty, false, new FoilReqPriority("soft", 0.85), stated));
-                    matched = true;
-                    summaries.Add($"area ~ {areaQty.Format()}");
-                    break;
-                }
-            }
+            Constrain("taper", tip.Relation == WingLimitRelation.About ? "~" : "<=", new FoilReqQty(tip.Value / 100, null), new FoilReqPriority("soft", 0.85), Tag(tip));
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"tip chord {(tip.Relation == WingLimitRelation.About ? "~" : "<=")} {tip.Value:0.##}% of root"));
         }
 
-        var tip = Regex.Match(text, @"(?i)\btip\s+chord\s+(less\s+than\s+|<\s*)?(\d+(?:\.\d+)?)\s*%\s+of\s+(?:the\s+)?root\b");
-        if (tip.Success && TryParseDouble(tip.Groups[2].Value, out double percent) && percent is >= 2 and <= 100)
-        {
-            ReplaceOrAdd(envelope, c => c.Key == "taper", new FoilReqConstraint("taper",
-                tip.Groups[1].Success ? "<=" : "~", new FoilReqQty(percent / 100, null), false, new FoilReqPriority("soft", 0.85), stated));
-            summaries.Add(tip.Value);
-            matched = true;
-        }
-
-        if (AspectRatioRangeRegex.Match(text) is { Success: true } arRange &&
-            TryParseDouble(arRange.Groups[1].Value, out double arLo) &&
-            TryParseDouble(arRange.Groups[2].Value, out double arHi) &&
-            arHi >= arLo && arLo >= 3 && arHi <= 22)
+        WingLimit? arLow = Lower(WingLimitKind.AspectRatio), arHigh = Upper(WingLimitKind.AspectRatio), arAbout = About(WingLimitKind.AspectRatio);
+        if (arLow is not null || arHigh is not null || arAbout is not null)
         {
             envelope.RemoveAll(c => c.Key == "target_ar");
-            envelope.Add(new FoilReqConstraint("target_ar", ">=", new FoilReqQty(arLo, null), false, new FoilReqPriority("hard"), stated));
-            envelope.Add(new FoilReqConstraint("target_ar", "<=", new FoilReqQty(arHi, null), false, new FoilReqPriority("hard"), stated));
+            void AddRatio(string comparator, WingLimit limit) => envelope.Add(new FoilReqConstraint("target_ar", comparator, new FoilReqQty(Math.Round(limit.Value, 2), null), false,
+                arLow is not null && arHigh is not null ? new FoilReqPriority("hard") : new FoilReqPriority("soft", 0.85), Tag(limit)));
+            if (arLow is { } low) AddRatio(">=", low);
+            if (arHigh is { } high) AddRatio("<=", high);
+            if (arLow is null && arHigh is null) AddRatio("~", arAbout!);
             matched = true;
-            summaries.Add(FormattableString.Invariant($"AR {arLo:0.##} to {arHi:0.##}"));
-        }
-        else if (HigherAspectRatioCapRegex.Match(text) is { Success: true } hiArCap &&
-                 TryParseDouble(hiArCap.Groups[1].Value, out double arCap) &&
-                 arCap is >= 4.0 and <= 22.0)
-        {
-            double preferredLo = Math.Round(Math.Max(3.5, arCap - 0.8), 2);
-            envelope.RemoveAll(c => c.Key == "target_ar");
-            envelope.Add(new FoilReqConstraint("target_ar", ">=", new FoilReqQty(preferredLo, null), false, new FoilReqPriority("soft", 0.9), stated));
-            envelope.Add(new FoilReqConstraint("target_ar", "<=", new FoilReqQty(Math.Round(arCap, 2), null), false, new FoilReqPriority("hard"), stated));
-            matched = true;
-            summaries.Add(FormattableString.Invariant($"AR {preferredLo:0.##} to {arCap:0.##}"));
-        }
-        else if (AspectRatioRegex.Match(text) is { Success: true } arMatch &&
-                 TryParseDouble(arMatch.Groups[2].Value, out double arVal) &&
-                 arVal is >= 3.0 and <= 22.0)
-        {
-            envelope.RemoveAll(c => c.Key == "target_ar");
-            string arComp = NormalizeFoilReqComparator(arMatch.Groups[1].Value);
-            var arQty = new FoilReqQty(Math.Round(arVal, 2), null);
-            envelope.Add(new FoilReqConstraint("target_ar", arComp, arQty, false, new FoilReqPriority("soft", 0.85), stated));
-            matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"AR {arComp} {arVal:0.##}"));
+            summaries.Add(arLow is { } a && arHigh is { } b ? FormattableString.Invariant($"AR {a.Value:0.##} to {b.Value:0.##}")
+                : string.Create(CultureInfo.InvariantCulture, $"AR {(arLow is not null ? ">=" : arHigh is not null ? "<=" : "~")} {(arLow ?? arHigh ?? arAbout)!.Value:0.##}"));
         }
 
-        if (RootThicknessRangeRegex.Match(text) is { Success: true } tcRange &&
-            TryParseDouble(tcRange.Groups[1].Value, out double tcLo) &&
-            TryParseDouble(tcRange.Groups[2].Value, out double tcHi) &&
-            tcHi >= tcLo &&
-            0.5 * (tcLo + tcHi) is >= 4.0 and <= 24.0)
+        if (Values(WingBriefField.RootThickness) is [var thickness, ..])
         {
-            double tcMid = Math.Round(0.5 * (tcLo + tcHi), 2);
-            var tcQty = new FoilReqQty(tcMid, "%");
-            ReplaceOrAdd(
-                envelope,
-                c => c.Key == "root_tc",
-                new FoilReqConstraint("root_tc", "~", tcQty, false, new FoilReqPriority("soft", 0.85), stated));
-            matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"root t/c ~ {tcMid:0.#}%"));
+            Constrain("root_tc", Sign(thickness.Relation), new FoilReqQty(Math.Round(thickness.Value, 2), "%"), new FoilReqPriority("soft", 0.85), stated);
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"root t/c {Sign(thickness.Relation)} {thickness.Value:0.#}%"));
         }
-        else if (RootThicknessRegex.Match(text) is { Success: true } tcMatch &&
-                 TryParseDouble(tcMatch.Groups[2].Value, out double tcPct) &&
-                 tcPct is >= 4.0 and <= 24.0)
+        static string Sign(WingLimitRelation relation) => relation switch
         {
-            string tcComp = NormalizeFoilReqComparator(tcMatch.Groups[1].Value);
-            var tcQty = new FoilReqQty(Math.Round(tcPct, 2), "%");
-            ReplaceOrAdd(
-                envelope,
-                c => c.Key == "root_tc",
-                new FoilReqConstraint("root_tc", tcComp, tcQty, false, new FoilReqPriority("soft", 0.85), stated));
-            matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"root t/c {tcComp} {tcPct:0.#}%"));
-        }
+            WingLimitRelation.Below or WingLimitRelation.AtMost => "<=", WingLimitRelation.Above or WingLimitRelation.AtLeast => ">=", _ => "~"
+        };
 
         // 5. Speed & cavitation objectives
         var objectives = baseDoc.Objectives.ToList();
-        var cavMatch = CavitationBeforeRegex.Match(text);
-        if (!cavMatch.Success) cavMatch = CavitationAfterRegex.Match(text);
-        if (cavMatch.Success && TryParseDouble(cavMatch.Groups[1].Value, out double cavKn) && cavKn is >= 10.0 and <= 60.0)
+        void Aim(string key, string comparator, double knots, string priority, FoilReqTag tag)
         {
-            var cavQty = new FoilReqQty(cavKn, "kn");
-            ReplaceOrAdd(
-                objectives,
-                o => o.Key == "cavitation_ceiling",
-                new FoilReqObjective("cavitation_ceiling", ">=", cavQty, null, false, new FoilReqPriority("high"), stated));
+            ReplaceOrAdd(objectives, o => o.Key == key, new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag));
             matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation >= {cavKn:0.#} kn"));
         }
-
-        if (SpeedRangeRegex.Match(text) is { Success: true } rangeMatch &&
-            TryParseDouble(rangeMatch.Groups[1].Value, out double minKn) &&
-            TryParseDouble(rangeMatch.Groups[2].Value, out double maxKn) &&
-            minKn > 0.0 && maxKn >= minKn && maxKn <= 60.0)
+        var takeoff = Values(WingBriefField.TakeoffSpeed);
+        var top = Values(WingBriefField.TopSpeed);
+        if (Values(WingBriefField.Cavitation) is [var cavitation, ..])
         {
-            ReplaceOrAdd(
-                objectives,
-                o => o.Key == "takeoff_speed",
-                new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(minKn, "kn"), null, false, new FoilReqPriority("high"), stated));
-            ReplaceOrAdd(
-                objectives,
-                o => o.Key == "top_speed",
-                new FoilReqObjective("top_speed", ">=", new FoilReqQty(maxKn, "kn"), null, false, new FoilReqPriority("medium"), stated));
-            matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"speed {minKn:0.#}-{maxKn:0.#} kn"));
+            Aim("cavitation_ceiling", ">=", cavitation.Value, "high", stated);
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation >= {cavitation.Value:0.#} kn"));
         }
-        else if (TakeoffSpeedRegex.Match(text) is { Success: true } toMatch &&
-                 TryParseDouble(toMatch.Groups[1].Value, out double toKn) &&
-                 toKn is >= 3.0 and <= 25.0)
+        if (takeoff.Count > 0) Aim("takeoff_speed", "<=", takeoff[0].Value, "high", stated);
+        if (top.Count > 0) Aim("top_speed", ">=", top[0].Value, "medium", stated);
+        if (takeoff.Count > 0 && top.Count > 0 && takeoff[0].Quote == top[0].Quote)
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"speed {takeoff[0].Value:0.#}-{top[0].Value:0.#} kn"));
+        else
         {
-            ReplaceOrAdd(
-                objectives,
-                o => o.Key == "takeoff_speed",
-                new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(toKn, "kn"), null, false, new FoilReqPriority("high"), stated));
-            matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {toKn:0.#} kn"));
+            if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {takeoff[0].Value:0.#} kn"));
+            if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed >= {top[0].Value:0.#} kn"));
         }
-        else if (baseDoc.FindObjective("takeoff_speed")?.Tag.Kind != "@stated" &&
-                 WindSpeedRegex.Match(text) is { Success: true } wind &&
-                 TryParseDouble(wind.Groups[1].Value, out double windKn) && windKn > 0)
+        if (takeoff.Count == 0 && baseDoc.FindObjective("takeoff_speed")?.Tag.Kind != "@stated" && Values(WingBriefField.Wind) is [var wind])
         {
-            double releaseKn = Math.Max(10.2, Math.Round(windKn * 1.04, 1));
-            double peakKn = Math.Round(Math.Max(21.0, windKn * 2.1), 1);
+            double releaseKn = Math.Max(10.2, Math.Round(wind.Value * 1.04, 1));
+            double peakKn = Math.Round(Math.Max(21.0, wind.Value * 2.1), 1);
             var inferred = new FoilReqTag("@inferred");
-            ReplaceOrAdd(objectives, o => o.Key == "takeoff_speed",
-                new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(releaseKn, "kn"), null, false, new FoilReqPriority("high"), inferred));
-            if (baseDoc.FindObjective("top_speed")?.Tag.Kind != "@stated")
-                ReplaceOrAdd(objectives, o => o.Key == "top_speed",
-                    new FoilReqObjective("top_speed", ">=", new FoilReqQty(peakKn, "kn"), null, false, new FoilReqPriority("medium"), inferred));
-            matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {releaseKn:0.#} kn from {windKn:0.#} kn wind"));
+            Aim("takeoff_speed", "<=", releaseKn, "high", inferred);
+            if (top.Count == 0 && baseDoc.FindObjective("top_speed")?.Tag.Kind != "@stated") Aim("top_speed", ">=", peakKn, "medium", inferred);
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {releaseKn:0.#} kn from {wind.Value:0.#} kn wind"));
         }
-
-        var cruise = Regex.Match(text, @"(?i)\bcruise(?: speed)?\s*(\d+(?:\.\d+)?)\s*(?:to|-|\.\.|–)\s*(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\b");
-        if (cruise.Success && TryParseDouble(cruise.Groups[1].Value, out double low) &&
-            TryParseDouble(cruise.Groups[2].Value, out double high) && low > 0 && high > low && high <= 50)
+        if (Values(WingBriefField.CruiseSpeed) is [var slow, var fast])
         {
-            ReplaceOrAdd(objectives, o => o.Key == "cruise_speed", new FoilReqObjective("cruise_speed", "~",
-                new FoilReqQty((low + high) / 2, "kn"), null, false, new FoilReqPriority("high"), stated));
-            summaries.Add(cruise.Value);
-            matched = true;
+            Aim("cruise_speed", "~", (slow.Value + fast.Value) / 2, "high", new FoilReqTag("@inferred",
+                string.Create(CultureInfo.InvariantCulture, $"Middle of {slow.Value:0.##} to {fast.Value:0.##} kn")));
+            summaries.Add(slow.Quote);
         }
-        var top = Regex.Match(text, @"(?i)\btop\s+speed\s*(?:>=?|of)?\s*(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\b");
-        if (top.Success && TryParseDouble(top.Groups[1].Value, out double topKn) && topKn is > 0 and <= 50)
+        if (Values(WingBriefField.DropSpeed) is [var drop, ..])
         {
-            ReplaceOrAdd(objectives, o => o.Key == "top_speed", new FoilReqObjective("top_speed", ">=",
-                new FoilReqQty(topKn, "kn"), null, false, new FoilReqPriority("medium"), stated));
-            summaries.Add(top.Value);
-            matched = true;
+            Aim("drop_speed", ">=", drop.Value, "high", stated);
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"drop >= {drop.Value:0.#} kn"));
         }
-
-        if (WaveDropSpeedRegex.Match(text) is { Success: true } dropMatch &&
-            TryParseDouble(dropMatch.Groups[1].Value, out double dropKn) &&
-            dropKn is >= 8.0 and <= 50.0)
-        {
-            ReplaceOrAdd(
-                objectives,
-                o => o.Key == "drop_speed",
-                new FoilReqObjective("drop_speed", ">=", new FoilReqQty(dropKn, "kn"), null, false, new FoilReqPriority("high"), stated));
-            matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"drop >= {dropKn:0.#} kn"));
-        }
+        // A speed that no goal above holds is still a value of the brief.
+        matched |= request.Speeds.Count > 0 || request.Limits.Count > 0;
 
         // 6. Stiffness sizing intent
         var stiffness = baseDoc.Stiffness;
@@ -602,11 +396,9 @@ public static class StudioBriefExtractor
             summaries.Add("high-modulus stiffness sizing");
         }
 
-        bool requestsSeed = (SeedIntentRegex.IsMatch(text) &&
-                             (!PostSeedPlanformEditCueRegex.IsMatch(text) || RequestsExplicitNewWingReset(text))) ||
-                            RequestsExplicitNewWingReset(text);
+        bool requestsSeed = SeedRequested(text);
         if (!matched)
-            return new StudioBriefExtractionResult(false, requestsSeed, baseDoc, []);
+            return new StudioBriefExtractionResult(false, requestsSeed, baseDoc, []) { Request = request };
 
         var candidate = baseDoc with
         {
@@ -621,14 +413,20 @@ public static class StudioBriefExtractor
         // Enforce 100% FoilReq 2.0 EBNF round-trip and non-blocking validator integrity.
         var reparsed = FoilReq2Parser.Parse(FoilReq2Serializer.Format(candidate));
         if (!reparsed.IsValid || reparsed.Document is null)
-            return new StudioBriefExtractionResult(false, false, baseDoc, []);
+            return new StudioBriefExtractionResult(false, false, baseDoc, []) { Request = request };
 
         var validation = FoilReq2Validator.Validate(reparsed.Document);
         if (validation.HasBlockingError)
-            return new StudioBriefExtractionResult(false, false, baseDoc, []);
+            return new StudioBriefExtractionResult(false, false, baseDoc, []) { Request = request };
 
-        return new StudioBriefExtractionResult(true, requestsSeed, reparsed.Document, summaries);
+        return new StudioBriefExtractionResult(true, requestsSeed, reparsed.Document, summaries) { Request = request };
     }
+
+    /// <summary>The rationale of a stated limit that leaves its own value out ("under 930 mm").</summary>
+    public const string StrictLimit = "Strict limit";
+
+    private static bool SeedRequested(string text) =>
+        SeedIntentRegex.IsMatch(text) && (!PostSeedPlanformEditCueRegex.IsMatch(text) || RequestsExplicitNewWingReset(text)) || RequestsExplicitNewWingReset(text);
 
     /// <summary>
     /// Compiles a <see cref="FoilReq2Document"/> into an executable deterministic <c>/seed</c> slash command
@@ -653,7 +451,7 @@ public static class StudioBriefExtractor
             sb.Append(CultureInfo.InvariantCulture, $" --max-span {spanM * 1000.0:0.#}mm");
         }
 
-        if (doc.FindConstraint("target_area") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } areaQ } &&
+        if (doc.FindConstraint("target_area") is { IsUnknown: false, Tag.Kind: "@stated" or "@inferred", Quantity: { } areaQ } &&
             areaQ.TryToSquareMeters(out double areaM2) &&
             areaM2 is >= 0.02 and <= 0.40)
         {
@@ -788,62 +586,6 @@ public static class StudioBriefExtractor
         return false;
     }
 
-    private static bool TryExtractRiderMassKg(string text, out double riderKg)
-    {
-        riderKg = 0.0;
-        foreach (var pattern in new[] { RiderMassNounBeforeRegex, RiderMassAfterRegex, RiderMassBareRegex })
-        {
-            foreach (Match m in pattern.Matches(text))
-            {
-                if (TryParseDouble(m.Groups[1].Value, out double val) && val is >= 25.0 and <= 200.0)
-                {
-                    riderKg = val;
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static bool TryExtractMaxSpan(string text, out FoilReqQty? qty)
-    {
-        qty = null;
-        foreach (var pattern in new[] { MaxSpanComparatorWithSpanWordRegex, MaxSpanAfterWordRegex, MaxSpanTrailingWordRegex })
-        {
-            foreach (Match m in pattern.Matches(text))
-            {
-                if (!TryParseDouble(m.Groups[1].Value, out double val) || val <= 0.0)
-                    continue;
-
-                string unit = m.Groups[2].Value.ToLowerInvariant();
-                if (string.IsNullOrEmpty(unit))
-                {
-                    if (val is >= 350.0 and <= 2200.0)
-                        unit = "mm";
-                    else
-                        continue;
-                }
-                double meters = unit switch
-                {
-                    "mm" => val * 0.001,
-                    "cm" => val * 0.01,
-                    "m" => val,
-                    _ => -1.0
-                };
-
-                // Keep legitimate wingspan range [0.35 m, 2.20 m] (or intentional cm unit-sanity range 350..2200 cm).
-                bool validMeters = meters is >= FoilReqValidator.MinWingSpanMeters and <= FoilReqValidator.MaxWingSpanMeters;
-                bool unitSanityCm = unit == "cm" && val is >= 350.0 and <= 2200.0;
-                if (!validMeters && !unitSanityCm)
-                    continue;
-
-                qty = new FoilReqQty(val, unit);
-                return true;
-            }
-        }
-        return false;
-    }
-
     /// <summary>
     /// Returns true only when <paramref name="rawText"/> explicitly requests creating/seeding a fresh foil or starting over,
     /// guarding an already-open edited wing against accidental re-seeding on edit prompts (S1).
@@ -855,23 +597,6 @@ public static class StudioBriefExtractor
         string cleaned = NegatedNewWingClauseRegex.Replace(rawText, " ");
         return ExplicitNewWingResetRegex.IsMatch(cleaned);
     }
-
-    private static string NormalizeFoilReqComparator(string? rawComparator)
-    {
-        if (string.IsNullOrWhiteSpace(rawComparator))
-            return "~";
-        string norm = Regex.Replace(rawComparator.Trim().ToLowerInvariant(), @"\s+", " ");
-        return norm switch
-        {
-            ">" or ">=" or "over" or "above" or "at least" => ">=",
-            "<" or "<=" or "under" or "below" or "at most" => "<=",
-            "=" => "=",
-            _ => "~"
-        };
-    }
-
-    private static bool TryParseDouble(string token, out double value) =>
-        double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 
     private static void ReplaceOrAdd<T>(List<T> list, Predicate<T> match, T item)
     {

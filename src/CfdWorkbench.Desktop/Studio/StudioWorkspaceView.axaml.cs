@@ -811,7 +811,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 RememberRefusedBrief(briefText);
                 return RefuseBrief(briefText, refusal);
             }
-            var extracted = check.Words?.Extracted ?? unread;
+            var extracted = check.Words ?? unread;
             if ((extracted.MatchedAnyField || requestsCreation) && await HasReadyCouncilQuorumAsync())
             {
                 return await ExecuteWingEndToEndLoopAsync(
@@ -1560,7 +1560,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             var check = CheckBrief(answerText, activeFoilReq ?? DefaultFoilReq2.Value);
             if (check.Refusal is { } limits)
                 return RefuseBrief(answerText, limits);
-            if (check.Words?.Extracted is { } briefOverride)
+            if (check.Words is { } briefOverride)
             {
                 AdoptRidingBrief(briefOverride.Document);
                 string briefReceipt = $"Updated design brief criteria ({string.Join(", ", briefOverride.SummaryParts)}).";
@@ -2998,7 +2998,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             var check = CheckBrief(text, activeFoilReq);
             if (check.Refusal is { } limits)
                 return RefuseBrief(text, limits);
-            if (check.Words?.Extracted is { } extracted)
+            if (check.Words is { } extracted)
             {
                 activeFoilReq = extracted.Document;
                 PersistFoilReqVersion(activeFoilReq);
@@ -3032,7 +3032,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     var check = CheckBrief(text, resolved, combined: withAnswer);
                     if (check.Refusal is { } limits)
                         return RefuseBrief(text, limits);
-                    activeFoilReq = check.Words?.Extracted.Document ?? resolved;
+                    activeFoilReq = check.Words?.Document ?? resolved;
                     if (nextQ.QuestionId == GrillTreeEngine.StiffnessTensionId &&
                         check.Words is not null &&
                         !FoilReq2Validator.Validate(activeFoilReq).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode))

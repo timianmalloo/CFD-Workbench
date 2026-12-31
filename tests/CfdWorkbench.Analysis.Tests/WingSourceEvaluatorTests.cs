@@ -16,6 +16,25 @@ internal static class WingSourceEvaluatorTests
 
     internal static void Run()
     {
+        Check("WingGoalSeek_NoTrimNamesLoadAreaAndLift", () =>
+        {
+            WingGoalSeekReport Screen(double loadN, double[] speeds)
+            {
+                var brief = WingBriefCompiler.Compile(new WingBriefRequest("surf", loadN, null, null, speeds, 0.40, 0.826, 0.07));
+                return new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist(new CatalogEnvelopeEvaluator()).Strategize(brief, candidateCount: 2), 1, 300, 42), default);
+            }
+            foreach (var wing in Screen(98 * 9.80665, [8, 16.5, 25]).Candidates)
+            {
+                // The area is that of the wing, and the lift coefficient follows from the two numbers beside it.
+                var said = System.Text.RegularExpressions.Regex.Match(wing.RefusalReason ?? "",
+                    @"^No steady trim at 8 kn: 961 N on (\d+) cm² needs CL (\d\.\d\d), more than the wing gives up to 10 degrees\. Lower the load, raise the area or raise the lowest speed\.$");
+                Equal(true, said.Success, wing.RefusalReason ?? "no reason");
+                double v = 8 * DisciplinePresets.KnotsToMps, area = double.Parse(said.Groups[1].Value) / 1e4;
+                Equal(true, Math.Abs(double.Parse(said.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) - 98 * 9.80665 / (0.5 * DisciplinePresets.DefaultSaltWater15C.Rho * v * v * area)) < 0.01, said.Value);
+            }
+            // A load that the wing exceeds at every angle of the bracket is not too much lift.
+            foreach (var wing in Screen(1, [20, 40]).Candidates) Equal(false, (wing.RefusalReason ?? "").Contains("more than the wing gives", StringComparison.Ordinal), wing.RefusalReason ?? "");
+        });
         Check("CouncilSetup_ChangedSpeedsAreRefused", () =>
         {
             var request = WingRequestReader.Read(WingRequestReaderTests.Canonical);

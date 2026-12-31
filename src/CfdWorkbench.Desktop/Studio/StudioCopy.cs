@@ -549,14 +549,26 @@ public static class StudioCopy
     public const string WingBriefBoundsReason = "Check discipline, load, span, area, and speed bounds.";
 
     // CN r4, step 0: what became of each stated value of a brief.
+    /// <summary>Every value of the brief in the words of the person, beside what was read. The person sees it before anything is screened.</summary>
     public static string WingBriefStated(string words, string outcome) => $"Stated \"{words}\": {outcome}"; // COPY-2134
-    public const string WingBriefNotUsedByRecipe = "not used by the recipe."; // COPY-2135
-    public static string WingBriefPlanned(string value) => $"a limit. The recipe plans {value}."; // COPY-2136
-    public static string WingBriefPlannedOutside(string value) => $"not held by the recipe. It plans {value}."; // COPY-2137
-    public static string WingBriefReplacedBy(string flag) => $"replaced by your {flag}."; // COPY-2138
-    public const string WingBriefUpperLoad = "an upper limit. The recipe counts it in full."; // COPY-2139
+    public static string WingBriefRead(string reading) => $"read as {reading}."; // COPY-2135
+    public static string WingBriefPlanned(string value) => $" The recipe plans {value}."; // COPY-2136
+    public const string WingBriefNotPartOfRecipe = " The recipe does not use it."; // COPY-2137
+    public static string WingBriefReplacedBy(string flag) => $" Replaced by your {flag}."; // COPY-2138
+    public const string WingBriefUpperLoad = " The recipe counts it in full."; // COPY-2139
+    public static string WingBriefNotUsed(string cause, string? example) => $"not used: {cause}." + (example is null ? "" : $" Type for example \"{example}\"."); // COPY-2145
+    public static string WingBriefUnknownWord(string? word) => word is null ? "Workbench cannot tell what the words do to the value" : $"Workbench does not know what \"{word}\" does to the value"; // COPY-2146
+    public const string WingBriefIsWind = "it is a wind or a current, no speed of the foil"; // COPY-2147
+    public const string WingBriefNoQuantity = "the words do not say what it measures"; // COPY-2148
+    public const string WingBriefNoUnit = "it has no unit"; // COPY-2149
+    public const string WingBriefTwoValues = "there is more than one value for it, and Workbench does not choose"; // COPY-2151
+    public const string WingBriefConflict = "the words beside it can be read in more than one way"; // COPY-2152
+    public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
+    public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
+    public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
     public const string WingBriefSpeedAdded = "added by Workbench"; // COPY-2140
-    public const string WingBriefDragNotAssessedRoot = "drag not assessed: the Reynolds number of the root is above the checked range (50,000 to 1,000,000)"; // COPY-2141
+    public static string WingBriefDragNotAssessedRoot(string speed) =>
+        $"drag not assessed above {speed} in this water: the root passes Reynolds 1,000,000, where the checked section data ends. A limit of the data, not of the wing"; // COPY-2141
     public const string WingBriefDragNotAssessedTip = "drag not assessed: the Reynolds number of the tip is under the checked range (50,000 to 1,000,000)"; // COPY-2142
     public const string WingBriefPointInside = "inside the checked range"; // COPY-2143
     public const string WingBriefHighLift = "The lowest speed needs a lift coefficient above 0.82. A larger area or a higher first speed lowers it."; // COPY-2144

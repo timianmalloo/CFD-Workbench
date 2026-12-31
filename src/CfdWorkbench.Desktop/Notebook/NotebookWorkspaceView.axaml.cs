@@ -433,7 +433,7 @@ public partial class NotebookWorkspaceView : UserControl
                 NotebookInfeasibleGrillCard.ShowResidualOutcome(refusal);
                 return;
             }
-            var updatedDoc2 = check.Words?.Extracted.Document ?? baseDoc2;
+            var updatedDoc2 = check.Words?.Document ?? baseDoc2;
             AppendGrillMutation(
                 updatedDoc2.ToFoilReq1Document(),
                 questionId: "infeasible-other",
@@ -1195,7 +1195,7 @@ public partial class NotebookWorkspaceView : UserControl
                 var check = Studio.StudioWorkspaceView.CheckBrief(customAnswer, ToFoilReq2(nextDoc));
                 if (check.Refusal is { } limits)
                     throw new ContractError("WING-BRIEF-INVALID", limits);
-                if (check.Words?.Extracted is { } extracted)
+                if (check.Words is { } extracted)
                 {
                     nextDoc = extracted.Document.ToFoilReq1Document();
                     PersistCustomCriteriaToStudioEnvelope(
