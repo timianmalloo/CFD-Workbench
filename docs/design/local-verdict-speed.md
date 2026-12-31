@@ -18,7 +18,7 @@ summary: >-
 
 # Design: the speed, angle and water of the local verdict
 
-Ruling 424, D1 (2). The hydrodynamics lens read `08491357`: clear with changes; they are in this text, with its later decisions on the method envelope and on a stated range. Code read: main `ea97b7f6`, and `8w/cn-r4-council-loop` ("CN r4") at `d8d4ae75`, not final. **V** = read or run by the author; **I** = inferred. Measured in a Release build on the nine seeds and one made wing (115 mm root, no file of a person), salt water, 15 and 22 °C.
+Ruling 424, D1 (2). The hydrodynamics lens read `08491357`: clear with changes; they are in this text, with its later decisions on the method envelope and on a stated range. The UX lens read the texts of `99dca5d7`: clear with changes; section 3 holds them. Code read: main `ea97b7f6`, and `8w/cn-r4-council-loop` ("CN r4") at `d8d4ae75`, not final. **V** = read or run by the author; **I** = inferred. Measured in a Release build on the nine seeds and one made wing (115 mm root, no file of a person), salt water, 15 and 22 °C.
 
 ## 1. Speed
 
@@ -31,7 +31,7 @@ Ruling 424, D1 (2). The hydrodynamics lens read `08491357`: clear with changes; 
 **Why.** This choice does not depend on the shape, so an edit does not move it, and near cruise the angle that carries the load is small (section 2). Rejected: a speed between two single stated speeds (nobody stated it); the highest stated speed (at 20 kn and 15 °C, 6 of 9 seeds have no drag, by the survey of ST r1c); the highest stated speed with a drag (moves with the chord).
 
 **A single speed has no drag:**
-1. Another stated speed has one: take the next nearest that has, and say so (text B; B2 when no angle carried the load; B4 when the load took the wing outside the lift method). If it lies outside the cruise band, text B3 is added. Race seed, 22 °C, 10 and 20 kn: 20 has none, 10 has one (V).
+1. Another stated speed has one: take the next nearest that has, and say so (text B; B2 when no angle carried the load; B4 when the load took the wing outside the lift method). If it lies outside the cruise band, B ends with B3. Race seed, 22 °C, 10 and 20 kn: 20 has none, 10 has one (V).
 2. Else stay, and name the span that has an answer (text S). The same holds for a range with no answer inside.
 
 **The span, without a search over speeds.** At a fixed angle the lift coefficient of the lattice does not depend on speed, so each limit gives one speed:
@@ -60,9 +60,9 @@ Measured at 15 °C, against the front-wing load of the preset (V; here the angle
 | made wing, 13.5 kn, 22 °C | 376 N | 1020 N | 6.4° | 22.9 / 26.8 |
 | kitefoil seed, 10 kn | 286 N | 990 N | 11.9°, outside the bracket: text H | 29.3 / none |
 
-- **Tail's share.** The front wing carries the whole load, and the view says so. The presets use up to 1.1 times the weight, without trim data. Ten percent more load is about 0.45° on the downwind seed at 13.5 kn (calculated).
+- **Tail's share.** The front wing carries the whole load, and text F says so. The presets use up to 1.1 times the weight, without trim data. Ten percent more load is about 0.45° on the downwind seed at 13.5 kn (calculated).
 - **Which load.** The estimate's own: (rider + stated gear) × g. The wing brief computes its load the same way when a mass is stated (V, `WingBriefCompiler.cs:45-49`), so verdict and candidates agree. `--load-n` counts as stated. A rider without gear reads low, as no gear is invented.
-- **Default mass.** The default brief holds 85 kg that nobody typed. It is used and called *assumed*.
+- **Default mass.** The default brief holds 85 kg that nobody typed. It is used and called *assumed* (text A3).
 - **No angle in the bracket carries the load.** No drag, no L/D, no return to 2.5° (text H). The next stated speed is tried first, as in rule 1.
 - **Stall.** Not modelled, and no sourced maximum lift exists for these sections (V, `SectionMaxLift.cs`). The method has an envelope instead: 10° from zero lift, strip lift coefficient 1.0 (V, `MethodRecord.cs:22`). Outside it drag and L/D go (lens; text I): the lattice still adds lift there and the drag holds no separation, so L/D reads high and would favour the wing nearest to stall. The next stated speed is tried first. The strips are judged by `MethodRecord.JudgeStrip`; the strips at the tip that it does not judge do not count.
 
@@ -91,32 +91,67 @@ Measured at 15 °C, against the front-wing load of the preset (V; here the angle
 
 ## 3. Words
 
-Braces are values. COPY-2300 to 2319 belong to this round.
+Braces are values. One row takes one number of COPY-2300 to 2319, with its variants; 20 rows. At most three texts stand at once: A, then the goal row (its value with F, or C, H or I with S or D), then B.
 
 | | Where | Text |
 |---|---|---|
-| A | beside a local value | {kn} kn, stated in the brief · {angle}°, the angle that carries {W} N · {salt or fresh} water, {t} °C |
-| A2 | same, none stated | {kn} kn, middle of the {discipline} cruise band ({min} to {max} kn) · {angle}°, the angle that carries {W} N · {salt or fresh} water, {t} °C |
-| A5 | same, from a range | {kn} kn, inside your range of {a} to {b} kn · then as A |
-| A6 | same, from a stated cruise range | {kn} kn, inside your cruise range of {a} to {b} kn · then as A |
-| A3 | the angle in A, A2, A5 and A6, assumed load | {angle}°, the angle that carries an assumed {W} N |
-| A4 | the same, no load | {angle}° fixed angle, no load given |
-| B | under the glide row | The brief also states {first} kn. A part of the wing has no section drag there, so this verdict is at {kn} kn. |
-| B2 | same, no angle | The brief also states {first} kn. No angle from −4° to 10° carries {W} N there, so this verdict is at {kn} kn. |
-| B4 | same, outside the method | The brief also states {first} kn. Carrying {W} N there takes part of the wing beyond what the lift method covers, so this verdict is at {kn} kn. |
-| B3 | after B, B2 or B4, outside the band | {kn} kn is outside the {discipline} cruise band ({min} to {max} kn). With a stated cruise range: outside your cruise range ({a} to {b} kn). |
-| C | in place of a drag | Not assessed at {kn} kn: a part of the wing has no section drag, because {reason}. |
+| A | once, above the rows | {kn} kn, stated in the brief · {angle}°, the angle that carries {load} · {salt or fresh} water, {t} °C |
+| A2 | same, none stated | {kn} kn: middle of the {discipline} cruise band ({min} to {max} kn) · then as A |
+| A5 | same, from a range | {kn} kn: middle of the {discipline} cruise band, inside your {a} to {b} kn · then as A |
+| | the middle lies outside the range | {kn} kn: the end of your {a} to {b} kn that is nearest to the {discipline} cruise band · then as A |
+| | that speed has no answer | {kn} kn: inside your {a} to {b} kn, the speed nearest to the middle of the {discipline} cruise band that can be assessed · then as A |
+| A6 | same, from a stated cruise range | {kn} kn: middle of your cruise range, {a} to {b} kn · then as A |
+| | that speed has no answer | {kn} kn: the speed nearest to the middle of your cruise range, {a} to {b} kn, that can be assessed · then as A |
+| A3 | the angle in A, assumed load | {angle}°, the angle that carries an assumed {load} |
+| A4 | the angle in A, no load | {angle}° fixed angle, no load given |
+| B | under the goal row | The brief also states {first} kn, but the drag data does not cover part of the wing there, so this verdict is at {kn} kn. |
+| B2 | same, no angle | The brief also states {first} kn, but no angle from −4° to 10° carries {load} there, so this verdict is at {kn} kn. |
+| B4 | same, outside the method | The brief also states {first} kn, but carrying {load} there takes part of the wing beyond what the lift method covers, so this verdict is at {kn} kn. |
+| B3 | end of B, B2 and B4, outside the band | …at {kn} kn, outside the {discipline} cruise band ({min} to {max} kn). — or: …outside your cruise range ({a} to {b} kn). |
+| C | in place of a drag | Not assessed at {kn} kn: the drag data does not cover part of the wing at this speed, because {reason}. |
+| | the cause is not the range of the data | Not assessed at {kn} kn: {reason}. |
+| R | {reason} | the list below |
 | S | after C, H or I | The method can assess this wing from {lo} to {hi} kn with this load, in this water. That is the reach of the method, not the wing's speed range. |
 | D | in place of S, none found | No speed with an answer was found for this load in this water. |
-| E | once on the view | The front wing carries the whole load; the tail's share is not modelled. |
-| F | glide row, assessment | Lift-to-drag ratio of the front wing alone at this speed and angle; mast, fuselage and tail are not in it. The brief sets no target for it. |
+| F | glide row, assessment | Lift-to-drag ratio of the front wing alone at this speed and angle. It carries the whole load here; mast, fuselage and tail are not in it. The brief sets no target for it. |
 | G | old decision record | Lift {L} N, speed not recorded. Drag not shown: older drags could leave out a part of the wing. |
-| H | in place of drag and L/D | Not assessed at {kn} kn: no angle from −4° to 10° carries {W} N. At 10° the wing lifts {L} N. |
-| I | in place of drag and L/D | Not assessed at {kn} kn: carrying {W} N takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load. |
-| J | in place of the rows, while it runs | Working out the local verdict… |
-| K | two verdicts at different speeds | Not compared: {kn1} kn and {kn2} kn. |
+| H | in place of drag and L/D | Not assessed at {kn} kn: no angle from −4° to 10° carries {load}. At 10° the wing lifts {L} N. |
+| I | in place of drag and L/D | Not assessed at {kn} kn: carrying {load} takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load. |
+| J | in place of the rows, with a moving busy mark | Working out the local verdict… |
+| | after 3 s, only while a second or third speed is tried | Still working: trying another speed… |
+| K | `/analyze`, two different speeds | Not compared: this wing is at {kn1} kn, the last decision at {kn2} kn. To compare two revisions, run both in 3D at the same speed, load and water, then type /compare r1 r2. |
 
-Lift beside load is gone: the angle now makes them equal. If the wing lifts too much even at −4°, text H says "At −4°".
+**{load}** is "{W} N ({kg} kg)". The kg are the person's own figure, taken from the stated mass and never divided back from the newtons:
+
+| The brief states | {load} for 90 kg |
+|---|---|
+| a rider | 883 N (90 kg) |
+| a rider and gear | 961 N (90 kg rider and 8 kg gear) |
+| gear with an upper limit, "under 8 kg" | 961 N (90 kg rider and up to 8 kg gear) |
+| a load in newtons | 900 N, with no kg |
+| nothing; the default mass | an assumed 834 N (85 kg) |
+
+**{reason}, in full.** Every cause that the strips can give (V, `StripCoupler.cs:69-80`, `IPolarSource.cs:31-35`), in words for a person who typed "10 to 20 knots, 90 kg". Today some print a code (V, `Labels.FindReason`, last line).
+
+| Cause | After "because", in C | |
+|---|---|---|
+| Re above the range | its widest chords are too wide for this speed (Reynolds number above 1,000,000, where the data ends) | the common one |
+| Re below the range | its narrowest chords are too narrow for this speed (Reynolds number below 50,000, where the data starts) | |
+| section angle outside −12° to 14.5° | the water meets it at an angle that the data does not hold | text I comes first in the cases tested |
+
+| Cause | In the second form of C |
+|---|---|
+| the section calculation did not settle | the drag calculation did not settle for part of the wing |
+| the section shape cannot be fitted closely enough | the section shape of part of the wing is outside what the drag calculation can describe |
+| no section on record for a strip | part of the wing has no section shape on record |
+| no drag value came back | the drag calculation gave no value for part of the wing |
+| any other code | the program could not compute the drag. This is a fault of the program, not of the wing |
+
+**Read as that person** (made wing, 22 °C, downwind): "13.5 kn: middle of the Downwind SUP cruise band, inside your 10 to 20 kn · {angle}°, the angle that carries 883 N (90 kg) · salt water, 22 °C". With 20 kn alone: "Not assessed at 20 kn: the drag data does not cover part of the wing at this speed, because its widest chords are too wide for this speed (Reynolds number above 1,000,000, where the data ends). The method can assess this wing from {lo} to {hi} kn with this load, in this water. That is the reach of the method, not the wing's speed range." What the person can do with it stands in the last two sentences.
+
+**K, checked.** The lens allowed "State {kn2} kn in the brief to compare" only if that works. **It does not do so reliably** (V, read in CN r4 at `4ca139e3`, not run): `/wing brief` writes a decision of its own, which then is the last one. With a wing open, plain words are taken as an edit first, or go to the assistant when one is set up; they reach the brief only when neither applies. Two 3D runs at one speed, trim and water do compare (V, `StudioRevisionCompare`, `PointKey`), so K names that.
+
+If the wing lifts too much even at −4°, text H says "At −4°". When C, H or I stands there is no text F, so the sentence on the whole load is then not on the view.
 
 **F is needed now.** Any L/D makes that row "Met", with "High cruise lift-to-drag ratio supporting sustained glide between swells" (V, `StudioProofAndNarrative.cs:204-205`). With a drag at last, most wings would show it and count one more met target. The status becomes "Measured".
 
@@ -186,6 +221,10 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 | `LocalPoint_DragHoldsInducedAndSection` | leave the induced part out |
 | `LocalPoint_WaterAndDepthAreTheBriefs`: fresh, 22 °C, 0.6 m | density 1026.02, or depth 0.45 m |
 | `Verdict_GlideWithoutTargetIsNotMet` | status "Met", or text F without "front wing alone" |
+| `LocalPoint_LoadNamesThePersonsOwnKg`: rider 90 kg and gear 8 kg | the load divided by g, "98 kg"; or kg beside a load typed in newtons |
+| `LocalPoint_EveryReasonHasWords`: each code a strip can give | a code in the text |
+| `StudioVerdict_AtMostThreeTexts` (Desktop), in each state | A beside each row, or B3 as its own line |
+| `StudioVerdict_StillWorkingOnlyWhenAnotherSpeedIsTried` (Desktop) | show it by the clock alone |
 | `StudioVerdict_EverySurfaceHoldsOnePoint` (Desktop) | one surface keeps 12.86 m/s, or the ledger lacks {lo} or {hi} |
 | `StudioVerdict_ANewBriefReplacesTheEstimate` (Desktop), also by a setup answer | cache key without the brief |
 | `StudioVerdict_TwoSpeedsAreNotCompared` (Desktop): `/analyze`, `/explain` ledger | print both drags |
@@ -195,6 +234,5 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 
 ## 8. Open
 
-1. UX: the texts. Should A stand once above the rows, not beside each value?
-2. CN r4: `StatedSpeedsKn` asks the compiled wing brief first. Words adopted later without `/wing brief` leave that brief in place, so its older speeds would win (V, read in their open edits). The ends of the range must not do the same.
-3. The build waits for the join of CN r4.
+1. CN r4 has mended, in `4ca139e3`, that an older `/wing brief` hides later words. Its reader of record tries that on the range and the cruise member.
+2. The build waits for the join of CN r4.

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T01:57:58Z",
+  "generated": "2026-12-31T02:01:15Z",
   "audit": [
     {
       "actor": null,
@@ -60382,6 +60382,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Close the ST r6 design: stated range, span, comparison at one speed, off the UI thread",
       "done_when": "Span tested on ten wings, text committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB4X8Z5RGYFRD3FD1K66CKK7",
+      "shortname": "st-r6-design-5",
+      "datetime": "2026-12-31T02:01:15Z",
+      "session": "st-r6",
+      "prompt": "ST r6: the UX read is clear with changes; take all of it, list each reason in full, confirm or replace text K",
+      "summary": "At most three texts at once, the person's own kg, every reason in words, and text K names two 3D runs, since stating the speed does not reliably lead to a comparison.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Take the UX read into the ST r6 design",
+      "done_when": "Texts and reasons in the design, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],
