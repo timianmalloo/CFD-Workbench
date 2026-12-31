@@ -35,8 +35,8 @@ public sealed record StudioVerdictRequest(byte[] FoilDslBytes, string AcceptedId
     public string? SeedPresetId { get; init; }
     /// <summary>A load that the person typed in newtons, or a wing brief's own; overrides the mass of the document.</summary>
     public StudioLocalLoad? Load { get; init; }
-    /// <summary>The depth of the compiled wing brief, and whether it is the preset's and not the person's.</summary>
-    public (double Meters, bool Assumed)? Depth { get; init; }
+    /// <summary>The depth of the compiled wing brief, and the preset that it comes from when the person stated none.</summary>
+    public (double Meters, string? PresetOf)? Depth { get; init; }
 }
 
 /// <summary>Where the speed of a verdict comes from, which is what the person reads beside it.</summary>
@@ -163,6 +163,13 @@ public static class StudioLocalPoint
         return (Math.Max(low, LowestLift(shape, load, water)), high);
     }
 
+    /// <summary>
+    /// The lowest speed at which the lift method trims the wing, to 0.1 kn: the load at 10 degrees, where the lift coefficient does not
+    /// depend on speed. Half a percent and the next tenth keep the trim inside, as in <c>MultiFidelityGoalSeeker</c>. Null when the wing gives no lift.
+    /// </summary>
+    internal static double? LowestSteadyKnots(double loadN, double rho, double areaM2, double clAtEnd) =>
+        loadN > 0 && clAtEnd > 0 ? Math.Ceiling(10 * 1.005 * Math.Sqrt(loadN / (0.5 * rho * areaM2 * clAtEnd)) / Knot) / 10 : null;
+
     /// <summary>The lowest speed at which the wing carries the load inside the lift method; 0 without a load.</summary>
     internal static double LowestLift(Shape shape, StudioLocalLoad? load, WaterRecord water) =>
         load is null ? 0 : shape.MostCl > 0 ? Math.Sqrt(load.Newtons / (0.5 * water.Rho * shape.AreaM2 * shape.MostCl)) / Knot : double.PositiveInfinity;
@@ -174,9 +181,9 @@ public static class StudioLocalPoint
         return WaterTable.At(celsius, string.Equals(brief?.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase) ? 0 : OperatingPoints.SaltSalinityGPerKg);
     }
 
-    /// <summary>The depth of the compiled wing brief, which its cards show too; else the depth of the document; else the preset's, called assumed.</summary>
-    public static (double Meters, bool Assumed) DepthOf(StudioVerdictRequest request) => request.Depth
-        ?? (request.Brief?.Water is { IsDepthUnset: false, DepthRef: { } depth } && depth.TryToMeters(out double metres) && metres > 0 ? (metres, false) : (PresetOf(request).DefaultHRefMeters, true));
+    /// <summary>The depth of the compiled wing brief, which its cards show too; else the depth of the document; else the preset's, with its name.</summary>
+    public static (double Meters, string? PresetOf) DepthOf(StudioVerdictRequest request) => request.Depth
+        ?? (request.Brief?.Water is { IsDepthUnset: false, DepthRef: { } depth } && depth.TryToMeters(out double metres) && metres > 0 ? (metres, null) : (PresetOf(request).DefaultHRefMeters, PresetOf(request).Id));
 
     private static DisciplinePreset PresetOf(StudioVerdictRequest request)
     {

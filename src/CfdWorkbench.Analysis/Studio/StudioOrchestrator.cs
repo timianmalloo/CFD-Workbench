@@ -335,16 +335,11 @@ public sealed class StudioOrchestrator
         double? localTakeoffKnots = null;
         if (statedLoadN is { } takeoffLoad && takeoffLoad > 0)
         {
-            const double takeoffAttitudeDeg = 8.0;
-            var takeoffOp = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, takeoffAttitudeDeg, takeoffLoad);
-            var takeoffSolution = wingMethod.Solve(sections, takeoffOp, water, cancellation);
-            double takeoffCl = area > 1e-9 && qDyn > 1e-9 ? takeoffSolution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, takeoffAttitudeDeg)) / (qDyn * area) : 0.0;
-            if (takeoffCl > 0.05)
-            {
-                double vTakeoffMps = Math.Sqrt(2.0 * takeoffLoad / (water.Rho * area * takeoffCl));
-                localTakeoffKnots = vTakeoffMps / DisciplinePresets.KnotsToMps;
-                assumptions.Add("Takeoff speed is estimated at an 8.0 deg wing attitude using the 3D vortex lattice lift coefficient.");
-            }
+            // The same speed as a wing card gives ("The lift method trims this wing from ..."): the load at the end of the trim range.
+            const double end = StudioSolvePlan.MaxHoldAlphaDeg;
+            var endSolution = wingMethod.Solve(sections, op with { AlphaDeg = end, Load = takeoffLoad }, water, cancellation);
+            double endCl = area > 1e-9 && qDyn > 1e-9 ? endSolution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, end)) / (qDyn * area) : 0.0;
+            localTakeoffKnots = StudioLocalPoint.LowestSteadyKnots(takeoffLoad, water.Rho, area, endCl);
         }
 
         StiffnessSizingResult? stiffness = null;
@@ -842,7 +837,7 @@ public sealed class StudioOrchestrator
                 }
             if (local.Screens?.Governing is { } pressure)
             {
-                Add("pressure margin", pressure.Margin, "", source);
+                Add("part of the pressure available that is used", pressure.UsedPercent, "%", source);
                 Add("speed of the pressure screen", pressure.SpeedKn, "kn", source);
                 Add("depth of the pressure screen", local.Screens.DepthMeters, "m", source);
             }

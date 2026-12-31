@@ -570,7 +570,7 @@ public sealed record StudioAssessmentNarrative(
 public sealed record StudioTargetCounts(int Met, int Gap, int Total)
 {
     public static StudioTargetCounts Of(IReadOnlyList<StudioGoalEvaluationRow> rows) =>
-        new(rows.Count(r => r.Status == "Met"), rows.Count(r => r.Status is "Gap" or "Tight margin"), rows.Count);
+        new(rows.Count(r => r.Status == "Met"), rows.Count(r => r.Status is "Gap" or "Tight margin"), rows.Count(r => r.Status != "Computed"));   // a value without a stated target is none
 
     public string MetWords => string.Create(CultureInfo.InvariantCulture, $"meets {Met} of {Total} tracked targets");
 

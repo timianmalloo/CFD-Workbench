@@ -182,28 +182,23 @@ public static class StudioNarrativeBuilder
             string qual = alone ? input.LocalWords!.GlideNote
                 : hasGlide ? "Lift-to-drag ratio of the wing at this speed and angle. The brief sets no target for it." // COPY-2314
                 : "Awaiting a drag for the whole wing."; // COPY-1957
-            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "none stated", localDisp, cfdDisp, deltaDisp, qual, hasGlide ? "Measured" : "Pending")
+            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "none stated", localDisp, cfdDisp, deltaDisp, qual, hasGlide ? "Computed" : "Pending")
             {
                 Notes = new[] { input.LocalWords?.PassedOver, input.LocalWords?.Flagged }.OfType<string>().ToArray()
             });
         }
 
-        double? targetTakeoffKn = ResolveObjectiveKnots(input.FoilReq, "takeoff_speed")
-                                  ?? ResolveObjectiveKnots(input.FoilReq, "low_takeoff_speed");
+        double? targetTakeoffKn = StatedKnots(input.FoilReq, "takeoff_speed") ?? StatedKnots(input.FoilReq, "low_takeoff_speed");
         if (input.LocalTakeoffKnots is not null || targetTakeoffKn is not null)
         {
-            string targetDisp = targetTakeoffKn is { } tt ? string.Create(CultureInfo.InvariantCulture, $"<= {tt:0.0} kn") : "Low-end lift";
-            string? localDisp = input.LocalTakeoffKnots is { } lt ? string.Create(CultureInfo.InvariantCulture, $"{lt:0.0} kn") : null;
+            string targetDisp = targetTakeoffKn is { } tt ? string.Create(CultureInfo.InvariantCulture, $"<= {tt:0.0} kn") : "none stated";
+            string localDisp = input.LocalTakeoffKnots is { } lt ? string.Create(CultureInfo.InvariantCulture, $"{lt:0.0} kn") : "not computed";
             string status = (input.LocalTakeoffKnots is { } lt2 && targetTakeoffKn is { } tt2)
                 ? (lt2 <= tt2 - 0.5 ? "Met" : lt2 <= tt2 ? "Tight margin" : "Gap")
-                : (input.LocalTakeoffKnots is not null ? "Measured" : "Pending");
-            string qual = status switch
-            {
-                "Met" => "Early lift-off within target pumping speed.",
-                "Tight margin" => "Clears the takeoff speed target with a narrow low-end buffer.",
-                "Gap" => "Takeoff speed sits above target; more wing area or camber helps early lift.",
-                _ => "Run a local solve to measure low-end lift-off speed."
-            };
+                : (input.LocalTakeoffKnots is not null ? "Computed" : "Pending");
+            string qual = input.LocalTakeoffKnots is { } from // COPY-2449
+                ? string.Create(CultureInfo.InvariantCulture, $"The lift method trims this wing from {from:0.0} kn, at 10 degrees, with rider and gear on the front wing alone. Stall is not modelled; the real lowest speed may be higher.")
+                : "Not computed: the brief gives no load.";
             rows.Add(new StudioGoalEvaluationRow("Takeoff speed", targetDisp, localDisp, null, null, qual, status));
         }
 
@@ -221,13 +216,13 @@ public static class StudioNarrativeBuilder
             double? governing = input.CfdVCritKnots ?? input.LocalVCritKnots;
             string status = (governing is { } gv && targetCavKn is { } tck)
                 ? (gv >= tck + 1.5 ? "Met" : gv >= tck ? "Tight margin" : "Gap")
-                : (governing is not null ? "Measured" : "Pending");
+                : (governing is not null ? "Computed" : "Pending");
             string qual = (status switch // COPY-2448
             {
                 "Met" => "The critical speed of the pressure screen lies above the target speed.",
                 "Tight margin" => "The critical speed of the pressure screen lies less than 1.5 kn above the target speed.",
                 "Gap" => "The critical speed of the pressure screen lies below the target speed; cavitation can start before it.",
-                "Measured" => "The critical speed of the pressure screen at this angle.",
+                "Computed" => "The critical speed of the pressure screen at this angle.",
                 _ => "No pressure screen yet."
             }) + (governing is null ? "" : " A screen, not a prediction.");
             rows.Add(new StudioGoalEvaluationRow("Cavitation screen", targetDisp, localDisp, cfdDisp, deltaDisp, qual, status));
@@ -237,17 +232,20 @@ public static class StudioNarrativeBuilder
         if (input.TipDeflectionPercentSemispan1g is { } def1g || input.FoilReq?.Stiffness is not null)
         {
             sizingDisclosure = SizingOnlyDisclosureText;
-            double? maxDefPct = input.FoilReq?.Stiffness?.MaxTipDeflection?.Quantity is { Unit: "%" } dq ? dq.Value : 2.0;
-            string targetDisp = string.Create(CultureInfo.InvariantCulture, $"<= {maxDefPct:0.0}% semispan (1g)");
+            var goal = input.FoilReq?.Stiffness?.MaxTipDeflection;
+            double? maxDefPct = goal?.Quantity is { Unit: "%" } dq ? dq.Value : null;
+            bool statedGoal = maxDefPct is not null && goal!.Tag.Kind == "@stated";
+            string targetDisp = maxDefPct is null ? "none stated" : string.Create(CultureInfo.InvariantCulture, $"<= {maxDefPct:0.0}% semispan (1g)") + (statedGoal ? "" : ", a default"); // COPY-2448
             string? localDisp = input.TipDeflectionPercentSemispan1g is { } d
                 ? (input.TipTwistWashoutDeg1g is { } tw
                     ? string.Create(CultureInfo.InvariantCulture, $"{d:0.00}% flex · {tw:+0.00;-0.00;0.00} deg twist")
                     : string.Create(CultureInfo.InvariantCulture, $"{d:0.00}% flex"))
                 : null;
             string status = input.TipDeflectionPercentSemispan1g is { } dv
-                ? (dv <= maxDefPct ? "Met" : "Gap")
+                ? (!statedGoal ? "Computed" : dv <= maxDefPct ? "Met" : "Gap")
                 : "Pending";
-            string qual = status == "Met"
+            string qual = status == "Computed" ? "Bending and twist under the load (sizing estimate only). The brief states no limit for it." // COPY-2448
+                : status == "Met"
                 ? "Bending and torsional sizing stays inside the deflection target with washout stability (sizing estimate only)."
                 : status == "Gap"
                     ? "Tip deflection exceeds the stiffness target; root thickness or higher-modulus carbon reduces flex (sizing estimate only)."
@@ -430,17 +428,6 @@ public static class StudioNarrativeBuilder
                 "Increases section bending inertia cubically with thickness to reduce tip deflection.",
                 "Raises suction peak slightly at high speed; recheck cavitation margin.",
                 string.Create(CultureInfo.InvariantCulture, $"Estimated 1g tip deflection is {def1g:0.00}% semispan.")));
-        }
-
-        if (list.Count < 2)
-        {
-            list.Add(new StudioProposedAction(
-                rank++,
-                "Refine tip corner rounding for clean vortex roll-up",
-                "/edit tip 22mm",
-                "Smooths tip planform transition to moderate tip suction gradients.",
-                "Reduces projected tip area slightly unless chord is held.",
-                "Tip corner geometry governs outer-span loading and tip-vortex core strength."));
         }
 
         if (list.Count < 3)

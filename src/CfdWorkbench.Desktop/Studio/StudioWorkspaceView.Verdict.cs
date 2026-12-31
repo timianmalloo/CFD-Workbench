@@ -41,7 +41,7 @@ public sealed partial class StudioWorkspaceView
             return new(snap.Source, snap.AcceptedId, activeFoilReq, new(StatedSpeedsKn, StatedSpeedRangeKn, StatedCruiseRangeKn)) 
             {
                 SeedPresetId = seeded, Load = TypedLoad(),
-                Depth = StandingWingBrief is { } brief ? (brief.DepthM, activeWingRequest?.DepthM is null) : null   // the cards of this brief show the same one
+                Depth = StandingWingBrief is { } brief ? (brief.DepthM, activeWingRequest?.DepthM is null ? brief.Discipline : null) : null   // the cards of this brief show the same one
             };
         }
         catch (ContractError) { return null; }   // the foil was closed under a queued refresh

@@ -133,7 +133,7 @@ public static class StudioVerdictWords
             Glide = assessed ? F($"{local.GlideLd:0.0}, drag {Force(local.TotalDragNewtons!.Value, units)}") : null,
             Flagged = flagged,
             NotChecked = assessed || flagged is not null ? SharpEdge + " " + SectionCompared : null,
-            Pressure = screens?.Governing is { Margin: { } margin } worst ? F($"margin {margin:0.00} at {Speed(worst.SpeedKn, units)}") : null,
+            Pressure = screens?.Governing is { UsedPercent: { } used } worst ? F($"uses {used:0} % of the pressure available at {Speed(worst.SpeedKn, units)}") : null,
             PressureNote = screens is null ? ScreensRunning : StudioScreenWords.Pressure(screens, point.Load, units),
             PressureStatus = screens?.PressureStatus ?? "Pending",
             PressureTarget = screens is null || screens.OnlyInforms || screens.Pressure is not [{ Role: StudioSpeedRole.Cavitation or StudioSpeedRole.RangeTop or StudioSpeedRole.HighestStated } first, ..] ? null : "clear at " + Speed(first.SpeedKn, units),

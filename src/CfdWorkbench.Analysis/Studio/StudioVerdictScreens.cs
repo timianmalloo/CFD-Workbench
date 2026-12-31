@@ -14,16 +14,19 @@ public sealed record StudioFlaggedSpeed(double SpeedKn, StudioSpeedRole Role, St
 /// <summary>The pressure screen of one speed at its own angle. <paramref name="Margin"/> is σ + Cp_min; null where the speed cannot be screened.</summary>
 public sealed record StudioPressureScreen(double SpeedKn, StudioSpeedRole Role, StudioPointTry Try, double? Sigma, double? Margin, string? LowestPressureAt)
 {
+    /// <summary>What is left of the pressure available, as a part of it. A margin in Cp cannot be compared between speeds; this can.</summary>
     public double? Share => Margin / Sigma;
+    /// <summary>What the lowest pressure uses of the pressure available, in percent: suction over the cavitation number.</summary>
+    public double? UsedPercent => 100 * (1 - Share);
 }
 
 /// <summary>What stands beside the checked verdict: the flagged speeds, and the pressure screen of the stated speeds with the worst one governing.</summary>
-public sealed record StudioVerdictScreens(IReadOnlyList<StudioFlaggedSpeed> Flagged, IReadOnlyList<StudioPressureScreen> Pressure, double DepthMeters, bool DepthAssumed, bool OnlyInforms)
+public sealed record StudioVerdictScreens(IReadOnlyList<StudioFlaggedSpeed> Flagged, IReadOnlyList<StudioPressureScreen> Pressure, double DepthMeters, string? DepthPreset, bool OnlyInforms)
 {
     public StudioPressureScreen? Governing => Pressure.Where(p => p.Share is not null).MinBy(p => p.Share);
 
-    /// <summary>"Gap", "Tight margin" or "Met" for a stated speed; "Measured" when the person stated none, and "Pending" without a screen.</summary>
-    public string PressureStatus => Governing is not { Share: { } share } ? "Pending" : OnlyInforms ? "Measured" : share <= 0 ? "Gap" : share <= Cavitation.DefaultMarginFraction ? "Tight margin" : "Met";
+    /// <summary>"Gap", "Tight margin" or "Met" for a stated speed; "Computed" when the person stated none, and "Pending" without a screen.</summary>
+    public string PressureStatus => Governing is not { Share: { } share } ? "Pending" : OnlyInforms ? "Computed" : share <= 0 ? "Gap" : share <= Cavitation.DefaultMarginFraction ? "Tight margin" : "Met";
 
     /// <summary>
     /// Takes the screens of a verdict that <see cref="StudioLocalPoint.Work(StudioVerdictRequest, Action?, CancellationToken)"/> gave. It runs after the
@@ -65,8 +68,8 @@ public sealed record StudioVerdictScreens(IReadOnlyList<StudioFlaggedSpeed> Flag
             var (at, local) = At(knots);
             pressure.Add(new(knots, role, at, local?.Sigma, local?.Sigma + local?.MinCp, local?.LowestPressureAt));
         }
-        var (depth, assumed) = StudioLocalPoint.DepthOf(request);
-        return new(flagged, pressure, depth, assumed, point.Source == StudioSpeedSource.BandMiddle && StatedCavitationKn(request.Brief) is null);
+        var (depth, preset) = StudioLocalPoint.DepthOf(request);
+        return new(flagged, pressure, depth, preset, point.Source == StudioSpeedSource.BandMiddle && StatedCavitationKn(request.Brief) is null);
     }
 
     /// <summary>A cavitation speed that the person stated. The one of the brief that the Studio starts with is a default and no target.</summary>
@@ -136,11 +139,11 @@ public static class StudioScreenWords
     public static string Pressure(StudioVerdictScreens screens, StudioLocalLoad? load, UnitPreferences? units = null)
     {
         const string scope = "A screen, not a prediction: smooth wing, steady straight flight, deep-water pressures; no roughness, gust, turn or tip vortex.";
-        string depth = F($"{screens.DepthMeters:0.##} m") + (screens.DepthAssumed ? " (assumed)" : ""); // COPY-2441
+        string depth = F($"{screens.DepthMeters:0.##} m") + (screens.DepthPreset is { } preset ? $", the preset for {preset.Replace('-', ' ')}" : ""); // COPY-2441
         var lines = new List<string>();
         if (screens.Governing is { Margin: { } margin } worst)
             lines.Add($"Pressure screen at {StudioVerdictWords.Speed(worst.SpeedKn, units)}{(worst.Role == StudioSpeedRole.BandMiddle ? ", middle of the cruise band" : "")}, " + F($"{worst.Try.AlphaDeg:0.0}°, {depth}: ") + (margin > 0 // COPY-2354, 2440, 2443
-                ? F($"the lowest pressure stays above vapour pressure, margin {margin:0.00}. ")
+                ? F($"the lowest pressure stays above vapour pressure and uses {worst.UsedPercent:0} % of the pressure available. ")
                 : $"the lowest pressure falls below vapour pressure at {worst.LowestPressureAt ?? "the wing"}; cavitation can start there. ") + scope);
         foreach (var p in screens.Pressure.Where(p => p.Margin is null))
             lines.Add($"Not screened at {StudioVerdictWords.Speed(p.SpeedKn, units)}: " + p.Try.Answer switch // COPY-2442

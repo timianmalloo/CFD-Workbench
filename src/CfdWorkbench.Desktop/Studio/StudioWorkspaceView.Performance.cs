@@ -141,7 +141,7 @@ public sealed partial class StudioWorkspaceView
         if (latestLocalEval is { } local)
         {
             string drag = local.TotalDragNewtons is { } d ? ForceText(d) : local.Point is null ? local.DragNotAssessed ?? "not recorded" : StudioVerdictWords.NotAssessed(local, DisplayUnits);
-            string takeoff = local.TakeoffKnots is { } t ? KnotText(t) : "not recorded";
+            string takeoff = local.TakeoffKnots is { } t ? "from " + KnotText(t) : "not computed";
             if (local.Point is { } at) lines.Add(StudioVerdictWords.Point(at, DisplayUnits));
             lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
             if (local.Screens is { } screens && StudioScreenWords.Flagged(screens, local.Point?.Load, DisplayUnits) is { } flagged) lines.Add(flagged);

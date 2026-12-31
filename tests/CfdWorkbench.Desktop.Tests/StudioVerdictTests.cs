@@ -75,7 +75,7 @@ internal static class StudioVerdictTests
     {
         Do(studio, "/wing brief " + HumansPrompt());
         Do(studio, "/wing strategize --structured-only");
-        Do(studio, "/wing goal-seek --budget 1");
+        string seek = Do(studio, "/wing goal-seek --budget 1").ReceiptLine;
         var wing = studio.ActiveWingGoalSeek!.Candidates.First(c => c.Feasible && c.Misses < 2);
         Do(studio, "/wing promote " + wing.CandidateSlug);
         Do(studio, "/verdict --offline");
@@ -91,6 +91,10 @@ internal static class StudioVerdictTests
         string rows = string.Join("\n", Texts(studio, "VerdictGoalRows"));
         Require(rows.Contains("At 20 kn, the top of your range: front wing drag ", StringComparison.Ordinal) && rows.Contains(", computed, not validated. ", StringComparison.Ordinal), "the flagged line: " + rows);
         Require(!rows.Contains("Reynolds", StringComparison.Ordinal) && !rows.Contains("Ncrit", StringComparison.Ordinal), "the terms of the method stand behind Details: " + rows);
+        // One take-off speed for the card and the verdict, and nothing asked of the person that the brief did not state.
+        string card = System.Text.RegularExpressions.Regex.Match(seek, @"trims this wing from ([\d.]+) kn").Groups[1].Value;
+        Require(card.Length > 0 && FormattableString.Invariant($"{local.TakeoffKnots:0.0}") == FormattableString.Invariant($"{double.Parse(card, System.Globalization.CultureInfo.InvariantCulture):0.0}"), $"the card trims from {card} kn, the verdict says {local.TakeoffKnots} kn");
+        Require(!rows.Contains("Measured", StringComparison.Ordinal) && !string.Join("\n", Texts(studio, "VerdictActionsPanel")).Contains("/edit tip ", StringComparison.Ordinal), "a computed value is not measured, and no filler edits the tip that was asked for");
         Require(!string.Join("\n", Texts(studio, "VerdictSurface")).Contains("28 kn", StringComparison.Ordinal), "a cavitation goal that nobody typed");
         Require(studio.FindControl<Expander>("VerdictDetails") is { IsVisible: true, IsExpanded: false }, "Details is there and closed");
         Require(studio.FindControl<TextBlock>("VerdictNotCheckedText") is { IsVisible: true, Text: { } not } && not.Contains("sharp trailing edge", StringComparison.Ordinal), "what was not checked");
@@ -121,7 +125,7 @@ internal static class StudioVerdictTests
     /// <summary>The cards of a brief and its verdict name one depth: the person's, or the preset's with the word assumed.</summary>
     private static void OneDepth()
     {
-        foreach (var (words, depth) in new[] { ("", "0.4 m (assumed)"), (", depth 0.6 m", "0.6 m") })
+        foreach (var (words, depth) in new[] { ("", "0.4 m, the preset for surf"), (", depth 0.6 m", "0.6 m") })
             StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
             {
                 Do(studio, "/seed surf --acknowledge-flagged");
@@ -130,7 +134,7 @@ internal static class StudioVerdictTests
                 string card = Do(studio, "/wing goal-seek --budget 1").ReceiptLine;
                 Do(studio, "/verdict --offline");
                 StudioDesktopTests.WaitIdle(controller, studio);
-                string rows = string.Join("\n", Texts(studio, "VerdictGoalRows")), metres = depth.Replace(" (assumed)", "", StringComparison.Ordinal);
+                string rows = string.Join("\n", Texts(studio, "VerdictGoalRows")), metres = depth.Split(',')[0];
                 Require(card.Contains("deep-water pressures at " + metres + ";", StringComparison.Ordinal), $"the card is at {metres}: {card}");
                 Require(rows.Contains("°, " + depth + ": ", StringComparison.Ordinal), $"the verdict is at {depth}: {rows}");
             });

@@ -280,10 +280,10 @@ internal static class StudioLocalPointTests
         Equal(0.6, local.DepthMeters, "the stated depth");
         Equal(true, StudioVerdictWords.Point(local.Point!).EndsWith("fresh water, 22 °C", StringComparison.Ordinal), StudioVerdictWords.Point(local.Point!));
         StudioVerdictRequest Asked(FoilReq2Document brief, string seed) => new(Wing("made").Source, "r1", brief, StudioStatedSpeeds.None) { SeedPresetId = seed };
-        Equal((0.40, true), StudioLocalPoint.DepthOf(Asked(Brief(), "surf")), "a brief without a depth takes the preset's");
-        Equal((0.55, true), StudioLocalPoint.DepthOf(Asked(Brief(), "kitefoil")), "of its own discipline");
-        Equal((0.6, false), StudioLocalPoint.DepthOf(Asked(Brief(depth: 0.6), "surf")), "a stated one stands");
-        Equal((0.7, false), StudioLocalPoint.DepthOf(Asked(Brief(), "surf") with { Depth = (0.7, false) }), "the compiled brief goes first");
+        Equal((0.40, "surf"), StudioLocalPoint.DepthOf(Asked(Brief(), "surf")), "a brief without a depth takes the preset's");
+        Equal((0.55, "kitefoil"), StudioLocalPoint.DepthOf(Asked(Brief(), "kitefoil")), "of its own discipline");
+        Equal((0.6, null), StudioLocalPoint.DepthOf(Asked(Brief(depth: 0.6), "surf")), "a stated one stands");
+        Equal((0.7, null), StudioLocalPoint.DepthOf(Asked(Brief(), "surf") with { Depth = (0.7, null) }), "the compiled brief goes first");
     }
 
     private static void ReasonsHaveWords()
@@ -370,8 +370,8 @@ internal static class StudioLocalPointTests
         double sigma = (101325 + local.Water!.Rho * 9.80665 * 0.6 - local.Water.Pv) / (0.5 * local.Water.Rho * Math.Pow(20 * Knot, 2));
         Close(sigma, top.Sigma!.Value, 0.03 * sigma, "sigma at 20 kn and 0.6 m in the brief's water");
         Equal(0.6, screens.DepthMeters);
-        Equal(false, screens.DepthAssumed);
-        Equal(true, Screens("made", TenToTwenty, Brief(), out _).DepthAssumed, "a brief without a depth");
+        Equal(null, screens.DepthPreset);
+        Equal("downwind", Screens("made", TenToTwenty, Brief(), out _).DepthPreset, "a brief without a depth");
     }
 
     private static void CavitationWorst()
@@ -389,13 +389,13 @@ internal static class StudioLocalPointTests
     {
         var screens = Screens("made", StudioStatedSpeeds.None, Brief(), out _);
         Equal(true, screens.OnlyInforms);
-        Equal("Measured", screens.PressureStatus);
+        Equal("Computed", screens.PressureStatus);
         Equal(StudioSpeedRole.BandMiddle, screens.Governing!.Role);
-        Equal("Met", Screens("made", TenToTwenty, Brief(), out _).PressureStatus == "Measured" ? "Measured" : "Met", "a stated speed gives a status");
-        var three = new StudioVerdictScreens([], [new(20, StudioSpeedRole.RangeTop, new(20, StudioPointAnswer.Assessed, 1), 2, 0.2, "x")], 0.45, true, false);
+        Equal("Met", Screens("made", TenToTwenty, Brief(), out _).PressureStatus == "Computed" ? "Computed" : "Met", "a stated speed gives a status");
+        var three = new StudioVerdictScreens([], [new(20, StudioSpeedRole.RangeTop, new(20, StudioPointAnswer.Assessed, 1), 2, 0.2, "x")], 0.45, "surf", false);
         Equal("Tight margin", three.PressureStatus, "a tenth of sigma");
         Equal("Gap", (three with { Pressure = [three.Pressure[0] with { Margin = 0 }] }).PressureStatus, "nothing left");
-        Equal("Measured", (three with { OnlyInforms = true, Pressure = [three.Pressure[0] with { Margin = -1 }] }).PressureStatus, "no stated speed gives no gap");
+        Equal("Computed", (three with { OnlyInforms = true, Pressure = [three.Pressure[0] with { Margin = -1 }] }).PressureStatus, "no stated speed gives no gap");
     }
 
     private static void NobodysGoal()
@@ -411,7 +411,7 @@ internal static class StudioLocalPointTests
         var screens = Screens("made", TenToTwenty, Brief(), out var local);
         string clear = StudioScreenWords.Pressure(screens, local.Point!.Load);
         Console.WriteLine("ST-R6 " + clear);
-        Equal(true, clear.StartsWith("Pressure screen at ", StringComparison.Ordinal) && clear.Contains(" 0.45 m (assumed): the lowest pressure stays above vapour pressure, margin ", StringComparison.Ordinal) &&
+        Equal(true, clear.StartsWith("Pressure screen at ", StringComparison.Ordinal) && clear.Contains(" 0.45 m, the preset for downwind: the lowest pressure stays above vapour pressure and uses ", StringComparison.Ordinal) && clear.Contains(" % of the pressure available. ", StringComparison.Ordinal) &&
             clear.EndsWith("A screen, not a prediction: smooth wing, steady straight flight, deep-water pressures; no roughness, gust, turn or tip vortex.", StringComparison.Ordinal), clear);
         string gap = StudioScreenWords.Pressure(screens with { Pressure = [screens.Pressure[0] with { Margin = -0.1 }] }, local.Point.Load);
         Equal(true, gap.Contains("falls below vapour pressure at " + screens.Pressure[0].LowestPressureAt + "; cavitation can start there.", StringComparison.Ordinal), gap);
