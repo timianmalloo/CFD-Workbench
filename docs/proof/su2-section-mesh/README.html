@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>SU2 section mesh from the example root C-grid</h1>
+<h2>Tolerances, written before the first mesh</h2>
+<p><strong>Verified</strong> — Recorded on 2026-12-31 before generating even the test fixture for this proof. These are absolute limits. They apply to the <a href="../../plans/su2-next-sessions.md#31-the-mesh-route-and-the-su2-configuration">five checks in §3.1</a>.</p>
+<table><thead><tr><th>Check</th><th>Pass rule</th></tr></thead><tbody><tr><td>1 · Counts</td><td>Exactly 75,716 nodes, 75,078 counterclockwise quads, 436 wing edges and 840 farfield edges. No other markers.</td></tr><tr><td>2 · Coordinates</td><td>At most 1e-12 m per component for every node against its own source (x, z). Negating all output y coordinates must fail this same test. Depth planes at 0 and 0.012 m within 1e-12 m, one cap per cell on each.</td></tr><tr><td>3 · Wall</td><td>Sum of straight wing edges within 0.000010 m of 0.24419 m.</td></tr><tr><td>4 · Angle</td><td>SU2 must print 3 degrees within 1e-6 degree.</td></tr><tr><td>5 · End</td><td>Exactly ten history rows numbered 0 through 9 and exit code 0.</td></tr></tbody></table>
+<p><strong>Verified</strong> — The <a href="../gpu-solver-time/root-entry.json">committed root receipt</a> gives 75,078 cells, 436 wall faces, wall area 0.0029302097521501707 m² and depth 0.012 m. <a href="../w6a-valid-case/README.md">W6a</a> gives the rounded section perimeter of 0.24419 m.</p>
+<p><strong>Inferred</strong> — <a href="../../../src/CfdWorkbench.Core/CfdRun/SectionCase.cs">SectionCase.cs</a> uses two wake blocks. At <a href="../../../src/CfdWorkbench.Analysis/CfdRun/CfdCaseModels.cs">24 chords downstream</a>, the first spacing of 0.0025 chord and growth limit of 1.1 give 73 cells per wake. Thus 436 + 2 × 73 = 582 columns and 75,078 / 582 = 129 rows. The outer edge includes two outlet sides, giving 582 + 2 × 129 = 840. An annulus tiled by quads has one vertex per quad plus half the boundary edge count by Euler&#x27;s formula. That gives 75,716 vertices. These are predictions to test against the files.</p>
+<p><strong>Inferred</strong> — Dividing the recorded patch area by depth predicts 0.244184146 m for the faceted wall, 5.85 µm below the rounded section perimeter. One unit of its last printed place (10 µm) allows for both faceting and rounding. Coordinate copying needs no geometric approximation. The 1 pm allowance covers decimal round trips. The angle tolerance allows for printing a value derived from velocity.</p>
+<h2>Method</h2>
+<p><strong>Verified</strong> — <a href="section.py">section.py</a> reads the five ASCII lists under <code>constant/polyMesh</code>. It checks the <code>frontAndBack</code> empty patch, pairs caps by cell owner and checks all internal sides against both cells. It numbers the y = 0 points in source ID order, keeps their IDs in memory and writes (x, z) as (x, y) in metres. Positive signed area in that plane means counterclockwise winding. A reversed cap is reordered. Each boundary line follows the adjacent quad with fluid on the left. Only <code>wing</code> (wall) and <code>farfield</code> survive. The reader checks the saved connectivity, compares each saved coordinate with its indexed source point, tests a reflected copy in memory and sums distances along the saved wall lines. Reflection keeps lengths, so the length test alone cannot detect it.</p>
+<p><strong>Verified</strong> — <a href="section.cfg">section.cfg</a> is a separate 2D direct <code>INC_RANS</code> case. It uses <code>KIND_TURB_MODEL= SA</code>, <code>SA_OPTIONS= NONE</code> and <code>FREESTREAM_NU_FACTOR= 3</code>. The <a href="../gpu-solver-time/root-entry.json">water and operating point</a> are 15 °C seawater, ρ = 1026.021 kg/m³, ν = 1.1892e-6 m²/s, 7 m/s and 3°. The configuration test checks μ = ρν, velocity (7 cos 3°, 7 sin 3°, 0) and the 0.12 m chord used as reference length and as area for unit depth. The flow uses FDS and the SA equation uses first-order upwinding. CFL 1 and a convergence check starting after the ten steps are smoke-test choices. The <a href="https://github.com/su2code/SU2/blob/v8.5.0/Common/src/CConfig.cpp">v8.5.0 option reader</a> registers the SA inflow factor. The <a href="https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/solvers/CIncEulerSolver.cpp">incompressible solver</a> prints the angle from the initial velocity.</p>
+<p><strong>Verified</strong> — From the worktree root, the solver-free command is</p>
+<pre><code class="language-text">py -3.15 -B docs/proof/su2-section-mesh/section.py --self-test</code></pre>
+<p><strong>Flagged</strong> — The full replay needs a built Windows Release CLI, Windows Python 3.15 on the WSL interop path, OpenFOAM v2512 and the <a href="../su2-stage0/README.md">stage 0</a> installation in the same distribution. Run from the worktree root in Windows with</p>
+<pre><code class="language-text">wsl.exe -d Ubuntu-24.04 --cd . --exec bash docs/proof/su2-section-mesh/run.sh</code></pre>
+<p><strong>Verified by inspection</strong> — <a href="run.sh">run.sh</a> calls the product&#x27;s <a href="../../../src/CfdWorkbench.Cli/CfdRunVerb.cs">OpenFOAM emit command</a> for the example root, then <code>blockMesh</code>, then the converter in <code>root</code> mode. It checks the shared <code>JOIN-HOLD</code> and <code>JOIN-PENDING</code> flags before meshing and again before the single-rank solver. It requires the <a href="../../notes/rulings.md">Ruling 400 D4</a> pin v8.5.0, stage 0 source commit <code>12eb826f049ef7f67df974dfcb44cf36ee07c0f8</code> and the binary&#x27;s release banner. It reads the angle from solver output and checks <code>Inner_Iter</code> in a fresh <code>history.csv</code>. The mesh, output and <code>SHA256SUMS</code> stay in a fresh <code>.tmp-cfd/su2-r1.*</code> folder. There is no installation, build or product SU2 invocation.</p>
+<h2>Results</h2>
+<p><strong>Verified</strong> — Python 3.15.3 ran <a href="selftest.py">five solver-free controls</a> on 2026-12-31. They include a reversed cap, a flipped marker, duplicate cap ownership, two depth layers, an altered angle, a repeated iteration and a nonzero exit. The output included</p>
+<pre><code class="language-text">Fixture only: 6 nodes, 2 quads, wall=0.2 m, max error=0 m, mirror FAIL at node 0, point 0: dx=0 dy=0.04 m
+Ran 5 tests in 0.055s
+OK</code></pre>
+<p><strong>Verified</strong> — WSL returned <code>Wsl/Service/E_ACCESSDENIED</code> for Ubuntu-24.04 and for the distribution named by stage 0. The committed root receipt contains measurements and hashes. A search of the tracked files found no root <code>blockMeshDict</code> or root <code>polyMesh</code>. This checkout has no built <code>CfdWorkbench.Cli.exe</code> or <code>CfdWorkbench.Cli.dll</code>. A CLI build is needed to emit the case here. No build or solver ran. No root mesh or large output exists from this attempt to hash.</p>
+<table><thead><tr><th>Root check</th><th>Status</th><th>Evidence missing</th></tr></thead><tbody><tr><td>1 · Counts and markers</td><td>Flagged · not run</td><td>Root polyMesh and SU2 file</td></tr><tr><td>2 · Node identity and mirrored copy</td><td>Flagged · not run</td><td>Root point IDs and saved coordinates</td></tr><tr><td>3 · Wall length</td><td>Flagged · not run</td><td>Saved root wall edges</td></tr><tr><td>4 · Angle of attack</td><td>Flagged · not run</td><td>SU2 log</td></tr><tr><td>5 · Ten iterations and exit</td><td>Flagged · not run</td><td>History and process status</td></tr></tbody></table>
+<h2>What is not shown</h2>
+<p><strong>Flagged</strong> — Access to the stage 0 binary, Bash replay, SU2 acceptance of this configuration, and all five root checks remain unverified. The synthetic controls give no result about a foil. There is no convergence, y+, force, accuracy, agreement, timing or backend-support claim here.</p></main></body></html>
