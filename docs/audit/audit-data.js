@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T21:52:07Z",
+  "generated": "2026-12-31T00:39:05Z",
   "audit": [
     {
       "actor": null,
@@ -60270,6 +60270,33 @@ window.AUDIT_DATA = {
         "branch": "8w/rl-r2-start-record-and-harvest",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MB4RJG02MVF4K5FKF3PPVTFQ",
+      "shortname": "joint-4b-start-record-and-live-truth",
+      "datetime": "2026-12-31T00:39:04Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/joint-4 into main",
+      "summary": "RL r2: a line is on disk before the first step of a solve and a line after its end; a second solver is refused while an earlier one may live; an interrupted run is named, and closed only when nothing of it lives; retention and --delete stop at any run record below a folder; a stray empty record locks nobody out; the harvest calls a run complete only on its own final results. ST r1c: the critical cavitation speed of the preview comes from six anchor angles on 400 panels, never above a direct 400-panel solve on four wings (0.966 to 1.000), and hides outside -4 to +6 degrees and at any yaw; a drag with missing strips reads not assessed, with its reason; a number in an assistant's answer is shown only when its source holds it. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 414 D1 and D4, 416, 422, 423, 424 D1 (1). Seen live once in WSL: an interrupted wing solve with 18 processes left, and a short section run to its end. Not seen: a full wing solve to its end; a solver that outlives its program for hours; sleep, a power cut, x64. Open: no shipped wing has a local drag at 25 kn (next round, ST r6); the first ten Live GPU changes after a start take up to 235 ms, accepted by the human; the cavitation patch is drawn outside the range without a number (FR-324). The Wave 6 suite runs in three parts. A first join was red on one check that selected a run before the view held it (mended, no product change).",
+      "done_when": "RL r2: reader of record Fable 5.2; CFD lens GPT-6.3 Astra, clear; data lens GPT-6.3 Astra, whose last point was built and closed by Fable 5.2; author Opus 5.6. ST r1c: reader of record and hydrodynamics lens Fable 5.2; AI Systems lens GPT-6.3 Astra and Fable 5.2; author Opus 5.6.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-31T00:13:28Z",
+      "duration_seconds": 1536.0
     }
   ],
   "changes": [
