@@ -13,17 +13,24 @@ hangs is seen only at the limit.
 Each checks.json names its run, attempt and commit, and verify takes only those of its own run and commit. Allowed is an earlier
 attempt of the same run: when only the failed jobs are started again, the good jobs keep what they said. That is safe, because
 one run has one commit, and a job that ran in two attempts replaces its file (overwrite in tests.yml).
+
+Each checks.json also names the processor of the machine and of each test process, as they say it themselves. The name of the
+platform comes from the matrix, and `runs-on` can be something else.
+
+Only a reader sees these: a change of WHOLE_JOB and of tests.yml together, an `env:` for the whole workflow, and a second
+workflow with the same name.
 """
 from collections import Counter
 import json
 import os
 from pathlib import Path
+import platform as host
 import re
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORMS = ("windows-latest", "windows-11-arm")
+PLATFORMS = {"windows-latest": "x64", "windows-11-arm": "arm64"}
 SLOW_S = 30 * 60
 WHOLE_JOB = """  whole:   # the harness jobs are together the whole run; tools/ci_whole_run.py checks this text too
     needs: harnesses
@@ -45,11 +52,13 @@ WHOLE_JOB = """  whole:   # the harness jobs are together the whole run; tools/c
 
 def read_harness(text):
     """The names, the part and the groups without a check of one harness log."""
-    names, part, empty, since = [], None, [], 0
+    names, failed, part, empty, since = [], [], None, [], 0
     for line in text.splitlines():
-        found = re.match(r"(?:PASS|FAIL|SKIP) (\S+)", line)
+        found = re.match(r"(PASS|FAIL|SKIP) (\S+)", line)
         if found:
-            names.append(found[1])
+            names.append(found[2])
+            if found[1] == "FAIL":
+                failed.append(found[2])
             since += 1
         elif line.startswith("GROUP "):
             if since == 0:
@@ -57,15 +66,23 @@ def read_harness(text):
             since = 0
         elif found := re.match(r"PARTITION (\d+)/(\d+) of ", line):
             part = [int(found[1]), int(found[2])]
-    return {"names": names, "part": part, "empty": empty}
+    return {"names": names, "failed": failed, "part": part, "empty": empty}
+
+
+def processor(name):
+    return {"amd64": "x64", "x86_64": "x64", "x64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get((name or "").lower())
 
 
 def collect(logs, out, seconds, this):
-    result = {"seconds": seconds, "source": this, "projects": {}, "python": 0}
+    result = {"seconds": seconds, "source": this, "arch": {"machine": processor(host.machine())}, "projects": {}, "python": 0}
     for project in ("Core", "Analysis", "Cli"):
         log = logs / f"{project}-harness.log"
         if log.is_file():
             result["projects"][project] = read_harness(log.read_text(encoding="utf-8", errors="replace"))
+            # dotnet test names the processor of the test process: "Running tests from ....dll (net10.0|arm64)".
+            said = logs / f"{project}.log"
+            ran = re.search(r"\(net[\d.]+\|(\w+)\)", said.read_text(encoding="utf-8", errors="replace")) if said.is_file() else None
+            result["arch"][project] = processor(ran[1]) if ran else None
     log = logs / "python-unittest.log"
     if log.is_file():
         ran = re.search(r"^Ran (\d+) tests? in", log.read_text(encoding="utf-8", errors="replace"), re.M)
@@ -87,8 +104,12 @@ def problems(jobs, this):
                 or not 1 <= source.get("attempt", 0) <= this["attempt"]:
             found.append(f"{platform}: a job of run {source.get('run')}, attempt {source.get('attempt')}, commit {source.get('commit')}; "
                          f"this is run {this['run']}, attempt {this['attempt']}, commit {this['commit']}")
-    for platform in PLATFORMS:
+    for platform, wanted in PLATFORMS.items():
         mine = [job for where, job in jobs if where == platform]
+        for job in mine:
+            seen = {name: job.get("arch", {}).get(name) for name in ("machine", *job["projects"])}
+            if set(seen.values()) != {wanted}:
+                found.append(f"{platform}: a job ran on {' and '.join(sorted(map(str, set(seen.values()) - {None}))) or 'nothing that it names'}, not {wanted}")
         for project in ("Core", "Cli"):
             ran = [job["projects"][project] for job in mine if project in job["projects"]]
             if len(ran) != 1 or not ran[0]["names"]:
@@ -108,6 +129,8 @@ def problems(jobs, this):
             if twice:
                 found.append(f"{platform}: {project} has a check name twice: {', '.join(twice[:10])}")
             for one in ran:
+                if one["failed"]:
+                    found.append(f"{platform}: {project} has failed checks: {', '.join(one['failed'][:10])}")
                 if one["empty"]:
                     found.append(f"{platform}: {project} groups without a check: {', '.join(one['empty'])}")
     return found
@@ -135,14 +158,14 @@ def workflow_problem(text):
     jobs = re.findall(r"^  whole:.*?(?=^ {0,2}[^ \n#]|\Z)", text, re.M | re.S)
     if [job.rstrip() for job in jobs] != [WHOLE_JOB.rstrip()] or len(re.findall(r"^jobs:", text, re.M)) != 1:
         return "tests.yml has no job `whole` that is WHOLE_JOB and nothing more, once"
-    if re.search(r"^(?:defaults|\"defaults\"|'defaults'):", text, re.M):
+    if re.search(r"^(?:defaults|\"defaults\"|'defaults')\s*:", text, re.M):
         return "tests.yml sets `defaults` for all jobs, which can change what `whole` runs"
     return None
 
 
 def self_test():
     def harness(names, part=None, empty=()):
-        return {"names": list(names), "part": part, "empty": list(empty)}
+        return {"names": list(names), "failed": [], "part": part, "empty": list(empty)}
 
     def run():
         jobs = []
@@ -152,6 +175,8 @@ def self_test():
                      (platform, {"seconds": 1, "projects": {"Analysis": harness("z", [2, 2])}, "python": 0})]
         for _, job in jobs:
             job["source"] = {"run": "7", "attempt": 2, "commit": "abc"}
+        for platform, job in jobs:
+            job["arch"] = dict.fromkeys(["machine", *job["projects"]], "x64" if platform == "windows-latest" else "arm64")
         return jobs
 
     this = {"run": "7", "attempt": 3, "commit": "abc"}
@@ -180,19 +205,27 @@ def self_test():
         ("a job of a later attempt", planted(lambda jobs: jobs[1][1]["source"].update(attempt=4)), "a job of run 7, attempt 4, commit abc"),
         ("a job that does not say its run", planted(lambda jobs: jobs[1][1].pop("source")), "a job of run None"),
         ("a job of an earlier attempt of the same run", planted(lambda jobs: jobs[1][1]["source"].update(attempt=1)), None),
+        ("x64 results under the name of ARM64", planted(lambda jobs: [job["arch"].update(dict.fromkeys(job["arch"], "x64")) for _, job in jobs[3:]]),
+         "windows-11-arm: a job ran on x64, not arm64"),
+        ("an x64 test process on an ARM64 machine", planted(lambda jobs: jobs[4][1]["arch"].update(Analysis="x64")), "windows-11-arm: a job ran on arm64 and x64, not arm64"),
+        ("a job that does not say its processor", planted(lambda jobs: jobs[0][1].pop("arch")), "windows-latest: a job ran on nothing that it names, not x64"),
+        ("a failed check in a kept result", planted(lambda jobs: jobs[0][1]["projects"]["Core"]["failed"].append("b")), "Core has failed checks: b"),
         ("no Python tests", planted(lambda jobs: jobs[0][1].update(python=0)), "the Python tests ran in 0 jobs"),
         ("a group without a check", planted(lambda jobs: jobs[1][1]["projects"]["Analysis"]["empty"].append("Labels")), "without a check: Labels"),
     ]
     log = "PASS A\nCOST A 1\nGROUP One 5\nGROUP Two 6\nSKIP B why\nFAIL C x\nGROUP Three 7\nPARTITION 2/3 of 9 groups\nRESULT failures=1\n"
-    rows.append(("a log", [] if read_harness(log) == harness("ABC", [2, 3], ["Two"]) else ["misread"], None))
+    rows.append(("a log", [] if read_harness(log) == harness("ABC", [2, 3], ["Two"]) | {"failed": ["C"]} else ["misread"], None))
     with tempfile.TemporaryDirectory() as scratch:
         scratch = Path(scratch)
         (scratch / "logs").mkdir()
         (scratch / "logs/Core-harness.log").write_text("PASS A\n", encoding="utf-8")
+        (scratch / "logs/Core.log").write_text("Running tests from x.dll (net10.0|arm64)\n", encoding="utf-8")
         (scratch / "logs/python-unittest.log").write_text("Ran 91 tests in 20 s\n", encoding="utf-8")
         collect(scratch / "logs", scratch / "out", 7, this)
         got = json.loads((scratch / "out/checks.json").read_text(encoding="utf-8"))
-        rows.append(("what a job collects", [] if got == {"seconds": 7, "source": this, "projects": {"Core": harness("A")}, "python": 91} else [str(got)], None))
+        machine = got.get("arch", {}).pop("machine", None)
+        rows.append(("the machine of a job", [] if machine in ("x64", "arm64") else [str(machine)], None))
+        rows.append(("what a job collects", [] if got == {"seconds": 7, "source": this, "arch": {"Core": "arm64"}, "projects": {"Core": harness("A")}, "python": 91} else [str(got)], None))
     text = "jobs:\n" + WHOLE_JOB
     rows += [("the job in the workflow", [workflow_problem(text) or ""], ""),
              ("no job in the workflow", [workflow_problem("jobs:\n") or ""], "no job `whole`"),
@@ -200,6 +233,7 @@ def self_test():
              ("a key added to the job", [workflow_problem(text + "    continue-on-error: true\n  docs:\n    runs-on: x\n") or ""], "no job `whole`"),
              ("another job behind it", [workflow_problem(text + "  docs:\n    runs-on: x\n") or ""], ""),
              ("a shell for all jobs", [workflow_problem("defaults:\n  run:\n    shell: echo {0}\n" + text) or ""], "defaults"),
+             ("a shell for all jobs, with a space", [workflow_problem("defaults :\n  run:\n    shell: echo {0}\n" + text) or ""], "defaults"),
              ("a job that always passes", [workflow_problem(text.replace("&& python3", "|| python3")) or ""], "no job `whole`")]
     bad = 0
     for label, got, wanted in rows:
