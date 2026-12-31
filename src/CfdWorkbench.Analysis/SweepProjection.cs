@@ -452,7 +452,7 @@ public static class SweepProjection
                 else if (curPrimary.Count > 0) { primarySegs.Add(new SweepSeriesSegment(curPrimary.ToArray())); curPrimary.Clear(); }
 
                 if (yUpper is { } yu) curUpper.Add(new SweepPlotPoint(row.CaseIndex, xVal, yu, null, ptLabel));
-                else if (curUpper.Count > 0) { upperSegs.Add(new SweepSeriesSegment(curUpper.ToArray())); upperSegs.Clear(); }
+                else if (curUpper.Count > 0) { upperSegs.Add(new SweepSeriesSegment(curUpper.ToArray())); curUpper.Clear(); }
 
                 if (ySecondary is { } ys) curSecondary.Add(new SweepPlotPoint(row.CaseIndex, xVal, ys, null, ptLabel));
                 else if (curSecondary.Count > 0) { secondarySegs.Add(new SweepSeriesSegment(curSecondary.ToArray())); curSecondary.Clear(); }
@@ -583,10 +583,6 @@ public static class SweepProjection
             {
                 dragLowN = Math.Min(wd2, wd4);
                 dragHighN = Math.Max(wd2, wd4);
-            }
-            else if (row.WingDragNcrit4N is { } wdSingle && double.IsFinite(wdSingle))
-            {
-                dragLowN = wdSingle;
             }
             else if (isEstimator && row.InducedDragN is { } di && double.IsFinite(di)) // only that series is named Induced Drag
             {

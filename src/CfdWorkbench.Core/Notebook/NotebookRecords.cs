@@ -36,10 +36,10 @@ public sealed record CandidateOperatingPointSummary(
     double SpeedKn,
     double AlphaDeg,
     double Cl,
-    double Cd,
-    double? WingOnlyLd,
-    double? Ncrit2Ld,
-    double? Ncrit4Ld,
+    [property: JsonPropertyName("cd")] double StoredCd,
+    [property: JsonPropertyName("wingOnlyLd")] double? StoredWingOnlyLd,
+    [property: JsonPropertyName("ncrit2Ld")] double? StoredNcrit2Ld,
+    [property: JsonPropertyName("ncrit4Ld")] double? StoredNcrit4Ld,
     double ReMac,
     double? CpMin,
     double? Sigma,
@@ -51,7 +51,26 @@ public sealed record CandidateOperatingPointSummary(
     bool DepthUnset,
     string MethodVersion,
     string? UnavailableReason,
-    double SolverWallMs);
+    double SolverWallMs)
+{
+    /// <summary>
+    /// In <see cref="MethodVersion"/> since the drag holds the induced part. The points before it summed the strips' forces along the
+    /// chord and took 0 for the induced drag, so their L/D reads up to three times too high.
+    /// </summary>
+    public const string TrefftzDragMark = "+TrefftzDrag";
+    public const string InducedDragLeftOut = "Not assessed: it left out the induced drag"; // COPY-2480
+
+    [JsonIgnore] public bool LeftOutInducedDrag => StoredCd > 0 && !MethodVersion.Contains(TrefftzDragMark, StringComparison.Ordinal);
+
+    /// <summary>The drag to read: 0 when there is none, with <see cref="DragReason"/>.</summary>
+    [JsonIgnore] public double Cd => LeftOutInducedDrag ? 0.0 : StoredCd;
+    [JsonIgnore] public double? WingOnlyLd => LeftOutInducedDrag ? null : StoredWingOnlyLd;
+    [JsonIgnore] public double? Ncrit2Ld => LeftOutInducedDrag ? null : StoredNcrit2Ld;
+    [JsonIgnore] public double? Ncrit4Ld => LeftOutInducedDrag ? null : StoredNcrit4Ld;
+
+    /// <summary>Why the point has no drag and no L/D, or null when it has them.</summary>
+    [JsonIgnore] public string? DragReason => UnavailableReason ?? (LeftOutInducedDrag ? InducedDragLeftOut : StoredCd > 0 ? null : RequirementScorecard.DragNotAssessed);
+}
 
 /// <summary>
 /// Type-2 immutable 3D candidate iteration (<c>v1..vn</c>). Unaccepted <c>FoilDSL</c> bytes are NOT stored
@@ -231,6 +250,17 @@ public static class NotebookRecords
     {
         ArgumentNullException.ThrowIfNull(draft);
         return draft with { ContentHash = SessionContentHash(draft) };
+    }
+
+    public const string AnswerFromLeftOutDrag = "Not shown: this answer used a lift-to-drag ratio that left out the induced drag"; // COPY-2481
+
+    /// <summary>The words of a stored turn. An answer that a model wrote from a candidate's old L/D is not repeated.</summary>
+    public static string ShownBody(NotebookSessionRecord session, NotebookTurnRecord turn)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(turn);
+        return turn.Kind == "ai-translation" && session.Candidates.Any(c => c.CandidateId == turn.CandidateId && c.OperatingPoints.Any(o => o.LeftOutInducedDrag))
+            ? AnswerFromLeftOutDrag : JoinChunks(turn.BodyLines);
     }
 
     public static string CandidateContentHash(CandidateIterationRecord candidate) =>

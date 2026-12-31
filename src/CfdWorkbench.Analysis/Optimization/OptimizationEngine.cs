@@ -661,15 +661,10 @@ public sealed class OptimizationEngine
         var ind = Loads.InducedDrag(vlmRun);
         double? cd2 = wd2.Value is { } d2 ? d2 / (q * reference.SRef) : null;
         double? cd4 = wd4.Value is { } d4 ? d4 / (q * reference.SRef) : null;
-        // Conservative envelope across Ncrit 2..4 (never silently averaged, Ruling 109). Without section drag the point is refused: the
+        // The larger of the drags at Ncrit 2 and 4 (never silently averaged, Ruling 109); with one of them alone the larger is not known, so the
+        // point is refused, or two designs are ranked on different drags. Without section drag the point is refused too: the
         // induced drag alone is a fraction of the total, an eighth at 25 knots on the example wing, and ranks wings on it (FR-088).
-        double? dragN = (wd2.Value, wd4.Value) switch
-        {
-            ({ } a, { } b) => Math.Max(a, b),
-            ({ } a, null) => a,
-            (null, { } b) => b,
-            _ => null
-        };
+        double? dragN = wd2.Value is { } a && wd4.Value is { } b ? Math.Max(a, b) : null;
         if (dragN is null)
             return FailedPoint(opSpec.Id, ind.Value is null ? ind.UnavailableReason ?? "ANA-DRAG-UNAVAILABLE" : SectionDragMissingCode);
         if (!(dragN.Value > 0))

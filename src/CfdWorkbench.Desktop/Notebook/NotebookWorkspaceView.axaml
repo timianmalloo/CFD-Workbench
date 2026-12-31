@@ -812,7 +812,7 @@
                 <TextBlock x:Name="MetricArText" Text="—" Classes="pnl-cell" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" />
               </StackPanel>
               <StackPanel Grid.Column="3">
-                <TextBlock Text="Takeoff" Classes="pnl-note" />
+                <TextBlock Text="Takeoff point" Classes="pnl-note" />
                 <TextBlock x:Name="MetricTakeoffText" Text="—" Classes="pnl-cell" FontWeight="SemiBold" FontFamily="{StaticResource MonoFontFamily}" />
               </StackPanel>
               <StackPanel Grid.Column="4">

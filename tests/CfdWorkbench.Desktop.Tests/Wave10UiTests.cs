@@ -42,6 +42,7 @@ public static class Wave10UiTests
         DesktopChecks.Check("Wave12C_RunWorkspaceView_LiveExecute_SplitStepper_And_ThemeReactivity", CheckWave12CRunWorkspace);
         DesktopChecks.Check("RunWorkspaceView_YPlusP95_SaysHowItWasMeasured", CheckYPlusP95Basis);
         DesktopChecks.Check("ResultsWorkspaceView_TauWSeparation_ReplayPauseClear_DifferenceFlood_CandidateDraft", CheckResultsWorkspaceView);
+        DesktopChecks.Check("ResultsWorkspaceView_LocalRun_ShowsStripLiftAndNoPressure", CheckLocalRunShowsNoPressure);
         DesktopChecks.Check("Wave12C_Results_AutoReplay_ReadOnlyManifestLayers_ZeroPinnedVik_And_AdaptiveLegend", CheckWave12CResultsScientificTruth);
         DesktopChecks.Check("Wave12D_Reflow_CopySanitization_Units_ExportBadge_AnalysisHeader_And_StartRecent", CheckWave12DPolishAndCopy);
         DesktopChecks.Check("Wave10Ui_DesignCopy806To865_And_CommandTableRunResultsModalFalse", CheckCopyAndCommandTable);
@@ -617,6 +618,56 @@ public static class Wave10UiTests
         }
     }
 
+    /// <summary>TV r1: a local run stores the lift of each strip. Results shows that under its own name, and no pressure.</summary>
+    private static void CheckLocalRunShowsNoPressure()
+    {
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(controller.OpenExampleAsync());
+            var evaluated = controller.EvaluateAnalysisAsync(OperatingPoints.Custom(7.0, 2.0, 0.5), WaterTable.At(15.0, 35.16504));
+            Pump(evaluated);
+            controller.EnterResults();
+            Settle(window);
+            var resultsView = host.ModelView.ResultsView;
+            resultsView.SelectSample(evaluated.Result!.RunId);
+            Settle(window);
+            var canvas = Need<ResultsFieldCanvas>(resultsView, "FieldCanvas");
+            RenderControl(canvas);
+            string[] rows = [.. Need<ListBox>(resultsView, "TableTwinList").ItemsSource!.Cast<string>()];
+            Require(rows.Length > 0 && rows.All(r => r.Contains(" · Cl·c/c̄ = ", StringComparison.Ordinal)),
+                $"a local run shows a pressure that it does not hold: '{rows.FirstOrDefault()}', {NeedText(resultsView, "ProvVariableText")}, {NeedText(resultsView, "ProvRangeText")}");
+            const string why = "Not assessed: a local run stores lift, not surface pressure";
+            Require(canvas.LastFieldNote == why && NeedText(resultsView, "LayerSurfaceCpBasisText") == why && !Need<ToggleButton>(resultsView, "LayerSurfaceCpToggle").IsEnabled,
+                $"the picture and the Cp layer say why: '{canvas.LastFieldNote}', '{NeedText(resultsView, "LayerSurfaceCpBasisText")}'");
+
+            string Cavitation(double? depth)
+            {
+                var at = controller.EvaluateAnalysisAsync(OperatingPoints.Custom(7.0, 4.0, depth), WaterTable.At(15.0, 35.16504));
+                Pump(at);
+                resultsView.RefreshFromController();
+                resultsView.SelectSample(at.Result!.RunId);
+                resultsView.SelectVisualizationPreset(CfdWorkbench.Core.Studio.FlowVisualizationPreset.Cavitation);
+                Settle(window);
+                RenderControl(canvas);
+                return $"{NeedText(resultsView, "ProvRangeText")} | {NeedText(resultsView, "ProvDepthBasisText")} | {canvas.LastPresetHeader} | {canvas.RenderedCavitationPocketCount} drawn";
+            }
+            string shallow = Cavitation(0.3), deep = Cavitation(2.0), unset = Cavitation(null);
+            Require(shallow.Contains("h_ref = 0.30", StringComparison.Ordinal) && deep.Contains("h_ref = 2.00", StringComparison.Ordinal) && shallow.Split('|')[0] != deep.Split('|')[0],
+                $"the critical speed is not at the depth of the run: {shallow}; {deep}");
+            const string noDepth = "critical speed not assessed: no depth is set";
+            Require(unset == $"Range: {noDepth} | Depth: depth not set · free surface not modelled | Cavitation (V_crit kn) · {noDepth} | 0 drawn", $"a run without a depth has a critical speed: {unset}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static void CheckResultsWorkspaceView()
     {
         using var controller = new WorkbenchController();
@@ -697,7 +748,7 @@ public static class Wave10UiTests
                 ],
                 "crameri-8.0",
                 "cfdw-harvester",
-                "1.0.0",
+                "1.1.0",
                 HasWallShearStress: true,
                 SeparationCriterion: FieldEvidenceManifest.SkinFrictionConvergenceCriterion,
                 HasTurbulentKineticEnergy: false,
@@ -747,6 +798,11 @@ public static class Wave10UiTests
             var canvas = Need<ResultsFieldCanvas>(resultsView, "FieldCanvas");
             Require(canvas.RenderedNodeCount > 0, "ResultsFieldCanvas must project and render surface nodes");
             Require(canvas.LastRenderedFontSize >= 11.0, $"ResultsFieldCanvas font size must be >= 11 px, got {canvas.LastRenderedFontSize}");
+
+            // The record holds the range of Cp and no position, so the wing has no colours, and the view says so.
+            RenderControl(canvas);
+            Require(canvas.LastFieldNote == "Range only: the position of each value on the wing is not known, so the wing has no colours",
+                $"a range spread over the wing: '{canvas.LastFieldNote}'");
 
             // 3. All 9 ProvenanceStrip fields non-empty + linked TableTwin populated.
             string[] provNames =
