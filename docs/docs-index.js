@@ -5530,6 +5530,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "8b78e9b0a8f37676cddef8a8734670c93c73540b26c704085d73a3f8e959523c"
     },
     {
+      "id": "design-local-verdict-speed",
+      "path": "docs/design/local-verdict-speed.md",
+      "title": "Design: the speed, angle and water of the Studio's local verdict (ST r6)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only; no product code before the reads",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The local verdict leaves its fixed 25 knots. It takes the stated speed nearest to the middle of the cruise band, or that middle when none is stated, in the brief's water. The angle is the one that carries the brief's load. Where that speed has no drag it takes another stated one and says so, or names the highest speed that has a drag.",
+      "tags": [
+        "studio",
+        "verdict",
+        "speed",
+        "section-drag",
+        "brief",
+        "water",
+        "st-r6"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "design-council-native-design",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-section-reynolds-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "377a61958061abf6e4e5afe38b128db11a969fe0e3fefaf0a7ea16d285c8793e"
+    },
+    {
       "id": "design-m12b-points",
       "path": "docs/design/m12b-points.md",
       "title": "Design: M1.2b — CAD point editing on the Plan view (rail points, point types, gestures, typed chords)",
@@ -36467,6 +36504,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-local-sweeps"
     },
     {
+      "id": "surface-design-local-verdict-speed",
+      "path": "docs/design/local-verdict-speed.html",
+      "title": "Local Verdict Speed",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-local-verdict-speed"
+    },
+    {
       "id": "surface-design-process-honesty-ci-cadence",
       "path": "docs/design/process-honesty-ci-cadence.html",
       "title": "Process Honesty Ci Cadence",
@@ -38068,5 +38113,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "656536abdf1d8168cc8d836adc071bfa86e26d2d96faa64c2f1297a1d8674ab4"
+  "graphSha256": "c627810f4b095a25d6de37a1de1b31b6c5215c840a42f35c8967a5b236adbea2"
 };
