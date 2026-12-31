@@ -86,7 +86,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
     /// <summary>
     /// Preserves the designer's verbatim raw prompt text (multi-line layout, riding goals, foil brand inspirations,
     /// section preferences such as Eppler, outline/taper/inflection specs, tip rounding, and arch/moustache dihedral)
-    /// while scrubbing only actual secrets, local OS filesystem paths/hostnames, blind council model tokens, and fence breakouts.
+    /// while leaving out quotations (<see cref="WingRequestReader.ForCouncil"/>) and scrubbing only actual secrets, local OS filesystem paths/hostnames, blind council model tokens, and fence breakouts.
     /// </summary>
     public static string SanitizeUserPrompt(string? rawUserPrompt, RedactionContext? context = null)
     {
@@ -96,7 +96,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         // The pass of the wire comes first and last: a key or a name is taken whole before a model word inside it is, and the
         // text that the person reads is the text that each request carries.
         string Wire(string text) => PromptRedactor.RedactCouncilPayload("", text, [], context ?? RedactionContext.Empty).UserPrompt;
-        string s = SecretRedactionRegex.Replace(Wire(rawUserPrompt), "[REDACTED_SECRET]");
+        string s = SecretRedactionRegex.Replace(Wire(WingRequestReader.ForCouncil(rawUserPrompt)), "[REDACTED_SECRET]");
         s = DefaultWindowsHostRegex.Replace(s, "[REDACTED_HOST]");
         s = ProviderRedactionRegex.Replace(s, "[MODEL]");
         s = FenceTagRegex.Replace(s, "[NEUTRALIZED_DELIMITER]");

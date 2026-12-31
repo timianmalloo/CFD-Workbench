@@ -5211,3 +5211,20 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Sweep.** Stage refusal and cancellation, author exclusion, terminal disposition, source bytes and history, CLI quotations and Studio indicators.
 - **Derive.** No envelope grants a review or promotion. Missing answers stay missing. Verify each source identity on read and recompute before reporting evidence.
 - **Prevent.** The exact-source reload fault, missing final answer, entirely refused opening round, numeric prediction, inert malformed source and forged authority field are regression cases in MultiModelRigorCouncilTests.
+
+## 2026-12-30 · STATED-VALUE-REPLACED-IN-SILENCE
+
+- **Class.** A value that a person stated is replaced, dropped, cut or turned round on its way to the computation, and nothing on the way
+  says so. The result looks like an answer to the question that was asked.
+- **Instances.** (1) `BracketSteadyTrim` cut a stated 20 kn to 16 kn and raised 9 kn to 11.5 kn. (2) A tip of 3 % of the root became 28 %.
+  (3) A brief that failed a later limit was adopted first and refused then. (4) A brief by flags alone took preset speeds and a preset load
+  in place of those in the standing words. (5) The request reader read ",700 m" as 700 m, "0.95 m and 1000 mm" with one unit, "not under
+  900 mm" as below 900, and "1.05 m max" as about 1.05 m. (6) A project from before the words were stored reopened with older words.
+- **Near.** UI-R (a value is accepted that was not typed). There one field parses badly. Here the value is read well and lost later.
+- **Sweep.** Each writer of the Studio's brief: the command, free text, two kinds of question, the other goal, two paths of the Notebook, the
+  reopened project. In the reader: every range, list, comma, unit and comparison.
+- **Derive.** One gate checks the whole brief on a copy before anything is stored. One reading of the numbers serves both the brief and the
+  council. What is not used as typed is named in the receipt. A word that the reader cannot use refuses the line.
+- **Prevent.** `WingBrief_NothingStatedChangesInSilence` walks eleven briefs from the typed text to the packet and the stored document.
+  `WingBrief_RefusedBriefChangesNothing_*` covers each writer. `CouncilRequest_NoNumberVanishes`, `CouncilRequest_ImplausibleValueIsRefused` and
+  `CouncilLimits_EveryComparisonIsHeard` cover the reader. A new writer of the brief gets its line in `StudioBriefWalkTests.Paths`.

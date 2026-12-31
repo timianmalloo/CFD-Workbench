@@ -362,8 +362,8 @@ internal static class StudioCoreTests
             Must(doc.FindConstraint("target_area")?.Quantity?.Value == 700, "area");
             Must(doc.Envelope.Any(c => c is { Key: "target_ar", Comparator: ">=", Quantity.Value: 8.5, Tag.Kind: "@stated" }) &&
                 doc.Envelope.Any(c => c is { Key: "target_ar", Comparator: "<=", Quantity.Value: 11, Tag.Kind: "@stated" }), "AR bounds");
-            Must(doc.FindObjective("takeoff_speed")?.Quantity?.Value == 8 &&
-                doc.FindObjective("top_speed")?.Quantity?.Value == 25, "speed objectives");
+            // The ends of a range are no goals that somebody stated, and no default stands in their place.
+            Must(doc.FindObjective("takeoff_speed") is { Quantity.Value: 8, Tag.Kind: "@inferred" } && doc.FindObjective("top_speed") is { Quantity.Value: 25, Tag.Kind: "@inferred" }, "the ends of the range are derived");
             var roundTrip = FoilReq2Parser.Parse(FoilReq2Serializer.Format(doc));
             Must(roundTrip.Document?.Envelope.Count(c => c.Key == "target_ar") == 2, roundTrip.ErrorMessage ?? "round trip");
         }
@@ -799,9 +799,8 @@ internal static class StudioCoreTests
         Must(cav?.Quantity is { } cq && cav.Tag.Kind == "@stated" && cq.TryToKnots(out double ckn) && Math.Abs(ckn - 30.0) < 1e-6,
             "cavitation_ceiling >= 30 kn @stated missing");
 
-        var takeoff = extracted.Document.FindObjective("takeoff_speed");
-        Must(takeoff?.Quantity is { } tq && takeoff.Tag.Kind == "@stated" && tq.TryToKnots(out double tkn) && Math.Abs(tkn - 8.0) < 1e-6,
-            "takeoff_speed <= 8 kn @stated missing");
+        Must(extracted.Request?.SpeedRange?.LowKn == 8.0 && extracted.Document.FindObjective("takeoff_speed") is { Quantity.Value: 8, Tag.Kind: "@inferred" },
+            "the range of speeds is read, and its low end is no stated take-off");
 
         Must(extracted.Document.Stiffness?.Laminate == "ud-hm-carbon-175", "Expected HM carbon laminate on stiff jump brief");
 
@@ -952,8 +951,8 @@ internal static class StudioCoreTests
         Must(arC is not null && arC.Tag.Kind == "@stated" && arC.Comparator == ">=" && arC.Quantity is { } arq && Math.Abs(arq.Value - 8.0) < 1e-6,
             $"Expected target_ar >= 8 @stated from 'AR > 8' (S2), got comparator='{arC?.Comparator}' val='{arC?.Quantity?.Value}' tag='{arC?.Tag.Kind}'.");
         var areaC = ex.Document.FindConstraint("target_area");
-        Must(areaC is not null && areaC.Tag.Kind == "@stated" && areaC.Quantity is { } am && Math.Abs(am.Value - 700.0) < 1e-6,
-            $"Expected target_area ~ 700 cm2 @stated midpoint from '600-800 cm2' (S2), got '{areaC?.Quantity?.Format()}'.");
+        Must(areaC is not null && areaC.Tag.Kind == "@inferred" && areaC.Quantity is { } am && Math.Abs(am.Value - 700.0) < 1e-6,
+            $"Expected target_area ~ 700 cm2, marked as derived, from '600-800 cm2' (S2; nobody typed 700), got '{areaC?.Quantity?.Format()}'.");
 
         // S1: "make the foil tip chord smaller and rounder" MUST NOT set RequestsImmediateSeed!
         var editLike = StudioBriefExtractor.ExtractFromPlainText("make the foil tip chord smaller and rounder");

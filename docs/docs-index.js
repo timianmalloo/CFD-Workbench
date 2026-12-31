@@ -1896,7 +1896,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5307ff601bb2cf29d921fcbd31c33f4409431c354ef9c0872be196b2ad2e4cdc"
+      "sourceSha256": "801af2258337257f3ca9a805257b00418c3e3d7df936d47c2ce519a58d3663fe"
     },
     {
       "id": "architecture-entry",
@@ -4581,6 +4581,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "e8a4436a4e96122828f90787c0e14342ea630f7085d06136b47b364441896bca"
     },
     {
+      "id": "design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.md",
+      "title": "Design: briefs in many prompting styles, and how they are used at three levels",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - test data and a proposal (CN r5); no product code",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "tags": [
+        "council",
+        "assistant",
+        "brief",
+        "prompting-style",
+        "evaluation",
+        "replay",
+        "wing"
+      ],
+      "links": [
+        {
+          "to": "design-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-wing-council-benchmark",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
+    },
+    {
       "id": "design-byok-assistants",
       "path": "docs/design/byok-assistants.md",
       "title": "Design: Cross-Area Live BYOK LLM Assistants and Prior-Wave Non-Accessibility Carry-Forwards",
@@ -4884,7 +4921,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "515a9c81f5f6852f6d845afe5d90c904aec6826530f6292defb16f2a388917a1"
+      "sourceSha256": "9e9d4da743ecd643477353aeb85f9d4b2ce4b359111d5b25a65d66c10c1dec6a"
     },
     {
       "id": "design-cross-profile-abscissa",
@@ -9180,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b6eeeca9366476b2563e1150aa8e25a6689dadac0f5835dfe82a5729a1d30d77"
+      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
     },
     {
       "id": "domain-experts",
@@ -15287,7 +15324,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "eeeeda17047195a4eb8bb55828fb35c1b8cd8fba4b656add9685dd1b58b7767d"
+      "sourceSha256": "3adf6bdfef5c0fd6a898f78b4750b877e4dd2a6bae6ebb3b785a0609052c7657"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17462,7 +17499,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e8b1446bec5960594cd70b724bb2c41c37a8b061a7d3335d01dd858f197005e5"
+      "sourceSha256": "2955ef108a65761fd90cc7610b162a3a7937fd90687c0e83bf0b2451ecc70caa"
     },
     {
       "id": "kb-modern-wingfoil-benchmarks",
@@ -35805,8 +35842,14 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         }
       ],
-      "diagrams": [],
-      "sourceSha256": "ddec70695c9fc16c52e4bc41e51c88a86f021a5c2777c559c99b1b93e30baa96"
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "The flow",
+          "mermaid": "flowchart TD\n  A[Compose] --> B[Consent]\n  B -->|Not now| A\n  B -->|text, seat or model changed| B\n  B -->|Send| C[Round 1: drafts, then local check]\n  C -->|no valid answer, or fewer than two models left| X[Failed: read what came, promote nothing]\n  C --> E[Round 2: improve, then local check]\n  E --> F[Round 3: review]\n  F --> G[Round 4: summary]\n  C & E & F & G -->|Stop| Y[Stopped: read what came, promote nothing]\n  E & F & G -->|a model is lost, two or more left| H\n  G --> H[Result]\n  H -->|no draft can be promoted| N[Reason that most share, one next act] --> A\n  H -->|a draft can be promoted| P[Preview change]\n  P -->|the open wing was edited| P\n  P -->|the request changed, or a second run started| H\n  P -->|Close| H\n  P -->|Promote| R[Receipt]\n  R -->|Undo| H"
+        }
+      ],
+      "sourceSha256": "c00ce8546a3a9a977c69108a727b04259490335fbff57884be6e33cbb4c6ad8b"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -36429,6 +36472,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-ai-guided-design-notebook"
+    },
+    {
+      "id": "surface-design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.html",
+      "title": "Brief Style Corpus",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-brief-style-corpus"
     },
     {
       "id": "surface-design-byok-assistants",
@@ -38120,5 +38171,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "3b8f3606aa15b4e40a91aae1edd0c892d57d812c71dd883fb61e9f52b3bd7c29"
+  "graphSha256": "c9b7a591579633bbdbda5f39f95ebaf470920bd210f217f087c374e9ccd6be2b"
 };

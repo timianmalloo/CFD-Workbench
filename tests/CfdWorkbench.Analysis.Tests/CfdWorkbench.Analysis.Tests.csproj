@@ -5,6 +5,8 @@
   <ItemGroup><Content Include="..\..\DESIGN.md" Link="DESIGN.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <!-- The pinned eval v3 reply sets (track F, H6), replayed under LoopbackOnlyHandler. -->
   <ItemGroup><Content Include="..\fixtures\assistant-replies\eval-v3\*.json" LinkBase="fixtures\assistant-replies\eval-v3" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- The brief-style corpus, read by BriefStyleCorpusTests. -->
+  <ItemGroup><Content Include="..\fixtures\wing-brief\brief-styles.json" LinkBase="fixtures\wing-brief" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <!-- Ruling 347 item 9: the two wings the checked runs used, as cfd-run read them (MeshHashInvarianceTests). -->
   <ItemGroup><Content Include="..\..\src\CfdWorkbench.Desktop\Assets\example.foil" Link="fixtures\foils\example.foil" CopyToOutputDirectory="PreserveNewest" /><Content Include="..\..\docs\proof\fr077-speed-range\tapered.foil" Link="fixtures\foils\tapered.foil" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup>
