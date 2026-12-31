@@ -7,7 +7,6 @@ owner: "@timianmalloo"
 phase: eight waves, XS r13 (Rulings 438 D3 and 441 D7)
 tags: [vortex-lattice, induced-drag, trefftz, convergence]
 links:
-  - { to: proof-xs-r11-tip-strips, rel: depends-on }
   - { to: rulings, rel: implements }
 review-by: "2027-06-30"
 summary: >-
