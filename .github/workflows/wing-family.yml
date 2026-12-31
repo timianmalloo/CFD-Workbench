@@ -1,4 +1,4 @@
-# A proposal for .github/workflows/wing-family.yml (it runs only from there): the whole wing family on GitHub's free runners, by hand.
+# The whole wing family on GitHub's free runners, by hand (docs/proof/wing-family/README.md). No join and no push waits for it.
 # Meshes only, in memory: no WSL, no solver, no secret. Six parts a platform; a part that was cut off keeps the rows it has.
 name: wing-family
 on:
