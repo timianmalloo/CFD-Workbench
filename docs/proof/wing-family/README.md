@@ -70,6 +70,11 @@ the worst angle by 0.1 degrees or less at 1.40 um: the worst cell sits past the 
 63. The warnings stand at 35 and 30, and a run with 58 degrees once stalled. Such a wing needs a solve before anyone relies on it.
 Several passes are also thin: section 9 % passes at 69.87 degrees and MoustacheSurf at 69.68.
 
+## What the family does not hold yet (round 2)
+
+Small and large wing areas by name; a bend together with a narrow tip; the product's first cell of 1.25 um; a trailing edge of real thickness (FoilDSL 4.4). A tip that is moved up or down
+shows only in the box limit until the surface measure of FR-200 is in the table.
+
 ## The groups, and why each is there
 
 | Group | What it holds |
@@ -81,9 +86,7 @@ Several passes are also thin: section 9 % passes at 69.87 degrees and MoustacheS
 | base, span, taper, sweep, twist, thickness, crest, tip-radius, cap | One plain wing (span 900, root 120, tip 72 mm, 12 %), and one length changed at a time, so that a failure names its cause |
 | winglet | The last 6 % of the half span bent by 45 and 70 degrees, down and up |
 | threshold-chord, threshold-slope | Pairs on both sides of the two places where the mesher changes its method: a tip chord of 48 mm and a slope of 0.55 |
-| held back | Twelve wings that mix every length, seed 5077. They are drawn and checked, never meshed. The runner refuses them by name, so that a remedy can be judged on wings it was not tuned on |
-
-Wings with a trailing edge of real thickness join with FoilDSL 4.4.
+| held back | Twelve wings that mix every length, seed 5077. **Not looked at, not hidden:** their recipe stands in the code, the normal tests check that they are drawable, and anyone can open them. The runner refuses them by name so that nobody meshes them by accident. They judge a remedy only as long as no author has looked |
 
 ## How the numbers are taken
 
@@ -96,7 +99,8 @@ Wings with a trailing edge of real thickness join with FoilDSL 4.4.
 
 ## Planted faults
 
-`plant.sh` puts one fault into a copy of the mesher and compares the copy's wings with the table.
+`plant.sh` puts one fault into a copy of the mesher. The copy's wings are compared with the table, and the compact set of the normal tests runs on the copy: its witness must fail there, with
+the wing, the measure and the change in the message. The witnesses are radius10 for the tip, base for the nose pole and the trailing edge, and hard-r37 for the bend.
 
 | Regime | The fault | What the family says |
 |---|---|---|
@@ -110,5 +114,9 @@ Wings with a trailing edge of real thickness join with FoilDSL 4.4.
 - `run.sh <out.tsv> [names or groups]` measures the family in steps of about four minutes, and goes on where it stopped. A mesh takes 3 to 18 s, all of them about 20 minutes.
 - `table.py compare <before> <after>` names each wing that got better or worse, and by which number; exit 1 when one got worse. `groups` and `why`
   give the tables above.
-- Three wings run in the normal tests and must equal the table (about 40 s). A changed mesher therefore comes with a new table.
+- `table.py judge <now>` compares with the table of the parent on main, not with the one of the branch, so a table cannot move together with the code that broke it.
+- **To replace the table:** `table.py replace <now> <reason file>`. It writes one line into `table-log.txt`: how many wings got better, how many worse, and the reason file, which is
+  required. `table.py check` computes that line again and is red when it is missing or untrue. A test holds the last line to the hash of the table, also where git has no history.
+- A measure that is no finite number, an unknown result and an exception in one wing all count as worse, by name. The other wings of the run are still measured.
+- Four wings run in the normal tests and must equal the table in every measure. A changed mesher therefore comes with a new table.
 - `wing-family.yml` is a proposed workflow for GitHub's free runners. It has not run yet.

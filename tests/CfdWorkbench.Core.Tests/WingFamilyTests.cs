@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using CfdWorkbench.Core;
 using Xunit;
 
@@ -72,23 +73,63 @@ public class WingFamilyTests
     }
 
     /// <summary>
-    /// The compact set, one wing for each way in which the mesher works: a rounded corner, a steep closing tip with a crest, and a steep bend.
-    /// A result other than the table's fails here, better or worse: a changed mesher comes with a new table.
+    /// A table that was replaced says so. table-log.txt ends with the line that names this table by its hash: what the replacement cost against
+    /// the parent's table, and the file with the reason. table.py check holds that line against the parent on main, which needs git's history.
+    /// </summary>
+    [Fact]
+    public void Family_TheTableIsTheOneThatItsLogNames()
+    {
+        string last = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Table)!, "table-log.txt")).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1];
+        string hash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Table)));
+        Assert.True(last == "first table: sha256 " + hash || last.StartsWith("table replaced: ", StringComparison.Ordinal) && last.Contains($"; sha256 {hash} after ", StringComparison.Ordinal),
+            $"table.tsv was changed, and table-log.txt does not say so: its last line is '{last}', the table is {hash}. Use table.py replace, which needs a reason file.");
+    }
+
+    /// <summary>An exception inside one wing is a row of that wing: the other wings are still measured.</summary>
+    [Fact]
+    public void Family_AnExceptionInOneWing_IsTheRowCrash_AndARefusalIsRefused()
+    {
+        var wing = WingFamily.All().Single(w => w.Name == "base");
+        var crash = Fields(WingFamilyMeasure.Row(wing, 1.40, (_, _) => throw new IndexOutOfRangeException()));
+        Assert.Equal(("base", "1.40", "crash", nameof(IndexOutOfRangeException), "-"), (crash["wing"], crash["cell_um"], crash["result"], crash["failed"], crash["weight"]));
+        var refused = Fields(WingFamilyMeasure.Row(wing, 1.40, (_, _) => throw new ContractError("CFD-MESH-TIP", "x")));
+        Assert.Equal(("refused", "CFD-MESH-TIP"), (refused["result"], refused["failed"]));
+        var unread = Fields(WingFamilyMeasure.Row(new WingFamily.Wing("base", "unread", () => throw new IOException()), 1.40));
+        Assert.Equal(("crash", nameof(IOException)), (unread["result"], unread["failed"]));
+    }
+
+    /// <summary>
+    /// The compact set: a witness for each regime of the mesher, and each one is proved to see a fault planted there (plant.sh). radius10 stands
+    /// for the tip, base for the nose pole and for the trailing edge, hard-r37 for a bent tip; winglet-45 for a steep bend that passes.
+    /// Every measure must be the table's, better or worse: a changed mesher comes with a new table, and that with its line in table-log.txt.
     /// </summary>
     [Theory]
-    [InlineData("recipe-Tapered", 1.40)]
-    [InlineData("closing-sheared-ellipse-gull5", 1.40)]
-    [InlineData("winglet-45", 1.40)]
-    public void Family_CompactSet_MeshesAsTheTableSays(string name, double cell)
+    [InlineData("radius10")]
+    [InlineData("base")]
+    [InlineData("hard-r37")]
+    [InlineData("winglet-45")]
+    public void Family_CompactSet_MeshesAsTheTableSays(string name)
     {
-        var held = Read(Table)[Key(name, cell)];
-        var now = Fields(WingFamilyMeasure.Row(WingFamily.All().Single(w => w.Name == name), cell));
-        Assert.Equal((held["revision"], held["result"], held["failed"], held["cells"]), (now["revision"], now["result"], now["failed"], now["cells"]));
-        foreach (string column in new[] { "margin", "skewness", "weight", "growth_max", "ratio_layers", "ratio_core_seam", "ratio_tip_plane", "h_nose_um", "h_tip_um", "h_cap_um", "deviation_mm" })
-        {
-            double before = double.Parse(held[column], CultureInfo.InvariantCulture), after = double.Parse(now[column], CultureInfo.InvariantCulture);
-            Assert.True(Math.Abs(after - before) <= 0.002 * Math.Max(1, Math.Abs(before)), $"{name}: {column} is {now[column]}, and {held[column]} in the table");
-        }
+        const double Cell = 1.40;
+        var held = Read(Table)[Key(name, Cell)];
+        var now = Fields(WingFamilyMeasure.Row(WingFamily.All().Single(w => w.Name == name), Cell));
+        var changed = WingFamilyMeasure.Columns.Where(c => c is not ("seconds" or "processor") && !c.EndsWith("_at", StringComparison.Ordinal) && !Same(held[c], now[c]))
+            .Select(c => $"{c} {held[c]} -> {now[c]}").ToArray();
+        Assert.True(changed.Length == 0, FormattableString.Invariant($"{name} at {Cell:0.00} um is not as in table.tsv: ") + string.Join("; ", changed));
+    }
+
+    /// <summary>
+    /// Equal text, or two finite numbers that differ by at most 0.2 %, or by one and a half steps of the last digit that the table keeps: the last
+    /// bits of a coordinate differ between x64 and ARM64. No number that is not finite equals another.
+    /// </summary>
+    private static bool Same(string before, string after)
+    {
+        if (!double.TryParse(before, NumberStyles.Float, CultureInfo.InvariantCulture, out double a) || !double.TryParse(after, NumberStyles.Float, CultureInfo.InvariantCulture, out double b))
+            return before == after;
+        if (!double.IsFinite(a) || !double.IsFinite(b)) return false;
+        int point = before.IndexOf('.', StringComparison.Ordinal);
+        if (point < 0) return before == after;
+        return Math.Abs(b - a) <= Math.Max(0.002 * Math.Abs(a), 1.5 * Math.Pow(10, point + 1 - before.Length));
     }
 
     private static string Key(string wing, double cell) => FormattableString.Invariant($"{wing} {cell:0.00}");

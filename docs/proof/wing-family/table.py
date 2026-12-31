@@ -1,15 +1,26 @@
 """The wing family's table: what a change of the mesher did to each wing, and the counts by group.
 
 table.py compare <before.tsv> <after.tsv>   one line for each wing and first cell that got better or worse; exit 1 when one got worse
+table.py judge <now.tsv> [branch]           the same against the stored table of the parent on that branch (origin/main); see `baseline`
+table.py check [branch]                     only that the stored table is the parent's, or that table-log.txt says what its replacement cost
+table.py replace <now.tsv> <reason file> [branch]   stores a new table and writes that line
 table.py groups <table.tsv>                 the counts by group, as a Markdown table
 table.py why <table.tsv>                    the failures by group: which limit, how many, and the place of the worst value
 table.py processor <table.tsv> <Arm64|X64>   exit 1 when a row was measured on another processor than the one named
-table.py self-test                          the comparison sees each kind of change, and no change where there is none
+
+Its tests: test_table.py.
 """
 import collections
+import hashlib
+import math
+from pathlib import Path
+import subprocess
 import sys
 
 FAITHFUL_MM = 0.3  # Ruling 436: above it a run is flagged; Ruling 439 D5: only meshes within it count.
+ROOT = Path(__file__).resolve().parents[3]
+PLACE = "docs/proof/wing-family"
+MEASURED = ("pass", "fail")  # The results that come with measures. "refused": the mesher said no. Every other word is a loss.
 
 # Column, the direction that is better, and the smallest change that is told: absolute, or a share of the value where it ends in %.
 MEASURES = [
@@ -18,32 +29,41 @@ MEASURES = [
     ("growth_p95", -1, "0.002"), ("growth_max", -1, "0.05"),
     ("ratio_layers", -1, "5%"), ("ratio_core_seam", -1, "5%"), ("ratio_tip_plane", -1, "5%"), ("ratio_span", -1, "5%"), ("ratio_other", -1, "5%"),
     ("h_nose_um", -1, "3%"), ("h_trailing_um", -1, "3%"), ("h_surface_um", -1, "3%"), ("h_tip_um", -1, "3%"), ("h_cap_um", -1, "3%"),
-    ("h_max_um", -1, "3%"), ("tilt_outer_deg", -1, "1"), ("tilt_corner_deg", -1, "1"), ("deviation_mm", -1, "0.02"), ("cells", -1, "5%"),
+    ("h_max_um", -1, "3%"), ("tilt_outer_deg", -1, "1"), ("tilt_corner_deg", -1, "1"), ("deviation_mm", -1, "0.02"), ("cap_mm", -1, "0.02"), ("cells", -1, "5%"),
 ]
 
 
-def read(path):
-    with open(path, encoding="utf-8") as file:
-        lines = [line.rstrip("\r\n").split("\t") for line in file if line.strip()]
+def parse(text, name):
+    lines = [line.split("\t") for line in text.splitlines() if line.strip()]
+    if not lines:
+        raise SystemExit(f"{name}: no table")
     rows = {}
     for line in lines[1:]:
-        row = dict(zip(lines[0], line, strict=True))
+        if len(line) != len(lines[0]):
+            raise SystemExit(f"{name}: a row of {len(line)} columns under a head of {len(lines[0])}: {line[:3]}")
+        row = dict(zip(lines[0], line))
         key = (row["wing"], row["cell_um"])
         if key in rows:
-            raise SystemExit(f"{path}: {key} stands twice")
+            raise SystemExit(f"{name}: {key} stands twice")
         rows[key] = row
     return rows
 
 
+def read(path):
+    return parse(Path(path).read_text(encoding="utf-8"), path)
+
+
 def number(row, column):
+    """The measure, or None where it is no finite number: a NaN compares as neither more nor less, so it must never reach a comparison."""
     try:
-        return float(row[column])
-    except ValueError:
+        value = float(row[column])
+    except (KeyError, ValueError):
         return None
+    return value if math.isfinite(value) else None
 
 
 def off(row):
-    """The larger of the outline's distance and the height of a cap that the mesh leaves out, in mm; None when nothing was measured."""
+    """The larger of the outline's distance and the height of a cap that the mesh leaves out, in mm; None when one was not measured."""
     parts = [number(row, "deviation_mm"), number(row, "cap_mm")]
     return None if None in parts else max(parts)
 
@@ -53,46 +73,132 @@ def faithful(row):
 
 
 def rank(row):
-    return 0 if row["result"] == "refused" else 1 if row["result"] == "fail" else 2 if not faithful(row) else 3
+    return {"refused": 1, "fail": 2, "pass": 4 if faithful(row) else 3}.get(row["result"], 0)
 
 
-NAMES = ["refused by the mesher", "over a limit", "passes, not the drawn shape", "passes within 0.3 mm"]
+NAMES = ["no result", "refused by the mesher", "over a limit", "passes, not the drawn shape", "passes within 0.3 mm"]
 
 
-def compare(before, after):
-    """The lines to print, and how many wings got worse."""
-    lines, worse, better, same = [], 0, 0, 0
-    for key in sorted(before.keys() | after.keys()):
-        name = f"{key[0]} at {key[1]} um"
-        if key not in before or key not in after:
-            lines.append(f"{'NEW  ' if key not in before else 'GONE '} {name}: {NAMES[rank(after.get(key) or before[key])]}")
-            worse += key not in after
-            continue
-        old, new = before[key], after[key]
-        down, up = [], []
-        if old["deviation_kind"] != new["deviation_kind"] and "refused" not in (old["result"], new["result"]):
-            raise SystemExit(f"{name}: the deviation is '{old['deviation_kind']}' in one table and '{new['deviation_kind']}' in the other; measure both alike")
-        if rank(old) != rank(new):
-            (up if rank(new) > rank(old) else down).append(f"{NAMES[rank(old)]} -> {NAMES[rank(new)]} ({new['failed']})")
-        for column, direction, least in MEASURES:
-            a, b = number(old, column), number(new, column)
-            if a is None or b is None:
-                continue
+def changes(old, new):
+    """What got worse and what got better, each by name."""
+    down, up = [], []
+    if rank(new) == 0:
+        return [f"the result is {new['result']!r} ({new['failed']}), and it was {old['result']!r}"], []
+    if rank(old) != rank(new):
+        (up if rank(new) > rank(old) else down).append(f"{NAMES[rank(old)]} -> {NAMES[rank(new)]} ({new['failed']})")
+    if new["result"] not in MEASURED:
+        return down, up
+    for column, direction, least in MEASURES:
+        a, b = number(old, column), number(new, column)
+        if b is None:
+            down.append(f"{column} {old.get(column)} -> {new.get(column)!r}, no finite number")
+        elif a is not None:
             step = abs(a) * float(least[:-1]) / 100 if least.endswith("%") else float(least)
             if abs(b - a) > step + 1e-12:
                 (up if (b - a) * direction > 0 else down).append(f"{column} {old[column]} -> {new[column]}")
-        # A lost verdict, or a margin, a shape or a cell that got worse without one, is worse: gains elsewhere do not cancel it.
-        if down:
+        elif old["result"] in MEASURED:
+            up.append(f"{column} {old.get(column)!r} -> {new[column]}")
+    return down, up
+
+
+def compare(before, after):
+    """The lines to print, and how many wings got worse. A gain elsewhere does not cancel a loss."""
+    lines, worse, better, same = [], 0, 0, 0
+    for key in sorted(before.keys() | after.keys()):
+        name = f"{key[0]} at {key[1]} um"
+        if key not in after:
+            lines.append(f"GONE   {name}: {NAMES[rank(before[key])]}")
             worse += 1
-        elif up:
-            better += 1
-        else:
+            continue
+        if key not in before:
+            down, up = changes(after[key], after[key])
+            lines.append(f"{'WORSE' if down else 'NEW'} {name}: {'; '.join(down) or NAMES[rank(after[key])]}")
+            worse += bool(down)
+            continue
+        old, new = before[key], after[key]
+        if old["deviation_kind"] != new["deviation_kind"] and old["result"] in MEASURED and new["result"] in MEASURED:
+            raise SystemExit(f"{name}: the deviation is '{old['deviation_kind']}' in one table and '{new['deviation_kind']}' in the other; measure both alike")
+        down, up = changes(old, new)
+        if not down and not up:
             same += 1
             continue
+        worse, better = worse + bool(down), better + (not down)
         lines.append(f"{'WORSE' if down else 'BETTER'} {name}: " + "; ".join(down + ([f"better: {', '.join(up)}"] if down and up else up)))
     lines.append(f"{worse} worse, {better} better, {same} the same; within {FAITHFUL_MM} mm and passing: "
                  f"{sum(map(faithful, before.values()))} -> {sum(map(faithful, after.values()))}")
     return lines, worse
+
+
+def git(root, *arguments):
+    """The answer in bytes; None when git gives none."""
+    done = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=60)
+    return done.stdout if done.returncode == 0 else None
+
+
+def parent_files(root, branch):
+    """(the parent, its table, its log). The parent is where this branch left the named one; on that branch itself, the commit before."""
+    commit = lambda name: (git(root, "rev-parse", "--verify", "--quiet", name + "^{commit}") or b"").decode().strip()
+    base = (git(root, "merge-base", "HEAD", branch) or b"").decode().strip()
+    if not base:
+        raise SystemExit(f"no parent of HEAD on {branch} is to be had here (a shallow checkout?); fetch it, this check does not pass without it")
+    if base == commit("HEAD"):
+        base = commit("HEAD^1")
+        if not base:
+            raise SystemExit("HEAD has no parent here (a shallow checkout?); fetch it, this check does not pass without it")
+    return base, git(root, "show", f"{base}:{PLACE}/table.tsv"), git(root, "show", f"{base}:{PLACE}/table-log.txt")
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def line_for(root, before, now, reason):
+    path = (root / reason).resolve()
+    if not path.is_relative_to(root.resolve()) or not path.is_file() or not path.read_text(encoding="utf-8").strip():
+        raise SystemExit(f"the reason file '{reason}' is not in the repository, or says nothing")
+    lines, worse = compare(parse(before.decode("utf-8"), "the parent's table"), parse(now.decode("utf-8"), "the new table"))
+    better = sum(line.startswith("BETTER") for line in lines)
+    return f"table replaced: {better} better, {worse} worse, reason {reason}; sha256 {sha(now)} after {sha(before)}"
+
+
+def baseline(root=ROOT, branch="origin/main"):
+    """
+    (the rows to compare with, the line that says where they come from). A change of the mesher is judged by the parent's table. The branch's
+    own table takes its place only where table-log.txt adds the one line that says what the replacement cost and why, and that line is true.
+    """
+    base, before, log_before = parent_files(root, branch)
+    now, log = (root / PLACE / "table.tsv").read_bytes(), (root / PLACE / "table-log.txt").read_text(encoding="utf-8")
+    old_lines, lines = (log_before or b"").decode("utf-8").splitlines(), log.splitlines()
+    if lines[:len(old_lines)] != old_lines:
+        raise SystemExit(f"{PLACE}/table-log.txt: a line that {base[:9]} has was changed or taken out")
+    added = lines[len(old_lines):]
+    if before is None:
+        expected = f"first table: sha256 {sha(now)}"
+        if added != [expected]:
+            raise SystemExit(f"{PLACE}/table-log.txt: the parent {base[:9]} has no table, so the log holds one line: {expected}")
+        return parse(now.decode("utf-8"), "table.tsv"), expected
+    if now == before:
+        if added:
+            raise SystemExit(f"{PLACE}/table-log.txt: a new line, and the table is the one of {base[:9]}")
+        return parse(before.decode("utf-8"), "the parent's table"), f"the table of the parent {base[:9]}"
+    if len(added) != 1:
+        raise SystemExit(f"{PLACE}/table.tsv is not the one of {branch} ({base[:9]}), and {PLACE}/table-log.txt does not say so in one new line: "
+                         "table.py replace <now.tsv> <reason file>")
+    reason = added[0].partition(", reason ")[2].partition(";")[0]
+    expected = line_for(root, before, now, reason)
+    if added[0] != expected:
+        raise SystemExit(f"{PLACE}/table-log.txt says: {added[0]}\nand it is: {expected}")
+    return parse(now.decode("utf-8"), "table.tsv"), expected
+
+
+def replace(root, branch, path, reason):
+    """Stores a new table, and the line in place of one that this branch had added before."""
+    _, before, log_before = parent_files(root, branch)
+    now = Path(path).read_bytes().replace(b"\r\n", b"\n")
+    line = line_for(root, before, now, reason) if before is not None else f"first table: sha256 {sha(now)}"
+    (root / PLACE / "table.tsv").write_bytes(now)
+    (root / PLACE / "table-log.txt").write_bytes((log_before or b"") + line.encode("utf-8") + b"\n")
+    return line
 
 
 def by_group(rows):
@@ -126,45 +232,36 @@ def why(rows):
                 continue
             parts = [f"{f} {row.get({'non-orthogonality': 'nonorth_deg'}.get(f, f), '')} at {row[PLACES[f] + '_at']}" if f in PLACES else f
                      for f in row["failed"].split(",") if f != "-"]
-            if off(row) is not None and off(row) > FAITHFUL_MM:
+            if off(row) is None and row["result"] in MEASURED:
+                parts.append("its distance from the drawing is no number")
+            elif off(row) is not None and off(row) > FAITHFUL_MM:
                 parts.append(f"{off(row):.1f} mm off the drawing" + (" (the cap)" if number(row, "cap_mm") > number(row, "deviation_mm") else ""))
             lines.append(f"{name}\t{row['wing']}\t{row['cell_um']}\t{row['result']}\t" + "; ".join(parts))
     return lines
 
 
-def self_test():
-    base = {column: "1" for column, _, _ in MEASURES} | {"wing": "a", "cell_um": "1.40", "group": "g", "result": "pass", "failed": "-",
-                                                         "deviation_kind": "plan", "deviation_mm": "0.1", "cap_mm": "0"}
-    def told(**change):
-        return compare({("a", "1.40"): base}, {("a", "1.40"): base | change})
-    assert told()[1] == 0 and told()[0][-1].startswith("0 worse, 0 better, 1 the same")
-    assert told(result="fail", failed="weight")[1] == 1
-    assert told(deviation_mm="0.4")[1] == 1 and "not the drawn shape" in told(deviation_mm="0.4")[0][0]
-    assert told(margin="0.9")[1] == 1 and told(margin="1.1")[0][0].startswith("BETTER")
-    assert told(margin="0.9", weight="2")[0][0].startswith("WORSE") and "better: weight" in told(margin="0.9", weight="2")[0][0]
-    assert told(h_tip_um="1.02")[1] == 0 and told(h_tip_um="1.05")[1] == 1
-    assert compare({("a", "1.40"): base}, {})[1] == 1
-    try:
-        told(deviation_kind="surface")
-    except SystemExit:
-        return ["self-test: all rows as expected"]
-    raise AssertionError("two kinds of deviation were compared")
-
-
 def main(arguments):
-    if arguments[:1] == ["compare"] and len(arguments) == 3:
-        lines, worse = compare(read(arguments[1]), read(arguments[2]))
-    elif arguments[:1] == ["groups"] and len(arguments) == 2:
-        lines, worse = groups(read(arguments[1])), 0
-    elif arguments[:1] == ["why"] and len(arguments) == 2:
-        lines, worse = why(read(arguments[1])), 0
-    elif arguments[:1] == ["processor"] and len(arguments) == 3:
-        others = [key for key, row in read(arguments[1]).items() if row["processor"] != arguments[2]]
-        lines, worse = [f"{len(others)} rows were not measured on {arguments[2]}"], len(others)
-    elif arguments == ["self-test"]:
-        lines, worse = self_test(), 0
-    else:
-        raise SystemExit(__doc__)
+    worse = 0
+    match arguments:
+        case ["compare", before, after]:
+            lines, worse = compare(read(before), read(after))
+        case ["judge", now, *rest] if len(rest) < 2:
+            rows, said = baseline(ROOT, *rest)
+            print(said, flush=True)
+            lines, worse = compare(rows, read(now))
+        case ["check", *rest] if len(rest) < 2:
+            lines = [baseline(ROOT, *rest)[1]]
+        case ["replace", now, reason, *rest] if len(rest) < 2:
+            lines = [replace(ROOT, *(rest or ["origin/main"]), now, reason)]
+        case ["groups", path]:
+            lines = groups(read(path))
+        case ["why", path]:
+            lines = why(read(path))
+        case ["processor", path, name]:
+            worse = sum(row["processor"] != name for row in read(path).values())
+            lines = [f"{worse} rows were not measured on {name}"]
+        case _:
+            raise SystemExit(__doc__)
     print("\n".join(lines))
     return 1 if worse else 0
 

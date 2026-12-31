@@ -28,21 +28,31 @@ internal static class WingFamilyMeasure
         "tilt_outer_deg", "tilt_corner_deg", "deviation_mm", "deviation_kind", "cap_mm", "tip_chord_mm", "tip_slope", "cells", "seconds", "processor"
     ];
 
-    internal static string Row(WingFamily.Wing wing, double cellMicrometres)
+    /// <summary>
+    /// The row of one wing. An exception that is no refusal of the mesher is the row "crash" with its name, so that one wing cannot take the rest
+    /// of a run with it, and so that the comparison sees it: table.py counts it as worse, whatever stood there before.
+    /// </summary>
+    internal static string Row(WingFamily.Wing wing, double cellMicrometres, Func<byte[], double, StructuredWingMeshData>? build = null)
     {
-        byte[] source = wing.Source();
+        build ??= (source, cell) => StructuredWingMesh.Build(source, cell, new DomainExtents());
         var clock = Stopwatch.StartNew();
         var row = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["group"] = wing.Group, ["wing"] = wing.Name, ["cell_um"] = F(cellMicrometres, "0.00"), ["revision"] = StructuredWingMesh.Revision.ToString(CultureInfo.InvariantCulture),
-            ["tip_slope"] = F(WingFamily.TipSlope(source), "0.000")
+            ["processor"] = RuntimeInformation.ProcessArchitecture.ToString()
         };
-        var tip = Placement.PlacedSections(source, [1.0], Placement.ChordGrid(201))[0];
-        row["tip_chord_mm"] = F((tip.Upper[^1].X - tip.Upper[0].X) * 1000, "0.00");
-        row["cap_mm"] = F(FoilSource.Parse(source).Definition is { Tip: "rounded" } d ? TipCapMath.MaxHalfThicknessMeters(tip) * d.TipCapRatio * 1000 : 0, "0.000");
-        try { Measure(source, StructuredWingMesh.Build(source, cellMicrometres * 1e-6, new DomainExtents()), row); }
+        try
+        {
+            byte[] source = wing.Source();
+            row["tip_slope"] = F(WingFamily.TipSlope(source), "0.000");
+            var tip = Placement.PlacedSections(source, [1.0], Placement.ChordGrid(201))[0];
+            row["tip_chord_mm"] = F((tip.Upper[^1].X - tip.Upper[0].X) * 1000, "0.00");
+            row["cap_mm"] = F(FoilSource.Parse(source).Definition is { Tip: "rounded" } d ? TipCapMath.MaxHalfThicknessMeters(tip) * d.TipCapRatio * 1000 : 0, "0.000");
+            Measure(source, build(source, cellMicrometres * 1e-6), row);
+        }
         catch (ContractError e) { row["result"] = "refused"; row["failed"] = e.Code; }
-        row["processor"] = RuntimeInformation.ProcessArchitecture.ToString();
+        // The boundary of one wing, as the harness's own Check: every other exception is a result of that wing.
+        catch (Exception e) { row["result"] = "crash"; row["failed"] = e.GetType().Name; Console.Error.WriteLine($"{wing.Name} at {cellMicrometres} um: {e}"); }
         row["seconds"] = F(clock.Elapsed.TotalSeconds, "0.0");
         return string.Join('\t', Columns.Select(c => row.GetValueOrDefault(c, "-")));
     }
