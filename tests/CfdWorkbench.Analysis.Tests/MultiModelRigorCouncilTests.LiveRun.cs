@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
@@ -25,6 +26,7 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilLive_Mend_SecondFaultGetsASecondMend", SecondMend);
         Check("CouncilLive_Mend_AfterTwoTheDraftFailsWithItsFaultNamed", TwoMendsThenFailed);
         Check("CouncilLive_Mend_DoesNotHoldUpTheOthers", MendRunsBesideTheOthers);
+        Check("CouncilLive_Mend_ThatCannotBeSentDoesNotCostTheSeat", FailedMendKeepsTheSeat);
         Check("CouncilLive_Closing_PassesToTheNextSeatThatAnswered", ClosingPassesOn);
         Check("CouncilLive_NoTimeLimit_IsPromisedOrSet", NoTimeLimit);
         Check("CouncilLive_Bounds_CoverMendsAndSuccessionAndCostIsStated", BoundsAndCost);
@@ -33,6 +35,12 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilLive_Progress_NamesStateAndWaitPerModel", ProgressPerModel);
         Check("CouncilLive_Skip_OfAMendKeepsTheSeatAndTheDraft", SkipMend);
         Check("CouncilLive_Skip_OfTheCloserPassesTheRoleOn", SkipCloser);
+        Check("CouncilLive_Money_MeasuresTheFirstLiveRun", MeasuresTheFirstRun);
+        Check("CouncilLive_Money_StopHoldsBackTheNextStageAndKeepsTheAnswers", StopBeforeTheNextStage);
+        Check("CouncilLive_Money_ClosingAnswerGoesBeforeMends", ClosingBeforeMends);
+        Check("CouncilLive_Money_ReachedLimitStopsARepeat", StopHoldsBackARepeat);
+        Check("CouncilLive_Money_StopHoldsInARecipeCouncil", StopInARecipeCouncil);
+        Check("CouncilLive_Money_WordsNameOverrunAndUncountedModels", StopWords);
     }
 
     private static string DraftFile(string name) => File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(),
@@ -198,6 +206,21 @@ internal static partial class MultiModelRigorCouncilTests
         Require(mendedFirst, "The mend waited for the slowest model of the stage.");
     }
 
+    private static void FailedMendKeepsTheSeat()
+    {
+        string draft = DraftFile("mako-784-draft.foil");
+        var fx = new Fixture(FourSettings(), [A, O]);
+        var consent = NativeConsent(fx);
+        fx.Handler.Respond = (req, _) => Task.FromResult(IsMend(req)
+            ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") }
+            : SourceReply(req, consent.Packet.PacketBlake3, "A view.", req is { Provider: A, Stage: "open" } ? draft : ""));
+        var result = fx.Council.RunDetailedAsync(consent with { Accepted = true }).GetAwaiter().GetResult();
+        Equal("SourceComplete", result.Outcome.ToString(), "A mend is optional: its failure may not end a council of two.");
+        Equal(4, fx.Handler.Seen.Count(IsMend), "Two mends, each sent twice.");
+        Equal(draft, CouncilDesignReview.Read(result.Report).Single(a => a.FoilDsl.Length > 0).FoilDsl);
+        Equal(2, result.Report.Facts.Count(f => f.Kind == "draft-mend" && !f.Data.GetProperty("received").GetBoolean()));
+    }
+
     private static void ClosingPassesOn()
     {
         // In the live run the coordinator was cut off in all four stages, and three paid answers gave no closing word.
@@ -225,9 +248,11 @@ internal static partial class MultiModelRigorCouncilTests
         Require(costs.All(c => c.Likely > 0 && c.Highest > c.Likely), "A figure is missing.");
         // Fable, highest: 8 calls sent twice, 128,000 tokens at 40 dollars a million each, before any input.
         Require(costs[0].Highest > 16 * 128_000 * 40m / 1_000_000m, $"The highest figure is no bound: {costs[0].Highest}");
-        string text = string.Join("\n", CouncilDesignReview.Disclosures(consent));
-        foreach (string needed in new[] { "likely $", "at most $", "likely 17 calls", "at most 32 calls (64 requests", CouncilModelTable.ReadOn, "sets no limit on money" })
-            Require(text.Contains(needed, StringComparison.Ordinal), $"The preview does not say: {needed}\n{text}");
+        var lines = CouncilDesignReview.CostLines(consent);
+        Require(lines[0].StartsWith("Likely cost: $", StringComparison.Ordinal) && lines[0].Contains("for 17 calls. Basis: ") && lines[0].Contains(CouncilModelTable.ReadOn) &&
+            lines[0].Contains("The length of claude-fable-5-2 is assumed."), "The first line is not the likely figure with its basis: " + lines[0]);
+        Require(lines[1].StartsWith("At most $", StringComparison.Ordinal) && lines[1].Contains("for 32 calls (64 requests)"), lines[1]);
+        Equal("No money stop is set.", lines[2]);
         // The long-prompt price holds for the whole request.
         var gpt = CouncilModelTable.Find("gpt-6.3-astra")!;
         Equal(271_999 * 8m / 1_000_000m, gpt.Price(271_999, 0));
@@ -239,10 +264,9 @@ internal static partial class MultiModelRigorCouncilTests
         var consent = NativeConsent(new Fixture(FourSettings(anthropicModel: "claude-fable-9"), [A, O, G, X]));
         var cost = CouncilModelTable.Estimate(consent, 10_000)[0];
         Require(cost is { Likely: null, Highest: null } && CouncilModelTable.Text(cost) == "price not known", "An unknown price has a figure.");
-        Require(CouncilModelTable.Text(consent, 10_000).Contains("Price not known for claude-fable-9, so its cost comes on top", StringComparison.Ordinal), "The sum hides the unknown price.");
-        var pair = consent with { Seats = [consent.Seats[0]] };
-        Require(CouncilModelTable.Text(pair, 10_000).StartsWith("Cost: price not known (claude-fable-9)", StringComparison.Ordinal) &&
-            !CouncilModelTable.Text(pair, 10_000).Contains('$'), CouncilModelTable.Text(pair, 10_000));
+        Require(CouncilModelTable.CostLines(consent, 10_000)[0].Contains("Price not known for claude-fable-9; its cost comes on top.", StringComparison.Ordinal), "The sum hides the unknown price.");
+        string alone = string.Join(' ', CouncilModelTable.CostLines(consent with { Seats = [consent.Seats[0]] }, 10_000));
+        Require(alone.StartsWith("Likely cost: price not known (claude-fable-9)", StringComparison.Ordinal) && !alone.Contains('$'), alone);
     }
 
     private static void StageFactsFirst()
@@ -305,6 +329,98 @@ internal static partial class MultiModelRigorCouncilTests
         Equal("SourceComplete", result.Outcome.ToString());
         Require(CouncilDesignReview.StatusText(result.Report)!.Contains("OpenAI-compatible closed the review in place of Anthropic (skipped by user)"),
             CouncilDesignReview.StatusText(result.Report)!);
+    }
+
+    private static CouncilRunResult StoppedRun(decimal stop, Func<Request, string> draft, out Fixture fx, AssistantSettings? settings = null)
+    {
+        fx = new Fixture(settings ?? FourSettings(), [A, O, G, X]);
+        var consent = NativeConsent(fx);
+        fx.Handler.Respond = (req, _) => Task.FromResult(SourceReply(req, consent.Packet.PacketBlake3, "A view.", draft(req)));
+        return fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = stop }).GetAwaiter().GetResult();
+    }
+
+    private static void MeasuresTheFirstRun()
+    {
+        // The usage that the providers reported on 2026-12-31. Google and xAI give the thinking beside the answer.
+        decimal? Cost(AssistantProviderKind kind, string model, params (int In, int? Out, int? Thoughts)[] calls) =>
+            calls.Sum(c => CouncilModelTable.Measured(kind, model, c.In, c.Out, c.Thoughts));
+        Equal(3.45m, Math.Round(Cost(A, "claude-fable-5-2", (7307, 16384, null), (19510, 16384, null), (31453, 16384, null), (45840, 16384, null))!.Value, 2));
+        Equal(0.76m, Math.Round(Cost(O, "gpt-6.3-astra", (5384, 4509, 313), (13448, 4780, 117), (12692, 3281, 152))!.Value, 2, MidpointRounding.ToPositiveInfinity));
+        Equal(0.61m, Math.Round(Cost(G, "gemini-4-carbon", (7084, null, 8192), (15967, null, 8192), (24489, 2177, 2635))!.Value, 2));
+        Equal(1.23m, Math.Round(Cost(X, "grok-4.7", (6719, 4115, 75644), (14858, 3818, 78096), (14699, 4202, 26316))!.Value, 2));
+        Equal(null, CouncilModelTable.Measured(A, "claude-fable-9", 7307, 16384, null), "An unknown price has no cost, not zero.");
+        Equal(null, CouncilModelTable.Measured(A, "claude-fable-5-2", null, null, null), "A reply without usage has no cost, not zero.");
+    }
+
+    private static void StopBeforeTheNextStage()
+    {
+        // The four opening answers cost 0.0076 dollars by the usage of the replies. All four are out when the limit is reached.
+        var run = StoppedRun(0.005m, _ => "", out var fx);
+        Equal(4, fx.Handler.Seen.Count, "A new call started after the limit, or a running one was cut.");
+        Equal("SourcePartial", run.Outcome.ToString());
+        Equal("WING-COUNCIL-MONEY-STOP", run.StopCode);
+        var stored = WingCouncilReport.Read(run.Report.ToJsonBytes());
+        Equal(4, stored.Facts.Count(f => f.Kind == "model-answer"));
+        string text = CouncilDesignReview.StatusText(stored)!;
+        Require(text.Contains("Stopped at your limit of $0.01.") && text.Contains("What they gave is kept."), text);
+        Require(CouncilModelTable.MeasuredText(stored.Facts) == "Measured cost: $0.01 at list prices.", CouncilModelTable.MeasuredText(stored.Facts)!);
+        // Off by default: the same replies without a stop run to the end.
+        LiveRun(_ => ("A view.", ""), out var free);
+        Equal(13, free.Handler.Seen.Count);
+    }
+
+    private static void ClosingBeforeMends()
+    {
+        string draft = DraftFile("mako-784-draft.foil");
+        // One dollar is far above what these small replies cost and below what a mend and the closing answer are likely to need.
+        var run = StoppedRun(1m, r => r is { Provider: X, Stage: "open" } ? draft : "", out var fx);
+        Equal(0, fx.Handler.Seen.Count(IsMend), "A mend took money that the closing answer needs.");
+        Equal("SourceComplete", run.Outcome.ToString());
+        Require(CouncilDesignReview.Events(run.Report).Any(e => e.Contains("grok-4.7") && e.Contains("the closing answer goes first")), "The result does not say why there was no mend.");
+        // Room for both: the mend goes out.
+        StoppedRun(50m, r => r is { Provider: X, Stage: "open" } ? IsMend(r) ? CouncilSourceReply.Example : draft : "", out var rich);
+        Equal(1, rich.Handler.Seen.Count(IsMend));
+    }
+
+    private static void StopHoldsBackARepeat()
+    {
+        using var firstDone = new ManualResetEventSlim();
+        var fx = new Fixture(FourSettings(), [A, O, G, X]);
+        var consent = NativeConsent(fx);
+        fx.Handler.Respond = async (req, ct) =>
+        {
+            if (req.Provider == A) return SourceReply(req, consent.Packet.PacketBlake3, "A view.", "");
+            await Task.Run(() => firstDone.Wait(TimeSpan.FromSeconds(20), ct), ct);
+            return req.Provider == G ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") }
+                : SourceReply(req, consent.Packet.PacketBlake3, "A view.", "");
+        };
+        var result = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 0.002m }, new SimpleProgress<CouncilProgressUpdate>(u =>
+        {
+            if (u.Seats.Any(s => s.ProviderKind == A && s.State == "done")) firstDone.Set();
+        })).GetAwaiter().GetResult();
+        Equal(1, fx.Handler.Seen.Count(r => r.Provider == G), "A failed request was sent again after the limit.");
+        Require(CouncilDesignReview.Events(result.Report).Any(e => e.Contains("gemini-4-carbon") && e.Contains("was not repeated")), "The result does not name it.");
+        Equal(3, result.Report.Facts.Count(f => f.Kind == "model-answer"));
+    }
+
+    private static void StopInARecipeCouncil()
+    {
+        var fx = new Fixture();
+        var consent = fx.PreviewAsync().GetAwaiter().GetResult().Consent;
+        var run = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 0.001m }).GetAwaiter().GetResult();
+        Require(fx.Handler.Seen.All(r => r.Stage == "open") && fx.Handler.Seen.Count == 3, "A recipe council went on after the limit.");
+        Require(CouncilDesignReview.Events(run.Report).Any(e => e.StartsWith("Stopped at your limit of $", StringComparison.Ordinal)), "The result does not say that it stopped.");
+        Equal("WING-COUNCIL-USAGE", CodeOf(() => fx.Council.RunDetailedAsync(fx.PreviewAsync().GetAwaiter().GetResult().Consent with
+            { Accepted = true, StopAtDollars = 0 }).GetAwaiter().GetResult()));
+    }
+
+    private static void StopWords()
+    {
+        var consent = NativeConsent(new Fixture(FourSettings(anthropicModel: "claude-fable-9"), [A, O, G, X])) with { StopAtDollars = 25 };
+        string stop = CouncilDesignReview.CostLines(consent)[2];
+        Require(Regex.IsMatch(stop, @"^Stops at \$25\.00: .* run over by about \$[0-9.]+, at most \$[0-9.,]+\. ") &&
+            stop.Contains("cannot count claude-fable-9: the price is not known", StringComparison.Ordinal), stop);
+        Require(CouncilDesignReview.CostLines(consent with { Seats = [consent.Seats[0]] })[2].Contains("cannot work", StringComparison.Ordinal), "A stop that can count nothing is promised.");
     }
 
     private static void NoTimeLimit()

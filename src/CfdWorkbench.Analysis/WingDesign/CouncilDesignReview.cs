@@ -49,6 +49,10 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         return packet.RootElement.GetProperty("userPrompt").GetString();
     }
 
+    /// <summary>The first lines of a preview: the likely cost with its basis, the bound, and the money stop.</summary>
+    public static IReadOnlyList<string> CostLines(CouncilBatchConsent consent) =>
+        CouncilModelTable.CostLines(consent, System.Text.Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText));
+
     /// <summary>What a person must know before the send, for the card and the CLI (COPY-2129..2133).</summary>
     public static IReadOnlyList<string> Disclosures(CouncilBatchConsent consent)
     {
@@ -67,7 +71,6 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             lines.Add($"A draft that fails the local check goes back to its own model, at most {CouncilBatchConsent.MendsPerDraft} times in a round. " +
                 "If the coordinator gives no closing answer, the next model that answered closes.");
         lines.Add("No time limit is set. You see how long each model takes, and you can skip one while the others go on.");
-        lines.Add(CouncilModelTable.Text(consent, System.Text.Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText)));
         using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
         if (packet.RootElement.TryGetProperty("sessionContext", out _))
             lines.Add("Also sent: how many turns, blocking issues and repairs this session had, and how its last step ended. " +
@@ -103,7 +106,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         // Counted from the drafts themselves: a stored verdict is a claim of the file.
         var drafts = Read(report).Where(a => a.Geometry != null).ToArray();
         return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats, drafts.Length,
-            drafts.Count(a => a.Geometry!.Certified)) + Closing(report.Seats, report.Facts);
+            drafts.Count(a => a.Geometry!.Certified)) + Closing(report.Seats, report.Facts) + Stopped(report.Facts);
     }
 
     /// <summary>Who closed a review in place of the designated coordinator; empty when nobody did.</summary>
@@ -114,6 +117,14 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         return $" {Label(seats, Text(passed[^1], "to"))} closed the review in place of {Label(seats, Text(passed[0], "from"))}" +
             $" ({MultiModelRigorCouncil.PlainReasonForCode(Text(passed[0], "reason"))}).";
     }
+
+    /// <summary>That the person's money stop ended the run before its last stage; empty when it did not.</summary>
+    internal static string Stopped(IReadOnlyList<CouncilFact> facts) =>
+        facts.FirstOrDefault(f => f.Kind == "money-stop" && Text(f, "withheld") == "stage") is { } stop
+            ? $" Stopped at your limit of {Money(stop, "limitDollars")}. The finished calls cost {Money(stop, "measuredDollars")}. What they gave is kept." : "";
+
+    private static string Money(CouncilFact fact, string name) => fact.Data.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.Number ? CouncilModelTable.Dollars(value.GetDecimal()) : "an amount that is not recorded";
 
     private static string? Text(CouncilFact fact, string name) =>
         fact.Data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
@@ -144,6 +155,12 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
                 "draft-mend" => string.Create(CultureInfo.InvariantCulture, $"{who}: draft returned, mend {Whole(fact, "mend")} of {CouncilBatchConsent.MendsPerDraft} ({Text(fact, "status")}") +
                     (Whole(fact, "line") is { } at ? $", line {at}" : "") + $"): {Text(fact, "words")}" +
                     (fact.Data.TryGetProperty("received", out var received) && received.ValueKind == JsonValueKind.True ? "" : " No mended draft came back."),
+                "money-stop" => Text(fact, "withheld") switch
+                {
+                    "mend" => who + ": no further mend was sent. Your limit is near, and the closing answer goes first.",
+                    "repeat" => who + ": the failed request was not repeated. Your limit is reached.",
+                    _ => $"Stopped at your limit of {Money(fact, "limitDollars")} before stage {fact.Stage}. The finished calls cost {Money(fact, "measuredDollars")}."
+                },
                 "coordinator-succession" => $"The closing role passed from {Label(report.Seats, Text(fact, "from"))} to {Label(report.Seats, Text(fact, "to"))} " +
                     $"({MultiModelRigorCouncil.PlainReasonForCode(Text(fact, "reason"))}).",
                 _ => null

@@ -65,6 +65,7 @@ public static class StudioWingCouncilTests
             CheckShowPacketPreservesRawWaveWingfoilPromptAndGrillOverride);
         DesktopChecks.Check("StudioDesktop_WingCouncil_DesignerTextNeverRunsTheRecipeLoop", CheckDesignerTextNeverRunsRecipeLoop);
         DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredSessionKeepsTheWordsWhole", CheckRestoredSessionKeepsWords);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_MoneyStopIsATermOfTheCard", CheckMoneyStopOnTheCard);
         DesktopChecks.Check("StudioDesktop_WingCouncil_NativeConsentNeedsItsOwnApproval", CheckNativeConsentNeedsApproval);
         foreach (string act in new[] { "/wing run --taper 0.3", "/wing --discipline surf --mass-kg 80 --speeds-kn 9,14,19", "/wing council --discipline surf --mass-kg 80" })
             DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
@@ -74,6 +75,41 @@ public static class StudioWingCouncilTests
 
     private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
         "area 1050 cm2.\r\n    Round the leading tip corner.  \r\n";
+
+    /// <summary>The person's own limit in dollars is part of what is approved, also after another choice of models.</summary>
+    private static void CheckMoneyStopOnTheCard() => InGreenfieldStudio((controller, studio) =>
+    {
+        SeedThreeEvaluatedProviders(controller.Assistant);
+        AssistantProviderKind[] kinds = [AssistantProviderKind.Anthropic, AssistantProviderKind.OpenAiCompatible, AssistantProviderKind.GoogleGemini];
+        CouncilSeatSpec[] seats = [.. kinds.Select(k => CouncilSeatSpec.Resolve(controller.Assistant.CurrentSettings, k, 0))];
+        var consent = new CouncilBatchConsent("money", new CouncilContextPacket("{}", new string('a', 64), "brief", 42), seats, kinds[0],
+            new Dictionary<string, string> { ["open"] = "1.0" }, CouncilMode.StructuredOnly);
+        var card = new CouncilConsentCard(consent, [], () => { }, () => { },
+            inSituSeatOptions: [.. seats.Select(s => new CouncilInSituSeatOption(s.ProviderKind, s.ProviderKind.ToString(), s, true))],
+            onRebindSeats: (chosen, lead) => consent with { Seats = chosen, CoordinatorProvider = lead });
+        var window = new Window { Content = card, Width = 720, Height = 680 };
+        window.Show();
+        DrainUi(window);
+        try
+        {
+            string likely = card.LikelyCostText.Text!;
+            Require(likely.StartsWith("Likely cost: $", StringComparison.Ordinal) && card.HighestCostText.Text!.StartsWith("At most $", StringComparison.Ordinal) &&
+                card.StopText.Text == "No money stop is set." && card.CurrentConsent.StopAtDollars == null && card.ApproveButton.IsEnabled, "The stop is not off by default: " + likely);
+            card.StopBox.Text = "25";
+            DrainUi(window);
+            Require(card.CurrentConsent.StopAtDollars == 25 && card.StopText.Text!.StartsWith("Stops at $25.00", StringComparison.Ordinal), "The typed stop is not in the terms.");
+            card.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Name == "CouncilSeatCheck_OpenAiCompatible").IsChecked = false;
+            DrainUi(window);
+            Require(card.CurrentConsent is { StopAtDollars: 25, Seats.Count: 2 } && card.LikelyCostText.Text != likely, "Another choice of models dropped the stop or kept the old cost.");
+            card.StopBox.Text = "a lot";
+            DrainUi(window);
+            Require(!card.ApproveButton.IsEnabled && card.StopText.Text!.StartsWith("Type an amount", StringComparison.Ordinal), "A limit that cannot be read lets the run go.");
+            card.StopBox.Text = "";
+            DrainUi(window);
+            Require(card.ApproveButton.IsEnabled && card.CurrentConsent.StopAtDollars == null, "An empty field is no stop.");
+        }
+        finally { window.Close(); }
+    });
 
     private static void CheckNativeConsentNeedsApproval() => InGreenfieldStudio((controller, studio) =>
     {

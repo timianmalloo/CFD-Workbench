@@ -121,6 +121,11 @@ public sealed partial class MultiModelRigorCouncil
         for (int number = 1; number <= CouncilBatchConsent.MendsPerDraft && !call.Check.Certified && call.Seat.Available && !seatCt.IsCancellationRequested; number++)
         {
             string draft = call.SourceReply.FoilDsl;
+            lock (run.Sync)
+                if (run.Consent.StopAtDollars is { } stop &&
+                    run.Spent + CouncilModelTable.NeededForAMend(run.Consent, call.Seat.Spec.ModelId.Value, run.PacketBytes) > stop)
+                    call.Withheld = ("mend", run.Spent);
+            if (call.Withheld != null) return;
             var mend = await PrepareCallAsync(run, call.Stage, call.Seat,
                 MendPrompt(call.Prepared.Payload.UserPrompt, call.Stage, number, draft, call.Check), "\n" + CouncilSourceReply.Mend, userCt).ConfigureAwait(false);
             if (mend == null) return;
@@ -157,9 +162,11 @@ public sealed partial class MultiModelRigorCouncil
             CouncilReviewState.Partial => (CouncilOutcome.SourcePartial, "WING-COUNCIL-ANSWERS-MISSING"),
             _ => (CouncilOutcome.SourceFailed, review.BelowQuorum ? "WING-COUNCIL-BELOW-QUORUM" : "WING-COUNCIL-NO-OPENING-ANSWER")
         };
+        string stopped = CouncilDesignReview.Stopped(run.Facts);
+        if (stopped.Length > 0 && review.State != CouncilReviewState.Complete) code = "WING-COUNCIL-MONEY-STOP";
         return Seal(run, outcome, null, code, CouncilDesignReview.Sentence(review, seats,
             kept.Count(c => c.Assessment != null), kept.Count(c => c.Assessment is { Certified: true })) +
-            CouncilDesignReview.Closing(seats, run.Facts));
+            CouncilDesignReview.Closing(seats, run.Facts) + stopped);
     }
 
     private async Task<CouncilRunResult> SourceStagesAsync(Run run, IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
@@ -172,6 +179,11 @@ public sealed partial class MultiModelRigorCouncil
         foreach (string stage in CouncilStageTemplates.Stages)
         {
             ct.ThrowIfCancellationRequested();
+            if (StopReached(run))
+            {
+                NoteStop(run, stage);
+                break;
+            }
             Enter(run, stage, progress);
             var live = run.Seats.Where(s => s.Available).ToArray();
             if (live.Length < 2)
@@ -229,6 +241,11 @@ public sealed partial class MultiModelRigorCouncil
             if (calls.FirstOrDefault() is { SourceReply: { } reply })
             {
                 previous.Add(new(closer, $"idea-{previous.Count + 1}", reply, null));
+                return;
+            }
+            if (StopReached(run))
+            {
+                NoteStop(run, stage);
                 return;
             }
             from = closer;

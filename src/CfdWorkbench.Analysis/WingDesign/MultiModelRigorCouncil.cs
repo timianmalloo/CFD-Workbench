@@ -199,6 +199,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         /// <summary>The mends of this call's draft, in order. Empty for a mend itself.</summary>
         public List<DraftMend> Mends { get; } = [];
         public int MendNumber;
+        /// <summary>What the person's money stop held back in this call (a mend or a repeat), and the cost at that moment.</summary>
+        public (string What, decimal Spent)? Withheld;
         public long StartedAt;
         public string? RefusalCode;
         public Dictionary<string, object?>? SizeRefusal;
@@ -234,6 +236,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         public int Physical;
         public bool Lean;
         public bool Stage4Spent;
+        /// <summary>Measured dollars of the finished requests whose price is known. Guarded by Sync.</summary>
+        public decimal Spent;
+        public int PacketBytes { get; } = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
     }
 
     // ── Preview (MRC-08): zero sends, exact terms, exclusions and succession ─────────────────────────────────────────────
@@ -457,6 +462,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         ArgumentNullException.ThrowIfNull(accepted);
         if (!accepted.Accepted || !issued.TryGetValue(accepted.ConsentId, out var state) || !SameTerms(state.Consent, accepted))
             throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "The run is not covered by an accepted consent preview.");
+        if (accepted.StopAtDollars is <= 0)
+            throw new ContractError("WING-COUNCIL-USAGE", "A money stop is more than 0 dollars.");
         if (!spent.TryAdd(accepted.ConsentId, 0))
             throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "This consent was already spent. Preview again.");
 
@@ -510,7 +517,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         Fact(run, "consent", "consent", Map(("consentId", consent.ConsentId), ("packetBlake3", consent.Packet.PacketBlake3),
             ("mode", consent.Mode.Wire()),
             ("coordinator", run.Seats.First(s => s.Coordinator).Id), ("maxLogicalCalls", consent.MaxLogicalCalls),
-            ("maxPhysicalRequests", consent.MaxPhysicalRequests),
+            ("maxPhysicalRequests", consent.MaxPhysicalRequests), ("stopAtDollars", Num((double?)consent.StopAtDollars)),
             ("templates", consent.TemplateVersions.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
             ("seats", run.Seats.Select(s => (object?)s.Id).ToList())));
@@ -826,6 +833,16 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
     // ── Dispatch: preflight, coverage, one transient retry, buffered facts ─────────────────────────────────────────
 
+    private static bool StopReached(Run run)
+    {
+        lock (run.Sync) return run.Consent.StopAtDollars is { } stop && run.Spent >= stop;
+    }
+
+    private static void NoteStop(Run run, string stage) => Fact(run, "money-stop", stage, StopFact(run, "stage", null, run.Spent));
+
+    private static Dictionary<string, object?> StopFact(Run run, string what, string? seat, decimal measured) => Map(("withheld", what), ("seat", seat),
+        ("limitDollars", Num((double?)run.Consent.StopAtDollars)), ("measuredDollars", Num((double)measured)));
+
     /// <summary>The exact request of one seat; null when the seat can take none, which the run then records.</summary>
     private async Task<SeatCall?> PrepareCallAsync(Run run, string stage, Seat seat, StagePrompt prompt, string more, CancellationToken ct)
     {
@@ -841,8 +858,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         var preview = await assistant.PreparePreviewAsync(request, run.Redaction, ct).ConfigureAwait(false);
         if (!preview.Allowed || preview.Prepared is not { } prepared)
         {
-            // A mend is prepared while the other seats still work, so its loss waits for the facts of the stage.
-            MarkUnavailable(run, seat, preview.BlockCode ?? "ASSISTANT-BLOCKED", buffer: more.Length > 0);
+            // A mend that cannot be sent leaves its draft as it is. The next stage finds out whether the seat can still answer.
+            if (more.Length == 0) MarkUnavailable(run, seat, preview.BlockCode ?? "ASSISTANT-BLOCKED");
             return null;
         }
         if (CheckPromptSize(prepared.Payload) is { } oversize)
@@ -853,6 +870,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     private async Task<IReadOnlyList<SeatCall>> StageAsync(Run run, string stage, IReadOnlyList<(Seat Seat, StagePrompt Prompt)> plan,
         IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
     {
+        if (StopReached(run))
+        {
+            NoteStop(run, stage);
+            return [];
+        }
         // Preflight every input before fan-out: a prompt that was cut short stops the run with zero sends in this stage.
         var calls = new List<SeatCall>();
         foreach (var (seat, prompt) in plan)
@@ -985,6 +1007,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 // Only a native review: a recipe report is byte-identical on replay.
                 if (run.Consent.UsesSourceReplies) call.Attempts[^1]["waitedSeconds"] = Math.Round(sw.Elapsed.TotalSeconds, 1);
                 if (call.MendNumber > 0) call.Attempts[^1]["mend"] = call.MendNumber;
+                string model = seat.Spec.ModelId.Value;
+                decimal? cost = CouncilModelTable.Measured(seat.Spec.ProviderKind, model, t?.UsageInputTokens, t?.UsageOutputTokens, t?.UsageThoughtsTokens);
+                if (sent) call.Attempts[^1]["costDollars"] = cost is { } dollars ? Num((double)dollars)
+                    : CouncilModelTable.Find(model) == null ? CouncilModelTable.NoPrice : CouncilModelTable.NoUsage;
+                lock (run.Sync) run.Spent += cost ?? 0;
                 if (exec.Succeeded && exec.Validation is { } validation)
                 {
                     bool acceptedSeat;
@@ -1007,8 +1034,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     EmitSeatProgress("done", $"{seatLabel} ({seat.Spec.ModelId.Value}) · reply accepted ({sw.Elapsed.TotalSeconds:0.0} s)", force: true);
                     return;
                 }
-                if (exec.ErrorCode == "ASSISTANT-RESPONSE-TRUNCATED" && ordinal == 0 &&
-                    CouncilModelTable.MoreRoom(seat.Spec.ModelId.Value, allowance) is { } more)
+                // A repeat is a new request. Under a reached limit the call ends as it stands.
+                bool mayRepeat = ordinal == 0 && !StopReached(run);
+                if (exec.ErrorCode == "ASSISTANT-RESPONSE-TRUNCATED" && mayRepeat && CouncilModelTable.MoreRoom(model, allowance) is { } more)
                 {
                     allowance = more;
                     EmitSeatProgress("asking again", string.Create(CultureInfo.InvariantCulture,
@@ -1017,7 +1045,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 }
                 bool transient = t is { ErrorKind: AssistantTransportErrorKind.Timeout or AssistantTransportErrorKind.RateLimitedOrQuota or AssistantTransportErrorKind.NetworkUnavailable } ||
                     t is { ErrorKind: AssistantTransportErrorKind.ProviderError, HttpStatusCode: 408 or >= 500 };
-                if (transient && ordinal == 0)
+                if (transient && ordinal == 0 && !mayRepeat) call.Withheld = ("repeat", run.Spent);
+                if (transient && mayRepeat)
                 {
                     int wait = Math.Clamp(t!.RetryAfterSeconds ?? 1, 1, 60);
                     EmitSeatProgress($"retrying in {wait}s", $"{seatLabel} · temporary provider delay, retrying in {wait} s…", force: true);
@@ -1029,7 +1058,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     string rawErrCode = exec.ErrorCode ?? "ASSISTANT-REFUSED";
                     lock (run.Sync)
                     {
-                        MarkUnavailableLocked(run, seat, rawErrCode, buffer: true);
+                        LoseLocked(run, call, rawErrCode);
                         call.Finished = true;
                     }
                     result = "unavailable";
@@ -1061,7 +1090,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             lock (run.Sync)
             {
                 if (call.SkippedByOperator && SkipEndsTheCallOnly(run, call)) call.RefusalCode = code;
-                else MarkUnavailableLocked(run, seat, code, buffer: true);
+                else LoseLocked(run, call, code);
                 call.Finished = true;
             }
             result = "unavailable";
@@ -1085,9 +1114,16 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         }
     }
 
+    /// <summary>A failed call loses its seat. A failed mend does not: it is optional, and its draft is already kept.</summary>
+    private void LoseLocked(Run run, SeatCall call, string code)
+    {
+        if (call.MendNumber > 0) call.RefusalCode = code;
+        else MarkUnavailableLocked(run, call.Seat, code, buffer: true);
+    }
+
     private static Dictionary<string, object?> Aborted(Run run, SeatCall call) => Map(("stage", call.Stage), ("seat", call.Seat.Id),
         ("ordinal", call.InFlightOrdinal), ("consentId", run.Consent.ConsentId), ("modelId", call.Seat.Spec.ModelId.Value),
-        ("result", "aborted"), ("billing", "An aborted request may still be billed."));
+        ("result", "aborted"), ("costDollars", CouncilModelTable.NoUsage), ("billing", "An aborted request may still be billed."));
 
     /// <summary>Coverage (spec §A5): consented packet, template, seat, origin and model, and a whole prompt, else refuse the send.</summary>
     private static void CheckCoverage(Run run, SeatCall call)
@@ -1164,6 +1200,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     ("received", mend.Call.SourceReply is { FoilDsl.Length: > 0 }), ("code", mend.Call.RefusalCode),
                     ("note", mend.Call.SourceReply?.Answer)));
             }
+            foreach (var held in call.Mends.Select(m => m.Call).Prepend(call).Where(c => c.Withheld != null))
+                Fact(run, "money-stop", call.Stage, StopFact(run, held.Withheld!.Value.What, call.Seat.Id, held.Withheld.Value.Spent));
             if (call.SourceReply is { } reply)
                 Fact(run, "model-answer", call.Stage, Map(("seat", call.Seat.Id), ("answer", reply.Answer),
                     ("foilDsl", reply.FoilDsl), ("withheld", reply.SourceWithheld),
@@ -1614,6 +1652,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             ("offlineBaselineSummary", baseline == null ? null : $"{baseline.CandidateSlug} · {baseline.ArchetypeTitle} · feasible locally"),
             ("stopCode", stopCode), ("pick", pick?.Key), ("runnerUp", runnerUp?.Key), ("degradedQuorum", degraded),
             ("badge", badge), ("leanSkippedStage2", run.Lean), ("logicalCalls", run.Logical), ("physicalRequests", run.Physical),
+            ("measuredDollars", Num((double)run.Spent)),
             ("verificationStatus", WingReportModels.Unverified3dRansStatus), ("tier2UnverifiedFor3dRans", true)));
         var versions = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {

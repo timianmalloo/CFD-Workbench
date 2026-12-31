@@ -118,7 +118,7 @@ internal sealed class CouncilConsole : IProgress<CouncilProgressUpdate>
                 file.Flush(flushToDisk: true);
             }
             File.Move(temp, path, overwrite: true);
-            Line($"Stage {stage} ended. Its answers and facts are in {path}");
+            Line($"Stage {stage} ended. Its answers and facts are in {path}" + (CouncilModelTable.MeasuredText(facts) is { } cost ? $" · {cost}" : ""));
         }
         // The answers are paid for and still in memory: a full disk must not end the council.
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)

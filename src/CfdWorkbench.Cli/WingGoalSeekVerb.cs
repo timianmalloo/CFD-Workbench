@@ -109,6 +109,7 @@ internal static class WingGoalSeekVerb
             "             [--out <report.json>] [--out-dir <dir>] [--json]",
             "  council    (--brief <brief.json> | --preset <id> | <brief flags>) [--prompt <text>] [--seats <kinds>] [--coordinator <kind>]",
             "             [--seed <k>] [--confirm-packet-blake3 <hex>] [--store <dir>] [--out <file.json>] [--out-dir <dir>] [--json]",
+            "             [--stop-at-dollars <n>] (your own limit; off by default. Calls that are out are not cut)",
             "             While it runs, type skip <number> and Enter to drop one model. Progress goes to the error stream,",
             "             and each stage is saved beside --out, in --out-dir, or in the assistant folder.",
             "  explain    <report-or-strategy.json> [--candidate <slug>] [--json]",
@@ -503,6 +504,7 @@ internal static class WingGoalSeekVerb
         string? briefPath = null, preset = null, seatList = null, coordinator = null, confirm = null;
         string? storeDir = null, outPath = null, outDir = null;
         bool json = false, structuredOnly = false;
+        decimal? stopAt = null;
         int seed = 42;
         var flags = new BriefFlagAccumulator();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -520,6 +522,10 @@ internal static class WingGoalSeekVerb
                 case "--coordinator": coordinator = NextArg(args, ref i, flag); break;
                 case "--seed": seed = ParseIntArg(NextArg(args, ref i, flag), flag, int.MinValue, int.MaxValue, "WING-BRIEF-INVALID"); break;
                 case "--confirm-packet-blake3": confirm = NextArg(args, ref i, flag); break;
+                case "--stop-at-dollars":
+                    stopAt = decimal.TryParse(NextArg(args, ref i, flag), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal most) && most > 0
+                        ? most : throw new ContractError("WING-COUNCIL-USAGE", "--stop-at-dollars takes a number above 0, such as 25.");
+                    break;
                 case "--store": storeDir = NextArg(args, ref i, flag); break;
                 case "--out": outPath = NextArg(args, ref i, flag); break;
                 case "--out-dir": outDir = NextArg(args, ref i, flag); break;
@@ -567,7 +573,7 @@ internal static class WingGoalSeekVerb
 
         using var transport = council == null ? new ByokLlmTransport() : null;
         council ??= ResolveCouncil(new AssistantService(credStore, store, transport!), store);
-        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, CouncilModes.For(brief, structuredOnly), ct);
+        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, CouncilModes.For(brief, structuredOnly), ct) with { StopAtDollars = stopAt };
         if (consent.Packet.PacketBlake3.Length != 64 || !consent.Packet.PacketBlake3.All(Uri.IsHexDigit))
             throw new ContractError("WING-COUNCIL-STALE-PACKET", "Invalid preview packet hash.");
         if (confirm == null)
@@ -667,7 +673,7 @@ internal static class WingGoalSeekVerb
         var terms = new
         {
             day, consent.Packet.PacketBlake3, consent.Packet.BriefBlake3, consent.Packet.Seed,
-            consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, consent.Mode,
+            consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, consent.Mode, consent.StopAtDollars,
             templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
         };
         byte[] packet = Convert.FromHexString(consent.Packet.PacketBlake3);
@@ -709,11 +715,12 @@ internal static class WingGoalSeekVerb
         var disclosures = CouncilDesignReview.Disclosures(consent);
         int packetUtf8Bytes = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
         var costs = CouncilModelTable.Estimate(consent, packetUtf8Bytes);
+        var costLines = CouncilDesignReview.CostLines(consent);
         var seats = consent.Seats.Select(s => new
         {
             providerKind = s.ProviderKind.ToString(), s.EndpointOrigin, frontierModelId = s.ModelId.Value,
             evalThresholdsVersion = AssistantEvalSuite.EvalThresholdsVersion, s.ReceiptId, s.EvaluatedAtUtc, s.DailyRequestCap, s.DailyUsedUtc,
-            dailyHeadroom = Math.Max(0, s.DailyRequestCap - s.DailyUsedUtc), 
+            dailyHeadroom = Math.Max(0, s.DailyRequestCap - s.DailyUsedUtc),
             outputTokensPerReply = s.PerRequestMaxTokens == CouncilModelTable.NotSent ? (int?)null : s.PerRequestMaxTokens,
             cost = costs.First(c => c.ProviderKind == s.ProviderKind)
         }).ToArray();
@@ -724,10 +731,13 @@ internal static class WingGoalSeekVerb
                 schemaVersion = 1, consentRequired = true, consent.ConsentId, consent.Packet.PacketBlake3, consent.Packet.Seed,
                 brief.Water, brief.WaterKindDefaulted, brief.WaterTemperatureDefaulted,
                 mode = consent.Mode.Wire(), outgoingWords = words, privacyEditsApplied = edited, disclosures, packetUtf8Bytes, seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
-                consent.LikelyCalls, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, pricesReadOn = CouncilModelTable.ReadOn
+                consent.LikelyCalls, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, pricesReadOn = CouncilModelTable.ReadOn,
+                consent.StopAtDollars, costLines
             });
             return;
         }
+        foreach (string line in costLines) await output.WriteLineAsync(line);
+        if (consent.StopAtDollars == null) await output.WriteLineAsync("To set a money stop, preview again with --stop-at-dollars <n>.");
         await output.WriteLineAsync($"Council preview · coordinator {consent.CoordinatorProvider} · seed {consent.Packet.Seed}");
         await output.WriteLineAsync(WaterText(brief));
         await output.WriteLineAsync(CouncilDesignReview.ModeLine(consent.Mode, typed));
@@ -742,7 +752,8 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
             $"The design packet is {packetUtf8Bytes:N0} bytes. Later stages also send the designs, findings and results of earlier stages, so their requests are larger. The app sets no size limit."));
         await output.WriteLineAsync("Templates: " + string.Join(", ", consent.TemplateVersions.Select(t => $"{t.Key} {t.Value}")));
-        await output.WriteLineAsync($"No requests sent. Confirm with --confirm-packet-blake3 {consent.Packet.PacketBlake3}");
+        await output.WriteLineAsync($"No requests sent. Confirm with --confirm-packet-blake3 {consent.Packet.PacketBlake3}" +
+            (consent.StopAtDollars is { } stop ? string.Create(CultureInfo.InvariantCulture, $" --stop-at-dollars {stop}") : ""));
     }
 
     private static string? Field(CouncilFact? fact, string key) =>
@@ -785,6 +796,7 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync(CouncilDesignReview.ModeText(report.RecordedMode()));
         if (CouncilDesignReview.StatusText(report) is { } status) await output.WriteLineAsync(status);
         foreach (string line in CouncilDesignReview.Events(report)) await output.WriteLineAsync(line);
+        if (CouncilModelTable.MeasuredText(report.Facts) is { } measured) await output.WriteLineAsync(measured);
         foreach (var seat in report.Seats)
             await output.WriteLineAsync($"{seat.SeatId} · {seat.ProviderKind} · {seat.ModelId}{(seat.Coordinator ? " (coordinator)" : "")}");
         foreach (var c in candidates)

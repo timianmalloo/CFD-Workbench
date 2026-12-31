@@ -141,6 +141,7 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_DefaultComposition", CompositionAsync);
         await Check("WingCouncilCli_Live_CostAndNoTimeLimitInThePreview", LivePreviewAsync);
         await Check("WingCouncilCli_Live_ProgressSkipAndStageFiles", LiveProgressAsync);
+        await Check("WingCouncilCli_Live_MoneyStopIsATermOfTheConsent", LiveMoneyStopAsync);
         await Check("WingCouncilCli_Live_AnUnwritableStageFileDoesNotEndTheRun", LiveUnwritableAsync);
         if (ran == 0) throw new InvalidOperationException("No matching council CLI tests.");
         return failures;
@@ -674,7 +675,8 @@ internal static class WingCouncilCliTests
         await SeedAsync(dir);
         string text = await CouncilAsync(dir, new Replay(), 0);
         Require(!text.Contains("timeout", StringComparison.OrdinalIgnoreCase) && text.Contains("No time limit is set"), "The preview promises a time limit: " + text);
-        foreach (string needed in new[] { "up to 128,000 output tokens a reply, thinking included", "up to 65,536 output tokens", "likely $", "at most $", CouncilModelTable.ReadOn })
+        Require(text.StartsWith("Likely cost: $") && text.ReplaceLineEndings("\n").Split('\n')[1].StartsWith("At most $"), "The likely figure is not the first line: " + text);
+        foreach (string needed in new[] { "No money stop is set.", "--stop-at-dollars <n>", "up to 128,000 output tokens a reply, thinking included", "up to 65,536 output tokens", "likely $", "at most $", CouncilModelTable.ReadOn })
             Require(text.Contains(needed), $"The preview does not say {needed}: {text}");
         string json = await CouncilAsync(dir, new Replay(), 0, "--json");
         var seat = JsonSerializer.Deserialize<JsonElement>(json).GetProperty("seats")[0];
@@ -743,6 +745,21 @@ internal static class WingCouncilCliTests
         Require(console.ToString().Contains("Waiting for 1 claude-fable-5-2: thinking, 1:15") && !console.ToString().Contains("gemini-4-carbon: done"), console.ToString());
     }
 
+    private static async Task LiveMoneyStopAsync(string dir)
+    {
+        await SeedAsync(dir);
+        var engine = new Replay();
+        foreach (string bad in new[] { "0", "-5", "many", "1e3", "NaN" })
+            Require((await CouncilAsync(dir, engine, 2, "--stop-at-dollars", bad)).Contains("WING-COUNCIL-USAGE"), bad);
+        string text = await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");
+        Require(text.Contains("Stops at $25.00") && text.Contains($"--confirm-packet-blake3 {Hash} --stop-at-dollars 25"), text);
+        // A confirmation without the stop is another agreement than the one that was shown.
+        Require((await CouncilAsync(dir, engine, 2, "--confirm-packet-blake3", Hash)).Contains("WING-COUNCIL-CONSENT-MISMATCH") && engine.Calls == 0, "The stop was dropped.");
+        await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");
+        await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25", "--confirm-packet-blake3", Hash);
+        Require(engine.Calls == 1 && engine.StopAt == 25, "The engine did not get the stop.");
+    }
+
     private static async Task LiveUnwritableAsync(string dir)
     {
         // A folder stands where the stage file belongs.
@@ -778,7 +795,7 @@ internal static class WingCouncilCliTests
         var preview0 = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed,
             "--store", Path.Combine(dir, "shown-json"), "--json"));
         Require(preview0.GetProperty("outgoingWords").GetString() == "  Round the tip.\r\n  Path [REDACTED_PATH] · η" &&
-            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 8, "The JSON preview hides the words.");
+            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 7, "The JSON preview hides the words.");
         string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
         Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
         // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.
@@ -945,6 +962,7 @@ internal static class WingCouncilCliTests
         public int Calls;
         public bool Cancel;
         public string? Source;
+        public decimal? StopAt;
         public CouncilMode? Mode;
         public WingDesignBrief? Brief;
 
@@ -960,6 +978,7 @@ internal static class WingCouncilCliTests
         {
             Require(accepted.Accepted && accepted.Packet.Seed == 42, "Wrong acceptance");
             Calls++;
+            StopAt = accepted.StopAtDollars;
             var seats = accepted.Seats.Select((s, i) => new CouncilSeatSnapshot($"seat-{i}", s.ProviderKind.ToString(),
                 s.EndpointOrigin, s.ModelId.Value, s.ReceiptId, s.EvaluatedAtUtc, s.ProviderKind == accepted.CoordinatorProvider,
                 s.DailyRequestCap, s.DailyUsedUtc)).ToArray();

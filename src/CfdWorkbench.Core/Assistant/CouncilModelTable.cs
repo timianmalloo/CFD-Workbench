@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Core.Assistant;
@@ -6,10 +7,11 @@ namespace CfdWorkbench.Core.Assistant;
 /// <summary>What a provider's own page says about one model: how much it may write, and what that costs.</summary>
 /// <param name="MaxOutputTokens">The documented maximum of one reply, thinking included; null when the page states none.</param>
 /// <param name="LikelyOutputTokens">Thinking and answer of one council reply, from the first live run (2026-12-31).</param>
+/// <param name="LengthAssumed">The first live run cut this model off or did not have it, so its likely length is not measured.</param>
 /// <param name="LongPromptTokens">From this prompt size on, the whole request is billed at the long prices.</param>
 public sealed record CouncilModelFacts(string ModelId, int? MaxOutputTokens, int ContextTokens, decimal InputPerMillion,
     decimal OutputPerMillion, int LikelyOutputTokens, string Source, int? LongPromptTokens = null,
-    decimal LongInputPerMillion = 0, decimal LongOutputPerMillion = 0)
+    decimal LongInputPerMillion = 0, decimal LongOutputPerMillion = 0, bool LengthAssumed = false)
 {
     /// <summary>The most that one reply can bill as output. Without a documented maximum only the context window bounds it.</summary>
     public int HighestOutputTokens => MaxOutputTokens ?? ContextTokens;
@@ -36,10 +38,11 @@ public static class CouncilModelTable
 
     public static IReadOnlyList<CouncilModelFacts> Rows { get; } =
     [
-        // Fable was cut at 16,384 in all four stages of the first run, so its real length is not measured: 30,000 is an assumption.
-        new("claude-fable-5-2", 128_000, 1_000_000, 8m, 40m, 30_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview"),
-        new("claude-opus-5-6", 128_000, 1_000_000, 4m, 20m, 30_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview"),
-        new("claude-opus-5-5", 128_000, 1_000_000, 4m, 20m, 30_000, "https://platform.claude.com/docs/en/models/opus-5-5/overview"),
+        // assume: 30,000 for the Claude models. Fable was cut at 16,384 in all four stages of the first run. The second live run
+        // measures it. If it is wrong, the likely figure is wrong and the preview says that this length is assumed.
+        new("claude-fable-5-2", 128_000, 1_000_000, 8m, 40m, 30_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview", LengthAssumed: true),
+        new("claude-opus-5-6", 128_000, 1_000_000, 4m, 20m, 30_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview", LengthAssumed: true),
+        new("claude-opus-5-5", 128_000, 1_000_000, 4m, 20m, 30_000, "https://platform.claude.com/docs/en/models/opus-5-5/overview", LengthAssumed: true),
         new("gpt-6.3-astra", 128_000, 1_050_000, 8m, 40m, 5_000, "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
             272_000, 16m, 60m),
         // Cut at 8,192 in two of three replies; the third needed 4,812.
@@ -64,6 +67,18 @@ public static class CouncilModelTable
     // Instructions, example, quoted knowledge and delimiters around the packet. A token is never less than one byte.
     private const int HighestFrame = 16_000;
 
+    private static decimal LikelyCall(CouncilModelFacts row, int stage, int seats, int packetBytes) =>
+        row.Price(packetBytes / 2 + 2_000 + LikelyGrowth[stage] * seats, row.LikelyOutputTokens);
+
+    // Every earlier reply was as long as its model can make it and stands in this request.
+    private static decimal HighestCall(CouncilModelFacts row, int stage, long everyReply, int packetBytes) =>
+        row.Price(Math.Min(row.ContextTokens, packetBytes + HighestFrame + stage * everyReply), row.HighestOutputTokens);
+
+    private static long EveryReply(CouncilBatchConsent consent) =>
+        consent.Seats.Sum(s => (long)(Find(s.ModelId.Value)?.HighestOutputTokens ?? 2 * s.PerRequestMaxTokens));
+
+    private const int ClosingStage = 3;
+
     /// <summary>
     /// The likely and the highest figure for each seat. Likely: each stage once, one mend for each seat in a native review, the
     /// designated coordinator closes. Highest: every reply is as long as its model can make it and goes into every later
@@ -73,28 +88,73 @@ public static class CouncilModelTable
     {
         ArgumentNullException.ThrowIfNull(consent);
         bool native = consent.UsesSourceReplies;
-        long everyReply = consent.Seats.Sum(s => (long)(Find(s.ModelId.Value)?.HighestOutputTokens ?? 2 * s.PerRequestMaxTokens));
+        long everyReply = EveryReply(consent);
         return [.. consent.Seats.Select(seat =>
         {
             if (Find(seat.ModelId.Value) is not { } row) return new CouncilSeatCost(seat.ProviderKind, seat.ModelId.Value, null, null);
             bool closes = seat.ProviderKind == consent.CoordinatorProvider;
             decimal likely = 0, highest = 0;
-            for (int stage = 0; stage < LikelyGrowth.Length; stage++)
+            for (int stage = 0; stage <= ClosingStage; stage++)
             {
-                bool closing = stage == LikelyGrowth.Length - 1;
-                if (!closing || closes)
-                    likely += row.Price(packetBytes / 2 + 2_000 + LikelyGrowth[stage] * consent.Seats.Count, row.LikelyOutputTokens);
-                if (closing && !closes && !native) continue;
-                highest += 2 * row.Price(Math.Min(row.ContextTokens, packetBytes + HighestFrame + stage * everyReply), row.HighestOutputTokens);
+                if (stage < ClosingStage || closes) likely += LikelyCall(row, stage, consent.Seats.Count, packetBytes);
+                if (stage < ClosingStage || closes || native) highest += 2 * HighestCall(row, stage, everyReply, packetBytes);
             }
             if (native)
             {
-                likely += row.Price(LikelyMendInput, row.LikelyOutputTokens);
+                likely += LikelyMend(row);
                 highest += 2 * CouncilBatchConsent.MendsPerDraft * CouncilBatchConsent.DraftStages *
-                    row.Price(Math.Min(row.ContextTokens, packetBytes + HighestFrame + (long)row.HighestOutputTokens), row.HighestOutputTokens);
+                    HighestCall(row, 1, row.HighestOutputTokens, packetBytes);
             }
             return new CouncilSeatCost(seat.ProviderKind, seat.ModelId.Value, likely, highest);
         })];
+    }
+
+    private static decimal LikelyMend(CouncilModelFacts row) => row.Price(LikelyMendInput, row.LikelyOutputTokens);
+
+    /// <summary>What a mend needs under a money stop: its own likely cost and that of the closing answer, which goes first.</summary>
+    public static decimal NeededForAMend(CouncilBatchConsent consent, string modelId, int packetBytes)
+    {
+        ArgumentNullException.ThrowIfNull(consent);
+        var closer = consent.Seats.First(s => s.ProviderKind == consent.CoordinatorProvider);
+        return (Find(modelId) is { } own ? LikelyMend(own) : 0) +
+            (Find(closer.ModelId.Value) is { } row ? LikelyCall(row, ClosingStage, consent.Seats.Count, packetBytes) : 0);
+    }
+
+    /// <summary>How far a money stop can run over: one request of each seat can be out when the limit is reached.</summary>
+    private static (decimal Likely, decimal Highest) Overrun(CouncilBatchConsent consent, int packetBytes)
+    {
+        var rows = consent.Seats.Select(s => Find(s.ModelId.Value)).OfType<CouncilModelFacts>().ToArray();
+        long everyReply = EveryReply(consent);
+        return (Enumerable.Range(0, ClosingStage).Max(stage => rows.Sum(r => LikelyCall(r, stage, consent.Seats.Count, packetBytes))),
+            Enumerable.Range(0, ClosingStage).Max(stage => rows.Sum(r => HighestCall(r, stage, everyReply, packetBytes))));
+    }
+
+    /// <summary>What a finished request cost by the usage that its provider reported; null without a price or without usage.
+    /// Google and xAI report the thinking beside the answer. Anthropic and OpenAI count it in the output.</summary>
+    public static decimal? Measured(AssistantProviderKind kind, string modelId, int? input, int? output, int? thoughts) =>
+        Find(modelId) is { } row && (input ?? output ?? thoughts) != null
+            ? row.Price(input ?? 0, (output ?? 0) + (kind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ? thoughts ?? 0 : 0))
+            : null;
+
+    public const string NoPrice = "Price not known", NoUsage = "No usage reported";
+
+    /// <summary>The measured cost in the facts of a run, with what it leaves out; null when no fact holds a cost.</summary>
+    public static string? MeasuredText(IReadOnlyList<CouncilFact> facts)
+    {
+        decimal sum = 0;
+        int silent = 0, unpriced = 0, seen = 0;
+        foreach (var fact in facts.Where(f => f.Kind == "attempt" && f.Data.ValueKind == JsonValueKind.Object))
+        {
+            if (!fact.Data.TryGetProperty("costDollars", out var cost)) continue;
+            if (cost.ValueKind == JsonValueKind.Number) sum += cost.GetDecimal();
+            else if (cost.ValueKind == JsonValueKind.String && cost.GetString() == NoPrice) unpriced++;
+            else if (cost.ValueKind == JsonValueKind.String) silent++;
+            else continue;
+            seen++;
+        }
+        if (seen == 0) return null;
+        string[] left = [.. new[] { silent == 0 ? "" : $"{silent} without reported usage", unpriced == 0 ? "" : $"{unpriced} of a model whose price is not known" }.Where(s => s.Length > 0)];
+        return $"Measured cost: {Dollars(sum)} at list prices." + (left.Length == 0 ? "" : $" Not counted: requests, {string.Join(" and ", left)}.");
     }
 
     public static string Dollars(decimal value) => value >= 100
@@ -105,17 +165,39 @@ public static class CouncilModelTable
     public static string Text(CouncilSeatCost cost) => cost is { Likely: { } likely, Highest: { } highest }
         ? $"likely {Dollars(likely)}, at most {Dollars(highest)}" : "price not known";
 
-    /// <summary>What a person must know about money before the send.</summary>
-    public static string Text(CouncilBatchConsent consent, int packetBytes)
+    private static string[] Unknown(CouncilBatchConsent consent) =>
+        [.. consent.Seats.Select(s => s.ModelId.Value).Where(id => Find(id) == null)];
+
+    /// <summary>What a person must know about money before the send. The likely figure and its basis come first; the bound
+    /// stands below it; the last line is the money stop, which only the person sets.</summary>
+    public static IReadOnlyList<string> CostLines(CouncilBatchConsent consent, int packetBytes)
     {
         var costs = Estimate(consent, packetBytes);
-        string[] unknown = [.. costs.Where(c => c.Highest == null).Select(c => c.ModelId)];
-        string calls = string.Create(CultureInfo.InvariantCulture,
-            $"likely {consent.LikelyCalls} calls, at most {consent.MaxLogicalCalls} calls ({consent.MaxPhysicalRequests} requests with every repeat)");
-        if (unknown.Length == costs.Count) return $"Cost: price not known ({string.Join(", ", unknown)}); {calls}.";
-        return $"Cost: likely {Dollars(costs.Sum(c => c.Likely ?? 0))}, at most {Dollars(costs.Sum(c => c.Highest ?? 0))}; {calls}. " +
-            (unknown.Length == 0 ? "" : $"Price not known for {string.Join(", ", unknown)}, so its cost comes on top of both figures. ") +
-            "At most means that every model fills its longest possible reply each time and every request is sent twice. " +
-            $"List prices read on {ReadOn}. Workbench sets no limit on money.";
+        string[] unknown = Unknown(consent);
+        string names = string.Join(", ", unknown);
+        string calls = string.Create(CultureInfo.InvariantCulture, $"{consent.LikelyCalls} calls");
+        string bound = string.Create(CultureInfo.InvariantCulture, $"{consent.MaxLogicalCalls} calls ({consent.MaxPhysicalRequests} requests)");
+        if (unknown.Length == costs.Count)
+            return [$"Likely cost: price not known ({names}), for {calls}.", $"At most {bound}; price not known.", StopText(consent, packetBytes)];
+        string[] assumed = [.. consent.Seats.Select(s => Find(s.ModelId.Value)).OfType<CouncilModelFacts>().Where(r => r.LengthAssumed).Select(r => r.ModelId)];
+        return
+        [
+            $"Likely cost: {Dollars(costs.Sum(c => c.Likely ?? 0))} for {calls}. Basis: how much each model wrote in the first live run, and list prices read on {ReadOn}." +
+                (assumed.Length == 0 ? "" : $" The length of {string.Join(", ", assumed)} is assumed.") +
+                (unknown.Length == 0 ? "" : $" Price not known for {names}; its cost comes on top."),
+            $"At most {Dollars(costs.Sum(c => c.Highest ?? 0))} for {bound}: every model fills its longest possible reply each time, and every request is sent twice.",
+            StopText(consent, packetBytes)
+        ];
+    }
+
+    private static string StopText(CouncilBatchConsent consent, int packetBytes)
+    {
+        if (consent.StopAtDollars is not { } stop) return "No money stop is set.";
+        string[] unknown = Unknown(consent);
+        if (unknown.Length == consent.Seats.Count) return $"The stop at {Dollars(stop)} cannot work: no price is known for these models.";
+        var (likely, highest) = Overrun(consent, packetBytes);
+        return $"Stops at {Dollars(stop)}: no new call starts once the finished calls have cost that much. Calls that are out are not cut, so it can " +
+            $"run over by about {Dollars(likely)}, at most {Dollars(highest)}. The closing answer goes before further mends." +
+            (unknown.Length == 0 ? "" : $" It cannot count {string.Join(", ", unknown)}: the price is not known.");
     }
 }
