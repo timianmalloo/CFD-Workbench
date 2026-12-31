@@ -1132,7 +1132,7 @@ internal static class StudioAnalysisTests
             Must(input.LocalTakeoffKnots is not null, "local takeoff passed to narrative");
 
             var narrative = StudioNarrativeBuilder.BuildNarrative(input);
-            var cavRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation ceiling");
+            var cavRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation screen");
             var ldRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
             Must(cavRow.LocalValueDisplay is not null && cavRow.CfdValueDisplay is not null && cavRow.DiscrepancyDisplay is not null,
                 "cavitation row reports local, CFD, and explicit discrepancy side by side");
@@ -1320,7 +1320,7 @@ internal static class StudioAnalysisTests
     /// <summary>V-26: the ranks of our own list of next actions are positions, so they support no number in the reply.</summary>
     private static void RankIsNoEvidence()
     {
-        string ours = StudioNarrativeBuilder.BuildNarrative(GroundedInputs().Input).FullPlainText;
+        string ours = StudioNarrativeBuilder.BuildNarrative(GroundedInputs().Input with { TipDeflectionPercentSemispan1g = 2.5 }).FullPlainText;   // a soft tip gives a second action
         // The number and the title of each action, as our text writes them; the rest of the line can hold the same number as a value.
         var ranked = Regex.Matches(ours, @"(?m)^(\d{1,2})\. [^\[\r\n]*").ToArray();
         var wrong = ranked.Where(m => !StudioOrchestrator.FindUngroundedNumerals($"About {m.Groups[1].Value} strips separate near the tip.", [], m.Value).SequenceEqual([m.Groups[1].Value]))

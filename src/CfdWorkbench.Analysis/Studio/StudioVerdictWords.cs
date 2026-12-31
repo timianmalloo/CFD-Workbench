@@ -23,8 +23,13 @@ public static class StudioVerdictWords
     private static string Ends(double low, double high, UnitPreferences? units) => F($"{SpeedValue(low, units):0.##} to {Speed(high, units)}");
     private static string Ends(WingSpeedRange range, UnitPreferences? units) => Ends(range.LowKn, range.HighKn, units);
     /// <summary>A force in the one unit of the units setting.</summary>
-    internal static string Force(double newtons, UnitPreferences? units = null) =>
-        Labels.ForceUnit(units ?? Newtons) == "N" ? F($"{newtons:0.#} N") : F($"{Labels.Force(newtons, units ?? Newtons):0.##} {Labels.ForceUnit(units ?? Newtons)}");
+    internal static string Force(double newtons, UnitPreferences? units = null)
+    {
+        double shown = Labels.Force(newtons, units ?? Newtons);
+        // Three figures or so in every unit, and the same decimals for both values of a pair.
+        string figures = shown.ToString(shown >= 200 ? "0" : shown >= 20 ? "0.0" : "0.00", CultureInfo.InvariantCulture);
+        return figures + " " + Labels.ForceUnit(units ?? Newtons);
+    }
 
     /// <summary>The load in the unit of the setting. In kilograms it is the person's own figure, rider and gear, and never the newtons divided back.</summary>
     public static string Load(StudioLocalLoad load, UnitPreferences? units = null)
@@ -83,7 +88,7 @@ public static class StudioVerdictWords
 
     private static string Cause(StudioPointTry at, StudioLocalLoad? load, StudioLocalEvaluation local, UnitPreferences? units) => at.Answer switch
     {
-        StudioPointAnswer.NoAngle => F($"Not assessed at {Speed(at.SpeedKn, units)}: no angle from −4° to 10° carries {Load(load!, units)}. At {(at.LimitAlphaDeg < 0 ? "−" : "")}{Math.Abs(at.LimitAlphaDeg):0}° the wing lifts {Force(Math.Round(at.LimitLiftN ?? 0), units)}."), // COPY-2316
+        StudioPointAnswer.NoAngle => F($"Not assessed at {Speed(at.SpeedKn, units)}: no angle from −4° to 10° carries {Load(load!, units)}. At {(at.LimitAlphaDeg < 0 ? "−" : "")}{Math.Abs(at.LimitAlphaDeg):0}° the wing lifts {Force(at.LimitLiftN ?? 0, units)}."), // COPY-2316
         StudioPointAnswer.OutsideMethod => $"Not assessed at {Speed(at.SpeedKn, units)}: carrying {Load(load!, units)} takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load.", // COPY-2317
         _ => Range(local) is { } range ? $"Not assessed at {Speed(at.SpeedKn, units)}: the drag data does not cover part of the wing at this speed, because {range}." // COPY-2310
             : $"Not assessed at {Speed(at.SpeedKn, units)}: {Reason(local.MissingDragCode)}." // COPY-2310

@@ -181,6 +181,7 @@ internal static class StudioLocalPointTests
     private static void SpanEnds()
     {
         var ends = new List<string>();
+        var lows = new List<string>();
         foreach (string wing in Seeds.Append("made"))
         {
             var (source, shape) = Wing(wing);
@@ -190,6 +191,9 @@ internal static class StudioLocalPointTests
             var none = Verdict(wing, new([40]), brief, load: load);
             var span = none.Point!.Span ?? throw new InvalidOperationException($"{wing}: no span");
             ends.Add(FormattableString.Invariant($"{wing} {span.LowKn:0.0} to {span.HighKn:0.0}"));
+            double card = StudioLocalPoint.LowestSteadyKnots(load.Newtons, water.Rho, shape.AreaM2, shape.BracketCl)!.Value, method = StudioLocalPoint.LowestLift(shape, load, water);
+            Equal(true, method >= card / 1.02, $"{wing}: the limit of the method never lies below the trim at 10 degrees: {method} against {card}");
+            lows.Add(FormattableString.Invariant($"{wing} {card:0.0} / {method:0.00}"));
             bool Drag(double knots)
             {
                 var at = StudioLocalPoint.Trim(shape, knots, load, water, CancellationToken.None);
@@ -200,6 +204,7 @@ internal static class StudioLocalPointTests
             Equal(true, none.DragNotAssessed!.Contains(FormattableString.Invariant($"The method can assess this wing from {span.LowKn:0.#} to {span.HighKn:0.#} kn with this load, in this water. That is the reach of the method, not the wing's speed range."), StringComparison.Ordinal), none.DragNotAssessed!);
         }
         Console.WriteLine("ST-R6 spans at 22 °C: " + string.Join("; ", ends));
+        Console.WriteLine("ST-R6 lowest speed, at 10 degrees / inside the method, kn: " + string.Join("; ", lows));
     }
 
     private static void TriesBounded()
@@ -247,7 +252,9 @@ internal static class StudioLocalPointTests
     private static void AssumedLoad()
     {
         string assumed = StudioVerdictWords.Point(Verdict("made", TenToTwenty, Brief(85, massTag: "@defaulted(\"nobody typed it\")")).Point!);
-        Equal(true, assumed.Contains("the angle at which the front wing alone carries an assumed 834 N (85 kg)", StringComparison.Ordinal), assumed);
+        Equal(true, assumed.Contains("the angle at which the front wing alone carries an assumed 834 N ·", StringComparison.Ordinal), assumed);
+        string kilograms = StudioVerdictWords.Point(Verdict("made", TenToTwenty, Brief(85, massTag: "@defaulted(\"nobody typed it\")")).Point!, UnitPreferences.RiderDefault());
+        Equal(true, kilograms.Contains("carries an assumed 85 kg ·", StringComparison.Ordinal), kilograms);
         var none = Verdict("made", TenToTwenty, null);
         Equal(2.5, none.AlphaDeg, "without any load");
         Equal(true, StudioVerdictWords.Point(none.Point!).Contains("2.5° fixed angle, no load given", StringComparison.Ordinal), StudioVerdictWords.Point(none.Point!));
@@ -255,10 +262,15 @@ internal static class StudioLocalPointTests
 
     private static void OwnKilograms()
     {
-        Equal("883 N (90 kg)", StudioVerdictWords.Load(StudioLocalLoad.Of(Brief())!));
-        Equal("961 N (90 kg rider and 8 kg gear)", StudioVerdictWords.Load(StudioLocalLoad.Of(Brief(extra: "foil_mass: 8 kg @stated;"))!));
-        Equal("961 N (90 kg rider and up to 8 kg gear)", StudioVerdictWords.Load(new(98 * 9.80665, false, 90, 8, true)));
+        // One unit, that of the setting. In kilograms the person reads the figures that they typed.
+        var kg = UnitPreferences.RiderDefault();
+        Equal("90 kg", StudioVerdictWords.Load(StudioLocalLoad.Of(Brief())!, kg));
+        Equal("98 kg (90 kg rider and 8 kg gear)", StudioVerdictWords.Load(StudioLocalLoad.Of(Brief(extra: "foil_mass: 8 kg @stated;"))!, kg));
+        Equal("98 kg (90 kg rider and up to 8 kg gear)", StudioVerdictWords.Load(new(98 * 9.80665, false, 90, 8, true), kg));
+        Equal("883 N", StudioVerdictWords.Load(StudioLocalLoad.Of(Brief())!));
         Equal("900 N", StudioVerdictWords.Load(new(900, false)));
+        // A figure that is not the newtons divided back shows whose it is.
+        Equal("90 kg", StudioVerdictWords.Load(new(90 * 9.81, false, 90), kg));
     }
 
     private static void InducedAndSection()
@@ -324,7 +336,10 @@ internal static class StudioLocalPointTests
         string line = StudioScreenWords.Flagged(screens, local.Point.Load)!;
         Console.WriteLine("ST-R6 " + line);
         Equal(true, one.Try.AlphaDeg < local.AlphaDeg, "at its own, smaller angle");
-        Equal(FormattableString.Invariant($"At 20 kn, the top of your range: front wing drag {drag.DragNcrit2N:0.0} N or {drag.DragNcrit4N:0.0} N, computed, not validated. The two numbers assume a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band. The widest chords are at Reynolds number {drag.HighestReynolds:#,0}, above 1,000,000, where the checked data ends. The verdict and targets do not use it."), line);
+        Equal(FormattableString.Invariant($"At 20 kn, the top of your range: front wing drag {drag.DragNcrit2N:0.0} N or {drag.DragNcrit4N:0.0} N, computed, not validated. The two numbers assume a more and a less disturbed inflow; they are not an error band. The verdict and targets do not use it."), line);
+        // The two sentences with the terms of the method stand behind Details, in the words that the lenses cleared.
+        string details = string.Join("\n", StudioScreenWords.Details(screens));
+        Equal(true, details.Contains(FormattableString.Invariant($"The two numbers assume a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band. The widest chords are at Reynolds number {drag.HighestReynolds:#,0}, above 1,000,000, where the checked data ends."), StringComparison.Ordinal), details);
         Equal(null, StudioScreenWords.Flagged(Screens("made", new([12, 16]), Brief(), out var inside), inside.Point!.Load), "a top speed inside the checked data has no flagged line");
         Equal(0, Screens("made", StudioStatedSpeeds.None, Brief(), out _).Flagged.Count, "nor has a brief without a speed");
     }
@@ -336,7 +351,7 @@ internal static class StudioLocalPointTests
         Equal("18, 20", string.Join(", ", screens.Flagged.Select(f => f.SpeedKn)));
         string line = StudioScreenWords.Flagged(screens, local.Point.Load)!;
         Equal(true, line.StartsWith("At 18 kn, your cruise speed: front wing drag ", StringComparison.Ordinal) && line.Contains("; at 20 kn, the top of your range: ", StringComparison.Ordinal) &&
-            line.Contains("Both computed, not validated.", StringComparison.Ordinal) && line.Contains("not an error band", StringComparison.Ordinal), line);
+            line.Split(", computed, not validated").Length == 3 && line.Contains("not an error band", StringComparison.Ordinal), line);
         Equal(1, Screens("made", new([18]) { Cruise = new(18, 18) }, Brief(), out _).Flagged.Count, "one speed that is both stands once");
     }
 
