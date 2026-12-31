@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T14:09:39Z",
+  "generated": "2026-12-31T14:23:41Z",
   "audit": [
     {
       "actor": null,
@@ -61191,6 +61191,36 @@ window.AUDIT_DATA = {
       "datetime": "2026-12-31T14:09:39Z",
       "session": "opus-coord-8w",
       "prompt": "Second round of answers, 2026-12-31 (AskUserQuestion). SU2, what for first: \"by default a second opinion, but should be an optimization path ALSO we should (for a given environment) have speed estimates so a designer can choose one vs the other if speed/time is a constraint\". Own limit for live council runs from here on: \"$50 in all\". The proof at a screen scale of 150 %: \"Not important\". A hand test of the whole app after the ellipse with the gull is merged: \"You do it\" (the Coordinator drives the app with screenshots).",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB67CS9DV2H7EZ189R19CBW2",
+      "shortname": "human-rider-store-2026-12-31",
+      "datetime": "2026-12-31T14:17:20Z",
+      "session": "opus-coord-8w",
+      "prompt": "On docs/proposals/rider-feel-store.html (2026-12-31): i think we want a rider to maybe give a \"1 to 10\" rating as opposed to a comparative rating; i am worried about two things... each rider is subjective and so saying more than without a true control is suspect AND in most cases a rider will not be comparing to the \"math\" just what they felt; also it would be inteeresting to be able to capture wind/water conditions and speeds (assume waterspeed as a source); redo the proposal with this input, give a new html and open in chrome again",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB67RBND2AB32BZYKDTQKW28",
+      "shortname": "human-no-timeouts-2026-12-31",
+      "datetime": "2026-12-31T14:23:40Z",
+      "session": "opus-coord-8w",
+      "prompt": "On time limits for council models (2026-12-31): i dont like limits as timeouts become annoying; I would rather know a given model backend is slow and have the option to cancel that model so a council can stil complete without blocking",
       "summary": "prompt logged for reuse",
       "kind": "prompt",
       "skill": null,
