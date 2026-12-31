@@ -75,7 +75,7 @@ internal static class StudioVerdictTests
     {
         Do(studio, "/wing brief " + HumansPrompt());
         Do(studio, "/wing strategize --structured-only");
-        string seek = Do(studio, "/wing goal-seek --budget 1").ReceiptLine;
+        Do(studio, "/wing goal-seek --budget 1");
         var wing = studio.ActiveWingGoalSeek!.Candidates.First(c => c.Feasible && c.Misses < 2);
         Do(studio, "/wing promote " + wing.CandidateSlug);
         Do(studio, "/verdict --offline");
@@ -91,9 +91,8 @@ internal static class StudioVerdictTests
         string rows = string.Join("\n", Texts(studio, "VerdictGoalRows"));
         Require(rows.Contains("At 20 kn, the top of your range: front wing drag ", StringComparison.Ordinal) && rows.Contains(", computed, not validated. ", StringComparison.Ordinal), "the flagged line: " + rows);
         Require(!rows.Contains("Reynolds", StringComparison.Ordinal) && !rows.Contains("Ncrit", StringComparison.Ordinal), "the terms of the method stand behind Details: " + rows);
-        // One take-off speed for the card and the verdict, and nothing asked of the person that the brief did not state.
-        string card = System.Text.RegularExpressions.Regex.Match(seek, @"trims this wing from ([\d.]+) kn").Groups[1].Value;
-        Require(card.Length > 0 && FormattableString.Invariant($"{local.TakeoffKnots:0.0}") == FormattableString.Invariant($"{double.Parse(card, System.Globalization.CultureInfo.InvariantCulture):0.0}"), $"the card trims from {card} kn, the verdict says {local.TakeoffKnots} kn");
+        // The one definition of Ruling 438, with its load; the card takes it in CN r4c. Nothing is asked that the brief did not state.
+        Require(rows.Contains(FormattableString.Invariant($"carries 98 kg (90 kg rider and up to 8 kg gear) from {local.TakeoffKnots:0.##} kn, inside every limit of the lift method."), StringComparison.Ordinal), "the lowest speed names its load: " + rows);
         Require(!rows.Contains("Measured", StringComparison.Ordinal) && !string.Join("\n", Texts(studio, "VerdictActionsPanel")).Contains("/edit tip ", StringComparison.Ordinal), "a computed value is not measured, and no filler edits the tip that was asked for");
         Require(!string.Join("\n", Texts(studio, "VerdictSurface")).Contains("28 kn", StringComparison.Ordinal), "a cavitation goal that nobody typed");
         Require(studio.FindControl<Expander>("VerdictDetails") is { IsVisible: true, IsExpanded: false }, "Details is there and closed");

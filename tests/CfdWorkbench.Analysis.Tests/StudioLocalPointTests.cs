@@ -27,6 +27,7 @@ internal static class StudioLocalPointTests
         Check("LocalPoint_AnEditDoesNotMoveTheSpeed", EditKeepsSpeed);
         Check("LocalPoint_PassedOverSpeedIsNamed", PassedOver);
         Check("LocalPoint_Span_BothEndsAnswerAndNoneAboveTheHighEnd", SpanEnds);
+        Check("LocalPoint_LowestSpeedIsInsideEveryLimit", LowestInsideEveryLimit);
         Check("LocalPoint_TriesAreBounded", TriesBounded);
         Check("LocalPoint_AngleCarriesTheLoad", AngleCarriesLoad);
         Check("LocalPoint_NoAngleCarriesIt_HasNoDragAndNoRatio", NoAngle);
@@ -181,7 +182,6 @@ internal static class StudioLocalPointTests
     private static void SpanEnds()
     {
         var ends = new List<string>();
-        var lows = new List<string>();
         foreach (string wing in Seeds.Append("made"))
         {
             var (source, shape) = Wing(wing);
@@ -191,9 +191,6 @@ internal static class StudioLocalPointTests
             var none = Verdict(wing, new([40]), brief, load: load);
             var span = none.Point!.Span ?? throw new InvalidOperationException($"{wing}: no span");
             ends.Add(FormattableString.Invariant($"{wing} {span.LowKn:0.0} to {span.HighKn:0.0}"));
-            double card = StudioLocalPoint.LowestSteadyKnots(load.Newtons, water.Rho, shape.AreaM2, shape.BracketCl)!.Value, method = StudioLocalPoint.LowestLift(shape, load, water);
-            Equal(true, method >= card / 1.02, $"{wing}: the limit of the method never lies below the trim at 10 degrees: {method} against {card}");
-            lows.Add(FormattableString.Invariant($"{wing} {card:0.0} / {method:0.00}"));
             bool Drag(double knots)
             {
                 var at = StudioLocalPoint.Trim(shape, knots, load, water, CancellationToken.None);
@@ -204,7 +201,29 @@ internal static class StudioLocalPointTests
             Equal(true, none.DragNotAssessed!.Contains(FormattableString.Invariant($"The method can assess this wing from {span.LowKn:0.#} to {span.HighKn:0.#} kn with this load, in this water. That is the reach of the method, not the wing's speed range."), StringComparison.Ordinal), none.DragNotAssessed!);
         }
         Console.WriteLine("ST-R6 spans at 22 °C: " + string.Join("; ", ends));
-        Console.WriteLine("ST-R6 lowest speed, at 10 degrees / inside the method, kn: " + string.Join("; ", lows));
+    }
+
+    /// <summary>Ruling 438: at the lowest speed the wing trims inside every limit, and under it, it does not. The older end at 10 degrees lies at or below it.</summary>
+    private static void LowestInsideEveryLimit()
+    {
+        var both = new List<string>();
+        foreach (string wing in Seeds.Append("made"))
+        {
+            var (source, shape) = Wing(wing);
+            var load = PresetLoad(wing);
+            var water = StudioLocalPoint.WaterOf(Brief());
+            double low = WingLowestSpeed.Knots(source, load.Newtons, water.Rho)!.Value, atTen = WingLowestSpeed.Knots(load.Newtons, water.Rho, shape.AreaM2, shape.BracketCl)!.Value;
+            StudioPointAnswer At(double knots) => StudioLocalPoint.Trim(shape, knots, load, water, CancellationToken.None).Answer;
+            Equal(StudioPointAnswer.Assessed, At(low), $"{wing}: {low} kn");
+            Equal(true, At(Math.Round(low - 0.3, 1)) is StudioPointAnswer.OutsideMethod or StudioPointAnswer.NoAngle, $"{wing}: under {low} kn");
+            Equal(true, low >= atTen, $"{wing}: {low} against {atTen} kn at 10 degrees");
+            both.Add(FormattableString.Invariant($"{wing} {atTen:0.0} / {low:0.0}"));
+        }
+        Console.WriteLine("ST-R6 lowest speed at 10 degrees / inside every limit, kn: " + string.Join("; ", both));
+        var local = Verdict("made", TenToTwenty, Brief());
+        Equal(WingLowestSpeed.Knots(Wing("made").Source, 90 * 9.80665, local.Water!.Rho), local.TakeoffKnots, "the verdict takes the same function");
+        Equal(true, StudioVerdictWords.Of(local, UnitPreferences.RiderDefault())!.LowestSpeed!.StartsWith("The front wing alone carries 90 kg from ", StringComparison.Ordinal), "the load is named");
+        Equal(null, WingLowestSpeed.Knots(Wing("made").Source, 0, local.Water.Rho), "no load, no speed");
     }
 
     private static void TriesBounded()

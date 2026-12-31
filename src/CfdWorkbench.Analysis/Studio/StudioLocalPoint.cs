@@ -163,13 +163,6 @@ public static class StudioLocalPoint
         return (Math.Max(low, LowestLift(shape, load, water)), high);
     }
 
-    /// <summary>
-    /// The lowest speed at which the lift method trims the wing, to 0.1 kn: the load at 10 degrees, where the lift coefficient does not
-    /// depend on speed. Half a percent and the next tenth keep the trim inside, as in <c>MultiFidelityGoalSeeker</c>. Null when the wing gives no lift.
-    /// </summary>
-    internal static double? LowestSteadyKnots(double loadN, double rho, double areaM2, double clAtEnd) =>
-        loadN > 0 && clAtEnd > 0 ? Math.Ceiling(10 * 1.005 * Math.Sqrt(loadN / (0.5 * rho * areaM2 * clAtEnd)) / Knot) / 10 : null;
-
     /// <summary>The lowest speed at which the wing carries the load inside the lift method; 0 without a load.</summary>
     internal static double LowestLift(Shape shape, StudioLocalLoad? load, WaterRecord water) =>
         load is null ? 0 : shape.MostCl > 0 ? Math.Sqrt(load.Newtons / (0.5 * water.Rho * shape.AreaM2 * shape.MostCl)) / Knot : double.PositiveInfinity;
@@ -283,7 +276,7 @@ public static class StudioLocalPoint
             Discipline = preset.Name, BandMinKn = preset.CruiseMinKnots, BandMaxKn = preset.CruiseMaxKnots,
             Stated = request.Stated, PassedOver = passedOver, Span = span
         };
-        answer = answer with { Point = point };
+        answer = answer with { Point = point, TakeoffKnots = load is null ? null : WingLowestSpeed.Knots(load.Newtons, water.Rho, shape.AreaM2, shape.MostCl) };
         return chosen.Answer == StudioPointAnswer.Assessed ? answer : answer with { DragNotAssessed = StudioVerdictWords.NotAssessed(answer) };
     }
 

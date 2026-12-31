@@ -530,6 +530,8 @@ public sealed record StudioLocalWords(string Point, string GlideNote)
 {
     public string? PassedOver { get; init; }
     public string? Glide { get; init; }
+    /// <summary>The lowest speed inside the lift method, with the load that it is for.</summary>
+    public string? LowestSpeed { get; init; }
     public string? Flagged { get; init; }
     public string? NotChecked { get; init; }
     public string? Pressure { get; init; }

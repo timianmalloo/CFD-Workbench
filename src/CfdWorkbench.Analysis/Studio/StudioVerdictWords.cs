@@ -135,6 +135,7 @@ public static class StudioVerdictWords
         return new StudioLocalWords(Point(point, units), assessed ? RatioNote : NotAssessed(local, units))
         {
             PassedOver = PassedOver(point, units),
+            LowestSpeed = local.TakeoffKnots is { } low && point.Load is { } carried ? LowestSpeed(low, carried, units) : null,
             Glide = assessed ? F($"{local.GlideLd:0.0}, drag {Force(local.TotalDragNewtons!.Value, units)}") : null,
             Flagged = flagged,
             NotChecked = assessed || flagged is not null ? SharpEdge + " " + SectionCompared : null,
@@ -145,6 +146,10 @@ public static class StudioVerdictWords
             Details = details
         };
     }
+
+    /// <summary>The lowest speed with its load, for every surface that shows it (Ruling 438).</summary>
+    public static string LowestSpeed(double knots, StudioLocalLoad load, UnitPreferences? units = null) =>
+        $"The front wing alone carries {(load.Assumed ? "an assumed " : "")}{Load(load, units)} from {Speed(knots, units)}, inside every limit of the lift method. Stall is not modelled; the real lowest speed may be higher."; // COPY-2449
 
     public const string ScreensRunning = "Working out the pressure screen…"; // COPY-2447
 

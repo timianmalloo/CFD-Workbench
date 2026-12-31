@@ -1094,7 +1094,7 @@ internal static class StudioAnalysisTests
         Must(local.GlideLd is > 5.0 and < 60.0, "viscous wing L/D populated");
         Must(local.MinCp is < 0, "local panel MinCp populated");
         Must(local.VCritKnots is > 15.0 and < 80.0, "local cavitation inception V_crit populated when depth is set");
-        Must(local.TakeoffKnots is > 5.0 and < 25.0, "local takeoff speed populated when rider mass is set");
+        Must(local.TakeoffKnots is null, "an estimate at a point gives no second lowest speed (Ruling 438): the verdict takes it from WingLowestSpeed");
 
         // Honest unavailability when depth and rider mass are omitted.
         var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", LocalSpeed, 3.0, Rho));
@@ -1129,7 +1129,7 @@ internal static class StudioAnalysisTests
             var input = StudioOrchestrator.BuildNarrativeInput(baseline, flow, FoilReq(), "r1", ceilingLocal);
             Must(input.LocalGlideLd is not null && input.CfdGlideLd is not null, "both local and CFD L/D passed to narrative");
             Must(input.LocalVCritKnots is not null && input.CfdVCritKnots is not null, "both local and CFD V_crit passed to narrative");
-            Must(input.LocalTakeoffKnots is not null, "local takeoff passed to narrative");
+            Must(StudioOrchestrator.BuildNarrativeInput(baseline with { TakeoffKnots = 9.5 }, flow, FoilReq(), "r1", ceilingLocal).LocalTakeoffKnots == 9.5, "the lowest speed is passed to the narrative");
 
             var narrative = StudioNarrativeBuilder.BuildNarrative(input);
             var cavRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation screen");

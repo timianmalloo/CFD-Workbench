@@ -332,16 +332,6 @@ public sealed class StudioOrchestrator
             ? vcs / DisciplinePresets.KnotsToMps
             : null;
 
-        double? localTakeoffKnots = null;
-        if (statedLoadN is { } takeoffLoad && takeoffLoad > 0)
-        {
-            // The same speed as a wing card gives ("The lift method trims this wing from ..."): the load at the end of the trim range.
-            const double end = StudioSolvePlan.MaxHoldAlphaDeg;
-            var endSolution = wingMethod.Solve(sections, op with { AlphaDeg = end, Load = takeoffLoad }, water, cancellation);
-            double endCl = area > 1e-9 && qDyn > 1e-9 ? endSolution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, end)) / (qDyn * area) : 0.0;
-            localTakeoffKnots = StudioLocalPoint.LowestSteadyKnots(takeoffLoad, water.Rho, area, endCl);
-        }
-
         StiffnessSizingResult? stiffness = null;
         string? basis = null;
         if (request.FoilReq?.Stiffness is { } block)
@@ -366,7 +356,7 @@ public sealed class StudioOrchestrator
         return new StudioLocalEvaluation(request.AcceptedId, parsed.SourceHash, parsed.SurfaceHash, halfSpan, span, area, aspect, sweep, alphaZero,
             request.SpeedMps, request.AlphaDeg, cl, inducedCd, spanEfficiency, lift, stiffness, basis,
             stiffness is null ? null : stiffness.Disclosure, stiffness is null ? null : CouplingDisclosureText, assumptions,
-            TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots, TakeoffKnots: localTakeoffKnots)
+            TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots)
         {
             TotalDragNewtons = totalCd * qDyn * area,
             DragNotAssessed = dragNotAssessed,
