@@ -98,7 +98,7 @@ internal static class WingCouncilCliTests
             await RefusedWaterAsync("fresh water at 272 K", "0 to 50 °C");
             await RefusedWaterAsync("fresh water at 123 °F", "0 to 50 °C");
             await RefusedWaterAsync("water at 18 or 22 C", "temperatures", "one");
-            await RefusedWaterAsync("water at 21", "temperature", "18 C");
+            await RefusedWaterAsync("water at 21", "temperature", "18 °C");
             await RefusedWaterAsync("fresh water or salt water", "fresh", "salt");
             string repeat = await InvokeAsync(2, null, ["wing", "brief", .. BriefFlags, "--water-temp", "18", "--water-temp", "22"]);
             Require(repeat.Contains("temperatures"), repeat);
