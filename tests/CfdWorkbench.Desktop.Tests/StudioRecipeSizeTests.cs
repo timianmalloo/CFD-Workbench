@@ -189,7 +189,8 @@ internal static class StudioRecipeSizeTests
     {
         var wing = studio.ActiveWingGoalSeek!.Candidates[0];
         Require(wing is { Feasible: true, CandidateSlug: "sheared-ellipse-carve", ArchFamily: ArchFamily.CrestedGull }, "it is offered: " + receipt);
-        Require(receipt.Contains("Gull: the highest point stands 22 mm above the root, at 30 % of the half span. It will roll more loosely. The roll damping is a rough screening number and does not say how much.", StringComparison.Ordinal) &&
+        Require(receipt.Contains("Gull: the highest point stands 22 mm above the root, at 30 % of the half span.", StringComparison.Ordinal) &&
+            receipt.Contains("    The roll damping below is a strip estimate from the plan alone; it is the same for a flat wing. Drooped tips act in sideslip: the wing levels itself less, which riders feel as looser roll. Workbench does not size that effect.", StringComparison.Ordinal) &&
             receipt.Contains("cm² is the projected one, as you state it. The surface along the arch is ", StringComparison.Ordinal), receipt);
         var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
         var list = pane.GetLogicalDescendants().OfType<ListBox>().First();
@@ -199,10 +200,14 @@ internal static class StudioRecipeSizeTests
         var applied = new TaskCompletionSource<StudioCommandOutcome>();
         studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
         pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Require(Wait(applied.Task).MutatedGeometry, "it is promoted");
+        var promoted = Wait(applied.Task);
         WaitIdle();
+        Require(promoted.MutatedGeometry, "it is promoted: " + promoted.ReceiptLine);
+        string analyzed = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
+        WaitIdle();
+        studio.SetRightSurface(StudioRightSurface.Table);
         string rows = string.Join(" | ", studio.FindControl<StackPanel>("TableStiffnessRows")!.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
-        Require(rows.Contains("1g tip deflection", StringComparison.Ordinal) && rows.Contains("Straight-beam estimate: the curve of the arch is not in it; this wing bends more.", StringComparison.Ordinal), "the stiffness rows: " + rows);
+        Require(rows.Contains("1g tip deflection", StringComparison.Ordinal) && rows.Contains("Straight-beam estimate: the curve of the arch is not in it; this wing bends more.", StringComparison.Ordinal), "the stiffness rows: " + rows + " | " + analyzed);
     });
 
     private static void TooLow()

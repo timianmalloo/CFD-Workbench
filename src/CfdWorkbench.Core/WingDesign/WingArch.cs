@@ -6,8 +6,9 @@ namespace CfdWorkbench.Core.WingDesign;
 /// <param name="SteepestDeg">The steepest slope of the arch, up or down.</param>
 /// <param name="CrestShare">The highest point over the root, over the half span. 0 for a wing that only droops.</param>
 /// <param name="CrestEta">Where that point stands.</param>
+/// <param name="TipShare">The height of the tip over the root, over the half span. Below 0 the tips droop.</param>
 /// <param name="SurfaceOverProjected">The surface along the arch over the projected area. The stated area of a person is the projected one.</param>
-public sealed partial record WingArch(double SteepestDeg, double CrestShare, double CrestEta, double SurfaceOverProjected)
+public sealed partial record WingArch(double SteepestDeg, double CrestShare, double CrestEta, double TipShare, double SurfaceOverProjected)
 {
     /// <summary>The height of the crest of a gull over its half span. The human's number (2026-12-31), and the one place that holds it.</summary>
     public const double GullCrest = 0.05;
@@ -46,7 +47,7 @@ public sealed partial record WingArch(double SteepestDeg, double CrestShare, dou
             along += mean * Math.Sqrt(run * run + rise * rise);
             (before, chordBefore) = (height, chord);
         }
-        return new(steepest, crest / wing.HalfSpan, at, along / flat);
+        return new(steepest, crest / wing.HalfSpan, at, (Height(1) - root) / wing.HalfSpan, along / flat);
     }
 
     [GeneratedRegex(@"\b(?:sea)?gull\w*|\bmoustache\w*|\bmustache\w*|\bpoly-?hedral\w*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

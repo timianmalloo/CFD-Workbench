@@ -591,7 +591,7 @@ public static class StudioBriefWalkTests
                 Require(said.Contains("Trailing edge: at least 0.50 mm is asked for; the drawing is sharp.", StringComparison.Ordinal) && !said.Contains("TE floor", StringComparison.Ordinal), said);
                 Require(said.Contains("Used, in the corners of the tip: rounded tips.", StringComparison.Ordinal) == (words == "rounded tips") && !said.Contains("The recipe does not use them: rounded tips", StringComparison.Ordinal), said);
                 string offered = Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only")).ReceiptLine;
-                Require(offered.Contains("It will roll more loosely. The roll damping is a rough screening number and does not say how much.", StringComparison.Ordinal) == told && offered.Contains("gull", StringComparison.OrdinalIgnoreCase) == told, offered);
+                Require(offered.Contains("Gull: the highest point stands ", StringComparison.Ordinal) == told && offered.Contains("gull", StringComparison.OrdinalIgnoreCase) == told, offered);
                 Require(offered.Contains("is the projected one, as you state it", StringComparison.Ordinal) == told, offered);
             });
     }

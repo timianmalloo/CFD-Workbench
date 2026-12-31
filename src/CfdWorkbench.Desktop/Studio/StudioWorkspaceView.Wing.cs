@@ -1564,6 +1564,9 @@ public partial class StudioWorkspaceView
                     $"    Drag {ForceText(c.WeightedDragN)} [Ncrit 2: {ForceText(c.WeightedDragNcrit2N)} .. Ncrit 4: {ForceText(c.WeightedDragNcrit4N)}] | Eff {ForceText(c.EffectiveDragWithTrimN)}{defl}"));
                 sb.AppendLine(string.Create(
                     CultureInfo.InvariantCulture,
+                    $"    {StudioCopy.WingRollDamping}{(TipsDroop(c) ? " " + StudioCopy.WingDroopRoll : "")}"));
+                sb.AppendLine(string.Create(
+                    CultureInfo.InvariantCulture,
                     $"    Screening proxies: roll damping {c.Proxies.RollDampingClp:0.000}, tip depth/chord {c.Proxies.TipSubmergence25DegOverChord:0.00}, peak -Cp {c.Proxies.MaxSuctionNegCpAlpha0To6:0.00}"));
             }
             else
@@ -1616,6 +1619,9 @@ public partial class StudioWorkspaceView
         }
         catch (Exception ex) when (ex is FormatException or ContractError) { return null; }
     }
+
+    /// <summary>The tips stand below the root by more than a hundredth of the half span.</summary>
+    internal static bool TipsDroop(WingGoalSeekCandidateResult wing) => ArchOf(wing.FoilDslBase64Chunks) is { TipShare: < -0.01 };
 
     private static WingArch? ArchOf(IReadOnlyList<string> chunks)
     {

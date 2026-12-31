@@ -478,7 +478,7 @@ internal static class WingRecipeSizeTests
         string digest = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", lines)));
         Console.WriteLine($"INFO mean chord bits: {lines.Count} wings, {digest}");
         Equal(true, lines.Count == 360, "wings with a value: " + lines.Count);
-        Equal("DIGEST2", digest, "the bits of the mean chords that stood");
+        Equal("672481b164c8111eac801e2102c49998e4e6646f45f9f7704105360affc1e977", digest, "the bits of the mean chords that stood");
     }
 
     /// <summary>The mean aerodynamic chord of a wing with rounded corners, over many sizes, against a plain sum over the outline that this check makes itself.</summary>
