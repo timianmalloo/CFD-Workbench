@@ -174,7 +174,7 @@ public sealed record StudioCompareValue(string? RunId, double? AlphaDeg, double?
 
 /// <summary>
 /// One compared operating point: a speed, a water (temperature and salinity) and a stated trim, with each revision's value there.
-/// <see cref="Flag"/> is set when a held load's pair is not compared because a run's lift is off the load it holds.
+/// <see cref="Flag"/> is set when the pair is not compared: a run's lift is off the load it holds, or a meshed wing is too far from its drawing.
 /// Speed and temperature on the record are the match values. The label rounds them for reading. Depth is provenance only:
 /// the half-wing solve does not use it, so it is not part of the match.
 /// </summary>
@@ -257,7 +257,7 @@ public static class StudioRevisionCompare
     /// (<see cref="StudioStatedTrim.FromStudies"/>); without it every run states its own angle.
     /// </summary>
     public static StudioRevisionComparison Of(CfdLedger ledger, string labelA, string surfaceHashA, string labelB, string surfaceHashB,
-        Func<CfdRunRecord, IReadOnlyList<StudioStatedTrim>>? trimsOf = null, IReadOnlySet<string>? ambiguousRunIds = null)
+        Func<CfdRunRecord, IReadOnlyList<StudioStatedTrim>>? trimsOf = null, IReadOnlySet<string>? ambiguousRunIds = null, AuthoringSession? session = null)
     {
         ArgumentNullException.ThrowIfNull(ledger);
         trimsOf ??= StudioStatedTrim.OwnAngle;
@@ -272,7 +272,7 @@ public static class StudioRevisionCompare
                 var vb = b.GetValueOrDefault(k) ?? Missing(b, k);
                 bool unclear = (va.RunId is { } idA && ambiguous.Contains(idA)) || (vb.RunId is { } idB && ambiguous.Contains(idB));
                 double? depth = va.DepthMeters ?? vb.DepthMeters;
-                return new StudioComparePoint(k.Knots, k.TemperatureC, k.Trim, va, vb, LoadFlag(k.Trim, (labelA, va), (labelB, vb)),
+                return new StudioComparePoint(k.Knots, k.TemperatureC, k.Trim, va, vb, LoadFlag(k.Trim, (labelA, va), (labelB, vb)) ?? ShapeFlag(ledger, session, (labelA, surfaceHashA, va), (labelB, surfaceHashB, vb)),
                     k.SalinityGPerKg, va.DisplayKnots ?? vb.DisplayKnots ?? k.Knots, va.DisplayCelsius ?? vb.DisplayCelsius ?? k.TemperatureC,
                     depth, unclear ? StudioCompareCopy.AmbiguousSetup : null);
             })
@@ -305,6 +305,14 @@ public static class StudioRevisionCompare
             .Select(s => (s.Label, Percent: 100 * (s.Value.LiftN!.Value - trim.Value) / trim.Value))
             .ToArray();
         return off.Length == 0 ? null : StudioCompareCopy.LoadMissed(off);
+    }
+
+    /// <summary>Two wings whose meshed shapes are not their drawings are not compared (FR-200, Ruling 436); a revision against itself is one wing.</summary>
+    private static string? ShapeFlag(CfdLedger ledger, AuthoringSession? session, (string Label, string Surface, StudioCompareValue Value) a, (string Label, string Surface, StudioCompareValue Value) b)
+    {
+        if (a.Surface == b.Surface || a.Value is not { Gap: null, RunId: { } first } || b.Value is not { Gap: null, RunId: { } second }) return null;
+        CfdShapeDeviation? Shape(string id) => CfdRunShape.Of(ledger.Runs.Last(r => r.Run.RunId == id).Run, session).Shape;
+        return WingShapeRule.ComparisonRefusal((a.Label, Shape(first)), (b.Label, Shape(second)));
     }
 
     private static Dictionary<PointKey, StudioCompareValue> Side(CfdLedger ledger, string surfaceHash,

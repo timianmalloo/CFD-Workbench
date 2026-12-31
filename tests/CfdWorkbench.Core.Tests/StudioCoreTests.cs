@@ -1561,6 +1561,12 @@ internal static class StudioCoreTests
                 var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --unfreeze-thickness --max-deflection-pct 2.0").Command!;
                 Must(!a.UnfreezeThickness && b.UnfreezeThickness, "Wing.UnfreezeThickness must perturb thickness unlock");
             },
+            ["Solve.SquaredTipMillimetres"] = () =>
+            {
+                var a = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve confirm").Command!;
+                var b = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve confirm --squared-tip 4.6").Command!;
+                Must(a.SquaredTipMillimetres is null && b.SquaredTipMillimetres == 4.6, "Solve.SquaredTipMillimetres must carry the distance a person agreed to");
+            },
             ["Wing.MaxDeflectionPercentSpan"] = () =>
             {
                 var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --unfreeze-thickness --max-deflection-pct 1.5").Command!;

@@ -26096,6 +26096,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ea31f885299d0cb449f3d45f253820b41e5fe40d9336490f71c8bcf94554bab"
     },
     {
+      "id": "proof-mesh-fixture-wings",
+      "path": "docs/proof/mesh-fixture-wings/README.md",
+      "title": "The recipe's eight outlines in the mesh gate's limits",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r3",
+      "phase": "Eight waves rev3, MS r3",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Meshes only, no solve. Of the eight outlines that the recipe builds from the human's brief, three pass the gate's mesh limits at the default setup and five are over 70 degrees of non-orthogonality, by 0.7 to 1.2 degrees. All eight have their worst cell at one place: the core beside the nose pole, 15 to 23 mm past the tip. The mesher also squares their tips off by 0.7 to 6.4 mm, which the gate does not see.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "mesh-gate",
+        "fr-083"
+      ],
+      "links": [
+        {
+          "to": "design-adaptive-structured-wing-spacing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ff52a946d12bc964c017ad8f02817860b19212da4d9118adf5bb7bdf347558ef"
+    },
+    {
       "id": "proof-mhy-case-schema",
       "path": "docs/proof/mhy/case-schema.md",
       "title": "MHY: how a case records that no mesh was produced, and the case gate",
@@ -38178,6 +38209,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-live-gpu-screen-anchors"
     },
     {
+      "id": "surface-proof-mesh-fixture-wings-readme",
+      "path": "docs/proof/mesh-fixture-wings/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-mesh-fixture-wings"
+    },
+    {
       "id": "surface-proof-notebook-schema-refusal-readme",
       "path": "docs/proof/notebook-schema-refusal/README.html",
       "title": "Readme",
@@ -38593,5 +38632,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "68e70908f854c6b4eedd2006d234655c3eb0a1a5eec0979c2f0683b03f08079b"
+  "graphSha256": "a967ba196ed7a3bb957d54fb7bbef32aa6b8217e9bb7a0b79580eb7a0690bf82"
 };

@@ -41,7 +41,7 @@ public static class StudioSweepQueue
     /// and a held load finds its angle as a single solve does, once, here. Throws a <see cref="ContractError"/> naming the first case refused.
     /// </summary>
     public static StudioStudyDefinition Define(AuthoringSession session, SimReqDocument template, IReadOnlyList<double> speedsKnots, bool experiment,
-        bool stopOnFail, DateTimeOffset now)
+        bool stopOnFail, DateTimeOffset now, SquaredTipConsent? squaredTip = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(template);
@@ -66,7 +66,7 @@ public static class StudioSweepQueue
             cases.Add(new StudioStudyCase(sweepCase with { CaseKey = SweepRecords.CaseKey(sweepCase) }, solved, plan.Model(session, plan.Points[0]).ComputeCaseKey()));
         }
         return new StudioStudyDefinition(StudioStudyDefinition.CurrentSchema, Guid.NewGuid().ToString("D"), now, StudioStudyDefinition.SpeedSweep,
-            new SweepDesignRef(first!.AcceptedId, first.SurfaceHash), first.Water, first.HalfSpanMeters, first.Stations, experiment, stopOnFail, cases);
+            new SweepDesignRef(first!.AcceptedId, first.SurfaceHash), first.Water, first.HalfSpanMeters, first.Stations, experiment, stopOnFail, cases, squaredTip);
     }
 
     /// <summary>How a held load's angle was found: the lattice secant Studio's plan uses.</summary>
@@ -216,6 +216,7 @@ public static class StudioSweepQueue
             var (state, code, reason) = result switch
             {
                 { Cancelled: true } => (SweepAttemptState.Cancelled, (string?)null, (string?)"stopped"),
+                { Outcome.Run: { } refusedRun } when refusedRun.Events[^1].Code == WingShapeRule.RefusalCode => (SweepAttemptState.Failed, WingShapeRule.RefusalCode, refusedRun.Events[^1].Reason),
                 { Outcome: not null } => (SweepAttemptState.Completed, null, null),
                 _ => (SweepAttemptState.Failed, StudioStudyCopy.ChangedCode, result.Error)
             };
@@ -230,6 +231,8 @@ public static class StudioSweepQueue
             if (listener.Ended is { } ended) await ended(c, result).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext);
 
             if (result.Cancelled) return new StudioSweepRun(hold.View(), StudioSweepEnd.Stopped);
+            // Every case has the same wing, so the next would be refused too.
+            if (code == WingShapeRule.RefusalCode) return new StudioSweepRun(hold.View(), StudioSweepEnd.CaseNotRun, code, reason);
             if (result.Outcome is null) return new StudioSweepRun(hold.View(), StudioSweepEnd.CaseNotRun, StudioStudyCopy.ChangedCode, result.Error);
             if (def.StopOnFail && !result.Converged) return new StudioSweepRun(hold.View(), StudioSweepEnd.StoppedOnFail);
         }

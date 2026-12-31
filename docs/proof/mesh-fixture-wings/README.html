@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>The recipe&#x27;s eight outlines in the mesh gate&#x27;s limits</h1>
+<p><strong>Result.</strong> 3 of 8 pass. The five that fail do so on non-orthogonality alone. Measured in process on 2026-12-31, mesh revision 5, on the recipe of main <code>b80e9ae1</code>, with a first cell of 1.40 um (the product&#x27;s own choice at 10, 15 and 20 knots in salt water at 22 °C) and the default domain.</p>
+<table><thead><tr><th>Outline</th><th>Tip chord, corner radius (mm)</th><th>Non-orthogonality (limit 70)</th><th>Skewness (limit 4)</th><th>Aspect (1000)</th><th>Weight (0.05)</th><th>R5 box (0.3 mm)</th><th>Verdict</th></tr></thead><tbody><tr><td>Tapered</td><td>27.0, 2.1</td><td><strong>70.69</strong></td><td>3.625</td><td>930</td><td>0.0582</td><td>0.001</td><td>refused</td></tr><tr><td>Elliptical</td><td>22.0, sharp</td><td><strong>70.69</strong></td><td>3.682</td><td>921</td><td>0.0581</td><td>0.044</td><td>refused</td></tr><tr><td>Bell</td><td>25.3, 2.0</td><td><strong>71.20</strong></td><td>3.875</td><td>917</td><td>0.0582</td><td>0.035</td><td>refused</td></tr><tr><td>ReflexHighAspect</td><td>22.3, 1.8</td><td><strong>71.05</strong></td><td>3.628</td><td>925</td><td>0.0581</td><td>0.057</td><td>refused</td></tr><tr><td>LowSweepHighCamber</td><td>21.4, sharp</td><td>69.02</td><td>3.739</td><td>850</td><td>0.0581</td><td>0.026</td><td>passes</td></tr><tr><td>SweptInflectedSurf</td><td>23.5, 2.3</td><td><strong>70.83</strong></td><td>3.626</td><td>926</td><td>0.0581</td><td>0.085</td><td>refused</td></tr><tr><td>StraightMedian</td><td>23.6, 3.6</td><td>68.24</td><td>3.652</td><td>905</td><td>0.0581</td><td>0.097</td><td>passes</td></tr><tr><td>MoustacheSurf</td><td>28.3, 2.2</td><td>69.68</td><td>3.874</td><td>840</td><td>0.0582</td><td>0.119</td><td>passes</td></tr></tbody></table>
+<p>No wing trips a tilt tripwire (outer at most 26.7 of 35 degrees, corner at most 28.6 of 30). Every wing face has at least 10 layers, and the area is within 0.22 %.</p>
+<p><strong>The place.</strong> On all eight the worst face is in the core beside the nose pole, 15.1 to 23.1 mm past the tip. The cell there is 0.28 to 0.44 mm long and 0.18 to 0.26 mm thick, under a station step of 2.2 to 3.3 mm. The first gap of the seam beside the pole is 0.020 to 0.037 mm. Why the angle passes 70 there is not shown by this note.</p>
+<p><strong>OpenFOAM&#x27;s own `checkMesh`</strong> (v2512) reads 70.693 degrees on Tapered and 70.834 on SweptInflectedSurf; the copy of its measures that gives the table reads 70.69 and 70.83. It was not run on the other six.</p>
+<h2>The meshed shape is not the drawn one</h2>
+<p>R5 passes all eight, and it compares extents and area only. The nearest-surface distance between the drawn wing and the meshed wall (<code>WingShapeDeviation</code>, both ways, first cell 1.40 um) says how far the tip is moved inside the wing&#x27;s box:</p>
+<table><thead><tr><th>Wing</th><th>Largest distance (mm)</th><th>Where</th></tr></thead><tbody><tr><td>Tapered</td><td>1.0</td><td>trailing edge, at the tip</td></tr><tr><td>Elliptical</td><td>6.4</td><td>trailing edge, at the tip</td></tr><tr><td>Bell</td><td>0.7</td><td>nose, at the tip</td></tr><tr><td>ReflexHighAspect</td><td>5.3</td><td>trailing edge, at the tip</td></tr><tr><td>LowSweepHighCamber</td><td>4.6</td><td>trailing edge, at the tip</td></tr><tr><td>SweptInflectedSurf</td><td>2.6</td><td>trailing edge, at the tip</td></tr><tr><td>StraightMedian</td><td>4.7</td><td>trailing edge, at the tip</td></tr><tr><td>MoustacheSurf</td><td>0.7</td><td>trailing edge, at the tip</td></tr><tr><td>closing-tip-C, an outline that closes into a round tip</td><td>10.5</td><td>at the tip</td></tr><tr><td><code>foil.cfdw</code> r37 (FOILR37)</td><td>4.3</td><td>nose, at the tip</td></tr><tr><td><code>example.foil</code>, a plain tip</td><td>0.007</td><td>the net&#x27;s own error</td></tr></tbody></table>
+<p>So two of the three wings that pass the gate, LowSweepHighCamber and StraightMedian, are over the 3 mm above which no solve starts unasked (Ruling 436; a default without a source). <code>tip-outline.cs</code> compares the two outlines in plan.</p>
+<p><strong>What it does not show.</strong> No solve was made, so nothing here says what a squared tip does to lift or drag. The recipe&#x27;s tips change with the next recipe round, and then both tables are measured again.</p>
+<p><strong>Again.</strong> <code>write-wings.cs</code> writes the eight wings to <code>tests/fixtures/mesh-wings</code>. <code>survey.sh &lt;folder&gt; 1.4 Tapered Elliptical Bell ...</code> meshes them, one step a wing (about 17 s and 6 million cells each). <code>checkmesh.sh &lt;folder&gt; &lt;wing.foil&gt;</code> runs OpenFOAM&#x27;s <code>checkMesh</code> on the mesh a run would make. <code>CFD_TEST_ONLY=WingShape</code> with the Core harness prints the distances.</p></main></body></html>
