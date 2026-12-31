@@ -25,6 +25,7 @@ internal static class FlaggedDragTests
     {
         Check("FlaggedDrag_OwnersWing_18And20KnFlagged_26KnNone", OwnersWing);
         Check("FlaggedDrag_OwnersWing_16KnIsTodaysDragBitForBit", CheckedIsTodays);
+        Check("FlaggedDrag_CheckedDragIsThatOfMain_ByItsBits", MainBits);
         Check("FlaggedDrag_OneStripAboveTheLimitFlagsTheWing", OneStrip);
         Check("FlaggedDrag_BoundIsRe1500000", Bound);
         Check("FlaggedDrag_OtherRefusalsStay", OtherRefusals);
@@ -83,6 +84,50 @@ internal static class FlaggedDragTests
     }
 
     private const double Main16Ncrit2 = 29.780713558161274, Main16Ncrit4 = 27.045335217064196;
+
+    /// <summary>
+    /// The checked drag did not move in its last bit. (1) A sum with given strip edges has no cosine, so its bits hold on every system; the expected values
+    /// are main's formula worked in another language. (2) Whole runs, taken on main at 94873dbd by the reader of record on Windows ARM64: by bits there,
+    /// within 1e-9 elsewhere, because the last bit of a cosine may differ (Ruling 157).
+    /// </summary>
+    private static void MainBits()
+    {
+        AnalysisRun at16 = At(16)!;
+        StripLoad[] given = [.. Enumerable.Range(0, 16).Select(i => at16.Strips[i] with
+        {
+            Chord = 0.115 - 0.0053 * i, YLow = 0, YHigh = 0.021 + 0.0007 * i, Gamma = 0.31 - 0.017 * i, DownwashTrefftz = -(0.11 + 0.003 * i),
+            CdNcrit2 = new((0.0071 + 0.00013 * i) * 1.0, null), CdNcrit4 = new((0.0071 + 0.00013 * i) * 0.875, null)
+        })];
+        AnalysisRun sum = at16 with { Strips = given, Water = at16.Water with { Rho = 1022.7 }, Op = at16.Op with { Speed = 8.23 } };
+        Bits(13.107215278258087, Loads.WingDrag(sum, 2), "the given strips, Ncrit 2");
+        Bits(12.062948376725828, Loads.WingDrag(sum, 4), "the given strips, Ncrit 4");
+
+        bool sameSystem = OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+        byte[] basic = Accepted(FoilSource.NewDefault());
+        foreach ((string name, byte[] source, double celsius, double knots, double alpha, double two, double four) in new[]
+                 {
+                     ("made", Wing, 22.0, 10.0, 3.0, 14.045645484908096, 13.135469329180856), ("made", Wing, 22, 16.9, 1, 27.223993165360795, 24.19037510981611),
+                     ("made", Wing, 22, 16.9, 3, 38.17356975142748, 35.212667591194545), ("made", Wing, 30, 8, 3, 9.020162996197412, 8.450629239015244),
+                     ("default", basic, 22, 13.5, 3, 27.920118389676357, 24.80773609208165), ("default", basic, 5, 20, 3, 61.85399981057536, 54.9655899467127)
+                 })
+        {
+            using var session = new AuthoringSession();
+            session.Open(source, Guid.NewGuid().ToString("D"), false);
+            AnalysisRun run = new AnalysisService(session, new ProductWingMethod()).EvaluateAsync(OperatingPoints.Custom(knots * DisciplinePresets.KnotsToMps, alpha, 0.5),
+                WaterTable.At(celsius, OperatingPoints.SaltSalinityGPerKg), Tier.VlmStrip, new Scope.Wing(), CancellationToken.None).GetAwaiter().GetResult();
+            foreach ((double expected, StripValue actual, string ncrit) in new[] { (two, Loads.WingDrag(run, 2), "Ncrit 2"), (four, Loads.WingDrag(run, 4), "Ncrit 4") })
+            {
+                string what = FormattableString.Invariant($"{name} wing, {celsius} °C, {knots} kn, {alpha} degrees, {ncrit}");
+                if (sameSystem) Bits(expected, actual, what); else Near(expected, actual.Value!.Value, what);
+            }
+        }
+    }
+
+    private static void Bits(double expected, StripValue actual, string what)
+    {
+        if (actual.Value is not { } value || BitConverter.DoubleToInt64Bits(value) != BitConverter.DoubleToInt64Bits(expected))
+            throw new InvalidOperationException(FormattableString.Invariant($"{what}: expected {expected:R} of main bit for bit, actual {actual.Value:R} {actual.UnavailableReason}"));
+    }
 
     private static void OneStrip()
     {
@@ -215,16 +260,20 @@ internal static class FlaggedDragTests
     // A file that is not here must not name the type. Part 1b adds the Studio's local verdict and the Analysis pane.
     private static readonly string[] MayHoldIt =
     [
-        "CfdWorkbench.Analysis/FlaggedSectionDrag.cs", "CfdWorkbench.Analysis/IPolarSource.cs", "CfdWorkbench.Analysis/Labels.cs", "CfdWorkbench.Analysis/StripCoupler.cs", "CfdWorkbench.Cli/FlaggedDragOutput.cs"
+        "CfdWorkbench.Analysis/FlaggedSectionDrag.cs", "CfdWorkbench.Analysis/IPolarSource.cs", "CfdWorkbench.Analysis/Labels.cs", "CfdWorkbench.Analysis/StripCoupler.cs", "CfdWorkbench.Cli/FlaggedDragOutput.cs",
+        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs"
     ];
+
+    // The type, its codes, and each member that gives its value under another name.
+    private static readonly string[] Names = [nameof(FlaggedSectionDrag), nameof(WingSpeedDrag), "ANA-POLAR-RE-ABOVE", nameof(StripCoupler.ProfileCdAboveChecked),
+        nameof(PolarResult.CodeApartFromReynolds), "FlaggedDragOutput"];
 
     private static void OnlyNamedFiles()
     {
         string src = Path.Combine(StripFixtureTests.RepoRoot(), "src");
         string obj = Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar;
         string[] holders = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(path => !path.Contains(obj, StringComparison.Ordinal))
-            .Where(path => File.ReadAllText(path) is var text && (text.Contains(nameof(FlaggedSectionDrag), StringComparison.Ordinal)
-                || text.Contains(nameof(WingSpeedDrag), StringComparison.Ordinal) || text.Contains("ANA-POLAR-RE-ABOVE", StringComparison.Ordinal)))
+            .Where(path => File.ReadAllText(path) is var text && Names.Any(name => text.Contains(name, StringComparison.Ordinal)))
             .Select(path => Path.GetRelativePath(src, path).Replace(Path.DirectorySeparatorChar, '/')).Order(StringComparer.Ordinal).ToArray();
         Equal(string.Join("\n", MayHoldIt.Order(StringComparer.Ordinal)), string.Join("\n", holders), "the files that name the flagged drag");
     }

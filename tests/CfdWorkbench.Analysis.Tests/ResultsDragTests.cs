@@ -37,11 +37,18 @@ internal static class ResultsDragTests
             SweepCurveSeries lift = chart.Series[0], drag = chart.Series[1];
             Equal(3, lift.PrimarySegments.Sum(s => s.Points.Count), name + ": three lifts");
             Equal(2, drag.PrimarySegments.Sum(s => s.Points.Count), name + ": two drags, none made from the induced part");
-            SweepGapMarker gap = drag.Gaps.Single();
+            Equal(1, drag.Gaps.Count, name + ": the missing drag is a gap of the drag");
+            SweepGapMarker gap = drag.Gaps[0];
             Equal(true, gap.CaseIndex == 2 && gap.Reason.Length > 0, name + ": the third point is a named gap");
             Equal(true, chart.DragNote?.EndsWith(gap.Reason, StringComparison.Ordinal), name + ": the chart's note gives the reason");
             Equal(null, chart.TableRows.MaxBy(r => r.SpeedMetersPerSecond)!.LdWingNcrit4, name + ": no L/D");
         }
+        // The gap in the middle: the drag line stops before it and starts again after it.
+        UnifiedResultSample[] middle = [samples[0], samples[1] with { Cd = null, DragNotAssessed = samples[2].DragNotAssessed }, samples[2] with { Cd = samples[0].Cd, DragNotAssessed = null }];
+        var broken = ResultsPerformanceChartBuilder.BuildFromUnifiedSamples(middle, ResultsPerformanceChartBuilder.TierLocal, fast.Reference.SRef, water, units);
+        Equal("3", string.Join(",", broken.Series[0].PrimarySegments.Select(s => s.Points.Count)), "the lift is one line of three points");
+        Equal("1,1", string.Join(",", broken.Series[1].PrimarySegments.Select(s => s.Points.Count)), "the drag is two pieces, and no line goes through the missing one");
+
         Equal(samples[2].DragNotAssessed, fromLedger.Series[1].Gaps.Single().Reason, "the Results chart says Not assessed, with the reason");
         Equal(samples[2].DragNotAssessed, fromSamples.Series[1].Gaps.Single().Reason, "and so does the one made from samples");
     }

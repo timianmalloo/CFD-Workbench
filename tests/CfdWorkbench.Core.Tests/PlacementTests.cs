@@ -75,7 +75,7 @@ internal static class PlacementTests
     /// </summary>
     private static void SectionRangeOneLiteral()
     {
-        var ceiling = new Regex(@"(?<![\d._])(?<![*/]\s*)(950_?000|1_?000_?000(\.0+)?|1(\.0+)?[eE]\+?0?6)(?![\w.])");
+        var ceiling = new Regex(@"(?<![\d._])(?<![*/]\s*)(950_?000|1_?000_?000(\.0+)?|1(\.0+)?[eE]\+?0?6)[dDfFmMlLuU]{0,2}(?![\w.])");
         // Uses of the number that are no limit of the section drag, by file.
         var others = new Dictionary<string, int>(StringComparer.Ordinal)
         {
