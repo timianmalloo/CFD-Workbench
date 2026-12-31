@@ -23520,7 +23520,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "783d384fcfb71de08fdae5c70ee92c0f5dbc90bf588f1f3de13a2106d7ebd71c"
+      "sourceSha256": "22a9963b9afbfc5f1ca3e719f19aa95bfe0f801377f2707bbf8be9c6cc9be039"
     },
     {
       "id": "proof-clx-red-first",
@@ -38294,5 +38294,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "9cc8f4c02949d33f6afac51731f73464c8f3b8ba29961664c45965326bac9423"
+  "graphSha256": "f0b179ab0b9eaf1190495658f1d06ffec16f0e4aa287d7a4b9f909ac2f53410b"
 };

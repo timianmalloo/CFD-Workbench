@@ -198,3 +198,24 @@ No inverted cell, no bad face tet, and every wall face has at least 13 layers. W
   At the aft end of the face, where it runs out into the trailing corner, the radius falls to **0.021 mm**, the least of the whole wall. y+ there still wants a look.
 - **A fault of my own was mended on the way.** The first arcs met the wall with a sideways jog of 0.002 mm, because the wing's twist was left out. It bent the wall's quads and caused
   bad face tets.
+
+### 13.2 What the lens asked to see
+
+| Question | Answer |
+|---|---|
+| Where did the size ratio of 2.7 stand? | Between B and V, 3 mm off the wall beside the tip: outside the layers and off the wake. It is 3.0 there now, ahead of the leading edge |
+| Was any other over 2 where it matters? | Yes: 4.1 inside the wall layers and in the block above them, at the front corner of the core patch, 4 to 5 mm inboard. **Mended: 2.0** |
+| On the wake's path? | 1.90 at the most, beside the trailing corner of the tip |
+| Cells with a small determinant | Present mesher on the example: **2,259,114 of 4,826,688 (47 %)**. This one on the drawn wing: 1,584,084 of 6,692,612 (24 %) |
+| Wall faces whose first cell leans over 20 degrees | **none** (largest 16.9 degrees); over 30: none. The largest was 50 to 54 degrees before the edges of the tip face were rounded |
+| Where are the faces with fewest layers? | 13 layers on 11 faces, all along the tip face, x 106.4 to 107.7 mm. The 11 layers of section 1 were the cut-tip wing's |
+
+**Far field**, the drawn wing (root chord c 115.5 mm, half span 441.7 mm):
+
+| Side | The product's rule | Here |
+|---|---|---|
+| Ahead of the nose | 12 c = 1.386 m | 1.386 m |
+| Behind the wing's last point | 24 c = 2.773 m | 2.773 m |
+| Above and below the middle of the wing | 12.25 c = 1.415 m | 1.415 m |
+| Beyond the tip | 6 half spans = 2.650 m | 2.650 m |
+| Shape | an arc round the quarter chord in front; the same at every station out to the side | a box with its two outer upright edges rounded by 0.9 m |
