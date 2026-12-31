@@ -15324,7 +15324,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "026ff58edd9adc53bf67d23ac310b27d6d97901cbba538c040e85d4f9b3be232"
+      "sourceSha256": "ca073bff448d6bd8b710eab84a249e059c72fa59c94c1ac6f9a77e58bdf5f794"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -32994,6 +32994,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "ae8add84f0b01b39dc68613aabca41eb60830221ccf2e6b5251e2b0b2ec605b4"
     },
     {
+      "id": "proof-xs-r10-allowance",
+      "path": "docs/proof/xs-r10-allowance/README.md",
+      "title": "XS r10: does the allowance of 1.15 on the load hold on the Eppler 387 at Re 3e5?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r10 (Rulings 432 and 433)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The recipes ask for 1.15 times the load at the lowest speed, because the lattice has no viscosity. Tested at Re 3e5 and 2e5 on one slim-edged section in two tunnels, by a rule committed first: it stands. The section needs 1.04 to 1.05 at Re 3e5 and 1.05 to 1.10 at 2e5. One section, in air; it says nothing of water.",
+      "tags": [
+        "lift-slope",
+        "vortex-lattice",
+        "allowance",
+        "wind-tunnel",
+        "eppler-387"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ef83e77a64b5f27022cc673168fe72efd8248fa924a2e96b360d8a1fd8c0daca"
+    },
+    {
       "id": "proof-xs-r7-absent-points",
       "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
       "title": "XS r7, second part: the XFOIL points that were absent, and how they were filled",
@@ -38397,5 +38432,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "9fd509ce7d6cd5694b8f4160a809bff50334d7658e6fbb0b3a2bb8cb9afa6de4"
+  "graphSha256": "6a76f3126bef2199bf7e4a400c661977c617a8e905860166b65cf7ceb08f9cea"
 };
