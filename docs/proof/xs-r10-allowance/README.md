@@ -12,7 +12,7 @@ links:
   - { to: rulings, rel: relates-to }
 review-by: "2027-06-30"
 summary: >-
-  The recipes ask for 1.15 times the load at the lowest speed, because the lattice has no viscosity. This tests that allowance at Re 2e5 and 3e5 on one slim-edged section in two tunnels. The rule is committed before any slope is computed.
+  The recipes ask for 1.15 times the load at the lowest speed, because the lattice has no viscosity. Tested at Re 3e5 and 2e5 on one slim-edged section in two tunnels, by a rule committed first: it stands. The section needs 1.04 to 1.05 at Re 3e5 and 1.05 to 1.10 at 2e5. One section, in air; it says nothing of water.
 ---
 
 # XS r10: the allowance of 1.15 at low Reynolds numbers
@@ -43,3 +43,26 @@ At Re 2e5 the laminar bubble shapes the slope in quiet air (hydrodynamics lens).
 **The words of a pass:** "The allowance of 1.15 covers the lift that one section (Eppler 387, slim rear, in air, Re 300,000) lost against the lattice in two tunnels." Not in water, not another section, not a wing.
 
 **What the author knows:** both tables; that the lift of the section estimate, not of the lattice, grew 5 to 6 % faster than the measured at Re 2e5 up to 6 degrees; that the two tunnels differ by a steady 0.02 to 0.05 in lift. So a pass is expected.
+
+## 3. Result (2026-12-31, after c2251e86)
+
+**The allowance stands, at Re 3e5 and also at 2e5.** Both planted cases came out as they must.
+
+| Re | Tunnel | Slope per degree | Error of the fit | Half difference of the runs | Lattice above it | **Need, with its range** (limit 1.15) |
+|---|---|---|---|---|---|---|
+| **3e5** | Illinois | 0.1030 | 0.0006 | 0.0005 | +6.3 % | **1.052** (1.043 to 1.062) |
+| **3e5** | Langley | 0.1048 | 0.0010 | 0.0005 | +4.5 % | **1.037** (1.025 to 1.050) |
+| 2e5 | Illinois | 0.0974 | 0.0010 | 0.0000 | +12.4 % | 1.103 (1.093 to 1.113) |
+| 2e5 | Langley | 0.1029 | 0.0014 | 0.0000 | +6.5 % | 1.054 (1.042 to 1.066) |
+| 1e5, shown | Illinois / Langley | 0.1024 / 0.0950 | 0.0039 / 0.0011 | none | +6.9 / +15.3 % | 1.057 / 1.127 (to 1.138) |
+| 3.5e5, 4.6e5, 5e5, shown | Illinois | 0.1032, 0.1058, 0.1070 | 0.0003 to 0.0011 | none | +6.1, +3.5, +2.4 % | 1.051, 1.029, 1.020 |
+
+**The words:** "The allowance of 1.15 covers the lift that one section (Eppler 387, slim rear, in air, Re 300,000) lost against the lattice in two tunnels."
+
+- **The need grows as the speed falls**, from 1.02 at Re 5e5 to 1.05 at 3e5 and up to 1.13 at 1e5. That is the direction of XS r9.
+- **The two tunnels do not agree at 2e5 and 1e5:** the needs are 0.05 and 0.07 apart, more than the uncertainty of the rule says. The lift run and the drag run of Illinois have the same slope at 2e5 by chance, so that part of the uncertainty is zero there. If half the distance of the tunnels is added, the largest need at 2e5 is still below 1.15.
+- **The window does not matter for the verdict:** to a lift of 0.4, 0.6 or 0.8 the needs are 1.01 to 1.05 at 3e5 and 1.03 to 1.12 at 2e5.
+- **The slim edge fits:** this section, like the three measured ones that are nearest to ours, needs far less than those with a blunt rear at Re 0.7e6 (up to 1.20). It is one more case and no proof of that rule.
+
+**Not shown:** water, turbulence above that of a quiet tunnel, a cfdw section, a finite wing, a rear that closes at more than 10 degrees, and lift near 1.0, where the lowest speed is set. The window ends at 0.51.
+
