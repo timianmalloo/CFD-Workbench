@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T13:41:03Z",
+  "generated": "2026-12-31T14:05:17Z",
   "audit": [
     {
       "actor": null,
@@ -61154,6 +61154,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T13:08:00Z",
       "duration_seconds": 1983.0
+    },
+    {
+      "id": "al-01MB66PP8HFSG7PTK5RWSWNWPY",
+      "shortname": "setup-resilience-design",
+      "datetime": "2026-12-31T14:05:16Z",
+      "session": "setup-r1",
+      "prompt": "Round SETUP r1, step 1: analyse what Solver setup does from every starting state of a Windows 11 computer, design what it should do, propose slices, and stop before product code.",
+      "summary": "docs/design/setup-resilience.md: nineteen starting states with file and line, a ranking, five slices. A throwaway program over the stub computer showed the restart loop in translated Windows, the retry button that never retries, and seven wrong or missing causes. No product code.",
+      "kind": "skill",
+      "skill": "design-slice",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/setup-resilience.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A person reaches a working 3D solve, or one plain next step, from any starting state: the analysis and the first slice, ready for a reader.",
+      "done_when": "The document is committed with the index derived and check-docs run; no product code is written.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-31T13:52:05Z",
+      "duration_seconds": 791.0
     }
   ],
   "changes": [

@@ -6679,6 +6679,39 @@ window.DOCS_INDEX = {
       "sourceSha256": "f427712d883879d1f3ca881e600e9429edde93d4e65df6dc25dce7b4871c9972"
     },
     {
+      "id": "design-setup-resilience",
+      "path": "docs/design/setup-resilience.md",
+      "title": "Design: setup resilience — from any starting state to a working 3D solve, or one plain next step",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@pc-laptop-leader",
+      "phase": "design",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do. Worst: setup never gets past \"Restart needed\" when Windows runs in most languages other than English, and \"Try this step again\" never tries the step again. Five slices are proposed; no product code is written yet.",
+      "tags": [
+        "setup",
+        "wsl",
+        "openfoam",
+        "windows",
+        "arm64",
+        "resilience",
+        "solver"
+      ],
+      "links": [
+        {
+          "to": "design-guided-solver-setup",
+          "rel": "refines"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "a0d5c251111bbdd1ce79746ccdd8d992c60b433418e858bee15febec101afa91"
+    },
+    {
       "id": "design-setup-seeding",
       "path": "docs/design/setup-seeding.md",
       "title": "Design: Area 1 — Setup & Goal State (offline parameter/preset seeding, soft-target solver, class rules, Goal state persistence, and no-key language slot)",
@@ -36909,6 +36942,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-section-reynolds-range"
     },
     {
+      "id": "surface-design-setup-resilience",
+      "path": "docs/design/setup-resilience.html",
+      "title": "Setup Resilience",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-setup-resilience"
+    },
+    {
       "id": "surface-design-setup-seeding",
       "path": "docs/design/setup-seeding.html",
       "title": "Setup Seeding",
@@ -38462,5 +38503,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "2369d66b00d1382c1dbabd3950a948e3c4906431977a041124b932895a3b0683"
+  "graphSha256": "f651b051e94bb7e9defcd4feeade563bc83dee889896834b1bd6b36eb9c7c649"
 };
