@@ -162,7 +162,13 @@ internal static class NotebookOrchestratorTests
         Equal(true, candOut.Succeeded, $"Candidate synthesis failed: {candOut.ErrorCode} {candOut.ErrorMessage}");
         Equal(nameof(GeometryStatus.Certified), candOut.Candidate!.GeometryStatus, "Candidate must be Certified");
         Equal(3, candOut.Candidate.OperatingPoints.Count, "All 3 operating points evaluated locally");
-        Equal(true, candOut.Candidate.OperatingPoints.All(o => o.ReMac > 1e5 && o.WingOnlyLd is > 5.0), "Local VLM+NeuralFoil+PanelMethod produced physical L/D & Re");
+        var takeoff = candOut.Candidate.OperatingPoints.Single(o => o.OpId == "takeoff");
+        var drop = candOut.Candidate.OperatingPoints.Single(o => o.OpId == "steep_drop");
+        Equal(true, candOut.Candidate.OperatingPoints.All(o => o.ReMac > 1e5) && takeoff.WingOnlyLd is > 5.0 && takeoff.Cd > 0, "Local VLM+NeuralFoil+PanelMethod produced physical L/D & Re");
+        // The wide strips are above the Reynolds range of the section data at the drop speed: a sum over the rest is no drag of the wing.
+        Equal((null, null, null, 0.0), (drop.WingOnlyLd, drop.Ncrit2Ld, drop.Ncrit4Ld, drop.Cd), "no drag and no L/D over a part of the wing");
+        string dropLine = candOut.SolverContext!.Split('\n').Single(l => l.StartsWith("op=steep_drop", StringComparison.Ordinal));
+        Equal(true, dropLine.Contains(" CD=Unavailable_section_drag_missing ", StringComparison.Ordinal) && !dropLine.Contains("LD=", StringComparison.Ordinal), "the model reads that the drag is missing, not a zero: " + dropLine);
         Equal(true, progressUpdates.Count >= 3, "IProgress reported solver stages");
         Equal(0, session.ReadRuns().Runs.Count, "ZERO Envelope.Analysis pollution from unaccepted notebook candidate!");
 
@@ -185,7 +191,7 @@ internal static class NotebookOrchestratorTests
 
         // 6b. Grounded translation passes AI-03 cleanly.
         var transPrev2 = await orchestrator.PrepareTranslationPreviewAsync(candOut.Candidate.CandidateId, candOut.SolverContext!, session.ReadNotebookSession());
-        double glideLd = candOut.Candidate.OperatingPoints[1].WingOnlyLd!.Value;
+        double glideLd = takeoff.WingOnlyLd!.Value;
         string ldTok = glideLd.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
         nextModelText = $$"""{"kind":"explanation","text":"In v1 at 930.0 mm span, wing-only L/D is {{ldTok}}.","citations":["v1"]}""";
         var transOk = await orchestrator.ExecuteTranslationAsync(

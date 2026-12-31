@@ -135,7 +135,9 @@ public sealed record StudioNarrativeInput(
     double? ShearReversalEtaEnd = null,
     IReadOnlyList<FlowHotspotPin>? HotspotPins = null,
     double? CfdSpeedKnots = null,
-    double? CfdAlphaDeg = null);
+    double? CfdAlphaDeg = null,
+    string? LocalPoint = null,
+    string? LocalDragNotAssessed = null);
 
 /// <summary>
 /// Deterministic Tier-0 3-part assessment narrative builder (<c>Design Intent → Qualitative &amp; Quantitative Fit/Gap →
@@ -187,17 +189,20 @@ public static class StudioNarrativeBuilder
             rows.Add(new StudioGoalEvaluationRow("Cavitation ceiling", targetDisp, localDisp, cfdDisp, deltaDisp, qual, status));
         }
 
-        if (input.LocalGlideLd is not null || input.CfdGlideLd is not null)
+        bool hasGlide = input.LocalGlideLd is not null || input.CfdGlideLd is not null;
+        if (hasGlide || input.LocalDragNotAssessed is not null)
         {
-            string? localDisp = input.LocalGlideLd is { } lg ? string.Create(CultureInfo.InvariantCulture, $"{lg:0.0}") : null;
+            string? localDisp = (input.LocalGlideLd is { } lg ? string.Create(CultureInfo.InvariantCulture, $"{lg:0.0}") : input.LocalDragNotAssessed) is { } said
+                ? said + (input.LocalPoint is { } point ? $" ({point})" : "") : null;
             string? cfdDisp = input.CfdGlideLd is { } cg ? string.Create(CultureInfo.InvariantCulture, $"{cg:0.0}") : null;
             string? deltaDisp = (input.CfdGlideLd is { } cg2 && input.LocalGlideLd is { } lg2)
                 ? string.Create(CultureInfo.InvariantCulture, $"{cg2 - lg2:+0.0;-0.0;0.0}")
                 : null;
-            string qual = input.HasShearReversal
+            string qual = !hasGlide ? "Awaiting a drag for the whole wing." // COPY-1957
+                : input.HasShearReversal
                 ? "Strong cruising efficiency, with minor outer-tip drag penalty from local trailing-edge shear reversal."
                 : "High cruise lift-to-drag ratio supporting sustained glide between swells.";
-            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "High glide", localDisp, cfdDisp, deltaDisp, qual, "Met"));
+            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "High glide", localDisp, cfdDisp, deltaDisp, qual, hasGlide ? "Met" : "Pending"));
         }
 
         double? targetTakeoffKn = ResolveObjectiveKnots(input.FoilReq, "takeoff_speed")
@@ -463,6 +468,23 @@ public static class StudioRecords
     public const int MaxRawChunkUtf8Bytes = 1_024;
     private const int MaxJsonEncodedChunkBytes = 3_400;
     public const int MaxTurns = 250;
+
+    /// <summary>The stored turn that holds the words of the brief as they stood after it. It is state, not a line of the transcript.</summary>
+    public const string BriefWordsKind = "brief-words";
+
+    /// <summary>The turns of the person and the Studio, without the stored state.</summary>
+    public static IEnumerable<StudioTurnRecord> Transcript(StudioSessionRecord session) => session.Turns.Where(t => t.Kind != BriefWordsKind);
+
+    /// <summary>Adds a turn inside the bound. The last words of the brief outlive older turns.</summary>
+    public static StudioTurnRecord[] AddTurn(IReadOnlyList<StudioTurnRecord>? turns, StudioTurnRecord turn)
+    {
+        var all = (turns ?? []).Append(turn).ToList();
+        if (all.Count <= MaxTurns) return [.. all];
+        var words = all.FindLast(t => t.Kind == BriefWordsKind);
+        var kept = all[^MaxTurns..];
+        if (words != null && !kept.Contains(words)) kept[0] = words;
+        return [.. kept];
+    }
     public const int MaxSpecs = 50;
     public const int MaxProofFacts = 500;
     public const int MaxDecisions = 100;
@@ -664,7 +686,7 @@ public static class StudioRecords
     public static StudioCouncilPriorContext? ExtractCouncilPriorContext(StudioSessionRecord? session)
     {
         if (session is null) return null;
-        int turnCount = session.Turns.Count;
+        int turnCount = Transcript(session).Count();
         var decisions = session.Decisions ?? [];
         if (turnCount == 0 && decisions.Count == 0) return null;
 
@@ -681,22 +703,12 @@ public static class StudioRecords
             .Distinct(StringComparer.Ordinal)
             .TakeLast(8)
             .ToArray();
-        var recentPrompts = session.Turns
-            .Where(t => t.Kind is "user" or "command" or "prompt" or "brief")
-            .Select(t => JoinChunks(t.BodyLines).Replace('\n', ' ').Trim())
-            .Where(s => s.Length > 0)
-            .Select(s => s.Length > 600 ? s[..600] + "…" : s)
-            .TakeLast(4)
-            .ToArray();
-
         return new StudioCouncilPriorContext(
             SessionId: session.SessionId,
             PriorTurnCount: turnCount,
             LastOutcome: lastDec?.Outcome,
-            LastSelectedCandidateSlug: lastDec?.SelectedCandidateSlug,
             PriorStandingVetoes: vetoes,
-            PriorAppliedRepairs: repairs,
-            RecentPromptSummaries: recentPrompts);
+            PriorAppliedRepairs: repairs);
     }
 
     private static IReadOnlyList<string>? TrimBoundedList(IReadOnlyList<string>? items, int maxItems, int maxItemBytes)

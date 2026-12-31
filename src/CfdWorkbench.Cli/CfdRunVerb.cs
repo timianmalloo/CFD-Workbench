@@ -14,7 +14,7 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>cfd-workbench cfd-run emit|status|harvest --json</c> (docs/design/cfd-run-pipeline.md §7.3, CLI-01).
+/// <c>cfd-workbench cfd-run emit|status|harvest|run|interrupted --json</c> (docs/design/cfd-run-pipeline.md §7.3, CLI-01).
 /// Zero-PII JSON output with exact Core runKey/caseModelHash/meshHash/Converged-label parity.
 /// </summary>
 internal static class CfdRunVerb
@@ -24,6 +24,8 @@ internal static class CfdRunVerb
         "       cfd-workbench cfd-run status <path.cfdw> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--mesher structured|gmsh|cfmesh|snappy] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--json]\n" +
         "       cfd-workbench cfd-run run <example|path.foil|path.cfdw> --out <path.cfdw> --runs <dir> [--distro <name>] [--mesher structured|gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--wall-treatment wall-resolved|spalding] [--json]\n" +
+        "       cfd-workbench cfd-run interrupted --runs <dir> [--close <run-id> | --delete <run-id or folder name>] [--json]\n" +
+        "         interrupted: lists every run under the folder whose end nothing confirms, and every run log that cannot be used. --close acknowledges one run; --delete removes its case folder with the results in it. Both look for a live process of the run first, and change nothing when there is one or when they cannot tell\n" +
         "         emit and run: [--first-cell <height>] sets the first cell centre distance from the wall (metres, or suffix m, um or µm, range 0.5 to 100 um). Requires --experiment [<label>] or --beyond-checked-limit. The optional label appears in the JSON receipt.\n" +
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
         "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder that holds another case; a folder that emit did not write has no identity record, and harvest then prints no hashes\n" +
@@ -45,6 +47,7 @@ internal static class CfdRunVerb
         }
 
         string sub = args[1];
+        if (sub == "interrupted") return await InterruptedAsync(args[2..], output, cancellation);
         string input = args[2];
         if (sub is not ("emit" or "status" or "harvest" or "run"))
         {
@@ -249,6 +252,20 @@ internal static class CfdRunVerb
         }
     }
 
+    /// <summary>S-03a (Ruling 400): the SU2 emitter writes a wing case only.</summary>
+    private const string Su2SectionRefused = "SU2 has no 2D section case here. Emit the section with --backend openfoam, or the wing with --backend su2."; // COPY-2009
+
+    /// <summary>The folder, then what a step wrote in it.</summary>
+    private const string EmitOverResults =
+        "The folder {0} holds the results of a run ({1}), and a new case beside them would take them for its own. Nothing was written. Name a new folder with --out."; // COPY-2041
+
+    /// <summary>The first thing in the folder that a mesh or a solve wrote, or null. Emit writes none of them.</summary>
+    private static string? ResultIn(string folder) => !Directory.Exists(folder) ? null : Directory.EnumerateFileSystemEntries(folder).Select(e => Path.GetFileName(e)!).Order(StringComparer.Ordinal)
+        .FirstOrDefault(name => name == "postProcessing" || name.StartsWith("processor", StringComparison.Ordinal) || name.StartsWith("log.", StringComparison.Ordinal)
+            || name is CfdRunLog.FileName or "history.csv" or "surface_flow.csv" or "restart_flow.dat"
+            || double.TryParse(name, NumberStyles.Float, CultureInfo.InvariantCulture, out double time) && time > 0)
+        ?? (Directory.Exists(Path.Combine(folder, "constant", "polyMesh")) ? "constant/polyMesh" : null);
+
     private static async Task<int> EmitAsync(
         string input,
         CfdBackendKind backend,
@@ -262,6 +279,7 @@ internal static class CfdRunVerb
         TextWriter output,
         CancellationToken cancellation)
     {
+        if (backend == CfdBackendKind.Su2 && sectionName is not null) throw new ContractError("CFD-BACKEND-UNSUPPORTED", Su2SectionRefused);
         using var session = await Cli.OpenAsync(input, cancellation);
         var model = sectionName is not null
             ? BuildSectionModel(session, sectionName, alphaDeg, speedMs, water)
@@ -271,6 +289,7 @@ internal static class CfdRunVerb
             ? OpenFoamCaseEmitter.EmitCaseFiles(model)
             : Su2CaseEmitter.EmitConfigFiles(model);
 
+        if (ResultIn(outDir) is { } result) throw new ContractError("CFD-EMIT-RESULTS", string.Format(CultureInfo.InvariantCulture, EmitOverResults, Path.GetFullPath(outDir), result));
         Directory.CreateDirectory(outDir);
         foreach (var (rel, content) in files)
         {
@@ -330,6 +349,62 @@ internal static class CfdRunVerb
         return 0;
     }
 
+    /// <summary>The run logs under a runs folder (FR-197): the list, and the two acts of the person. An act that is refused exits 2 and changes nothing.</summary>
+    private static async Task<int> InterruptedAsync(string[] options, TextWriter output, CancellationToken cancellation)
+    {
+        string? runs = null, close = null, delete = null;
+        for (int i = 0; i < options.Length; i++)
+        {
+            if (options[i] == "--json") continue;
+            if (i + 1 >= options.Length || options[i + 1].StartsWith("--", StringComparison.Ordinal)) { await output.WriteLineAsync(Usage); return 2; }
+            switch (options[i])
+            {
+                case "--runs": runs = options[++i]; break;
+                case "--close": close = options[++i]; break;
+                case "--delete": delete = options[++i]; break;
+                default: await output.WriteLineAsync(Usage); return 2;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(runs) || (close is not null && delete is not null)) { await output.WriteLineAsync(Usage); return 2; }
+        string root = Path.GetFullPath(runs);
+        try
+        {
+            var scan = CfdRunRecovery.DistroScan(root);
+            if ((close ?? delete) is { } target)
+            {
+                if (delete is not null) await Console.Error.WriteLineAsync("This removes the case folder and the results in it.");   // COPY-2031
+                string? refused = close is not null
+                    ? await CfdRunRecovery.CloseAsync(root, close, scan, ct: cancellation)
+                    : await CfdRunRecovery.DeleteAsync(root, target, scan, cancellation);
+                await Cli.WriteAsync(output, refused is null
+                    ? new { schemaVersion = 1, code = "OK", act = close is not null ? "closed" : "deleted", target, reason = (string?)null }
+                    : new { schemaVersion = 1, code = CfdRunRecovery.RefusedCode, act = "none", target, reason = (string?)refused });
+                return refused is null ? 0 : 2;
+            }
+            var found = await CfdRunRecovery.RecoverInterruptedRunsAsync(root, scan, cancellation);
+            await Cli.WriteAsync(output, new
+            {
+                schemaVersion = 1,
+                runs = found.Select(f => new
+                {
+                    folder = f.CaseDirectory,
+                    state = f.State.ToString(),
+                    runId = f.Run?.RunId,
+                    startedAtUtc = f.Run?.StartedAtUtc,
+                    designName = f.Run?.DesignName,
+                    distro = f.Run?.Distro,
+                    unconfirmedStep = f.Run?.UnconfirmedStep,
+                    liveProcesses = f.Scan is { ScanFailed: false } s ? s.SurvivingPids.Count : (int?)null,
+                    text = f.Text
+                }).ToArray()
+            });
+            return 0;
+        }
+        catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}"); return 130; }
+        catch (IOException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}"); return 5; }
+        catch (UnauthorizedAccessException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}"); return 5; }
+    }
+
     private static async Task<int> HarvestAsync(
         string input,
         CfdBackendKind backend,
@@ -347,8 +422,12 @@ internal static class CfdRunVerb
         (model, var identity) = await FolderCaseAsync(backend, caseDir, model, cancellation);
         string meshHash = model.ComputeMeshHash();
 
+        // The product solves a case with a decomposeParDict under mpirun, and a log has the name of its program. One solved by hand can have the other.
+        string logPath = Path.Combine(caseDir, "log.mpirun");
+        if (!File.Exists(logPath) || !File.Exists(Path.Combine(caseDir, StructuredCase.DecomposeParDictPath))) logPath = Path.Combine(caseDir, "log.simpleFoam");
+        string? solverLog = File.Exists(logPath) ? await ReadTextAsync(logPath, cancellation) : null;
         var harvested = backend == CfdBackendKind.OpenFoamEsi
-            ? CfdOutputHarvester.HarvestOpenFoam(caseDir, runId, meshHash, model)
+            ? CfdOutputHarvester.HarvestOpenFoam(caseDir, runId, meshHash, model, solverLog)
             : CfdOutputHarvester.HarvestSu2(caseDir, runId, meshHash, model);
 
         var terminalState = harvested.ResidualSummary.CriterionMet
@@ -368,7 +447,7 @@ internal static class CfdRunVerb
             wallTreatment = identity?.WallTreatment.ToString(),
             identity?.FirstLayerHeightMeters,
             state = terminalState.ToString(),
-            criterionShortfall = CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary),
+            criterionShortfall = CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary, harvested.SolverLogReadTo),
             finalTimeDirectory = harvested.FinalTimeDirectory,
             filesParsed = harvested.FilesParsed,
             hasWallShearStress = harvested.HasWallShearStress,
@@ -430,9 +509,8 @@ internal static class CfdRunVerb
 
     /// <summary>
     /// The folder's own identity, and the model it describes (FR-231). With a record: what harvest has no option for (first cell, wall
-    /// treatment) comes from it, and any other difference from the options is refused by name; on OpenFOAM the wall treatment must also be
-    /// the one in the folder's <c>0/nut</c>. Without one, the identity is null and only the mesh files are compared. On both paths the
-    /// folder's mesh files must be the model's.
+    /// treatment) comes from it, and any other difference from the options is refused by name. Without one, as in a folder that a run wrote, the
+    /// identity is null. On both paths the folder's mesh files, and on OpenFOAM the wall treatment in its <c>0/nut</c>, must be the model's.
     /// </summary>
     private static async Task<(TypedCaseModel Model, CaseIdentity? Identity)> FolderCaseAsync(CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
     {
@@ -446,13 +524,16 @@ internal static class CfdRunVerb
             var differences = identity.DifferencesFrom(CaseIdentity.Of(backend, model));
             if (differences.Count > 0)
                 throw Differs(string.Join(", ", differences));
-            // A record copied from a sibling with another wall treatment agrees with every option and every mesh file; the field the solver read does not.
-            if (backend == CfdBackendKind.OpenFoamEsi)
-            {
-                string nut = Path.Combine(caseDir, "0", "nut");
-                var solved = (File.Exists(nut) ? WallTreatmentOf(await ReadTextAsync(nut, cancellation)) : null) ?? throw Mismatch("0/nut");
-                if (solved != identity.WallTreatment) throw Differs($"the wall treatment ({identity.WallTreatment} in {CaseRecordFile}, {solved} in 0/nut)");
-            }
+        }
+        // The field the solver read decides: a record copied from a sibling with another wall treatment agrees with every option and every mesh file.
+        if (backend == CfdBackendKind.OpenFoamEsi)
+        {
+            string nut = Path.Combine(caseDir, "0", "nut");
+            var solved = (File.Exists(nut) ? WallTreatmentOf(await ReadTextAsync(nut, cancellation)) : null) ?? throw Mismatch("0/nut");
+            if (solved != model.WallTreatment)
+                throw Differs(identity is null
+                    ? $"the wall treatment ({solved} in 0/nut, {model.WallTreatment} here)"
+                    : $"the wall treatment ({identity.WallTreatment} in {CaseRecordFile}, {solved} in 0/nut)");
         }
         var files = backend == CfdBackendKind.OpenFoamEsi ? OpenFoamCaseEmitter.EmitCaseFiles(model) : Su2CaseEmitter.EmitConfigFiles(model);
         foreach (var (rel, content) in files)
@@ -468,19 +549,22 @@ internal static class CfdRunVerb
     }
 
     /// <summary>
-    /// The wall treatment of a <c>0/nut</c> field: the type of its one <c>wing</c> patch, as <see cref="OpenFoamCaseEmitter"/> writes it. Null for
-    /// any other type, and where the patch or its type is missing or stands twice.
+    /// The wall treatment of a <c>0/nut</c> field: the type of its one <c>wing</c> patch and of its <c>tipCap</c> patch, where it has one, as
+    /// <see cref="OpenFoamCaseEmitter"/> writes them. Null for any other type, where the two differ, and where a patch or its type stands twice
+    /// or the wing is missing.
     /// </summary>
     private static WallTreatmentKind? WallTreatmentOf(string nut)
     {
-        var patches = Regex.Matches(Regex.Replace(nut, @"/\*.*?\*/|//[^\n]*", "", RegexOptions.Singleline), @"(?<![\w""])wing\s*\{([^{}]*)\}");
-        if (patches.Count != 1 || Regex.Matches(patches[0].Groups[1].Value, @"(?<!\w)type\s+(\w+)\s*;") is not [var type]) return null;
-        return type.Groups[1].Value switch
-        {
-            "calculated" => WallTreatmentKind.WallResolved,
-            "nutUSpaldingWallFunction" => WallTreatmentKind.SpaldingAllYPlus,
-            _ => null
-        };
+        var walls = Regex.Matches(Regex.Replace(nut, @"/\*.*?\*/|//[^\n]*", "", RegexOptions.Singleline), @"(?<![\w""])(wing|tipCap)\s*\{([^{}]*)\}");
+        if (walls.Count(w => w.Groups[1].Value == "wing") != 1 || walls.Count > 2 || walls.Select(w => w.Groups[1].Value).Distinct().Count() != walls.Count) return null;
+        var treatments = walls.Select(w => Regex.Matches(w.Groups[2].Value, @"(?<!\w)type\s+(\w+)\s*;") is [var type] ? type.Groups[1].Value : null)
+            .Select(type => type switch
+            {
+                "calculated" => WallTreatmentKind.WallResolved,
+                "nutUSpaldingWallFunction" => WallTreatmentKind.SpaldingAllYPlus,
+                _ => (WallTreatmentKind?)null
+            }).Distinct().ToArray();
+        return treatments is [var one] ? one : null;
     }
 
     private static async Task<string> ReadTextAsync(string path, CancellationToken cancellation)

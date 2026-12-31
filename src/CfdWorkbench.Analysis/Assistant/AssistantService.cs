@@ -39,7 +39,10 @@ public sealed record AssistantPreviewRequest(
     string? ModelIdOverride = null,
     AssistantValidationInput? ValidationContext = null,
     AssistantFeatureSet Features = AssistantFeatureSet.Proposals,
-    CouncilSeatSpec? CouncilSeat = null);
+    CouncilSeatSpec? CouncilSeat = null)
+{
+    internal string? SourceChallenge { get; init; }
+}
 
 public sealed record PreparedAssistantCall(
     string RequestId,
@@ -58,6 +61,7 @@ public sealed record PreparedAssistantCall(
 {
     public string ResolvedModelId =>
         string.IsNullOrWhiteSpace(EffectiveModelId) ? SettingsSnapshot.ModelId : EffectiveModelId.Trim();
+    internal string? SourceChallenge { get; init; }
 }
 
 public sealed record AssistantPreviewResult(
@@ -77,7 +81,10 @@ public sealed record AssistantExecutionResult(
     AssistantAuditEntry AuditEntry,
     string? ErrorCode,
     string? ErrorMessage,
-    string? FallbackText);
+    string? FallbackText)
+{
+    internal CouncilSourceReply? SourceReply { get; init; }
+}
 
 public sealed record AssistantStatusSnapshot(
     bool CredentialStoreSupported,
@@ -374,10 +381,11 @@ public sealed class AssistantService
 
         // The model sees what the validator checks: the reply contract (trusted, system) and the facts a reply is checked
         // against (app state, quoted as data). Investigation notebook-schema-refusal, P1/P2.
-        string systemPrompt = AssistantResponseContracts.TryGet(request.ProposalKind, out var contract)
+        bool sourceMode = request.CouncilSeat != null && request.SourceChallenge != null;
+        string systemPrompt = !sourceMode && AssistantResponseContracts.TryGet(request.ProposalKind, out var contract)
             ? request.SystemPrompt + "\n\n" + contract!.RenderPromptText()
             : request.SystemPrompt;
-        if (request.ValidationContext is { } validationContext &&
+        if (!sourceMode && request.ValidationContext is { } validationContext &&
             AssistantResponseContracts.RenderValidationContext(validationContext) is { } renderedContext)
         {
             combinedExcerpts.Add(new UntrustedExcerpt(ValidationContextExcerptKind, ValidationContextExcerptKind, renderedContext));
@@ -400,7 +408,9 @@ public sealed class AssistantService
             }
         }
 
-        var payload = PromptRedactor.RedactPayload(
+        var payload = sourceMode ? PromptRedactor.RedactCouncilPayload(
+            systemPrompt, request.UserPrompt, combinedExcerpts, redaction ?? RedactionContext.Empty)
+            : PromptRedactor.RedactPayload(
             systemPrompt,
             request.UserPrompt,
             combinedExcerpts,
@@ -423,7 +433,7 @@ public sealed class AssistantService
             KnowledgeUnavailableReason: knowledge.UnavailableReason,
             EffectiveModelId: effectiveModelId,
             Features: request.Features,
-            CouncilSeat: request.CouncilSeat);
+            CouncilSeat: request.CouncilSeat) { SourceChallenge = request.SourceChallenge };
     }
 
     public async Task<AssistantExecutionResult> ExecuteConsentedAsync(
@@ -450,10 +460,12 @@ public sealed class AssistantService
         }
 
         // Advisory #3 + C3: ALWAYS recompute SHA-256 directly over the actual wire UTF-8 bytes
-        // and verify CanonicalWirePreview matches SystemPrompt + "\n---\n" + UserPrompt.
-        string expectedCanonical = prepared.Payload.SystemPrompt + "\n---\n" + prepared.Payload.UserPrompt;
+        // and bind every native text part to the same preview.
+        string expectedCanonical = PromptRedactor.CanonicalPreview(prepared.Payload.SystemPrompt,
+            prepared.Payload.UserPrompt, prepared.Payload.QuotedContext);
         string recomputedWireHash = PromptRedactor.ComputeUtf8Sha256Hex(prepared.Payload.CanonicalWirePreview);
         bool hashValid =
+            (prepared.Payload.QuotedContext != null) == (prepared.CouncilSeat != null && prepared.SourceChallenge != null) &&
             string.Equals(prepared.Payload.CanonicalWirePreview, expectedCanonical, StringComparison.Ordinal) &&
             string.Equals(recomputedWireHash, consentedPayloadSha256, StringComparison.Ordinal) &&
             string.Equals(prepared.Payload.PayloadSha256, recomputedWireHash, StringComparison.Ordinal);
@@ -542,7 +554,7 @@ public sealed class AssistantService
                 Payload: prepared.Payload,
                 PerRequestMaxTokens: prepared.SettingsSnapshot.PerRequestMaxTokens,
                 TimeoutSeconds: effectiveCallTimeout,
-                ResponseJsonSchema: ResponseSchemaFor(prepared.ProposalKind),
+                ResponseJsonSchema: prepared.SourceChallenge != null ? CouncilSourceReply.Schema : ResponseSchemaFor(prepared.ProposalKind),
                 OnStreamProgress: onStreamProgress),
             Reserve, ct).ConfigureAwait(false);
         if (transportResponse.PayloadSha256 == null)
@@ -586,7 +598,17 @@ public sealed class AssistantService
             ? validationInput with { KnownKnowledgeIds = knowledge.KnownIds }
             : validationInput;
 
-        var validation = AssistantValidators.ValidateResponse(transportResponse.RawText ?? "", effectiveValidationInput);
+        CouncilSourceReply? sourceReply = null;
+        AssistantResponseValidation validation;
+        if (prepared.CouncilSeat != null && prepared.SourceChallenge is { } challenge)
+        {
+            sourceReply = CouncilSourceReply.Read(transportResponse.RawText ?? "", effectiveValidationInput, challenge, keyResult.Secret);
+            validation = sourceReply == null
+                ? new(AssistantVerdict.Refused, ProposalDisposition.Refused, "WING-COUNCIL-INVALID-ANSWER",
+                    "The answer did not match this council request.", "", [])
+                : new(AssistantVerdict.Shown, ProposalDisposition.Pending, "model-answer", "", sourceReply.Answer, []);
+        }
+        else validation = AssistantValidators.ValidateResponse(transportResponse.RawText ?? "", effectiveValidationInput);
         string verdictLabel = validation.Verdict switch
         {
             AssistantVerdict.Shown => "shown",
@@ -617,7 +639,7 @@ public sealed class AssistantService
             ErrorMessage: validation.Verdict == AssistantVerdict.Shown
                 ? null
                 : ByokLlmTransport.ScrubSecrets(validation.Message, keyResult.Secret),
-            FallbackText: validationInput.FallbackText);
+            FallbackText: validationInput.FallbackText) { SourceReply = sourceReply };
     }
 
     // The receipt gate per feature set (Ruling 311 Q8): guided requests need a v3 receipt (GuidedReceiptGate); the v2 proposal
@@ -1426,6 +1448,15 @@ public sealed class AssistantService
 
     private static IReadOnlyList<string> BuildNonEmptyToken(string? raw) =>
         string.IsNullOrWhiteSpace(raw) || raw.Trim().Length < 2 ? [] : [raw.Trim()];
+
+    /// <summary>What every council text is redacted with, on the card and on the wire: the account, the machine name and the
+    /// saved key of every provider, because the words of one seat's request reach the others.</summary>
+    internal RedactionContext CouncilRedaction() => BuildEffectiveRedactionContext(AssistantProviderKind.Anthropic,
+        RedactionContext.Empty with
+        {
+            AdditionalSecrets = Enum.GetValues<AssistantProviderKind>().Where(credentials.HasKey).Select(credentials.ReadKey)
+                .Where(k => k.Succeeded && !string.IsNullOrWhiteSpace(k.Secret)).Select(k => k.Secret!).ToArray()
+        });
 
     private RedactionContext BuildEffectiveRedactionContext(AssistantProviderKind providerKind, RedactionContext? callerContext)
     {

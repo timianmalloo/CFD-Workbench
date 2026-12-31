@@ -38,7 +38,7 @@ internal static class CfdRunModelTests
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("MeshGate_YPlusP95Basis_CarriedToTheRecord_AbsentWhenUnknown", MeshGate_YPlusP95Basis);
         Check("MeshGate_EvaluatorVersion_RecordedAndLegacyJsonReadsAsZero", MeshGate_EvaluatorVersion);
-        Check("MeshGate_SpaldingAllYPlus_Thresholds_T245A10Probe_And_EvaluatorVersion4", MeshGate_SpaldingAllYPlus);
+        Check("MeshGate_SpaldingAllYPlus_Thresholds_T245A10Probe_And_EvaluatorVersion5", MeshGate_SpaldingAllYPlus);
         Check("StructuredCase_CoreRefusal_NamesBothCounts_NullWhenEnoughOrUnknown", StructuredCase_CoreRefusal);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
         Check("Criterion_ForcesStillDrifting_NotMet_SettledOnesMet", ForcesStillDrifting_NotMet);
@@ -364,6 +364,7 @@ internal static class CfdRunModelTests
         var unread = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: null));
         Equal(false, unread.CriterionMet, "an unknown count does not meet the criterion");
         Equal("the solver log was not read past iteration 300", CfdRunStateMachine.CriterionShortfall(unread, 300));
+        Equal("the solver log was not read to its end", CfdRunStateMachine.CriterionShortfall(unread), "no iteration to name (COPY-2008)");
         var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         string json = JsonSerializer.Serialize(unread, camel);
         Equal(true, json.Contains("\"turbulenceBoundingCountInWindow\":null", StringComparison.Ordinal), json);
@@ -382,7 +383,8 @@ internal static class CfdRunModelTests
         Equal(true, label.Contains("outputs complete", StringComparison.Ordinal));
         Equal(true, label.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal));
 
-        // Never returns Converged when outputs incomplete or criterion not met.
+        // Never returns Converged when outputs incomplete or criterion not met, or when what was bounded is not known.
+        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary with { TurbulenceBoundingCountInWindow = null }, outputsComplete: true, passedGate));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: false, passedGate));
         var failedSummary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: 1));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(failedSummary, outputsComplete: true, passedGate));
@@ -550,10 +552,10 @@ internal static class CfdRunModelTests
         Equal(true, JsonSerializer.Serialize(hashedCp, camel).Contains("\"polyMeshHash\":", StringComparison.Ordinal));
     }
 
-    /// <summary>Ruling 363 §2.2: SpaldingAllYPlus gates stationary y+ at p95 &lt;= 2.0 and max &lt;= 3.5 (EvaluatorVersion 3 on; 4 since Ruling 379), keeping all geometric rules 1-5 unchanged.</summary>
+    /// <summary>Ruling 363 §2.2: SpaldingAllYPlus gates stationary y+ at p95 &lt;= 2.0 and max &lt;= 3.5 (EvaluatorVersion 3 on; 5 since Ruling 383, G-09), keeping all geometric rules 1-5 unchanged.</summary>
     private static void MeshGate_SpaldingAllYPlus()
     {
-        Equal(4, MeshGateEvaluator.CurrentEvaluatorVersion, "Ruling 379 bumps CurrentEvaluatorVersion to 4");
+        Equal(5, MeshGateEvaluator.CurrentEvaluatorVersion, "G-09 of Ruling 383 bumps CurrentEvaluatorVersion to 5");
         Equal(2.0, MeshGateEvaluator.SpaldingYPlusP95Limit);
         Equal(3.5, MeshGateEvaluator.SpaldingYPlusMaxLimit);
 
@@ -579,7 +581,7 @@ internal static class CfdRunModelTests
         Equal(true, spGate.Passed, "t245_a10 passes SpaldingAllYPlus");
         Equal("spalding-all-yplus", spGate.Branch);
         Equal(false, spGate.IsScreenOnly);
-        Equal(4, spGate.EvaluatorVersion);
+        Equal(MeshGateEvaluator.CurrentEvaluatorVersion, spGate.EvaluatorVersion);
         Equal(0, spGate.Failures.Count);
 
         // Exact upper boundaries (2.0, 3.5) pass; (2.001, 3.5) and (2.0, 3.501) and missing values fail closed.

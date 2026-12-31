@@ -2,19 +2,21 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 
 namespace CfdWorkbench.Analysis.CfdRun;
 
 /// <summary>
 /// The run-folder retention rule (Ruling 333 D6, FR-080). The newest <see cref="KeepNewestPerWing"/> runs of each wing, any run that
-/// may still be going and every run of an unfinished study are kept whole. Above <see cref="CapBytes"/> the other runs lose their mesh
+/// may still be going, every run whose log does not say that its work is over, and every run of an unfinished study are kept whole. Above <see cref="CapBytes"/> the other runs lose their mesh
 /// and field directories, oldest first, until the root fits. Both numbers are provisional (D6; Wave 2 revisits the cap).
 /// </summary>
 /// <param name="ActiveWithin">
-/// A run folder with a write inside this window counts as running. assume: a run folder does not say whether its solver is alive, so
-/// recent writing stands in (the solver writes its log every iteration; the longest quiet step is the mesh build, minutes).
-/// Confirm by: a run with a marker the pipeline removes when it ends. If false, a stalled run for this long is trimmed.
+/// A run folder with a write inside this window counts as running. assume: a folder from before the run log (<see cref="CfdRunLog"/>) does
+/// not say whether its solver is alive, so recent writing stands in (the solver writes its log every iteration; the longest quiet step is
+/// the mesh build, minutes). A folder with a run log is judged by it as well. If false, an old run that stalled for this long is trimmed.
 /// </param>
 public sealed record CfdRetentionPolicy(
     int KeepNewestPerWing = 3,
@@ -56,7 +58,10 @@ public static class CfdRunRetention
     /// </summary>
     public const string StudyMarkerFile = "cfdw-study.json";
 
-    public static CfdRetentionReport Apply(string runsRoot, CfdRetentionPolicy policy, DateTimeOffset now)
+    public static CfdRetentionReport Apply(string runsRoot, CfdRetentionPolicy policy, DateTimeOffset now) => Apply(runsRoot, policy, now, beforeActs: null);
+
+    /// <param name="beforeActs">Called after the survey and before the first deletion; only a check gives it.</param>
+    internal static CfdRetentionReport Apply(string runsRoot, CfdRetentionPolicy policy, DateTimeOffset now, Action? beforeActs)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runsRoot);
         ArgumentNullException.ThrowIfNull(policy);
@@ -67,16 +72,17 @@ public static class CfdRunRetention
         {
             string name = Path.GetFileName(path);
             if (!RunFolderName.IsMatch(name) || IsLink(path)) continue;
-            runs.Add(Describe(path, now, policy));
+            runs.Add(Describe(path, now, policy, runsRoot));
         }
 
         long before = runs.Sum(r => r.Bytes);
         var kept = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var r in runs.Where(r => r.Active || r.InUnfinishedStudy || r.WingId is null)) kept.Add(r.Path);
+        foreach (var r in runs.Where(r => r.Active || r.NotFree || r.InUnfinishedStudy || r.WingId is null)) kept.Add(r.Path);
         foreach (var wing in runs.Where(r => r.WingId is not null).GroupBy(r => r.WingId))
             foreach (var r in wing.OrderByDescending(r => Path.GetFileName(r.Path), StringComparer.Ordinal).Take(policy.KeepNewestPerWing))
                 kept.Add(r.Path);
 
+        beforeActs?.Invoke();
         var trimmed = new List<CfdRunTrim>();
         long total = before;
         // First pass: runs nothing protects. Second pass (Ruling 335), only while the root is still above the cap: the runs kept as
@@ -89,12 +95,10 @@ public static class CfdRunRetention
             {
                 if (total <= policy.CapBytes) break;
                 bool protectedNow = secondPass
-                    ? r.Active || r.InUnfinishedStudy || floor.Contains(r.Path)
+                    ? r.Active || r.NotFree || r.InUnfinishedStudy || floor.Contains(r.Path)
                     : kept.Contains(r.Path);
-                if (protectedNow || r.HeavyDirectories.Count == 0 || trimmed.Any(t => t.Folder == Path.GetFileName(r.Path))) continue;
-                long freed = 0;
-                foreach (string dir in r.HeavyDirectories)
-                    freed += TryDelete(dir);
+                if (protectedNow || trimmed.Any(t => t.Folder == Path.GetFileName(r.Path))) continue;
+                long freed = r.Cases.Sum(TrimCase);
                 if (freed > 0)
                 {
                     total -= freed;
@@ -103,14 +107,25 @@ public static class CfdRunRetention
             }
         }
 
-        return new CfdRetentionReport(trimmed, before, total, policy.CapBytes, trimmed.Count == 0 ? null : Statement(trimmed, total, policy.CapBytes));
+        return new CfdRetentionReport(trimmed, before, total, policy.CapBytes, trimmed.Count == 0 ? null : Statement(trimmed, total, policy.CapBytes, runs.Count(r => r.NotFree)));
+    }
+
+    /// <summary>
+    /// Removes the heavy directories of one case and returns the bytes freed. A case with a run log is judged again under a hold on it, which
+    /// is kept until the last deletion: the state at the survey never decides.
+    /// </summary>
+    private static long TrimCase(CaseFolder c)
+    {
+        if (CfdRunLog.Read(c.Path).State == CfdRunLogState.NoRecord) return c.Heavy.Sum(TryDelete);
+        using var hold = CfdRunLogHold.TryTake(c.Path);
+        return hold?.Judge().Free == true ? c.Heavy.Sum(TryDelete) : 0;
     }
 
     /// <summary>The runs the second pass never trims, newest overall. Provisional with the 3 and 20 GB rule (Ruling 335).</summary>
     public const int FloorNewestRuns = 3;
 
     /// <summary>COPY-1141: the size freed, how many runs, what stays, and the total now; COPY-1143 when kept runs were trimmed too; COPY-1142 when still above.</summary>
-    internal static string Statement(IReadOnlyList<CfdRunTrim> trimmed, long totalAfter, long capBytes)
+    internal static string Statement(IReadOnlyList<CfdRunTrim> trimmed, long totalAfter, long capBytes, int notFree = 0)
     {
         long freed = trimmed.Sum(t => t.BytesFreed);
         string runs = trimmed.Count == 1 ? "1 earlier run" : string.Create(CultureInfo.InvariantCulture, $"{trimmed.Count} earlier runs");
@@ -118,6 +133,8 @@ public static class CfdRunRetention
             $"Freed {Size(freed)} by removing the mesh and flow fields of {runs}. Their records, logs and results stay. Run folders now hold {Size(totalAfter)} (limit {Size(capBytes)}).");   // COPY-1141
         if (trimmed.Any(t => t.WingKept))
             text += " Runs that were the newest of their wing were trimmed too, because the limit was still passed.";   // COPY-1143
+        if (notFree > 0)
+            text += string.Create(CultureInfo.InvariantCulture, $" Kept whole because nothing says that their work is over: {notFree}.");   // COPY-2015
         return totalAfter > capBytes
             ? text + string.Create(CultureInfo.InvariantCulture, $" Still above the limit: the {FloorNewestRuns} newest runs, and any run in progress, are kept whole.")   // COPY-1142
             : text;
@@ -125,24 +142,29 @@ public static class CfdRunRetention
 
     private static string Size(long bytes) => string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024 * 1024):0.0} GB");
 
-    private sealed record RunFolder(string Path, long Bytes, string? WingId, bool Active, bool InUnfinishedStudy, IReadOnlyList<string> HeavyDirectories);
+    private sealed record CaseFolder(string Path, IReadOnlyList<string> Heavy);
 
-    private static RunFolder Describe(string path, DateTimeOffset now, CfdRetentionPolicy policy)
+    /// <param name="NotFree">A case of the folder has a run log that does not say that every run in it is over (<see cref="CfdRunLogReading.Free"/>).</param>
+    private sealed record RunFolder(string Path, long Bytes, string? WingId, bool Active, bool NotFree, bool InUnfinishedStudy, IReadOnlyList<CaseFolder> Cases);
+
+    private static RunFolder Describe(string path, DateTimeOffset now, CfdRetentionPolicy policy, string runsRoot)
     {
         var cases = CaseFolders(path);
         string? wing = null;
-        var heavy = new List<string>();
+        var described = new List<CaseFolder>();
+        bool notFree = false;
         bool active = IsRecent(path, now, policy.ActiveWindow);
-        bool study = StudyUnfinished(path);
+        bool study = StudyUnfinished(path, runsRoot);
         foreach (string caseDir in cases)
         {
             wing ??= WingId(caseDir);
-            heavy.AddRange(HeavyDirectories(caseDir));
+            described.Add(new CaseFolder(caseDir, [.. HeavyDirectories(caseDir)]));
+            notFree |= !CfdRunLog.Read(caseDir).Free;
             active |= IsRecent(caseDir, now, policy.ActiveWindow)
                 || new DirectoryInfo(caseDir).EnumerateFileSystemInfos().Any(e => IsRecent(e.FullName, now, policy.ActiveWindow));
-            study |= StudyUnfinished(caseDir);
+            study |= StudyUnfinished(caseDir, runsRoot);
         }
-        return new RunFolder(path, Bytes(path), wing, active, study, heavy);
+        return new RunFolder(path, Bytes(path), wing, active, notFree, study, described);
     }
 
     /// <summary>
@@ -208,7 +230,11 @@ public static class CfdRunRetention
         }
     }
 
-    private static bool StudyUnfinished(string folder)
+    /// <summary>
+    /// A study's mark that says its point has not ended, or a study that has points left: a finished point keeps its mesh until its study is
+    /// over (P8, Ruling 378). A mark or a study that cannot be read keeps the run.
+    /// </summary>
+    private static bool StudyUnfinished(string folder, string runsRoot)
     {
         string marker = System.IO.Path.Combine(folder, StudyMarkerFile);
         if (!File.Exists(marker)) return false;
@@ -216,10 +242,12 @@ public static class CfdRunRetention
         {
             using var stream = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             using var doc = JsonDocument.Parse(stream);
-            return !(doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("finished", out var finished) && finished.ValueKind == JsonValueKind.True);
+            if (!(doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("finished", out var finished) && finished.ValueKind == JsonValueKind.True)) return true;
+            if (!doc.RootElement.TryGetProperty("studyId", out var id) || !Guid.TryParseExact(id.GetString(), "D", out _)) return false;
+            return new StudioStudyStore(runsRoot).Read(id.GetString()!) is { } study && StudioStudyView.Of(study) is { Finished: false, Abandoned: false };
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or ContractError)
         {
             return true;
         }
@@ -247,9 +275,10 @@ public static class CfdRunRetention
         return total;
     }
 
-    /// <summary>Deletes one heavy directory and returns the bytes it held; 0 when it could not be removed (in use, no access).</summary>
+    /// <summary>Deletes one heavy directory and returns the bytes it held; 0 when it could not be removed (in use, no access), or holds another run.</summary>
     private static long TryDelete(string directory)
     {
+        if (CfdRunLog.AnyBelow(directory)) return 0;
         long size = Bytes(directory);
         try
         {

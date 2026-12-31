@@ -527,7 +527,7 @@ public static partial class LiveGpuStudioDesktopTests
                 WaitIdle(controller, window);
 
                 var s2d = RenderSlice2D(studio.Slice2DCanvas);
-                if (s2d.Mode != expectedMode || s2d.FieldTriangleCount < 400 || s2d.ForceVectorCount != 3 || s2d.CometTrailCount <= 0)
+                if (s2d.Mode != expectedMode || s2d.FieldTriangleCount < 400 || s2d.ForceVectorCount != 1 || s2d.CometTrailCount <= 0)
                 {
                     throw new InvalidOperationException(
                         $"2D mode '{chipName}' render mismatch: mode={s2d.Mode}, tris={s2d.FieldTriangleCount}, forces={s2d.ForceVectorCount}, comets={s2d.CometTrailCount}.");
@@ -553,7 +553,6 @@ public static partial class LiveGpuStudioDesktopTests
             studio.SetSliceEta(0.38);
             WaitIdle(controller, window);
             int stepsBeforeAttitude = studio.LatestLiveGpuFrame!.Telemetry.TotalSteps;
-            double liftBeforePitch = RenderSlice2D(studio.Slice2DCanvas).LiftPerMeterN;
 
             double baseSpeedKn = studio.LiveGpuSpeedKnots;
             speedSlider.Value = Math.Min(42.0, baseSpeedKn + 3.5);
@@ -572,12 +571,12 @@ public static partial class LiveGpuStudioDesktopTests
                 throw new InvalidOperationException($"3D GPU telemetry did not receive Pitch/Yaw ({attFrame.Telemetry.PitchDeg}, {attFrame.Telemetry.YawDeg}).");
 
             var afterAttStats = RenderSlice2D(studio.Slice2DCanvas);
-            if (afterAttStats.LiftPerMeterN <= liftBeforePitch ||
+            if (afterAttStats.ForceVectorCount != 0 || !double.IsNaN(afterAttStats.LiftPerMeterN) ||
                 Math.Abs(afterAttStats.PitchDeg - 2.5) > 1e-4 ||
                 Math.Abs(afterAttStats.YawDeg - (-9.0)) > 1e-4)
             {
                 throw new InvalidOperationException(
-                    $"2D slice did not reflect live Speed/AoA/Pitch/Yaw boost (liftBefore={liftBeforePitch:0.0}, liftAfter={afterAttStats.LiftPerMeterN:0.0}, pitch={afterAttStats.PitchDeg}, yaw={afterAttStats.YawDeg}).");
+                    $"2D slice at 7.5 deg and -9 deg yaw must show pitch and yaw and no lift (forces={afterAttStats.ForceVectorCount}, lift={afterAttStats.LiftPerMeterN:0.0}, pitch={afterAttStats.PitchDeg}, yaw={afterAttStats.YawDeg}).");
             }
 
             // Return seamlessly to 3D Wing view via VisualizeSlice2DButton while preserving live GPU attitude

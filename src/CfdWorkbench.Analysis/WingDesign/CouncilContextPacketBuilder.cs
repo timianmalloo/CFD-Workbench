@@ -66,9 +66,10 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         @"(?i)(?:bearer\s+[A-Za-z0-9._\-]{12,}|sk-ant-[A-Za-z0-9_\-]{12,}|sk-[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{20,}|xai-[A-Za-z0-9_\-]{16,})",
         RegexOptions.CultureInvariant);
 
-    private static readonly Regex UserHomePathRedactionRegex = new(
-        @"(?i)(?:(?<![A-Za-z0-9_])[A-Z]:[/\\](?![""]|(?:[nrtbf]|u[0-9a-fA-F]{4})(?:[^A-Za-z0-9_]|$))[^\s""'<>|]+|(?:/mnt/[a-z]/Users/|/Users/|/home/)[^\s""'<>|]+|\\\\[A-Za-z0-9._\-]+\\[^\s""'<>|]+)",
-        RegexOptions.CultureInvariant);
+    // The outcomes that Studio records for a step. Any other word stays here, also one that looks like an outcome.
+    private static readonly HashSet<string> OutcomeWords = new(["completed", "infeasible", "refused", "cancelled", "applied", "started",
+        "promoted", "converged", "all-vetoed", "fallback-t1", "fallback-t2", "stopped-oversize", "stopped-stale", "stopped-refusal",
+        "consent-mismatch", "source-failed", "source-partial", "source-complete"], StringComparer.Ordinal);
 
     private static readonly Regex DefaultWindowsHostRegex = new(
         @"(?i)\b(?:(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}|WIN-[A-Z0-9]{11})\b",
@@ -87,27 +88,25 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
     /// section preferences such as Eppler, outline/taper/inflection specs, tip rounding, and arch/moustache dihedral)
     /// while scrubbing only actual secrets, local OS filesystem paths/hostnames, blind council model tokens, and fence breakouts.
     /// </summary>
-    public static string SanitizeUserPrompt(string? rawUserPrompt)
+    public static string SanitizeUserPrompt(string? rawUserPrompt, RedactionContext? context = null)
     {
         if (string.IsNullOrWhiteSpace(rawUserPrompt))
             return "";
 
-        string normalized = rawUserPrompt
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .Trim();
-        string s = SecretRedactionRegex.Replace(normalized, "[REDACTED_SECRET]");
-        s = UserHomePathRedactionRegex.Replace(s, "[REDACTED_PATH]");
+        // The pass of the wire comes first and last: a key or a name is taken whole before a model word inside it is, and the
+        // text that the person reads is the text that each request carries.
+        string Wire(string text) => PromptRedactor.RedactCouncilPayload("", text, [], context ?? RedactionContext.Empty).UserPrompt;
+        string s = SecretRedactionRegex.Replace(Wire(rawUserPrompt), "[REDACTED_SECRET]");
         s = DefaultWindowsHostRegex.Replace(s, "[REDACTED_HOST]");
         s = ProviderRedactionRegex.Replace(s, "[MODEL]");
         s = FenceTagRegex.Replace(s, "[NEUTRALIZED_DELIMITER]");
         s = NonLineControlByteRegex.Replace(s, " ");
-        return s;
+        return Wire(s);
     }
 
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,
-        WingGoalSeekReport baselineMeasurement, int seed, IReadOnlyDictionary<string, string> templateVersions,
-        CancellationToken cancellation, StudioCouncilPriorContext? priorSession = null)
+        WingGoalSeekReport baselineMeasurement, int seed, CouncilMode mode, IReadOnlyDictionary<string, string> templateVersions,
+        CancellationToken cancellation, StudioCouncilPriorContext? priorSession = null, RedactionContext? redaction = null)
     {
         ArgumentNullException.ThrowIfNull(brief);
         ArgumentNullException.ThrowIfNull(baseline);
@@ -169,6 +168,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         var packetFields = new List<(string Key, object? Value)>
         {
             ("format", PacketFormat),
+            ("mode", mode.Wire()),
             ("seed", seed),
             ("brief", Map(briefFields.ToArray())),
             ("rulebook", Map(("version", DesignPrincipleRulebook.RulebookVersion),
@@ -187,59 +187,18 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                 .ToDictionary(kv => kv.Key, kv => (object?)kv.Value))
         };
 
-        string cleanUserPrompt = SanitizeUserPrompt(brief.RawUserPrompt);
-        if (!string.IsNullOrWhiteSpace(cleanUserPrompt))
-            packetFields.Add(("userPrompt", cleanUserPrompt));
+        if (mode == CouncilMode.NativeSource)
+            packetFields.Add(("userPrompt", SanitizeUserPrompt(brief.RawUserPrompt, redaction)));
 
+        // Counts and one closed word only. An applied repair can hold the person's own "Other" text, a blocking issue holds a
+        // model's prose that can quote it, and an earlier prompt is that text, so none of the three is sent.
         if (priorSession is not null &&
             (priorSession.PriorTurnCount > 0 || priorSession.PriorStandingVetoes.Count > 0 || priorSession.PriorAppliedRepairs.Count > 0))
-        {
-            static string Scrub(string text)
-            {
-                string s = SecretRedactionRegex.Replace(text, "[REDACTED_SECRET]");
-                s = UserHomePathRedactionRegex.Replace(s, "[REDACTED_HOME]");
-                s = DefaultWindowsHostRegex.Replace(s, "[REDACTED_HOST]");
-                return ProviderRedactionRegex.Replace(s, "[MODEL]");
-            }
-
-            string flatActivePrompt = cleanUserPrompt.Replace('\n', ' ').Trim();
-            var filteredRecent = priorSession.RecentPromptSummaries
-                .Select(Scrub)
-                .Where(p =>
-                {
-                    if (string.IsNullOrWhiteSpace(p)) return false;
-                    if (string.IsNullOrEmpty(flatActivePrompt)) return true;
-                    string prefix = p.EndsWith('…') ? p[..^1].TrimEnd() : p;
-                    return prefix.Length == 0 || !flatActivePrompt.StartsWith(prefix, StringComparison.Ordinal);
-                })
-                .Take(3)
-                .Select(p => (object?)p)
-                .ToList();
-
-            bool hasDistinctPriorEvidence =
-                string.IsNullOrEmpty(cleanUserPrompt) ||
-                priorSession.PriorStandingVetoes.Count > 0 ||
-                priorSession.PriorAppliedRepairs.Count > 0 ||
-                !string.IsNullOrWhiteSpace(priorSession.LastSelectedCandidateSlug) ||
-                filteredRecent.Count > 0;
-
-            static string ScrubBounded(string text, int maxChars = 220)
-            {
-                string s = Scrub(text).Replace('\n', ' ').Trim();
-                return s.Length > maxChars ? s[..maxChars] + "…" : s;
-            }
-
-            if (hasDistinctPriorEvidence)
-            {
-                packetFields.Add(("sessionContext", Map(
-                    ("priorTurnCount", priorSession.PriorTurnCount),
-                    ("lastOutcome", priorSession.LastOutcome is { } lo ? ScrubBounded(lo, 64) : null),
-                    ("lastSelectedSlug", priorSession.LastSelectedCandidateSlug is { } slug ? ScrubBounded(slug, 64) : null),
-                    ("priorStandingVetoes", priorSession.PriorStandingVetoes.Take(4).Select(v => (object?)ScrubBounded(v)).ToList()),
-                    ("priorAppliedRepairs", priorSession.PriorAppliedRepairs.Take(4).Select(r => (object?)ScrubBounded(r)).ToList()),
-                    ("recentPrompts", filteredRecent.Select(p => p is string ps ? (object?)ScrubBounded(ps, 260) : p).ToList()))));
-            }
-        }
+            packetFields.Add(("sessionContext", Map(
+                ("priorTurnCount", priorSession.PriorTurnCount),
+                ("lastOutcome", priorSession.LastOutcome is { } last && OutcomeWords.Contains(last) ? last : null),
+                ("priorStandingVetoes", priorSession.PriorStandingVetoes.Count),
+                ("priorAppliedRepairs", priorSession.PriorAppliedRepairs.Count))));
 
         var packet = Map(packetFields.ToArray());
         string canonical = Jcs.Write(packet);

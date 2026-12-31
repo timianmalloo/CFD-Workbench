@@ -1188,8 +1188,11 @@ public static class StudioDesktopTests
         var narrative = studio.LatestNarrative ?? throw new InvalidOperationException("LatestNarrative was null after /verdict.");
         if (string.IsNullOrWhiteSpace(narrative.DesignIntentRecap))
             throw new InvalidOperationException("Verdict missing Part 1 Original Intent.");
-        if (!narrative.GoalEvaluations.Any(g => g.LocalValueDisplay is not null && g.CfdValueDisplay is not null && g.DiscrepancyDisplay is not null))
-            throw new InvalidOperationException("Verdict missing side-by-side Local vs 3D CFD + delta evaluation row.");
+        // The wide strips of this wing are above the Reynolds range at the Studio's fixed speed: the local side says so, beside its point, and there is no delta.
+        var glide = narrative.GoalEvaluations.Single(g => g.GoalName == "Glide efficiency (L/D)");
+        if (glide.CfdValueDisplay is null || glide.DiscrepancyDisplay is not null || glide.LocalValueDisplay is not { } localGlide ||
+            !System.Text.RegularExpressions.Regex.IsMatch(localGlide, @"^Not assessed: a part of the wing has no section drag, because .+ \(\d+\.\d kn, [+-]\d+\.\d°, \d+ °C water\)$"))
+            throw new InvalidOperationException($"The verdict puts the local L/D beside the 3D one, or says why it is not assessed: {glide}");
         if (narrative.ProposedNextActions.Count == 0)
             throw new InvalidOperationException("Verdict missing Part 3 Proposed Next Actions.");
 
@@ -1239,6 +1242,22 @@ public static class StudioDesktopTests
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' failed: {applyOutcome.ReceiptLine}");
         if (string.Equals(controller.Inspection!.Authored.Binding.SurfaceHash ?? "", hashBefore, StringComparison.Ordinal))
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' did not change SurfaceHash.");
+
+        // The missing drag says why in the receipt of /analyze, in the goal row of the table, and in the table's own row, which stands where there is no narrative.
+        const string noDrag = "Not assessed: a part of the wing has no section drag, because ";
+        var silent = new List<string>();
+        string receipt = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
+        if (!receipt.Contains("Drag " + noDrag, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
+        foreach (bool withNarrative in new[] { true, false })
+        {
+            studio.SetRightSurface(StudioRightSurface.Flow3D);
+            if (!withNarrative) typeof(StudioWorkspaceView).GetField("latestNarrative", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(studio, null);
+            studio.SetRightSurface(StudioRightSurface.Table);
+            string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
+            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(noDrag, StringComparison.Ordinal)))
+                silent.Add((withNarrative ? "the goal row: " : "the table's own row: ") + string.Join(" / ", rows));
+        }
+        if (silent.Count > 0) throw new InvalidOperationException("a missing drag does not say why in " + string.Join(" | ", silent));
     }
 
     private static void CheckPaletteGrillingLiveRunAndPersistence()
@@ -3965,7 +3984,8 @@ public static class StudioDesktopTests
             if (!ReferenceEquals(stream.Children[0], firstStreamBlock) || stream.Children.Count != countBeforeBrief + 1)
                 throw new InvalidOperationException("SEAM-WING-01: /wing brief must append to the selectable stream without rebuilding earlier blocks.");
 
-            var stratOut = Wait(studio.ExecuteCommandAsync("/wing strategize --candidates 2 --stations 3 --seed 42"));
+            // Step 4 gave a brief in words, and numbers keep the words, so the recipe needs the named choice.
+            var stratOut = Wait(studio.ExecuteCommandAsync("/wing strategize --candidates 2 --stations 3 --seed 42 --structured-only"));
             if (!stratOut.Succeeded || studio.ActiveWingStrategy is not { } strategy || strategy.Candidates.Count != 2)
                 throw new InvalidOperationException($"SEAM-WING-01: /wing strategize failed: {stratOut.ReceiptLine}");
             if (!stratOut.ReceiptLine.Contains(strategy.Candidates[0].CandidateSlug, StringComparison.Ordinal))

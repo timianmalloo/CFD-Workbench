@@ -686,8 +686,6 @@ public static class Labels
     public const string CfdNoOutputs = "Solver exited 0 with no required outputs";
     public const string CfdCheckpointInvalid = "Checkpoint could not be validated — use Retry sample for a clean run";
     public const string CfdSu2UnsupportedMultiphase = "SU2 v8.5.0 does not support free-surface or cavitation physics";
-    public static string CfdOrphansRemaining(int count) =>
-        $"Cancel finished with {count} surviving child process(es) — inspect system processes before retrying.";
 
     // ---- RES: Area 6 Results, Replay, Difference Flood, Candidate Ladder & ParaView (Wave 10, LAB-01 compliant) ----
     public const string ParaViewNotFound =

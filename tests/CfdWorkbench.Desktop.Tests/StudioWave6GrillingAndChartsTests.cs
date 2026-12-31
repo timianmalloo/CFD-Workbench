@@ -116,13 +116,32 @@ public static class StudioWave6GrillingAndChartsTests
         }
         True(StudioSlashCommandParser.Parse(card.CurrentAdjustment!.WingSlashCommand).Command is
             StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: 8 }, "Adjusted command can be recalled from history");
+        // The brief is words and no council is ready: Apply is refused, and the numbers run only by the person's own choice.
         card.CommitChoices();
         WaitStudio(studio.ActiveAdjustment);
-        True(controller.ActiveSession.ReadStudioSession()!.AuditEntries!.Any(e => e.Action == "grill.apply"), "Adjustment audit");
-        True(!card.IsBusy && studio.ActiveWingGoalSeek is { } report && card.IsVisible == (report.FeasibleCount == 0) &&
-            (!card.IsVisible || card.ResidualWarningBand.IsVisible), studio.StreamEntries[^1].Summary);
+        True(studio.ActiveWingGoalSeek is null && studio.StreamEntries[^1].RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true,
+            studio.StreamEntries[^1].Summary);
+        string[] Applies(WorkbenchController of) => of.ActiveSession.ReadStudioSession()!.AuditEntries!.Where(e => e.Action == "grill.apply").Select(e => e.Outcome).ToArray();
+        True(Applies(controller) is ["refused"] && StudioRecords.ExtractCouncilPriorContext(controller.ActiveSession.ReadStudioSession())!.PriorAppliedRepairs.Count == 0,
+            "A refused Apply is recorded as: " + string.Join(",", Applies(controller)));
+        Run(studio, studio.StreamEntries[^1].RepairCommand!);
+        True(studio.ActiveWingGoalSeek is { Candidates.Count: > 0 } && studio.ActiveWingBrief!.RawUserPrompt == Surf["/wing brief ".Length..],
+            "The structured-only choice runs the local screening and keeps the words: " + studio.ActiveWingBrief!.RawUserPrompt);
+
         Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
         True(studio.ActiveWingBrief!.EstimatedTaper == 0.28 && studio.StreamEntries[^1].Summary.Contains("55,000"), "Tip Reynolds disclosure");
+
+        // A brief of numbers has no words to lose: Apply screens it as before.
+        using var numbers = new WorkbenchController();
+        studio = Seed(numbers);
+        card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
+        Run(studio, "/wing brief --discipline surf --mass-kg 90 --kit-kg 8 --area-cm2 700 --max-span-m 0.826 --taper 0.25 --speeds-kn 11,15,22");
+        Run(studio, "/grill");
+        card.CommitChoices();
+        WaitStudio(studio.ActiveAdjustment);
+        True(Applies(numbers) is ["applied"], "Adjustment audit: " + string.Join(",", Applies(numbers)));
+        True(!card.IsBusy && studio.ActiveWingGoalSeek is { } report && card.IsVisible == (report.FeasibleCount == 0) &&
+            (!card.IsVisible || card.ResidualWarningBand.IsVisible), studio.StreamEntries[^1].Summary);
     }
 
     private static void Chart()
@@ -153,9 +172,20 @@ public static class StudioWave6GrillingAndChartsTests
             True(chart.ChartData!.YAxisLabel.Contains("lb") && chart.ChartData.SecondaryYAxisLabel!.Contains("lb") &&
                 chart.ChartData.XAxisLabel.Contains("kn") && chart.ChartData.SelectedAlphaDeg == 6, "Imperial readback");
             var ledger = StudioOrchestrator.BuildLedger(studio.LatestLocalEvaluation, null, null);
-            foreach (string name in new[] { "lift", "drag", "load" })
+            // The wide strips of this wing have no section drag at the Studio's fixed speed: the estimate says so, and the ledger holds no drag.
+            const string noDrag = "Not assessed: a part of the wing has no section drag, because Re is outside the polar's range";
+            Equal(noDrag, studio.LatestLocalEvaluation!.DragNotAssessed!);
+            True(!ledger.Any(f => f.Name.StartsWith("drag")), "a drag that is not assessed is no fact");
+            foreach (string name in new[] { "lift", "load" })
                 foreach (string unit in new[] { "N", "kg", "lb" })
                     True(ledger.Any(f => f.Name.StartsWith(name) && f.Unit == unit), $"{name} {unit}");
+            // The same wing where every strip has its section drag: the drag stands in three units, each the same force.
+            var snap = controller.ActiveSession.Snapshot();
+            var slow = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(snap.Source, snap.AcceptedId!, 5.0, 2.5, 1026.02));
+            double force = slow.TotalDragNewtons ?? throw new InvalidOperationException("the seeded wing has a drag at 5 m/s: " + slow.DragNotAssessed);
+            var drags = StudioOrchestrator.BuildLedger(slow, null, null).Where(f => f.Name.StartsWith("drag")).ToArray();
+            foreach (var (unit, value) in new[] { ("N", force), ("kg", force / 9.80665), ("lb", force / 4.4482216152605) })
+                True(drags.Any(f => f.Unit == unit && Math.Abs(f.Value - value) < 1e-6 * value), $"drag {value:0.###} {unit} in {string.Join(", ", drags.Select(f => $"{f.Value:0.###} {f.Unit}"))}");
             True(ledger.Any(f => f.Unit == "kn") && ledger.Any(f => f.Unit == "m/s"), "Speed facts");
         }
         finally { window.Close(); }
@@ -185,8 +215,10 @@ public static class StudioWave6GrillingAndChartsTests
             var view = new StudioWorkspaceView();
             view.BindController(opened);
             view.SyncFromController();
-            Equal(saved.Turns.Count, view.StreamEntries.Count);
-            Equal(saved.Turns.Count, view.FindControl<StackPanel>("StreamItemsPanel")!.Children.Count);
+            int lines = StudioRecords.Transcript(saved).Count();   // the stored words of the brief are state, not a line
+            True(saved.Turns.Count(t => t.Kind == StudioRecords.BriefWordsKind) == 1, "The words of the brief are stored once");
+            Equal(lines, view.StreamEntries.Count);
+            Equal(lines, view.FindControl<StackPanel>("StreamItemsPanel")!.Children.Count);
             True(view.TerminalHistory.Count > 0 && view.ActiveFoilReq!.Rider.Find("foil_mass")?.Quantity.Value == 8, "Restore");
             True(saved.Decisions?.Count >= 3 && saved.AuditEntries?.Count >= 4, "Preserve decisions and audit");
             var badge = view.FindControl<TextBlock>("StudioSessionBadge")!;
@@ -266,8 +298,7 @@ public static class StudioWave6GrillingAndChartsTests
             Equal(84.0, studio.ActiveFoilReq!.Rider.Find("mass")?.Quantity.Value);
             var priorCtx = StudioRecords.ExtractCouncilPriorContext(controller.ActiveSession.ReadStudioSession());
             True(priorCtx is not null &&
-                 (priorCtx.RecentPromptSummaries.Any(s => s.Contains("680 cm2", StringComparison.Ordinal)) ||
-                  priorCtx.PriorAppliedRepairs.Any(s => s.Contains("680 cm2", StringComparison.Ordinal))),
+                 priorCtx.PriorAppliedRepairs.Any(s => s.Contains("680 cm2", StringComparison.Ordinal)),
                  "AI Council prior context records custom goal/criterion alteration");
 
             // 2. Studio Stage1GrillCard explicit [Other] option + inline Stage1OtherInputBox

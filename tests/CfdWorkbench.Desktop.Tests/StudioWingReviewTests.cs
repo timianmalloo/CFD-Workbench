@@ -707,7 +707,8 @@ public static class StudioWingReviewTests
                 var kept = Wait(f.Studio.ExecuteCommandAsync(command));
                 Require(kept.Succeeded && f.Studio.ActiveWingBrief!.Water is { SalinityGPerKg: 0, TemperatureC: 22 },
                     $"{command} computes the accepted brief after {text} was refused: {kept.ReceiptLine}");
-                string? expected = command == "/wing brief" ? "90kg rider in fresh water at 22 °C" : null;
+                // Numbers keep the accepted words (Ruling 413 D7, the read of record of CN).
+                const string expected = "90kg rider in fresh water at 22 °C";
                 Require(f.Studio.ActiveWingBrief!.RawUserPrompt == expected,
                     $"{command} compiles the accepted prompt after {text} was refused: '{f.Studio.ActiveWingBrief.RawUserPrompt}'");
             }

@@ -26,6 +26,8 @@ internal static class RunSetupRefusalsTests
         Check("SetupRefusal_SpeedOverViscosity_NegativeAngleSymmetric_FR136", NegativeAngleSymmetric);
         Check("SetupRefusal_CheckedWingEnvelope_WarmWaterBaseLive_Ruling372", WarmWaterBaseLive);
         Check("SetupRefusal_RunsFolder_OpenFoamFileNameRule_NamesCharacterAndFolder", RunsFolderRule);
+        Check("SetupRefusal_RunsFolder_InsideACase_RefusedByName", InsideACaseRefused);
+        Check("SetupRefusal_RunsFolder_BelowAStrayLog_AdmittedOrSaysWhatToDo", BelowAStrayLog);
         Check("SetupRefusal_RunsFolder_DollarAndTildeRefused_FR126", DollarAndTildeRefused);
         Check("SetupRefusal_RunsFolder_MissingChosenFolder_RefusedAtStartBeforeStaging_FR128", MissingChosenFolderAtStart);
         Check("SetupRefusal_RunsFolder_FactoryRefusesBeforeTrimmingOrStaging", FactoryRefusesFirst);
@@ -480,6 +482,85 @@ internal static class RunSetupRefusalsTests
         // The command line's unit: metres per second, as --speed takes it.
         string? mps = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, Salt(25), SpeedUnit.MetresPerSecond, 3.0, interim);
         Equal(true, mps is not null && mps.Contains(" m/s", StringComparison.Ordinal) && !mps.Contains("knots", StringComparison.Ordinal), "in m/s: " + mps);
+    }
+
+    /// <summary>
+    /// Retention removes the ranks, times and mesh of an old case whole, so a runs folder inside a case could go with them, and its runs are not all
+    /// seen from the root above. A case is known by its run log or its controlDict; the folder need not exist yet.
+    /// </summary>
+    private static void InsideACaseRefused()
+    {
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-runs-in-case-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var wrong = new List<string>();
+            foreach (string mark in new[] { "cfdw-run-log.jsonl", "system/controlDict" })
+            {
+                string solved = Path.Combine(root, mark[..4], "runs", "key-a"), marker = Path.Combine(solved, mark);
+                Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+                if (mark == CfdRunLog.FileName)
+                    using (var hold = CfdRunLogHold.Create(solved)) hold.Started(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "key-a", "h", "h", "a", "h", "d", null);
+                else File.WriteAllText(marker, "");
+                foreach (string part in new[] { "", "processor0", "constant", "system", "500", "postProcessing", "processor3/my/own runs" })
+                    foreach (var choice in new[] { RunsFolderChoice.CfdRunCommand, RunsFolderChoice.Chosen, RunsFolderChoice.ProductRoot })
+                    {
+                        var refusal = RunSetupRefusals.CheckRunsFolder(Path.Combine(solved, part), choice);
+                        if (refusal?.Code != RunSetupRefusals.RunsFolderCode || !refusal.Message.Contains("inside the case folder " + solved + ", which holds " + mark, StringComparison.Ordinal) || refusal.Message.Contains("Look at that file", StringComparison.Ordinal)) wrong.Add($"{mark}, '{part}', {choice}: {refusal?.Message ?? "admitted"}");
+                    }
+                foreach (string beside in new[] { "..", "../..", "../key-b" })
+                    if (RunSetupRefusals.CheckRunsFolder(Path.GetFullPath(Path.Combine(solved, beside)), RunsFolderChoice.Chosen) is { } refused) wrong.Add($"{mark}, '{beside}' is outside the case: {refused.Message}");
+                if (Directory.Exists(Path.Combine(solved, "processor0"))) wrong.Add("the check made a folder");
+            }
+            Equal("", string.Join(" | ", wrong), "runs folders inside a case");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// A log in a high folder is over every runs folder below it. One in which no run ever started makes no case, so it locks nobody out. One that has
+    /// bytes and cannot be read may be a case's: refused, and the words say what a person can do with the file.
+    /// </summary>
+    private static void BelowAStrayLog()
+    {
+        string high = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-stray-log-" + Guid.NewGuid().ToString("N"))).FullName, log = CfdRunLog.PathOf(high), runs = Path.Combine(high, "mine", "runs");
+        const string started = "{\"schemaVersion\":1,\"event\":\"started\",\"runId\":\"";
+        try
+        {
+            var wrong = new List<string>();
+            void Is(string what, string expected, string text)
+            {
+                File.WriteAllText(log, text);
+                foreach (var choice in new[] { RunsFolderChoice.CfdRunCommand, RunsFolderChoice.Chosen, RunsFolderChoice.ProductRoot })
+                {
+                    string answer = RunSetupRefusals.CheckRunsFolder(runs, choice)?.Message ?? "admitted";
+                    if (expected == "admitted" ? answer != expected : !(answer.Contains(high + ", which holds cfdw-run-log.jsonl", StringComparison.Ordinal) && answer.Contains(expected, StringComparison.Ordinal))) wrong.Add($"{what}, {choice}: {answer}");
+                }
+            }
+            const string look = "Look at that file: if no run belongs to it, move or remove it and try again.";
+            Is("an empty log", "admitted", "");
+            Is("a first start line that was cut off", "admitted", started + "ab");
+            Is("a first start line that was cut off before its event", "admitted", "{\"sche");
+            Is("a first line that was cut off and is no start line", look, started.Replace("started", "closed", StringComparison.Ordinal) + "ab");
+            Is("a damaged log with a start line", look, started + "ab\"}\nhello\n");
+            Is("a line that is not one", look, "hello\n");
+            Is("zero bytes", look, "\0\0\0\0");
+            Is("the last line of a run whose start line is gone", look, started.Replace("started", "closed", StringComparison.Ordinal) + Guid.NewGuid().ToString("D") + "\",\"atUtc\":\"2026-12-30T14:02:00Z\"}\n");
+            Is("a later version", look, "{\"schemaVersion\":2}\n");
+            using (new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.None))
+                if (RunSetupRefusals.CheckRunsFolder(runs, RunsFolderChoice.Chosen)?.Message.Contains(look, StringComparison.Ordinal) != true) wrong.Add("a log that another program keeps closed is not refused with the words");
+            // No access: Windows refuses to open a folder as a file, as it does a file that the person may not read.
+            File.Delete(log);
+            Directory.CreateDirectory(log);
+            if (RunSetupRefusals.CheckRunsFolder(runs, RunsFolderChoice.Chosen)?.Message.Contains(look, StringComparison.Ordinal) != true) wrong.Add("a log without access is not refused with the words");
+            Directory.Delete(log);
+            // With a controlDict beside it the folder is a case, whatever its log says.
+            File.WriteAllText(log, "");
+            Directory.CreateDirectory(Path.Combine(high, "system"));
+            File.WriteAllText(Path.Combine(high, "system", "controlDict"), "");
+            if (RunSetupRefusals.CheckRunsFolder(runs, RunsFolderChoice.Chosen)?.Message.Contains("which holds system/controlDict", StringComparison.Ordinal) != true) wrong.Add("an empty log beside a controlDict");
+            Equal("", string.Join(" | ", wrong), "runs folders below a stray log");
+        }
+        finally { Directory.Delete(high, recursive: true); }
     }
 
     private static void RunsFolderRule()

@@ -130,7 +130,7 @@ public static class StudioWave5SeamlessUxTests
         {
             window.Show();
             RunCommand(studio, "/wing brief " + Maui);
-            RunCommand(studio, "/wing strategize --candidates 2 --stations 3 --seed 42");
+            RunCommand(studio, "/wing strategize --candidates 2 --stations 3 --seed 42 --structured-only");
             var strategy = studio.ActiveWingStrategy!;
             RunCommand(studio, "/wing goal-seek --budget 1 --seed 42");
             var screened = studio.ActiveWingGoalSeek!;

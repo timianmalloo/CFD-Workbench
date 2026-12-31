@@ -63,6 +63,233 @@ public static class StudioWingCouncilTests
         DesktopChecks.Check(
             "StudioDesktop_WingCouncil_ShowPacket_PreservesRawMultiLineWaveWingfoilPrompt_AndInfeasibleGrillOtherOverride",
             CheckShowPacketPreservesRawWaveWingfoilPromptAndGrillOverride);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_DesignerTextNeverRunsTheRecipeLoop", CheckDesignerTextNeverRunsRecipeLoop);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredSessionKeepsTheWordsWhole", CheckRestoredSessionKeepsWords);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_NativeConsentNeedsItsOwnApproval", CheckNativeConsentNeedsApproval);
+        foreach (string act in new[] { "/wing run --taper 0.3", "/wing --discipline surf --mass-kg 80 --speeds-kn 9,14,19", "/wing council --discipline surf --mass-kg 80" })
+            DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
+        DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_brief_and_strategize", CheckBriefByFlagsKeepsWords);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_StoredWordsAreTheLiveWords_AfterEachAct", CheckStoredWordsAfterEachAct);
+    }
+
+    private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
+        "area 1050 cm2.\r\n    Round the leading tip corner.  \r\n";
+
+    private static void CheckNativeConsentNeedsApproval() => InGreenfieldStudio((controller, studio) =>
+    {
+        SeedThreeEvaluatedProviders(controller.Assistant);
+        studio.MultiModelRigorCouncil = new FailedReviewCouncil();
+        studio.IsCouncilSessionAutoApproveEnabled = true;
+        Wait(studio.ExecuteCommandAsync(WordsBrief));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.IsCouncilConsentPending && !studio.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Any(),
+            "A native request was sent without its own approval.");
+    });
+
+    /// <summary>Numbers change the numbers. The words stay, the mode stays, and without a council the choice is offered again.</summary>
+    private static void CheckNumbersKeepWords(string act) => InGreenfieldStudio((controller, studio) =>
+    {
+        Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+        double load = studio.ActiveWingBrief!.LoadN, taper = studio.ActiveWingBrief.EstimatedTaper;
+        var run = Wait(studio.ExecuteCommandAsync(act));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        string words = JsonSerializer.Serialize(studio.ActiveWingBrief?.RawUserPrompt);
+        Require(controller.Inspection is null && studio.ActiveWingGoalSeek is null,
+            $"{act} ran the recipe loop: words now {words}, outcome {run.CommandKind} {run.ReceiptLine}");
+        Require(studio.ActiveWingBrief?.RawUserPrompt == SlashWords, $"{act} dropped the words: {words}");
+        Require(studio.ActiveWingBrief!.LoadN != load || studio.ActiveWingBrief!.EstimatedTaper != taper, $"{act} did not change the numbers.");
+        Require(!run.Succeeded && run.RefusalCode is "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && run.RepairCommand == act + " --structured-only", $"{act}: {run}");
+    });
+
+    private static void CheckBriefByFlagsKeepsWords() => InGreenfieldStudio((controller, studio) =>
+    {
+        // The Optimize pane applies a tradeoff with these same three commands.
+        Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief --discipline surf --mass-kg 80 --taper 0.4")).Succeeded, "Setup: brief by flags");
+        Require(studio.ActiveWingBrief?.RawUserPrompt == SlashWords && studio.ActiveWingBrief.EstimatedTaper == 0.4,
+            $"/wing brief with flags alone: words now {JsonSerializer.Serialize(studio.ActiveWingBrief?.RawUserPrompt)}");
+        var recipe = Wait(studio.ExecuteCommandAsync("/wing strategize"));
+        Require(recipe.RefusalCode == "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && studio.ActiveWingStrategy is null &&
+            recipe.RepairCommand == "/wing strategize --structured-only", $"/wing strategize set the words aside: {recipe}");
+        Require(Wait(studio.ExecuteCommandAsync(recipe.RepairCommand)).Succeeded && studio.ActiveWingStrategy is not null &&
+            studio.ActiveWingBrief?.RawUserPrompt == SlashWords, "The named choice runs the recipe and keeps the words.");
+        // New words name what they replace.
+        Wait(studio.ExecuteCommandAsync("/wing brief 95kg rider, round the trailing tip corner"));
+        Equal("95kg rider, round the trailing tip corner", studio.ActiveWingBrief?.RawUserPrompt);
+    });
+
+    private const string SlashWords = "90kg rider, span under 940 mm, round the leading tip corner";
+    private const string OtherGoal = "Keep the moustache tip flip";
+    // Each act that touches the words, or that a reader of the stored turns could take for new words.
+    private static readonly (string Name, string Starts, Action<WorkbenchController, StudioWorkspaceView> Acts)[] RestoredActs =
+    [
+        ("words_by_command", SlashWords, (_, _) => { }),
+        ("typed_words_on_an_open_wing", OpenWingWords, (_, studio) => Wait(studio.ExecuteCommandAsync(OpenWingWords))),
+        ("an_edit_of_the_open_wing", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("increase the span to 900 mm for a 70 kg rider"))),
+        ("numbers_by_brief", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80"))),
+        ("numbers_by_run", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing run --taper 0.3"))),
+        ("numbers_by_the_short_form", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing --discipline surf --mass-kg 80"))),
+        ("the_structured_choice", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only"))),
+        ("refused_words", SlashWords, (_, studio) => Require(!Wait(studio.ExecuteCommandAsync("/wing brief 80kg rider in sea water at -5 °C")).Succeeded, "Setup: refusal")),
+        ("new_words", "95kg rider, round the trailing tip corner", (_, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("/wing brief 95kg rider, round the trailing tip corner"));
+            Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80"));
+        }),
+        ("a_question", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("what was the last decision"))),
+        ("a_clarification", SlashWords + "\nClarification (", (controller, studio) =>
+        {
+            studio.SetUxState(StudioUxState.Grilling);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Wait(studio.ExecuteCommandAsync("soft and playful, 12 kn"));
+            studio.SetUxState(StudioUxState.Candidate);
+        }),
+        ("another_goal", SlashWords + "\n\nAdditional designer goal/criterion override:\n" + OtherGoal, (controller, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("/grill"));
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Need<TextBox>(studio, "GrillGlobalOtherInput").Text = OtherGoal;
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Click(Need<Button>(studio, "GrillApplyRerunButton"));
+            Wait(studio.ActiveAdjustment);
+        }),
+        ("a_project_from_before_the_words_were_stored", SlashWords, (controller, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("what was the last decision"));
+            var session = controller.ActiveSession;
+            var stored = session.ReadStudioSession()!;
+            session.RecordStudioSession(StudioRecords.FinalizeSession(stored with { Turns = stored.Turns.Where(turn => turn.Kind != "brief-words").ToArray() }));
+        })
+    ];
+    private const string OpenWingWords = "85 kg rider with 9 kg kit, cruise at 15 kn";
+
+    /// <summary>
+    /// After each act the stored session gives the words that the live one holds. One Studio runs all the acts, each from the same words,
+    /// because the whole suite has a time limit; the save and the reopening of a file have their own check above.
+    /// </summary>
+    private static void CheckStoredWordsAfterEachAct() => InGreenfieldStudio((controller, studio) =>
+    {
+        Require(Wait(studio.ExecuteCommandAsync("/seed downwind")).Succeeded, "Setup: /seed");
+        var wrong = new List<string>();
+        foreach (var (name, starts, act) in RestoredActs)
+        {
+            Require(Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords)).Succeeded && studio.BriefWords == SlashWords, $"Setup: the words before {name}");
+            act(controller, studio);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            string? live = studio.BriefWords, stored = StudioWorkspaceView.RestoredWords(controller.ActiveSession.ReadStudioSession()!);
+            if (live != stored || live?.StartsWith(starts, StringComparison.Ordinal) != true)
+                wrong.Add($"{name}: live {JsonSerializer.Serialize(live)}, stored {JsonSerializer.Serialize(stored)}");
+        }
+        Require(wrong.Count == 0, string.Join("\n", wrong));
+    });
+
+    private static void CheckDesignerTextNeverRunsRecipeLoop() => InGreenfieldStudio((controller, studio) =>
+    {
+        SeedThreeEvaluatedProviders(controller.Assistant);
+        studio.MultiModelRigorCouncil = new FailedReviewCouncil();
+        Wait(studio.ExecuteCommandAsync(WordsBrief));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Click(studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Single().ApproveButton);
+        var failed = Wait(studio.ActiveCouncilRunTask!);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(!failed.Succeeded && failed.ReceiptLine.StartsWith("No valid opening answers", StringComparison.Ordinal), $"Setup: {failed}");
+
+        // The failed review spent the day's requests: no seat has headroom any more.
+        var settings = controller.Assistant.CurrentSettings;
+        var saved = Wait(controller.Assistant.SaveSettingsAsync(settings with
+        {
+            Providers = settings.Providers.Select(p => p with { DailyRequestCap = 1 }).ToArray()
+        }));
+        Require(saved.Succeeded, $"Setup: {saved.Message}");
+
+        var run = Wait(studio.ExecuteCommandAsync("/wing run"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Untouched("/wing run");
+        Require(!run.Succeeded && run.RefusalCode == "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && run.RepairCommand == "/wing run --structured-only" &&
+            run.ReceiptLine.Contains("Nothing was sent and nothing was applied.", StringComparison.Ordinal), $"/wing run: {run}");
+
+        Require(Wait(studio.ExecuteCommandAsync("/grill")).Succeeded, "Setup: /grill");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        StudioCommandOutcome? applied = null;
+        studio.OnCommandExecuted += o => applied = o;
+        Click(Need<Button>(studio, "GrillApplyRerunButton"));
+        Wait(studio.ActiveAdjustment);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Untouched("the grill's Apply");
+        Require(applied?.RefusalCode == "WING-DESIGNER-TEXT-NEEDS-COUNCIL" &&
+            applied.RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true, $"The grill's Apply: {applied}");
+
+        // That the offered choice then runs the local loop is proved by Wave6Studio_SurfBriefAndWalkthrough.
+        void Untouched(string by) => Require(controller.Inspection is null && studio.ActiveWingGoalSeek is null or { Candidates.Count: 0 },
+            $"A brief with designer text ran the recipe loop through {by}.");
+    });
+
+    private static void CheckRestoredSessionKeepsWords()
+    {
+        string folder = Directory.CreateTempSubdirectory("cfdw-words-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "words.cfdw.json");
+            InGreenfieldStudio((controller, studio) =>
+            {
+                SeedThreeEvaluatedProviders(controller.Assistant);
+                studio.MultiModelRigorCouncil = new FailedReviewCouncil();
+                Require(Wait(studio.ExecuteCommandAsync("/seed downwind")).Succeeded, "Setup: /seed");
+                // An open wing takes free text as an edit, so the words enter through the new-wing request.
+                Wait(studio.ExecuteCommandAsync("  Start a new wing." + WordsBrief));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                Require(studio.ActiveWingBrief?.RawUserPrompt == "  Start a new wing." + WordsBrief, "Setup: the words did not reach the brief.");
+                studio.DeclineCouncilConsent();
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80")).Succeeded, "Setup: a brief by numbers after the words");
+                Equal("OK", Wait(controller.SaveAsync(path)).Code);
+            });
+            InGreenfieldStudio((controller, studio) =>
+            {
+                Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
+                studio.BindController(controller);
+                // The numbers of the last brief come back too. The words say 85 kg, so a lost brief by numbers shows as 85.
+                Require(Wait(studio.ExecuteCommandAsync("/grill")).Succeeded, "Setup: /grill");
+                double? rider = Need<CfdWorkbench.Desktop.Common.InfeasibleGrillCard>(studio, "StudioInfeasibleGrillCard").CurrentAdjustment?.RevisedRequest.MassKg;
+                Require(rider == 80, $"The reopened session lost the numbers of the last brief: rider {rider} kg, typed 80 kg");
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief")).Succeeded, "Setup: /wing brief");
+                Require(studio.ActiveWingBrief?.RawUserPrompt == "  Start a new wing." + WordsBrief,
+                    $"The restored session changed the words: {JsonSerializer.Serialize(studio.ActiveWingBrief?.RawUserPrompt)}");
+            });
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    private static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check)
+    {
+        using var controller = new WorkbenchController { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
+        var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
+        studio.BindController(controller);
+        var window = new Window { Content = studio, Width = 1024, Height = 700 };
+        window.Show();
+        DrainUi(window);
+        try { check(controller, studio); }
+        finally { window.Close(); }
+    }
+
+    /// <summary>A native review in which no model gave a valid opening answer.</summary>
+    private sealed class FailedReviewCouncil : IMultiModelRigorCouncil
+    {
+        private static readonly Dictionary<string, string> Templates = new() { ["open"] = "council-source-open/1" };
+
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct)
+        {
+            string text = JsonSerializer.Serialize(new { userPrompt = brief.RawUserPrompt });
+            return Task.FromResult(new CouncilBatchConsent("failed-review", new CouncilContextPacket(text,
+                Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(text)), brief.BriefBlake3, seed), seats, coordinator, Templates, mode));
+        }
+
+        public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
+            CancellationToken ct = default) => Task.FromResult(new WingCouncilReport("failed-run", accepted.ConsentId, accepted.Packet.PacketBlake3,
+                accepted.Packet.BriefBlake3, accepted.Packet.Seed, new Dictionary<string, string> { ["template.open"] = "council-source-open/1" },
+                accepted.Seats.Select((s, i) => new CouncilSeatSnapshot($"seat-{i + 1}", s.ProviderKind.ToString(), s.EndpointOrigin, s.ModelId.Value,
+                    s.ReceiptId, s.EvaluatedAtUtc, s.ProviderKind == accepted.CoordinatorProvider, s.DailyRequestCap, s.DailyUsedUtc)).ToArray(), [],
+                [new CouncilFact("end", "terminal", "open", JsonSerializer.SerializeToElement(new { outcome = "SourceFailed", stage = "open" }))]));
     }
 
     private static void CheckSettingsMultiProviderAndCouncilRoster()
@@ -523,7 +750,7 @@ public static class StudioWingCouncilTests
         public object? Options => options;
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-            AssistantProviderKind coordinator, int seed, CancellationToken ct) =>
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) =>
             throw new NotImplementedException();
 
         public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted,
@@ -682,7 +909,113 @@ public static class StudioWingCouncilTests
             new CouncilContextPacket("{\"discipline\":\"downwind\"}", "abcdef1234567890", f.Studio.ActiveWingBrief.BriefBlake3, 42),
             consentSeats,
             AssistantProviderKind.GoogleGemini,
-            new Dictionary<string, string> { ["open"] = "1.0" });
+            new Dictionary<string, string> { ["open"] = "1.0" }, CouncilMode.StructuredOnly);
+
+        const string words = "Round the leading corner.\nKeep the full FoilDSL.";
+        const string prediction = "I predict 8.137% less drag. I could be wrong.";
+        string source = System.Text.Encoding.UTF8.GetString(pickBytes);
+        var sourceConsent = consent with
+        {
+            Mode = CouncilMode.NativeSource,
+            TemplateVersions = new Dictionary<string, string> { ["open"] = "council-source-open/1" },
+            Packet = consent.Packet with { CanonicalText = JsonSerializer.Serialize(new { sessionContext = new { }, userPrompt = words }) }
+        };
+        var sourceReport = realReport with
+        {
+            Candidates = [],
+            Versions = new Dictionary<string, string> { ["template.open"] = "council-source-open/1" },
+            Facts =
+            [
+                RealFact("a1", "model-answer", "open", new { seat = seats[0].SeatId, answer = prediction,
+                    foilDsl = source, sourceBlake3 = pickBlake3, withheld = false }),
+                RealFact("a2", "terminal", "converge", new { outcome = "SourcePartial", stage = "converge" })
+            ]
+        };
+        var sourceProjection = CouncilReportProjection.Build(sourceReport);
+        var disclosure = new CouncilConsentCard(sourceConsent, [], () => { }, () => { });
+        var responses = new CouncilConvergenceCard(sourceReport, sourceProjection, _ => { }, () => { });
+        var sourceWindow = new Window { Content = new ScrollViewer { Content = new StackPanel { Children = { disclosure, responses } } },
+            Width = 720, Height = 680 };
+        sourceWindow.Show();
+        DrainUi(sourceWindow);
+        try
+        {
+            Require(disclosure.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilApprovedTurn")?.Text == words && !disclosure.AutoApproveSessionCheck.IsVisible,
+                "A new source disclosure needs visible native text and individual consent.");
+            foreach (string line in new[] { "go to the other providers in this council", "e-mail addresses and phone numbers that you type are not removed",
+                "does not cover full FoilDSL answers", "No earlier message is sent" })
+                Require(CollectText(disclosure).Contains(line, StringComparison.Ordinal), "The card does not say: " + line);
+            Require(responses.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilModelAnswer1")?.Text == prediction &&
+                responses.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilDraftSource1")?.Text == source &&
+                responses.GetLogicalDescendants().OfType<TextBlock>().SingleOrDefault(x => x.Name == "CouncilLocalAssessment1")?.Text?.Contains("Workbench assessment") == true &&
+                responses.PromotePickButton == null && responses.Bounds.Width <= 720.5,
+                "Source review must show the prediction, exact source and separate local evidence without promotion.");
+            Require(sourceProjection.Outcome == "source-partial" &&
+                responses.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("review incomplete") == true),
+                "The visible card cannot claim completion without an accepted final answer.");
+            var failedReport = sourceReport with
+            {
+                Facts = [new CouncilFact("end", "terminal", "open", JsonSerializer.SerializeToElement(new { outcome = "SourceFailed", stage = "open" }))]
+            };
+            var failed = new CouncilConvergenceCard(failedReport, CouncilReportProjection.Build(failedReport), _ => { }, () => { });
+            Require(failed.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("No valid opening answers") == true),
+                "Refused opening replies must show a failed discussion.");
+        }
+        finally { sourceWindow.Close(); }
+
+        // The same three states through the real Studio run: one sentence each, no recipe action, no revision.
+        string accepted = f.Controller.ActiveSession.Snapshot().AcceptedId;
+        CouncilFact Reply(string stage, int seat) => RealFact($"{stage}-{seat}", "model-answer", stage,
+            new { seat = seats[seat].SeatId, answer = prediction, foilDsl = "", sourceBlake3 = (string?)null, withheld = false });
+        var every = new[] { "open", "collaborate", "disconfirm" }
+            .SelectMany(stage => Enumerable.Range(0, seats.Length).Select(i => Reply(stage, i))).Append(Reply("converge", 0)).ToArray();
+        foreach (string? words0 in new[] { null, SlashWords })
+        foreach (var (state, replies, sentence, ok) in new[]
+        {
+            ("SourceFailed", Array.Empty<CouncilFact>(), "No valid opening answers. No design was applied.", false),
+            ("SourcePartial", every[..^1], "Design review incomplete. Missing: Google Gemini (converge). No design was applied.", false),
+            ("SourceFailed", [every[0], RealFact("gone", "seat-unavailable", "open", new { seat = seats[1].SeatId, code = "ASSISTANT-AUTH-FAILED" }),
+                .. seats.Length > 2 ? [RealFact("gone2", "seat-unavailable", "open", new { seat = seats[2].SeatId, code = "ASSISTANT-AUTH-FAILED" })] : Array.Empty<CouncilFact>()],
+                "Design review failed. Fewer than two models remained. No design was applied.", false),
+            ("SourceComplete", every, "Design review complete. Drafts received: 0. Drafts that passed the geometry check: 0. Inspect the model answers", true)
+        })
+        {
+            f.Studio.MultiModelRigorCouncil = new SourceReviewCouncil(sourceConsent, sourceReport with
+            {
+                Facts = [.. replies, RealFact("end", "terminal", "converge", new { outcome = state, stage = "converge" })]
+            });
+            if (words0 != null && f.Studio.ActiveWingBrief!.RawUserPrompt != words0)
+                Require(Wait(f.Studio.ExecuteCommandAsync("/wing brief " + words0)).Succeeded, "Setup: a brief with words");
+            StudioCommandOutcome? ended = null;
+            f.Studio.OnCommandExecuted += Record;
+            Wait(f.Studio.ExecuteCommandAsync("/wing council --seed 42"));
+            f.WaitIdle();
+            var asked = f.Studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Last().CurrentConsent;
+            Require(asked.Mode == (words0 == null ? CouncilMode.StructuredOnly : CouncilMode.NativeSource), $"{state} was not run in the mode of its brief: {asked.Mode}");
+            Click(f.Studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Last().ApproveButton);
+            Wait(f.Studio.ActiveCouncilRunTask ?? Task.CompletedTask);
+            f.WaitIdle();
+            f.Studio.OnCommandExecuted -= Record;
+            var shown = f.Studio.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Last();
+            string text = CollectText(shown);
+            Require(ended?.Succeeded == ok && ended.ReceiptLine.StartsWith(sentence, StringComparison.Ordinal) &&
+                text.Contains(sentence, StringComparison.Ordinal), $"{state} reads as another state: {ended?.ReceiptLine}\n{text}");
+            Require(shown.GetLogicalDescendants().OfType<TextBox>().Count(b => b.Name?.StartsWith("CouncilModelAnswer") == true) == replies.Count(r => r.Kind == "model-answer"),
+                $"{state} dropped an attributed answer.");
+            string offered = string.Join(" | ", shown.NextActions.GetLogicalDescendants().OfType<Button>().Select(b => b.Content?.ToString()));
+            Require(offered.Contains("Review request") && !offered.Contains("feasible envelope") && !offered.Contains("Promote") &&
+                !offered.Contains(StudioCopy.WingStageSeedLabel), $"{state} offers a recipe action: {offered}");
+            Require(f.Studio.ActiveWingGoalSeek is { Candidates.Count: 0, FeasibleCount: 0 } && f.Studio.ActiveWingBrief?.RawUserPrompt == words0,
+                $"{state} changed the brief or filled the promotion ledger.");
+            var promote = Wait(f.Studio.ExecuteCommandAsync("/wing promote g1-alpha"));
+            Require(!promote.Succeeded, $"{state} left a wing that can be promoted.");
+            Equal(accepted, f.Controller.ActiveSession.Snapshot().AcceptedId);
+
+            void Record(StudioCommandOutcome outcome)
+            {
+                if (outcome.CommandKind == "wing-council") ended = outcome;
+            }
+        }
 
         foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast })
         {
@@ -714,6 +1047,15 @@ public static class StudioWingCouncilTests
     }
 
     // ---------------------------------------------------------------- Helpers & deterministic fakes
+
+    private sealed class SourceReviewCouncil(CouncilBatchConsent consent, WingCouncilReport report) : IMultiModelRigorCouncil
+    {
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) => Task.FromResult(consent with { Mode = mode });
+
+        public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted,
+            IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default) => Task.FromResult(report);
+    }
 
     private sealed class CouncilStudioFixture : IDisposable
     {
@@ -792,6 +1134,7 @@ public static class StudioWingCouncilTests
             IReadOnlyList<CouncilSeatSpec> seats,
             AssistantProviderKind coordinator,
             int seed,
+            CouncilMode mode,
             CancellationToken ct)
         {
             PreviewCalls++;
@@ -799,7 +1142,7 @@ public static class StudioWingCouncilTests
             string packetHash = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(canonical));
             var packet = new CouncilContextPacket(canonical, packetHash, brief.BriefBlake3, seed);
             var versions = new Dictionary<string, string> { ["open"] = "1.0", ["collaborate"] = "1.0", ["disconfirm"] = "1.0", ["converge"] = "1.0", ["rulebook"] = "1.0" };
-            return Task.FromResult(new CouncilBatchConsent("consent-test-1", packet, seats, coordinator, versions, Accepted: false));
+            return Task.FromResult(new CouncilBatchConsent("consent-test-1", packet, seats, coordinator, versions, mode, Accepted: false));
         }
 
         public async Task<WingCouncilReport> RunAsync(
@@ -1085,7 +1428,7 @@ public static class StudioWingCouncilTests
             var busyConsole = Need<TextBox>(studio, "StudioBusyConsoleBox");
             Require(busyConsole.IsReadOnly, "StudioBusyConsoleBox must be read-only CLI console output.");
 
-            // 2. Greenfield session with >= 2 evaluated council providers: entering a natural-language wing brief
+            // 2. Greenfield session with >= 2 evaluated council providers: entering a wing brief of numbers
             //    automatically compiles the brief, opens one upfront CouncilConsentCard (with session auto-approve toggle),
             //    and upon Approve executes all 4 stages + Tier-2 screening AND auto-promotes the Council pick into Inspection (r1)!
             SeedThreeEvaluatedProviders(controller.Assistant);
@@ -1104,10 +1447,10 @@ public static class StudioWingCouncilTests
             studio.MultiModelRigorCouncil = fakeEngine;
 
             var nlOutcome = Wait(studio.ExecuteCommandAsync(
-                "Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, area 1050 cm2"));
+                "/wing run --discipline downwind --mass-kg 85 --kit-kg 11 --speeds-kn 10,16,22 --max-span-m 1.05 --area-cm2 1050"));
             StudioDesktopTests.WaitIdle(controller, studio);
             Require(nlOutcome.Succeeded && studio.IsCouncilConsentPending && fakeEngine.PreviewCalls == 1 && fakeEngine.RunCalls == 0,
-                $"Natural-language wing brief with >=2 council seats must prepare CouncilConsentCard directly (got {nlOutcome.CommandKind}: {nlOutcome.ReceiptLine})");
+                $"A wing brief of numbers with >=2 council seats must prepare CouncilConsentCard directly (got {nlOutcome.CommandKind}: {nlOutcome.ReceiptLine})");
             Require(controller.Inspection is null, "Zero geometry mutation before CouncilConsentCard approval.");
 
             var consentCard = studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Single();
@@ -1283,6 +1626,7 @@ public static class StudioWingCouncilTests
                 "- tips should have rounded corners on both LE and TE\n" +
                 "- dihedral: should be \"w\" or \"moustache\" type where it is anhedral with a flipped up tip to help minimize ventilation in large breaches of the tip";
 
+            rawMultiLineBrief = "  " + rawMultiLineBrief + "  \r\n";
             var outcome = Wait(studio.ExecuteCommandAsync(rawMultiLineBrief));
             StudioDesktopTests.WaitIdle(controller, studio);
             Require(outcome.Succeeded && studio.IsCouncilConsentPending,

@@ -184,7 +184,7 @@ public static class WingBriefCompiler
 
         string? normalizedRawPrompt = string.IsNullOrWhiteSpace(request.RawUserPrompt)
             ? null
-            : request.RawUserPrompt.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim();
+            : request.RawUserPrompt;
 
         double? targetWashoutDeg = request.TargetWashoutDeg is { } tw && double.IsFinite(tw)
             ? Math.Clamp(Math.Round(tw, 2), -6.0, 2.0)
