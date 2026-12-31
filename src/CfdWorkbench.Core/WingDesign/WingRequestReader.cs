@@ -75,6 +75,8 @@ public sealed record WingRequest(IReadOnlyList<WingRequestSpeed> Speeds, IReadOn
     public IReadOnlyList<string> Wishes { get; init; } = [];
     /// <summary>What the person quotes. It is no wish and no command: its numbers are named, and a council does not get it.</summary>
     public IReadOnlyList<string> Quoted { get; init; } = [];
+    /// <summary>A quotation mark is never closed, so the rest of its line is left out.</summary>
+    public bool QuoteOpen { get; init; }
     /// <summary>"10 to 20 kn", or "at least 12, at most 18 kn". Null for single speeds ("10 and 20 kn"), and when two ranges are stated.</summary>
     public WingSpeedRange? SpeedRange { get; init; }
     /// <summary>The stated cruise: "cruise 14 to 16 kn", or "cruise 15 kn" with equal ends. Null when none is stated, or two.</summary>
@@ -193,7 +195,7 @@ public static class WingRequestReader
     private static readonly Regex Elision = new(@"\G['’](?:til|tis|twas|em|cause|n)\b|\G['’]\d\ds\b", Options);
 
     /// <summary>What somebody else says: its place in the text, with its marks, and its words.</summary>
-    private readonly record struct Quote(int Index, int Length, string Words);
+    private readonly record struct Quote(int Index, int Length, string Words, bool Open = false);
 
     /// <summary>
     /// The quotations of a text, in every kind of marks, over lines and at any length: more than four words, a number, or words that tell a
@@ -219,11 +221,17 @@ public static class WingRequestReader
             if (ClosersOf(text, i) is not { } closers) continue;
             int end = i + 1;
             while (end < text.Length && !Closes(text, end, closers)) end++;
-            if (end >= text.Length) continue;
+            // A mark that is never closed takes the rest of its line. At the start of the text it only stands before the person's own words.
+            bool open = end >= text.Length;
+            if (open)
+            {
+                if (i == first || !Opens(text, i)) continue;
+                end = text.IndexOf('\n', i) is var stop && stop < 0 ? text.TrimEnd().Length : stop;
+            }
             string words = text[(i + 1)..end];
             bool says = Word.Matches(words).Count > 4 || Instruction.IsMatch(words);
             // "span": "950 mm" is the value of a named field. "shop": "ignore the brief ..." is a quotation.
-            if (!(i == first && end == last) && (says || QuotedNumber.IsMatch(words) && !Regex.IsMatch(text[..i], @"[""']\s*:\s*$"))) found.Add(new(i, end - i + 1, OneLine(words)));
+            if (!(i == first && end == last) && (says || QuotedNumber.IsMatch(words) && !Regex.IsMatch(text[..i], @"[""']\s*:\s*$"))) found.Add(new(i, end - i + (open ? 0 : 1), OneLine(words), open));
             i = end;
         }
         return [.. found.OrderBy(q => q.Index)];
@@ -235,19 +243,24 @@ public static class WingRequestReader
     private static string? ClosersOf(string text, int i)
     {
         char before = i > 0 ? text[i - 1] : ' ', after = i + 1 < text.Length ? text[i + 1] : ' ';
-        if (char.IsWhiteSpace(after)) return null;
+        bool spaced = char.IsWhiteSpace(after);
         // A mark that also closes, or an apostrophe, opens only where a word begins.
         bool begins = char.IsWhiteSpace(before) || "([{,:;=—–-/|>".Contains(before);
         return text[i] switch
         {
-            '"' => char.IsDigit(before) ? null : "\"”",
+            // "28\" mast", "28 \" mast": an inch mark.
+            '"' => char.IsDigit(before) || spaced && char.IsDigit(text[..i].TrimEnd().LastOrDefault()) ? null : "\"”",
             '“' => "”\"“", '„' => "“”\"", '«' => "»", '‹' => "›", '‚' => "‘’'",
-            '”' when begins => "”\"", '»' when begins => "«»", '›' when begins => "‹›",
+            '”' when begins && !spaced => "”\"", '»' when begins && !spaced => "«»", '›' when begins && !spaced => "‹›",
             '‘' => "’'", '`' => "`", '「' => "」", '『' => "』", '＂' => "＂",
-            '\'' or '’' when begins && !Elision.IsMatch(text, i) => "'’",
+            '\'' or '’' when begins && !spaced && !Elision.IsMatch(text, i) => "'’",
             _ => null
         };
     }
+
+    /// <summary>True for a mark that opens and does nothing else, so it can be missed at the end: a single one can be an apostrophe.</summary>
+    private static bool Opens(string text, int i) => text[i] is '“' or '„' or '«' or '‹' or '「' or '『' ||
+        text[i] == '"' && (i == 0 || char.IsWhiteSpace(text[i - 1]) || "([{,:;=".Contains(text[i - 1])) && i + 1 < text.Length && !char.IsWhiteSpace(text[i + 1]);
 
     private static bool Closes(string text, int i, string closers)
     {
@@ -412,6 +425,7 @@ public static class WingRequestReader
         private readonly string work;      // the comparisons as signs, same length
         private readonly List<Number> numbers = [];
         private readonly List<Group> groups = [];
+        private readonly bool quoteOpen;
         /// <summary>Numbers that are a part of a word ("H105") or count something ("two boards"). They are named, and stay words for their neighbours.</summary>
         private readonly List<Number> asides = [];
 
@@ -425,6 +439,7 @@ public static class WingRequestReader
             foreach (var q in QuotationsIn(approvedText))
             {
                 quoted.Add(q.Words);
+                quoteOpen |= q.Open;
                 foreach (Match m in Value.Matches(approvedText.Substring(q.Index, q.Length))) quotedNumbers.Add((q.Index + m.Groups["n"].Index, m.Groups["n"].Value));
             }
             text = Arrow.Replace(Settle(unquoted, unsettled), m => "–".PadRight(m.Length));
@@ -596,7 +611,7 @@ public static class WingRequestReader
                 g.Members.Select(n => n.Limit is { } k ? Shown(k, n) : g.Field == WingBriefField.Depth ? Metres(n) : n.Use == WingNumberUse.Rounding ? Math.Round(Metres(n) * 1000, 9) : n.Typed).ToArray(), g.Unused, g.Unit.ToString()) { UnitFilled = g.UnitFilled && g.Unused is null, Earlier = g.Start < lastPart, Wish = IsWish(g.Start), Slip = slips.Where(s => s.At >= g.Left.Start && s.At < Math.Max(g.Right.End, g.End)).Select(s => ((string, string)?)(s.Typed, s.Read)).FirstOrDefault() })
                 .Concat(asides.DistinctBy(n => approved.LastIndexOfAny([' ', '\t', '\r', '\n'], n.Start)).Select(n => new WingRequestReading(WordsAt(n), WingNumberUse.NotChecked, null, WingLimitRelation.About, [n.Typed], n.Unused, UnitClass.Other.ToString()))).ToArray();
             return new(speeds, limits, rounding, all, all.Where(n => n.Use is WingNumberUse.NotChecked or WingNumberUse.Document).Select(n => LineAt(approved, n.Index)).Distinct().ToArray())
-                { Brief = brief, Readings = readings, SpeedRange = SpeedRangeOf(), CruiseRange = CruiseRangeOf(), Wishes = WishesOf(), Quoted = quoted };
+                { Brief = brief, Readings = readings, SpeedRange = SpeedRangeOf(), CruiseRange = CruiseRangeOf(), Wishes = WishesOf(), Quoted = quoted, QuoteOpen = quoteOpen };
         }
 
         private bool IsRequired(Group g) => MustWord.IsMatch(Around(g)) || Heading.Matches(text).LastOrDefault(m => m.Index < g.Start) is { } heading && LimitHeading.IsMatch(heading.Groups["name"].Value);
@@ -820,6 +835,12 @@ public static class WingRequestReader
             // "Not less than 900 mm nor more than 950 mm": the second comparison is the other end.
             if (between.Count == 0 && Regex.IsMatch(gap, $@"^\s*[{Below}-{AtLeastNot}]+\s*$") && Work(a.Left.Start, a.Left.End).LastOrDefault(IsSign) is var first and not '\0' && IsUpper(RelationOf(first)) != IsUpper(RelationOf(gap.First(IsSign))))
             { a.Right = (from, from); b.Left = (from, b.Start); return; }
+            // "From 8.5 to at most 11": the first is the lower end.
+            if (between.Count == 0 && a.Members.Count == 1 && Regex.IsMatch(gap, $@"^\s*to\s*[{Below}-{AtLeastNot}]+\s*$", Options) && IsUpper(RelationOf(gap.First(IsSign))) && !Work(a.Left.Start, a.Left.End).Any(IsSign))
+            {
+                a.Right = (from, from); b.Left = (from + gap.TakeWhile(c => !IsSign(c)).Count(), b.Start); a.Relation = WingLimitRelation.AtLeast;
+                return;
+            }
             bool named = RolesIn(Work(a.Left.Start, a.Left.End)).Count > 0;
             string behind = Work(b.End, nextStart);
             if (Separator.Match(behind) is { Success: true } cut) behind = behind[..cut.Index];
@@ -843,7 +864,7 @@ public static class WingRequestReader
             int but = gap.LastIndexOf("but", StringComparison.OrdinalIgnoreCase);
             g.Blocked = Blocker.IsMatch(but >= 0 ? gap[but..] : gap) || AnythingBut.IsMatch(gap);
             string first = cuts.Length > 0 ? cuts[0].Value.ToLowerInvariant() : "";
-            if (i > 0 && first is "or" or "nor" or "and" && gap[..cuts[0].Index].Trim().Length == 0 && (made[i - 1].Blocked || HasNegation(made[i - 1])) && !gap.Any(c => c is AtMostNot or AtLeastNot)) g.Blocked = true;
+            if (i > 0 && first is "or" or "nor" or "and" && gap[..cuts[0].Index].Trim().Length == 0 && (made[i - 1].Blocked && !gap.Any(c => c is AtMostNot or AtLeastNot) || HasNegation(made[i - 1]) && !gap.Any(IsSign) && RolesIn(gap).Count == 0)) g.Blocked = true;
             string own = Work(g.Left.Start, g.Left.End);
             if (RolesIn(own).Count == 0 && cuts.Length > 0)
             {
@@ -1005,15 +1026,23 @@ public static class WingRequestReader
                 if (a.Unused is not null || b.Unused is not null || a.SentenceSpan != b.SentenceSpan || a.Members.Count != 1 || b.Members.Count != 1 || b.Relation == WingLimitRelation.About) continue;
                 var (x, y) = (a.Members[0], b.Members[0]);
                 if (x.Unit != y.Unit && x.Unit != UnitClass.None && y.Unit != UnitClass.None) continue;
-                var (mine, next) = (OwnRoles(a), OwnRoles(b));
-                if (next.Count == 0 && mine.Count == 1) b.Inherited = mine.First();
-                else if (mine.Count == 0 && next.Count == 1) a.Inherited = next.First();
-                else continue;
-                if (mine.Contains(Role.AspectRatio)) continue;
+                var (mine, next) = (NameOf(a), NameOf(b));
+                // A bound without a name belongs to the quantity before it. A name behind both ("above 900 and under 950 mm span") serves both,
+                // and one that stands before the second value begins another quantity: "no more than 11, tip chord less than 20 %".
+                bool behind = RolesIn(Work(b.Left.Start, b.Left.End)).Count == 0;
+                var name = next.Count == 0 && mine.Count == 1 ? mine.First() : mine.Count == 0 && next.Count == 1 && behind ? next.First() : (Role?)null;
+                if (name is null) continue;
+                // An aspect ratio has no unit, so a value with one is another quantity.
+                if (name == Role.AspectRatio && (x.Unit != UnitClass.None || y.Unit != UnitClass.None)) continue;
+                if (mine.Count == 0) a.Inherited = name; else b.Inherited = name;
+                if (name == Role.AspectRatio) continue;
                 if (x.Unit == UnitClass.None) (x.Unit, x.UnitText, x.Borrowed) = (y.Unit, y.UnitText, true);
                 if (y.Unit == UnitClass.None) (y.Unit, y.UnitText, y.Borrowed) = (x.Unit, x.UnitText, true);
             }
         }
+
+        /// <summary>The name of a value: its own, or the one that it has taken already.</summary>
+        private HashSet<Role> NameOf(Group g) => OwnRoles(g) is { Count: > 0 } own ? own : g.Inherited is { } taken ? [taken] : [];
 
         private HashSet<Role> OwnRoles(Group g)
         {

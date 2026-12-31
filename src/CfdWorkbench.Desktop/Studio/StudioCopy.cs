@@ -605,6 +605,7 @@ public static class StudioCopy
     public static string WingBriefQuoted(IEnumerable<string> words) => $"Quoted, not used as a wish, and not sent to any model: {string.Join("; ", words.Select(w => "\"" + First(w) + "\""))}."; // COPY-2340
     private static string First(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 12 } many ? string.Join(' ', many.Take(12)) + " …" : words;
     public static string WingBriefSlip(string typed, string read) => $" Workbench took \"{typed}\" for \"{read}\"."; // COPY-2341
+    public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343
     public const string WingBriefSizesWait = " Workbench checks your sizes against each other when this one is clear."; // COPY-2326

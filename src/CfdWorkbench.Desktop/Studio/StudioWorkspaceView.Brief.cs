@@ -149,6 +149,7 @@ public sealed partial class StudioWorkspaceView
             .Concat(StudioBriefExtractor.ReadTemperature(words, out string? written) is null && written is not null ? [StudioCopy.WingBriefStated(written, StudioCopy.WingBriefNotUsed(StudioCopy.WingWaterNotUsed, null))] : [])
             .Concat(ConflictOf(read) is { } conflict ? [conflict] : [])
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
+            .Concat(read.QuoteOpen ? [StudioCopy.WingBriefQuoteOpen] : [])
             .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
