@@ -16,7 +16,7 @@ public sealed record HarvestResult(
     string FinalTimeDirectory,
     int FilesParsed,
     string? YPlusP95Basis = null,
-    // The last iteration the solver log was read to, when that is short of the run's last one; null when the log covers the run.
+    // The last iteration the solver log was read to, when it stops there; null when the log covers the run, was not there, or only lacks its End line.
     int? SolverLogReadTo = null);
 
 public sealed record CheckpointValidationResult(
@@ -42,6 +42,20 @@ public static class CfdOutputHarvester
         @"^(?:Time = (?<n>\d+)\s*$|ExecutionTime = )",
         RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
+    // simpleFoam's own last line, also when its runTimeControl stop rule ended it (seven stored v2512 logs). mpirun and GNU time write after it.
+    private static readonly Regex EndRegex = new(@"^End\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    /// <summary>The code of a case whose newest written time is not the time its tables end at (T-03c).</summary>
+    public const string StaleTimeCode = "CFD-HARVEST-STALE-TIME";
+
+    /// <summary>The newest written time, then what ends at another time, and that time.</summary>
+    public const string StaleTimeFormat =
+        "The newest written time is {0}, but the {1} end at {2}, so the files are not one result. Run the case again."; // COPY-2010
+
+    /// <summary>The field, by its path in the case.</summary>
+    public const string FinalFieldFormat =
+        "The solver's last written field {0} is missing or cut short, so there is no whole result. Run the case again."; // COPY-2040
+
     public static string ComputeFileBlake3(string path) => Identity.Blake3(ReadAllBytesShared(path));
 
     /// <summary>Harvests OpenFOAM postProcessing outputs and verifies final time directory exists.</summary>
@@ -63,23 +77,35 @@ public static class CfdOutputHarvester
             throw new ContractError("CFD-NO-OUTPUTS", Labels.CfdNoOutputs);
 
         int filesParsed = 0;
+        // A solve that ends by itself writes its last iteration, and every table ends there (47 whole stored v2512 cases, read 2026-12-30).
+        double finalTime = double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture);
+        void EndsAtFinalTime(string what, double time)
+        {
+            if (time != finalTime) throw new ContractError(StaleTimeCode, string.Format(CultureInfo.InvariantCulture, StaleTimeFormat, finalTimeDir, what, time));
+        }
 
         // 1. forceCoeffs
         string coeffPath = FindLatestPostProcessingFile(caseDir, "forceCoeffs", "coefficient.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/forceCoeffs/<t>/coefficient.dat.");
         var (clSeries, cdSeries, cmSeries, lastForceTime) = ParseForceCoeffs(coeffPath);
         filesParsed++;
+        EndsAtFinalTime("forces", lastForceTime);
+        foreach (string field in model.TurbulenceModel == TurbulenceModelKind.KOmegaSst ? new[] { "U", "p", "k", "omega" } : ["U", "p", "nuTilda"])
+            if (Path.Combine(caseDir, finalTimeDir, field) is var written && !(HasValidFoamHeader(written) && CfdResumeGate.EndsAsWritten(written)))
+                throw new ContractError("CFD-NO-OUTPUTS", string.Format(CultureInfo.InvariantCulture, FinalFieldFormat, finalTimeDir + "/" + field));
 
         // 2. solverInfo
         string solverInfoPath = FindLatestPostProcessingFile(caseDir, "solverInfo", "solverInfo.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/solverInfo/<t>/solverInfo.dat.");
         var (eqResiduals, lastResidualTime) = ParseSolverInfo(solverInfoPath);
+        EndsAtFinalTime("residuals", lastResidualTime);
         filesParsed++;
 
         // 3. yPlus
         string yPlusPath = FindLatestPostProcessingFile(caseDir, "yPlus", "yPlus.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/yPlus/<t>/yPlus.dat.");
         var (yMin, yMax, yMean, yP95, yTime) = ParseYPlus(yPlusPath);
+        EndsAtFinalTime("y+ values", yTime);
         string yP95Basis = yP95 is null ? YPlusP95Bases.Max : YPlusP95Bases.Table;
         filesParsed++;
         if (yP95 is null && FindSurfaceSampleAt(caseDir, "wingYPlus", yTime) is { } yPlusFaces)
@@ -94,13 +120,13 @@ public static class CfdOutputHarvester
         bool hasWallShearStress = false;
         if (wssPath is not null)
         {
-            ValidateWallShearStress(wssPath);
+            EndsAtFinalTime("wall shear stresses", ParseWallShearStressTime(wssPath));
             hasWallShearStress = true;
             filesParsed++;
         }
 
         // 5. Evaluate the DR-F2-1 residual criterion over the whole force history
-        var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, Math.Max(lastForceTime, lastResidualTime));
+        var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, finalTime);
 
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
@@ -114,13 +140,14 @@ public static class CfdOutputHarvester
             TurbulenceBoundingCountInWindow: boundingCount,
             // Steady SIMPLE: time is the iteration. The last time, not the row count, says whether the solve hit endTime (lens F2).
             RanToIterationLimit: clSeries.Count >= model.MaxIterations ||
-                                 double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture) >= model.MaxIterations));
+                                 finalTime >= model.MaxIterations));
 
         // 6. Harvest wingSurface .raw evidence if present: one record per file at the latest time, because v2512 writes one
         // file per field (p_wing.raw, wallShearStress_wing.raw) (CFD lens F4).
         var evidence = new List<FieldEvidenceRecord>();
         foreach (string surfaceFile in FindLatestSurfaceSamples(caseDir, "wingSurface"))
         {
+            EndsAtFinalTime("surface samples", double.Parse(Path.GetFileName(Path.GetDirectoryName(surfaceFile))!, NumberStyles.Float, CultureInfo.InvariantCulture));
             evidence.Add(ParseSurfaceSample(caseDir, surfaceFile, runId, meshHash, hasWallShearStress, model.TurbulenceModel == TurbulenceModelKind.KOmegaSst));
             filesParsed++;
         }
@@ -175,7 +202,7 @@ public static class CfdOutputHarvester
         for (int r = 1; r < lines.Length; r++)
         {
             string[] parts = SplitCsvLine(lines[r]);
-            if (parts.Length < headers.Length) continue;
+            if (parts.Length != headers.Length) throw new ContractError("CFD-HARVEST-COLUMNS", string.Create(CultureInfo.InvariantCulture, $"history.csv: data row {r} is cut short."));
             double cl = ParseDouble(parts[clIdx], "history.csv", "CL");
             double cd = ParseDouble(parts[cdIdx], "history.csv", "CD");
             double cm = ParseDouble(parts[cmIdx], "history.csv", "CMz");
@@ -206,7 +233,7 @@ public static class CfdOutputHarvester
                 eqResiduals[name] = (firstVal, finalVal);
         }
 
-        // An SU2 log has no "Time = N" lines, so a log that is passed counts as not read: SU2 has no run route (ADR-0014).
+        // An SU2 log has no "Time = N" lines, so it counts as not read, as a missing one does: SU2 has no run route (ADR-0014).
         var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, clList.Count);
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
@@ -312,7 +339,6 @@ public static class CfdOutputHarvester
         var cm = new List<double>(rows.Count);
         foreach (var row in rows)
         {
-            if (row.Length <= Math.Max(Math.Max(cdIdx, clIdx), cmIdx)) continue;
             cd.Add(ParseDouble(row[cdIdx], "coefficient.dat", "Cd"));
             cl.Add(ParseDouble(row[clIdx], "coefficient.dat", "Cl"));
             cm.Add(ParseDouble(row[cmIdx], "coefficient.dat", "CmPitch"));
@@ -359,8 +385,6 @@ public static class CfdOutputHarvester
         var lastRow = rows[^1];
         foreach (var (eq, initIdx, _) in eqCols)
         {
-            if (initIdx >= firstRow.Length || initIdx >= lastRow.Length)
-                throw new ContractError("CFD-HARVEST-COLUMNS", $"solverInfo.dat row truncated for '{eq}_initial'.");
             double firstInit = ParseDouble(firstRow[initIdx], "solverInfo.dat", eq + "_initial");
             double finalInit = ParseDouble(lastRow[initIdx], "solverInfo.dat", eq + "_initial");
             result[eq] = (firstInit, finalInit);
@@ -384,7 +408,7 @@ public static class CfdOutputHarvester
         var last = rows[^1];
         double min = ParseDouble(last[minIdx], "yPlus.dat", "min");
         double max = ParseDouble(last[maxIdx], "yPlus.dat", "max");
-        double? p95 = hasP95 && p95Idx < last.Length ? ParseDouble(last[p95Idx], "yPlus.dat", "p95") : null;
+        double? p95 = hasP95 ? ParseDouble(last[p95Idx], "yPlus.dat", "p95") : null;
         return (min, max, ParseDouble(last[avgIdx], "yPlus.dat", "average"), p95, ParseDouble(last[timeIdx], "yPlus.dat", "Time"));
     }
 
@@ -401,7 +425,6 @@ public static class CfdOutputHarvester
         var faces = new List<(double YPlus, double Area)>(rows.Count);
         foreach (var row in rows)
         {
-            if (row.Length <= cols.Max()) throw new ContractError("CFD-HARVEST-COLUMNS", $"{name} row truncated.");
             double ax = ParseDouble(row[cols[1]], name, "area_x"), ay = ParseDouble(row[cols[2]], name, "area_y"), az = ParseDouble(row[cols[3]], name, "area_z");
             faces.Add((ParseDouble(row[cols[0]], name, "yPlus"), Math.Sqrt(ax * ax + ay * ay + az * az)));
         }
@@ -421,15 +444,17 @@ public static class CfdOutputHarvester
         return faces[^1].YPlus;
     }
 
-    private static void ValidateWallShearStress(string path)
+    private static double ParseWallShearStressTime(string path)
     {
         var (headers, rows) = ParseWhitespaceTable(path, "wallShearStress.dat");
-        RequireColumn(headers, "Time", "wallShearStress.dat");
+        int timeIdx = RequireColumn(headers, "Time", "wallShearStress.dat");
         RequireColumn(headers, "patch", "wallShearStress.dat");
-        RequireColumn(headers, "min", "wallShearStress.dat");
-        RequireColumn(headers, "max", "wallShearStress.dat");
+        int[] vectors = [RequireColumn(headers, "min", "wallShearStress.dat"), RequireColumn(headers, "max", "wallShearStress.dat")];
         if (rows.Count == 0)
             throw new ContractError("CFD-NO-OUTPUTS", "wallShearStress.dat contains no data rows.");
+        if (rows.Any(row => vectors.Any(i => row[i][0] != '(')))
+            throw new ContractError("CFD-HARVEST-COLUMNS", "wallShearStress.dat has a row whose min or max is not a vector.");
+        return ParseDouble(rows[^1][timeIdx], "wallShearStress.dat", "Time");
     }
 
     private static FieldEvidenceRecord ParseSurfaceSample(
@@ -465,7 +490,6 @@ public static class CfdOutputHarvester
             double max = double.NegativeInfinity;
             foreach (var row in rows)
             {
-                if (idx >= row.Length) continue;
                 double v = ParseDouble(row[idx], Path.GetFileName(fullPath), fieldName);
                 if (v < min) min = v;
                 if (v > max) max = v;
@@ -497,6 +521,13 @@ public static class CfdOutputHarvester
             Timesteps: []));
     }
 
+    // A cell is a word or a vector in brackets.
+    private static readonly Regex Cell = new(@"\([^()]*\)|[^\s()]+|[()]", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The header and the whole rows. Each row has one cell for each column, and each cell is finite, but for the columns that hold a name (a patch,
+    /// a solver, a flag): a row that is cut short is refused, wherever it stands. The rows of 47 stored v2512 cases are so (read 2026-12-30).
+    /// </summary>
     private static (Dictionary<string, int> Headers, List<string[]> Rows) ParseWhitespaceTable(string path, string fileName)
     {
         string text = ReadAllTextShared(path);
@@ -514,7 +545,7 @@ public static class CfdOutputHarvester
                 if (candidate.Length > 0) headerLine = candidate;
                 continue;
             }
-            rows.Add(line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            rows.Add([.. Cell.Matches(line).Select(m => m.Value)]);
         }
 
         if (headerLine is null)
@@ -525,6 +556,16 @@ public static class CfdOutputHarvester
         for (int i = 0; i < colNames.Length; i++)
             headers[colNames[i]] = i;
 
+        bool[] names = [.. colNames.Select(c => c == "patch" || c.EndsWith("_solver", StringComparison.Ordinal) || c.EndsWith("_converged", StringComparison.Ordinal))];
+        static bool Finite(string cell) => double.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v);
+        static bool Whole(string cell) => cell is not ['(', .., ')'] ? Finite(cell)
+            : cell[1..^1].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is { Length: 3 } xyz && xyz.All(Finite);
+        for (int r = 0; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            if (row.Length != colNames.Length || Enumerable.Range(0, row.Length).Any(i => !names[i] && !Whole(row[i])))
+                throw new ContractError("CFD-HARVEST-COLUMNS", string.Create(CultureInfo.InvariantCulture, $"{fileName}: data row {r + 1} is cut short or holds a value that is not a number."));
+        }
         return (headers, rows);
     }
 
@@ -546,26 +587,25 @@ public static class CfdOutputHarvester
         line.Split(',').Select(part => part.Trim().Trim('"').Trim()).ToArray();
 
     /// <summary>
-    /// The bounding events of a solver log, or null and the last iteration it was read to when it stops short of the run's last iteration
-    /// in the files: a scan that did not cover the run cannot say that nothing was bounded (Ruling 383, G-02). An iteration counts as read
-    /// when its ExecutionTime line is there, because a bounding message comes before that line.
+    /// The bounding events of a solver log, or null: a scan that did not cover the run cannot say that nothing was bounded (Ruling 383, G-02).
+    /// Null comes with the last iteration read when the log stops short of the run's last iteration in the files, and alone when there is no
+    /// log or when the solver's End line does not follow the last iteration: that line, not the exit code, says that the solver finished. An
+    /// iteration counts as read when its ExecutionTime line is there, because a bounding message comes before that line.
     /// </summary>
     internal static (int? Count, int? ReadTo) CountTurbulenceBounding(string? solverLog, double lastIteration)
     {
-        // simplify: no log passed keeps the count 0 until RL r2 (Ruling 383, G-03): only `cfd-run harvest` does that, and it gives no label.
-        if (solverLog is null) return (0, null);
-        int started = 0, finished = 0;
+        if (solverLog is null) return (null, null);
+        int started = 0, finished = 0, readTo = 0;
         foreach (Match m in IterationRegex.Matches(solverLog))
         {
-            if (!m.Groups["n"].Success) finished = started;
+            if (!m.Groups["n"].Success) (finished, readTo) = (started, m.Index);
             else if (!int.TryParse(m.Groups["n"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out started)) break;
         }
-        return finished > 0 && started == finished && finished == lastIteration
-            ? (BoundingRegex.Matches(solverLog).Count, null)
-            : (null, finished);
+        if (finished == 0 || started != finished || finished != lastIteration) return (null, finished);
+        return EndRegex.IsMatch(solverLog, readTo) ? (BoundingRegex.Matches(solverLog).Count, null) : (null, null);
     }
 
-    private static string? FindLatestPositiveTimeDir(string caseDir)
+    internal static string? FindLatestPositiveTimeDir(string caseDir)
     {
         double bestTime = 0.0;
         string? bestName = null;

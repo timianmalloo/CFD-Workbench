@@ -27,7 +27,7 @@ internal static class DesktopHarness
     [
         "--wave11-ai --part=1/4", "--wave11-ai --part=2/4", "--wave11-ai --part=3/4", "--wave11-ai --part=4/4",
         "--studio-desktop --part=1/10", "--studio-desktop --part=2/10", "--studio-desktop --part=3/10", "--studio-desktop --part=4/10", "--studio-desktop --part=5/10", "--studio-desktop --part=6/10", "--studio-desktop --part=7/10", "--studio-desktop --part=8/10", "--studio-desktop --part=9/10", "--studio-desktop --part=10/10",
-        "--wave6-ux --part=1/2", "--wave6-ux --part=2/2",
+        "--wave6-ux --part=1/3", "--wave6-ux --part=2/3", "--wave6-ux --part=3/3",
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
         "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",

@@ -430,7 +430,7 @@ script against the written case directory (must exit `0` clean; hostile fixture 
 | `system/controlDict` | `application simpleFoam;`, `runTimeModifiable false;`, `functions`: `forceCoeffs` (`type forceCoeffs; libs (forces);`), `solverInfo` (`type solverInfo; libs (utilityFunctionObjects);`), `yPlus` (`type yPlus; libs (fieldFunctionObjects);`), `wallShearStress` (`type wallShearStress; libs (fieldFunctionObjects);`), `wingSurface` (`type surfaces; libs (sampling);` with surface sub-entry `type patch;`), `wingYPlus` (the same types: y+ per wall face with `formatOptions { raw { normal yes; } }`, FR-069) | Zero `"forces"` `type` (uses `forceCoeffs` with `libs (forces)`!). Zero unlisted `cuttingPlane` `type` — wing surface sampling uses `type patch;` (inside `TYPES_ALLOWED`); slice post-extraction stays in ParaView/harvester or an approved future lint amendment. |
 | `system/fvSchemes` | Steady-state `ddtSchemes { default steadyState; }`, bounded Gauss upwind/linearUpwind `divSchemes`, `Gauss linear` `laplacianSchemes` with `corrected` on the structured 3D wing and `limited corrected 0.5` on every other mesher (FR-077) | Zero `type` tokens; zero `#` directives |
 | `system/fvSolution` | `solvers` (`p` GAMG, `U`/`nuTilda` smoothSolver), `SIMPLE` (`nNonOrthogonalCorrectors 2;`, `residualControl`), `relaxationFactors` | Zero `type` tokens |
-| `system/blockMeshDict` | Domain box, patches `farfield` (`type patch;`), `symmetry` (`type symmetryPlane;`). The **structured** route's own mesh has $\ge 10$ root chords upstream and $\ge 20$ downstream (Ruling 379); the other routes size this box by mean chord, so the mesh gate, which judges in root chords, can refuse a strongly tapered wing there | Only `patch`, `symmetryPlane` |
+| `system/blockMeshDict` | Domain box, patches `farfield` (`type patch;`), `symmetry` (`type symmetryPlane;`). The **structured** route's own mesh has $\ge 10$ root chords upstream and $\ge 20$ downstream (Ruling 379); the other routes size this box by mean chord, so the mesh gate, which judges in the largest section chord, can refuse a strongly tapered wing there, and on any route a wing that is widest off its root | Only `patch`, `symmetryPlane` |
 | `system/snappyHexMeshDict` | `geometry`: `wing.stl` (`type triSurfaceMesh;`), `refinementBox` (`type box;`); `castellatedMeshControls`, `snapControls`, `addLayersControls` (`nSurfaceLayers 20; expansionRatio 1.18;`), `meshQualityControls` (`maxNonOrtho 65; maxBoundarySkewness 15; maxInternalSkewness 4; minVol 1e-13; minDeterminant 0.001;`) | Only `triSurfaceMesh`, `box` |
 | `constant/transportProperties` | `transportModel Newtonian;`, `nu [0 2 -1 0 0 0 0] <nu>;` | Zero `type` tokens |
 | `constant/turbulenceProperties` | `simulationType RAS;`, `RAS { RASModel SpalartAllmaras; turbulence on; printCoeffs on; }` (or `kOmegaSST`) | Zero `type` tokens |
@@ -474,8 +474,8 @@ failing measure, observed value, and exact threshold.
 | **Internal skewness** | `MaxInternalSkewness` | `<= 4.0` | `DR-F3-1 A` (Ruling 68) |
 | **Boundary skewness** | `MaxBoundarySkewness` | `<= 20.0` | `DR-F3-1 A` (Ruling 68) |
 | **Cell determinant (OpenFOAM)** | `MinCellDeterminantLayer`, `MinCellDeterminantCore` | Both `>= 0.001` (reported separately for layer vs core). **As built, 2026-12-29 (rule R2 of Ruling 315):** both are reported and gate nothing on any path. | `DR-F2-6` (Ruling 65) & `DR-F3-1 A` (Ruling 68) |
+| **Domain extents** | `UpstreamChords`, `DownstreamChords` | `>= 10.0` upstream AND `>= 20.0` downstream, in the wing's largest section chord: the X gap from the wing patch box to the domain box over the X length of the largest section (a section case: its chord). The mesher sizes the domain by the root chord, 12 upstream and 24 downstream, so a wing passes while its largest chord is at most 1.2 times its root's | ITTC 7.5-03-02-03 (spec A5.10:1117); the chord by Ruling 383 (G-09), evaluator version 5 |
 | **Cell determinant (Structured only)** | `MinStructuredDeterminant`, `MeanStructuredDeterminant` | `>= 0.15` locally and `> 0.30` bulk (only when `MeshKind == Structured`). **As built, 2026-12-30 (Rulings 388 and 409 D3):** MS r2 measured the relative determinant of the 3×3×3 stencil, the least determinant divided by the greatest absolute determinant, with cut wedges on their own map. The ICEM quantity is Verified by algebra. Its identity with the guideline’s quantity is Inferred. The [proof table](../proof/structured-determinant/README.md) records counts and shares by cells and volume. Each of 19 meshes has 267 to 1,696 cells below 0.15, and 1,173 to 3,666 at or below 0.30. Every mean is over 0.30. No floor is applied on any product path. The effect on drag belongs to MS r2b. | `DR-F2-6` (Ruling 65) |
-| **Domain extents** | `UpstreamChords`, `DownstreamChords` | `>= 10.0` upstream AND `>= 20.0` downstream, in root chords: the X gap from the wing patch box to the domain box over the root section's X length (a section case: its chord) | ITTC 7.5-03-02-03 (spec A5.10:1117); the chord by Ruling 379 |
 | **Layer expansion ratio** | `LayerExpansionRatio` | `<= 1.2` | ITTC 7.5-03-02-03 (spec A5.10:1116) |
 | **Layer coverage (global + per-region)** | `LeadingEdge`, `MainSurface`, `TrailingEdge3Pct`, `Tip` | `>= 20` layers on `>= 95%` of wing faces AND `>= 10` layers on `100%` of wing faces (reported per region) | `DR-F2-3` (Ruling 65) |
 | **Wall-resolved $y^+$ gate** | `YPlusP95`, `YPlusMax` (area-weighted at cell centre, on a stationary field meeting `DR-F2-1` at highest speed & $\alpha$) | `YPlusP95 <= 1.0` AND `YPlusMax <= 2.0` | `DR-F2-3` (Ruling 65) |
@@ -607,6 +607,22 @@ All file reads in `CfdOutputHarvester` use `FileShare.Read | FileShare.Delete` (
 - Even when the solver process exits with code `0`, `CfdCasePipelineService` checks that the final time directory and
   all required output files exist and pass `CfdOutputHarvester`. If any required output is missing, the run transitions
   `Harvesting → Failed("CFD-NO-OUTPUTS", "Solver exited 0 with no required outputs")` — **never** `Completed`.
+- **The solver's `End` line.** The bounding scan counts only when the log holds the files' last iteration and then the line `End`. simpleFoam
+  writes it also when the case's `runTimeControl` rule stops it (seven stored v2512 logs, read 2026-12-30), so there is no second accepted
+  ending. Without the line, or without a log, the count is not recorded, the criterion is not met and the reason says that the solver log
+  was not read to its end. `cfd-run harvest` reads the log of the program that solved: `log.mpirun` where the case has a `system/decomposeParDict`,
+  as every wing has, else `log.simpleFoam`. A decomposed case with no `log.mpirun` was solved by hand, and its `log.simpleFoam` is read.
+- **Whole final fields.** `U`, `p` and the model's turbulence fields (`nuTilda`, or `k` and `omega`) of the newest written time must be there and end
+  with the line that OpenFOAM writes last. Else the run fails with `CFD-NO-OUTPUTS`, which names the field.
+- **Emit writes into no solved folder.** `cfd-run emit` refuses a folder in which a mesh or a solve wrote anything (`CFD-EMIT-RESULTS`): the new
+  inputs and identity beside the old outputs would harvest as the new case.
+- **One time for fields and tables.** A case whose newest written time is not the last time of its forces, residuals, y+, wall shear stress and
+  surface samples is refused with `CFD-HARVEST-STALE-TIME`. The two were equal in each of the stored v2512 cases that were solved to their end (read 2026-12-30). The write interval divides the iteration limit, so a solve that ends by itself always writes its last iteration.
+- **Whole rows.** In every table that the criterion or the outputs read, each row has one cell for each column of the header, and each cell is a
+  finite number or a vector of three, but for the columns that name a patch, a solver or a flag. A row that is cut short is refused with
+  `CFD-HARVEST-COLUMNS`, wherever it stands. The rows of 47 stored v2512 cases are so (read 2026-12-30).
+- **A stored record** that met the criterion with no bounding count is refused at read (`DOC-SCHEMA`). A null count with the criterion not
+  met opens. A stored 0 from before Ruling 383 may mean that the log was not read; nothing tells the two apart and nothing is filled in.
 
 ### 7.2 `ICfdRunSubstrate`, Cancel escalation, Checkpoint Resume & Orphan Scan
 
@@ -622,6 +638,9 @@ public interface ICfdRunSubstrate
 
 - **Case directory safety (`M5`):** `runs/<runKey>/` validated by `SolverLauncherPolicy.ValidateRunKey(runKey)`
   (`^[A-Za-z0-9_-]{1,64}$`). Never derived from user text. Rejects symlinks/reparse points and pre-existing directories.
+- **Wing mesh pre-check (FR-083).** `CfdCasePipelineService.WingMeshPreCheck` is asked about a structured wing before the core count and
+  before staging. A refusal ends the run as `Failed` with its code and reason; no folder is made and no process starts. RL r2 made the call;
+  MS r3 supplies the check, and until then every wing goes on.
 - **Pre-flight lint (`M4`):** Before launching meshing or solving on OpenFOAM, `CfdCasePipelineService` runs the same
   strict token-stream lint invariant verified against `cases/tools/foam-dict-lint.py`.
 - **Launcher execution (`M1–M8`):** Invokes `SolverLauncher` with app-owned HOME `controlDict` (`allowSystemOperations 0`),
@@ -630,20 +649,32 @@ public interface ICfdRunSubstrate
 - **Stop sequence (spec A5.10:1132–1135; Rulings 383 and 385 D7).** A Stop wins over the write: it asks for none, and the
   run keeps its last complete periodic write. A Stop during a write leaves that write cut (measured); a stopped run has no
   checkpoint record, so no resume reads it.
-  1. **TERM in the distro** to every process whose command line holds the run key (`pkill -TERM -f`). The TERM that stops a
-     running step has a call limit of 2 s. The TERM sent after a step has ended (a time limit, or when the first one was not taken)
-     has only the general limit of a distro call: it can hold the end of a Stop for 60 s when the distro does not answer (not measured).
+  1. **TERM in the distro** to every process whose command line holds the run key (`pkill -TERM -f`). It is sent again after the
+     step has ended when the first one was not taken, and after a time limit. Each distro call of a Stop has a limit of 2 s
+     (`StopCallLimit`): each TERM, the KILL and each scan.
   2. **Host tree kill:** `proc.Kill(entireProcessTree: true)`. It runs also when TERM threw or found nothing.
   3. **Bounded wait:** 2 s for the host process to end, then scans for up to 2 s (`LocalCfdRunSubstrate.StopWait`).
-     The 2 s say when the last scan may start. No scan call has a limit of its own: each can hold the end of a Stop for 60 s (not measured).
-  4. **Orphan scan:** `ScanOrphansAsync(runKey)`. When it is not clean, KILL in the distro and scan again for up to 2 s. The
-     KILL call has no limit of its own either: 60 s (not measured). RL r2 gives each of these calls a limit (Ruling 402). A survivor is
-     reported in `OrphanScanResult.SurvivingPids`; a scan that failed is never reported as clean.
+     The 2 s say when the last scan may start.
+  4. **Orphan scan:** `ScanOrphansAsync(runKey)`. When it is not clean, KILL in the distro and scan again for up to 2 s.
+     The scan for interrupted runs and the scan of the study queue keep the general limit of 60 s: there the distro may be starting
+     cold. A survivor is reported in `OrphanScanResult.SurvivingPids`; a scan that failed is never reported as clean.
+     The list is asked for from the highest process id down, so it ends with process 1; a list that does not is a failed scan. Only our own
+     signal calls are left out, by their whole command line. One scan of a warm distro took 0.37 to 1.03 s, five times on one laptop
+     (2026-12-30); the first call to a distro that was not running took 8 s and 33 s.
   5. Record `Cancelled`; keep logs and partial outputs; never promote them to `Completed`. When no scan was clean the reason says
      that the kill inside the distro was not confirmed, also when a call threw.
   - **Time limit:** the same sequence; the runner has already killed the host tree, so TERM comes second. The run is `Failed`.
   - **Measured bound:** 0.85 s from the request to the clean scan, the longest of five live Stops (wing on 16 ranks and the section case,
     2026-12-29, one laptop under load). Acceptance limit 5.0 s (Ruling 383). The code does not enforce it. A Stop that needs KILL can exceed it; that path was not measured. Evidence and method: `docs/proof/stop-run-timing/`.
+  - **A distro that never answers** gives no scan, so the 5.0 s do not apply to it. It has a limit of its own: **12 s**, the sum of the
+    limits of one Stop: five calls of 2 s (TERM, TERM again, scan, KILL, scan) and the 2 s for the host process to end. The runner ends
+    each call that reaches its limit, and that takes time too. Measured with the product's runner and a real process that hangs in the
+    place of each call and of the solver (2026-12-30, one laptop, one run): 37 to 55 ms after each limit, and **10.25 s for the whole
+    wait of the person**, inside the 12 s. The check fails above 12 s
+    (`Pipeline_SilentDistro_TheStopEndsWithinItsStatedSum_AndIsNotConfirmed`). The process was not `wsl.exe`. If a killed process does not
+    end or does not let go of its output, the runner waits up to 6 s more for each call (2 s for the end, 2 s for each output), so the
+    longest possible wait is 46 s; that case was not seen. The scan reads failed, never clean, and the reason says that the solver may
+    still be running.
 - **Checkpoint Resume (RUN-04):**
   - `CfdOutputHarvester.ValidateCheckpoint(caseDir, manifestHash)` verifies that the latest numeric time directory
     contains complete, non-empty, header-valid fields (`U`, `p`, `nuTilda` or SU2 `restart_flow.dat`) and that
@@ -651,8 +682,21 @@ public interface ICfdRunSubstrate
   - Only when `harvesterValidated == true` may `CfdCasePipelineService.ResumeFromCheckpointAsync` skip `Meshing`/`MeshGate`
     and resume at `Readiness → Solving` (`startFrom latestTime`). Corrupted or unvalidated checkpoints fail closed with
     `CFD-CHECKPOINT-INVALID` and offer clean `Retry sample`.
-- **App-quit recovery (F7 node `S3`):** On relaunch, `ScanOrphansAsync` checks any non-terminal `CfdRunRecord`; dead
-  processes close as `Failed("CFD-INTERRUPTED", ...)` with checkpoint inspection offered.
+  - **Every rank (Ruling 402, F6).** simpleFoam goes on from the newest time in its own `processor*` folders, not from the reconstructed one
+    that the checkpoint names. So that time must be the newest on each rank, hold the same files on each, and each file must end with the
+    line OpenFOAM writes last. If not, `CFD-RESUME-RANKS`: no process starts and nothing is removed. A case solved on one rank is held to
+    the same rule in its own folder. All 44 stored cases with a written time on this machine pass it (2026-12-30).
+  - **What the list shows.** `CanResume` is what this gate reads in the record alone: a validated checkpoint, the current gate version and a
+    mesh digest, on a run that is not `Completed`. The folder is judged at the resume.
+  - **No product path calls the resume** (Ruling 416): a checkpoint at a Stop, and its caller, are a round of their own.
+- **App-quit recovery (F7 node `S3`, FR-197):** each case folder has an append-only run log (`CfdRunLog`), and `CfdRunRecovery` reads the logs of a
+  runs root: what was interrupted, by its design, and whether a process of it still lives.
+- **One solve at a time under one runs root (FR-212).** Before staging, every start goes through `CfdStartGate`: another program's run in flight, a run log that
+  cannot be read, or an interrupted run with a live process or a failed scan ends the start as `Failed` with `CFD-SOLVE-BUSY`, by name. The
+  app, Studio and `cfd-run run` all start through it. A run of the same process is let be: the Run area and Studio refuse a second solve
+  themselves, and the guided 2D check may run beside a solve. Two programs with different runs roots do not see each other (G-07): the refusal has no
+  reach there. The run logs are read by `CfdRunRecovery`. No stored `CfdRunRecord` is non-terminal, so the
+  project is not asked. The design is `docs/design/cfd-run-start-record.md`.
 
 - **The app's two cases (2026-12-13).** `CfdCaseRun` is the one path from the app: the root 2D section, or the 3D half wing on the
   structured mesh, built by the same `CfdCaseModels` builders the command line calls. A Retry is the prior run's case; when the
@@ -706,6 +750,7 @@ missing measurements strictly `null` (rendered `"Not recorded"`):
 | `mesh.generate` | `runKey12`, `backend`, `cells`, `durationMs`, `gateOutcome` (`passed`/`failed`/`screen-only`), `maxNonOrthoDeg`, `layerCoverage20Pct` |
 | `solver.process` | `runKey12`, `backend`, `cells`, `ranks`, `durationMs`, `cpuSeconds`, `peakRssBytes`, `yPlusP95`, `oracleOutcome`, `criterionMet` |
 | `cfd.harvest` | `runKey12`, `filesParsed`, `evidenceRows`, `durationMs`, `outcome` (`ok`/`CFD-NO-OUTPUTS`/`CFD-HARVEST-COLUMNS`) |
+| `cfd.run-log` | `runKey12`, `durationMs` (the scan after the last step, where one was made, and the write), `orphansFound`, `outcome` (`ended`/`unconfirmed`, each with `-not-written` when the last line of the run log could not be written) |
 | `cfd.cancel` | `runKey12`, `durationMs` (from the user's Stop to the clean scan; null, Not recorded, for a time limit or without a clean scan), `orphansFound`, `outcome` (`cancelled`/`orphans-remaining`) |
 | `cfd.resume` | `runKey12`, `checkpointValidated`, `timeDirectory`, `outcome` (`resumed`/`CFD-CHECKPOINT-INVALID`) |
 

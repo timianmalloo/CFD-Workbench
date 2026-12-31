@@ -118,3 +118,37 @@ before the Stop). `lg-r1-live-gpu-adr` (about 18:19 to 18:21 UTC) fell between r
 ```
 py -3.15 docs/proof/stop-run-timing/stop_timing.py run stop-wing-between wing 200 between --running 1
 ```
+
+## The start record against a live solver (RL r2, step 8), 2026-12-30, arm64
+
+**Question (FR-197, FR-212, Rulings 377 and 414).** Does the program find a run whose program was killed, does it refuse a second start beside a solver
+that lives, and does it write `ended` only after a clean scan? **Answer:** yes, in this one run. `start_record_live.py` starts both runs through
+`cfd-run run`; one runs folder; alone on the machine under the solver lease; code of `33c5bb60`; 21:39 to 21:51 UTC.
+
+| # | Step | Seen |
+|---|---|---|
+| 1 | The wing (16 ranks, limit 200) starts | the `started` line was on the disk before there was a solver log (first look at 15 s) |
+| 2 | `pgrep -c orted` during the solve, three times | 0, 0, 0 |
+| 3 | The program is killed by its process id after iteration 5 | `log.mpirun` ends inside iteration 6, as far as the solver had written; 18 processes hold the run key 3 s later |
+| 4 | `cfd-run interrupted` | names the run by its foil and start time, and says that a process of it is still alive (0.53 s) |
+| 5 | A second start in the same runs folder | refused, `CFD-SOLVE-BUSY`, with the first run's name; nothing started |
+| 6 | `--close` | refused: a process is still alive; the log was the same |
+| 7 | 45 s after the kill | no process of the run lives, and no signal was sent. The solver finished iteration 6 and ended by itself, probably at its next line of output, which nobody read (**Inferred**) |
+| 8 | `cfd-run interrupted` with the distro stopped first, then again | 6.64 s cold, 0.28 s warm; still interrupted, no live process |
+| 9 | `--close` | closed; the log is `started`, `closed` |
+| 10 | A 2D section (limit 600) in the same runs folder | starts; exit 0 of the solver, `End` in `log.simpleFoam`; the log is `started`, `ended` (133 s) |
+| 11 | Its harvest | `CompletedResidualNotMet`, "ran to limit": Cl half-band 0.00184 over its cap of 0.001; no bounding; no Converged label; the saved project opens as Intact |
+| 12 | `ps` at the end | no process holds either run key |
+
+**The scan after the last step** took 146 ms on a warm distro (limit 2 s; one section run of `stop_timing.py`, 21:48 to 21:51 UTC).
+**The head of a log made after RL r1b** is `wing-solver-log-head-rl-r2.txt`. It has no `sigStopAtWriteNow` line, which the older excerpt has.
+
+**What this does not show.** One run on one machine. The solver lived only some seconds after its program, so a solver that outlives it for hours was not
+seen. The app's status line, a sleeping machine, a power cut, x64 and a converged wing were not run. In the run itself the script printed "the solver was ended by its run key" at row 7,
+though no signal was needed; the line now says which signals were sent.
+
+```
+export CFDW_LOCKS=<the shared lock folder>
+dotnet build src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj -c Release
+py -3.15 docs/proof/stop-run-timing/start_record_live.py <new work folder>
+```

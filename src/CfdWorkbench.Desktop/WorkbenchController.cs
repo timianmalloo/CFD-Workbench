@@ -413,6 +413,33 @@ public sealed class WorkbenchController : IDisposable
         }
     }
 
+    /// <summary>Looks in a distro for the processes of a run that was cut off (FR-197); null takes the product's. A check sets its own.</summary>
+    public CfdWorkbench.Analysis.CfdRun.CfdDistroScan? RunLogScan { get; set; }
+
+    /// <summary>The start-up line about CFD runs under the runs folder whose end nothing confirms, or null. It says nothing about saving: no project is asked.</summary>
+    public async Task<string?> InterruptedRunsLineAsync()
+    {
+        string root = FlowRunsRoot;
+        var scan = RunLogScan ?? CfdWorkbench.Analysis.CfdRun.CfdRunRecovery.DistroScan(root);
+        var found = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdRunRecovery.RecoverInterruptedRunsAsync(root, scan));
+        return CfdWorkbench.Analysis.CfdRun.CfdRunRecovery.Line(found, root);
+    }
+
+    /// <summary>Adds to the status line the finished runs of this project's designs that the project does not hold (Ruling 414 D2). The runs folder is read off this thread.</summary>
+    private async Task ReportAbsentRunsAsync()
+    {
+        var open = session;
+        string root = FlowRunsRoot;
+        var held = open.ReadCfdLedger().Runs.Select(r => r.Run.RunId).ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<CfdWorkbench.Analysis.CfdRun.CfdRunFinding> absent;
+        try { absent = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdRunRecovery.FindAbsent(root, id => open.AcceptedByLabel(id) is not null, held.Contains)); }
+        // Best effort: a runs folder that cannot be listed, or a project closed meanwhile, leaves nothing to say here.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ContractError or ObjectDisposedException) { return; }
+        if (disposed || !ReferenceEquals(open, session) || CfdWorkbench.Analysis.CfdRun.CfdRunRecovery.Line(absent, root) is not { } line) return;
+        Status += " " + line;
+        Notify();
+    }
+
     /// <summary>Stops every CFD run and waits until each has ended: the solver's processes are gone and the cancelled run is recorded.</summary>
     public async Task StopCfdRunsAsync()
     {
@@ -4802,6 +4829,7 @@ public sealed class WorkbenchController : IDisposable
             : "Accepted project reopened.";
         RecordAudit("project", "open", "opened", $"Opened project '{Path.GetFileName(path)}'.", persistInProjectSession: false);
         Notify();
+        _ = ReportAbsentRunsAsync();
 
         return new OpenOutcome.Opened(path);
     }

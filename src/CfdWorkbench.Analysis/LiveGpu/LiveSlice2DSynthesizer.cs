@@ -1,4 +1,5 @@
 using System.Globalization;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 
@@ -12,6 +13,8 @@ namespace CfdWorkbench.Analysis.LiveGpu;
 /// </summary>
 public static class LiveSlice2DSynthesizer
 {
+    /// <summary>The badge of a slice through a solved run.</summary>
+    public const string SolvedBadge = "3D OpenFOAM RANS section slice";
     public const int DefaultGridNx = 44;
     public const int DefaultGridNz = 28;
     private const double StandardAtmospherePa = 101_325.0;
@@ -37,30 +40,38 @@ public static class LiveSlice2DSynthesizer
     };
 
     /// <summary>
-    /// Builds a complete 2D slice fluid and force-vector snapshot at <paramref name="eta"/> from active <c>FoilDSL</c> bytes,
-    /// an optional <see cref="FlowArtifactBundle"/> (Live GPU, Local Synthesis, or 3D OpenFOAM RANS), and optional live GPU
-    /// 3D velocity/vorticity tensors and tracer comet trails.
+    /// The slice of <paramref name="bundle"/> at <paramref name="eta"/> on the section of <paramref name="foilDslBytes"/>. Its Cp, wall
+    /// shear, critical speed and forces are those of the bundle's station at that span (<see cref="FlowArtifactExtractor.SliceAt"/>), and
+    /// speed, angle and water are the bundle's own: nothing is solved here and nothing is mixed (Ruling 409 D5 a, k). Null: the bundle has
+    /// no station near that span. <paramref name="stationAlphaDeg"/> gives the effective angle of a station; without it the angle is NaN,
+    /// not recorded. The velocity field around the section is a picture.
     /// </summary>
-    public static LiveSlice2DFluidSnapshot Build(
+    public static LiveSlice2DFluidSnapshot? Build(
         byte[] foilDslBytes,
         double eta,
-        double speedKnots,
-        double alphaDeg,
-        double pitchDeg,
-        double yawDeg,
-        FlowArtifactBundle? bundle = null,
+        FlowArtifactBundle bundle,
+        double pitchDeg = 0.0,
+        double yawDeg = 0.0,
         IReadOnlyList<LiveParticleTrail3D>? trails3D = null,
         Func<double, double, double, (double Ux, double Uy, double Uz, double Cp, double VortNorm, bool Valid)>? gpuFieldSampler = null,
+        Func<double, double>? stationAlphaDeg = null,
         string? profileIdHint = null,
         double phase = 0.0,
-        WaterRecord? waterOverride = null,
-        double depthRefMeters = 0.45,
         CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(foilDslBytes);
+        ArgumentNullException.ThrowIfNull(bundle);
 
         double clampedEta = Math.Clamp(double.IsFinite(eta) ? eta : 0.28, -0.96, 0.96);
-        double absEta = Math.Clamp(Math.Abs(clampedEta), 0.0, 0.96);
+        double absEta = Math.Abs(clampedEta);
+        FlowSectionSlice station;
+        try { station = FlowArtifactExtractor.SliceAt(bundle, clampedEta, [new FlowProfileStation(clampedEta, "station")]); }
+        catch (ContractError) { return null; }
+        if (station.UpperSamples.Count < 4 || station.LowerSamples.Count < 4 || station.MinCp is not { } minCp) return null;
+        double stationEta = station.UpperSamples[0].Eta;
+        if (Math.Abs(stationEta - clampedEta) > 0.16) return null;
+        // NaN: the bundle has no force near this span, so the slice shows none.
+        var force = LocalFlowBundleSynthesizer.EnrichForPresets(bundle).SpanForceVectors?.Where(f => Math.Abs(f.Eta - stationEta) <= 0.14).MinBy(f => Math.Abs(f.Eta - stationEta));
         double etaSign = clampedEta < -1e-6 ? -1.0 : 1.0;
 
         var (_, rawHalfSpanM) = Placement.TipOf(foilDslBytes);
@@ -84,11 +95,8 @@ public static class LiveSlice2DSynthesizer
         double localTwistDeg = -Math.Atan2(teZ - leZ, Math.Max(1e-6, teX - leX)) / VortexLattice.ToRadians(1.0);
 
         double dyNeighbor = Math.Max(1e-4, (etaHi - etaLo) * halfSpanM);
-        double qLoX = secLo.Upper[0].X + 0.25 * (secLo.Upper[^1].X - secLo.Upper[0].X);
-        double qHiX = secHi.Upper[0].X + 0.25 * (secHi.Upper[^1].X - secHi.Upper[0].X);
         double qLoZ = 0.5 * (secLo.Upper[12].Z + secLo.Lower[12].Z);
         double qHiZ = 0.5 * (secHi.Upper[12].Z + secHi.Lower[12].Z);
-        double sweepRad = Math.Atan2(qHiX - qLoX, dyNeighbor);
         double dihedralMagRad = Math.Atan2(qHiZ - qLoZ, dyNeighbor);
         double signedDihedralRad = (Math.Abs(clampedEta) < 0.01 ? 0.0 : etaSign) * dihedralMagRad;
         double localDihedralDeg = signedDihedralRad / VortexLattice.ToRadians(1.0);
@@ -114,154 +122,39 @@ public static class LiveSlice2DSynthesizer
         double thicknessRatio = Math.Clamp(maxThickM / chordM, 0.03, 0.30);
         double midZ = 0.5 * (minZSec + maxZSec);
 
-        double clampedSpeedKn = Math.Clamp(double.IsFinite(speedKnots) ? speedKnots : 16.0, 4.0, 45.0);
-        double clampedAlphaDeg = Math.Clamp(double.IsFinite(alphaDeg) ? alphaDeg : 3.5, -8.0, 18.0);
-        double clampedPitchDeg = Math.Clamp(double.IsFinite(pitchDeg) ? pitchDeg : 0.0, -12.0, 12.0);
-        double clampedYawDeg = Math.Clamp(double.IsFinite(yawDeg) ? yawDeg : 0.0, -20.0, 20.0);
-
-        double lonAlphaDeg = Math.Clamp(clampedAlphaDeg + clampedPitchDeg, -14.0, 22.0);
-        double betaRad = VortexLattice.ToRadians(clampedYawDeg);
+        double lonAlphaDeg = bundle.Provenance.AlphaDeg;
+        double betaRad = VortexLattice.ToRadians(yawDeg);
         double cosBeta = Math.Cos(betaRad);
         double sinBeta = Math.Sin(betaRad);
 
-        // Sideslip on a swept / dihedral / moustache wing induces asymmetric port-vs-starboard local angle of attack:
-        double yawInducedAlphaDeg =
-            (-Math.Sin(signedDihedralRad) * sinBeta -
-             (Math.Abs(clampedEta) < 0.01 ? 0.0 : etaSign) * 0.35 * Math.Sin(sweepRad) * sinBeta) / VortexLattice.ToRadians(1.0);
-        double effectiveSectionAlphaDeg = Math.Clamp(lonAlphaDeg + yawInducedAlphaDeg, -14.0, 22.0);
+        double stationAngleDeg = stationAlphaDeg?.Invoke(stationEta) ?? double.NaN;
         double lonAlphaRad = VortexLattice.ToRadians(lonAlphaDeg);
-        double effAlphaRad = VortexLattice.ToRadians(effectiveSectionAlphaDeg);
+        double effAlphaRad = double.IsFinite(stationAngleDeg) ? VortexLattice.ToRadians(stationAngleDeg) : lonAlphaRad;
 
-        var water = waterOverride ?? WaterTable.At(18.0, 35.0);
-        double rho = bundle?.Provenance.WaterRhoKgPerM3 ?? water.Rho;
-        double pv = bundle?.Provenance.WaterPvPa ?? water.Pv;
-        double depthM = Math.Clamp(bundle?.Provenance.DepthRefMeters ?? depthRefMeters, 0.05, 5.0);
-        double speedMps = clampedSpeedKn * KnotsToMps;
+        double rho = bundle.Provenance.WaterRhoKgPerM3;
+        double depthM = Math.Clamp(bundle.Provenance.DepthRefMeters ?? 0.45, 0.05, 5.0);
+        double speedMps = bundle.Provenance.SpeedMps;
         double qInf = 0.5 * rho * speedMps * speedMps;
-        double qNormal = qInf * Math.Max(0.75, cosBeta * cosBeta);
-        double deltaP = Math.Max(500.0, StandardAtmospherePa + rho * Gravity * depthM - pv);
+        double deltaP = Math.Max(500.0, StandardAtmospherePa + rho * Gravity * depthM - bundle.Provenance.WaterPvPa);
         double sigmaRef = deltaP / Math.Max(1.0, qInf);
 
-        // Solve 2D panel distribution at the exact station & effective section alpha so wall Cp & velocity respond in < 0.4 ms.
-        PanelResult? panel = null;
-        try
-        {
-            var panelSample = PanelMethod.SampleSections(foilDslBytes, [absEta], 56, cancellation);
-            double finiteWingDownwashFactor = 0.84 * Math.Sqrt(Math.Max(0.10, 1.0 - 0.55 * absEta * absEta));
-            panel = PanelMethod.Solve(panelSample[0], effectiveSectionAlphaDeg * finiteWingDownwashFactor + localTwistDeg * 0.15, cancellation);
-        }
-        catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException)
-        {
-            panel = null;
-        }
-
-        // Blend with nearest bundle surface samples when available at compatible operating attitude.
-        FlowSurfaceSample[] bundleUp = [];
-        FlowSurfaceSample[] bundleLo = [];
-        bool useBundleBlend = false;
-        if (bundle is { SurfaceSamples.Count: > 0 })
-        {
-            double nearestBundleEta = bundle.SurfaceSamples.MinBy(s => Math.Abs(s.Eta - clampedEta))?.Eta ?? clampedEta;
-            if (Math.Abs(nearestBundleEta - clampedEta) <= 0.16)
-            {
-                bundleUp = bundle.SurfaceSamples.Where(s => s.IsUpper && Math.Abs(s.Eta - nearestBundleEta) < 1e-4).OrderBy(s => s.XOverC).ToArray();
-                bundleLo = bundle.SurfaceSamples.Where(s => !s.IsUpper && Math.Abs(s.Eta - nearestBundleEta) < 1e-4).OrderBy(s => s.XOverC).ToArray();
-                double bundleAlpha = bundle.Provenance.AlphaDeg;
-                useBundleBlend = bundleUp.Length >= 4 && bundleLo.Length >= 4 && Math.Abs(bundleAlpha - effectiveSectionAlphaDeg) <= 3.5;
-            }
-        }
-
-        double reLocal = Math.Max(30_000.0, speedMps * chordM / Math.Max(1e-8, water.Nu));
-        double cfBase = 0.074 / Math.Pow(reLocal, 0.2);
-
-        // Build chordwise wall pressure & shear samples (25 upper + 25 lower).
+        // The station's wall Cp and shear, read at the chord positions of the drawn section.
+        bool hasSeparation = station.HasShearReversal;
+        double? sepStartXoc = station.UpperSamples.Concat(station.LowerSamples)
+            .Where(s => FlowArtifactExtractor.IsReversed(s, bundle.Cl)).Select(s => (double?)s.XOverC).Min();
+        double pressureCl = 0.0;
         var wallGlyphs = new List<LiveSlice2DPressureGlyph>(50);
-        double minCp = 0.0;
-        double minVCritKn = double.PositiveInfinity;
-        bool hasSeparation = false;
-        double? sepStartXoc = null;
-        double cnIntegral = 0.0;
-        double cfIntegral = 0.0;
-
-        double prevXoc = 0.0;
-        double prevCpUp = 0.0;
-        double prevCpLo = 0.0;
-        double peakUp = 0.0;
-        double peakLo = 0.0;
-
         var rawCpUp = new double[sec.Upper.Count];
         var rawCpLo = new double[sec.Lower.Count];
         for (int i = 0; i < sec.Upper.Count; i++)
         {
             double xoc = Math.Clamp((sec.Upper[i].X - leX) / chordM, 0.0, 1.0);
-            double pUp = panel is not null ? InterpolatePanel(panel.Upper, xoc) : FallbackAnalyticCp(xoc, effectiveSectionAlphaDeg, thicknessRatio, upper: true);
-            double pLo = panel is not null ? InterpolatePanel(panel.Lower, xoc) : FallbackAnalyticCp(xoc, effectiveSectionAlphaDeg, thicknessRatio, upper: false);
-
-            if (useBundleBlend)
-            {
-                double bUp = InterpolateBundleCp(bundleUp, xoc);
-                double bLo = InterpolateBundleCp(bundleLo, xoc);
-                pUp = 0.55 * bUp + 0.45 * pUp;
-                pLo = 0.55 * bLo + 0.45 * pLo;
-            }
-
-            rawCpUp[i] = Math.Clamp(pUp, -4.8, 1.12);
-            rawCpLo[i] = Math.Clamp(pLo, -4.8, 1.12);
-            if (rawCpUp[i] < peakUp) peakUp = rawCpUp[i];
-            if (rawCpLo[i] < peakLo) peakLo = rawCpLo[i];
-        }
-
-        for (int i = 0; i < sec.Upper.Count; i++)
-        {
-            double xoc = Math.Clamp((sec.Upper[i].X - leX) / chordM, 0.0, 1.0);
-            double cpU = rawCpUp[i];
-            double cpL = rawCpLo[i];
-
-            if (cpU < minCp) minCp = cpU;
-            if (cpL < minCp) minCp = cpL;
-            if (cpU < -0.05)
-            {
-                double vc = Math.Sqrt(2.0 * deltaP / (rho * (-cpU))) / KnotsToMps;
-                if (vc < minVCritKn) minVCritKn = vc;
-            }
-            if (cpL < -0.05)
-            {
-                double vc = Math.Sqrt(2.0 * deltaP / (rho * (-cpL))) / KnotsToMps;
-                if (vc < minVCritKn) minVCritKn = vc;
-            }
-
-            double utUp = Math.Sqrt(Math.Max(0.02, 1.0 - cpU));
-            double recUp = xoc > 0.16 ? Math.Max(0.0, (cpU - peakUp) / Math.Max(0.35, 1.0 - peakUp)) : 0.0;
-            double cfUp = cfBase * (0.62 * utUp + 0.62 - 1.42 * recUp);
-            if (xoc < 0.03) cfUp = Math.Max(cfUp, 0.0010);
-
-            double utLo = Math.Sqrt(Math.Max(0.02, 1.0 - cpL));
-            double recLo = xoc > 0.16 ? Math.Max(0.0, (cpL - peakLo) / Math.Max(0.35, 1.0 - peakLo)) : 0.0;
-            double cfLo = cfBase * (0.62 * utLo + 0.58 - 1.32 * recLo);
-            if (xoc < 0.06) cfLo = Math.Max(cfLo, 0.0009);
-
-            if (cfUp <= 0.0 && xoc >= 0.12)
-            {
-                hasSeparation = true;
-                if (sepStartXoc is null || xoc < sepStartXoc.Value)
-                    sepStartXoc = xoc;
-            }
-            if (cfLo <= 0.0 && xoc >= 0.15)
-            {
-                hasSeparation = true;
-                if (sepStartXoc is null || xoc < sepStartXoc.Value)
-                    sepStartXoc = xoc;
-            }
-
+            var (cpU, cfUp) = AtChord(station.UpperSamples, xoc);
+            var (cpL, cfLo) = AtChord(station.LowerSamples, xoc);
+            rawCpUp[i] = cpU;
+            rawCpLo[i] = cpL;
             if (i > 0)
-            {
-                double dxoc = Math.Max(0.0, xoc - prevXoc);
-                cnIntegral += (0.5 * (cpL + prevCpLo) - 0.5 * (cpU + prevCpUp)) * dxoc;
-                cfIntegral += 0.5 * (Math.Abs(cfUp) + Math.Abs(cfLo)) * dxoc;
-            }
-            prevXoc = xoc;
-            prevCpUp = cpU;
-            prevCpLo = cpL;
+                pressureCl += 0.5 * (cpL + rawCpLo[i - 1] - cpU - rawCpUp[i - 1]) * (sec.Upper[i].X - sec.Upper[i - 1].X) / chordM;
 
             if (i % 2 == 0)
             {
@@ -292,25 +185,9 @@ public static class LiveSlice2DSynthesizer
         double acX = 0.5 * (sec.Upper[qIdx].X + sec.Lower[qIdx].X);
         double acZ = 0.5 * (sec.Upper[qIdx].Z + sec.Lower[qIdx].Z);
 
-        double tipLoading = Math.Sqrt(Math.Max(0.06, 1.0 - 0.92 * absEta * absEta));
-        double localCl = Math.Clamp(cnIntegral * tipLoading, -1.75, 1.85);
-        double sepPenalty = hasSeparation && sepStartXoc is { } sx ? 0.024 * Math.Max(0.0, 1.0 - sx) : 0.0;
-        double localCd = Math.Max(0.0052, cfIntegral + 0.0095 * localCl * localCl + sepPenalty + 0.004 * sinBeta * sinBeta);
-
-        if (bundle?.SpanForceVectors is { Count: > 0 } spanForces)
-        {
-            var nearF = spanForces.MinBy(f => Math.Abs(f.Eta - clampedEta));
-            if (nearF is not null && Math.Abs(nearF.Eta - clampedEta) <= 0.14 && useBundleBlend)
-            {
-                localCl = 0.55 * nearF.LocalCl + 0.45 * localCl;
-                localCd = Math.Max(0.005, 0.55 * nearF.LocalCd + 0.45 * localCd);
-            }
-        }
-
-        double liftPerM = qNormal * chordM * localCl;
-        double dragPerM = Math.Max(0.20, qNormal * chordM * localCd);
+        double liftPerM = force?.LiftPerMeterN ?? double.NaN, dragPerM = force?.DragPerMeterN ?? double.NaN;
         double resultantPerM = Math.Sqrt(liftPerM * liftPerM + dragPerM * dragPerM);
-        double crossflowSidePerM = -liftPerM * Math.Sin(signedDihedralRad) - qInf * chordM * 0.18 * sinBeta;
+        double crossflowSidePerM = -liftPerM * Math.Sin(signedDihedralRad);
 
         double cosLon = Math.Cos(lonAlphaRad);
         double sinLon = Math.Sin(lonAlphaRad);
@@ -318,14 +195,14 @@ public static class LiveSlice2DSynthesizer
         double liftDirZ = cosLon;
         double dragDirX = cosLon;
         double dragDirZ = sinLon;
-        double glideLd = dragPerM > 1e-3 ? liftPerM / dragPerM : 0.0;
+        double glideLd = liftPerM / dragPerM;
 
         var forces = new LiveSlice2DForceBreakdown(
             AnchorX: acX,
             AnchorZ: acZ,
-            EffectiveAlphaDeg: effectiveSectionAlphaDeg,
-            PitchDeg: clampedPitchDeg,
-            YawDeg: clampedYawDeg,
+            EffectiveAlphaDeg: stationAngleDeg,
+            PitchDeg: pitchDeg,
+            YawDeg: yawDeg,
             LocalTwistDeg: localTwistDeg,
             LocalDihedralDeg: localDihedralDeg,
             LiftPerMeterN: liftPerM,
@@ -336,8 +213,8 @@ public static class LiveSlice2DSynthesizer
             LiftDirZ: liftDirZ,
             DragDirX: dragDirX,
             DragDirZ: dragDirZ,
-            LocalCl: localCl,
-            LocalCd: localCd,
+            LocalCl: force?.LocalCl ?? double.NaN,
+            LocalCd: force?.LocalCd ?? double.NaN,
             GlideLd: glideLd);
 
         // 2D Fluid Domain Grid (44 x 28) surrounding the slice section
@@ -369,7 +246,7 @@ public static class LiveSlice2DSynthesizer
 
                 var (ux, uz, uy, cp, vort) = Evaluate2DFluidPoint(
                     x, z, sliceYM, leX, teX, leZ, teZ, chordM, maxThickM,
-                    uFreeX, uFreeZ, uFreeY, effAlphaRad, localCl, localCd,
+                    uFreeX, uFreeZ, uFreeY, effAlphaRad, pressureCl,
                     hasSeparation, sepStartXoc ?? 0.85,
                     zUpAtX, zLoAtX, chordIdx, rawCpUp, rawCpLo, absEta, etaSign,
                     gpuFieldSampler);
@@ -396,15 +273,15 @@ public static class LiveSlice2DSynthesizer
         // Build animated 2D GPU comet trails (slicing 3D GPU trails near sliceYM + phase-advected 2D slice tracers)
         var comets2D = Build2DCometTrails(trails3D, streamlines2D, sliceYM, halfSpanM, domMinX, domMaxX, domMinZ, domMaxZ, phase);
 
-        bool isLiveGpu = bundle?.IsLiveGpuSimulation == true || gpuFieldSampler is not null;
+        bool isLiveGpu = bundle.IsLiveGpuSimulation || gpuFieldSampler is not null;
         string badge = isLiveGpu
             ? LiveGpuProvenance.CompactBadgeLabel
-            : (bundle is { IsLocalSynthesis: false }
-                ? "3D OpenFOAM RANS section slice"
+            : (!bundle.IsLocalSynthesis
+                ? SolvedBadge
                 : "Local coupled section preview");
         string resolvedProfile = !string.IsNullOrWhiteSpace(profileIdHint)
             ? profileIdHint
-            : (bundle?.SectionSlices.MinBy(s => Math.Abs(s.Eta - clampedEta))?.ProfileId ?? "active-station");
+            : (bundle.SectionSlices.MinBy(s => Math.Abs(s.Eta - clampedEta))?.ProfileId ?? "active-station");
 
         return new LiveSlice2DFluidSnapshot(
             Eta: clampedEta,
@@ -414,13 +291,13 @@ public static class LiveSlice2DSynthesizer
             ProfileId: resolvedProfile,
             ProvenanceBadge: badge,
             IsLiveGpu: isLiveGpu,
-            SpeedKnots: clampedSpeedKn,
-            AlphaDeg: clampedAlphaDeg,
-            PitchDeg: clampedPitchDeg,
-            YawDeg: clampedYawDeg,
+            SpeedKnots: speedMps / KnotsToMps,
+            AlphaDeg: lonAlphaDeg - pitchDeg,
+            PitchDeg: pitchDeg,
+            YawDeg: yawDeg,
             SigmaRef: sigmaRef,
             MinCp: minCp,
-            MinVCritKnots: double.IsFinite(minVCritKn) ? minVCritKn : null,
+            MinVCritKnots: station.MinVCritKnots,
             HasSeparation: hasSeparation,
             SeparationStartXOverC: sepStartXoc,
             UpperContour: upperPts,
@@ -437,7 +314,7 @@ public static class LiveSlice2DSynthesizer
             WallPressureGlyphs: wallGlyphs,
             Forces: forces)
         {
-            DepthRefMeters = depthM
+            DepthRefMeters = bundle.Provenance.DepthRefMeters
         };
     }
 
@@ -456,7 +333,6 @@ public static class LiveSlice2DSynthesizer
         double uFreeY,
         double effAlphaRad,
         double localCl,
-        double localCd,
         bool hasSeparation,
         double sepStartXoc,
         double zUpAtX,
@@ -541,13 +417,13 @@ public static class LiveSlice2DSynthesizer
         {
             double wakeX = (x - teX) / chordM;
             double wakeCenterZ = teZ + (x - teX) * Math.Tan(effAlphaRad * 0.55);
-            double wakeHalfWidth = Math.Max(0.003, (0.035 + 0.11 * Math.Sqrt(wakeX)) * chordM * (1.0 + 18.0 * localCd));
+            double wakeHalfWidth = Math.Max(0.003, (0.035 + 0.11 * Math.Sqrt(wakeX)) * chordM);
             double dzWake = (z - wakeCenterZ) / wakeHalfWidth;
             double wakeGaussian = Math.Exp(-dzWake * dzWake);
-            double deficit = Math.Clamp((0.28 + 6.5 * localCd) / Math.Sqrt(1.0 + 1.8 * wakeX), 0.05, 0.65) * wakeGaussian;
+            double deficit = Math.Clamp(0.28 / Math.Sqrt(1.0 + 1.8 * wakeX), 0.05, 0.65) * wakeGaussian;
             ux *= (1.0 - deficit);
             uz *= (1.0 - 0.5 * deficit);
-            double shearVort = Math.Abs(2.0 * dzWake * wakeGaussian) * (0.45 + 8.0 * localCd) / Math.Sqrt(1.0 + 0.9 * wakeX);
+            double shearVort = Math.Abs(2.0 * dzWake * wakeGaussian) * 0.45 / Math.Sqrt(1.0 + 0.9 * wakeX);
             vort = Math.Clamp(Math.Max(vort, shearVort), 0.0, 1.0);
         }
 
@@ -763,46 +639,18 @@ public static class LiveSlice2DSynthesizer
         return z <= zUp && z >= zLo;
     }
 
-    private static double InterpolatePanel(IReadOnlyList<PanelCp> pts, double xoc)
+    /// <summary>The station's Cp and wall shear at <paramref name="xoc"/>, between its own samples in order of x/c.</summary>
+    private static (double Cp, double CfX) AtChord(IReadOnlyList<FlowSurfaceSample> ordered, double xoc)
     {
-        if (pts.Count == 0) return 0.0;
-        var ordered = pts.OrderBy(p => p.X).ToArray();
-        if (xoc <= ordered[0].X) return ordered[0].Cp;
-        if (xoc >= ordered[^1].X) return ordered[^1].Cp;
-        for (int i = 1; i < ordered.Length; i++)
+        for (int i = 0; i < ordered.Count; i++)
         {
-            if (xoc <= ordered[i].X)
-            {
-                double span = ordered[i].X - ordered[i - 1].X;
-                double t = span > 1e-9 ? (xoc - ordered[i - 1].X) / span : 0.0;
-                return ordered[i - 1].Cp + t * (ordered[i].Cp - ordered[i - 1].Cp);
-            }
+            if (xoc > ordered[i].XOverC) continue;
+            if (i == 0) return (ordered[0].Cp, ordered[0].CfX);
+            var (a, b) = (ordered[i - 1], ordered[i]);
+            double span = b.XOverC - a.XOverC;
+            double t = span > 1e-9 ? (xoc - a.XOverC) / span : 0.0;
+            return (a.Cp + t * (b.Cp - a.Cp), a.CfX + t * (b.CfX - a.CfX));
         }
-        return ordered[^1].Cp;
-    }
-
-    private static double InterpolateBundleCp(FlowSurfaceSample[] ordered, double xoc)
-    {
-        if (ordered.Length == 0) return 0.0;
-        if (xoc <= ordered[0].XOverC) return ordered[0].Cp;
-        if (xoc >= ordered[^1].XOverC) return ordered[^1].Cp;
-        for (int i = 1; i < ordered.Length; i++)
-        {
-            if (xoc <= ordered[i].XOverC)
-            {
-                double span = ordered[i].XOverC - ordered[i - 1].XOverC;
-                double t = span > 1e-9 ? (xoc - ordered[i - 1].XOverC) / span : 0.0;
-                return ordered[i - 1].Cp + t * (ordered[i].Cp - ordered[i - 1].Cp);
-            }
-        }
-        return ordered[^1].Cp;
-    }
-
-    private static double FallbackAnalyticCp(double xoc, double alphaDeg, double tc, bool upper)
-    {
-        double aRad = VortexLattice.ToRadians(alphaDeg);
-        double suction = 2.1 * aRad * Math.Sqrt(Math.Max(0.02, (1.0 - xoc) / Math.Max(0.04, xoc + 0.03)));
-        double thickTerm = -1.65 * tc * Math.Sin(Math.PI * Math.Pow(Math.Clamp(xoc, 0.0, 1.0), 0.72));
-        return upper ? Math.Clamp(thickTerm - suction, -4.2, 1.0) : Math.Clamp(thickTerm + 0.82 * suction, -3.0, 1.05);
+        return (ordered[^1].Cp, ordered[^1].CfX);
     }
 }

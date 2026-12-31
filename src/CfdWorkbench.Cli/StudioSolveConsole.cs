@@ -154,7 +154,7 @@ internal sealed class StudioSolveConsole
                 var model = await Task.Run(() => build(session), CancellationToken.None).ConfigureAwait(false);
                 return await CfdCaseRun.ExecuteAsync(session, choice.Substrate!, model, null, progress, token).ConfigureAwait(false);
             },
-            lines.Starting, lines.EndedAsync, ct).ConfigureAwait(false);
+            lines.Starting, lines.EndedAsync, ct, choice.Substrate!.RunsRoot).ConfigureAwait(false);
 
         bool all = results.Count == plan.Points.Count && results.All(r => r.Converged);
         int converged = results.Count(r => r.Converged);
@@ -169,6 +169,7 @@ internal sealed class StudioSolveConsole
             code = r.Outcome?.Run.Events[^1].Code,
             reason = r.Outcome?.Run.Events[^1].Reason ?? r.Error,
             stopped = r.Stopped,
+            storedFrom = r.StoredFrom,
             flowPath = r.FlowPath,
             flowError = r.FlowError
         }).ToArray();
@@ -323,6 +324,8 @@ internal sealed class StudioSolveConsole
 
         public Task<bool> EndedAsync(StudioPointResult result)
         {
+            if (result.StoredFrom is { } made)
+                Write(string.Create(CultureInfo.InvariantCulture, $"  Stored result of the run of {made.UtcDateTime:yyyy-MM-dd HH:mm} UTC: this point was solved before, so nothing was solved.")); // COPY-2036
             if (result.Outcome is { } outcome)
             {
                 var last = outcome.Run.Events[^1];

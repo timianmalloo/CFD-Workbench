@@ -22,6 +22,11 @@ internal static class LiveGpuLbmSimulatorTests
         Check("LiveGpu_PitchYawAttitudeAnd2DSliceForceVectors", PitchYawAttitudeAnd2DSliceForceVectors);
         Check("LiveGpu_SteadyLift_SameAtStep1And400_NoLatticeCoefficient", SteadyLiftSameAtEveryStep);
         Check("LiveGpu_ScreenValues_FromThePanelCpAlone_SliceCpIgnoresTheLattice", ScreenValuesFromThePanelAlone);
+        Check("LiveGpu_SliceTakesItsCpAndItsAngleFromTheStation", SliceTakesTheStationsCpAndAngle);
+        Check("LiveGpu_ScreenAngleIsTheLatticesAtEveryAnchor", ScreenAngleIsTheLattices);
+        Check("LiveGpu_YawDoesNotEnterThePressure", YawDoesNotEnterThePressure);
+        Check("LiveGpu_ForceArrows_AreTheLatticesLiftAlone_AndOnlyInTheEstimatesRange", ForceArrowsAreTheLatticesLift);
+        Check("LiveGpu_MinimumCpHoldsThePanelsPeak_AndNeverReadsSaferThanTheDirectSolve", MinimumCpHoldsThePeak);
         Check("LiveGpu_RecoveryPin_SaysItsPlaceAndNoWallShear", RecoveryPinSaysItsPlace);
     }
 
@@ -382,15 +387,9 @@ internal static class LiveGpuLbmSimulatorTests
         Require(sliceStarboard.CometTrails2D.Count > 0, "Expected live 2D comet trails on slice.");
         Require(sliceStarboard.WallPressureGlyphs.Count >= 20, "Expected >= 20 wall pressure normal glyphs on slice.");
         Require(sliceRoot.ChordMeters > sliceStarboard.ChordMeters, "Root slice chord must exceed outboard slice chord on tapered wing.");
-        Require(sliceStarboard.Forces.LiftPerMeterN > 0.0 && sliceStarboard.Forces.DragPerMeterN > 0.0,
-            "Expected positive sectional Lift/m and Drag/m at +5.5 deg effective incidence.");
-        double hypot = Math.Sqrt(
-            sliceStarboard.Forces.LiftPerMeterN * sliceStarboard.Forces.LiftPerMeterN +
-            sliceStarboard.Forces.DragPerMeterN * sliceStarboard.Forces.DragPerMeterN);
-        Require(Math.Abs(sliceStarboard.Forces.ResultantPerMeterN - hypot) < 1e-4,
-            "ResultantPerMeterN must equal vector hypot(LiftPerMeterN, DragPerMeterN).");
-        Require(Math.Abs(sliceStarboard.Forces.LiftPerMeterN - slicePort.Forces.LiftPerMeterN) > 0.5,
-            "Swept wing under +12 deg yaw must show asymmetric port vs starboard 2D slice loading.");
+        Require(double.IsNaN(sliceStarboard.Forces.LiftPerMeterN) && double.IsNaN(sliceStarboard.Forces.DragPerMeterN),
+            "The estimate has no yaw, so a slice at 12 deg of yaw has no lift and no drag.");
+        Require(sliceStarboard.MinCp == slicePort.MinCp, "The steady estimate has no yaw, so port and starboard have one pressure.");
     }
 
     /// <summary>Ruling 385 D3 (a): the tier's one lift number does not move with the step count, and its bundle carries no coefficient.</summary>
@@ -408,8 +407,16 @@ internal static class LiveGpuLbmSimulatorTests
             var last = sim.StepFrame(399);
             Equal(1, first.Telemetry.TotalSteps);
             Equal(400, last.Telemetry.TotalSteps);
-            Require(first.Telemetry.ClSteady is { } cl && double.IsFinite(cl) && last.Telemetry.ClSteady == cl,
-                $"{sim.AdapterName}: the steady Cl is one number at step 1 and step 400: {first.Telemetry.ClSteady}, {last.Telemetry.ClSteady}");
+            // FR-329, the CFD lens on docs/proof/live-gpu-cl-paths: one number, from the one shared calculation; the fallback has another lattice and shows none.
+            if (sim == lattice)
+            {
+                double cl = first.Telemetry.ClSteady ?? double.NaN;
+                Require(double.IsFinite(cl) && last.Telemetry.ClSteady == cl,
+                    $"{sim.AdapterName}: the steady CL is one number at step 1 and step 400: {first.Telemetry.ClSteady}, {last.Telemetry.ClSteady}");
+                Equal(string.Create(CultureInfo.InvariantCulture, $"CL {cl:0.00}, steady CPU vortex-lattice estimate, deep water, no stall (not from the GPU flow)"), LiveGpuEstimate.Headline(first.Telemetry), "the headline");
+            }
+            else
+                Equal((null, "steady estimate not recorded"), (first.Telemetry.ClSteady, LiveGpuEstimate.Headline(first.Telemetry)), "the fallback shows no CL");
             foreach (var frame in new[] { first, last })
                 Require(frame.Bundle.Cl is null && frame.Bundle.Cd is null,
                     $"{sim.AdapterName}, step {frame.Telemetry.TotalSteps}: the bundle carries no Cl and no Cd, got {frame.Bundle.Cl} and {frame.Bundle.Cd}");
@@ -450,7 +457,7 @@ internal static class LiveGpuLbmSimulatorTests
         }
 
         LiveSlice2DFluidSnapshot Slice(Func<double, double, double, (double, double, double, double, double, bool)>? sampler) =>
-            LiveSlice2DSynthesizer.Build(foil, eta: 0.38, speedKnots: 16.0, alphaDeg: 4.0, pitchDeg: 0.0, yawDeg: 0.0, gpuFieldSampler: sampler, depthRefMeters: Depth);
+            LiveSlice2DSynthesizer.Build(foil, eta: 0.38, sim.StepFrame(isPaused: true).Bundle, gpuFieldSampler: sampler) ?? throw new InvalidOperationException("no slice");
         int asked = 0;
         var off = Slice(null);
         var on = Slice((_, _, _) => { asked++; return (0.9, 0.0, 0.1, -2.5, 0.3, true); });
@@ -458,6 +465,192 @@ internal static class LiveGpuLbmSimulatorTests
         double worst = on.GridCells.Zip(off.GridCells).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
         Require(worst < 1e-12, string.Create(CultureInfo.InvariantCulture, $"the Cp of the slice is the same with the lattice sampler on and off; it moves by up to {worst:0.000}"));
     }
+
+    /// <summary>FR-321 and FR-322 (Ruling 409 D5 a, k): a slice reads the station at its span; it solves nothing and mixes nothing.</summary>
+    private static void SliceTakesTheStationsCpAndAngle()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
+        var wrong = new List<string>();
+        foreach (double alpha in new[] { -2.0, 4.0 })
+        {
+            sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
+            var bundle = sim.StepFrame(1).Bundle;
+            var strips = LatticeStrips(foil, alpha);
+            foreach (double eta in new[] { 0.0, 0.28, -0.70, 0.85 })
+            {
+                var station = CfdWorkbench.Analysis.Studio.FlowArtifactExtractor.SliceAt(bundle, eta, [new(eta, "station")]);
+                double at = Math.Abs(station.UpperSamples[0].Eta);
+                double angle = LatticeAngle(strips, alpha, at);
+                var slice = sim.SampleSlice2D(eta) ?? throw new InvalidOperationException("no slice");
+                string line = string.Create(CultureInfo.InvariantCulture,
+                    $"alpha {alpha:0.0}, span {eta:0.00}: min Cp {slice.MinCp:0.0000} against {station.MinCp:0.0000}, critical speed {slice.MinVCritKnots:0.000} against {station.MinVCritKnots:0.000} kn, angle {slice.Forces.EffectiveAlphaDeg:0.000} against {angle:0.000}");
+                Console.WriteLine("INFO slice against station: " + line);
+                if (station.MinCp is not { } cp || Math.Abs(slice.MinCp - cp) > 1e-9 || slice.MinVCritKnots != station.MinVCritKnots || Math.Abs(slice.Forces.EffectiveAlphaDeg - angle) > 0.02)
+                    wrong.Add(line);
+                // The wall that is drawn, not only the number: every glyph stands on the station's own curve.
+                double drawn = slice.WallPressureGlyphs.Max(g => Math.Abs(g.Cp - OnCurve(g.IsUpper ? station.UpperSamples : station.LowerSamples, g.XOverC)));
+                if (drawn > 1e-9) wrong.Add(string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {eta:0.00}: the drawn wall Cp leaves the station's by up to {drawn:0.0000}"));
+            }
+        }
+        Require(wrong.Count == 0, "the slice shows the Cp, the critical speed and the angle of its station: " + string.Join("; ", wrong));
+
+        static double OnCurve(IReadOnlyList<FlowSurfaceSample> samples, double x)
+        {
+            var (a, b) = (samples.Last(s => s.XOverC <= x || s == samples[0]), samples.First(s => s.XOverC >= x || s == samples[^1]));
+            return b.XOverC - a.XOverC > 1e-9 ? a.Cp + (x - a.XOverC) / (b.XOverC - a.XOverC) * (b.Cp - a.Cp) : a.Cp;
+        }
+    }
+
+    /// <summary>FR-323 (Ruling 409 D5 b): each anchor's panel is solved at the angle that the lattice gives its strip, at -4 degrees too.</summary>
+    private static void ScreenAngleIsTheLattices()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
+        double[] etas = [0.0, 0.38, 0.85];
+        var sections = PanelMethod.SampleSections(foil, etas, PanelMethod.GoverningPanelCount, CancellationToken.None);
+        var wrong = new List<string>();
+        foreach (double alpha in new[] { -4.0, 0.0, 6.0 })
+        {
+            sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
+            var bundle = sim.StepFrame(1).Bundle;
+            var strips = LatticeStrips(foil, alpha);
+            for (int i = 0; i < etas.Length; i++)
+            {
+                double angle = LatticeAngle(strips, alpha, etas[i]);
+                var panel = PanelMethod.Solve(sections[i], angle, CancellationToken.None);
+                PanelCp[] upper = [.. panel.Upper.OrderBy(p => p.X)], lower = [.. panel.Lower.OrderBy(p => p.X)];
+                // The whole chord, the nose too; the one sample a side that carries the panel's peak has its own check.
+                double worst = bundle.SurfaceSamples.Where(s => Math.Abs(s.Eta - etas[i]) < 1e-9).GroupBy(s => s.IsUpper)
+                    .Max(side => side.OrderBy(s => s.Cp).Skip(1).Max(s => Math.Abs(s.Cp - At(side.Key ? upper : lower, s.XOverC))));
+                string line = string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {etas[i]:0.00}, lattice angle {angle:0.000}: the Cp differs by up to {worst:0.0000}");
+                Console.WriteLine("INFO screen against lattice: " + line);
+                if (worst > 1e-3) wrong.Add(line);
+            }
+        }
+        Require(wrong.Count == 0, "the screen is solved at the lattice's angle: " + string.Join("; ", wrong));
+
+        static double At(PanelCp[] points, double x)
+        {
+            int i = Array.FindIndex(points, p => p.X >= x);
+            if (i <= 0) return i == 0 ? points[0].Cp : points[^1].Cp;
+            return points[i - 1].Cp + (x - points[i - 1].X) / (points[i].X - points[i - 1].X) * (points[i].Cp - points[i - 1].Cp);
+        }
+    }
+
+    /// <summary>
+    /// Ruling 414, 4a, and Ruling 422: the critical speed never reads more than 0.5 % higher than that of a panel of 400 solved at the same point,
+    /// on four wings that differ, at every quarter degree of the range, at the root, inboard, outboard and near the tip.
+    /// </summary>
+    private static void MinimumCpHoldsThePeak()
+    {
+        double[] etas = [0.0, 0.38, 0.85, 0.96];
+        var wings = new[]
+        {
+            ("the fixture", MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0)),
+            ("thick, low aspect", MakeTestFoil(-1.0, 10.0, halfSpanMm: 300, chordScale: 1.7, thicknessScale: 1.6)),
+            ("thin, high aspect", MakeTestFoil(-1.5, 30.0, halfSpanMm: 650, chordScale: 0.7, thicknessScale: 0.7)),
+            ("cambered", MakeTestFoil(-2.0, 20.0, upper: "(0, 0), (0, 0.030), (0.15, 0.085), (0.35, 0.105), (0.55, 0.085), (0.75, 0.050), (0.9, 0.020), (1, 0)",
+                lower: "(0, 0), (0, -0.018), (0.15, -0.028), (0.35, -0.022), (0.55, -0.012), (0.75, -0.004), (0.9, -0.001), (1, 0)")),
+        };
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
+        var wrong = new List<string>();
+        foreach (var (name, foil) in wings)
+        {
+            string hash = SurfaceHashOf(foil);
+            var direct = PanelMethod.SampleSections(foil, etas, PanelMethod.GoverningPanelCount, CancellationToken.None).Select(s => PanelMethod.Prepare(s)).ToArray();
+            double low = double.PositiveInfinity, high = 0, cruise = double.PositiveInfinity;
+            for (double alpha = LiveGpuEstimate.MinAlphaDeg; alpha <= LiveGpuEstimate.MaxAlphaDeg; alpha += 0.25)
+            {
+                sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
+                var bundle = sim.StepFrame(1).Bundle;
+                var strips = LatticeStrips(foil, alpha);
+                for (int i = 0; i < etas.Length; i++)
+                {
+                    double angle = LatticeAngle(strips, alpha, etas[i]);
+                    double shown = CfdWorkbench.Analysis.Studio.FlowArtifactExtractor.SliceAt(bundle, etas[i], [new(etas[i], "station")]).MinCp!.Value;
+                    // The critical speed goes with 1 / sqrt(-Cp): above 1 the screen reads safer than the direct solve.
+                    double cp = direct[i].Solve(angle).CpMin, ratio = Math.Sqrt(cp / shown);
+                    (low, high) = (Math.Min(low, ratio), Math.Max(high, ratio));
+                    if (alpha is >= -1 and <= 5) cruise = Math.Min(cruise, ratio);
+                    // The low side, from docs/proof/live-gpu-screen-anchors: a wing cruises between the anchors, and a reading far too low is no help.
+                    if (ratio < 0.961)
+                        wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0.00} deg, span {etas[i]:0.00}: the critical speed reads {ratio:0.000} of the direct one, less than 0.961"));
+                    if (ratio > 1.005)
+                        wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0.00} deg, span {etas[i]:0.00}: min Cp {shown:0.000} against {cp:0.000}, critical speed {ratio:0.000} of the direct one"));
+                }
+            }
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO screen peak: {name}: critical speed shown over direct, {low:0.0000} to {high:0.0000}, {cruise:0.0000} at the lowest from -1 to +5 degrees"));
+        }
+        Require(wrong.Count == 0, $"the critical speed reads no safer than the panel at the same point: {wrong.Count} points: " + string.Join("; ", wrong.Take(12)));
+    }
+
+    /// <summary>Ruling 414, 4b: the steady estimate knows no yaw, so yaw changes no pressure, on either half.</summary>
+    private static void YawDoesNotEnterThePressure()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
+        IReadOnlyList<FlowSurfaceSample> At(double yaw)
+        {
+            sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 16.0, alphaDeg: 4.0, pitchDeg: 0.0, yawDeg: yaw);
+            return sim.StepFrame(1).Bundle.SurfaceSamples;
+        }
+        var none = At(0.0);
+        double worst = At(12.0).Zip(none).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+        Require(worst == 0.0, string.Create(CultureInfo.InvariantCulture, $"12 degrees of yaw move the Cp by up to {worst:0.0000}"));
+        double sides = none.Where(s => s.Eta > 0).Max(s => Math.Abs(s.Cp - none.Single(p => p.IsUpper == s.IsUpper && p.XOverC == s.XOverC && p.Eta == -s.Eta).Cp));
+        Require(sides == 0.0, "port and starboard have one pressure");
+    }
+
+    /// <summary>FR-325 (Ruling 409 D5 d): an arrow has a source and follows the range of its number. The tier shows no drag, so it has no drag arrow.</summary>
+    private static void ForceArrowsAreTheLatticesLift()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        var options = new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false);
+        using var lattice = new LiveGpuLbmSimulator(options);
+        using var fallback = new LiveGpuSimulatorFactory.FallbackPreviewLiveSimulator(options);
+        var wrong = new List<string>();
+        foreach (ILiveGpuFlowSimulator sim in new ILiveGpuFlowSimulator[] { lattice, fallback })
+            foreach (var (alpha, yaw, shown) in new[] { (6.0, 0.0, true), (-4.0, 0.0, true), (8.0, 0.0, false), (4.0, 5.0, false) })
+            {
+                sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha, pitchDeg: 0.0, yawDeg: yaw);
+                var bundle = sim.StepFrame(1).Bundle;
+                var arrows = bundle.SpanForceVectors ?? [];
+                string at = string.Create(CultureInfo.InvariantCulture, $"{sim.AdapterName}, {alpha:0} deg, yaw {yaw:0}: ");
+                if (arrows.Count > 0 != shown) wrong.Add(at + arrows.Count + " arrows");
+                if (arrows.Any(f => f.DragFx != 0 || f.DragFz != 0 || !double.IsNaN(f.DragPerMeterN) || !double.IsNaN(f.LocalCd))) wrong.Add(at + "a drag arrow");
+                if (sim != lattice) continue;
+                var slice = sim.SampleSlice2D(0.38) ?? throw new InvalidOperationException("no slice");
+                if (double.IsFinite(slice.Forces.LiftPerMeterN) != shown || double.IsFinite(slice.Forces.DragPerMeterN)) wrong.Add(at + $"the slice has lift {slice.Forces.LiftPerMeterN} and drag {slice.Forces.DragPerMeterN}");
+                var strips = LatticeStrips(foil, alpha);
+                double q = 0.5 * bundle.Provenance.WaterRhoKgPerM3 * bundle.Provenance.SpeedMps * bundle.Provenance.SpeedMps;
+                foreach (var f in arrows)
+                {
+                    double cl = strips.MinBy(s => Math.Abs(s.Eta - Math.Abs(f.Eta)))!.ClLocal;
+                    var row = bundle.SurfaceSamples.Where(s => s.IsUpper && s.Eta == f.Eta).ToArray();
+                    double lift = q * (row.Max(s => s.X) - row.Min(s => s.X)) * cl;
+                    if (Math.Abs(f.LocalCl - cl) > 1e-6 || Math.Abs(f.LiftPerMeterN - lift) > 0.01)
+                        wrong.Add(at + string.Create(CultureInfo.InvariantCulture, $"span {f.Eta:0.00}: Cl {f.LocalCl:0.0000} against the lattice's {cl:0.0000}, {f.LiftPerMeterN:0.0} against {lift:0.0} N/m"));
+                }
+            }
+        Require(wrong.Count == 0, "each arrow is the lattice's lift, in its range, with no drag: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>The starboard strips of the same lattice as the screen's, solved here.</summary>
+    private static LatticeStrip[] LatticeStrips(byte[] foil, double alphaDeg)
+    {
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 12, NChord = 2 }));
+        var sections = Placement.Sections(foil, method.Settings.SectionEtas!, method.Settings.SectionXs!, CancellationToken.None);
+        return method.Solve(sections, new OperatingPoint(16.0 * 0.5144444444444445, 101_325.0, 0.45, "root-le", alphaDeg, null), WaterTable.At(18.0, 35.0), CancellationToken.None)
+            .Strips.Where(s => s.Y >= 0).ToArray();
+    }
+
+    private static double LatticeAngle(LatticeStrip[] strips, double alphaDeg, double eta) =>
+        strips.MinBy(s => Math.Abs(s.Eta - eta)) is { } s ? alphaDeg + s.TwistDeg - s.InducedAngleDeg : throw new InvalidOperationException("no strips");
 
     private static void AssertFrameAllFinite(LiveGpuFlowFrame frame, string label)
     {
@@ -522,18 +715,21 @@ internal static class LiveGpuLbmSimulatorTests
             throw new InvalidOperationException(message);
     }
 
-    private static byte[] MakeTestFoil(double tipTwistDeg, double sweepTipMm)
+    private static byte[] MakeTestFoil(double tipTwistDeg, double sweepTipMm, double halfSpanMm = 460, double chordScale = 1, double thicknessScale = 1,
+        string upper = "(0, 0), (0, 0.025), (0.15, 0.058), (0.35, 0.068), (0.55, 0.052), (0.75, 0.031), (0.9, 0.011), (1, 0)",
+        string lower = "(0, 0), (0, -0.023), (0.15, -0.050), (0.35, -0.058), (0.55, -0.044), (0.75, -0.026), (0.9, -0.009), (1, 0)")
     {
         const string knots = "knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1]";
         string Fmt(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
         string Tw(double eta) => Fmt(eta * tipTwistDeg);
         string Le(double eta) => Fmt(eta * eta * sweepTipMm);
-        string Te(double eta, double baseChordMm) => Fmt(eta * eta * sweepTipMm + baseChordMm);
+        string Te(double eta, double baseChordMm) => Fmt(eta * eta * sweepTipMm + baseChordMm * chordScale);
+        string Tc(double ratio) => Fmt(ratio * thicknessScale);
 
         string text = "foildsl \"4.3\"\n"
             + "foil \"Live GPU foil\" {\n"
             + "  units mm\n"
-            + "  half_span 460 mm\n"
+            + $"  half_span {Fmt(halfSpanMm)} mm\n"
             + "  evaluator \"cfdw-cv\" \"2\"\n"
             + "  symmetry mirror_y\n"
             + "  planform {\n"
@@ -542,11 +738,11 @@ internal static class LiveGpuLbmSimulatorTests
             + "  }\n"
             + "  dihedral cv { degree 3 " + knots + " points [(0, 0), (0.1, 0), (0.3, 0), (0.5, 0), (0.7, 0), (0.9, 0), (1, 0)] }\n"
             + "  twist cv { degree 3 " + knots + $" points [(0, {Tw(0)}), (0.1, {Tw(0.1)}), (0.3, {Tw(0.3)}), (0.5, {Tw(0.5)}), (0.7, {Tw(0.7)}), (0.9, {Tw(0.9)}), (1, {Tw(1)})] }}\n"
-            + "  thickness cv { degree 3 " + knots + " points [(0, 0.112), (0.1, 0.112), (0.3, 0.110), (0.5, 0.106), (0.7, 0.102), (0.9, 0.098), (1, 0.095)] }\n"
+            + "  thickness cv { degree 3 " + knots + $" points [(0, {Tc(0.112)}), (0.1, {Tc(0.112)}), (0.3, {Tc(0.110)}), (0.5, {Tc(0.106)}), (0.7, {Tc(0.102)}), (0.9, {Tc(0.098)}), (1, {Tc(0.095)})] }}\n"
             + "  profiles {\n"
             + "    profile \"section-gpu\" {\n"
-            + "      upper cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, 0.025), (0.15, 0.058), (0.35, 0.068), (0.55, 0.052), (0.75, 0.031), (0.9, 0.011), (1, 0)] }\n"
-            + "      lower cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, -0.023), (0.15, -0.050), (0.35, -0.058), (0.55, -0.044), (0.75, -0.026), (0.9, -0.009), (1, 0)] }\n"
+            + "      upper cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [" + upper + "] }\n"
+            + "      lower cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [" + lower + "] }\n"
             + "    }\n"
             + "  }\n"
             + "  sections { at root profile \"section-gpu\" at tip profile \"section-gpu\" }\n"

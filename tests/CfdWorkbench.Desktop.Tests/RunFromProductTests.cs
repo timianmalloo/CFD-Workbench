@@ -33,6 +33,8 @@ public static class RunFromProductTests
         DesktopChecks.Check("RunFromProduct_CloseWindow_StopThenDiscard_Closes_SecondCloseAsksNothing", CheckCloseWhileRunning);
         DesktopChecks.Check("RunFromProduct_AcceptIdsWhileRunning_AsksFirst", CheckAcceptIdsWhileRunning);
         DesktopChecks.Check("Controller_StopCfdRuns_TwoRuns_BothCancelledAtOnce", CheckStopTwoRuns);
+        DesktopChecks.Check("RunLog_StartUp_NamesTheRunThatWasCutOff_AlsoWithNoProjectOpen", CheckStartUpNamesInterruptedRun);
+        DesktopChecks.Check("RunLog_OpenedProject_SaysFinishedAbsent_OnlyForItsOwnDesign", CheckOpenSaysFinishedAbsent);
         DesktopChecks.Check("Controller_RunRecordedBesideASavedDraft_IsUnsaved", CheckRecordBesideSavedDraft);
         DesktopChecks.Check("Controller_AnalysisRunBesideASavedDraft_IsUnsaved", CheckAnalysisRecordBesideSavedDraft);
         DesktopChecks.Check("RunArea_Retry_OfACaseThatChanged_Refused_NoRunRecorded", CheckRetryChanged);
@@ -705,6 +707,7 @@ public static class RunFromProductTests
             Require(!substrate.StagedBinary.Contains(SectionCase.DatPath, StringComparer.Ordinal), "no section file is staged");
             var wingRun = controller.ReadCfdLedger().Runs[^1].Run;
             Require(wingRun.Section is null, "a wing run is not labelled a section run");
+            view.RefreshFromController();   // the ledger holds the run a moment before the view does
             view.SelectRun(wingRun.RunId);
             Settle(window);
             Require(Need<TextBlock>(view, "CaseLabelText").IsVisible &&
@@ -872,8 +875,10 @@ public static class RunFromProductTests
     {
         using var controller = new WorkbenchController();
         Pump(controller.OpenExampleAsync());
-        var slow = new GatedStagingSubstrate { CancelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
-        var other = new GatedStagingSubstrate();
+        // Both go through the start gate of one runs folder: it refuses another program's run, not a second one of this app.
+        string runs = TestTemp.NewDirectory("two-runs-");
+        var slow = new GatedStagingSubstrate(runs) { CancelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var other = new GatedStagingSubstrate(runs);
         var first = controller.RunCfdCaseAsync(slow, CfdCaseKind.Section);
         var second = controller.RunCfdCaseAsync(other, CfdCaseKind.Section);
         Pump(Task.WhenAll(slow.Entered.Task, other.Entered.Task));
@@ -883,6 +888,57 @@ public static class RunFromProductTests
         slow.CancelGate.SetResult();
         Pump(stopping);
         Require(!controller.CfdRunInProgress && first.Result.Run.CurrentState == CfdRunState.Cancelled, "Stop ends when both runs have ended");
+    }
+
+    /// <summary>One run's log as the product writes it, in a runs folder of the check's own (FR-197).</summary>
+    private static void WriteRunLog(string runs, string runId, string acceptedId, bool ended, string runFolder = "20261230T140200Z-aaaaaaaa")
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(runs, runFolder, "runs", "key-1")).FullName, hash = new string('a', 64);
+        string log = "{\"schemaVersion\":1,\"event\":\"started\",\"runId\":\"" + runId + "\",\"atUtc\":\"2026-12-30T14:02:00Z\",\"runKey\":\"key-1\",\"caseModelHash\":\"" + hash + "\",\"meshHash\":\"" + hash
+            + "\",\"acceptedId\":\"" + acceptedId + "\",\"surfaceHash\":\"" + hash + "\",\"distro\":\"d\",\"designName\":\"Race 90\"}\n";
+        if (ended) log += "{\"schemaVersion\":1,\"event\":\"ended\",\"runId\":\"" + runId + "\",\"atUtc\":\"2026-12-30T16:02:00Z\",\"state\":\"Completed\",\"code\":null}\n";
+        File.WriteAllText(Path.Combine(folder, CfdRunLog.FileName), log);
+    }
+
+    private static void CheckStartUpNamesInterruptedRun()
+    {
+        string runs = TestTemp.NewDirectory("interrupted-runs-");
+        WriteRunLog(runs, Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), ended: false);
+        var window = new MainWindow(null) { Width = 1280, Height = 800 };
+        try
+        {
+            var host = (ShellHost)window.Content!;
+            host.Controller.FlowRunsRoot = runs;
+            string? asked = null;
+            host.Controller.RunLogScan = (distro, key, _) => { asked = distro + " " + key; return Task.FromResult(new OrphanScanResult(key, [])); };
+            window.Show();
+            WaitFor(window, () => (Need<TextBlock>(host.StatusStrip, "StatusText").Text ?? "").Contains("A CFD run of a foil named \"Race 90\" when the run started, started 2026-12-30 14:02 UTC, was interrupted.", StringComparison.Ordinal),
+                "the start-up did not name the interrupted run: " + Need<TextBlock>(host.StatusStrip, "StatusText").Text);
+            Require(host.Controller.Inspection is null && asked == "d key-1", $"no project is open, and the run's own distro was asked ({asked})");
+        }
+        finally { ForceClose(window); }
+    }
+
+    private static void CheckOpenSaysFinishedAbsent()
+    {
+        string path = TestTemp.Combine($"absent-run-{Guid.NewGuid():N}.cfdw.json"), runs = TestTemp.NewDirectory("absent-runs-");
+        string accepted;
+        using (var writer = new WorkbenchController())
+        {
+            Pump(writer.OpenExampleAsync());
+            Pump(writer.SaveAsync(path));
+            accepted = writer.ActiveSession.Snapshot().AcceptedId;
+        }
+        // One survey reads both runs and says one line, so when that line is there the other design's run was judged too.
+        WriteRunLog(runs, Guid.NewGuid().ToString("D"), accepted, ended: true);
+        WriteRunLog(runs, Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), ended: true, "20261230T140200Z-bbbbbbbb");
+        using var controller = new WorkbenchController { FlowRunsRoot = runs };
+        Pump(controller.OpenPathAsync(path));
+        var until = System.Diagnostics.Stopwatch.StartNew();
+        bool Said() => controller.Status.Contains("finished, absent from this project", StringComparison.Ordinal);
+        while (!Said() && until.Elapsed < TimeSpan.FromSeconds(20)) Pump(Task.Delay(50));
+        Require(Said(), $"its own design: '{controller.Status}'");
+        Require(!controller.Status.Contains(" more under ", StringComparison.Ordinal), $"another design: nothing is said of it: '{controller.Status}'");
     }
 
     /// <summary>With a saved recovery draft open, the saved state was judged by the draft alone, so a run's record was lost unasked.</summary>
@@ -1172,6 +1228,7 @@ public static class RunFromProductTests
             var runs = controller.ReadCfdLedger().Runs;
             Require(runs.Count == before + 1, "the live Run recorded no run within 40 minutes");
             var run = runs[^1].Run;
+            view.RefreshFromController();
             view.SelectRun(run.RunId);
             Settle(window);
             var r = run.ResidualSummary;
@@ -1261,6 +1318,7 @@ public static class RunFromProductTests
             Click(Need<Button>(view, "RunButton"));   // settle-only: followed below to its end
             Follow(() => controller.ReadCfdLedger().Runs.Count > before, TimeSpan.FromHours(6), "the wing run did not end within 6 hours");
             var run = controller.ReadCfdLedger().Runs[^1].Run;
+            view.RefreshFromController();
             view.SelectRun(run.RunId);
             Settle(window);
             var r = run.ResidualSummary;
@@ -1375,9 +1433,11 @@ internal sealed class ThrowingSubstrateFactory : ICfdRunSubstrateFactory
 }
 
 /// <summary>The staging stub, held at its first solver step until <see cref="Release"/> completes or the run is cancelled.</summary>
-internal sealed class GatedStagingSubstrate : ICfdRunSubstrate
+internal sealed class GatedStagingSubstrate(string? runsRoot = null) : ICfdRunSubstrate
 {
-    private readonly StagingStubSubstrate inner = new();
+    public string? DistroName => "fake-distro";
+    private readonly StagingStubSubstrate inner = new() { RunsRoot = runsRoot };
+    public string? RunsRoot => runsRoot;
     public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>Set: the run's cancel is held until it completes, as a solver that takes its time to die.</summary>
@@ -1411,11 +1471,20 @@ internal sealed class GatedStagingSubstrate : ICfdRunSubstrate
 /// <summary>Records what the pipeline stages, then fails the mesh step: the run ends sealed and Failed without a solver.</summary>
 internal sealed class StagingStubSubstrate : ICfdRunSubstrate
 {
+    public string? DistroName => "fake-distro";
     public List<string> StagedBinary { get; } = [];
     public bool MeshCalled { get; private set; }
 
-    public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
-        Task.FromResult(new SubstrateStageResult(true, TestTemp.Root, TestTemp.Root, "controlDict", new string('a', 64)));
+    /// <summary>Set: the runs go through the start gate of this folder, as the product's do (FR-212).</summary>
+    public string? RunsRoot { get; init; }
+
+    public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
+    {
+        // The run log needs the run's own folder, named by its key, as the product stages it.
+        string run = Path.Combine(RunsRoot ?? TestTemp.NewDirectory("staging-stub-"), Guid.NewGuid().ToString("N"), "runs", model.ComputeCaseKey());
+        string folder = Directory.CreateDirectory(run).FullName;
+        return Task.FromResult(new SubstrateStageResult(true, folder, folder, "controlDict", new string('a', 64)));
+    }
 
     public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
         IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct)
