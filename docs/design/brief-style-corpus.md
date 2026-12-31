@@ -12,7 +12,7 @@ links:
   - { to: rulings, rel: relates-to }
 review-by: 2027-06-30
 summary: >-
-  A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes
+  A corpus of 43 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes
   its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.
 ---
 
@@ -27,10 +27,11 @@ The file is `tests/fixtures/wing-brief/brief-styles.json`. Its head holds the ru
 | Family | Briefs | What it asks |
 |---|---|---|
 | Same facts | 15 (`a01` to `a15`) | Does a style change the reading? |
-| Other facts | 22 (`b01` to `b10`, `n01` to `n06`) | Are limits, conflicts, other parts, corrections and hostile text read right? |
+| Other facts | 28 (`b01` to `b10`, `n01` to `n06`, `p01` to `p03`, `o01` to `o03`) | Are limits, conflicts, other parts, corrections and hostile text read right? |
 
 - Each entry quotes the words that carry it. A reading is an input, a goal, a limit (strict or not), a starting point, or *named and not used* (the wind).
 - Only `a09`, the beginner, leaves facts out: aspect ratio, thickness and its position. The others state all of them.
+- `p01` to `p03` were held out: written without sight of the reader, for a pair of bounds whose second one has no name. `o01` to `o03` are inputs of the same class that the author of the reader knew, so a pass there proves the case and not the class.
 - An entry with a `doubt` has a second reading that a careful person could hold. It is reported and stays out of a verdict.
 
 `BriefStyleCorpusTests` checks the form: each number of a text stands in one entry, each value is calculated again from its words, and the two conflicts are calculated from the readings.
