@@ -23424,6 +23424,68 @@ window.DOCS_INDEX = {
       "sourceSha256": "1a103e1e04d4794c8fbb5d26860c268732d941c19a4b0e35a03ddb6fd8185505"
     },
     {
+      "id": "proof-closing-tip-mesh-plan",
+      "path": "docs/proof/closing-tip-mesh/plan.md",
+      "title": "A mesher for wings with a closing tip: the block plan",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), step 1 of 5",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A whole-wing block diagram for the drawn wing whose leading edge closes into the tip, its cell count, and its hardest join. The flat tip is meshed as drawn, the trailing edge is rounded by 0.03 mm in the mesh, and there is no vortex corridor. Surface and wall layers: surface-and-layers.md.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "structured-mesh",
+        "wing-tip",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "319379597dd1f4d715aa3e4f865d1c1499c19479b4a745479c77cc9a0bad8c3c"
+    },
+    {
+      "id": "proof-closing-tip-mesh-surface-and-layers",
+      "path": "docs/proof/closing-tip-mesh/surface-and-layers.md",
+      "title": "A mesher for wings with a closing tip: the surface and the wall layers",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 2 and 3 of 5",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "The drawn wing with its closing, flat tip has a surface mesh within 0.03 mm and 3 mm of wall layers with no crossing and no inverted cell, at both first cells. The largest grid angle is 56 to 59 degrees against the pass line of 65. The outer volume does not exist yet, and there is no solve.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "structured-mesh",
+        "wing-tip",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-plan",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b888102d68f3da12ff2e3f10574790ff46c5674812972f3990a7a099ebe8f0d0"
+    },
+    {
       "id": "proof-clx-red-first",
       "path": "docs/proof/clx/red-first.md",
       "title": "CLX red-first receipt",
@@ -37636,6 +37698,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-perf-budget-sweep-2026-12"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-plan",
+      "path": "docs/proof/closing-tip-mesh/plan.html",
+      "title": "Plan",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-plan"
+    },
+    {
       "id": "surface-mockups-planform-point-verbs",
       "path": "docs/mockups/planform-point-verbs.html",
       "title": "Planform point verbs",
@@ -38011,6 +38081,14 @@ window.DOCS_INDEX = {
       "artifactId": "plan-su2-next-sessions"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-surface-and-layers",
+      "path": "docs/proof/closing-tip-mesh/surface-and-layers.html",
+      "title": "Surface And Layers",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-surface-and-layers"
+    },
+    {
       "id": "surface-plans-t21-harness-hygiene",
       "path": "docs/plans/t21-harness-hygiene.html",
       "title": "T21 Harness Hygiene",
@@ -38171,5 +38249,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "18b5152e2bc7798bd7d41291c792950880e5dc3077250230a06289feb1251c50"
+  "graphSha256": "14be89b96828bb7a539cc3e3b3b08b248f57468c6bc370707411c550d51a9716"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T11:23:04Z",
+  "generated": "2026-12-31T12:42:45Z",
   "audit": [
     {
       "actor": null,
@@ -60668,6 +60668,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-31T10:59:37Z",
       "duration_seconds": 1407.0
+    },
+    {
+      "id": "al-01MB61ZJQZ2PZHSGC7TH1XS7G2",
+      "shortname": "ms-r4 steps 2-3",
+      "datetime": "2026-12-31T12:42:45Z",
+      "session": "ms-r4",
+      "prompt": "Contract r21/ms-r4-closing-tip-spike.md, decisions after step 1: carry out steps 2 and 3",
+      "summary": "MS r4 steps 2 and 3: the surface of the closing-tip wing is within 0.03 mm of the drawn one, and 3 mm of wall layers have no crossing and no inverted cell; largest angle 56.3 and 58.6 degrees against 65. Half the edge radius fails. No volume, no solve.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/closing-tip-mesh/surface-and-layers.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The surface and the wall layers of the drawn closing-tip wing, measured",
+      "done_when": "distance at most 0.3 mm, no crossing or inverted cell, angle at most 65 at both first cells, each measure seen red, or a stop with the reason",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-31T11:26:35Z",
+      "duration_seconds": 4570.0
     }
   ],
   "changes": [

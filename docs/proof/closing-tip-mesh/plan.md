@@ -11,14 +11,15 @@ links:
   - { to: rulings, rel: depends-on }
 review-by: "2027-03-31"
 summary: >-
-  Paper only: no mesh exists yet. A whole-wing block diagram for the drawn wing whose leading edge closes into the tip, its cell count, and its
-  hardest join. The count fits 8 million only without a fine vortex corridor, and the plan needs the sharp trailing edge rounded by 0.03 mm.
+  A whole-wing block diagram for the drawn wing whose leading edge closes into the tip, its cell count, and its hardest join. The flat tip is
+  meshed as drawn, the trailing edge is rounded by 0.03 mm in the mesh, and there is no vortex corridor. Surface and wall layers: surface-and-layers.md.
 ---
 
 # A mesher for wings with a closing tip: the block plan
 
-Step 1, for a specialist to read before any mesher is written. Shape numbers are measured by `probe/` (`geometry.txt`); counts come from
-`count.py`. Every statement about mesh quality is **Inferred**: nothing has been meshed.
+Step 1, changed on 2026-12-31 by the decisions after it (contract r21, "Decisions after step 1"). Shape numbers are measured by `probe/`
+(`geometry.txt`); counts come from `count.py`. The surface (step 2) and the wall layers (step 3) exist, see `surface-and-layers.md`. The outer
+blocks are paper, and what is said of their quality is **Inferred**.
 
 ## 1. The drawn wing (measured, `sheared-ellipse-C3.foil`)
 
@@ -26,9 +27,8 @@ Step 1, for a specialist to read before any mesher is written. Shape numbers are
 - **The nose is blunter than supposed.** Cut along the chord, its radius falls to 0.025 mm. Cut square to the leading edge it is 1.49 mm at the
   root and never under **0.112 mm** (3 mm inboard).
 - **The trailing edge is a wedge** of 6.3 degrees at the root and 4.4 at the tip, and it turns through 90 degrees round the tip corner.
-- **The rounded cap leaves an inward crease.** At the tip plane the surface falls almost straight down, and the cap then starts straight
-  outward. Layers 0.5 mm high would cross there. A line spanning the crease is 0.01 to 0.07 mm above its floor (four cuts at fixed X), so it can be filled.
-- The file says `tip open` (flat). The spike applies the product's rounded cap at ratio 1, which adds 0.21 mm of span.
+- **The tip is flat** (`tip open`) and is meshed so. The upper surface runs into the flat face with a radius of 0.13 mm or more, the lower one with
+  0.004 to 0.008 mm at the least, which is an edge for any mesh. The product's rounded cap would leave an inward crease here; it is not used.
 
 ## 2. The blocks
 
@@ -62,45 +62,43 @@ the faces, **k** outward in the wing's plane.
 
 **The price is a rounded trailing edge.** A sharp edge needs a wake cut, and the cut must end where the edge meets the cap. There it leaves a
 collapsed line, or an irregular line that starts on the wall. I found no layout that avoids both. So the edge gets a radius of 0.03 mm by adding
-thickness that fades out over a few mm; the surface moves by about 0.03 mm. Cutting back to that radius instead would take 0.75 mm off the chord.
+thickness that fades out over 4 mm; the surface moves by at most 0.03 mm. It is a rule of the mesher, with its radius in the mesh record, and never
+in the source: "trailing edge rounded by 0.03 mm in the mesh". Cutting back to that radius instead would take 0.75 mm off the chord.
 
 ## 3. Cells
 
-n 24, c 50, growth 1.18 in S and along k, 1.2 elsewhere. The longest wall cell is 850 first-cell heights (`checkMesh` fails an aspect ratio over 1000).
+n 24, m 37 on each face, c 50, s 201 / 242 (built), growth 1.18 in S and along k, 1.2 elsewhere. The longest wall cell is 850 first-cell heights, so it
+shortens with the cell: the aspect ratio stays under 1000 at both heights.
 
-| Block | 1.40 um | 1.15 um |
-|---|---|---|
-| S (22 / 23 layers) | 1.36 M | 1.70 M |
-| T, both | 2.32 M | 2.77 M |
-| B | 0.55 M | 0.66 M |
-| V, both | 2.08 M | 2.46 M |
-| **Total** | **6.3 M** | **7.6 M** |
-| Total with k at most 3 mm / 0.5 mm for 120 mm | 8.1 / 18.0 M | 9.6 / 21.4 M |
+| Layers S out to | Cell centre | S | T, both | B | V, both | Total |
+|---|---|---|---|---|---|---|
+| 0.5 mm | 1.40 um | 1.42 M | 2.41 M | 0.57 M | 2.16 M | 6.6 M |
+| 0.5 mm | 1.15 um | 1.76 M | 2.87 M | 0.68 M | 2.55 M | 7.9 M |
+| **3 mm** | 1.40 um | 2.06 M | 1.87 M | 0.47 M | 1.36 M | **5.8 M** |
+| **3 mm** | 1.15 um | 2.60 M | 2.23 M | 0.54 M | 1.57 M | **6.9 M** |
 
-- **The nose does not explode the count.** Twenty-four cells over the rim are R/7.6 at every station, whatever R is (R/8 would take 26).
-- **The vortex corridor does.** Every k line runs round the whole rim, so 0.5 mm steps add 12 to 14 million cells, before the proposed 0.20 mm
-  cross spacing. The count stays under 8 million only without a corridor. One would need split cells (hanging nodes). Feasibility does not need it; any claim about the tip vortex does.
-- At 1.15 um only 0.4 M is left for smoothing.
+- **The nose does not explode the count.** The cells over the rim follow its turn, whatever its radius.
+- **A vortex corridor would.** Every k line runs round the whole rim, so 0.5 mm steps for 120 mm added 12 to 14 million cells. There is none in the
+  spike, and no claim about the tip vortex.
 
-## 4. The hardest join
+## 4. The hardest join, and where it lies
 
-**The corner lines C along the trailing edge and round the tip.** On the wall, 24 cells wrap a 0.03 mm radius at 0.004 mm each. At the top of the
-layers they wrap about 0.53 mm at 0.07 mm each, while the m cells beside them still start at 0.004 mm. That is a jump of 18 to 1 and a face weight near
-0.05, the gate's limit. The m lines must therefore lean toward the rim through the outer layers, and lean costs angle.
+**The corner lines C along the trailing edge and round the tip.** The turned cells of the rim widen with the height and their neighbours do not: 18 to 1
+at 0.5 mm if nothing is done. In the layers this is solved by letting the lines lean (see `surface-and-layers.md`).
 
-Next hardest: the filled crease, which lies under the same lines, and the Y points 4 to 6 mm inboard of the tip.
+**C moves out to 3 mm.** At 0.5 mm the five-cell lines would run inside the boundary layer (about 2.7 mm at the root's trailing edge), where the
+shear is strong and the cells change direction. At 3 mm they lie outside it, and the mesh gets smaller, because T and V lose ten layers. The wake
+of the first 3 mm then forms in the turned cells of S.
 
-**Proposed early stop:** in step 3, mesh the trailing edge at mid span first. If the weight falls under 0.05 or the angle passes 65 degrees there, stop.
+**The wake leaves the plane of B.** At 6 degrees it climbs 0.105 chord per chord, so it is out of a flat 6 mm slab within half a root chord. B and V
+must follow the free stream's angle from the trailing edge on, and the mesh then depends on the angle. Not tried; it belongs to step 4.
+
+**The far field equals the present mesher's:** 12 root chords ahead, above and below, 24 behind the wing's last point, and 6 half spans beyond the tip
+(`DomainExtents`). The present one curves its front round the quarter chord with radius 12.25 chords; this one is a box with a rounded front.
 
 ## 5. Against the design of Astra (version 2)
 
 - **Wrong:** the nose radii it was given (0.04 to 0.3 mm) are too small near the tip; see section 1.
 - **Wrong:** both sides of a sharp edge carried into the wake, together with no collapsed line; see section 2.
-- **Missing:** the crease under the cap, the end of the sharp edge at the tip, the spread of the corridor's spacing, and a cell count.
+- **Missing:** the end of the sharp edge at the tip, the spread of the corridor's spacing, a cell count, and that the product's cap leaves a crease.
 - **Changed:** no C-grid to 90 % of the span. One layout covers the whole wing, so nothing changes layout on the way.
-
-## 6. Questions
-
-1. May the meshed trailing edge be rounded by 0.03 mm and named so in the result? *Recommended: yes for the spike.* Without it this plan falls.
-2. May the crease be filled by up to about 0.1 mm? *Recommended: yes.* The alternative is the flat tip that the file holds.
-3. Is a mesh without a vortex corridor enough for this test? *Recommended: yes.*
