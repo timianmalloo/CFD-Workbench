@@ -1896,7 +1896,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5307ff601bb2cf29d921fcbd31c33f4409431c354ef9c0872be196b2ad2e4cdc"
+      "sourceSha256": "801af2258337257f3ca9a805257b00418c3e3d7df936d47c2ce519a58d3663fe"
     },
     {
       "id": "architecture-entry",
@@ -4581,6 +4581,43 @@ window.DOCS_INDEX = {
       "sourceSha256": "e8a4436a4e96122828f90787c0e14342ea630f7085d06136b47b364441896bca"
     },
     {
+      "id": "design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.md",
+      "title": "Design: briefs in many prompting styles, and how they are used at three levels",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - test data and a proposal (CN r5); no product code",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "tags": [
+        "council",
+        "assistant",
+        "brief",
+        "prompting-style",
+        "evaluation",
+        "replay",
+        "wing"
+      ],
+      "links": [
+        {
+          "to": "design-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-wing-council-benchmark",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
+    },
+    {
       "id": "design-byok-assistants",
       "path": "docs/design/byok-assistants.md",
       "title": "Design: Cross-Area Live BYOK LLM Assistants and Prior-Wave Non-Accessibility Carry-Forwards",
@@ -4884,7 +4921,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "515a9c81f5f6852f6d845afe5d90c904aec6826530f6292defb16f2a388917a1"
+      "sourceSha256": "9e9d4da743ecd643477353aeb85f9d4b2ce4b359111d5b25a65d66c10c1dec6a"
     },
     {
       "id": "design-cross-profile-abscissa",
@@ -9180,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b6eeeca9366476b2563e1150aa8e25a6689dadac0f5835dfe82a5729a1d30d77"
+      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
     },
     {
       "id": "domain-experts",
@@ -15287,7 +15324,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7fd60df834ec5b743000e1fa5284b2ee4e8a61bdde1dd738c26097d7eb7ca922"
+      "sourceSha256": "026ff58edd9adc53bf67d23ac310b27d6d97901cbba538c040e85d4f9b3be232"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17462,7 +17499,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e8b1446bec5960594cd70b724bb2c41c37a8b061a7d3335d01dd858f197005e5"
+      "sourceSha256": "2955ef108a65761fd90cc7610b162a3a7937fd90687c0e83bf0b2451ecc70caa"
     },
     {
       "id": "kb-modern-wingfoil-benchmarks",
@@ -32966,7 +33003,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, XS r7 (Rulings 430 and 431)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209 stay not checked. Agreement with XFOIL is not validation.",
+      "summary": "A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, one of them (-2 degrees) resting on one walk of four; cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209 stay not checked. Agreement with XFOIL is not validation.",
       "tags": [
         "xfoil",
         "convergence",
@@ -32988,7 +33025,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bc4823b1dccd879247ed7842c385e5a9311971ccd6dfd1ef7cd6685445f0e5e1"
+      "sourceSha256": "0b7073e767cbf9f8d5554a2964ee6776ce29fb76f7c47433f11516c6a40000ea"
     },
     {
       "id": "proof-xs-r7-cambered-sections",
@@ -36031,8 +36068,14 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         }
       ],
-      "diagrams": [],
-      "sourceSha256": "ddec70695c9fc16c52e4bc41e51c88a86f021a5c2777c559c99b1b93e30baa96"
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "The flow",
+          "mermaid": "flowchart TD\n  A[Compose] --> B[Consent]\n  B -->|Not now| A\n  B -->|text, seat or model changed| B\n  B -->|Send| C[Round 1: drafts, then local check]\n  C -->|no valid answer, or fewer than two models left| X[Failed: read what came, promote nothing]\n  C --> E[Round 2: improve, then local check]\n  E --> F[Round 3: review]\n  F --> G[Round 4: summary]\n  C & E & F & G -->|Stop| Y[Stopped: read what came, promote nothing]\n  E & F & G -->|a model is lost, two or more left| H\n  G --> H[Result]\n  H -->|no draft can be promoted| N[Reason that most share, one next act] --> A\n  H -->|a draft can be promoted| P[Preview change]\n  P -->|the open wing was edited| P\n  P -->|the request changed, or a second run started| H\n  P -->|Close| H\n  P -->|Promote| R[Receipt]\n  R -->|Undo| H"
+        }
+      ],
+      "sourceSha256": "c00ce8546a3a9a977c69108a727b04259490335fbff57884be6e33cbb4c6ad8b"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -36655,6 +36698,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-ai-guided-design-notebook"
+    },
+    {
+      "id": "surface-design-brief-style-corpus",
+      "path": "docs/design/brief-style-corpus.html",
+      "title": "Brief Style Corpus",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-brief-style-corpus"
     },
     {
       "id": "surface-design-byok-assistants",
@@ -38346,5 +38397,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5d3c363de4323ec1191dd57df98ba09dbf96ff309924f6c28bcec5d5842eca9d"
+  "graphSha256": "9fd509ce7d6cd5694b8f4160a809bff50334d7658e6fbb0b3a2bb8cb9afa6de4"
 };
