@@ -1,8 +1,8 @@
 ---
 id: proof-xs-r8-measured-sections
-title: "XS r8 (rule): the section estimate against measured lift and drag of two cambered sections"
+title: "XS r8: the section estimate against measured lift and drag of two cambered sections"
 type: proof-pack
-status: draft
+status: active
 owner: "@timianmalloo"
 phase: eight waves, XS r8 (Ruling 431, part D4)
 tags: [neuralfoil, wind-tunnel, water-tunnel, section-drag, cambered-section, uncertainty]
@@ -12,11 +12,11 @@ links:
   - { to: proof-xs-r7-cambered-sections, rel: depends-on }
 review-by: "2027-06-30"
 summary: >-
-  The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA
-  4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. The CFD lens cleared the rule with four changes, which it holds, before any comparison.
+  The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside,
+  too high by 6 to 16 % at 4 degrees. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.
 ---
 
-# XS r8, the rule: the section estimate against measurements
+# XS r8: the section estimate against measurements
 
 Ruling 431 (part D4) orders the study. The CFD lens cleared this rule with four changes, and the text holds them: lift points that are too wide to decide, how the tables are interpolated, the words for the water data, and Re 0.80e6 as shown only.
 No table was typed and nothing was run before that. From here the rule changes only to correct a fact.
@@ -127,4 +127,26 @@ does not say how the contour is drawn between them. To choose now, after the lim
 - **Which side is wrong is not known.** The author of the report finds his lift "in excellent agreement" with the Langley data of 1949. Against that: one tunnel, a model of 3 inches with 2.9 inches of span, walls corrected by 2 to 3 %, and a turbulence with no number.
 - **What it means for a wing** (Inferred, not computed): the drag of a strip is looked up at its angle. If a real section carries less lift at an angle, the wing must fly at a larger angle for its load, and its drag is read at too small an angle. The drag in water was not judged here.
 
-**Still open:** the drag of the Eppler 387 (section 5.2 waits for the CFD lens). No estimate for that section was computed. Its lift has no verdict, and will be printed as information with the drag.
+## 7. Result, Eppler 387 in air (after 1524d60c; one run)
+
+**Drag at Re 2e5: outside the uncertainty of the measurement, at all nine lift values. The product gives 8 % less drag than the two tunnels** (mean ln ratio -0.080; from -2.5 to -10.2 %), at an uncertainty of 1.5 to 2.3 %. Re 3e5 has no verdict, because the tunnels disagree there; the four decided points are outside too, and
+the product is low by 5 to 13 %.
+
+| Lift | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| ln ratio at Re 2e5, Illinois | +0.019 | -0.093 | -0.071 | -0.077 | -0.090 | -0.100 | -0.105 | -0.091 | -0.074 |
+| ln ratio at Re 2e5, Langley | -0.069 | -0.112 | -0.083 | -0.088 | -0.082 | -0.092 | -0.082 | -0.066 | -0.087 |
+| Mean E | -0.025 | -0.102 | -0.077 | -0.082 | -0.086 | -0.096 | -0.094 | -0.078 | -0.080 |
+| U | 0.016 | 0.023 | 0.023 | 0.022 | 0.018 | 0.018 | 0.016 | 0.015 | 0.020 |
+| Re 3e5, mean E (u: undecided) | -0.049 | -0.129 | -0.072 u | -0.081 u | -0.082 u | -0.083 u | -0.089 u | -0.096 | -0.095 |
+
+- **The miss is that of XFOIL, and the network repeats it** (Verified, shown only): XFOIL 6.99 on the same contours, Ncrit 9, has a mean of -0.080 at Re 2e5 and nearly the same value at each lift. So the network did what it learned. A comparison with XFOIL cannot find this.
+- **The transition setting matters as much as the miss** (shown only). At Re 2e5 the product with Ncrit 11 passes at 8 of 9 lift values (mean -0.014), and with Ncrit 7 it is worse (-0.123). At Re 3e5 Ncrit 11 does not repair it (-0.066 at the decided points). Ncrit 9 was named before the run and stays the counted value;
+  to change it now would be a fit.
+- **The product itself refuses the Langley contour as drawn** (6.7e-4 between measured points; at the measured points the fit that was used leaves 5.3e-4). The Illinois contour, which it accepts, gives the same answer at eight of nine lift values. So the result does not rest on that exception.
+- **Lift, as information without a verdict:** at Ncrit 9 the product is above both tunnels at nearly every angle, by 0.02 at -2 degrees and by 0.07 (Re 2e5) or 0.06 (Re 3e5) at 6 degrees. The gap grows by about 0.006 for each degree at Re 2e5, some 5 to 6 % of the slope (calculated from the table of the judge). It has the sign of the water
+  result of section 6 and is smaller.
+
+**What it does not say.** One section, in air, at Re 2e5, at low turbulence. The flows that a wing drag states (Ncrit 2 and 4), Re near 1e6 and the cfdw sections were not judged. Nothing here is a factor that may be put on a drag of the product.
+
+**For the Owner:** the statement "within 3 % of XFOIL" of XS r7 and "8 % under two tunnels" of this study are both true, and they belong together. A person who reads the first alone will trust the drag too much.
