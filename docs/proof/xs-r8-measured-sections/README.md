@@ -97,3 +97,11 @@ the column of differences printed beside them, where the text of the scan could 
 
 **It found what the first typing had missed: the Illinois report has two lift tables for each speed.** The *drag run* gives lift with drag (used in section 5). The *lift run* gives lift alone, in half degrees. They differ by up to 0.04, about as much as Illinois and Langley do. The rule says "appendix B" and
 does not choose. The choice moves which lift points are decided, so the CFD lens makes it, before any lift of the estimate is printed. **Drag is not touched**: it needs the lift of the drag run beside it.
+
+### 5.2 The Langley contour does not pass the fit limit, and the study has stopped there
+
+The first call of the probe stopped at set A2: the largest residual of its fit is **6.7e-4 chords, over the 6.5e-4 of the rule and of the product**. By the rule the set ends, and with it every verdict for A, since E is the mean of two tunnels. **No estimate was written or printed**, for either tunnel.
+
+*Where it comes from (geometry only).* The residual sits at the nose, on the upper side at x = 0.001 to 0.002, between two measured points (0.00043 and 0.00518). There the contour is not measured: it is the curve that the author's probe draws through the points. At the measured points
+themselves the same kind of fit leaves at most 5.2e-4, at x = 0.00043, where the report prints its largest deviation from the design (-0.00037). The Illinois contour leaves 2.7e-4 (3.2e-4 at its measured points). The rule does not say on which points the residual is taken, and
+does not say how the contour is drawn between them. To choose now, after the limit was missed, would be the author bending his own rule. The CFD lens decides.
