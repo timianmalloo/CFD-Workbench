@@ -6,6 +6,7 @@ using CfdWorkbench.Core.CfdRun;
 // Steps 2 to 4 of ../plan.md: the surface, the wall layers and the volume of a wing with a closing tip. No solve.
 // Usage: mesher <wing.foil> [--cell um] [--radius mm] [--stack mm] [--lean f] [--n cells] [--ease passes] [--face-end mm] [--tip-cell mm] [--hold cells] [--dense] [--pictures folder] [--plant quad|fold|node|layers]
 //        [--volume] [--angle deg] [--bend share] [--growth g] [--volume-only] [--write case folder] [--su2 file]
+//        [--stl file]
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string? Text(string name) { int k = Array.IndexOf(args, name); return k < 0 ? null : args[k + 1]; }
 double Number(string name, double other) => Text(name) is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : other;
@@ -67,6 +68,36 @@ Check(Math.Max(there.Max(), back.Max()) <= 0.3, $"SURFACE-DISTANCE largest dista
 }
 Console.WriteLine($"[{clock.Elapsed.TotalSeconds:0} s]");
 
+if (Text("--stl") is { } stlPath)
+{
+    // The product's own STL of the wing as drawn (flat tip, half wing, Print tolerance), as a case stages it, against this mesh and against the drawing.
+    var stl = StlExport.Build(source, "wing", 0, StlScope.Half, StlExport.PrintMm);
+    File.WriteAllBytes(stlPath, stl.Bytes);
+    var corners = new V[stl.Triangles * 3];
+    for (int k = 0; k < corners.Length; k++)
+    {
+        int at = 84 + 50 * (k / 3) + 12 + 12 * (k % 3);
+        corners[k] = new(BitConverter.ToSingle(stl.Bytes, at), BitConverter.ToSingle(stl.Bytes, at + 4), BitConverter.ToSingle(stl.Bytes, at + 8));
+    }
+    // Without the lid on the symmetry plane: the mesh has none.
+    var skin = Enumerable.Range(0, stl.Triangles).Where(k => Math.Abs(corners[3 * k].Y) + Math.Abs(corners[3 * k + 1].Y) + Math.Abs(corners[3 * k + 2].Y) > 1e-6).SelectMany(k => new[] { 3 * k, 3 * k + 1, 3 * k + 2 }).ToList();
+    double Area(V[] q, List<int> of) => Enumerable.Range(0, of.Count / 3).Sum(k => 0.5 * (q[of[3 * k + 1]] - q[of[3 * k]]).Cross(q[of[3 * k + 2]] - q[of[3 * k]]).Length);
+    var quads = s.Quads.SelectMany(q => new[] { q[0], q[1], q[2], q[0], q[2], q[3] }).ToList();
+    var dense2 = Measure.Drawn(source, wing.Half, 1600, 300);
+    var (toMesh, toStl, far) = Measure.Distances(wing, s, (corners, skin), new Nearest(corners, skin));
+    Console.WriteLine($"stl: {stl.Triangles} triangles, rung {stl.Stations} x {stl.ChordPoints}, its own deviation {stl.DeviationMm:0.0000} mm (asked {stl.ToleranceMm}), size {stl.SizeXMm:0.000} x {stl.SizeYMm:0.000} x {stl.SizeZMm:0.000} mm, closed");
+    for (int r = 0; r < 4; r++) Console.WriteLine($"  {Measure.Regions[r],-22} mesh to stl {toMesh[r]:0.0000} mm, stl to mesh {toStl[r]:0.0000} mm");
+    Console.WriteLine($"  largest {Math.Max(toMesh.Max(), toStl.Max()):0.0000} mm at {At(far, wing.Half)}");
+    var stlTree = new Nearest(corners, skin);
+    var off = dense2.Points.AsParallel().Select(q => (P: q, D: stlTree.Distance(q))).MaxBy(q => q.D);
+    Console.WriteLine($"  the stl against the drawing: {off.D:0.0000} mm at {At(off.P, wing.Half)}");
+    double meshArea = Area(s.P, quads), stlArea = Area(corners, skin);
+    V Low(IEnumerable<V> q) => new(q.Min(v => v.X), q.Min(v => v.Y), q.Min(v => v.Z)); V High(IEnumerable<V> q) => new(q.Max(v => v.X), q.Max(v => v.Y), q.Max(v => v.Z));
+    V l = Low(s.P) - Low(corners), h = High(s.P) - High(corners);
+    double box = new[] { l.X, l.Y, l.Z, h.X, h.Y, h.Z }.Max(Math.Abs);
+    Check(Math.Abs(meshArea / stlArea - 1) <= MeshGateEvaluator.MaxWingAreaDeviationFraction, $"STL-AREA mesh {meshArea / 100:0.000} cm2, stl {stlArea / 100:0.000} cm2, off by {100 * (meshArea / stlArea - 1):0.000} % (gate limit 1)");
+    Check(box <= 1e3 * MeshGateEvaluator.MaxWingBoxAxisDeviationMeters, $"STL-BOX largest side off by {box:0.0000} mm (gate limit 0.3)");
+}
 if (!quick && plant is null or "layers")
 {
     var fronts = Layers.March(s, h1, 1.18, stack, lean);

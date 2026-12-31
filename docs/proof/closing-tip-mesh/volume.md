@@ -107,7 +107,7 @@ The angle no longer depends on it. 0.02 fails the aspect ratio at 1.40 um only. 
 ## 7. What a first solve would need (not done)
 
 1. **A ruling on the named rule** "trailing edge rounded by 0.03 mm in the mesh", with the radius and the measured distance in the run record.
-2. **The reference shape:** the gate compares area and bounding box with an STL. It must be the drawn flat tip, not the squared one.
+2. **The reference shape:** done, see section 10.
 3. **Reading the mesh:** done, see section 9.
 4. **y+ at the edges of the tip face.** The present mesher thins the first cell at the tip because y+ passed 2 there. This one keeps one height everywhere,
    and the lower edge has a radius of 0.004 to 0.008 mm. Expect y+ over the limit there; Inferred.
@@ -135,3 +135,20 @@ Proved on gull 5 at 1.40 um with the wake at 6 degrees: 6,549,476 cells, 6,677,3
 - **Seen red:** with two nodes of one hexahedron exchanged, the read-back refuses the file.
 
 SU2 itself has not opened the file.
+
+## 10. The STL of the drawn tip
+
+`--stl <file>` writes the product's own half-wing STL (`StlExport`, Print tolerance). A `tip open` source gives the drawn flat tip, so a case needs no other file.
+Distances both ways, by this program's measure:
+
+| Wing, first cell | Largest distance, mesh to STL | Where | Area | Bounding box |
+|---|---|---|---|---|
+| Drawn, 1.40 um | 0.029 mm | trailing edge, 4.7 mm inboard | +0.017 % | 0.0001 mm |
+| Drawn, 1.15 um | 0.029 mm | trailing edge, 4.7 mm inboard | +0.018 % | 0.0001 mm |
+| Gull 5, 1.40 um | 0.035 mm | trailing edge, near the root | +0.017 % | 0.0011 mm |
+
+The gate allows 1 % of area and 0.3 mm of box. In the outer 3 mm of the tip the distance is 0.028 mm.
+
+**The exporter misses its own tolerance on these wings.** It asks for 0.02 mm, ends at its finest step (321 by 801, one million triangles, 51 MB) and
+reports 0.41 mm. Measured to the nearest point, the STL lies within 0.013 mm of the drawing. The likely reason, Inferred: the exporter compares points of equal span and
+chord fraction, and these run apart where the outline turns along the tip.
