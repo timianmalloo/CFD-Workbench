@@ -194,6 +194,8 @@ readiness_push_hook() {
   local py out
   py=$(bash "$READINESS_HERE/ensure-python.sh" --check) || { echo "READINESS-FAIL $py"; return 1; }
   out=$($py "$READINESS_HERE/check-push-range.py" --check-active --root "$1" 2>&1) || { echo "READINESS-FAIL $out"; return 1; }
+  # For the reader of the join: each exception that this push adds, with its reason.
+  $py "$READINESS_HERE/check-push-range.py" --new-exceptions --root "$1" || { echo "READINESS-FAIL the exceptions cannot be read"; return 1; }
 }
 
 readiness_main() {

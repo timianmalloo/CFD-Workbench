@@ -83,7 +83,8 @@ def run_lesson_controls():
     ):
         result = subprocess.run(
             [sys.executable, str(ROOT / "tools" / script), *arguments],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=120,
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+            timeout=300,  # a guard against a hang: check-push-range.py starts git about 250 times, 30 s alone, 140 s on a loaded laptop
         )
         print(result.stdout, end="", flush=True)
         if result.returncode != 0:
