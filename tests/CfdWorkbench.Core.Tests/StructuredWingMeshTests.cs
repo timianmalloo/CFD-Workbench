@@ -264,41 +264,9 @@ internal static class StructuredWingMeshTests
         var (failed, q, wing, layers) = Limits(mesh, generatedWing: true);
         True(layers is not null, "wall-layer probe measured wing patch");
 
-        // R5: exact reference wing STL comparison as staged by BuildStructuredReferenceWingStl / ICfdRunSubstrate.Deviation.
-        var stl = CfMeshSurface.Geometry(StlExport.Build(StructuredWingMesh.FlatTipLoftSource(source), "foil", 1, StlScope.Half, StlExport.PrintMm).Bytes);
-        double patchArea = 0;
-        double minX = double.PositiveInfinity, minY = double.PositiveInfinity, minZ = double.PositiveInfinity;
-        double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity, maxZ = double.NegativeInfinity;
         double dMinX = mesh.X.Min(), dMaxX = mesh.X.Max();
-        for (int f = wing.Start; f < wing.Start + wing.Count; f++)
-        {
-            int s = mesh.FaceStart[f], e = mesh.FaceStart[f + 1], n = e - s;
-            double cx = 0, cy = 0, cz = 0;
-            for (int i = s; i < e; i++)
-            {
-                int p = mesh.FaceNodes[i];
-                cx += mesh.X[p]; cy += mesh.Y[p]; cz += mesh.Z[p];
-                minX = Math.Min(minX, mesh.X[p]); minY = Math.Min(minY, mesh.Y[p]); minZ = Math.Min(minZ, mesh.Z[p]);
-                maxX = Math.Max(maxX, mesh.X[p]); maxY = Math.Max(maxY, mesh.Y[p]); maxZ = Math.Max(maxZ, mesh.Z[p]);
-            }
-            cx /= n; cy /= n; cz /= n;
-            double sx = 0, sy = 0, sz = 0;
-            for (int i = 0; i < n; i++)
-            {
-                int p = mesh.FaceNodes[s + i], r = mesh.FaceNodes[s + (i + 1) % n];
-                double ex = mesh.X[r] - mesh.X[p], ey = mesh.Y[r] - mesh.Y[p], ez = mesh.Z[r] - mesh.Z[p];
-                double gx = cx - mesh.X[p], gy = cy - mesh.Y[p], gz = cz - mesh.Z[p];
-                sx += ey * gz - ez * gy; sy += ez * gx - ex * gz; sz += ex * gy - ey * gx;
-            }
-            patchArea += 0.5 * Math.Sqrt(sx * sx + sy * sy + sz * sz);
-        }
-        double areaDev = (patchArea - stl.HalfWettedAreaSquareMeters) / stl.HalfWettedAreaSquareMeters;
-        double boxDev = new[]
-        {
-            Math.Abs(minX - stl.MinX), Math.Abs(minY - stl.MinY), Math.Abs(minZ - stl.MinZ),
-            Math.Abs(maxX - stl.MaxX), Math.Abs(maxY - stl.MaxY), Math.Abs(maxZ - stl.MaxZ)
-        }.Max();
-        var geometry = new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters, areaDev, boxDev);
+        var (geometry, minX, maxX) = MeshedWing(mesh, wing, source);
+        double areaDev = geometry.AreaDeviationFraction, boxDev = geometry.MaxAxisDeviationMeters;
         double rootChord = StructuredWingMesh.RootChordMeters(source);
         double largest = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0]).Max(s => s.Upper[^1].X - s.Upper[0].X);
         True(largest <= rootChord * (1 + 1e-9), $"{label}: the largest chord {largest:R} is at the root {rootChord:R} (Ruling 379)");
@@ -345,6 +313,45 @@ internal static class StructuredWingMeshTests
         True(q.MinWeight >= MeshGateEvaluator.MinFaceWeightLimit, $"MinWeight {q.MinWeight:0.0000} < {MeshGateEvaluator.MinFaceWeightLimit}");
         True(tipRegion.FractionAtLeast20 >= MeshGateEvaluator.MinLayer20CoverageFraction && tipRegion.FractionAtLeast10 >= MeshGateEvaluator.MinLayer10CoverageFraction,
             $"tip layers: 20+ {tipRegion.FractionAtLeast20:0.0000}, 10+ {tipRegion.FractionAtLeast10:0.0000}, min {tipRegion.MinLayers}");
+    }
+
+    /// <summary>R5 as the run measures it (ICfdRunSubstrate.Deviation): the meshed wing against the reference STL that the pipeline stages; and the wing's x extent (m).</summary>
+    private static (WingGeometryDeviation Geometry, double MinX, double MaxX) MeshedWing(
+        StructuredWingMeshData mesh, (string Name, string Type, int Start, int Count) wing, byte[] source)
+    {
+        var stl = CfMeshSurface.Geometry(StlExport.Build(StructuredWingMesh.FlatTipLoftSource(source), "foil", 1, StlScope.Half, StlExport.PrintMm).Bytes);
+        double patchArea = 0;
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity, minZ = double.PositiveInfinity;
+        double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity, maxZ = double.NegativeInfinity;
+        for (int f = wing.Start; f < wing.Start + wing.Count; f++)
+        {
+            int s = mesh.FaceStart[f], e = mesh.FaceStart[f + 1], n = e - s;
+            double cx = 0, cy = 0, cz = 0;
+            for (int i = s; i < e; i++)
+            {
+                int p = mesh.FaceNodes[i];
+                cx += mesh.X[p]; cy += mesh.Y[p]; cz += mesh.Z[p];
+                minX = Math.Min(minX, mesh.X[p]); minY = Math.Min(minY, mesh.Y[p]); minZ = Math.Min(minZ, mesh.Z[p]);
+                maxX = Math.Max(maxX, mesh.X[p]); maxY = Math.Max(maxY, mesh.Y[p]); maxZ = Math.Max(maxZ, mesh.Z[p]);
+            }
+            cx /= n; cy /= n; cz /= n;
+            double sx = 0, sy = 0, sz = 0;
+            for (int i = 0; i < n; i++)
+            {
+                int p = mesh.FaceNodes[s + i], r = mesh.FaceNodes[s + (i + 1) % n];
+                double ex = mesh.X[r] - mesh.X[p], ey = mesh.Y[r] - mesh.Y[p], ez = mesh.Z[r] - mesh.Z[p];
+                double gx = cx - mesh.X[p], gy = cy - mesh.Y[p], gz = cz - mesh.Z[p];
+                sx += ey * gz - ez * gy; sy += ez * gx - ex * gz; sz += ex * gy - ey * gx;
+            }
+            patchArea += 0.5 * Math.Sqrt(sx * sx + sy * sy + sz * sz);
+        }
+        double areaDev = (patchArea - stl.HalfWettedAreaSquareMeters) / stl.HalfWettedAreaSquareMeters;
+        double boxDev = new[]
+        {
+            Math.Abs(minX - stl.MinX), Math.Abs(minY - stl.MinY), Math.Abs(minZ - stl.MinZ),
+            Math.Abs(maxX - stl.MaxX), Math.Abs(maxY - stl.MaxY), Math.Abs(maxZ - stl.MaxZ)
+        }.Max();
+        return (new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters, areaDev, boxDev), minX, maxX);
     }
 
     private const string FoilR37PressureRecoveryGullSurfCarver = """
@@ -818,7 +825,7 @@ internal static class StructuredWingMeshTests
     /// <summary>
     /// The FR-082 probe and the mesh survey (Ruling 349 b): mesh only, in-process, never in the default run (each mesh takes a minute
     /// or more and gigabytes; a solve on the machine allows nothing beside it, FR-073). <c>CFDW_MESH_SURVEY</c> names the first-cell
-    /// centres in micrometres ("1.4,1.25,1.15"); <c>CFDW_MESH_SURVEY_WINGS</c> is "example,tapered" for the probe or a count of seeded
+    /// centres in micrometres ("1.4,1.25,1.15"); <c>CFDW_MESH_SURVEY_WINGS</c> is "example,tapered" for the probe, names of <see cref="FixtureWings"/>, or a count of seeded
     /// random wings (default 32, seed <c>CFDW_MESH_SURVEY_SEED</c>, default 82). Random wings: root 100 to 200 mm, tip 50 to 120 mm and
     /// not above the root, sweep 0 to 80 mm, dihedral -25 to 0 mm, t/c 9 to 15 %, kept only when the product's geometry check certifies
     /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. For the
@@ -897,6 +904,11 @@ internal static class StructuredWingMeshTests
         }
     }
 
+    /// <summary>The recipe's eight outlines as wings of the human's brief (docs/proof/mesh-fixture-wings/write-wings.cs wrote them): small rounded tips, which the random wings do not have.</summary>
+    private static readonly string[] FixtureWings = ["Tapered", "Elliptical", "Bell", "ReflexHighAspect", "LowSweepHighCamber", "SweptInflectedSurf", "StraightMedian", "MoustacheSurf"];
+
+    private static byte[] FixtureWing(string outline) => File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "tests", "fixtures", "mesh-wings", outline + ".foil"));
+
     private static void Survey(string cells, string? wings, string? seed)
     {
         double[] firstCells = [.. cells.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -908,7 +920,8 @@ internal static class StructuredWingMeshTests
                 {
                     "example" => Example(),
                     "tapered" => Wing(200, 100, 60, 0, 0.12),
-                    _ => throw new InvalidOperationException($"CFDW_MESH_SURVEY_WINGS: '{w}' is not example or tapered")
+                    _ when FixtureWings.Contains(w) => FixtureWing(w),
+                    _ => throw new InvalidOperationException($"CFDW_MESH_SURVEY_WINGS: '{w}' is not example, tapered or one of {string.Join(", ", FixtureWings)}")
                 }));
         else
         {
@@ -935,11 +948,15 @@ internal static class StructuredWingMeshTests
                     var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents());
                     double build = clock.Elapsed.TotalSeconds;
                     var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
+                    var r5 = MeshedWing(mesh, wing, source).Geometry;
+                    if (Math.Abs(r5.AreaDeviationFraction) > MeshGateEvaluator.MaxWingAreaDeviationFraction) failed.Add($"R5 area {r5.AreaDeviationFraction:P3}");
+                    if (r5.MaxAxisDeviationMeters > MeshGateEvaluator.MaxWingBoxAxisDeviationMeters) failed.Add($"R5 box {r5.MaxAxisDeviationMeters * 1000:0.###} mm");
                     if (failed.Count == 0) passed[c].All++;
                     if (failed.All(f => f.StartsWith("tripwire", StringComparison.Ordinal))) passed[c].Limits++;
                     Console.WriteLine(FormattableString.Invariant(
                         $"SURVEY {name} | cell {cell} | cells {mesh.Cells} | build {build:0.0} s, measure {clock.Elapsed.TotalSeconds - build:0.0} s | {(failed.Count == 0 ? "PASS" : "FAIL " + string.Join("; ", failed))}"));
-                    Console.WriteLine("SURVEY-DETAIL " + name + " | cell " + cell + " | " + Detail(mesh, firstCells[c], q, wing, layers));
+                    Console.WriteLine("SURVEY-DETAIL " + name + " | cell " + cell + " | " + Detail(mesh, firstCells[c], q, wing, layers)
+                        + FormattableString.Invariant($" | R5 area {r5.AreaDeviationFraction * 100:0.0000} %, box {r5.MaxAxisDeviationMeters * 1000:0.0000} mm"));
                 }
                 catch (ContractError e)
                 {
