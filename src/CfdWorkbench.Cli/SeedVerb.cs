@@ -21,9 +21,8 @@ internal static class SeedVerb
         string? presetOrPurpose = null;
         string? outPath = null;
         string? profileId = null;
-        string waterKind = "salt";
-        double tempC = OperatingPoints.DefaultTemperatureC;
-        bool hasWaterOverride = false;
+        string? waterKind = null;
+        double? tempC = null;
         double? bMax = null, wb = null, cMax = null, wc = null, area = null, wS = null, ar = null, wAr = null, taper = null;
         double? riderKg = null, hRef = null, mastCm = null, thickness = null;
         bool ackFlagged = false;
@@ -44,9 +43,8 @@ internal static class SeedVerb
                     case "--water":
                         waterKind = val.Trim().ToLowerInvariant();
                         if (waterKind is not ("salt" or "fresh")) throw new ContractError("ANA-INPUT-WATER", "water must be 'salt' or 'fresh'");
-                        hasWaterOverride = true;
                         break;
-                    case "--temp-c": tempC = ParseDouble(val, "--temp-c"); hasWaterOverride = true; break;
+                    case "--temp-c": tempC = ParseDouble(val, "--temp-c"); break;
                     case "--max-span": bMax = ParseDouble(val, "--max-span"); break;
                     case "--w-span": wb = ParseDouble(val, "--w-span"); break;
                     case "--max-chord": cMax = ParseDouble(val, "--max-chord"); break;
@@ -89,8 +87,8 @@ internal static class SeedVerb
                     customWeights ? "custom" : def.WeightBasis);
             }
 
-            WaterRecord? water = hasWaterOverride
-                ? WaterTable.At(tempC, waterKind == "salt" ? OperatingPoints.SaltSalinityGPerKg : 0.0)
+            WaterRecord? water = waterKind != null || tempC.HasValue
+                ? WaterTable.At(tempC ?? OperatingPoints.DefaultTemperatureC, waterKind == "fresh" ? 0.0 : OperatingPoints.SaltSalinityGPerKg)
                 : null;
 
             using var session = new AuthoringSession();
@@ -143,6 +141,9 @@ internal static class SeedVerb
                 surfaceHash = outcome.SurfaceHash,
                 goalStateId = outcome.GoalState.GoalStateId,
                 goalStateHash = outcome.GoalState.ContentHash,
+                outcome.GoalState.Water,
+                waterKindDefaulted = waterKind is null,
+                waterTemperatureDefaulted = tempC is null,
                 briefId = outcome.Brief.BriefId,
                 briefHash = outcome.Brief.ContentHash,
                 acceptedId = outcome.AcceptedId,
@@ -215,6 +216,7 @@ internal static class SeedVerb
                 classRulePresetId = latestGoal.ClassRulePresetId,
                 classRuleVersion = latestGoal.ClassRuleVersion,
                 frontWingLoadN = latestGoal.FrontWingLoadN,
+                latestGoal.Water,
                 operatingPointCount = latestGoal.OperatingPoints.Count
             }
         };

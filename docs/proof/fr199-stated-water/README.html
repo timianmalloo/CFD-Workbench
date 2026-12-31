@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>FR-199 — stated water</h1>
+<p>The compiler and the Studio wing receipt already used the brief&#x27;s water at <code>d69928f8d</code>. The local verdict is a different calculation. It still mixes a fixed density with the brief&#x27;s other properties. The Optimize screen can also lose the study water on its way back to Studio.</p>
+<h2>Water used on each path</h2>
+<p>Line numbers below refer to this worktree after the changes. File names are under <code>src/CfdWorkbench.*</code>. <strong>Run</strong> means a focused check or a CLI invocation. <strong>Read</strong> means the stated result is from code inspection only. The last column separates the water visible to the person from the water used in the calculation.</p>
+<table><thead><tr><th>Path</th><th>Water and calculation</th><th>What the person sees</th><th>Evidence</th></tr></thead><tbody><tr><td>Wing compiler and screen</td><td>Already used the request, otherwise default salt at 15 °C. <code>Core/WingDesign/WingBriefCompiler.cs:109–126</code> uses density for pressure and lift, vapour pressure for sigma and kinematic viscosity for Reynolds number. <code>MultiFidelityGoalSeeker.cs:529,580–581,673</code> uses the same record.</td><td>The owning client displays the result. Default water keeps the historical hash at <code>WingBriefCompiler.cs:256–261</code>.</td><td>Run, Core and Analysis</td></tr><tr><td>CLI <code>wing brief</code></td><td>Previously omitted water. <code>WingGoalSeekVerb.cs:147–156,168–188,216–219,240</code> resolves flags and prompt text through the table. A contradictory prompt or out-of-range temperature is refused.</td><td>Human heading shows actual kind, temperature and which field defaulted at <code>WingGoalSeekVerb.cs:1043–1058</code>. JSON includes the record and flags for defaulted fields at <code>WingBriefModels.cs:74,83–84</code>.</td><td>Run, both kinds, partial and absent values</td></tr><tr><td>CLI <code>wing strategize</code></td><td>Flags, prompt or stored brief reach <code>WingGoalSeekVerb.cs:292,362,941–949</code>. The section choice uses the brief&#x27;s viscosity at <code>OfflineWingStrategist.cs:180</code>.</td><td>Water is in the strategy, heading and explanation at <code>WingGoalSeekVerb.cs:1075,1108</code>. The provider preview also shows it at line 345.</td><td>Run, offline direct and file. Provider preview read only</td></tr><tr><td>CLI <code>wing goal-seek</code></td><td>Direct, brief and strategy inputs meet at <code>WingGoalSeekVerb.cs:421–442</code>. A stored water record must agree with ITTC at lines 168–175.</td><td>Actual water replaces the fixed 15 °C claim at <code>WingGoalSeekVerb.cs:1088,1134</code>. The report retains the brief.</td><td>Run, direct and strategy file</td></tr><tr><td>CLI <code>wing council</code></td><td>Preset or brief reaches preview at <code>WingGoalSeekVerb.cs:500–508,538</code>. <code>CouncilContextPacketBuilder.cs:139–140,160–161</code> uses brief density for sizing and sends the calculated sigma and lift targets. <code>WingSourceEvaluator.cs:222–234</code> uses the brief for the draft.</td><td>Preview JSON and text name water at <code>WingGoalSeekVerb.cs:675,682</code>, as does the human result at line 572. The standalone ledger holds a brief hash, not a separate water row (<code>WingCouncilModels.cs:112–116</code>).</td><td>Run, preset refusal and local council computation. Preview wiring read only, fixture blocked</td></tr><tr><td>Studio wing brief</td><td>Already connected at <code>StudioWorkspaceView.Wing.cs:584–587,1373,1390–1395</code>. <code>WingRequestReader.cs:1034–1035,1084</code> classifies the temperature. <code>StudioBriefExtractor.cs:82–84,197–205,259–271</code> also reads “22 degrees salt water”.</td><td><code>StudioWorkspaceView.Wing.cs:1492</code> and <code>StudioCopy.cs:625–629</code> distinguish stated and default fields. Unreadable water gets a question at <code>StudioWorkspaceView.Wing.cs:604–611</code>.</td><td>Run, rendered receipt, values and defaults. Leading degrees checked through extractor</td></tr><tr><td>Requirements and seed</td><td><code>FoilReqValidator.cs:94,330–331</code> now uses ITTC density. <code>FoilReq2Parser.cs:1141–1147</code> uses matching vapour pressure. <code>AuthoringSession.cs:4490</code> and <code>AssistantValidators.cs:506–514</code> take the whole record instead of selecting a cold row or changing only its temperature.</td><td><code>SeedVerb.cs:144–146,219</code> shows the water and marks seed defaults. Notebook shows the brief at <code>NotebookWorkspaceView.axaml.cs:2455–2457</code>.</td><td>Run, sigma, handoff, assistant proposal and seed. Notebook display read</td></tr><tr><td>CLI and Desktop Optimize</td><td><code>OperatingPoint.cs:48–59</code> reads the latest stated Studio fields over the saved goal. <code>OptimizationValidator.cs:146–161</code> supplies the water to <code>SweepController.cs:602</code>. <code>OptimizeVerb.cs:59–80</code> now overrides only fields present in the spec. <code>OptimizationEngine.cs:539,593–594,724</code> reads the definition.</td><td>CLI preview and run include water and sources at <code>OptimizeVerb.cs:111,148</code>. The Desktop tradeoff panel names study water at <code>OptimizeWorkspaceView.axaml.cs:177–185</code>.</td><td>Run, project preview and Studio defaults. Desktop and optimization engine read</td></tr><tr><td>Tradeoff walkthrough and return to Studio</td><td><code>InfeasibleParameterGriller.cs:178,224,259–281,871,935</code> uses the input water and retains it on the revised request. The sizing prior uses that density at <code>WingfoilOutlineCatalog.cs:388–410</code>. The slash command still drops it.</td><td>The walkthrough names water at <code>InfeasibleParameterGriller.cs:640</code>. <code>StudioCopy.cs:642–645</code> warns that Studio uses its own brief for screening.</td><td>Run, revised request. Return path read, open</td></tr><tr><td>Local verdict</td><td><code>StudioWorkspaceView.axaml.cs:3193,3247,3292–3296</code> supplies 1026.02 kg/m³. <code>StudioOrchestrator.cs:262–275</code> looks up the brief, then overwrites its density before solving at lines 296–300.</td><td>Temperature at <code>StudioOrchestrator.cs:398</code> does not disclose the density mismatch.</td><td>Read, open</td></tr><tr><td>Studio 3D preparation</td><td>“Use brief” carries kind and temperature at <code>StudioWorkspaceView.axaml.cs:6163–6178</code>. Setup changes are applied at lines 1354–1356. <code>StudioSolvePlan.cs:53–75,92–95,193–199</code> looks up the setup, checks viscosity, builds the wing case and passes density and vapour pressure to results.</td><td>Button and setup chip show the selected water at <code>StudioWorkspaceView.axaml.cs:6178,6230–6232</code>.</td><td>Run, warm salt and warm fresh setup, case and viscosity checks</td></tr><tr><td>Console <code>/solve</code> and <code>cfd-run</code> preparation</td><td><code>StudioSolveConsole.cs:100–121</code> keeps an answered draft or fills missing answers from the project. <code>CfdRunVerb.cs:206–219,593</code> resolves water before mesh admission and shares it across emit, run and harvest.</td><td>Setup names inherited fields and assumptions at <code>StudioSolveConsole.cs:127–139</code>. Case receipts show water and sources at <code>CfdRunVerb.cs:308,445,696</code>.</td><td>Run, setup and emitted case identity. Run and harvest read, no solver started</td></tr></tbody></table>
+<h2>Checks and limits</h2>
+<p>The one CSV is still <code>Analysis/IttcWater.csv</code>. Core embeds it once (<code>CfdWorkbench.Core.csproj:13</code>). The original interpolation and hash check now live in <code>IttcWater.cs:30–66</code>. <code>Analysis/WaterTable.cs:12–13</code> delegates to them. At 22 °C the two rows at <code>IttcWater.csv:49–50</code> give the following independent reference for reading a receipt.</p>
+<table><thead><tr><th>Kind</th><th>Vapour pressure (Pa)</th><th>Density (kg/m³)</th><th>Kinematic viscosity (m²/s)</th></tr></thead><tbody><tr><td>Salt</td><td>2591.2</td><td>1024.2656</td><td>1.0027e-6</td></tr><tr><td>Fresh</td><td>2645.3</td><td>997.7735</td><td>9.5653e-7</td></tr></tbody></table>
+<p>The defect was reapplying a default after the brief had already supplied a value. The checks vary kind and temperature independently, compare complete records with the product lookup and check derived pressure, sigma, Reynolds number and case identity. Before the changes the CLI rejected <code>--water</code>, the prompt test failed on “22 degrees salt water”, and the preset returned <code>WING-COUNCIL-USAGE</code>. Other failures included <code>Wrong ceiling sigma</code>, <code>Wrong seed water</code>, <code>Notebook handoff lost fresh water at 22 C</code>, <code>Lost revised water</code>, <code>Selected 15 C, salinity 35.16504</code>, <code>Different case for project water</code>, <code>Explanation lost water</code> and a missing water field on seed. The console assumed 15 °C even with a saved 22 °C brief. A contradictory saved prompt produced a 15 °C strategy instead of a refusal.</p>
+<p>Run <code>py -3.15 docs/proof/fr199-stated-water/check.py</code> from the repository root after building the four test projects in Release, one at a time with <code>-m:2</code> when both join markers are absent. The script runs only the listed subsets. The observed results were 5 Core, 9 Analysis, 8 Desktop water checks and 13 CLI passes. The Desktop harness also passed its input-settling source check. <code>WingCouncilCli_Water_Preview</code> failed in <code>SeedAsync</code> with <code>ASSISTANT-IO</code> before the replay engine received a brief. The Coordinator needs to rerun that case with the private settings fixture available. No live council or CFD run was attempted.</p>
+<h2>Protected handoffs</h2>
+<ul><li><strong>Verdict owner</strong> — supply the brief&#x27;s full ITTC record at the three local</li></ul>
+<p>request sites above and avoid replacing its density at <code>StudioOrchestrator.cs:275</code>. Include the operating conditions in the cache identity at <code>StudioWorkspaceView.axaml.cs:3254–3256,3299–3301</code>. Show kind and temperature beside the result. Compare the same wing at 22 °C fresh and 22 °C salt. The related Notebook table at <code>NotebookWorkspaceView.axaml.cs:2647–2661</code> uses 999.1 or 1025 for lift. Use the validated density there and mark the no-document 15 °C basis at line 2450 as a default.</p>
+<ul><li><strong>Studio owner</strong> — carry <code>RevisedRequest.Water</code> through</li></ul>
+<p><code>OptimizeWorkspaceView.axaml.cs:214–218</code> and <code>StudioWorkspaceView.Performance.cs:203–208</code> to the request at <code>StudioWorkspaceView.Wing.cs:1373</code>. The current command at <code>InfeasibleParameterGriller.cs:937–946</code> has no water field. Appending natural words would replace the user&#x27;s brief at <code>StudioWorkspaceView.Wing.cs:597–599</code>. Preserve those words and name the study as the source in <code>StudioCopy.cs:642–645</code> once a 22 °C study beside a 15 °C brief screens at 22 °C. Keep the candidate screen at <code>WingCandidatePane.cs:315</code> consistent with that receipt.</p>
+<h2>Observed output</h2>
+<p>The Release builds used <code>-m:2 -p:BuildInParallel=false -p:UseSharedCompilation=false -nr:false -p:NuGetAudit=false</code>. Core, Analysis and CLI each reported <code>0 Warning(s)</code> and <code>0 Error(s)</code>. Desktop&#x27;s Avalonia statistics task failed with <code>MSB4018</code>. With <code>-p:UsedAvaloniaProducts=</code> the build reported <code>4 Warning(s)</code> and <code>0 Error(s)</code> (three AVLN3001 warnings and one CS2002).</p>
+<p>The proof runner exited 1. These are its individual result lines, without timings, stack traces, or unrelated live-only skip notices.</p>
+<pre><code class="language-text">PASS WingDesign_BriefCompiler_UsesTheBriefsOwnWater
+PASS Wave6_InfeasibleParameterGriller_OptimizerStiffnessRefusal_IsAFindingNotAnAspectRatioConflict
+PASS Wave6_InfeasibleParameterGriller_IdentifiesConflicts_UsesSuggestedBadge_AndPassesCopyGuards
+PASS Wave6_InfeasibleParameterGriller_FromFoilReq2AndWingBrief_ExtractRiderAndGearMass
+PASS Wave8_InfeasibleParameterGriller_NoSelfContradictory950Cm2Loop_JointSpanArAndRoundTrippedLevers
+PASS Water_OutsideTable_Unavailable
+PASS Provenance_WaterTableHash_Shown
+PASS Studio_SolvePlan_IsTheWingRunsCase
+PASS Studio_SolvePlan_WarmFreshWater_ChangesTheCase
+PASS Studio_SolvePlan_SpeedOverViscosity_RefusedWithOrWithoutExperiment_AtTheSetupStep
+PASS Studio_SolvePlan_SpeedOverViscosity_ReadsTheStatedAngle_Ruling351
+PASS Studio_SolvePlan_SpeedOverViscosity_HeldLoadAndNegativeAngle_FR136
+PASS WingGoalSeeker_Water_WarmBriefReachesTheCavitationReceipt
+PASS MultiModelRigorCouncil_RealCompute_GoalSeekerFeedsReceiptsAndPacket
+PASS StudioWing_Water_HumanPrompt_ReceiptNames22C
+PASS StudioWing_Water_HumanPrompt_ShownReceiptNames22C
+PASS StudioWing_Water_HumanPrompt_HoldsTheTableValuesAt22C
+PASS StudioWing_Water_Fresh_IsComputedAtSalinityZero
+PASS StudioWing_Water_OneValueStated_TheOtherIsMarkedDefault
+PASS StudioWing_Water_NothingStated_KeepsTheBriefHash
+PASS StudioWing_Water_SetupWarm
+PASS StudioWing_Water_SetupFresh
+PASS SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion--studio-desktop
+PASS WingCouncilCli_Water_BriefAndFiles
+PASS WingCouncilCli_Water_PromptAndDefault
+FAIL WingCouncilCli_Water_Preview System.InvalidOperationException: ASSISTANT-IO
+PASS WingCouncilCli_Water_Preset
+PASS WingCouncilCli_Water_Notebook
+PASS WingCouncilCli_Water_Validation
+PASS WingCouncilCli_Water_Optimization
+PASS WingCouncilCli_Water_Case
+PASS WingCouncilCli_Water_Solve
+PASS WingCouncilCli_Water_Studio
+PASS WingCouncilCli_Water_Walkthrough
+PASS WingCouncilCli_Water_Assistant
+PASS WingCouncilCli_Water_Stored
+PASS WingCouncilCli_Water_Seed
+Incomplete or failed: Cli</code></pre>
+<p>The repository documentation check stopped during the temporary-directory self-test in <code>tools/check-docs.py:238</code> with <code>PermissionError: [WinError 5] Access is denied</code>. The independent proof scans reported <code>PROOF-PII ok: 0 Windows user paths or machine SIDs (1 allowlisted)</code> and <code>proof size ok: 28 allowlisted file(s) over 1048576 bytes (3588 tracked under docs/proof)</code>. The size scan counts tracked files. These new files are untracked.</p></main></body></html>

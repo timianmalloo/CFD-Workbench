@@ -80,7 +80,8 @@ public static class StudioBriefExtractor
     private const string ExplicitCelsius = @"(?:\u00B0\s*C|deg(?:rees?|\.)?\s*C(?:elsius)?|celsius)\b";
     // "Water 19 degrees": without a letter only behind a water.
     private const string WaterDegree = @"(?<=\b(?:water|sea|ocean|lake|river)\b(?:\s+(?:temp(?:erature)?|is|at|of|about|around))*[\s:=]*[0-9.,]+\s*)(?:\u00B0|deg(?:rees?)?\b)(?!\s*[CFK]\b)";
-    private const string Celsius = @"(?:" + ExplicitCelsius + "|" + WaterDegree + @"|(?<bare>(?-i:C)\b))";
+    private const string BeforeWater = @"(?:\u00B0|degrees?\b)(?=\s*(?:(?:fresh|salt)\s*-?\s*)?water\b)";
+    private const string Celsius = @"(?:" + ExplicitCelsius + "|" + WaterDegree + "|" + BeforeWater + @"|(?<bare>(?-i:C)\b))";
     private const string OtherUnit =
         @"(?:%|(?:kgs?|lbs?|kn|kts?|knots?|[ckm]?m[23]?|km/?h|mph|m/s|ft|feet|inch(?:es)?|sq|\u00B0?\s*F|deg(?:rees?)?(?!\s*C))\b)";
 
@@ -193,6 +194,16 @@ public static class StudioBriefExtractor
         @"\b(?:stiff(?:er|ness)?|jump(?:ed|ing|s)?\s+high|high\s+jumps?|hm\s+carbon|high[- ]modulus)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    public static string? ReadWaterKind(string text)
+    {
+        text = WingRequestReader.WithoutQuotations(text);
+        if (Regex.IsMatch(text, @"\b(?:fresh\s*-?water|fresh|lakes?|rivers?|reservoir|pond|loch)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return "fresh";
+        if (Regex.IsMatch(text, @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return "salt";
+        return null;
+    }
+
     public static StudioBriefExtractionResult ExtractFromPlainText(string? rawText, FoilReq2Document? baseline = null)
     {
         var baseDoc = baseline ?? CreateDefaultBaseline();
@@ -246,14 +257,9 @@ public static class StudioBriefExtractor
 
         // 3. Water properties
         var water = baseDoc.Water;
-        if (Regex.IsMatch(text, @"\b(?:fresh\s*-?water|fresh|lakes?|rivers?|reservoir|pond|loch)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (ReadWaterKind(text) is { } kind)
         {
-            water = water with { Kind = "fresh", KindTag = stated };
-            matched = true;
-        }
-        else if (Regex.IsMatch(text, @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-        {
-            water = water with { Kind = "salt", KindTag = stated };
+            water = water with { Kind = kind, KindTag = stated };
             matched = true;
         }
 
