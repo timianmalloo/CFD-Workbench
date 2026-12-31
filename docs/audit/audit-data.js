@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T02:06:11Z",
+  "generated": "2026-12-31T03:22:34Z",
   "audit": [
     {
       "actor": null,
@@ -60327,6 +60327,29 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB51XW1VPNH1XAQX5S0S6PQX",
+      "shortname": "cn-r3e-1a-flagged-drag",
+      "datetime": "2026-12-31T03:22:34Z",
+      "session": "cn-r3e",
+      "prompt": "You are the author of the round CN r3e, part 1: a wing drag above the range of the checked section data that is computed, shown, and marked \"Computed, not validated\". Do the design delta, then part 1a, red first, and return with the hash, the checks, a table of the drag by speed, the consumers of a wing drag, and what could not be verified.",
+      "summary": "CN r3e part 1a (Ruling 425). Section 12 of the range design; WingSpeedDrag with the cases checked, flagged and none; FlaggedSectionDrag up to Re 1,500,000; the checked limit once in WingBriefCompiler for the free files; \"checked range\" for \"validated bracket\"; the flagged drag with its words in sweep run and results inspect. Ten checks in Analysis, one in Core and one in Cli; eleven of the twelve seen red on an assertion first, the twelfth by a planted fault; eight planted faults found.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/section-reynolds-range.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "One wing's drag above the checked Reynolds range is computed, flagged and decides nothing",
+      "done_when": "The checks of part 1a are red, then green; 16 kn is bit-equal; every reader of a wing drag still refuses",
+      "tier": "T2",
+      "started_at": "2026-12-31T02:07:21Z",
+      "duration_seconds": 4513.0
     }
   ],
   "changes": [
