@@ -86,7 +86,10 @@ public partial class SolverSetupView : UserControl
         InstallTestedButton.Click += (_, _) => OnInstallTestedBuild();
         UseMineAnywayButton.Click += (_, _) => OnUseMineAnyway();
         RestartLaterButton.Click += (_, _) => ShowReceipt(SolverSetupCopy.RestartLaterStatus);
-        RetryStepButton.Click += (_, _) => _ = RunSurveyAsync();
+        RetryStepButton.Click += (_, _) =>
+        {
+            if (CurrentRun is not { IsCompleted: false }) CurrentRun = RetryStepAsync();
+        };
         CopyDetailsButton.Click += (_, _) => CopyTechnicalDetails();
         RemoveInstalledButton.Click += (_, _) => OnRemoveInstalled();
         AssistantAskButton.Click += async (_, _) => await OnAskAssistantAsync();
@@ -876,14 +879,35 @@ public partial class SolverSetupView : UserControl
     /// <summary>Each step's outcome from the last run, as the console prints them (Ruling 340).</summary>
     public IReadOnlyList<SetupStepReport> LastRunSteps { get; private set; } = [];
 
+    /// <summary>
+    /// The button of a failure: looks at the computer again, then runs the step that failed, if it is still the one to do. It never starts
+    /// another step. With firmware steps on the screen it only looks: the person has to restart first, and Windows is asked for nothing.
+    /// </summary>
+    private async Task RetryStepAsync()
+    {
+        string? failed = ViewModel.CurrentCard?.StepId;
+        bool onlyLook = ViewModel.ClickPathSteps.Count > 0;
+        await RunSurveyAsync();
+        if (onlyLook || ViewModel is not { Screen: SetupScreenKind.StepReady, CurrentCard: { CanStart: true } card } || card.StepId != failed)
+            return;
+        if (StartCardStep() is { } run) await run;
+    }
+
     private void OnPrimaryStepAction()
     {
-        if (service is null || ViewModel.RouteId is null || ViewModel.CurrentCard is not { } card || CurrentRun is { IsCompleted: false })
-            return;
+        if (CurrentRun is { IsCompleted: false }) return;
+        if (StartCardStep() is { } run) CurrentRun = run;
+    }
+
+    /// <summary>Records the consent for the card's step and starts it; null when nothing was started.</summary>
+    private Task? StartCardStep()
+    {
+        if (service is null || ViewModel.RouteId is null || ViewModel.CurrentCard is not { } card)
+            return null;
         if (card.RequiresTermsAcceptance && !card.AllRequiredLicencesShown)
         {
             ShowReceipt(SolverSetupCopy.ReadLicenceBeforeAcceptHint);
-            return;
+            return null;
         }
 
         service.RecordConsent(
@@ -898,17 +922,17 @@ public partial class SolverSetupView : UserControl
         {
             ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
             RefreshProjection();
-            return;
+            return null;
         }
         if (!SetupExecutor.RoutesRun.Contains(ViewModel.RouteId))
         {
             ShowReceipt(SolverSetupCopy.RouteNotRunHere);
             RefreshProjection();
-            return;
+            return null;
         }
         // One step per click: the card's step runs; a step before it that is done skips by its own check (DR-SETUP-5).
         string stepId = card.StepId;
-        CurrentRun = DriveAsync(token => executor.RunAsync(SessionId, step => step.Id == stepId, RunProgressSink(), token));
+        return DriveAsync(token => executor.RunAsync(SessionId, step => step.Id == stepId, RunProgressSink(), token));
     }
 
     /// <summary>

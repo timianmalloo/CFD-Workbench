@@ -256,8 +256,8 @@ public static class StepSelector
                 false, resumed, false, false, null, null, null, completedSteps, totalSteps, null, null);
         }
 
-        // Check latest failed step for this route/session.
-        var lastStep = LatestStepFact(route.Id, facts, sessionId);
+        // The latest failed step of this route and session, until the computer is looked at again: a newer survey offers the step anew.
+        var lastStep = LatestStepSinceSurvey(route.Id, facts, sessionId);
         if (lastStep is { Outcome: StepOutcome.Failed or StepOutcome.Refused or StepOutcome.Declined })
         {
             string code = string.IsNullOrWhiteSpace(lastStep.CauseCode) ? "unknown" : lastStep.CauseCode;
@@ -508,10 +508,11 @@ public static class StepSelector
         return null;
     }
 
-    private static EnvironmentStepFact? LatestStepFact(string routeId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
+    private static EnvironmentStepFact? LatestStepSinceSurvey(string routeId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
     {
         for (int i = facts.Count - 1; i >= 0; i--)
         {
+            if (facts[i].Kind == SetupFactEnvelope.KindSurvey) return null;
             if (facts[i].Kind == SetupFactEnvelope.KindStep && facts[i].Step is { } s &&
                 string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
                 (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)))

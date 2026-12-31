@@ -19,6 +19,7 @@ internal static class SolverSetupSelectorTests
         Check("SolverSetup_Selector_ResumeRederivationClosesInterruptedAndChecksDone", ResumeRederivation);
         Check("SolverSetup_Selector_ExistingInstallVerifiedAndUnverifiedType2", ExistingInstallDrSec1A);
         Check("SolverSetup_Selector_ReadyOnlyFromPassingIdentifyAndSmokeWithDisallowing", ReadyDerivation);
+        Check("SolverSetup_Selector_FailureHoldsUntilANewerSurvey_ThenItsStepCanStart", FailureUntilANewerSurvey);
         Check("SolverSetup_Policy_ControlDictBannerArgvAndCleanEnv", LauncherPolicyRules);
         Check("SolverSetup_CopyLint_RejectsCommandsAndAllowsProse", CopyLintRules);
         Check("SolverSetup_ReportBuilder_StripsPiiAndCredentials", ReportBuilderZeroPii);
@@ -158,6 +159,38 @@ internal static class SolverSetupSelectorTests
         Equal(true, state.ResumedFromInterruption);
         Equal(false, state.HasOpenAttempt);
         Equal("wsl.base.download", state.RailsNext);
+    }
+
+    /// <summary>
+    /// A failure is the answer until the computer is looked at again; then the step it stopped at is offered with its own buttons (SETUP r1,
+    /// slice 2). Before, the failure stayed for the whole session, whatever the person repaired.
+    /// </summary>
+    private static void FailureUntilANewerSurvey()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        var survey = MakeSurvey(SetupOs.Windows, 26100, SetupArch.X64);
+        var t0 = DateTimeOffset.Parse("2026-11-23T12:00:00Z");
+        foreach (var (outcome, cause) in new[]
+                 {
+                     (StepOutcome.Failed, "net.offline"), (StepOutcome.Refused, "disk.low"), (StepOutcome.Declined, "win.uac-declined"), (StepOutcome.Failed, "unknown")
+                 })
+        {
+            var facts = new List<SetupFactEnvelope>
+            {
+                SetupFactEnvelope.ForSurvey(survey),
+                SetupFactEnvelope.ForStep(new EnvironmentStepFact("f1", "s1", route.Id, route.Version, "wsl.base.download", null, t0, t0.AddSeconds(3),
+                    outcome, cause, 1, false, 0, null, 3000))
+            };
+            var failed = StepSelector.DeriveSessionState(route, survey, facts, "s1");
+            Equal(cause == "unknown" ? SetupScreenKind.FailedUnknown : SetupScreenKind.FailedKnown, failed.Screen, "the failure is shown: " + cause);
+            Equal(SolverReadiness.NotReady, StepSelector.DeriveSolverStatus(route, survey, facts, "s1").Readiness);
+
+            facts.Add(SetupFactEnvelope.ForSurvey(survey));
+            var after = StepSelector.DeriveSessionState(route, survey, facts, "s1");
+            Equal(SetupScreenKind.StepReady, after.Screen, "a newer survey offers the step: " + cause);
+            Equal("wsl.base.download", after.ActiveStepId);
+            Equal(true, after.AllowedNext.Contains("wsl.base.download"));
+        }
     }
 
     private static void ExistingInstallDrSec1A()

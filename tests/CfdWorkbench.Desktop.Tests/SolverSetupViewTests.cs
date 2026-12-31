@@ -32,6 +32,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_PrimaryButton_DrivesTheExecutor_ProgressStopAndEachOutcome", CheckPrimaryButtonDrivesExecutor);
         DesktopChecks.Check("SolverSetup_ProductService_InTheHarness_RefusesEveryRealAction", CheckProductServiceRefusesRealActions);
         DesktopChecks.Check("SolverSetup_RunAll_ListFirst_OneActionToReady_StopsOnlyAtLicenceElevationRestartFailure", CheckRunAll);
+        DesktopChecks.Check("SolverSetup_TryThisStepAgain_RunsTheFailedStep_AndOnlyThat", CheckTryStepAgain);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
         DesktopChecks.Check("SolverSetup_LicenceReadiness_ReachesWindowsUia", CheckLicenceReadinessReachesUia);
@@ -793,6 +794,81 @@ public static class SolverSetupViewTests
             Require(view.LastRunOutcome == SetupRunOutcome.Stopped && view.LastRunSteps[^1] is { StepId: "of.repo", Outcome: StepOutcome.Failed },
                 $"a failure stops the run: {view.LastRunOutcome} {view.LastRunSteps[^1].StepId} {view.LastRunSteps[^1].Outcome}");
             Require(Consents(service, "of.install") == 0, "no step after the failure ran");
+        });
+    }
+
+    /// <summary>
+    /// "Try this step again" looks at the computer and then runs the step that failed (SETUP r1, slice 2); it starts no other step. Where
+    /// the person must first do something outside Windows (the firmware steps), the button says "Check again": it looks, asks Windows for
+    /// nothing, and the step's own card is back.
+    /// </summary>
+    private static void CheckTryStepAgain()
+    {
+        static int Count(CfdWorkbench.Tests.Shared.SetupStubWorld world, string start) => world.Calls.Count(c => c.StartsWith(start, StringComparison.Ordinal));
+
+        // A download that failed, tried again while the cause is still there, and again after it is gone.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { FailStep = "wsl.base.download" }, (world, service, view, window) =>
+        {
+            void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
+            var retry = Need<Button>(view, "RetryStepButton");
+            Press("RunAllButton");
+            Require(view.ViewModel.Screen == SetupScreenKind.FailedKnown && retry.IsEffectivelyVisible && (string?)retry.Content == SolverSetupCopy.TryStepAgainButton,
+                $"positive control: the failure offers the button: {view.ViewModel.Screen}, {retry.Content}");
+            Press("RetryStepButton");
+            Require(Count(world, "download ") == 2, $"the button runs the step: {Count(world, "download ")} downloads");
+            Require(view.ViewModel.Screen == SetupScreenKind.FailedKnown && view.ViewModel.CauseCode == "net.offline", "the cause is still there, and says so again");
+            world.FailStep = null;
+            Press("RetryStepButton");
+            Require(Count(world, "download ") == 3 && view.LastRunSteps.Any(s => s is { StepId: "wsl.base.download", Outcome: StepOutcome.Succeeded }),
+                "the cause gone, the step is done: " + string.Join(", ", view.LastRunSteps.Select(s => s.StepId + " " + s.Outcome)));
+            Require(Count(world, "import ") == 0 && view.ViewModel is { Screen: SetupScreenKind.StepReady, CurrentCard.StepId: "wsl.base.import" },
+                $"no other step ran, and the next one is offered: {view.ViewModel.Screen}, {view.ViewModel.CurrentCard?.StepId}");
+            Require(Consents(service, "wsl.base.download") == 3, "each start of the step has its consent");
+        });
+
+        // No in Windows' prompt: the button asks Windows again.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { WslOn = false, DeclineElevation = true }, (world, _, view, window) =>
+        {
+            Click(Need<Button>(view, "RunAllButton"));
+            Pump(view.CurrentRun!);
+            Settle(window);
+            world.DeclineElevation = false;
+            Click(Need<Button>(view, "RetryStepButton"));
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(world.ElevationCalls == 2 && view.ViewModel.Screen == SetupScreenKind.NeedsRestart, $"{world.ElevationCalls} prompts, {view.ViewModel.Screen}");
+        });
+
+        // The cause went away together with the step's work: nothing is started, the next step is offered.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { WslOn = false, DeclineElevation = true }, (world, _, view, window) =>
+        {
+            Click(Need<Button>(view, "RunAllButton"));
+            Pump(view.CurrentRun!);
+            Settle(window);
+            world.WslOn = true;
+            Click(Need<Button>(view, "RetryStepButton"));
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(world.ElevationCalls == 1 && Count(world, "download ") == 0 && view.ViewModel.CurrentCard?.StepId == "wsl.base.download",
+                $"{world.ElevationCalls} prompts, {Count(world, "download ")} downloads, {view.ViewModel.CurrentCard?.StepId}");
+        });
+
+        // The firmware steps: "Check again" only looks.
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { WslOn = false }, (world, service, view, window) =>
+        {
+            var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+            service.RecordStepOutcome(new EnvironmentStepFact("virt-1", view.SessionId, route.Id, route.Version, "wsl.enable", null,
+                DateTimeOffset.UtcNow.AddSeconds(-2), DateTimeOffset.UtcNow, StepOutcome.Failed, "win.virtualization-off", 1, true, 0, null, 2000));
+            view.RefreshProjection();
+            Settle(window);
+            var retry = Need<Button>(view, "RetryStepButton");
+            Require((string?)retry.Content == SolverSetupCopy.CheckAgainButton, "positive control: the firmware steps say Check again");
+            Click(retry);
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(world.ElevationCalls == 0 && view.ViewModel is { Screen: SetupScreenKind.StepReady, CurrentCard.StepId: "wsl.enable" }
+                    && Need<Button>(view, "RunAllButton").IsEffectivelyVisible,
+                $"it only looks, and the step's card is back: {world.ElevationCalls} prompts, {view.ViewModel.Screen}");
         });
     }
 
