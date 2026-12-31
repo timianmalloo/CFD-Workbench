@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T11:36:49Z",
+  "generated": "2026-12-31T11:48:46Z",
   "audit": [
     {
       "actor": null,
@@ -60707,6 +60707,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Settle whether the inboard strips of the cut wing take more drag only because they lift more",
       "done_when": "Test 4 is judged by a rule committed first and recorded",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB5YWQCDRTR5HA2R0Z3DXSX8",
+      "shortname": "xs-r11-read-closed",
+      "datetime": "2026-12-31T11:48:46Z",
+      "session": "xs-r11",
+      "prompt": "XS r11: the plain ellipse stands on the 1 percent line, and control b is judged at the registered 1e-9",
+      "summary": "The plain ellipse misses at 10 kn (1.0045 percent) and passes at 15 (0.9957). Control b holds at 1e-9 (8.3e-11). No verdict changed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r11-tip-strips/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Meet the conditions of the read of record",
+      "done_when": "The named sentences and the threshold are corrected, the judge runs again, the gates are green",
       "tier": "T1"
     }
   ],
