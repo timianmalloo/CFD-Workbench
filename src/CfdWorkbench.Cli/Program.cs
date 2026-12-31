@@ -243,7 +243,7 @@ public static class Cli
             if (analysis is null) throw new ContractError("ANA-METHOD-UNAVAILABLE", "no wing method is installed in this build");
             using var session = await OpenAsync(input, cancellation);
             var service = new AnalysisService(session, analysis.Method);
-            var run = await service.EvaluateAsync(point, analysis.Water(temperatureC, salinity), Tier.VlmStrip, new Scope.Wing(), cancellation);
+            var run = await service.EvaluateAsync(point, analysis.ResolveWater(session, temperatureC, salinity), Tier.VlmStrip, new Scope.Wing(), cancellation);
             await WriteAsync(output, new { schemaVersion = 1, run });
             return run.Outcome is RunOutcome.Failed failed ? ExitForCode(failed.Code) : 0;
         }
@@ -362,7 +362,7 @@ public static class Cli
         }
     }
 
-    private static (OperatingPoint Op, double TemperatureC, double Salinity) ParseOp(string json)
+    private static (OperatingPoint Op, double? TemperatureC, double? Salinity) ParseOp(string json)
     {
         try
         {
@@ -373,7 +373,7 @@ public static class Cli
             if (root.EnumerateObject().Any(member => !allowed.Contains(member.Name, StringComparer.Ordinal)))
                 throw Malformed("the operating point has an unknown member");
             double? hRef = root.TryGetProperty("hRef", out var depth) && depth.ValueKind != JsonValueKind.Null ? Number(depth) : null;
-            double temperatureC = OperatingPoints.DefaultTemperatureC, salinity = OperatingPoints.SaltSalinityGPerKg;
+            double? temperatureC = null, salinity = null;
             if (root.TryGetProperty("water", out var water))
             {
                 if (water.ValueKind != JsonValueKind.Object ||
@@ -400,7 +400,15 @@ public static class Cli
 /// What <c>analyse</c> runs: the wing method and the water-table lookup (temperature °C, salinity g/kg). The composition
 /// root passes it; a check passes its own method (design §18.2: in process via <see cref="Cli.RunAsync"/>).
 /// </summary>
-public sealed record AnalysisHost(IWingMethod Method, Func<double, double, WaterRecord> Water);
+public sealed record AnalysisHost(IWingMethod Method, Func<double, double, WaterRecord> Water)
+{
+    internal WaterRecord ResolveWater(AuthoringSession session, double? temperatureC, double? salinity)
+    {
+        var project = OperatingPoints.ProjectWater(session);
+        return Water(temperatureC ?? project.TemperatureC ?? OperatingPoints.DefaultTemperatureC,
+            salinity ?? project.SalinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg);
+    }
+}
 
 internal static class Program
 {
