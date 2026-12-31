@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T10:14:29Z",
+  "generated": "2026-12-31T11:22:56Z",
   "audit": [
     {
       "actor": null,
@@ -60644,6 +60644,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T09:40:25Z",
       "duration_seconds": 2044.0
+    },
+    {
+      "id": "al-01MB5XDE3CT04CEYTJQ8DRJGWM",
+      "shortname": "ci-limit-45",
+      "datetime": "2026-12-31T11:22:56Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of df8a55ff (8w/gv-r3i-ci-limit) into main by the exception of Ruling 437",
+      "summary": "One line of tests.yml: the harness job may take 45 minutes. Exception past run 52946217507, cancelled twice at 30 minutes with no failed check (Ruling 437, AW-02). Rehearsal 52950943128 green on both runners. The harnesses did not run on the laptop for this join.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "main can be tested to its end on the x64 runner",
+      "done_when": "check-docs and the gates pass here, and the hosted run of the pushed head is green",
+      "tier": "T1",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-31T11:22:13Z",
+      "duration_seconds": 43.0
     }
   ],
   "changes": [
