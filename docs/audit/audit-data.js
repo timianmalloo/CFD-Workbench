@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T21:17:45Z",
+  "generated": "2026-12-31T21:49:06Z",
   "audit": [
     {
       "actor": null,
@@ -61552,6 +61552,31 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "A join may end on one repeat of a ring that failed by a stopwatch or a diagnosed flake, and nothing that a hosted join runs is red by its own environment",
       "done_when": "each refusal and the one repeat are rows of a self-test, plain tests are counted on both platforms, and the self-tests pass with the variables of a hosted join",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      }
+    },
+    {
+      "id": "al-01MB717ZG79FFCGGVMC8Z9W4Y8",
+      "shortname": "gv-r3k-record",
+      "datetime": "2026-12-31T21:49:06Z",
+      "session": "gv-r3k",
+      "prompt": "GV r3k: mend the block of Astra's read of c5abfe7c3 as the Coordinator ruled it, and place wing-family.yml",
+      "summary": "The record of a join is appended and never replaced; join 41 had three attempts and its record held one. The join pins the checked commit and pushes a commit by its hash. The contract is read after the merge and pinned. 51 rows in join_repeat, 34 in check-hosted-run, seven staged joins more in conductor-join; seven repairs taken out one by one, each red. wing-family.yml stands in .github/workflows, by hand only. Limit: a forged record is not prevented. Not proven: a real repeat, and a run of wing-family.yml.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Every attempt of a join is told, and only what its checks saw is pushed",
+      "done_when": "three attempts stand in one audit entry, a foreign commit during or after the checks stops before the push, another contract is refused, and each repair has a row that is red without it",
       "tier": "T1",
       "fan_out": 0,
       "signals": {
