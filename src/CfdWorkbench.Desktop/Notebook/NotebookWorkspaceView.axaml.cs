@@ -2634,11 +2634,11 @@ public partial class NotebookWorkspaceView : UserControl
                 double vShown = Labels.Speed(vMs, prefs);
                 double qS = 0.5 * rho * vMs * vMs * areaM2;
                 double liftShown = Labels.Force(op.Cl * qS, prefs);
-                double dragShown = Labels.Force(op.Cd * qS, prefs);
+                string dragShown = op.Cd > 0 ? Labels.Force(op.Cd * qS, prefs).ToString("0.##", Inv) : "Unavail";
                 string ld = op.WingOnlyLd is { } v ? v.ToString("0.0", Inv) : "Unavail";
                 string cm = !op.DepthUnset && op.CavMargin is { } m ? m.ToString("0.00", Inv) : "Depth unset";
                 sb.AppendLine(string.Create(Inv,
-                    $"{op.OpId,-10}  {vShown,9:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {liftShown,9:0.#}   {dragShown,9:0.##}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}"));
+                    $"{op.OpId,-10}  {vShown,9:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {liftShown,9:0.#}   {dragShown,9}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}"));
             }
             PolarsTableTwinText.Text = sb.ToString().TrimEnd();
         }

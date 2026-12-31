@@ -2034,7 +2034,8 @@ public sealed class StudioFlowViewportControl : Control
         }
         else
         {
-            hudSummary = $"Quarter-chord L' & D' vectors ({tierShort})";
+            bool hasDrag = enriched.SpanForceVectors?.Any(f => double.IsFinite(f.DragPerMeterN)) == true;
+            hudSummary = $"Quarter-chord {(hasDrag ? "L' & D'" : "L'")} vectors ({tierShort})"; // COPY-1958
         }
     }
 

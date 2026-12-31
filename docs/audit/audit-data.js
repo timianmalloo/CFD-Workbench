@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T21:26:31Z",
+  "generated": "2026-12-30T21:52:07Z",
   "audit": [
     {
       "actor": null,
@@ -60236,6 +60236,40 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB4F0SB23KWYKSAWWB3Z4YJ7",
+      "shortname": "rl-r2-fix",
+      "datetime": "2026-12-30T21:52:07Z",
+      "session": "rl-r2-fix",
+      "prompt": "Take over round RL r2 (the start record of a solver run, the honest harvest, the start gate) as its author, for the fix round after the reads and for step 8, the live solve.",
+      "summary": "Fix round of RL r2: every finding of the three readers was red first and is closed. Damaged and newer run logs, acts of the same program, odd folder names and cases used as roots no longer hide a run from the start gate; every refused start has an act that releases it. A result needs whole final fields, one end time and whole table rows. Emit refuses a solved folder. Step 8 ran live: a killed program's wing was found and named, a second start and --close were refused while its solver lived, a section ended with a clean scan (146 ms).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": "Claude Opus 5.6",
+      "artifacts": [
+        "docs/proof/stop-run-timing/README.md",
+        "docs/design/cfd-run-start-record.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the readers' findings on RL r2 and prove the start record on a live solver",
+      "done_when": "Each finding is red first and green, both lenses and the reader of record are answered, and step 8 is recorded",
+      "tier": "T2",
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true
+      },
+      "started_at": "2026-12-30T18:10:53Z",
+      "duration_seconds": 13274.0,
+      "git": {
+        "sha": "33c5bb6096e93f773e794268b6a45b73ac87aa61",
+        "short": "33c5bb609",
+        "branch": "8w/rl-r2-start-record-and-harvest",
+        "pushed": null
+      }
     }
   ],
   "changes": [

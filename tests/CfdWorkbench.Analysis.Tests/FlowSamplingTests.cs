@@ -231,6 +231,7 @@ internal static class FlowSamplingTests
     /// </summary>
     private sealed class SamplingSubstrate(string root, Func<string, SubstrateProcessResult> sample, bool solveTimesOut = false) : ICfdRunSubstrate
     {
+        public string? DistroName => "fake-distro";
         private readonly FakeCfdRunSubstrate inner = new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
             { OnSolveOutputs = UseFixtureWallSample, SolveTimesOut = solveTimesOut, DistroCores = 16 };
 

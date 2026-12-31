@@ -18,6 +18,7 @@ internal static class CfdRunEnvelopeTests
     internal static void Run()
     {
         Check("CfdEnvelope_RoundTrip_TamperDetection_And_ByteIdenticalLegacy", RoundTrip_Tamper_And_ByteIdentical);
+        Check("CfdEnvelope_NullBoundingCount_KeptWhenNotMet_RefusedWhenMet_AndMainsFileUnchanged", NullBoundingCount);
         Check("CfdEnvelope_PersistenceInvariants_SeparationTauW_And_Cand01", PersistenceInvariants);
         Check("CfdEnvelope_CadCommitPreflight_AccountsForCfdAndRetainsRecords", CadCommitPreflight_AccountsForCfd);
     }
@@ -136,6 +137,43 @@ internal static class CfdRunEnvelopeTests
         string withEmptyCfd = emptyCfd[..lastBrace].TrimEnd() + ",\n  \"cfd\": { \"runs\": [], \"fieldEvidence\": [], \"candidates\": [] }\n}\n";
         using (var reader = new AuthoringSession())
             Refuses("DOC-SCHEMA", () => reader.Reopen(Encoding.UTF8.GetBytes(withEmptyCfd)));
+    }
+
+    /// <summary>
+    /// Ruling 405 D2: a null count with the criterion not met is stored, closed and opened with its bytes. A stored record that says the
+    /// criterion was met while the count is null contradicts itself and is refused at read. A project that main wrote (97e77624) is written again byte for byte.
+    /// </summary>
+    private static void NullBoundingCount()
+    {
+        using var session = OpenDefault();
+        var made = MakeCompletedCfdRun(session);
+        var notMet = CfdRunRecords.Seal(made with
+        {
+            ResidualSummary = made.ResidualSummary! with { TurbulenceBoundingCountInWindow = null, CriterionMet = false },
+            Events = [.. made.Events.SkipLast(1), made.Events[^1] with { State = CfdRunState.CompletedResidualNotMet, Reason = "the solver log was not read to its end" }]
+        });
+        session.RecordCfdRun(notMet);
+        byte[] stored = session.SaveImage();
+        using (var reopened = new AuthoringSession())
+        {
+            reopened.Reopen(stored);
+            Equal(CfdRecordIntegrity.Intact, reopened.ReadCfdLedger().Runs[0].Integrity);
+            Equal<int?>(null, reopened.ReadCfdLedger().Runs[0].Run.ResidualSummary!.TurbulenceBoundingCountInWindow);
+            Equal(true, reopened.SaveImage().AsSpan().SequenceEqual(stored), "a null count keeps the bytes of the file");
+        }
+
+        string text = Encoding.UTF8.GetString(stored);
+        string claims = text.Replace("\"criterionMet\": false", "\"criterionMet\": true", StringComparison.Ordinal);
+        Equal(false, claims == text, "the stored text holds the member");
+        using (var reader = new AuthoringSession())
+            Refuses("DOC-SCHEMA", () => reader.Reopen(Encoding.UTF8.GetBytes(claims)));
+        Refuses("DOC-SCHEMA", () => session.RecordCfdRun(CfdRunRecords.Seal(made with { ResidualSummary = made.ResidualSummary! with { TurbulenceBoundingCountInWindow = null } })));
+
+        byte[] main = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "cfd", "project-with-a-run-97e77624.cfdw.json"));
+        using var old = new AuthoringSession();
+        old.Reopen(main);
+        Equal<int?>(0, old.ReadCfdLedger().Runs[0].Run.ResidualSummary!.TurbulenceBoundingCountInWindow, "a stored 0 stays 0");
+        Equal(true, old.SaveImage().AsSpan().SequenceEqual(main), "a file of main is written again byte for byte");
     }
 
     private static void PersistenceInvariants()

@@ -381,6 +381,12 @@ public static class NotebookDesktopTests
             Settle(window);
             Require(Need<Border>(view, "PolarsTableTwinPanel").IsVisible && loadChart.ShowingTable,
                 "Table twin toggle must show PolarsTableTwinPanel and switch LoadingChart to table");
+            // A point without a drag (0 in the record) reads "Unavail" and no force of zero.
+            var noDrag = view.ActiveCandidate! with { OperatingPoints = [.. view.ActiveCandidate!.OperatingPoints.Select(o => o with { Cd = 0, WingOnlyLd = null })] };
+            typeof(NotebookWorkspaceView).GetMethod("BindPolarsTab", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(view, [noDrag, null, null]);
+            var twinRows = Need<TextBlock>(view, "PolarsTableTwinText").Text!.Split('\n').Skip(1).ToArray();
+            Require(twinRows.Length == noDrag.OperatingPoints.Count && twinRows.All(r => System.Text.RegularExpressions.Regex.Matches(r, "Unavail").Count == 2),
+                "a missing drag and a missing L/D read 'Unavail' in the table twin: " + string.Join(" / ", twinRows));
             twinToggle.IsChecked = false;
             Settle(window);
 

@@ -274,7 +274,6 @@ public sealed class StudioSlice2DViewportControl : Control
         IReadOnlyList<Arrow2D> WallCpArrows,
         SKPoint[] SeparationSegments,
         IReadOnlyList<Arrow2D> ForceVectors,
-        SKPoint[]? ForceParallelogramLines,
         Arrow2D? InflowArrow,
         string HudHeadline,
         string HudSubline,
@@ -298,7 +297,7 @@ public sealed class StudioSlice2DViewportControl : Control
                 0.0, VisualizationMode, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "No slice loaded", sw.Elapsed.TotalMilliseconds);
             return new DrawData2D(
                 pal, monoFont, [], [], [], null, default, default, default,
-                [], [], [], [], [], [], null, null,
+                [], [], [], [], [], [], null,
                 "2D Section Slice Explorer",
                 "Open or seed a hydrofoil and drag the spanwise slicer to inspect live 2D fluid flow and force vectors.",
                 "", "", "", "", "", BatlowStops,
@@ -518,43 +517,18 @@ public sealed class StudioSlice2DViewportControl : Control
             pal.Ink,
             2.2f,
             headSize: 7.0f,
-            label: string.Create(CultureInfo.InvariantCulture, $"Inflow {snap.SpeedKnots:0.0} kn · eff α {snap.Forces.EffectiveAlphaDeg:+0.0;-0.0;0.0}° · yaw {snap.YawDeg:+0.0;-0.0;0.0}°"));
+            label: InflowLabel(snap));
 
-        // 8. Quarter-Chord Sectional Hydrodynamic Force Vectors (Lift L', Drag D', Resultant R')
-        var forceArrows = new List<Arrow2D>(3);
-        SKPoint[]? parallelogram = null;
+        // 8. The section's lift at the quarter chord, where the result has one. The length is the section's Cl, full at 1. A slice has no
+        //    drag arrow: no result behind it computes a section drag that this view may show (FR-325).
+        var forceArrows = new List<Arrow2D>(1);
         var f = snap.Forces;
-        if (ShowForceVectors)
+        if (ShowForceVectors && double.IsFinite(f.LocalCl))
         {
-            double maxForce = Math.Max(25.0, f.ResultantPerMeterN);
-            double maxArrowPx = Math.Clamp(Math.Min(availW, availH) * 0.34, 65.0, 148.0);
-            double pxPerNewtonPerM = maxArrowPx / maxForce;
-
-            double liftPx = Math.Clamp(Math.Abs(f.LiftPerMeterN) * pxPerNewtonPerM, 14.0, maxArrowPx);
-            double liftSign = f.LiftPerMeterN >= 0 ? 1.0 : -1.0;
-            var liftTip = new SKPoint(
-                (float)(acScreen.X + f.LiftDirX * liftPx * liftSign),
-                (float)(acScreen.Y - f.LiftDirZ * liftPx * liftSign));
-
-            // Exaggerate small profile-drag arrow floor slightly (min 24 px) so drag direction & magnitude are always readable alongside high L/D lift!
-            double dragPx = Math.Clamp(f.DragPerMeterN * pxPerNewtonPerM * 2.5, 24.0, maxArrowPx * 0.75);
-            var dragTip = new SKPoint(
-                (float)(acScreen.X + f.DragDirX * dragPx),
-                (float)(acScreen.Y - f.DragDirZ * dragPx));
-
-            var resTip = new SKPoint(
-                liftTip.X + (dragTip.X - acScreen.X),
-                liftTip.Y + (dragTip.Y - acScreen.Y));
-
-            // A Live GPU slice draws its forces as a picture: arrows without a number (Ruling 385 D3).
-            string liftText = snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits);
-            string dragText = snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.DragPerMeterN, PreferImperialUnits);
-            string resText = snap.IsLiveGpu ? "" : string.Create(CultureInfo.InvariantCulture, $" {FormatLinearForce(f.ResultantPerMeterN, PreferImperialUnits)} (L/D {f.GlideLd:0.0})");
-
-            forceArrows.Add(MakeArrow(acScreen, liftTip, pal.Primary, 3.2f, headSize: 9.5f, label: "Lift" + liftText));
-            forceArrows.Add(MakeArrow(acScreen, dragTip, pal.Warning, 2.8f, headSize: 8.5f, label: "Drag" + dragText));
-            forceArrows.Add(MakeArrow(acScreen, resTip, pal.Station, 2.6f, headSize: 8.5f, label: "Resultant" + resText));
-            parallelogram = [liftTip, resTip, dragTip, resTip];
+            double liftPx = Math.Clamp(f.LocalCl, -1.0, 1.0) * Math.Clamp(Math.Min(availW, availH) * 0.34, 65.0, 148.0);
+            var liftTip = new SKPoint((float)(acScreen.X + f.LiftDirX * liftPx), (float)(acScreen.Y - f.LiftDirZ * liftPx));
+            // A Live GPU slice draws its lift as a picture: an arrow without a number (Ruling 385 D3).
+            forceArrows.Add(MakeArrow(acScreen, liftTip, pal.Primary, 3.2f, headSize: 9.5f, label: "Lift" + (snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits))));
         }
 
         // 9. HUD & Colorbar Captions
@@ -572,25 +546,31 @@ public sealed class StudioSlice2DViewportControl : Control
             $"2D Slice η {snap.Eta:+0.00;-0.00;0.00} ({snap.SpanMeters * 1000.0:+0;-0;0} mm) · {modeTitle} · {snap.ProvenanceBadge}");
 
         bool screened = LiveGpuEstimate.Covers(snap.AlphaDeg + snap.PitchDeg, snap.YawDeg);
-        string reversalPart = screened ? " · " + LiveGpuEstimate.Reversal(true, snap.HasSeparation) : "";
+        string reversalPart = IsSolved(snap) ? " · " + (snap.HasSeparation ? "the wall shear turns against the flow here" : "the wall shear stays with the flow here") // COPY-1952
+            : screened ? " · " + LiveGpuEstimate.Reversal(true, snap.HasSeparation) : "";
 
+        string point = snap.IsLiveGpu
+            ? string.Create(CultureInfo.InvariantCulture, $"Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}°")
+            : string.Create(CultureInfo.InvariantCulture, $"Speed {snap.SpeedKnots:0.0} kn and AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° {OwnPoint(snap)}"); // COPY-1951
         string hudSubline = string.Create(
             CultureInfo.InvariantCulture,
-            $"Chord {snap.ChordMeters * 1000.0:0.0} mm · t/c {snap.ThicknessRatio * 100.0:0.0}% · {snap.ProfileId} · Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}°{reversalPart}");
+            $"Chord {snap.ChordMeters * 1000.0:0.0} mm · t/c {snap.ThicknessRatio * 100.0:0.0}% · {snap.ProfileId} · {point}{reversalPart}");
 
-        string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters);
-        string hudForcesLine = snap.IsLiveGpu ? "" : string.Create(
+        string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters)
+            + (Math.Abs(snap.YawDeg) > 1e-9 ? " · " + LiveGpuEstimate.YawNotInPressure : "");
+        string hudForcesLine = snap.IsLiveGpu ? "" : !double.IsFinite(f.LocalCl) ? "" : string.Create(
             CultureInfo.InvariantCulture,
-            $"Sectional Forces: Lift {FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits)} (Cl {f.LocalCl:+0.000;-0.000;0.000}) · Drag {FormatLinearForce(f.DragPerMeterN, PreferImperialUnits)} (Cd {f.LocalCd:0.0000}) · L/D {f.GlideLd:0.0} · Crossflow {FormatLinearForce(f.CrossflowSidePerMeterN, PreferImperialUnits)}");
+            $"Section lift {FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits)} (Cl {f.LocalCl:+0.000;-0.000;0.000})"); // COPY-1949
 
-        (string cbTitle, string cbLow, string cbHigh, SKColor[] cbStops) = mode switch
+        // The field around the section is made in this view, on a solved run too, so no bar has a scale.
+        (string cbName, string cbLow, string cbHigh, SKColor[] cbStops) = mode switch
         {
-            Slice2DVisualizationMode.PressureAndSeparation => ("Pressure coeff Cp", "suction", "stagnation", VikStops),
-            Slice2DVisualizationMode.VorticityAndWakeShear => ("Shear & crossflow swirl", snap.IsLiveGpu ? "calm" : "0.0 calm", snap.IsLiveGpu ? "core" : "1.0 core", BatlowStops),
-            Slice2DVisualizationMode.CavitationMargin => ("Cavitation screen, " + LiveGpuEstimate.ColoursOnly, "low margin", "high margin", BatlowStops),
-            _ when snap.IsLiveGpu => ("Local speed, " + LiveGpuEstimate.ColoursOnly, "slow", "fast", BatlowStops),
-            _ => ("Local speed |U| / U_inf", "0.35x", "1.80x", BatlowStops)
+            Slice2DVisualizationMode.PressureAndSeparation => ("Pressure", "suction", "stagnation", VikStops),
+            Slice2DVisualizationMode.VorticityAndWakeShear => ("Shear & crossflow swirl", "calm", "core", BatlowStops),
+            Slice2DVisualizationMode.CavitationMargin => ("Cavitation screen", "low margin", "high margin", BatlowStops),
+            _ => ("Local speed", "slow", "fast", BatlowStops)
         };
+        string cbTitle = cbName + ", " + LiveGpuEstimate.ColoursOnly; // COPY-1953
 
         sw.Stop();
         var stats = new StudioSlice2DRenderStats(
@@ -629,7 +609,6 @@ public sealed class StudioSlice2DViewportControl : Control
             wallArrows,
             sepSegments.ToArray(),
             forceArrows,
-            parallelogram,
             inflowArrow,
             hudHeadline,
             hudSubline,
@@ -641,6 +620,22 @@ public sealed class StudioSlice2DViewportControl : Control
             cbStops,
             null,
             stats);
+    }
+
+    private static bool IsSolved(LiveSlice2DFluidSnapshot snap) => snap.ProvenanceBadge == LiveSlice2DSynthesizer.SolvedBadge;
+
+    /// <summary>A result that is not live has its own point, not that of the sliders, and records no pitch and no yaw.</summary>
+    private static string OwnPoint(LiveSlice2DFluidSnapshot snap) => IsSolved(snap) ? "of this run" : "of this preview";
+
+    /// <summary>The inflow's speed and angles. The effective angle is the station's own, and is left out where none is recorded.</summary>
+    private static string InflowLabel(LiveSlice2DFluidSnapshot snap)
+    {
+        if (!snap.IsLiveGpu)
+            return string.Create(CultureInfo.InvariantCulture, $"Inflow {snap.SpeedKnots:0.0} kn · α {snap.AlphaDeg:+0.0;-0.0;0.0}°, {OwnPoint(snap)}"); // COPY-1950
+        string angle = double.IsFinite(snap.Forces.EffectiveAlphaDeg)
+            ? string.Create(CultureInfo.InvariantCulture, $"eff α {snap.Forces.EffectiveAlphaDeg:+0.0;-0.0;0.0}°") // COPY-1945
+            : string.Create(CultureInfo.InvariantCulture, $"α {snap.AlphaDeg + snap.PitchDeg:+0.0;-0.0;0.0}°, angle at the section not recorded"); // COPY-1946
+        return string.Create(CultureInfo.InvariantCulture, $"Inflow {snap.SpeedKnots:0.0} kn · {angle} · yaw {snap.YawDeg:+0.0;-0.0;0.0}°");
     }
 
     private static string FormatLinearForce(double newtonsPerMeter, bool imperial)
@@ -844,14 +839,7 @@ public sealed class StudioSlice2DViewportControl : Control
                 canvas.DrawCircle(d.AcPoint, 4.2f, acPaint);
             }
 
-            // 8. Hydrodynamic Force Vectors (Lift, Drag, Resultant) & Parallelogram
-            if (d.ForceParallelogramLines is { Length: 4 } para)
-            {
-                using var dash = SKPathEffect.CreateDash([4f, 4f], 0f);
-                using var paraPaint = new SKPaint { IsAntialias = true, IsStroke = true, StrokeWidth = 1.15f, Color = pal.Ink.WithAlpha(145), PathEffect = dash };
-                canvas.DrawPoints(SKPointMode.Lines, para, paraPaint);
-            }
-
+            // 8. The section's lift
             foreach (var fa in d.ForceVectors)
                 DrawArrow(canvas, fa, tfBold, 12.0f, pal.SurfaceCard);
 

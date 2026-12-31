@@ -105,7 +105,8 @@ public static class CfdRunProjection
                 ResidualSummary: intact ? run.ResidualSummary : null,
                 Resources: run.Resources,
                 BackendLabel: backendLabel,
-                CanResume: intact && run.Checkpoint?.HarvesterValidated == true && run.CurrentState != CfdRunState.Completed,
+                CanResume: intact && run.CurrentState != CfdRunState.Completed
+                    && CfdResumeGate.RecordRefusal(run, run.BackendPin.Backend == "su2" ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi) is null,
                 AlphaDeg: run.Op.AlphaDeg,
                 SpeedMs: run.Op.Speed));
         }
@@ -175,6 +176,7 @@ public static class CfdRunProjection
         {
             "MESH-GATE-FAIL" => MeshGateNextStep(run),
             "CFD-NO-OUTPUTS" => "Inspect solver log excerpt for early abort and verify function-object output paths before retrying.",
+            CfdCasePipelineService.OutputLostCode => "The solver's output did not reach the app. Choose Retry sample. If it happens again, open Solver setup and check the solver.", // COPY-2012
             "CFD-HARVEST-COLUMNS" => "Verify solver postProcessing output format matches pinned backend version before retrying.",
             "CFD-CHECKPOINT-INVALID" => "Checkpoint is incomplete or mismatched; use Retry sample for a clean start.",
             "CFD-UNSUPPORTED-PHYSICS" => "Switch to a backend supporting the requested physics or disable multiphase flags.",

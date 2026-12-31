@@ -298,7 +298,7 @@ public static class RequirementScorecard
               .Append(" speed=").Append(Fmt(op.SpeedKn, "0.0")).Append(" kn")
               .Append(" alpha=").Append(Fmt(op.AlphaDeg, "0.00")).Append(" deg")
               .Append(" CL=").Append(Fmt(op.Cl, "0.000"))
-              .Append(" CD=").Append(Fmt(op.Cd, "0.0000"))
+              .Append(" CD=").Append(op.Cd > 0 ? Fmt(op.Cd, "0.0000") : "Unavailable_section_drag_missing")
               .Append(" Re_MAC=").Append(FmtSci(op.ReMac));
             if (op.WingOnlyLd is { } ld) sb.Append(" wing_only_LD=").Append(Fmt(ld, "0.0"));
             if (op.Ncrit2Ld is { } n2) sb.Append(" Ncrit2_LD=").Append(Fmt(n2, "0.0"));

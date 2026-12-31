@@ -418,6 +418,8 @@ public static class CfdRunRecords
             RequireFinite(rs.MaxInitialResidualRatio, rs.ClWindowMean, rs.CdWindowMean, rs.CmWindowMean,
                 rs.ClHalfBandUi, rs.CdHalfBandUi, rs.ClHalfBandCap, rs.CdHalfBandCap, rs.ClDriftToCome, rs.CdDriftToCome);
             Guard.Require(rs.AveragingWindowIterations >= 0 && rs.TurbulenceBoundingCountInWindow is null or >= 0, "DOC-SCHEMA");
+            // The criterion needs a count of zero, so a record that met it with no count contradicts itself (Ruling 403, RL r2).
+            Guard.Require(!rs.CriterionMet || rs.TurbulenceBoundingCountInWindow is not null, "DOC-SCHEMA");
         }
 
         if (run.Checkpoint is { } cp)
