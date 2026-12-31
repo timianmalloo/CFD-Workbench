@@ -18,21 +18,33 @@ summary: >-
 
 # Design: the speed, angle and water of the local verdict
 
-Ruling 424, D1 (2). The hydrodynamics lens read `08491357`: clear with changes; they are in this text, with its later decision on the method envelope. Code read: main `ea97b7f6`, and `8w/cn-r4-council-loop` ("CN r4") at `d8d4ae75`, not final. **V** = read or run by the author; **I** = inferred. Measured in a Release build on the nine seeds and one made wing (115 mm root, no file of a person), salt water, 15 and 22 °C.
+Ruling 424, D1 (2). The hydrodynamics lens read `08491357`: clear with changes; they are in this text, with its later decisions on the method envelope and on a stated range. Code read: main `ea97b7f6`, and `8w/cn-r4-council-loop` ("CN r4") at `d8d4ae75`, not final. **V** = read or run by the author; **I** = inferred. Measured in a Release build on the nine seeds and one made wing (115 mm root, no file of a person), salt water, 15 and 22 °C.
 
 ## 1. Speed
 
-**Rule.** Take the stated speed nearest to the middle of the cruise band; at a tie, the lower. With none stated, take the middle. The band is that of the preset that seeded the wing (`RecipeStatus().PresetId`), else of the brief's discipline. The brief alone will not do: it starts as `wingfoil-race`, and `/seed surf` does not change it (V).
+**Rule for single speeds.** Take the stated speed nearest to the middle of the cruise band; at a tie, the lower. With none stated, take the middle. The band is that of the preset that seeded the wing (`RecipeStatus().PresetId`), else of the brief's discipline. The brief alone will not do: it starts as `wingfoil-race`, and `/seed surf` does not change it (V).
 
-**Why.** This choice does not depend on the shape, so an edit does not move it, and near cruise the angle that carries the load is small (section 2). Rejected: the middle of a stated range (15 of 10 to 20; CN r4 marks it as added, nobody stated it); the highest stated speed (at 20 kn and 15 °C, 6 of 9 seeds have no drag, by the survey of ST r1c); the highest stated speed with a drag (moves with the chord).
+**Rule for a stated range** ("10 to 20 kn"). Take the speed inside it nearest to the middle of the cruise band. If that has no answer, take the nearest whole knot inside the range that has one, or the end of the span when no whole knot lies there. Text A5 names it. Two single speeds stay two points. With a range and a single speed, the range goes first.
 
-**The chosen speed has no drag:**
+**A stated cruise range** ("10 to 20 kn, cruise 14 to 16 kn") takes the place of the discipline's band in every rule here: the person named it cruise, and that is better evidence than a preset. The verdict takes its middle, 15 kn; then the nearest whole knot inside 14 to 16 that has an answer; then the wider range. Text A6 names it. A cruise range alone works the same way, and a single cruise speed is a range with equal ends: "cruise 14 kn" gives 14 kn, with text A. A cruise range outside the wider range is a conflict of the brief: it still goes first, since each value was stated.
+
+**Why.** This choice does not depend on the shape, so an edit does not move it, and near cruise the angle that carries the load is small (section 2). Rejected: a speed between two single stated speeds (nobody stated it); the highest stated speed (at 20 kn and 15 °C, 6 of 9 seeds have no drag, by the survey of ST r1c); the highest stated speed with a drag (moves with the chord).
+
+**A single speed has no drag:**
 1. Another stated speed has one: take the next nearest that has, and say so (text B; B2 when no angle carried the load; B4 when the load took the wing outside the lift method). If it lies outside the cruise band, text B3 is added. Race seed, 22 °C, 10 and 20 kn: 20 has none, 10 has one (V).
-2. Else stay, and name the highest speed with a drag (text C). A strip's Re is speed × chord / viscosity and holds no angle (V, `StripCoupler.cs:47`), so the widest strip gives the limit at any angle. It is rounded down to 0.1 kn. The angle does change with speed, so the speed is **confirmed at its own angle**: one trim and one estimate there. At 2.5° the limit was right for all nine seeds: a drag there, none 0.1 kn above (V). If it is not confirmed: text D.
+2. Else stay, and name the span that has an answer (text S). The same holds for a range with no answer inside.
 
-With none stated, the middle has a drag on all nine seeds at 15 °C, but at 22 °C not on freeride, windfoil and efoil (V). Then the verdict stays at the middle with text C (lens).
+**The span, without a search over speeds.** At a fixed angle the lift coefficient of the lattice does not depend on speed, so each limit gives one speed:
+- low end: the speed where the load needs 10°, or the largest angle inside the method envelope if that is less; and the narrowest strip at Re 50,000;
+- high end: the widest strip at Re 1,000,000 (Re holds no angle; V, `StripCoupler.cs:47`); and the speed where the load needs −4°.
 
-**Where the stated speeds come from.** CN r4 gives them: `StudioWorkspaceView.StatedSpeedsKn` and `WingDesignBrief.StatedSpeedsKn` (null when a caller did not say). They hold only what the person stated: no added, wind or refused speed. They are not stored; after a restart they come from the stored words through the one reader, or from the typed `--speeds-kn`. This round reads the first one and never the text. At the time of writing the field is neither committed nor tested; nothing is built on it before the Coordinator gives its hash. The document's `@stated` tag is no substitute: the default brief gives a 28 kn cavitation goal that tag, and nobody typed it (V, `StudioWorkspaceView.axaml.cs:154`).
+Both ends are rounded inwards to 0.1 kn and each is **confirmed by one trim and one estimate at its own angle**. Tested on the ten wings at 15 and 22 °C (V): **no gap at any of the 164 whole knots inside**. That nothing between them fails is inferred. All 20 high ends answer, and 0.1 kn more has no drag. Of the 20 low ends 18 answer; the two of the downwind seed (8.5 kn) end in I, because the trim stops within 1 % of the load and so lands just past the limit. So a low end that is not confirmed moves up by 0.1 kn, once. On three wings 0.1 kn below the low end still answers, for the same reason: the low end is on the safe side there. If an end is not confirmed, or the low end is above the high end: text D.
+
+**The bound.** A speed is tried only inside the span, so the first try should answer. At most three speeds are tried; then the verdict stays at the first with its reason and text D. The tries stay inside the span, where the test found an answer each time. The cap is for a wing outside the test.
+
+With none stated, the middle has a drag on all nine seeds at 15 °C, but at 22 °C not on freeride, windfoil and efoil (V). Then the verdict stays at the middle with texts C and S (lens).
+
+**Where the stated speeds come from.** CN r4 gives them: `StudioWorkspaceView.StatedSpeedsKn` and `WingDesignBrief.StatedSpeedsKn` (null when a caller did not say). For a range CN r4 gives `StatedSpeedRangeKn`, a `WingSpeedRange(LowKn, HighKn)` or null, in memory only, with its second commit. "At least 12, at most 18" is a range, "10 and 20 kn" is not, and two unnamed ranges give null. For cruise it gives `StatedCruiseRangeKn` in the same form, with equal ends for a single stated cruise speed. The document's `cruise_speed` will not do: it holds one derived middle. The speeds hold only what the person stated: no added, wind or refused speed. They are not stored; after a restart they come from the stored words through the one reader, or from the typed `--speeds-kn`. This round reads these members of the Studio view and never the text. When this was written they were neither committed nor run; nothing is built on them before the Coordinator gives the hash. The document's `@stated` tag is no substitute: the default brief gives a 28 kn cavitation goal that tag, and nobody typed it (V, `StudioWorkspaceView.axaml.cs:154`).
 
 ## 2. Angle and water
 
@@ -71,9 +83,9 @@ Measured at 15 °C, against the front-wing load of the preset (V; here the angle
 | efoil | 24.5 / 24.7 | 25.3 / C | C / C | C / C |
 | made wing, 115 mm root | H / H | 26.4 / 26.8 | 28.0 / 28.4 | 26.3 / C |
 
-- **The envelope is not the question at cruise.** Text I came up in none of the 80 cases: 51 assessed, 25 C, 4 H. The hardest case kept inside, the windfoil seed at 10 kn, with a strip lift coefficient of 0.94 (limit 1.0) and 8.7° from zero lift (limit 10°). On these wings the bracket ends first. A wing with more camber or twist can still meet text I (I).
+- **The envelope is not the question at cruise.** Text I came up in none of the 80 cases: 51 assessed, 25 C, 4 H. The hardest case kept inside, the windfoil seed at 10 kn, with a strip lift coefficient of 0.94 (limit 1.0) and 8.7° from zero lift (limit 10°). Correction: `4dac4656` said that the bracket of 10° ends first. The span test shows the opposite for all nine seeds: the envelope sets their low end, between 7.0 and 11.1 kn. Only the made wing meets 10° first, at 10.8 kn. So text I does come up, just below cruise (V).
 - **What removes a verdict is Re.** At the middle of the band all ten wings are assessed at 15 °C, and seven at 22 °C; freeride, windfoil and efoil read C.
-- **One brief ends with no drag at all:** the made wing, 10 and 20 kn, 22 °C. At 10 kn no angle carries the load (H), at 20 kn Re is too high (C), though 16 kn is assessed. By rule 2 the verdict stays at 10 kn with text H, which names no way out. Proposed: text H also ends with "In this water, {top} kn is the highest speed with a drag.", confirmed as for text C.
+- **The case that gave the rule for a range:** the made wing, 10 to 20 kn, 22 °C. At 10 kn no angle carries the load (H), at 20 kn Re is too high (C). The range gives 13.5 kn, the middle of the downwind band: L/D 26.8 (V).
 
 **Water.** Kind, temperature and density from one row of the water table, as the brief states. Today a fresh-water brief gets fresh viscosity with sea density, and 0.45 m overrides a stated depth (V). With no depth stated, 0.45 m stays and is listed as an assumption.
 
@@ -85,19 +97,24 @@ Braces are values. COPY-2300 to 2319 belong to this round.
 |---|---|---|
 | A | beside a local value | {kn} kn, stated in the brief · {angle}°, the angle that carries {W} N · {salt or fresh} water, {t} °C |
 | A2 | same, none stated | {kn} kn, middle of the {discipline} cruise band ({min} to {max} kn) · {angle}°, the angle that carries {W} N · {salt or fresh} water, {t} °C |
-| A3 | the angle in A and A2, assumed load | {angle}°, the angle that carries an assumed {W} N |
+| A5 | same, from a range | {kn} kn, inside your range of {a} to {b} kn · then as A |
+| A6 | same, from a stated cruise range | {kn} kn, inside your cruise range of {a} to {b} kn · then as A |
+| A3 | the angle in A, A2, A5 and A6, assumed load | {angle}°, the angle that carries an assumed {W} N |
 | A4 | the same, no load | {angle}° fixed angle, no load given |
 | B | under the glide row | The brief also states {first} kn. A part of the wing has no section drag there, so this verdict is at {kn} kn. |
 | B2 | same, no angle | The brief also states {first} kn. No angle from −4° to 10° carries {W} N there, so this verdict is at {kn} kn. |
 | B4 | same, outside the method | The brief also states {first} kn. Carrying {W} N there takes part of the wing beyond what the lift method covers, so this verdict is at {kn} kn. |
-| B3 | after B, B2 or B4, outside the band | {kn} kn is outside the {discipline} cruise band ({min} to {max} kn). |
-| C | in place of a drag | Not assessed at {kn} kn: a part of the wing has no section drag, because {reason}. In this water, {top} kn is the highest speed with a drag. |
-| D | same, none found | Not assessed at {kn} kn: a part of the wing has no section drag, because {reason}. No speed with a drag was found in this water. |
+| B3 | after B, B2 or B4, outside the band | {kn} kn is outside the {discipline} cruise band ({min} to {max} kn). With a stated cruise range: outside your cruise range ({a} to {b} kn). |
+| C | in place of a drag | Not assessed at {kn} kn: a part of the wing has no section drag, because {reason}. |
+| S | after C, H or I | The method can assess this wing from {lo} to {hi} kn with this load, in this water. That is the reach of the method, not the wing's speed range. |
+| D | in place of S, none found | No speed with an answer was found for this load in this water. |
 | E | once on the view | The front wing carries the whole load; the tail's share is not modelled. |
 | F | glide row, assessment | Lift-to-drag ratio of the front wing alone at this speed and angle; mast, fuselage and tail are not in it. The brief sets no target for it. |
 | G | old decision record | Lift {L} N, speed not recorded. Drag not shown: older drags could leave out a part of the wing. |
 | H | in place of drag and L/D | Not assessed at {kn} kn: no angle from −4° to 10° carries {W} N. At 10° the wing lifts {L} N. |
 | I | in place of drag and L/D | Not assessed at {kn} kn: carrying {W} N takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load. |
+| J | in place of the rows, while it runs | Working out the local verdict… |
+| K | two verdicts at different speeds | Not compared: {kn1} kn and {kn2} kn. |
 
 Lift beside load is gone: the angle now makes them equal. If the wing lifts too much even at −4°, text H says "At −4°".
 
@@ -118,16 +135,34 @@ Without a brief speed, the Live GPU and flow previews start from the verdict's s
 
 ## 5. What holds the point
 
-- **Assistant's ledger:** speed and angle come from the same estimate (V). Added: water temperature, highest speed with a drag, the speed passed over, the band ends. Without them the number guard would withhold a reply that repeats texts A2 to C (I).
+- **Assistant's ledger:** speed and angle come from the same estimate (V). Added: load, water temperature, the ends of the span and of a stated range, the speed passed over, the band ends. Without them the number guard would withhold a reply that repeats texts A2 to C (I).
 - **Notebook:** it does **not** hold the local verdict. It computes its own take-off, glide and drop points (V, `NotebookCandidateRunner.cs:313-341`), so the contract's check there falls (Coordinator); ledger, table, `/analyze` and decision record take its place.
 - **Compare:** reads 3D run records only (V). No change.
 - **Stored records:** the estimate is not stored. A decision stores its lift, drag and take-off without a point (V, `.Session.cs:253-258`); new ones add speed, angle, load and water. **Older drags do not stay true:** at `d1a93a36` the sum skipped strips without data (V), so it can read low. The bytes stay; text G is shown. A stored L/D or glide status without a speed is hidden too; no decision written so far holds one (V, `.Session.cs:245-258`).
 - **Memory:** three setup paths change the brief and keep the old estimate (V, `.axaml.cs:2997`, `:3025`, `:6100`), as the cache key is the shape alone. The key becomes shape, brief and point, also for the assistant's rewritten verdict.
-- **Cost** (V, beside other work): one verdict with the trim takes 2.2 s (median; 2.0 to 2.7 s, the first after a start 3.8 s), against about 1.0 s for the estimate alone. The parts: trim 0.3 s (3 to 11 lattice solutions, with placing the stations), envelope 0.9 s, estimate 1.0 s. The envelope's time goes into the zero-lift angles, which do not depend on speed, so they are taken once for each shape. Each further speed that is tried, and the confirmation of text C, then costs about 1.3 s (calculated). It runs off the UI thread where it does so today; `/verdict`, `/analyze`, `/seed` and an edit wait for it on the UI thread (V, `EvaluateCurrentWingLocally`), as they do now for 1.0 s. A stated speed above the Re limit is skipped without either.
+- **Cost** (V, beside other work): one verdict with the trim took 2.2 s (median of the first probe), of which 0.9 s are the zero-lift angles. They do not depend on speed, load or water, so they are taken once for each shape, and the stations with them. The span takes 0.5 s more (4 to 16 lattice solutions), once for each shape, load and water. So (V for the parts, sums calculated): a first verdict on a new shape about 2.3 s; a new speed on the same shape about 1.3 s; text S adds its two ends, 2.6 s. **Worst case about 9 s:** the shape and the span (1.0 s), three tries (3.9 s), the two ends and one step of the low end (3.9 s). That is why it runs off the UI thread and can be cancelled.
+
+**Two local verdicts side by side.** The lens: two wings are compared at one speed only. Every place found (V, by search for the estimate, the decision metrics and each delta):
+
+| Place | Fate |
+|---|---|
+| `/analyze`: the open wing's lift and drag above the lift and drag of the last decision (`.Performance.cs:146`, `:171-175`) | both show their speed; at different speeds the decision's lift, drag and take-off give way to text K |
+| Assistant's ledger for `/explain` on the last decision: the decision's "Drag" and the open wing's "drag" in one list (`StudioOrchestrator.cs:945-958`) | the decision's facts are named "last decision …" with their speed; at different speeds, or with none stored, its lift, drag and take-off stay out |
+| Transcript before and after an edit | two texts, no difference drawn; each names its own speed |
+| Assistant's rewritten verdict | one verdict; dropped when shape, brief or speed changes |
+| `/analyze`: "Candidate drag" of a recipe wing under the local drag (`.Performance.cs:168`) | another quantity, a mean over the brief's speeds; the line says so |
+| Goal row "local, 3D, δ" | the local side is taken at the 3D run's own speed and angle already (`SamePoint`); no change |
+| `/compare rA rB`, "Revisions vs brief goals", before and after a promotion | shape data, 3D runs and the scorecard's own estimate; no local verdict (V). No change; a check holds that none enters |
+
+**Off the UI thread.** One function works out the verdict; all callers use it: `/verdict`, `/analyze`, `/seed`, edits, and also `/compare`, `/explain`, promotion, Re-evaluate and Retry (V: ten calls of `EvaluateCurrentWingLocally`).
+- Its key is shape, brief and speeds. A new key cancels the older run, and the cancellation reaches the lattice and the section data, which get none today (V, `EvaluateLocal`).
+- The old answer goes from the view, the ledger and the table at once, and text J stands there. Only a run whose key is still the current one may write.
+- `/verdict`, `/analyze`, `/compare` and `/explain` wait for it without holding the thread. `/seed`, an edit and a promotion return at once.
+- An edit writes the proof fact P2 from the stiffness sizing in the same call today (V, `.axaml.cs:3396`). It is written when the run ends, for the revision it belongs to. A cancelled run writes none, and P2 stays open for that revision.
 
 ## 6. Seam for the flagged drag (way B)
 
-One function answers "what drag has this wing at this speed": a drag, or none with a reason. Way B adds its `FlaggedSectionDrag` there as a third answer; the chosen speed then stays, and its drag decides nothing. Not built here, and no second limit: the limit is `NeuralFoilPolarSource.ReynoldsMax`.
+One function answers "what drag has this wing at this speed": a drag, or none with a reason. Way B adds its `FlaggedSectionDrag` there as a third answer; its drag decides nothing. The high end of the span stays at the checked range. Not built here, and no second limit: the limit is `NeuralFoilPolarSource.ReynoldsMax`.
 
 ## 7. Files and checks
 
@@ -135,11 +170,15 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 
 | Check | Fault that makes it red |
 |---|---|
-| `LocalPoint_BriefOf10To20_HasADragAtAStatedSpeed`: nine seeds, 15 and 22 °C | 25 kn, or the added 15 kn |
+| `LocalPoint_TwoSpeeds10And20_HasADragAtOneOfThem`: nine seeds, 15 and 22 °C | 25 kn, or the added 15 kn |
+| `LocalPoint_StatedRange_AnswersInside`: 10 to 20 kn, root 115 mm, 22 °C gives a drag at 13.5 kn; **first check of the build** | take the two ends as points |
+| `LocalPoint_StatedCruiseRange_GoesBeforeTheBand`: 10 to 20 kn, cruise 14 to 16 kn gives 15 kn | the middle of the discipline's band, 13.5 kn |
+| `LocalPoint_StatedRange_FallsToTheNearestThatAnswers`; two single speeds do not | step outside the range, or treat two single speeds as a range |
 | `LocalPoint_NoneStated_IsTheMiddleOfTheSeedsBand` | 18 kn, or the race band for a surf seed |
 | `LocalPoint_AnEditDoesNotMoveTheSpeed`: two chords, both with a drag | choose the highest speed with a drag |
 | `LocalPoint_PassedOverSpeedIsNamed` | text B left out |
-| `LocalPoint_NoDrag_NamesTheHighestThatHasOne`, at its own angle | round up; or confirm at the angle of the first speed |
+| `LocalPoint_Span_BothEndsAnswerAndNoneAboveTheHighEnd`: ten wings, 15 and 22 °C, each whole knot inside | round outwards, or take the low end from Re alone |
+| `LocalPoint_TriesAreBounded` | search knot by knot |
 | `LocalPoint_AngleCarriesTheLoad`: lift within 1 % of the load | 2.5°, or a straight line through 0° and 4° |
 | `LocalPoint_NoAngleCarriesIt_HasNoDragAndNoRatio` | fall back to 2.5°, or stop at 10° and show its L/D |
 | `LocalPoint_OutsideTheMethod_HasNoDragAndNoRatio`, after the next stated speed | keep the L/D with a warning, or count the tip strips that are not judged |
@@ -147,13 +186,15 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 | `LocalPoint_DragHoldsInducedAndSection` | leave the induced part out |
 | `LocalPoint_WaterAndDepthAreTheBriefs`: fresh, 22 °C, 0.6 m | density 1026.02, or depth 0.45 m |
 | `Verdict_GlideWithoutTargetIsNotMet` | status "Met", or text F without "front wing alone" |
-| `StudioVerdict_EverySurfaceHoldsOnePoint` (Desktop) | one surface keeps 12.86 m/s, or the ledger lacks {top} |
+| `StudioVerdict_EverySurfaceHoldsOnePoint` (Desktop) | one surface keeps 12.86 m/s, or the ledger lacks {lo} or {hi} |
 | `StudioVerdict_ANewBriefReplacesTheEstimate` (Desktop), also by a setup answer | cache key without the brief |
+| `StudioVerdict_TwoSpeedsAreNotCompared` (Desktop): `/analyze`, `/explain` ledger | print both drags |
+| `StudioVerdict_WindowAnswersWhileItRuns` (Desktop), for all four calls, in the shape of `Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive`: 20 ticks or more, worst gap under 400 ms | work it out on the calling thread |
+| `StudioVerdict_ANewerEditCancelsTheOlderRun` (Desktop): the older run ends cancelled and writes nothing | drop the key check, or the token |
 | `StudioDecision_OldLocalDragIsNotShown` | the stored drag, L/D or glide status is printed |
 
 ## 8. Open
 
-1. Hydrodynamics and UX: may text H also name the highest speed with a drag (section 2)?
-2. Coordinator: about 2.2 s in place of 1.0 s on the UI thread. Accept it, or move those calls off the thread in this round?
-3. UX: the texts. Should A stand once above the rows, not beside each value?
-4. CN r4: `StatedSpeedsKn` asks the compiled wing brief first. Words adopted later without `/wing brief` leave that brief in place, so its older speeds would win (V, read in their open edits). The Studio files are free after their join.
+1. UX: the texts. Should A stand once above the rows, not beside each value?
+2. CN r4: `StatedSpeedsKn` asks the compiled wing brief first. Words adopted later without `/wing brief` leave that brief in place, so its older speeds would win (V, read in their open edits). The ends of the range must not do the same.
+3. The build waits for the join of CN r4.

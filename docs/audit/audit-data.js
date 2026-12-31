@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T01:40:54Z",
+  "generated": "2026-12-31T01:57:58Z",
   "audit": [
     {
       "actor": null,
@@ -60361,6 +60361,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "The lens's decision on the envelope and the measured outcomes in the ST r6 design",
       "done_when": "Table and time committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB4X2Z0FK5NHW15CG9JXVD45",
+      "shortname": "st-r6-design-4",
+      "datetime": "2026-12-31T01:57:58Z",
+      "session": "st-r6",
+      "prompt": "ST r6: a stated range, the span with an answer, two verdicts at one speed only, the verdict off the UI thread",
+      "summary": "No gap in 164 whole knots inside the spans of ten wings at two temperatures; 38 of 40 ends answer, two low ends need a step of 0.1 kn; worst case about 9 s, calculated.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the ST r6 design: stated range, span, comparison at one speed, off the UI thread",
+      "done_when": "Span tested on ten wings, text committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],
