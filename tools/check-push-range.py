@@ -448,7 +448,7 @@ def self_test() -> int:
     home_mac, home_win = f"/Us" + f"ers/{who}/work", f"C:{bs}Us" + f"ers{bs}{who}{bs}work"
     sid = "S-1-5-" + "21-1234567890-2345678901-3456789012"
     tar = io.BytesIO()
-    with tarfile.open(fileobj=tar, mode="w:") as archive:
+    with tarfile.TarFile(fileobj=tar, mode="w") as archive:
         item = tarfile.TarInfo("a.txt")
         body = home_mac.encode()
         item.size = len(body)
