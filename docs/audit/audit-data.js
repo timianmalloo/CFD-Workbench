@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T18:04:21Z",
+  "generated": "2026-12-31T19:13:53Z",
   "audit": [
     {
       "actor": null,
@@ -61322,6 +61322,33 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       }
+    },
+    {
+      "id": "al-01MB6RBPP00FA9VH9NX89MS3PQ",
+      "shortname": "gv-r3j",
+      "datetime": "2026-12-31T19:13:51Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3j-join-hosted into main",
+      "summary": "The hosted run holds the whole Desktop harness in four shares on x64 and ARM64; the join tool accepts a run (CFDW_HOSTED_RUN) only when its tree and parents are those of the merge on the laptop, every job is there and green, and every part of every cut suite ran once. The laptop keeps a list of timed checks (median of three, every figure in the audit entry) and of checks on the real graphics card, which refuse a software renderer, plus the readiness ring. The first switch back to Studio after an edit is a known miss with its figure, red over 3 s. The docs job runs the gates of join.json. Also: the 3 px tick, a race in the cube click, the reader check of join 39. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 433 D4 and D5, 436, 437, 442. A tools' join, alone and with the full ring of the laptop, since it changes what proves a join. Open rows: the repeat mode of the join tool, plain xunit tests that `whole` does not count, 154 waits with a bound of their own.",
+      "done_when": "Reader: GPT-6.3 Astra in two passes (both BLOCK, every example red first and mended), the last delta read by the Coordinator; author Opus 5.6.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-31T18:36:08Z",
+      "duration_seconds": 2263.0
     }
   ],
   "changes": [
