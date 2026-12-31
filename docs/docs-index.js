@@ -4793,7 +4793,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5bec0f2fd890e72e226cb034b9051bcdf4025e78bb3cf17d682bf96b3c4c2b54"
+      "sourceSha256": "eb2069171cafbce1b74866d1bb869b2968c425536e8cefd65feae84ef03831b3"
     },
     {
       "id": "design-compatible-fit",
@@ -5897,8 +5897,14 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         }
       ],
-      "diagrams": [],
-      "sourceSha256": "01fb2bec796867ea87a8fe864d097b66cef4b3ba2b55b37ec4a035e74343e266"
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "11.4.1 The thickness of a section at a station, and the camber line (delta of round ST r2b, 2026-12-30)",
+          "mermaid": "flowchart TD\n  A[Section mode: Thickness at station] --> B{Entry}\n  B -->|typed value| C{A number, above 0 % and below 100 %?}\n  B -->|Thicken, Thin, or an entry that starts with + or -| D[Present value plus or minus the step] --> C\n  C -->|no| R1[Refused at the field. Nothing commits]\n  C -->|yes| E{Fit: station = T, every other station holds}\n  E -->|others cannot hold| R2[COPY-1987]\n  E -->|lock or limit| R3[COPY-1988]\n  E -->|curve swings past the bound, or leaves its range, between stations| R4[COPY-1990. All stations is the way on]\n  E -->|solved| F{Station t/c from this section?}\n  F -->|yes| G[One step: curve and choice. COPY-1984 + 1985]\n  F -->|no| H[One step: curve. COPY-1984]\n  G --> I[Station outline drawn. Camber line has not moved]\n  H --> I\n  I -->|Undo| K[Back one step]\n  I -->|From this section, then From the Thickness curve| L[Target dropped. COPY-1986. Undo steps back]\n  I -->|Finish| M[One undo step in the views]\n  I -->|Cancel| N[Entry state]"
+        }
+      ],
+      "sourceSha256": "5f9677b229bf7c47883aef8756e8fa8f3caca4565560e43f25cf96febc846e77"
     },
     {
       "id": "design-m12d-catalog",
@@ -6039,6 +6045,36 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "6e740747c19fbb2f10f079f02dd51a792982fffd166d0b10de877389b9f7feed"
+    },
+    {
+      "id": "design-op-r2b-stated-stiffness-limit",
+      "path": "docs/proof/optimizer-frozen-stiffness/stated-limit.md",
+      "title": "OP r2b design: a stated stiffness limit, the stored rule, and the count of refused designs",
+      "type": "design",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "design",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "A person may state a tip deflection limit in percent of the semispan. It replaces the comparison with the starting wing. One optional member of the optimization definition names the rule. A build of the base refuses a project with that member (DOC-SCHEMA, shown as not recognised) and leaves the file unchanged. The optimizer and the goal seeker give the same value, bit for bit, for one wing, one load and one laminate.",
+      "tags": [
+        "optimizer",
+        "stiffness",
+        "fr-204",
+        "storage"
+      ],
+      "links": [
+        {
+          "to": "proof-optimizer-frozen-stiffness",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3a5daadb035da0232357cc797c37a60ec9ec552bdd1ff1ebcb7419477652327a"
     },
     {
       "id": "design-planform-point-verbs",
@@ -35633,7 +35669,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "efe4cff954b344d916aae22e89e9574adb7d76d36886374af5eb6337b5d7ea89"
+      "sourceSha256": "d78eaaa355d4bd618b5f7c1aa7d6b1401e19cc9ae045ffaf6ca74f4d8d59af5a"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -36465,6 +36501,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-local-sweeps"
+    },
+    {
+      "id": "surface-design-m12c-section-editor",
+      "path": "docs/design/m12c-section-editor.html",
+      "title": "M12C Section Editor",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m12c-section-editor"
     },
     {
       "id": "surface-design-process-honesty-ci-cadence",
@@ -37892,6 +37936,14 @@ window.DOCS_INDEX = {
       "artifactId": "architecture-solver-time"
     },
     {
+      "id": "surface-proof-optimizer-frozen-stiffness-stated-limit",
+      "path": "docs/proof/optimizer-frozen-stiffness/stated-limit.html",
+      "title": "Stated Limit",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "design-op-r2b-stated-stiffness-limit"
+    },
+    {
       "id": "surface-mockups-status-bar",
       "path": "docs/mockups/status-bar.html",
       "title": "Status bar — where reports go",
@@ -38068,5 +38120,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f34b637db76abc2c88754e773a5f312a228d62c6286a1f825f5624da1a7ba83d"
+  "graphSha256": "777430a4a7002e685876fb76ca6a83e5a16de06c7207da59e45257e68d6a7209"
 };
