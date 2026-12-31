@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T00:39:05Z",
+  "generated": "2026-12-31T02:06:11Z",
   "audit": [
     {
       "actor": null,
@@ -60297,6 +60297,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T00:13:28Z",
       "duration_seconds": 1536.0
+    },
+    {
+      "id": "al-01MB4XHZG9BG8CA5R7JSKRCF0C",
+      "shortname": "lets make sure that the \"fix\" for drag calculation but not validates is …",
+      "datetime": "2026-12-31T02:06:10Z",
+      "session": "prompt-log",
+      "prompt": "lets make sure that the \"fix\" for drag calculation but not validates is queued up to be built in these waves",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB4XJ015K8WY0W5AWC7R7E1V",
+      "shortname": "yes computed not validated",
+      "datetime": "2026-12-31T02:06:11Z",
+      "session": "prompt-log",
+      "prompt": "yes computed not validated",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
