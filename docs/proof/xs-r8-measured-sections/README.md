@@ -88,3 +88,12 @@ It cannot judge the drag at Ncrit 2 and 4, any drag in water, Re above 3e5 with 
 
 **So the two tunnels agree well enough to judge one thing: the drag at Re 2e5.** Their lift differs by an almost steady 0.02 to 0.05, which is what an offset of 0.2 to 0.4 degrees would give (Inferred). The rule is not changed for that.
 The planted faults are refused at every decided point: 10 % of drag, 0.5 degrees at Re 2e5, and the drag of 3e5 judged as 2e5.
+
+### 5.1 The second typing
+
+A second session typed the tables without seeing these; `compare.py` compares them. **All 154 rows of the counted tables and of the water table at 0.80e6 are equal**; no difference had to be settled. Its further rows are the falling angles, the points
+without drag and the speeds that are not used. Typed once only: the Illinois tables at Re 1e5 and above 3e5, the Langley table at 1e5 (all shown only), and both contours. The Illinois numbers also stand in the text of its PDF. The Langley ordinates agree with
+the column of differences printed beside them, where the text of the scan could not be read.
+
+**It found what the first typing had missed: the Illinois report has two lift tables for each speed.** The *drag run* gives lift with drag (used in section 5). The *lift run* gives lift alone, in half degrees. They differ by up to 0.04, about as much as Illinois and Langley do. The rule says "appendix B" and
+does not choose. The choice moves which lift points are decided, so the CFD lens makes it, before any lift of the estimate is printed. **Drag is not touched**: it needs the lift of the drag run beside it.

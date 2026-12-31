@@ -1,7 +1,7 @@
 """XS r8, the rule of README section 3 (stdlib only). From the repo root:
 
     py -3.15 docs/proof/xs-r8-measured-sections/check.py tables              the tunnels alone: their difference and U; and the planted faults
-    py -3.15 docs/proof/xs-r8-measured-sections/check.py judge <estimate>    the estimate of the probe against the tables
+    py -3.15 docs/proof/xs-r8-measured-sections/check.py judge <estimate> <drag|lift>    the estimate of the probe against the tables
 
 Exit 0 when the planted faults are refused. A point outside is a result and not an error.
 """
@@ -126,7 +126,7 @@ def tables(data):
     return planted(data)
 
 
-def judge(data, path):
+def judge(data, path, asked):
     estimate = defaultdict(list)
     with open(path, newline="") as stream:
         for r in DictReader(stream):
@@ -140,7 +140,7 @@ def judge(data, path):
                     continue
                 rows = list(errors(data, re, one, two))
                 counts = "COUNTED" if source == "product" and ncrit == 9 else "shown"
-                for quantity in ("drag", "lift"):
+                for quantity in (asked,):
                     mine = [r for r in rows if r[0] == quantity]
                     means = [r[3] for r in mine if r[5] in ("pass", "outside")]
                     print(f"\n{counts} {source} Ncrit {ncrit:g} Re {re} {quantity}: {len([r for r in mine if r[5] == 'pass'])} pass, {len([r for r in mine if r[5] == 'outside'])} outside, "
@@ -148,7 +148,7 @@ def judge(data, path):
                     if counts == "COUNTED" or source == "xfoil" and ncrit == 9:
                         for _, x, e, mean, u, verdict in mine:
                             print(f"  {x} | {'-' if e is None else f'{e[0]:+.3f} / {e[1]:+.3f} | {mean:+.3f}'} | U {u:.3f} | {verdict}")
-    for re in (*WATER, 800000):
+    for re in (*WATER, 800000) if asked == "lift" else ():
         for ncrit in (2.0, 4.0, 9.0):
             rows, line_ = estimate["B", re, ncrit, "product"], []
             for alpha in ANGLES:
