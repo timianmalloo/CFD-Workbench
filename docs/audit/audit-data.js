@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T06:18:51Z",
+  "generated": "2026-12-31T06:20:30Z",
   "audit": [
     {
       "actor": null,
@@ -60549,6 +60549,27 @@ window.AUDIT_DATA = {
       "outcome": "success",
       "compiled": false,
       "goal": "Take the hydrodynamics read of the cavitation row into the ST r6 design",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB5C3N4KJNSYQPPHPM2SXPB3",
+      "shortname": "st-r6-design-13",
+      "datetime": "2026-12-31T06:20:30Z",
+      "session": "st-r6",
+      "prompt": "ST r6: no Met, no Gap and no target without a stated speed; use the wing of CN r4 beside the made one",
+      "summary": "Without a stated speed the row gives figures and words only; the build's checks run on two wings.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The cavitation row without a stated speed only informs",
       "done_when": "Committed, docs index last, check-docs at 0",
       "tier": "T1"
     }

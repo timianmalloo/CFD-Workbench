@@ -91,13 +91,13 @@ Measured at 15 °C, against the front-wing load of the preset (V; here the angle
 
 **The cavitation row** (cleared by the hydrodynamics lens with changes; they are in this text). Today the row takes its critical speed from the same estimate as the drag (V, `StudioOrchestrator.cs:295-321`) and names no point. A critical speed holds for one angle, and at the top speed the wing flies at a smaller angle than at cruise. So the row is screened at up to three speeds, each at the angle that carries the load *there*, in the brief's water and depth:
 1. the stated cavitation speed, else the stated top speed: the upper end of a range, or the highest single speed;
-2. the lowest stated speed that trims inside the method, since the pressure peak at the nose governs there. In a stated range this is its lower end, or, where that does not trim, the lowest speed of the range inside the span of text S (the author's reading of the lens);
+2. the lowest stated speed that trims inside the method, since the pressure peak at the nose governs there. In a stated range this is its lower end, or, where that does not trim, the lowest speed of the range inside the span of text S, since a range states every speed in it;
 3. the verdict's own speed.
 
-**The worst of them sets the row**, by the margin σ + Cp_min divided by σ. A speed that Workbench added may inform and never sets the row; with no stated speed the row stands at the middle of the band, says so, and has no target.
+**The worst of them sets the row**, by the margin σ + Cp_min divided by σ. A speed that Workbench added may inform and never sets the row; with no stated speed the row stands at the middle of the band and only informs: its figures and words, no "Met", no "Gap", no target, and it does not enter the count of targets.
 - The panel screen uses no section drag, so the Re limit does not stop it: 20 kn is screened for the human's wing though its drag is only flagged. The bracket and the method envelope still hold.
 - **Depth.** The stated one. A brief that gives none is screened at 0.45 m, named as assumed; between 0.2 and 0.6 m the margin moves about 4 % of σ (the lens). A depth that the brief calls unknown is treated the same way.
-- **Status.** Not above zero is a gap, inside 15 % of σ is close, by the rule of CN r4. The sentences of today, "Inception speed sits cleanly above the riding ceiling…" and the two beside it, go (V, `StudioProofAndNarrative.cs:182-188`). No text says that no cavitation is expected.
+- **Status**, with a stated speed only. Not above zero is a gap, inside 15 % of σ is close, by the rule of CN r4. The sentences of today, "Inception speed sits cleanly above the riding ceiling…" and the two beside it, go (V, `StudioProofAndNarrative.cs:182-188`). No text says that no cavitation is expected.
 - **Two faults go with it.** The default brief's 28 kn is tagged `@stated` though nobody typed it, and gives "Met" or "Gap" today (V, `.axaml.cs:154`): it stops being a target. A stated top speed is stored as `top_speed`, while the row looks for `max_speed` (V, `StudioProofAndNarrative.cs:450-451`).
 - **Cost.** Up to two more trims and estimates, about 2.6 s (calculated); the top speed is shared with the flagged line. They run after the verdict is on the view.
 
@@ -257,6 +257,8 @@ Here {a} and {b} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350
 
 New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `StudioProofAndNarrative.cs`, `StudioExplainBuilder.cs`, `StudioCopy.cs`, `StudioWorkspaceView` (`.axaml.cs`, `.Session.cs`, `.Performance.cs`, `.Workflow.cs`), `DESIGN.md`, the tests of section 4. The files that CN r4 holds wait for its join.
 
+**Two wings for the human's brief.** The made wing (115 mm root), which does not trim at 10 kn, and beside it the wing that CN r4 now gives that brief: 800 cm², 961 N, trimmed at 10 kn inside the method with a largest strip coefficient of 0.89 (reported by the Coordinator, not run here). The checks on ranges, spans and cavitation run on both.
+
 | Check | Fault that makes it red |
 |---|---|
 | `LocalPoint_TwoSpeeds10And20_HasADragAtOneOfThem`: nine seeds, 15 and 22 °C | 25 kn, or the added 15 kn |
@@ -281,6 +283,7 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 | `LocalPoint_CavitationTakesTheWorstOfTheStatedSpeeds`: a wing whose nose peak governs at its lowest stated speed | screen the top speed alone |
 | `LocalPoint_AnAddedSpeedNeverSetsTheCavitationRow` | let the added middle speed set it |
 | `LocalPoint_DepthIsStatedOrCalledAssumed` | 0.45 m without "assumed", or over a stated depth |
+| `Verdict_CavitationWithoutAStatedSpeedOnlyInforms` | "Met" or "Gap", or one more counted target |
 | `Verdict_CavitationNeverSaysNoneIsExpected`: each state | a sentence of today is kept |
 | `Verdict_StatedTopSpeedReachesTheCavitationRow` | look for `max_speed` only |
 | `Verdict_NobodysCavitationGoalIsNoTarget`: the default brief | "Met" or "Gap" against 28 kn |
