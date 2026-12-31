@@ -1429,7 +1429,7 @@ public static class StudioViewportTests
         byte[] foilBytes = File.ReadAllBytes(examplePath);
         string surfaceHash = Identity.Blake3(foilBytes);
 
-        // 1. Local synthesized bundle at elevated AoA (8.5 deg so separation onset Cf,x <= 0 is present alongside suction pockets)
+        // 1. Local synthesized bundle at elevated AoA: suction pockets, and no wall shear, because the local preview computes none
         var localBundle = LocalFlowBundleSynthesizer.Synthesize(
             foilDslBytes: foilBytes,
             acceptedId: "rev-w7-local",
@@ -1438,6 +1438,28 @@ public static class StudioViewportTests
             alphaDeg: 8.5);
         if (!localBundle.IsLocalSynthesis)
             throw new Exception("Synthesized bundle must mark IsLocalSynthesis=true.");
+
+        // The 2D slice of the same preview says so too, inside and outside the angles of the Live GPU screen.
+        foreach (double alpha in new[] { 3.5, 8.5 })
+        {
+            var cut = LocalFlowBundleSynthesizer.Synthesize(foilBytes, "rev-w7-local", surfaceHash, 18.0, alpha);
+            var slice = new StudioSlice2DViewportControl { Width = 720, Height = 420, Snapshot = CfdWorkbench.Analysis.LiveGpu.LiveSlice2DSynthesizer.Build(foilBytes, 0.38, cut) };
+            slice.Measure(new Size(720, 420));
+            slice.Arrange(new Rect(0, 0, 720, 420));
+            using var frame = new RenderTargetBitmap(new PixelSize(720, 420), new Vector(96, 96));
+            frame.Render(slice);
+            string sliceSaid = string.Join(" | ", slice.LastDrawnText);
+            if (!sliceSaid.Contains("separation not assessed: the local preview computes no wall shear", StringComparison.Ordinal) || sliceSaid.Contains("pressure recovery flagged", StringComparison.Ordinal))
+                throw new Exception($"the slice of the local preview at {alpha}° says: {sliceSaid}");
+        }
+
+        // The recovery field of the Live GPU tier is a screen and no wall shear.
+        var live = new StudioFlowViewportControl { Width = 720, Height = 480, Bundle = localBundle with { IsLocalSynthesis = false, IsLiveGpuSimulation = true }, FieldMode = StudioFlowFieldMode.WallShear, ShowSurfaceField = true };
+        live.Measure(new Size(720, 480));
+        live.Arrange(new Rect(0, 0, 720, 480));
+        using (var liveFrame = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96))) liveFrame.Render(live);
+        if (!live.LastDrawnText.Contains("pressure recovery screen: colours only, no scale"))
+            throw new Exception("the recovery field of the Live GPU tier is captioned: " + string.Join(" | ", live.LastDrawnText));
 
         // 2. OpenFOAM RANS bundle (un-enriched on input; StudioFlowViewportControl enriches in memory without altering ContentHash)
         var openFoamBundle = BuildSampleFlowBundle();
@@ -1484,6 +1506,20 @@ public static class StudioViewportTests
                 throw new Exception($"{label}: VelocityVectorsAndForces did not activate or fire callback.");
             if (sVel.VelocityVectorCount < 10 || sVel.ForceVectorCount < 8)
                 throw new Exception($"{label}: VelocityVectorsAndForces counts too low: vel={sVel.VelocityVectorCount}, force={sVel.ForceVectorCount}.");
+            if (viewport.Bundle is { IsLocalSynthesis: true, Cd: not null } && !viewport.LastDrawnText.Any(t => t.EndsWith("(local preview, Ncrit 4)", StringComparison.Ordinal)))
+                throw new Exception($"{label}: the drag of the local preview does not name its Ncrit: {string.Join(" | ", viewport.LastDrawnText)}");
+
+            if (viewport.Bundle is { IsLocalSynthesis: true } shown)
+            {
+                const string forward = "Some strips show a forward force: the wake's upwash tilts their lift forward. Only the sum over the wing is a drag.";
+                bool Says() => viewport.LastDrawnText.Any(t => t.Contains(forward, StringComparison.Ordinal));
+                bool before = Says();
+                viewport.Bundle = shown with { SpanForceVectors = [.. shown.SpanForceVectors!.Select((f, i) => i == 2 ? f with { DragPerMeterN = -4.0, DragFx = -4.0 } : f)] };
+                RenderPreset(FlowVisualizationPreset.VelocityVectorsAndForces, viaProperty: false);
+                if (before != shown.SpanForceVectors!.Any(f => f.DragPerMeterN < 0) || !Says())
+                    throw new Exception($"{label}: an arrow against the flow is not named: {string.Join(" | ", viewport.LastDrawnText)}");
+                viewport.Bundle = shown;
+            }
 
             // Preset 2: SurfacePressureAndSeparation (via VisualizationPreset property setter to test T4 binding seam)
             var sSep = RenderPreset(FlowVisualizationPreset.SurfacePressureAndSeparation, viaProperty: true);
@@ -1492,7 +1528,19 @@ public static class StudioViewportTests
                 !viewport.ShowSurfaceField ||
                 !viewport.ShowHotspots)
                 throw new Exception($"{label}: SurfacePressureAndSeparation did not configure SurfaceCp + Hotspots.");
-            if (sSep.SeparationSegmentCount < 2)
+            if (viewport.Bundle is { IsLocalSynthesis: true })
+            {
+                string said = string.Join(" | ", viewport.LastDrawnText);
+                if (sSep.SeparationSegmentCount != 0 || said.Contains("Cf,x", StringComparison.Ordinal) ||
+                    !said.Contains("separation not assessed: the local preview computes no wall shear", StringComparison.Ordinal))
+                    throw new Exception($"{label}: the local preview draws {sSep.SeparationSegmentCount} separation segments and says: {said}");
+                viewport.FieldMode = StudioFlowFieldMode.WallShear;
+                using var shearFrame = new RenderTargetBitmap(new PixelSize(800, 520), new Vector(96, 96));
+                shearFrame.Render(viewport);
+                if (!viewport.LastDrawnText.Contains("Wall shear not assessed: the local preview computes none"))
+                    throw new Exception($"{label}: the wall shear view of the local preview says: {string.Join(" | ", viewport.LastDrawnText)}");
+            }
+            else if (sSep.SeparationSegmentCount < 2)
                 throw new Exception($"{label}: SurfacePressureAndSeparation expected SeparationSegmentCount >= 2, got {sSep.SeparationSegmentCount}.");
 
             // Preset 3: StreamlinesAndSpanwiseSlices
@@ -1568,6 +1616,7 @@ public static class StudioViewportTests
             PropertiesViewTests.Pump(controller.OpenExampleAsync());
             PropertiesViewTests.WaitIdle(controller, window);
 
+            controller.SetAnalysisConditions(controller.AnalysisOperatingPoint with { HRef = 0.45 }, controller.AnalysisWater); // the cavitation view needs a depth
             controller.EnterResults();
             PropertiesViewTests.WaitIdle(controller, window);
 
@@ -1638,6 +1687,13 @@ public static class StudioViewportTests
                 throw new Exception($"Results provenance did not clearly disclose local synthesis: badge='{tierBadgeText.Text}', method='{provMethodText.Text}', evidence='{provEvidenceText.Text}'.");
             if (slicePanel.IsVisible)
                 throw new Exception("ResultsSliceEtaPanel must stay hidden when Streamlines & Slices is not active.");
+
+            ClickAndSettle(btnPressure);
+            RenderCanvas();
+            string pressureSaid = resultsView.FindControl<TextBlock>("ProvVariableText")!.Text + " | " + resultsView.FindControl<TextBlock>("ProvRangeText")!.Text + " | " + canvas.LastPresetHeader;
+            if (canvas.RenderedSeparationSegmentCount != 0 || pressureSaid.Contains("Cf,x", StringComparison.Ordinal) || pressureSaid.Contains("attached", StringComparison.Ordinal) ||
+                pressureSaid.Split("separation not assessed: the local preview computes no wall shear").Length != 3)
+                throw new Exception($"Results, local preview: a wall shear that nothing computed: {pressureSaid}");
 
             ClickAndSettle(btnStreamlines);
             RenderCanvas();

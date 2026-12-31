@@ -910,9 +910,10 @@ public partial class ResultsWorkspaceView : UserControl
             ? sample.AlphaDeg
             : 3.5;
         var water = controller.AnalysisWater;
+        double? depth = sample is not null ? sample.HRefMeters : controller.AnalysisOperatingPoint.HRef;
         string cacheKey = string.Create(
             CultureInfo.InvariantCulture,
-            $"{snap.SurfaceHash}:{speedKnots:0.00}:{alphaDeg:0.00}:{water.Rho:0.00}");
+            $"{snap.SurfaceHash}:{speedKnots:0.00}:{alphaDeg:0.00}:{water.Rho:0.00}:{depth:0.000}");
 
         if (!string.Equals(cachedSynthKey, cacheKey, StringComparison.Ordinal) || cachedSynthBundle is null)
         {
@@ -922,6 +923,7 @@ public partial class ResultsWorkspaceView : UserControl
                 surfaceHash: snap.SurfaceHash,
                 speedKnots: speedKnots,
                 alphaDeg: alphaDeg,
+                depthRefMeters: depth,
                 water: water);
             cachedSynthKey = cacheKey;
         }
@@ -959,13 +961,13 @@ public partial class ResultsWorkspaceView : UserControl
                 "Velocity & Spanwise Forces",
                 "m/s & N/m",
                 ProvenanceStrip.BatlowCrameri,
-                live ? LiveGpuEstimate.LiftVectors : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")}"),
+                live ? LiveGpuEstimate.LiftVectors : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")}{(bundle.IsLocalSynthesis ? $" · {LocalFlowBundleSynthesizer.DragNcrit}" : "")}"),
             FlowVisualizationPreset.SurfacePressureAndSeparation => (
-                "Cp & Cf,x separation",
+                bundle.IsLocalSynthesis ? "Cp" : "Cp & Cf,x separation",
                 "dimensionless",
                 ProvenanceStrip.VikCrameri,
                 live ? LiveGpuEstimate.MinCp(screened, bundle.MinCp) + (screened ? " · " + LiveGpuEstimate.Reversal(true, bundle.HasShearReversal) : "")
-                    : $"min Cp {Recorded(bundle.MinCp, "0.00")} · {(bundle.HasShearReversal ? "Cf,x <= 0 present" : "Cf,x > 0 attached")}"),
+                    : $"min Cp {Recorded(bundle.MinCp, "0.00")} · {(bundle.IsLocalSynthesis ? LocalFlowBundleSynthesizer.SeparationNotAssessed : bundle.HasShearReversal ? "Cf,x <= 0 present" : "Cf,x > 0 attached")}"),
             FlowVisualizationPreset.StreamlinesAndSpanwiseSlices => (
                 "Cp & 3D streamlines",
                 "dimensionless",
@@ -983,6 +985,7 @@ public partial class ResultsWorkspaceView : UserControl
                 "kn",
                 ProvenanceStrip.BatlowCrameri,
                 live ? LiveGpuEstimate.CriticalSpeed(screened, bundle.MinVCritKnots, prov.DepthRefMeters)
+                    : LocalFlowBundleSynthesizer.CriticalSpeedNotAssessed(prov.DepthRefMeters) is { } why ? why
                     : $"min V_crit {(bundle.MinVCritKnots is null ? "not recorded" : Recorded(bundle.MinVCritKnots, "0.0") + " kn")} · {bundle.CavitationPockets?.Count ?? 0} pocket(s)"),
             _ => ("Cp", "dimensionless", ProvenanceStrip.VikCrameri, "Sample range")
         };
