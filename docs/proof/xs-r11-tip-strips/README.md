@@ -11,7 +11,7 @@ links:
 review-by: "2027-06-30"
 summary: >-
   Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under
-  it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, nearly all of it at the square end of the cut. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on every wing, the plain ellipse too.
+  it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, half to four fifths of it in the last strip before the square end of the cut. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on the four wings and on the plain ellipse.
 ---
 
 # XS r11: tip strips beyond 30 degrees of sweep
@@ -99,9 +99,9 @@ The largest share is always at 10 knots and Ncrit 4. The strips are the outermos
 | C3 | 27.85, 28.14, 28.30, 28.38 | 0.83 | -1.24 % |
 | R | 27.97, 28.26, 28.41, 28.50 | 0.83 | -1.22 % |
 | B | 27.96, 28.25, 28.40, 28.49 | 0.84 | -1.23 % |
-| Plain ellipse | 27.55, 27.83, 27.97, 28.04 | 1.00 | -1.00 % |
+| Plain ellipse | 27.55, 27.83, 27.97, 28.04 | 1.00 | -1.0045 % (15 kn: -0.9957 %) |
 
-- The steps shrink, the order is within 1.0 ± 0.3, and 256 strips are within 0.4 %. **All four fail one part, the 1 % at 64 strips,** by 0.05 to 0.24 points. B fails as much as C, and the plain ellipse without any sweep stands at 1.00 %. **So this is the lattice of the product at 64 strips, on any wing, and not the tip.** The induced drag of the product is about 1 % too low by its own refinement. The CFD lens reads it so: test 2 missed its 1 % by the floor of the lattice itself.
+- The steps shrink, the order is within 1.0 ± 0.3, and 256 strips are within 0.4 %. **All four fail one part, the 1 % at 64 strips,** by 0.05 to 0.24 points. B fails as much as C. The plain ellipse, without any sweep, stands on the line itself: it misses by 1.0045 % at 10 knots and passes with 0.9957 % at 15. **So most of the miss is the lattice of the product at 64 strips and not the tip**, on the five wings that were run; on others it was not tested. The induced drag of these wings is 1.0 to 1.2 % too low by the lattice's own refinement. The CFD lens reads it so: test 2 missed its 1 % by the floor of the lattice itself.
 - **The share does not fall; it settles.** For C the area share is 1.71, 2.09, 1.89, 1.89 %. It moves with where the edge of a strip lands, by up to 0.4 points at the coarse lattices. Only C3 falls at each step.
 
 ### 3.4 Test 3 and the plain ellipse

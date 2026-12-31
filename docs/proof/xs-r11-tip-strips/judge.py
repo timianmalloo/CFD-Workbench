@@ -128,8 +128,8 @@ def controls(d, say=print):
         w = d.wing["R", 64, kn]
         pairs = [(98 * 9.80665, given[0]), (w["induced"], given[1]), (w["p2"], given[2]), (w["p4"], given[3])]
         off = max(abs(a / b - 1) for a, b in pairs if b)
-        ok &= off < 1e-7
-        say(f"{'holds' if off < 1e-7 else 'FAILS'}  control b at {kn:g} kn: this path against the product's own run, largest difference {off:.1e}; without a value there: {sum(v is None for v in given)}")
+        ok &= off < 1e-9
+        say(f"{'holds' if off < 1e-9 else 'FAILS'}  control b at {kn:g} kn: this path against the product's own run, largest difference {off:.1e}; without a value there: {sum(v is None for v in given)}")
     for kn in KNOTS:
         e = [d.wing["ellipse", n, kn]["e"] for n in LATTICES]
         good = all(abs(v - 1) <= 0.01 for v in e[1:])
@@ -190,7 +190,7 @@ def refinement(d, name, say=print):
     for kn in KNOTS:
         f = [d.wing[name, n, kn]["induced"] for n in LATTICES]
         p, limit = richardson(*f[1:])
-        say(f"shown: {name} at {kn:g} kn: induced drag {', '.join(f'{v:.4f}' for v in f)} N, order {p:.2f}; 64 strips are {100 * (f[1] / limit - 1):+.2f} % from the limit, 256 {100 * (f[3] / limit - 1):+.2f} %")
+        say(f"shown: {name} at {kn:g} kn: induced drag {', '.join(f'{v:.4f}' for v in f)} N, order {p:.2f}; 64 strips are {100 * (f[1] / limit - 1):+.5f} % from the limit, 256 {100 * (f[3] / limit - 1):+.2f} %")
 
 
 def selftest(text):
