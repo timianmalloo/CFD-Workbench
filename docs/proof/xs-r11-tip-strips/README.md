@@ -11,7 +11,7 @@ links:
 review-by: "2027-06-30"
 summary: >-
   Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under
-  it only if the strips count that the product judges. B holds. The span efficiency holds for all. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on every wing, the plain ellipse too.
+  it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, nearly all of it at the square end of the cut. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on every wing, the plain ellipse too.
 ---
 
 # XS r11: tip strips beyond 30 degrees of sweep
@@ -101,7 +101,7 @@ The largest share is always at 10 knots and Ncrit 4. The strips are the outermos
 | B | 27.96, 28.25, 28.40, 28.49 | 0.84 | -1.23 % |
 | Plain ellipse | 27.55, 27.83, 27.97, 28.04 | 1.00 | -1.00 % |
 
-- The steps shrink, the order is within 1.0 ± 0.3, and 256 strips are within 0.4 %. **All four fail one part, the 1 % at 64 strips,** by 0.05 to 0.24 points. B fails as much as C, and the plain ellipse without any sweep stands at 1.00 %. **So this is the lattice of the product at 64 strips, on any wing, and not the tip.** The induced drag of the product is about 1 % too low by its own refinement.
+- The steps shrink, the order is within 1.0 ± 0.3, and 256 strips are within 0.4 %. **All four fail one part, the 1 % at 64 strips,** by 0.05 to 0.24 points. B fails as much as C, and the plain ellipse without any sweep stands at 1.00 %. **So this is the lattice of the product at 64 strips, on any wing, and not the tip.** The induced drag of the product is about 1 % too low by its own refinement. The CFD lens reads it so: test 2 missed its 1 % by the floor of the lattice itself.
 - **The share does not fall; it settles.** For C the area share is 1.71, 2.09, 1.89, 1.89 %. It moves with where the edge of a strip lands, by up to 0.4 points at the coarse lattices. Only C3 falls at each step.
 
 ### 3.4 Test 3 and the plain ellipse
@@ -110,6 +110,8 @@ The span efficiency holds on all wings: at 10 knots 1.005, 1.000 and 0.997 for C
 At 10 knots C has 28.14 N, so the sheared ellipse costs about 1 % more induced drag than the plain one.
 
 ### 3.5 What follows, for the lenses
+
+**The CFD lens has answered** (2026-12-31): all strips past 30 degrees count, at their settled share; there is no hard 1 %; a wing with such strips enters an order only where the difference between two wings is larger than their whole drag plus the tie band. The points below are those that it answered.
 
 1. **C stays flagged** by the bound of the lens. C3 and R are flagged if all strips past 30 degrees count, and pass if only the judged ones do. The lens must say which it means, before a card uses it. B passes either way.
 2. A bound of 1 % on the edge of what a lattice of 64 strips resolves will flip with small changes of the outline: R moves between 1.46 and 1.89 % from one lattice to another.
@@ -127,3 +129,22 @@ The CFD lens asks whether my reading of test 1 is right: that the inboard strips
 **Shown beside it, and deciding nothing:** the cut wing trimmed so that it carries as a whole what the inboard strips of the full wing carry, and its profile drag. There the lift may still be spread in another way.
 
 **What a pass is worth, said before the run.** In a lattice the lift of a strip and the angle of its section hang together almost by themselves, as in thin-wing theory. So a pass is likely. It can fail only where the end of the wing changes that relation. It does show if the drag of test 1 is that of more lift, and nothing about whether the method is right on a swept tip.
+
+## 5. Test 4: the result (after ac3cca9e; one run)
+
+**It fails on every wing, B too.** The planted 0.5 degrees is refused on all of them (8 to 15 %).
+
+| Wing | At equal local lift, Ncrit 2 / 4 (limit 1 %) | Of this, the last strip before the cut | Without the last two strips | Shown: equal lift of the inboard part as a whole |
+|---|---|---|---|---|
+| C | **+1.95 / +2.70 %** | 1.02 / 1.45 | 0.62 / 0.83 % | +0.65 / +1.16 % |
+| C3 | **+2.19 / +2.71 %** | 1.62 / 1.92 | 0.36 / 0.49 % | +0.21 / +0.46 % |
+| R | **+5.57 / +6.30 %** | 4.64 / 5.01 | 0.51 / 0.71 % | +0.17 / +0.57 % |
+| B (shown) | +2.10 / +2.48 % | 1.57 / 1.73 | 0.36 / 0.51 % | +0.12 / +0.29 % |
+
+**So by the rule my reading of test 1 is not confirmed**, and the condition of the lens for an order at 10 knots is not met.
+
+**Where the miss sits** (looked at after the result; it changes no verdict). The last strip before the cut carries a lift coefficient of 0.6 to 0.8 in the full wing. In the cut wing the same place is a free, square end, where the lift goes to nothing: the last strips have 0.4 to 0.1. To bring them to 0.8, the comparison turns that section up by 5.5 to 14.5 degrees and charges the drag of that angle. No real wing flies so. The last strip holds 0.2 to 0.5 % of the drag of the wing and makes half to four fifths of the miss.
+**The fault is in the test and not in a tip strip:** B misses too, and its cut takes off only the rounded corner. I should have seen it before the run: section 4 names the end of the wing as the one place where the test can fail, and does not say that the cut itself makes such an end.
+
+**What is left standing.** The last column asks the same question without that end: the cut wing carries as a whole what the inboard strips carry. There C3 and R stand within 0.6 %, and C is over 1 % at Ncrit 4. So for C3 and R most of the 1.4 to 1.8 % of test 1 is indeed the drag of more lift; for C about 3 of its 4.2 points. The rule named this column "deciding nothing", so it decides nothing here.
+
