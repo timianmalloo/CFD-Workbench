@@ -1,6 +1,6 @@
 ---
 id: proof-xs-r9-lift-slopes
-title: "XS r9 (rule, before the CFD lens's read): is the lift slope of the section estimate too high, and by how much?"
+title: "XS r9 (rule): is the lift slope of the section estimate too high, and by how much?"
 type: proof-pack
 status: draft
 owner: "@timianmalloo"
@@ -17,7 +17,7 @@ summary: >-
 
 # XS r9, the rule: is the lift slope of the section estimate too high?
 
-**Nothing was run.** The CFD lens reads this first. XS r8 found the product above the water data of NACA 4412 by an amount that grows with the angle, and above two tunnels for the Eppler 387 in the same way. This asks whether that holds for cambered sections in general, in good air data at the Reynolds numbers of a wing root.
+The CFD lens cleared this rule with three changes, which it holds: the distance of the second tunnel always counts, the words name the window, and the lattice is counted with its zero-lift angle. No point of the figure was read and nothing was run before that. XS r8 found the product above the water data of NACA 4412 by an amount that grows with the angle, and above two tunnels for the Eppler 387 in the same way. This asks whether that holds for cambered sections in general, in good air data at the Reynolds numbers of a wing root.
 
 ## 1. The data (opened on 2026-12-31)
 
@@ -34,7 +34,7 @@ summary: >-
 
 1. Each plotted point is read from the image by two sessions, to 0.0005 per degree, with the grid lines as the scale. The two must agree within 0.001; if not, the point is read again by both. The mean is used. Hidden points (several symbols on one spot) are named; where a symbol cannot be told apart, the point is left out.
 2. **Uncertainty of a point: U² = 0.0005² + s²**, where s is the scatter: the root mean square distance of the plotted points from the curves that the report drew through them, over all 15 sections, at the four counted Re. The curves are read in the same way.
-3. The second tunnel: the slope of NACA 4415 by the same definition, from the typed table. Its distance from Langley at Re 1.0e6 and 1.5e6 is printed. If it is over 0.005, the amount in section 3 carries half of that distance as an extra uncertainty, and the words say so.
+3. The second tunnel: the slope of NACA 4415 by the same definition, from the typed table. Its distance from Langley at Re 1.0e6 and 1.5e6 is printed. The amount carries half of that distance as extra uncertainty, whatever its size.
 
 All of this is committed first.
 
@@ -48,17 +48,18 @@ All of this is committed first.
 
 | Outcome | When | Words |
 |---|---|---|
-| **High in general** | the interval lies above zero at three or more of the four Re, and four or more of the five sections have a positive mean q | "The lift slope of the estimate is a to b % above five cambered sections measured at Langley, Re 1e6 to 3e6, in air, at Ncrit 9", with the range of the four means and the widest interval |
-| **Not shown** | anything else, not all within | "No general excess was shown", with the table |
-| **Within** | all four intervals hold zero, and none is wider than ±3 % | "Within the scatter of the measurement" |
+| **High in general** | the interval lies above zero at three or more of the four Re, and four or more of the five sections have a positive mean q | "The lift slope of the estimate, between zero lift and design lift, is a to b % above five cambered sections measured at Langley, Re 1e6 to 3e6, in air, at Ncrit 9", with the range of the four means and the widest interval |
+| **Not shown** | anything else, not all within | "No general excess of the lift slope between zero lift and design lift was shown", with the table |
+| **Within** | all four intervals hold zero, and none is wider than ±3 % | "The lift slope between zero lift and design lift is within the scatter of the measurement" |
 
-XFOIL gets the same table and its own words; it tells whether the excess is the network's. **Shown only:** a window of 0 to 0.8 in lift; Ncrit 2 and 4; the symmetric sections; Re 0.7e6; the zero-lift angle.
+XFOIL gets the same table and its own words; it tells whether the excess is the network's. **Shown only:** a window of 0 to 0.8 in lift; Ncrit 2 and 4; the symmetric sections; Re 0.7e6.
 
 **The judge is tested first:** the measured slopes in the place of the estimate give "within"; 5 % more gives "high in general"; 5 % more on two sections alone does not.
 
 ## 4. What it means for a wing, stated now
 
-- **The lift of a wing in the product does not come from this estimate.** The vortex lattice gives the lift (`StripCoupler.cs`: the network is asked for drag at the angle of a strip, and its lift is not read). The lattice has no viscosity, so its section slope is that of thin-wing theory, 2π per radian or 0.110 per degree (Inferred; to be checked
-  with one wing of very high aspect ratio, shown only). So the question for the lowest speed of a wing is **the lattice against the measured slopes**, and it is asked beside the first: the same table, with 0.110 or the checked value in the place of the estimate, under its own name.
+- **The lift of a wing in the product does not come from this estimate.** The vortex lattice gives the lift (`StripCoupler.cs`: the network is asked for drag at the angle of a strip, and its lift is not read). The lattice has no viscosity, so its section slope is that of thin-wing theory, 2π per radian or 0.110 per degree (Inferred). It is
+  measured before the comparison with the product's own lattice, on a wing of very high aspect ratio, with a flat section and two cambered ones; and so is the slope of a wing of aspect ratio 9.8. So the question for the lowest speed of a wing is **the lattice against the measured slopes**, and it is **counted beside the first**: the same table, the same judge and the same words, with "the lattice of the
+  product" for "the estimate", and the zero-lift angle of the lattice, of the estimate and of XFOIL beside it.
 - An excess of slope means a larger angle for the same load, and so a higher lowest speed, and a drag that is read at too small an angle. The size for the human's wing is then computed, not estimated: the lattice is run at the load divided by the ratio of the slopes. That step is shown only.
 - No factor is put on any number of the product by this study. The result goes to the Owner.
