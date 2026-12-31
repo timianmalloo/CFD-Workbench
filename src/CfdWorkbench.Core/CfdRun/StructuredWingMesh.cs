@@ -366,7 +366,14 @@ public static class StructuredWingMesh
             : source;
     }
 
-    /// <summary>The root section's X length (m): the chord the domain is sized by and the mesh gate measures it in (Ruling 379).</summary>
+    /// <summary>
+    /// The X length (m) of the wing's largest section: the chord the mesh gate measures the domain in (G-09, Ruling 383). It is the root's
+    /// for a wing that is widest there, digit for digit. The mesher sizes the domain by the root's.
+    /// </summary>
+    public static double LargestChordMeters(byte[] source) =>
+        Placement.PlacedSections(source, [.. Enumerable.Range(0, 1001).Select(i => i / 1000.0)], [0.0, 1.0]).Max(RootChordMeters);
+
+    /// <summary>The root section's X length (m): the chord the domain is sized by (Ruling 379).</summary>
     public static double RootChordMeters(byte[] source) =>
         RootChordMeters(Placement.PlacedSections(source, [0.0], Placement.ChordGrid(2001))[0]);
 

@@ -29,6 +29,7 @@ internal static class StudioSolveCliTests
         failures += await RunOne("StudioSolveCli_OneRunner_NoSecondPipelineNoSecondBundleWriter", CheckOneRunner);
         failures += await RunOne("StudioSolveCli_Fr129_EveryPrintedLine_PassesTheLab01ClaimLint", CheckLab01LintAsync);
         failures += await RunOne("StudioSolveCli_Fr172_WaterFlagsReadByTheSharedParser_EchoedWithUnits_InvalidRefused", CheckWaterFlagsSharedAsync);
+        failures += await RunOne("StudioSolveCli_Fr226_ARepeatedPoint_ReturnsTheStoredResult_StartsNothing", CheckRepeatedPointAsync);
         failures += await RunOne("StudioSolveCli_Fr171_SamplingPhaseAndSampleFailure_SaidInCleanCopy", CheckSamplingCopy);
         failures += await RunOne("StudioSolveCli_Fr171_HeldSampler_ProgressBeforeRelease_FailureKeepsForces", CheckHeldSamplerAsync);
         return failures;
@@ -80,6 +81,34 @@ internal static class StudioSolveCliTests
         }
         Require(failed.Contains("Forces kept", StringComparison.Ordinal) && failed.Contains("solve this point again", StringComparison.Ordinal), "the repair is said: " + failed);
         return Task.CompletedTask;
+    }
+
+    /// <summary>FR-226: the same point of the same foil again gives the stored run and its flow, and says so; without the flow, or at another angle, it is solved.</summary>
+    private static async Task CheckRepeatedPointAsync()
+    {
+        using var session = await Cli.OpenAsync("example", CancellationToken.None);
+        double halfSpan = Placement.TipOf(session.Snapshot().Source).HalfSpanMeters;
+        string runs = TestTemp.NewDirectory("studio-solve-repeat-");
+        async Task<(FakeCfdRunSubstrate Solver, StudioSolveStep Step, string Text)> Solve(string name, string point)
+        {
+            var solver = new FakeCfdRunSubstrate(Path.Combine(runs, name), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { RunsRoot = runs, OnSolveOutputs = dir => WriteFlow(dir, halfSpan) };
+            StudioSolveConsole.SubstrateFactory = new StubFactory(solver, null);
+            var parsed = StudioSolveConsole.Parse("/solve confirm --depth 45cm --points " + point, out var options);
+            using var output = new StringWriter();
+            var step = await new StudioSolveConsole().RunAsync(session, (CfdWorkbench.Core.Studio.StudioSlashCommand.Solve)parsed.Command!, options, output, print: true, CancellationToken.None);
+            return (solver, step, output.ToString());
+        }
+        var first = await Solve("one", "15kn@3deg");
+        var stored = session.ReadCfdLedger().Runs.Single().Run;
+        Require(first.Solver.SolveStepExecuted && first.Step.AllConverged, "the first time it is solved: " + first.Text);
+        var again = await Solve("two", "15kn@3deg");
+        Require(again.Step.AllConverged && !again.Solver.MeshStepExecuted && again.Solver.LastCaseDirectory is null, "nothing is staged or started: " + again.Text);
+        Require(session.ReadCfdLedger().Runs.Count == 1 && again.Text.Contains("Stored result of the run of ", StringComparison.Ordinal) && again.Text.Contains("nothing was solved.", StringComparison.Ordinal)
+            && JsonSerializer.Serialize(again.Step.Report).Contains(stored.RunId, StringComparison.Ordinal), "the stored run, and where it is from: " + again.Text);
+        foreach (string line in again.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Require(CfdWorkbench.Core.Assistant.Lab01CopyLint.CheckText(line).Passed, "LAB-01 failed on: " + line);
+        Require((await Solve("three", "15kn@4deg")).Solver.SolveStepExecuted, "another angle is solved");
+        Directory.Delete(Path.Combine(runs, "one", "runs", stored.RunKey, StudioFlowStore.FolderName), recursive: true);
+        Require((await Solve("four", "15kn@3deg")).Solver.SolveStepExecuted, "a stored run whose flow is gone is solved again");
     }
 
     private static async Task CheckHeldSamplerAsync()

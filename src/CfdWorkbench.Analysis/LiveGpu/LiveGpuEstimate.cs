@@ -16,6 +16,7 @@ public static class LiveGpuEstimate
     public const string ScreenWords = "screen only, not a prediction; may read too safe"; // COPY-1925
     public const string NotShown = "steady estimate not shown: it covers -4 to +6 degrees without yaw"; // COPY-1924
     public const string ScreenNotShown = "minimum Cp, critical speed and pressure recovery screen not shown: the screen covers -4 to +6 degrees without yaw"; // COPY-1926
+    public const string YawNotInPressure = "yaw is not in the pressure"; // COPY-1947
     public const string GridLimit = "The picture is computed on a grid that is not to scale along the span."; // COPY-1927
     public const string DensityChange = "density change between frames"; // COPY-1928
     public const string NotRecorded = "not recorded"; // COPY-2292
@@ -26,16 +27,25 @@ public static class LiveGpuEstimate
     public const string SuctionPinTitle = "Screen: peak suction"; // COPY-1932
     public const string RecoveryPinTitle = "Screen: steep pressure recovery"; // COPY-1933 and COPY-1934
 
+    public const string LiftVectors = "L' vectors, qualitative preview"; // COPY-1948
+
+    /// <summary>The vector without its drag: zero length, and NaN where a number would stand for a drag that nothing computed.</summary>
+    public static FlowSpanForceVector3D LiftOnly(FlowSpanForceVector3D force) =>
+        force with { DragFx = 0.0, DragFy = 0.0, DragFz = 0.0, DragPerMeterN = double.NaN, LocalCd = double.NaN };
+
     public static bool Covers(double effectiveAlphaDeg, double yawDeg) =>
         effectiveAlphaDeg >= MinAlphaDeg - 1e-9 && effectiveAlphaDeg <= MaxAlphaDeg + 1e-9 && Math.Abs(yawDeg) < 1e-9;
 
-    /// <summary>The tier's one lift number, or the words that say why there is none.</summary>
+    /// <summary>
+    /// The tier's one lift number, or the words that say why there is none. It is the wing's, from the vortex lattice on the processor, which every
+    /// lattice path shares (docs/proof/live-gpu-cl-paths). It stands beside the grid and the throughput of the flow, so it says that it is not from there.
+    /// </summary>
     public static string Headline(LiveGpuSimulationTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(telemetry);
         return telemetry.ClSteady is not { } cl ? "steady estimate not recorded" // COPY-1907
             : !Covers(telemetry.EffectiveAlphaDeg, telemetry.YawDeg) ? NotShown
-            : string.Create(CultureInfo.InvariantCulture, $"Cl {cl:0.00}, steady estimate, deep water, no stall"); // COPY-1906
+            : string.Create(CultureInfo.InvariantCulture, $"CL {cl:0.00}, steady CPU vortex-lattice estimate, deep water, no stall (not from the GPU flow)"); // COPY-1959
     }
 
     /// <summary>True when a Live GPU bundle was assembled inside the screen's range: the simulator leaves its minimum Cp out elsewhere.</summary>

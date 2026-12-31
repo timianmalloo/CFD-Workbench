@@ -30,6 +30,7 @@ public static class GuidedAssistantValidators
                 return AssistantValidators.Refused("invalid-kind", "Proposal refused: kind must be 'contextual-qa'.", input.FallbackText);
             if (!AssistantValidators.TryGetRequiredString(root, "text", out string text))
                 return AssistantValidators.Withheld("empty-text", "Response withheld: the answer is empty.", input.FallbackText);
+            text = AssistantValidators.WithoutListMarks(text); // what is checked, here and by the caller, is what is shown
             if (!AssistantValidators.TryResolveCitations(root, input, out var citations, out var citedLines, out string citationError))
                 return AssistantValidators.Withheld("unresolved-citation", citationError, input.FallbackText);
             if (AssistantValidators.CheckExplanationTextSafety(text, input, citedLines) is { } unsafeText)

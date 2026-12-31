@@ -32,6 +32,8 @@ internal static class CfdSubstrateHonestyTests
     {
         Check("CfdSubstrate_Pipeline_StagesWingStlFromProductTessellation", StagesWingStl);
         Check("CfdSubstrate_MeshStep_RunsSnappyAndParsesCheckMeshMetrics", MeshStepParsesMetrics);
+        Check("CfdSubstrate_Scan_NeverCleanWhenItDoesNotKnow", ScanNeverCleanWhenItDoesNotKnow);
+        Check("CfdSubstrate_CartesianMesh_LostOutput_Fails", CartesianMeshLostOutput);
         Check("CfdSubstrate_DomainRows_InRootChords_SweptPasses_ShortDomainFails", DomainRowsInRootChords);
         Check("CfdSubstrate_DomainRows_SectionCase_InItsOwnChord", DomainRowsSection);
         Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
@@ -213,12 +215,35 @@ internal static class CfdSubstrateHonestyTests
         Equal(true, inMeanChords >= 10, $"at least 10 mean chords upstream: {inMeanChords:R}");
         Equal(true, rows.Failures is [{ Measure: "UpstreamChords" }] && Math.Abs(rows.Up - 9.5) <= tolerance, $"9.5 root chords upstream fail: {rows.Up:R}");
 
+        // (vi) G-09 (Ruling 383): a wing that is widest off its root. The gate takes the largest section chord, so a domain of 12 root chords
+        // is 9.6 of a chord 1.25 times the root's, and fails; at 1.1 times it is 10.9, and passes.
+        foreach (var (ratio, upstream, passes) in new[] { (1.25, 9.6, false), (1.1, 10.909, true) })
+        {
+            byte[] wide = WidestOffTheRoot(ratio);
+            using var session = new AuthoringSession();
+            session.Open(wide, Guid.NewGuid().ToString("D"), false);   // FoilDSL admits it
+            chord = ChordHandedToTheMeshStep(session);
+            (domain, wing) = Boxes(wide, new DomainExtents());
+            rows = DomainRows(FormattableString.Invariant($"widest at {ratio} root chords"), domain, wing, chord);
+            Equal(true, Math.Abs(rows.Up - upstream) < 0.01, $"{ratio}: upstream in largest chords, expected {upstream}: {rows.Up:R}");
+            Equal(passes, rows.Failures.All(f => f.Measure != "UpstreamChords"), $"{ratio}: the upstream row");
+            if (!passes)
+                Equal(true, rows.Failures.Single(f => f.Measure == "UpstreamChords") is { Threshold: MeshGateEvaluator.MinUpstreamChordsLimit } f && f.Observed == rows.Up, "the row holds the value and the limit");
+        }
+        // The reference wings are widest at the root, so their rows keep every digit.
+        foreach (byte[] reference in new[] { Example(), Wing(200, 100, 60, 0, 0.12), Wing(120, 72, 80, -24, 0.12) })
+        {
+            using var session = new AuthoringSession();
+            session.Open(reference, Guid.NewGuid().ToString("D"), false);
+            Equal(StructuredWingMesh.RootChordMeters(reference), ChordHandedToTheMeshStep(session), "a wing that is widest at its root");
+        }
+
         // No chord, no measure: the gate refuses both rows.
         foreach (double? none in new double?[] { null, 0, -1, double.NaN, double.PositiveInfinity })
             Equal(2, DomainRows($"chord {none?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "absent"}", domain, wing, none).Failures.Count, "no usable chord refuses both rows");
     }
 
-    /// <summary>FR-202 (v): a section case's rows are in that section's chord, which the pipeline hands to the mesh step; a wing's is its root chord.</summary>
+    /// <summary>FR-202 (v): a section case's rows are in that section's chord, which the pipeline hands to the mesh step; a wing's is its largest.</summary>
     private static void DomainRowsSection()
     {
         string root = NewRoot("section-rows");
@@ -241,27 +266,116 @@ internal static class CfdSubstrateHonestyTests
 
             var wing = CfdRunPipelineTests.BuildSampleModel(session);
             new CfdCasePipelineService(session, substrate).ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
-            Equal<double?>(StructuredWingMesh.RootChordMeters(session.Snapshot().Source), substrate.MeshRootChordMeters, "a wing's root chord reaches the mesh step");
+            Equal<double?>(StructuredWingMesh.LargestChordMeters(session.Snapshot().Source), substrate.MeshRootChordMeters, "a wing's largest chord reaches the mesh step");
         }
         finally { DeleteRoot(root); }
+    }
+
+    /// <summary>The chord the pipeline gives the mesh step of a wing run of the open foil.</summary>
+    private static double ChordHandedToTheMeshStep(AuthoringSession session)
+    {
+        string root = NewRoot("chord");
+        try
+        {
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            new CfdCasePipelineService(session, substrate).ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            return substrate.MeshRootChordMeters!.Value;
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>The example wing, 120 mm at the root, with a trailing edge that makes its largest section chord <paramref name="ratio"/> times the root's.</summary>
+    private static byte[] WidestOffTheRoot(double ratio)
+    {
+        static byte[] Bulged(double millimetres) => Wing(120, 120, 0, 0, 0.12, e => 120 + (e is > 0.2 and < 0.8 ? millimetres : 0));   // level at the root, as FoilDSL asks
+        static double Largest(byte[] source) => 1000 * Placement.PlacedSections(source, [.. Enumerable.Range(0, 4001).Select(i => i / 4000.0)], [0.0, 1.0]).Max(s => s.Upper[^1].X - s.Upper[0].X);
+        double low = 0, high = 200;   // the largest chord grows with the bulge
+        for (int i = 0; i < 40; i++)
+        {
+            double middle = 0.5 * (low + high);
+            if (Largest(Bulged(middle)) < 120 * ratio) low = middle; else high = middle;
+        }
+        return Bulged(high);
     }
 
     private static byte[] Example() => File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil"));
 
     /// <summary>The example wing with another planform (mm), as StructuredWingMeshTests.Wing makes it for the mesher's own checks.</summary>
-    private static byte[] Wing(double root, double tip, double sweep, double dihedral, double thickness)
+    private static byte[] Wing(double root, double tip, double sweep, double dihedral, double thickness, Func<double, double>? trailing = null)
     {
         double[] eta = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1];
         static double Share(double e) => Math.Max(0, (e - 0.1) / 0.9);
         string Points(Func<double, double> v) => "points [" + string.Join(", ", eta.Select(e => FormattableString.Invariant($"({e:0.####}, {v(e):0.####})"))) + "]";
         string text = System.Text.Encoding.UTF8.GetString(Example());
         foreach (var (curve, value) in new (string, Func<double, double>)[]
-            { ("leading cv", e => sweep * Share(e)), ("trailing cv", e => root + (sweep + tip - root) * Share(e)), ("dihedral cv", e => dihedral * Share(e)), ("thickness cv", _ => thickness) })
+            { ("leading cv", e => sweep * Share(e)), ("trailing cv", trailing ?? (e => root + (sweep + tip - root) * Share(e))), ("dihedral cv", e => dihedral * Share(e)), ("thickness cv", _ => thickness) })
         {
             int at = text.IndexOf("points [", text.IndexOf(curve, StringComparison.Ordinal), StringComparison.Ordinal), end = text.IndexOf(']', at) + 1;
             text = text[..at] + Points(value) + text[end..];
         }
         return System.Text.Encoding.UTF8.GetBytes(text);
+    }
+
+    /// <summary>
+    /// The scan before every claim that a run's work is over. It leaves out only a signal call of its own, by its whole command line, and it is
+    /// clean only when it saw the list to its end: the list runs from the highest process id to process 1. Lines as the qualified distro printed
+    /// them on 2026-12-30.
+    /// </summary>
+    private static void ScanNeverCleanWhenItDoesNotKnow()
+    {
+        string root = NewRoot("scan");
+        const string key = "k-scan";
+        try
+        {
+            string list = "";
+            ProcessRunRequest? asked = null;
+            var substrate = new LocalCfdRunSubstrate(root, new ScriptedRunner(r => { asked = r; return new ProcessRunResult(0, list, "", false, false, 5); }), SetupOs.Windows, Distro);
+            string Scan(string text)
+            {
+                list = text;
+                var scan = substrate.ScanOrphansAsync(key, CancellationToken.None).GetAwaiter().GetResult();
+                return scan.ScanFailed ? "failed" : scan.Clean ? "clean" : string.Join(' ', scan.SurvivingPids);
+            }
+            const string head = "    PID COMMAND\n    518 /usr/bin/ps -ww -eo pid,args --sort=-pid\n    517 /init\n", tail = "      2 /init\n      1 /sbin/init\n";
+            Equal("clean", Scan(head + tail), "a whole list without the run");
+            Equal("--sort=-pid", asked!.Arguments[^1], "the list ends with process 1");
+            Equal("412", Scan(head + "    412 simpleFoam -parallel -case /mnt/c/pkill/runs/" + key + "\n" + tail), "a solver under a folder named pkill");
+            Equal("412", Scan(head + "    412 /usr/bin/time -v simpleFoam -case /mnt/c/runs/" + key + " /usr/bin/pkill\n" + tail), "a solver with our signal's name in its arguments");
+            foreach (string signal in new[] { "TERM", "KILL" })
+                Equal("clean", Scan(head + "    411 /usr/bin/pkill -" + signal + " -f -- " + key + "\n" + tail), "our own signal call that has not ended");
+            Equal("411", Scan(head + "    411 /usr/bin/pkill -TERM -f -- " + key + "-other\n" + tail), "a signal call that is not ours");
+            foreach (var (what, text) in new[]
+            {
+                ("an output that was lost", ""), ("the header alone", "    PID COMMAND\n"), ("a list that was cut", head + "    300 /usr/lib/systemd/systemd-udevd\n"),
+                ("a list cut inside its last line", (head + tail).TrimEnd()), ("a list that goes on after process 1", head + tail + "    600 sleep 5\n"),
+                ("another text", "wsl: Failed to start\n1\n")
+            })
+                Equal("failed", Scan(text), what);
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>cartesianMesh says in its output that it stopped early, and still exits 0; an output that was lost cannot say so.</summary>
+    private static void CartesianMeshLostOutput()
+    {
+        string root = NewRoot("cfmesh-lost");
+        try
+        {
+            string caseDir = Path.Combine(root, "case");
+            Directory.CreateDirectory(Path.Combine(caseDir, "system"));
+            File.WriteAllText(Path.Combine(caseDir, "system", "meshDict"), "");
+            var seen = new List<string>();
+            var runner = new ScriptedRunner(r =>
+            {
+                seen.Add(string.Join(' ', r.Arguments));
+                return new ProcessRunResult(0, seen[^1].Contains("cartesianMesh", StringComparison.Ordinal) ? "" : "Disallowing\nEnd\n", "", false, false, 5);
+            });
+            var step = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro).ExecuteStepAsync(
+                new SubstrateStepRequest("k-lost", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+            Equal("The output of cartesianMesh was not captured, so nothing says that its mesh is whole.", step.FailureReason);
+            Equal(false, seen.Any(c => c.Contains("checkMesh", StringComparison.Ordinal)), "the mesh is not checked further");
+        }
+        finally { DeleteRoot(root); }
     }
 
     private static void PeakRssInsideDistro()

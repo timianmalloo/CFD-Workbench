@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -21,6 +22,8 @@ internal static class StudioAnalysisTests
 {
     private const double HalfSpan = 0.4;
     private const double Speed = 10.0;
+    /// <summary>The local estimate's speed: every strip of the fixture wing is inside the Reynolds range of the section data here, and not at <see cref="Speed"/>.</summary>
+    private const double LocalSpeed = 6.0;
     private const double Rho = 1025.0;
     private const double Pv = 1700.0;
     private const double Depth = 0.5;
@@ -52,6 +55,13 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_FoilReqGrillKeepsStiffnessAndCleanCopy", OrchestratorFoilReqGrill);
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
+        Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
+        Check("Studio_Numerals_ARankOfOurOwnTextSupportsNoNumber", RankIsNoEvidence);
+        Check("Studio_Orchestrator_ByokLoopbackTakesListMarksOut_AndChecksWhatItShows", OrchestratorByokListMarks);
+        Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
+        Check("Studio_Orchestrator_ByokLoopbackWithholdsEveryNumberSignThatWasNotRead", OrchestratorByokEveryNumberSignIsRead);
+        Check("Studio_LocalEstimate_AStripWithoutSectionDrag_GivesNoTotalAndNoLiftToDrag_AndSaysWhy", LocalDragNeedsEveryStrip);
+        Check("Studio_SolvedRun_ForceVectorsFromTheWall_HaveALiftAndNoDrag", SolvedForceVectorsHaveNoDrag);
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
         Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
         Check("Studio_Architecture_AnalysisNeverReferencesEditExecutorOrSession", ArchitectureNoEditExecutor);
@@ -467,17 +477,18 @@ internal static class StudioAnalysisTests
         {
             byte[] foil = Foil();
             var flow = FlowArtifactExtractor.Extract(Request(dir) with { SurfaceHash = FoilSource.Parse(foil).SurfaceHash!, AlphaDeg = 5, WaterPvPa = WaterTable.At(20, OperatingPoints.SaltSalinityGPerKg).Pv });
+            flow = flow with { Provenance = flow.Provenance with { SpeedMps = LocalSpeed } };
             var local = Local();   // 3 degrees
             var apart = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1");
             Must(apart.CfdGlideLd is not null && apart.LocalGlideLd is null, "two angles are not compared");
-            Must(apart.CfdVCritKnots is null && apart.LocalVCritKnots == local.VCritKnots, "a 19-knot run does not answer for a 25-knot ceiling");
+            Must(apart.CfdVCritKnots is null && apart.LocalVCritKnots == local.VCritKnots, "a 12-knot run does not answer for a 25-knot ceiling");
             var beside = StudioOrchestrator.EvaluateAt(foil, flow.Provenance);
-            Must(beside.AlphaDeg == 5 && beside.SpeedMps == Speed, "the estimate is at the flow's point");
-            Equal(StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", Speed, 5, Rho) { DepthRefMeters = Depth, WaterTempC = 20 }).GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture),
+            Must(beside.AlphaDeg == 5 && beside.SpeedMps == LocalSpeed, "the estimate is at the flow's point");
+            Equal(StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", LocalSpeed, 5, Rho) { DepthRefMeters = Depth, WaterTempC = 20 }).GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture),
                 beside.GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture), "in the flow's water");
             var together = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1", beside);
             Equal(beside.GlideLd, together.LocalGlideLd, "the same point is compared");
-            Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 19.4 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
+            Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 11.7 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
             var fast = flow with { Provenance = flow.Provenance with { SpeedMps = 25 * DisciplinePresets.KnotsToMps } };
             Equal(flow.MinVCritKnots, StudioOrchestrator.BuildNarrativeInput(local, fast, FoilReq(), "r1").CfdVCritKnots, "a run at the ceiling speed answers for it");
         }
@@ -1062,7 +1073,7 @@ internal static class StudioAnalysisTests
     }
 
     private static readonly Lazy<StudioLocalEvaluation> CachedLocal = new(() =>
-        StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", Speed, 3.0, Rho) { FoilReq = FoilReq() }));
+        StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", LocalSpeed, 3.0, Rho) { FoilReq = FoilReq() }));
 
     private static StudioLocalEvaluation Local() => CachedLocal.Value;
 
@@ -1078,7 +1089,7 @@ internal static class StudioAnalysisTests
         Near(Math.Pow(2 * local.HalfSpanMeters, 2) / local.AreaSquareMeters, local.AspectRatio, 1e-12, "aspect ratio is b^2 / S");
         Near(0.0, local.ZeroLiftAlphaDeg, 1e-6, "symmetric untwisted section has zero zero-lift angle");
         Must(local.Cl is > 0.15 and < 0.45, "VLM Cl at 3 deg is physical, got " + local.Cl.ToString("G6", CultureInfo.InvariantCulture));
-        Near(0.5 * Rho * Speed * Speed * local.AreaSquareMeters * local.Cl, local.LiftNewtons, 1e-6, "lift force");
+        Near(0.5 * Rho * LocalSpeed * LocalSpeed * local.AreaSquareMeters * local.Cl, local.LiftNewtons, 1e-6, "lift force");
         Must(local.TotalCd is > 0.005 and < 0.10, "viscous total Cd populated");
         Must(local.GlideLd is > 5.0 and < 60.0, "viscous wing L/D populated");
         Must(local.MinCp is < 0, "local panel MinCp populated");
@@ -1086,7 +1097,7 @@ internal static class StudioAnalysisTests
         Must(local.TakeoffKnots is > 5.0 and < 25.0, "local takeoff speed populated when rider mass is set");
 
         // Honest unavailability when depth and rider mass are omitted.
-        var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", Speed, 3.0, Rho));
+        var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", LocalSpeed, 3.0, Rho));
         Must(bare.VCritKnots is null, "no depth => local V_crit stays null");
         Must(bare.TakeoffKnots is null, "no load => local takeoff stays null");
 
@@ -1104,7 +1115,7 @@ internal static class StudioAnalysisTests
     private static void OrchestratorWashoutAndDiscrepancy()
     {
         var baseline = Local();
-        var washedOut = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(tipTwistDeg: -2.0), "r2", Speed, 3.0, Rho) { FoilReq = FoilReq() });
+        var washedOut = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(tipTwistDeg: -2.0), "r2", LocalSpeed, 3.0, Rho) { FoilReq = FoilReq() });
         Must(washedOut.Cl < baseline.Cl - 0.02, "nose-down tip washout reduces local 3D VLM Cl");
         Must(washedOut.LiftNewtons < baseline.LiftNewtons, "washout reduces lift at fixed alpha");
         Must(washedOut.ZeroLiftAlphaDeg > baseline.ZeroLiftAlphaDeg + 0.3, "washout shifts effective zero-lift angle positive");
@@ -1281,6 +1292,149 @@ internal static class StudioAnalysisTests
         Must(!sent.Contains("sk-ant-loopback-test-key-0001", StringComparison.Ordinal), "the key is a header, never in the body");
     }
 
+    /// <summary>V-26 (Ruling 410): a count of met targets supports no number in the reply, that of a quotation neither.</summary>
+    private static void OrchestratorByokCountIsNoEvidence()
+    {
+        var (input, all) = GroundedInputs();
+        var counts = StudioNarrativeBuilder.BuildNarrative(input).Counts;
+        int[] planted = [counts.Met, counts.Total];
+        // The ledger of this check holds no value that rounds to a count, so only the words around the count can support it.
+        var ledger = all.Where(f => !planted.Contains((int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero))).ToArray();
+        Must(ledger.Length > 5 && counts.Met > 1, $"the fixture meets more than one target ({counts}) and keeps a ledger ({ledger.Length})");
+        using var rig = StartByok("sk-ant-loopback-test-key-0001",
+            [.. planted.Select(n => $"About {n} strips separate near the tip.").Append($"Your wing {counts.MetWords}.").Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
+        var wrong = new List<string>();
+        foreach (int number in planted)
+        {
+            var reply = RunConsented(rig.Orchestrator, input, ledger);
+            // No error code: the assistant's own validator let the reply through, and the Studio's check withheld it.
+            if (reply.Mode != "withheld" || reply.ErrorCode is not null || !reply.UngroundedNumerals.SequenceEqual([number.ToString(CultureInfo.InvariantCulture)]))
+                wrong.Add($"{number}: {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
+        }
+        Must(wrong.Count == 0, $"a number that only a count of targets holds is withheld ({counts}): " + string.Join("; ", wrong));
+        var quoted = RunConsented(rig.Orchestrator, input, ledger);
+        Must(quoted.Mode == "withheld" && quoted.UngroundedNumerals.SequenceEqual(planted.Select(n => $"{n}")), $"a quotation of the count has no exemption: {quoted.Mode} [{string.Join(",", quoted.UngroundedNumerals)}]");
+        Must(StudioOrchestrator.FindUngroundedNumerals("The tip has 57 mm.", [], $"It has 5{counts.MetWords}7 mm.", counts).Count == 1, "the texts on both sides of a count do not become one new number");
+    }
+
+    /// <summary>V-26: the ranks of our own list of next actions are positions, so they support no number in the reply.</summary>
+    private static void RankIsNoEvidence()
+    {
+        string ours = StudioNarrativeBuilder.BuildNarrative(GroundedInputs().Input).FullPlainText;
+        // The number and the title of each action, as our text writes them; the rest of the line can hold the same number as a value.
+        var ranked = Regex.Matches(ours, @"(?m)^(\d{1,2})\. [^\[\r\n]*").ToArray();
+        var wrong = ranked.Where(m => !StudioOrchestrator.FindUngroundedNumerals($"About {m.Groups[1].Value} strips separate near the tip.", [], m.Value).SequenceEqual([m.Groups[1].Value]))
+            .Select(m => m.Value).ToArray();
+        Must(ranked.Length > 1 && wrong.Length == 0, $"a rank of our own text supports no number: {wrong.Length} of {ranked.Length} do: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>
+    /// V-26, the AI Systems reads: a list mark is not judged, it is taken out. What is checked is what is shown, so a value that stands as a
+    /// list mark is never seen, a list is shown with bullets, and every number that stays needs its support.
+    /// </summary>
+    private static void OrchestratorByokListMarks()
+    {
+        var (input, all) = GroundedInputs();
+        var counts = StudioNarrativeBuilder.BuildNarrative(input).Counts;
+        var ledger = all.Where(f => (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) is not (1 or 2 or 850) && (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) != counts.Total).ToArray();
+        (string Said, string? Shown)[] cases =
+        [
+            ($"The span in metres is\n{counts.Total}. Check clearance.", "The span in metres is\n• Check clearance."),
+            ("1. The span in metres is\n2. Check clearance.", "• The span in metres is\n• Check clearance."),
+            ("1. Check clearance for the stated span in metres (approx.\n2) before riding.", "• Check clearance for the stated span in metres (approx.\n• before riding."),
+            ("1. Check the tip\n2. Check the root", "• Check the tip\n• Check the root"),
+            ("Do this:\n 1: Tip\n 2: Root\n 3: Rail\n 4: Fin\n 5: Mast", "Do this:\n • Tip\n • Root\n • Rail\n • Fin\n • Mast"),
+            ("The span in metres is\n2", "The span in metres is\n•"),
+            ("The wing has\n850 mm of span", null), ("The wing has\n850. That is the span", null), ("The wing has a span of\n47.3 m", null), ("The wing has\n47 m of span", null), ("The angle is\n-47. Check it", null),
+        ];
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. cases.Select(c => LoopbackReply.AnthropicText(QaJson(c.Said)))]);
+        var wrong = new List<string>();
+        foreach (var (said, shown) in cases)
+        {
+            var reply = RunConsented(rig.Orchestrator, input, ledger);
+            if (shown is null ? reply.Mode != "withheld" || reply.UngroundedNumerals.Count == 0 : reply.Mode != "assistant" || reply.Text != shown)
+                wrong.Add($"'{said}' gives {reply.Mode} '{(reply.Mode == "assistant" ? reply.Text : "")}' [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}".Replace("\n", "/", StringComparison.Ordinal));
+        }
+        Must(wrong.Count == 0, $"{wrong.Count} of {cases.Length} replies: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>AI-03: ".5" is a number to both validators, and "0.5" and "3.5" are still one number each.</summary>
+    private static void NumeralWithALeadingPoint()
+    {
+        string?[] first = [.. new[] { "The tip moves .5 mm.", "It moves -.5 mm.", "It moves 0.5 mm.", "It moves 3.5 mm.", "Load tip.5 first." }
+            .Select(t => AssistantValidators.FindUnsupportedNumeral(t, "", new Dictionary<int, string>()))];
+        string studio = string.Join(" ", StudioOrchestrator.FindUngroundedNumerals("It moves .5 mm, -.5 mm, 0.5 mm, 3.5 mm. Load tip.5 first.", [], ""));
+        Must(first.SequenceEqual([".5", "-.5", "0.5", "3.5", ".5"]) && studio == ".5 -.5 0.5 3.5 .5",
+            $"each number is read once: the assistant's validator [{string.Join(",", first.Select(f => f ?? "none"))}], the Studio's check [{studio}]");
+        Must(StudioOrchestrator.FindUngroundedNumerals("It moves .5 mm.", [new("tip deflection", 0.5, "mm", "test")], "").Count == 0, "the ledger's 0.5 supports .5");
+    }
+
+    /// <summary>V-26, the last AI Systems read: a character that is a number is inside a number that was read and is supported, or inside a name of ours.</summary>
+    private static void OrchestratorByokEveryNumberSignIsRead()
+    {
+        var (input, all) = GroundedInputs();
+        var ledger = all.Where(f => (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) is not (4 or 5 or 7 or 8 or 9 or 850)).ToArray();
+        double area = ledger.Single(f => f.Name == "area (cm2)").Value, span = ledger.Single(f => f.Name == "span (mm)").Value;
+        string A = area.ToString("G6", CultureInfo.InvariantCulture), S = span.ToString("G6", CultureInfo.InvariantCulture);
+        double cp = ledger.Single(f => f.Name == "local minimum Cp").Value;
+        string C = cp.ToString("G6", CultureInfo.InvariantCulture);
+        (string Said, bool Shown)[] cases =
+        [
+            // A sign is part of a number, however it is written; and two supported numbers do not make a third.
+            .. "-\u2010\u2011\u2012\u2013\u2212\uFE63\uFF0D\u207B".Select(dash => ($"The offset is {dash}{S} mm.", false)), ($"The offset is - {S} mm.", false), ($"The lowest Cp is {C[1..]}.", false),
+            .. ",'\u2019\u00B7^\u00A0\u2009\u202F".Select(join => ($"The span is {S}{join}{S} mm.", false)),
+            ($"The lowest Cp is {C}, and the load goes with V\u00B2, not with m/s\u00B2.", true), ($"The lowest Cp is \u2212{C[1..]}.", true),
+            ("Span (mm)........850", false), ("The span is \u2167 metres.", false), ("The span is \uFF18\uFF15\uFF10 mm.", false), ("The tip moves \u00BD mm.", false),
+            ("The span is 850mm.", false), ("The lift is 10\u2078 N.", false), ("The span is \U0001D7E0 metres.", false), ("See item \u2467 first.", false), ("The wing is an x850 type.", false), ("The span is S-850.", false),
+            ($"The span is {S[..1]}\u200B{S[1..]} mm.", false),
+            ($"The wing has {A} cm\u00B2 of area.", true), ($"The wing has {A} cm2 of area.", true), ($"Span (mm)........{S}", true), ($"The span is {S}mm.", true),
+            // The edge of our own names: one digit further is a number.
+            ("The wing is a 9D shape.", false), ("The wing is a 4D shape.", false), ("Ncrit 7 stands for clean water.", false), ("The wing has 5 cm8 of area.", false), ($"The wing has {A} cm8 of area.", false), ("The load goes with V8.", false),
+            ("A 3D run says more than the 2D panels, and the 1D beam is a sizing estimate.", true), ("Ncrit 4 stands for clean water.", true),
+        ];
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. cases.Select(c => LoopbackReply.AnthropicText(QaJson(c.Said)))]);
+        var wrong = new List<string>();
+        foreach (var (said, shown) in cases)
+        {
+            var reply = RunConsented(rig.Orchestrator, input, ledger);
+            if (reply.Mode != (shown ? "assistant" : "withheld") || (shown && reply.Text != said))
+                wrong.Add($"'{string.Concat(said.Select(c => c < 128 ? $"{c}" : $"<{(int)c:X4}>"))}' gives {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
+        }
+        Must(wrong.Count == 0, $"{wrong.Count} of {cases.Length} replies: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>A drag total over a part of the wing reads too low: one strip without a section drag gives no total, and every text says so.</summary>
+    private static void LocalDragNeedsEveryStrip()
+    {
+        // The Studio's own fixed point in warm water: the wide strips are above the Reynolds range of the section data.
+        var local = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", 12.86, 2.5, 1026.02) { WaterTempC = 22, DepthRefMeters = 0.45 });
+        var full = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", 6.0, 2.5, 1026.02) { WaterTempC = 22, DepthRefMeters = 0.45 });
+        const string why = "Not assessed: a part of the wing has no section drag, because Re is outside the polar's range";
+        Must(local.TotalCd is null && local.GlideLd is null && local.TotalDragNewtons is null, $"no total over a part of the wing: Cd {local.TotalCd}, L/D {local.GlideLd}, drag {local.TotalDragNewtons} N");
+        Must(full.TotalCd is > 0 && full.GlideLd is > 0 && full.DragNotAssessed is null, $"every strip has a section drag at 6 m/s: {full.DragNotAssessed}");
+        Equal(why, local.DragNotAssessed, "the estimate says why");
+        var narrative = StudioNarrativeBuilder.BuildNarrative(StudioOrchestrator.BuildNarrativeInput(local, null, null, "r1"));
+        var row = narrative.GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
+        Must(row.LocalValueDisplay == why + " (25.0 kn, +2.5°, 22 °C water)" && row.Status == "Pending" && narrative.FullPlainText.Contains(why, StringComparison.Ordinal), $"the goal row says so and is not met: {row}");
+        var held = StudioNarrativeBuilder.BuildNarrative(StudioOrchestrator.BuildNarrativeInput(full, null, null, "r1")).GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
+        Must(held.LocalValueDisplay == string.Create(CultureInfo.InvariantCulture, $"{full.GlideLd:0.0} (11.7 kn, +2.5°, 22 °C water)"), "a value stands beside its speed, angle and water: " + held.LocalValueDisplay);
+        var preview = LocalFlowBundleSynthesizer.Synthesize(Foil(), "r1", local.SurfaceHash, 25.0, 2.5, water: local.Water);
+        Must(preview.Cl is not null && preview.Cd is null && preview.SpanForceVectors!.Any(f => double.IsNaN(f.DragPerMeterN)) && preview.SpanForceVectors!.All(f => f.LocalCd is not 0),
+            $"the local 3D preview has no total drag either: Cd {preview.Cd}");
+    }
+
+    /// <summary>Ruling 414, item 6: the wall samples of a solved run give a section lift. A drag from them was an estimate under the badge of the run.</summary>
+    private static void SolvedForceVectorsHaveNoDrag()
+    {
+        var local = LocalFlowBundleSynthesizer.Synthesize(Foil(), "r1", "surface", 18.0, 4.0);
+        var solved = LocalFlowBundleSynthesizer.EnrichForPresets(local with { SpanForceVectors = null });
+        var forces = solved.SpanForceVectors!;
+        Must(forces.Count > 2 && forces.All(f => double.IsFinite(f.LiftPerMeterN) && double.IsFinite(f.LocalCl)), $"every vector has a lift ({forces.Count})");
+        var drags = forces.Where(f => !double.IsNaN(f.DragPerMeterN) || !double.IsNaN(f.LocalCd) || f.DragFx != 0 || f.DragFy != 0 || f.DragFz != 0)
+            .Select(f => string.Create(CultureInfo.InvariantCulture, $"span {f.Eta:0.00}: {f.DragPerMeterN:0.0} N/m, Cd {f.LocalCd:0.0000}")).ToArray();
+        Must(drags.Length == 0, $"{drags.Length} of {forces.Count} vectors of a solved run have a drag that the run did not give: " + string.Join("; ", drags));
+    }
+
     private static void OrchestratorByokGrounded()
     {
         var (input, ledger) = GroundedInputs();
@@ -1318,7 +1472,7 @@ internal static class StudioAnalysisTests
         Must(noKey.Mode == "offline" && noAssistant.Mode == "offline", "offline mode");
         Equal(StudioNarrativeBuilder.BuildNarrative(input).FullPlainText, noKey.Text, "offline text is the deterministic narrative");
         Must(noKey.Text.Contains(StudioNarrativeBuilder.SizingOnlyDisclosureText, StringComparison.Ordinal), "sizing-only disclosure in the offline narrative");
-        Must(StudioOrchestrator.FindUngroundedNumerals(noKey.Text, ledger, noKey.Grounded.FullPlainText).Count == 0, "the grounded narrative grounds itself");
+        Must(StudioOrchestrator.FindUngroundedNumerals(AssistantValidators.WithoutListMarks(noKey.Text), ledger, noKey.Grounded.FullPlainText).Count == 0, "the grounded narrative grounds itself");
     }
 
     private static void ArchitectureNoEditExecutor()
