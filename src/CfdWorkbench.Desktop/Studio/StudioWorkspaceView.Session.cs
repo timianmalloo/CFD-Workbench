@@ -258,7 +258,7 @@ public sealed partial class StudioWorkspaceView
             Add("Cruise", b.OperatingTargets[b.OperatingTargets.Count / 2].SpeedKn, "kn", "screening");
             Add("Aspect ratio", b.AspectRatio, "", "brief");
             Add("Drag", selected?.WeightedDragN, "N", "screening");
-            Add("Cavitation speed", selected?.CriticalCavitationSpeedKn, "kn", "screening");
+            Add("Smallest pressure margin", selected?.SmallestMargin?.Margin, "", "screening");
         }
         else if (latestLocalEval is { } local && local.SurfaceHash == hash)
         {

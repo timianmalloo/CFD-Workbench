@@ -84,7 +84,7 @@ internal sealed class WingCandidatePane : StackPanel
     private Grid Header()
     {
         string force = Labels.ForceUnit(units);
-        return Cells("Wing", $"Ncrit=2 {force}", $"Ncrit=4 {force}", $"Vcrit {Labels.SpeedUnit(units)}", $"Drag {force}", "Confidence", $"Effective {force}");
+        return Cells("Wing", $"Ncrit=2 {force}", $"Ncrit=4 {force}", "Margin", $"Drag {force}", "Confidence", $"Effective {force}");
     }
 
     internal void UpdateUnits(UnitPreferences display)
@@ -129,10 +129,9 @@ internal sealed class WingCandidatePane : StackPanel
             string Force(double n) => measured && double.IsNaN(n) ? StudioCopy.NotRecorded : Number(Labels.Force(n, units));
             string confidence = measured && double.IsNaN(c.GuardVerdict.MinAnalysisConfidence)
                 ? StudioCopy.NotRecorded : Number(c.GuardVerdict.MinAnalysisConfidence, "0.000");
-            string Speed(double? kn) => kn is double k ? Number(Labels.Speed(k * DisciplinePresets.KnotsToMps, units), "0.0") : "—";
             var content = new StackPanel();
             content.Children.Add(Cells(rank, Force(c.WeightedDragNcrit2N), Force(c.WeightedDragNcrit4N),
-                Speed(c.CriticalCavitationSpeedKn), Force(c.WeightedDragN),
+                Number(c.SmallestMargin?.Margin), Force(c.WeightedDragN),
                 confidence, Force(c.EffectiveDragWithTrimN)));
             var title = Note($"{c.CandidateSlug} · {c.ArchetypeTitle}");
             title.MaxWidth = 338;
@@ -153,7 +152,7 @@ internal sealed class WingCandidatePane : StackPanel
             string description = $"{identity} · {c.ArchetypeTitle} · {reason}";
             if (measured)
                 description += $" Drag {Force(c.WeightedDragN)} {Labels.ForceUnit(units)}, Ncrit 2 {Force(c.WeightedDragNcrit2N)} {Labels.ForceUnit(units)}, " +
-                    $"Ncrit 4 {Force(c.WeightedDragNcrit4N)} {Labels.ForceUnit(units)}, critical speed {Speed(c.CriticalCavitationSpeedKn)} {Labels.SpeedUnit(units)}, " +
+                    $"Ncrit 4 {Force(c.WeightedDragNcrit4N)} {Labels.ForceUnit(units)}, smallest pressure margin {Number(c.SmallestMargin?.Margin)}, " +
                     $"confidence {confidence}, effective drag {Force(c.EffectiveDragWithTrimN)} {Labels.ForceUnit(units)}";
             if (measured && Labels.ForceUnit(units) != "N")
                 description += $" · SI equivalents: Ncrit 2 {F(c.WeightedDragNcrit2N)} N, Ncrit 4 {F(c.WeightedDragNcrit4N)} N";
@@ -202,12 +201,16 @@ internal sealed class WingCandidatePane : StackPanel
         detail.Text = "";
         inspect.IsEnabled = current == true && Selected is { Feasible: true };
         if (Selected is not { } c) return;
-        string warnings = string.Join(" ", c.GuardVerdict.Warnings.Select(w => WingUserText(w, "Screening warning.")));
+        // A wing that misses a stated speed is promoted by a button that names it, and one outside a constraint by none (Rulings 426 and 428).
+        double[] unmet = UnmetSpeeds(c);
+        Promote.Content = unmet.Length > 0 && c.Misses < 2 ? StudioCopy.WingPromoteAlthough(string.Join(" and ", unmet.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture))) + " kn") : "Promote";
+        if (c.Feasible && NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary")) primary.IsEnabled = current == true && unmet.Length == 0 && c.Misses < 2;
+        string warnings = string.Join(" ", c.GuardVerdict.Warnings.Where(w => !w.StartsWith("Suction-peak air-dam", StringComparison.Ordinal)).Select(w => WingUserText(w, "Screening warning.")));
         string rules = string.Join(" · ", c.RuleCitations.Select(r => r.Title));
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +
             string.Concat(WingLines(c, report.Brief.StatedLimits).Select(l => l + "\n")) +
             (c.Feasible ? $"Trim · {WingUserText(c.Proxies.FuselageTrimProvenance, "not applied")}" : WingGuardReason(c)) +
-            (warnings.Length == 0 ? "" : $"\n{warnings}") + (rules.Length == 0 ? "" : $"\nRules · {rules}");
+            (c is { Feasible: true, Misses: 2 } ? "\n" + StudioCopy.WingPromoteOutside : "") + (warnings.Length == 0 ? "" : $"\n{warnings}") + (rules.Length == 0 ? "" : $"\nRules · {rules}");
         ToolTip.SetTip(detail, string.Join("\n", c.RuleCitations.Select(r => r.Title)));
         if (!inspect.IsEnabled) return;
         pending = new CancellationTokenSource();
@@ -222,7 +225,7 @@ internal sealed class WingCandidatePane : StackPanel
             var result = await preview(c, request.Token);
             if (request.IsCancellationRequested) return;
             delta.Text = $"Preview · {c.CandidateSlug}\n{result.Summary}";
-            Promote.IsEnabled = result.CanPromote;
+            Promote.IsEnabled = result.CanPromote && c.Misses < 2;
             AutomationProperties.SetName(Promote, $"Promote {c.CandidateSlug}");
             if (result.Stations.Count > 0) ShowStations(result.Stations);
             else evidence.Children.Add(Note("No station results for this wing. Rerun screening."));

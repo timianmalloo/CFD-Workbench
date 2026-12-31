@@ -374,11 +374,11 @@ public static class StudioBriefExtractor
             Aim("cruise_speed", "~", cruise.Value, "high", stated);
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {cruise.Value:0.#} kn"));
         }
-        else if (cruises.Length == 1 && cruises[0].ToArray() is [var slow, var fast])
+        else if (cruises.Length == 1 && (cruises[0].ToArray() is [var slow, var fast] ? new(slow.Value, fast.Value) : request.CruiseRange) is { } between)
         {
-            Aim("cruise_speed", "~", (slow.Value + fast.Value) / 2, "high", new FoilReqTag("@inferred",
-                string.Create(CultureInfo.InvariantCulture, $"Middle of {slow.Value:0.##} to {fast.Value:0.##} kn")));
-            summaries.Add(slow.Quote);
+            Aim("cruise_speed", "~", (between.LowKn + between.HighKn) / 2, "high", new FoilReqTag("@inferred",
+                string.Create(CultureInfo.InvariantCulture, $"Middle of {between.LowKn:0.##} to {between.HighKn:0.##} kn")));
+            summaries.Add(cruises[0].Key);
         }
         if (Values(WingBriefField.DropSpeed) is [var drop, ..])
         {

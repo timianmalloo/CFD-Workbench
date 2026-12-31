@@ -1054,6 +1054,8 @@ internal static class WingGoalSeekVerb
     {
         WingSpeedState.NotMet => string.Create(CultureInfo.InvariantCulture, $"The stated {note.SpeedKn:0.##} kn is not met: it needs a lift coefficient of {note.NeededCl:0.00}, and this wing gives {note.GivenCl:0.00} at 10 degrees."),
         WingSpeedState.LowestSteady => string.Create(CultureInfo.InvariantCulture, $"The lift method trims this wing from {note.SpeedKn:0.##} kn, at 10 degrees. Stall is not modelled; the real lowest speed may be higher.") + (note.BeyondMethod ? " The pressure screen is not passed there. The wing is beyond the lift method, so it is a screen, not a prediction." : ""),
+        WingSpeedState.Added => string.Create(CultureInfo.InvariantCulture, $"{note.SpeedKn:0.##} kn is added by Workbench."),
+        WingSpeedState.NoDragBeyondMethod => string.Create(CultureInfo.InvariantCulture, $"Drag at {note.SpeedKn:0.##} kn is not assessed: part of the wing is beyond the lift method at this speed."),
         _ => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the wing passes Reynolds 1,000,000 there, where the checked section data ends. The mean drag is over {string.Join(" and ", (dragSpeeds ?? []).Select(v => v.ToString("0.##", CultureInfo.InvariantCulture)))} kn.")
     };
 

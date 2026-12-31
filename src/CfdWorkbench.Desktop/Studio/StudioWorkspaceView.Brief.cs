@@ -145,7 +145,7 @@ public sealed partial class StudioWorkspaceView
 
     /// <summary>One line for each stated value: the words as typed, what was read, and what the recipe does with it.</summary>
     private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief, string? words) =>
-        read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Slip is { } slip ? StudioCopy.WingBriefSlip(slip.Typed, slip.Read) : "") + (r.Earlier ? StudioCopy.WingBriefKept : "")))
+        read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) + SizesWait(read, r) : Used(r, args, request, brief) + (r.Slip is { } slip ? StudioCopy.WingBriefSlip(slip.Typed, slip.Read) : "") + (r.Earlier ? StudioCopy.WingBriefKept : "")))
             .Concat(StudioBriefExtractor.ReadTemperature(words, out string? written) is null && written is not null ? [StudioCopy.WingBriefStated(written, StudioCopy.WingBriefNotUsed(StudioCopy.WingWaterNotUsed, null))] : [])
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
             .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
@@ -183,7 +183,7 @@ public sealed partial class StudioWorkspaceView
     private static string Used(WingRequestReading r, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief)
     {
         static bool Near(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
-        string read = StudioCopy.WingBriefRead(Plain(r));
+        string read = StudioCopy.WingBriefRead(Plain(r)) + (r.Limit is not null && SizeWish().Match(r.Words) is { Success: true } wish ? StudioCopy.WingWishNotUsed(wish.Value.Trim()) : "");
         string Replaced(object? typed, string flag) => typed is null ? "" : StudioCopy.WingBriefReplacedBy(flag);
         switch (r.Use)
         {
@@ -231,6 +231,18 @@ public sealed partial class StudioWorkspaceView
     {
         "wingfoil" => [StudioCopy.WingBriefNoStyle(brief.Discipline)], "none" => [StudioCopy.WingBriefNoDiscipline(brief.Discipline)], _ => []
     };
+
+    /// <summary>A span, an area or an aspect ratio that is asked about can contradict one that stands, so the check of the sizes waits for it.</summary>
+    private static string SizesWait(WingRequest read, WingRequestReading r) =>
+        r.Unused?.Cause is WingUnusedCause.UnknownWord or WingUnusedCause.NoQuantity or WingUnusedCause.NoUnit or WingUnusedCause.TwoValues or WingUnusedCause.Conflict or WingUnusedCause.Notation or WingUnusedCause.TurnedAway &&
+        SizeName().IsMatch(r.Words) && read.Limits.Any(l => l.Kind is WingLimitKind.Span or WingLimitKind.Area or WingLimitKind.AspectRatio) ? StudioCopy.WingBriefSizesWait : "";
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:wing)?span\b|\barea\b|\bsurface\b|\baspect\b|\bAR\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex SizeName();
+
+    // "The smaller the better", "as light as possible": a direction beside a range. The recipe plans the middle.
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:the\s+)?(?:smaller|lighter|bigger|larger|higher|lower|shorter|longer)\s+(?:the|is)\s+better\b|\bas\s+(?:small|large|high|low|short|long)\s+as\s+possible\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex SizeWish();
 
     private static string NotUsed(WingRequestReading r, WingUnused unused)
     {

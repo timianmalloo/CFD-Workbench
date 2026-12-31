@@ -133,9 +133,9 @@ public static class StudioWave5SeamlessUxTests
             RunCommand(studio, "/wing brief " + Maui);
             RunCommand(studio, "/wing strategize --candidates 2 --stations 3 --seed 42 --structured-only");
             RunCommand(studio, "/wing goal-seek --budget 1 --seed 42");
-            // Rulings 417 D2 and 420 D5: no recipe wing of 700 cm2 carries 98 kg at the stated 8 kn, and that is said. Before, the speeds were cut in silence.
-            True(studio.ActiveWingGoalSeek is { FeasibleCount: 0 } wide && wide.Candidates.All(item => StudioWorkspaceView.WingGuardReason(item).StartsWith("No steady trim at 8 kn: 961 N on ")),
-                "The refusal at the stated speed: " + string.Join(" ", studio.ActiveWingGoalSeek!.Candidates.Select(StudioWorkspaceView.WingGuardReason)));
+            // Ruling 426 D1: no recipe wing of 700 cm2 carries 98 kg at the stated 8 kn. Each is offered and says so. Before, the speeds were cut in silence.
+            True(studio.ActiveWingGoalSeek is { } wide && wide.Candidates.All(item => item.SpeedNotes!.Any(n => n is { State: WingSpeedState.NotMet, SpeedKn: 8 })) && studio.StreamText.Contains("Your 8 kn is not met", StringComparison.Ordinal),
+                "The stated speed that is not met: " + studio.StreamText);
             // The person narrows the speeds. The words stay.
             RunCommand(studio, "/wing brief --speeds-kn 11.5,15,18");
             RunCommand(studio, "/wing strategize --candidates 2 --stations 3 --seed 42 --structured-only");

@@ -541,6 +541,11 @@ public static class StudioBriefWalkTests
         foreach (string line in new[] { "What Workbench read:", "Stated \"80 kg rider\": read as a mass of 80 kg.", "Stated \"span under 700 m\": not used: no foil has this value.", "Stated \"10 to 20 kn\": read as foil speed 10 and 20 kn.",
             "Stated \"area 1,000 m2\": not used: its comma, its blank or its fraction can be read in two ways." })
             Require(refused.ReceiptLine.Contains(line, StringComparison.Ordinal), $"the refusal lacks: {line}\n{refused.ReceiptLine}");
+        // A size that is asked about can contradict the others, so the reading says that their check waits. A tolerance says what is read.
+        string waits = Wait(studio.ExecuteCommandAsync("/wing brief surf, 80 kg rider, 10 to 20 kn, area 800 cm2, glorp 950 mm span, AR 9")).ReceiptLine;
+        Require(waits.Contains(StudioCopy.WingBriefSizesWait, StringComparison.Ordinal), waits);
+        string settled = Wait(studio.ExecuteCommandAsync("/wing brief surf, 80 kg rider, 10 to 20 kn, area 800 cm2, span 950 ± 10 mm")).ReceiptLine;
+        Require(!settled.Contains(StudioCopy.WingBriefSizesWait, StringComparison.Ordinal) && settled.Contains("it is a tolerance; only the value before it is read", StringComparison.Ordinal), settled);
         string open = Wait(studio.ExecuteCommandAsync("/wing brief wingfoil, 80 kg rider, 10 to 20 kn, area 1,000 m2")).ReceiptLine;
         Require(open.Contains("Wing foiling without a style: wingfoil-freeride assumed.", StringComparison.Ordinal) && open.Contains("\"area 1,000 m2\": not used", StringComparison.Ordinal), open);
     });

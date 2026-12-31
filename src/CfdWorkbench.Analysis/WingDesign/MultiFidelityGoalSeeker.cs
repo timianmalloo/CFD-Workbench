@@ -27,6 +27,9 @@ public sealed record WingGoalSeekRequest(
     /// above the range of the section data is named and does not bar (Ruling 417). Off for the council, which has its own rules.
     /// </summary>
     public bool OfferWithUnmetSpeed { get; init; }
+
+    /// <summary>One or two more speeds for every wing, so that two speeds have a drag. Set by the run itself.</summary>
+    internal IReadOnlyList<double> AddedSpeedsKn { get; init; } = [];
 }
 
 /// <summary>One completed trial, without geometry or a Pareto rank. Partial results cannot be promoted.</summary>
@@ -86,7 +89,8 @@ public sealed class MultiFidelityGoalSeeker
         IReadOnlyList<WingSpeedCavitation>? SpeedCavitation,
         IReadOnlyList<WingSpeedNote>? SpeedNotes = null,
         double? LowestSteadySpeedKn = null,
-        IReadOnlyDictionary<double, (double Ncrit2, double Ncrit4)>? DragBySpeed = null);
+        IReadOnlyDictionary<double, (double Ncrit2, double Ncrit4)>? DragBySpeed = null,
+        (double LowKn, double HighKn)? DragRangeKn = null);
 
     private sealed record ArchetypeSearchOutcome(
         int ArchetypeIndex,
@@ -151,6 +155,8 @@ public sealed class MultiFidelityGoalSeeker
             CancellationToken = cancellation
         };
 
+        var asked = request.OfferWithUnmetSpeed ? request with { AddedSpeedsKn = AddedSpeeds(request, parallelOptions, cancellation) } : request;
+
         Parallel.For(0, candidates.Count, parallelOptions, archetypeIdx =>
         {
             cancellation.ThrowIfCancellationRequested();
@@ -159,7 +165,7 @@ public sealed class MultiFidelityGoalSeeker
             var outcome = OptimizeSingleArchetype(
                 archetypeIdx,
                 cand,
-                request,
+                asked,
                 archSeed,
                 globalSw,
                 Publish,
@@ -197,6 +203,35 @@ public sealed class MultiFidelityGoalSeeker
             RulebookVersion: DesignPrincipleRulebook.RulebookVersion,
             Candidates: resultCandidates,
             WallMs: globalSw.Elapsed.TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// A drag stands only where the wing lies inside the lift method and the section data. Where that leaves one of the recipes with
+    /// fewer than two speeds, what is missing is added for all of them, inside what they share, so that they can be compared: one speed
+    /// in the middle, or two at a quarter from its ends. They lie inside a stated range (Ruling 426 D1). Speeds that are stated one by
+    /// one get none.
+    /// </summary>
+    private IReadOnlyList<double> AddedSpeeds(WingGoalSeekRequest request, ParallelOptions options, CancellationToken cancellation)
+    {
+        var brief = request.Brief;
+        if (brief.StatedSpeedsKn is { Count: > 0 } && brief.StatedSpeedRangeKn is null) return [];
+        var recipes = new InnerEvaluation[request.Strategy.Candidates.Count];
+        Parallel.For(0, recipes.Length, options, i =>
+        {
+            var wing = request.Strategy.Candidates[i];
+            var (bytes, _) = WingReportModels.VerifyAndDecodeFoilDsl(wing.FoilDslBase64Chunks, wing.SourceBlake3, wing.SurfaceHash);
+            recipes[i] = EvaluateCandidateVector(0, bytes, [], [], request, cancellation, seekRange: true);
+        });
+        var known = recipes.Where(r => r.DragRangeKn is not null).ToArray();
+        if (known.All(r => r.DragBySpeed!.Count >= 2)) return [];
+        double low = known.Max(r => r.DragRangeKn!.Value.LowKn), high = known.Min(r => r.DragRangeKn!.Value.HighKn);
+        if (!(high - low >= 0.5)) return [];
+        if (known.Any(r => r.DragBySpeed!.Count == 0)) return [Math.Round(low + 0.25 * (high - low), 1), Math.Round(low + 0.75 * (high - low), 1)];
+        // A speed beside one that is measured says nothing new, so the middle below that one is taken.
+        double Middle(double top) => Math.Round((low + top) / 2, 1);
+        double middle = Middle(high);
+        if (brief.OperatingTargets.FirstOrDefault(t => Math.Abs(t.SpeedKn - middle) < 0.5) is { } near) middle = Middle(near.SpeedKn);
+        return middle >= low && !brief.OperatingTargets.Any(t => Math.Abs(t.SpeedKn - middle) < 0.05) ? [middle] : [];
     }
 
     private ArchetypeSearchOutcome OptimizeSingleArchetype(
@@ -366,7 +401,8 @@ public sealed class MultiFidelityGoalSeeker
         double[] vector,
         IReadOnlyList<InnerVariable> vars,
         WingGoalSeekRequest request,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        bool seekRange = false)
     {
         cancellation.ThrowIfCancellationRequested();
         var brief = request.Brief;
@@ -446,6 +482,13 @@ public sealed class MultiFidelityGoalSeeker
         // 3. Evaluate all operating speed points using ProductWingMethod + OperatingSearch.FindAlpha.
         var points = brief.OperatingTargets.ToList();
         var notes = new List<WingSpeedNote>();
+        foreach (double extra in request.AddedSpeedsKn.Where(v => !points.Any(p => Math.Abs(p.SpeedKn - v) < 0.05)).ToArray())
+        {
+            points.Insert(points.FindIndex(p => p.SpeedKn > extra) is var place && place < 0 ? points.Count : place, At(points[0], extra));
+            notes.Add(new(extra, WingSpeedState.Added));
+        }
+        IReadOnlyDictionary<double, double>? zeroLift = null;
+        (double LowKn, double HighKn)? dragRange = null;
         double? lowestSteadyKn = null;
         int measured = 0, withDrag = 0;
         var dragBySpeed = new Dictionary<double, (double, double)>();
@@ -497,13 +540,13 @@ public sealed class MultiFidelityGoalSeeker
             {
                 // The lift coefficient at the end of the trim range does not depend on the speed. Half a percent and the next tenth of a knot keep the trim inside.
                 lowestSteadyKn = Math.Ceiling(10 * 1.005 * target.SpeedKn * Math.Sqrt(targetCl / given)) / 10;
-                foreach (var low in points.Where(p => p.SpeedKn < lowestSteadyKn && brief.RequiredSpeedsKn?.Contains(p.SpeedKn) != true).ToArray())
+                foreach (var low in points.Where(p => p.SpeedKn < lowestSteadyKn && !request.AddedSpeedsKn.Contains(p.SpeedKn) && brief.RequiredSpeedsKn?.Contains(p.SpeedKn) != true).ToArray())
                 {
                     if (!(brief.LoadN / (low.DynamicPressurePa * reference.SRef) > given)) continue;
                     notes.Add(new(low.SpeedKn, WingSpeedState.NotMet, brief.LoadN / (low.DynamicPressurePa * reference.SRef), given));
                     points.Remove(low);
                 }
-                if (notes.Count > 0 && points.Count > 0)
+                if (notes.Any(n => n.State == WingSpeedState.NotMet) && points.Count > 0)
                 {
                     if (!points.Any(p => Math.Abs(p.SpeedKn - lowestSteadyKn.Value) < 0.05))
                     {
@@ -540,6 +583,22 @@ public sealed class MultiFidelityGoalSeeker
             flown.Add(strips);
             measured++;
 
+            WingEnvelopeReading? envelope = null;
+            if (request.OfferWithUnmetSpeed)
+            {
+                zeroLift ??= WingSourceEvaluator.ZeroLiftOf(patched, strips, cancellation);
+                envelope = WingSourceEvaluator.EnvelopeOf(solvedLattice, strips, zeroLift);
+                if (seekRange && dragRange is null && envelope.Inside)
+                {
+                    // simplify: what a strip carries is taken with the inverse square of the speed, also the part of its twist. The middle of the
+                    // range stands far from both ends, and the speed that is chosen is judged again. Upgrade: solve for the lowest speed.
+                    var limits = MethodRecord.VlmStrip.Envelope;
+                    double load = Math.Max(envelope.PeakClLocal / limits.ClLocalMax, envelope.MostFromZeroLiftDeg / limits.AlphaEffFromZeroLiftMaxDeg);
+                    double most = WingBriefCompiler.AdmittedReMax / strips.Max(s => s.ReLocal);
+                    dragRange = (Math.Max(brief.OperatingTargets[0].SpeedKn, target.SpeedKn * Math.Sqrt(load)), Math.Min(brief.OperatingTargets[^1].SpeedKn, target.SpeedKn * most));
+                }
+            }
+
             var inputs = Freshness.Inputs(new SessionView(sourceBlake3, parsed.SourceHash, parsed.SurfaceHash, patched, null, null, false));
             var vlmRun = new AnalysisRun(
                 sourceBlake3[..16],
@@ -562,8 +621,12 @@ public sealed class MultiFidelityGoalSeeker
             var wd2 = Loads.WingDrag(vlmRun, 2);
             var wd4 = Loads.WingDrag(vlmRun, 4);
             var ind = Loads.InducedDrag(vlmRun);
-            bool aboveRange = request.OfferWithUnmetSpeed && (wd2.Value is null || wd4.Value is null) && WingSourceEvaluator.IsAboveDragRange(patched, strips, brief.Water, cancellation);
+            // Outside the lift method the drag holds no separation and reads too good, so none stands there.
+            bool beyond = envelope is { Inside: false };
+            if (beyond) notes.Add(new(target.SpeedKn, WingSpeedState.NoDragBeyondMethod));
+            bool aboveRange = !beyond && request.OfferWithUnmetSpeed && (wd2.Value is null || wd4.Value is null) && WingSourceEvaluator.IsAboveDragRange(patched, strips, brief.Water, cancellation);
             if (aboveRange) notes.Add(new(target.SpeedKn, WingSpeedState.NoDrag));
+            if (beyond || aboveRange) { }
             else if (wd2.Value is not double d2 || wd4.Value is not double d4 || !(d2 > 0) || !(d4 > 0))
             {
                 string refusalCode = ind.Value is null
@@ -614,13 +677,13 @@ public sealed class MultiFidelityGoalSeeker
             // At the added lowest speed the wing is at the end of the trim range. Where it stands at or beyond the limits of the lift
             // method, the screen informs. Inside them it bars, and at every other speed it bars too (Ruling 428 D1).
             if (!(speedCavitation[^1].Margin > 0) && notes.FindIndex(n => n.State == WingSpeedState.LowestSteady && n.SpeedKn == target.SpeedKn) is >= 0 and var added &&
-                WingSourceEvaluator.IsAtOrBeyondMethod(patched, solvedLattice, strips, cancellation))
+                WingSourceEvaluator.IsAtOrBeyondMethod(envelope!))
                 notes[added] = notes[added] with { BeyondMethod = true };
             if (cav.CriticalSpeed is { } vc && vc < minVcritMps)
                 minVcritMps = vc;
 
-            // Above the range of the section data nothing is known of the drag, so nothing is asked of its confidence.
-            if (aboveRange) continue;
+            // Where no drag stands, nothing is asked of its confidence.
+            if (beyond || aboveRange) continue;
             // Sample NeuralFoil analysis_confidence at root/mid/tip
             foreach (double eta in confEtas)
             {
@@ -630,6 +693,7 @@ public sealed class MultiFidelityGoalSeeker
             }
         }
 
+        if (seekRange) return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "OPT-DRAG-RANGE", "Only the range of the drag was asked for.") with { DragBySpeed = dragBySpeed, DragRangeKn = dragRange };
         if (request.OfferWithUnmetSpeed)
         {
             // Two of the measured speeds need a drag, and every one passes the cavitation screen (Rulings 417, 418, 426 and 428).
@@ -715,19 +779,18 @@ public sealed class MultiFidelityGoalSeeker
         var nonDominated = new HashSet<int>();
         // Wings are compared over the speeds at which each of them has a drag: a mean over other speeds is another quantity.
         double[] common = [.. feasibleOutcomes.Select(o => (IEnumerable<double>)o.Best.DragBySpeed!.Keys).DefaultIfEmpty([]).Aggregate((a, b) => a.Intersect(b)).Order()];
-        double Compared(ArchetypeSearchOutcome o) => common.Length == 0 || common.Length == o.Best.DragBySpeed!.Count ? o.Best.EffectiveDragWithTrimN
-            : Math.Max(common.Average(v => o.Best.DragBySpeed[v].Ncrit2), common.Average(v => o.Best.DragBySpeed[v].Ncrit4)) + (o.Best.EffectiveDragWithTrimN - o.Best.WeightedDragN);
+        double DragOf(ArchetypeSearchOutcome o) => Compared(o.Best, common);
 
         foreach (var a in feasibleOutcomes)
         {
             bool dominated = false;
-            double dragA = Compared(a);
+            double dragA = DragOf(a);
             double vcA = a.Best.CriticalCavitationSpeedKn ?? 0.0;
 
             foreach (var b in feasibleOutcomes)
             {
                 if (ReferenceEquals(a, b)) continue;
-                double dragB = Compared(b);
+                double dragB = DragOf(b);
                 double vcB = b.Best.CriticalCavitationSpeedKn ?? 0.0;
                 // A wing that misses more of what is stated does not put one that holds it in its shadow.
                 if (Misses(b) > Misses(a)) continue;
@@ -747,7 +810,7 @@ public sealed class MultiFidelityGoalSeeker
         var orderedPareto = feasibleOutcomes
             .Where(o => nonDominated.Contains(o.ArchetypeIndex))
             .OrderBy(Misses)
-            .ThenBy(Compared)
+            .ThenBy(DragOf)
             .ThenByDescending(o => o.Best.CriticalCavitationSpeedKn ?? 0.0)
             .ThenBy(o => o.Best.SurfaceHash ?? "", StringComparer.Ordinal)
             .ThenBy(o => o.StrategyCandidate.CandidateSlug, StringComparer.Ordinal)
@@ -756,7 +819,7 @@ public sealed class MultiFidelityGoalSeeker
         var orderedDominated = feasibleOutcomes
             .Where(o => !nonDominated.Contains(o.ArchetypeIndex))
             .OrderBy(Misses)
-            .ThenBy(Compared)
+            .ThenBy(DragOf)
             .ThenByDescending(o => o.Best.CriticalCavitationSpeedKn ?? 0.0)
             .ThenBy(o => o.Best.SurfaceHash ?? "", StringComparer.Ordinal)
             .ThenBy(o => o.StrategyCandidate.CandidateSlug, StringComparer.Ordinal)
@@ -855,11 +918,18 @@ public sealed class MultiFidelityGoalSeeker
         return vars;
     }
 
+    /// <summary>The drag of a wing over the given speeds, with its trim. A mean over other speeds is another quantity.</summary>
+    private static double Compared(InnerEvaluation wing, IReadOnlyList<double> speeds) => speeds.Count == 0 || speeds.Count == wing.DragBySpeed!.Count ? wing.EffectiveDragWithTrimN
+        : Math.Max(speeds.Average(v => wing.DragBySpeed[v].Ncrit2), speeds.Average(v => wing.DragBySpeed[v].Ncrit4)) + (wing.EffectiveDragWithTrimN - wing.WeightedDragN);
+
     private static bool IsBetter(InnerEvaluation candidate, InnerEvaluation incumbent)
     {
         if (candidate.Feasible && !incumbent.Feasible) return true;
         if (!candidate.Feasible) return false;
-        return candidate.EffectiveDragWithTrimN < incumbent.EffectiveDragWithTrimN - 1e-9;
+        // A trial that leaves the lift method at a slow speed has no drag there, and its mean falls. That is no better wing.
+        if (candidate.DragBySpeed!.Count != incumbent.DragBySpeed!.Count) return candidate.DragBySpeed.Count > incumbent.DragBySpeed.Count;
+        double[] common = [.. candidate.DragBySpeed.Keys.Intersect(incumbent.DragBySpeed.Keys)];
+        return Compared(candidate, common) < Compared(incumbent, common) - 1e-9;
     }
 
     private static InnerEvaluation InfeasibleEval(

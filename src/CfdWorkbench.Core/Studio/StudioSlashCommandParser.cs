@@ -953,13 +953,16 @@ public static class StudioSlashCommandParser
         int? seed = null;
         bool structuredOnly = false, defaultWater = false;
         var naturalWords = new List<string>();
+        // The words of a brief keep their quotation marks: a quotation is no wish (WingRequestReader.WithoutQuotations).
+        var typed = new List<string>();
+        SplitTokens(raw, typed);
 
         for (int i = startIndex; i < tokens.Count; i++)
         {
             string tok = tokens[i];
             if (!tok.StartsWith("--", StringComparison.Ordinal))
             {
-                naturalWords.Add(tok);
+                naturalWords.Add(typed[i]);
                 continue;
             }
 
@@ -1070,6 +1073,8 @@ public static class StudioSlashCommandParser
         if (loadN.HasValue && massKg.HasValue)
             return Fail(SyntaxErrorCode, "Specify either --load-n or --mass-kg, not both.");
 
+        // Marks around the whole brief only hold it together.
+        if (naturalWords is [['"', .., '"'] whole] && whole.Count(c => c == '"') == 2) naturalWords[0] = whole[1..^1];
         string? naturalText = naturalWords.Count > 0 ? string.Join(" ", naturalWords) : null;
         var briefArgs = new StudioWingBriefArgs(
             Discipline: discipline,
@@ -1252,24 +1257,30 @@ public static class StudioSlashCommandParser
         return speeds;
     }
 
-    private static List<string> SplitTokens(string text)
+    /// <param name="typed">Takes each token as it was typed, with its quotation marks.</param>
+    private static List<string> SplitTokens(string text, List<string>? typed = null)
     {
         var result = new List<string>();
         var current = new StringBuilder();
+        var marked = new StringBuilder();
+        void End()
+        {
+            if (current.Length > 0) { result.Add(current.ToString()); typed?.Add(marked.ToString()); }
+            current.Clear();
+            marked.Clear();
+        }
         bool inQuotes = false;
         foreach (char c in text)
         {
-            if (c == '"') { inQuotes = !inQuotes; continue; }
-            if (!inQuotes && char.IsWhiteSpace(c))
-            {
-                if (current.Length > 0) { result.Add(current.ToString()); current.Clear(); }
-            }
+            if (c == '"') { inQuotes = !inQuotes; marked.Append(c); continue; }
+            if (!inQuotes && char.IsWhiteSpace(c)) End();
             else
             {
                 current.Append(c);
+                marked.Append(c);
             }
         }
-        if (current.Length > 0) result.Add(current.ToString());
+        End();
         return result;
     }
 

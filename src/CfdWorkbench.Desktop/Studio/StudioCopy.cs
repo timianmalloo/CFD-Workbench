@@ -585,8 +585,15 @@ public static class StudioCopy
     public static string WingSpeedNotMet(string speed, double needed, double given) => string.Create(CultureInfo.InvariantCulture, $"Your {speed} is not met: it needs a lift coefficient of {needed:0.00}, and this wing gives {given:0.00} at 10 degrees."); // COPY-2334
     public static string WingSteadyFrom(string speed) => $"The lift method trims this wing from {speed}, at 10 degrees. Stall is not modelled; the real lowest speed may be higher."; // COPY-2335
     public static string WingNoDragAt(string speed) => $"No drag at {speed}: the wing passes Reynolds 1,000,000 there, where the checked section data ends."; // COPY-2336
-    public static string WingDragOver(string low, string high, string speeds, string missing) => $"Mean drag {low} or {high} over {speeds}. {missing} is not in it. Compare wings over the same speeds only."; // COPY-2345
+    public static string WingDragNotAssessed(string speed) => $"Drag at {speed} is not assessed: part of the wing is beyond the lift method at this speed."; // COPY-2349
+    public static string WingDragOver(string low, string high, string speeds, string missing, bool several = false) => $"Mean drag {low} or {high} over {speeds}. {missing} {(several ? "are" : "is")} not in it. Compare wings over the same speeds only."; // COPY-2345
     public static string WingPressureScreen(string speed, double margin, string station) => string.Create(CultureInfo.InvariantCulture, $"Pressure screen at {speed}: margin {margin:0.00} at {station}, with the wing at 10 degrees, beyond the lift method. A screen, not a prediction."); // COPY-2347
+    public static string WingSmallestMargin(string margin, string speed, string angle) => $"Smallest pressure margin {margin}, at {speed}, with the section at {angle} degrees. A screen, not a prediction."; // COPY-2450
+    public static string WingPromoteAlthough(string speeds) => $"Promote, although {speeds} is not met"; // COPY-2451
+    public static string WingCorners(string leading, string trailing) => leading == trailing ? $"Tip corners rounded by {leading} mm." : $"Tip corners rounded by {leading} mm at the leading edge and {trailing} mm at the trailing edge."; // COPY-2452
+    public static string WingWishNotUsed(string words) => $" \"{words}\" is not used by the recipe yet."; // COPY-2453
+    public const string WingOrder = "The order of these wings takes their drag and a pressure screen."; // COPY-2455
+    public static string WingPromotedAlthough(string speeds) => $" {speeds} is not met."; // COPY-2454
     public static string WingOutside(string size, string stated) => $"Outside your constraints: {size}, you asked for {stated}. No size of this outline holds every value that you state."; // COPY-2346
     public static string WingGaveWay(string size, string stated, string actual) => $"Gave way: {size} is {actual}, not {stated}. No size of this outline holds every value that you state."; // COPY-2337
     public static string WingPromoteUnmet(string speeds) => $"This wing does not fly at {speeds}, which you state. It is offered for review and is not promoted by this command."; // COPY-2338
@@ -597,7 +604,8 @@ public static class StudioCopy
     private static string First(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 12 } many ? string.Join(' ', many.Take(12)) + " …" : words;
     public static string WingBriefSlip(string typed, string read) => $" Workbench took \"{typed}\" for \"{read}\"."; // COPY-2341
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
-    public const string WingBriefTolerance = "Workbench plans the middle and does not use the tolerance"; // COPY-2343
+    public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343
+    public const string WingBriefSizesWait = " Workbench checks your sizes against each other when this one is clear."; // COPY-2326
     public const string WingBriefReadBack = "What Workbench read:"; // COPY-2323
     public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
     public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156

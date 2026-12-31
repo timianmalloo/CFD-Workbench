@@ -338,13 +338,20 @@ public sealed class WingSourceEvaluator
             : (excused && strips.Count > 0 ? WingDragState.AboveRange : WingDragState.NotAssessed, [.. causes]);
     }
 
-    /// <summary>True when a strip of the wing stands at or beyond a limit of the method record: 10 degrees from zero lift, a strip lift coefficient of 1.0, or its sweep.</summary>
-    internal static bool IsAtOrBeyondMethod(byte[] source, LatticeSolution solved, IReadOnlyList<StripLoad> strips, CancellationToken cancellation)
+    /// <summary>The angle of zero lift of the section of every strip. It does not depend on the speed.</summary>
+    internal static IReadOnlyDictionary<double, double> ZeroLiftOf(byte[] source, IReadOnlyList<StripLoad> strips, CancellationToken cancellation)
     {
         double[] etas = [.. strips.Select(s => Math.Abs(s.Eta)).Distinct()];
         var samples = PanelMethod.SampleSections(source, etas, PanelMethod.DefaultPanelCount, cancellation);
-        var zero = etas.Select((eta, i) => (eta, SectionEstimator.Estimate(samples[i], 0, 1e6, cancellation).AlphaL0Deg)).ToDictionary(z => z.eta, z => z.AlphaL0Deg);
-        var reading = EnvelopeOf(strips, s => zero[Math.Abs(s.Eta)], s => solved.Strips[s.J].SweepDeg);
+        return etas.Select((eta, i) => (eta, SectionEstimator.Estimate(samples[i], 0, 1e6, cancellation).AlphaL0Deg)).ToDictionary(z => z.eta, z => z.AlphaL0Deg);
+    }
+
+    internal static WingEnvelopeReading EnvelopeOf(LatticeSolution solved, IReadOnlyList<StripLoad> strips, IReadOnlyDictionary<double, double> zeroLift) =>
+        EnvelopeOf(strips, s => zeroLift[Math.Abs(s.Eta)], s => solved.Strips[s.J].SweepDeg);
+
+    /// <summary>True when a strip of the wing stands at or beyond a limit of the method record: 10 degrees from zero lift, a strip lift coefficient of 1.0, or its sweep.</summary>
+    internal static bool IsAtOrBeyondMethod(WingEnvelopeReading reading)
+    {
         var limits = MethodRecord.VlmStrip.Envelope;
         return !reading.Inside || reading.MostFromZeroLiftDeg >= limits.AlphaEffFromZeroLiftMaxDeg || reading.PeakClLocal >= limits.ClLocalMax;
     }

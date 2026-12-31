@@ -1,6 +1,7 @@
 using System.Globalization;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -56,7 +57,20 @@ internal static class WingRecipeSizeTests
                     var plan = strategy.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug);
                     Console.WriteLine($"INFO {name}: {Line(plan)} | offered {wing.Feasible} | steady from {wing.LowestSteadySpeedKn} kn | notes {string.Join(", ", (wing.SpeedNotes ?? []).Select(n => FormattableString.Invariant($"{n.State} {n.SpeedKn} {n.NeededCl:0.00}/{n.GivenCl:0.00}")))} | drag {wing.WeightedDragN:0.0} N | {wing.RefusalReason}");
                 }
-                Equal(true, report.FeasibleCount > 0, name + " gets a wing");
+                Equal(3, report.FeasibleCount, name + ": every recipe has two speeds with a drag: " + string.Join(" ", report.Candidates.Select(c => c.RefusalReason)));
+                foreach (var wing in report.Candidates.Where(c => c.Feasible))
+                {
+                    // A speed at which a strip lies outside the lift method has no drag, and none of it is in the mean. Two others have one.
+                    Equal(true, (wing.DragSpeedsKn?.Count ?? wing.SpeedCavitation!.Count) >= 2, name + " " + wing.CandidateSlug + ": two speeds with a drag");
+                    // All three can lie inside the method at 10 kn. A search that leaves it there drops its largest drag from the mean, and wins nothing by it.
+                    if (name == "Maui prompt") Equal(true, wing.DragSpeedsKn!.Contains(10), wing.CandidateSlug + ": a drag at 10 kn");
+                    else
+                    {
+                        Equal(true, wing.SpeedNotes!.Any(n => n.State == WingSpeedState.NoDragBeyondMethod && n.SpeedKn == wing.LowestSteadySpeedKn), wing.CandidateSlug + ": the drag at its lowest speed");
+                        Equal(false, wing.DragSpeedsKn!.Contains(wing.LowestSteadySpeedKn!.Value), wing.CandidateSlug);
+                    }
+                }
+                Equal(true, report.Candidates.Where(c => c.Feasible).Select(c => c.SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.Added)?.SpeedKn).Distinct().Count() == 1, "the same added speeds for all of them");
                 if (Environment.GetEnvironmentVariable("CFDW_RECIPE_REPORTS") is { Length: > 0 })
                     foreach (var wing in report.Candidates)
                     {
@@ -65,7 +79,7 @@ internal static class WingRecipeSizeTests
                         string own = System.Text.RegularExpressions.Regex.Replace(text, "[0-9]+ to [0-9]+ kn", string.Join(" kn, ", at.Select(v => v.ToString("0.#", CultureInfo.InvariantCulture))) + " kn");
                         var judged = new WingSourceEvaluator().Evaluate(new WingDraftSetup(Brief(discipline, own), WingRequestReader.Read(own)), System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks))), 8, default);
                         foreach (var p in judged.Points)
-                            Console.WriteLine(FormattableString.Invariant($"INFO strips {name} {wing.CandidateSlug}: {p.SpeedKn} kn, alpha {p.AlphaDeg:0.00}, peak strip CL {p.Envelope?.PeakClLocal:0.000} at eta {p.Envelope?.PeakClEta:0.00}, {p.Envelope?.Outside} of {p.Envelope?.Judged} strips outside, most from zero lift {p.Envelope?.MostFromZeroLiftDeg:0.0} deg, drag {p.Drag} {p.DragNcrit2Newtons:0.0}/{p.DragNcrit4Newtons:0.0} N, cavitation margin {p.CavitationMargin:0.00}"));
+                            Console.WriteLine(FormattableString.Invariant($"INFO strips {name} {wing.CandidateSlug}: {p.SpeedKn} kn, alpha {p.AlphaDeg:0.00}, most sweep {p.Envelope?.MostSweepDeg:0.0}, peak strip CL {p.Envelope?.PeakClLocal:0.000} at eta {p.Envelope?.PeakClEta:0.00}, {p.Envelope?.Outside} of {p.Envelope?.Judged} strips outside, most from zero lift {p.Envelope?.MostFromZeroLiftDeg:0.0} deg, drag {p.Drag} {p.DragNcrit2Newtons:0.0}/{p.DragNcrit4Newtons:0.0} N, cavitation margin {p.CavitationMargin:0.00}"));
                     }
                 // What holds every stated size stands first, then what misses a wish, then what is outside a constraint.
                 var offered = report.Candidates.Where(c => c.Feasible).ToArray();
@@ -116,7 +130,9 @@ internal static class WingRecipeSizeTests
         double? Middle(WingLimitKind kind) => read.Limits.Where(l => l.Kind == kind).Select(l => (double?)l.Value).Average();
         double area = (Middle(WingLimitKind.Area) ?? 800) / 1e4, span = Math.Min((Middle(WingLimitKind.Span) ?? 901) / 1000 - 0.001, Middle(WingLimitKind.AspectRatio) is { } ar ? Math.Sqrt(area * ar) : 2);
         double? tip = Middle(WingLimitKind.TipChordRatio) / 100 - 0.001;
-        return WingBriefCompiler.Compile(new WingBriefRequest(discipline, null, 90, 8, [.. WingRequestSpeeds.Of(read).Select(s => s.SpeedKn)], 0.45, span, area, Taper: tip)
-            { StatedLimits = read.Limits, StatedRounding = read.Rounding, StatedSpeedsKn = [.. read.Speeds.Where(s => s.Stated).Select(s => s.SpeedKn)] });
+        // The water of the text: warm water ends the section data at a lower speed, and that decides which speeds have a drag.
+        var water = StudioBriefExtractor.ReadTemperature(text) is { } t ? CfdWorkbench.Analysis.Studio.StudioSolvePlan.TryWater("ittc_seawater", t) : null;
+        return WingBriefCompiler.Compile(new WingBriefRequest(discipline, null, 90, 8, [.. WingRequestSpeeds.Of(read).Select(s => s.SpeedKn)], 0.45, span, area, Taper: tip, Water: water)
+            { StatedLimits = read.Limits, StatedRounding = read.Rounding, StatedSpeedRangeKn = read.SpeedRange, StatedSpeedsKn = [.. read.Speeds.Where(s => s.Stated).Select(s => s.SpeedKn)] });
     }
 }

@@ -162,8 +162,7 @@ public sealed partial class StudioWorkspaceView
         {
             lines.Add($"{selected.CandidateSlug} · " + (selected.Feasible ? "feasible" : WingGuardReason(selected)));
             if (selected.WeightedDragN > 0) lines.Add($"Candidate drag · {ForceText(selected.WeightedDragN)}");
-            if (selected.CriticalCavitationSpeedKn is double critical && input.TopSpeedKnots is double target)
-                lines.Add($"Candidate cavitation margin · {KnotText(critical - target)}");
+            if (selected.SmallestMargin is { } screen) lines.Add(MarginLine(screen));
         }
         lines.Add(FormattableString.Invariant($"Brief · AR {input.MinAspectRatio:0.##}–{input.MaxAspectRatio:0.##} · span {input.MaxSpanMm:0} mm · taper {input.TipTaperRatio:0.##}"));
         lines.Add(plan.DiagnosisSummary);

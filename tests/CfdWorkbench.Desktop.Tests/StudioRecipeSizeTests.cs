@@ -1,4 +1,7 @@
 using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.WingDesign;
@@ -31,9 +34,12 @@ internal static class StudioRecipeSizeTests
             Require(Wait(studio.ExecuteCommandAsync(command)) is { Succeeded: true } done, "Setup: " + command);
         var seek = Wait(studio.ExecuteCommandAsync("/wing goal-seek --budget 1"));
         StudioDesktopTests.WaitIdle(controller, studio);
+        idle = () => StudioDesktopTests.WaitIdle(controller, studio);
         Require(studio.ActiveWingGoalSeek is not null, "Setup: the goal seek ran: " + seek.ReceiptLine);
         check(studio, seek.ReceiptLine);
     });
+
+    private static Action idle = () => { };
 
     private static byte[] Source(WingGoalSeekCandidateResult wing) => Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
 
@@ -58,6 +64,13 @@ internal static class StudioRecipeSizeTests
         {
             var offered = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
             Require(offered.Length > 0, "no wing is offered: " + receipt);
+            // Every number stands with its own speed, and the words of the tip say what is built.
+            Require(!receipt.Contains("Vcrit", StringComparison.Ordinal) && !receipt.Contains("air-dam", StringComparison.Ordinal) && receipt.Contains("Smallest pressure margin ", StringComparison.Ordinal), receipt);
+            Require(receipt.Contains("Tip corners rounded by ", StringComparison.Ordinal) && !receipt.Contains("rounded tip", StringComparison.OrdinalIgnoreCase), receipt);
+            Require(receipt.Contains(" are not in it.", StringComparison.Ordinal) && !receipt.Contains(" kn is not in it. ", StringComparison.Ordinal) || !receipt.Contains(" and 15 and ", StringComparison.Ordinal), receipt);
+            Require(studio.StreamText.Contains("\"the smaller the better\"", StringComparison.Ordinal) && studio.StreamText.Contains("is not used by the recipe yet", StringComparison.Ordinal), "the wish of the area: " + studio.StreamText);
+            string card = string.Join("\n", studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            Require(!card.Contains("Vcrit", StringComparison.Ordinal) && !card.Contains("air-dam", StringComparison.Ordinal) && card.Contains("Margin", StringComparison.Ordinal), card);
             var setup = new WingDraftSetup(studio.ActiveWingBrief!, WingRequestReader.Read(text));
             var wrong = new List<string>();
             foreach (var wing in offered)
@@ -112,6 +125,16 @@ internal static class StudioRecipeSizeTests
                 Require(!receipt.Contains("meets", StringComparison.OrdinalIgnoreCase) && !receipt.Contains("run /wing promote", StringComparison.Ordinal), "nothing says that the wing meets the brief: " + receipt);
                 var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
                 Require(refused.RefusalCode == "WING-SPEED-NOT-MET" && refused.ReceiptLine.Contains("8 kn", StringComparison.Ordinal), "a promotion names the speed: " + refused.ReceiptLine);
+                // One button alone promotes it, and it names the speed (Ruling 426 D1).
+                var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+                Wait(pane.PreviewReady);
+                idle();
+                Require(pane.Promote.IsEnabled && Equals(pane.Promote.Content, "Promote, although 8 kn is not met"), "the button: " + pane.Promote.Content);
+                Require(!pane.NextActions.ActionButtons[0].IsEnabled, "a second button promotes it without the speed");
+                pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                idle();
+                Require(studio.StreamText.Contains("8 kn is not met", StringComparison.Ordinal) && studio.StreamText.Contains("Promoted", StringComparison.OrdinalIgnoreCase), "the promotion: " + studio.StreamText[^600..]);
+                Require(Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug)).RefusalCode == "WING-SPEED-NOT-MET", "the button opened the typed command too");
             });
     }
 

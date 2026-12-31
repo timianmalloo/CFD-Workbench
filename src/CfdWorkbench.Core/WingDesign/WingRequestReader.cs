@@ -233,6 +233,8 @@ public static class WingRequestReader
     private const string OneToNine = "one|two|three|four|five|six|seven|eight|nine", Teens = "ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen",
         Tens = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
     private const string NumberWord = "(?:" + OneToNine + "|" + Teens + "|" + Tens + "|hundred|thousand|dozen)";
+    // "All three:", "two of them": how many things a list has. It is no value of the size behind it.
+    private static readonly Regex CountOfList = new($@"\b(?:all|the|these|those|any)\s+{NumberWord}(?:\s+of\s+(?:them|these|those))?(?=\s*(?:[:;,.]|$))|\b{NumberWord}\s+of\s+(?:them|these|those)\b", Options);
     private static readonly string[] Ones = ("zero|" + OneToNine + "|" + Teens).Split('|'), TensOf = ("|ten|" + Tens).Split('|');
     private const string UnitWords = @"(?<area>cm\s*(?:2\b|²|\^2)|m(?:2\b|²|\^2)|m\s(?:²|\^2)|sq(?:uare|\.)?\s*(?:cm|centimet(?:er|re)s?|in|inch(?:es)?|met(?:er|re)s?|m)\b|in(?:ch(?:es)?)?\s?(?:²|\^2|2\b))|(?<other>m/s)|(?<length>mm\b|cm\b|m\b|(?:milli|centi)?met(?:er|re)s?\b|inch(?:es)?\b|in\b(?=\s*(?:$|[,.;:)\r\n]|(?:wide|long|span|max|min|or|and|to)\b|[-–]))|″|ft\b|feet\b|foot\b)|(?<speed>(?:knots?|kts?|kn|km\s?/\s?h|kmh|kph|mph)\b)|(?<mass>(?:kgs?|kilos?|kilograms?|lbs?|pounds?)\b(?!\s*/\s*\p{L}))|" +
         @"(?<temp>°\s*C\b|degrees?\s*C(?:elsius)?\b|deg\.?\s*C\b|celsius\b|(?-i:C)\b)|(?<angle>°|degrees?\b|deg\b)|(?<pct>%)";
@@ -357,6 +359,7 @@ public static class WingRequestReader
             // "root_chord=115": an underscore between letters is a blank.
             text = Regex.Replace(text, @"(?<=\p{L})_(?=\p{L})", m => LineAt(approved, m.Index).StartsWith("Clarification (", StringComparison.Ordinal) ? m.Value : " ");
             text = SlipsOf(text);
+            text = CountOfList.Replace(text, m => new string(' ', m.Length));
             // "Sorry", "I mean": the words turn nothing. What follows corrects what stood before.
             work = Correction.Replace(Sign(text), m => { corrections.Add(m.Index); return new string(' ', m.Length); });
             var words = WordValue.Matches(text).ToArray();
@@ -532,7 +535,7 @@ public static class WingRequestReader
         {
             var whole = Lines();
             // A part of a line with numbers that says a wish, or holds a word that Workbench does not know, is kept too: "small area", "ronded tips".
-            var parts = Regex.Matches(WithoutQuotations(approved), @"(?:[^\r\n;,.!?]|(?<=\d)[.,](?=\d)|(?<=\s|^)[.,](?=\d))+").Where(m => !Later.IsMatch(m.Value) && (!HoldsNumber(m) || WishBeside(m))).Select(m => Heading.Replace(m.Value + "\n", " ").Trim(' ', '\n', '\t', '-', '–', '—', '•', '*', ':', '.', '(', ')'))
+            var parts = Regex.Matches(WithoutQuotations(approved), @"(?:(?!(?<!\d)\s+[-–—•*]\s|\s+[-–—•*]\s+(?!\d))[^\r\n;,.!?]|(?<=\d)[.,](?=\d)|(?<=\s|^)[.,](?=\d))+").Where(m => !Later.IsMatch(m.Value) && (!HoldsNumber(m) || WishBeside(m))).Select(m => Heading.Replace(m.Value + "\n", " ").Trim(' ', '\n', '\t', '-', '–', '—', '•', '*', ':', '.', '(', ')'))
                 .Where(p => p.Count(char.IsLetter) > 2 && (WishWord.IsMatch(p) || UnknownIn(Sign(Separator.Replace(p, " "))) is not null));
             return [.. whole, .. parts.Where(p => !whole.Any(w => w.Contains(p, StringComparison.Ordinal)) && !Correction.IsMatch(p)).Distinct()];
         }
@@ -554,26 +557,38 @@ public static class WingRequestReader
                 .Select(m => Heading.Replace(m.Value + "\n", " ").Trim(' ', '\n', '\t', '-', '–', '—', '•', '*', ':', '.')).Where(w => w.Count(char.IsLetter) > 2).Distinct()];
         }
 
+        /// <summary>The ranges of a group of speeds, each with the words that can name it. "10 to 20 kn or 9 kn" is one list and holds one range.</summary>
+        private IEnumerable<(double Low, double High, string Name)> RangesIn(Group g)
+        {
+            for (int k = 0; k < g.Joints.Count; k++)
+            {
+                if (!g.Joints[k] || k > 0 && g.Joints[k - 1] || k + 1 < g.Joints.Count && g.Joints[k + 1]) continue;
+                var (a, b) = (g.Members[k].Typed, g.Members[k + 1].Typed);
+                string name = g.Joints.Count == 1 ? Naming(g) : k == 0 ? Work(g.Left.Start, g.Left.End) : k + 1 == g.Joints.Count ? Work(g.Right.Start, g.Right.End) : "";
+                yield return (Math.Min(a, b), Math.Max(a, b), name);
+            }
+        }
+
         private WingSpeedRange? SpeedRangeOf()
         {
             var own = groups.Where(g => g.Unused is null && g.Members[0].Use == WingNumberUse.Speed).ToArray();
-            var ranges = own.Where(g => g.Range).ToArray();
+            var ranges = own.SelectMany(RangesIn).ToArray();
+            bool any = ranges.Length > 0;
             // "10 to 20 kn, cruise 14 to 16 kn": the range without a name is that of the foil.
-            if (ranges.Length > 1) ranges = [.. ranges.Where(g => !NamedSpeed.IsMatch(Naming(g)))];
-            if (ranges.Length == 1) return Ends(ranges[0].Members[0].Typed, ranges[0].Members[1].Typed);
-            if (own.Any(g => g.Range)) return null;
+            if (ranges.Length > 1) ranges = [.. ranges.Where(r => !NamedSpeed.IsMatch(r.Name))];
+            if (ranges.Length == 1) return new(ranges[0].Low, ranges[0].High);
+            if (any) return null;
             double[] low = [.. own.Where(g => g.Members.Count == 1 && (g.Members[0].Plus || g.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast)).Select(g => g.Members[0].Typed).Distinct()];
             double[] high = [.. own.Where(g => g.Members.Count == 1 && IsUpper(g.Relation)).Select(g => g.Members[0].Typed).Distinct()];
             return low.Length == 1 && high.Length == 1 && low[0] < high[0] ? new(low[0], high[0]) : null;
-
-            static WingSpeedRange Ends(double a, double b) => new(Math.Min(a, b), Math.Max(a, b));
         }
 
         private WingSpeedRange? CruiseRangeOf()
         {
             var cruise = groups.Where(g => g.Unused is null && g.Members[0].Use == WingNumberUse.Speed && Cruise.IsMatch(Naming(g))).ToArray();
-            return cruise.Length == 1 && (cruise[0].Range || cruise[0].Members.Count == 1 && cruise[0].Relation == WingLimitRelation.About && !cruise[0].Members[0].Plus)
-                ? new(cruise[0].Members.Min(n => n.Typed), cruise[0].Members.Max(n => n.Typed)) : null;
+            if (cruise.Length != 1) return null;
+            if (RangesIn(cruise[0]).ToArray() is [var only] && Cruise.IsMatch(only.Name)) return new(only.Low, only.High);
+            return cruise[0].Members.Count == 1 && cruise[0].Relation == WingLimitRelation.About && !cruise[0].Members[0].Plus ? new(cruise[0].Members[0].Typed, cruise[0].Members[0].Typed) : null;
         }
 
         /// <summary>The words that can name a speed: "top", "cruise".</summary>

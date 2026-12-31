@@ -367,6 +367,13 @@ public sealed class AssistantService
             DailyCap: settings.DailyRequestCap);
     }
 
+    /// <summary>The excerpts that hold no words of a person's request: a document or a snippet that Workbench wrote, a log, and a note that was given to be read.</summary>
+    internal static readonly string[] NoPersonsWords = ["foilreq", "knowledge-snippet", "solver-log", "project-note"];
+
+    /// <summary>
+    /// Builds every request to a provider. A quotation is left out here (<see cref="WingRequestReader.ForCouncil"/>), for every seat
+    /// and every model, so that no caller has to. The packet of a council is cleaned when it is built, and its parts are data.
+    /// </summary>
     public PreparedAssistantCall BuildOfflinePreview(
         AssistantPreviewRequest request,
         AssistantSettings settings,
@@ -408,11 +415,18 @@ public sealed class AssistantService
             }
         }
 
+        string userPrompt = request.UserPrompt;
+        if (request.CouncilSeat is null)
+        {
+            userPrompt = WingRequestReader.ForCouncil(userPrompt);
+            combinedExcerpts = [.. combinedExcerpts.Select(e => NoPersonsWords.Contains(e.Kind) ? e : e with { RawText = WingRequestReader.ForCouncil(e.RawText) })];
+        }
+
         var payload = sourceMode ? PromptRedactor.RedactCouncilPayload(
-            systemPrompt, request.UserPrompt, combinedExcerpts, redaction ?? RedactionContext.Empty)
+            systemPrompt, userPrompt, combinedExcerpts, redaction ?? RedactionContext.Empty)
             : PromptRedactor.RedactPayload(
             systemPrompt,
-            request.UserPrompt,
+            userPrompt,
             combinedExcerpts,
             redaction ?? RedactionContext.Empty);
 
