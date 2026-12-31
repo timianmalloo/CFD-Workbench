@@ -198,7 +198,32 @@ Without a brief speed, the Live GPU and flow previews start from the verdict's s
 
 ## 6. Seam for the flagged drag (way B)
 
-One function answers "what drag has this wing at this speed": a drag, or none with a reason. Way B adds its `FlaggedSectionDrag` there as a third answer; its drag decides nothing. The high end of the span stays at the checked range. Not built here, and no second limit: the limit is `NeuralFoilPolarSource.ReynoldsMax`.
+One function answers "what drag has this wing at this speed": a checked drag, a flagged one, or none with a reason. The flagged one is `FlaggedSectionDrag` of CN r3e. No limit is written here a second time: the checked limit is `NeuralFoilPolarSource.ReynoldsMax`, and the bound of Re 1,500,000 belongs to that type.
+
+**The checked verdict goes first, and nothing in sections 1 to 5 changes.** A flagged drag never answers for a speed: it does not choose the speed, end the search, count as a try or widen the span of text S.
+
+**Beside it** stands one flagged line, for the **stated top speed**: the upper end of a stated range, or else the highest stated speed. It stands only when that speed is above the high end of the span because of Re. The human's wing, 10 to 20 kn, 22 °C: checked at 13.5 kn, flagged at 20 kn. With no stated speed there is no flagged line.
+- It has its own trim: the angle at which the front wing alone carries the load at that speed. The bracket and the method envelope hold as in section 2. Where one of them fails, no flagged drag stands, and text P3 says why.
+- It shows a drag and no lift-to-drag ratio, so nobody sets it against the checked L/D.
+- It has no status, no target and no δ. Text K, the last decision and the 3D row never take it. The decision record does not store it. The assistant's ledger holds it only under the name "drag at {top} kn, computed, not validated".
+- It is the second line of the goal row, so the limit of three texts holds. Where text B would name the same speed as passed over, the flagged line takes the place of B.
+- It costs one more trim and one estimate, about 1.3 s (calculated). It comes after the checked verdict is on the view and never delays it.
+
+| | Where | Text |
+|---|---|---|
+| P1 | second line of the goal row | At {top} kn, the top of your range: drag {n2} to {n4} N, computed, not validated. The widest chords are at Reynolds number {re}, above {limit}, where the checked data ends. This value decides nothing here. |
+| | single stated speeds | At {top} kn, the highest speed in your brief: drag {n2} to {n4} N, computed, not validated. (then as above) |
+| P2 | above the bound | No drag at {top} kn: Reynolds number {re} is above {bound}, where the calculation stops. |
+| P3 | no angle, or outside the method | No drag at {top} kn: no angle from −4° to 10° carries {load}. — or: No drag at {top} kn: carrying {load} takes part of the wing beyond what the lift method covers. |
+| P4 | the explanation of P1 | Above Reynolds number {limit} the section drag was compared with XFOIL on one section only, NACA 0012, at 1,500,000. That is agreement with another calculation, not with a measurement. |
+
+{n2} and {n4} are the drag at Ncrit 2 and 4, induced drag included. COPY-2350 to 2353. **These four texts and the rule for the top speed are proposed: neither lens has read them.** The Coordinator decides who builds the display, after CN r4 has joined.
+
+| Check of the display | Fault that makes it red |
+|---|---|
+| `StudioVerdict_FlaggedStandsBesideTheChecked`: the human's wing is checked at 13.5 kn and flagged at 20 kn | the verdict moves to 20 kn, or the line is missing |
+| `StudioVerdict_FlaggedDecidesNothing`: with and without it the speed, span, status, counts and decision record are equal | let it answer for a speed |
+| `StudioVerdict_FlaggedSaysNotValidated`: in the view, `/analyze` and the ledger | the flag is lost on one of them |
 
 ## 7. Files and checks
 

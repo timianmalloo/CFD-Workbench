@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T02:02:26Z",
+  "generated": "2026-12-31T02:07:46Z",
   "audit": [
     {
       "actor": null,
@@ -60424,6 +60424,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Text A says in every state that the front wing alone carries the load",
       "done_when": "Committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB4XMX127Q2MC2MK9BKJHPB4",
+      "shortname": "st-r6-design-7",
+      "datetime": "2026-12-31T02:07:46Z",
+      "session": "st-r6",
+      "prompt": "ST r6: the flagged drag is being built; add the sentence for beside it",
+      "summary": "The checked verdict goes first; a flagged drag stands beside it for the stated top speed and decides nothing. The texts are proposed and unread.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Say in the ST r6 design how a flagged drag stands beside the checked verdict",
+      "done_when": "Section 6 committed with the texts in full, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],
