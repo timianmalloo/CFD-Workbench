@@ -737,7 +737,8 @@ public static class RunFromProductTests
         try
         {
             Pump(controller.OpenFoilAsync(SquaredTipFoil(), "low sweep"));
-            view.SubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate());
+            // One that solves: of a run that ended at its mesh nothing is said that begins with Solved.
+            view.SubstrateFactory = new StubSubstrateFactory(new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(TestTemp.NewDirectory("squared-tip-"), cancelDuringSolve: false, writeValidOutputsOnSolve: true));
             view.RefreshFromController();
             Settle(window);
             var button = Need<Button>(view, "RunButton");
