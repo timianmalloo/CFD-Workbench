@@ -25,7 +25,17 @@ public sealed record CouncilProgressUpdate(
     string Summary,
     IReadOnlyList<string> SeatStatuses,
     IReadOnlyList<AssistantProviderKind>? InFlightProviders = null,
-    string? ConsoleLine = null);
+    string? ConsoleLine = null)
+{
+    /// <summary>Each seat with its state and how long the council has waited for it.</summary>
+    public IReadOnlyList<CouncilSeatProgress> Seats { get; init; } = [];
+    /// <summary>Set once at the end of each stage: every fact so far, for a caller that keeps them.</summary>
+    public IReadOnlyList<CouncilFact>? StageFacts { get; init; }
+}
+
+/// <param name="State">connecting, connected, thinking, writing, or how the call ended.</param>
+/// <param name="WaitedSeconds">Null when the council is not waiting for this seat.</param>
+public sealed record CouncilSeatProgress(AssistantProviderKind ProviderKind, string ModelId, string State, double? WaitedSeconds, bool CanSkip);
 /// <summary>What a council works from. The person's surface chooses it; no engine, refusal or failure changes it (Ruling 413 D7).</summary>
 public enum CouncilMode
 {
@@ -38,6 +48,10 @@ public enum CouncilMode
 public static class CouncilModes
 {
     public static string Wire(this CouncilMode mode) => mode == CouncilMode.NativeSource ? "native-source" : "structured-only";
+
+    /// <summary>The mode that a set of stage templates belongs to: only the native ones are named council-source.</summary>
+    public static CouncilMode Of(IReadOnlyDictionary<string, string> templates) =>
+        templates.GetValueOrDefault("open")?.StartsWith("council-source-", StringComparison.Ordinal) == true ? CouncilMode.NativeSource : CouncilMode.StructuredOnly;
 
     /// <summary>The mode of a request: the person's explicit structured-only choice, or else the words when there are any.</summary>
     public static CouncilMode For(WingDesignBrief brief, bool structuredOnly) =>
@@ -62,7 +76,7 @@ public sealed record CouncilSeatSpec(AssistantProviderKind ProviderKind, string 
         var model = FrontierModelId.Resolve(seat, council: true, out var receipt);
         string origin = AssistantEvalSuite.CanonicalizeEndpointOrigin(seat.EndpointUrl);
         return new(kind, origin, model, receipt!.ReceiptId, receipt.EvaluatedAtUtc, seat.DailyRequestCap,
-            used, seat.PerRequestMaxTokens, seat.TimeoutSeconds);
+            used, CouncilModelTable.Allowance(model.Value, seat.PerRequestMaxTokens), AssistantSettings.NoTimeoutSeconds);
     }
 }
 
@@ -70,7 +84,18 @@ public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket 
     IReadOnlyList<CouncilSeatSpec> Seats, AssistantProviderKind CoordinatorProvider,
     IReadOnlyDictionary<string, string> TemplateVersions, CouncilMode Mode, bool Accepted = false)
 {
-    public int MaxLogicalCalls => 3 * Seats.Count + 1;
+    /// <summary>How often a draft that fails the local check goes back to its model, in each stage that writes drafts.</summary>
+    public const int MendsPerDraft = 2;
+    public const int DraftStages = 2;
+
+    /// <summary>3n + 1 for the four stages. A native review adds 4n mends (two for each draft, two draft stages) and n - 1 more
+    /// closing calls, one for each seat that takes over: 8n in all.</summary>
+    public static int CallBound(CouncilMode mode, int seats) => 3 * seats + 1 +
+        (mode == CouncilMode.NativeSource ? MendsPerDraft * DraftStages * seats + seats - 1 : 0);
+
+    public int MaxLogicalCalls => CallBound(Mode, Seats.Count);
+    /// <summary>The four stages, and in a native review one mend for each seat: three of four drafts needed one in the first live run.</summary>
+    public int LikelyCalls => 3 * Seats.Count + 1 + (UsesSourceReplies ? Seats.Count : 0);
     public bool UsesSourceReplies => Mode == CouncilMode.NativeSource;
     public int MaxPhysicalRequests => 2 * MaxLogicalCalls;
 }
@@ -160,19 +185,20 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
         foreach (var row in Candidates) row.VerifyAndDecodeFoilDsl();
         if (Facts.Any(f => f.Kind is "model-answer" or "draft-assessment" || f.Kind == "terminal" &&
                 Text(f.Data, "outcome")?.StartsWith("Source", StringComparison.OrdinalIgnoreCase) == true) ||
-            Versions?.GetValueOrDefault("template.open") == SourceTemplate)
+            IsSourceTemplate(Versions?.GetValueOrDefault("template.open")))
             VerifySourceReview();
-        if (Versions?.TryGetValue("mode", out string? mode) == true && mode != (Versions.GetValueOrDefault("template.open") == SourceTemplate
+        if (Versions?.TryGetValue("mode", out string? mode) == true && mode != (IsSourceTemplate(Versions.GetValueOrDefault("template.open"))
                 ? CouncilMode.NativeSource : CouncilMode.StructuredOnly).Wire())
             throw new ContractError("WING-ARTIFACT-INVALID");
     }
 
-    private const string SourceTemplate = "council-source-open/1";
+    /// <summary>Version 2 shows a third section and the rules of a draft. A report of either version is a native review.</summary>
+    private static bool IsSourceTemplate(string? template) => template is "council-source-open/1" or "council-source-open/2";
 
     /// <summary>The stored mode. A report from before the mode was stored has one only where its opening template proves it
     /// (that template was never used without the designer's words); otherwise null, which a reader shows as not recorded.</summary>
     public CouncilMode? RecordedMode() =>
-        Versions.GetValueOrDefault("template.open") == SourceTemplate ? CouncilMode.NativeSource :
+        IsSourceTemplate(Versions.GetValueOrDefault("template.open")) ? CouncilMode.NativeSource :
         Versions.ContainsKey("mode") ? CouncilMode.StructuredOnly : null;
 
     /// <summary>
@@ -211,7 +237,7 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
         {
             if (!valid) throw new ContractError("WING-ARTIFACT-INVALID");
         }
-        Check(Candidates.Count == 0 && Versions?.GetValueOrDefault("template.open") == SourceTemplate);
+        Check(Candidates.Count == 0 && IsSourceTemplate(Versions?.GetValueOrDefault("template.open")));
         Check(Facts.Count(f => f.Kind == "terminal") == 1);
         var seen = new Dictionary<(string Stage, string Seat), string?>();
         var measured = new HashSet<(string Stage, string Seat)>();

@@ -10,7 +10,9 @@ namespace CfdWorkbench.Analysis.WingDesign;
 public sealed partial class MultiModelRigorCouncil
 {
     private static readonly IReadOnlyDictionary<string, string> SourceVersions = CouncilStageTemplates.Stages
-        .ToDictionary(stage => stage, stage => $"council-source-{stage}/1", StringComparer.Ordinal).AsReadOnly();
+        .ToDictionary(stage => stage, stage => $"council-source-{stage}/{(WritesDrafts(stage) ? 2 : 1)}", StringComparer.Ordinal).AsReadOnly();
+
+    private static bool WritesDrafts(string stage) => stage is CouncilStageTemplates.Open or CouncilStageTemplates.Collaborate;
 
     internal static string SourceInstructions(string stage, string packet, string challenge)
     {
@@ -39,7 +41,7 @@ public sealed partial class MultiModelRigorCouncil
             For a proposed wing put the entire self-contained source in foilDsl. Use the full supported FoilDSL
             grammar (4.0 through 4.3). Define referenced profiles. You need not follow any preset or the example.
             In 4.3 planform corners round the outline. A tip cap alone does not round the outline.
-            """ + (stage is "open" or "collaborate" ? "\nOne syntax example only:\n" + CouncilSourceReply.Example : "");
+            """ + (WritesDrafts(stage) ? "\n" + CouncilSourceReply.Rules + "\nOne syntax example only:\n" + CouncilSourceReply.Example : "");
     }
 
     private static bool CoversSource(SeatCall call, CouncilContextPacket packet)
@@ -79,11 +81,69 @@ public sealed partial class MultiModelRigorCouncil
             }
             excerpts.Add(new("peer", item.Id, text));
             // Its own block: delimiters in model text are neutralized, so no answer can open one.
-            if (assessment != null) excerpts.Add(new("workbench-check", item.Id, JsonSerializer.Serialize(assessment)));
+            if (assessment != null) excerpts.Add(new("workbench-check", item.Id,
+                JsonSerializer.Serialize(assessment with { Fault = assessment.Fault?.ForPeers(source) })));
         }
-        return new(stage is "open" or "collaborate" ? AssistantProposalKind.WingStrategy : AssistantProposalKind.WingCouncilReview,
+        return new(WritesDrafts(stage) ? AssistantProposalKind.WingStrategy : AssistantProposalKind.WingCouncilReview,
             user, excerpts, shared, null, []);
     }
+
+    /// <summary>A draft that failed the local check, and the call that asks its model to mend it.</summary>
+    private sealed record DraftMend(int Number, string Replaced, CouncilSourceAssessment Check, SeatCall Call);
+
+    private static readonly JsonSerializerOptions PlainJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static StagePrompt MendPrompt(string user, string stage, int number, string draft, CouncilSourceAssessment check)
+    {
+        string[] lines = draft.ReplaceLineEndings("\n").Split('\n');
+        var fault = check.Fault;
+        string place = JsonSerializer.Serialize(new
+        {
+            Code = check.Status, fault?.Line, fault?.Column, fault?.Token,
+            LineText = fault?.Line is { } line && line <= lines.Length ? lines[line - 1].Trim() : null,
+            Expected = fault?.Words
+        }, PlainJson);
+        return new(AssistantProposalKind.WingStrategy, user,
+            [new("context", "shared", $"Stage: {stage}\nMend {number} of {CouncilBatchConsent.MendsPerDraft}"),
+             new("draft", "own", draft), new("fault", "first", place)], "", null, []);
+    }
+
+    /// <summary>
+    /// Sends one seat's request and, while its draft fails the local check, returns the draft to that model at most twice. It
+    /// runs inside the seat's own task, so a mend never holds up another model. The kept answer is the first one with the
+    /// newest draft; every replaced draft stays in the facts.
+    /// </summary>
+    private async Task SeatAsync(Run run, SeatCall call, IProgress<CouncilProgressUpdate>? progress, CancellationToken seatCt, CancellationToken userCt)
+    {
+        await CallAsync(run, call, progress, seatCt, userCt).ConfigureAwait(false);
+        if (!WritesDrafts(call.Stage) || call.SourceReply is not { FoilDsl.Length: > 0 }) return;
+        call.Check = CouncilSourceAssessment.Assess(call.SourceReply.FoilDsl, userCt);
+        for (int number = 1; number <= CouncilBatchConsent.MendsPerDraft && !call.Check.Certified && call.Seat.Available && !seatCt.IsCancellationRequested; number++)
+        {
+            string draft = call.SourceReply.FoilDsl;
+            var mend = await PrepareCallAsync(run, call.Stage, call.Seat,
+                MendPrompt(call.Prepared.Payload.UserPrompt, call.Stage, number, draft, call.Check), "\n" + CouncilSourceReply.Mend, userCt).ConfigureAwait(false);
+            if (mend == null) return;
+            mend.MendNumber = number;
+            lock (run.Sync)
+            {
+                mend.SeatCts = call.SeatCts;
+                run.Pending?.Add(mend);
+                call.Mends.Add(new(number, draft, call.Check, mend));
+            }
+            progress?.Report(Update(run, call.Stage, $"{ProviderLabel(call.Seat.Spec.ProviderKind)} mends its draft",
+                $"{ProviderLabel(call.Seat.Spec.ProviderKind)} · the draft failed the local check ({call.Check.Fault?.Text ?? "no place given"}); mend {number} of {CouncilBatchConsent.MendsPerDraft}"));
+            await CallAsync(run, mend, progress, seatCt, userCt).ConfigureAwait(false);
+            if (mend.SourceReply is not { FoilDsl: { Length: > 0 } mended }) continue;
+            call.SourceReply = call.SourceReply with { FoilDsl = mended };
+            call.Check = CouncilSourceAssessment.Assess(mended, userCt);
+        }
+    }
+
+    /// <summary>The seats that may close, the designated one first and then those that answered, in roster order.</summary>
+    private static Seat? NextCloser(Run run, IReadOnlyList<Contribution> kept, IReadOnlyCollection<Seat> tried) =>
+        run.Seats.Count(s => s.Available) < 2 ? null : run.Seats.OrderByDescending(s => s.Coordinator)
+            .FirstOrDefault(s => s.Available && !tried.Contains(s) && (s.Coordinator || kept.Any(k => k.Author == s)));
 
     /// <summary>Seals the state that the kept answers earn. A grammar or geometry verdict cannot stand in for the
     /// manufacturing, performance and review gates, so no state carries a pick, a fallback or a candidate.</summary>
@@ -98,7 +158,8 @@ public sealed partial class MultiModelRigorCouncil
             _ => (CouncilOutcome.SourceFailed, review.BelowQuorum ? "WING-COUNCIL-BELOW-QUORUM" : "WING-COUNCIL-NO-OPENING-ANSWER")
         };
         return Seal(run, outcome, null, code, CouncilDesignReview.Sentence(review, seats,
-            kept.Count(c => c.Assessment != null), kept.Count(c => c.Assessment is { Certified: true })));
+            kept.Count(c => c.Assessment != null), kept.Count(c => c.Assessment is { Certified: true })) +
+            CouncilDesignReview.Closing(seats, run.Facts));
     }
 
     private async Task<CouncilRunResult> SourceStagesAsync(Run run, IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
@@ -117,12 +178,9 @@ public sealed partial class MultiModelRigorCouncil
                 return SealReview(run, previous);
             if (stage == CouncilStageTemplates.Converge)
             {
-                var designated = run.Seats.First(s => s.Coordinator);
-                var coordinator = designated.Available ? designated : live[0];
-                if (coordinator != designated)
-                    Fact(run, "coordinator-succession", stage, Map(("from", designated.Id), ("to", coordinator.Id),
-                        ("reason", designated.LostCode)));
-                live = [coordinator];
+                await CloseAsync(run, user, shared, previous, progress, ct).ConfigureAwait(false);
+                StageEnded(run, stage, progress);
+                break;
             }
 
             var plan = live.Select(seat => (seat, SourcePrompt(run, stage, seat, user, shared, previous))).ToArray();
@@ -135,18 +193,46 @@ public sealed partial class MultiModelRigorCouncil
                 {
                     if (!PeerCopyIsExact(run, reply.FoilDsl))
                         Fact(run, "draft-withheld", stage, Map(("seat", call.Seat.Id)));
-                    check = CouncilSourceAssessment.Assess(reply.FoilDsl, ct);
+                    check = call.Check ?? CouncilSourceAssessment.Assess(reply.FoilDsl, ct);
                     Fact(run, "draft-assessment", stage, Map(("seat", call.Seat.Id), ("certified", check.Certified),
                         ("status", check.Status), ("sourceBlake3", check.SourceBlake3), ("surfaceHash", check.SurfaceHash),
                         ("rootChordM", Num(check.RootChordMeters)), ("cornerChordM", Num(check.CornerChordMeters)),
                         ("flatTipEdgeM", Num(check.FlatTipEdgeMeters)), ("leadingRadiusM", Num(check.LeadingRadiusMeters)),
-                        ("trailingRadiusM", Num(check.TrailingRadiusMeters)), ("outlineProjectionVerified", check.OutlineProjectionVerified)));
+                        ("trailingRadiusM", Num(check.TrailingRadiusMeters)), ("outlineProjectionVerified", check.OutlineProjectionVerified),
+                        ("faultLine", check.Fault?.Line), ("faultColumn", check.Fault?.Column), ("faultToken", check.Fault?.Token),
+                        ("faultWords", check.Fault?.Words)));
                 }
                 previous.Add(new(call.Seat, $"idea-{previous.Count + 1}", reply, check));
             }
+            StageEnded(run, stage, progress);
             // No valid opening answer: there is nothing to discuss, so no later stage is sent.
             if (previous.Count == 0) break;
         }
         return SealReview(run, previous);
+    }
+
+    /// <summary>The closing word. When a seat gives none, for whatever reason, the next one that answered takes the role: the
+    /// answers of the others are paid for and must not end without one.</summary>
+    private async Task CloseAsync(Run run, string user, string shared, List<Contribution> previous,
+        IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
+    {
+        const string stage = CouncilStageTemplates.Converge;
+        var tried = new List<Seat>();
+        var from = run.Seats.First(s => s.Coordinator);
+        string? reason = from.LostCode;
+        while (NextCloser(run, previous, tried) is { } closer)
+        {
+            if (closer != from)
+                Fact(run, "coordinator-succession", stage, Map(("from", from.Id), ("to", closer.Id), ("reason", reason)));
+            tried.Add(closer);
+            var calls = await StageAsync(run, stage, [(closer, SourcePrompt(run, stage, closer, user, shared, previous))], progress, ct).ConfigureAwait(false);
+            if (calls.FirstOrDefault() is { SourceReply: { } reply })
+            {
+                previous.Add(new(closer, $"idea-{previous.Count + 1}", reply, null));
+                return;
+            }
+            from = closer;
+            reason = calls.FirstOrDefault()?.RefusalCode ?? closer.LostCode ?? "WING-COUNCIL-NO-CONVERGENCE";
+        }
     }
 }

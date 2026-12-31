@@ -44,6 +44,7 @@ internal static class FoilSourceTests
         Check("Parse_LegacyChord_ReportsExplicitConversion", () => Code("invalid-legacy-draft.foil", "DSL-LEGACY"));
         Check("Parse_LexicalErrorAfterVersionError_ReportsLexicalFirst", () => Equal("DSL-LEX", Parse(Text.Replace("cfdw-cv", "unknown") + "@").Diagnostics[0].Code));
         Check("Parse_SyntaxAfterStructuralError_ReportsSyntaxFirst", () => Equal("DSL-SYNTAX", Parse(Text.Replace("degree 3", "degree 2") + "extra").Diagnostics[0].Code));
+        Check("Parse_StationWithoutUnit_SaysHowToWriteIt", StationWords);
         Check("Parse_InvalidUtf8_ReportsLexical", () => Equal("DSL-LEX", FoilSource.Parse([0xff]).Diagnostics[0].Code));
         Check("Parse_NumberWordWithoutWhitespace_ReportsLexical", () => Equal("DSL-LEX", Parse(Text.Replace("450 mm", "450mm")).Diagnostics[0].Code));
         Check("Parse_UnknownTailInUnsupportedSection_ReportsSyntax", () => Equal("DSL-SYNTAX", Parse(File.ReadAllText("docs/examples/foildsl/section-basic.foil") + "alien").Diagnostics[0].Code));
@@ -279,6 +280,19 @@ internal static class FoilSourceTests
         var parsed = FoilSource.Parse(File.ReadAllBytes(path));
         Equal(false, parsed.IsParsed);
         Equal(code, parsed.Diagnostics[0].Code);
+    }
+
+    /// <summary>Three of four drafts of the first live council failed here. Only the words are new: the code, the place and what is accepted stay.</summary>
+    private static void StationWords()
+    {
+        string With(string station) => Text.Replace("at tip profile", station + " profile \"section-a\" at tip profile");
+        var refused = Parse(With("at 0.55")).Diagnostics[0];
+        Equal("DSL-SYNTAX", refused.Code);
+        Equal("A station needs % or a length: write `at 55 %`.", refused.Reason);
+        DiagnosticCase(With("at 0.55"), "DSL-SYNTAX", "Syntactic", "\"section-a\"");
+        Equal("A station needs % or a length: write `at 40 %`.", Parse(With("at 40")).Diagnostics[0].Reason);
+        Equal("DSL-UNIT", Parse(With("at 0.55 eta")).Diagnostics[0].Code);
+        foreach (string good in new[] { "at 55 %", "at 200 mm", "at 20 cm", "at 0.2 m" }) Equal(true, Parse(With(good)).IsParsed, good);
     }
 
     private static string Text => Encoding.UTF8.GetString(Example);

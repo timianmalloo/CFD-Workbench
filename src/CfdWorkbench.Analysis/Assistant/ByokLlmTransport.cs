@@ -73,7 +73,11 @@ public sealed record LlmTransportResponse(
 public sealed class ByokLlmTransport : IDisposable
 {
     public const int MaxResponseBytes = 1_048_576;
-    public const int MaxSseStreamBytes = 8 * 1024 * 1024;
+    /// <summary>The whole stream. A reply of 500,000 tokens (the largest context without an output maximum) in events of 500 bytes
+    /// each fits; the text that is kept stays under <see cref="MaxResponseBytes"/>.</summary>
+    public const int MaxSseStreamBytes = 256 * 1024 * 1024;
+    /// <summary>One line of the stream, which the reader must hold in memory.</summary>
+    public const int MaxSseLineBytes = 8 * 1024 * 1024;
     public const string AnthropicApiVersion = "2023-06-01";
     private const int MaxErrorSnippetChars = 240;
 
@@ -684,7 +688,9 @@ public sealed class ByokLlmTransport : IDisposable
                     string grokSystemPrompt = EnsureJsonKeywordForJsonObjectMode(
                         request.Payload.SystemPrompt, request.Payload.UserPrompt);
                     writer.WriteString("model", request.ModelId.Trim());
-                    writer.WriteNumber("max_completion_tokens", request.PerRequestMaxTokens);
+                    // Optional here: without it xAI allows 128,000 visible tokens and does not count the reasoning.
+                    if (request.PerRequestMaxTokens != CouncilModelTable.NotSent)
+                        writer.WriteNumber("max_completion_tokens", request.PerRequestMaxTokens);
                     writer.WriteNumber("temperature", 0);
                     if (useStreaming)
                     {
@@ -784,7 +790,7 @@ public sealed class ByokLlmTransport : IDisposable
             UsesOpenAiResponsesApi(request.EndpointUrl);
 
         await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await using var boundedStream = new BoundedReadStream(stream, MaxSseStreamBytes);
+        await using var boundedStream = new BoundedReadStream(stream, MaxSseStreamBytes, MaxSseLineBytes);
         using var reader = new StreamReader(
             boundedStream,
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
@@ -1104,7 +1110,7 @@ public sealed class ByokLlmTransport : IDisposable
         catch (SseStreamTooLargeException)
         {
             return Error(sw, statusCode, AssistantTransportErrorKind.ResponseTooLarge, "ASSISTANT-RESPONSE-TOO-LARGE",
-                $"Provider SSE stream exceeded the {MaxSseStreamBytes} byte limit.");
+                $"Provider SSE stream exceeded {MaxSseStreamBytes} bytes, or one line of it {MaxSseLineBytes} bytes.");
         }
         catch (JsonException ex)
         {
@@ -1194,9 +1200,17 @@ public sealed class ByokLlmTransport : IDisposable
 
     private sealed class SseStreamTooLargeException : IOException;
 
-    private sealed class BoundedReadStream(Stream inner, int maxBytes) : Stream
+    private sealed class BoundedReadStream(Stream inner, int maxBytes, int maxLineBytes) : Stream
     {
-        private long totalBytesRead;
+        private long totalBytesRead, lineBytesRead;
+
+        private void Count(ReadOnlySpan<byte> read)
+        {
+            totalBytesRead += read.Length;
+            int newline = read.LastIndexOf((byte)'\n');
+            lineBytesRead = newline < 0 ? lineBytesRead + read.Length : read.Length - newline - 1;
+            if (totalBytesRead > maxBytes || lineBytesRead > maxLineBytes) throw new SseStreamTooLargeException();
+        }
 
         public override bool CanRead => inner.CanRead;
         public override bool CanSeek => false;
@@ -1209,24 +1223,14 @@ public sealed class ByokLlmTransport : IDisposable
         public override int Read(byte[] buffer, int offset, int count)
         {
             int read = inner.Read(buffer, offset, count);
-            if (read > 0)
-            {
-                totalBytesRead += read;
-                if (totalBytesRead > maxBytes)
-                    throw new SseStreamTooLargeException();
-            }
+            Count(buffer.AsSpan(offset, read));
             return read;
         }
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             int read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read > 0)
-            {
-                totalBytesRead += read;
-                if (totalBytesRead > maxBytes)
-                    throw new SseStreamTooLargeException();
-            }
+            Count(buffer.Span[..read]);
             return read;
         }
 

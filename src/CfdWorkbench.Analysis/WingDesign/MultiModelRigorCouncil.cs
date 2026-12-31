@@ -96,6 +96,10 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 {
     public const int OrdinarySeatWorstCaseRequests = 6;
     public const int CoordinatorWorstCaseRequests = 8;
+    /// <summary>A native review: two draft stages with two mends each, the challenge and, for any seat, the closing word; each sent twice.</summary>
+    public const int NativeSeatWorstCaseRequests = 2 * (CouncilBatchConsent.DraftStages * (1 + CouncilBatchConsent.MendsPerDraft) + 2);
+    private static int WorstCase(CouncilMode mode, bool coordinator) => mode == CouncilMode.NativeSource ? NativeSeatWorstCaseRequests
+        : coordinator ? CoordinatorWorstCaseRequests : OrdinarySeatWorstCaseRequests;
     public const int MaxGoalSeekEvals = 8;
     public const int MaxGoalSeekWallSeconds = 300;
     public const string Redacted = "[REDACTED_IDENTITY]";
@@ -191,6 +195,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         public volatile string LivePhase = "queued";
         public AssistantResponseValidation? Validation;
         public CouncilSourceReply? SourceReply;
+        public CouncilSourceAssessment? Check;
+        /// <summary>The mends of this call's draft, in order. Empty for a mend itself.</summary>
+        public List<DraftMend> Mends { get; } = [];
+        public int MendNumber;
+        public long StartedAt;
         public string? RefusalCode;
         public Dictionary<string, object?>? SizeRefusal;
     }
@@ -275,7 +284,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 continue;
             }
             int headroom = fresh.DailyRequestCap - used;
-            if (headroom < OrdinarySeatWorstCaseRequests)
+            if (headroom < WorstCase(mode, false))
             {
                 excluded.Add(new(requested.ProviderKind, "ASSISTANT-DAILY-CAP", "Daily cap reached"));
                 continue;
@@ -288,10 +297,10 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 ". Use the single-model strategy instead.");
 
         AssistantProviderKind? reassignedFrom = null;
-        var designated = admitted.FirstOrDefault(a => a.Spec.ProviderKind == coordinator && a.Headroom >= CoordinatorWorstCaseRequests);
+        var designated = admitted.FirstOrDefault(a => a.Spec.ProviderKind == coordinator && a.Headroom >= WorstCase(mode, true));
         if (designated.Spec is null)
         {
-            designated = admitted.FirstOrDefault(a => a.Headroom >= CoordinatorWorstCaseRequests);
+            designated = admitted.FirstOrDefault(a => a.Headroom >= WorstCase(mode, true));
             if (designated.Spec is null)
                 throw new ContractError("ASSISTANT-DAILY-CAP", "No seat has the coordinator's worst-case daily headroom.");
             reassignedFrom = coordinator;
@@ -330,13 +339,13 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         foreach (var s in specs)
         {
             int headroom = s.DailyRequestCap - s.DailyUsedUtc;
-            if (headroom < OrdinarySeatWorstCaseRequests)
+            if (headroom < WorstCase(state.Consent.Mode, false))
                 throw new ContractError("ASSISTANT-DAILY-CAP", $"{ProviderLabel(s.ProviderKind)} has insufficient daily headroom.");
         }
 
         var designated = specs.FirstOrDefault(s => s.ProviderKind == preferredCoordinator &&
-            (s.DailyRequestCap - s.DailyUsedUtc) >= CoordinatorWorstCaseRequests);
-        designated ??= specs.FirstOrDefault(s => (s.DailyRequestCap - s.DailyUsedUtc) >= CoordinatorWorstCaseRequests)
+            (s.DailyRequestCap - s.DailyUsedUtc) >= WorstCase(state.Consent.Mode, true));
+        designated ??= specs.FirstOrDefault(s => (s.DailyRequestCap - s.DailyUsedUtc) >= WorstCase(state.Consent.Mode, true))
             ?? throw new ContractError("ASSISTANT-DAILY-CAP", "No selected model has the coordinator's worst-case daily headroom.");
 
         string consentId = CouncilContextPacketBuilder.ConsentIdFor(
@@ -370,14 +379,15 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         _ => "Model seat"
     };
 
-    private static string PlainReasonForCode(string? code) => code switch
+    internal static string PlainReasonForCode(string? code) => code switch
     {
         "ASSISTANT-AUTH-FAILED" => "authentication check failed",
         "ASSISTANT-QUOTA-EXHAUSTED" => "account credits or quota exhausted",
         "ASSISTANT-RATE-LIMITED" or "ASSISTANT-DAILY-CAP" => "provider rate limit reached",
         "ASSISTANT-TIMEOUT" => "provider timed out",
         "ASSISTANT-NETWORK" => "network connection interrupted",
-        "ASSISTANT-INCOMPLETE-RESPONSE" or "ASSISTANT-RESPONSE-TRUNCATED" => "reply stopped before completion",
+        "ASSISTANT-INCOMPLETE-RESPONSE" => "reply stopped before completion",
+        "ASSISTANT-RESPONSE-TRUNCATED" => "reply cut off at its output limit",
         "ASSISTANT-MODEL-REFUSED" => "model declined this prompt",
         "ASSISTANT-RESPONSE-TOO-LARGE" => "reply exceeded response size cap",
         "WING-COUNCIL-SEAT-SKIPPED" => "skipped by user",
@@ -396,17 +406,22 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             if (run.Pending is not { Count: > 0 } pending)
                 return [];
 
-            int availableCount = run.Seats.Count(s => s.Available);
-            if (availableCount <= 2)
-                return [];
-
             return pending
-                .Where(c => !c.Finished && c.Seat.Available)
+                .Where(c => CanSkipLocked(run, c))
                 .Select(c => c.Seat.Spec.ProviderKind)
                 .Distinct()
                 .ToArray();
         }
     }
+
+    /// <summary>A mend, and the closing word of a native review: a skip ends this call alone. The seat stays, because its draft
+    /// is already kept, or because another seat takes the role.</summary>
+    private static bool SkipEndsTheCallOnly(Run run, SeatCall call) =>
+        call.MendNumber > 0 || run.Consent.UsesSourceReplies && call.Stage == CouncilStageTemplates.Converge;
+
+    // Two models must stay for a discussion.
+    private static bool CanSkipLocked(Run run, SeatCall call) => !call.Finished && call.Seat.Available && !call.SkippedByOperator &&
+        (SkipEndsTheCallOnly(run, call) || run.Seats.Count(s => s.Available) > 2);
 
     public bool TrySkipSeat(AssistantProviderKind provider)
     {
@@ -420,17 +435,14 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             if (run.Pending is not { Count: > 0 } pending)
                 return false;
 
-            int remainingIfSkipped = run.Seats.Count(s => s.Available && s.Spec.ProviderKind != provider);
-            if (remainingIfSkipped < 2)
-                return false;
-
-            var call = pending.FirstOrDefault(c => !c.Finished && c.Seat.Available && c.Seat.Spec.ProviderKind == provider);
+            var call = pending.FirstOrDefault(c => c.Seat.Spec.ProviderKind == provider && CanSkipLocked(run, c));
             if (call is null)
                 return false;
 
             call.SkippedByOperator = true;
             call.LivePhase = "skipped";
-            MarkUnavailableLocked(run, call.Seat, "WING-COUNCIL-SEAT-SKIPPED", buffer: true);
+            if (!SkipEndsTheCallOnly(run, call))
+                MarkUnavailableLocked(run, call.Seat, "WING-COUNCIL-SEAT-SKIPPED", buffer: true);
             ctsToCancel = call.SeatCts;
         }
 
@@ -606,12 +618,28 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     private void Enter(Run run, string stage, IProgress<CouncilProgressUpdate>? progress, string? consoleLine = null)
     {
         run.Stage = stage;
-        progress?.Report(new CouncilProgressUpdate(
-            stage,
-            $"Stage {stage}",
-            BuildSeatStatuses(run),
-            InFlightProviders: GetSkippableProviders(),
-            ConsoleLine: consoleLine ?? $"Entering stage '{stage}' ({run.Seats.Count(s => s.Available)} active seats)"));
+        progress?.Report(Update(run, stage, $"Stage {stage}",
+            consoleLine ?? $"Entering stage '{stage}' ({run.Seats.Count(s => s.Available)} active seats)"));
+    }
+
+    private CouncilProgressUpdate Update(Run run, string stage, string summary, string? consoleLine) =>
+        new(stage, summary, BuildSeatStatuses(run), GetSkippableProviders(), consoleLine) { Seats = SeatProgress(run) };
+
+    /// <summary>Every fact so far goes to the caller before the next stage spends anything.</summary>
+    private void StageEnded(Run run, string stage, IProgress<CouncilProgressUpdate>? progress) =>
+        progress?.Report(Update(run, stage, $"Stage {stage} ended", $"Stage '{stage}' ended") with { StageFacts = run.Facts.ToArray() });
+
+    private static CouncilSeatProgress[] SeatProgress(Run run)
+    {
+        lock (run.Sync)
+            return [.. run.Seats.Select(seat =>
+            {
+                var call = run.Pending?.LastOrDefault(c => c.Seat == seat);
+                bool waiting = call is { Finished: false, StartedAt: > 0 };
+                return new CouncilSeatProgress(seat.Spec.ProviderKind, seat.Spec.ModelId.Value,
+                    call != null ? (call.MendNumber > 0 ? "mending, " : "") + call.LivePhase : seat.Available ? "ready" : "unavailable",
+                    waiting ? Stopwatch.GetElapsedTime(call!.StartedAt).TotalSeconds : null, call != null && CanSkipLocked(run, call));
+            })];
     }
 
     private static string[] BuildSeatStatuses(Run run)
@@ -624,7 +652,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 string label = ProviderLabel(s.Spec.ProviderKind);
                 if (!s.Available)
                     return $"{label} unavailable";
-                var call = pending?.FirstOrDefault(c => c.Seat == s);
+                var call = pending?.LastOrDefault(c => c.Seat == s);
                 if (call is null)
                     return $"{label} ready";
                 return $"{label} {call.LivePhase}";
@@ -798,32 +826,38 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
     // ── Dispatch: preflight, coverage, one transient retry, buffered facts ─────────────────────────────────────────
 
+    /// <summary>The exact request of one seat; null when the seat can take none, which the run then records.</summary>
+    private async Task<SeatCall?> PrepareCallAsync(Run run, string stage, Seat seat, StagePrompt prompt, string more, CancellationToken ct)
+    {
+        var input = new AssistantValidationInput(AssistantArea.Setup, prompt.Kind, SharedContextText: prompt.Shared,
+            UserPrompt: prompt.User, FallbackText: FallbackText, PacketBlake3: run.Consent.Packet.PacketBlake3,
+            CouncilStage: stage, CouncilTargets: prompt.Targets);
+        string? challenge = run.Consent.UsesSourceReplies ? Guid.NewGuid().ToString("N") : null;
+        string instructions = challenge == null ? CouncilStageTemplates.SystemPrompt(stage) :
+            SourceInstructions(stage, run.Consent.Packet.PacketBlake3, challenge) + more;
+        var request = new AssistantPreviewRequest(AssistantArea.Setup, prompt.Kind, instructions,
+            prompt.User, prompt.Excerpts, KnowledgeQuery, ValidationContext: input, CouncilSeat: seat.Spec)
+            { SourceChallenge = challenge };
+        var preview = await assistant.PreparePreviewAsync(request, run.Redaction, ct).ConfigureAwait(false);
+        if (!preview.Allowed || preview.Prepared is not { } prepared)
+        {
+            // A mend is prepared while the other seats still work, so its loss waits for the facts of the stage.
+            MarkUnavailable(run, seat, preview.BlockCode ?? "ASSISTANT-BLOCKED", buffer: more.Length > 0);
+            return null;
+        }
+        if (CheckPromptSize(prepared.Payload) is { } oversize)
+            throw new CouncilStop(oversize, $"The {stage} prompt would have been cut short; nothing was sent.");
+        return new SeatCall(seat, stage, prepared, input, prompt.TargetCandidates);
+    }
+
     private async Task<IReadOnlyList<SeatCall>> StageAsync(Run run, string stage, IReadOnlyList<(Seat Seat, StagePrompt Prompt)> plan,
         IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
     {
         // Preflight every input before fan-out: a prompt that was cut short stops the run with zero sends in this stage.
         var calls = new List<SeatCall>();
         foreach (var (seat, prompt) in plan)
-        {
-            var input = new AssistantValidationInput(AssistantArea.Setup, prompt.Kind, SharedContextText: prompt.Shared,
-                UserPrompt: prompt.User, FallbackText: FallbackText, PacketBlake3: run.Consent.Packet.PacketBlake3,
-                CouncilStage: stage, CouncilTargets: prompt.Targets);
-            string? challenge = run.Consent.UsesSourceReplies ? Guid.NewGuid().ToString("N") : null;
-            string instructions = challenge == null ? CouncilStageTemplates.SystemPrompt(stage) :
-                SourceInstructions(stage, run.Consent.Packet.PacketBlake3, challenge);
-            var request = new AssistantPreviewRequest(AssistantArea.Setup, prompt.Kind, instructions,
-                prompt.User, prompt.Excerpts, KnowledgeQuery, ValidationContext: input, CouncilSeat: seat.Spec)
-                { SourceChallenge = challenge };
-            var preview = await assistant.PreparePreviewAsync(request, run.Redaction, ct).ConfigureAwait(false);
-            if (!preview.Allowed || preview.Prepared is not { } prepared)
-            {
-                MarkUnavailable(run, seat, preview.BlockCode ?? "ASSISTANT-BLOCKED");
-                continue;
-            }
-            if (CheckPromptSize(prepared.Payload) is { } oversize)
-                throw new CouncilStop(oversize, $"The {stage} prompt would have been cut short; nothing was sent.");
-            calls.Add(new SeatCall(seat, stage, prepared, input, prompt.TargetCandidates));
-        }
+            if (await PrepareCallAsync(run, stage, seat, prompt, "", ct).ConfigureAwait(false) is { } ready)
+                calls.Add(ready);
         if (run.Logical + calls.Count > run.Consent.MaxLogicalCalls)
             throw new CouncilStop("WING-COUNCIL-CONSENT-MISMATCH", "The stage would exceed the consented call bound.");
 
@@ -835,18 +869,14 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         {
             foreach (var call in calls)
                 call.SeatCts = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-            run.Pending = calls;
+            run.Pending = [.. calls];
         }
 
-        progress?.Report(new CouncilProgressUpdate(
-            stage,
-            $"Dispatched {calls.Count} seat request(s) for {stage}",
-            BuildSeatStatuses(run),
-            InFlightProviders: GetSkippableProviders(),
-            ConsoleLine: $"Dispatched {calls.Count} seat(s) for {stage}: {string.Join(", ", calls.Select(c => $"{ProviderLabel(c.Seat.Spec.ProviderKind)} ({c.Seat.Spec.ModelId.Value})"))}"));
+        progress?.Report(Update(run, stage, $"Dispatched {calls.Count} seat request(s) for {stage}",
+            $"Dispatched {calls.Count} seat(s) for {stage}: {string.Join(", ", calls.Select(c => $"{ProviderLabel(c.Seat.Spec.ProviderKind)} ({c.Seat.Spec.ModelId.Value})"))}"));
         try
         {
-            await Task.WhenAll(calls.Select(c => CallAsync(run, c, progress, c.SeatCts!.Token, ct))).ConfigureAwait(false);
+            await Task.WhenAll(calls.Select(c => SeatAsync(run, c, progress, c.SeatCts!.Token, ct))).ConfigureAwait(false);
         }
         finally
         {
@@ -866,6 +896,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 cts.Dispose();
         }
         FlushPending(run, cancelled: false);
+        // A native review still adds the assessments of the drafts before its stage ends.
+        if (!run.Consent.UsesSourceReplies) StageEnded(run, stage, progress);
         return calls;
     }
 
@@ -879,6 +911,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         string seatLabel = ProviderLabel(seat.Spec.ProviderKind);
         Interlocked.Increment(ref run.Logical);
         var sw = Stopwatch.StartNew();
+        call.StartedAt = Stopwatch.GetTimestamp();
+        int allowance = seat.Spec.PerRequestMaxTokens;
         string result = "cancelled";
         long lastProgressTick = 0;
         void EmitSeatProgress(string phaseText, string? consoleLine = null, bool force = false)
@@ -888,12 +922,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             long now = Environment.TickCount64;
             if (!force && now - lastProgressTick < 350) return;
             lastProgressTick = now;
-            progress.Report(new CouncilProgressUpdate(
-                call.Stage,
-                $"{seatLabel} {phaseText}",
-                BuildSeatStatuses(run),
-                InFlightProviders: GetSkippableProviders(),
-                ConsoleLine: consoleLine));
+            progress.Report(Update(run, call.Stage, $"{seatLabel} {phaseText}", consoleLine));
         }
         try
         {
@@ -910,7 +939,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     throw new CouncilStop("WING-COUNCIL-CONSENT-MISMATCH", "The request bound in the consent is spent.");
                 }
                 // A retry reuses the exact consented body under a new request id (architecture §5 item 3).
-                var prepared = ordinal == 0 ? call.Prepared : call.Prepared with { RequestId = Guid.NewGuid().ToString("D") };
+                var prepared = ordinal == 0 ? call.Prepared : call.Prepared with { RequestId = Guid.NewGuid().ToString("D"), MoreRoom = allowance };
                 call.InFlightOrdinal = ordinal;
                 EmitSeatProgress("connecting", $"{seatLabel} ({seat.Spec.ModelId.Value}) · connecting…", force: true);
                 var exec = await assistant.ExecuteConsentedAsync(
@@ -925,7 +954,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                             LlmStreamPhase.Connecting => "connecting",
                             LlmStreamPhase.Connected => "connected",
                             LlmStreamPhase.Thinking => sp.ReasoningChars > 0 ? $"thinking ({sp.ReasoningChars} chars)" : "thinking",
-                            LlmStreamPhase.ReceivingJson => $"streaming ({sp.OutputChars} chars)",
+                            LlmStreamPhase.ReceivingJson => $"writing ({sp.OutputChars} chars)",
                             _ => "finishing"
                         };
                         EmitSeatProgress(p, sp.Phase is LlmStreamPhase.Thinking or LlmStreamPhase.ReceivingJson
@@ -951,7 +980,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     ("usageInputTokens", (object?)t?.UsageInputTokens ?? "Not recorded"),
                     ("usageOutputTokens", (object?)t?.UsageOutputTokens ?? "Not recorded"),
                     ("usageThoughtsTokens", (object?)t?.UsageThoughtsTokens ?? "Not recorded"),
+                    ("maxOutputTokens", allowance == CouncilModelTable.NotSent ? "Not sent" : allowance),
                     ("result", exec.Succeeded ? "ok" : "refused"), ("code", exec.ErrorCode)));
+                // Only a native review: a recipe report is byte-identical on replay.
+                if (run.Consent.UsesSourceReplies) call.Attempts[^1]["waitedSeconds"] = Math.Round(sw.Elapsed.TotalSeconds, 1);
+                if (call.MendNumber > 0) call.Attempts[^1]["mend"] = call.MendNumber;
                 if (exec.Succeeded && exec.Validation is { } validation)
                 {
                     bool acceptedSeat;
@@ -973,6 +1006,14 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                     result = "ok";
                     EmitSeatProgress("done", $"{seatLabel} ({seat.Spec.ModelId.Value}) · reply accepted ({sw.Elapsed.TotalSeconds:0.0} s)", force: true);
                     return;
+                }
+                if (exec.ErrorCode == "ASSISTANT-RESPONSE-TRUNCATED" && ordinal == 0 &&
+                    CouncilModelTable.MoreRoom(seat.Spec.ModelId.Value, allowance) is { } more)
+                {
+                    allowance = more;
+                    EmitSeatProgress("asking again", string.Create(CultureInfo.InvariantCulture,
+                        $"{seatLabel} · the reply was cut off; asking once more with room for {more:N0} tokens"), force: true);
+                    continue;
                 }
                 bool transient = t is { ErrorKind: AssistantTransportErrorKind.Timeout or AssistantTransportErrorKind.RateLimitedOrQuota or AssistantTransportErrorKind.NetworkUnavailable } ||
                     t is { ErrorKind: AssistantTransportErrorKind.ProviderError, HttpStatusCode: 408 or >= 500 };
@@ -1014,11 +1055,13 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         }
         catch (OperationCanceledException) when (!userCt.IsCancellationRequested)
         {
-            call.InFlightOrdinal = -1;
             string code = call.SkippedByOperator ? "WING-COUNCIL-SEAT-SKIPPED" : "WING-COUNCIL-STAGE-DEADLINE";
+            if (call.InFlightOrdinal >= 0) call.Attempts.Add(Aborted(run, call));
+            call.InFlightOrdinal = -1;
             lock (run.Sync)
             {
-                MarkUnavailableLocked(run, seat, code, buffer: true);
+                if (call.SkippedByOperator && SkipEndsTheCallOnly(run, call)) call.RefusalCode = code;
+                else MarkUnavailableLocked(run, seat, code, buffer: true);
                 call.Finished = true;
             }
             result = "unavailable";
@@ -1041,6 +1084,10 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 CouncilTelemetry.Tag("provider", seat.Provider));
         }
     }
+
+    private static Dictionary<string, object?> Aborted(Run run, SeatCall call) => Map(("stage", call.Stage), ("seat", call.Seat.Id),
+        ("ordinal", call.InFlightOrdinal), ("consentId", run.Consent.ConsentId), ("modelId", call.Seat.Spec.ModelId.Value),
+        ("result", "aborted"), ("billing", "An aborted request may still be billed."));
 
     /// <summary>Coverage (spec §A5): consented packet, template, seat, origin and model, and a whole prompt, else refuse the send.</summary>
     private static void CheckCoverage(Run run, SeatCall call)
@@ -1104,17 +1151,25 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 Fact(run, "seat-unavailable", run.Stage, Map(("seat", seat.Id), ("code", code)));
             return;
         }
-        foreach (var call in calls.OrderBy(c => c.Seat.Index))
+        foreach (var call in calls.Where(c => c.MendNumber == 0).OrderBy(c => c.Seat.Index))
         {
             foreach (var attempt in call.Attempts) Fact(run, "attempt", call.Stage, attempt);
+            foreach (var mend in call.Mends)
+            {
+                foreach (var attempt in mend.Call.Attempts) Fact(run, "attempt", call.Stage, attempt);
+                if (cancelled && mend.Call.InFlightOrdinal >= 0) Fact(run, "attempt", call.Stage, Aborted(run, mend.Call));
+                Fact(run, "draft-mend", call.Stage, Map(("seat", call.Seat.Id), ("mend", mend.Number), ("status", mend.Check.Status),
+                    ("line", mend.Check.Fault?.Line), ("column", mend.Check.Fault?.Column), ("token", mend.Check.Fault?.Token),
+                    ("words", mend.Check.Fault?.Words), ("replacedFoilDsl", mend.Replaced), ("replacedBlake3", mend.Check.SourceBlake3),
+                    ("received", mend.Call.SourceReply is { FoilDsl.Length: > 0 }), ("code", mend.Call.RefusalCode),
+                    ("note", mend.Call.SourceReply?.Answer)));
+            }
             if (call.SourceReply is { } reply)
                 Fact(run, "model-answer", call.Stage, Map(("seat", call.Seat.Id), ("answer", reply.Answer),
                     ("foilDsl", reply.FoilDsl), ("withheld", reply.SourceWithheld),
                     ("sourceBlake3", reply.FoilDsl.Length == 0 ? null : Identity.Blake3(Encoding.UTF8.GetBytes(reply.FoilDsl)))));
             if (cancelled && call.InFlightOrdinal >= 0)
-                Fact(run, "attempt", call.Stage, Map(("stage", call.Stage), ("seat", call.Seat.Id), ("ordinal", call.InFlightOrdinal),
-                    ("consentId", run.Consent.ConsentId), ("modelId", call.Seat.Spec.ModelId.Value), ("result", "aborted"),
-                    ("billing", "An aborted request may still be billed.")));
+                Fact(run, "attempt", call.Stage, Aborted(run, call));
             if (call.Validation != null)
                 Fact(run, "envelope", call.Stage, Map(("seat", call.Seat.Id), ("verdict", "accepted"),
                     ("targets", call.Targets.Select(t => (object?)t.Key).ToList())));

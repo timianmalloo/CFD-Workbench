@@ -35,7 +35,9 @@ internal static class WingGoalSeekVerb
         AnalysisHost? analysis = null,
         CancellationToken cancellation = default,
         IMultiModelRigorCouncil? council = null,
-        ICredentialStore? credentials = null)
+        ICredentialStore? credentials = null,
+        TextWriter? progress = null,
+        TextReader? commands = null)
     {
         if (args.Length < 2)
         {
@@ -58,7 +60,7 @@ internal static class WingGoalSeekVerb
                 "brief" => await RunBriefAsync(args, output, cancellation),
                 "strategize" => await RunStrategizeAsync(args, output, cancellation),
                 "goal-seek" => await RunGoalSeekAsync(args, output, analysis, cancellation),
-                "council" => await RunCouncilAsync(args, output, council, credentials, cancellation),
+                "council" => await RunCouncilAsync(args, output, council, credentials, progress ?? Console.Error, commands, cancellation),
                 "explain" => await RunExplainAsync(args, output, cancellation),
                 _ => await WriteUnknownSubcommandAsync(output)
             };
@@ -107,6 +109,8 @@ internal static class WingGoalSeekVerb
             "             [--out <report.json>] [--out-dir <dir>] [--json]",
             "  council    (--brief <brief.json> | --preset <id> | <brief flags>) [--prompt <text>] [--seats <kinds>] [--coordinator <kind>]",
             "             [--seed <k>] [--confirm-packet-blake3 <hex>] [--store <dir>] [--out <file.json>] [--out-dir <dir>] [--json]",
+            "             While it runs, type skip <number> and Enter to drop one model. Progress goes to the error stream,",
+            "             and each stage is saved beside --out, in --out-dir, or in the assistant folder.",
             "  explain    <report-or-strategy.json> [--candidate <slug>] [--json]",
             "Exit codes: 0 success, 2 invalid input/refusal, 4 geometry/budget limit, 5 file I/O (DOC-IO), 130 cancelled."
         ];
@@ -491,7 +495,7 @@ internal static class WingGoalSeekVerb
     }
 
     private static async Task<int> RunCouncilAsync(string[] args, TextWriter output,
-        IMultiModelRigorCouncil? council, ICredentialStore? credentials, CancellationToken ct)
+        IMultiModelRigorCouncil? council, ICredentialStore? credentials, TextWriter progress, TextReader? commands, CancellationToken ct)
     {
         if (AssistantVerb.ContainsApiKeyArg(args))
             throw new ContractError(AssistantVerb.KeyArgvCode, "Use the OS credential manager.");
@@ -585,7 +589,11 @@ internal static class WingGoalSeekVerb
 
         ct.ThrowIfCancellationRequested();
         BindPreview(store, consent, today, consume: true);
-        var report = await council.RunAsync(consent with { Accepted = true }, ct: ct);
+        string stages = outPath != null ? Path.ChangeExtension(CouncilPath(outPath), null) + ".stage-"
+            : Path.Combine(outDir != null ? CouncilPath(outDir) : Path.Combine(store.AssistantDirectory, "council-runs",
+                DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)), "council.stage-");
+        var report = await WatchAsync(council, consent with { Accepted = true },
+            new CouncilConsole(progress, council as ISkippableRigorCouncil, consent, stage => stages + stage + ".json"), commands, ct);
         // The engine seals completed facts even on cancellation. Finish exporting that evidence.
         byte[] bytes = report.ToJsonBytes();
         if (bytes.Length > MaxJsonBytes) throw new ContractError("DOC-IO", "Report exceeds the 4 MiB limit.");
@@ -606,6 +614,17 @@ internal static class WingGoalSeekVerb
             "StoppedByRefusal" or "refused" or "SourceFailed" or "SourcePartial" => 2,
             _ => 0
         };
+    }
+
+    private static readonly TimeSpan WaitingLineEvery = TimeSpan.FromSeconds(15);
+
+    private static async Task<WingCouncilReport> WatchAsync(IMultiModelRigorCouncil council, CouncilBatchConsent accepted,
+        CouncilConsole console, TextReader? commands, CancellationToken ct)
+    {
+        // A blocked console read ends with the process. Nothing waits for it.
+        if (council is ISkippableRigorCouncil) _ = Task.Run(() => console.Listen(commands ?? Console.In), CancellationToken.None);
+        await using var ticks = new Timer(_ => console.Tick(), null, WaitingLineEvery, WaitingLineEvery);
+        return await council.RunAsync(accepted, console, ct);
     }
 
     private static string CouncilPath(string path)
@@ -689,11 +708,14 @@ internal static class WingGoalSeekVerb
         bool edited = words != null && words != typed;
         var disclosures = CouncilDesignReview.Disclosures(consent);
         int packetUtf8Bytes = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
+        var costs = CouncilModelTable.Estimate(consent, packetUtf8Bytes);
         var seats = consent.Seats.Select(s => new
         {
             providerKind = s.ProviderKind.ToString(), s.EndpointOrigin, frontierModelId = s.ModelId.Value,
             evalThresholdsVersion = AssistantEvalSuite.EvalThresholdsVersion, s.ReceiptId, s.EvaluatedAtUtc, s.DailyRequestCap, s.DailyUsedUtc,
-            dailyHeadroom = Math.Max(0, s.DailyRequestCap - s.DailyUsedUtc), s.PerRequestMaxTokens, s.TimeoutSeconds
+            dailyHeadroom = Math.Max(0, s.DailyRequestCap - s.DailyUsedUtc), 
+            outputTokensPerReply = s.PerRequestMaxTokens == CouncilModelTable.NotSent ? (int?)null : s.PerRequestMaxTokens,
+            cost = costs.First(c => c.ProviderKind == s.ProviderKind)
         }).ToArray();
         if (json)
         {
@@ -702,7 +724,7 @@ internal static class WingGoalSeekVerb
                 schemaVersion = 1, consentRequired = true, consent.ConsentId, consent.Packet.PacketBlake3, consent.Packet.Seed,
                 brief.Water, brief.WaterKindDefaulted, brief.WaterTemperatureDefaulted,
                 mode = consent.Mode.Wire(), outgoingWords = words, privacyEditsApplied = edited, disclosures, packetUtf8Bytes, seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
-                consent.MaxLogicalCalls, consent.MaxPhysicalRequests
+                consent.LikelyCalls, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, pricesReadOn = CouncilModelTable.ReadOn
             });
             return;
         }
@@ -716,8 +738,7 @@ internal static class WingGoalSeekVerb
         }
         foreach (string line in disclosures) await output.WriteLineAsync(line);
         foreach (var s in seats)
-            await output.WriteLineAsync($"{s.providerKind} · {s.EndpointOrigin} · {s.frontierModelId} · eval v{AssistantEvalSuite.EvalThresholdsVersion} {s.EvaluatedAtUtc:O} · UTC {s.DailyUsedUtc}/{s.DailyRequestCap} ({s.dailyHeadroom} left) · {s.PerRequestMaxTokens} output tokens/request · {s.TimeoutSeconds}s timeout");
-        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries.");
+            await output.WriteLineAsync($"{s.providerKind} · {s.EndpointOrigin} · {s.frontierModelId} · eval v{AssistantEvalSuite.EvalThresholdsVersion} {s.EvaluatedAtUtc:O} · UTC {s.DailyUsedUtc}/{s.DailyRequestCap} ({s.dailyHeadroom} left) · {(s.outputTokensPerReply is { } most ? string.Create(CultureInfo.InvariantCulture, $"up to {most:N0} output tokens a reply, thinking included") : "no output limit is sent")} · {CouncilModelTable.Text(s.cost)}");
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
             $"The design packet is {packetUtf8Bytes:N0} bytes. Later stages also send the designs, findings and results of earlier stages, so their requests are larger. The app sets no size limit."));
         await output.WriteLineAsync("Templates: " + string.Join(", ", consent.TemplateVersions.Select(t => $"{t.Key} {t.Value}")));
@@ -754,7 +775,7 @@ internal static class WingGoalSeekVerb
             {
                 schemaVersion = 1, artifactKind = "wing-explain", sourceArtifactKind = report.ArtifactKind,
                 report.RunId, report.PacketBlake3, report.Seed, report.Seats, candidates, stages, decisions,
-                modelAnswers, mode = report.RecordedMode()?.Wire() ?? "not recorded",
+                modelAnswers, events = CouncilDesignReview.Events(report), mode = report.RecordedMode()?.Wire() ?? "not recorded",
                 outcome, stopCode, pick, runnerUp, verificationStatus = WingReportModels.Unverified3dRansStatus
             });
             return;
@@ -763,6 +784,7 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync($"Council · {outcome ?? "outcome not recorded"} {stopCode}");
         await output.WriteLineAsync(CouncilDesignReview.ModeText(report.RecordedMode()));
         if (CouncilDesignReview.StatusText(report) is { } status) await output.WriteLineAsync(status);
+        foreach (string line in CouncilDesignReview.Events(report)) await output.WriteLineAsync(line);
         foreach (var seat in report.Seats)
             await output.WriteLineAsync($"{seat.SeatId} · {seat.ProviderKind} · {seat.ModelId}{(seat.Coordinator ? " (coordinator)" : "")}");
         foreach (var c in candidates)

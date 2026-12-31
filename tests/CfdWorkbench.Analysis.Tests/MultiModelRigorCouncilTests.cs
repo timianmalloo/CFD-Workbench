@@ -21,7 +21,7 @@ namespace CfdWorkbench.Analysis.Tests;
 /// measured values so veto, dominance and repair cases are exact; compile, DATA-E, receipts, the §A7.1 checks and the
 /// guard stay product code. One check runs the production goal seeker end to end.
 /// </summary>
-internal static class MultiModelRigorCouncilTests
+internal static partial class MultiModelRigorCouncilTests
 {
     private const string Origin = "http://127.0.0.1";
     private const AssistantProviderKind A = AssistantProviderKind.Anthropic;
@@ -114,6 +114,7 @@ internal static class MultiModelRigorCouncilTests
         Check("CouncilSource_CompleteCarriesTheDraftCounts", CompleteCarriesCounts);
         Check("CouncilSource_InstructionsAndSchemaArePinnedToTheirVersion", InstructionsArePinned);
         Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
+        LiveRunChecks();
         Check("CouncilSource_DecorationExampleCanBeAssessed", () => Equal(true,
             CouncilSourceAssessment.Assess(CouncilSourceReply.Example, default).Certified));
     }
@@ -134,7 +135,8 @@ internal static class MultiModelRigorCouncilTests
         })));
         var result = fx.Council.RunDetailedAsync(preview with { Accepted = true }).GetAwaiter().GetResult();
         Equal(all ? "SourceFailed" : "SourcePartial", result.Outcome.ToString());
-        Equal(all ? 2 : 7, fx.Handler.Seen.Count, "Do not spend another call after every opening answer failed.");
+        // The closing answer is refused, so the other seat is asked for it too.
+        Equal(all ? 2 : 8, fx.Handler.Seen.Count, "Do not spend another call after every opening answer failed.");
         Equal(all ? 0 : 6, result.Report.Facts.Count(f => f.Kind == "model-answer"));
         Require(result.PickCandidateId == null && result.Fallback == null && result.StopCode != null,
             "An incomplete exchange cannot acquire a fallback or an approval.");
@@ -165,7 +167,8 @@ internal static class MultiModelRigorCouncilTests
     {
         // The coordinator answered, but one reviewer's challenge was refused: a valid last word is not a whole review.
         var refused = SourceRun(_ => null, r => r.Stage == "disconfirm" && r.Provider == G, out var fx);
-        Equal(7, fx.Handler.Seen.Count);
+        // Seven for the stages; each of the two unfinished drafts goes back to its model twice.
+        Equal(7 + 4, fx.Handler.Seen.Count);
         Equal("SourcePartial", refused.Outcome.ToString());
         Equal(6, refused.Report.Facts.Count(f => f.Kind == "model-answer"));
         Equal("Design review incomplete. Missing: Google Gemini (disconfirm). No design was applied.",
@@ -180,15 +183,21 @@ internal static class MultiModelRigorCouncilTests
             CouncilDesignReview.StatusText(WingCouncilReport.Read(run.Report.ToJsonBytes())));
         Equal(2, CouncilDesignReview.Read(run.Report).Count(a => a.FoilDsl == "unfinished draft"));
 
-        // The coordinator is lost at the last call: its closing answer is what is missing.
-        run = SourceRun(r => r.Stage == "converge" ? HttpStatusCode.Unauthorized : null, _ => false, out _, A, O, G);
-        Equal("SourcePartial", run.Outcome.ToString());
-        Equal("Design review incomplete. Missing: Anthropic (converge). No design was applied.", CouncilDesignReview.StatusText(run.Report));
+        // The coordinator is lost at the last call: the next seat closes, and the result names both.
+        run = SourceRun(r => r.Stage == "converge" && r.Provider == A ? HttpStatusCode.Unauthorized : null, _ => false, out _, A, O, G);
+        Equal("SourceComplete", run.Outcome.ToString());
+        Require(CouncilDesignReview.StatusText(run.Report)!.EndsWith("No design was applied. OpenAI-compatible closed the review in place of " +
+            "Anthropic (authentication check failed).", StringComparison.Ordinal), CouncilDesignReview.StatusText(run.Report)!);
 
-        // The coordinator is lost earlier and its stand-in gives no valid closing answer: the stand-in is the one that owes it.
+        // The role never passes when fewer than two seats are left.
+        run = SourceRun(r => r.Stage == "converge" ? HttpStatusCode.Unauthorized : null, _ => false, out var lostFx, A, O, G);
+        Require(lostFx.Handler.Seen.Where(r => r.Stage == "converge").Select(r => r.Provider).SequenceEqual([A, O]), "A single model was asked to close.");
+        Equal("SourceFailed", run.Outcome.ToString());
+
+        // The coordinator is lost earlier and no stand-in gives a valid closing answer: the last one asked is the one that owes it.
         run = SourceRun(r => r.Stage == "disconfirm" && r.Provider == A ? HttpStatusCode.Unauthorized : null,
             r => r.Stage == "converge", out _, A, O, G);
-        Equal("Design review incomplete. Missing: Anthropic (disconfirm); OpenAI-compatible (converge). No design was applied.",
+        Equal("Design review incomplete. Missing: Anthropic (disconfirm); Google Gemini (converge). No design was applied.",
             CouncilDesignReview.StatusText(run.Report));
     }
 
@@ -196,7 +205,7 @@ internal static class MultiModelRigorCouncilTests
     {
         // A seat lost in round 2 leaves one: no later stage is sent, and every earlier answer and draft stays.
         var lost = SourceRun(r => r.Stage == "collaborate" && r.Provider == G ? HttpStatusCode.Unauthorized : null, _ => false, out var fx);
-        Equal(4, fx.Handler.Seen.Count);
+        Equal(4 + 4, fx.Handler.Seen.Count, "Two seats, two stages, and two mends for each opening draft.");
         Equal("SourceFailed", lost.Outcome.ToString());
         Equal("WING-COUNCIL-BELOW-QUORUM", lost.StopCode);
         Equal("Design review failed. Fewer than two models remained. No design was applied.", CouncilDesignReview.StatusText(lost.Report));
@@ -212,7 +221,7 @@ internal static class MultiModelRigorCouncilTests
         foreach (string from in new[] { "open", "collaborate", "disconfirm", "converge" })
         {
             var run = SourceRun(_ => null, r => r.Stage == from, out var fx);
-            Require(fx.Handler.Seen.All(r => r.Text.Contains($"council-source-{r.Stage}/1", StringComparison.Ordinal)),
+            Require(fx.Handler.Seen.All(r => r.Text.Contains($"council-source-{r.Stage}/", StringComparison.Ordinal)),
                 $"A request after the refusal at {from} left the native mode.");
             Require(run is { PickCandidateId: null, RunnerUpCandidateId: null, Fallback: null } && run.Report.Candidates.Count == 0 &&
                 !run.Report.Facts.Any(f => f.Kind is "fallback" or "candidate" or "disposition"), $"The refusal at {from} reached the promotion ledger.");
@@ -495,7 +504,8 @@ internal static class MultiModelRigorCouncilTests
     {
         var pins = new Dictionary<string, string>
         {
-            ["council-source-open/1"] = "3e963bce57fe524c", ["council-source-collaborate/1"] = "af90b417f1f89a99",
+            ["council-source-open/2"] = "a6d63618188553ab", ["council-source-collaborate/2"] = "c4c8e8e4ca9b1d2b",
+            ["council-source-mend/1"] = "70a1cc685e016872",
             ["council-source-disconfirm/1"] = "e3915747007869f4", ["council-source-converge/1"] = "21e11059a6a544c8",
             ["council-source-schema/1"] = "38138b05d936c0a3"
         };
@@ -503,6 +513,7 @@ internal static class MultiModelRigorCouncilTests
         var actual = CouncilStageTemplates.Stages.Select(stage => MultiModelRigorCouncil.SourceInstructions(stage, "PACKET", "CHALLENGE"))
             .ToDictionary(text => Regex.Match(text, "council-source-[a-z]+/[0-9]+").Value, Digest);
         actual["council-source-schema/1"] = Digest(CouncilSourceReply.Schema);
+        actual["council-source-mend/1"] = Digest(CouncilSourceReply.Mend);
         Equal(string.Join("\n", pins.OrderBy(p => p.Key, StringComparer.Ordinal)), string.Join("\n", actual.OrderBy(p => p.Key, StringComparer.Ordinal)));
     }
 
@@ -2063,6 +2074,8 @@ internal static class MultiModelRigorCouncilTests
         public string Text { get; } = text;
         public string Sha256 { get; } = sha256;
         public string Reply { get; set; } = "";
+        /// <summary>The output allowance on the wire; null when the request states none.</summary>
+        public int? Limit { get; init; }
     }
 
     private sealed class Replay : HttpMessageHandler
@@ -2096,7 +2109,12 @@ internal static class MultiModelRigorCouncilTests
             string user = strings.First(s => s.StartsWith("Stage: ", StringComparison.Ordinal) ||
                 s.Contains("\nStage: ", StringComparison.Ordinal));
             var request = new Request(provider, Line(user, "Stage: "), user, string.Join("\n", strings),
-                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(body)));
+                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(body)))
+            {
+                Limit = (doc.RootElement.TryGetProperty("generationConfig", out var config) ? config : doc.RootElement).EnumerateObject()
+                    .Where(p => p.Name is "max_tokens" or "max_completion_tokens" or "max_output_tokens" or "maxOutputTokens")
+                    .Select(p => (int?)p.Value.GetInt32()).SingleOrDefault()
+            };
             Seen.Enqueue(request);
             return await Respond(request, ct).ConfigureAwait(false);
         }

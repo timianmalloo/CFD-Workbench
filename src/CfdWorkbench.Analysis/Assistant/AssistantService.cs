@@ -62,6 +62,8 @@ public sealed record PreparedAssistantCall(
     public string ResolvedModelId =>
         string.IsNullOrWhiteSpace(EffectiveModelId) ? SettingsSnapshot.ModelId : EffectiveModelId.Trim();
     internal string? SourceChallenge { get; init; }
+    /// <summary>A larger output allowance for the one repeat of a cut council reply; null keeps the consented one.</summary>
+    internal int? MoreRoom { get; init; }
 
     /// <summary>The quotations of the person that the request does not hold. The consent names them.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
@@ -560,7 +562,7 @@ public sealed class AssistantService
         }
 
         bool remoteHttps = !IsLoopbackEndpoint(prepared.SettingsSnapshot.EndpointUrl);
-        int effectiveCallTimeout = remoteHttps
+        int effectiveCallTimeout = remoteHttps || prepared.CouncilSeat != null
             ? AssistantSettings.NoTimeoutSeconds
             : prepared.SettingsSnapshot.TimeoutSeconds;
 
@@ -571,7 +573,7 @@ public sealed class AssistantService
                 ModelId: effectiveModelId,
                 ApiKey: keyResult.Secret,
                 Payload: prepared.Payload,
-                PerRequestMaxTokens: prepared.SettingsSnapshot.PerRequestMaxTokens,
+                PerRequestMaxTokens: prepared.MoreRoom ?? prepared.CouncilSeat?.PerRequestMaxTokens ?? prepared.SettingsSnapshot.PerRequestMaxTokens,
                 TimeoutSeconds: effectiveCallTimeout,
                 ResponseJsonSchema: prepared.SourceChallenge != null ? CouncilSourceReply.Schema : ResponseSchemaFor(prepared.ProposalKind),
                 OnStreamProgress: onStreamProgress),

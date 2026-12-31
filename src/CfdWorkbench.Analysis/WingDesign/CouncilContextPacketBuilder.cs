@@ -210,12 +210,13 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
     public static string ConsentIdFor(CouncilContextPacket packet, IReadOnlyList<CouncilSeatSpec> seats,
         AssistantProviderKind coordinator, IReadOnlyDictionary<string, string> templates)
     {
+        int calls = CouncilBatchConsent.CallBound(CouncilModes.Of(templates), seats.Count);
         var terms = Map(("packetBlake3", packet.PacketBlake3), ("coordinator", coordinator.ToString()),
             ("seats", seats.Select(s => (object?)Map(("provider", s.ProviderKind.ToString()), ("origin", s.EndpointOrigin),
                 ("model", s.ModelId.Value), ("receipt", s.ReceiptId), ("cap", s.DailyRequestCap), ("used", s.DailyUsedUtc),
                 ("maxTokens", s.PerRequestMaxTokens), ("timeout", s.TimeoutSeconds))).ToList()),
             ("templates", templates.ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
-            ("maxLogicalCalls", 3 * seats.Count + 1), ("maxPhysicalRequests", 2 * (3 * seats.Count + 1)));
+            ("maxLogicalCalls", calls), ("maxPhysicalRequests", 2 * calls));
         return "cc-" + Identity.Blake3(Encoding.UTF8.GetBytes(Jcs.Write(terms)))[..32];
     }
 

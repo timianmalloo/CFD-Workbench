@@ -15,7 +15,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         {
             if (Withheld) return "Source withheld by the privacy check. No assessment.";
             if (Geometry is not { } g) return "Commentary only. No source supplied.";
-            if (!g.Certified) return $"Draft failed the local geometry check ({g.Status}). No performance assessment.";
+            if (!g.Certified) return $"Draft failed the local geometry check ({g.Status})" + (g.Fault is { } fault ? (fault.Line is null ? ": " : " at ") + fault.Text : ".") + " No performance assessment.";
             static string Millimetres(double? value) => value is { } v
                 ? (v * 1000).ToString("0.####", CultureInfo.InvariantCulture) + " mm" : "unassessed";
             string Chord(double? v) => v.HasValue && g.RootChordMeters is > 0
@@ -63,6 +63,11 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             lines.Add("Names of people, e-mail addresses and phone numbers that you type are not removed.");
             lines.Add("The evaluation of a model does not cover full FoilDSL answers.");
         }
+        if (consent.UsesSourceReplies)
+            lines.Add($"A draft that fails the local check goes back to its own model, at most {CouncilBatchConsent.MendsPerDraft} times in a round. " +
+                "If the coordinator gives no closing answer, the next model that answered closes.");
+        lines.Add("No time limit is set. You see how long each model takes, and you can skip one while the others go on.");
+        lines.Add(CouncilModelTable.Text(consent, System.Text.Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText)));
         using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
         if (packet.RootElement.TryGetProperty("sessionContext", out _))
             lines.Add("Also sent: how many turns, blocking issues and repairs this session had, and how its last step ended. " +
@@ -74,12 +79,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
     internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats, int drafts, int passed)
     {
         string Named(IReadOnlyList<(string SeatId, string Stage)> gaps) => string.Join("; ", gaps.GroupBy(g => g.SeatId)
-            .Select(g => $"{Label(g.Key)} ({string.Join(", ", g.Select(x => x.Stage))})")) + ". ";
-        string Label(string seatId)
-        {
-            string kind = seats.First(s => s.SeatId == seatId).ProviderKind;
-            return Enum.TryParse<AssistantProviderKind>(kind, out var known) ? MultiModelRigorCouncil.ProviderLabel(known) : kind;
-        }
+            .Select(g => $"{Label(seats, g.Key)} ({string.Join(", ", g.Select(x => x.Stage))})")) + ". ";
         return review.State switch
         {
             CouncilReviewState.Complete => string.Create(CultureInfo.InvariantCulture, $"Design review complete. Drafts received: {drafts}. Drafts that passed the geometry check: {passed}. ") +
@@ -103,7 +103,57 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         // Counted from the drafts themselves: a stored verdict is a claim of the file.
         var drafts = Read(report).Where(a => a.Geometry != null).ToArray();
         return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats, drafts.Length,
-            drafts.Count(a => a.Geometry!.Certified));
+            drafts.Count(a => a.Geometry!.Certified)) + Closing(report.Seats, report.Facts);
+    }
+
+    /// <summary>Who closed a review in place of the designated coordinator; empty when nobody did.</summary>
+    internal static string Closing(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts)
+    {
+        var passed = facts.Where(f => f is { Kind: "coordinator-succession", Stage: "converge" }).ToArray();
+        if (passed.Length == 0 || !facts.Any(f => f is { Kind: "model-answer", Stage: "converge" })) return "";
+        return $" {Label(seats, Text(passed[^1], "to"))} closed the review in place of {Label(seats, Text(passed[0], "from"))}" +
+            $" ({MultiModelRigorCouncil.PlainReasonForCode(Text(passed[0], "reason"))}).";
+    }
+
+    private static string? Text(CouncilFact fact, string name) =>
+        fact.Data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string Label(IReadOnlyList<CouncilSeatSnapshot> seats, string? seatId)
+    {
+        string kind = seats.FirstOrDefault(s => s.SeatId == seatId)?.ProviderKind ?? "A model";
+        return Enum.TryParse<AssistantProviderKind>(kind, out var known) ? MultiModelRigorCouncil.ProviderLabel(known) : kind;
+    }
+
+    /// <summary>What happened to each reply that did not simply arrive: cut, skipped, refused, lost, mended or passed on.</summary>
+    public static IReadOnlyList<string> Events(WingCouncilReport report)
+    {
+        var lines = new List<string>();
+        foreach (var fact in report.Facts.Where(f => f.Data.ValueKind == JsonValueKind.Object))
+        {
+            var seat = report.Seats.FirstOrDefault(s => s.SeatId == Text(fact, "seat"));
+            string who = $"{seat?.ModelId} · {fact.Stage}";
+            string? line = fact.Kind switch
+            {
+                "attempt" when Text(fact, "code") == "ASSISTANT-RESPONSE-TRUNCATED" => who + ": the reply was cut off" +
+                    (Whole(fact, "maxOutputTokens") is { } tokens
+                        ? string.Create(CultureInfo.InvariantCulture, $" at {tokens:N0} output tokens, thinking included") +
+                            (CouncilModelTable.Find(seat?.ModelId ?? "")?.MaxOutputTokens == tokens ? ", the most that this model can write." : ".")
+                        : " at the output limit."),
+                "attempt" when Text(fact, "result") == "aborted" => who + ": stopped by you. The request may still be billed.",
+                "attempt" when Text(fact, "code") is { } code => $"{who}: {MultiModelRigorCouncil.PlainReasonForCode(code)}.",
+                "draft-mend" => string.Create(CultureInfo.InvariantCulture, $"{who}: draft returned, mend {Whole(fact, "mend")} of {CouncilBatchConsent.MendsPerDraft} ({Text(fact, "status")}") +
+                    (Whole(fact, "line") is { } at ? $", line {at}" : "") + $"): {Text(fact, "words")}" +
+                    (fact.Data.TryGetProperty("received", out var received) && received.ValueKind == JsonValueKind.True ? "" : " No mended draft came back."),
+                "coordinator-succession" => $"The closing role passed from {Label(report.Seats, Text(fact, "from"))} to {Label(report.Seats, Text(fact, "to"))} " +
+                    $"({MultiModelRigorCouncil.PlainReasonForCode(Text(fact, "reason"))}).",
+                _ => null
+            };
+            if (line != null) lines.Add(line);
+        }
+        return lines;
+
+        static int? Whole(CouncilFact fact, string name) => fact.Data.TryGetProperty(name, out var value) &&
+            value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int whole) ? whole : null;
     }
 
     public static IReadOnlyList<CouncilDesignReview> Read(WingCouncilReport report, CancellationToken cancellation = default)

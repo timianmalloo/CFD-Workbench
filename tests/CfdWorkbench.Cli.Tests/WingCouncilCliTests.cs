@@ -139,6 +139,9 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_AmbiguousPreview", AmbiguousAsync);
         await Check("WingCouncilCli_BoundsAndReparse", BoundsAsync);
         await Check("WingCouncilCli_DefaultComposition", CompositionAsync);
+        await Check("WingCouncilCli_Live_CostAndNoTimeLimitInThePreview", LivePreviewAsync);
+        await Check("WingCouncilCli_Live_ProgressSkipAndStageFiles", LiveProgressAsync);
+        await Check("WingCouncilCli_Live_AnUnwritableStageFileDoesNotEndTheRun", LiveUnwritableAsync);
         if (ran == 0) throw new InvalidOperationException("No matching council CLI tests.");
         return failures;
     }
@@ -666,6 +669,88 @@ internal static class WingCouncilCliTests
         return Task.CompletedTask;
     }
 
+    private static async Task LivePreviewAsync(string dir)
+    {
+        await SeedAsync(dir);
+        string text = await CouncilAsync(dir, new Replay(), 0);
+        Require(!text.Contains("timeout", StringComparison.OrdinalIgnoreCase) && text.Contains("No time limit is set"), "The preview promises a time limit: " + text);
+        foreach (string needed in new[] { "up to 128,000 output tokens a reply, thinking included", "up to 65,536 output tokens", "likely $", "at most $", CouncilModelTable.ReadOn })
+            Require(text.Contains(needed), $"The preview does not say {needed}: {text}");
+        string json = await CouncilAsync(dir, new Replay(), 0, "--json");
+        var seat = JsonSerializer.Deserialize<JsonElement>(json).GetProperty("seats")[0];
+        Require(!json.Contains("timeout", StringComparison.OrdinalIgnoreCase) && seat.GetProperty("outputTokensPerReply").GetInt32() == 128_000 &&
+            seat.GetProperty("cost").GetProperty("highest").GetDecimal() > seat.GetProperty("cost").GetProperty("likely").GetDecimal(), json);
+    }
+
+    /// <summary>One slow stage: the engine waits until its first seat is dropped, and looks for the stage file before it goes on.</summary>
+    private sealed class LiveEngine(string stageFile, bool expectFile = true) : ISkippableRigorCouncil
+    {
+        private readonly Replay inner = new();
+        private readonly TaskCompletionSource skipped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public AssistantProviderKind? Skipped;
+
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) => inner.PreviewAsync(brief, seats, coordinator, seed, mode, ct);
+        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders() => [];
+        public bool TrySkipSeat(AssistantProviderKind provider) { Skipped = provider; skipped.TrySetResult(); return true; }
+
+        public async Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default)
+        {
+            CouncilProgressUpdate Update(string state, string line) => new("open", "Seat", [], null, line)
+            {
+                Seats = [.. accepted.Seats.Select(s => new CouncilSeatProgress(s.ProviderKind, s.ModelId.Value, state, 5, true))]
+            };
+            progress!.Report(Update("connecting", "Anthropic · connecting…"));
+            progress.Report(Update("thinking (10 chars)", "Anthropic · thinking (10 chars)"));
+            progress.Report(Update("thinking (20 chars)", "Anthropic · thinking (20 chars)"));
+            await skipped.Task.WaitAsync(TimeSpan.FromSeconds(20), ct);
+            var fact = new CouncilFact("f1", "model-answer", "open", JsonSerializer.SerializeToElement(new { answer = "Paid for." }));
+            progress.Report(Update("done", "") with { StageFacts = [fact] });
+            Require(!expectFile || File.Exists(stageFile) && File.ReadAllText(stageFile).Contains("Paid for."), "The next stage began before the facts were on disk.");
+            return await inner.RunAsync(accepted, progress, ct);
+        }
+    }
+
+    private static async Task<(string Output, string Progress)> LiveAsync(string dir, LiveEngine engine, string outFile)
+    {
+        await SeedAsync(dir);
+        string[] call = ["wing", "council", "--preset", "downwind", "--seed", "42", "--store", dir, "--json"];
+        await WingGoalSeekVerb.RunAsync(call, TextWriter.Null, council: engine, credentials: new Credentials());
+        StringWriter output = new(), progress = new();
+        int exit = await WingGoalSeekVerb.RunAsync([.. call, "--confirm-packet-blake3", Hash, "--out", outFile], output, council: engine,
+            credentials: new Credentials(), progress: progress, commands: new StringReader("skip 9\nskip 2\n"));
+        Require(exit == 0, output.ToString() + progress);
+        return (output.ToString(), progress.ToString());
+    }
+
+    private static async Task LiveProgressAsync(string dir)
+    {
+        string stage = Path.Combine(dir, "council.stage-1-open.json");
+        var engine = new LiveEngine(stage);
+        var (output, progress) = await LiveAsync(dir, engine, Path.Combine(dir, "council.json"));
+        Require(engine.Skipped == AssistantProviderKind.GoogleGemini, "Number 2 is the second model of the list.");
+        foreach (string needed in new[] { "No time limit is set", "2 gemini-4-carbon", "connecting", "thinking", "No model 9 in this council", "gemini-4-carbon is skipped. The others go on.", stage })
+            Require(progress.Contains(needed), $"The progress does not say {needed}: {progress}");
+        Require(progress.Split("· thinking").Length == 2, "A line for every token count: " + progress);
+        Require(JsonSerializer.Deserialize<JsonElement>(output).GetProperty("artifactKind").GetString() == "wing-council", "Progress went into the report.");
+
+        var console = new StringWriter();
+        var seats = new[] { new CouncilSeatProgress(AssistantProviderKind.Anthropic, "claude-fable-5-2", "thinking", 75, true), new CouncilSeatProgress(AssistantProviderKind.GoogleGemini, "gemini-4-carbon", "done", null, false) };
+        var consent = await engine.PreviewAsync(null!, [], AssistantProviderKind.Anthropic, 42, CouncilMode.StructuredOnly, default);
+        var live = new CouncilConsole(console, engine, consent, name => name);
+        live.Report(new CouncilProgressUpdate("open", "Seat", []) { Seats = seats });
+        live.Tick();
+        Require(console.ToString().Contains("Waiting for 1 claude-fable-5-2: thinking, 1:15") && !console.ToString().Contains("gemini-4-carbon: done"), console.ToString());
+    }
+
+    private static async Task LiveUnwritableAsync(string dir)
+    {
+        // A folder stands where the stage file belongs.
+        Directory.CreateDirectory(Path.Combine(dir, "council.stage-1-open.json"));
+        var (_, progress) = await LiveAsync(dir, new LiveEngine("", expectFile: false), Path.Combine(dir, "council.json"));
+        Require(progress.Contains("could not be written") && File.Exists(Path.Combine(dir, "council.json")), progress);
+    }
+
     private static async Task ConsentAsync(string dir)
     {
         await SeedAsync(dir);
@@ -693,7 +778,7 @@ internal static class WingCouncilCliTests
         var preview0 = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed,
             "--store", Path.Combine(dir, "shown-json"), "--json"));
         Require(preview0.GetProperty("outgoingWords").GetString() == "  Round the tip.\r\n  Path [REDACTED_PATH] · η" &&
-            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 5, "The JSON preview hides the words.");
+            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 8, "The JSON preview hides the words.");
         string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
         Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
         // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.
