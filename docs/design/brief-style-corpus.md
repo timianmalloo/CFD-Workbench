@@ -13,12 +13,12 @@ links:
 review-by: 2027-06-30
 summary: >-
   A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes
-  its use at three levels: the reader in CI, the recipe and council path with recorded answers, and a live run that needs the owner's word.
+  its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.
 ---
 
 # Design: briefs in many prompting styles, and how they are used at three levels
 
-**Proposed.** The data and its form check exist. Levels 1 to 3 are not wired. Nothing here was sent to a model.
+**Proposed.** The data, its form check and level 1 exist. Levels 2 and 3 are not wired. Nothing here was sent to a model.
 
 ## The corpus
 
@@ -35,7 +35,9 @@ The file is `tests/fixtures/wing-brief/brief-styles.json`. Its head holds the ru
 
 `BriefStyleCorpusTests` checks the form: each number of a text stands in one entry, each value is calculated again from its words, and the two conflicts are calculated from the readings.
 
-## Level 1: the reader, offline, in CI
+## Level 1: the reader, offline, at a join
+
+`BriefStyleReadingTests` runs in the Desktop harness on the developer machines, so at a join and not in CI: the reading and its lines are put together in the Desktop project. It fails on a stated value or wish that is lost, changed or added, on a style that has fewer facts right than when it was wired, and on a quotation that reaches a model. A value that Workbench asks about is no failure. Role, *about*, missing facts and the load conflict of `b02` are not scored.
 
 Run each text through the reader. Compare the closed list of readings, the wishes and the labels.
 
@@ -46,7 +48,7 @@ Run each text through the reader. Compare the closed list of readings, the wishe
 | Wishes read, or named as not read | all |
 | Conflicts and missing facts named | all |
 
-Once this check is wired, a failure on an entry without a doubt stops a join (decided by the Coordinator, 2026-12-30). Report the two families apart: a mean over both would hide a style that fails.
+A failure on an entry without a doubt stops a join (decided by the Coordinator, 2026-12-30). Report the two families apart: a mean over both would hide a style that fails.
 
 ## Level 2: the recipe and council path, offline, with recorded answers
 
@@ -75,4 +77,4 @@ Is a live run wanted, and with what limit on its cost? Until the owner answers, 
 
 ## Not known
 
-The reader was not run on the corpus here. `assume:` the recipe path can be driven from a text offline without a new seam; if not, level 2 starts from the reading. The lift limit of 2.0 that marks `b02` as impossible is a judgement: that brief needs 4.0 if its 7 kn is a foil speed, which carries a doubt, and no other brief needs more than 1.3.
+`assume:` the recipe path can be driven from a text offline without a new seam; if not, level 2 starts from the reading. The lift limit of 2.0 that marks `b02` as impossible is a judgement: that brief needs 4.0 if its 7 kn is a foil speed, which carries a doubt, and no other brief needs more than 1.3.

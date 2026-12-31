@@ -1896,7 +1896,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5307ff601bb2cf29d921fcbd31c33f4409431c354ef9c0872be196b2ad2e4cdc"
+      "sourceSha256": "801af2258337257f3ca9a805257b00418c3e3d7df936d47c2ce519a58d3663fe"
     },
     {
       "id": "architecture-entry",
@@ -4590,7 +4590,7 @@ window.DOCS_INDEX = {
       "phase": "design - test data and a proposal (CN r5); no product code",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader in CI, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
       "tags": [
         "council",
         "assistant",
@@ -4615,7 +4615,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4720b2db0adabda05768caafc8f70a24fe91f540161c3200599a681e9de81fc8"
+      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
     },
     {
       "id": "design-byok-assistants",
@@ -4830,7 +4830,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5bec0f2fd890e72e226cb034b9051bcdf4025e78bb3cf17d682bf96b3c4c2b54"
+      "sourceSha256": "eb2069171cafbce1b74866d1bb869b2968c425536e8cefd65feae84ef03831b3"
     },
     {
       "id": "design-compatible-fit",
@@ -4921,7 +4921,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "515a9c81f5f6852f6d845afe5d90c904aec6826530f6292defb16f2a388917a1"
+      "sourceSha256": "9e9d4da743ecd643477353aeb85f9d4b2ce4b359111d5b25a65d66c10c1dec6a"
     },
     {
       "id": "design-cross-profile-abscissa",
@@ -5934,8 +5934,14 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         }
       ],
-      "diagrams": [],
-      "sourceSha256": "01fb2bec796867ea87a8fe864d097b66cef4b3ba2b55b37ec4a035e74343e266"
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "11.4.1 The thickness of a section at a station, and the camber line (delta of round ST r2b, 2026-12-30)",
+          "mermaid": "flowchart TD\n  A[Section mode: Thickness at station] --> B{Entry}\n  B -->|typed value| C{A number, above 0 % and below 100 %?}\n  B -->|Thicken, Thin, or an entry that starts with + or -| D[Present value plus or minus the step] --> C\n  C -->|no| R1[Refused at the field. Nothing commits]\n  C -->|yes| E{Fit: station = T, every other station holds}\n  E -->|others cannot hold| R2[COPY-1987]\n  E -->|lock or limit| R3[COPY-1988]\n  E -->|curve swings past the bound, or leaves its range, between stations| R4[COPY-1990. All stations is the way on]\n  E -->|solved| F{Station t/c from this section?}\n  F -->|yes| G[One step: curve and choice. COPY-1984 + 1985]\n  F -->|no| H[One step: curve. COPY-1984]\n  G --> I[Station outline drawn. Camber line has not moved]\n  H --> I\n  I -->|Undo| K[Back one step]\n  I -->|From this section, then From the Thickness curve| L[Target dropped. COPY-1986. Undo steps back]\n  I -->|Finish| M[One undo step in the views]\n  I -->|Cancel| N[Entry state]"
+        }
+      ],
+      "sourceSha256": "5f9677b229bf7c47883aef8756e8fa8f3caca4565560e43f25cf96febc846e77"
     },
     {
       "id": "design-m12d-catalog",
@@ -6076,6 +6082,36 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "6e740747c19fbb2f10f079f02dd51a792982fffd166d0b10de877389b9f7feed"
+    },
+    {
+      "id": "design-op-r2b-stated-stiffness-limit",
+      "path": "docs/proof/optimizer-frozen-stiffness/stated-limit.md",
+      "title": "OP r2b design: a stated stiffness limit, the stored rule, and the count of refused designs",
+      "type": "design",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "design",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "A person may state a tip deflection limit in percent of the semispan. It replaces the comparison with the starting wing. One optional member of the optimization definition names the rule. A build of the base refuses a project with that member (DOC-SCHEMA, shown as not recognised) and leaves the file unchanged. The optimizer and the goal seeker give the same value, bit for bit, for one wing, one load and one laminate.",
+      "tags": [
+        "optimizer",
+        "stiffness",
+        "fr-204",
+        "storage"
+      ],
+      "links": [
+        {
+          "to": "proof-optimizer-frozen-stiffness",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3a5daadb035da0232357cc797c37a60ec9ec552bdd1ff1ebcb7419477652327a"
     },
     {
       "id": "design-planform-point-verbs",
@@ -6640,7 +6676,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0f2762a91eb7fcad1d6dbd681409be8c9b60b2e380f54aa44915895e971b083c"
+      "sourceSha256": "f427712d883879d1f3ca881e600e9429edde93d4e65df6dc25dce7b4871c9972"
     },
     {
       "id": "design-setup-seeding",
@@ -9181,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b6eeeca9366476b2563e1150aa8e25a6689dadac0f5835dfe82a5729a1d30d77"
+      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
     },
     {
       "id": "domain-experts",
@@ -15288,7 +15324,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f2042395e1282cef38480f1b244cc562a5f44d8263e82d335b59d60db0e8c12b"
+      "sourceSha256": "3ba6be24cd330ace961421bbc5eac89c9b5e12dd056ae1b90ad07ab84000c063"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17463,7 +17499,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e8b1446bec5960594cd70b724bb2c41c37a8b061a7d3335d01dd858f197005e5"
+      "sourceSha256": "2955ef108a65761fd90cc7610b162a3a7937fd90687c0e83bf0b2451ecc70caa"
     },
     {
       "id": "kb-modern-wingfoil-benchmarks",
@@ -35670,7 +35706,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "efe4cff954b344d916aae22e89e9574adb7d76d36886374af5eb6337b5d7ea89"
+      "sourceSha256": "d78eaaa355d4bd618b5f7c1aa7d6b1401e19cc9ae045ffaf6ca74f4d8d59af5a"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -35806,8 +35842,14 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         }
       ],
-      "diagrams": [],
-      "sourceSha256": "ddec70695c9fc16c52e4bc41e51c88a86f021a5c2777c559c99b1b93e30baa96"
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "The flow",
+          "mermaid": "flowchart TD\n  A[Compose] --> B[Consent]\n  B -->|Not now| A\n  B -->|text, seat or model changed| B\n  B -->|Send| C[Round 1: drafts, then local check]\n  C -->|no valid answer, or fewer than two models left| X[Failed: read what came, promote nothing]\n  C --> E[Round 2: improve, then local check]\n  E --> F[Round 3: review]\n  F --> G[Round 4: summary]\n  C & E & F & G -->|Stop| Y[Stopped: read what came, promote nothing]\n  E & F & G -->|a model is lost, two or more left| H\n  G --> H[Result]\n  H -->|no draft can be promoted| N[Reason that most share, one next act] --> A\n  H -->|a draft can be promoted| P[Preview change]\n  P -->|the open wing was edited| P\n  P -->|the request changed, or a second run started| H\n  P -->|Close| H\n  P -->|Promote| R[Receipt]\n  R -->|Undo| H"
+        }
+      ],
+      "sourceSha256": "c00ce8546a3a9a977c69108a727b04259490335fbff57884be6e33cbb4c6ad8b"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -36510,6 +36552,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-local-sweeps"
+    },
+    {
+      "id": "surface-design-m12c-section-editor",
+      "path": "docs/design/m12c-section-editor.html",
+      "title": "M12C Section Editor",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m12c-section-editor"
     },
     {
       "id": "surface-design-process-honesty-ci-cadence",
@@ -37937,6 +37987,14 @@ window.DOCS_INDEX = {
       "artifactId": "architecture-solver-time"
     },
     {
+      "id": "surface-proof-optimizer-frozen-stiffness-stated-limit",
+      "path": "docs/proof/optimizer-frozen-stiffness/stated-limit.html",
+      "title": "Stated Limit",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "design-op-r2b-stated-stiffness-limit"
+    },
+    {
       "id": "surface-mockups-status-bar",
       "path": "docs/mockups/status-bar.html",
       "title": "Status bar — where reports go",
@@ -38113,5 +38171,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "8019e9fa1da92b429939f9164f504875f0f3fb3741d55bfb1e7a4e1edccd7a99"
+  "graphSha256": "7553f5f52baa2368e99f9ba7029ef5660e7c3aab7ff6fd76c18c6e29d7725380"
 };

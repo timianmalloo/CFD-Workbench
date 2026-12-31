@@ -92,6 +92,7 @@ public static class StudioDesktopTests
         StudioWingCouncilTests.Run();
         StudioBriefWalkTests.Run();
         StudioRecipeSizeTests.Run();
+        BriefStyles.BriefStyleReadingTests.Run();
     }
 
     /// <summary>FR-165: waits for the held assistant proposal and applies it as one revision.</summary>
