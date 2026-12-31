@@ -4147,7 +4147,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "89f0434110fcf8c44494aaadf51dd6df9e26271effa422e113afc8ea40c2dad7"
+      "sourceSha256": "07547c7d8b7a25f598bd4d3cf3ff8a48c34162a4c4ad74d53e862286f002f394"
     },
     {
       "id": "design-app-shell",
@@ -15324,7 +15324,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "af8a634569ad943a83f34d179c3900d3563dc3f4c7a6ddd254576cb5e41e1e3f"
+      "sourceSha256": "6c49e50014dbdefa62e008ca9e8282afe6a631bf70d91aa6a6f018db070e26aa"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -32994,6 +32994,267 @@ window.DOCS_INDEX = {
       "sourceSha256": "ae8add84f0b01b39dc68613aabca41eb60830221ccf2e6b5251e2b0b2ec605b4"
     },
     {
+      "id": "proof-xs-r10-allowance",
+      "path": "docs/proof/xs-r10-allowance/README.md",
+      "title": "XS r10: does the allowance of 1.15 on the load hold on the Eppler 387 at Re 3e5?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r10 (Rulings 432 and 433)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The recipes ask for 1.15 times the load at the lowest speed, because the lattice has no viscosity. Tested at Re 3e5 and 2e5 on one slim-edged section in two tunnels, by a rule committed first: it stands. The section needs 1.04 to 1.05 at Re 3e5 and 1.05 to 1.10 at 2e5. One section, in air; it says nothing of water. At Re 1e5 it needed up to 1.13.",
+      "tags": [
+        "lift-slope",
+        "vortex-lattice",
+        "allowance",
+        "wind-tunnel",
+        "eppler-387"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3946afc7a3a8fe132b184c57ab36735908fc2d201a708a3305a3daf4d7c8bd8b"
+    },
+    {
+      "id": "proof-xs-r7-absent-points",
+      "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
+      "title": "XS r7, second part: the XFOIL points that were absent, and how they were filled",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Rulings 430 and 431)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, one of them (-2 degrees) resting on one walk of four; cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209 stay not checked. Agreement with XFOIL is not validation.",
+      "tags": [
+        "xfoil",
+        "convergence",
+        "section-drag",
+        "cambered-section"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr091-section-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0b7073e767cbf9f8d5554a2964ee6776ce29fb76f7c47433f11516c6a40000ea"
+    },
+    {
+      "id": "proof-xs-r7-cambered-sections",
+      "path": "docs/proof/xs-r7-cambered-sections/README.md",
+      "title": "XS r7: the section estimate against XFOIL on the cambered sections of the product",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Ruling 430)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Ruling 430 asks how well the section estimate of the product agrees with XFOIL 6.99 on cambered sections; before this it was compared on NACA 0012 alone. The rule (sections 1 to 4) was committed first. The nine cfdw sections are checked in part, naca-64-210, naca-66-209 and naca-63-210 are not checked. The human's wing: compared with XFOIL strip by strip at 10, 15 and 20 kn, the profile drag differs by at most 0.04 N of 13 to 33 N, over 92 to 100 % of it; largest strip 1.2 %. Not validated.",
+      "tags": [
+        "neuralfoil",
+        "xfoil",
+        "section-drag",
+        "cambered-section",
+        "reynolds-number"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-fr091-section-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-ana-1",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-section-reynolds-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "150f9980d4e4aa4a80dd63ade94eb8a357a9e236df96b614fb840b74109bb23f"
+    },
+    {
+      "id": "proof-xs-r7-measured-data",
+      "path": "docs/proof/xs-r7-cambered-sections/measured-data.md",
+      "title": "XS r7: measured lift and drag of cambered sections near the Reynolds numbers of a wing foil, and a proposed check",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Ruling 430)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The best measured set found is the Eppler 387, 9 % thick and cambered, in two low-turbulence tunnels with tables, a measured contour and a stated drag uncertainty, at Re 1e5 to 5e5. NACA 4412 in water exists at Re 0.55e6 to 1.49e6, but its drag repeats only within about 20 %. A check against the first is proposed, with the second for lift alone. Nothing was run.",
+      "tags": [
+        "section-drag",
+        "wind-tunnel",
+        "water-tunnel",
+        "cambered-section",
+        "turbulence",
+        "validation"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c4d8bc58237f9de26e8d04b6acb0ebdf95995781d4b96f5c11d8ae5528be6c29"
+    },
+    {
+      "id": "proof-xs-r8-measured-sections",
+      "path": "docs/proof/xs-r8-measured-sections/README.md",
+      "title": "XS r8: the section estimate against measured lift and drag of two cambered sections",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r8 (Ruling 431, part D4)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift of the section estimate is outside, too high by 9 to 18 % at 4 degrees and Re 1.09e6 (Ncrit 2 to 9); the lift of a wing comes from the lattice and not from this estimate. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.",
+      "tags": [
+        "neuralfoil",
+        "wind-tunnel",
+        "water-tunnel",
+        "section-drag",
+        "cambered-section",
+        "uncertainty"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-xs-r7-measured-data",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e97e5739fe254c7e497e8ea1de2d71e33dc42e04c7f18664ca47489d9263b9e5"
+    },
+    {
+      "id": "proof-xs-r9-lift-slopes",
+      "path": "docs/proof/xs-r9-lift-slopes/README.md",
+      "title": "XS r9: is the lift slope of the section estimate too high, and by how much?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9 (asked by the CFD lens on XS r8; no ruling yet)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. It is high on the four- and five-digit sections and two 6-series; on all twelve, 8 of 12, not shown in general. The section estimate and XFOIL are high in general on the same six. No factor follows. The cfdw sections are nearest to three 64-series sections, where the lattice is 3 to 10 % high at Re 1e6.",
+      "tags": [
+        "lift-slope",
+        "neuralfoil",
+        "xfoil",
+        "wind-tunnel",
+        "cambered-section"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r7-measured-data",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "691851a0d081a2e1e7cbb559853dc61b716766c9cd7fc1384471c902522eabd2"
+    },
+    {
+      "id": "proof-xs-r9-reading-task",
+      "path": "docs/proof/xs-r9-lift-slopes/reading-task.md",
+      "title": "XS r9: what to read from figure 17(a) of NACA TN 1945, for two readers who do not see each other's values",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The list of curves, Reynolds numbers and columns that both readers of figure 17(a) of NACA TN 1945 fill in. It holds no reading. The rule of the study names a few values by eye, so a second reader does not open it first.",
+      "tags": [
+        "lift-slope",
+        "digitising",
+        "wind-tunnel"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e7dbad3cc4a4c4f54b89f05e6846deaeda71cb283df7c820860ff31703dddcfa"
+    },
+    {
+      "id": "proof-xs-r9-typing-task",
+      "path": "docs/proof/xs-r9-lift-slopes/typing-task.md",
+      "title": "XS r9: the ordinates of 15 sections to type from NACA TN 1945, for two typists who do not see each other's values",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The pages, tables and form for typing the printed ordinates of the 15 sections of NACA TN 1945 twice. It holds no value. It is used only if the CFD lens lets the study take the tunnel's own sections.",
+      "tags": [
+        "ordinates",
+        "typing",
+        "wind-tunnel"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r9-lift-slopes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "15f525280d84ea722f89589b23fa9c166a04cd53cc3532a1cddde55e9a325ef0"
+    },
+    {
       "id": "receipt-win-gpu-b1-r199",
       "path": "docs/proof/win-gpu-b1/receipt.md",
       "title": "Windows GPU B1 inventory receipt",
@@ -38171,5 +38432,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "37fdbfffa5275d2430c28439a9e61a52b7d0d2f9bba98d89dc7910d46e232e0c"
+  "graphSha256": "6f29d2e91e3d46651340a10965380cc3604f560f3c554ecaa48bf66f0b84aece"
 };

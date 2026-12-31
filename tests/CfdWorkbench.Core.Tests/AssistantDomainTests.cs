@@ -645,7 +645,7 @@ internal static class AssistantDomainTests
         Equal(true, envExtra.Message.StartsWith("Step refused: outside the allow-list", StringComparison.Ordinal));
 
         // --- Area 6: Results wall tau_w separation gate (M-CORE-3 / AI-10) ---
-        var manifestNoTauW = FieldEvidenceManifest.BuildLocalVlmManifest("sample-vlm-1", true, true, true);
+        var manifestNoTauW = FieldEvidenceManifest.BuildLocalVlmManifest("sample-vlm-1", true, true);
         var resultsNoTauWInput = new AssistantValidationInput(
             Area: AssistantArea.Results,
             ProposalKind: AssistantProposalKind.ResultsExplanation,
