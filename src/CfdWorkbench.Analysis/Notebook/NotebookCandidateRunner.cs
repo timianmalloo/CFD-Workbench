@@ -206,8 +206,8 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
         double[]? sweeps = null;
         bool OutsideTheMethod(IReadOnlyList<StripLoad> strips)
         {
-            alphaL0 ??= strips.Select(s => Math.Abs(s.Eta)).Distinct().ToDictionary(eta => eta,
-                eta => SectionEstimator.Estimate(foilBytes, eta, 0, 1e6, PanelMethod.DefaultPanelCount, ct).AlphaL0Deg);
+            alphaL0 ??= strips.DistinctBy(s => Math.Abs(s.Eta)).ToDictionary(s => Math.Abs(s.Eta),
+                s => SectionEstimator.Estimate(foilBytes, Math.Abs(s.Eta), 0, s.ReLocal, PanelMethod.DefaultPanelCount, ct).AlphaL0Deg);
             sweeps ??= VortexLattice.StripSweeps(ProductWingMethod.Mirror(sections), strips.Select(s => (s.YLow!.Value, s.YHigh!.Value)).ToArray());
             return strips.Where((s, i) => !Labels.IsNotJudged(s) && !MethodRecord.JudgeStrip(s.AlphaEff, alphaL0[Math.Abs(s.Eta)], s.ClLocal, sweeps[i]).Inside).Any();
         }
@@ -271,8 +271,8 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                 double cl = strips.Sum(s => Loads.Lift(s.Fx, s.Fz, trimmed)) / qS;   // the strips' forces are in the wing's axes
 
                 // Induced + profile drag from coupled strips (Ncrit 2 and Ncrit 4 bands).
-                double inducedDrag = Loads.InducedDrag(strips, water.Rho, s => s.YHigh - s.YLow ?? 0).Value
-                    ?? throw new ContractError("ANA-INDUCED-DRAG-UNAVAILABLE", "The lattice gave no induced drag.");
+                var induced = Loads.InducedDrag(strips, water.Rho, s => s.YHigh - s.YLow ?? 0);
+                double inducedDrag = induced.Value ?? throw new ContractError(induced.UnavailableReason!);
                 double? cdN2 = ComputeTotalCd(strips, inducedDrag, reference.SRef, qDyn, useNcrit4: false);
                 double? cdN4 = ComputeTotalCd(strips, inducedDrag, reference.SRef, qDyn, useNcrit4: true);
                 // Zero in the record means "no drag", as for a point that could not be solved; every reader writes that in words.
