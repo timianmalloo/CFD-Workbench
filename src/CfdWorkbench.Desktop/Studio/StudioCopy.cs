@@ -575,6 +575,8 @@ public static class StudioCopy
     public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
     public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
     public static string WingBriefOfThing(string thing) => $"it is read as a value of the {thing}"; // COPY-2322
+    public static string WingBriefWishes(IEnumerable<string> words) => $"In words, for the council. The recipe does not use them: {string.Join("; ", words)}."; // COPY-2324
+    public static string WingBriefGoal(bool met) => met ? " A goal, not a limit." : " A goal, not a limit. The recipe does not meet it."; // COPY-2325
     public const string WingBriefReadBack = "What Workbench read:"; // COPY-2323
     public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
     public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156

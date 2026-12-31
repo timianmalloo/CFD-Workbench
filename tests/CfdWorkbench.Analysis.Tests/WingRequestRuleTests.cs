@@ -15,6 +15,8 @@ internal static class WingRequestRuleTests
         Check("CouncilRequest_TwentyFiveBriefs", TwentyFive);
         Check("CouncilRequest_TwentyFiveMoreBriefs", TwentyFiveMore);
         Check("CouncilRequest_AThingOwnsItsValues", ThingsOwn);
+        Check("CouncilRequest_TheStructuredBrief", Structured);
+        Check("CouncilRequest_TheSameFactsInEveryForm", SameFacts);
         Check("CouncilRequest_LaterWordsReplaceTheSameQuantity", LaterWords);
         Check("CouncilRequest_ARangeOfSpeedsIsKept", SpeedRanges);
         Check("CouncilRequest_EveryNumberIsUsedAsTypedOrNamed", MadeSentences);
@@ -126,6 +128,72 @@ internal static class WingRequestRuleTests
             ("Board area 900cm². Area 800 cm²", "Area800 900:OtherThing")
         ]);
         Equal("board", WingRequestReader.Read("small board, area 900 cm²").Readings.Single().Unused!.Word);
+    }
+
+    /// <summary>The second reference brief of the human, with headings and lists. The table is in the design, round r4.</summary>
+    private static void Structured()
+    {
+        string typed = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Self())!, "..", "fixtures", "wing-brief", "human-prompt-2-structured.txt")).ReplaceLineEndings("\n");
+        foreach (string text in new[] { typed, typed.Replace('\n', ' ') })
+        {
+            Equal("8kn 22kn RootChord>=115 RootChord<=130 Area>=650 Area<=800 AspectRatio>=10 AspectRatio<=12 Span<950 KitMass<8 RiderMass90 10:Wind 30:Wind 35:OtherThing 39:OtherThing takeoff_speed<=8 top_speed>=22".Replace("KitMass<8 RiderMass90", "RiderMass90 KitMass<8"),
+                Whole(text).Trim(), "the structured brief");
+            var read = WingRequestReader.Read(text);
+            Equal(new WingSpeedRange(8, 22), read.SpeedRange);
+            Equal("11 About", string.Join("|", read.Brief.Where(b => b.Field == WingBriefField.RootThickness).Select(b => FormattableString.Invariant($"{b.Value} {b.Relation}"))), "the thickness is a start, no limit");
+            Require(read.Limits.All(l => !l.Wish), "a line under constraints is a limit");
+            foreach (string wish in new[] { "tapered surf optimized outline", "pitch stable", "rounded tips", "gull wing (moustache wing) to address ventilation concerns", "rider capabilities: advanced" })
+                Require(read.Wishes.Contains(wish), $"no line keeps \"{wish}\": {string.Join(" | ", read.Wishes)}");
+            Require(read.Wishes.Any(w => w.StartsWith("smooth riding", StringComparison.Ordinal) && w.Contains("rear loading", StringComparison.Ordinal)), "the loading is kept");
+            Require(!read.Wishes.Any(w => w is "goals" or "constraints" or "characteristics"), "a heading is no wish");
+            var document = StudioBriefExtractor.ExtractFromPlainText(text).Document;
+            Equal("@inferred", document.FindConstraint("target_area")!.Tag.Kind, "725 cm² is planned, not stated");
+        }
+        Require(WingRequestReader.Read("goals\n- span under 950 mm\nconstraints\n- area 650 to 800 cm2").Limits.Select(l => l.Wish).SequenceEqual([true, false, false]), "a goal is no limit");
+        // The speeds under "goals" are measured whole.
+        Equal("8 15 22", string.Join(" ", WingRequestReader.Read(typed).Speeds.Select(s => s.SpeedKn)));
+        Table([("Foil #3, 15kn", "15kn 3:NoUnit"), ("Cruise 15kn +/- 2kn", "15kn 2:Conflict cruise_speed~15"), ("Wave speed 12kn", "12:Wind"), ("span 900 -> 950 mm", "Span>=900 Span<=950"), ("root chord 115mm→130mm", "RootChord>=115 RootChord<=130")]);
+    }
+
+    private static string Self([System.Runtime.CompilerServices.CallerFilePath] string self = "") => self;
+
+    /// <summary>The same facts give the same reading as prose, as a list, under headings, with colons and with arrows.</summary>
+    private static void SameFacts()
+    {
+        var random = new Random(20261231);
+        var wrong = new List<string>();
+        for (int k = 0; k < 1500 && wrong.Count < 10; k++)
+        {
+            int Next(int low, int high) => random.Next(low, high);
+            int v1 = Next(7, 13), v2 = Next(17, 27), w1 = Next(8, 14), w2 = Next(18, 34), a1 = Next(500, 800), a2 = Next(850, 1500), c1 = Next(90, 120), c2 = Next(125, 180), span = Next(800, 1300), kg = Next(50, 110), kit = Next(4, 12), r1 = Next(5, 9), r2 = Next(10, 14);
+            // name, value as a range, its unit, and whether it is a goal
+            var facts = new (string Name, string Low, string High, string Unit, bool Goal)[]
+            {
+                ("wind range", $"{w1}", $"{w2}", "kts", true), ("speed range", $"{v1}", $"{v2}", "kts", true), ("rider weight", $"{kg}", "", "kg", true), ("board and equipment weight", $"under {kit}", "", "kg", true),
+                ("root chord", $"{c1}", $"{c2}", "mm", false), ("projected area", $"{a1}", $"{a2}", "cm2", false), ("aspect ratio", $"{r1}", $"{r2}", "", false), ("span", $"under {span}", "", "mm", false)
+            }.Where(_ => random.Next(4) > 0).OrderBy(f => !f.Goal).ToArray();
+            if (facts.Length == 0) continue;
+            string Fact((string Name, string Low, string High, string Unit, bool Goal) f, string form) => f.High.Length == 0 ? $"{f.Name}{(form is "colon" ? ":" : "")} {f.Low}{f.Unit}" : form switch
+            {
+                "colon" => $"{f.Name}: {f.Low}{f.Unit} to {f.High}{f.Unit}", "arrow" => $"{f.Name} {f.Low}{f.Unit} -> {f.High}{f.Unit}", "in" => $"{f.Name} in the {f.Low}{f.Unit} to {f.High}{f.Unit} range",
+                "between" => $"{f.Name} between {f.Low} and {f.High} {f.Unit}", _ => $"{f.Name} {f.Low} to {f.High} {f.Unit}"
+            };
+            var forms = new Dictionary<string, string>
+            {
+                ["prose"] = string.Join(". ", facts.Select(f => Fact(f, "prose"))) + ".", ["commas"] = string.Join(", ", facts.Select(f => Fact(f, "prose"))), ["between"] = string.Join("; ", facts.Select(f => Fact(f, "between"))),
+                ["list"] = "make a wing\n" + string.Join("\n", facts.Select(f => "- " + Fact(f, "in"))), ["colons"] = string.Join("\n", facts.Select(f => Fact(f, "colon"))), ["arrows"] = string.Join("\n", facts.Select(f => "- " + Fact(f, "arrow"))),
+                ["headings"] = "goals\n" + string.Join("\n", facts.Where(f => f.Goal).Select(f => "- " + Fact(f, "in"))) + "\n\nconstraints\n" + string.Join("\n", facts.Where(f => !f.Goal).Select(f => "- " + Fact(f, "in"))),
+            };
+            forms["one line"] = forms["headings"].Replace('\n', ' ');
+            string Key(string text) { try { return string.Join(" ", Whole(text).Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)); } catch (ContractError error) { return error.Reason!; } }
+            string first = Key(forms["prose"]);
+            // And it is the right one: each fact is in it, and the wind is named.
+            int numbers = facts.Sum(f => f.High.Length == 0 ? 1 : 2), used = first.Split(' ').Count(p => !p.Contains(':'));
+            int wind = facts.Any(f => f.Name == "wind range") ? 2 : 0;
+            if (first.Split(' ').Count(p => p.EndsWith(":Wind", StringComparison.Ordinal)) != wind || first.Split(' ').Count(p => p.Contains(':')) != wind) wrong.Add($"\"{forms["prose"]}\": {first}");
+            foreach (var (form, text) in forms) if (Key(text) != first) wrong.Add($"{form} \"{text.Replace("\n", "\\n")}\": {Key(text)}\n      prose: {first}");
+        }
+        Require(wrong.Count == 0, "the same facts are read in two ways:\n  " + string.Join("\n  ", wrong));
     }
 
     private static void TurnedValues()

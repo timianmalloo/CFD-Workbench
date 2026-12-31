@@ -32,7 +32,7 @@ public sealed record WingDraftSetup
 /// <summary>Why a draft cannot be promoted. The code is stable, the words belong to the surfaces.</summary>
 public sealed record WingDraftReason(string Code, double? SpeedKn = null, string? Detail = null);
 
-/// <summary>One stated limit beside what was measured, both as they are shown. <paramref name="Met"/> is null for "around".</summary>
+/// <summary>One stated limit beside what was measured, both as they are shown. <paramref name="Met"/> is null for "around". A goal that is not met blocks no wing, and it is shown as not met.</summary>
 public sealed record WingLimitResult(WingLimit Limit, string Quantity, double Measured, bool? Met);
 
 /// <summary><see cref="AboveRange"/>: every strip without drag is above the upper Reynolds limit of the drag data, and nothing else is wrong.</summary>
@@ -130,7 +130,7 @@ public sealed class WingSourceEvaluator
         var limits = JudgeLimits(setup.Request.Limits, dimensions, geometry);
         IReadOnlyList<WingCornerCheck> corners = [];
         var reasons = new List<WingDraftReason>();
-        reasons.AddRange(limits.Where(l => l.Met == false).Select(l => new WingDraftReason("limit", Detail: l.Quantity)));
+        reasons.AddRange(limits.Where(l => l.Met == false && !l.Limit.Wish).Select(l => new WingDraftReason("limit", Detail: l.Quantity)));
 
         var points = new WingDraftPoint[setup.Request.Speeds.Count];
         var strips = new IReadOnlyList<StripLoad>?[points.Length];

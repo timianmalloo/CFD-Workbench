@@ -34,6 +34,10 @@ public static class StudioBriefWalkTests
             new("90kg", "load", 98 * G), new("22 degree Celsius", "water", 22), new("under 950mm", "span", 0.95), new("around 115mm", "root", 0.115),
             new("above 8.5", "", null), new("no more than 11", "", null), new("700cm2", "", null), new("900 cm2", "", null), new("less than 20%", "taper", 0.20),
             new("85L", "", null), new("15kts to 25kts", "", null)),
+        // The second prompt of the human, with headings and lists. The name of a product in it is made up.
+        new(File.ReadAllText(Path.Combine(Path.GetDirectoryName(Self())!, "..", "fixtures", "wing-brief", "human-prompt-2-structured.txt")), [8, 22],
+            new("90kg", "load", 98 * G), new("under 8kg", "", null), new("10kts to 30kts", "", null), new("115mm -> 130mm", "", null), new("650cm2 to 800cm2", "", null), new("10 to 12", "", null),
+            new("under 950mm", "span", 0.95), new("11%", "", null), new("35%-39%", "", null)),
         new("90 kg rider, span under 940 mm, area 800 cm2, speeds 10, 14 and 22 kn, tip chord 15% of root", [10, 14, 22],
             new("90 kg", "load", 90 * G), new("940 mm", "span", 0.94), new("800 cm2", "area", 0.08), new("15%", "taper", 0.15)),
         new("85kg rider, 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, area 1050 cm2", [10, 16, 22],

@@ -272,7 +272,7 @@ public static class StudioBriefExtractor
         if ((Upper(WingLimitKind.Span) ?? About(WingLimitKind.Span)) is { } span)
         {
             var spanQty = new FoilReqQty(span.Value, "mm");
-            Constrain("max_span", "<=", spanQty, new FoilReqPriority("hard"), Tag(span));
+            Constrain("max_span", "<=", spanQty, span.Wish ? new FoilReqPriority("soft", 0.85) : new FoilReqPriority("hard"), Tag(span));
             summaries.Add($"span <= {spanQty.Format()}");
         }
 
@@ -301,7 +301,7 @@ public static class StudioBriefExtractor
         {
             envelope.RemoveAll(c => c.Key == "target_ar");
             void AddRatio(string comparator, WingLimit limit) => envelope.Add(new FoilReqConstraint("target_ar", comparator, new FoilReqQty(Math.Round(limit.Value, 2), null), false,
-                arLow is not null && arHigh is not null ? new FoilReqPriority("hard") : new FoilReqPriority("soft", 0.85), Tag(limit)));
+                arLow is { Wish: false } && arHigh is { Wish: false } ? new FoilReqPriority("hard") : new FoilReqPriority("soft", 0.85), Tag(limit)));
             if (arLow is { } low) AddRatio(">=", low);
             if (arHigh is { } high) AddRatio("<=", high);
             if (arLow is null && arHigh is null) AddRatio("~", arAbout!);

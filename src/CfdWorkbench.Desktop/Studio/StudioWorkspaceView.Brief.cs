@@ -117,7 +117,8 @@ public sealed partial class StudioWorkspaceView
 
     /// <summary>One line for each stated value: the words as typed, what was read, and what the recipe does with it.</summary>
     private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief) =>
-        read.Readings.Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Earlier ? StudioCopy.WingBriefKept : ""))).ToArray();
+        read.Readings.Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Earlier ? StudioCopy.WingBriefKept : "")))
+            .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
 
@@ -159,7 +160,13 @@ public sealed partial class StudioWorkspaceView
         };
         string read = r.Values.Count == 2 ? $"{name} from {N(r.Values.Min())} to {N(r.Values.Max())}{unit}" : $"{name} {relation}{values}{unit}";
         return StudioCopy.WingBriefRead(read) + (r.UnitFilled ? StudioCopy.WingBriefUnitFilled : "") + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
-            : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + unit));
+            : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + unit)) + (r.Wish ? StudioCopy.WingBriefGoal(Meets()) : "");
+
+        bool Meets() => r.Values.Count == 2 ? planned >= r.Values.Min() - 1e-6 && planned <= r.Values.Max() + 1e-6 : r.Relation switch
+        {
+            WingLimitRelation.Below => planned < r.Values[0], WingLimitRelation.AtMost => planned <= r.Values[0] + 1e-6, WingLimitRelation.Above => planned > r.Values[0],
+            WingLimitRelation.AtLeast => planned >= r.Values[0] - 1e-6, _ => Math.Abs(planned / r.Values[0] - 1) <= 0.02   // "about": within 2 %
+        };
     }
 
     private static string NotUsed(WingRequestReading r, WingUnused unused)
