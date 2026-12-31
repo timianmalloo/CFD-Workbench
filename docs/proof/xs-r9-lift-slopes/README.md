@@ -166,9 +166,9 @@ For the six that ended the lattice is taken at 0.1093 per degree; it has 0.1092 
 
 **No factor** (the CFD lens). The spread over the sections, +1 to +17 % at Re 1.0e6, is as large as the effect. It follows the family of the section and the Reynolds number, and no cfdw section was measured. The first text of this section gave factors and knots as information; they are taken out (in git: 28ffa07d). What stands is a direction and a range.
 
-**The words of the CFD lens:** "Lift is computed without viscosity. Sections measured in air near Re 1e6 carried up to 17 % less lift per degree; the angle and the lowest speed may be higher."
+**The words of the CFD lens, with the number corrected:** "Lift is computed without viscosity. Sections measured in air near Re 1e6 carried up to 15 % less lift per degree; the angle and the lowest speed may be higher."
 
-*A question of the author on the number, open:* 17 % is how far the lattice stands above the measured slope. Seen from the lattice, as the sentence has it, the measured section carries 15 % less (0.0933 against 0.1094). The sentence should read "up to 15 % less", or "the lattice gives up to 17 % more".
+The two numbers behind it: 0.0933 per degree measured (NACA 64₁A212, Re 1.0e6) and 0.1094 in the lattice; 0.0933 / 0.1094 = 0.853. The lens first wrote 17 %, which is the same pair seen from the other side: the lattice stands 17 % above the measured slope. The author asked, and the coordinator settled it.
 
 **Not verified:** a cfdw section; water; Ncrit 2 and 4 against a measurement; the lattice on the six sections that ended; the turbulence of the Ohio State tunnel, whose slopes are 2 to 6 % above those of Langley.
 
