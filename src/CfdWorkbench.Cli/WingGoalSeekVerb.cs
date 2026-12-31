@@ -190,7 +190,7 @@ internal static class WingGoalSeekVerb
             unownedTemperature = words.Unowned;
             convertedFrom = original;
             if (TemperatureC is < 0 or > 50)
-                throw new ContractError("WING-BRIEF-INVALID", "State one water temperature from 0 to 50 C.");
+                throw new ContractError("WING-BRIEF-INVALID", "State one water temperature from 0 to 50 °C.");
             if (kind != null && WaterKind != null && kind != WaterKind)
                 throw new ContractError("WING-BRIEF-INVALID", $"Conflicting water kinds '{words.Kind}' and '--water {WaterKind}'. Write either fresh water or salt water.");
             if (degrees != null && TemperatureC != null && degrees != TemperatureC)
