@@ -64,7 +64,7 @@ def run_lesson_controls():
         ("check-text-mode-hash.py", ()),
         ("check-proof-pii.py", ("--self-test",)),
         ("check-proof-pii.py", ()),
-        ("check-push-range.py", ("--self-test",)),  # PUSH-RANGE: live in the pre-push hook and range.yml, each over its own range
+        ("check-push-range.py", ("--self-test", "--light")),  # PUSH-RANGE: each class once; the whole self-test is a row of the readiness ring's
         ("check-proof-size.py", ("--self-test",)),
         ("check-proof-size.py", ()),
         ("check-architecture-docs.py", ("--self-test",)),  # FR-229: live check stays out of joins (line numbers move).
@@ -83,8 +83,7 @@ def run_lesson_controls():
     ):
         result = subprocess.run(
             [sys.executable, str(ROOT / "tools" / script), *arguments],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-            timeout=300,  # a guard against a hang: check-push-range.py starts git about 250 times, 30 s alone, 140 s on a loaded laptop
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=120,
         )
         print(result.stdout, end="", flush=True)
         if result.returncode != 0:

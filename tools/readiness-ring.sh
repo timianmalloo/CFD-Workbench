@@ -417,6 +417,9 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
     chmod +x "$1/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
     printf '%s\n' 'PASS A' 'READINESS-MISS Readiness_Orbit load=not-recorded' 'SPLIT-PARTS x' > "$1/$READINESS_EXE_DIR/out.txt"
   }
+  # The push gate's whole self-test runs here; tools/check-docs.py runs its light part.
+  expect "the push gate refuses what it must (tools/check-push-range.py)" 0 "PUSH-RANGE self-test ok" \
+    "$(bash "$READINESS_HERE/ensure-python.sh" --check)" "$READINESS_HERE/check-push-range.py" --self-test
   # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
     env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
@@ -504,7 +507,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 45 ]; then echo "SELFTEST FAIL $total of 45 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 46 ]; then echo "SELFTEST FAIL $total of 46 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }

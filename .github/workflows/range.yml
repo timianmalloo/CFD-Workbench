@@ -34,5 +34,7 @@ jobs:
         run: git fetch --force origin "$GITHUB_REF:$GITHUB_REF" main:refs/remotes/origin/main
       - name: Nothing private and nothing large in any commit
         env:
-          CFD_PII_HOSTNAMES: ${{ secrets.CFD_PII_NAMES }}   # comma-separated; the output never prints one
+          # The secret CFD_PII_NAMES (accounts and computers, with commas) feeds the variable CFD_PII_HOSTNAMES, the older name that
+          # tools/check-proof-pii.py reads too. The output never prints a name.
+          CFD_PII_HOSTNAMES: ${{ secrets.CFD_PII_NAMES }}
         run: python3 tools/check-push-range.py --ci

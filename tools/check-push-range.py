@@ -33,7 +33,7 @@ usage: check-push-range.py --hook <remote> <url>  lines of git's pre-push on std
        check-push-range.py --check-active         exit 1 unless this clone runs tools/hooks/pre-push before a push
        check-push-range.py --new-exceptions       the entries of HEAD that origin/main does not have
        check-push-range.py --allow-id <path> <line number> | --author
-       check-push-range.py --self-test
+       check-push-range.py --self-test [--light]  --light: each class once, without the ranges, refs, events and pushes
        --root <folder> with any of them; --debug on a terminal shows the detail of a crash
 Exit 0 clean, 1 refused, 2 not checked. What the remote does not surely have is judged; a range that cannot be known is never a pass.
 Ring: before each push (hook), each push to main and of a tag and each pull request (range.yml), the readiness ring (--check-active).
@@ -614,6 +614,7 @@ def finish(judges: list[Judge], commits: int, what: str) -> int:
         say(f"PUSH-RANGE FAIL: {len(refusals)} finding(s) in {commits} new commit(s) of {what}. Nothing is printed of the text itself.")
         say("  remedy: change the commit that adds it (a later commit does not take it out of the range), then push again")
         say(f"  a false red: give it an entry with its reason in {ALLOW} (`--allow-id <path> <line number>` writes it)")
+        say("  --no-verify is no way out: CI judges main, tags and pull requests again and will be red, after the text is public")
         return 1
     say(f"PUSH-RANGE ok: {commits} new commit(s) of {what}" + ("" if commits else "; the other side surely has them all"))
     return 0
@@ -735,7 +736,7 @@ def check_active(repo) -> int:
 
 # ---------------------------------------------------------------- self-test
 
-def self_test() -> int:
+def self_test(light: bool = False) -> int:
     """Each class is planted in a MIDDLE commit that the next commit takes out again. Fixtures are assembled from parts."""
     bs, who, box = "\\", "zor" + "kan", "qx" + "fake" + "box9"
     home_mac, home_win = f"/Us" + f"ers/{who}/work", f"C:{bs}Us" + f"ers{bs}{who}{bs}work"
@@ -862,6 +863,10 @@ def self_test() -> int:
                 if not want and found:
                     say(f"SELF-TEST FAIL: clean but refused: {label}: {found}")
                     bad += 1
+        if light:
+            if not bad:
+                say(f"PUSH-RANGE light self-test ok: {len(cases)} classes refused in a middle commit, {len(clean)} clean ones passed")
+            return 1 if bad else 0
         # A line that is public already is not new; the same file with one more private line is refused.
         run("checkout", "-q", "--detach", base)
         for data, red in ((f"published {home_mac}\nmore\n", False), (f"published {home_mac}\nagain {home_mac}\n", True)):
@@ -1059,8 +1064,8 @@ def main(argv: list[str]) -> int:
             if at + 1 == len(argv):
                 raise NotChecked("--root needs a folder")
             repo, argv = Path(argv[at + 1]), argv[:at] + argv[at + 2:]
-        if argv == ["--self-test"]:
-            return self_test()
+        if argv in (["--self-test"], ["--self-test", "--light"]):
+            return self_test(light="--light" in argv)
         if argv == ["--check-active"]:
             return check_active(repo)
         if argv == ["--new-exceptions"]:
