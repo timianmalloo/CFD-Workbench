@@ -6630,6 +6630,45 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ead8948b387530146f2d8e8a522823c8d2213d4ed2228ccd1f361ef41a94c1e"
     },
     {
+      "id": "design-section-family-three-phase",
+      "path": "docs/design/section-family-three-phase.md",
+      "title": "Three sections for wave riding",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - FS r1b",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Keep the surf sections. The fuller root trades lift for drag in the first test. Use local loads, equal edges and a separate test of the drop before changing sections.",
+      "tags": [
+        "section",
+        "wing",
+        "pressure-recovery",
+        "wave",
+        "pitch"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-ai-multi-section-wing-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "23d42f739ff8830a1e9cc015b9ea366c6d923ad7c9969e3fb0db61a50ef47400"
+    },
+    {
       "id": "design-section-reynolds-range",
       "path": "docs/design/section-reynolds-range.md",
       "title": "Design: the range of Reynolds numbers in which a section may be scored",
@@ -28029,6 +28068,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "bc5ed372df03ce01695e7fe6b24179059a2634b2260d69972b5c2c13fc80baa1"
     },
     {
+      "id": "proof-section-family-r1",
+      "path": "docs/proof/section-family-r1/README.md",
+      "title": "Three tests for the wave sections",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "FS r1b",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "The product screen finds no consistent drag saving. The twisted lattice sets the zone loads. The paired XFOIL and product test needs the pinned solver in WSL.",
+      "tags": [
+        "section",
+        "wave",
+        "load",
+        "recovery"
+      ],
+      "links": [
+        {
+          "to": "design-section-family-three-phase",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3a94874f1d94b06e531a9c003156823fd1ec4ac08c5015b195b15c12a5c2c89a"
+    },
+    {
       "id": "proof-setup-executor",
       "path": "docs/proof/setup-executor/README.md",
       "title": "The guided setup runs its steps: one executor below the window and the console",
@@ -37047,6 +37116,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-section-catalog-expansion"
     },
     {
+      "id": "surface-design-section-family-three-phase",
+      "path": "docs/design/section-family-three-phase.html",
+      "title": "Section Family Three Phase",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-section-family-three-phase"
+    },
+    {
       "id": "surface-design-section-reynolds-range",
       "path": "docs/design/section-reynolds-range.html",
       "title": "Section Reynolds Range",
@@ -38233,6 +38310,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-optimizer-frozen-stiffness"
     },
     {
+      "id": "surface-proof-section-family-r1-readme",
+      "path": "docs/proof/section-family-r1/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-section-family-r1"
+    },
+    {
       "id": "surface-proof-spike-cad-01-readme",
       "path": "docs/proof/spike-cad-01/README.html",
       "title": "Readme",
@@ -38632,5 +38717,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a967ba196ed7a3bb957d54fb7bbef32aa6b8217e9bb7a0b79580eb7a0690bf82"
+  "graphSha256": "2d2fbb6c5b948a5fb84605ed96b1dbc8679e6d1cbd53db4adc9ebc8c41f826af"
 };
