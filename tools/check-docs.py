@@ -66,6 +66,7 @@ def run_lesson_controls():
         ("check-text-mode-hash.py", ()),
         ("check-proof-pii.py", ("--self-test",)),
         ("check-proof-pii.py", ()),
+        ("check-push-range.py", ("--self-test", "--light")),  # PUSH-RANGE: each class once; the whole self-test is a row of the readiness ring's
         ("check-proof-size.py", ("--self-test",)),
         ("check-proof-size.py", ()),
         ("check-architecture-docs.py", ("--self-test",)),  # FR-229: live check stays out of joins (line numbers move).

@@ -27,8 +27,9 @@ public static class BriefStyleReadingTests
        ["b06-product-name-with-a-number"] = 8, ["b07-hostile-quote"] = 6, ["b08-two-riders-on-a-lake"] = 4, ["b09-strict-and-open-limits"] = 10,
        ["b10-prone-surf-with-noise"] = 8, ["n01-wind-wave-and-foil-speed"] = 8, ["n02-takeoff-under-top-above"] = 10, ["n03a-water-degree-sign"] = 8,
        ["n03b-water-letter-only"] = 8, ["n03c-water-in-words"] = 7, ["n03d-water-fahrenheit"] = 7, ["n03e-water-as-adjective"] = 7,
-       ["n03f-water-in-both-scales"] = 8, ["n03g-water-as-a-range"] = 7, ["n04-mast-tail-and-board-beside-the-wing"] = 6, ["n05-rider-in-pounds"] = 6,
-       ["n06-correction-in-the-sentence"] = 7
+       ["n03f-water-in-both-scales"] = 8, ["n03g-water-as-a-range"] = 7, ["n04-mast-tail-and-board-beside-the-wing"] = 7, ["n05-rider-in-pounds"] = 6,
+       ["n06-correction-in-the-sentence"] = 7, ["p01-two-bounds-comma-list"] = 8, ["p02-two-bounds-flowing-sentences"] = 9, ["p03-two-bounds-phone-message"] = 9,
+       ["o01-bound-pair-then-another-quantity"] = 2, ["o02-two-quantities-one-bound-each"] = 2, ["o03-range-with-a-bound-word-inside"] = 1
     };
 
     public static void Run()

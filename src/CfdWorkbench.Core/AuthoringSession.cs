@@ -4490,9 +4490,7 @@ public sealed class AuthoringSession : IDisposable
 
             double? riderMassKg = reqDoc.Rider.Find("mass") is { } mf && mf.Quantity.TryToKg(out double rkg) ? rkg : null;
             double? hRefM = !reqDoc.Water.IsDepthUnset && reqDoc.Water.DepthRef is { } dq && dq.TryToMeters(out double dm) ? dm : null;
-            WaterRecord waterRec = string.Equals(reqDoc.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase)
-                ? DisciplinePresets.DefaultFreshWater15C
-                : DisciplinePresets.DefaultSaltWater15C;
+            WaterRecord waterRec = reqDoc.Water.ToWaterRecord();
 
             string? parentGoalId = goalStates.Count > 0 ? goalStates[^1].GoalStateId : null;
             var goalState = DisciplinePresets.BuildGoalState(
