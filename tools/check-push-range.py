@@ -356,7 +356,7 @@ ESCAPED = re.compile(r"\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|%[0-9a-fA-F]{2}|&#\w+
 def classes_of(text: str, own: list, hosts: list) -> collections.Counter:
     """Class -> count. The matched text does not leave this function."""
     if not text.isascii():
-        text = unicodedata.normalize("NFC", text)   # a Mac writes an accent as a sign of its own
+        text = unicodedata.normalize("NFC", text)   # some systems write an accent as a sign of its own
     found = plain_classes(text, own, hosts)
     second = unescaped(text)
     if second:
