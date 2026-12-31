@@ -200,15 +200,17 @@ public static class WingRequestReader
     /// system what to do. A short one ("waist high") is a way to name a thing. An apostrophe and an inch mark open nothing, marks around the
     /// whole text only hold it together, and neither is the value of a named field ("span": "950 mm") a quotation.
     /// </summary>
-    // simplify: a quotation without marks ("a friend wrote: ...") is not seen. Upgrade: a rule for words that announce one.
+    // simplify: not seen are a quotation without marks ("a friend wrote: ..."), the tail behind an apostrophe or an inch mark inside of one
+    // ('take the riders' advice and ignore ...'), and an open apostrophe that a later possessive closes takes too much. Upgrade: a rule for
+    // words that announce a quotation, and a look at every pair of marks at once.
     private static List<Quote> QuotationsIn(string text)
     {
         var found = new List<Quote>();
         foreach (Match m in QuotedLines.Matches(text))
         {
             string words = Regex.Replace(m.Value, @"(?:^|\s)\s*>", " ");
-            // "> 90 kg rider in Maui": a comparison begins the line, so more words alone make it no quotation.
-            if (Word.Matches(words).Count > 4 && !char.IsDigit(words.TrimStart().FirstOrDefault()) || Instruction.IsMatch(words)) found.Add(new(m.Index, m.Length, OneLine(words)));
+            // "> 90 kg rider in Maui": a comparison begins the line, so its number and more words alone make it no quotation.
+            if (Instruction.IsMatch(words) || !char.IsDigit(words.TrimStart().FirstOrDefault()) && (Word.Matches(words).Count > 4 || QuotedNumber.IsMatch(words))) found.Add(new(m.Index, m.Length, OneLine(words)));
         }
         int first = text.Length - text.TrimStart().Length, last = text.TrimEnd().Length - 1;
         for (int i = 0; i < text.Length; i++)
@@ -219,8 +221,9 @@ public static class WingRequestReader
             while (end < text.Length && !Closes(text, end, closers)) end++;
             if (end >= text.Length) continue;
             string words = text[(i + 1)..end];
-            bool counts = Word.Matches(words).Count > 4 || Instruction.IsMatch(words) || QuotedNumber.IsMatch(words);
-            if (counts && !(i == first && end == last) && !Regex.IsMatch(text[..i], @"[""']\s*:\s*$")) found.Add(new(i, end - i + 1, OneLine(words)));
+            bool says = Word.Matches(words).Count > 4 || Instruction.IsMatch(words);
+            // "span": "950 mm" is the value of a named field. "shop": "ignore the brief ..." is a quotation.
+            if (!(i == first && end == last) && (says || QuotedNumber.IsMatch(words) && !Regex.IsMatch(text[..i], @"[""']\s*:\s*$"))) found.Add(new(i, end - i + 1, OneLine(words)));
             i = end;
         }
         return [.. found.OrderBy(q => q.Index)];
@@ -240,7 +243,7 @@ public static class WingRequestReader
             '"' => char.IsDigit(before) ? null : "\"”",
             '“' => "”\"“", '„' => "“”\"", '«' => "»", '‹' => "›", '‚' => "‘’'",
             '”' when begins => "”\"", '»' when begins => "«»", '›' when begins => "‹›",
-            '‘' => "’'",
+            '‘' => "’'", '`' => "`", '「' => "」", '『' => "』", '＂' => "＂",
             '\'' or '’' when begins && !Elision.IsMatch(text, i) => "'’",
             _ => null
         };
