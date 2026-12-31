@@ -392,7 +392,7 @@ public static class StudioBriefWalkTests
     // Each of these passes the gate for the water and fails a later limit, or cannot be read. Beside it, words of its own refusal.
     private static readonly (string Text, string Reason)[] Refused =
     [
-        ("80 kg rider in sea water at 25 °C, span under 700 mm, area 1200 cm2, AR above 10", "cannot reach the minimum aspect ratio"),
+        ("80 kg rider in sea water at 25 °C, span under 700 mm, area 1200 cm2, AR above 10", "give an aspect ratio of at most 4.08, not above 10. Which of the three may give way?"),
         ("80 kg rider in sea water at 25 °C, span under 700 m, area 900 cm2", "outside 350 to 2200 mm"),
         ("80 kg rider in sea water at 25 °C, area under 9 cm2", "outside 250 to 3500 cm²")
     ];
