@@ -1,0 +1,64 @@
+---
+id: proof-xs-r9-lift-slopes
+title: "XS r9 (rule, before the CFD lens's read): is the lift slope of the section estimate too high, and by how much?"
+type: proof-pack
+status: draft
+owner: "@timianmalloo"
+phase: eight waves, XS r9 (asked by the CFD lens on XS r8; no ruling yet)
+tags: [lift-slope, neuralfoil, xfoil, wind-tunnel, cambered-section]
+links:
+  - { to: proof-xs-r8-measured-sections, rel: depends-on }
+  - { to: proof-xs-r7-measured-data, rel: relates-to }
+  - { to: rulings, rel: implements }
+review-by: "2027-06-30"
+summary: >-
+  The rule for comparing the lift slope of the product's section estimate, and of XFOIL, with slopes measured at Langley on five cambered sections at Re 1e6 to 3e6, with a second tunnel for one of them. Nothing was typed or run.
+---
+
+# XS r9, the rule: is the lift slope of the section estimate too high?
+
+**Nothing was run.** The CFD lens reads this first. XS r8 found the product above the water data of NACA 4412 by an amount that grows with the angle, and above two tunnels for the Eppler 387 in the same way. This asks whether that holds for cambered sections in general, in good air data at the Reynolds numbers of a wing root.
+
+## 1. The data (opened on 2026-12-31)
+
+- **Counted: NACA TN 1945, figure 17(a)** (Loftin and Smith, 1949; `https://archive.org/details/NASA_NTRS_Archive_19930082618`, PDF page 70): the slope of the section lift curve against Reynolds number for 15 smooth sections, two-dimensional, 24 inch chord, Langley low-turbulence tunnels. It is a
+  plot with a grid of 0.01 per degree. The report defines the slope: *"the best straight line through the experimental points between zero lift and the design lift coefficient"* (page 12). It says that the points scatter below Re 3e6, and gives no uncertainty.
+- **The sections: the five cambered ones that the catalog of the product also has:** NACA 4412, 4415, 64₁-412, 23012 and 23015. Shown beside them: NACA 0012 and 64₁-012, symmetric.
+- **Counted: Re 1.0e6, 1.5e6, 2.0e6 and 3.0e6.** 0.7e6 is shown.
+- **Second tunnel, for NACA 4415:** Ohio State, NREL/TP-442-7815, tables B2, B3 and B5, clean, Re 1.0e6, 1.25e6 and 1.5e6 (`https://www.osti.gov/biblio/266691`). Tables, lift to two decimals, angle within 0.25 degrees, 18 inch chord. Its turbulence was not found on the pages that were read.
+- **Not used:** NACA Report 586 (variable-density tunnel, turbulent, finite wings corrected); Report 824 has the Langley curves at 3e6 and more, and a slope at 6e6, above our range.
+
+**What the author has seen:** the figure. By eye NACA 4412 stands near 0.095 per degree at Re 1e6 and near 0.110 at 3e6; the water data of XS r8 give about 0.091 at Re 1.09e6 (0 to 4 degrees, calculated). So air and water may well agree, against the lens's reading of the water model. No slope of the product or of XFOIL was computed.
+
+## 2. The measured slope and its uncertainty, before any estimate
+
+1. Each plotted point is read from the image by two sessions, to 0.0005 per degree, with the grid lines as the scale. The two must agree within 0.001; if not, the point is read again by both. The mean is used. Hidden points (several symbols on one spot) are named; where a symbol cannot be told apart, the point is left out.
+2. **Uncertainty of a point: U² = 0.0005² + s²**, where s is the scatter: the root mean square distance of the plotted points from the curves that the report drew through them, over all 15 sections, at the four counted Re. The curves are read in the same way.
+3. The second tunnel: the slope of NACA 4415 by the same definition, from the typed table. Its distance from Langley at Re 1.0e6 and 1.5e6 is printed. If it is over 0.005, the amount in section 3 carries half of that distance as an extra uncertainty, and the words say so.
+
+All of this is committed first.
+
+## 3. The comparison
+
+- **Estimate:** the product on the catalog section at its own thickness, by the path of XS r7 (spline, 101 stations, fit), at the same Re, Ncrit 9, angles in steps of 0.25 degrees. The slope is the least-squares line between zero lift and the **design lift: 0.51** for NACA 44xx (the mean line NACA 64 of Report 824 has 0.76
+  at 6 % camber, scaled to 4 %), **0.4** for 64₁-412 and **0.30** for 230xx (Report 824). XFOIL 6.99 the same way, with the points that converge. Above Re 1e6 the product marks its own values; they are computed here all the same.
+- **Is it the same section?** The catalog ordinates are compared with the tables of TN 1945 at ten stations a side. More than 1e-3 chords ends the section, by name.
+- **For each section and Re:** q = slope of the estimate / slope measured - 1, with U_q = U / slope. *High* when q > U_q, *low* when q < -U_q, else *within*.
+- **In general:** at each Re the mean of q over the five sections, with the interval of Student's t for five sections (95 %, 2.78 standard errors). The sections are the sample, not the 20 points.
+
+| Outcome | When | Words |
+|---|---|---|
+| **High in general** | the interval lies above zero at three or more of the four Re, and four or more of the five sections have a positive mean q | "The lift slope of the estimate is a to b % above five cambered sections measured at Langley, Re 1e6 to 3e6, in air, at Ncrit 9", with the range of the four means and the widest interval |
+| **Not shown** | anything else, not all within | "No general excess was shown", with the table |
+| **Within** | all four intervals hold zero, and none is wider than ±3 % | "Within the scatter of the measurement" |
+
+XFOIL gets the same table and its own words; it tells whether the excess is the network's. **Shown only:** a window of 0 to 0.8 in lift; Ncrit 2 and 4; the symmetric sections; Re 0.7e6; the zero-lift angle.
+
+**The judge is tested first:** the measured slopes in the place of the estimate give "within"; 5 % more gives "high in general"; 5 % more on two sections alone does not.
+
+## 4. What it means for a wing, stated now
+
+- **The lift of a wing in the product does not come from this estimate.** The vortex lattice gives the lift (`StripCoupler.cs`: the network is asked for drag at the angle of a strip, and its lift is not read). The lattice has no viscosity, so its section slope is that of thin-wing theory, 2π per radian or 0.110 per degree (Inferred; to be checked
+  with one wing of very high aspect ratio, shown only). So the question for the lowest speed of a wing is **the lattice against the measured slopes**, and it is asked beside the first: the same table, with 0.110 or the checked value in the place of the estimate, under its own name.
+- An excess of slope means a larger angle for the same load, and so a higher lowest speed, and a drag that is read at too small an angle. The size for the human's wing is then computed, not estimated: the lattice is run at the load divided by the ratio of the slopes. That step is shown only.
+- No factor is put on any number of the product by this study. The result goes to the Owner.
