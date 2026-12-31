@@ -515,7 +515,7 @@ public static class CfdOutputHarvester
             ReductionTool: "cfdw-harvester",
             ReductionToolVersion: "1.0.0",
             HasWallShearStress: hasWallShearStress,
-            SeparationCriterion: hasWallShearStress ? "skin-friction-line convergence" : null,
+            SeparationCriterion: null, // nothing here computes one from the wall shear
             HasTurbulentKineticEnergy: hasTke,
             IsTransient: false,
             Timesteps: []));

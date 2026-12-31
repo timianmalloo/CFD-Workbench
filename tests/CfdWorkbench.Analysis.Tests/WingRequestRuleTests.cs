@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Text;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Core;
@@ -20,6 +21,7 @@ internal static class WingRequestRuleTests
         Check("CouncilRequest_FormsAndSlips", FormsAndSlips);
         Check("CouncilRequest_AValueThatIsTakenBackIsNotUsed", TakenBack);
         Check("CouncilRequest_ACorrectionTouchesOnlyItsOwnQuantity", OnlyItsOwn);
+        Check("CouncilRequest_EveryFormOfAFactKeepsItsOwner", FormsOfFacts);
         Check("CouncilRequest_ASecondBoundBelongsToTheQuantityBeforeIt", SecondBounds);
         Check("CouncilRequest_AQuotationIsNoWish", Quotations);
         Check("CouncilRequest_NoModelGetsAQuotation", NoModelGetsAQuotation);
@@ -439,6 +441,68 @@ internal static class WingRequestRuleTests
             if (!read.Split(" ").Contains(kept)) wrong.Add($"\"{text}\": {read}");
         }
         Require(wrong.Count == 0, $"{wrong.Count} of {n} texts lose a value that was never taken back, or keep the one that was:\n  " + string.Join("\n  ", wrong));
+    }
+
+    /// <summary>
+    /// The forms in which a person names a weight, a speed and a length, two owners beside each other in both orders, without and with a correction.
+    /// The oracle is the reading itself: a correction takes exactly the tokens of its own fact out of the reading without it.
+    /// </summary>
+    private static void FormsOfFacts()
+    {
+        // Per owner: the forms of the statement, and the corrections that name the owner. "" is a value that no wing takes over.
+        (string Owner, string[] Forms, string[] Corrections)[][] units =
+        [
+            [
+                ("rider", ["I am 90 kg", "I'm 90 kg", "I weigh 90 kg", "my weight is 90 kg", "rider 90 kg", "90 kg rider", "the rider weighs 90 kg", "90kg"], ["I mistyped my weight, it is 84 kg", "Sorry, I weigh 84 kg", "I mistyped my weight. It is 84 kg", "The rider was wrong, it is 84 kg", "My weight was a typo: 84 kg"]),
+                ("gear", ["8 kg gear", "the board weighs 8 kg", "my board is 8 kg", "kit 8 kg", "gear weighs 8 kg"], ["I mistyped the gear, it is 6 kg", "The gear was wrong: 6 kg", "The weight of the gear was a typo, it is 6 kg"]),
+                ("hand wing", ["the hand wing weighs 3 kg", "hand wing 3 kg"], ["I mistyped the hand wing, it is 4 kg"])
+            ],
+            [
+                ("take-off", ["take-off 9 kn", "take-off at 9 kn", "take-off speed 9 kn"], ["I mistyped the take-off, it is 10 kn", "The take-off speed was wrong: 10 kn"]),
+                ("cruise", ["cruise 14 kn", "cruising at 14 kn", "cruise speed 14 kn"], ["I mistyped the cruise, it is 15 kn", "The cruise speed was wrong: 15 kn"]),
+                ("top", ["top speed 20 kn", "top 20 kn"], ["I mistyped the top speed, it is 22 kn", "The top speed was wrong: 22 kn"]),
+                ("wind", ["wind 25 kn"], ["I mistyped the wind, it is 28 kn"])
+            ],
+            [
+                ("span", ["span 950 mm", "span of 950 mm", "950 mm span", "the span is 950 mm", "span under 950 mm"], ["I mistyped the span, it is 900 mm", "The span was wrong: 900 mm", "The span should have been 900 mm"]),
+                ("root chord", ["root chord 115 mm", "115 mm root chord", "the root chord is 115 mm"], ["I mistyped the root chord, it is 125 mm", "The root chord was wrong: 125 mm"]),
+                ("tip chord", ["tip chord 20 mm", "20 mm tip chord"], ["I mistyped the tip chord, it is 25 mm", "The tip chord was wrong: 25 mm"]),
+                ("mast", ["mast 800 mm"], ["I mistyped the mast, it is 850 mm"])
+            ]
+        ];
+        // What is used of a text: every token but those that name an unused number.
+        static string[] Used(string text) => [.. Whole(text).Split(" ", StringSplitOptions.RemoveEmptyEntries).Where(t => !Regex.IsMatch(t, "^[0-9.]+:"))];
+        var wrong = new List<string>();
+        int n = 0;
+        foreach (var unit in units)
+            foreach (var x in unit)
+                foreach (var y in unit.Where(o => o.Owner != x.Owner))
+                    foreach (string a in x.Forms)
+                        foreach (string b in y.Forms)
+                        {
+                            string plain = $"{a}. {b}.";
+                            string[] both = Used(plain), first = Used(a + "."), second = Used(b + ".");
+                            n++;
+                            if (!first.Concat(second).All(both.Contains)) wrong.Add($"without a correction \"{plain}\": {Whole(plain).Trim()}");
+                            foreach (var (owner, gone) in new[] { (x, first), (y, second) })
+                                foreach (string correction in owner.Corrections)
+                                    foreach (string text in new[] { $"{plain} {correction}.", $"{a}. Rounded tips. {b}. {correction}." })
+                                    {
+                                        n++;
+                                        string[] read = Used(text), kept = [.. both.Except(gone)];
+                                        // Either the new value is asked about, or it stands in the place of the first. The old one never stands.
+                                        if (!kept.All(read.Contains) || gone.Any(read.Contains)) wrong.Add($"\"{text}\": {Whole(text).Trim()}; expected to keep {string.Join(" ", kept)}");
+                                    }
+                            // No owner is named: the nearest value before it is asked about too, and nothing else.
+                            foreach (string correction in new[] { "I mistyped, it is " + Regex.Match(y.Corrections[0], "[0-9]+ [a-z]+$").Value })
+                            {
+                                n++;
+                                string text = $"{plain} {correction}.";
+                                string[] read = Used(text);
+                                if (second.Length > 0 && (!both.Except(second).All(read.Contains) && y.Owner != "gear" || second.Any(read.Contains))) wrong.Add($"\"{text}\": {Whole(text).Trim()}; expected without {string.Join(" ", second)}");
+                            }
+                        }
+        Require(wrong.Count == 0, $"{wrong.Count} of {n} texts give a value to another owner:\n  " + string.Join("\n  ", wrong.GroupBy(w => Regex.Replace(w, "\\. .*", "")).Select(g => g.First()).Take(60)));
     }
 
     private static void Structured()

@@ -103,6 +103,9 @@ public static class OptimizationProjection
             ? OptimizationCopy.EstimatorEnvelopeNote
             : $"{OptimizationCopy.VlmEnvelopeNote} A_cav: {OptimizationCopy.CavitationAreaBasis}.";
 
+        // A record of an older version can hold designs whose drag is the one at a single Ncrit.
+        int oneNcrit = exp.Evaluations.Count(e => e.Feasible && e.PointMetrics.Any(p => p.CdNcrit2.HasValue != p.CdNcrit4.HasValue));
+        if (oneNcrit > 0) basis = $"{OptimizationCopy.OneNcritStatement(oneNcrit)} {basis}";
         return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, $"{basis} {OptimizationCopy.ScreenStatement(exp, sourceOf)}", twinRows);
     }
 

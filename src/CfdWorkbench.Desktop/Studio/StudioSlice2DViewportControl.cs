@@ -10,6 +10,7 @@ using Avalonia.Skia;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis.LiveGpu;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 using SkiaSharp;
@@ -547,6 +548,7 @@ public sealed class StudioSlice2DViewportControl : Control
 
         bool screened = LiveGpuEstimate.Covers(snap.AlphaDeg + snap.PitchDeg, snap.YawDeg);
         string reversalPart = IsSolved(snap) ? " · " + (snap.HasSeparation ? "the wall shear turns against the flow here" : "the wall shear stays with the flow here") // COPY-1952
+            : !snap.IsLiveGpu ? " · " + LocalFlowBundleSynthesizer.SeparationNotAssessed
             : screened ? " · " + LiveGpuEstimate.Reversal(true, snap.HasSeparation) : "";
 
         string point = snap.IsLiveGpu

@@ -23,6 +23,10 @@ public static class OptimizationCopy
 
     public const string StructureNotAssessed = "Structure: not assessed."; // COPY-2160
 
+    /// <summary>A record made before one Ncrit alone refused a point: its order of designs mixes two drags.</summary>
+    public static string OneNcritStatement(int designs) =>
+        $"Not comparable: in {designs} of these designs the drag at one point is known at one Ncrit only, so the order of the designs is not reliable. Run the optimization again."; // COPY-2386
+
     public const string StiffnessScreenNotRecorded =
         "Stiffness screen: not recorded for this run. This record does not show whether its designs were compared with the starting wing for bending at the tip."; // COPY-2164
 
