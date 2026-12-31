@@ -1,25 +1,104 @@
 namespace CfdWorkbench.Core;
 
 /// <summary>
-/// Refits thickness-channel ordinates so scoped stations match the edited profile's max(upper − lower).
+/// Refits thickness-channel ordinates so scoped stations match the edited profile's max(upper − lower), or so one station takes a
+/// given t/c while every other station of the foil keeps its own.
 /// Knots and CV abscissae stay fixed. Inactive CVs are pinned so the change stays in the active B-spline support.
 /// </summary>
 internal static class ThicknessFit
 {
     private const double Lambda = 1e-6;
     private const int Samples = 101;
-    private const double ResidualLimit = 1e-9;
+    private const double ResidualLimit = StationThickness.Rounding;
     private const double ChangeFloor = 1e-12;
     private const double BasisDust = 1e-15;
+    private const int Grid = 1001;
 
     internal readonly record struct View(ThicknessProposal Proposal, string? Fault);
 
     internal static byte[] Fit(byte[] source, string profileName)
     {
         if (!TryLoad(source, profileName, out var loaded, out string? fault) || fault is not null) return source;
+        if (Solve(loaded) is not { } solved) return source;
+        try { return FoilSource.PatchChannelOrdinates(source, solved); }
+        catch (ContractError error) when (error.Code == "DSL-PATCH") { return source; }
+    }
+
+    /// <summary>
+    /// The source with the step's t/c at the station and every other station's t/c held, or moved by the same difference, or a refusal
+    /// (<see cref="StationThickness"/>); never the source unchanged in place of a refusal.
+    /// </summary>
+    internal static (byte[] Bytes, StationThicknessChange Change) FitStation(byte[] source, int assignment, SectionStep.StationThickness step)
+    {
+        var parsed = FoilSource.Parse(source);
+        var definition = parsed.Definition ?? throw new ContractError("DSL-PROFILE-TARGET");
+        Guard.Require((uint)assignment < (uint)definition.Assignments.Length && definition.Curves.ContainsKey("thickness"), "DSL-PROFILE-TARGET");
+        double[] etas = definition.Assignments.Select(item => item.Eta).ToArray();
+        var loaded = Load(parsed, etas, new double[etas.Length]);
+        double[] present = etas.Select(eta => Evaluate(loaded, loaded.Ordinates, eta)).ToArray();
+        double wanted = step.Change ? present[assignment] + step.Ratio : step.Ratio;
+        double difference = wanted - present[assignment];
+        string? changes = null;
+        ContractError Refuse(string code, params string[] stations)
+        {
+            string value = (wanted * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " %";
+            var error = new ContractError(code, StationThickness.Refusal(code, StationNames.Of(assignment, etas[assignment]), value, stations, changes));
+            error.Data[StationThickness.TargetKey] = wanted;
+            error.Data[StationThickness.StationsKey] = stations;
+            error.Data[StationThickness.ChangesKey] = changes;
+            return error;
+        }
+        if (!(wanted > 0 && wanted < 1)) throw Refuse(StationThickness.Range);
+        string[] outside = !step.AllStations ? [] : Enumerable.Range(0, etas.Length).Where(index => present[index] + difference is not (> 0 and < 1))
+            .Select(index => StationNames.Of(index, etas[index])).ToArray();
+        if (outside.Length > 0) throw Refuse(StationThickness.Outside, outside);
+        double[] targets = step.AllStations ? present.Select(ratio => ratio + difference).ToArray() : (double[])present.Clone();
+        targets[assignment] = wanted;
+        loaded = Load(parsed, etas, targets);
+        if (LockFault(loaded) is not null) throw Refuse(StationThickness.Locked);
+        // Every point moved by one amount moves the whole curve by it: the basis sums to 1, so there is nothing to fit.
+        if ((step.AllStations ? loaded.Ordinates.Select(ordinate => ordinate + difference).ToArray() : Solve(loaded)) is not { } solved)
+        {
+            // Without a lock the cause is that other stations, held where they are, fix the edited one too. The farthest stations are held
+            // first, so the ones that fail to join are the ones nearest to the edited one.
+            // assume: a lock elsewhere on the curve could be the cause too, but no foil with a lock is ever certified (Geometry.Assess).
+            if (loaded.Constraints.Any(item => item.Kind != "root_mirror")) throw Refuse(StationThickness.Locked);
+            var held = new List<int> { assignment };
+            var failed = new List<int>();
+            foreach (int other in Enumerable.Range(0, etas.Length).Where(index => index != assignment)
+                .OrderByDescending(index => Math.Abs(etas[index] - etas[assignment])))
+            {
+                int[] trial = [.. held, other];
+                bool holds = Solve(Load(parsed, trial.Select(index => etas[index]).ToArray(), trial.Select(index => targets[index]).ToArray())) is not null;
+                (holds ? held : failed).Add(other);
+            }
+            throw Refuse(StationThickness.Held, failed.Order().Select(index => StationNames.Of(index, etas[index])).ToArray());
+        }
+        if (Violates(loaded, solved)) throw Refuse(StationThickness.Locked);
+        // The held stations alone say nothing of the wing between them: close or many stations make the curve swing there, against the step too.
+        double lowest = double.PositiveInfinity, highest = double.NegativeInfinity;
+        bool inside = true;
+        for (int index = 0; index < Grid; index++)
+        {
+            double eta = index / (double)(Grid - 1), now = Evaluate(loaded, solved, eta), moved = now - Evaluate(loaded, loaded.Ordinates, eta);
+            (lowest, highest) = (Math.Min(lowest, moved), Math.Max(highest, moved));
+            inside &= now is > 0 and < 1;
+        }
+        changes = StationThickness.Changes(lowest, highest);
+        if (!StationThickness.WithinBound(difference, lowest, highest)) throw Refuse(StationThickness.Swing);
+        if (!inside) throw Refuse(StationThickness.Between);
+        byte[] bytes = FoilSource.PatchChannelOrdinates(source, solved);
+        var (start, end) = Affected(loaded, loaded.Ordinates, solved);
+        return (bytes, new(etas[assignment], present[assignment], wanted, start, end, WingEstimates.From(bytes, "Preview", 0).MaxThicknessRatio, false) 
+            { LowestChange = lowest, HighestChange = highest, Stations = step.AllStations ? etas.Length : 1 });
+    }
+
+    // The ordinates that give each station its target, or null when there are none.
+    private static double[]? Solve(Loaded loaded)
+    {
         int count = loaded.Ordinates.Length;
         double[] etas = loaded.Etas;
-        double target = loaded.Target;
+        double[] targets = loaded.Targets;
         var rows = new List<double[]>();
         var bound = new List<double>();
         var free = new bool[count];
@@ -27,7 +106,7 @@ internal static class ThicknessFit
         {
             double[] row = Row(loaded, etas[index]);
             rows.Add(row);
-            bound.Add(target);
+            bound.Add(targets[index]);
             Mark(free, row);
         }
         if (loaded.Mirror && (free[0] || free[1])) { free[0] = true; free[1] = true; }
@@ -44,7 +123,7 @@ internal static class ThicknessFit
             else if (constraint.Kind == "freeze" && constraint.VertexId is string id)
             {
                 int index = Array.IndexOf(loaded.Ids, id);
-                if ((uint)index >= (uint)count) return source;
+                if ((uint)index >= (uint)count) return null;
                 var row = Unit(count, index);
                 rows.Add(row);
                 bound.Add(constraint.Values[1]);
@@ -84,41 +163,86 @@ internal static class ThicknessFit
         }
         // F is zero: a ridge toward the origin would move the whole channel by more than the affected-span floor.
         var smoothing = new double[count, count];
+        if (Independent(rows, bound) is not var (kept, values)) return null;
         double[] solved;
-        try { solved = ConstrainedFit.Solve(basis, samples, weights, smoothing, Lambda, Matrix(rows), bound.ToArray()); }
-        catch (ContractError error) when (error.Code == "GEOMETRY-FIT-SINGULAR") { return source; }
-        catch (ArgumentException) { return source; }
-        if (solved.Any(value => !double.IsFinite(value))) return source;
-        for (int index = 0; index < etas.Length; index++) Project(solved, rows[index], target);
+        try { solved = ConstrainedFit.Solve(basis, samples, weights, smoothing, Lambda, Matrix(kept), values); }
+        catch (ContractError error) when (error.Code == "GEOMETRY-FIT-SINGULAR") { return null; }
+        catch (ArgumentException) { return null; }
+        if (solved.Any(value => !double.IsFinite(value))) return null;
+        for (int index = 0; index < etas.Length; index++) Project(solved, rows[index], targets[index]);
         Snap(solved, rows, bound);
-        if (!EnforceMirror(solved, loaded.Mirror, pinned)) return source;
-        for (int index = 0; index < etas.Length; index++) Project(solved, rows[index], target);
-        if (!EnforceMirror(solved, loaded.Mirror, pinned)) return source;
-        if (Residuals(loaded, solved, etas, target).Any(item => Math.Abs(item) > ResidualLimit)) return source;
-        try { return FoilSource.PatchChannelOrdinates(source, solved); }
-        catch (ContractError error) when (error.Code == "DSL-PATCH") { return source; }
+        if (!EnforceMirror(solved, loaded.Mirror, pinned)) return null;
+        for (int index = 0; index < etas.Length; index++) Project(solved, rows[index], targets[index]);
+        if (!EnforceMirror(solved, loaded.Mirror, pinned)) return null;
+        return Residuals(loaded, solved).Any(item => Math.Abs(item) > ResidualLimit) ? null : solved;
     }
+
+    // The rows that say something new, or null when two contradict each other. Stations that share a span of the curve can depend on each
+    // other: a row that follows from the rows before it is satisfied with them, and it would make the system singular (geometry lens, 2026-12-30).
+    private static (List<double[]> Rows, double[] Bound)? Independent(List<double[]> rows, List<double> bound)
+    {
+        var kept = new List<double[]>();
+        var values = new List<double>();
+        var directions = new List<(double[] Unit, double Value)>();
+        for (int index = 0; index < rows.Count; index++)
+        {
+            double[] rest = Copy(rows[index]);
+            double value = bound[index];
+            // Twice: one pass of Gram-Schmidt leaves rounding of the size of what it took away.
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var (unit, at) in directions)
+                {
+                    double along = Dot(rest, unit);
+                    for (int column = 0; column < rest.Length; column++) rest[column] -= along * unit[column];
+                    value -= along * at;
+                }
+            double length = Math.Sqrt(Dot(rest, rest));
+            if (length <= ResidualLimit)
+            {
+                if (Math.Abs(value) > ResidualLimit) return null;
+                continue;
+            }
+            directions.Add((rest.Select(item => item / length).ToArray(), value / length));
+            kept.Add(rows[index]);
+            values.Add(bound[index]);
+        }
+        return (kept, values.ToArray());
+    }
+
+    private static double Dot(double[] left, double[] right)
+    {
+        double sum = 0;
+        for (int index = 0; index < left.Length; index++) sum += left[index] * right[index];
+        return sum;
+    }
+
+    // A stored lock or limit that the solved curve would break.
+    private static bool Violates(Loaded loaded, double[] solved) => loaded.Constraints.Any(item => item.Kind switch
+    {
+        "value" when item.Eta is double eta => Math.Abs(Evaluate(loaded, solved, eta) - item.Values[0]) > ResidualLimit,
+        "freeze" or "bounds" when Array.IndexOf(loaded.Ids, item.VertexId) is var index => index < 0 ||
+            solved[index] < item.Values[item.Kind == "freeze" ? 1 : 0] - ResidualLimit || solved[index] > item.Values[1] + ResidualLimit,
+        _ => false
+    });
 
     internal static View Describe(byte[] source, string profileName, byte[] baseline)
     {
         if (!TryLoad(source, profileName, out var loaded, out string? fault))
             return new(Empty(), fault ?? "DSL-PROFILE-TARGET");
         double[] current = loaded.Ordinates;
-        double[] residuals = Residuals(loaded, current, loaded.Etas, loaded.Target);
+        double[] residuals = Residuals(loaded, current);
         fault ??= LockFault(loaded);
         if (fault is null && residuals.Any(item => Math.Abs(item) > ResidualLimit)) fault = "GEOMETRY-FIT-SINGULAR";
         double[] origin = Ordinates(baseline);
         var (start, end) = Affected(loaded, origin, current);
-        double[] targets = new double[loaded.Etas.Length];
-        Array.Fill(targets, loaded.Target);
-        var proposal = new ThicknessProposal(Copy(loaded.Etas), targets, residuals, start, end);
+        var proposal = new ThicknessProposal(Copy(loaded.Etas), Copy(loaded.Targets), residuals, start, end);
         return new(proposal, fault);
     }
 
     private sealed class Loaded
     {
-        internal required double Target { get; init; }
         internal required double[] Etas { get; init; }
+        internal required double[] Targets { get; init; }
         internal required double[] Knots { get; init; }
         internal required int Degree { get; init; }
         internal required double[] Abscissae { get; init; }
@@ -134,7 +258,7 @@ internal static class ThicknessFit
         fault = null;
         var parsed = FoilSource.Parse(source);
         var definition = parsed.Definition;
-        if (definition is null || !definition.Curves.TryGetValue("thickness", out var channel))
+        if (definition is null || !definition.Curves.ContainsKey("thickness"))
         {
             fault = "DSL-PROFILE-TARGET";
             return false;
@@ -147,11 +271,19 @@ internal static class ThicknessFit
         try { target = Maximum(profile); }
         catch (ProofRefusal) { fault = "DSL-GEOMETRY"; return false; }
         if (!double.IsFinite(target) || target <= 0) { fault = "DSL-GEOMETRY"; return false; }
+        loaded = Load(parsed, etas, Enumerable.Repeat(target, etas.Length).ToArray());
+        fault = LockFault(loaded);
+        return true;
+    }
+
+    private static Loaded Load(SourceParse parsed, double[] etas, double[] targets)
+    {
+        var channel = parsed.Definition!.Curves["thickness"];
         var constraints = parsed.Authored().Constraints.Where(item => item.Channel == "thickness").ToArray();
-        loaded = new Loaded
+        return new Loaded
         {
-            Target = target,
             Etas = etas,
+            Targets = targets,
             Knots = channel.Knots,
             Degree = channel.Degree,
             Abscissae = channel.Points.Select(point => point[0]).ToArray(),
@@ -160,8 +292,6 @@ internal static class ThicknessFit
             Mirror = constraints.Any(item => item.Kind == "root_mirror"),
             Constraints = constraints
         };
-        fault = LockFault(loaded);
-        return true;
     }
 
     // assume: the two sides share knots and x(t), so the maximum over the spline parameter is the maximum over chord x.
@@ -190,17 +320,17 @@ internal static class ThicknessFit
         {
             if (constraint.Kind == "value" && constraint.Eta is double eta)
             {
-                bool station = loaded.Etas.Any(item => Math.Abs(item - eta) <= ResidualLimit);
-                if (station && Math.Abs(constraint.Values[0] - loaded.Target) > ResidualLimit) return "DSL-LOCK";
+                int station = Array.FindIndex(loaded.Etas, item => Math.Abs(item - eta) <= ResidualLimit);
+                if (station >= 0 && Math.Abs(constraint.Values[0] - loaded.Targets[station]) > ResidualLimit) return "DSL-LOCK";
             }
             else if (constraint.Kind == "freeze" && constraint.VertexId is string id)
             {
                 int index = Array.IndexOf(loaded.Ids, id);
                 if ((uint)index >= (uint)loaded.Ordinates.Length) return "DSL-LOCK";
-                foreach (double station in loaded.Etas)
+                for (int station = 0; station < loaded.Etas.Length; station++)
                 {
-                    double[] row = Row(loaded, station);
-                    if (row[index] == 1 && row.Count(value => value != 0) == 1 && Math.Abs(constraint.Values[1] - loaded.Target) > ResidualLimit)
+                    double[] row = Row(loaded, loaded.Etas[station]);
+                    if (row[index] == 1 && row.Count(value => value != 0) == 1 && Math.Abs(constraint.Values[1] - loaded.Targets[station]) > ResidualLimit)
                         return "DSL-LOCK";
                 }
             }
@@ -209,10 +339,11 @@ internal static class ThicknessFit
                 int index = Array.IndexOf(loaded.Ids, bounded);
                 if ((uint)index >= (uint)loaded.Ordinates.Length) return "DSL-LOCK";
                 double low = constraint.Values[0], high = constraint.Values[1];
-                foreach (double station in loaded.Etas)
+                for (int station = 0; station < loaded.Etas.Length; station++)
                 {
-                    double[] row = Row(loaded, station);
-                    if (row[index] == 1 && row.Count(value => value != 0) == 1 && (loaded.Target < low - ResidualLimit || loaded.Target > high + ResidualLimit))
+                    double[] row = Row(loaded, loaded.Etas[station]);
+                    double target = loaded.Targets[station];
+                    if (row[index] == 1 && row.Count(value => value != 0) == 1 && (target < low - ResidualLimit || target > high + ResidualLimit))
                         return "DSL-LOCK";
                 }
             }
@@ -220,21 +351,20 @@ internal static class ThicknessFit
         return null;
     }
 
-    private static double[] Residuals(Loaded loaded, double[] ordinates, double[] etas, double target)
+    private static double[] Residuals(Loaded loaded, double[] ordinates)
     {
-        var residuals = new double[etas.Length];
-        for (int index = 0; index < etas.Length; index++)
-            residuals[index] = Evaluate(loaded, ordinates, etas[index]) - target;
+        var residuals = new double[loaded.Etas.Length];
+        for (int index = 0; index < residuals.Length; index++)
+            residuals[index] = Evaluate(loaded, ordinates, loaded.Etas[index]) - loaded.Targets[index];
         return residuals;
     }
 
     private static (double Start, double End) Affected(Loaded loaded, double[] origin, double[] updated)
     {
         double start = double.NaN, end = double.NaN;
-        const int grid = 1001;
-        for (int index = 0; index < grid; index++)
+        for (int index = 0; index < Grid; index++)
         {
-            double eta = index / (double)(grid - 1);
+            double eta = index / (double)(Grid - 1);
             double delta = Math.Abs(Evaluate(loaded, updated, eta) - Evaluate(loaded, origin, eta));
             if (delta <= ChangeFloor) continue;
             if (double.IsNaN(start)) start = eta;

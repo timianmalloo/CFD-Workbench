@@ -217,9 +217,9 @@ public sealed class ShellHost : Grid
     public event Action<string>? PaletteCommand;
     public AutoCompleteBox PaletteSearch { get; }
     public bool PaletteVisible => paletteBackdrop.IsVisible;
-    public IReadOnlyList<PaletteEntry> PaletteMatches => CommandTable.PaletteEntries()
-        .Where(entry => string.IsNullOrWhiteSpace(PaletteSearch.Text) ||
-            entry.Title.Contains(PaletteSearch.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
+    private PaletteEntry[] PaletteEntries() => CommandTable.PaletteEntries()
+        .Select(entry => entry with { Title = CommandTable.TitleOf(entry.Id, entry.Title, Controller) }).ToArray();
+    public IReadOnlyList<PaletteEntry> PaletteMatches => PaletteEntries().Where(entry => entry.Finds(PaletteSearch.Text)).ToArray();
     private readonly Grid paletteBackdrop;
     private readonly Border paletteOverlay;
     private Control? paletteOrigin;
@@ -313,6 +313,7 @@ public sealed class ShellHost : Grid
     {
         paletteOrigin = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
         PositionPaletteBackdrop();
+        PaletteSearch.ItemsSource = PaletteEntries().Select(entry => entry.Title).ToArray();
         PaletteSearch.SelectedItem = null;
         PaletteSearch.Text = "";
         paletteBackdrop.IsVisible = true;
@@ -323,7 +324,7 @@ public sealed class ShellHost : Grid
 
     private string? ResolvePaletteCommandId()
     {
-        var entries = CommandTable.PaletteEntries();
+        var entries = PaletteEntries();
         if (PaletteSearch.SelectedItem is string selectedTitle)
         {
             var exact = entries.FirstOrDefault(entry => string.Equals(entry.Title, selectedTitle, StringComparison.OrdinalIgnoreCase));
@@ -542,8 +543,7 @@ public sealed class ShellHost : Grid
         PaletteSearch = new AutoCompleteBox
         {
             [AutomationProperties.NameProperty] = "Command palette",
-            ItemsSource = CommandTable.PaletteEntries().Select(entry => entry.Title).ToArray(),
-            FilterMode = AutoCompleteFilterMode.Contains,
+            ItemFilter = (text, item) => PaletteEntries().Any(entry => entry.Title == item as string && entry.Finds(text)),
             MinimumPrefixLength = 0,
             Width = 360
         };
@@ -2556,6 +2556,8 @@ public sealed class ShellHost : Grid
         return curve is null || point is null ? null : (item, point, curve);
     }
 
+    private double EditedChord() => Sections.Facts(Controller.Section!.Draft.Bytes, Controller.Section.Draft.Assignment).StationChordMeters;
+
     private SectionStep? SectionStepFor(string id)
     {
         var selected = SelectedSectionPoint();
@@ -2574,6 +2576,7 @@ public sealed class ShellHost : Grid
             // upgrade trigger is a Smooth dialog with its own tolerance (OI).
             "section.smooth" => new SectionStep.Fair(null, 1e-3, PreserveEnds.Position),
             "section.make-unique" => new SectionStep.MakeUnique(),
+            "section.thicken" or "section.thin" => SectionThickness.Step(id == "section.thicken", Controller.SectionThicknessInMillimetres, Controller.SectionThicknessAllStations, EditedChord()),
             "section.thickness-channel" => new SectionStep.Thickness(ThicknessIntent.KeepCurrent),
             "section.thickness-source" => new SectionStep.Thickness(ThicknessIntent.UseSource),
             _ => null
@@ -2694,6 +2697,12 @@ public sealed class ShellHost : Grid
         if (error.Data["MatchProfile"] is string && StepPointRef(step) is { } matchTarget)
         {
             Report(new StatusReport(RefusalCopy(error), ReportKind.Warning), new StripAction("Show", () => ShowBlocker(matchTarget, null)));
+            return;
+        }
+        if (step is SectionStep.StationThickness && Controller.Section is { } mode)
+        {
+            string sentence = SectionThickness.Refusal(error, StationNameOf(mode), EditedChord(), Controller.SectionThicknessInMillimetres);
+            Report(new StatusReport(RefusalCopy(new ContractError(error.Code, sentence)), ReportKind.Warning));
             return;
         }
         Report(new StatusReport(RefusalCopy(error), ReportKind.Warning));
