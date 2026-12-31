@@ -33077,16 +33077,12 @@ window.DOCS_INDEX = {
       ],
       "links": [
         {
-          "to": "proof-xs-r11-tip-strips",
-          "rel": "depends-on"
-        },
-        {
           "to": "rulings",
           "rel": "implements"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "af4af284a0a692df5ee087563a571c4b2899cfcd8eaccf9b3d48a03a6640ea86"
+      "sourceSha256": "d3d4201e9cd3c6296247a76cf8aead5c7a00c32b2dbed862070effd8b70dabd8"
     },
     {
       "id": "proof-xs-r7-absent-points",
@@ -38492,5 +38488,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "e52d87c70cbffd54321eb860c77378552c573591d5721a4774ef9c7d1b8c254e"
+  "graphSha256": "6d130227f5346e0542bcc0fb8095b1b0a48f0a795dfb537f8f2fd9fb8c983de3"
 };
