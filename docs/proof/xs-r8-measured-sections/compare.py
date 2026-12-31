@@ -17,6 +17,8 @@ def key(row):
 mine, theirs, tags = defaultdict(Counter), defaultdict(Counter), defaultdict(Counter)
 with open(Path(__file__).with_name("measured.csv"), newline="") as stream:
     for r in DictReader(stream):
+        if r["set"] == "A1-lift":
+            continue  # taken from the second typing
         mine[r["set"], int(r["re"])][key(r)] += 1
 with open(sys.argv[1], newline="", encoding="utf-8-sig") as stream:
     for r in DictReader(stream):

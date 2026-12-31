@@ -23,7 +23,7 @@ def measured():
     out = defaultdict(list)
     with open(HERE / "measured.csv", newline="") as stream:
         for r in DictReader(stream):
-            out[r["set"], int(r["re"])].append((float(r["alpha"]), float(r["cl"]), float(r["cd"])))
+            out[r["set"], int(r["re"])].append((float(r["alpha"]), float(r["cl"]), float(r["cd"] or "nan")))
     return out
 
 
@@ -56,10 +56,11 @@ def drag_uncertainty(cd1, cd2, re):
     return delta, math.sqrt((0.023 ** 2 + (LANGLEY_CD[re] / cd2) ** 2) / 4 + (delta / 2) ** 2 + (0.00005 / mean) ** 2)
 
 
-def lift_uncertainty(cl1, cl2):
+def lift_uncertainty(cl1, cl2, repeat):
+    """`repeat`: the lift run of A1 less its drag run, at the same angle."""
     delta = cl1 - cl2
     own = (0.015 * cl1) ** 2 + (0.08 * 0.11) ** 2
-    return delta, math.sqrt((own + 0.001 ** 2) / 4 + (delta / 2) ** 2)
+    return delta, math.sqrt((own + 0.001 ** 2) / 4 + (delta / 2) ** 2 + (repeat / 2) ** 2)
 
 
 def tunnels(data, re):
@@ -73,8 +74,9 @@ def tunnels(data, re):
     for alpha in ANGLES:
         a, b = lift(one, alpha), lift(two, alpha)
         if a is not None and b is not None:
-            delta, u = lift_uncertainty(a, b)
-            yield "lift", alpha, a, b, delta, u, abs(delta) > WIDE_LIFT
+            repeat = lift(data["A1-lift", re], alpha) - a
+            delta, u = lift_uncertainty(a, b, repeat)
+            yield "lift", alpha, a, b, delta, u, abs(delta) > WIDE_LIFT or abs(repeat) > WIDE_LIFT
 
 
 def errors(data, re, estimate1, estimate2):
@@ -110,7 +112,18 @@ def planted(data):
     found = [r[5] for r in errors(data, 200000, *other) if r[0] == "drag" and r[5] in ("pass", "outside")]
     good = bool(found) and "pass" not in found
     print(f"{'PASS' if good else 'FAIL'} planted: the drag of Re 3e5 judged as 2e5: {len(found)} decided points, {found.count('outside')} outside")
-    return ok and good
+    ok &= good
+    for re in WATER:
+        shifted = [(a - 0.5, c, d) for a, c, d in data["B", re]]
+        found = [abs(lift(shifted, a) - m) <= water_uncertainty(m) for a in ANGLES if (m := lift(data["B", re], a)) is not None and lift(shifted, a) is not None]
+        good = bool(found) and not any(found)
+        ok &= good
+        print(f"{'PASS' if good else 'FAIL'} planted in water at Re {re}: angle 0.5 degrees off: {len(found)} points, {found.count(False)} outside")
+    return ok
+
+
+def water_uncertainty(cl):
+    return math.hypot(0.025 * cl, 0.013)
 
 
 def tables(data):
@@ -154,7 +167,7 @@ def judge(data, path, asked):
             for alpha in ANGLES:
                 m, p = lift(data["B", re], alpha), lift(rows, alpha)
                 if m is not None and p is not None:
-                    u = math.hypot(0.025 * m, 0.013)
+                    u = water_uncertainty(m)
                     line_.append(f"{alpha}: {p - m:+.3f} (U {u:.3f}) {'pass' if abs(p - m) <= u else 'OUTSIDE'}")
             print(f"\n{'COUNTED' if re in WATER else 'shown'} B lift Re {re} Ncrit {ncrit:g}: " + "; ".join(line_))
     return ok

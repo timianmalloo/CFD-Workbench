@@ -51,6 +51,8 @@ Re 1e5 is shown only: a separation bubble rules the drag there. Each table is ty
   r = 0.00005 / Cd, half of the last printed digit. If the tunnels agree, U is about 1.6 %; at Δ = 5 % it is about 3 % (calculated).
 - **Lift**, at equal angle, -2 to 6 degrees by 1. E and U in the same way. u₁ = root of (1.5 % of Cl)² and (0.08 degrees × 0.11 per degree)². u₂ = 0.001 (A2, table A1); it states no uncertainty of its angle, and that is written beside each result. For B: U² = (2.5 % of Cl)² + 0.013². That is its
   wall correction and the spread of its repeats. The source states no uncertainty, and the words of a pass say so.
+- **A1 lift.** The lift of the drag run counts, for lift and for drag at equal lift: the report corrects it with the measured drag, while the lift run assumes Cd 0.04 and overcorrects in the low-drag range (page 27). The lift run, rising angle, is a repeat. Its difference d at equal angle enters U as
+  (d / 2)². A lift point with |d| over 0.02 is undecided. Chosen on the report's words, before any estimate. (Text of the CFD lens, added after the tables were committed.)
 - **Too wide to decide.** A drag point with |Δ| over 0.05 is *undecided*. A lift point with |Δ| over 0.02 is undecided. A wide disagreement of the tunnels may not make a pass easier. If more than half of the points of a Re are undecided, that Re has no verdict.
 - **Order.** Δ and U are computed and committed first, from the tables alone. Only then is the estimate computed.
 
@@ -96,7 +98,7 @@ without drag and the speeds that are not used. Typed once only: the Illinois tab
 the column of differences printed beside them, where the text of the scan could not be read.
 
 **It found what the first typing had missed: the Illinois report has two lift tables for each speed.** The *drag run* gives lift with drag (used in section 5). The *lift run* gives lift alone, in half degrees. They differ by up to 0.04, about as much as Illinois and Langley do. The rule says "appendix B" and
-does not choose. The choice moves which lift points are decided, so the CFD lens makes it, before any lift of the estimate is printed. **Drag is not touched**: it needs the lift of the drag run beside it.
+did not choose. The CFD lens chose, before any estimate: the drag run counts, and the lift run is its repeat (section 3, "A1 lift"). `measured.csv` holds the lift runs as `A1-lift`, from the second typing; every number stands in the text of the PDF. The table of section 5 is that of the first commit; with the repeat in it, lift is still without a verdict at both Reynolds numbers. **These data cannot judge 0.02 in lift.** The lift of the estimate is information there, without a verdict.
 
 ### 5.2 The Langley contour does not pass the fit limit, and the study has stopped there
 

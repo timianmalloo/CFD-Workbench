@@ -4,7 +4,7 @@ using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Core.WingDesign;
 
 // XS r8: the product's lift and drag on the measured contours (README, sections 2 and 3).
-//   probe <contours.csv> <out>    estimate.csv, and one contour a set for XFOIL
+//   probe <contours.csv> <out> <set>...    estimate.csv for the named sets (A1, A2, A2-outer, B), and one contour a set for XFOIL
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var source = new NeuralFoilPolarSource(_ => null);
 Directory.CreateDirectory(args[1]);
@@ -16,7 +16,7 @@ var printed = new Dictionary<(string, int), double>
     [("A1", 100000)] = 100029, [("A1", 200000)] = 199879, [("A1", 300000)] = 300289, [("A1", 350000)] = 349865, [("A1", 460000)] = 459961, [("A1", 500000)] = 500094
 };
 var table = new StringBuilder("contour,re,ncrit,source,alpha,cl,cd\n");
-foreach (var (name, section) in contours)
+foreach (var (name, section) in contours.Where(set => args.Skip(2).Contains(set.Key)))
 {
     CstFitResult fit = CstFit.Fit(section);
     Console.WriteLine($"{name}: largest residual of the fit {fit.MaxResidual:0.0e+00} c (rms {fit.RmsResidual:0.0e+00}), trailing edge {section.Upper[^1] - section.Lower[^1]:0.00000} c, fitted {fit.Parameters.TrailingEdge:0.00000} c");
