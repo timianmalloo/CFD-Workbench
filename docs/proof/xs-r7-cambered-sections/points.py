@@ -126,7 +126,10 @@ def audit():
     for name, change in apart.items():
         refused = sum(fault(change(r)) is not None for r in used)
         ok &= j.check(refused == len(used), f"planted: a filled point with {name}: {refused} of {len(used)} refused")
-    print("walks that converged at each point filled by a start:", dict(sorted(Counter(len(pieces(r)) for r in used if r["after"] == "start").items())))
+    fresh = [r for r in used if r["found_by"].startswith("fresh")]
+    walks = Counter((len(pieces(r)), r["section"].startswith("wing")) for r in used if r["after"] == "start" and r not in fresh)
+    print("points filled by walks, by the number of walks that converged: " + ", ".join(f"{n}: {walks[n, False]} of the grid and {walks[n, True]} of the wing" for n in (1, 2, 3, 4)))
+    print(f"points filled by a fresh start with 1000 iterations, no walk: {len(fresh)}")
     print("states of the filled grid points, one shape at a time:", dict(Counter(r["state_after"] for r in grid if r["after"] != "absent")))
     return ok
 

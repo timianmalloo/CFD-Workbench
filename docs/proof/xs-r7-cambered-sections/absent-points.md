@@ -12,7 +12,7 @@ links:
   - { to: rulings, rel: implements }
 review-by: "2027-06-30"
 summary: >-
-  A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209
+  A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, one of them (-2 degrees) resting on one walk of four; cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209
   stay not checked. Agreement with XFOIL is not validation.
 ---
 
@@ -72,8 +72,8 @@ For each section: the verdict of XS r7, the verdict with filled points, and the 
 | Section | Verdict of XS r7 | With filled points | Filled points that count (by a start, between) |
 |---|---|---|---|
 | **cfdw-surf-118**, root | in part: -4 to 0, 4 to 9 | in part: **-4 to 9** | 2 (1, 1) |
-| **cfdw-surf-105**, middle | in part: -1 to 10 | **checked** | 1 (1, 0) |
-| **cfdw-tip-ramp-084**, tip | in part: -2 to 2 | in part: **-2 to 3** | 3 (3, 0) |
+| **cfdw-surf-105**, middle | in part: -1 to 10 | **checked, with 1 point filled by a single walk** (-2 degrees, Re 1e6, Ncrit 9) | 1 (1, 0) |
+| **cfdw-tip-ramp-084**, tip | in part: -2 to 2 | in part: **-2 to 3**, 3 degrees by a single walk (Re 5e5, Ncrit 2) | 3 (3, 0) |
 | blend-25 | in part: -4 to 1, 6 to 9 | the same | 2 (2, 0) |
 | blend-50 | in part: 2 to 6, 8 to 10 | in part: -4 to 0, 2 to 10 | 8 (5, 3) |
 | blend-75 | in part: -4 to -2, 0 to 3 | in part: -4 to 3, 5 to 9 | 2 (1, 1) |
@@ -89,6 +89,9 @@ For each section: the verdict of XS r7, the verdict with filled points, and the 
 | naca-66-209 | not checked | not checked | 7 (7, 0) |
 | naca-4412 | in part: 2 to 6 | in part: -2 to 6 | 3 (3, 0) |
 | naca-0012 | in part: -4 to -2, 0 to 9 | in part: -4 to 9 | 1 (1, 0) |
+
+**How firm a fill is.** At 45 of the filled points (42 of the grid, 3 of the wing) only one of the four walks converged, so no second walk confirms the value. Four more come from a fresh start with 1000 iterations alone. The method gave back all 299 known points that it filled, but that is no proof for a single one.
+**The verdict "checked" of cfdw-surf-105 rests on such a point**, for the fitted shape at -2 degrees, Re 1e6 and Ncrit 9; without it the verdict is "in part: -1 to 10". Wherever a text or a surface calls this section "checked", these words stand beside it: **"with 1 point filled, by a single XFOIL walk"**.
 
 The words of XS r7 hold for each: at the thickness named there, with 160 panels, not for another blend or thickness. Beside a verdict that rests on filled points stands "with N points filled".
 
@@ -116,7 +119,7 @@ Section 4 promised the list, and the first commit of the result did not hold it.
 
 The estimate of the product stands beside each value, with the state that follows for that shape alone. `points.py audit` needs this file only: it makes each value again from its pieces by the rule of section 2, and each state from the two values. **All 207 rows hold** (Verified). A value with 0.5 % of drag or 0.003 of lift put on it is refused at all 124 filled points, and so is a turned state.
 
-**What the audit cannot show.** The first run kept the number of walks and not their values, so the tries of the filled points were run a second time for this list, with the same binary and limits; the values are those of the first run. For 45 points only one of the four walks converged, so no second walk confirms them.
+**What the audit cannot show.** The first run kept the number of walks and not their values, so the tries of the filled points were run a second time for this list, with the same binary and limits; the values are those of the first run. For 45 points only one of the four walks converged, so no second walk confirms them (section 5 names the verdicts that rest on one). The audit counts the four fresh starts of try 2 apart from them.
 Another start might find another solution there; the reader says the same.
 
 **Not in git** (local tables; the size in bytes and the SHA-256):
