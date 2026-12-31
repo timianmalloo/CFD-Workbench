@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using CfdWorkbench.Core;
 using static CfdWorkbench.Core.Tests.IdentityTests;
+using static CfdWorkbench.Core.Tests.PointGestureTests;
 
 namespace CfdWorkbench.Core.Tests;
 
@@ -367,6 +368,473 @@ internal static class SectionDraftTests
                 Equal(false, json.Contains(leak, StringComparison.Ordinal));
             Equal(true, events.Where(item => item.Operation == "section.step").All(item => item.StepKind is "make-unique" or "move"));
         });
+        RunStationThickness();
+    }
+
+    // ---------------- station thickness (m12c §11.4.1; Rulings 390, 394, 395) ----------------
+
+    private static void RunStationThickness()
+    {
+        Check("SectionThickness_Target_StationHasExactlyThatRatio", () =>
+        {
+            foreach (int assignment in new[] { 0, 1, 3 })
+            {
+                using var session = OpenedWith(FourStations());
+                string id = Id();
+                var view = session.BeginSectionDraft(id, assignment);
+                foreach (double target in new[] { 0.135, 0.09, 0.07 })
+                {
+                    view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(target));
+                    Near(target, Ratios(view.Bytes)[assignment], 1e-9);
+                }
+                view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.13));
+                session.FinishSection(Id(), session.AssessSection(id, view.Generation, CancellationToken.None));
+                Near(0.13, Ratios(session.Snapshot().Source)[assignment], 1e-9);
+            }
+        });
+        Check("SectionThickness_Target_KeepsCamberAndPeakPosition", () =>
+        {
+            using var session = OpenedWith(Cambered(FourStations()));
+            string id = Id();
+            var view = session.BeginSectionDraft(id, 1);
+            double[] xs = Enumerable.Range(0, 401).Select(index => (1 - Math.Cos(Math.PI * index / 400)) / 2).ToArray();
+            double eta = Definition(view.Bytes).Assignments[1].Eta;
+            var before = Placement.Sections(view.Bytes, [eta], xs, CancellationToken.None)[0];
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.16));
+            var after = Placement.Sections(view.Bytes, [eta], xs, CancellationToken.None)[0];
+            Equal(true, before.Camber.Max() > 0.004);
+            for (int index = 0; index < xs.Length; index++) Near(before.Camber[index], after.Camber[index], 1e-12);
+            Equal(Peak(before.Thickness), Peak(after.Thickness));
+            Equal(true, after.Thickness.Max() > before.Thickness.Max() + 0.03);
+        });
+        Check("SectionThickness_Target_ChangesOnlyTheThicknessCurve", () =>
+        {
+            using var session = OpenedWith(FourStations());
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 1);
+            var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.14));
+            string before = Encoding.UTF8.GetString(begun.Bytes), after = Encoding.UTF8.GetString(view.Bytes);
+            Equal(false, before == after);
+            Equal(before, after.Replace(CurveText(view.Bytes, "thickness"), CurveText(begun.Bytes, "thickness")));
+            var (oldCurve, newCurve) = (Definition(begun.Bytes).Curves["thickness"], Definition(view.Bytes).Curves["thickness"]);
+            Equal(true, oldCurve.Points.Select(point => point[0]).SequenceEqual(newCurve.Points.Select(point => point[0])));
+            Equal(0d, view.Last!.MaxChange);
+            Equal("station-thickness", view.Last.Kind);
+        });
+        Check("SectionThickness_Target_OtherStationsHold", () =>
+        {
+            byte[] source = FourStations();
+            Equal(true, Definition(source).Assignments.Select(item => item.Profile).Distinct().Count() >= 2);
+            for (int assignment = 0; assignment < 4; assignment++)
+            {
+                using var session = OpenedWith(source);
+                string id = Id();
+                var begun = session.BeginSectionDraft(id, assignment);
+                double[] before = Ratios(begun.Bytes);
+                var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.005, Change: true));
+                double[] after = Ratios(view.Bytes);
+                for (int other = 0; other < 4; other++) Near(before[other] + (other == assignment ? 0.005 : 0), after[other], 1e-9);
+            }
+        });
+        Check("SectionThickness_Target_StationsThatCannotHold_RefusesAndNamesThem", () =>
+        {
+            using var session = OpenedWith(CrowdedStations());
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 2);
+            var error = Refused(session, StationThickness.Held, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.005, Change: true)));
+            var names = (IReadOnlyList<string>)error.Data[StationThickness.StationsKey]!;
+            Equal(true, names.Count > 0 && !names.Contains("Station 3") && !names.Contains("Tip"));
+            Equal(true, error.Reason!.Contains(names.Count == 1 ? names[0] + " could not keep its t/c." : " could not keep their t/c.", StringComparison.Ordinal));
+            Equal(true, error.Reason!.Contains(names[0], StringComparison.Ordinal) && error.Reason.StartsWith("Station 3 can't be set to 12.5 %", StringComparison.Ordinal));
+            var after = session.UndoSectionStep(id);
+            Equal(begun.Generation, after.Generation);
+            Equal(0, after.StepCount);
+            Same(begun.Bytes, after.Bytes);
+        });
+        Check("SectionThickness_CurveLeavesRangeBetweenStations_Refuses", () =>
+        {
+            // The curve overshoots a step by about 1 % beside this station: a target just above 0 % takes it below 0 there.
+            using var session = OpenedWith(Stations([0.33, 0.67]));
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 2);
+            var error = Refused(session, StationThickness.Between, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.0005)));
+            Equal("Station 3 can't be set to 0.05 %: between the stations the wing's t/c would go below 0 % or above 100 %. Nothing changed. Try a smaller change.", error.Reason);
+            Same(begun.Bytes, session.Snapshot().Draft!.Bytes);
+            var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.0005, Change: true));
+            Near(0.1205, Ratios(view.Bytes)[2], 1e-9);
+        });
+        Check("SectionThickness_SwingPastTheBound_RefusesAndSaysWhatWouldHappen", () =>
+        {
+            foreach (var (etas, assignment) in new[] { (new[] { 0.5, 0.55 }, 1), (new[] { 0.2, 0.4, 0.6, 0.8 }, 1) })
+            {
+                using var session = OpenedWith(Stations(etas));
+                string id = Id();
+                var begun = session.BeginSectionDraft(id, assignment);
+                foreach (double step in new[] { 0.005, -0.005, 0.02 })
+                {
+                    var error = Refused(session, StationThickness.Swing, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(step, Change: true)));
+                    Equal(true, error.Reason!.Contains(" alone: with the other stations held, the thickness between the stations would swing by ", StringComparison.Ordinal) &&
+                        error.Reason.Contains(" % of chord, too far from the change you asked for. ", StringComparison.Ordinal) && error.Reason.Contains("Nothing changed.", StringComparison.Ordinal) &&
+                        error.Reason.Contains("Choose All stations in Properties", StringComparison.Ordinal));
+                }
+                Same(begun.Bytes, session.Snapshot().Draft!.Bytes);
+                Equal(begun.Generation, session.UndoSectionStep(id).Generation);
+            }
+        });
+        Check("SectionThickness_AcceptedStep_StaysInsideTheBoundOnThePlacedSurface", () =>
+        {
+            // The oracle is the placement rule on the whole foil, not the fit: the t/c is the largest thickness of the placed section.
+            double[] etas = Enumerable.Range(0, 1001).Select(index => index / 1000.0).ToArray();
+            double[] xs = Enumerable.Range(0, 201).Select(index => (1 - Math.Cos(Math.PI * index / 200)) / 2).ToArray();
+            double[] Placed(byte[] source) => Placement.Sections(source, etas, xs, CancellationToken.None).Select(sample => sample.Thickness.Max()).ToArray();
+            int accepted = 0, refused = 0;
+            foreach (double[] layout in new double[][] { [0.5], [0.33, 0.67], [0.25, 0.5, 0.75], [0.2, 0.4, 0.6, 0.8], [0.5, 0.55], [0.5, 0.6] })
+            {
+                byte[] source = Stations(layout);
+                double[] before = Placed(source);
+                for (int assignment = 0; assignment < layout.Length + 2; assignment++)
+                {
+                    using var session = OpenedWith(source);
+                    string id = Id();
+                    var begun = session.BeginSectionDraft(id, assignment);
+                    SectionDraftView view;
+                    try { view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.005, Change: true)); }
+                    catch (ContractError error) { Equal(StationThickness.Swing, error.Code); refused++; continue; }
+                    accepted++;
+                    double[] change = Placed(view.Bytes).Zip(before, (after, was) => after - was).ToArray();
+                    if (change.Min() < -0.5 * 0.005 - 1e-6 || change.Max() > 1.5 * 0.005 + 1e-6)
+                        throw new InvalidOperationException($"[{string.Join(", ", layout)}] station {assignment}: {change.Min() * 100:F3} to {change.Max() * 100:F3} %");
+                    // The receipt's figures are the placed surface's. A sampled section reads its t/c up to 1e-4 of it low.
+                    Near(change.Min(), view.Last!.StationThickness!.LowestChange, 2e-6);
+                    Near(change.Max(), view.Last.StationThickness.HighestChange, 2e-6);
+                }
+            }
+            Console.WriteLine($"MEASURED one press on six made layouts: {accepted} accepted, {refused} refused by the bound");
+            Equal((19, 7), (accepted, refused));
+        });
+        Check("SectionThickness_Bound_IsHalfAgainstAndOneAndAHalfWith", () =>
+        {
+            // The numbers of Ruling 420, written here: no made layout reaches 1.5 with the step before 0.5 against it.
+            foreach (double step in new[] { 0.01, -0.01 })
+                foreach (var (against, with, expected) in new[] { (0.49, 1.0, true), (0.51, 1.0, false), (0.0, 1.49, true), (0.0, 1.51, false), (0.49, 1.49, true) })
+                {
+                    double[] ends = [-against * step, with * step];
+                    if (StationThickness.WithinBound(step, ends.Min(), ends.Max()) != expected)
+                        throw new InvalidOperationException($"step {step}, {against} against and {with} with: expected {(expected ? "accepted" : "refused")}");
+                }
+            // One press at Station 3 of six even stations moves the wing 0.72 of the step against it.
+            using var session = OpenedWith(Stations([0.2, 0.4, 0.6, 0.8]));
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 2);
+            Refused(session, StationThickness.Swing, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.005, Change: true)));
+        });
+        Check("SectionThickness_StepOfZero_MakesNoStepAndNoNewText", () =>
+        {
+            using var session = OpenedWith(FourStations());
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 1);
+            foreach (bool all in new[] { false, true })
+                foreach (var step in new[] { new SectionStep.StationThickness(0, Change: true, AllStations: all), new SectionStep.StationThickness(Sections.Facts(begun.Bytes, 1).StationThicknessRatio, AllStations: all) })
+                {
+                    var view = session.ApplySectionStep(id, begun.Generation, step);
+                    Equal((begun.StepCount, begun.Generation), (view.StepCount, view.Generation));
+                    Same(begun.Bytes, view.Bytes);
+                }
+        });
+        Check("SectionThickness_AllStations_AdmitsWhatOneStationCannotDo", () =>
+        {
+            using var session = OpenedWith(Stations([0.2, 0.4, 0.6, 0.8]));
+            byte[] source = session.Snapshot().Source;
+            string id = Id();
+            var view = session.BeginSectionDraft(id, 1);
+            Refused(session, StationThickness.Swing, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.005, Change: true)));
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.005, Change: true, AllStations: true));
+            foreach (double ratio in Ratios(view.Bytes)) Near(0.125, ratio, 1e-12);
+            Equal(6, view.Last!.StationThickness!.Stations);
+            session.FinishSection(Id(), session.AssessSection(id, view.Generation, CancellationToken.None));
+            session.Undo(Id());
+            Same(source, session.Snapshot().Source);
+        });
+        Check("SectionThickness_AllStations_NoChangeBetweenStationsDiffersFromTheStep", () =>
+        {
+            // A foil whose curve is not flat, so a typed target moves every other station by the difference and not to the target.
+            using var session = OpenedWith(FourStations());
+            string id = Id();
+            var view = session.BeginSectionDraft(id, 3);
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.10));
+            double[] etas = Enumerable.Range(0, 1001).Select(index => index / 1000.0).ToArray();
+            double[] xs = Enumerable.Range(0, 201).Select(index => (1 - Math.Cos(Math.PI * index / 200)) / 2).ToArray();
+            double[] Placed(byte[] bytes) => Placement.Sections(bytes, etas, xs, CancellationToken.None).Select(sample => sample.Thickness.Max()).ToArray();
+            var (before, ratios) = (Placed(view.Bytes), Ratios(view.Bytes));
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.13, AllStations: true));
+            Near(0.13, Ratios(view.Bytes)[3], 1e-12);
+            for (int index = 0; index < ratios.Length; index++) Near(ratios[index] + 0.03, Ratios(view.Bytes)[index], 1e-12);
+            // The largest of 201 samples stands a constant share under the t/c, so the step is read with that share.
+            double share = before[0] / ratios[0];
+            foreach (double change in Placed(view.Bytes).Zip(before, (after, was) => after - was)) Near(0.03 * share, change, 1e-12);
+            Near(0.03, view.Last!.StationThickness!.LowestChange, 1e-12);
+            Near(0.03, view.Last.StationThickness.HighestChange, 1e-12);
+        });
+        Check("SectionThickness_AllStations_RefusesByNameWhenOneWouldLeaveTheRange", () =>
+        {
+            using var session = OpenedWith(FourStations());
+            string id = Id();
+            var view = session.BeginSectionDraft(id, 3);
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.09));
+            var draft = session.ApplySectionStep(id, view.Generation, new SectionStep.Thickness(ThicknessIntent.KeepCurrent));
+            draft = session.UndoSectionStep(id);
+            session.FinishSection(Id(), session.AssessSection(id, draft.Generation, CancellationToken.None));
+            view = session.BeginSectionDraft(id = Id(), 0);
+            var error = Refused(session, StationThickness.Outside, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.02, AllStations: true)));
+            Equal("Root can't be set to 2 % with all stations: Tip would go below 0 % or above 100 %. Nothing changed. Choose This station to change Root alone.", error.Reason);
+            Same(view.Bytes, session.Snapshot().Draft!.Bytes);
+            Refused(session, StationThickness.Range, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(-0.2, Change: true, AllStations: true)));
+        });
+        Check("SectionThickness_Refusal_ListsStationsAsASentence", () =>
+        {
+            foreach (var (names, expected) in new (string[], string)[] { (["Root"], "Root could not keep its"), (["Root", "Tip"], "Root and Tip could not keep their"), (["Root", "Station 2", "Station 3"], "Root, Station 2 and Station 3 could not keep their") })
+                Equal($"Tip can't be set to 12 %: {expected} t/c", StationThickness.Refusal(StationThickness.Held, "Tip", "12 %", names, null).Split('.')[0]);
+            Equal("Tip can't be set to 2 % with all stations: Root, Station 2 and Station 3 would go below 0 % or above 100 %",
+                StationThickness.Refusal(StationThickness.Outside, "Tip", "2 %", ["Root", "Station 2", "Station 3"], null).Split('.')[0]);
+        });
+        Check("SectionThickness_DependentStations_AreHeldWhenTheyAgree", () =>
+        {
+            // Root and three stations stand in one span of the curve, so their rows depend on each other; the tip is free of them.
+            foreach (double[] layout in new double[][] { [0.05, 0.1, 0.15], [0.05, 0.1, 0.15, 0.2] })
+            {
+                using var session = OpenedWith(Stations(layout));
+                string id = Id();
+                int tip = layout.Length + 1;
+                var begun = session.BeginSectionDraft(id, tip);
+                var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.005, Change: true));
+                double[] ratios = Ratios(view.Bytes);
+                for (int index = 0; index < ratios.Length; index++) Near(index == tip ? 0.125 : 0.12, ratios[index], 1e-9);
+            }
+        });
+        Check("SectionThickness_AtTheClamp_RefusesInCore", () =>
+        {
+            using var session = Opened();
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 0);
+            foreach (var step in new[] { new SectionStep.StationThickness(0), new(1), new(-0.02), new(double.NaN), new(-0.12, true), new(-0.2, true), new(0.88, true) })
+            {
+                var error = Refused(session, StationThickness.Range, () => session.ApplySectionStep(id, begun.Generation, step));
+                Equal("t/c must stay above 0 % and below 100 %.", error.Reason);
+            }
+            var view = session.UndoSectionStep(id);
+            Equal(begun.Generation, view.Generation);
+            Equal(0, view.StepCount);
+            Same(begun.Bytes, view.Bytes);
+        });
+        Check("SectionThickness_Infeasible_RefusesAndSaysWhy", () =>
+        {
+            // No admitted base holds these locks (SectionDraft_UseSourceInfeasible_FinishBlocked says why); they are written into the draft.
+            foreach (string constraint in new[] { "value thickness at root 0.12", "freeze thickness \"cv-0\" at (0, 0.12)", "bounds thickness \"cv-0\" 0.1 0.13" })
+            {
+                using var session = Opened();
+                string id = Id();
+                var begun = session.BeginSectionDraft(id, 0);
+                byte[] locked = WithConstraint(begun.Bytes, constraint);
+                ReplaceDraftBytes(session, locked);
+                var error = Refused(session, StationThickness.Locked, () => session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.14)));
+                Equal(true, error.Reason!.StartsWith("Root can't be set to 14 %: a lock or a limit", StringComparison.Ordinal));
+                Same(locked, session.Snapshot().Draft!.Bytes);
+            }
+        });
+        Check("SectionThickness_ThickenThenThin_Returns", () =>
+        {
+            for (int assignment = 0; assignment < 4; assignment++)
+            {
+                using var session = OpenedWith(FourStations());
+                string id = Id();
+                var begun = session.BeginSectionDraft(id, assignment);
+                double chord = Sections.Facts(begun.Bytes, assignment).StationChordMeters;
+                foreach (double step in new[] { 0.005, 0.0005 / chord })
+                {
+                    var thick = session.ApplySectionStep(id, session.Snapshot().Draft!.Generation, new SectionStep.StationThickness(step, Change: true));
+                    var thin = session.ApplySectionStep(id, thick.Generation, new SectionStep.StationThickness(-step, Change: true));
+                    double[] before = Ratios(begun.Bytes), after = Ratios(thin.Bytes);
+                    for (int index = 0; index < before.Length; index++) Near(before[index], after[index], 1e-9);
+                }
+            }
+        });
+        Check("SectionThickness_OneUndo_RestoresTheSource", () =>
+        {
+            using var session = OpenedWith(FourStations());
+            byte[] source = session.Snapshot().Source;
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 1);
+            var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.14));
+            Same(source, session.UndoSectionStep(id).Bytes);
+            view = session.RedoSectionStep(id);
+            session.FinishSection(Id(), session.AssessSection(id, view.Generation, CancellationToken.None));
+            Equal(false, session.Snapshot().Source.AsSpan().SequenceEqual(source));
+            session.Undo(Id());
+            Same(source, session.Snapshot().Source);
+        });
+        Check("SectionThickness_FromThisSection_BecomesCurveInOneStep", () =>
+        {
+            using var session = Opened();
+            string id = Id();
+            var view = session.BeginSectionDraft(id, 0);
+            view = session.ApplySectionStep(id, view.Generation, Raise(view, "cv-3", 0.02));
+            var fromSection = session.ApplySectionStep(id, view.Generation, new SectionStep.Thickness(ThicknessIntent.UseSource));
+            double[] held = Ratios(fromSection.Bytes);
+            view = session.ApplySectionStep(id, fromSection.Generation, new SectionStep.StationThickness(0.15));
+            Equal(ThicknessIntent.KeepCurrent, view.Intent);
+            Equal(true, view.Last!.StationThickness!.IntentChanged);
+            Near(0.15, Ratios(view.Bytes)[0], 1e-9);
+            Near(held[1], Ratios(view.Bytes)[1], 1e-9);
+            var moved = session.ApplySectionStep(id, view.Generation, Raise(view, "cv-4", 0.01));
+            Equal(CurveText(view.Bytes, "thickness"), CurveText(moved.Bytes, "thickness"));
+            session.UndoSectionStep(id);
+            var undone = session.UndoSectionStep(id);
+            Equal(ThicknessIntent.UseSource, undone.Intent);
+            Same(fromSection.Bytes, undone.Bytes);
+        });
+        Check("SectionThickness_DetourThroughSource_ReportNamesTheDroppedTarget", () =>
+        {
+            using var session = Opened();
+            string id = Id();
+            var begun = session.BeginSectionDraft(id, 0);
+            var target = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(0.15));
+            var source = session.ApplySectionStep(id, target.Generation, new SectionStep.Thickness(ThicknessIntent.UseSource));
+            Equal<double?>(null, source.Last!.DroppedThickness);
+            var back = session.ApplySectionStep(id, source.Generation, new SectionStep.Thickness(ThicknessIntent.KeepCurrent));
+            Equal(true, back.Last!.DroppedThickness is not null);
+            Near(0.15, back.Last.DroppedThickness!.Value, 1e-9);
+            Equal(true, Definition(begun.Bytes).Curves["thickness"].Points.Select(point => point[1]).SequenceEqual(Definition(back.Bytes).Curves["thickness"].Points.Select(point => point[1])));
+            session.UndoSectionStep(id);
+            Same(target.Bytes, session.UndoSectionStep(id).Bytes);
+            // No target since the last return to the curve: nothing is dropped.
+            var view = session.RedoSectionStep(id);
+            view = session.RedoSectionStep(id);
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.Thickness(ThicknessIntent.UseSource));
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.Thickness(ThicknessIntent.KeepCurrent));
+            Equal<double?>(null, view.Last!.DroppedThickness);
+        });
+        Check("SectionThickness_Receipt_MaxIsTheMaximumOfTheChannel", () =>
+        {
+            using var session = OpenedWith(Stations([0.4, 0.7]));
+            string id = Id();
+            var view = session.BeginSectionDraft(id, 1);
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.01, Change: true));
+            var change = view.Last!.StationThickness!;
+            Equal(WingEstimates.From(view.Bytes, "Accepted", 0).MaxThicknessRatio, change.MaxThicknessRatio);
+            Equal(true, change.MaxThicknessRatio >= 0.13 - 1e-9);
+            Near(0.12, change.Before, 1e-9);
+            Near(0.13, change.After, 1e-9);
+            Equal(true, change.ChangedEtaStart < 0.4 && change.ChangedEtaEnd > 0.4 && !change.IntentChanged);
+        });
+        Check("SectionThickness_OnePress_SucceedsAtEveryStationOfEveryExample", () =>
+        {
+            // Ruling 394 D2: the measured table. A refusal on an example fails; on the made foils it is information, and it names stations.
+            string examples = Path.Combine(PlacementTests.RepoRoot(), "docs", "examples", "foildsl");
+            var foils = Directory.GetFiles(examples, "foil-*.foil").Order(StringComparer.Ordinal)
+                .Append(Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil"))
+                .Select(path => (Name: Path.GetFileName(path), Bytes: File.ReadAllBytes(path), Made: false)).ToList();
+            Equal(9, foils.Count);
+            foils.Add(("made: 4 stations, near even", Stations([0.33, 0.67]), true));
+            foils.Add(("made: 6 stations, even", Stations([0.2, 0.4, 0.6, 0.8]), true));
+            foils.Add(("made: 2 stations 0.05 apart", Stations([0.5, 0.55]), true));
+            foreach (var (name, bytes, made) in foils)
+            {
+                using var session = new AuthoringSession();
+                try { session.Open(bytes, Id(), true); }
+                catch (ContractError error) { Console.WriteLine($"TABLE | {name} | not admitted ({error.Code})"); continue; }
+                for (int assignment = 0; assignment < Definition(session.Snapshot().Source).Assignments.Length; assignment++)
+                {
+                    string Press(double step)
+                    {
+                        string id = Id();
+                        var begun = session.BeginSectionDraft(id, assignment);
+                        try
+                        {
+                            var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(step, Change: true));
+                            var status = session.AssessSection(id, view.Generation, CancellationToken.None).Status;
+                            Equal(GeometryStatus.Certified, status);
+                            double[] ratios = Definition(view.Bytes).Curves["thickness"].Points.Select(point => point[1]).ToArray();
+                            return $"succeeds (curve points {ratios.Min() * 100:F2} to {ratios.Max() * 100:F2} %)";
+                        }
+                        catch (ContractError error) when (made) { return error.Reason ?? error.Code; }
+                        finally { session.Cancel(id); }
+                    }
+                    var item = Definition(session.Snapshot().Source).Assignments[assignment];
+                    Console.WriteLine($"TABLE | {name} | {StationNames.Of(assignment, item.Eta)} | {Press(0.005)} | {Press(-0.005)}");
+                }
+            }
+        });
+        Check("SectionThickness_RecoveredDraft_KeepsTheTargetAndStoresNoStepKind", () =>
+        {
+            using var session = Opened();
+            string id = Id();
+            var view = session.BeginSectionDraft(id, 0);
+            view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.15));
+            session.CaptureRecovery();
+            byte[] image = NativeProject.Encode(session.Envelope());
+            Equal(false, Encoding.UTF8.GetString(image).Contains("station-thickness", StringComparison.OrdinalIgnoreCase));
+            var recovery = NativeProject.Read(image).Recovery!;
+            Same(view.Bytes, recovery.Utf8Base64Chunks.SelectMany(Convert.FromBase64String).ToArray());
+            Equal(ThicknessIntent.KeepCurrent, recovery.Intent);
+        });
+    }
+
+    private static int Peak(IReadOnlyList<double> values) => Enumerable.Range(0, values.Count).MaxBy(index => values[index]);
+
+    private static Definition Definition(byte[] source) => FoilSource.Parse(source).Definition!;
+
+    /// <summary>The t/c of every station, read back from the source through the placement rule.</summary>
+    private static double[] Ratios(byte[] source) =>
+        Definition(source).Assignments.Select(item => Placement.Frame(source, item.Eta).ThicknessRatio).ToArray();
+
+    private static AuthoringSession OpenedWith(byte[] source)
+    {
+        var session = new AuthoringSession();
+        session.Open(source, Id(), true);
+        return session;
+    }
+
+    /// <summary>The Example with interior stations at the given places, each added by the product's own Add station.</summary>
+    internal static byte[] Stations(double[] etas)
+    {
+        using var session = Opened();
+        foreach (double eta in etas) session.AddStation(Id(), eta, ((decimal)eta * 100).ToString(CultureInfo.InvariantCulture) + " %", approximate: true);
+        return session.Snapshot().Source;
+    }
+
+    /// <summary>Four stations and three sections: root and tip share one, each station between has its own.</summary>
+    private static byte[] FourStations() => Stations([0.35, 0.7]);
+
+    /// <summary>Seven stations, five of them in the first span of a cubic curve, which four points shape: one of them cannot move alone.</summary>
+    private static byte[] CrowdedStations() => Stations([0.03, 0.06, 0.09, 0.12, 0.6]);
+
+    private static byte[] Cambered(byte[] source)
+    {
+        using var session = OpenedWith(source);
+        string id = Id();
+        var view = session.BeginSectionDraft(id, 1);
+        view = session.ApplySectionStep(id, view.Generation, Raise(view, "cv-3", 0.02));
+        session.FinishSection(Id(), session.AssessSection(id, view.Generation, CancellationToken.None));
+        return session.Snapshot().Source;
+    }
+
+    private static ContractError Refused(AuthoringSession session, string code, Action action)
+    {
+        int rows = session.Envelope().Accepted.Length;
+        try { action(); }
+        catch (ContractError error)
+        {
+            Equal(code, error.Code);
+            Equal(rows, session.Envelope().Accepted.Length);
+            return error;
+        }
+        throw new InvalidOperationException("Not refused: " + code);
+    }
+
+    private static byte[] WithConstraint(byte[] source, string constraint)
+    {
+        string text = Encoding.UTF8.GetString(WithValueLock(source, 0.12));
+        return Encoding.UTF8.GetBytes(text.Replace("value thickness at root 0.12", constraint));
     }
 
     // §12.3 tier 6 (gathered at UXR): value_ms is the best of five warmed calls on the Example, so a collection pause in one

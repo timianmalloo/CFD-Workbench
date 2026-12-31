@@ -28,11 +28,9 @@ public sealed class OptimizationEngine
     public const string SectionDragMissingCode = "OPT-SECTION-DRAG-MISSING";
     /// <summary>The starting wing failed a point or a limit, so no design is compared with it (FR-088).</summary>
     public const string StartingWingFailsReason = "starting-wing-fails";
-    /// <summary>Under the stiffness screen, a design whose tip deflects more than the starting wing's at 1g (FR-204).</summary>
+    /// <summary>Under the stiffness screen, a design whose tip deflects more than its rule admits: the starting wing's own deflection, or
+    /// the limit that a person stated (FR-204).</summary>
     public const string StiffnessDeflectionCode = "OPT-STIFFNESS-DEFLECTION";
-    // Both sizings use this laminate. Deflection scales as load over modulus, the same for the design and the starting wing, so the
-    // comparison between them does not depend on either number.
-    private const string SizingLaminateId = "ud-sm-carbon-135";
     // Floating-point rounding only: the starting wing patched with its own values must not read as softer than itself.
     private const double SizingRounding = 1e-9;
     // One angle limit for the optimizer and /solve (Ruling 333 change 5): a load that needs more is refused, since the lattice has no stall.
@@ -60,6 +58,7 @@ public sealed class OptimizationEngine
     {
         ArgumentNullException.ThrowIfNull(baselineSource);
         ArgumentNullException.ThrowIfNull(definition);
+        StiffnessScreen.RequireRule(definition);
 
         var totalSw = Stopwatch.StartNew();
         var evaluations = new List<OptimizationEvaluation>(definition.MaxEvaluations);
@@ -77,6 +76,10 @@ public sealed class OptimizationEngine
         double? baselineRootMoment = null;
         double? baselineIntMoment = null;
         var baselineSizing = BaselineSizing(baselineSource, definition);
+        // A starting wing over the stated limit ends the run before anything is evaluated.
+        if (definition.StiffnessRule?.MaxTipDeflectionPercentSemispan is { } stated && baselineSizing.Value.Percent is { } start && start > stated)
+            throw new ContractError(StiffnessScreen.LimitStartCode,
+                OptimizationCopy.StartingWingOverLimitRefusal(start, stated, StiffnessScreen.LoadN(definition.OperatingPoints)));
 
         bool cancelled = false;
         string terminationReason = "budget-exhausted";
@@ -264,23 +267,16 @@ public sealed class OptimizationEngine
         IReadOnlyDictionary<string, double>? baselineDragByPoint,
         double? baselineRootMomentNm,
         double? baselineIntegratedMomentNm,
-        CancellationToken cancellation = default) =>
-        Evaluate(evaluationIndex, baselineSource, definition, vector, baselineDragByPoint, baselineRootMomentNm,
+        CancellationToken cancellation = default)
+    {
+        StiffnessScreen.RequireRule(definition);
+        return Evaluate(evaluationIndex, baselineSource, definition, vector, baselineDragByPoint, baselineRootMomentNm,
             baselineIntegratedMomentNm, BaselineSizing(baselineSource, definition), cancellation);
+    }
 
     /// <summary>The starting wing's sizing, made at the first design that needs it and then kept: a run sizes it once.</summary>
     private Lazy<(double? Percent, string? RefusalCode)> BaselineSizing(byte[] baselineSource, OptimizationDefinition definition) =>
-        new(() => TipDeflection(baselineSource, definition));
-
-    /// <summary>The 1g tip deflection of one design in percent of semispan (a stiffness sizing, nothing about strength), or the
-    /// sizing engine's refusal code.</summary>
-    private (double? Percent, string? RefusalCode) TipDeflection(byte[] source, OptimizationDefinition definition)
-    {
-        var spec = new StiffnessSpecInput(StiffnessConstructions.MonolithicSpar, SizingLaminateId, 0.0,
-            definition.OperatingPoints.Max(p => p.RequiredLoadN));
-        try { return (Size(source, spec).OneG.TipDeflectionPercentSemispan, null); }
-        catch (ContractError ex) { return (null, ex.Code); }
-    }
+        new(() => StiffnessScreen.TipDeflection(baselineSource, definition.OperatingPoints, Size));
 
     private (OptimizationEvaluation Evaluation, byte[]? PatchedSource) Evaluate(
         int evaluationIndex,
@@ -348,14 +344,16 @@ public sealed class OptimizationEngine
             return (Infeasible(evaluationIndex, vector, parsed.SurfaceHash, assessment.Code ?? "DSL-NOT-ASSESSED", sw.Elapsed.TotalMilliseconds), null);
         }
 
-        // FR-204: the bending proxies read strip loads, which do not see a section's size. With a control free that changes it, the
-        // stiffness sizing holds it: no design may bend more at the tip than the starting wing. A wing that cannot be sized is refused,
-        // never passed.
-        if (OptimizationValidator.IsStiffnessScreened(definition.Variables))
+        // FR-204: the bending proxies read strip loads, which do not see a section's size. The stiffness sizing does: no design may bend
+        // more at the tip than the starting wing, or, in its place, than the stated limit. A wing that cannot be sized is refused, never
+        // passed.
+        if (definition.StiffnessRule is { } rule)
         {
-            var (limit, baselineRefusal) = baselineSizing.Value;
-            var (deflection, refusal) = limit is null ? (null, baselineRefusal) : TipDeflection(patched, definition);
-            if (deflection is not { } bent || !(bent <= limit!.Value * (1.0 + SizingRounding)))
+            var (limit, baselineRefusal) = rule.MaxTipDeflectionPercentSemispan is { } stated
+                ? (stated, null)
+                : (baselineSizing.Value.Percent * (1.0 + SizingRounding), baselineSizing.Value.RefusalCode);
+            var (deflection, refusal) = limit is null ? (null, baselineRefusal) : StiffnessScreen.TipDeflection(patched, definition.OperatingPoints, Size);
+            if (deflection is not { } bent || !(bent <= limit))
             {
                 sw.Stop();
                 return (Infeasible(evaluationIndex, vector, parsed.SurfaceHash, refusal ?? StiffnessDeflectionCode, sw.Elapsed.TotalMilliseconds), null);
@@ -987,7 +985,7 @@ public sealed class OptimizationEngine
                 : "A_cav Unavailable";
             string summary = $"Eval #{eval.EvaluationIndex} · {definition.Tier} · {definition.Algorithm} · " +
                              $"J={eval.ObjectiveScalar!.Value.ToString("0.0000", CultureInfo.InvariantCulture)} · {vcText} · {acavText} · {terminationReason}";
-            if (OptimizationCopy.NotJudgedStatement(definition.Tier, definition.Constraints, definition.Variables) is { } notJudged)
+            if (OptimizationCopy.StoredNotJudgedStatement(definition) is { } notJudged)
                 summary = $"{summary} · {notJudged}";
 
             candidates.Add(new OptimizationCandidate(

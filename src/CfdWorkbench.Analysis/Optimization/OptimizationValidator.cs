@@ -1,6 +1,7 @@
 using System.Globalization;
 using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis.Optimization;
 
@@ -16,7 +17,8 @@ public sealed record OptimizationDraftRequest(
     int MaxEvaluations,
     double WallBudgetSeconds,
     int Seed,
-    SweepGoalStateRef? GoalStateRef = null);
+    SweepGoalStateRef? GoalStateRef = null,
+    double? MaxTipDeflectionPercentSemispan = null);
 
 public sealed record OptimizationPreview(
     OptimizationDefinition? Definition,
@@ -114,10 +116,10 @@ public static class OptimizationValidator
     /// <summary>The id of the default bending row; a bending row with another id or limit is one the designer stated.</summary>
     public const string DefaultRootBendingRowId = "proxy-mroot";
 
-    /// <summary>FR-204: a free control of any channel but twist and dihedral may change a section's size, so the stiffness screen
-    /// runs. A new channel is screened by default.</summary>
-    public static bool IsStiffnessScreened(IEnumerable<OptimizationVariable> variables) =>
-        variables.Any(v => !v.Frozen && v.Channel is not ("twist" or "dihedral"));
+    /// <summary>FR-204: the stiffness screen runs when a free control may change a section's size.</summary>
+    public static bool IsStiffnessScreened(IEnumerable<OptimizationVariable> variables) => OptimizationRecords.FreesASectionSize(variables);
+
+    internal static bool IsThicknessFree(IEnumerable<OptimizationVariable> variables) => variables.Any(v => !v.Frozen && v.Channel == "thickness");
 
     public static bool StallMarginInRange(double limit) => double.IsFinite(limit) && limit >= 0 && limit < 1;
 
@@ -226,7 +228,14 @@ public static class OptimizationValidator
     public static OptimizationPreview BuildPreview(
         AuthoringSession session,
         IWingMethod method,
-        OptimizationDraftRequest request)
+        OptimizationDraftRequest request) => BuildPreview(session, method, request, StiffnessSizingEngine.Evaluate);
+
+    /// <summary>A test replaces <paramref name="size"/> to make a starting wing that the sizing refuses.</summary>
+    internal static OptimizationPreview BuildPreview(
+        AuthoringSession session,
+        IWingMethod method,
+        OptimizationDraftRequest request,
+        Func<byte[], StiffnessSpecInput, StiffnessSizingResult> size)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(method);
@@ -239,7 +248,10 @@ public static class OptimizationValidator
         string tierNote = request.Tier == SweepRecords.TierEstimator
             ? OptimizationCopy.EstimatorEnvelopeNote
             : OptimizationCopy.VlmEnvelopeNote;
-        if (OptimizationCopy.NotJudgedStatement(request.Tier, request.Constraints, request.Variables) is { } notJudged)
+        double? statedLimit = request.MaxTipDeflectionPercentSemispan;
+        bool limitInRange = statedLimit is not { } typed || StiffnessScreen.LimitInRange(typed);
+        var stiffnessRule = limitInRange ? StiffnessScreen.RuleFor(request.Variables, statedLimit) : null;
+        if (limitInRange && OptimizationCopy.NotJudgedStatement(request.Tier, request.Constraints, request.Variables, stiffnessRule) is { } notJudged)
             tierNote = $"{tierNote} {notJudged}";
 
         bool anyDepthUnset = request.OperatingPoints.Any(p => p.HRefMeters is null);
@@ -272,7 +284,7 @@ public static class OptimizationValidator
             return Refused(SinglePointCode, OptimizationCopy.SinglePointRefusal);
 
         // 2. Frozen thickness without structural proxy refusal (Spec A5.9 fixed string).
-        bool hasUnfrozenThickness = request.Variables.Any(v => !v.Frozen && string.Equals(v.Channel, "thickness", StringComparison.Ordinal));
+        bool hasUnfrozenThickness = IsThicknessFree(request.Variables);
         bool hasStructuralProxy = request.Constraints.Any(c => OptimizationRecords.IsStructuralProxy(c.Kind));
         if (hasUnfrozenThickness && !hasStructuralProxy)
             return Refused(FrozenThicknessCode, OptimizationCopy.FrozenThicknessRefusal);
@@ -288,6 +300,10 @@ public static class OptimizationValidator
         // by name; the default one lets it go ahead, and the tier note above says the limit is not judged.
         if (request.Tier == SweepRecords.TierEstimator && request.Constraints.Any(IsStatedBendingRow))
             return Refused(StructuralUnmodelledCode, OptimizationCopy.BendingNeedsStripsRefusal);
+
+        // 2d. A stated stiffness limit; no value is proposed in its place.
+        if (!limitInRange)
+            return Refused(StiffnessScreen.LimitRangeCode, OptimizationCopy.StiffnessLimitRangeRefusal);
 
         // 3. Free variable count & bounds.
         if (freeCount < 1)
@@ -380,6 +396,20 @@ public static class OptimizationValidator
                 return Refused(SectionMaxLift.UnsourcedCode, OptimizationCopy.StallUnsourcedRefusal);
         }
 
+        // 7c. FR-204: a starting wing that cannot be sized, or that is over the stated limit, is refused here and not queued.
+        if (stiffnessRule is not null)
+        {
+            var (sized, sizingCode) = StiffnessScreen.TipDeflection(snap.Source, request.OperatingPoints, size);
+            if (sizingCode is not null)
+                return Refused(sizingCode, OptimizationCopy.StartingWingNotSizedRefusal(sizingCode, statedLimit is not null));
+            if (statedLimit is { } limit && sized is { } start)
+            {
+                if (start > limit)
+                    return Refused(StiffnessScreen.LimitStartCode, OptimizationCopy.StartingWingOverLimitRefusal(start, limit, StiffnessScreen.LoadN(request.OperatingPoints)));
+                tierNote = $"{tierNote} {OptimizationCopy.LimitPreviewStatement(start, limit, hasUnfrozenThickness)}";
+            }
+        }
+
         // 8. Build canonical OptimizationDefinition.
         RunMethod runMethod = request.Tier == SweepRecords.TierEstimator ? WingEstimator.Method : method.Method;
         RunSettings runSettings = request.Tier == SweepRecords.TierEstimator ? WingEstimator.Settings(method.Settings) : method.Settings;
@@ -400,7 +430,8 @@ public static class OptimizationValidator
             RobustnessRule: string.IsNullOrWhiteSpace(request.RobustnessRule) ? "nominal" : request.RobustnessRule.Trim(),
             MaxEvaluations: request.MaxEvaluations,
             WallBudgetSeconds: request.WallBudgetSeconds,
-            Seed: request.Seed);
+            Seed: request.Seed,
+            StiffnessRule: stiffnessRule);
 
         // 9. Drela undersampling advisory (non-blocking, Spec A5.9).
         bool undersampled = opCount * 8 < freeCount;
