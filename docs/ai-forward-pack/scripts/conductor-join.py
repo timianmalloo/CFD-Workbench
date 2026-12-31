@@ -36,7 +36,9 @@ Steps, in order, stop on the first red (the exit status is the failing step's nu
   7. stage own outputs; commit         merge result, changed derived views, audit entry, session logs;
                                       refuse residual dirt before gates or push (exit 7)
   8. gates                            `gates` from join.json, default `run-verify-gates.py`
-  9. git push <remote> <branch>       only if 8 passed; --no-push skips
+  9. git push <remote> <commit>:<branch>  only if 8 passed, and only when every commit after the checks is the join's own
+                                      or holds session logs alone; it names the commit. --no-push skips; then
+                                      `tools/join_repeat.py pushable` (CFD-Workbench) gives the commit to push
  10. build                            `build` from join.json, optional; --no-build skips
 
 join.json (default docs/coordination/join.json; --join <path> overrides; absent = defaults):
@@ -427,6 +429,11 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
     else:
         log("\n== step 1: --continue (the merge was resolved by hand)")
 
+    # CFD-Workbench: the merge may change the contract, so the steps of the merged tree are the ones that run and are pinned.
+    contract_path = getattr(args, "contract_path", None)
+    if contract_path:
+        contract = load_join(root, args.join)
+
     if j.git("rev-parse", "HEAD").stdout.strip() != head_at_fence:
         # Accept committed audit history brought by the merge, never a worktree append.
         tree = j.git("ls-tree", "HEAD", "--", audit_relative)
@@ -452,15 +459,35 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
 
     j.run(3, "no conflict markers", [PY, _sibling("verify-no-conflict-markers.py")])
 
+    # Everything that is pushed is this commit, the join's own commit, or a commit of session logs. A commit that somebody makes on
+    # this branch during or after the checks was not checked.
+    checked = j.git("rev-parse", "HEAD").stdout.strip()
+
+    def unchecked(base, head="HEAD"):
+        found = []
+        if j.git("merge-base", "--is-ancestor", base, head).returncode:
+            found.append("{0} does not hold {1}".format(head, base[:9]))
+        for commit in j.git("rev-list", base + ".." + head).stdout.split():
+            paths = [p for p in j.paths("diff", "--name-only", "--no-renames", commit + "^1", commit) if not p.startswith(".agents/log/")]
+            if paths:
+                found.append("{0} changes {1}".format(commit[:9], ", ".join(sorted(paths)[:3])))
+        if found:
+            log("\nconductor-join: commits that the checks of this join did not see [COORD-JOIN-UNCHECKED-COMMIT] (exit 7); "
+                "nothing was pushed. Take them off this branch, or run the whole join again with --continue:")
+            for line in found:
+                log("   - " + line)
+        return bool(found)
+
     # CFD-Workbench, Ruling 442 D1: a record of each check step, so that a join may end on one repeat of the ring that failed.
     steps = None
     if (root / "tools/join_repeat.py").is_file():
         rule = runpy.run_path(str(root / "tools/join_repeat.py"))
         try:
-            steps = rule["Steps"](root, args.repeat_failed, args.flake)
+            steps = rule["Steps"](root, "repeat" if args.repeat_failed else "continue" if args.cont else "join", args.flake,
+                                  contract_path, contract.get("checks") or [])
         except rule["Refused"] as reason:
-            log("\nconductor-join: no repeat [COORD-JOIN-NO-REPEAT]: {0}. Run the whole join again with --continue "
-                "alone, or back the merge out.".format(reason))
+            log("\nconductor-join: the join does not go on [COORD-JOIN-NO-REPEAT]: {0}. Run the whole join again with "
+                "--continue alone and the same contract, or back the merge out.".format(reason))
             return 4
     elif args.repeat_failed or args.flake:
         log("conductor-join: --repeat-failed needs tools/join_repeat.py")
@@ -485,6 +512,8 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
         for command in recount:
             run_output(4, "recount", _interp(command))
     recount_seconds = int(time.monotonic() - recount_started)
+    if unchecked(checked):
+        return 7
 
     audit = [PY, _sibling("audit-log.py"), "append",
              "--shortname", args.audit_shortname, "--session", session,
@@ -548,6 +577,10 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
                         "chore(join): {0} - the join's audit entry, derived views, floors{1}".format(
                             args.audit_shortname, trailer)])
 
+    own_commit = j.git("rev-parse", "HEAD").stdout.strip()
+    if unchecked(checked, own_commit + "^1"):
+        return 7
+
     audit_diff = j.git("diff", "--numstat", "--no-renames", "HEAD^", "HEAD", "--", audit_relative)
     if audit_diff.returncode or audit_diff.stdout.split() != ["1", "0", audit_relative]:
         log("conductor-join: join commit audit diff is not exactly one added line "
@@ -581,10 +614,15 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
     for command in gates:
         j.run(8, "every verify gate", _interp(command))
 
+    if unchecked(own_commit):
+        return 7
+    push_commit = j.git("rev-parse", "HEAD").stdout.strip()
     if args.no_push:
-        log("\n== step 9: push skipped (--no-push)")
+        log("\n== step 9: push skipped (--no-push); the commit to push is {0}".format(push_commit))
     else:
-        j.run(9, "push", ["git", "push", contract.get("push_remote") or "origin", branch_now])
+        j.run(9, "push", ["git", "push", contract.get("push_remote") or "origin", "{0}:refs/heads/{1}".format(push_commit, branch_now)])
+    if steps:
+        steps.joined(own_commit)
 
     sha = j.git("rev-parse", "--short", "HEAD").stdout.strip()
     build = contract.get("build") or []
@@ -1106,13 +1144,68 @@ def self_test() -> int:
             (root / name).write_text(text, encoding="utf-8", newline="\n")
         git(root, "add", "-A")
         git(root, "commit", "-qm", "rings")
+        (root / ".tmp-cfd").mkdir()
+        (root / ".tmp-cfd/JOIN-HOLD").write_text("me\n", encoding="utf-8", newline="\n")
         first = run(checks=[["tools/join-ring.sh"], ["tools/readiness-ring.sh"]])
         args.cont = args.repeat_failed = True
         (root / ".tmp-green").write_text("x", encoding="utf-8", newline="\n")
         second = run()
         audit = git(root, "show", "HEAD:docs/audit/audit-log.jsonl")
         ran = (root / ".tmp-ran").read_text(encoding="utf-8").split()
-        return (first, second, ran) == (4, 0, ["ring", "ready", "ready"]) and "ONE REPEAT (Ruling 442 D1)" in audit and "6.47 ms" in audit
+        return (first, second, ran) == (4, 0, ["ring", "ready", "ready"]) and "ONE REPEAT (Ruling 442 D1)" in audit and "6.47 ms" in audit and "ATTEMPTS 2" in audit
+
+    def three_attempts(root, args, lines, run):
+        # Join 41: red, --continue red, --continue green. The entry tells all three, not the last one alone.
+        shutil.copytree(Path(__file__).resolve().parents[3] / "tools", root / "tools", ignore=lambda _, names: [n for n in names if n != "join_repeat.py"])
+        (root / ".gitignore").write_text(".tmp-*\n", encoding="utf-8", newline="\n")
+        (root / "tools/a.sh").write_text("[ -f .tmp-a ]\n", encoding="utf-8", newline="\n")
+        (root / "tools/b.sh").write_text("[ -f .tmp-b ]\n", encoding="utf-8", newline="\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "steps")
+        codes = [run(checks=[["tools/a.sh"], ["tools/b.sh"]])]
+        args.cont = True
+        for name in (".tmp-a", ".tmp-b"):
+            (root / name).write_text("x", encoding="utf-8", newline="\n")
+            codes.append(run())
+        audit = git(root, "show", "HEAD:docs/audit/audit-log.jsonl")
+        return codes == [4, 4, 0] and "ATTEMPTS 3" in audit and "stopped at tools/a.sh" in audit and "stopped at tools/b.sh" in audit
+
+    def commit_in(root, name, path):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(name + "\n", encoding="utf-8", newline="\n")
+        git(root, "add", path)
+        git(root, "commit", "-qm", name, "--", path)
+
+    def commit_during(path, wanted, when):
+        """Somebody commits `path` on this branch while the join runs: in its last check, or in a gate after its own commit."""
+        def probe(root, args, lines, run):
+            remote = root / ".tmp-remote.git"
+            git(root, "init", "-q", "--bare", str(remote))
+            git(root, "remote", "add", "origin", str(remote))
+            (root / ".gitignore").write_text(".tmp-*\n", encoding="utf-8", newline="\n")
+            (root / ".tmp-commit.py").write_text(
+                "import pathlib, subprocess\np = pathlib.Path({0!r})\np.parent.mkdir(parents=True, exist_ok=True)\np.write_text('foreign', newline='\\n')\n"
+                "subprocess.run(['git', 'add', str(p)], check=True)\nsubprocess.run(['git', 'commit', '-qm', 'foreign', '--', str(p)], check=True)\n".format(path),
+                encoding="utf-8", newline="\n")
+            git(root, "add", ".gitignore")
+            git(root, "commit", "-qm", "ignore")
+            args.no_push = False
+            contract = {"checks": [], "gates": []}
+            contract[when] = [["python3", ".tmp-commit.py"]]
+            status = join(args, root, contract | {"regenerate": []}, log=lines.append)
+            pushed = subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "refs/heads/main"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+            if wanted:
+                return status == 0 and pushed == git(root, "rev-parse", "HEAD").strip()
+            return status == 7 and pushed != git(root, "rev-parse", "HEAD").strip() and any("COORD-JOIN-UNCHECKED-COMMIT" in l for l in lines)
+        return probe
+
+    def merged_contract(root, args, lines, run):
+        # The branch brings the contract: its steps run, and not those of the file before the merge.
+        git(root, "checkout", "-q", "feature")
+        commit_in(root, json.dumps({"checks": [["git", "rev-parse", "--verify", "refs/heads/gone"]], "gates": []}), JOIN_JSON_DEFAULT.replace("\\", "/"))
+        git(root, "checkout", "-q", "main")
+        args.contract_path = root / JOIN_JSON_DEFAULT
+        return run() == 4
 
     def no_repeat(root, args, lines, run):
         (root / "tools").mkdir()
@@ -1122,9 +1215,14 @@ def self_test() -> int:
         git(root, "commit", "-qm", "the rule")
         head = git(root, "rev-parse", "HEAD").strip()
         args.cont = args.repeat_failed = True
-        return run() == 4 and any("COORD-JOIN-NO-REPEAT" in l for l in lines) and git(root, "rev-parse", "HEAD").strip() == head
+        return run(checks=[["git", "--version"]]) == 4 and any("COORD-JOIN-NO-REPEAT" in l for l in lines) and git(root, "rev-parse", "HEAD").strip() == head
 
     r2_case("CFD-Workbench: a join ends on one repeat of the ring that failed by a stopwatch", one_repeat)
+    r2_case("CFD-Workbench: every attempt of a join stands in its audit entry", three_attempts)
+    for when in ("checks", "gates"):
+        r2_case("a foreign source commit in the {0} is not pushed, exit 7".format(when), commit_during("src/x.cs", False, when))
+        r2_case("a commit of session logs in the {0} is pushed, by its hash".format(when), commit_during(".agents/log/x.jsonl", True, when))
+    r2_case("CFD-Workbench: the contract of the merged tree is the one that runs", merged_contract)
     r2_case("CFD-Workbench: a repeat without a recorded run is refused, exit 4", no_repeat)
     r2_case("CFD-Workbench: only a judged hosted run stands in the audit entry", hosted_run_in_audit)
     r2_case("R2 case A: post-fence write stays dirty, outside commit; post-commit check exits 7", late_write)
@@ -1195,6 +1293,9 @@ def main(argv: list[str]) -> int:
         print("conductor-join: not inside a git repository", file=sys.stderr)
         return 2
     contract = load_join(root, args.join)
+    args.contract_path = Path(args.join) if args.join else root / JOIN_JSON_DEFAULT
+    if not args.contract_path.is_file():
+        args.contract_path = None
     try:
         return join(args, root, contract)
     except SystemExit as exc:

@@ -13,7 +13,8 @@ Yes needs all of this:
   the whole run (tools/ci_whole_run.py). Each step of `whole` succeeded, and in the merge its text is the one that the tool holds:
   a step that is skipped leaves its job green;
 - each job is of this run; of an earlier attempt of it when only the failed jobs were started again;
-- the branch does not change what proves it (PROOF), unless CFDW_HOSTED_PROOF_READ names who read that change.
+- the branch does not change what proves it (PROOF), unless CFDW_HOSTED_PROOF_READ names who read that change and the commit that was
+  read ("<who>, <commit>"): what the branch changes there must be the same at that commit.
 """
 import argparse
 from collections import Counter
@@ -118,8 +119,16 @@ def judge(run_id, merge, git, api, show, reader=""):
     if problem:
         raise No(problem)
     changed = [path for path in git("diff", "--name-only", parents[0], merge) if path in PROOF]
-    if changed and not reader.strip():
-        raise No(f"the branch changes what proves it: {', '.join(changed)}. Run the ring on the laptop, or name the reader in CFDW_HOSTED_PROOF_READ")
+    if changed:
+        how = "Run the ring on the laptop, or set CFDW_HOSTED_PROOF_READ to \"<who>, <commit that was read>\""
+        if not reader.strip():
+            raise No(f"the branch changes what proves it: {', '.join(changed)}. {how}")
+        read = re.findall(r"\b[0-9a-f]{7,40}\b", reader)
+        if len(read) != 1 or not re.sub(r"[0-9a-f]{7,40}|\W", "", reader):
+            raise No(f"CFDW_HOSTED_PROOF_READ is {reader!r}. {how}")
+        since = git("diff", "--name-only", read[0], parents[1], "--", *changed)
+        if since:
+            raise No(f"{', '.join(since)} changed after {read[0]}, the commit that was read. {how}")
     attempt = run.get("run_attempt", 1)
     return (f"HOSTED-RUN {run_id} attempt {attempt} of {ran[:12]}, tree {git('rev-parse', merge + '^{tree}')[0][:12]}, {len(listed)} jobs green"
             + (f"; its proof was read by {reader.strip()}" if changed else ""))
@@ -129,7 +138,7 @@ def self_test():
     tree, other, main_tip, branch_tip, ran, merge = "1" * 40, "2" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40
 
     def world():
-        return {"trees": {ran: tree, merge: tree}, "parents": {ran: [main_tip, branch_tip], merge: [main_tip, branch_tip]}, "changed": ["src/A.cs"],
+        return {"trees": {ran: tree, merge: tree}, "parents": {ran: [main_tip, branch_tip], merge: [main_tip, branch_tip]}, "changed": ["src/A.cs"], "since": [],
                 "run": {"path": WORKFLOW, "event": "workflow_dispatch", "status": "completed", "conclusion": "success", "head_sha": ran, "run_attempt": 1,
                         "repository": {"full_name": "o/r"}, "head_repository": {"full_name": "o/r"}},
                 "jobs": [{"name": name, "status": "completed", "conclusion": "success", "head_sha": ran, "run_id": 1234567,
@@ -148,7 +157,7 @@ def self_test():
                 return [w["trees"][words[1].removesuffix("^{tree}")]]
             if words[0] == "rev-list":
                 return [words[-1], *w["parents"][words[-1]]]
-            return w["changed"]
+            return w["since"] if words[2] != main_tip else w["changed"]
 
         def fake_api(path):
             if w["run"] is None:
@@ -199,7 +208,10 @@ def self_test():
         ("a branch that changes the selector of the laptop's checks", ask(put("changed", value=["tests/Shared/LaptopChecks.cs"])), "NO the branch changes what proves it"),
         ("a branch that changes the join tool", ask(put("changed", value=["docs/ai-forward-pack/scripts/conductor-join.py"])), "NO the branch changes what proves it"),
         ("a branch that changes the list of modes", ask(put("changed", value=["tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs"])), "NO the branch changes what proves it"),
-        ("such a branch, read", ask(put("changed", value=[WORKFLOW]), reader="A. Reader"), "HOSTED-RUN 1234567"),
+        ("such a branch, read", ask(put("changed", value=[WORKFLOW]), reader="A. Reader, abcdef123"), "HOSTED-RUN 1234567"),
+        ("a reader without the commit that was read", ask(put("changed", value=[WORKFLOW]), reader="A. Reader"), "NO CFDW_HOSTED_PROOF_READ is 'A. Reader'"),
+        ("a commit without a reader", ask(put("changed", value=[WORKFLOW]), reader="abcdef123"), "NO CFDW_HOSTED_PROOF_READ is 'abcdef123'"),
+        ("a proof that changed after it was read", ask(lambda w: w.update(changed=[WORKFLOW], since=[WORKFLOW]), reader="A. Reader, abcdef123"), "NO .github/workflows/tests.yml changed after abcdef123"),
     ]
     red = [(label, got, wanted) for label, got, wanted in rows if not got.startswith(wanted)]
     for label, got, wanted in red:
