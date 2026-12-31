@@ -152,3 +152,8 @@ The gate allows 1 % of area and 0.3 mm of box. In the outer 3 mm of the tip the 
 **The exporter misses its own tolerance on these wings.** It asks for 0.02 mm, ends at its finest step (321 by 801, one million triangles, 51 MB) and
 reports 0.41 mm. Measured to the nearest point, the STL lies within 0.013 mm of the drawing. The likely reason, Inferred: the exporter compares points of equal span and
 chord fraction, and these run apart where the outline turns along the tip.
+
+## 11. Against today's mesher
+
+`--compare <file.svg>` draws the tip as both mesh it, at one scale, with the drawn outline over both. On gull 5 at 1.40 um, over the outer 40 mm, this mesher is
+0.028 mm off the drawing at the most and the present one 8.81 mm (it cuts the tip square). The picture is not in the repository.

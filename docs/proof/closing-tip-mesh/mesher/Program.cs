@@ -6,7 +6,7 @@ using CfdWorkbench.Core.CfdRun;
 // Steps 2 to 4 of ../plan.md: the surface, the wall layers and the volume of a wing with a closing tip. No solve.
 // Usage: mesher <wing.foil> [--cell um] [--radius mm] [--stack mm] [--lean f] [--n cells] [--ease passes] [--face-end mm] [--tip-cell mm] [--hold cells] [--dense] [--pictures folder] [--plant quad|fold|node|layers]
 //        [--volume] [--angle deg] [--bend share] [--growth g] [--volume-only] [--write case folder] [--su2 file]
-//        [--stl file]
+//        [--stl file] [--compare svg file]
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string? Text(string name) { int k = Array.IndexOf(args, name); return k < 0 ? null : args[k + 1]; }
 double Number(string name, double other) => Text(name) is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : other;
@@ -98,6 +98,17 @@ if (Text("--stl") is { } stlPath)
     Check(Math.Abs(meshArea / stlArea - 1) <= MeshGateEvaluator.MaxWingAreaDeviationFraction, $"STL-AREA mesh {meshArea / 100:0.000} cm2, stl {stlArea / 100:0.000} cm2, off by {100 * (meshArea / stlArea - 1):0.000} % (gate limit 1)");
     Check(box <= 1e3 * MeshGateEvaluator.MaxWingBoxAxisDeviationMeters, $"STL-BOX largest side off by {box:0.0000} mm (gate limit 0.3)");
 }
+if (Text("--compare") is { } comparePath)
+{
+    var drawing = Measure.Drawn(source, wing.Half, 1600, 300);
+    var tree = new Nearest(drawing.Points, drawing.Triangles);
+    var today = Compare.Today(source, cell);
+    double from = wing.Half - 40;
+    var mine = Compare.Distance(s.P, s.Quads, drawing, tree, from); var its = Compare.Distance(today.Points, today.Faces, drawing, tree, from);
+    Console.WriteLine($"outer 40 mm, largest distance to the drawing: this mesher {mine.Largest:0.000} mm at {At(mine.At, wing.Half)}; today's {its.Largest:0.000} mm at {At(its.At, wing.Half)} ({today.Cells} cells, {today.Faces.Length} wing faces)");
+    Compare.Save(comparePath, bare, [("New mesher", $"follows the drawn tip: {mine.Largest:0.00} mm off at the most", s.P, s.Quads), ("Today's mesher", $"cuts the tip square: up to {its.Largest:0.0} mm off", today.Points, today.Faces)]);
+}
+
 if (!quick && plant is null or "layers")
 {
     var fronts = Layers.March(s, h1, 1.18, stack, lean);
