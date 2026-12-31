@@ -407,13 +407,9 @@ public static class StudioBriefExtractor
             {
                 Laminate = "ud-hm-carbon-175",
                 LaminateTag = stated,
-                MaxTipDeflection = new FoilReqConstraint(
-                    "max_tip_deflection",
-                    "<=",
-                    new FoilReqQty(1.5, "%"),
-                    false,
-                    new FoilReqPriority("soft", 0.9),
-                    stated),
+                // The words are a wish and no number. A limit that the person stated earlier stays.
+                MaxTipDeflection = baseStiff.MaxTipDeflection is { Tag.Kind: "@stated" } own ? own
+                    : new FoilReqConstraint("max_tip_deflection", "<=", new FoilReqQty(1.5, "%"), false, new FoilReqPriority("soft", 0.9), new FoilReqTag("@inferred", OwnValueForWish)),
                 Scope = FoilReq2Document.SizingOnlyScope
             };
             matched = true;
@@ -451,6 +447,9 @@ public static class StudioBriefExtractor
 
     /// <summary>The rationale of a stated limit that leaves its own value out ("under 930 mm").</summary>
     public const string StrictLimit = "Strict limit";
+
+    /// <summary>The rationale of a number that Workbench puts in the place of a wish. It judges no wing.</summary>
+    public const string OwnValueForWish = "Workbench's own value for your wish";
 
     private static bool SeedRequested(string text) =>
         SeedIntentRegex.IsMatch(text) && (!PostSeedPlanformEditCueRegex.IsMatch(text) || RequestsExplicitNewWingReset(text)) || RequestsExplicitNewWingReset(text);

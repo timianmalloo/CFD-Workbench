@@ -119,6 +119,7 @@ internal static class StudioCoreTests
         Check("Studio_BriefExtractor_PlainEnglishDisciplinesConstraintsAndSeedCommand", TestBriefExtractorAndSeedCompiler);
         Check("Studio_SlashEdit_PlanformParityDualRailDeltaAndFlagValidation", TestSlashEditPlanformParityAndSiblings);
         Check("Studio_BriefExtractor_OpenWingGuardComparatorsAndRanges", TestBriefExtractorComparatorsRangesAndOpenWingGuard);
+        Check("Studio_BriefExtractor_AWishForStiffnessIsNoNumber", TestStiffnessWish);
         Check("Studio_EditIntentExtractor_ComparativeGrillingQuantifiedAutoRunAnd4StageOrder", TestEditIntentExtractorAndComparativeGrilling);
         Check("Studio_SetChordDimension_ValidatorSchemaEvalSuiteAnd4StagePlanning", TestSetChordDimensionValidatorSchemaAndPlanning);
         Check("Studio_SlashCommandAst_EveryFieldHasAuthoritativePerturbationCoverage", TestSlashCommandAstAuthoritativePerturbation);
@@ -345,6 +346,29 @@ internal static class StudioCoreTests
             goals.FindObjective("cruise_speed")?.Quantity?.Value == 15 &&
             goals.FindObjective("takeoff_speed")?.Quantity?.Value == 11 && goals.FindObjective("top_speed")?.Quantity?.Value == 22,
             "Separate cruise, takeoff and top speed.");
+    }
+
+    /// <summary>"Maximal stiffness" is a wish. The 1.5 % is Workbench's own reading: it is shown as that, and it judges no wing.</summary>
+    private static void TestStiffnessWish()
+    {
+        foreach (string words in new[] { "90 kg rider, 10 to 20 kn, must optimize for maximal stiffness", "90 kg rider, 10 to 20 kn, high-modulus carbon", "90 kg rider, 10 to 20 kn, for jumping high" })
+        {
+            var doc = StudioBriefExtractor.ExtractFromPlainText(words).Document;
+            var goal = doc.Stiffness?.MaxTipDeflection ?? throw new InvalidOperationException(words + ": no value for the wish");
+            Must(goal is { Tag.Kind: "@inferred", Quantity.Value: 1.5 }, $"{words}: {goal.Quantity?.Format()} {goal.Tag.Kind}");
+            foreach (double percent in new[] { 0.8, 3.0 })
+            {
+                var row = StudioNarrativeBuilder.BuildNarrative(new StudioNarrativeInput(doc, "r1", 0.88, 0.08, 9.7, TipDeflectionPercentSemispan1g: percent))
+                    .GoalEvaluations.Single(r => r.GoalName == "Bending and twist stiffness");
+                Must(row.Status == "Computed" && row.TargetDisplay == "1.5 % of the half span, Workbench's own value for your wish", $"{words}, {percent} %: {row.Status}, {row.TargetDisplay}");
+            }
+        }
+        // A limit that the person did state stands, and a later wish does not write over it.
+        const string dsl = "foilreq \"2.0\" { brief { discipline: surffoil; skill: advanced; } rider { mass: 90 kg @stated; } water { kind: salt @stated; temp: 22 C @stated; } stiffness { construction: skin_over_core @stated; laminate: ud-hm-carbon-175 @stated; max_tip_deflection: <= 1.0 % hard @stated; scope: \"sizing-only-not-structural-signoff\"; } }";
+        var stated = FoilReq2Parser.Parse(dsl).Document ?? throw new InvalidOperationException("the brief of the check does not parse: " + FoilReq2Parser.Parse(dsl).ErrorMessage);
+        var kept = StudioBriefExtractor.ExtractFromPlainText("as stiff as possible", stated).Document.Stiffness!.MaxTipDeflection!;
+        Must(kept is { Tag.Kind: "@stated", Quantity.Value: 1.0 }, $"a stated 1.0 % became {kept.Quantity?.Format()} {kept.Tag.Kind}");
+        Must(StudioNarrativeBuilder.BuildNarrative(new StudioNarrativeInput(stated, "r1", 0.88, 0.08, 9.7, TipDeflectionPercentSemispan1g: 1.4)).GoalEvaluations.Single(r => r.GoalName == "Bending and twist stiffness").Status == "Gap", "a stated limit judges");
     }
 
     private static void TestMauiBriefAndArch()

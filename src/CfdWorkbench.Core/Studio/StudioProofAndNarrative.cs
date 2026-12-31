@@ -234,7 +234,8 @@ public static class StudioNarrativeBuilder
             var goal = input.FoilReq?.Stiffness?.MaxTipDeflection;
             double? maxDefPct = goal?.Quantity is { Unit: "%" } dq ? dq.Value : null;
             bool statedGoal = maxDefPct is not null && goal!.Tag.Kind == "@stated";
-            string targetDisp = maxDefPct is null ? "none stated" : string.Create(CultureInfo.InvariantCulture, $"<= {maxDefPct:0.0}% semispan (1g)") + (statedGoal ? "" : ", a default"); // COPY-2448
+            string targetDisp = maxDefPct is null ? "none stated" : statedGoal ? string.Create(CultureInfo.InvariantCulture, $"<= {maxDefPct:0.0}% semispan (1g)") // COPY-2448
+                : string.Create(CultureInfo.InvariantCulture, $"{maxDefPct:0.0} % of the half span, ") + (goal!.Tag.Kind == "@inferred" ? StudioBriefExtractor.OwnValueForWish : "a default");
             string? localDisp = input.TipDeflectionPercentSemispan1g is { } d
                 ? (input.TipTwistWashoutDeg1g is { } tw
                     ? string.Create(CultureInfo.InvariantCulture, $"{d:0.00}% flex · {tw:+0.00;-0.00;0.00} deg twist")
