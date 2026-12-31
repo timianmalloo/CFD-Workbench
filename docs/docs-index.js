@@ -15287,7 +15287,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8505a63304c52ebe57cfb2c211a9b41a29cfb67f5d3851f09d77df0dadd5c58d"
+      "sourceSha256": "eeeeda17047195a4eb8bb55828fb35c1b8cd8fba4b656add9685dd1b58b7767d"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -33025,7 +33025,39 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3e04c21dd173a4cd5908a2bcf68b0832707b874add0a643796fde75e7abdfbad"
+      "sourceSha256": "1a2f70106eaf29a6c8f3094af88b6c76e064e328495f7b84ef43b696da9ab93a"
+    },
+    {
+      "id": "proof-xs-r8-measured-sections",
+      "path": "docs/proof/xs-r8-measured-sections/README.md",
+      "title": "XS r8 (draft rule): the section estimate against measured lift and drag of two cambered sections",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r8 (proposed; no ruling yet)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "A draft of the rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. Nothing was run. It binds nothing until it is ruled, read by both lenses and committed.",
+      "tags": [
+        "neuralfoil",
+        "wind-tunnel",
+        "water-tunnel",
+        "section-drag",
+        "cambered-section",
+        "validation"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r7-measured-data",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8d867c46bb4c05b45a44904cd09b2300ba005937a15ef5e456aec0d3201af7da"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38191,5 +38223,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "352bd42ef296a66d0b30ce7e895db29a3bcabb27751fb619eeb0e2193d2a765b"
+  "graphSha256": "85e4de12849886048d19922e2ab2c24c883a29aacb75c6c60a917e5d29fc146b"
 };
