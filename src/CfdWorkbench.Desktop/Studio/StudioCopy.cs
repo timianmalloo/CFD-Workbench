@@ -558,6 +558,7 @@ public static class StudioCopy
     /// <summary>Every value of the brief in the words of the person, beside what was read. The person sees it before anything is screened.</summary>
     public static string WingBriefStated(string words, string outcome) => $"Stated \"{words}\": {outcome}"; // COPY-2134
     public static string WingBriefRead(string reading) => $"read as {reading}."; // COPY-2135
+    public const string WingBriefPlanOutside = " That is outside what you state."; // COPY-2464
     public static string WingBriefPlanned(string value) => $" The recipe plans {value}."; // COPY-2136
     public const string WingBriefNotPartOfRecipe = " The recipe does not use it."; // COPY-2137
     public static string WingBriefKeptValues(string values) => $"Kept from your earlier words or answers: {values}."; // COPY-2320
@@ -621,6 +622,9 @@ public static class StudioCopy
     public static string WingSlowTipLift(string speed) => $"At {speed} the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early."; // COPY-2642
     public static string WingNoPlace(string speed) => $"Not ordered: no drag at {speed}, the lowest speed you state."; // COPY-2643
     public const string WingLowestNotAssessed = "The lowest speed is not assessed: more than 3 % of the area is below Reynolds 50,000 there."; // COPY-2644
+    public const string WingBriefNoGull = "A gull wing is not drawn yet. Workbench draws drooped tips: flat in the middle, then down to the tip."; // COPY-2461
+    public static string WingTrailingEdgeAsked(double mm) => string.Create(CultureInfo.InvariantCulture, $"Trailing edge: at least {mm:0.00} mm is asked for; the drawing is sharp."); // COPY-2462
+    public static string WingThinTip(double mm) => string.Create(CultureInfo.InvariantCulture, $"Tip end {mm:0.00} mm thick, under 0.8 mm (practitioner value, unverified). Finish by hand. The trailing edge is drawn sharp."); // COPY-2463
     public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343

@@ -29,6 +29,9 @@ internal static class WingDesignTests
     private static void RulebookHasAll20RulesAndRefusesUnknown()
     {
         Equal("k3d-wing/1", DesignPrincipleRulebook.RulebookVersion);
+        // Ruling 434 D2: the arch of the recipes droops, and no shown text calls it a gull.
+        foreach (string shown in DesignPrincipleRulebook.GetAll().SelectMany(p => new[] { p.Title, p.Rationale }).Concat(WingfoilOutlineCatalog.All.SelectMany(o => new[] { o.DisplayName, o.Description })).Append(WingReportModels.ArchName(ArchFamily.Gull)))
+            Equal(false, shown.Contains("gull", StringComparison.OrdinalIgnoreCase), shown);
         var all = DesignPrincipleRulebook.GetAll();
         Equal(20, all.Count);
         Equal(9, DesignPrincipleRulebook.ByCategory("SEC").Count);

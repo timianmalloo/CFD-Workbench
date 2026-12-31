@@ -343,8 +343,8 @@ public sealed class OfflineWingStrategist
         "downwind" =>
         [
             new(
-                "Elliptical Gull Glide",
-                "Elliptical downwind gull arch pairing a 34% c root spar section, cambered cruise bucket, and low-Re tip ramp.",
+                "Elliptical Droop Glide",
+                "Elliptical downwind wing with drooped tips, pairing a 34% c root spar section, cambered cruise bucket, and low-Re tip ramp.",
                 "cfdw-glide-root-115", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.115, 0.100, 0.084,
                 PlanformOutline.Elliptical, ArchFamily.Gull, -4.0, 3.5, -0.30, 1.50,
@@ -357,8 +357,8 @@ public sealed class OfflineWingStrategist
                 PlanformOutline.ReflexHighAspect, ArchFamily.Anhedral, -3.5, 3.0, -0.4, 1.75,
                 ["K3D-SEC-02", "K3D-SEC-08", "K3D-PLAN-03", "K3D-ARCH-01", "K3D-TWIST-02"]),
             new(
-                "Bell Gull Endurance",
-                "Prandtl bell-loaded downwind wing with gull arch, wider tip chord margin, and inboard-first washout.",
+                "Bell Droop Endurance",
+                "Prandtl bell-loaded downwind wing with drooped tips, wider tip chord margin, and inboard-first washout.",
                 "cfdw-dw-105", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.110, 0.100, 0.084,
                 PlanformOutline.Bell, ArchFamily.Gull, -4.5, 4.0, -0.4, 1.90,
@@ -374,8 +374,8 @@ public sealed class OfflineWingStrategist
         "surf" =>
         [
             new(
-                "Surf Gull Carve",
-                "Swept surf wing with inflected tips and gull droop for banked turns.",
+                "Surf Droop Carve",
+                "Swept surf wing with inflected and drooped tips for banked turns.",
                 "cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.118, 0.102, 0.084,
                 PlanformOutline.SweptInflectedSurf, ArchFamily.Gull, -4.6, 4.8, -0.60, 1.00,
@@ -405,8 +405,8 @@ public sealed class OfflineWingStrategist
         "wingfoil-freeride" =>
         [
             new(
-                "Freeride Gull All-Round",
-                "Balanced freeride gull wing combining forgiving takeoff lift, mid cruise bucket, and clean tip ramp.",
+                "Freeride Droop All-Round",
+                "Balanced freeride wing with drooped tips, combining forgiving takeoff lift, mid cruise bucket, and clean tip ramp.",
                 "cfdw-glide-root-115", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.115, 0.102, 0.084,
                 PlanformOutline.LowSweepHighCamber, ArchFamily.Gull, -4.0, 2.0, -0.40, 1.00,
@@ -481,8 +481,8 @@ public sealed class OfflineWingStrategist
                 PlanformOutline.Bell, ArchFamily.Anhedral, -5.0, 4.0, -0.6, 0.96,
                 ["K3D-SEC-02", "K3D-PLAN-02", "K3D-TWIST-02", "K3D-ARCH-01", "K3D-MFG-01"]),
             new(
-                "Gull Course Race",
-                "Course-racing gull arch combining flat mast root with outer anhedral and NACA 66-series cavitation margin.",
+                "Droop Course Race",
+                "Course-racing wing with drooped tips, combining flat mast root with outer anhedral and NACA 66-series cavitation margin.",
                 "cfdw-glide-root-115", "naca-66-209", "cfdw-speed-082",
                 0.112, 0.088, 0.082,
                 PlanformOutline.Tapered, ArchFamily.Gull, -4.0, 2.5, -0.35, 1.02,
@@ -498,8 +498,8 @@ public sealed class OfflineWingStrategist
         _ =>
         [
             new(
-                "Modular Gull Multi-Section",
-                "General three-station gull wing balancing 34% c root spar thickness, cruise bucket, and tip ramp.",
+                "Modular Droop Multi-Section",
+                "General three-station wing with drooped tips, balancing 34% c root spar thickness, cruise bucket, and tip ramp.",
                 "cfdw-glide-root-115", "cfdw-dw-092", "cfdw-tip-ramp-084",
                 0.115, 0.092, 0.084,
                 PlanformOutline.Bell, ArchFamily.Gull, -4.5, 3.5, -0.55, 0.98,

@@ -1496,7 +1496,8 @@ public partial class StudioWorkspaceView
             $"Wing brief | {brief.Discipline} | Load {ForceText(brief.LoadN)} | Depth {brief.DepthM:0.00} m | {StudioCopy.WingBriefWater(brief.Water, IsStated(activeFoilReq?.Water.KindTag), IsStated(activeFoilReq?.Water.TempTag))}"));
         sb.AppendLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"Planform: span {brief.MaxSpanM * 1000.0:0} mm, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, root chord {brief.EstimatedRootChordM * 1e3:0.0} mm, tip chord {brief.EstimatedTipChordM * 1e3:0.0} mm, TE floor {brief.TeFloorMm:0.00} mm."));
+            $"Planform: span {brief.MaxSpanM * 1000.0:0} mm, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, root chord {brief.EstimatedRootChordM * 1e3:0.0} mm, tip chord {brief.EstimatedTipChordM * 1e3:0.0} mm."));
+        sb.AppendLine(StudioCopy.WingTrailingEdgeAsked(brief.TeFloorMm));
         if (brief.FuselageLengthMm is { } fuseMm)
         {
             sb.AppendLine(string.Create(
@@ -1531,7 +1532,7 @@ public partial class StudioWorkspaceView
                 string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}:{s.ProfileId} ({s.ThicknessRatio * 100.0:0.0}%)")));
             sb.AppendLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"  [{c.CandidateSlug}] {c.ArchetypeTitle} | {c.PlanformOutline}, {c.ArchFamily} {c.ArchAngleDeg:0.#} deg | {stations}"));
+                $"  [{c.CandidateSlug}] {c.ArchetypeTitle} | {c.PlanformOutline}, {WingReportModels.ArchName(c.ArchFamily)} {c.ArchAngleDeg:0.#} deg | {stations}"));
             sb.AppendLine($"    {c.DesignSummary}");
             foreach (string line in SizeLines(c.FoilDslBase64Chunks, c.GaveWay, c.TipStaysSharp, report.Brief.StatedLimits)) sb.AppendLine("    " + line);
         }
@@ -1604,6 +1605,18 @@ public partial class StudioWorkspaceView
         static string Mm(double? metres) => ((metres ?? 0) * 1000).ToString("0.0", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The thickness of the wing at its outermost end in millimetres when a finish by hand is due, else null.</summary>
+    private static double? TipEndMm(IReadOnlyList<string> chunks)
+    {
+        try
+        {
+            byte[] source = Convert.FromBase64String(string.Concat(chunks));
+            double end = 1000 * FoilSource.RootAndTipChords(source).TipChordMeters * Channels.View(source, "thickness", "tip", 0).Samples[^1].Ordinate;
+            return end < 0.8 ? end : null;
+        }
+        catch (Exception ex) when (ex is FormatException or ContractError) { return null; }
+    }
+
     private static string MarginLine(WingSpeedCavitation c) => StudioCopy.WingSmallestMargin(c.Margin!.Value.ToString("0.00", CultureInfo.InvariantCulture), $"{N(c.SpeedKn)} kn", c.Station ?? "the wing", c.AlphaEffDeg.ToString("0.0", CultureInfo.InvariantCulture));
 
     private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, IReadOnlyList<WingGaveWay>? gaveWay, bool tipStaysSharp, IReadOnlyList<WingLimit>? limits)
@@ -1612,6 +1625,8 @@ public partial class StudioWorkspaceView
         if (tipStaysSharp) yield return StudioCopy.WingTipStaysSharp;
         // What is built, and no word like "round": how far a corner goes is seen by its radius.
         else if (CornersOf(chunks) is { } corners) yield return StudioCopy.WingCorners(corners.Leading, corners.Trailing);
+        // The end of the tip as it is built, and what the drawing does not hold (the manufacturing lens).
+        if (TipEndMm(chunks) is { } end) yield return StudioCopy.WingThinTip(end);
         foreach (var way in gaveWay ?? [])
         {
             var (name, unit) = NameOf(way.Kind);

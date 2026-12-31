@@ -151,7 +151,11 @@ public sealed partial class StudioWorkspaceView
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
             .Concat(read.QuoteOpen ? [StudioCopy.WingBriefQuoteOpen] : [])
             .Concat(WingOutlineWords.UsedOf(read.Wishes) is { Count: > 0 } used ? [StudioCopy.WingBriefOutlineUsed(used)] : [])
+            .Concat(read.Wishes.Any(w => GullWish().IsMatch(w)) ? [StudioCopy.WingBriefNoGull] : [])
             .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"gull|moustache|mustache", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex GullWish();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
 
@@ -210,7 +214,8 @@ public sealed partial class StudioWorkspaceView
         };
         return read + (r.UnitFilled ? StudioCopy.WingBriefUnitFilled : "") + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
             : r.Limit is WingLimitKind.RootChord or WingLimitKind.TipChord ? StudioCopy.WingBriefEachWing
-            : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + NameOf(r.Limit!.Value).Unit))
+            : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + NameOf(r.Limit!.Value).Unit)
+                + (!r.Wish && (r.Values.Count == 2 || r.Relation != WingLimitRelation.About) && !Meets() ? StudioCopy.WingBriefPlanOutside : ""))
             + (r.Wish && r.Limit is not (WingLimitKind.RootChord or WingLimitKind.TipChord) ? StudioCopy.WingBriefGoal(Meets()) : "");
 
         bool Meets() => r.Values.Count == 2 ? planned >= r.Values.Min() - 1e-6 && planned <= r.Values.Max() + 1e-6 : r.Relation switch

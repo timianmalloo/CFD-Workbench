@@ -1009,7 +1009,7 @@ internal static class WingGoalSeekVerb
         foreach (var c in report.Candidates)
         {
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
-            await output.WriteLineAsync($"  [{c.CandidateSlug}] {c.ArchetypeTitle} | {c.PlanformOutline} / {c.ArchFamily} ({c.ArchAngleDeg:0.#} deg) | {stations}");
+            await output.WriteLineAsync($"  [{c.CandidateSlug}] {c.ArchetypeTitle} | {c.PlanformOutline} / {WingReportModels.ArchName(c.ArchFamily)} ({c.ArchAngleDeg:0.#} deg) | {stations}");
             await output.WriteLineAsync($"    Summary: {c.DesignSummary}");
         }
     }
@@ -1043,7 +1043,8 @@ internal static class WingGoalSeekVerb
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug})");
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                $"  Geometry: {c.PlanformOutline}, {c.ArchFamily} {c.ArchAngleDeg:0.#} deg, sweep {c.SweepQuarterChordDeg:0.#} deg, washout {c.WashoutDeg:0.#} deg, TE {c.TeThicknessMm:0.00} mm ({c.ManufacturingProvenance})"));
+                $"  Geometry: {c.PlanformOutline}, {WingReportModels.ArchName(c.ArchFamily)} {c.ArchAngleDeg:0.#} deg, sweep {c.SweepQuarterChordDeg:0.#} deg, washout {c.WashoutDeg:0.#} deg ({c.ManufacturingProvenance})"));
+            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Trailing edge: drawn sharp; {c.TeThicknessMm:0.00} mm is declared, not modelled."));
             await output.WriteLineAsync($"  Rationale: {c.DesignSummary}");
             foreach (var r in c.RuleCitations)
                 await output.WriteLineAsync($"  Principle: {r.Title} [{r.Confidence}] — {r.Rationale}");

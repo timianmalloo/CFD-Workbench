@@ -212,6 +212,9 @@ public sealed record WingGoalSeekReport(
 /// </summary>
 public static class WingReportModels
 {
+    /// <summary>What a person reads for an arch. The stored name of the drooped tips is Gull, and no text says so (Ruling 434 D2).</summary>
+    public static string ArchName(ArchFamily arch) => arch == ArchFamily.Gull ? "drooped tips" : arch.ToString();
+
     public const int CurrentSchemaVersion = 1;
     /// <summary>
     /// A goal-seek report with a wing that does not fly at a stated speed, or that has no drag at a measured one. An earlier build skips a

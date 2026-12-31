@@ -136,7 +136,7 @@ public static class EngineeringExplainCatalog
             "tip"),
         new(
             "cad.moustache-arch",
-            "Moustache Seagull Dihedral Arch",
+            "Moustache Dihedral Arch",
             "Planform & CAD",
             "Compound front-view elevation curve that rises inboard from the root to a mid-span crown before drooping downward toward the tips.",
             "Popular on surf and wave foils because the elevated mid-span locks directional track while the drooped outer tips stay buried during steep rail-to-rail bottom turns.",
