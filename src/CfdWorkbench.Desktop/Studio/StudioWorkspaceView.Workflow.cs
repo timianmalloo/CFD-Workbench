@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Studio;

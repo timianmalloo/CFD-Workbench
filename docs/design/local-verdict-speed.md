@@ -301,3 +301,13 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 
 1. CN r4 has mended, in `4ca139e3`, that an older `/wing brief` hides later words. Its reader of record tries that on the range and the cruise member.
 2. The build waits for the join of CN r4.
+
+## 9. As built: where it differs from the text above
+
+- **One lowest speed (Ruling 438, AW-04).** `WingLowestSpeed` gives the lowest speed at which the wing carries the stated load inside every limit of the method. The verdict and the goal scorecards of Studio and Compare take it. The card follows in CN r4c and the notebook in TV r3; until then the notebook's row says "Not computed in the notebook".
+- **Targets that nobody stated judge nothing (AW-05).** This holds for the verdict, for its recap of the design target and for the goal scorecards. A default reads "(default)" and an inferred target "(inferred)". The two ends of a stated range are the person's own. A stated range of the area is judged by its two ends, not by the middle that the plan takes.
+- **"Maximal stiffness" is a wish.** The 1.5 % is Workbench's own value, is named so, and judges no wing. A limit that was stated before stays.
+- **The load of the scorecard is the load of the verdict.** A stated upper limit of the gear counts in full in both.
+- **Computed, not Measured.** Rows without a target read "Computed".
+- **The terms of the method** (Reynolds number, Ncrit) stand behind Details and not in the row of the flagged drag.
+- **Pressure screen:** the row says how much of the available pressure is used, in per cent.

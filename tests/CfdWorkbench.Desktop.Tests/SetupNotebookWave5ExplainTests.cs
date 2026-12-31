@@ -272,7 +272,7 @@ public static class SetupNotebookWave5ExplainTests
     {
         const string words = "Not assessed: it left out the induced drag";
         var candidate = StoredCandidate(0.07, 19, old: true);
-        Require(NotebookWorkspaceView.SnapshotFromCandidate(candidate, 980.665, null) is { CruiseGlideLd: null, CruiseGlideNotAssessed: words }, "The goal row reads the old L/D");
+        Require(NotebookWorkspaceView.SnapshotFromCandidate(candidate, null) is { CruiseGlideLd: null, CruiseGlideNotAssessed: words }, "The goal row reads the old L/D");
         var brief = FoilReqParser.Parse("""foilreq "1.0" { brief { discipline: wingfoil-surf; skill: advanced; } rider { mass: 85 kg @stated; } water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; } envelope { max_span: <= 840 mm hard @stated; } }""").Document!;
         var requirement = NotebookRecords.CreateRequirementVersion(brief, "v1");
         var answer = new NotebookTurnRecord("t", DateTimeOffset.UnixEpoch, "ai-translation", requirement.ReqVersionId, candidate.CandidateId, ["The wing glides at 20.0."]);
