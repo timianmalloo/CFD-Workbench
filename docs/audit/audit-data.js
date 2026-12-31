@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T19:13:53Z",
+  "generated": "2026-12-31T19:14:56Z",
   "audit": [
     {
       "actor": null,
@@ -61349,6 +61349,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T18:36:08Z",
       "duration_seconds": 2263.0
+    },
+    {
+      "id": "al-01MB6RDMS8S04AKQ3H8YTV9Z6Z",
+      "shortname": "human-smooth-2026-12-31",
+      "datetime": "2026-12-31T19:14:54Z",
+      "session": "opus-coord-8w",
+      "prompt": "On the rider store, version 2 (2026-12-31): \"this is looking good\"; one more quality is wanted: how smooth the foil feels (\"like i had sandpaper on the foil\", worse in turbulent water, humming and whistling), which quality it is and how it ties to design parameters; update the proposal and open it again. (Makers' names and a friend's statement are left out here on purpose; the full words are kept on this computer only.)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB6RDPG7MZZQ6CNZ4C26AXVE",
+      "shortname": "human-noon-2026-12-31",
+      "datetime": "2026-12-31T19:14:56Z",
+      "session": "opus-coord-8w",
+      "prompt": "On the public history (2026-12-31): \"yes to all\" (stay public; the 13 MB grid leaves; the no-reply address on all commits; the eight merged remote branches are deleted; the private names may be stored); then \"we dont need to worry about the github storage\": no request to GitHub Support, the old pages stay. On the picture of the ellipse and the gull of 5 %: \"this is awesome\". On Azure: \"when will we get a real azure burst impl?\"",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
