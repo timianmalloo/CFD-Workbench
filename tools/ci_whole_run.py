@@ -88,7 +88,7 @@ def collect(logs, out, seconds, this):
         ran = re.search(r"^Ran (\d+) tests? in", log.read_text(encoding="utf-8", errors="replace"), re.M)
         result["python"] = int(ran[1]) if ran else 0
     out.mkdir(parents=True, exist_ok=True)
-    (out / "checks.json").write_text(json.dumps(result), encoding="utf-8")
+    (out / "checks.json").write_text(json.dumps(result), encoding="utf-8", newline="\n")
 
 
 def this_run():
@@ -218,9 +218,9 @@ def self_test():
     with tempfile.TemporaryDirectory() as scratch:
         scratch = Path(scratch)
         (scratch / "logs").mkdir()
-        (scratch / "logs/Core-harness.log").write_text("PASS A\n", encoding="utf-8")
-        (scratch / "logs/Core.log").write_text("Running tests from x.dll (net10.0|arm64)\n", encoding="utf-8")
-        (scratch / "logs/python-unittest.log").write_text("Ran 91 tests in 20 s\n", encoding="utf-8")
+        (scratch / "logs/Core-harness.log").write_text("PASS A\n", encoding="utf-8", newline="\n")
+        (scratch / "logs/Core.log").write_text("Running tests from x.dll (net10.0|arm64)\n", encoding="utf-8", newline="\n")
+        (scratch / "logs/python-unittest.log").write_text("Ran 91 tests in 20 s\n", encoding="utf-8", newline="\n")
         collect(scratch / "logs", scratch / "out", 7, this)
         got = json.loads((scratch / "out/checks.json").read_text(encoding="utf-8"))
         machine = got.get("arch", {}).pop("machine", None)
