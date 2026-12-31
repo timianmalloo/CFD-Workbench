@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T07:28:48Z",
+  "generated": "2026-12-31T10:18:07Z",
   "audit": [
     {
       "actor": null,
@@ -60487,6 +60487,31 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-31T07:05:19Z",
       "duration_seconds": 1409.0
+    },
+    {
+      "id": "al-01MB5SPQW7563TZH0VBJPD53G2",
+      "shortname": "xs-r8-r9-measured",
+      "datetime": "2026-12-31T10:18:07Z",
+      "session": "xs-r8",
+      "prompt": "XS r8 and XS r9 (Rulings 431, 432) and the absent points of XS r7: compare the section estimate and the lattice with measurements, by rules committed first",
+      "summary": "Eppler 387 at Re 2e5: drag 8 % under two tunnels, XFOIL the same. NACA 4412 in water: lift too high. Lattice slope 0.109 per degree: high on the four- and five-digit sections and two 6-series; on all twelve, 8 of 12, not shown in general. 108 of 175 absent XFOIL points filled; cfdw-surf-105 is checked against XFOIL. No factor, no product change.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r8-measured-sections/README.md",
+        "docs/proof/xs-r9-lift-slopes/README.md",
+        "docs/proof/xs-r7-cambered-sections/absent-points.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Know how the estimate and the lattice stand against measured drag and lift slopes",
+      "done_when": "rules, typed tables, results committed; no product change",
+      "tier": "T2",
+      "started_at": "2026-12-31T07:45:15Z",
+      "duration_seconds": 9172.0
     }
   ],
   "changes": [
