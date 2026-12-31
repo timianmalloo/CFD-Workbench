@@ -1827,11 +1827,14 @@ public sealed class AuthoringSession : IDisposable
     private (string Revision, string Key, object Plan)? stationMemo, removeMemo;
     /// <summary>The measurement grid of Add and Remove station. Production is 129 eta per interval x 2001 x; a test may set a coarser one before the first plan.</summary>
     internal StationGrid StationGrid { get; set; } = StationGrid.Production;
+    /// <summary>Called before each plan that is measured, and not for a stored one; a test counts the plans and slows them.</summary>
+    internal Action? StationPlanning { get; set; }
 
     private T StationPlan<T>(string revision, string key, Func<T> make) where T : class
     {
         bool remove = key.StartsWith("remove\u001f", StringComparison.Ordinal);
         lock (sync) if ((remove ? removeMemo : stationMemo) is { } memo && memo.Revision == revision && memo.Key == key && memo.Plan is T hit) return hit;
+        StationPlanning?.Invoke();
         var plan = make();
         lock (sync) { if (remove) removeMemo = (revision, key, plan); else stationMemo = (revision, key, plan); }
         return plan;
