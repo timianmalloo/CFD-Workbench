@@ -200,6 +200,97 @@ public abstract record SectionStep
     public sealed record Replace(ReplaceSource Source, ReplaceScope Scope) : SectionStep;
     public sealed record MakeUnique : SectionStep;
     public sealed record Thickness(ThicknessIntent Intent) : SectionStep;
+    /// <summary>
+    /// Sets the edited station's t/c by writing the Thickness curve alone (m12c §11.4.1, Ruling 390); every other station of the
+    /// foil keeps its t/c. With <paramref name="Change"/>, <paramref name="Ratio"/> is added to the t/c the station has when the
+    /// step lands, so two queued changes are two steps. With <paramref name="AllStations"/> the edited station takes the same value and
+    /// every other station moves by the same difference, so nothing swings between them (Ruling 420). A refusal carries its sentence (<see cref="StationThickness"/>).
+    /// </summary>
+    public sealed record StationThickness(double Ratio, bool Change = false, bool AllStations = false) : SectionStep;
+}
+
+/// <summary>
+/// What a station-thickness step did, for its receipt. The span is where the Thickness curve changed; ratios are t/c. Lowest and highest are
+/// the signed changes of the wing's t/c between root and tip: a step that thickens one station can thin the wing between two others.
+/// </summary>
+public sealed record StationThicknessChange(double Eta, double Before, double After, double ChangedEtaStart, double ChangedEtaEnd,
+    double MaxThicknessRatio, bool IntentChanged)
+{
+    /// <summary>How many stations moved: 1, or every station of the foil by the same amount.</summary>
+    public int Stations { get; init; } = 1;
+    public double LowestChange { get; init; }
+    public double HighestChange { get; init; }
+}
+
+/// <summary>The refusals of <see cref="SectionStep.StationThickness"/> (m12c §11.4.1): the codes and the one definition of their sentences.</summary>
+public static class StationThickness
+{
+    public const string Range = "STATION-THICKNESS-RANGE";
+    public const string Locked = "STATION-THICKNESS-LOCKED";
+    public const string Held = "STATION-THICKNESS-HELD";
+    public const string Between = "STATION-THICKNESS-BETWEEN";
+    public const string Swing = "STATION-THICKNESS-SWING";
+    public const string Outside = "STATION-THICKNESS-OUTSIDE";
+
+    /// <summary>
+    /// The bound on what a step may do between the stations, as a share of the step: how far the t/c may move against it, and how far with it.
+    /// Product numbers of the geometry lens (2026-12-30); the Owner may tighten them. With the other stations held the curve has no other
+    /// way through close or many stations, and a fairness term does not cure it (measured by the lens).
+    /// </summary>
+    public const double LargestAgainst = 0.5, LargestWith = 1.5;
+
+    // Rounding of the curve's evaluation, in t/c: the residual that the fit accepts.
+    internal const double Rounding = 1e-9;
+
+    /// <summary>Whether the change between the stations, <paramref name="lowest"/> to <paramref name="highest"/>, is within the bound for a step of this size.</summary>
+    internal static bool WithinBound(double step, double lowest, double highest)
+    {
+        var (against, with) = step >= 0 ? (-lowest, highest) : (highest, -lowest);
+        return against <= LargestAgainst * Math.Abs(step) + Rounding && with <= LargestWith * Math.Abs(step) + Rounding;
+    }
+
+    /// <summary>Whether a step asks for the t/c that the station already has. It is not an edit: no step is made and no byte is rewritten.</summary>
+    public static bool AsksForPresent(double present, SectionStep.StationThickness step) => Math.Abs(step.Change ? step.Ratio : step.Ratio - present) <= Rounding;
+
+    /// <summary>
+    /// The keys of <see cref="Exception.Data"/> on a refusal: the target t/c (double), the names of the stations that could not hold, and the
+    /// change between the stations as <see cref="Changes"/> writes it (null when the refusal is another).
+    /// </summary>
+    public const string TargetKey = "StationThicknessTarget", StationsKey = "StationThicknessStations", ChangesKey = "StationThicknessChanges";
+
+    /// <summary>The lowest and the highest change of the t/c along the wing, in % of the chord: "−0.12 to +0.50 %".</summary>
+    public static string Changes(double lowest, double highest)
+    {
+        static string Signed(double ratio)
+        {
+            string text = Math.Abs(ratio * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            return text == "0.00" ? text : (ratio < 0 ? "−" : "+") + text;
+        }
+        return $"{Signed(lowest)} to {Signed(highest)} %";
+    }
+
+    private static string Names(IReadOnlyList<string> stations) => stations.Count < 2 ? string.Concat(stations)
+        : string.Join(", ", stations.Take(stations.Count - 1)) + " and " + stations[^1];
+
+    private const string WayOn = "Choose All stations in Properties to change every station by the same amount.";
+
+    /// <summary>The sentence of a refusal, with the target as <paramref name="value"/>, written in the unit of the entry.</summary>
+    public static string Refusal(string code, string station, string value, IReadOnlyList<string> stations, string? changes) => code switch
+    {
+        Range => "t/c must stay above 0 % and below 100 %.",
+        Held => $"{station} can't be set to {value}: {Names(stations)} could not keep {(stations.Count == 1 ? "its" : "their")} t/c. Nothing changed. " + // COPY-1987
+            WayOn,
+        Locked => $"{station} can't be set to {value}: a lock or a limit on the Thickness curve holds it. Nothing changed. " +                   // COPY-1988
+            "It is written in the .foil file, and this app can't change it.",
+        Between => $"{station} can't be set to {value}: between the stations the wing's t/c would go below 0 % or above 100 %. Nothing changed. " + // COPY-1990
+            "Try a smaller change.",
+        Swing => $"{station} can't be set to {value} alone: with the other stations held, the thickness between the stations would swing by {changes} of chord, " + // COPY-1990
+            "too far from the change you asked for. " +
+            "Nothing changed. " + WayOn,
+        Outside => $"{station} can't be set to {value} with all stations: {Names(stations)} would go below 0 % or above 100 %. Nothing changed. " + // COPY-1990
+            $"Choose This station to change {station} alone.",
+        _ => throw new ArgumentOutOfRangeException(nameof(code))
+    };
 }
 
 /// <summary>
@@ -210,7 +301,13 @@ public sealed record BlendMatch(string Profile, IReadOnlyList<int> Assignments, 
     double RecordDeviation, double SurfaceDeviationMeters, double SurfaceEta, double LimitMeters, int SharedSpans);
 
 public sealed record SectionStepReport(string Kind, double MaxChange, string MaxChangeOracle, int UpperPoints, int LowerPoints,
-    ImportReport? Import, ThicknessProposal? Thickness, IReadOnlyList<string> RowsRemoved, IReadOnlyList<BlendMatch>? Matches = null);
+    ImportReport? Import, ThicknessProposal? Thickness, IReadOnlyList<string> RowsRemoved, IReadOnlyList<BlendMatch>? Matches = null)
+{
+    /// <summary>Set by a station-thickness step; null on every other kind.</summary>
+    public StationThicknessChange? StationThickness { get; init; }
+    /// <summary>The station's t/c that an earlier step had set and that Keep current thickness dropped (m12c §11.4.1); else null.</summary>
+    public double? DroppedThickness { get; init; }
+}
 
 public sealed record SectionDraftView(string DraftId, string BaseAcceptedId, int Assignment, string Profile,
     SectionScope Scope, ThicknessIntent Intent, long Generation, int Cursor, int StepCount, byte[] Bytes, SectionStepReport? Last);

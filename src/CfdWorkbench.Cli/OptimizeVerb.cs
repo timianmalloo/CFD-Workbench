@@ -25,7 +25,8 @@ internal static class OptimizeVerb
         bool UnfreezeThickness,
         bool IncludeRootBendingProxy,
         IReadOnlyList<OptimizationOperatingPoint>? Points,
-        bool RootBendingStated = false);
+        bool RootBendingStated = false,
+        double? MaxTipDeflectionPercentSemispan = null);
 
     internal static async Task<int> RunOptimizeAsync(string[] args, TextWriter output, AnalysisHost? analysis, CancellationToken cancellation)
     {
@@ -80,7 +81,8 @@ internal static class OptimizeVerb
                 MaxEvaluations: spec.MaxEvaluations,
                 WallBudgetSeconds: spec.WallBudgetSeconds,
                 Seed: spec.Seed,
-                GoalStateRef: spec.Points is null ? goalRef : null);
+                GoalStateRef: spec.Points is null ? goalRef : null,
+                MaxTipDeflectionPercentSemispan: spec.MaxTipDeflectionPercentSemispan);
 
             var preview = OptimizationValidator.BuildPreview(session, analysis.Method, req);
             if (!preview.CanQueue || preview.Definition is null)
@@ -142,8 +144,9 @@ internal static class OptimizeVerb
                 terminationReason = outcome.TerminationReason,
                 evaluationsRun = outcome.EvaluationsRun,
                 feasibleCount = outcome.FeasibleCount,
-                notJudged = OptimizationCopy.ResultStatement(outcome.Experiment.Definition.Variables, outcome.NotJudgedStatement),
-                stiffnessRefusals = outcome.StiffnessRefusals,
+                notJudged = OptimizationCopy.RecordStatement(outcome.Experiment, session.AcceptedSourceOf),
+                stiffnessRule = StiffnessRuleOf(outcome.Experiment),
+                stiffnessRefusals = StiffnessScreen.Count(outcome.Experiment),
                 candidateCount = outcome.CandidateCount,
                 candidates = outcome.Experiment.Candidates.Select(c => new
                 {
@@ -195,7 +198,10 @@ internal static class OptimizeVerb
                     definitionHash = item.Experiment.DefinitionHash,
                     tier = item.Experiment.Definition.Tier,
                     evaluations = item.Experiment.Evaluations.Count,
-                    candidates = item.Experiment.Candidates.Count
+                    candidates = item.Experiment.Candidates.Count,
+                    stiffnessRule = StiffnessRuleOf(item.Experiment),
+                    stiffnessRefusals = StiffnessScreen.Count(item.Experiment),
+                    statement = OptimizationCopy.RecordStatement(item.Experiment, session.AcceptedSourceOf)
                 })
             });
             return 0;
@@ -205,6 +211,17 @@ internal static class OptimizeVerb
             await Cli.WriteAsync(output, new { schemaVersion = 1, code = ex.Code, reason = ex.Reason ?? ex.Message });
             return Cli.ExitForCode(ex.Code);
         }
+    }
+
+    /// <summary>The rule as the record stores it. A rule that is only inferred from an older record's codes reads "not-recorded".</summary>
+    private static object StiffnessRuleOf(OptimizationExperiment record)
+    {
+        var reading = StiffnessScreen.Read(record);
+        return new
+        {
+            rule = reading.Stored?.Rule ?? (reading.State == StiffnessScreenState.NotNeeded ? "none" : "not-recorded"),
+            maxTipDeflectionPercentSemispan = reading.Stored?.MaxTipDeflectionPercentSemispan
+        };
     }
 
     private static CliOptimizeSpec ParseSpec(string? json)
@@ -239,6 +256,7 @@ internal static class OptimizeVerb
             bool proxy = root.TryGetProperty("includeRootBendingProxy", out var rp) ? rp.GetBoolean() : OptimizationValidator.RootBendingLimitByDefault;
             // Ruling 334 T3-4: a bending limit written into the spec is one the designer stated; left out, it is the default.
             bool proxyStated = rp.ValueKind == JsonValueKind.True;
+            double? tipLimit = root.TryGetProperty("maxTipDeflectionPercentSemispan", out var td) ? td.GetDouble() : null;
 
             List<OptimizationOperatingPoint>? pts = null;
             if (root.TryGetProperty("points", out var ptsEl) && ptsEl.ValueKind == JsonValueKind.Array)
@@ -260,7 +278,7 @@ internal static class OptimizeVerb
                 }
             }
 
-            return new CliOptimizeSpec(name, tier, temp, sal, maxEvals, wall, seed, unfreeze, proxy, pts, proxyStated);
+            return new CliOptimizeSpec(name, tier, temp, sal, maxEvals, wall, seed, unfreeze, proxy, pts, proxyStated, tipLimit);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {

@@ -34,8 +34,8 @@ internal sealed class CfdStartGate : IDisposable
             {
                 var log = CfdRunLog.Read(folder);
                 if (log.State == CfdRunLogState.InFlight && CfdRunLogHold.IsRunHere(folder)) continue;
-                // An act on the folder (a trim, a close) owns the log for a moment only; a run owns it to its end.
-                for (int look = 1; look < Looks && log.State is CfdRunLogState.InFlight or CfdRunLogState.CannotTell; look++)
+                // An act on the folder (a trim, a close) owns the log for a moment only; a run owns it to its end. A foreign hold is waited out in the read itself.
+                for (int look = 1; look < Looks && log.State == CfdRunLogState.InFlight; look++)
                 {
                     await Task.Delay(Pause, ct).ConfigureAwait(false);
                     log = CfdRunLog.Read(folder);

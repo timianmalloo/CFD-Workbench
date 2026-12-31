@@ -20,11 +20,12 @@ namespace CfdWorkbench.Desktop;
 /// Front · looking aft: the Front camera over the placed surface (starboard on the viewer's left), the dihedral curve on
 /// the leading-edge line with its points on the starboard half, and the t/c lane on the band's span axis (tip ← root).
 /// Side · from starboard: every authored section at its true placement (nose right), the selected station at full weight
-/// with its chip, and the twist lane root → tip with a zero line. The band is a <see cref="SurfaceRenderer"/> (the
+/// with its chip, on request the camber line of the selected station or of every authored one, and the twist lane root → tip with a zero
+/// line. The band is a <see cref="SurfaceRenderer"/> (the
 /// content child, so the mesh, mirror and camera have one render path); this control draws what lies under it (the
 /// viewport, the centre or ground line) and, on an overlay child, everything over it. Geometry comes only from the mesh
-/// (<see cref="WorkbenchController.Surface"/>), the channel points (<see cref="WorkbenchController.CurveFor"/>) and
-/// <see cref="Placement.Frame"/> for the probe; this control applies a camera and an axis mapping, nothing else.
+/// (<see cref="WorkbenchController.Surface"/>), the channel points (<see cref="WorkbenchController.CurveFor"/>),
+/// <see cref="Placement.Frame"/> for the probe and <see cref="Placement.Sections"/> for the camber lines; this control applies a camera and an axis mapping, nothing else.
 /// </summary>
 public sealed class ElevationView : Control
 {
@@ -182,6 +183,7 @@ public sealed class ElevationView : Control
         source.SurfaceChanged += Update;
         source.CameraChanged += OnCameraChanged;
         source.LayersChanged += OnLayersChanged;
+        source.CamberLinesChanged += Redraw;
     }
 
     private void Unsubscribe(WorkbenchController source)
@@ -190,6 +192,7 @@ public sealed class ElevationView : Control
         source.SurfaceChanged -= Update;
         source.CameraChanged -= OnCameraChanged;
         source.LayersChanged -= OnLayersChanged;
+        source.CamberLinesChanged -= Redraw;
     }
 
     // Reading AnalysisView refreshes the controller's LayerSet before this elevation redraws it.
@@ -457,6 +460,36 @@ public sealed class ElevationView : Control
     }
 
     public static string StationName(int index, double eta) => StationNames.Of(index, eta);
+
+    // ---------------------------------------------------------------- the camber lines (Side; m12c §11.4.1)
+
+    /// <summary>One drawn camber line: its station, whether it is the selected one at full weight, and its points in band pixels.</summary>
+    public readonly record struct CamberLine(int Station, bool Full, Point[] Points);
+
+    /// <summary>
+    /// The camber lines the side band draws: with "all stations", one for each authored station and none between them; else that of the
+    /// selected station. Each is Core's PlacedCamber under this view's camera, never a mean of the drawn outline's points. None in Section
+    /// mode, and none while the view draws a foil that no finished edit holds yet, or a mesh older than the accepted foil.
+    /// </summary>
+    public IReadOnlyList<CamberLine> CamberLines()
+    {
+        if (!CamberDrawable || controller!.AcceptedSourceBytes is not { } source || Camera is not { } camera) return [];
+        int? selected = controller.Selection is Selection.Station station ? station.Index : null;
+        if (!controller.ShipLinesShown && !(controller.SideCamberShown && selected is not null)) return [];
+        // simplify: sampled on the UI thread at the first draw of a revision; ceiling: 57 ms for six profiles in Debug (2026-12-30). Upgrade when
+        // a foil with more profiles makes that draw noticeable: sample beside the mesh, off the UI thread.
+        if (StationSamples.Stations(source) is not { } stations) return [];
+        return Enumerable.Range(0, stations.Count).Where(index => controller.ShipLinesShown || index == selected).OrderBy(index => index == selected)
+            .Select(index => new CamberLine(index, index == selected, stations[index].PlacedCamber.Select(point => camera.Project(point, BandRect.Size)).ToArray())).ToArray();
+    }
+
+    private bool CamberDrawable => !IsFront && controller is { Section: null, Draft: null, SurfaceUpdating: false, Inspection: not null };
+
+    internal Pen CamberPen(CamberLine line) => SectionLines.Camber((line.Full ? InkBrush : FoilEdgeBrush) ?? FoilBrush ?? Brushes.White, line.Full ? SectionLines.FullWidth : SectionLines.Width);
+
+    /// <summary>COPY-1996 while the side camber line is on and no station is selected, else null.</summary>
+    public string? CamberNote => !IsFront && controller is { Section: null, Inspection: not null, SideCamberShown: true, ShipLinesShown: false } &&
+        controller.Selection is not Selection.Station ? "Select a station to see its camber line." : null;
 
     // ---------------------------------------------------------------- the inspection slice (design 5.2: Front line, Side outline and chip)
 
@@ -1175,8 +1208,17 @@ public sealed class ElevationView : Control
         }
     }
 
+    private bool outlinesMuted;
+
     private void Redraw()
     {
+        // With every camber line drawn the outlines are reference geometry: thin, in the mute colour, under the lines (Marine-CAD lens).
+        bool muted = controller?.ShipLinesShown == true && CamberDrawable;
+        if (muted != outlinesMuted)
+        {
+            outlinesMuted = muted;
+            StyleBand();
+        }
         InvalidateVisual();
         overlay.InvalidateVisual();
     }
@@ -1187,8 +1229,8 @@ public sealed class ElevationView : Control
         bool front = IsFront;
         band.BackgroundBrush = null;   // this control draws the viewport, and the centre or ground line under the band
         band.FoilBrush = front ? FoilBrush : null;
-        band.FoilEdgeBrush = front ? null : FoilEdgeBrush;
-        band.StationBrush = SelectionBrush;
+        band.FoilEdgeBrush = front ? null : outlinesMuted ? MuteBrush : FoilEdgeBrush;
+        band.StationBrush = outlinesMuted ? null : SelectionBrush;
         band.MuteBrush = null;         // no intermediate sections in an elevation
         var fill = front ? Mix(ShadeGrazingBrush, ShadeLitBrush, FrontFill) : null;
         band.ShadeGrazingBrush = fill;
@@ -1256,7 +1298,13 @@ public sealed class ElevationView : Control
         using (context.PushOpacity(certified ? 1 : .35))
         {
             if (IsFront) DrawFrontBand(context, brushes);
-            else DrawSideChips(context);
+            else
+            {
+                using (context.PushClip(band))
+                    foreach (var line in CamberLines())
+                        context.DrawGeometry(null, CamberPen(line), Open(line.Points));
+                DrawSideChips(context);
+            }
             DrawSlice(context);
             if (controller.IsAnalysis && controller.Surface is { } surface && Camera is { } camera)
                 ElevationDepthLayer.Draw(context, controller.LayerSet.FirstOrDefault(l => l.Id == "depth-band"),
@@ -1265,6 +1313,7 @@ public sealed class ElevationView : Control
             DrawLane(context, brushes, plan);
         }
         Plate(context, LaneCaption, new Point(PlateInset, band.Bottom + 6), InkBrush ?? foil, left: true);
+        if (CamberNote is { } note) Plate(context, note, new Point(PlateInset, band.Bottom - 30), mute, left: true);
         if (ScaleText is { } scale) Plate(context, scale, new Point(Bounds.Width - PlateInset, band.Bottom - 30), mute, left: false);
         if (hoveredPoint is { } hovered && LayerFor(hovered.Curve) is { } hoverLayer) hoverLayer.DrawHoverRing(context, hovered, mute);
         if (Focused() is { } focus && LayerFor(focus.Curve) is { } focusLayer) focusLayer.DrawFocusRing(context, focus, FocusBrush ?? Brushes.White);
@@ -1355,13 +1404,16 @@ public sealed class ElevationView : Control
         }
     }
 
-    private static StreamGeometry Polygon(Point[] points)
+    private static StreamGeometry Polygon(Point[] points) => Path(points, closed: true);
+    private static StreamGeometry Open(Point[] points) => Path(points, closed: false);
+
+    private static StreamGeometry Path(Point[] points, bool closed)
     {
         var geometry = new StreamGeometry();
         using var open = geometry.Open();
         open.BeginFigure(points[0], false);
         for (int i = 1; i < points.Length; i++) open.LineTo(points[i]);
-        open.EndFigure(true);
+        open.EndFigure(closed);
         return geometry;
     }
 

@@ -116,13 +116,28 @@ public static class CfdRunLog
         return null;
     }
 
+    private const int SharingViolation = unchecked((int)0x80070020), ReadTries = 10;
+    private static readonly TimeSpan ReadPause = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// The one open of the log for reading. A virus scanner or a viewer can keep it for a moment, so a sharing refusal is tried again for a second;
+    /// any other failure is given at once.
+    /// </summary>
+    internal static FileStream OpenToRead(string caseDirectory)
+    {
+        for (int i = 1; ; i++)
+        {
+            try { return new FileStream(PathOf(caseDirectory), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); }
+            catch (IOException e) when (e.HResult == SharingViolation && i < ReadTries) { Thread.Sleep(ReadPause); }
+        }
+    }
+
     /// <summary>Reads the log of a case folder, taking no lock and blocking no writer. The answer is advice: an act judges again under its own hold.</summary>
     public static CfdRunLogReading Read(string caseDirectory)
     {
-        string path = PathOf(caseDirectory);
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            using var stream = OpenToRead(caseDirectory);
             bool owned = false;
             try { _ = RandomAccess.Read(stream.SafeFileHandle, new byte[1], LockOffset); }
             catch (IOException e) when (e.HResult == LockViolation) { owned = true; }
@@ -141,7 +156,7 @@ public static class CfdRunLog
     {
         try
         {
-            using var stream = new FileStream(PathOf(caseDirectory), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            using var stream = OpenToRead(caseDirectory);
             return Encoding.UTF8.GetString(ReadAll(stream)).Contains("\"runId\":\"" + runId + "\"", StringComparison.Ordinal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
@@ -327,7 +342,7 @@ public sealed class CfdRunLogHold : IDisposable
     /// <summary>The file now, through a handle of its own: this one only writes. Nobody else can write while it is held.</summary>
     private byte[] Lines()
     {
-        using var reader = new FileStream(CfdRunLog.PathOf(CaseDirectory), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        using var reader = CfdRunLog.OpenToRead(CaseDirectory);
         return CfdRunLog.ReadAll(reader);
     }
 

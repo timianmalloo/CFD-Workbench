@@ -97,6 +97,49 @@ public static class SectionEditorTests
             if (!fixture.Button("ModeFinishButton").IsEffectivelyVisible || !fixture.Button("ModeCancelButton").IsEffectivelyVisible)
                 throw new Exception("Mode actions are not in the realized surface");
         });
+        DesktopChecks.Check("SectionView_Drag_HidesLinesFromFirstMovement", () =>
+        {
+            fixture.Reset();
+            void Draw() { fixture.Canvas.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using var frame = PropertiesCellsTests.Render(fixture.Window, 1); }
+            (int Outline, int Camber) Lines() { Draw(); return (fixture.Canvas.DrawnStationOutline.Count, fixture.Canvas.DrawnCamberLine.Count); }
+            if (Lines() is not (2, > 100)) throw new Exception($"at rest: {Lines()}");
+            var before = fixture.Canvas.DrawnCamberLine.ToArray();
+            var point = fixture.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
+            var from = fixture.Local(point);
+            var pointer = fixture.Press(from);
+            if (Lines() is not (2, > 100)) throw new Exception($"the press that selects hid them: {Lines()}");
+            fixture.Move(pointer, from + new Vector(0, -20));
+            if (Lines() is not (0, 0)) throw new Exception($"while the point moves: {Lines()}");
+            fixture.Release(pointer, from + new Vector(0, -20));
+            WaitUntil(() => fixture.Controller.Section is { Draft.StepCount: 1, Assessment: not null } && !fixture.Controller.SectionStepPending);
+            if (Lines() is not (2, > 100)) throw new Exception($"after the release: {Lines()}");
+            // CamberLine_AfterPointDrag_IsTheNewStepsSamples: raising the upper surface moved the line, to Core's samples of the new step.
+            var draft = fixture.Controller.Section!.Draft;
+            var sample = Placement.Sections(draft.Bytes, [0], Enumerable.Range(0, 201).Select(index => (1 - Math.Cos(Math.PI * index / 200)) / 2).ToArray(), CancellationToken.None)[0];
+            var after = fixture.Canvas.DrawnCamberLine;
+            for (int index = 0; index < after.Count; index++)
+                if (Point.Distance(after[index], fixture.Canvas.ModelToScreen(sample.X[index], sample.Camber[index])) > 1e-6) throw new Exception($"point {index} is not the new step's sample");
+            if (before.Zip(after).Max(pair => Math.Abs(pair.First.Y - pair.Second.Y)) < 1) throw new Exception("the drag did not move the camber line");
+        });
+        DesktopChecks.Check("SectionEditor_StripThumbnail_WholeOutlineLiesInsideItsBox", () =>
+        {
+            fixture.Reset();
+            fixture.Window.UpdateLayout();
+            var box = fixture.View.GetVisualDescendants().OfType<SectionThumb>().First().Bounds.Size;
+            if (box.Width <= 16 || box.Height <= 0) throw new Exception($"no box: {box}");
+            foreach (double thickness in new[] { 0.09, 0.20 })
+                foreach (double camber in new[] { 0, 0.02, 0.06, -0.04 })
+                {
+                    double Half(double x) => thickness * 5 * (0.2969 * Math.Sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+                    var xs = Enumerable.Range(0, 101).Select(index => (1 - Math.Cos(Math.PI * index / 100)) / 2).ToArray();
+                    ProfilePoint[] Side(double sign) => xs.Select(x => new ProfilePoint(x, 4 * camber * x * (1 - x) + sign * Half(x))).ToArray();
+                    var profile = new CfdWorkbench.Core.ProfileView("t", "t", [], [], Side(1), Side(-1), "closed");
+                    var points = SectionThumb.Outline(profile, box).SelectMany(curve => curve).ToArray();
+                    // The stroke is 1.5 px wide, so its middle stays that far inside.
+                    if (points.Any(point => point.X < 0.75 || point.X > box.Width - 0.75 || point.Y < 0.75 || point.Y > box.Height - 0.75))
+                        throw new Exception($"t/c {thickness:P0}, camber {camber:P0}: y {points.Min(point => point.Y):F1} to {points.Max(point => point.Y):F1} in a box {box.Height:F1} high");
+                }
+        });
         DesktopChecks.Check("SectionEditor_StripThumbnails_OnePerStationCurrentMarked", () =>
         {
             fixture.Reset();

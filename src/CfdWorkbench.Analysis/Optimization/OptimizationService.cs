@@ -20,15 +20,7 @@ public sealed record OptimizationRunOutcome(
     bool StoppedAtDocSize,
     double WallMs,
     double? CancelLatencyMs,
-    string? NotJudgedStatement = null)
-{
-    /// <summary>The designs the stiffness screen refused, as softer or as not to be sized, counted from the stored codes (FR-204).</summary>
-    public int StiffnessRefusals => Experiment.Evaluations.Count(IsStiffnessRefusal);
-
-    internal static bool IsStiffnessRefusal(OptimizationEvaluation evaluation) =>
-        evaluation.RefusalCode == OptimizationEngine.StiffnessDeflectionCode ||
-        evaluation.RefusalCode?.StartsWith("STIFFNESS-", StringComparison.Ordinal) == true;
-}
+    string? NotJudgedStatement = null);
 
 /// <summary>
 /// Dedicated local-tier multipoint optimization service (docs/design/local-optimization.md §2-3).
@@ -131,7 +123,7 @@ public sealed class OptimizationService
         double? cancelLatencyMs = null;
         int feasible = 0;
         int recorded = 0;
-        string? notJudged = OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints, exp.Definition.Variables);
+        string? notJudged = OptimizationCopy.NotJudgedStatement(exp);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
         OptimizationSearchResult result = await Task.Run(() =>

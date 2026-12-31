@@ -189,7 +189,7 @@ public static class SectionPoints
         return null;
     }
 
-    private static bool HasLengthUnit(string text)
+    internal static bool HasLengthUnit(string text)
     {
         string lower = text.ToLowerInvariant();
         return lower.Contains("mm", StringComparison.Ordinal) || lower.Contains("cm", StringComparison.Ordinal) ||
