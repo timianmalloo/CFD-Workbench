@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
 
 // Steps 2 to 4 of ../plan.md: the surface, the wall layers and the volume of a wing with a closing tip. No solve.
 // Usage: mesher <wing.foil> [--cell um] [--radius mm] [--stack mm] [--lean f] [--n cells] [--ease passes] [--face-end mm] [--tip-cell mm] [--hold cells] [--dense] [--pictures folder] [--plant quad|fold|node|layers]
-//        [--volume] [--angle deg] [--bend share] [--growth g] [--write case folder] [--volume-only]
+//        [--volume] [--angle deg] [--bend share] [--growth g] [--volume-only] [--write case folder] [--su2 file]
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 string? Text(string name) { int k = Array.IndexOf(args, name); return k < 0 ? null : args[k + 1]; }
 double Number(string name, double other) => Text(name) is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : other;
@@ -195,7 +197,14 @@ if (args.Contains("--volume"))
             for (int b = 0; b <= s.S; b++) plan.Line(Enumerable.Range(0, s.C + 1).Select(a => at[s.Core(true, a, b)]).Select(q => (q.X, q.Y)), "#a50");
             plan.Save(Path.Combine(plans, $"T-{name}.svg"));
         }
-    if (Text("--write") is { } folder) mesh.Write(Path.Combine(folder, "constant", "polyMesh"));
+    if (Text("--write") is { } folder)
+    {
+        string poly = Path.Combine(folder, "constant", "polyMesh");
+        Directory.CreateDirectory(poly);
+        StructuredWingMesh.Write(mesh.Product(s, wing.Te(wing.Half) - wing.Le(wing.Half)), name => new StreamWriter(Path.Combine(poly, name), false, new System.Text.UTF8Encoding(false), 1 << 20));
+        Console.WriteLine($"polyMesh written [{clock.Elapsed.TotalSeconds:0} s]");
+    }
+    if (Text("--su2") is { } su2) { mesh.WriteSu2(su2); Console.WriteLine($"su2 written [{clock.Elapsed.TotalSeconds:0} s]"); }
 }
 Console.WriteLine($"{(failed.Count == 0 ? "GREEN" : "RED " + string.Join("; ", failed.Select(f => f.Split(' ')[0])))} [{clock.Elapsed.TotalSeconds:0} s]");
 return failed.Count == 0 ? 0 : 1;

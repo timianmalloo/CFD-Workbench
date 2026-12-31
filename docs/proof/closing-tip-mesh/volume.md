@@ -108,7 +108,7 @@ The angle no longer depends on it. 0.02 fails the aspect ratio at 1.40 um only. 
 
 1. **A ruling on the named rule** "trailing edge rounded by 0.03 mm in the mesh", with the radius and the measured distance in the run record.
 2. **The reference shape:** the gate compares area and bounding box with an STL. It must be the drawn flat tip, not the squared one.
-3. **Reading the mesh.** This program writes binary polyMesh files; the product's layer probe reads text.
+3. **Reading the mesh:** done, see section 9.
 4. **y+ at the edges of the tip face.** The present mesher thins the first cell at the tip because y+ passed 2 there. This one keeps one height everywhere,
    and the lower edge has a radius of 0.004 to 0.008 mm. Expect y+ over the limit there; Inferred.
 5. **The operating point's angle** passed to the mesh, and a decision on trim angles between two solves.
@@ -120,3 +120,18 @@ The angle no longer depends on it. 0.02 fails the aspect ratio at 1.40 um only. 
 
 `bash docs/proof/closing-tip-mesh/checkmesh.sh <out folder> <wing.foil> [--cell 1.15] [--angle 6]` writes the mesh and checks it in WSL (about 90 s). The mesher alone
 with `--volume` takes about 24 s. Pictures: `volume-wake.svg`, `volume-wake-near.svg` (cut at mid span), `T-mid.svg` (the block above the wing, over the tip).
+
+## 9. The mesh as files
+
+Proved on gull 5 at 1.40 um with the wake at 6 degrees: 6,549,476 cells, 6,677,376 points.
+
+- **OpenFOAM (`--write <case folder>`).** The product's own writer, `StructuredWingMesh.Write`, makes the five files from this mesh, so the text form, the order
+  of the faces and the patches `wing` (wall), `symmetry` (symmetryPlane) and `farfield` (patch) are the product's. `checkMesh` reads it: largest angle 61.7,
+  aspect ratio 695, and only the small-determinant count fails.
+- **SU2 (`--su2 <file>`).** Type 12 hexahedra with the same cell order and point numbers, and the markers `wing`, `symmetry` and `farfield`.
+- **Read back by `docs/proof/su2-wing-mesh/wing.py`** of branch `8w/su2-r1-section-mesh`, through `readers.py`, which cuts its loops into steps under a minute and changes
+  no check. Census: 6,549,476 hexahedra, no other cell, **hanging sides 0**. The SU2 file: every element has the orientation SU2 asks for, a positive volume and the
+  faces of its polyMesh cell. Every coordinate and marker is equal. The volume agrees to 7e-15 and the wing area exactly.
+- **Seen red:** with two nodes of one hexahedron exchanged, the read-back refuses the file.
+
+SU2 itself has not opened the file.

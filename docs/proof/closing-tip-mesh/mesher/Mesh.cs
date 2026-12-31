@@ -1,5 +1,5 @@
-using System.Runtime.InteropServices;
 using System.Text;
+using CfdWorkbench.Core.CfdRun;
 
 /// <summary>
 /// The faces of a hexahedral mesh, its measures by block and by join, and the polyMesh files. The measures follow the formulas of
@@ -250,11 +250,13 @@ sealed class Mesh
         return volume / (8 / (9 * Math.Sqrt(3)) * r * r * r + 1e-150);
     }
 
-    /// <summary>constant/polyMesh in OpenFOAM's binary form (32-bit labels, metres), faces in upper-triangular order.</summary>
-    public void Write(string folder)
+    /// <summary>
+    /// The mesh as the product holds one: faces inside first, in upper-triangular order, then the patches wing, symmetry and farfield; metres.
+    /// The product's own writer (StructuredWingMesh.Write) then makes the polyMesh, so names, types, order and text form are the product's.
+    /// </summary>
+    public StructuredWingMeshData Product(Surface s, double tipChordMm)
     {
-        Directory.CreateDirectory(folder);
-        var faces = new List<int>(3 * Cells); var neighbour = new List<int>(3 * Cells);
+        var faces = new List<int>(4 * Cells); var neighbour = new List<int>(3 * Cells);
         Span<(int Other, int Half)> beyond = stackalloc (int, int)[6];
         for (int c = 0; c < Cells; c++)
         {
@@ -264,39 +266,54 @@ sealed class Mesh
             foreach (var (o, h) in beyond[..n]) { faces.Add(h); neighbour.Add(o); }
         }
         var patches = new List<(string Name, string Type, int Start, int Count)>();
-        foreach (var (name, type, tag) in new[] { ("wing", "wall", -1), ("symmetry", "symmetryPlane", -2), ("farfield", "patch", -3) })
+        foreach (var (name, type, tag) in PatchTags)
         {
             int start = faces.Count;
             for (int h = 0; h < other.Length; h++) if (other[h] == tag) faces.Add(h);
             patches.Add((name, type, start, faces.Count - start));
         }
-        string note = $"nPoints:{p.Length}  nCells:{Cells}  nFaces:{faces.Count}  nInternalFaces:{neighbour.Count}";
-        void Put(string name, string cls, string? note, string format, Action<Stream> body)
+        var nodes = new int[4 * faces.Count];
+        for (int k = 0; k < faces.Count; k++) (nodes[4 * k], nodes[4 * k + 1], nodes[4 * k + 2], nodes[4 * k + 3]) = Nodes(faces[k]);
+        return new StructuredWingMeshData
         {
-            using var f = new BufferedStream(File.Create(Path.Combine(folder, name)), 1 << 20);
-            f.Write(Encoding.ASCII.GetBytes($"FoamFile\n{{\n    version     2.0;\n    format      {format};\n    arch        \"LSB;label=32;scalar=64\";\n    class       {cls};\n"
-                + (note is null ? "" : $"    note        \"{note}\";\n") + $"    location    \"constant/polyMesh\";\n    object      {name};\n}}\n\n"));
-            body(f);
-        }
-        static void List<T>(Stream f, T[] values, int count) where T : unmanaged
-        {
-            f.Write(Encoding.ASCII.GetBytes($"{count}\n("));
-            for (int k = 0; k < values.Length; k += 1 << 20) f.Write(MemoryMarshal.AsBytes(values.AsSpan(k, Math.Min(1 << 20, values.Length - k))));
-            f.Write(")\n"u8);
-        }
-        var xyz = new double[3 * p.Length];
-        for (int k = 0; k < p.Length; k++) { xyz[3 * k] = p[k].X * 1e-3; xyz[3 * k + 1] = p[k].Y * 1e-3; xyz[3 * k + 2] = p[k].Z * 1e-3; }
-        Put("points", "vectorField", null, "binary", f => List(f, xyz, p.Length));
-        var offset = new int[faces.Count + 1]; var nodes = new int[4 * faces.Count]; var owner = new int[faces.Count];
-        for (int k = 0; k < faces.Count; k++)
-        {
-            offset[k + 1] = 4 * (k + 1); owner[k] = faces[k] / 6;
-            (nodes[4 * k], nodes[4 * k + 1], nodes[4 * k + 2], nodes[4 * k + 3]) = Nodes(faces[k]);
-        }
-        Put("faces", "faceCompactList", null, "binary", f => { List(f, offset, offset.Length); List(f, nodes, nodes.Length); });
-        Put("owner", "labelList", note, "binary", f => List(f, owner, owner.Length));
-        Put("neighbour", "labelList", note, "binary", f => List(f, neighbour.ToArray(), neighbour.Count));
-        Put("boundary", "polyBoundaryMesh", null, "ascii", f => f.Write(Encoding.ASCII.GetBytes($"{patches.Count}\n(\n" + string.Concat(patches.Select(q =>
-            $"    {q.Name}\n    {{\n        type            {q.Type};\n" + (q.Type == "patch" ? "" : $"        inGroups        1({q.Type});\n") + $"        nFaces          {q.Count};\n        startFace       {q.Start};\n    }}\n")) + ")\n")));
+            X = [.. p.Select(q => q.X * 1e-3)], Y = [.. p.Select(q => q.Y * 1e-3)], Z = [.. p.Select(q => q.Z * 1e-3)],
+            FaceStart = [.. Enumerable.Range(0, faces.Count + 1).Select(k => 4 * k)], FaceNodes = nodes,
+            Owner = [.. faces.Select(h => h / 6)], Neighbour = [.. neighbour], Patches = patches, Cells = Cells,
+            // The counts below describe the C-grid of the present mesher; here they are this mesh's nearest equals and nothing is written of them.
+            WingStations = s.I + 1, Stations = s.I + 1, WallNodesPerSection = s.N + 1, TipChordMeters = tipChordMm * 1e-3,
+            CellColumn = new int[Cells], RadialCells = 0, CoreColumnStart = 0, CoreCells = 0
+        };
     }
+
+    static readonly (string Name, string Type, int Tag)[] PatchTags = [("wing", "wall", -1), ("symmetry", "symmetryPlane", -2), ("farfield", "patch", -3)];
+
+    /// <summary>
+    /// The mesh for SU2 (.su2, text, metres): type 12 hexahedra in the polyMesh's cell order, the same point numbers, and the markers wing,
+    /// symmetry and farfield with type 9 quads, each pointing out of the fluid.
+    /// </summary>
+    public void WriteSu2(string path)
+    {
+        using var f = new StreamWriter(path, false, new UTF8Encoding(false), 1 << 20) { NewLine = "\n" };
+        f.WriteLine("NDIME= 3");
+        f.WriteLine($"NELEM= {Cells}");
+        for (int c = 0; c < Cells; c++)
+        {
+            f.Write("12");
+            for (int k = 0; k < 8; k++) { f.Write(' '); f.Write(hex[8 * c + k]); }
+            f.Write('\n');
+        }
+        f.WriteLine($"NPOIN= {p.Length}");
+        for (int k = 0; k < p.Length; k++) f.WriteLine(FormattableString.Invariant($"{p[k].X * 1e-3:R} {p[k].Y * 1e-3:R} {p[k].Z * 1e-3:R} {k}"));
+        f.WriteLine($"NMARK= {PatchTags.Length}");
+        foreach (var (name, _, tag) in PatchTags)
+        {
+            f.WriteLine($"MARKER_TAG= {name}");
+            f.WriteLine($"MARKER_ELEMS= {other.Count(o => o == tag)}");
+            for (int h = 0; h < other.Length; h++)
+                if (other[h] == tag) { var (n0, n1, n2, n3) = Nodes(h); f.WriteLine($"9 {n0} {n1} {n2} {n3}"); }
+        }
+    }
+
+    /// <summary>The area of the wing patch in square millimetres.</summary>
+    public double WingArea() => Enumerable.Range(0, other.Length).Where(h => other[h] == -1).Sum(h => FaceOf(h).Area.Length);
 }
