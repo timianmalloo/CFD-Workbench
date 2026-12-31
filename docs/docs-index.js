@@ -32957,6 +32957,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "ae8add84f0b01b39dc68613aabca41eb60830221ccf2e6b5251e2b0b2ec605b4"
     },
     {
+      "id": "proof-xs-r7-absent-points",
+      "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
+      "title": "XS r7, second part (rule, before the CFD lens's read): how an XFOIL point that is absent may be filled",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Rulings 430 and 431)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule for filling XFOIL points that did not converge in XS r7: the same problem from other starts first, then interpolation between converged neighbours under two tests, with 240 panels as a check that can only refuse. Nothing was run.",
+      "tags": [
+        "xfoil",
+        "convergence",
+        "section-drag",
+        "cambered-section"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr091-section-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1693f3e27703fb3743555b44ebf0bb72f93418d613c8c6f5cc0f79bf16925069"
+    },
+    {
       "id": "proof-xs-r7-cambered-sections",
       "path": "docs/proof/xs-r7-cambered-sections/README.md",
       "title": "XS r7: the section estimate against XFOIL on the cambered sections of the product",
@@ -33061,7 +33095,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9b41cdb8a651bd204ff9c740c075dbc0d4dee24d87d964ef5039bcf02e9d677d"
+      "sourceSha256": "e33f56f392c76dc72f97daca9d2dbd2354fb428acce1e61ae10abef24d0163be"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38227,5 +38261,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "758f4140310d3d003f1489cd87292b0383b432401b1c284eb7f55e3b640929b2"
+  "graphSha256": "d3b9492a378f206bcc6623d86b27738ccc7cdf5dc8203c7936bcaeb2de45646b"
 };
