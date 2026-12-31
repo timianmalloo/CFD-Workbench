@@ -186,6 +186,9 @@ public sealed record RevisionSnapshotInput(
     double? PitchMomentCm = null,
     double? TipDeflectionPercent = null)
 {
+    /// <summary>Why there is no <see cref="CruiseGlideLd"/>, where the reason is known.</summary>
+    public string? CruiseGlideNotAssessed { get; init; }
+
     /// <summary>The largest lift coefficient that the takeoff estimate assumes for every wing. The row names it.</summary>
     public const double AssumedTakeoffCl = 0.88;
 
@@ -348,7 +351,7 @@ public static class RevisionGoalScorecard
                 : ClassifyTarget(v, taper.Value, metFrac: 0.06, tightFrac: 0.12)));
 
         // 5. Cruise wing-only L/D
-        if (revisions.Any(r => r.CruiseGlideLd.HasValue) || targets.MinCruiseGlideLd.HasValue)
+        if (revisions.Any(r => r.CruiseGlideLd.HasValue || r.CruiseGlideNotAssessed is not null) || targets.MinCruiseGlideLd.HasValue)
         {
             rows.Add(BuildOptionalRow(
                 metricId: "cruise_ld",
@@ -361,7 +364,8 @@ public static class RevisionGoalScorecard
                 formatDelta: d => $"{Signed(d, "0.0")}",
                 classify: v => targets.MinCruiseGlideLd is { } minLd
                     ? (v >= minLd ? GoalSatisfactionKind.Met : v >= minLd * 0.93 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)
-                    : GoalSatisfactionKind.Informational));
+                    : GoalSatisfactionKind.Informational,
+                missing: r => r.CruiseGlideNotAssessed));
         }
 
         // 6. Takeoff speed estimate
@@ -535,7 +539,8 @@ public static class RevisionGoalScorecard
         Func<RevisionSnapshotInput, double?> valueOf,
         Func<double, string> formatValue,
         Func<double, string> formatDelta,
-        Func<double, GoalSatisfactionKind> classify)
+        Func<double, GoalSatisfactionKind> classify,
+        Func<RevisionSnapshotInput, string?>? missing = null)
     {
         double? baseVal = valueOf(revisions[0]);
         var cells = new List<RevisionMetricCell>(revisions.Count);
@@ -549,7 +554,7 @@ public static class RevisionGoalScorecard
             }
             else
             {
-                cells.Add(new RevisionMetricCell(revisions[i].RevisionLabel, "Not evaluated", null, GoalSatisfactionKind.Informational));
+                cells.Add(new RevisionMetricCell(revisions[i].RevisionLabel, missing?.Invoke(revisions[i]) ?? "Not evaluated", null, GoalSatisfactionKind.Informational));
             }
         }
 

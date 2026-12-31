@@ -1737,6 +1737,8 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2407 | ~ `<taper>` (+/-6%) — proposed — tv-r2, 2026-12-30 (Target of the taper row when the brief states a taper; `<=` or `>=` when it states a limit) |
 | COPY-2408 | `<target>` (default) — proposed — tv-r2, 2026-12-30 (a target that nobody stated: the row shows it by name and has no verdict) |
 | COPY-2409 | Takeoff point — proposed — tv-r2, 2026-12-30 (label in the notebook's metric strip, was "Takeoff": the cell shows the speed of the takeoff point, not an estimate) |
+| COPY-2480 | Not assessed: it left out the induced drag — proposed — tv-r2, 2026-12-30 (in place of a stored L/D or drag of the notebook from before this round: scorecard, comparison, goal row, chart) |
+| COPY-2481 | Not shown: this answer used a lift-to-drag ratio that left out the induced drag — proposed — tv-r2, 2026-12-30 (in place of a stored model answer about such a candidate, on the screen and in what a later request sends) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

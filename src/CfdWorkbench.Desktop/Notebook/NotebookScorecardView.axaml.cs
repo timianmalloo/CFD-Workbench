@@ -85,7 +85,7 @@ public partial class NotebookScorecardView : UserControl
             ComparisonTitleText.Text = $"Tier-0 comparison: {cmp.BaselineId} → {cmp.CandidateId}";
             string ldPart = cmp.DeltaLdPercent is { } dld
                 ? string.Create(Inv, $" · ΔWing-only L/D {dld:+0.0;-0.0;0.0}%")
-                : "";
+                : cmp.LdNotCompared is { } reason ? $" · {reason}" : "";
             ComparisonSummaryText.Text = string.Create(Inv,
                 $"ΔSpan {cmp.DeltaSpanMm:+0.0;-0.0;0.0} mm · ΔArea {cmp.DeltaAreaCm2:+0.0;-0.0;0.0} cm² · Roll inertia {cmp.RollInertiaRatio:0.00}× ({cmp.DeltaRollInertiaPercent:+0.0;-0.0;0.0}%){ldPart}");
         }

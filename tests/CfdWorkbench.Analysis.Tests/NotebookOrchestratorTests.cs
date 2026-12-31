@@ -23,7 +23,32 @@ internal static class NotebookOrchestratorTests
     {
         Check("T_NB_07_LoopbackEndToEnd_UntrustedExcerptFencing_LocalPhysics_RepairCap_Ai03Withhold_AndCancel",
             () => RunEndToEndLoopbackAsync().GetAwaiter().GetResult());
+        Check("TvR2_NotebookRunner_DragHoldsTheInducedPart", () => RunInducedDragAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_TakeoffPassNeedsTheLoad", () => RunTruthfulPointsAsync().GetAwaiter().GetResult());
+    }
+
+    private const string PlainWing = """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""";
+
+    // The strips' forces are in the wing's axes: their sum along the chord is no drag, and it was clamped to 0.
+    private static async Task RunInducedDragAsync()
+    {
+        var brief = FoilReqParser.Parse("""
+            foilreq "1.0" {
+              brief { discipline: wingfoil-surf; skill: advanced; }
+              rider { mass: 85 kg @stated; }
+              water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }
+              envelope { max_span: <= 840 mm hard @stated; }
+              objectives { takeoff_speed: <= 10 kn high @stated; glide_speed: >= 15 kn high @stated; }
+            }
+            """).Document!;
+        var points = (await new NotebookCandidateRunner().EvaluateCandidateAsync(brief, CandidateIntentValidator.Validate(PlainWing).Delta!)).OperatingPoints;
+        string read = string.Join("; ", points.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{p.SpeedKn:0} kn L/D {p.WingOnlyLd:0.0} CL {p.Cl:0.000} CD {p.Cd:0.00000}")));
+        var glide = points.Single(p => p.OpId == "glide");
+        Equal(true, glide.SpeedKn == 15.0 && glide.WingOnlyLd is > 29.5 and < 30.5, read);
+        // The elliptic wing has the least induced drag: CL squared over pi and the aspect ratio of 10.08. The section drag comes on top.
+        Equal(true, glide.Cd > glide.Cl * glide.Cl / (Math.PI * 10.08), read);
+        Equal(true, points.Single(p => p.OpId == "takeoff").WingOnlyLd is > 24.0 and < 25.0, read);
     }
 
     // TV r2: from the brief through the local method to the words of the scorecard.

@@ -19,7 +19,8 @@ public sealed record CandidateComparisonDelta(
     double DeltaAreaCm2,
     double? DeltaLdPercent,
     double DeltaRollInertiaPercent,
-    double RollInertiaRatio);
+    double RollInertiaRatio,
+    string? LdNotCompared = null);
 
 public sealed record RequirementScorecardResult(
     string ReqVersionId,
@@ -152,7 +153,7 @@ public static class RequirementScorecard
         {
             string actual = glideOp.WingOnlyLd is { } ld
                 ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn{NotTrimmed(glideOp)}"
-                : glideOp.UnavailableReason ?? (glideOp.Cd > 0 ? "Unavailable" : DragNotAssessed); // the record holds 0 for no drag
+                : glideOp.DragReason ?? "Unavailable";
             clauses.Add(new ScorecardClauseResult(
                 "op.glide",
                 "Wing-only L/D (glide)",
@@ -268,7 +269,9 @@ public static class RequirementScorecard
                 DeltaAreaCm2: dAreaCm2,
                 DeltaLdPercent: dLdPct,
                 DeltaRollInertiaPercent: dRollPct,
-                RollInertiaRatio: rollRatio);
+                RollInertiaRatio: rollRatio,
+                LdNotCompared: baseGlide?.DragReason is { } before ? $"Wing-only L/D of {baseline.CandidateId}: {before}"
+                    : glideOp?.DragReason is { } after ? $"Wing-only L/D of {candidate.CandidateId}: {after}" : null);
         }
 
         return new RequirementScorecardResult(
@@ -324,7 +327,7 @@ public static class RequirementScorecard
             }
             sb.Append(" alpha=").Append(Fmt(op.AlphaDeg, "0.00")).Append(" deg")
               .Append(" CL=").Append(Fmt(op.Cl, "0.000"))
-              .Append(" CD=").Append(op.Cd > 0 ? Fmt(op.Cd, "0.0000") : "Unavailable_section_drag_missing")
+              .Append(" CD=").Append(op.Cd > 0 ? Fmt(op.Cd, "0.0000") : op.LeftOutInducedDrag ? "Unavailable_induced_drag_left_out" : "Unavailable_section_drag_missing")
               .Append(" Re_MAC=").Append(FmtSci(op.ReMac));
             if (op.WingOnlyLd is { } ld) sb.Append(" wing_only_LD=").Append(Fmt(ld, "0.0"));
             if (op.Ncrit2Ld is { } n2) sb.Append(" Ncrit2_LD=").Append(Fmt(n2, "0.0"));

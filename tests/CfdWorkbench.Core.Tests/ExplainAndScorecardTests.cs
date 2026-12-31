@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Explain;
@@ -12,6 +13,8 @@ internal static class ExplainAndScorecardTests
     private static readonly Regex InternalRuleIdRegex = new(
         @"\b[A-Z]{2,}-\d[A-Za-z0-9-]*",
         RegexOptions.CultureInvariant);
+
+    private static readonly JsonSerializerOptions CamelCase = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     public static void Run()
     {
@@ -249,15 +252,48 @@ internal static class ExplainAndScorecardTests
             var brief = Brief("mass: 85 kg @stated;", "max_span: <= 840 mm hard @stated;");
             // 100 kg on 700 cm2 need CL 0.459 at 15 kn and 0.179 at 24 kn.
             Equal("No target stated | Wing-only L/D 24.6 at 15.0 kn; not trimmed, the lift is 0.87 times the load | Info",
-                Clause(brief, "op.glide", Point("glide", 15.0, 2.4, 0.40) with { WingOnlyLd = 24.6 }));
+                Clause(brief, "op.glide", Point("glide", 15.0, 2.4, 0.40) with { StoredWingOnlyLd = 24.6 }));
             Equal("No target stated | Wing-only L/D 24.6 at 15.0 kn | Info",
-                Clause(brief, "op.glide", Point("glide", 15.0, 2.9, 0.4585) with { WingOnlyLd = 24.6 }));
+                Clause(brief, "op.glide", Point("glide", 15.0, 2.9, 0.4585) with { StoredWingOnlyLd = 24.6 }));
             var drop = Point("steep_drop", 24.0, 0.8, 0.27) with { DepthUnset = false, CpMin = -0.98, Sigma = 1.332, CavMargin = 1.36, VCritKn = 28.0 };
             Equal("sigma / (-Cp_min) >= 1.15 | sigma 1.332, -Cp_min 0.98, margin 1.36, V_crit 28.0 kn; not trimmed, the lift is 1.51 times the load | Not assessed",
                 Clause(brief, "op.cavitation", drop));
             Equal(true, Clause(brief, "op.cavitation", drop with { Cl = 0.179 })!.EndsWith("V_crit 28.0 kn | Pass", StringComparison.Ordinal));
             // A warning stays a warning.
             Equal(true, Clause(brief, "op.cavitation", drop with { CavMargin = 0.9 })!.EndsWith("| Violated", StringComparison.Ordinal));
+        });
+
+        Check("TvR2_StoredGlide_ThatLeftOutTheInducedDrag_IsReadNowhere", () =>
+        {
+            const string words = "Not assessed: it left out the induced drag";
+            var brief = Brief("mass: 85 kg @stated;", "max_span: <= 840 mm hard @stated;");
+            // As the runner wrote it up to this round.
+            var stored = JsonSerializer.Deserialize<CandidateOperatingPointSummary>("""{"opId":"glide","speedKn":15,"alphaDeg":3.17,"cl":0.4585,"cd":0.00881,"wingOnlyLd":56.5,"ncrit2Ld":55,"ncrit4Ld":58,"reMac":500000,"cpMin":null,"sigma":null,"cavMargin":null,"vCritKn":null,"governingEta":0,"hOverCRoot":null,"frH":null,"depthUnset":true,"methodVersion":"cfdw.vlm-strip/1.4.0/panel200-gov400-te3\u002BPanelMethod200p","unavailableReason":null,"solverWallMs":1}""", CamelCase)!;
+            Equal("No target stated | " + words + " | Unavailable", Clause(brief, "op.glide", stored));
+
+            var old = Candidate(stored) with { CandidateId = "v1" };
+            var now = Candidate(Point("glide", 15.0, 2.67, 0.4585) with { StoredWingOnlyLd = 29.8 }) with { CandidateId = "v2" };
+            var card = RequirementScorecard.Evaluate(brief, now.ReqVersionId, now, old);
+            Equal((null, "Wing-only L/D of v1: " + words), (card.Comparison!.DeltaLdPercent, card.Comparison.LdNotCompared));
+            string context = RequirementScorecard.FormatSolverContext(RequirementScorecard.Evaluate(brief, old.ReqVersionId, old), old);
+            Equal(true, !context.Contains("LD=", StringComparison.Ordinal) && !context.Contains("0.0088", StringComparison.Ordinal)
+                && context.Contains(" CD=Unavailable_induced_drag_left_out ", StringComparison.Ordinal), context);
+
+            // The goal scorecard: no verdict and no rank, and the cell says why.
+            var goals = new RevisionGoalTargets("Brief", MinCruiseGlideLd: 20);
+            var report = RevisionGoalScorecard.Compare(goals, [Wing("v1") with { CruiseGlideLd = stored.WingOnlyLd, CruiseGlideNotAssessed = stored.DragReason }, Wing("v2") with { CruiseGlideLd = 29.8 }]);
+            Equal(">= 20.0 | " + words + " Informational | 29.8 Met", Shown(report, "cruise_ld"));
+
+            // The record keeps its bytes: the names in the project file and the stored values do not change.
+            string json = JsonSerializer.Serialize(stored, CamelCase);
+            Equal(true, json.Contains("\"wingOnlyLd\":56.5", StringComparison.Ordinal) && json.Contains("\"cd\":0.00881", StringComparison.Ordinal)
+                && !json.Contains("stored", StringComparison.OrdinalIgnoreCase) && !json.Contains("dragReason", StringComparison.OrdinalIgnoreCase), json);
+
+            // An answer that was written from it is not repeated, to a person or to a model.
+            var turn = new NotebookTurnRecord("t", DateTimeOffset.UnixEpoch, "ai-translation", null, "v1", ["The wing glides at 56.5."]);
+            var session = new NotebookSessionRecord("s", "", DateTimeOffset.UnixEpoch, [], [turn, turn with { CandidateId = "v2" }], [old, now], [], "");
+            Equal("Not shown: this answer used a lift-to-drag ratio that left out the induced drag", NotebookRecords.ShownBody(session, turn));
+            Equal("The wing glides at 56.5.", NotebookRecords.ShownBody(session, session.Turns[1]));
         });
 
         Check("TvR2_NotebookEnvelope_ADefaultGivesNoPass", () =>
@@ -307,7 +343,7 @@ internal static class ExplainAndScorecardTests
         """;
 
     private static CandidateOperatingPointSummary Point(string id, double knots, double alpha, double cl) =>
-        new(id, knots, alpha, cl, 0.02, null, null, null, 5e5, null, null, null, null, 0.0, null, null, true, "vlm-strip/1", null, 1.0);
+        new(id, knots, alpha, cl, 0.02, null, null, null, 5e5, null, null, null, null, 0.0, null, null, true, "vlm-strip/1" + CandidateOperatingPointSummary.TrefftzDragMark, null, 1.0);
 
     private static CandidateIterationRecord Candidate(params CandidateOperatingPointSummary[] points) =>
         NotebookRecords.CreateCandidateRecord(1, "00000000-0000-0000-0000-000000000001",

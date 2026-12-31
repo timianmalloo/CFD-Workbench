@@ -229,7 +229,8 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                 double cl = reference.SRef > 1e-9 && qDyn > 1e-9 ? totalLift / (qDyn * reference.SRef) : 0.0;
 
                 // Induced + profile drag from coupled strips (Ncrit 2 and Ncrit 4 bands).
-                double inducedDrag = ComputeInducedDrag(strips, qDyn);
+                double inducedDrag = Loads.InducedDrag(strips, water.Rho, s => s.YHigh - s.YLow ?? 0).Value
+                    ?? throw new ContractError("ANA-INDUCED-DRAG-UNAVAILABLE", "The lattice gave no induced drag.");
                 double? cdN2 = ComputeTotalCd(strips, inducedDrag, reference.SRef, qDyn, useNcrit4: false);
                 double? cdN4 = ComputeTotalCd(strips, inducedDrag, reference.SRef, qDyn, useNcrit4: true);
                 // Zero in the record means "no drag", as for a point that could not be solved; every reader writes that in words.
@@ -256,10 +257,10 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                     SpeedKn: spec.SpeedKn,
                     AlphaDeg: spec.AlphaDeg,
                     Cl: cl,
-                    Cd: cdMid,
-                    WingOnlyLd: wingOnlyLd,
-                    Ncrit2Ld: ldN2,
-                    Ncrit4Ld: ldN4,
+                    StoredCd: cdMid,
+                    StoredWingOnlyLd: wingOnlyLd,
+                    StoredNcrit2Ld: ldN2,
+                    StoredNcrit4Ld: ldN4,
                     ReMac: reMac,
                     CpMin: depthUnset ? null : cpMin,
                     Sigma: sigma,
@@ -269,7 +270,7 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                     HOverCRoot: hOverC,
                     FrH: frH,
                     DepthUnset: depthUnset,
-                    MethodVersion: $"{wingMethod.Method.Id}/{wingMethod.Method.Version}+PanelMethod200p",
+                    MethodVersion: $"{wingMethod.Method.Id}/{wingMethod.Method.Version}+PanelMethod200p{CandidateOperatingPointSummary.TrefftzDragMark}",
                     UnavailableReason: null,
                     SolverWallMs: opSw.Elapsed.TotalMilliseconds));
             }
@@ -286,10 +287,10 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             SpeedKn: spec.SpeedKn,
             AlphaDeg: spec.AlphaDeg,
             Cl: 0.0,
-            Cd: 0.0,
-            WingOnlyLd: null,
-            Ncrit2Ld: null,
-            Ncrit4Ld: null,
+            StoredCd: 0.0,
+            StoredWingOnlyLd: null,
+            StoredNcrit2Ld: null,
+            StoredNcrit4Ld: null,
             ReMac: spec.SpeedMps * reference.CRef / water.Nu,
             CpMin: null,
             Sigma: null,
@@ -345,15 +346,6 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             new("glide", glideKn, glideKn * DisciplinePresets.KnotsToMps, EstimateAlpha(glideKn)),
             new("steep_drop", dropKn, dropKn * DisciplinePresets.KnotsToMps, EstimateAlpha(dropKn))
         ];
-    }
-
-    private static double ComputeInducedDrag(IReadOnlyList<StripLoad> strips, double qDyn)
-    {
-        // Sum near-field streamwise force Fx across strips (excluding negative numerical noise).
-        double fxSum = 0.0;
-        foreach (var s in strips)
-            fxSum += s.Fx;
-        return Math.Max(0.0, fxSum);
     }
 
     /// <summary>The wing's drag coefficient, or null when any strip has no section drag: a sum over the rest reads too low.</summary>

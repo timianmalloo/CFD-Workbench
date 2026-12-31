@@ -177,19 +177,19 @@ public static class SetupNotebookWave5ExplainTests
               objectives { takeoff_speed: <= 10 kn high @stated; }
             }
             """).Document!;
-        CandidateOperatingPointSummary Point(string id, double knots, double cl, double? ld) =>
-            new(id, knots, 7.5, cl, 0.02, ld, ld, ld, 5e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1", null, 1.0);
-        CandidateIterationRecord Candidate(int ordinal) => NotebookRecords.CreateCandidateRecord(ordinal, "00000000-0000-0000-0000-000000000001",
+        CandidateOperatingPointSummary Point(string id, double knots, double cl, double? ld, bool old) =>
+            new(id, knots, 7.5, cl, 0.02, ld, ld, ld, 5e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1" + (old ? "" : CandidateOperatingPointSummary.TrefftzDragMark), null, 1.0);
+        CandidateIterationRecord Candidate(int ordinal, bool old) => NotebookRecords.CreateCandidateRecord(ordinal, "00000000-0000-0000-0000-000000000001",
             new CandidateIntentDelta(new string('0', 64), 0.84, 0.07, 0.4, 0.11, 0, 0, 0, "cfdw-surf-118", "cfdw-surf-105", []),
-            new string('0', 64), nameof(GeometryStatus.Certified), null, [Point("takeoff", 10, 0.84, 20), Point("glide", 15, 0.40, 24.6), Point("steep_drop", 24, 0.27, 17)]);
+            new string('0', 64), nameof(GeometryStatus.Certified), null, [Point("takeoff", 10, 0.84, 20, old), Point("glide", 15, 0.40, 24.6, old), Point("steep_drop", 24, 0.27, 17, old)]);
 
         var view = new NotebookScorecardView();
         var window = new Window { Content = view, Width = 1280, Height = 820 };
         try
         {
             window.Show();
-            var second = Candidate(2);
-            view.Bind(RequirementScorecard.Evaluate(brief, second.ReqVersionId, second, Candidate(1)), "", "v1");
+            var second = Candidate(2, old: false);
+            view.Bind(RequirementScorecard.Evaluate(brief, second.ReqVersionId, second, Candidate(1, old: true)), "", "v1");
             var wing = new RevisionSnapshotInput("r1", "", 840, 700, 10.08, 130, 52, 11, CruiseGlideLd: 3, TakeoffSpeedKnots: 11.7);
             view.BindGoalComparison(RevisionGoalTargets.FromFoilReq1(brief), [wing, wing with { RevisionLabel = "r2", CruiseGlideLd = 30 }]);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -201,6 +201,7 @@ public static class SetupNotebookWave5ExplainTests
                 Require(drawn.Contains(words), $"Missing '{words}' in: {all}");
             Require(drawn.Count(t => t == "No target stated") == 3, "The glide clause, the taper row and the L/D row name no target: " + all);
             Require(!all.Contains("\u0394Takeoff", StringComparison.Ordinal), "The comparison shows the difference of two goals as a takeoff change: " + all);
+            Require(all.Contains(" \u00b7 Wing-only L/D of v1: Not assessed: it left out the induced drag", StringComparison.Ordinal), "The comparison is silent on the old L/D: " + all);
             // Of all goal rows only the area has a target that is met.
             Require(drawn.Contains("r1 (1 met \u00b7 1 gap)") && drawn.Contains("r2 (1 met \u00b7 1 gap)"), "Counts hold rows without a target: " + all);
         }
