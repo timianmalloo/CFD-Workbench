@@ -141,6 +141,7 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_DefaultComposition", CompositionAsync);
         await Check("WingCouncilCli_Live_CostAndNoTimeLimitInThePreview", LivePreviewAsync);
         await Check("WingCouncilCli_Live_ProgressSkipAndStageFiles", LiveProgressAsync);
+        await Check("WingCouncilCli_Water_NoticeOnTheCouncil", CouncilNoticeAsync);
         await Check("WingCouncilCli_Live_MoneyStopIsATermOfTheConsent", LiveMoneyStopAsync);
         await Check("WingCouncilCli_Live_AnUnwritableStageFileDoesNotEndTheRun", LiveUnwritableAsync);
         if (ran == 0) throw new InvalidOperationException("No matching council CLI tests.");
@@ -743,6 +744,18 @@ internal static class WingCouncilCliTests
         live.Report(new CouncilProgressUpdate("open", "Seat", []) { Seats = seats });
         live.Tick();
         Require(console.ToString().Contains("Waiting for 1 claude-fable-5-2: thinking, 1:15") && !console.ToString().Contains("gemini-4-carbon: done"), console.ToString());
+    }
+
+    /// <summary>The words about a temperature that was not used, or that was taken as Celsius, stand on `wing council` as on `wing brief`.</summary>
+    private static async Task CouncilNoticeAsync(string dir)
+    {
+        await SeedAsync(dir);
+        string unused = await CouncilAsync(dir, new Replay(), 0, "--prompt", "water 16 C and front wing 20 C");
+        Require(unused.Contains("Possible temperature not used for water: '20 C'.") && unused.Contains("Write 'water at 18 C' to state it."), unused);
+        string assumed = await CouncilAsync(dir, new Replay(), 0, "--prompt", "water at 22 degrees");
+        Require(assumed.Contains("' as Celsius because no scale was given."), assumed);
+        string stated = await CouncilAsync(dir, new Replay(), 0, "--prompt", "water at 22 C");
+        Require(!stated.Contains("Possible temperature") && !stated.Contains("as Celsius because"), stated);
     }
 
     private static async Task LiveMoneyStopAsync(string dir)
