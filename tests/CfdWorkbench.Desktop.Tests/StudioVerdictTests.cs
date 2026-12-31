@@ -185,6 +185,7 @@ internal static class StudioVerdictTests
         string unit = Labels.ForceUnit(controller.UnitPreferences);
         Require(unit == "kg" && Shown().Contains("carries 90 kg", StringComparison.Ordinal) && !Shown().Contains(" N ", StringComparison.Ordinal) && !Shown().Contains(" N.", StringComparison.Ordinal), $"one unit, {unit}: {Shown()}");
         studio.FindControl<Button>("StudioUnitsToggleButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(controller, studio);
         Require(Shown().Contains(" lb", StringComparison.Ordinal) && !Shown().Contains(" kg", StringComparison.Ordinal), "the other unit: " + Shown());
     });
 }
