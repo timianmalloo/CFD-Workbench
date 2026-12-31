@@ -12,13 +12,11 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 COUNTED = (1.0, 1.5, 2.0, 3.0)
-DESIGN = {"4412": 0.76 * 4 / 6, "4415": 0.76 * 4 / 6, "641-412": 0.4, "23012": 0.3, "23015": 0.3}
+# The design lift. NACA 44xx: the mean line NACA 64 of Report 824 has 0.76 at 6 % camber, scaled to 4 %. NACA 230xx: 0.30. The others carry it in their name.
+DESIGN = {"4412": 0.76 * 4 / 6, "4415": 0.76 * 4 / 6, "641-412": 0.4, "23012": 0.3, "23015": 0.3, "64-409": 0.4, "642-415": 0.4, "641A212": 0.2, "641-612": 0.6, "632-415": 0.4, "652-415": 0.4, "662-415": 0.4}
 SHOWN = {"0012": 0.3, "641-012": 0.3}  # symmetric: "a few tenths in lift coefficient above and below zero lift" (TN 1945)
-CATALOG = {"4412": "naca-4412", "4415": "naca-4415", "641-412": "naca-64-412", "23012": "naca-23012", "23015": "naca-23015", "0012": "naca-0012", "641-012": "naca-64-012"}
-# The lattice of the product: (slope per degree, angle of zero lift), `probe lattice`, middle strip of a straight wing of aspect ratio 250.
-LATTICE = {"4412": (0.1092, -4.16), "4415": (0.1092, -4.09), "641-412": (0.1093, -2.95), "23012": (0.1095, -0.89), "23015": (0.1095, -0.78), "0012": (0.1095, 0.0), "641-012": (0.1095, 0.0)}
-READING, T_FOUR = 0.0005, 2.776  # Student's t, 95 %, four degrees of freedom
-T = {3: 4.303, 4: 3.182, 5: T_FOUR}
+READING = 0.0005
+T = {2: 12.706, 3: 4.303, 4: 3.182, 5: 2.776, 6: 2.571, 7: 2.447, 8: 2.365, 9: 2.306, 10: 2.262, 11: 2.228, 12: 2.201}  # Student's t, 95 %, by the number of sections
 # NREL/TP-442-7815, NACA 4415, clean: tables B2; B3 and B4; B5 and B6; without run 112, which table B4 prints at Re 0.75e6. Rows (angle, lift) from zero lift to beyond the design lift.
 OHIO = {1.0: ((-4.1, .02), (-2.1, .23), (0.0, .42), (2.1, .63)), 1.25: ((-4.0, .01), (-2.1, .22), (0.0, .44), (0.0, .42), (2.1, .63), (-4.0, .03), (-2.1, .21), (0.0, .42), (2.1, .64)),
         1.5: ((-3.9, .02), (-2.1, .21), (0.0, .42), (2.1, .64), (-3.9, .03), (0.0, .44))}
@@ -105,9 +103,9 @@ def verdict(name, estimate, slopes, u, extra, quiet=False):
     by_section = {s: [table[re][s][0] for re in COUNTED if s in table[re]] for s in DESIGN}
     positive = sum(sum(v) / len(v) > 0 for v in by_section.values() if v)
     above = sum(m - w > 0 for m, w in zip(means, intervals))
-    word = ("HIGH IN GENERAL" if above >= 3 and positive >= 4 else "WITHIN" if all(abs(m) <= w <= 0.03 for m, w in zip(means, intervals)) else "NOT SHOWN")
+    word = ("HIGH IN GENERAL" if above >= 3 and positive >= math.ceil(0.8 * len([v for v in by_section.values() if v])) else "WITHIN" if all(abs(m) <= w <= 0.03 for m, w in zip(means, intervals)) else "NOT SHOWN")
     if not quiet:
-        print(f"\n{name}: {word}; {above} of 4 intervals above zero, {positive} of 5 sections positive")
+        print(f"\n{name}: {word}; {above} of 4 intervals above zero, {positive} of {len([v for v in by_section.values() if v])} sections positive")
         print("  Re (1e6) | mean q | 95 % interval | " + " | ".join(DESIGN))
         for re, m, w in zip(COUNTED, means, intervals):
             cells = [f"{table[re][s][0]:+.1%} {'high' if table[re][s][0] > table[re][s][1] else 'low' if table[re][s][0] < -table[re][s][1] else 'within'}" if s in table[re] else "-" for s in DESIGN]
@@ -118,9 +116,9 @@ def verdict(name, estimate, slopes, u, extra, quiet=False):
 def planted(slopes, u, extra):
     same = verdict("", lambda s, re: slopes.get((s, re)), slopes, u, extra, True)
     more = verdict("", lambda s, re: slopes[s, re] * 1.05 if (s, re) in slopes else None, slopes, u, extra, True)
-    two = verdict("", lambda s, re: slopes[s, re] * (1.05 if s in ("4412", "23012") else 1) if (s, re) in slopes else None, slopes, u, extra, True)
+    two = verdict("", lambda s, re: slopes[s, re] * (1.05 if s in ("4412", "23012", "64-409", "652-415") else 1) if (s, re) in slopes else None, slopes, u, extra, True)
     ok = (same, more, two == "HIGH IN GENERAL") == ("WITHIN", "HIGH IN GENERAL", False)
-    print(f"{'PASS' if ok else 'FAIL'} planted: the measured slopes give {same}; 5 % more gives {more}; 5 % more on two sections gives {two}")
+    print(f"{'PASS' if ok else 'FAIL'} planted: the measured slopes give {same}; 5 % more gives {more}; 5 % more on four sections alone gives {two}")
     return ok
 
 
@@ -134,24 +132,27 @@ def main():
             for r in DictReader(stream):
                 rows[r["source"], r["section"], int(r["re"]) / 1e6, int(r["ncrit"])].append((float(r["alpha"]), float(r["cl"])))
 
+        with open(Path(sys.argv[3]).with_name("lattice.csv"), newline="") as stream:
+            drawn = {r["section"]: (float(r["slope"]), float(r["zero_lift"]) - float(r["frame_turn"] or 0)) for r in DictReader(stream)}
+
         def of(source, ncrit, design=DESIGN, low=0.0):
             def slope(s, re):
-                points = rows[source, CATALOG[s], re, ncrit]
+                points = rows[source, s, re, ncrit]
                 return window(points, design[s], low)[0] if len(points) > 5 else None
             return slope
 
-        verdict("COUNTED the lattice of the product", lambda s, re: LATTICE[s][0], slopes, u, extra)
+        verdict("COUNTED the lattice of the product", lambda s, re: drawn[s][0] if s in drawn else None, slopes, u, extra)
         verdict("COUNTED the estimate, Ncrit 9", of("product", 9), slopes, u, extra)
         verdict("XFOIL 6.99, Ncrit 9", of("xfoil", 9), slopes, u, extra)
         for ncrit in (4, 2):
             verdict(f"shown: the estimate, Ncrit {ncrit}", of("product", ncrit), slopes, u, extra)
         verdict("shown: the estimate, Ncrit 9, window 0 to 0.8", of("product", 9, dict.fromkeys(DESIGN, 0.8)), slopes, u, extra)
-        print("\nzero-lift angle, degrees, and slope per degree at Re 1e6 and 3e6: section | lattice | estimate | XFOIL | slope measured at 1e6 / 3e6")
+        print("\nzero-lift angle in degrees from the axis of the ordinates of TN 1945, and slope per degree at Re 1e6 and 3e6: section | lattice | estimate | XFOIL | slope measured at 1e6 / 3e6")
         for s in (*DESIGN, *SHOWN):
             low, design = (-SHOWN[s], SHOWN[s]) if s in SHOWN else (0.0, DESIGN[s])
-            cells = [f"{LATTICE[s][1]:.2f}, {LATTICE[s][0]:.4f}"]
+            cells = [f"{drawn[s][1]:.2f}, {drawn[s][0]:.4f}" if s in drawn else "-"]
             for source in ("product", "xfoil"):
-                pair = [window(rows[source, CATALOG[s], re, 9], design, low) for re in (1.0, 3.0) if len(rows[source, CATALOG[s], re, 9]) > 5]
+                pair = [window(rows[source, s, re, 9], design, low) for re in (1.0, 3.0) if len(rows[source, s, re, 9]) > 5]
                 cells.append("; ".join(f"{z:.2f}, {a:.4f}" for a, z in pair))
             print(f"{s} | " + " | ".join(cells) + " | " + " / ".join(f"{slopes[s, re]:.4f}" if (s, re) in slopes else "-" for re in (1.0, 3.0)))
     return ok
