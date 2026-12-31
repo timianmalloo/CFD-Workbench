@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T21:14:51Z",
+  "generated": "2026-12-31T21:17:46Z",
   "audit": [
     {
       "actor": null,
@@ -61534,6 +61534,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T21:00:28Z",
       "duration_seconds": 863.0
+    },
+    {
+      "id": "al-01MB6ZEKD5233GNE7R8D7RNGS6",
+      "shortname": "human-turning-2026-12-31",
+      "datetime": "2026-12-31T21:17:46Z",
+      "session": "opus-coord-8w",
+      "prompt": "On the rider form (2026-12-31, 11:38): \"keep turning as a 1st class quality attribute in the rider feel form\".\nOn the rider form (2026-12-31, 11:40): \"the under a minute goal was yours not mine and should be figurative\".\nOn the picture of the closing-tip mesh against the present one (2026-12-31, 12:53): \"this looks great\".",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
