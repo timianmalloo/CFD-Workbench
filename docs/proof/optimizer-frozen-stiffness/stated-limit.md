@@ -68,7 +68,8 @@ dihedral leave 0.4744374699712189 % bit-equal; leading gives 0.549 %, trailing 0
 | zero, a negative value or not a number | refused, `OPT-STIFFNESS-LIMIT-RANGE` | nothing |
 
 No default, no hint and no filled-in value exists. An empty field stays empty. A typed limit is an absolute number for one wing, so
-the field is emptied when a project is opened, closed or seeded. The starting wing's own value in the same
+the field is emptied when a project is opened, closed or seeded, also while it holds the focus. In the same project no
+refresh changes a field that holds the focus. The starting wing's own value in the same
 estimate is a measurement. It is shown only after a person has stated a limit, and never in the field.
 
 **No upper bound.** Any bound would be a number that the engine proposes, and no standard gives one. A high limit may

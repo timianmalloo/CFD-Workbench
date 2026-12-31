@@ -141,6 +141,8 @@ public partial class OptimizeWorkspaceView : UserControl
     public OptimizePanelMode ActiveMode => panelMode;
     public Task ActiveScreening { get; private set; } = Task.CompletedTask;
 
+    private int shownSession = -1;
+
     public void Bind(SweepController? next)
     {
         controller = next;
@@ -353,7 +355,10 @@ public partial class OptimizeWorkspaceView : UserControl
                 OptRootBendingLimitBox.Text = controller.OptRootBendingLimitStated && controller.OptRootBendingLimit is { } statedLimit
                     ? statedLimit.ToString("0.00", CultureInfo.InvariantCulture)
                     : "";
-            if (controller.OptTipDeflectionInputError is null && !OptTipDeflectionLimitBox.IsFocused)
+            // A field with the focus is the person's; only a new project empties it, or the next draft would read the last wing's limit again.
+            bool newProject = shownSession != controller.SessionsBound;
+            shownSession = controller.SessionsBound;
+            if (newProject || (controller.OptTipDeflectionInputError is null && !OptTipDeflectionLimitBox.IsFocused))
                 OptTipDeflectionLimitBox.Text = controller.OptTipDeflectionLimit?.ToString("R", CultureInfo.InvariantCulture) ?? "";
         }
         finally { syncingControls = false; }

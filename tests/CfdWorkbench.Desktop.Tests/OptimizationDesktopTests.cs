@@ -510,7 +510,8 @@ public static class OptimizationDesktopTests
     }
 
     /// <summary>OP r2b. A tip deflection limit is an absolute number for one wing. It does not stand in the field of the next project, whether
-    /// that one is opened, seeded, or left by closing the last.</summary>
+    /// that one is opened, seeded, or left by closing the last, and also when the field holds the focus. In the same project a refresh leaves
+    /// the text under the person's hands alone.</summary>
     private static void T_Fr204_LimitOfTheNextProject()
     {
         var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 10, NChord = 2 }));
@@ -538,20 +539,42 @@ public static class OptimizationDesktopTests
                 ("closed", controller.CloseFoil)
             })
             {
-                foreach (string typed in new[] { "0.75", "abc" })
+                foreach (var (typed, focused) in new[] { ("0.75", false), ("abc", false), ("0.75", true), ("abc", true) })
                 {
                     if (way == "closed") OpenExample(controller);
                     controller.Sweeps.NewOptimizationDraft();
                     opt.Refresh();
+                    Flush();
+                    if (focused) box.Focus();
+                    else opt.FindControl<TextBox>("OptNameBox")!.Focus();
+                    Require(box.IsFocused == focused, $"fixture: the field has the focus: {box.IsFocused}");
                     box.Text = typed;
                     Flush();
                     Require((controller.Sweeps.OptTipDeflectionLimit, controller.Sweeps.OptTipDeflectionInputError) is not (null, null), $"fixture: '{typed}' is taken");
                     change();
                     opt.Refresh();
                     Flush();
+                    // The next refresh of the preview reads the field again.
+                    Click(opt, "RefreshOptimizePreviewButton");
+                    PropertiesViewTests.WaitIdle(controller, window);
                     Require(controller.Sweeps is { OptTipDeflectionLimit: null, OptTipDeflectionInputError: null } && string.IsNullOrEmpty(box.Text),
-                        $"{way}, '{typed}' typed for the last wing: {controller.Sweeps.OptTipDeflectionLimit}, '{controller.Sweeps.OptTipDeflectionInputError}', field '{box.Text}'");
+                        $"{way}, '{typed}' typed for the last wing, focus {focused}: {controller.Sweeps.OptTipDeflectionLimit}, '{controller.Sweeps.OptTipDeflectionInputError}', field '{box.Text}'");
                 }
+            }
+
+            OpenExample(controller);
+            opt.Refresh();
+            Flush();
+            box.Focus();
+            foreach (string half in new[] { "0.", ".", "1e", "" })
+            {
+                box.Text = half;
+                opt.Refresh();   // a run or another view may refresh this one before the field's own change is taken
+                Require(box.Text == half, $"'{half}' stays when a refresh comes first: '{box.Text}'");
+                Flush();
+                Click(opt, "RefreshOptimizePreviewButton");
+                PropertiesViewTests.WaitIdle(controller, window);
+                Require(box.IsFocused && box.Text == half, $"'{half}' stays in the same project: '{box.Text}'");
             }
         }
         finally

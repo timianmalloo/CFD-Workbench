@@ -124,6 +124,9 @@ public sealed class SweepController
         }
     }
 
+    /// <summary>Counts the projects that were bound, so that a view can tell a new project from a refresh of the same one.</summary>
+    internal int SessionsBound { get; private set; }
+
     public void BindSession(AuthoringSession next)
     {
         CancelRun();
@@ -147,6 +150,7 @@ public sealed class SweepController
         // The limit is an absolute number for the last wing; the root bending limit is a ratio and stays.
         OptTipDeflectionLimit = null;
         OptTipDeflectionInputError = null;
+        SessionsBound++;
         PendingTradeoffReview = null;
         var list = Experiments;
         SelectedExperimentId = list.Count > 0 ? list[^1].Experiment.Id : null;
