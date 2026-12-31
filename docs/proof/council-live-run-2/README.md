@@ -22,9 +22,30 @@ Written on 2026-12-31, before the run. The Coordinator makes the run, with the b
 |---|---|
 | Models | claude-fable-5-2 (coordinator), gpt-6.3-astra, gemini-4-carbon, grok-4.7 |
 | Mode | the written request, with full FoilDSL answers (`native-source`) |
-| Money stop | 25 dollars (`--stop-at-dollars 25`). It is never passed, by the list prices. When the rest cannot carry another round, the council closes with what it has; this rule is then not passed. |
+| Money stop for this run | 30 dollars (`--stop-at-dollars 30`). It is never passed, by the list prices. When the rest cannot carry another round, the council closes with what it has; this rule is then not passed. |
+| Money stop for all runs together | 40 dollars (`--stop-at-total-dollars 40`), so that a mistake cannot use up the rest. The smaller of the two holds. |
 | Allowed for all live councils together | 50 dollars, by the word of the human (Ruling 442, part D4). The first run cost about 6. |
 | Build | the commit on main: not known yet; the Coordinator names it before the run |
+
+## What it is expected to cost
+
+Dollars at the list prices read on 2026-12-31, with the largest request of each round in the first run. Before a round goes out,
+the most that all its requests can cost is set aside. When a reply reports its usage, that sum is free again and only the
+real cost stays. So a round needs what is spent before it plus the sum that it sets aside.
+
+| Round | Set aside | Likely cost | Spent before it, likely | Needed for it |
+|---|---|---|---|---|
+| Open | 14.89 | 1.20 to 3.55 | 0 | 14.89 |
+| Collaborate | 15.55 | 1.50 to 3.84 | 1.79 to 5.31 | 17.34 to 20.86 |
+| Cross-check | 16.21 | 1.79 to 4.14 | 3.87 to 10.91 | 20.09 to 27.12 |
+| Closing | 6.04 | 1.06 to 2.81 | 5.67 to 15.05 | 11.71 to 21.08 |
+
+One mend for each model is in these figures (0.59 to 1.76 after each of the first two rounds). The whole run is likely to cost
+6.73 to 17.85. The low end uses the shortest replies of the first run. The high end assumes 60,000 tokens for each reply of Claude
+Fable 5.2 and 16,384 for Gemini 4 Carbon, which our own limit had cut.
+
+30 dollars carry the cross-check over this whole range. They may not carry it when a run at the expensive end also has a request
+of Claude Fable 5.2 or of GPT-6.3 Astra that ends without a reported cost: it counts in full, about 5.70.
 
 ## The rule
 
