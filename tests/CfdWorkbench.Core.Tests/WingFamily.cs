@@ -106,7 +106,7 @@ internal static class WingFamily
     /// <summary>
     /// HELD BACK. Twelve wings that mix every length at once. They are drawn so that a remedy can be judged on wings it was not tuned on.
     /// Nobody meshes them, or reads a result of them, while a remedy is being chosen; the runner refuses them by name. The Coordinator opens
-    /// them once a remedy is final (CFD_WING_FAMILY_HELD_BACK=open), and a set that was opened is spent: the next one takes a new seed.
+    /// them once a remedy is final (run.sh with the name held-back-open), and a set that was opened is spent: the next one takes a new seed.
     /// </summary>
     internal static IReadOnlyList<Wing> HeldBack()
     {

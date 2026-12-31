@@ -18,6 +18,10 @@ summary: >-
 
 # Which wings mesh today: the wing family and its first table
 
+**The first thing to know: a slope of 0.55 in the outline near the tip is a cliff.** Two wings whose outlines differ by 0.01 in slope are meshed 0.02 mm
+and 5.3 mm off the drawing, at the leading and at the trailing edge alike, and the gate passes both. No wing of the table under that slope is off in plan by over 0.02 mm, and none
+over it is within 0.3 mm. The other threshold, a tip chord of 48 mm, moves no outline.
+
 **Result.** The number that counts is how many wings pass the gate and stay within 0.3 mm of the drawing: **57 of 88 at a first cell of
 1.40 um, and 44 of 88 at 1.15 um.** None of the eight recipe outlines and neither sheared ellipse is among them. Measured in memory on
 2026-12-31 at mesh revision 5, on an ARM64 machine. No solve was made, so nothing here says what a wing's lift or drag is.
@@ -62,10 +66,6 @@ the worst angle by 0.1 degrees or less at 1.40 um: the worst cell sits past the 
 | Winglets of 70 degrees, up and down | 78 degrees, aspect 1300, and over 3,600 faces that cannot be split | On the wing itself, in the bend's outer part |
 | Survey wings w07, w13, w23, w27 at 1.40 um, and twelve at 1.15 um | As FR-083 has them | Nose pole; leading-edge corner; trailing edge |
 
-**The threshold at a slope of 0.55 is a cliff.** Two wings whose outlines differ by 0.01 in slope are meshed 0.02 mm and 5.3 mm off the
-drawing, at the leading and at the trailing edge alike, and both pass the gate. No wing of the table with a slope under 0.55 is off in plan, and none over it is
-within 0.3 mm. The other threshold, a tip chord of 48 mm, moves no outline.
-
 **Passing is not the same as good.** Winglets of 45 degrees pass every limit, but their outer cells lean by 47 degrees and the corner cells by
 63. The warnings stand at 35 and 30, and a run with 58 degrees once stalled. Such a wing needs a solve before anyone relies on it.
 Several passes are also thin: section 9 % passes at 69.87 degrees and MoustacheSurf at 69.68.
@@ -103,7 +103,7 @@ Wings with a trailing edge of real thickness join with FoilDSL 4.4.
 | Tip | A turned outline is held to a slope of 0.02 in place of 0.14 | Found: 8.7 mm off becomes 10.3, 3.3 becomes 4.1 |
 | Nose pole | The last lines come into the pole over 11 degrees in place of 16 | Found: skewness 3.34 becomes 3.95 on the plain wing, and 3.63 becomes 4.44 on Tapered |
 | Trailing edge | The first piece beside the sharp edge is three times as long | Found: the plain wing no longer passes, weight 0.065 becomes 0.034 |
-| Bend | The height of a bent tip may be off by 2.1 mm in place of 0.21 | Found by the box: r37 no longer passes. The plan distance did not see it, and the tilts even got better, so this regime needs the surface measure |
+| Bend | The height of a bent tip may be off by 2.1 mm in place of 0.21 | Found by the box: r37 no longer passes. The plan distance did not see it, and the tilts even got better, so this regime needs the surface measure. The same fault is planted again, on a bent plain tip too, when MS r3's measure is on main |
 
 ## Again
 

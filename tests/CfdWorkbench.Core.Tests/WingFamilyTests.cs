@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using CfdWorkbench.Core;
 using Xunit;
@@ -90,37 +89,6 @@ public class WingFamilyTests
             double before = double.Parse(held[column], CultureInfo.InvariantCulture), after = double.Parse(now[column], CultureInfo.InvariantCulture);
             Assert.True(Math.Abs(after - before) <= 0.002 * Math.Max(1, Math.Abs(before)), $"{name}: {column} is {now[column]}, and {held[column]} in the table");
         }
-    }
-
-    /// <summary>
-    /// The whole family or a part, on demand. CFD_WING_FAMILY_OUT is the file that holds the rows so far: a row that is there is not
-    /// measured again. CFD_WING_FAMILY_SECONDS stops it between two meshes, so that a long run is a chain of short steps. CFD_WING_FAMILY names wings or
-    /// groups by their beginning, with commas; CFD_WING_FAMILY_CELLS the first cells in micrometres.
-    /// </summary>
-    [Fact(Explicit = true)]
-    public void Family_OnDemand()
-    {
-        static string? Set(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : null;
-        string path = Set("CFD_WING_FAMILY_OUT") ?? throw new InvalidOperationException("CFD_WING_FAMILY_OUT names no file");
-        string[]? names = Set("CFD_WING_FAMILY")?.Split(',');
-        double seconds = double.Parse(Set("CFD_WING_FAMILY_SECONDS") ?? "240", CultureInfo.InvariantCulture);
-        double[] cells = Set("CFD_WING_FAMILY_CELLS")?.Split(',').Select(c => double.Parse(c, CultureInfo.InvariantCulture)).ToArray() ?? Cells;
-        bool open = Set("CFD_WING_FAMILY_HELD_BACK") == "open";
-        if (!open && names?.Any(n => n.StartsWith("held", StringComparison.Ordinal)) == true)
-            throw new InvalidOperationException("the held-back wings are not measured while a remedy is being chosen (WingFamily.HeldBack)");
-        var clock = Stopwatch.StartNew();
-        // A Core test writes no file: each row is printed, and run.sh keeps it.
-        Console.WriteLine("WING-HEAD\t" + string.Join('\t', WingFamilyMeasure.Columns));
-        var done = File.Exists(path) ? Read(path) : [];
-        int left = 0;
-        foreach (var wing in open ? WingFamily.HeldBack() : WingFamily.All())
-            foreach (double cell in cells)
-            {
-                if (names is not null && !names.Any(n => wing.Name.StartsWith(n, StringComparison.Ordinal) || wing.Group == n) || done.ContainsKey(Key(wing.Name, cell))) continue;
-                if (clock.Elapsed.TotalSeconds > seconds) { left++; continue; }
-                Console.WriteLine("WING-ROW\t" + WingFamilyMeasure.Row(wing, cell));
-            }
-        Console.WriteLine(FormattableString.Invariant($"WING-LEFT\t{left}"));
     }
 
     private static string Key(string wing, double cell) => FormattableString.Invariant($"{wing} {cell:0.00}");
