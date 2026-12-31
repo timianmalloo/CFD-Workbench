@@ -747,10 +747,10 @@ public static class RunFromProductTests
             WaitFor(window, () => (string)button.Content! == "Solve with a squared tip, 4.6 mm from your design", "the button does not name the squared tip: " + button.Content);
             Require(!Need<TextBlock>(view, "RunProgressText").IsVisible, "the line goes when the answer is there");
             Require(Avalonia.Automation.AutomationProperties.GetName(button) == (string)button.Content!, "its spoken name is the same");
-            int before = controller.ReadCfdLedger().Runs.Count;
+            Require(controller.ReadCfdLedger().Runs.Count == 0, "no run yet");
             Click(button);
+            DesktopChecks.PumpToCompletion(RunEnds(), "the run of the squared tip", TimeSpan.FromSeconds(30));
             Settle(window);
-            WaitFor(window, () => controller.ReadCfdLedger().Runs.Count > before, "the run recorded nothing");
             var run = controller.ReadCfdLedger().Runs[^1].Run;
             Require(WingShapeRule.Accepted(run) && run.Events[^1].Code != WingShapeRule.RefusalCode, "the person's choice is on the record: " + run.Events[^1].Reason);
             view.RefreshFromController();
@@ -762,6 +762,11 @@ public static class RunFromProductTests
         {
             window.Close();
             controller.Dispose();
+        }
+
+        async Task RunEnds()
+        {
+            while (controller.CfdRunInProgress || controller.ReadCfdLedger().Runs.Count == 0) await Task.Delay(10);
         }
     }
 
