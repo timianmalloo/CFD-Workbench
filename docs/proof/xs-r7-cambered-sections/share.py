@@ -1,7 +1,7 @@
 """How much of the profile drag of the wing lies on points that passed (README, section 6.7; Ruling 431, part D1). No run: it reads the tables of
 the study. From the repo root:
 
-    py -3.15 docs/proof/xs-r7-cambered-sections/share.py <product.tsv> <grid xfoil.tsv> <strips.tsv> <wing xfoil.tsv>
+    py -3.15 docs/proof/xs-r7-cambered-sections/share.py <product.tsv> <grid xfoil.tsv> <strips.tsv> <wing xfoil.tsv> [filled.tsv]
 """
 
 from bisect import bisect_right
@@ -24,11 +24,18 @@ def around(values, x):
     return values[i - 1], values[i]
 
 
-def main(product_path, grid_path, strips_path, wing_path):
+def main(product_path, grid_path, strips_path, wing_path, filled_path=None):
     product, xfoil = j.read_product(j.table(product_path)), j.read_xfoil(j.table(grid_path), "grid")
     own = defaultdict(lambda: defaultdict(dict))
     for r in j.table(wing_path):
         own[r["set"][5:], r["section"], int(r["ncrit"])][r["shape"]][r["start"]] = (float(r["cl"]), float(r["cd"]))
+
+    if filled_path:
+        j.add_filled(xfoil, filled_path)
+        for r in j.table(filled_path):
+            if r["section"].startswith("wing") and r["kind"] != "absent":
+                knots, strip = r["section"].removeprefix("wing-").split(":")
+                own[knots, strip, int(r["ncrit"])][r["shape"]] = {j.BETWEEN if r["kind"] == j.BETWEEN else "fresh": (float(r["cl"]), float(r["cd"]))}
 
     def inside(section, re, n, a):
         return j.state(product[section, re, n, a], xfoil[section, re, n, a]) == "inside"

@@ -2,6 +2,7 @@
 
     py -3.15 docs/proof/xs-r7-cambered-sections/judge.py selftest
     py -3.15 docs/proof/xs-r7-cambered-sections/judge.py grid <product.tsv> <xfoil.tsv>
+    py -3.15 docs/proof/xs-r7-cambered-sections/judge.py filled <product.tsv> <xfoil.tsv> <filled.tsv>
     py -3.15 docs/proof/xs-r7-cambered-sections/judge.py wing <strips.tsv> <totals.tsv> <xfoil.tsv>
 
 Exit 0 when the controls hold, 1 when one does not. A section that fails is a result and not an error.
@@ -15,6 +16,7 @@ import sys
 
 CL_LIMIT, LN_CD_LIMIT = 0.02, 0.03
 SAME_CL, SAME_LN_CD = 0.002, 0.003  # two starts of XFOIL give one answer
+BETWEEN = "between"  # a value filled between neighbours (absent-points.md), judged inside or outside by a margin of those two
 JUDGED, ABOVE, BELOW = (200000, 500000, 1000000), 1500000, 100000
 NCRITS, ALPHAS, SHORTEST_RUN = (2, 4, 9), range(-4, 11), 3
 LOW_RE = ("cfdw-tip-ramp-084",)  # Re 1e5 counts for this one
@@ -47,9 +49,16 @@ def inside(d):
 def state(product, xfoil_by_shape, shapes="DF"):
     """'inside', 'outside' or 'absent'. A point is inside only when it is inside for the drawn and for the fitted shape."""
     found = [reference(xfoil_by_shape.get(shape, {}))[0] for shape in shapes]
-    if any(x is not None and not inside(difference(product, x)) for x in found):
-        return "outside"
-    return "absent" if any(x is None for x in found) else "inside"
+    results = []
+    for shape, x in zip(shapes, found):
+        if x is None:
+            results.append("absent")
+        elif BETWEEN in xfoil_by_shape[shape]:
+            d = [abs(v) for v in difference(product, x)]
+            results.append("inside" if d[0] <= CL_LIMIT - SAME_CL and d[1] <= LN_CD_LIMIT - SAME_LN_CD else "outside" if d[0] > CL_LIMIT + SAME_CL or d[1] > LN_CD_LIMIT + SAME_LN_CD else "absent")
+        else:
+            results.append("inside" if inside(difference(product, x)) else "outside")
+    return next((r for r in ("outside", "absent") if r in results), "inside")
 
 
 def runs(held):
@@ -92,6 +101,36 @@ def read_xfoil(rows, kind):
         if r["set"] == kind:
             out[r["section"], int(r["re"]), int(r["ncrit"]), int(float(r["alpha"]))][r["shape"]][r["start"]] = (float(r["cl"]), float(r["cd"]))
     return out
+
+
+def add_filled(xfoil, path):
+    """Put the filled points into the table of XFOIL values; returns their keys with the way each was filled."""
+    how = {}
+    for r in table(path):
+        if r["kind"] == "absent" or r["section"].startswith("wing"):
+            continue
+        key = r["section"], int(r["re"]), int(r["ncrit"]), int(r["alpha"])
+        xfoil[key][r["shape"]] = {BETWEEN if r["kind"] == BETWEEN else "fresh": (float(r["cl"]), float(r["cd"]))}
+        how[key, r["shape"]] = r["kind"]
+    return how
+
+
+def filled(product_path, xfoil_path, filled_path):
+    rows, xrows = table(product_path), table(xfoil_path)
+    product, before, after = read_product(rows), read_xfoil(xrows, "grid"), read_xfoil(xrows, "grid")
+    how = add_filled(after, filled_path)
+    now = Counter((state(product[k], before[k]), state(product[k], after[k])) for k in product)
+    print("points by state, before and after: " + "; ".join(f"{a} to {b} {n}" for (a, b), n in sorted(now.items())))
+    print("section | verdict of XS r7 | with filled points | filled points that count (by start, between) | angles still not held")
+    for s in dict.fromkeys(r["section"] for r in rows):
+        mine = [kind for (k, _), kind in how.items() if k[0] == s and k[1] in judged(s)]
+        left = []
+        for a in ALPHAS:
+            bad = Counter(state(product[s, re, n, a], after[s, re, n, a]) for re in judged(s) for n in NCRITS)
+            if bad["inside"] < len(judged(s)) * len(NCRITS):
+                left.append(f"{a} ({', '.join(f'{v} {c}' for v, c in bad.items() if v != 'inside')})")
+        print(f"{s} | {words(verdict(product, before, s))} | {words(verdict(product, after, s))} | {len(mine)} ({mine.count('start')}, {mine.count(BETWEEN)}) | {', '.join(left) or 'none'}")
+    return selftest()
 
 
 def spike():
@@ -233,4 +272,4 @@ def wing(strips_path, totals_path, xfoil_path):
 
 
 if __name__ == "__main__":
-    sys.exit(0 if {"selftest": selftest, "grid": grid, "wing": wing}[sys.argv[1]](*sys.argv[2:]) else 1)
+    sys.exit(0 if {"selftest": selftest, "grid": grid, "filled": filled, "wing": wing}[sys.argv[1]](*sys.argv[2:]) else 1)
