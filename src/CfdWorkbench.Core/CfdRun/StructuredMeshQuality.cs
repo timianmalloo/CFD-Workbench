@@ -160,7 +160,7 @@ public sealed class StructuredMeshQuality
         double dx = cc[3 * nb] - cc[3 * o], dy = cc[3 * nb + 1] - cc[3 * o + 1], dz = cc[3 * nb + 2] - cc[3 * o + 2];
         double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2], area = Math.Sqrt(ax * ax + ay * ay + az * az);
         double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * area + 1e-300);
-        double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
+        double angle = Math.Acos(Math.Clamp(cos, -1, 1)) / PlacementRule.RadiansPerDegree;
         worst.Angle = worst.Angle.Larger(angle, f);
         if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
             worst.Outer = worst.Outer.Larger(angle, f);
