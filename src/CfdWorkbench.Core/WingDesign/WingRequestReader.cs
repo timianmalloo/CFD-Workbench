@@ -40,8 +40,8 @@ public enum WingBriefField { RiderMass, KitMass, Depth, RootThickness, Cavitatio
 
 public sealed record WingBriefValue(WingBriefField Field, WingLimitRelation Relation, double Value, string Quote);
 
-/// <summary><see cref="TurnedAway"/>: a word that Workbench knows, such as "avoid" or "not", takes the value out.</summary>
-public enum WingUnusedCause { UnknownWord, TurnedAway, Wind, NoQuantity, NoUnit, TwoValues, Replaced, Conflict, Notation, OutOfRange, SameValue, Tolerance, UpperRadius, RangeEnd, OtherThing }
+/// <summary><see cref="TurnedAway"/>: a word that Workbench knows, such as "avoid" or "not", takes the value out. <see cref="OtherValue"/>: the person takes it back, or gives another one for it.</summary>
+public enum WingUnusedCause { UnknownWord, TurnedAway, Wind, NoQuantity, NoUnit, TwoValues, Replaced, Conflict, Notation, OutOfRange, SameValue, Tolerance, UpperRadius, RangeEnd, OtherThing, OtherValue }
 
 /// <summary>Why a number was not used. <paramref name="Word"/> is the word that Workbench does not know there, or the thing that owns the value.</summary>
 public sealed record WingUnused(WingUnusedCause Cause, string? Word = null);
@@ -1259,17 +1259,29 @@ public static class WingRequestReader
                 if (!unclear && !(back && b.Unused?.Cause is null or WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing)) continue;
                 var earlier = groups.Take(i).Where(a => a.Unused is null && (b.Unit == UnitClass.None || a.Unit == b.Unit) && !a.Members.Select(Size).SequenceEqual(b.Members.Select(Size)) && !TwoEnds(a, b)).ToArray();
                 if (earlier.Length == 0) continue;
-                var named = back ? RolesIn(around) : OwnRoles(b);
-                var same = earlier.Where(a => NameOf(a).Overlaps(named)).ToArray();
-                if (same.Length == 0 && back)
-                    same = b.Unit == UnitClass.None ? [.. earlier.Where(a => a == earlier[^1] || a.Members[0].Limit == WingLimitKind.AspectRatio)]
-                        : NamedSpeed.Match(around) is { Success: true } speed && earlier.Where(a => SpeedName(a) == speed.Value[..3].ToLowerInvariant()).ToArray() is { Length: > 0 } called ? called : earlier;
+                // The name stands before the new value. One behind it counts where it is known: "it is 900 mm. Rounded tips" names no quantity.
+                string before = text[from..b.Start];
+                // Speeds have names of their own, and of the temperatures only the water has a use.
+                bool plain = b.Unit is UnitClass.Speed or UnitClass.Temperature;
+                if (b.Unit == UnitClass.Temperature && Regex.IsMatch(before, @"\b(?:air|wind)\b", Options)) continue;
+                var named = plain ? [] : back ? RolesIn(before) : OwnRoles(b);
+                if (named.Count == 0 && back && !plain && OwnRoles(b) is var behind && earlier.Any(a => NameOf(a).Overlaps(behind))) named = behind;
+                // "My weight" is that of the rider, unless the words name another load.
+                if (b.Unit == UnitClass.Mass && named.Count == 0 && Regex.IsMatch(before, @"\bweigh(?:t|s|ed)?\b", Options)) named.Add(Role.Rider);
+                // Take-off, cruise and top are three quantities, and a correction of one says nothing of the others.
+                string? speed = b.Unit == UnitClass.Speed && NamedSpeed.Match(around) is { Success: true } m ? m.Value[..3].ToLowerInvariant() : null;
+                var same = earlier.Where(a => speed is not null ? SpeedName(a) == speed : NameOf(a).Overlaps(named)).ToArray();
+                bool open = named.Count == 0 && speed is null;
+                // Without a name the words mean the nearest quantity before them, with all of its values: "12 and 18 kn" are two.
+                if (same.Length == 0 && back && open)
+                    same = [.. earlier.Where(a => a == earlier[^1] || b.Unit == UnitClass.None && a.Members[0].Limit == WingLimitKind.AspectRatio
+                        || a.Unit == UnitClass.Speed && a.SentenceSpan == earlier[^1].SentenceSpan && SpeedName(a) is null && SpeedName(earlier[^1]) is null)];
                 // simplify: without a name and without such a word, a value of the same kind is a second statement where it lies near the only one
                 // before it. A far one, or one in brackets, is another thing. Upgrade: ask which quantity it is.
-                else if (same.Length == 0 && named.Count == 0 && b.Unit != UnitClass.None && !around.TrimStart().StartsWith("(", StringComparison.Ordinal) && b.Unused!.Cause != WingUnusedCause.Conflict && earlier.Length == 1 && Size(b.Members[0]) / Size(earlier[0].Members[0]) is > 0.6 and < 1.6) same = earlier;
+                else if (same.Length == 0 && open && b.Unit != UnitClass.None && !around.TrimStart().StartsWith("(", StringComparison.Ordinal) && b.Unused!.Cause != WingUnusedCause.Conflict && earlier.Length == 1 && Size(b.Members[0]) / Size(earlier[0].Members[0]) is > 0.6 and < 1.6) same = earlier;
                 if (same.Length == 0) continue;
-                Drop(same);
-                if (b.Unused is null) Drop([b]);
+                Drop(same, WingUnusedCause.OtherValue);
+                if (b.Unused is null) Drop([b], WingUnusedCause.OtherValue);
             }
 
             static double Size(Number n) => n.Unit switch { UnitClass.Length => Metres(n), UnitClass.Area => Shown(WingLimitKind.Area, n), _ => n.Typed };

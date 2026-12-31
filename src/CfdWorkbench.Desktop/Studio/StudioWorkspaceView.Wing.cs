@@ -231,6 +231,7 @@ public partial class StudioWorkspaceView
             if (old.Parent is Panel panel) panel.Children.Remove(old);
             wingPane = null;
         }
+        if (report != null) report = WingShapeSteps.Judged(report);
         activeWingGoalSeek = report;
         wingSource = source;
         if (report == null || source == null) return;
@@ -1567,6 +1568,7 @@ public partial class StudioWorkspaceView
             }
         }
 
+        if (report.FeasibleCount > 0) sb.AppendLine(StudioCopy.WingGridUncertainty);
         if (report.Candidates.Any(c => c.SmallestMargin is not null)) sb.AppendLine(StudioCopy.WingScreenScope(N(report.Brief.DepthM)));
         if (report.FeasibleCount > 1) sb.AppendLine(StudioCopy.WingOrder);
         var leader = report.Candidates.FirstOrDefault(c => c.Feasible && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
@@ -1634,6 +1636,7 @@ public partial class StudioWorkspaceView
             else if (note.State == WingSpeedState.Added) yield return $"{N(note.SpeedKn)} kn is {StudioCopy.WingBriefSpeedAdded}.";
         if (wing is { Feasible: true, DragSpeedsKn: { Count: > 0 } over }) yield return StudioCopy.WingDragOver($"{wing.WeightedDragNcrit2N.ToString("0.0", CultureInfo.InvariantCulture)} N", $"{wing.WeightedDragNcrit4N.ToString("0.0", CultureInfo.InvariantCulture)} N",
             And(over) + " kn", And(wing.NoDragSpeedsKn) + " kn", wing.NoDragSpeedsKn.Count > 1);
+        if (wing.SearchFoundNoGain == true) yield return StudioCopy.WingNoGain;
         // The screen at the added lowest speed has a row of its own.
         if (wing.SmallestMargin is { } least && least.SpeedKn != wing.LowestSteadyScreen?.SpeedKn) yield return MarginLine(least);
         if (wing.LowestSteadyScreen is { } screen) yield return StudioCopy.WingPressureScreen($"{N(screen.SpeedKn)} kn", screen.Margin ?? double.NaN, screen.Station ?? "the wing");

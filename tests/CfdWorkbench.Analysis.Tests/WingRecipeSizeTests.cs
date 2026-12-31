@@ -41,6 +41,8 @@ internal static class WingRecipeSizeTests
             }
         });
         Check("WingRecipe_AScreenBeyondTheMethodInforms", ScreenBeyondTheMethod);
+        Check("WingRecipe_NoOfferedWingHasAStepAtItsTip", NoStep);
+        Check("WingRecipe_AnOwnWingWithASharpBendIsMeasuredWithTheWord", OwnBend);
         Check("WingRecipe_ReferenceBriefsFromTextToResult", () =>
         {
             foreach (var (name, discipline, text) in new[]
@@ -52,6 +54,7 @@ internal static class WingRecipeSizeTests
                 var brief = Brief(discipline, text);
                 var strategy = new OfflineWingStrategist().Strategize(brief);
                 var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy, 8, 300, 42) { OfferWithUnmetSpeed = true });
+                var recipes = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy, 1, 300, 42) { OfferWithUnmetSpeed = true });
                 foreach (var wing in report.Candidates)
                 {
                     var plan = strategy.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug);
@@ -62,9 +65,10 @@ internal static class WingRecipeSizeTests
                 {
                     // A speed at which a strip lies outside the lift method has no drag, and none of it is in the mean. Two others have one.
                     Equal(true, (wing.DragSpeedsKn?.Count ?? wing.SpeedCavitation!.Count) >= 2, name + " " + wing.CandidateSlug + ": two speeds with a drag");
-                    // All three can lie inside the method at 10 kn. A search that leaves it there drops its largest drag from the mean, and wins nothing by it.
-                    if (name == "Maui prompt") Equal(true, wing.DragSpeedsKn!.Contains(10), wing.CandidateSlug + ": a drag at 10 kn");
-                    else
+                    // A search that leaves the method at a slow speed drops its largest drag from the mean. It wins nothing by it: it keeps each speed of its recipe.
+                    double[] Speeds(WingGoalSeekCandidateResult w) => [.. w.DragSpeedsKn ?? w.SpeedCavitation!.Select(c => c.SpeedKn)];
+                    Equal("", string.Join(" ", Speeds(recipes.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug)).Except(Speeds(wing))), wing.CandidateSlug + ": the speeds of its recipe that it lost");
+                    if (name == "brief 2")
                     {
                         Equal(true, wing.SpeedNotes!.Any(n => n.State == WingSpeedState.NoDragBeyondMethod && n.SpeedKn == wing.LowestSteadySpeedKn), wing.CandidateSlug + ": the drag at its lowest speed");
                         Equal(false, wing.DragSpeedsKn!.Contains(wing.LowestSteadySpeedKn!.Value), wing.CandidateSlug);
@@ -136,6 +140,107 @@ internal static class WingRecipeSizeTests
         };
         bool sharp = read.Rounding is not null && TipCornerState.Of(source) is not { LeadingRadiusMeters: > 0 };
         return read.Limits.Any(l => l.Relation != WingLimitRelation.About && !l.Wish && !Holds(l)) ? 2 : sharp || read.Limits.Any(l => !Holds(l)) ? 1 : 0;
+    }
+
+    /// <summary>
+    /// A search gains by what the lattice cannot see (Ruling 434): the first offered wing rose by 13.6 mm in its last 0.4 mm. The slopes are
+    /// counted here from the control points of the offered wing and of its recipe, and not taken from the product.
+    /// </summary>
+    private static void NoStep()
+    {
+        static Dictionary<string, double[]> Slopes(IReadOnlyList<string> chunks)
+        {
+            byte[] source = Convert.FromBase64String(string.Concat(chunks));
+            return new[] { "dihedral", "twist", "leading", "trailing" }.ToDictionary(c => c, c => { var q = Channels.View(source, c, "check", 0).Points; return Enumerable.Range(1, q.Count - 1).Select(i => (q[i].Ordinate - q[i - 1].Ordinate) / (q[i].SpanMeters - q[i - 1].SpanMeters)).ToArray(); });
+        }
+        foreach (var (discipline, text) in new[]
+        {
+            ("surf", "90 kg rider, 8 kg kit, 22 °C sea water, 10 to 20 kn, span under 950 mm, root chord around 115 mm, AR above 8.5 but no more than 11, area 700 to 900 cm2, tip chord less than 20% of root chord, rounded tips"),
+            ("wingfoil-freeride", "90 kg rider, 8 kg kit, 8 to 22 kn, root chord 115 to 130 mm, area 650 to 800 cm2, AR 10 to 12, span under 950 mm, rounded tips")
+        })
+        {
+            var brief = Brief(discipline, text);
+            var strategy = new OfflineWingStrategist().Strategize(brief);
+            var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy, 8, 300, 42) { OfferWithUnmetSpeed = true });
+            // Counted again from the stored bytes on twice the strips. The recipes and the found wings are in one run, so they share its speeds.
+            var found = strategy.Candidates.Select(c => report.Candidates.Single(w => w.CandidateSlug == c.CandidateSlug) is var w ? c with { CandidateSlug = "found-" + c.CandidateSlug, FoilDslBase64Chunks = w.FoilDslBase64Chunks, SourceBlake3 = w.SourceBlake3, SurfaceHash = w.SurfaceHash } : c);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var twice = new MultiFidelityGoalSeeker(MultiFidelityGoalSeeker.CreateTier2Method(48)).Run(new WingGoalSeekRequest(brief, strategy with { Candidates = [.. strategy.Candidates, .. found] }, 1, 300, 42) { OfferWithUnmetSpeed = true });
+            Console.WriteLine($"INFO {discipline}: six wings on twice the strips took {clock.ElapsedMilliseconds} ms");
+            double Twice(string slug) => twice.Candidates.Single(c => c.CandidateSlug == slug).WeightedDragN;
+            string[] ranked = [.. report.Candidates.Where(c => c.Feasible).OrderBy(c => c.WeightedDragN).Select(c => c.CandidateSlug)];
+            Equal(string.Join(" ", ranked), string.Join(" ", ranked.OrderBy(slug => Twice("found-" + slug))), "the order on twice the strips");
+            foreach (var wing in report.Candidates.Where(c => c.Feasible))
+            {
+                double own2 = Twice("found-" + wing.CandidateSlug), recipe2 = Twice(wing.CandidateSlug);
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO {discipline} {wing.CandidateSlug}: {wing.WeightedDragN:0.00} N; on twice the strips {own2:0.00} N, its recipe {recipe2:0.00} N"));
+                Equal(true, wing.SourceBlake3 == strategy.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug).SourceBlake3 || own2 < recipe2, wing.CandidateSlug + ": the gain is there on twice the strips");
+                var recipe = strategy.Candidates.Single(c => c.CandidateSlug == wing.CandidateSlug);
+                var (own, planned) = (Slopes(wing.FoilDslBase64Chunks), Slopes(recipe.FoilDslBase64Chunks));
+                string line = string.Join("; ", own.Select(o => string.Create(CultureInfo.InvariantCulture, $"{o.Key} {o.Value.Zip(planned[o.Key], (a, b) => Math.Abs(a - b)).Max():0.000}")));
+                Console.WriteLine($"INFO {discipline} {wing.CandidateSlug}: largest change of a slope: {line}");
+                Equal(0.0, own["dihedral"].Zip(planned["dihedral"], (a, b) => Math.Abs(a - b)).Max(), wing.CandidateSlug + ": the arch is that of the recipe");
+                Equal(true, WingShapeSteps.Of(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks))) is null, wing.CandidateSlug);
+            }
+        }
+        // The gain of a search on twice the strips: it holds, it is gone, it has turned, it is no larger than the change of the drag itself (twice), and the drag moves too far.
+        foreach (var (found, planned, own, holds) in new[] { (39.0, 40.2, 39.2, true), (39.0, 40.2, 40.2, false), (39.0, 40.2, 40.3, false), (39.5, 40.4, 40.0, false), (39.0, 40.2, 39.9, false), (30.0, 41.0, 31.0, false) })
+            Equal(holds, MultiFidelityGoalSeeker.GainHolds(40, found, planned, own), $"40 to {found}, and {planned} to {own}");
+
+        // The wing that the human saw: the last arch point 13.6 mm above the one 0.4 mm inboard of it.
+        var maui = Brief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm");
+        byte[] whole = Convert.FromBase64String(string.Concat(new OfflineWingStrategist().Strategize(maui).Candidates[0].FoilDslBase64Chunks));
+        var tip = FoilSource.MasterCurveControls(whole).Last(c => c.Channel == "dihedral");
+        byte[] fence = FoilSource.PatchControlValues(whole, [("dihedral", tip.VertexId, tip.Value + 0.0136)]);
+        Equal("arch", WingShapeSteps.Of(fence)?.Channel, "the fence is found");
+        // The jump of the twist alone, as the wings of the old search had it: 0.7 to 1.5 degrees in the last 0.4 mm.
+        var wash = FoilSource.MasterCurveControls(whole).Last(c => c.Channel == "twist");
+        foreach (double jump in new[] { -1.5, -0.8, -0.7, 0.7 }) Equal("twist", WingShapeSteps.Of(FoilSource.PatchControlValues(whole, [("twist", wash.VertexId, wash.Value + jump)]))?.Channel, "a jump of the twist by " + jump);
+        // Every recipe passes on both lattices, the closing ellipse too.
+        foreach (string discipline in new[] { "surf", "wingfoil-freeride", "pump", "downwind", "wingfoil-race" })
+            foreach (var wing in new OfflineWingStrategist().Strategize(Brief(discipline, "90 kg rider, 12 to 20 kn, area 900 cm2, span under 1000 mm, rounded tips"), candidateCount: 4).Candidates)
+                Steps(wing.CandidateSlug, Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), passes: true);
+        // assume: a folder of .foil files by hand, for the wings that are not in the repository. Printed, never judged.
+        if (Environment.GetEnvironmentVariable("CFDW_STEP_FILES") is { Length: > 0 } folder)
+            foreach (string foil in Directory.GetFiles(folder, "*.foil")) Steps(Path.GetFileName(foil), File.ReadAllBytes(foil), passes: null);
+
+        static void Steps(string name, byte[] wing, bool? passes)
+        {
+            var worst = WingShapeSteps.Of(wing);
+            Console.WriteLine($"INFO steps {name}: {(worst is null ? "none" : worst.Channel)} | " + string.Join(" | ", new[] { 24, 48 }.Select(n => string.Join(", ", WingShapeSteps.Largest(wing, n).Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Channel} {s.Change:0.000} at {s.SpanMm:0} mm"))))));
+            if (passes is { } expected) Equal(expected, worst is null, $"{name}: {worst}");
+        }
+
+        // A stored report with such a wing, as it reads on reopening: no drag that counts, no rank, no promotion.
+        var stored = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(maui, new OfflineWingStrategist().Strategize(maui), 1, 300, 42) { OfferWithUnmetSpeed = true });
+        Equal(true, ReferenceEquals(stored, WingShapeSteps.Judged(stored)), "a report without a step is as it was");
+        var first = stored.Candidates.First(c => c.Feasible);
+        byte[] bytes = Convert.FromBase64String(string.Concat(first.FoilDslBase64Chunks));
+        var last = FoilSource.MasterCurveControls(bytes).Last(c => c.Channel == "dihedral");
+        var old = stored with { Candidates = [first with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(FoilSource.PatchControlValues(bytes, [("dihedral", last.VertexId, last.Value + 0.0136)])) }, .. stored.Candidates.Where(c => !ReferenceEquals(c, first))] };
+        var read = WingShapeSteps.Judged(old);
+        var fenced = read.Candidates.Single(c => c.CandidateSlug == first.CandidateSlug);
+        Equal((false, (int?)null, "OPT-SHAPE-STEP", "Drag not valid: this wing has a step that the lattice cannot see."), (fenced.Feasible, fenced.ParetoRank, fenced.RefusalCode ?? "", fenced.RefusalReason ?? ""), "the stored wing");
+        Equal(stored.FeasibleCount - 1, read.FeasibleCount, "the count");
+        Equal(true, old.Candidates[0].Feasible, "the stored report is not changed");
+    }
+
+    /// <summary>A person may draw a winglet. It is measured and never refused, and its labels say what the lattice cannot resolve.</summary>
+    private static void OwnBend()
+    {
+        byte[] plain = Convert.FromBase64String(string.Concat(new OfflineWingStrategist().Strategize(Brief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm")).Candidates[0].FoilDslBase64Chunks));
+        var tip = FoilSource.MasterCurveControls(plain).Last(c => c.Channel == "dihedral");
+        foreach (var (source, bent) in new[] { (plain, false), (FoilSource.PatchControlValues(plain, [("dihedral", tip.VertexId, tip.Value + 0.0136)]), true) })
+        {
+            using var session = new AuthoringSession();
+            session.Open(source, Fixture.Id(), true);
+            var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 24, NChord = 2, SectionEtas = null, SectionXs = null }));
+            AnalysisRun run = Fixture.Evaluate(new AnalysisService(session, method), Fixture.Op(3));
+            Equal(48, run.Strips.Count, "the wing is measured");
+            var view = AnalysisProjection.Build(run, Freshness.Current(session.Snapshot(), Fixture.Salt, Fixture.Op(3), method.Method, method.Settings), Units.Metric, new ProjectionContext(Source: session.AcceptedSourceOf(run.Inputs.AcceptedId)));
+            string shape = view.Groups.Single(g => g.Title == "Labels").Rows.SingleOrDefault(r => r.Label == "Shape")?.Value ?? "";
+            Equal(bent, shape.StartsWith("The lattice cannot resolve the arch at ", StringComparison.Ordinal) && shape.EndsWith(" mm from the root. The drag is not valid.", StringComparison.Ordinal), "bent " + bent + ": " + shape);
+        }
     }
 
     private static WingEstimates Built(WingStrategyCandidateRecord wing) => WingEstimates.From(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "check", 0);
