@@ -83,7 +83,11 @@ internal static class WingRecipeSizeTests
                     }
                 // What holds every stated size stands first, then what misses a wish, then what is outside a constraint.
                 var offered = report.Candidates.Where(c => c.Feasible).ToArray();
-                Equal(string.Join(",", offered.Select(c => c.Misses).Order()), string.Join(",", offered.Select(c => c.Misses)), name);
+                // Counted here from the built wing and the words, and not taken from the product.
+                int[] missed = [.. offered.Select(c => MissedOf(text, Convert.FromBase64String(string.Concat(c.FoilDslBase64Chunks))))];
+                Equal(string.Join(",", missed.Order()), string.Join(",", missed), name + ": the order of the wings");
+                Equal(string.Join(",", missed), string.Join(",", offered.Select(c => c.Misses)), name + ": what each wing misses");
+                Equal(name == "brief 2", missed.Contains(2), name + ": an outline outside a constraint");
                 Equal(0, report.Candidates[0].Misses, name + ": " + report.Candidates[0].CandidateSlug);
                 if (name == "Maui prompt") Equal("surf-gull-carve", report.Candidates[0].CandidateSlug);
                 // The stored report has the new member only when a stated speed is not met or a measured one has no drag.
@@ -113,6 +117,25 @@ internal static class WingRecipeSizeTests
         var stated = Bell(FormattableString.Invariant($"{low} to 22 kn"));
         Equal("OPT-CAVITATION", stated.RefusalCode, "the same margin at a stated speed bars");
         Equal(added.LowestSteadyScreen!.SpeedKn, low);
+    }
+
+    /// <summary>2 when the built wing is outside a stated constraint, 1 when it misses a wish or the rounding, else 0.</summary>
+    private static int MissedOf(string text, byte[] source)
+    {
+        var size = WingEstimates.From(source, "check", 0);
+        double Actual(WingLimitKind kind) => kind switch
+        {
+            WingLimitKind.Span => size.OverallSpanMeters * 1000, WingLimitKind.Area => size.AreaSquareMeters * 10_000, WingLimitKind.AspectRatio => size.AspectRatio, WingLimitKind.RootChord => size.RootChordMeters * 1000,
+            WingLimitKind.TipChord => size.TipChordMeters * 1000, _ => size.TipChordMeters / size.RootChordMeters * 100
+        };
+        var read = WingRequestReader.Read(text);
+        bool Holds(WingLimit l) => l.Relation switch
+        {
+            WingLimitRelation.Below => Actual(l.Kind) < l.Value, WingLimitRelation.AtMost => Actual(l.Kind) <= l.Value + 1e-6, WingLimitRelation.Above => Actual(l.Kind) > l.Value, WingLimitRelation.AtLeast => Actual(l.Kind) >= l.Value - 1e-6,
+            _ => Math.Abs(Actual(l.Kind) / l.Value - 1) <= 0.05
+        };
+        bool sharp = read.Rounding is not null && TipCornerState.Of(source) is not { LeadingRadiusMeters: > 0 };
+        return read.Limits.Any(l => l.Relation != WingLimitRelation.About && !l.Wish && !Holds(l)) ? 2 : sharp || read.Limits.Any(l => !Holds(l)) ? 1 : 0;
     }
 
     private static WingEstimates Built(WingStrategyCandidateRecord wing) => WingEstimates.From(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "check", 0);

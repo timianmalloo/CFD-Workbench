@@ -20,6 +20,7 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingRecipe_TheStructuredBriefHoldsItsRanges", () => HoldsItsRanges(Reference("human-prompt-2-structured.txt")));
         DesktopChecks.Check("WingRecipe_EachOutlineHoldsTheStatedArea", () => HoldsItsRanges("90 kg rider, area 850 to 900 cm2, span under 1000 mm, 12 to 18 kn"));
         DesktopChecks.Check("WingRecipe_WhatGivesWayIsNamed", GivesWay);
+        DesktopChecks.Check("WingRecipe_AWingOutsideAConstraintIsNotPromoted", OutsideIsNotPromoted);
         DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", TooLow);
         DesktopChecks.Check("WingRecipe_ASpeedStatedAsALimitBars", () => InStudio("90 kg rider, must fly at 8 kn, 15 kn and 20 kn, area 800 cm2, span under 950 mm", (studio, _) =>
             Require(studio.ActiveWingGoalSeek!.FeasibleCount == 0, "a wing is offered although 8 kn is a limit")));
@@ -72,7 +73,7 @@ internal static class StudioRecipeSizeTests
             Require(receipt.Contains(" are not in it.", StringComparison.Ordinal) && !receipt.Contains(" kn is not in it. ", StringComparison.Ordinal) || !receipt.Contains(" and 15 and ", StringComparison.Ordinal), receipt);
             Require(studio.StreamText.Contains("\"the smaller the better\"", StringComparison.Ordinal) && studio.StreamText.Contains("is not used by the recipe yet", StringComparison.Ordinal), "the wish of the area: " + studio.StreamText);
             string card = string.Join("\n", studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
-            Require(!card.Contains("Vcrit", StringComparison.Ordinal) && !card.Contains("air-dam advisory", StringComparison.Ordinal) && card.Contains("Margin", StringComparison.Ordinal), card);
+            Require(!card.Contains("Vcrit", StringComparison.Ordinal) && !card.Contains("air-dam advisory", StringComparison.Ordinal) && card.Contains("Margin", StringComparison.Ordinal) && card.Contains("deep-water pressures at 0.4 m; no roughness, gust, turn or tip vortex.", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(card, "Smallest pressure margin [0-9.]+, at [0-9.]+ kn, at eta [0-9.]+, with the section at -?[0-9.]+ degrees"), card);
             var setup = new WingDraftSetup(studio.ActiveWingBrief!, WingRequestReader.Read(text));
             var wrong = new List<string>();
             foreach (var wing in offered)
@@ -115,6 +116,27 @@ internal static class StudioRecipeSizeTests
         Require(receipt.Contains("Outside your constraints: root chord ", StringComparison.Ordinal) && receipt.Contains(" mm, you asked for 90 to 95 mm.", StringComparison.Ordinal), receipt);
         Require(!receipt.Contains("constraints: area", StringComparison.Ordinal) && !receipt.Contains("constraints: span", StringComparison.Ordinal), "the area and the span hold: " + receipt);
     });
+
+    /// <summary>Ruling 428 D2: a wing outside a constraint is shown, and neither the command nor a button promotes it.</summary>
+    private static void OutsideIsNotPromoted()
+    {
+        string text = Reference("human-prompt-2-structured.txt");
+        InStudio(text, (studio, receipt) =>
+        {
+            var outside = studio.ActiveWingGoalSeek!.Candidates.FirstOrDefault(c => c.Feasible && Outside(text, WingEstimates.From(Source(c), "check", 0)).Length > 0);
+            Require(outside is not null, "Setup: one outline is outside a constraint: " + receipt);
+            var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+            Require(pane.Selected?.CandidateId != outside!.CandidateId, "it is chosen for the person");
+            var list = pane.GetLogicalDescendants().OfType<ListBox>().First();
+            list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(i => (i.Tag as WingGoalSeekCandidateResult)?.CandidateId == outside.CandidateId);
+            Wait(pane.PreviewReady);
+            WaitIdle();
+            Require(pane.Selected?.CandidateId == outside.CandidateId && !pane.Promote.IsEnabled && !pane.NextActions.ActionButtons[0].IsEnabled, "a button promotes it");
+            Require(string.Join("\n", pane.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text)).Contains(StudioCopy.WingPromoteOutside, StringComparison.Ordinal), "the reason is not shown");
+            var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + outside.CandidateSlug));
+            Require(refused.RefusalCode == "WING-OUTSIDE-CONSTRAINT" && !refused.MutatedGeometry && refused.ReceiptLine.Contains("Outside your constraints: ", StringComparison.Ordinal), $"{refused.RefusalCode}: {refused.ReceiptLine}");
+        });
+    }
 
     private static void TooLow()
     {

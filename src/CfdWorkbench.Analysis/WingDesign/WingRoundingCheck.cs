@@ -195,7 +195,7 @@ public static class WingRoundingCheck
         foreach (var section in placed)
         {
             var (leading, trailing, elevation, twist) = stationAt(section.Eta);
-            double angle = twist * Math.PI / 180, sin = Math.Sin(angle), cos = Math.Cos(angle);
+            double angle = VortexLattice.ToRadians(twist), sin = Math.Sin(angle), cos = Math.Cos(angle);
             double Across(Point3 p) => (p.X - leading) * sin + (p.Z - elevation) * cos;
             for (int i = 0; i < ChordFractions.Length; i++)
                 foreach (bool upper in new[] { true, false })

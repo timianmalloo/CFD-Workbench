@@ -1340,7 +1340,7 @@ public partial class StudioWorkspaceView
                 double arSpan = Math.Sqrt(targetAreaM2.Value * target.Value);
                 double span = Math.Min(maxSpanM ?? arSpan, arSpan);
                 if (min.HasValue && span * span / targetAreaM2.Value < min.Value - 1e-9)
-                    throw new ContractError("WING-BRIEF-INVALID", "Span and area cannot reach the minimum aspect ratio. Increase span or reduce area.");
+                    throw new ContractError("WING-BRIEF-INVALID", ConflictOf(extracted.Request) ?? "Span and area cannot reach the minimum aspect ratio. Increase span or reduce area.");
                 maxSpanM = span;
             }
         }
@@ -1567,6 +1567,7 @@ public partial class StudioWorkspaceView
             }
         }
 
+        if (report.Candidates.Any(c => c.SmallestMargin is not null)) sb.AppendLine(StudioCopy.WingScreenScope(N(report.Brief.DepthM)));
         if (report.FeasibleCount > 1) sb.AppendLine(StudioCopy.WingOrder);
         var leader = report.Candidates.FirstOrDefault(c => c.Feasible && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
         sb.AppendLine(leader is not null ? StudioCopy.WingPromoteNextHint(leader.CandidateSlug) : report.Candidates.Any(c => c.Feasible) ? StudioCopy.WingAllUnmet : StudioCopy.WingGoalSeekNoFeasible);
@@ -1597,7 +1598,7 @@ public partial class StudioWorkspaceView
         static string Mm(double? metres) => ((metres ?? 0) * 1000).ToString("0.0", CultureInfo.InvariantCulture);
     }
 
-    private static string MarginLine(WingSpeedCavitation c) => StudioCopy.WingSmallestMargin(c.Margin!.Value.ToString("0.00", CultureInfo.InvariantCulture), $"{N(c.SpeedKn)} kn", c.AlphaEffDeg.ToString("0.0", CultureInfo.InvariantCulture));
+    private static string MarginLine(WingSpeedCavitation c) => StudioCopy.WingSmallestMargin(c.Margin!.Value.ToString("0.00", CultureInfo.InvariantCulture), $"{N(c.SpeedKn)} kn", c.Station ?? "the wing", c.AlphaEffDeg.ToString("0.0", CultureInfo.InvariantCulture));
 
     private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, IReadOnlyList<WingGaveWay>? gaveWay, bool tipStaysSharp, IReadOnlyList<WingLimit>? limits)
     {

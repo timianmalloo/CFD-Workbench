@@ -203,6 +203,7 @@ public static class StudioWingReviewTests
         var d = a with { CandidateId = "d", CandidateSlug = "dominated", ParetoRank = null, WeightedDragN = 16 };
         var rejected = a with { CandidateId = "x", CandidateSlug = "rejected", Feasible = false, WeightedDragN = 0,
             RefusalReason = "WING-GUARD-TIP-LIFT: Tip lift failed. (K3D-TWIST-02)" };
+        b = b with { SpeedCavitation = [new(20, 2.1, "eta 0.25", 1.9, 0.5, 1.4, null), new(15, 4.2, "eta 0.5", 3.4, 2.19, 1.21, null)] };
         f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [a, b, d, rejected], FeasibleCount = 3 });
         var pane = f.Pane;
         var list = Named<ListBox>(pane, "WingCandidates");
@@ -225,7 +226,7 @@ public static class StudioWingReviewTests
             copy.Contains("scalar σ") && copy.Contains(a.RuleCitations[0].Title), copy);
         var first = (ListBoxItem)list.Items[0]!;
         string name = AutomationProperties.GetName(first)!;
-        Require(name.Contains("Ncrit 2 13.00 N") && name.Contains("Ncrit 4 11.00 N") && name.Contains("21.0 kn") &&
+        Require(name.Contains("Ncrit 2 13.00 N") && name.Contains("Ncrit 4 11.00 N") && name.Contains("smallest pressure margin 1.21") &&
             name.Contains("0.849") && name.Contains(b.ArchetypeTitle) && Text(first).Contains("Low confidence") &&
             !Text((ListBoxItem)list.Items[1]!).Contains("Low confidence"), name);
         Require(f.Studio.StreamScrollViewer.Extent.Width <= f.Studio.StreamScrollViewer.Viewport.Width + 1 &&

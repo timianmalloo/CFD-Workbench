@@ -147,6 +147,7 @@ public sealed partial class StudioWorkspaceView
     private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief, string? words) =>
         read.Readings.Where(r => r.UnitClass != "Temperature" || WaterQuestion(words) is null).Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) + SizesWait(read, r) : Used(r, args, request, brief) + (r.Slip is { } slip ? StudioCopy.WingBriefSlip(slip.Typed, slip.Read) : "") + (r.Earlier ? StudioCopy.WingBriefKept : "")))
             .Concat(StudioBriefExtractor.ReadTemperature(words, out string? written) is null && written is not null ? [StudioCopy.WingBriefStated(written, StudioCopy.WingBriefNotUsed(StudioCopy.WingWaterNotUsed, null))] : [])
+            .Concat(ConflictOf(read) is { } conflict ? [conflict] : [])
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
             .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
 
@@ -231,6 +232,31 @@ public sealed partial class StudioWorkspaceView
     {
         "wingfoil" => [StudioCopy.WingBriefNoStyle(brief.Discipline)], "none" => [StudioCopy.WingBriefNoDiscipline(brief.Discipline)], _ => []
     };
+
+    /// <summary>The line for a span, an area and an aspect ratio that no wing has together, or null. A value without a direction has 2 % of room.</summary>
+    private static string? ConflictOf(WingRequest? read)
+    {
+        if (Bounds(WingLimitKind.Span) is not { } span || Bounds(WingLimitKind.Area) is not { } area || Bounds(WingLimitKind.AspectRatio) is not { } ratio) return null;
+        // Millimetres squared over square centimetres.
+        double least = span.Low * span.Low / area.High / 100, most = span.High * span.High / area.Low / 100;
+        bool tooLow = most * 1.02 < ratio.Low, tooHigh = least > ratio.High * 1.02;
+        if (!tooLow && !tooHigh) return null;
+        double gives = tooLow ? most : least;
+        bool exact = span.Low == span.High && area.Low == area.High;
+        return StudioCopy.WingSizesConflict(span.Words + " mm", area.Words + " cm²", (exact ? "" : tooLow ? "at most " : "at least ") + gives.ToString("0.##", CultureInfo.InvariantCulture), ratio.Words);
+
+        (double Low, double High, string Words)? Bounds(WingLimitKind kind)
+        {
+            var own = (read?.Limits ?? []).Where(l => l.Kind == kind).ToArray();
+            if (own.Length == 0) return null;
+            if (own.FirstOrDefault(l => l.Relation == WingLimitRelation.About) is { } about) return (about.Value, about.Value, N(about.Value));
+            double low = own.Where(l => l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).Select(l => l.Value).DefaultIfEmpty(0).Max();
+            double high = own.Where(l => l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).Select(l => l.Value).DefaultIfEmpty(double.PositiveInfinity).Min();
+            string words = own.Length > 1 && low > 0 && double.IsFinite(high) ? $"from {N(low)} to {N(high)}"
+                : own[0].Relation switch { WingLimitRelation.Below => "under ", WingLimitRelation.AtMost => "at most ", WingLimitRelation.Above => "above ", _ => "at least " } + N(own[0].Value);
+            return (low, high, words);
+        }
+    }
 
     /// <summary>A span, an area or an aspect ratio that is asked about can contradict one that stands, so the check of the sizes waits for it.</summary>
     private static string SizesWait(WingRequest read, WingRequestReading r) =>

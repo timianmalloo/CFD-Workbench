@@ -199,7 +199,7 @@ public sealed class WingSourceEvaluator
             for (int i = 0; i < etas.Length; i++)
             {
                 int at = i;
-                ZeroLift.TryAdd(etas[i], new(() => SectionEstimator.Estimate(samples.Value[at], 0, 1e6, cancellation).AlphaL0Deg));
+                ZeroLift.TryAdd(etas[i], new(() => SectionEstimator.Estimate(samples.Value[at], 0, MethodRecord.ZeroLiftRe, cancellation).AlphaL0Deg));
             }
         }
     }
@@ -343,7 +343,7 @@ public sealed class WingSourceEvaluator
     {
         double[] etas = [.. strips.Select(s => Math.Abs(s.Eta)).Distinct()];
         var samples = PanelMethod.SampleSections(source, etas, PanelMethod.DefaultPanelCount, cancellation);
-        return etas.Select((eta, i) => (eta, SectionEstimator.Estimate(samples[i], 0, 1e6, cancellation).AlphaL0Deg)).ToDictionary(z => z.eta, z => z.AlphaL0Deg);
+        return etas.Select((eta, i) => (eta, SectionEstimator.Estimate(samples[i], 0, MethodRecord.ZeroLiftRe, cancellation).AlphaL0Deg)).ToDictionary(z => z.eta, z => z.AlphaL0Deg);
     }
 
     internal static WingEnvelopeReading EnvelopeOf(LatticeSolution solved, IReadOnlyList<StripLoad> strips, IReadOnlyDictionary<double, double> zeroLift) =>

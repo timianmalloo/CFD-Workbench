@@ -588,7 +588,9 @@ public static class StudioCopy
     public static string WingDragNotAssessed(string speed) => $"Drag at {speed} is not assessed: part of the wing is beyond the lift method at this speed."; // COPY-2349
     public static string WingDragOver(string low, string high, string speeds, string missing, bool several = false) => $"Mean drag {low} or {high} over {speeds}. {missing} {(several ? "are" : "is")} not in it. Compare wings over the same speeds only."; // COPY-2345
     public static string WingPressureScreen(string speed, double margin, string station) => string.Create(CultureInfo.InvariantCulture, $"Pressure screen at {speed}: margin {margin:0.00} at {station}, with the wing at 10 degrees, beyond the lift method. A screen, not a prediction."); // COPY-2347
-    public static string WingSmallestMargin(string margin, string speed, string angle) => $"Smallest pressure margin {margin}, at {speed}, with the section at {angle} degrees. A screen, not a prediction."; // COPY-2450
+    public static string WingSmallestMargin(string margin, string speed, string station, string angle) => $"Smallest pressure margin {margin}, at {speed}, at {station}, with the section at {angle} degrees. A screen, not a prediction."; // COPY-2450
+    public static string WingScreenScope(string depth) => $"Pressure screens on this card: smooth wing, steady straight flight, deep-water pressures at {depth} m; no roughness, gust, turn or tip vortex."; // COPY-2456
+    public static string WingSizesConflict(string span, string area, string gives, string asked) => $"Span {span} and area {area} give an aspect ratio of {gives}, not {asked}. Which of the three may give way?"; // COPY-2458
     public static string WingPromoteAlthough(string speeds) => $"Promote, although {speeds} is not met"; // COPY-2451
     public static string WingCorners(string leading, string trailing) => leading == trailing ? $"Tip corners rounded by {leading} mm." : $"Tip corners rounded by {leading} mm at the leading edge and {trailing} mm at the trailing edge."; // COPY-2452
     public static string WingWishNotUsed(string words) => $" \"{words}\" is not used by the recipe yet."; // COPY-2453
@@ -600,7 +602,7 @@ public static class StudioCopy
     public const string WingPromoteOutside = "It is shown for review and is not promoted."; // COPY-2348
     public const string WingAllUnmet = "Next step: no wing flies at every speed that you state. Read the lines above, then change a speed, the area or the load."; // COPY-2339
     public const string WingTipStaysSharp = "Gave way: the rounded tip. The edges of this outline leave no room for it."; // COPY-2344
-    public static string WingBriefQuoted(IEnumerable<string> words) => $"Quoted, not used as a wish, and not sent to a council: {string.Join("; ", words.Select(w => "\"" + First(w) + "\""))}."; // COPY-2340
+    public static string WingBriefQuoted(IEnumerable<string> words) => $"Quoted, not used as a wish, and not sent to any model: {string.Join("; ", words.Select(w => "\"" + First(w) + "\""))}."; // COPY-2340
     private static string First(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 12 } many ? string.Join(' ', many.Take(12)) + " …" : words;
     public static string WingBriefSlip(string typed, string read) => $" Workbench took \"{typed}\" for \"{read}\"."; // COPY-2341
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342

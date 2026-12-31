@@ -1272,7 +1272,8 @@ public static class StudioSlashCommandParser
         bool inQuotes = false;
         foreach (char c in text)
         {
-            if (c == '"') { inQuotes = !inQuotes; marked.Append(c); continue; }
+            // "28\" mast": an inch mark holds no words together.
+            if (c == '"' && !(!inQuotes && current.Length > 0 && char.IsDigit(current[^1]))) { inQuotes = !inQuotes; marked.Append(c); continue; }
             if (!inQuotes && char.IsWhiteSpace(c)) End();
             else
             {

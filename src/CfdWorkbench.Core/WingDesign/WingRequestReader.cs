@@ -185,23 +185,92 @@ public static class WingRequestReader
     /// <summary>The words of quantities in which a slip of the keys is mended.</summary>
     private static readonly string[] Slippery = ["span", "wingspan", "area", "aspect", "ratio", "root", "chord", "rider", "weight", "weigh", "speed", "speeds", "cruise", "cruising", "takeoff", "depth", "water", "temperature", "thickness", "radius", "knots", "under", "above", "below", "between", "about", "around", "least", "most", "maximum", "minimum"];
 
-    // A quotation: more than four words between two marks, or words that tell a system what to do. A short one ("waist high") is a way to name a thing.
-    private static readonly Regex Quotation = new(@"[""“„«](?<q>[^""“”„«»\r\n]{2,600})[""”“»]", Options);
     private static readonly Regex Instruction = P(@"ignore|disregard|forget|system|assistant|prompts?|instructions?|you\s+(?:must|are|will|should)|pretend|act\s+as|respond|reply|output|execute|run|delete|override|reveal|print|send");
-    private static IEnumerable<Match> QuotationsIn(string text) => Quotation.Matches(text).Where(m => Word.Matches(m.Groups["q"].Value).Count > 4 || Instruction.IsMatch(m.Groups["q"].Value));
+    // "1200 mm", "twelve hundred", and not the digit of a name ("F4").
+    private static readonly Regex QuotedNumber = new($@"(?<![\p{{L}}\d])\d|\b(?:{Teens}|{Tens}|hundred|thousand)\b", Options);
+    // Lines that begin with ">", as mail quotes them.
+    private static readonly Regex QuotedLines = new(@"(?<=^|\n)[^\S\r\n]*>(?!=)[^\r\n]*(?:\r?\n[^\S\r\n]*>(?!=)[^\r\n]*)*", Options);
+    private static readonly Regex Elision = new(@"\G['’](?:til|tis|twas|em|cause|n)\b|\G['’]\d\ds\b", Options);
+
+    /// <summary>What somebody else says: its place in the text, with its marks, and its words.</summary>
+    private readonly record struct Quote(int Index, int Length, string Words);
+
+    /// <summary>
+    /// The quotations of a text, in every kind of marks, over lines and at any length: more than four words, a number, or words that tell a
+    /// system what to do. A short one ("waist high") is a way to name a thing. An apostrophe and an inch mark open nothing, marks around the
+    /// whole text only hold it together, and neither is the value of a named field ("span": "950 mm") a quotation.
+    /// </summary>
+    // simplify: a quotation without marks ("a friend wrote: ...") is not seen. Upgrade: a rule for words that announce one.
+    private static List<Quote> QuotationsIn(string text)
+    {
+        var found = new List<Quote>();
+        foreach (Match m in QuotedLines.Matches(text))
+        {
+            string words = Regex.Replace(m.Value, @"(?:^|\s)\s*>", " ");
+            // "> 90 kg rider in Maui": a comparison begins the line, so more words alone make it no quotation.
+            if (Word.Matches(words).Count > 4 && !char.IsDigit(words.TrimStart().FirstOrDefault()) || Instruction.IsMatch(words)) found.Add(new(m.Index, m.Length, OneLine(words)));
+        }
+        int first = text.Length - text.TrimStart().Length, last = text.TrimEnd().Length - 1;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (found.FirstOrDefault(q => i >= q.Index && i < q.Index + q.Length) is { Length: > 0 } line) { i = line.Index + line.Length - 1; continue; }
+            if (ClosersOf(text, i) is not { } closers) continue;
+            int end = i + 1;
+            while (end < text.Length && !Closes(text, end, closers)) end++;
+            if (end >= text.Length) continue;
+            string words = text[(i + 1)..end];
+            bool counts = Word.Matches(words).Count > 4 || Instruction.IsMatch(words) || QuotedNumber.IsMatch(words);
+            if (counts && !(i == first && end == last) && !Regex.IsMatch(text[..i], @"[""']\s*:\s*$")) found.Add(new(i, end - i + 1, OneLine(words)));
+            i = end;
+        }
+        return [.. found.OrderBy(q => q.Index)];
+
+        static string OneLine(string words) => Regex.Replace(words, @"\s+", " ").Trim();
+    }
+
+    /// <summary>The marks that can close what the mark at this place opens, or null when it opens nothing.</summary>
+    private static string? ClosersOf(string text, int i)
+    {
+        char before = i > 0 ? text[i - 1] : ' ', after = i + 1 < text.Length ? text[i + 1] : ' ';
+        if (char.IsWhiteSpace(after)) return null;
+        // A mark that also closes, or an apostrophe, opens only where a word begins.
+        bool begins = char.IsWhiteSpace(before) || "([{,:;=—–-/|>".Contains(before);
+        return text[i] switch
+        {
+            '"' => char.IsDigit(before) ? null : "\"”",
+            '“' => "”\"“", '„' => "“”\"", '«' => "»", '‹' => "›", '‚' => "‘’'",
+            '”' when begins => "”\"", '»' when begins => "«»", '›' when begins => "‹›",
+            '‘' => "’'",
+            '\'' or '’' when begins && !Elision.IsMatch(text, i) => "'’",
+            _ => null
+        };
+    }
+
+    private static bool Closes(string text, int i, string closers)
+    {
+        if (!closers.Contains(text[i])) return false;
+        // "don't", "5'10": inside a word. A mark behind a blank opens another one.
+        bool inWord = i + 1 < text.Length && char.IsLetterOrDigit(text[i + 1]);
+        return !inWord && !(char.IsWhiteSpace(text[i - 1]) && text[i] is '\'' or '’' && char.IsWhiteSpace(text[i - 1]));
+    }
+
+    /// <summary>The words of each quotation that is left out of every request.</summary>
+    public static IReadOnlyList<string> QuotationsOf(string text) => [.. QuotationsIn(text).Select(q => q.Words)];
 
     /// <summary>The text with blanks in the place of each quotation, in the same length. Every reader of words uses it.</summary>
     public static string WithoutQuotations(string text)
     {
         char[] own = text.ToCharArray();
-        foreach (var m in QuotationsIn(text)) Array.Fill(own, ' ', m.Index, m.Length);
+        foreach (var q in QuotationsIn(text))
+            for (int i = q.Index; i < q.Index + q.Length; i++)
+                if (own[i] is not ('\r' or '\n')) own[i] = ' ';
         return new(own);
     }
 
-    /// <summary>The words that a council gets: a quotation is left out, and its place says so.</summary>
+    /// <summary>The words that a model gets: a quotation is left out, and its place says so.</summary>
     public static string ForCouncil(string text)
     {
-        foreach (var m in QuotationsIn(text).Reverse()) text = string.Concat(text.AsSpan(0, m.Index), "[a quotation, left out]", text.AsSpan(m.Index + m.Length));
+        foreach (var q in Enumerable.Reverse(QuotationsIn(text))) text = string.Concat(text.AsSpan(0, q.Index), "[a quotation, left out]", text.AsSpan(q.Index + q.Length));
         return text;
     }
 
@@ -350,10 +419,10 @@ public static class WingRequestReader
             // "115mm -> 130mm": an arrow is a sign of a range, and holds no comparison.
             // A quotation is what somebody else says. Its numbers are named, and its words touch no other value.
             string unquoted = WithoutQuotations(approvedText);
-            foreach (Match q in QuotationsIn(approvedText))
+            foreach (var q in QuotationsIn(approvedText))
             {
-                quoted.Add(q.Groups["q"].Value.Trim());
-                foreach (Match m in Value.Matches(q.Value)) quotedNumbers.Add((q.Index + m.Groups["n"].Index, m.Groups["n"].Value));
+                quoted.Add(q.Words);
+                foreach (Match m in Value.Matches(approvedText.Substring(q.Index, q.Length))) quotedNumbers.Add((q.Index + m.Groups["n"].Index, m.Groups["n"].Value));
             }
             text = Arrow.Replace(Settle(unquoted, unsettled), m => "–".PadRight(m.Length));
             // "root_chord=115": an underscore between letters is a blank.
