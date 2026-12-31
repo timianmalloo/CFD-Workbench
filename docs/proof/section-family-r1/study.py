@@ -1,173 +1,179 @@
-"""FS r1. Run python docs/proof/section-family-r1/study.py [--xfoil BINARY].
-OURS throughout except the brief, catalog, ITTC record and XS r8 measurements.
-Geometry and load screens only. Optional XFOIL pilot cannot award a win.
-"""
+"""FS r1b, OURS. From the repo root: python docs/proof/section-family-r1/study.py a|b|c."""
 import argparse
-import csv
 import hashlib
+import json
 import math
 from pathlib import Path
+import shutil
 import subprocess
-import tempfile
+import sys
+import time
 
-ROOT = Path(__file__).resolve().parents[3]
-XS = ROOT / "docs/proof/xs-r8-measured-sections"
+sys.dont_write_bytecode = True
+from compare import compare, controls, screen_points, paired_points
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+PROBE = HERE.relative_to(ROOT) / "probe"
 CAT = ROOT / "src/CfdWorkbench.Core/CatalogData"
-WATER = ROOT / "src/CfdWorkbench.Analysis/IttcWater.csv"
-PIN = "a8753b948992d46d37cde3afa77a423bf4f7904fe2dea882d522f456e9cf5f7c"
-SPAN, EDGE, SKIN = .900, .40, .20  # m, mm, mm per face
-# Name, eta, chord mm, relative loading, t/c, camber change, fullness, net spar floor mm
-ZONES = (("surf-118", 0, 115, 1.12, .120, .003, .12, 12),
-         ("surf-105", .55, 100, 1, .102, -.002, 0, 8),
-         ("tip-ramp-084", 1, 20, .55, .090, -.004, .18, .8))
+DOTNET = shutil.which("dotnet") or shutil.which("dotnet.exe")
+EDGE = .40  # mm, applied only to the final local outline
+# Catalog, floor, trial thickness, camber increment, forward fullness
+ZONES = (("surf-118", .118, .120, .003, .12),
+         ("surf-105", .102, .102, -.002, 0),
+         ("tip-ramp-084", .084, .090, -.004, .18))
+SPEEDS = (10, 15, 20)
 
 
-def loads():
-    with WATER.open() as f:
-        rho, nu, pv = next(map(float, r[2:]) for r in csv.reader(f) if r[:2] == ["22", "35.16504"])
-    # Exact integrals of piecewise linear chord and chord times linear loading.
-    area = weighted = 0
-    for a, b in zip(ZONES, ZONES[1:]):
-        width = SPAN * (b[1] - a[1]) / 1000
-        area += width * (a[2] + b[2]) / 2
-        weighted += width * (a[2]*(2*a[3]+b[3]) + b[2]*(a[3]+2*b[3])) / 6
-    weight = 98 * 9.80665
-    print(f"OURS S={area*1e4:.3f} cm² AR={SPAN**2/area:.3f} W={weight:.2f} N mean factor={weighted/area:.6f}")
-    cases = {}
-    for kn in (10, 15, 20):
-        speed = kn * 1852 / 3600
-        q = rho * speed**2 / 2
-        cl = weight / (q * area)
-        print(f"{kn} kn q={q:.1f} Pa CL={cl:.4f} wave=±{math.degrees(math.atan(.4/speed)):.2f}° "
-              f"sigma(h=0)={(101325-pv)/q:.3f}")
-        for name, _, chord, factor, *_ in ZONES:
-            local = cl * factor * area / weighted
-            re = round(speed * chord / 1000 / nu)
-            turn = local * (1/math.cos(math.radians(30))-1) / .10
-            print(f"  {name:13} cl={local:.4f} Re={re} turn=+{turn:.2f}°",
-                  "" if 50000 <= re <= 1000000 else "OUTSIDE")
-            cases[name, kn] = re, local
-        # Independent integration by Simpson's rule on each linear segment.
-        force = 0
-        for a, b in zip(ZONES, ZONES[1:]):
-            u, v = cases[a[0], kn][1], cases[b[0], kn][1]
-            force += q*SPAN*(b[1]-a[1])*(a[2]*u+(a[2]+b[2])*(u+v)+b[2]*v)/6000
-        if not math.isclose(force, weight):
-            raise ValueError("strip loads do not close")
-    return cases
+def probe(mode, jobs=(), foil=None):
+    cmd = [DOTNET, str(PROBE / "bin/Release/net10.0/probe.dll"), mode]
+    if foil:
+        cmd.append(foil)
+    result = subprocess.run(cmd, cwd=ROOT, text=True, check=True, stdout=subprocess.PIPE,
+                            input="".join(json.dumps(j) + "\n" for j in jobs))
+    return [json.loads(line) for line in result.stdout.splitlines()]
 
 
-def contour(zone):
-    name, _, chord, _, tc, delta, k, floor = zone
-    lines = (CAT / f"cfdw-{name}.dat").read_text().splitlines()[1:]
-    old = [tuple(map(float, row.split())) for row in lines]
-    i = old.index((0., 0.))
-    stations = []
-    for (x, u), (xx, l) in zip(old[i::-1], old[i:], strict=True):
-        if abs(x-xx) > 1e-12 or (0 < x < 1 and u <= l):
-            raise ValueError("unexpected catalog grid")
-        camber = (u+l)/2 + delta*6.75*x*(1-x)**2
-        stations.append((x, camber, (u-l)*(1+k*(.3-x))))
-    # Keep max thickness on this grid while opening the physical edge.
-    gap = EDGE / chord
-    scale = min((tc-gap*x)/t for x, _, t in stations if t > 0)
-    shape = [(x, m, scale*t+x*gap) for x, m, t in stations]
-    depth = min(t*chord for x, _, t in shape if .30 <= x <= .35) - 2*SKIN
-    edge = chord*shape[-1][2]
-    if (depth < floor or not math.isclose(edge, EDGE) or
+def loads(cases):
+    targets = {}
+    for case in cases:
+        kn, bank = case["kn"], case["bank"]
+        strips = case["strips"]
+        if not math.isclose(2*sum(s["force"] for s in strips), case["lift"], rel_tol=1e-6):
+            raise ValueError("Strip lift does not sum to trim")
+        for z, (left, right) in enumerate(zip((0, .275, .775), (.275, .775, 1))):
+            rows = [s for s in strips if left < s["eta"] <= right]
+            area = sum(s["area"] for s in rows)
+            cl = sum(s["clLocal"]*s["area"] for s in rows)/area
+            force = 2*sum(s["force"] for s in rows)
+            targets[z, kn, bank] = cl
+            print(f"{kn} kn bank={bank} {ZONES[z][0]} cl={cl:.4f} lift={force:.2f} N "
+                  f"twist={rows[0]['twistDeg']:.3f}..{rows[-1]['twistDeg']:.3f} deg")
+    return targets
+
+
+def seed(z, fraction):
+    name, floor, tc, delta, k = ZONES[z]
+    rows = (CAT / f"cfdw-{name}.dat").read_text().splitlines()[1:]
+    points = [tuple(map(float, r.split())) for r in rows]
+    nose = points.index((0., 0.))
+    grid = []
+    for (x, u), (xx, l) in zip(points[nose::-1], points[nose:], strict=True):
+        if x != xx or (0 < x < 1 and u <= l):
+            raise ValueError("Bad catalog grid")
+        m = (u+l)/2 + fraction*delta*6.75*x*(1-x)**2
+        grid.append((x, m, (u-l)*(1+fraction*k*(.3-x))))
+    peak = max(t for _, _, t in grid)
+    return floor + fraction*(tc-floor), [(x, m, t/peak) for x, m, t in grid]
+
+
+def placed(a, b, w, chord):
+    tc = (1-w)*a[0] + w*b[0]
+    grid = []
+    for (x, m, t), (xx, n, h) in zip(a[1], b[1], strict=True):
+        if x != xx:
+            raise ValueError("Incompatible grids")
+        grid.append((x, m+w*(n-m), t+w*(h-t)))
+    gap = EDGE/chord
+    scale = min((tc-gap*x)/t for x, _, t in grid if t > 0)
+    shape = [(x, m, scale*t+x*gap) for x, m, t in grid]
+    if (not math.isclose(chord*shape[-1][2], EDGE) or
             not math.isclose(max(t for _, _, t in shape), tc) or
-            any(t <= 0 for _, _, t in shape[1:])):
-        raise ValueError(f"{name} fails geometry screen")
-    print(f"{name} catalog edge={(old[0][1]-old[-1][1])*chord:.3f} mm "
-          f"trial edge={edge:.3f} mm ({100*gap:.3f}%) sampled net depth={depth:.3f} mm")
-    trial = [(x, m+t/2) for x, m, t in reversed(shape)] + [(x, m-t/2) for x, m, t in shape[1:]]
-    return old, trial, [(x, t/tc) for x, _, t in shape]
+            any(t <= 0 for _, _, t in shape[1:]) or
+            min(t*chord for x, _, t in shape if .30 <= x <= .35) < .8):
+        raise ValueError("Edge, thickness or handling floor")
+    return shape
 
 
-def blend_screen(shapes):
-    # Placement.cs:101-107 on sampled thicknesses. Linear t/c here is a study
-    # input, not the seeder's fitted channel. Recheck the emitted surface later.
-    for i, (a, b) in enumerate(zip(ZONES, ZONES[1:])):
-        gaps = []
-        for j in range(1, 20):
-            w = j/20
-            chord = (1-w)*a[2] + w*b[2]
-            height = chord*((1-w)*a[4] + w*b[4])
-            grid = [(x, (1-w)*u + w*v) for (x, u), (xx, v) in
-                    zip(shapes[i][2], shapes[i+1][2], strict=True) if x == xx]
-            if len(grid) != len(shapes[i][2]):
-                raise ValueError("different chord grids")
-            scale = height / max(t for _, t in grid)
-            gaps.append(scale*grid[-1][1])
-            depth = scale*min(t for x, t in grid if .30 <= x <= .35) - 2*SKIN
-            if depth < (1-w)*a[-1]+w*b[-1] or gaps[-1] < EDGE-1e-10:
-                raise ValueError(f"blend {i} at {w} fails geometry screen")
-        print(f"{a[0]} to {b[0]}: interior edge {min(gaps):.3f}–{max(gaps):.3f} mm")
+def job(name, chord, shape, points):
+    x, m, t = zip(*shape)
+    digest = hashlib.sha256(json.dumps(shape).encode()).hexdigest()
+    return dict(Name=name, Hash=digest, Chord=chord, X=x, U=[v+h/2 for v,h in zip(m,t)],
+                L=[v-h/2 for v,h in zip(m,t)], Points=points)
 
 
-def measured():
-    with (XS / "measured.csv").open() as f:
-        points = {float(r["alpha"]): (float(r["cl"]), float(r["cd"]))
-                  for r in csv.DictReader(f) if r["set"] == "A1" and r["re"] == "200000"}
-    slope = (points[.97][0]-points[-1.09][0])/2.06
-    print(f"Verified A1 air Re 200000 near -0.05°: cl={points[-.05][0]} Cd={points[-.05][1]} "
-          f"secant={slope:.4f}/deg relative={slope/points[-.05][0]:.4f}/deg")
-    with (XS / "contours.csv").open() as f:
-        return [(float(r["x"]), float(r["y"])) for r in csv.DictReader(f) if r["contour"] == "A1"]
-
-
-def point(binary, coords, re, n, cl):
-    # XS r8 run_xfoil.py, with prescribed viscous lift for the drag comparison.
-    deck = ["PLOP", "G", "", "LOAD s.dat", "PANE", "OPER", f"VISC {re}", "VPAR", f"N {n}",
-            "", "ITER 200", "PACC", "", "", f"CL {cl:.7f}", "PACC", "PWRT", "p.txt", "", "QUIT", ""]
-    with tempfile.TemporaryDirectory() as work:
-        Path(work, "s.dat").write_text("section\n" + "".join(f"{x:.10f} {y:.10f}\n" for x, y in coords))
-        try:
-            subprocess.run([str(binary)], input="\n".join(deck), text=True, capture_output=True,
-                           cwd=work, timeout=4, check=True)
-            lines = Path(work, "p.txt").read_text().splitlines()
-        except (subprocess.SubprocessError, FileNotFoundError):
-            return None
-        for line in reversed(lines):
-            fields = line.split()
-            if len(fields) < 7:
+def sections(plan, targets, run):
+    jobs = []
+    for label, fraction in (("stock", 0), ("half", .5), ("trial", 1)):
+        seeds = [seed(z, fraction) for z in range(3)]
+        for i, chord in enumerate(plan["chords"]):
+            j = min(i//20, 1)
+            shape = placed(seeds[j], seeds[j+1], i/20-j, chord)
+            if i % 20:
                 continue
-            try:
-                alpha, lift, drag, _, cm = map(float, fields[:5])
-            except ValueError:
-                continue
-            if abs(lift-cl) <= .0002 and abs(alpha) <= 6 and 0 < drag < math.inf and math.isfinite(cm):
-                return alpha, drag, cm
-    return None
+            z = i//20
+            name = f"{z}-{label}"
+            reynolds = {kn: round(kn*1852/3600*chord/1000/plan["nu"]) for kn in SPEEDS}
+            points = screen_points(reynolds) if run == "a" else paired_points(reynolds, targets, z)
+            jobs.append(job(name, chord, shape, points))
+            if run == "a" and label == "stock":
+                rows = (CAT / f"cfdw-{ZONES[z][0]}.dat").read_text().splitlines()[1:]
+                native = [tuple(map(float, r.split())) for r in rows]
+                k = native.index((0., 0.))
+                sharp = [(x, (u+l)/2, u-l) for (x,u), (_,l) in zip(native[k::-1], native[k:])]
+                jobs.append(job(f"{z}-native", chord, sharp, screen_points(reynolds)))
+    return jobs
+
+
+def evaluate(jobs):
+    rows = iter(probe("polar", jobs))
+    for j in jobs:
+        fit = next(rows)
+        if fit["name"] != j["Name"]:
+            raise ValueError("Wrong contour")
+        j["fit"] = fit
+        for p in j["Points"]:
+            p["product"] = next(rows)
+        print(f"{j['Name']} residual={fit['maxResidual']:.6g} c area={fit['areaMm2']:.3f} mm2 "
+              f"Ixx={fit['ixxMm4']:.4f} mm4")
+    if next(rows, None) is not None:
+        raise ValueError("Unexpected product rows")
+
+
+def null_refit(j):
+    # Reconstruct stock from its product fit, remove the fitted opening, then
+    # apply the same physical edge and peak as the original stock.
+    fit = j["fit"]
+    gap = fit["upper"][-1]-fit["lower"][-1]
+    grid = [(x, (u+l)/2, u-l-x*gap) for x,u,l in zip(j["X"], fit["upper"], fit["lower"])]
+    z = int(j["Name"][0])
+    base = ZONES[z][1], grid
+    return job(f"{z}-null", j["Chord"], placed(base, base, 0, j["Chord"]),
+               [{k:v for k,v in p.items() if k != "product"} for p in j["Points"] if p["Kind"] == "pair"])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--xfoil", type=Path)
-    binary = parser.parse_args().xfoil
-    cases = loads()
-    shapes = [contour(z) for z in ZONES]
-    old, trial, _ = shapes[0]
-    blend_screen(shapes)
-    scaled = EDGE * ZONES[-1][2] / ZONES[0][2]
-    print(f"Shared root gap at tip={scaled:.3f} mm", "REJECT" if scaled < EDGE else "meets floor")
-    a1 = measured()
-    if not binary:
-        print("Product and XFOIL comparisons absent. No ranking.")
-        return
-    if not binary.is_file() or hashlib.sha256(binary.read_bytes()).hexdigest() != PIN:
-        raise SystemExit("Missing or unpinned FR-091 executable")
-    failed = False
-    for kn in (10, 15):
-        re, cl = cases[ZONES[0][0], kn]
-        for n in (2, 4):
-            rows = [point(binary.resolve(), c, re, n, cl) for c in (old, a1, trial)]
-            print(f"root {kn} kn Re={re} Ncrit={n} target={cl:.5f} (alpha,Cd,Cm) catalog,A1,trial:", rows)
-            if None in rows or rows[2][1] >= min(rows[0][1], rows[1][1]):
-                failed = True
-    if failed:
-        raise SystemExit("Root pilot blocked: missing, outside bracket or no strict drag gain")
-    print("Root pilot only. Product and disagreement tests still required.")
+    parser.add_argument("run", choices="abc")
+    parser.add_argument("--foil", help="FoilDSL file relative to the repository root")
+    parser.add_argument("--product-only", action="store_true")
+    parser.add_argument("--xfoil", type=Path, default=ROOT / ".tmp-cfd/xfoil/Xfoil/bin/xfoil")
+    args = parser.parse_args()
+    start = time.monotonic()
+    controls()
+    if not DOTNET:
+        raise SystemExit(".NET 10 SDK required")
+    subprocess.run([DOTNET, "build", str(PROBE), "-c", "Release", "-m:1", "-v:q"], cwd=ROOT, check=True)
+    run = args.run
+    plan, *cases = probe("plan" if run == "a" else "wing", foil=args.foil)
+    print("OURS", plan["hash"], "chord mm", plan["chords"][::20])
+    targets = loads(cases)
+    out = ROOT / ".tmp-cfd/section-family-r1" / (run + ("-product" if args.product_only else ""))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "wing.json").write_text(json.dumps([plan, *cases], indent=2))
+    if run != "b":
+        jobs = sections(plan, targets, run)
+        evaluate(jobs)
+        if run == "c":
+            nulls = [null_refit(j) for j in jobs if j["Name"].endswith("stock")]
+            evaluate(nulls)
+            jobs = jobs[:3] + nulls + jobs[3:]
+        (out / "product.json").write_text(json.dumps(jobs, indent=1))
+        if args.product_only:
+            print("Product only. No comparison.")
+        else:
+            compare(run, jobs, args.xfoil.resolve(), out)
+    print(f"{out} in {time.monotonic()-start:.1f} s")
 
 
 if __name__ == "__main__":

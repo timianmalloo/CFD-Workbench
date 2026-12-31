@@ -4,7 +4,7 @@ title: "Three sections for wave riding"
 type: design
 status: proposed
 owner: "@timianmalloo"
-phase: design - FS r1
+phase: design - FS r1b
 tags: [section, wing, pressure-recovery, wave, pitch]
 links:
   - { to: rulings, rel: implements }
@@ -13,78 +13,67 @@ links:
   - { to: proof-xs-r8-measured-sections, rel: depends-on }
 review-by: 2027-06-29
 summary: >-
-  Inferred. Test a fuller root, steady midspan moment and lightly loaded tip against two references.
+  Keep the surf sections. The fuller root trades lift for drag in the first test.
+  Use local loads, equal edges and a separate test of the drop before changing sections.
 ---
 
 # Three sections for wave riding
 
-**Inferred · OURS.** Keep today's surf sections for now. Test a fuller root, less midspan camber and a lightly loaded tip before changing the outline. Set each trailing edge in millimetres.
+**Recommendation · Keep today’s sections.** The fuller root gave more lift in the first test. It also took more effort to pull through the water at 15 kn. Neither new root nor mid shape cuts drag across the full product screen. Test the drop down a wave before choosing.
 
-**Verified · OURS.** The [cheapest test](../proof/section-family-r1/README.md) rejects scaling the root edge. It leaves 0.070 mm at the tip. Separate 0.40 mm edges still produce 0.754 mm between stations. No drag gain is established.
+| Where and why | Shape to try | What it could give | What it could cost | Still unknown |
+|---|---|---|---|---|
+| Root · lift in slow turns | Round the nose, thicken the middle and add curve | More lift before the flow breaks away | More drag and a stronger nose-down pull | How gently lift falls away |
+| Mid · glide and steady pitch | Flatten the mean curve and ease the pressure rise aft | Less pitch change as speed builds | Less lift in a turn | Whether flow stays attached down a wave |
+| Tip · keep control in a carve | Thicken the section, flatten the curve and start recovery earlier | Keep lift after the root starts to lose it | A thicker edge takes up more of the short chord | Which part loses lift first in rough water |
 
-**Reported.** FS r1 follows Ruling 443 D6 per assignment. **Verified.** The register ends at 442 (`docs/notes/rulings.md:3726`). **OURS** marks all numbers outside the rider's words (`tests/fixtures/wing-brief/human-prompt-2026-12-30.txt:1–25`), including calculations and cited values. Labels extend through tables and lists.
+**OURS** covers every number outside the [rider’s words](../../tests/fixtures/wing-brief/human-prompt-2026-12-30.txt), including reported results, limits and proposals. Table benefits are hypotheses. [Study and commands](../proof/section-family-r1/README.md).
 
-## What we have
+## Evidence so far
 
-**Verified.** The surf gull recipe assigns `cfdw-surf-118`, `cfdw-surf-105`, `cfdw-tip-ramp-084` at 0/55/100% half-span with 11.8/10.2/8.4% thickness. Recipes vary (`OfflineWingStrategist.cs:301–308,361–375`). The wing linearly blends camber and unit thickness at common chord fractions, renormalizes thickness and applies local thickness ratio (`Placement.cs:91–107,128,578–599`).
+**Reported · Coordinator, 2026-12-31.** At Re 590,018 and Ncrit 2, peak cl rose from 1.48 at 16° to 1.60 at 15°, about 9% more. All stall results are **by XFOIL, not checked**. It can overstate lift. The old 6° filter hid a solution at 10 kn. At 15 kn and cl 0.461, Cd rose from 0.00816 to 0.00850 at Ncrit 2 and from 0.00757 to 0.00795 at 4. The sharp stock edge and 0.40 mm trial edge confound that 4–5% cost. E387 (A1) gave 0.00769 and 0.00688. Report it separately. Never rank it.
 
-**Verified.** FoilDSL stores named upper/lower degree-five curves with 6–32 controls per side, closure and ordered root-to-tip assignments. Geometry needs matching knots and x controls. The seeder takes 2–4 generated catalog stations, fits coordinates, and checks a declared edge (`FoilSource.cs:179–180,1699,1874–1880,1991`, `Geometry.cs:365–371`, `MultiSectionRecipeSeeder.cs:11–32,193–213,254–256,365–369`).
+**Verified · product only.** At equal edges the trial root ranges from 3.5% more drag to 9.1% less across the paired grid. A single favorable point would mislead. The native root, mid and tip reach |Cm| 0.064, 0.055 and 0.025 in screen A. The old 0.05 ceiling rejects two current sections. **Reported.** At 6° the Coordinator also found |Cm| 0.059 for stock, 0.068 for the trial and 0.082 for E387.
 
-**Verified.** NeuralFoil estimates viscous polars from a CST fit and XFOIL training. Checked bounds are Re 50,000–1,000,000, −6° to +6°, Ncrit 2–9. Wings compare 2 and 4 (`NeuralFoilPolarSource.cs:35–44,71–79`, `WingBriefCompiler.cs:13–14`, `SectionTier.cs:44–45,72`). Inviscid panels give pressure, lift and moment with a separate friction bound (`SectionEstimator.cs:5–18,40–44`). Neither resolves wave transients, ventilation, tip vortices or actual cavitation (`07-low-order-hydrodynamics.md:37–40,290`).
+## First three runs, cheapest first
 
-**Verified.** The pinned external XFOIL proof runs one point per process with PANE, VISC, VPAR and ITER 200 (`fr091-section-range/xfoil/build.sh:2–8,23`, `xs-r8-measured-sections/run_xfoil.py:16–35`, `tools/check-notices.py:2–5,28–29`). WSL denied access here. No binary found.
+Run from the repository root. The Coordinator runs A and C in WSL with pinned XFOIL.
 
-**Reported.** Both methods underestimated Eppler 387 drag in air by about 8% at Re 200,000, Ncrit 9. At 300,000 tunnel disagreement prevents judgment (`xs-r8-measured-sections/README.md:38–43,139–150`).
+1. `python3 docs/proof/section-family-r1/study.py a` screens stock, trials and halfway shapes. Reject a poor fit or excessive moment. Flag angles and Re outside the checked range.
+2. `python3 docs/proof/section-family-r1/study.py b` tests the assumed loads against the twisted lattice at all speeds.
+3. `python3 docs/proof/section-family-r1/study.py c` tests equal edges in all zones. Reject a false gain, a reversal after tripping or lost lift reserve.
 
-## Loads before outline
+## Find the loads first
 
-**Inferred · OURS.** Put the upper bound of 98 kg on the front wing alone. Use a temporary 900 mm span. Interpolate chord and loading factor f (1.12/1/0.55) linearly to unload the tip. The last section represents the outer zone before tip relief.
+**Proposed.** Start with the product’s Surf Gull Carve outline at 900 mm span, 115 mm root and 20 mm tip, with 0.60° washout. The runs so far load the front wing with 98 kg in 22°C seawater. That is a floor: a tail that pushes down adds about 2 to 10 % (**Inferred**, hydrodynamics lens). Test finalists at 1.05 times the weight and at 1.10 as the stress case. Twist changes angle by a fixed amount. A fixed share of wing lift would miss the unloading at speed.
 
-**Verified · OURS.** At 22°C use ρ=1024.2656 kg/m³, ν=1.0027×10⁻⁶ m²/s (`IttcWater.csv:1–4,50`). For half-span fraction η, S=span×∫c dη=775.125 cm², AR=10.45. V=kn×1852/3600 m/s, q=ρV²/2, CL=98×9.80665/(qS)=0.915/0.407/0.229. Local cl=CL×f/0.987286 (denominator is chord-weighted mean f), Re=Vc/ν. Integrated lift equals 961.05 N. Stars exceed checked Re.
+**Verified · lattice B.** At 10, 15 and 20 kn the area-weighted zone cl values are root 0.924/0.426/0.254, mid 0.913/0.403/0.226 and tip 0.847/0.325/0.144. Use these for screening and each strip’s own cl, chord, twist and Re for finalists. Rank sections, adjust twist and chord, solve again. Stop only when every local cl changes by less than 0.03 at every speed. A cycle leaves the design open.
 
-| Zone, chord | 10 kn cl / Re thousands | 15 kn | 20 kn | Turn Δα at those speeds | Inferred aim |
-|---|---|---|---|---|---|
-| Root 115 mm | 1.038 / 590 | .461 / 885 | .259 / 1180* | +1.61/.71/.40° | Early lift, soft stall |
-| Mid 100 mm | .927 / 513 | .412 / 770 | .232 / 1026* | +1.43/.64/.36° | Low cruise drag, steady moment |
-| Tip 20 mm | .510 / 103 | .227 / 154 | .127 / 205 | +.79/.35/.20° | Stall last, tolerate dirt and low Re |
+## Shape to search
 
-**Inferred · OURS.** Around each shape's attached angle for target cl, test separately a 30° bank (Δα=cl(sec30°−1)/(0.10/°), provisional lift slope), wave flow ±atan(0.4/V)=±4.45/2.97/2.23°, and gust-induced pitch ±2°. These are stress cases. Measure trim and combined excursions in 3D.
+**Proposed.** Start at stock, halfway and trial. Follow the [Eppler idea](https://ntrs.nasa.gov/citations/19790011865) of designing the pressure rise across several angles. Seek mild concave recovery, steeper early and flatter aft. Compare with today’s pressure curve. A bubble can erase the gain.
 
-## Shape and limits
+Vary thickness, camber, nose fullness, recovery onset and concavity independently. On the two degree-five FoilDSL curves keep common knots and x controls. Move paired heights apart for thickness, together for camber, and the first inner pair apart for nose fullness. Move the shoulder pair along the chord for onset, preserving x order. Raise or lower the next two upper heights relative to the line from shoulder to edge for concavity. Refit and reopen. Check where Cp actually rises and how its slope changes on both sides. A control position alone proves neither.
 
-**Reported.** [Eppler and Somers](https://ntrs.nasa.gov/citations/19790011865) prescribe surface speed at several angles. Hydrofoils need limited suction across a range of lift (`06-foil-section-catalog.md:59`). Accelerate gently over the upper side, then raise pressure slightly to encourage transition. A steeper rise that flattens aft reduces separation risk and drag. Extreme Stratford recovery leaves little separation margin off design ([design report](https://ntrs.nasa.gov/api/citations/19830022115/downloads/19830022115.pdf#page=10)).
+Blend first. Then set the edge to 0.40 mm at local chord and rescale the closed thickness to retain the peak. Check placed gaps every 5% of each interval. Require thickness at least 11.8/10.2/8.4%. The tip’s 0.8 mm across 30–35% chord is a handling floor only. Show enclosed area and **bending inertia of the outline (relative)** from `StiffnessSizingEngine.ComputeSectionInertia`. Two 0.20 mm skins alone tell us neither load capacity nor twist. **Structure: not assessed.**
 
-**Inferred.** Test mildly concave recovery against today's convex design intent. At low Re a separation bubble can raise drag or sharpen stall. Wave turbulence can trigger earlier transition and narrow the low-drag range. Ncrit 2 and 4 model this uncertainty. Reserve 9 for tunnels (`07-low-order-hydrodynamics.md:297`).
+## Reject before ranking
 
-**Verified.** Start only from the three project-authored CST shapes (`CatalogGenerators.cs:29–34,62–64`). **Reported.** The catalog records MIT terms (`06b-public-domain-and-parametric-hydrofoil-catalog.md:37–38,60`). E387 has no confirmed redistribution grant here. Use the existing measured contour for comparison only (`06-foil-section-catalog.md:269`).
+**Proposed · apply to every candidate and blend.** Missing evidence leaves that decision open. Reject a blend worse than both neighbors for suction, moment or stall order. Refine near extremes.
 
-**Inferred · OURS.** Start each zone at stock, trial and midpoint. Vary thickness ±0.5 percentage points, camber ±0.2 points and nose fullness k ±0.05 (`study.py:60–78`). Round and camber the root, reduce aft loading at midspan and recover earlier on a flatter tip. Check that upper pressure rises less steeply downstream after transition.
+- At 20 kn test the drop through cl 0 to −0.10. Require attached flow on both faces and bounded moment throughout. Inspect wall shear and pressure. Convergence alone cannot pass it. Also test the 30° bank, the crossing from trough to face and pitch ±2° about matched lift. A rider who moves with the wave trims to a steady up-flow, so the test is a crossing faster than trim: 0.4 m/s at 10 kn (4.4°, waist high), 0.6 and 0.8 m/s at 15 kn (4.4° and 5.9°, head high to double overhead) and 0.8 m/s at 20 kn (4.4°). Near breaking these are lower bounds (**Inferred**, hydrodynamics lens). Check combined cases on the wing.
+- Over those 20 kn excursions require the product’s σ/(−Cp) ≥ 1.15 at worst suction on either face. σ = 1.821 at the surface. Refine the nose. Report each face’s change in peak suction over the first 10% chord per degree at ±0.5°. Gust response belongs to the wing.
+- Screen at quarter-chord |Cm| ≤ 0.08 and excursion range ≤ 0.02. This allows the current sections and bounds the section contribution by 0.08 q∫c²dy. Tighten until that contribution plus other trim demands fits 80% of available tail moment. Require restoring pitch response. Unknown tail authority blocks acceptance.
+- Require root peak cl ≥ max(1.20, local 30° bank demand at 10 kn) + 0.10. Allow at most 10% loss one degree later. Require tip stall at least 2° later in wing incidence after twist and downwash, clean and tripped. **By XFOIL, not checked.** At Re near 103,000 choose by stall order then thickness. **Tip drag not judged.**
 
-- Give up drag gains before spar depth or pitch control. Require thickness ≥11.8/10/8.4%, clear depth ≥12/8/0.8 mm across 30–35% chord after two 0.20 mm skins and edge ≥0.40 mm. Maximize depth among drag ties. Verify loaded twist and stiffness (`12-structures-materials-and-manufacturing.md:45–46,102`).
-- At 20 kn require peak −Cp plus 0.20 below surface σ=(101325−2591.2)/q=1.821. Refine nose panels. Require quarter-chord |Cm|≤.05, range ≤.02 and integrated trim demand within 80% of available tail moment with restoring pitch slope. Missing tail data blocks release.
-- Require root lift loss ≤10% one degree after peak and tip stall ≥2° later in wing incidence, clean and tripped at 5% chord. Shed tip lift first. Check blends every 5% of each interval at matched conditions. Reject drag, suction or moment worse than both parents, or earlier stall than both. Refine near extremes.
+## Decide what a gain means
 
-## Decision rule fixed before search
+**Proposed.** First require a stock refit to stay below 2% absolute change and recover a planted 7% saving. Match chord, edge, lift and water. At each speed take the worst trial/stock Cd ratio across product and XFOIL at Ncrit 2 and 4, including XFOIL tripped at 5% chord on both sides. Cross cl offsets −0.1/0/+0.1 with Re factors 0.8/1/1.2. Minimize the sum weighted 0.4/0.4/0.2 at 10/15/20 kn. The rider prefers acceleration over top speed.
 
-**Inferred · OURS.** Match local lift, chord and water. Minimize mean drag per span (q c Cd), equal time per speed, worst of Ncrit 2 and 4. Compare separately with the corresponding surf gull section and A1 Eppler 387. For every zone, its 10 and 15 kn Reynolds numbers and both Ncrit, let P and X denote product and XFOIL Cd. Each reference b and trial t must satisfy
+Require fit error ≤ 0.00065 chord and confidence ≥ 0.90. Keep outside-range flags. For finalists apply [XS r7 §2](../proof/xs-r7-cambered-sections/README.md) at Re 1.0 and 1.5 million. Require both drawn and fitted shapes inside at both Re for both sections before making a 20 kn claim at that angle.
 
-`min(Pb − Pt, Xb − Xt) > max(|Pb − Xb|, |Pt − Xt|)`.
+A paired 2% saving may guide search only. Each estimate can differ by 3%, so through 6% between sections call it a **TIE** ([Ruling 431 D3](../notes/rulings.md)). Among eligible ties choose greatest inertia and show drag alongside it. Mixed results stay undecided.
 
-Reject ties against references, missing convergence, extrapolation, fit error over 0.00065 chord, confidence below 0.90 or any failed limit (`09-optimization-strategies.md:268,298`). Require the same at 20 kn for release. An unchecked point blocks the claim. Agreement can share bias. Reserve “optimized” until transition-sensitive 2D RANS and trimmed 3D checks confirm the ranking.
+At every natural-flow point require the smaller Cd saving to exceed the larger gap between methods on stock or trial. This means only “survives the cross-check with XFOIL”. Require that test and over 6% savings throughout, including trips, to say “lower drag by both estimates; not validated”. Both share bias. Our RANS lacks transition and can only test whether the direction persists in fully turbulent flow.
 
-## Compare smoothness
-
-**Inferred · OURS.** At 15 kn, each zone and each Ncrit, show two comparisons at matched lift. Use central differences at ±0.5°.
-
-1. **Gust sensitivity** = (dcl/dα)/cl, fractional lift change per degree.
-2. **Nose response** = d(max(−Cp over first 10% chord))/dα per degree, beside the continuous angle width around cruise with Cd ≤1.10×minimum attached Cd. Report zero outside and unknown at unresolved ends.
-
-Compare sections only. Neither measures feel, trailing-edge tone or laminate damping.
-
-## Build and check
-
-**Inferred · OURS.**
-
-1. Save versioned station shapes and assignments. Reopen and measure actual placed gaps, depth and fit.
-2. Store one result per shape hash, station, method version, Re, angle and Ncrit. Replay both references. Remove one point and prove ranking stops. Check section stall in 2D, wing stall order and trim in 3D.
-3. Project results onto Notebook’s **2D Section & Cp** card (`NotebookWorkspaceView.axaml:637–642`). Choose Root, Mid or Tip and speed. Compare “Current”, “Trial” and “E387”. Show “Outside checked range” or “Missing result” with reason. Test keyboard selection and both Ncrit rows. “Keep current” stays selected until “Use trial” passes checks and the rider chooses it.
+**Open question.** What tail moment is available through the drop? Measure the tail force and lever arm across trim before releasing a section.
