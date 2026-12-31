@@ -550,7 +550,7 @@ internal static class DxSectionTests
     {
         string Row(SectionStationResult s, SectionTierResult t, byte[]? source = null) => Cell(Build(t, s.Eta, source: source), "Polar", "Polar bracket:").Value;
         SectionStationResult at(double alpha, double re) => F.Other with { AlphaEffDeg = alpha, Reynolds = re, PanelUnderread = 0.02 };
-        string inside = "Inside the checked range (α −6° to 6°, Re 5 × 10⁴ to 10⁶, Ncrit 2, 4, 9, NACA 0012 family)";
+        string inside = "Inside the range checked against XFOIL (α −6° to 6°, Re 5 × 10⁴ to 10⁶, Ncrit 2, 4, 9, NACA 0012)";
         // Ruling 334: Re 5e4 to 2e5 is admitted by the 21 XFOIL polars, so 1.7e5 is inside and the lower edge is 5e4.
         foreach ((double a, double re) in new[] { (6.0, 5e5), (-6.0, 5e5), (3.0, 2e5), (3.0, 1.7e5), (3.0, 5e4), (3.0, 1e6) })
             Equal(inside, Row(at(a, re), WithStation(F.Other, at(a, re))), $"inside at α {a}, Re {re}");

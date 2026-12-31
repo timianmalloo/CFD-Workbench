@@ -30,6 +30,7 @@ internal static class FlaggedDragTests
         Check("FlaggedDrag_OtherRefusalsStay", OtherRefusals);
         Check("FlaggedDrag_IsInducedPlusEveryStripFromTheOneNetwork", IndependentSum);
         Check("FlaggedDrag_WordsNeverClaim", Words);
+        Check("FlaggedDrag_RangeTextsNameTheCheckedRange", RangeTexts);
         Check("FlaggedDrag_TypeHasNoWayToACheckedValue", NoConversion);
         Check("FlaggedDrag_ReadersOfAWingDragStillRefuse", ReadersRefuse);
         Check("FlaggedDrag_OnlyNamedFilesHoldTheType", OnlyNamedFiles);
@@ -56,6 +57,7 @@ internal static class FlaggedDragTests
             var flagged = Flagged(At(knots)!, $"{knots} kn");
             Equal(true, flagged.HighestReynolds is > 1_000_000 and <= 1_500_000 && flagged.StripsAboveLimit > 0, $"{knots} kn: Re and strips");
             Equal(true, StripFlags.Has(flagged.FlagCodes, "ANA-POLAR-RE-ABOVE-CHECKED"), $"{knots} kn: the code");
+            Equal(true, StripFlags.Has(flagged.FlagCodes, StripFlags.SectionUnvalidated), $"{knots} kn: the flag of a section that is not NACA 0012 stays beside it");
             Equal(true, flagged.DragNcrit2N > flagged.DragNcrit4N && flagged.DragNcrit4N > Loads.InducedDrag(At(knots)!).Value!.Value,
                 $"{knots} kn: Ncrit 2 above Ncrit 4 above the induced drag");
         }
@@ -115,6 +117,8 @@ internal static class FlaggedDragTests
         Equal(true, WingSpeedDrag.Of(run with { Settings = run.Settings with { Polar = null } }, Wing) is WingSpeedDrag.None, "a run without a polar");
         Equal(true, WingSpeedDrag.Of(run with { Settings = run.Settings with { Polar = new RunPolar("another", "1", "x") } }, Wing) is WingSpeedDrag.None
             { Reason: "ANA-POLAR-METHOD-MISMATCH" }, "a run of another network");
+        Equal(true, WingSpeedDrag.Of(run with { Settings = run.Settings with { Polar = run.Settings.Polar! with { Version = "another" } } }, Wing) is WingSpeedDrag.None
+            { Reason: "ANA-POLAR-METHOD-MISMATCH" }, "a run of another version of the network");
     }
 
     /// <summary>The sum written out again from the network's own predictions, not through the coupler or Loads.ProfileDrag.</summary>
@@ -140,16 +144,27 @@ internal static class FlaggedDragTests
         var flagged = Flagged(At(20)!, "20 kn");
         string line = Labels.FlaggedWingDrag(20, flagged), basis = Labels.FlaggedDragBasis, none = Labels.NoDragAboveBound(26, 1_533_000);
         Console.WriteLine("FLAGGED-DRAG words: " + line + " | " + basis + " | " + none);
-        foreach (string part in new[] { "computed, not validated", "they are not an error band", "(Ncrit 2 and 4)", "above 1,000,000, where the checked data ends",
+        foreach (string part in new[] { "N, computed, not validated", "a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band", FormattableString.Invariant($"front wing drag {flagged.DragNcrit2N:0.0} N or {flagged.DragNcrit4N:0.0} N,"), "above 1,000,000, where the checked data ends",
                      "The verdict and targets do not use it.", "At 20 kn", flagged.HighestReynolds.ToString("#,0", CultureInfo.InvariantCulture) })
             Equal(true, line.Contains(part, StringComparison.Ordinal), "the line holds: " + part);
-        foreach (string part in new[] { "NACA 0012", "one section only", "37 of 39", "1.2 %", "not with a measurement" })
+        foreach (string part in new[] { "NACA 0012", "one section only", "37 of 39", "1.2 %", "not with a measurement", "The points are at angles from −6° to 6°.", "No error is known for another section, and none for the wing drag." })
             Equal(true, basis.Contains(part, StringComparison.Ordinal), "the explanation holds: " + part);
+        Equal(false, line.Contains("between", StringComparison.Ordinal), "no range: it reads as a band");
         Equal("No drag at 26 kn: Reynolds number 1,533,000 is above 1,500,000, where the calculation stops.", none, "above the bound");
         foreach (string text in new[] { line, basis, none, Labels.BracketInside, Labels.BracketOutsideAlpha(7), Labels.BracketOutsideRe(1.2e6), Labels.BracketOutsideNcrit(1),
                      Labels.BracketOutsideFamily, Labels.PolarSurrogate })
             foreach (string claim in new[] { "validated", "verified", "accurate", "within tolerance" })
                 Equal(false, text.Replace("not validated", "", StringComparison.OrdinalIgnoreCase).Contains(claim, StringComparison.OrdinalIgnoreCase), $"'{claim}' in: {text}");
+    }
+
+    /// <summary>The code of a strip outside the checked range is no matter of the training range, and the assistant's corpus names the same limits.</summary>
+    private static void RangeTexts()
+    {
+        Equal("Unavailable — Re is outside the checked range of the section drag (5 × 10⁴ to 10⁶)", Labels.UnavailableBecause("ANA-POLAR-RE-OUTSIDE"), "the strip's reason");
+        string body = Core.Assistant.KnowledgeRetriever.LoadEmbedded().Entries.Single(e => e.Body.Contains("polar Reynolds", StringComparison.Ordinal)).Body;
+        var range = System.Text.RegularExpressions.Regex.Match(body, @"polar Reynolds [a-z]+ \((\S+) to (\S+)\)");
+        Equal(NeuralFoilPolarSource.ReynoldsMin, double.Parse(range.Groups[1].Value, CultureInfo.InvariantCulture), "the corpus, lower end");
+        Equal(NeuralFoilPolarSource.ReynoldsMax, double.Parse(range.Groups[2].Value, CultureInfo.InvariantCulture), "the corpus, upper end");
     }
 
     private static void NoConversion()
@@ -230,7 +245,7 @@ internal static class FlaggedDragTests
             throw new InvalidOperationException(FormattableString.Invariant($"{what}: expected {expected:R}, actual {actual:R}"));
     }
 
-    private static AuthoringSession Opened()
+    internal static AuthoringSession Opened()
     {
         var session = new AuthoringSession();
         session.Open(Wing, Guid.NewGuid().ToString("D"), false);

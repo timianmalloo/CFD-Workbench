@@ -222,7 +222,7 @@ public static class Labels
     public const string SurrogateAccuracy = "XFOIL-class surrogate; accuracy relative to XFOIL, not experiment"; // COPY-66
     public const string ConfidenceNotRecorded = "analysis_confidence: not recorded"; // spec A5.3
     private static readonly string CheckedRe = Power(NeuralFoilPolarSource.ReynoldsMin) + " to " + Power(NeuralFoilPolarSource.ReynoldsMax);
-    public static string BracketInside { get; } = $"Inside the checked range (α −6° to 6°, Re {CheckedRe}, Ncrit 2, 4, 9, NACA 0012 family)"; // COPY-318, Ruling 409 D4
+    public static string BracketInside { get; } = $"Inside the range checked against XFOIL (α −6° to 6°, Re {CheckedRe}, Ncrit 2, 4, 9, NACA 0012)"; // COPY-318, Ruling 427
     public const string BracketLabel = "Polar bracket:"; // COPY-326
     public const string OverlayMenu = "Overlay a section ▾"; // COPY-327
     public const string ProfileDragNote = "Profile drag from the polar at α_eff, both Ncrit; band, not a prediction"; // COPY-328
@@ -269,14 +269,14 @@ public static class Labels
     public const string BracketOutsideFamily = "Outside the checked range — the surrogate is checked on NACA 0012 only. Computed, not validated."; // COPY-364
     /// <summary>The one line of a wing drag above the checked range (Ruling 425). The pair never stands without the sentence that it is no error band.</summary>
     public static string FlaggedWingDrag(double knots, FlaggedSectionDrag drag) => string.Create(CultureInfo.InvariantCulture, // COPY-2360
-        $"At {knots:0.##} kn: front wing drag between {Math.Min(drag.DragNcrit2N, drag.DragNcrit4N):0.0} and {Math.Max(drag.DragNcrit2N, drag.DragNcrit4N):0.0} N, computed, not validated. " +
-        $"The two numbers assume a rougher and a smoother flow (Ncrit 2 and 4); they are not an error band. " +
+        $"At {knots:0.##} kn: front wing drag {drag.DragNcrit2N:0.0} N or {drag.DragNcrit4N:0.0} N, computed, not validated. " +
+        $"The two numbers assume a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band. " +
         $"The widest chords are at Reynolds number {drag.HighestReynolds:#,0}, above {NeuralFoilPolarSource.ReynoldsMax:#,0}, where the checked data ends. The verdict and targets do not use it.");
     public static string NoDragAboveBound(double knots, double re) => string.Create(CultureInfo.InvariantCulture, // COPY-2361
         $"No drag at {knots:0.##} kn: Reynolds number {re:#,0} is above {FlaggedSectionDrag.ReynoldsBound:#,0}, where the calculation stops.");
     public static string FlaggedDragBasis { get; } = string.Create(CultureInfo.InvariantCulture, // COPY-2362; docs/proof/fr091-section-range/README.md, R7b
         $"Above Reynolds number {NeuralFoilPolarSource.ReynoldsMax:#,0} the section drag was compared with XFOIL on one section only, NACA 0012. At {FlaggedSectionDrag.ReynoldsBound:#,0}, " +
-        $"37 of 39 points agree, the worst within 1.2 % in drag; XFOIL gave no value at the other two. The network was trained on XFOIL, so this is agreement with its own reference, not with a measurement.");
+        $"37 of 39 points agree, the worst within 1.2 % in drag; XFOIL gave no value at the other two. The network was trained on XFOIL, so this is agreement with its own reference, not with a measurement. The points are at angles from −6° to 6°. No error is known for another section, and none for the wing drag.");
     public static string TrainingAlpha(double alpha) => $"Unavailable — α {Number(alpha, "0.00")}° is outside the surrogate’s training range (−27.9° to 28.6°)"; // COPY-320
     public static string TrainingRe(double re) => $"Unavailable — Re {Sci(re)} is outside the surrogate’s training range (1 × 10² to 1 × 10¹⁰)"; // COPY-348
     public static string TrainingNcrit(double ncrit) => $"Unavailable — Ncrit {Number(ncrit, "0.##")} is outside the surrogate’s training range (0 to 18)"; // COPY-349
@@ -355,7 +355,7 @@ public static class Labels
         ["ANA-POLAR-WEIGHTS-FORMAT"] = ProgramFault,
         ["ANA-POLAR-NONCOMPUTABLE"] = $"Unavailable — section fit residual exceeds the limit {CstLimitDisplay} c", // COPY-921 without its fixture value
         ["ANA-POLAR-ALPHA-OUTSIDE"] = "Unavailable — α is outside the surrogate’s training range (−27.9° to 28.6°)", // COPY-320 without its fixture value
-        ["ANA-POLAR-RE-OUTSIDE"] = "Unavailable — Re is outside the surrogate’s training range (1 × 10² to 1 × 10¹⁰)", // COPY-348 without its fixture value
+        ["ANA-POLAR-RE-OUTSIDE"] = $"Unavailable — Re is outside the checked range of the section drag ({CheckedRe})", // COPY-2363
         ["ANA-POLAR-NCRIT-OUTSIDE"] = "Unavailable — Ncrit is outside the surrogate’s training range (0 to 18)", // COPY-349 without its fixture value
         ["ANA-POLAR-VALUE-MISSING"] = "Unavailable — the polar gave no value for this row.", // COPY-382
         ["ANA-OSWALD-UNDEFINED"] = "Unavailable — e is undefined when CL or induced drag is zero.", // COPY-378
