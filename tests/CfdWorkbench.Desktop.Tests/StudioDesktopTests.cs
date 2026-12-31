@@ -1071,7 +1071,7 @@ public static class StudioDesktopTests
             if (!window.IsStudioActive || window.StudioView.StreamEntries.Count <= entries)
                 throw new InvalidOperationException("The toggle did not bring the edit back to Studio.");
             LaptopChecks.KnownMiss("first toggle to Studio after an edit", clock.Elapsed.TotalMilliseconds, 50, 3000,
-                "measured 1.1 to 1.9 s, repair open with the FR-037 investigation");
+                "measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2");
         }
         finally
         {

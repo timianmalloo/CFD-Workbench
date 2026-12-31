@@ -5,6 +5,9 @@ namespace CfdWorkbench.Tests;
 /// <summary>A wall-clock budget was passed. Only this failure of a timed check may be outvoted by two other samples.</summary>
 internal sealed class BudgetException(string message) : InvalidOperationException(message);
 
+/// <summary>A budget was passed while other work held the machine, so the sample proves nothing (Ruling 81). It is no failure and no pass.</summary>
+internal class LoadMissException(string line) : Exception(line);
+
 /// <summary>The list tests/laptop-checks.txt: which checks are timed or take the GPU, so that a join runs them on the laptop.</summary>
 internal static class LaptopChecks
 {
@@ -21,6 +24,13 @@ internal static class LaptopChecks
 
     /// <summary>True when this run leaves the check to the laptop.</summary>
     public static bool LeftToTheLaptop(string name) => Hosted && Kind(name) is "timed" or "drag";
+
+    /// <summary>
+    /// The bound of a wait that guards against a hang and judges no speed. A hosted runner can take twice as long as another, so there each
+    /// such wait has at least 60 s, half of the limit of a suite. A bound under 1 s is the subject of its check and stays.
+    /// </summary>
+    public static TimeSpan HangBound(TimeSpan asked, bool hosted) =>
+        hosted && asked >= TimeSpan.FromSeconds(1) && asked < TimeSpan.FromSeconds(60) ? TimeSpan.FromSeconds(60) : asked;
 
     public static Dictionary<string, string> Read(IEnumerable<string> lines)
     {
@@ -74,22 +84,34 @@ internal static class LaptopChecks
 
     /// <summary>
     /// Takes three samples and judges the median (Ruling 433 D5): one over the budget passes, two fail. Every figure is
-    /// printed, and the FIGURES line goes into the audit entry of the join. A failure of another kind ends the check at once.
+    /// printed, and the FIGURES line goes into the audit entry of the join. Two failures count before a miss under load; a miss is the
+    /// outcome when neither two samples failed nor two passed. A failure of another kind ends the check at once.
     /// </summary>
     public static void MedianOfThree(string name, Action sample)
     {
         var over = new List<string>();
+        LoadMissException? miss = null;
+        int passed = 0;
         figures.Clear();
-        for (int i = 1; i <= 3; i++)
+        try
         {
-            try
+            for (int i = 1; i <= 3; i++)
             {
-                sample();
+                try
+                {
+                    sample();
+                    passed++;
+                }
+                catch (BudgetException slow) { over.Add(slow.Message); }
+                catch (LoadMissException loaded) { miss ??= loaded; }
             }
-            catch (BudgetException slow) { over.Add(slow.Message); }
         }
-        Console.WriteLine($"FIGURES {name} {(over.Count == 0 ? "" : $"[{over.Count} of 3 over] ")}{string.Join("; ", figures)}");
+        finally
+        {
+            Console.WriteLine($"FIGURES {name} {(over.Count == 0 ? "" : $"[{over.Count} of 3 over] ")}{string.Join("; ", figures)}");
+        }
         if (over.Count >= 2) throw new BudgetException($"{over.Count} of 3 samples are over the budget: {string.Join("; ", over)}");
+        if (miss is not null && passed < 2) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(miss);
     }
 
     private static string ListPath([CallerFilePath] string self = "") => Path.Combine(Path.GetDirectoryName(self)!, "..", "laptop-checks.txt");

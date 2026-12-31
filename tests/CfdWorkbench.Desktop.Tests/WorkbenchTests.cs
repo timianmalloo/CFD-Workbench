@@ -893,6 +893,7 @@ namespace CfdWorkbench.Desktop.Tests
         /// </summary>
         public static void PumpToCompletion(Task task, string what, TimeSpan deadline)
         {
+            deadline = LaptopChecks.HangBound(deadline, LaptopChecks.Hosted);
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
             while (!task.IsCompleted && System.Diagnostics.Stopwatch.GetElapsedTime(began) < deadline)
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -1092,7 +1093,7 @@ namespace CfdWorkbench.Desktop.Tests
         public static string GateText(double? gate) =>
             gate is { } g ? g.ToString(System.Globalization.CultureInfo.InvariantCulture) : "not-ruled";
 
-        private sealed class ReadinessMissException(string line) : Exception(line);
+        private sealed class ReadinessMissException(string line) : LoadMissException(line);
 
         /// <summary>
         /// Applies the Ruling 81 verdict to a measured value with the load read across the check since <paramref name="mark"/>,

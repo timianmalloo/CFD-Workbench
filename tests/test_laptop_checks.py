@@ -40,6 +40,26 @@ def has_budget(body):
     return any(BUDGET.search(line) and re.search(r"Require|Equal\(|True\(|throw|Expect", line) for line in body.splitlines())
 
 
+OWN = re.compile(r"LaptopChecks\.(?:(?:Median)?Budget|KnownMiss)\(")
+
+
+def budgeted(body):
+    return has_budget(body) or OWN.search(body) is not None
+
+
+def bare_skips(texts):
+    """The names that a line prints as SKIP without the guard FirstPartOrWhole. On Windows, where the suites run in parts, a line for
+    another system is never printed; the measurement of the cap runs in no suite."""
+    found = []
+    for text in texts:
+        lines = text.splitlines()
+        for n, line in enumerate(lines):
+            skip = re.search(r'Console\.WriteLine\(\$?"SKIP (\w+)', line)
+            if skip and not re.search(r"windows-only|Windows-only|non-Windows", line) and not any("FirstPartOrWhole" in one for one in lines[max(0, n - 3):n + 1]):
+                found.append(skip[1])
+    return found
+
+
 def takes_gpu(body):
     """The hardware adapter is the default of the options, so each simulator whose options do not refuse it may take it."""
     options = re.findall(r"new (?:LiveGpuSimulatorOptions)\(((?:[^()]|\([^()]*\))*)\)", body)
@@ -87,7 +107,7 @@ class LaptopCheckTests(unittest.TestCase):
         texts = sources("Desktop")
         named = {mark[1] for text in map(without_readiness, texts) for mark in CHECK.finditer(text) if TIMED.search(mark[1])}
         self.assertEqual(sorted(named - listed), [])
-        self.assertEqual(unlisted(texts, listed, lambda body: re.search(r"LaptopChecks\.(?:(?:Median)?Budget|KnownMiss)\(", body)), [])
+        self.assertEqual(unlisted(texts, listed, OWN.search), [])
 
     def test_each_check_of_the_real_gpu_is_listed(self):
         listed = {name for _, _, name, kind in rows() if kind == "gpu"}
@@ -96,9 +116,21 @@ class LaptopCheckTests(unittest.TestCase):
 
     def test_each_budget_of_a_time_is_listed_or_exempt(self):
         listed = {name for _, _, name, kind in rows() if kind != "gpu"}
-        found = {name for project in PROJECTS for name in unlisted(sources(project), listed, lambda body: has_budget(body) or "LaptopChecks.MedianBudget(" in body or "LaptopChecks.KnownMiss(" in body)}
+        found = {name for project in PROJECTS for name in unlisted(sources(project), listed, budgeted)}
         self.assertEqual(sorted(found - set(EXEMPT)), [])
         self.assertEqual(sorted(set(EXEMPT) - found), [], "an exemption without its check")
+
+    def test_a_budget_is_found_in_each_project(self):
+        for body in ('LaptopChecks.Budget("a", ms, 250);', 'LaptopChecks.MedianBudget("a", all, 33);', 'LaptopChecks.KnownMiss("a", ms, 50, 3000, "x");',
+                     'Require(watch.ElapsedMilliseconds < 250, "slow");'):
+            with self.subTest(body):
+                self.assertTrue(budgeted(body))
+
+    def test_a_skip_outside_a_check_is_printed_once_across_the_parts(self):
+        """Each part of a cut suite runs the registration code, so a bare SKIP line stands in each part, and a name twice is a red run."""
+        self.assertEqual(bare_skips(["if (x)\n    Console.WriteLine(\"SKIP Live set it\");"]), ["Live"])
+        self.assertEqual(bare_skips(["if (DesktopChecks.FirstPartOrWhole)\n    Console.WriteLine(\"SKIP Live set it\");"]), [])
+        self.assertEqual(bare_skips(sources("Desktop")), [])
 
     def test_the_default_options_take_the_gpu(self):
         for body, wanted in (("new LiveGpuSimulatorOptions(GridPreset: Compact)", True), ("new LiveGpuSimulatorOptions(\n A: F(1),\n AllowHardwareGpu: false)", False),
