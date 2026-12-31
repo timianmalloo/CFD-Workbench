@@ -25,6 +25,8 @@ internal sealed class SetupStubWorld : ISetupActions
     public bool RebootPending { get; set; }
     /// <summary>The default WSL version the survey read; null: it could not read one.</summary>
     public int? DefaultVersion { get; set; } = 2;
+    /// <summary>The organisation's policy turns WSL off.</summary>
+    public bool WslBlockedByPolicy { get; set; }
     /// <summary>Whether Windows' virtual machine service is installed.</summary>
     public bool? VirtualMachineService { get; set; } = true;
     public DateTimeOffset LastBootUtc { get; private set; } = DateTimeOffset.UtcNow.AddHours(-1);
@@ -72,7 +74,7 @@ internal sealed class SetupStubWorld : ISetupActions
     public HostSurveyFact Survey() => new(
         "survey-" + Guid.NewGuid().ToString("N")[..8], DateTimeOffset.UtcNow, SetupOs.Windows, "Windows 11", 26100, SetupArch.Arm64,
         Free, RebootPending, true, true, WslOn, WslOn ? DefaultVersion : null,
-        distros.Select(d => new WslDistroInfo(d.Key, "Stopped", d.Value.Version, false)).ToList(), [], "Stub", false, false, 10,
+        distros.Select(d => new WslDistroInfo(d.Key, "Stopped", d.Value.Version, false)).ToList(), [], "Stub", WslBlockedByPolicy, false, 10,
         VirtualMachineService, LastBootUtc);
 
     /// <summary>A stop after the step's work landed: the run parks for ever, as a killed process would.</summary>

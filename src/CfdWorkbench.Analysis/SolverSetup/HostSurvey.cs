@@ -325,12 +325,13 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
         }
     }
 
+    /// <summary>Whether the organisation's policy turns WSL off: the key and value WSL itself reads (microsoft/WSL, wslpolicies.h).</summary>
     [SupportedOSPlatform("windows")]
     private static bool? ReadManagedDeviceHintRegistry()
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\Windows Subsystem for Linux", false);
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\WSL", false);
             if (key?.GetValue("AllowWSL") is int allow && allow == 0) return true;
             return false;
         }

@@ -554,6 +554,7 @@ public sealed class SetupExecutor
 
     private Verdict CheckWslEnable(RunState s) => Wsl(s.Survey) switch
     {
+        _ when s.Survey.ManagedDeviceHint == true => Verdict.Refuse("win.policy-blocked", RouteCatalogue.GetCause("win.policy-blocked").Summary),
         WslState.Ready => Verdict.Skip(SetupRunCopy.AlreadyDone),
         // Turned on already and waiting for the restart: never ask Windows twice.
         WslState.RestartNeeded => Verdict.Skip(SetupRunCopy.WslTurnedOn),

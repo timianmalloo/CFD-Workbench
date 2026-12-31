@@ -114,7 +114,7 @@ public static class RouteCatalogue
         new("win.wsl-feature-missing", "WSL is not turned on yet.", "Start step 1 again to turn on WSL.", "wsl.enable", "Inferred"),
         new("win.uac-declined", "You chose No. Nothing changed.", "Start this step again when you are ready and choose Yes in the Windows prompt.", "wsl.enable", "Inferred"),
         new("win.restart-pending", "Windows still needs a restart.", "Save your work and restart Windows, then reopen CFD Workbench.", "os.restart", "Inferred"),
-        new("win.policy-blocked", "Your organisation's settings block WSL on this PC.", "Choose SU2 under Other options, or ask your IT team to allow WSL.", null, "Flagged"),
+        new("win.policy-blocked", "Your organisation's settings block WSL on this PC.", "The 3D solve needs WSL, so it cannot run on this computer now. Designing wings and the quick analyses work without it. Ask your IT team to allow WSL. Solving in Azure is planned, but not available yet.", null, "Flagged"),
         new("win.store-blocked", "Windows could not download WSL.", "Check your internet connection and try step 1 again.", "wsl.enable", "Flagged"),
         new("net.offline", "No internet connection.", "Reconnect to the internet and try this step again.", null, "Inferred"),
         new("net.proxy-tls", "A network filter blocked the download.", "Try another network, or copy a report to share with your IT team.", null, "Flagged"),

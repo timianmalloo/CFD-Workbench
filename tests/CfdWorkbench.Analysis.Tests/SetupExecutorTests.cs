@@ -29,6 +29,7 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_StatusSaysOnBeforeTheRestart_NothingDownloaded_UntilWindowsRestarted", NotReadyBeforeTheRestart);
         Check("SetupExecutor_Stub_RestartedAndWslStillOff_StepOneAgain_NotAnotherRestart", RestartedAndStillOff);
         Check("SetupExecutor_Stub_VirtualMachineServiceAbsent_TurnedOnBeforeTheDownload", VirtualMachineServiceAbsent);
+        Check("SetupExecutor_Stub_WslBlockedByTheOrganisation_SaysSoBeforeThePrompt_AndNamesNoOtherSolver", BlockedByOrganisation);
         Check("SetupExecutor_EveryCatalogueStep_HasAnExecutorPath_AndEveryAdapterACaller", EveryStepHasAnExecutorPath);
         Check("SetupExecutor_TypedCommands_ShownEqualsRun_SigningKeyFingerprint", TypedCommandsAndKey);
         Check("SetupExecutor_ServiceForACheck_HasNoRealActions", ServiceForACheckHasNoRealActions);
@@ -353,6 +354,25 @@ internal static class SetupExecutorTests
         var again = t.Run("sess-2");
         Equal("wsl.enable", again.Last!.StepId, Lines(again));
         Equal(2, t.World.ElevationCalls);
+    }
+
+    /// <summary>
+    /// Ruling 441 D4: where an organisation turns WSL off, setup stops before Windows' prompt and says plainly that the 3D solve needs WSL
+    /// and what works without it. No cause sends a person to a solver the app cannot set up.
+    /// </summary>
+    private static void BlockedByOrganisation()
+    {
+        using var t = new Trial(Scratch);
+        t.World.WslOn = false;
+        t.World.WslBlockedByPolicy = true;
+        var result = t.Run();
+        Equal(StepOutcome.Refused, result.Last!.Outcome, Lines(result));
+        Equal("win.policy-blocked", result.Last.CauseCode);
+        Equal(0, t.World.Calls.Count, "Windows is not asked: " + string.Join(",", t.World.Calls));
+        string next = SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").NextStepText ?? "";
+        Require(next.Contains("3D solve needs WSL", StringComparison.Ordinal) && next.Contains("work without it", StringComparison.Ordinal), next);
+        foreach (var cause in RouteCatalogue.AllCauses)
+            Require(!cause.NextStep.Contains("SU2", StringComparison.Ordinal), $"{cause.Code} names a solver the app does not set up: {cause.NextStep}");
     }
 
     private static void VirtualMachineServiceAbsent()
