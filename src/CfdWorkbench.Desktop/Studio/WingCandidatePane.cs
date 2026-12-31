@@ -203,8 +203,8 @@ internal sealed class WingCandidatePane : StackPanel
         if (Selected is not { } c) return;
         // A wing that misses a stated speed is promoted by a button that names it, and one outside a constraint by none (Rulings 426 and 428).
         double[] unmet = UnmetSpeeds(c);
-        Promote.Content = unmet.Length > 0 && c.Misses < 2 ? StudioCopy.WingPromoteAlthough(string.Join(" and ", unmet.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture))) + " kn") : "Promote";
-        if (c.Feasible && NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary")) primary.IsEnabled = current == true && unmet.Length == 0 && c.Misses < 2;
+        Promote.Content = unmet.Length > 0 && c.Misses < 2 ? StudioCopy.WingPromoteAlthough(string.Join(" and ", unmet.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture))) + " kn") + (c.TipStrips is null ? "" : " and " + StudioCopy.WingTipNotJudged) : c.TipStrips is not null && c.Misses < 2 ? StudioCopy.WingPromoteTip : "Promote";
+        if (c.Feasible && NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary")) primary.IsEnabled = current == true && unmet.Length == 0 && c.Misses < 2 && c.TipStrips is null;
         string warnings = string.Join(" ", c.GuardVerdict.Warnings.Where(w => !w.StartsWith("Suction-peak air-dam", StringComparison.Ordinal)).Select(w => WingUserText(w, "Screening warning.")));
         string rules = string.Join(" · ", c.RuleCitations.Select(r => r.Title));
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +

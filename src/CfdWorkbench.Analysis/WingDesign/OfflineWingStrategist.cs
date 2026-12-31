@@ -70,6 +70,8 @@ public sealed class OfflineWingStrategist
 
         var resolution = DisciplinePresets.ResolvePurpose(brief.Discipline);
         var blueprints = SelectBlueprints(resolution.Preset.Id);
+        // The words of the person choose this outline, and it stands first.
+        if (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt)) blueprints = [ShearedEllipseWing, .. blueprints];
 
         var candidates = new List<WingStrategyCandidateRecord>(candidateCount);
         for (int i = 0; i < blueprints.Count && candidates.Count < candidateCount; i++)
@@ -186,6 +188,9 @@ public sealed class OfflineWingStrategist
         // The scale of an archetype does not take the tip over a stated share of the root chord.
         double taper = Math.Clamp(tipChord / rootChord, ratios.Where(l => l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).Select(l => l.Value / 100 + 0.001).DefaultIfEmpty(0).Max(),
             ratios.Where(l => l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).Select(l => l.Value / 100 - 0.001).DefaultIfEmpty(1).Min());
+        // The sheared ellipse closes to its own tip chord. A stated one that it misses is named as given way.
+        bool ownTip = planformOutline == PlanformOutline.ShearedEllipse;
+        if (ownTip) (taper, tipChord) = (ShearedEllipse.TipShare, ShearedEllipse.TipShare * rootChord);
 
         string slug = WingReportModels.SanitizeSlug(title);
         MultiSectionWingSpec Spec() => new(
@@ -206,14 +211,14 @@ public sealed class OfflineWingStrategist
             CornerTeMeters: Corner(brief.StatedRounding?.Trailing, brief.StatedRounding?.TrailingMinMm));
         // A corner without a stated radius takes 30 % of the tip chord, or less where the rails of the outline leave no room for it. A stated one is the least.
         double cornerShare = 0.3;
-        double? Corner(bool? asked, double? leastMm) => asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * tipChord, (leastMm ?? 0) / 1000), 0.48 * tipChord) : null;
+        double? Corner(bool? asked, double? leastMm) => ownTip ? leastMm / 1000 : asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * tipChord, (leastMm ?? 0) / 1000), 0.48 * tipChord) : null;
         MultiSectionSeedResult Emit()
         {
             while (true)
             {
                 cancellation.ThrowIfCancellationRequested();
                 try { return MultiSectionRecipeSeeder.EmitFoilDsl(Spec()); }
-                catch (ContractError error) when (brief.StatedRounding is not null && cornerShare > 0 && error.Reason?.Contains("tip corner radii do not fit", StringComparison.Ordinal) == true) 
+                catch (ContractError error) when (!ownTip && brief.StatedRounding is not null && cornerShare > 0 && error.Reason?.Contains("tip corner radii do not fit", StringComparison.Ordinal) == true) 
                 {
                     // Under 5 % nobody sees a rounding. Such an outline ends in edges that run across the flow, and the wing says that its tip is not rounded.
                     cornerShare = cornerShare > 0.05 ? cornerShare * 0.8 : 0;
@@ -232,7 +237,7 @@ public sealed class OfflineWingStrategist
             var fit = RecipeSize.Of(brief, fill, taper);
             if (pass > 0 && Math.Abs(fit.RootMeters - rootChord) < 2e-6 && Math.Abs(fit.SpanMeters - span) < 2e-6) break;
             (span, rootChord) = (fit.SpanMeters, fit.RootMeters);
-            tipChord = Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
+            tipChord = ownTip ? taper * rootChord : Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
             seeded = Emit();
         }
         var gaveWay = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0));
@@ -251,7 +256,7 @@ public sealed class OfflineWingStrategist
             SpanMeters: span,
             RootChordMeters: rootChord,
             TipChordMeters: tipChord,
-            SweepQuarterChordDeg: sweepDeg,
+            SweepQuarterChordDeg: ownTip ? Math.Round(ShearedEllipse.SweepDeg(rootChord, 0.5 * span), 1) : sweepDeg,
             ArchAngleDeg: archAngleDeg,
             WashoutDeg: effectiveWashoutDeg,
             TeThicknessMm: brief.TeFloorMm,
@@ -324,6 +329,14 @@ public sealed class OfflineWingStrategist
         if (!lint.Passed)
             throw new ContractError("LAB-01", $"Forbidden claim '{lint.Violations[0].Snippet}' in {fieldName}.");
     }
+
+    private static readonly ArchetypeBlueprint ShearedEllipseWing = new(
+        "Sheared Ellipse Carve",
+        "Elliptical chords on a near-straight trailing edge, so that the leading edge alone sweeps back in a curve, with a small rounded tip and drooped tips.",
+        "cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084",
+        0.118, 0.105, 0.084,
+        PlanformOutline.ShearedEllipse, ArchFamily.Gull, -4.6, 0, -0.60, 1.00,
+        ["K3D-SEC-02", "K3D-SEC-05", "K3D-PLAN-01", "K3D-PLAN-04", "K3D-ARCH-02", "K3D-TWIST-01"]);
 
     private static IReadOnlyList<ArchetypeBlueprint> SelectBlueprints(string presetId) => presetId switch
     {

@@ -68,6 +68,10 @@ public static class MultiSectionRecipeSeeder
             trail[i] = le + chord;
         }
 
+        // This outline has edges and a tip of its own; the tip chord and the sweep of the spec only describe it.
+        bool shearedEllipse = spec.PlanformOutline == PlanformOutline.ShearedEllipse;
+        if (shearedEllipse) (railKnots, railX, lead, trail) = ShearedEllipse.Rails(spec.RootChordMeters);
+
         // 10-CV degree-3 tip-clustered channels for dihedral, twist, and spanwise thickness (P1.y == P0.y).
         var (channelKnots, channelX) = TipClusteredChannel(10);
         var dihedral = BuildArchChannel(spec.ArchFamily, spec.ArchAngleDeg, halfSpan, channelX);
@@ -102,7 +106,6 @@ public static class MultiSectionRecipeSeeder
         if (safeName.Length == 0) safeName = "Multi-Section Wing";
 
         bool roundedTip = string.Equals(spec.TipStyle, "rounded", StringComparison.OrdinalIgnoreCase);
-        string cornersLine = corners.IsSharp ? "" : "    " + FoilSource.CornersClause(corners, 0) + "\n";
         string tipClause;
         if (roundedTip)
         {
@@ -116,7 +119,7 @@ public static class MultiSectionRecipeSeeder
             tipClause = "  tip open\n";
         }
 
-        string dslText =
+        string Text(TipCorners with) =>
             "foildsl \"4.3\"\n" +
             $"foil {Jcs.Quote(safeName)} {{\n" +
             "  units m\n" +
@@ -126,7 +129,7 @@ public static class MultiSectionRecipeSeeder
             "  planform {\n" +
             "    leading cv { " + ChannelText(3, railKnots, railX, lead) + " }\n" +
             "    trailing cv { " + ChannelText(3, railKnots, railX, trail) + " }\n" +
-            cornersLine +
+            (with.IsSharp ? "" : "    " + FoilSource.CornersClause(with, 0) + "\n") +
             "  }\n" +
             "  dihedral cv { " + ChannelText(3, channelKnots, channelX, dihedral) + " }\n" +
             "  twist cv { " + ChannelText(3, channelKnots, channelX, twist) + " }\n" +
@@ -138,7 +141,8 @@ public static class MultiSectionRecipeSeeder
             tipClause +
             "}\n";
 
-        byte[] bytes = FoilSource.Utf8.GetBytes(dslText);
+        if (shearedEllipse && FoilSource.Parse(FoilSource.Utf8.GetBytes(Text(TipCorners.None))) is { Definition: { } sharp }) corners = ShearedEllipse.CornersOf(sharp, spec.RootChordMeters, corners.Leading, corners.Trailing);
+        byte[] bytes = FoilSource.Utf8.GetBytes(Text(corners));
         var parsed = FoilSource.Parse(bytes);
         if (!parsed.IsParsed)
         {

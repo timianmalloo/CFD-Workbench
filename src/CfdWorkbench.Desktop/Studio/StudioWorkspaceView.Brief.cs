@@ -150,7 +150,8 @@ public sealed partial class StudioWorkspaceView
             .Concat(ConflictOf(read) is { } conflict ? [conflict] : [])
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
             .Concat(read.QuoteOpen ? [StudioCopy.WingBriefQuoteOpen] : [])
-            .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
+            .Concat(WingOutlineWords.UsedOf(read.Wishes) is { Count: > 0 } used ? [StudioCopy.WingBriefOutlineUsed(used)] : [])
+            .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
 

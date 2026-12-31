@@ -744,8 +744,8 @@ internal static class WingGoalSeekVerb
         using var doc = await ReadBoundedJsonAsync(path, cancellation);
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var svEl) || svEl.ValueKind != JsonValueKind.Number || !svEl.TryGetInt32(out int version) ||
-            version != WingReportModels.CurrentSchemaVersion && !(version == WingReportModels.UnmetSpeedSchemaVersion && root.TryGetProperty("artifactKind", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == WingReportModels.GoalSeekArtifactKind))
-            throw new ContractError("WING-ARTIFACT-INVALID", "Artifact schemaVersion must be 1, or 2 for a goal-seek report with an unmet speed or a missing drag.");
+            version != WingReportModels.CurrentSchemaVersion && !(version is WingReportModels.UnmetSpeedSchemaVersion or WingReportModels.TipStripsSchemaVersion && root.TryGetProperty("artifactKind", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == WingReportModels.GoalSeekArtifactKind))
+            throw new ContractError("WING-ARTIFACT-INVALID", "Artifact schemaVersion must be 1, 2 for a goal-seek report with an unmet speed or a missing drag, or 3 for one with tip strips that are not judged.");
         if (!root.TryGetProperty("artifactKind", out var kindEl) || kindEl.ValueKind != JsonValueKind.String)
             throw new ContractError("WING-ARTIFACT-INVALID", "Artifact must declare artifactKind.");
 
@@ -844,6 +844,7 @@ internal static class WingGoalSeekVerb
                     proxies = c.Proxies,
                     guardVerdict = c.GuardVerdict,
                     speedNotes = c.SpeedNotes?.Select(n => UnmetLine(n, c.DragSpeedsKn)),
+                    tipStrips = c.TipStrips is { } tips ? TipLine(tips) : null,
                     c.SourceBlake3,
                     c.SurfaceHash,
                     principles = c.RuleCitations.Select(r => new { r.RuleId, r.Title, confidence = r.Confidence.ToString(), r.Rationale })
@@ -1056,18 +1057,24 @@ internal static class WingGoalSeekVerb
         WingSpeedState.NotMet => string.Create(CultureInfo.InvariantCulture, $"The stated {note.SpeedKn:0.##} kn is not met: it needs a lift coefficient of {note.NeededCl:0.00}, and this wing gives {note.GivenCl:0.00} at 10 degrees."),
         WingSpeedState.LowestSteady => string.Create(CultureInfo.InvariantCulture, $"The lift method trims this wing from {note.SpeedKn:0.##} kn, at 10 degrees. Stall is not modelled; the real lowest speed may be higher.") + (note.BeyondMethod ? " The pressure screen is not passed there. The wing is beyond the lift method, so it is a screen, not a prediction." : ""),
         WingSpeedState.Added => string.Create(CultureInfo.InvariantCulture, $"{note.SpeedKn:0.##} kn is added by Workbench."),
+        WingSpeedState.NoDragBelowData => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the outer {100 * note.SlowTip!.SpanShare:0.#} % of the half span is below Reynolds 50,000 there, where the checked section data begins.") + (note.SlowTip.LiftStands ? string.Create(CultureInfo.InvariantCulture, $" At {note.SpeedKn:0.##} kn the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early.") : " The lowest speed is not assessed: more than 3 % of the area is below Reynolds 50,000 there."),
         WingSpeedState.NoDragBeyondMethod => string.Create(CultureInfo.InvariantCulture, $"Drag at {note.SpeedKn:0.##} kn is not assessed: part of the wing is beyond the lift method at this speed."),
         _ => string.Create(CultureInfo.InvariantCulture, $"No drag at {note.SpeedKn:0.##} kn: the wing passes Reynolds 1,000,000 there, where the checked section data ends. The mean drag is over {string.Join(" and ", (dragSpeeds ?? []).Select(v => v.ToString("0.##", CultureInfo.InvariantCulture)))} kn.")
     };
+
+    /// <summary>What the Studio says of the same strips (COPY-2470).</summary>
+    private static string TipLine(WingTipStrips tips) => string.Create(CultureInfo.InvariantCulture, $"Drag computed, tip strips not judged: {tips.Count} strips, {100 * tips.SpanShare:0.0} % of the span and {100 * tips.AreaShare:0.0} % of the area, are swept past 30 degrees. They hold up to {100 * tips.ProfileDragShare:0.0} % of the profile drag. Their lift and drag are in the totals as computed. A difference smaller than their drag decides nothing.");
 
     private static async Task WriteHumanExplainGoalSeekAsync(TextWriter output, WingGoalSeekReport report, IReadOnlyList<WingGoalSeekCandidateResult> candidates)
     {
         await output.WriteLineAsync($"EXPLAIN WING GOAL-SEEK | {report.Brief.Discipline} | Status: {report.VerificationStatus} | Evaluations: {report.EvaluationsRun}");
         foreach (var c in candidates)
         {
-            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
+            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c is { Feasible: true, TakesPartInTheOrder: false } ? "Not ordered" : c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
             foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
+            if (c.NoDragAtLowestStatedKn is { } lowest) await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Not ordered: no drag at {lowest:0.##} kn, the lowest speed you state."));
+            if (c.TipStrips is { } tips) await output.WriteLineAsync("  " + TipLine(tips));
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             if (c.Feasible)
             {

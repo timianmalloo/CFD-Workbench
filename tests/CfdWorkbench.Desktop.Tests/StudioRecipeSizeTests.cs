@@ -22,6 +22,7 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingRecipe_WhatGivesWayIsNamed", GivesWay);
         DesktopChecks.Check("WingRecipe_AWingOutsideAConstraintIsNotPromoted", OutsideIsNotPromoted);
         DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", TooLow);
+        DesktopChecks.Check("WingEllipse_ItsButtonNamesTheTipStrips", TipStrips);
         DesktopChecks.Check("WingRecipe_ASpeedStatedAsALimitBars", () => InStudio("90 kg rider, must fly at 8 kn, 15 kn and 20 kn, area 800 cm2, span under 950 mm", (studio, _) =>
             Require(studio.ActiveWingGoalSeek!.FeasibleCount == 0, "a wing is offered although 8 kn is a limit")));
     }
@@ -52,7 +53,7 @@ internal static class StudioRecipeSizeTests
         double Actual(WingLimitKind kind) => kind switch
         {
             WingLimitKind.Span => size.OverallSpanMeters * 1000, WingLimitKind.Area => size.AreaSquareMeters * 10_000, WingLimitKind.AspectRatio => size.AspectRatio, WingLimitKind.RootChord => size.RootChordMeters * 1000,
-            WingLimitKind.TipChord => size.TipChordMeters * 1000, _ => size.TipChordMeters / size.RootChordMeters * 100
+            WingLimitKind.TipChord => size.TipChordBeforeRoundingMeters * 1000, _ => size.TipChordBeforeRoundingMeters / size.RootChordMeters * 100
         };
         return [.. WingRequestReader.Read(text).Limits.Where(l => l.Relation switch
         {
@@ -137,6 +138,30 @@ internal static class StudioRecipeSizeTests
             Require(refused.RefusalCode == "WING-OUTSIDE-CONSTRAINT" && !refused.MutatedGeometry && refused.ReceiptLine.Contains("Outside your constraints: ", StringComparison.Ordinal), $"{refused.RefusalCode}: {refused.ReceiptLine}");
         });
     }
+
+    /// <summary>The wing of the words stands first, has no place in the order, and one button alone promotes it, with the word for its tip strips (Ruling 435 D2).</summary>
+    private static void TipStrips() => InStudio("surf, 90 kg rider, 22 °C sea water, 10 to 20 kn, sheared ellipse, area 800 cm2, span under 890 mm", (studio, receipt) =>
+    {
+        var wing = studio.ActiveWingGoalSeek!.Candidates[0];
+        Require(wing is { Feasible: true, CandidateSlug: "sheared-ellipse-carve", ParetoRank: null, TipStrips: not null }, "it is offered first: " + receipt);
+        Require(receipt.Contains("Not ordered [sheared-ellipse-carve]", StringComparison.Ordinal) && receipt.Contains("Drag computed, tip strips not judged: ", StringComparison.Ordinal) && receipt.Contains("A difference smaller than their drag decides nothing.", StringComparison.Ordinal), receipt);
+        Require(!receipt.Contains("/wing promote sheared-ellipse-carve", StringComparison.Ordinal), "it is recommended to the person: " + receipt);
+        var refused = Wait(studio.ExecuteCommandAsync("/wing promote sheared-ellipse-carve"));
+        Require(refused.RefusalCode == "WING-TIP-NOT-JUDGED" && !refused.MutatedGeometry, $"{refused.RefusalCode}: {refused.ReceiptLine}");
+        var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+        var list = pane.GetLogicalDescendants().OfType<ListBox>().First();
+        list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(i => (i.Tag as WingGoalSeekCandidateResult)?.CandidateId == wing.CandidateId);
+        Wait(pane.PreviewReady);
+        WaitIdle();
+        Require(pane.Promote.IsEnabled && Equals(pane.Promote.Content, "Promote, although its tip strips are not judged"), "the button: " + pane.Promote.Content);
+        Require(!pane.NextActions.ActionButtons[0].IsEnabled, "a second button promotes it without the word");
+        var applied = new TaskCompletionSource<StudioCommandOutcome>();
+        studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
+        pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var promoted = Wait(applied.Task);
+        WaitIdle();
+        Require(promoted.MutatedGeometry && promoted.ReceiptLine.Contains("tip strips not judged", StringComparison.Ordinal), "the promotion: " + promoted.ReceiptLine);
+    });
 
     private static void TooLow()
     {

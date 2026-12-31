@@ -518,7 +518,7 @@ public partial class StudioWorkspaceView
             return gsOutcome;
 
         var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1)
-            ?? gsReport.Candidates.FirstOrDefault(c => c.Feasible);
+            ?? gsReport.Candidates.FirstOrDefault(c => c is { Feasible: true, TakesPartInTheOrder: true });
         if (winner is null)
             return gsOutcome;
 
@@ -997,6 +997,8 @@ public partial class StudioWorkspaceView
             return RecordWingRefusal(rawCommand, "wing-promote", string.Join("\n", SizeLines(candidate.FoilDslBase64Chunks, candidate.GaveWay, false, goalSeek.Brief.StatedLimits).Skip(1).Append(StudioCopy.WingPromoteOutside)), "WING-OUTSIDE-CONSTRAINT");
         if (UnmetSpeeds(candidate) is { Length: > 0 } unmet && promotedAlthough != candidate.CandidateId)
             return RecordWingRefusal(rawCommand, "wing-promote", StudioCopy.WingPromoteUnmet(string.Join(" and ", unmet.Select(N)) + " kn"), "WING-SPEED-NOT-MET");
+        if (candidate.TipStrips is not null && promotedAlthough != candidate.CandidateId)
+            return RecordWingRefusal(rawCommand, "wing-promote", StudioCopy.WingPromoteTipTyped, "WING-TIP-NOT-JUDGED");
 
         if (!WingIsCurrent())
             return RecordWingRefusal(rawCommand, "wing-promote",
@@ -1148,6 +1150,7 @@ public partial class StudioWorkspaceView
         string promoteReceipt = $"{WingRank(candidate)} · " + StudioCopy.WingPromoteSucceeded(
             candidate.CandidateSlug, revOrdinal, shortHash, canUndo: false);
         if (UnmetSpeeds(candidate) is { Length: > 0 } missed) promoteReceipt += StudioCopy.WingPromotedAlthough(And(missed) + " kn");
+        if (candidate.TipStrips is { } swept) promoteReceipt += " " + StudioCopy.WingTipLine(swept);
         if (canRestore) promoteReceipt += $" Undo restores {prior}.";
         string hashTag = $"r{revOrdinal} \u00B7 {shortHash}";
 
@@ -1572,7 +1575,7 @@ public partial class StudioWorkspaceView
         if (report.FeasibleCount > 0) sb.AppendLine(StudioCopy.WingGridUncertainty);
         if (report.Candidates.Any(c => c.SmallestMargin is not null)) sb.AppendLine(StudioCopy.WingScreenScope(N(report.Brief.DepthM)));
         if (report.FeasibleCount > 1) sb.AppendLine(StudioCopy.WingOrder);
-        var leader = report.Candidates.FirstOrDefault(c => c.Feasible && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
+        var leader = report.Candidates.FirstOrDefault(c => c is { Feasible: true, TakesPartInTheOrder: true } && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
         sb.AppendLine(leader is not null ? StudioCopy.WingPromoteNextHint(leader.CandidateSlug) : report.Candidates.Any(c => c.Feasible) ? StudioCopy.WingAllUnmet : StudioCopy.WingGoalSeekNoFeasible);
         sb.Append(StudioCopy.WingTier2Disclosure);
         return sb.ToString();
@@ -1605,7 +1608,7 @@ public partial class StudioWorkspaceView
 
     private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, IReadOnlyList<WingGaveWay>? gaveWay, bool tipStaysSharp, IReadOnlyList<WingLimit>? limits)
     {
-        if (SizeOf(chunks) is { } size) yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordMeters * 1000:0.0} mm ({100 * size.TipChordMeters / size.RootChordMeters:0.0} %)");
+        if (SizeOf(chunks) is { } size) yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm ({100 * size.TipChordBeforeRoundingMeters / size.RootChordMeters:0.0} %)") + (size.TipChordBeforeRoundingMeters - size.TipChordMeters > 5e-5 ? StudioCopy.WingFlatEnd(size.TipChordMeters * 1000) : "");
         if (tipStaysSharp) yield return StudioCopy.WingTipStaysSharp;
         // What is built, and no word like "round": how far a corner goes is seen by its radius.
         else if (CornersOf(chunks) is { } corners) yield return StudioCopy.WingCorners(corners.Leading, corners.Trailing);
@@ -1630,13 +1633,18 @@ public partial class StudioWorkspaceView
     {
         foreach (var note in wing.SpeedNotes ?? [])
             if (note.State == WingSpeedState.NotMet) yield return StudioCopy.WingSpeedNotMet($"{N(note.SpeedKn)} kn", note.NeededCl!.Value, note.GivenCl!.Value);
-        if (wing.LowestSteadySpeedKn is { } from) yield return StudioCopy.WingSteadyFrom($"{N(from)} kn") + (wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true ? $" {N(from)} kn is {StudioCopy.WingBriefSpeedAdded}." : "");
+        var slow = (wing.SpeedNotes ?? []).Where(n => n.State == WingSpeedState.NoDragBelowData).ToArray();
+        if (slow.Any(n => n.SlowTip is { LiftStands: false })) yield return StudioCopy.WingLowestNotAssessed;
+        else if (wing.LowestSteadySpeedKn is { } from) yield return StudioCopy.WingSteadyFrom($"{N(from)} kn") + (wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true ? $" {N(from)} kn is {StudioCopy.WingBriefSpeedAdded}." : "");
         foreach (var note in wing.SpeedNotes ?? [])
             if (note.State == WingSpeedState.NoDrag) yield return StudioCopy.WingNoDragAt($"{N(note.SpeedKn)} kn");
+            else if (note is { State: WingSpeedState.NoDragBelowData, SlowTip: { } tip }) yield return StudioCopy.WingNoDragBelow($"{N(note.SpeedKn)} kn", tip.SpanShare) + (tip.LiftStands ? " " + StudioCopy.WingSlowTipLift($"{N(note.SpeedKn)} kn") : "");
             else if (note.State == WingSpeedState.NoDragBeyondMethod) yield return StudioCopy.WingDragNotAssessed($"{N(note.SpeedKn)} kn");
             else if (note.State == WingSpeedState.Added) yield return $"{N(note.SpeedKn)} kn is {StudioCopy.WingBriefSpeedAdded}.";
         if (wing is { Feasible: true, DragSpeedsKn: { Count: > 0 } over }) yield return StudioCopy.WingDragOver($"{wing.WeightedDragNcrit2N.ToString("0.0", CultureInfo.InvariantCulture)} N", $"{wing.WeightedDragNcrit4N.ToString("0.0", CultureInfo.InvariantCulture)} N",
             And(over) + " kn", And(wing.NoDragSpeedsKn) + " kn", wing.NoDragSpeedsKn.Count > 1);
+        if (wing.TipStrips is { } tips) yield return StudioCopy.WingTipLine(tips);
+        if (wing.NoDragAtLowestStatedKn is { } lowest) yield return StudioCopy.WingNoPlace($"{N(lowest)} kn");
         // The screen at the added lowest speed has a row of its own.
         if (wing.SmallestMargin is { } least && least.SpeedKn != wing.LowestSteadyScreen?.SpeedKn) yield return MarginLine(least);
         if (wing.LowestSteadyScreen is { } screen) yield return StudioCopy.WingPressureScreen($"{N(screen.SpeedKn)} kn", screen.Margin ?? double.NaN, screen.Station ?? "the wing");
@@ -1654,7 +1662,7 @@ public partial class StudioWorkspaceView
     internal static string WingRank(WingGoalSeekCandidateResult candidate) =>
         IsNotDecided(candidate) ? StudioCopy.CouncilNotDecidedLabel
         : candidate.RefusalCode == CouncilRuledOutCode ? StudioCopy.CouncilRuledOutLabel
-        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : candidate.RankedByEarlierRule ? StudioCopy.WingEarlierOrder : "Dominated";
+        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : !candidate.TakesPartInTheOrder ? StudioCopy.WingNotOrdered : candidate.RankedByEarlierRule ? StudioCopy.WingEarlierOrder : "Dominated";
 
     internal static string WingGuardReason(WingGoalSeekCandidateResult candidate)
     {

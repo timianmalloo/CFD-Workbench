@@ -43,6 +43,12 @@ public sealed record WingEnvelopeReading(int Judged, int Outside, int NotJudged,
     double PeakClEta, double MostSweepDeg)
 {
     public bool Inside => Judged > 0 && Outside == 0;
+
+    /// <summary>Of the strips outside: those past the sweep limit alone that reach from the tip inward without a gap. They are not judged (Ruling 435 D2).</summary>
+    public int TipSwept { get; init; }
+
+    /// <summary>Every strip inboard of such tip strips lies inside. A strip outside anywhere else refuses as before.</summary>
+    public bool InsideButTip => Judged > TipSwept && Outside == TipSwept;
 }
 
 /// <summary>One speed of a draft. A value that was not computed is null, never a stand-in.</summary>
@@ -301,20 +307,25 @@ public sealed class WingSourceEvaluator
     {
         int judged = 0, outside = 0, notJudged = 0;
         double angle = 0, peak = double.NegativeInfinity, peakEta = 0, most = 0;
+        // Per half: how far each strip stands out, and whether it is inside (null: not judged) or past the sweep limit alone.
+        var seen = new List<(StripLoad Strip, bool? Inside, bool SweptOnly)>(strips.Count);
         foreach (var strip in strips)
         {
             // Only the tip strip and the strips of a corner blend are left unjudged by rule. Any other reason is no excuse.
-            if (strip.Provisional && strip.ProvisionalReason is StripLoad.TipProvisionalReason or StripLoad.BlendProvisionalReason) { notJudged++; continue; }
+            if (strip.Provisional && strip.ProvisionalReason is StripLoad.TipProvisionalReason or StripLoad.BlendProvisionalReason) { notJudged++; seen.Add((strip, null, false)); continue; }
             double zero = zeroLift(strip), swept = sweep(strip);
             judged++;
             // JudgeStrip compares with ">", which a missing number would pass.
-            if (!double.IsFinite(zero) || !double.IsFinite(swept) || !double.IsFinite(strip.AlphaEff) || !double.IsFinite(strip.ClLocal) ||
-                !MethodRecord.JudgeStrip(strip.AlphaEff, zero, strip.ClLocal, swept).Inside) outside++;
+            bool known = double.IsFinite(zero) && double.IsFinite(swept) && double.IsFinite(strip.AlphaEff) && double.IsFinite(strip.ClLocal);
+            bool inside = known && MethodRecord.JudgeStrip(strip.AlphaEff, zero, strip.ClLocal, swept).Inside;
+            if (!inside) outside++;
+            seen.Add((strip, inside, known && !inside && MethodRecord.JudgeStrip(strip.AlphaEff, zero, strip.ClLocal, 0).Inside));
             angle = Math.Max(angle, Math.Abs(strip.AlphaEff - zero));
             most = Math.Max(most, Math.Abs(swept));
             if (strip.ClLocal > peak) { peak = strip.ClLocal; peakEta = Math.Abs(strip.Eta); }
         }
-        return new(judged, outside, notJudged, angle, peak, peakEta, most);
+        int tipSwept = seen.GroupBy(s => s.Strip.Y >= 0).Sum(half => half.OrderByDescending(s => Math.Abs(s.Strip.Eta)).TakeWhile(s => s.Inside is null || s.SweptOnly).Count(s => s.SweptOnly));
+        return new(judged, outside, notJudged, angle, peak, peakEta, most) { TipSwept = tipSwept };
     }
 
     /// <summary>Reads every strip at both Ncrit values. Only an upper Reynolds exceedance alone excuses a missing drag.</summary>
@@ -353,7 +364,25 @@ public sealed class WingSourceEvaluator
     internal static bool IsAtOrBeyondMethod(WingEnvelopeReading reading)
     {
         var limits = MethodRecord.VlmStrip.Envelope;
-        return !reading.Inside || reading.MostFromZeroLiftDeg >= limits.AlphaEffFromZeroLiftMaxDeg || reading.PeakClLocal >= limits.ClLocalMax;
+        return !reading.InsideButTip || reading.MostFromZeroLiftDeg >= limits.AlphaEffFromZeroLiftMaxDeg || reading.PeakClLocal >= limits.ClLocalMax;
+    }
+
+    /// <summary>
+    /// The outer part of the wing when its drag is missing for one cause alone: strips below the Reynolds numbers of the section data that reach
+    /// from both tips inward without a gap. Null for any other cause, for a gap, and where a station of the pressure screen would lie in them.
+    /// </summary>
+    internal static WingSlowTip? SlowTipOf(byte[] source, IReadOnlyList<StripLoad> strips, WaterRecord water, Func<StripLoad, double> width, double outermostScreen, CancellationToken cancellation)
+    {
+        var polar = PolarAt(source, strips, water, cancellation);
+        bool Lacks(StripLoad s) => s.CdNcrit2.Value is null || s.CdNcrit4.Value is null;
+        bool Slow(StripLoad s) => s.ReLocal < WingBriefCompiler.AdmittedReMin && new[] { (2, s.CdNcrit2), (4, s.CdNcrit4) }.All(c => c.Item2.Value is not null || c.Item2.UnavailableReason == "ANA-POLAR-RE-OUTSIDE" && RefusalBesideReynolds(polar, s, c.Item1) is null);
+        var slow = strips.Where(Lacks).ToArray();
+        if (slow.Length == 0 || !slow.All(Slow)) return null;
+        foreach (var half in strips.GroupBy(s => s.Y >= 0))
+            if (half.OrderByDescending(s => Math.Abs(s.Eta)).TakeWhile(Lacks).Count() != half.Count(Lacks)) return null;
+        if (slow.Min(s => Math.Abs(s.Eta)) <= outermostScreen) return null;
+        double Share(Func<StripLoad, double> of) => slow.Sum(of) / strips.Sum(of);
+        return new(Share(width), Share(s => s.Chord * width(s)));
     }
 
     /// <summary>True when the drag is missing for one cause alone: a Reynolds number above the section data.</summary>

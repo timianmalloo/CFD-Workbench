@@ -1,4 +1,5 @@
 using System.Globalization;
+using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -576,6 +577,7 @@ public static class StudioCopy
     public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
     public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
     public static string WingBriefOfThing(string thing) => $"it is read as a value of the {thing}"; // COPY-2322
+    public static string WingBriefOutlineUsed(IEnumerable<string> words) => $"Used, in the outline of the first wing: {string.Join("; ", words)}. It is a sheared ellipse: the trailing edge is near straight, and the leading edge sweeps back in a curve."; // COPY-2469
     public static string WingBriefWishes(IEnumerable<string> words) => $"In words, for the council. The recipe does not use them: {string.Join("; ", words)}."; // COPY-2324
     public static string WingBriefGoal(bool met) => met ? " A goal, not a limit." : " A goal, not a limit. The recipe does not meet it."; // COPY-2325
     public const string WingBriefNotation = "its comma, its blank or its fraction can be read in two ways"; // COPY-2327
@@ -609,6 +611,16 @@ public static class StudioCopy
     public const string WingRecipesMeasured = "Each wing is a recipe for your brief, measured. Workbench did not search for a better one."; // COPY-2465
     public const string WingGridUncertainty = "On fifteen recipes the drag moved by up to 3 % when the lattice had twice the strips. That is what was seen, and no ceiling."; // COPY-2466
     public const string WingEarlierOrder = "Ordered by the earlier rule"; // COPY-2478
+    public static string WingTipLine(WingTipStrips tips) => string.Create(CultureInfo.InvariantCulture, $"Drag computed, tip strips not judged: {tips.Count} strips, {100 * tips.SpanShare:0.0} % of the span and {100 * tips.AreaShare:0.0} % of the area, are swept past 30 degrees. They hold up to {100 * tips.ProfileDragShare:0.0} % of the profile drag. Their lift and drag are in the totals as computed. A difference smaller than their drag decides nothing."); // COPY-2470
+    public const string WingNotOrdered = "Not ordered"; // COPY-2471
+    public const string WingTipNotJudged = "its tip strips are not judged"; // COPY-2472
+    public static string WingPromoteTip = $"Promote, although {WingTipNotJudged}"; // COPY-2472
+    public static string WingPromoteTipTyped = $"The drag of this wing is computed, and {WingTipNotJudged}. The button of its card promotes it; this command does not."; // COPY-2473
+    public static string WingFlatEnd(double mm) => string.Create(CultureInfo.InvariantCulture, $" before its corners are rounded, which leave a flat end of {mm:0.0} mm"); // COPY-2640
+    public static string WingNoDragBelow(string speed, double spanShare) => string.Create(CultureInfo.InvariantCulture, $"No drag at {speed}: the outer {100 * spanShare:0.#} % of the half span is below Reynolds 50,000 there, where the checked section data begins."); // COPY-2641
+    public static string WingSlowTipLift(string speed) => $"At {speed} the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early."; // COPY-2642
+    public static string WingNoPlace(string speed) => $"Not ordered: no drag at {speed}, the lowest speed you state."; // COPY-2643
+    public const string WingLowestNotAssessed = "The lowest speed is not assessed: more than 3 % of the area is below Reynolds 50,000 there."; // COPY-2644
     public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343

@@ -1,0 +1,61 @@
+using System.Text.RegularExpressions;
+
+namespace CfdWorkbench.Core.WingDesign;
+
+/// <summary>
+/// The outline of a wave wing as a person describes it: an ellipse whose chords all end at one near-straight trailing edge, so that the
+/// leading edge alone sweeps back in a curve (Ruling 435). Its last tenth eases forward to a small tip with two rounded corners.
+/// </summary>
+public static partial class ShearedEllipse
+{
+    // Fitted to an ellipse inboard and to the shares of a real wave wing near the tip, within 1.1 mm at a root chord of 115 mm. The last two
+    // knots stand close to the tip, so that the closing chord is one smooth curve; the radius of the leading edge there is 137 to 160 mm.
+    private static readonly double[] Inner = [0.5, 0.9, 0.92];
+    /// <summary>The control points of both edges aft of the nose of the root, as shares of the root chord. The first five of the trailing edge stand on one line, so it is straight to 90 % of the half span.</summary>
+    private static readonly double[] Lead = [0, 0, 0.07802, 0.3157, 0.65205, 0.73949, 0.8466], Trail = [1, 1, 1, 1, 1, 0.97974, 0.95660];
+
+    /// <summary>The chord at the tip line before the corners are rounded, over the root chord.</summary>
+    public static double TipShare => Trail[^1] - Lead[^1];
+
+    /// <summary>The sweep of the quarter-chord line from root to tip, for a half span of <paramref name="halfSpan"/>. The outline has it; nothing sets it.</summary>
+    public static double SweepDeg(double rootChord, double halfSpan) => Math.Atan2(rootChord * (0.75 * Lead[^1] + 0.25 * Trail[^1] - 0.25), halfSpan) / PlacementRule.RadiansPerDegree;
+
+    internal static (double[] Knots, double[] X, double[] Lead, double[] Trail) Rails(double rootChord)
+    {
+        double[] knots = [0, 0, 0, 0, .. Inner, 1, 1, 1, 1];
+        double[] x = [.. Enumerable.Range(0, Lead.Length).Select(i => (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3)];
+        return (knots, x, [.. Lead.Select(v => v * rootChord)], [.. Trail.Select(v => v * rootChord)]);
+    }
+
+    /// <summary>
+    /// The corners of this outline: 90 % of the largest radii that leave the flat end its least length, so that a small change of the edges
+    /// still fits. The trailing corner takes 28 % of the tip chord, enough to be seen, and the leading corner the rest.
+    /// </summary>
+    internal static TipCorners CornersOf(Definition sharp, double rootChord, double leastLeading, double leastTrailing)
+    {
+        double chord = TipCornerMath.CornerChordMeters(sharp), room = 1 - TipChord.MinimumMeters(rootChord) / chord;
+        const double trailing = 0.28, share = 0.9;
+        double lead = sharp.Curves["leading"].Points[^1][1], trail = sharp.Curves["trailing"].Points[^1][1];
+        double le = share * TipCornerMath.RadiusEndingAt(sharp, "leading", lead + (room - trailing) * chord), te = share * TipCornerMath.RadiusEndingAt(sharp, "trailing", trail - trailing * chord);
+        static double Rounded(double metres) => Math.Floor(metres * 1e5) / 1e5;
+        return new(Math.Max(Rounded(le), leastLeading), Math.Max(Rounded(te), leastTrailing), false);
+    }
+
+    [GeneratedRegex(@"\b(?:shear(?:ed)?|sheer(?:ed)?|swept(?:[\s-]+back)?|raked)[\s-]+(?:back\s+)?ellip\w*|\btrailing[\s-]+edge\b[^.;\n]{0,24}\bstraighter\b|\bstraight(?:er)?\s+trailing[\s-]+edge\b|\bleading[\s-]+edge\b[^.;\n]{0,24}\bmore\s+(?:rake|curv\w*|sweep)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Words();
+
+    [GeneratedRegex(@"\b(?:no|not|never|without|avoid|don['’]?t|instead\s+of|rather\s+than)\b[^.;,\n]{0,24}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Against();
+
+    /// <summary>True when these words describe this outline. A quotation is left out by the caller, and "no swept ellipse" asks for none.</summary>
+    internal static bool IsAskedFor(string words) => Words().Matches(words).Any(m => !Against().IsMatch(words[..m.Index]) && !Regex.IsMatch(m.Value, @"\b(?:not|never)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+}
+
+/// <summary>The words of a brief that a recipe draws. Every other wish stays in the list of what is not used.</summary>
+public static class WingOutlineWords
+{
+    public static bool AsksForShearedEllipse(string? brief) => !string.IsNullOrWhiteSpace(brief) && ShearedEllipse.IsAskedFor(WingRequestReader.WithoutQuotations(brief));
+
+    /// <summary>The wishes that the outline of the first wing meets.</summary>
+    public static IReadOnlyList<string> UsedOf(IReadOnlyList<string> wishes) => [.. wishes.Where(ShearedEllipse.IsAskedFor)];
+}

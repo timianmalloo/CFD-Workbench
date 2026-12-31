@@ -38,13 +38,28 @@ public sealed record WingStrategyCandidateRecord(
 /// <summary>A stated size that this outline cannot hold beside the others, and the value that the built wing has.</summary>
 public sealed record WingGaveWay(WingLimitKind Kind, WingLimitRelation Relation, double Stated, double Actual, bool Wish = false);
 
+/// <summary>
+/// The strips at both tips that are swept past the limit of the lift method. They are not judged, their lift and drag stand in the totals, and
+/// the wing takes no part in an order (Rulings 435 and 438). The shares are those of the half span, of the area, and the largest of the profile drag.
+/// </summary>
+public sealed record WingTipStrips(int Count, double SpanShare, double AreaShare, double ProfileDragShare);
+
 /// <summary>What a speed of a wing is when it is not simply measured with its drag.</summary>
-public enum WingSpeedState { NotMet, LowestSteady, NoDrag, NoDragBeyondMethod, Added }
+public enum WingSpeedState { NotMet, LowestSteady, NoDrag, NoDragBeyondMethod, Added, NoDragBelowData }
 
 /// <summary><see cref="WingSpeedState.NotMet"/> holds the lift coefficient that the speed needs and the most that the wing gives.
 /// <paramref name="BeyondMethod"/>: the pressure screen is not passed there, and the wing is at or beyond the limits of the lift method, so the screen informs.</summary>
 public sealed record WingSpeedNote(double SpeedKn, WingSpeedState State, double? NeededCl = null, double? GivenCl = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool BeyondMethod = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool BeyondMethod = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WingSlowTip? SlowTip = null);
+
+/// <summary>The outer part of a wing whose strips are below the Reynolds numbers of the section data at a speed: its share of the half span and of the area.</summary>
+public sealed record WingSlowTip(double SpanShare, double AreaShare)
+{
+    /// <summary>Up to this share of the area the lift stands. The judgement of the hydrodynamics lens: with half of the tip's lift lost, the wing loses under 1.5 %.</summary>
+    public const double MostAreaShare = 0.03;
+    [JsonIgnore] public bool LiftStands => AreaShare <= MostAreaShare;
+}
 
 public sealed record WingStrategyReport(
     int SchemaVersion,
@@ -142,6 +157,15 @@ public sealed record WingGoalSeekCandidateResult(
     /// <summary>The lowest speed at which the wing trims, to 0.1 kn. Null when it was not asked for. Not written.</summary>
     [JsonIgnore] public double? LowestSteadySpeedKn { get; init; } = SpeedNotes?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady)?.SpeedKn;
 
+    /// <summary>Null where every strip is judged. A report with one has TipStripsSchemaVersion, so that no earlier build shows its drag without the word.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WingTipStrips? TipStrips { get; init; }
+
+    /// <summary>The lowest speed that the person states, where this wing has no drag there because its tip is below the section data. It then has no place in the order.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? NoDragAtLowestStatedKn { get; init; }
+
+    /// <summary>False for a wing that no order holds: it is never the one that is chosen for the person.</summary>
+    [JsonIgnore] public bool TakesPartInTheOrder => TipStrips is null && NoDragAtLowestStatedKn is null;
+
     /// <summary>An earlier build ranked it beside a wing that is not offered any more, so its place says nothing. Not written.</summary>
     [JsonIgnore] public bool RankedByEarlierRule { get; init; }
 
@@ -163,7 +187,7 @@ public sealed record WingGoalSeekCandidateResult(
     [JsonIgnore] public WingSpeedCavitation? SmallestMargin => (SpeedCavitation ?? []).Where(c => c.Margin is not null).MinBy(c => c.Margin);
 
     /// <summary>The measured speeds without a drag: above the section data, or with a part of the wing outside the lift method.</summary>
-    [JsonIgnore] public IReadOnlyList<double> NoDragSpeedsKn => [.. (SpeedNotes ?? []).Where(n => n.State is WingSpeedState.NoDrag or WingSpeedState.NoDragBeyondMethod).Select(n => n.SpeedKn).Order()];
+    [JsonIgnore] public IReadOnlyList<double> NoDragSpeedsKn => [.. (SpeedNotes ?? []).Where(n => n.State is WingSpeedState.NoDrag or WingSpeedState.NoDragBeyondMethod or WingSpeedState.NoDragBelowData).Select(n => n.SpeedKn).Order()];
 }
 
 public sealed record WingGoalSeekReport(
@@ -194,6 +218,8 @@ public static class WingReportModels
     /// member that it does not know, and it would show such a wing, and a mean over some speeds, without that word. It refuses this version instead. Every other report keeps version 1.
     /// </summary>
     public const int UnmetSpeedSchemaVersion = 2;
+    /// <summary>A goal-seek report with a wing whose tip strips are not judged. An earlier build refuses it.</summary>
+    public const int TipStripsSchemaVersion = 3;
     public const string BriefArtifactKind = "wing-brief";
     public const string StrategyArtifactKind = "wing-strategy";
     public const string GoalSeekArtifactKind = "wing-goal-seek";

@@ -26,6 +26,9 @@ public sealed record WingEstimates(
     /// <summary>Full overall span including 3D rounded tip caps when <c>tip rounded</c> is active; equals <see cref="SpanMeters"/> for <c>tip open</c>.</summary>
     public double OverallSpanMeters { get; init; } = SpanMeters;
 
+    /// <summary>The tip chord before the corners are rounded. A stated tip chord or taper means this one; <see cref="TipChordMeters"/> is the flat end that the rounding leaves.</summary>
+    public double TipChordBeforeRoundingMeters { get; init; } = TipChordMeters;
+
     public static WingEstimates From(byte[] source, string basis, long generation)
     {
         var timer = Stopwatch.StartNew();
@@ -55,7 +58,8 @@ public sealed record WingEstimates(
         return new(span, Chord(definition, 0), Chord(definition, tipEta), mean, mac, MaxOrdinate(definition.Curves["thickness"]),
             aspect, area, basis, generation, squared.Converged, new("estimates.compute", timer.Elapsed.TotalMilliseconds, intervals, squared.Iterations, outcome))
         {
-            OverallSpanMeters = overallSpan
+            OverallSpanMeters = overallSpan,
+            TipChordBeforeRoundingMeters = TipCornerMath.CornerChordMeters(definition)
         };
     }
 

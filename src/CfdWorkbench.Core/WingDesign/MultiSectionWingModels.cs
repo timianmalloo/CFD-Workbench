@@ -18,7 +18,8 @@ public enum PlanformOutline
     LowSweepHighCamber,
     SweptInflectedSurf,
     StraightMedian,
-    MoustacheSurf
+    MoustacheSurf,
+    ShearedEllipse
 }
 
 public sealed record SpanStationSpec(
