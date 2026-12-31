@@ -338,6 +338,10 @@ public sealed class WingSourceEvaluator
             : (excused && strips.Count > 0 ? WingDragState.AboveRange : WingDragState.NotAssessed, [.. causes]);
     }
 
+    /// <summary>True when the drag is missing for one cause alone: a Reynolds number above the section data.</summary>
+    internal static bool IsAboveDragRange(byte[] source, IReadOnlyList<StripLoad> strips, WaterRecord water, CancellationToken cancellation) =>
+        DragStateOf(strips, PolarAt(source, strips, water, cancellation)).State == WingDragState.AboveRange;
+
     private static string? RefusalBesideReynolds(Func<StripLoad, int, PolarResult?> polarAt, StripLoad strip, int ncrit)
     {
         try

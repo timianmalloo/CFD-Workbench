@@ -89,7 +89,7 @@ internal static class WingRequestRuleTests
         var doc = StudioBriefExtractor.ExtractFromPlainText(text).Document;
         static string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
         return Of(text) + (doc.Water.TempTag?.Kind == "@stated" ? $" water{N(doc.Water.Temp.Value)}" : "") + (doc.Water.DepthRefTag?.Kind == "@stated" ? $" depth{N(doc.Water.DepthRef!.Value)}" : "") +
-            string.Concat(doc.Objectives.Where(o => o.Tag.Kind != "@defaulted" && o.Quantity is not null).Select(o => $" {o.Key}{(o.Tag.Rationale == StudioBriefExtractor.StrictLimit ? o.Comparator!.TrimEnd('=') : o.Comparator)}{N(o.Quantity!.Value)}"));
+            string.Concat(doc.Objectives.Where(o => o.Tag.Kind != "@defaulted" && o.Tag.Rationale?.StartsWith(StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) != true && o.Quantity is not null).Select(o => $" {o.Key}{(o.Tag.Rationale == StudioBriefExtractor.StrictLimit ? o.Comparator!.TrimEnd('=') : o.Comparator)}{N(o.Quantity!.Value)}"));
     }
 
     private static void Table((string Text, string Expected)[] rows)
@@ -173,9 +173,9 @@ internal static class WingRequestRuleTests
             ("windfoiling, 90 kg rider", "salt? windfoil-race named"), ("90 kg rider, 15 kn", "salt? wingfoil-race none"), ("downwinder, 90 kg", "salt? downwind named"), ("dock starting, 90 kg", "salt? pump named")
         })
             Equal(expected, Doc(text), text);
-        // A plain range of speeds is no goal.
+        // A plain range of speeds is no goal that somebody stated: its ends are marked as derived.
         foreach (string text in new[] { "speed range 8 to 22 kn", "10 to 20 kn", "foiling range 10 to 20 kn, 90 kg rider" })
-            Equal(false, StudioBriefExtractor.ExtractFromPlainText(text).Document.Objectives.Any(o => o.Tag.Kind != "@defaulted"), text);
+            Equal(false, StudioBriefExtractor.ExtractFromPlainText(text).Document.Objectives.Any(o => o.Tag.Kind == "@stated"), text);
     }
 
     /// <summary>The third read of Astra, on 9921569d.</summary>
@@ -356,6 +356,8 @@ internal static class WingRequestRuleTests
     {
         /// <summary>The next words can make a list of it ("take-off at 14 kn and 16 kn"). Then the goal may be left out.</summary>
         public bool MaybeList { get; init; }
+        /// <summary>The words call the speed a top, a take-off or a cruise.</summary>
+        public bool Named { get; init; }
     }
 
     private static string Words(int n)
@@ -452,9 +454,9 @@ internal static class WingRequestRuleTests
                     bool speed = kind == "kn";
                     int id = parts.Count + 1;
                     // A take-off or a top with two ends is no goal: nobody can tell which end is meant.
-                    parts.Add(new(text.Length, low, kind, speed ? WingLimitRelation.About : WingLimitRelation.AtLeast, false, goal == "cruise_speed" ? goal : null, id));
+                    parts.Add(new(text.Length, low, kind, speed ? WingLimitRelation.About : WingLimitRelation.AtLeast, false, goal == "cruise_speed" ? goal : null, id) { Named = goal is not null });
                     text.Append(N(low)).Append(first).Append(between);
-                    parts.Add(new(text.Length, high, kind, speed ? WingLimitRelation.About : WingLimitRelation.AtMost, false, goal == "cruise_speed" ? goal : null, id));
+                    parts.Add(new(text.Length, high, kind, speed ? WingLimitRelation.About : WingLimitRelation.AtMost, false, goal == "cruise_speed" ? goal : null, id) { Named = goal is not null });
                     text.Append(N(high)).Append(unit);
                     return;
                 }
@@ -546,6 +548,17 @@ internal static class WingRequestRuleTests
             var range = goal.Where(p => p.Range > 0).ToArray();
             if (stated.Length == 1) facts.Add($"goal-{goal.Key}{(stated[0].Relation != WingLimitRelation.About ? Sign(stated[0].Relation) : goal.Key switch { "takeoff_speed" => "<=", "top_speed" => ">=", _ => "~" })}{N(stated[0].Value)}");
             else if (stated.Length == 0 && range.Length == 2) facts.Add($"goal-{goal.Key}~{N(range.Average(p => p.Value))} derived");
+        }
+        // The ends of the one stated range of speeds, marked as derived, where the words give no goal of that name.
+        var ranges = live.Where(p => p.Kind == "kn" && p.Range > 0).GroupBy(p => p.Range).Where(g => g.Count() == 2).ToArray();
+        var chosen = ranges.Length > 1 ? ranges.Where(g => !g.First().Named).ToArray() : ranges;
+        double[] lows = [.. live.Where(p => p.Kind == "kn" && p.Range == 0 && p.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).Select(p => p.Value).Distinct()];
+        double[] highs = [.. live.Where(p => p.Kind == "kn" && p.Range == 0 && p.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).Select(p => p.Value).Distinct()];
+        (double Low, double High)? ends = chosen.Length == 1 ? (chosen[0].Min(p => p.Value), chosen[0].Max(p => p.Value)) : ranges.Length == 0 && lows.Length == 1 && highs.Length == 1 && lows[0] < highs[0] ? (lows[0], highs[0]) : null;
+        if (ends is { } e && !(chosen.Length == 1 && chosen[0].Any(p => p.Objective == "cruise_speed") && !live.Any(p => p.Objective == "cruise_speed" && p.Range != chosen[0].Key)))
+        {
+            if (!live.Any(p => p.Objective == "takeoff_speed")) facts.Add($"goal-takeoff_speed<={N(e.Low)} derived");
+            if (!live.Any(p => p.Objective == "top_speed")) facts.Add($"goal-top_speed>={N(e.High)} derived");
         }
         // The sizes of the document: a stated limit as typed, a middle marked as derived.
         string? Size(string kind, string name, bool lowerCounts)

@@ -19,7 +19,15 @@ public sealed record WingGoalSeekRequest(
     int Seed = 42,
     bool UnfreezeThickness = false,
     double? MaxDeflectionPercentSpan = null,
-    string LaminateId = "ud-sm-carbon-135");
+    string LaminateId = "ud-sm-carbon-135")
+{
+    /// <summary>
+    /// The one switch for Ruling 426 D1. A stated speed that is too low for steady flight does not bar the wing: it is kept as not
+    /// met, and the wing is measured from the lowest speed at which it trims. A speed that was stated as a limit still bars. A drag
+    /// above the range of the section data is named and does not bar (Ruling 417). Off for the council, which has its own rules.
+    /// </summary>
+    public bool OfferWithUnmetSpeed { get; init; }
+}
 
 /// <summary>One completed trial, without geometry or a Pareto rank. Partial results cannot be promoted.</summary>
 public sealed record WingTrial(string CandidateSlug, int Number, double? WeightedDragN, string? RefusalReason);
@@ -75,7 +83,9 @@ public sealed class MultiFidelityGoalSeeker
         double? MaxDeflectionPercentSpan,
         Tier2ProxyMetrics Proxies,
         ExploitationGuardVerdict GuardVerdict,
-        IReadOnlyList<WingSpeedCavitation>? SpeedCavitation);
+        IReadOnlyList<WingSpeedCavitation>? SpeedCavitation,
+        IReadOnlyList<WingSpeedNote>? SpeedNotes = null,
+        double? LowestSteadySpeedKn = null);
 
     private sealed record ArchetypeSearchOutcome(
         int ArchetypeIndex,
@@ -171,7 +181,7 @@ public sealed class MultiFidelityGoalSeeker
         activity?.SetTag("feasible", feasibleCount);
 
         return new WingGoalSeekReport(
-            SchemaVersion: WingReportModels.CurrentSchemaVersion,
+            SchemaVersion: resultCandidates.Any(c => c.UnmetSpeeds is not null) ? WingReportModels.UnmetSpeedSchemaVersion : WingReportModels.CurrentSchemaVersion,
             ArtifactKind: WingReportModels.GoalSeekArtifactKind,
             VerificationStatus: WingReportModels.Unverified3dRansStatus,
             BriefBlake3: brief.BriefBlake3,
@@ -225,7 +235,13 @@ public sealed class MultiFidelityGoalSeeker
         InnerEvaluation EvalVector(double[] vec)
         {
             cancellation.ThrowIfCancellationRequested();
-            var trial = EvaluateCandidateVector(evalsRun, baselineBytes, vec, vars, request, cancellation);
+            InnerEvaluation trial;
+            try { trial = EvaluateCandidateVector(evalsRun, baselineBytes, vec, vars, request, cancellation); }
+            // A trial that moves an edge can leave no room for the rounded corners. It is one trial that fails, and no failed run.
+            catch (ContractError error) when (error.Code == "DSL-TIP-CORNER-BOUNDS")
+            {
+                trial = InfeasibleEval(evalsRun, vec, null, null, error.Code, "The rounded tip corners do not fit the edges of this trial.");
+            }
             evalsRun++;
             publish(2, stratCand.CandidateSlug, trial);
             return trial;
@@ -382,6 +398,10 @@ public sealed class MultiFidelityGoalSeeker
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, null, assessment.Code ?? "DSL-NOT-ASSESSED", assessment.Reason);
 
         string sourceBlake3 = Identity.Blake3(patched);
+        // The search moves the edges of the wing, so each stated size is held against the built wing again. One that gave way in the recipe is known.
+        var known = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(baselineBytes, "recipe", 0));
+        if (edits.Count > 0 && RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(patched, "trial", 0)).FirstOrDefault(m => m.Relation != WingLimitRelation.About && !known.Any(k => k.Kind == m.Kind)) is { } left)
+            return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "OPT-STATED-SIZE", string.Create(CultureInfo.InvariantCulture, $"The trial leaves the stated {left.Kind} of {left.Stated:0.##}: {left.Actual:0.##}."));
         var reference = method.Reference(patched);
         var vlmSections = Placement.Sections(patched, method.Settings.SectionEtas!, method.Settings.SectionXs!, cancellation);
         var cavSections = PanelMethod.SampleSections(patched, CavEtas, CavPanelCount, cancellation);
@@ -423,25 +443,26 @@ public sealed class MultiFidelityGoalSeeker
         }
 
         // 3. Evaluate all operating speed points using ProductWingMethod + OperatingSearch.FindAlpha.
-        int nTargets = brief.OperatingTargets.Count;
+        var points = brief.OperatingTargets.ToList();
+        var notes = new List<WingSpeedNote>();
+        double? lowestSteadyKn = null;
+        int measured = 0, withDrag = 0;
         double dragN2Sum = 0.0;
         double dragN4Sum = 0.0;
         double minVcritMps = double.PositiveInfinity;
         double minConfidence = double.PositiveInfinity;
-        var speedCavitation = new List<WingSpeedCavitation>(nTargets);
+        var speedCavitation = new List<WingSpeedCavitation>(points.Count);
 
-        IReadOnlyList<StripLoad>? cruiseStrips = null;
-        IReadOnlyList<StripLoad>? vMaxStrips = null;
-        int cruiseIdx = nTargets / 2;
+        var flown = new List<IReadOnlyList<StripLoad>>(points.Count);
 
         // Precompute root/mid/tip NeuralFoil sections for exact confidence tracking.
         double[] confEtas = [0.0, 0.55, 1.0];
         var confSections = RunPolarResolver.SectionsAt(patched, confEtas, cancellation);
 
-        for (int t = 0; t < nTargets; t++)
+        for (int t = 0; t < points.Count; t++)
         {
             cancellation.ThrowIfCancellationRequested();
-            var target = brief.OperatingTargets[t];
+            var target = points[t];
             double q = target.DynamicPressurePa;
             double targetCl = brief.LoadN / (q * reference.SRef);
             double depthOverChord = brief.DepthM / reference.CRef;
@@ -470,6 +491,28 @@ public sealed class MultiFidelityGoalSeeker
                     : new StripValue(null, "ANA-NONFINITE");
             };
 
+            if (request.OfferWithUnmetSpeed && lowestSteadyKn is null && clAt(FindAlphaUpperDeg).Value is > 0 and var given)
+            {
+                // The lift coefficient at the end of the trim range does not depend on the speed. Half a percent and the next tenth of a knot keep the trim inside.
+                lowestSteadyKn = Math.Ceiling(10 * 1.005 * target.SpeedKn * Math.Sqrt(targetCl / given)) / 10;
+                foreach (var low in points.Where(p => p.SpeedKn < lowestSteadyKn && brief.RequiredSpeedsKn?.Contains(p.SpeedKn) != true).ToArray())
+                {
+                    if (!(brief.LoadN / (low.DynamicPressurePa * reference.SRef) > given)) continue;
+                    notes.Add(new(low.SpeedKn, WingSpeedState.NotMet, brief.LoadN / (low.DynamicPressurePa * reference.SRef), given));
+                    points.Remove(low);
+                }
+                if (notes.Count > 0 && points.Count > 0)
+                {
+                    if (!points.Any(p => Math.Abs(p.SpeedKn - lowestSteadyKn.Value) < 0.05))
+                    {
+                        points.Insert(points.FindIndex(p => p.SpeedKn > lowestSteadyKn) is var next && next < 0 ? points.Count : next, At(brief.OperatingTargets[0], lowestSteadyKn.Value));
+                        notes.Add(new(lowestSteadyKn.Value, WingSpeedState.LowestSteady));
+                    }
+                    t--;
+                    continue;
+                }
+            }
+
             SearchResult found;
             try
             {
@@ -492,8 +535,8 @@ public sealed class MultiFidelityGoalSeeker
                 : method.Solve(vlmSections, atSolved, brief.Water, cancellation);
             var strips = method.Couple(patched, vlmSections, solvedLattice, atSolved, brief.Water, cancellation);
 
-            if (t == cruiseIdx) cruiseStrips = strips;
-            if (t == nTargets - 1) vMaxStrips = strips;
+            flown.Add(strips);
+            measured++;
 
             var inputs = Freshness.Inputs(new SessionView(sourceBlake3, parsed.SourceHash, parsed.SurfaceHash, patched, null, null, false));
             var vlmRun = new AnalysisRun(
@@ -517,7 +560,9 @@ public sealed class MultiFidelityGoalSeeker
             var wd2 = Loads.WingDrag(vlmRun, 2);
             var wd4 = Loads.WingDrag(vlmRun, 4);
             var ind = Loads.InducedDrag(vlmRun);
-            if (wd2.Value is not double d2 || wd4.Value is not double d4 || !(d2 > 0) || !(d4 > 0))
+            bool aboveRange = request.OfferWithUnmetSpeed && (wd2.Value is null || wd4.Value is null) && WingSourceEvaluator.IsAboveDragRange(patched, strips, brief.Water, cancellation);
+            if (aboveRange) notes.Add(new(target.SpeedKn, WingSpeedState.NoDrag));
+            else if (wd2.Value is not double d2 || wd4.Value is not double d4 || !(d2 > 0) || !(d4 > 0))
             {
                 string refusalCode = ind.Value is null
                     ? (ind.UnavailableReason ?? "ANA-DRAG-UNAVAILABLE")
@@ -535,8 +580,12 @@ public sealed class MultiFidelityGoalSeeker
                     $"Point {target.SpeedKn:0.#} kn refused fail-closed ({profReason}; alphaSolved={alphaSolved:0.00}, alphaEff=[{minAe:0.00}..{maxAe:0.00}], Re=[{minRe:0}..{maxRe:0}]).");
             }
 
-            dragN2Sum += d2;
-            dragN4Sum += d4;
+            else
+            {
+                dragN2Sum += d2;
+                dragN4Sum += d4;
+                withDrag++;
+            }
 
             // Cavitation screen across pre-prepared stations
             var starboard = strips.Where(s => s.Y >= 0).OrderBy(s => s.Y).ToArray();
@@ -562,6 +611,8 @@ public sealed class MultiFidelityGoalSeeker
             if (cav.CriticalSpeed is { } vc && vc < minVcritMps)
                 minVcritMps = vc;
 
+            // Above the range of the section data nothing is known of the drag, so nothing is asked of its confidence.
+            if (aboveRange) continue;
             // Sample NeuralFoil analysis_confidence at root/mid/tip
             foreach (double eta in confEtas)
             {
@@ -571,8 +622,16 @@ public sealed class MultiFidelityGoalSeeker
             }
         }
 
-        double weightedDragN2 = dragN2Sum / nTargets;
-        double weightedDragN4 = dragN4Sum / nTargets;
+        if (request.OfferWithUnmetSpeed)
+        {
+            // Two of the measured speeds need a drag, and every one passes the cavitation screen (Rulings 417, 418 and 426).
+            if (withDrag < 2)
+                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "OPT-DRAG-SPEEDS", string.Create(CultureInfo.InvariantCulture, $"The drag is known at {withDrag} of {measured} speeds, and two are needed.")) with { SpeedNotes = notes, LowestSteadySpeedKn = lowestSteadyKn };
+            if (speedCavitation.FirstOrDefault(c => !(c.Margin > 0)) is { } bubbles)
+                return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "OPT-CAVITATION", string.Create(CultureInfo.InvariantCulture, $"Cavitation can start at {bubbles.SpeedKn:0.##} kn: the margin is {bubbles.Margin ?? double.NaN:0.00} at {bubbles.Station ?? "the wing"}.")) with { SpeedNotes = notes, LowestSteadySpeedKn = lowestSteadyKn };
+        }
+        double weightedDragN2 = dragN2Sum / withDrag;
+        double weightedDragN4 = dragN4Sum / withDrag;
         double weightedDragN = Math.Max(weightedDragN2, weightedDragN4);
         double ncritSpreadPct = 100.0 * Math.Abs(weightedDragN2 - weightedDragN4) / Math.Max(1e-9, Math.Min(weightedDragN2, weightedDragN4));
 
@@ -580,8 +639,8 @@ public sealed class MultiFidelityGoalSeeker
             brief,
             reference,
             vlmSections,
-            cruiseStrips!,
-            vMaxStrips!,
+            flown[flown.Count / 2],
+            flown[^1],
             maxSuctionNegCp0To6,
             meanWingCm);
 
@@ -617,7 +676,20 @@ public sealed class MultiFidelityGoalSeeker
             MaxDeflectionPercentSpan: maxDeflectionPct,
             Proxies: proxies,
             GuardVerdict: guardVerdict,
-            SpeedCavitation: speedCavitation);
+            SpeedCavitation: speedCavitation,
+            SpeedNotes: notes.Count > 0 ? notes : null,
+            LowestSteadySpeedKn: lowestSteadyKn);
+    }
+
+    /// <summary>A target of the brief at another speed: the same water and depth, so all follow from the ratio of the speeds.</summary>
+    private static WingOperatingTarget At(WingOperatingTarget target, double speedKn)
+    {
+        double ratio = speedKn / target.SpeedKn;
+        return target with
+        {
+            SpeedKn = speedKn, SpeedMps = target.SpeedMps * ratio, DynamicPressurePa = target.DynamicPressurePa * ratio * ratio, CavitationNumberSigma = target.CavitationNumberSigma / (ratio * ratio),
+            RequiredCl = target.RequiredCl / (ratio * ratio), EstimatedReRoot = target.EstimatedReRoot * ratio, EstimatedReTip = target.EstimatedReTip * ratio
+        };
     }
 
     // Preserve the measured geometry and guard verdict together. An offline comparison is never a council pick.
@@ -725,7 +797,8 @@ public sealed class MultiFidelityGoalSeeker
             SourceBlake3: sourceHash,
             SurfaceHash: surfaceHash,
             FoilDslBase64Chunks: chunks,
-            SpeedCavitation: b.SpeedCavitation);
+            SpeedCavitation: b.SpeedCavitation,
+            UnmetSpeeds: b.SpeedNotes?.Any(n => n.State == WingSpeedState.NotMet) == true ? b.SpeedNotes : null) { SpeedNotes = b.SpeedNotes, LowestSteadySpeedKn = b.LowestSteadySpeedKn };
     }
 
     private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)

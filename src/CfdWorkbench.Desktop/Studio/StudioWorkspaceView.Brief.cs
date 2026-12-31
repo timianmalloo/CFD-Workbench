@@ -187,7 +187,7 @@ public sealed partial class StudioWorkspaceView
         switch (r.Use)
         {
             case WingNumberUse.Speed: return read + Replaced(args.SpeedsKn, "--speeds-kn");
-            case WingNumberUse.Rounding: return read + StudioCopy.WingBriefNotPartOfRecipe;
+            case WingNumberUse.Rounding: return read;
             case WingNumberUse.LoadOrWater when r.UnitClass == "Temperature": return read;
             case WingNumberUse.LoadOrWater:
                 bool rider = request.MassKg is { } mass && Near(mass, r.Values[0]), kit = request.KitKg is { } gear && Near(gear, r.Values[0]);
@@ -205,8 +205,9 @@ public sealed partial class StudioWorkspaceView
             _ => (null, "", brief.EstimatedRootChordM * 1000)
         };
         return read + (r.UnitFilled ? StudioCopy.WingBriefUnitFilled : "") + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
+            : r.Limit is WingLimitKind.RootChord or WingLimitKind.TipChord ? StudioCopy.WingBriefEachWing
             : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + NameOf(r.Limit!.Value).Unit))
-            + (r.Wish ? StudioCopy.WingBriefGoal(Meets()) : "");
+            + (r.Wish && r.Limit is not (WingLimitKind.RootChord or WingLimitKind.TipChord) ? StudioCopy.WingBriefGoal(Meets()) : "");
 
         bool Meets() => r.Values.Count == 2 ? planned >= r.Values.Min() - 1e-6 && planned <= r.Values.Max() + 1e-6 : r.Relation switch
         {

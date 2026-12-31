@@ -176,17 +176,21 @@ public sealed class OfflineWingStrategist
         ValidateLab01Copy(summary, "archetype summary");
 
         var stations = BuildStations(stationCount, rootProfileId, midProfileId, tipProfileId, rootTc, midTc, tipTc);
-        double rootChord = brief.EstimatedRootChordM;
+        double rootChord = brief.EstimatedRootChordM, span = brief.MaxSpanM;
         double takeoffChord = 52_000 * brief.Water.Nu / brief.OperatingTargets[0].SpeedMps;
         double minTipChord = Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord);
         if (minTipChord > rootChord)
             throw new ContractError("WING-STRATEGY-INVALID", "The root chord cannot accommodate the minimum takeoff tip chord.");
         double tipChord = Math.Clamp(brief.EstimatedTipChordM * tipChordScale, minTipChord, rootChord);
+        var ratios = (brief.StatedLimits ?? []).Where(l => l.Kind == WingLimitKind.TipChordRatio).ToArray();
+        // The scale of an archetype does not take the tip over a stated share of the root chord.
+        double taper = Math.Clamp(tipChord / rootChord, ratios.Where(l => l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).Select(l => l.Value / 100 + 0.001).DefaultIfEmpty(0).Max(),
+            ratios.Where(l => l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).Select(l => l.Value / 100 - 0.001).DefaultIfEmpty(1).Min());
 
         string slug = WingReportModels.SanitizeSlug(title);
-        var spec = new MultiSectionWingSpec(
+        MultiSectionWingSpec Spec() => new(
             WingName: title,
-            SpanMeters: brief.MaxSpanM,
+            SpanMeters: span,
             RootChordMeters: rootChord,
             TipChordMeters: tipChord,
             PlanformOutline: planformOutline,
@@ -197,9 +201,41 @@ public sealed class OfflineWingStrategist
             Stations: stations,
             TeThicknessMm: brief.TeFloorMm,
             AllowThinTeOverride: brief.AllowThinTeOverride,
-            ThinTeOverrideReason: brief.ThinTeOverrideReason);
+            ThinTeOverrideReason: brief.ThinTeOverrideReason,
+            CornerLeMeters: Corner(brief.StatedRounding?.Leading, brief.StatedRounding?.LeadingMinMm),
+            CornerTeMeters: Corner(brief.StatedRounding?.Trailing, brief.StatedRounding?.TrailingMinMm));
+        // A corner without a stated radius takes 30 % of the tip chord, or less where the rails of the outline leave no room for it. A stated one is the least.
+        double cornerShare = 0.3;
+        double? Corner(bool? asked, double? leastMm) => asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * tipChord, (leastMm ?? 0) / 1000), 0.48 * tipChord) : null;
+        MultiSectionSeedResult Emit()
+        {
+            while (true)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                try { return MultiSectionRecipeSeeder.EmitFoilDsl(Spec()); }
+                catch (ContractError error) when (brief.StatedRounding is not null && cornerShare > 0 && error.Reason?.Contains("tip corner radii do not fit", StringComparison.Ordinal) == true) 
+                {
+                    // Under 5 % nobody sees a rounding. Such an outline ends in edges that run across the flow, and the wing says that its tip is not rounded.
+                    cornerShare = cornerShare > 0.05 ? cornerShare * 0.8 : 0;
+                }
+            }
+        }
 
-        var seeded = MultiSectionRecipeSeeder.EmitFoilDsl(spec);
+        // The area is that of the built wing: each outline fills another share of span times root chord, and a rounded tip takes a
+        // little off. The share is measured on the first wing, and the second is built to the size that holds the stated ranges.
+        var seeded = Emit();
+        double cornersMm = 1000 * ((brief.StatedRounding?.LeadingMinMm ?? 0) + (brief.StatedRounding?.TrailingMinMm ?? 0)) / 1000;
+        // simplify: only a brief of the Studio is sized so. A brief file of the CLI and a replayed council keep the size and the hashes that they had.
+        for (int pass = 0; brief.StatedLimits is not null && pass < 3; pass++)
+        {
+            double fill = seeded.AreaSquareMeters / (span * rootChord);
+            var fit = RecipeSize.Of(brief, fill, taper);
+            if (pass > 0 && Math.Abs(fit.RootMeters - rootChord) < 2e-6 && Math.Abs(fit.SpanMeters - span) < 2e-6) break;
+            (span, rootChord) = (fit.SpanMeters, fit.RootMeters);
+            tipChord = Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
+            seeded = Emit();
+        }
+        var gaveWay = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0));
         var chunks = WingReportModels.ChunkBytes(seeded.FoilDslBytes);
         string candidateId = Identity.Blake3(Encoding.UTF8.GetBytes($"{slug}:{seeded.SourceBlake3}"))[..16];
 
@@ -212,7 +248,7 @@ public sealed class OfflineWingStrategist
             Stations: stations,
             PlanformOutline: planformOutline,
             ArchFamily: archFamily,
-            SpanMeters: brief.MaxSpanM,
+            SpanMeters: span,
             RootChordMeters: rootChord,
             TipChordMeters: tipChord,
             SweepQuarterChordDeg: sweepDeg,
@@ -226,7 +262,7 @@ public sealed class OfflineWingStrategist
             SourceBlake3: seeded.SourceBlake3,
             SurfaceHash: seeded.SurfaceHash,
             FoilDslBase64Chunks: chunks,
-            GeometryCertified: true);
+            GeometryCertified: true) { GaveWay = gaveWay.Count > 0 ? gaveWay : null, TipStaysSharp = brief.StatedRounding is not null && cornerShare == 0 };
     }
 
     internal static string ComputeStrategyHash(

@@ -27,6 +27,12 @@ public sealed record WingBriefRequest(
     [JsonIgnore] public WingSpeedRange? StatedSpeedRangeKn { get; init; }
     /// <summary>The cruise speed or range that the person stated, a single one with equal ends, else null. Not written.</summary>
     [JsonIgnore] public WingSpeedRange? StatedCruiseRangeKn { get; init; }
+    /// <summary>The limits on the size of the wing that the words state, without those that a flag replaced. Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<WingLimit>? StatedLimits { get; init; }
+    /// <summary>The corners that the words ask to round. Not written.</summary>
+    [JsonIgnore] public WingRoundingRequest? StatedRounding { get; init; }
+    /// <summary>Speeds that the person states as a limit ("must fly at 8 kn"). A wing that cannot fly there is not offered (Ruling 426 D1). Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<double>? RequiredSpeedsKn { get; init; }
 }
 
 public sealed record WingBriefWarning(
@@ -76,7 +82,7 @@ public sealed record WingDesignBrief(
 {
     /// <summary>
     /// The speeds that the person stated. The others of <see cref="OperatingTargets"/> were added by Workbench. Null when the caller
-    /// did not say. It is not written: a brief file is read strictly, and an earlier build refuses a member that it does not know.
+    /// did not say. It is not written, so that a stored brief keeps its form.
     /// The words of the brief are stored, and <see cref="WingRequestReader"/> gives the same speeds from them again.
     /// </summary>
     [JsonIgnore] public IReadOnlyList<double>? StatedSpeedsKn { get; init; }
@@ -84,4 +90,10 @@ public sealed record WingDesignBrief(
     [JsonIgnore] public WingSpeedRange? StatedSpeedRangeKn { get; init; }
     /// <summary>The cruise speed or range that the person stated, a single one with equal ends, else null. Not written.</summary>
     [JsonIgnore] public WingSpeedRange? StatedCruiseRangeKn { get; init; }
+    /// <summary>The limits on the size of the wing that the words state, without those that a flag replaced. Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<WingLimit>? StatedLimits { get; init; }
+    /// <summary>The corners that the words ask to round. Not written.</summary>
+    [JsonIgnore] public WingRoundingRequest? StatedRounding { get; init; }
+    /// <summary>Speeds that the person states as a limit ("must fly at 8 kn"). A wing that cannot fly there is not offered (Ruling 426 D1). Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<double>? RequiredSpeedsKn { get; init; }
 }

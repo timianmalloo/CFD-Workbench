@@ -8,7 +8,11 @@ namespace CfdWorkbench.Core.WingDesign;
 /// A speed the draft is measured at. <paramref name="Stated"/> is false for one that Workbench added. <paramref name="Relation"/>
 /// says that it is an end: "at least 14 kn" is the lower end of the speeds.
 /// </summary>
-public sealed record WingRequestSpeed(double SpeedKn, bool Stated, string? Quote, WingLimitRelation Relation = WingLimitRelation.About);
+public sealed record WingRequestSpeed(double SpeedKn, bool Stated, string? Quote, WingLimitRelation Relation = WingLimitRelation.About)
+{
+    /// <summary>It is stated as a limit: "must fly at 8 kn", or under a heading "constraints".</summary>
+    public bool Required { get; init; }
+}
 
 public enum WingLimitKind { Span, AspectRatio, Area, TipChordRatio, TipChord, RootChord }
 
@@ -88,6 +92,8 @@ public static class WingRequestReader
     /// <summary>The heading before words that a person adds to a standing brief. The Studio writes it (StudioWorkspaceView.WithOtherGoal).</summary>
     public const string LaterHeading = "Additional designer goal/criterion override:";
     private static readonly Regex LaterPart = new(@"^(?:" + Regex.Escape(LaterHeading) + @"|Clarification \([^)\r\n]*\):)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    /// <summary>Where the last words begin that the person added behind a heading of Workbench, or -1.</summary>
+    public static int LastPartAt(string text) => LaterPart.Matches(text).LastOrDefault()?.Index ?? -1;
     private static readonly Regex NamedSpeed = new(@"\b(?:cruis(?:e|ing)|take-?off|take\s+off|stall|top|drops?)\b", Options);
     private static readonly Regex Cruise = new(@"\bcruis(?:e|ing)\b", Options);
     private static readonly Regex Me = P(@"i['’]?m|i\s+am|me");
@@ -99,6 +105,8 @@ public static class WingRequestReader
     private static readonly Regex Bullet = new(@"(?<=\s|^)[-–—•*](?=\s)", Options);
     private static readonly Regex Later = new(Regex.Escape(LaterHeading) + "|^Clarification ", Options);
     private static readonly Regex WishWord = P(@"round(?:ed)?|small(?:er)?|large(?:r)?|big(?:ger)?|narrow|slim|tapered|straight|stable|smooth|comfortable|fast(?:er)?|quick|slow|easy|early|advanced|intermediate|beginner|expert|surf(?:ing)?|waves?|carv(?:e|es|ing)|pump(?:ing)?|free-?ride|down-?wind|rac(?:e|ing)|jump(?:s|ing)?|glide|turns?|control|efficien(?:t|cy)|compact|gull");
+    private static readonly Regex MustWord = P(@"must|has\s+to|have\s+to|needs?\s+to|required?|requires|shall");
+    private static readonly Regex LimitHeading = P("constraints?|limits?|requirements?");
     private static readonly Regex PlusMinus = new(@"(?:\+\s*/?\s*[-–−]|±)\s*$", Options);
     /// <summary>Words by which a person corrects what stands before them in the same text.</summary>
     private static readonly Regex Correction = new(@"\b(?:(?:oh|ah|no)\b[,\s]+)?(?:sorry|correction|scratch\s+that|on\s+second\s+thought|i\s+mean(?:t)?|make\s+(?:that|it)|(?:no\b[,\s]+)?wait|actually)\b[,:]?|(?<=[,.;–—-]\s*)\bno,(?=\s)", Options);
@@ -181,7 +189,7 @@ public static class WingRequestReader
         "range ranges band width wide long tall deep level steady early earlier late easy fast quick slow smooth stable comfortable comfortably high low higher-speed low-speed primarily mainly mostly normally usually typically generally " +
         "surf surfing wave waves carving pumping pump downwind freeride free-ride race racing sup bump jump jumping glide turns turning control pitch roll lift drag pressure efficiency efficient " +
         "compact focus following requirements conditions constraints constraint criterion criteria brief request spec specification size sizes sized dimension dimensions value values " +
-        "corner corners tip tips root edge edges leading trailing outline rounding radius each both every one per wetted all also well there here i'm i’m im am i've i’ve offshore inshore upwind most day days often dry assumption assumptions characteristic characteristics consider starting start point points optimize optimise optimized optimised optimizing salt fresh warm cold degree degrees celsius " +
+        "corner corners tip tips root edge edges leading trailing outline rounding radius each both every one per wetted all also well there here i'm i’m im am i've i’ve offshore inshore upwind most day days often dry has required require requires assumption assumptions characteristic characteristics consider starting start point points optimize optimise optimized optimised optimizing salt fresh warm cold degree degrees celsius " +
         "near then once what which who whose where" ).Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whole phrases that change nothing, of words that alone could move a value: "800 cm² smaller" is not 800 cm².</summary>
@@ -394,8 +402,8 @@ public static class WingRequestReader
                         if (g.Unused is not null) break;
                         // One speed is measured once. When it is typed twice, the one that makes it an end stays, and both stand in the readings.
                         int same = speeds.FindIndex(s => s.SpeedKn == n.Typed);
-                        if (same < 0) speeds.Add(new(n.Typed, true, g.Quote, relation));
-                        else if (speeds[same].Relation == WingLimitRelation.About) speeds[same] = new(n.Typed, true, g.Quote, relation);
+                        if (same < 0) speeds.Add(new(n.Typed, true, g.Quote, relation) { Required = IsRequired(g) });
+                        else if (speeds[same].Relation == WingLimitRelation.About) speeds[same] = new(n.Typed, true, g.Quote, relation) { Required = speeds[same].Required || IsRequired(g) };
                     }
                     if (n.Use == WingNumberUse.Limit)
                     {
@@ -420,7 +428,7 @@ public static class WingRequestReader
             if (speeds.Count == 2) speeds.Insert(1, new((speeds[0].SpeedKn + speeds[1].SpeedKn) / 2, false, null));
             foreach (var n in asides) n.Unused = new(WingUnusedCause.NoUnit);
             var all = numbers.Union(asides).OrderBy(n => n.Start).Select(n => new WingRequestNumber(n.Start, approved.Substring(n.Start, n.Digits.Length), n.Use, n.Limit, n.Use == WingNumberUse.NotChecked ? n.Unused : null)).ToArray();
-            int lastPart = LaterPart.Matches(approved).LastOrDefault()?.Index ?? -1;
+            int lastPart = LastPartAt(approved);
             var readings = groups.Select(g => new WingRequestReading(g.Quote!, g.Members[0].Use, g.Members[0].Limit, g.Members[0].Plus && g.Members.Count == 1 ? WingLimitRelation.AtLeast : g.Relation,
                 g.Members.Select(n => n.Limit is { } k ? Shown(k, n) : g.Field == WingBriefField.Depth ? Metres(n) : n.Use == WingNumberUse.Rounding ? Math.Round(Metres(n) * 1000, 9) : n.Typed).ToArray(), g.Unused, g.Unit.ToString()) { UnitFilled = g.UnitFilled && g.Unused is null, Earlier = g.Start < lastPart, Wish = IsWish(g.Start) })
                 .Concat(asides.DistinctBy(n => approved.LastIndexOfAny([' ', '\t', '\r', '\n'], n.Start)).Select(n => new WingRequestReading(WordsAt(n), WingNumberUse.NotChecked, null, WingLimitRelation.About, [n.Typed], n.Unused, UnitClass.Other.ToString()))).ToArray();
@@ -428,6 +436,7 @@ public static class WingRequestReader
                 { Brief = brief, Readings = readings, SpeedRange = SpeedRangeOf(), CruiseRange = CruiseRangeOf(), Wishes = WishesOf() };
         }
 
+        private bool IsRequired(Group g) => MustWord.IsMatch(Around(g)) || Heading.Matches(text).LastOrDefault(m => m.Index < g.Start) is { } heading && LimitHeading.IsMatch(heading.Groups["name"].Value);
         private bool IsWish(int at) => Heading.Matches(text).LastOrDefault(m => m.Index < at)?.Groups["wish"].Success == true;
 
         /// <summary>The lines and sentences, and in one line the parts between dashes, that hold no number and are no heading.</summary>
@@ -1176,7 +1185,7 @@ public static class WingRequestReader
     private static readonly Regex DigitComma = new(@"[\d.]*\d,\d[\d.,]*", Options);
     // A comma that starts a number: ",700 m". Behind a letter it ends the words, and behind another comma it is a slip.
     private static readonly Regex LeadingComma = new(@"(?<![\w)%²³°½])(?:,\s*)?(?<comma>,)\.?\d+(?:[.,]\d+)*", Options);
-    private const string CommaUnit = @"(?<unit>mm\b|cm\s*(?:2\b|²|\^2)|cm\b|m\s*(?:2\b|²|\^2)|m\b(?!\s*/)|°\s*C\b|degrees?\s*C(?:elsius)?\b|celsius\b|kg\b|(?:knots?|kts?|kn)\b)";
+    private const string CommaUnit = @"(?<unit>mm\b|cm\s*(?:2\b|²|\^2)|cm\b|m\s*(?:2\b|²|\^2)|m\b(?!\s*/)|°\s*C\b|deg(?:rees?|\.)?\s*C(?:elsius)?\b|celsius\b|(?-i:C)\b|kg\b|(?:knots?|kts?|kn)\b)";
     // The rest of a number whose first part stands apart: "1 200 cm2", "1'050 mm", "1/2 m", "1½ m".
     private static readonly Regex CutNumber = new($@"(?<![\w.,])\d{{1,3}}(?:[ '’\u00A0\u2009\u202F]\d{{3}})+\s*{CommaUnit}|\d\s*/\s*\d+\s*(?:mm|cm|m)\b|[\u00BC-\u00BE\u2150-\u215E]", Options);
     private static readonly Regex TightList = new(@"^\d{1,2}(?:\.\d+)?(?:,\d{1,2}(?:\.\d+)?){2,}$", Options);
@@ -1242,7 +1251,7 @@ public static class WingRequestReader
         return unit switch
         {
             "" => false,
-            "°c" or "celsius" => One(@"^\d+,\d+$"),
+            "°c" or "celsius" or "c" => One(@"^\d+,\d+$"),
             "mm" or "cm" or "cm2" => One(@"^0,\d+$"),
             _ when unit.StartsWith("deg", StringComparison.Ordinal) => One(@"^\d+,\d+$"),
             _ => One(@"^0,\d+$") || One(@"^\d+,\d{1,2}$")

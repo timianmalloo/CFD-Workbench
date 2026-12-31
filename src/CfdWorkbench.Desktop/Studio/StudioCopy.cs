@@ -581,6 +581,14 @@ public static class StudioCopy
     public const string WingBriefOutOfRange = "no foil has this value"; // COPY-2328
     public static string WingBriefNoDiscipline(string assumed) => $"Your words name no discipline that Workbench knows: {assumed} assumed."; // COPY-2329
     public static string WingBriefNoStyle(string assumed) => $"Wing foiling without a style: {assumed} assumed."; // COPY-2330
+    public const string WingBriefEachWing = " Each recipe wing shows its own."; // COPY-2333
+    public static string WingSpeedNotMet(string speed, double needed, double given) => string.Create(CultureInfo.InvariantCulture, $"Your {speed} is not met: it needs a lift coefficient of {needed:0.00}, and this wing gives {given:0.00} at 10 degrees."); // COPY-2334
+    public static string WingSteadyFrom(string speed) => $"This wing flies steadily from {speed}."; // COPY-2335
+    public static string WingNoDragAt(string speed) => $"No drag at {speed}: the wing passes Reynolds 1,000,000 there, where the checked section data ends."; // COPY-2336
+    public static string WingGaveWay(string size, string stated, string actual) => $"Gave way: {size} is {actual}, not {stated}. No size of this outline holds every value that you state."; // COPY-2337
+    public static string WingPromoteUnmet(string speeds) => $"This wing does not fly at {speeds}, which you state. It is offered for review and is not promoted by this command."; // COPY-2338
+    public const string WingAllUnmet = "Next step: no wing flies at every speed that you state. Read the lines above, then change a speed, the area or the load."; // COPY-2339
+    public const string WingTipStaysSharp = "Gave way: the rounded tip. The edges of this outline leave no room for it."; // COPY-2344
     public const string WingBriefReadBack = "What Workbench read:"; // COPY-2323
     public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
     public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156

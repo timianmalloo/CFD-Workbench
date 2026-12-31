@@ -91,6 +91,7 @@ public static class StudioDesktopTests
         typeof(StudioDesktopTests).Assembly.GetType("CfdWorkbench.Desktop.Tests.StudioWingReviewTests")?.GetMethod("Run")?.Invoke(null, null);
         StudioWingCouncilTests.Run();
         StudioBriefWalkTests.Run();
+        StudioRecipeSizeTests.Run();
     }
 
     /// <summary>FR-165: waits for the held assistant proposal and applies it as one revision.</summary>

@@ -151,7 +151,7 @@ public static class StudioBriefExtractor
         unreadable = null;
         text ??= "";
         // A temperature in words that the person added later stands for the earlier one, also when that one cannot be read.
-        if (text.LastIndexOf(WingRequestReader.LaterHeading, StringComparison.Ordinal) is > 0 and var later && (CelsiusValueRegex.IsMatch(text[later..]) || CelsiusWithoutNumberRegex.IsMatch(text[later..])))
+        if (WingRequestReader.LastPartAt(text) is > 0 and var later && (CelsiusValueRegex.IsMatch(text[later..]) || CelsiusWithoutNumberRegex.IsMatch(text[later..])))
             text = new string(' ', later) + text[later..];
         IReadOnlyDictionary<int, WingUnusedCause>? notUsed = null;
         foreach (Match match in CelsiusValueRegex.Matches(text))
@@ -180,7 +180,7 @@ public static class StudioBriefExtractor
                 return null;
             }
             // "Not 18 °C", or two values. The word "minus" is a sign here, so the value below zero goes on to its refusal.
-            if ((notUsed ??= WingRequestReader.NotUsedAt(text)).TryGetValue(start, out var cause) && !(cause == WingUnusedCause.UnknownWord && sign.Groups["minus"].Success)) continue;
+            if ((notUsed ??= WingRequestReader.NotUsedAt(text)).TryGetValue(start, out var cause) && cause != WingUnusedCause.Notation && !(cause == WingUnusedCause.UnknownWord && sign.Groups["minus"].Success)) continue;
             double magnitude = double.Parse(number.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
             return new FoilReqQty(sign.Groups["minus"].Success && magnitude > 0 ? -magnitude : magnitude, "C");
         }
@@ -357,6 +357,13 @@ public static class StudioBriefExtractor
         if (top.Count > 0) Aim("top_speed", TopSign(), top[0].Value, "medium", Strict(top[0]));
         if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {Shown(TakeoffSign(), takeoff[0])} {takeoff[0].Value:0.#} kn"));
         if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {Shown(TopSign(), top[0])} {top[0].Value:0.#} kn"));
+        // The two ends of a stated range stand in the document as what they are: derived from it. Without them the defaults would stand there.
+        if (request.SpeedRange is { } ends && ends != request.CruiseRange)
+        {
+            var end = new FoilReqTag("@inferred", string.Create(CultureInfo.InvariantCulture, $"{RangeEnd} {ends.LowKn:0.##} to {ends.HighKn:0.##} kn"));
+            if (Values(WingBriefField.TakeoffSpeed).Count == 0) Aim("takeoff_speed", "<=", ends.LowKn, "high", end);
+            if (Values(WingBriefField.TopSpeed).Count == 0) Aim("top_speed", ">=", ends.HighKn, "medium", end);
+        }
         // One cruise with its own value comes before a range of them. Of two that differ none is chosen.
         var cruises = Values(WingBriefField.CruiseSpeed).GroupBy(v => v.Quote).ToArray();
         if (cruises.Where(c => c.Count() == 1).Select(c => c.First()).DistinctBy(c => c.Value).ToArray() is [var cruise])
@@ -435,6 +442,9 @@ public static class StudioBriefExtractor
 
         return new StudioBriefExtractionResult(true, requestsSeed, reparsed.Document, summaries) { Request = request };
     }
+
+    /// <summary>The rationale of a goal that is an end of the stated range of speeds. Nobody stated it as a goal.</summary>
+    public const string RangeEnd = "End of the stated range";
 
     /// <summary>The rationale of a stated limit that leaves its own value out ("under 930 mm").</summary>
     public const string StrictLimit = "Strict limit";

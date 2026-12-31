@@ -27,7 +27,22 @@ public sealed record WingStrategyCandidateRecord(
     string SourceBlake3,
     string SurfaceHash,
     IReadOnlyList<string> FoilDslBase64Chunks,
-    bool GeometryCertified);
+    bool GeometryCertified)
+{
+    /// <summary>The stated sizes that this outline cannot hold. Null when it holds all. Not written: a strategy file has no stated ranges.</summary>
+    [JsonIgnore] public IReadOnlyList<WingGaveWay>? GaveWay { get; init; }
+    /// <summary>The words ask for a rounded tip, and the edges of this outline leave no room for one.</summary>
+    [JsonIgnore] public bool TipStaysSharp { get; init; }
+}
+
+/// <summary>A stated size that this outline cannot hold beside the others, and the value that the built wing has.</summary>
+public sealed record WingGaveWay(WingLimitKind Kind, WingLimitRelation Relation, double Stated, double Actual);
+
+/// <summary>What a speed of a wing is when it is not simply measured with its drag.</summary>
+public enum WingSpeedState { NotMet, LowestSteady, NoDrag }
+
+/// <summary><see cref="WingSpeedState.NotMet"/> holds the lift coefficient that the speed needs and the most that the wing gives.</summary>
+public sealed record WingSpeedNote(double SpeedKn, WingSpeedState State, double? NeededCl = null, double? GivenCl = null);
 
 public sealed record WingStrategyReport(
     int SchemaVersion,
@@ -116,7 +131,17 @@ public sealed record WingGoalSeekCandidateResult(
     string SourceBlake3,
     string SurfaceHash,
     IReadOnlyList<string> FoilDslBase64Chunks,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WingSpeedCavitation>? SpeedCavitation = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WingSpeedCavitation>? SpeedCavitation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WingSpeedNote>? UnmetSpeeds = null)
+{
+    /// <summary>
+    /// What stands beside the measured speeds of this wing. <see cref="UnmetSpeeds"/> is the same list, written only when a stated speed
+    /// is not met, and then the report has <see cref="WingReportModels.UnmetSpeedSchemaVersion"/>. Every other report stays as it was.
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<WingSpeedNote>? SpeedNotes { get; init; } = UnmetSpeeds;
+    /// <summary>The lowest speed at which the wing trims, to 0.1 kn. Null when it was not asked for.</summary>
+    [JsonIgnore] public double? LowestSteadySpeedKn { get; init; } = UnmetSpeeds?.FirstOrDefault(n => n.State == WingSpeedState.LowestSteady)?.SpeedKn;
+}
 
 public sealed record WingGoalSeekReport(
     int SchemaVersion,
@@ -141,6 +166,11 @@ public sealed record WingGoalSeekReport(
 public static class WingReportModels
 {
     public const int CurrentSchemaVersion = 1;
+    /// <summary>
+    /// A goal-seek report with a wing that does not fly at a stated speed. An earlier build skips a member that it does not know, and it
+    /// would show such a wing without that word. It refuses this version instead. Every other report keeps version 1.
+    /// </summary>
+    public const int UnmetSpeedSchemaVersion = 2;
     public const string BriefArtifactKind = "wing-brief";
     public const string StrategyArtifactKind = "wing-strategy";
     public const string GoalSeekArtifactKind = "wing-goal-seek";

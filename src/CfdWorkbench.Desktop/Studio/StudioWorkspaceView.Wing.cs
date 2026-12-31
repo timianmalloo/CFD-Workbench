@@ -791,7 +791,7 @@ public partial class StudioWorkspaceView
                     Seed: seed,
                     UnfreezeThickness: wing.UnfreezeThickness,
                     MaxDeflectionPercentSpan: wing.MaxDeflectionPercentSpan,
-                    LaminateId: laminateId);
+                    LaminateId: laminateId) { OfferWithUnmetSpeed = true };
                 return seeker.Run(req, busyCts.Token, Progress);
             }, busyCts.Token);
             busyCts.Token.ThrowIfCancellationRequested();
@@ -982,6 +982,9 @@ public partial class StudioWorkspaceView
             return RecordWingRefusal(rawCommand, "wing-promote",
                 $"Infeasible wing. {WingGuardReason(candidate)} Choose a feasible row or revise the brief and rerun.",
                 "WING-INFEASIBLE", "/wing goal-seek", "Rerun screening");
+
+        if (UnmetSpeeds(candidate) is { Length: > 0 } unmet)
+            return RecordWingRefusal(rawCommand, "wing-promote", StudioCopy.WingPromoteUnmet(string.Join(" and ", unmet.Select(N)) + " kn"), "WING-SPEED-NOT-MET");
 
         if (!WingIsCurrent())
             return RecordWingRefusal(rawCommand, "wing-promote",
@@ -1356,7 +1359,11 @@ public partial class StudioWorkspaceView
             Taper: args.Taper ?? (extracted?.Document.FindConstraint("taper") is { Quantity: { } taper } tip ? taper.Value - (IsStrict(tip) ? 0.001 : 0) : null),
             RawUserPrompt: rawUserPrompt,
             Water: StatedWater(doc?.Water))
-            { StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null };
+            { StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null,
+                // A flag replaces the size that it names, and the aspect ratio that follows from it.
+                StatedLimits = words?.Request?.Limits.Where(l => !(args.MaxSpanM is not null && l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio) &&
+                    !(args.TargetAreaM2 is not null && l.Kind is WingLimitKind.Area or WingLimitKind.AspectRatio) && !(args.Taper is not null && l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio)).ToArray() ?? [],
+                StatedRounding = words?.Request?.Rounding, RequiredSpeedsKn = args.SpeedsKn is null ? words?.Request?.Speeds.Where(s => s.Required).Select(s => s.SpeedKn).ToArray() : null };
     }
 
     private static bool IsStrict(FoilReqConstraint? limit) => limit?.Tag.Rationale == StudioBriefExtractor.StrictLimit;
@@ -1510,6 +1517,7 @@ public partial class StudioWorkspaceView
                 CultureInfo.InvariantCulture,
                 $"  [{c.CandidateSlug}] {c.ArchetypeTitle} | {c.PlanformOutline}, {c.ArchFamily} {c.ArchAngleDeg:0.#} deg | {stations}"));
             sb.AppendLine($"    {c.DesignSummary}");
+            foreach (string line in SizeLines(c.FoilDslBase64Chunks, c)) sb.AppendLine("    " + line);
         }
         sb.Append(StudioCopy.WingStrategyDisclosure);
         return sb.ToString();
@@ -1527,6 +1535,7 @@ public partial class StudioWorkspaceView
             string rank = WingRank(c);
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
             sb.AppendLine($"  {rank} [{c.CandidateSlug}] {c.ArchetypeTitle} | {stations}");
+            foreach (string line in SizeLines(c.FoilDslBase64Chunks, activeWingStrategy?.Candidates.FirstOrDefault(s => s.CandidateSlug == c.CandidateSlug)).Concat(SpeedLines(c))) sb.AppendLine("    " + line);
 
             if (c.Feasible)
             {
@@ -1549,11 +1558,38 @@ public partial class StudioWorkspaceView
             }
         }
 
-        var leader = report.Candidates.FirstOrDefault(c => c.Feasible);
-        sb.AppendLine(leader is not null ? StudioCopy.WingPromoteNextHint(leader.CandidateSlug) : StudioCopy.WingGoalSeekNoFeasible);
+        var leader = report.Candidates.FirstOrDefault(c => c.Feasible && UnmetSpeeds(c).Length == 0);
+        sb.AppendLine(leader is not null ? StudioCopy.WingPromoteNextHint(leader.CandidateSlug) : report.Candidates.Any(c => c.Feasible) ? StudioCopy.WingAllUnmet : StudioCopy.WingGoalSeekNoFeasible);
         sb.Append(StudioCopy.WingTier2Disclosure);
         return sb.ToString();
     }
+
+    /// <summary>The size of a wing as it is built, and each stated value that this outline cannot hold.</summary>
+    private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, WingStrategyCandidateRecord? recipe)
+    {
+        var size = WingEstimates.From(Convert.FromBase64String(string.Concat(chunks)), "recipe", 0);
+        yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordMeters * 1000:0.0} mm ({100 * size.TipChordMeters / size.RootChordMeters:0.0} %)");
+        if (recipe?.TipStaysSharp == true) yield return StudioCopy.WingTipStaysSharp;
+        foreach (var way in recipe?.GaveWay ?? [])
+        {
+            var (name, unit) = NameOf(way.Kind);
+            string relation = way.Relation switch { WingLimitRelation.Below => "under ", WingLimitRelation.AtMost => "at most ", WingLimitRelation.Above => "above ", WingLimitRelation.AtLeast => "at least ", _ => "about " };
+            yield return StudioCopy.WingGaveWay("the " + name, relation + N(way.Stated) + unit, N(way.Actual) + unit);
+        }
+    }
+
+    /// <summary>The stated speeds that a wing cannot fly, the speed from which it does, and the speeds without a drag (Ruling 426 D1).</summary>
+    private static IEnumerable<string> SpeedLines(WingGoalSeekCandidateResult wing)
+    {
+        foreach (var note in wing.SpeedNotes ?? [])
+            if (note.State == WingSpeedState.NotMet) yield return StudioCopy.WingSpeedNotMet($"{N(note.SpeedKn)} kn", note.NeededCl!.Value, note.GivenCl!.Value);
+        if (wing.LowestSteadySpeedKn is { } from) yield return StudioCopy.WingSteadyFrom($"{N(from)} kn") + (wing.SpeedNotes?.Any(n => n.State == WingSpeedState.LowestSteady) == true ? $" {N(from)} kn is {StudioCopy.WingBriefSpeedAdded}." : "");
+        foreach (var note in wing.SpeedNotes ?? [])
+            if (note.State == WingSpeedState.NoDrag) yield return StudioCopy.WingNoDragAt($"{N(note.SpeedKn)} kn");
+    }
+
+    /// <summary>The stated speeds that this wing cannot fly. The button that promotes it will name them (Ruling 426 D1).</summary>
+    internal static double[] UnmetSpeeds(WingGoalSeekCandidateResult wing) => [.. (wing.SpeedNotes ?? []).Where(n => n.State == WingSpeedState.NotMet).Select(n => n.SpeedKn)];
 
     /// <summary>The state of a council wing that the engine neither offered nor ruled out. It is not promotable, and not infeasible either.</summary>
     private const string NotDecidedCode = "WING-NOT-DECIDED";

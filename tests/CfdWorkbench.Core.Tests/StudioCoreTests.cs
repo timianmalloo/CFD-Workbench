@@ -362,8 +362,8 @@ internal static class StudioCoreTests
             Must(doc.FindConstraint("target_area")?.Quantity?.Value == 700, "area");
             Must(doc.Envelope.Any(c => c is { Key: "target_ar", Comparator: ">=", Quantity.Value: 8.5, Tag.Kind: "@stated" }) &&
                 doc.Envelope.Any(c => c is { Key: "target_ar", Comparator: "<=", Quantity.Value: 11, Tag.Kind: "@stated" }), "AR bounds");
-            // The ends of a range are speeds of the brief, and no goals that somebody stated.
-            Must(!doc.Objectives.Any(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind != "@defaulted"), "a range is no goal");
+            // The ends of a range are no goals that somebody stated, and no default stands in their place.
+            Must(doc.FindObjective("takeoff_speed") is { Quantity.Value: 8, Tag.Kind: "@inferred" } && doc.FindObjective("top_speed") is { Quantity.Value: 25, Tag.Kind: "@inferred" }, "the ends of the range are derived");
             var roundTrip = FoilReq2Parser.Parse(FoilReq2Serializer.Format(doc));
             Must(roundTrip.Document?.Envelope.Count(c => c.Key == "target_ar") == 2, roundTrip.ErrorMessage ?? "round trip");
         }
@@ -799,7 +799,7 @@ internal static class StudioCoreTests
         Must(cav?.Quantity is { } cq && cav.Tag.Kind == "@stated" && cq.TryToKnots(out double ckn) && Math.Abs(ckn - 30.0) < 1e-6,
             "cavitation_ceiling >= 30 kn @stated missing");
 
-        Must(extracted.Request?.SpeedRange?.LowKn == 8.0 && !extracted.Document.Objectives.Any(o => o.Key == "takeoff_speed" && o.Tag.Kind == "@stated"),
+        Must(extracted.Request?.SpeedRange?.LowKn == 8.0 && extracted.Document.FindObjective("takeoff_speed") is { Quantity.Value: 8, Tag.Kind: "@inferred" },
             "the range of speeds is read, and its low end is no stated take-off");
 
         Must(extracted.Document.Stiffness?.Laminate == "ud-hm-carbon-175", "Expected HM carbon laminate on stiff jump brief");

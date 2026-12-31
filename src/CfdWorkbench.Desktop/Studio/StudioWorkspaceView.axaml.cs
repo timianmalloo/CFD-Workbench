@@ -1556,7 +1556,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (WaterRefusal(answerText) is { } refusal)
             return RefuseBrief(answerText, refusal);
 
-        var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
+        // A text with a water temperature that is not understood is a brief, and no size for the open question.
+        var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, WaterQuestion(answerText) is null ? answerText : "");
         if (!step.Succeeded)
         {
             string withEdit = WithOtherGoal(activeUserRawBriefPrompt, answerText);
