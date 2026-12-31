@@ -63,7 +63,7 @@ def readiness_projects(script):
     """The projects whose readiness tier the ring starts: the list that runs beside each other, and Desktop."""
     beside = re.search(r'^READINESS_BESIDE="([^"]*)"$', script, re.M)
     alone = re.findall(r'^\s*readiness_one "\$root" (\w+) ', script, re.M)
-    return set(beside[1].split() if beside else []) | set(alone)
+    return {entry.split(":")[0] for entry in (beside[1].split() if beside else [])} | set(alone)
 
 
 def mode_block(text, mode):
@@ -122,7 +122,7 @@ class HarnessModeTests(unittest.TestCase):
                 self.assertEqual(unnamed("Core", modes([line]), set()), ["--planted"])
 
     def test_a_ring_without_a_project_leaves_its_readiness_mode_unnamed(self):
-        script = 'READINESS_BESIDE="Core"\n  readiness_one "$root" Desktop "$known"\n'
+        script = 'READINESS_BESIDE="Core:3"\n  readiness_one "$root" Desktop "$known"\n'
         self.assertEqual(readiness_projects(script), {"Core", "Desktop"})
         self.assertEqual(unnamed("Analysis", {"--readiness"}, set()), ["--readiness"])
 
