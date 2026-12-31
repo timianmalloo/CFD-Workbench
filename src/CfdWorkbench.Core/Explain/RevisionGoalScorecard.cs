@@ -36,6 +36,12 @@ public sealed record RevisionGoalTargets(
     double? RiderLoadNewtons = null,
     double? SubmergenceMeters = null)
 {
+    /// <summary>The brief's own taper; null when it states none.</summary>
+    public FoilReqConstraint? Taper { get; init; }
+
+    /// <summary>The metric ids whose target is a default that nobody stated. Such a target is shown by name and judges nothing.</summary>
+    public IReadOnlyList<string> Defaulted { get; init; } = [];
+
     public static RevisionGoalTargets FromFoilReq2(FoilReq2Document doc, string sourceLabel = "Active Studio brief")
     {
         ArgumentNullException.ThrowIfNull(doc);
@@ -43,7 +49,15 @@ public sealed record RevisionGoalTargets(
         double? maxDeflPct = null;
         if (doc.Stiffness?.MaxTipDeflection is { Quantity: { Unit: "%" } q })
             maxDeflPct = q.Value;
-        return baseTargets with { MaxTipDeflectionPercent = maxDeflPct ?? baseTargets.MaxTipDeflectionPercent };
+        var taper = doc.FindConstraint("taper") is { Quantity: not null } stated ? stated : null;
+        return baseTargets with
+        {
+            MaxTipDeflectionPercent = maxDeflPct,
+            Taper = taper,
+            Defaulted = [.. baseTargets.Defaulted,
+                .. taper is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "taper" } : [],
+                .. doc.Stiffness?.MaxTipDeflection is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "spar_deflection" } : []]
+        };
     }
 
     public static RevisionGoalTargets FromFoilReq1(FoilReqDocument doc, string sourceLabel = "Active design brief")
@@ -71,19 +85,33 @@ public sealed record RevisionGoalTargets(
 
         double? maxTakeoffKn = null;
         double? minVCritKn = null;
+        var defaulted = new List<string>();
+        void NoteDefault(string metricId, IEnumerable<FoilReqTag> tags)
+        {
+            defaulted.Remove(metricId);
+            if (tags.Any() && tags.All(t => t.Kind == FoilReqTag.Defaulted)) defaulted.Add(metricId);
+        }
+        IEnumerable<FoilReqTag> TagsOf(params string[] keys) => doc.Envelope.Where(c => keys.Contains(c.Key) && c.Quantity is not null).Select(c => c.Tag);
+        NoteDefault("span", TagsOf("max_span", "min_span"));
+        NoteDefault("area", TagsOf("target_area"));
+        NoteDefault("aspect_ratio", TagsOf("target_ar"));
         foreach (var obj in doc.Objectives)
         {
             if (obj.Quantity is not { } oq) continue;
             if (obj.Key.Contains("takeoff", StringComparison.OrdinalIgnoreCase) || obj.Key.Contains("stall", StringComparison.OrdinalIgnoreCase))
             {
-                if (oq.TryToKnots(out double kn)) maxTakeoffKn = kn;
+                if (!oq.TryToKnots(out double kn)) continue;
+                maxTakeoffKn = kn;
+                NoteDefault("takeoff_kn", [obj.Tag]);
             }
             else if (obj.Key.Contains("top_speed", StringComparison.OrdinalIgnoreCase) ||
                      obj.Key.Contains("cavitation", StringComparison.OrdinalIgnoreCase) ||
                      obj.Key.Contains("vcrit", StringComparison.OrdinalIgnoreCase) ||
                      obj.Key.Contains("drop", StringComparison.OrdinalIgnoreCase))
             {
-                if (oq.TryToKnots(out double kn)) minVCritKn = kn;
+                if (!oq.TryToKnots(out double kn)) continue;
+                minVCritKn = kn;
+                NoteDefault("vcrit_kn", [obj.Tag]);
             }
         }
 
@@ -109,7 +137,7 @@ public sealed record RevisionGoalTargets(
             MinCavitationMargin: 1.15,
             MaxAbsPitchCm: 0.08,
             RiderLoadNewtons: loadN,
-            SubmergenceMeters: depthM);
+            SubmergenceMeters: depthM) { Defaulted = defaulted };
     }
 
     public static RevisionGoalTargets FromGoalState(GoalStateVersion goal, string sourceLabel = "Active Setup goal state")
@@ -158,7 +186,16 @@ public sealed record RevisionSnapshotInput(
     double? PitchMomentCm = null,
     double? TipDeflectionPercent = null)
 {
+    /// <summary>The largest lift coefficient that the takeoff estimate assumes for every wing. The row names it.</summary>
+    public const double AssumedTakeoffCl = 0.88;
+
     private static readonly double[] QuickChordGrid = [0.0, 0.25, 0.5, 0.75, 1.0];
+
+    /// <summary>The speed at which the load rides on the area at <see cref="AssumedTakeoffCl"/>, or null without a load or an area.</summary>
+    public static double? EstimateTakeoffKnots(double? loadNewtons, double areaSquareMeters, double waterDensityKgM3 = 1024.0) =>
+        loadNewtons is > 10.0 and { } load && areaSquareMeters > 1e-4
+            ? Math.Sqrt(2.0 * load / (waterDensityKgM3 * areaSquareMeters * AssumedTakeoffCl)) / DisciplinePresets.KnotsToMps
+            : null;
 
     public static RevisionSnapshotInput FromFoilBytes(
         byte[] foilDslBytes,
@@ -168,7 +205,6 @@ public sealed record RevisionSnapshotInput(
         double waterDensityKgM3 = 1024.0,
         double? cruiseGlideLd = null,
         double? cruiseSpeedKnots = null,
-        double? takeoffSpeedKnots = null,
         double? minCp = null,
         double? cavitationVCritKnots = null,
         double? cavitationMargin = null,
@@ -189,14 +225,6 @@ public sealed record RevisionSnapshotInput(
         double archSpanMm = Math.Max(Math.Abs(sampled[1].Frame.ElevationMeters - sampled[0].Frame.ElevationMeters),
                                      Math.Abs(sampled[^1].Frame.ElevationMeters - sampled[1].Frame.ElevationMeters)) * 1000.0;
 
-        double? estTakeoffKn = takeoffSpeedKnots;
-        if (estTakeoffKn is null && riderLoadNewtons is > 10.0 && estimates.AreaSquareMeters > 1e-4)
-        {
-            const double ReferenceClMax = 0.88;
-            double vMps = Math.Sqrt((2.0 * riderLoadNewtons.Value) / (waterDensityKgM3 * estimates.AreaSquareMeters * ReferenceClMax));
-            estTakeoffKn = vMps / DisciplinePresets.KnotsToMps;
-        }
-
         return new RevisionSnapshotInput(
             RevisionLabel: revisionLabel,
             ProvenanceNote: provenanceNote,
@@ -210,7 +238,7 @@ public sealed record RevisionSnapshotInput(
             WashoutDeg: washoutDeg,
             CruiseGlideLd: cruiseGlideLd,
             CruiseSpeedKnots: cruiseSpeedKnots,
-            TakeoffSpeedKnots: estTakeoffKn,
+            TakeoffSpeedKnots: EstimateTakeoffKnots(riderLoadNewtons, estimates.AreaSquareMeters, waterDensityKgM3),
             MinCp: minCp,
             CavitationVCritKnots: cavitationVCritKnots,
             CavitationMargin: cavitationMargin,
@@ -230,8 +258,7 @@ public sealed record RevisionGoalRow(
     string Label,
     string ExplainTopicId,
     string TargetDisplay,
-    IReadOnlyList<RevisionMetricCell> Cells,
-    string LeadingRevisionLabel);
+    IReadOnlyList<RevisionMetricCell> Cells);
 
 public sealed record RevisionGoalScorecardReport(
     string GoalSourceLabel,
@@ -248,6 +275,7 @@ public sealed record RevisionGoalScorecardReport(
 /// </summary>
 public static class RevisionGoalScorecard
 {
+    public const string NoTarget = "No target stated"; // COPY-2400
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     public static RevisionGoalScorecardReport Compare(
@@ -273,8 +301,7 @@ public static class RevisionGoalScorecard
             valueOf: r => r.SpanMm,
             formatValue: v => $"{Fmt(v, "0")} mm",
             formatDelta: d => $"{Signed(d, "0")} mm",
-            classify: v => ClassifyRange(v, targets.MinSpanMm, targets.MaxSpanMm, toleranceFrac: 0.02),
-            rankScore: v => ScoreRange(v, targets.MinSpanMm, targets.MaxSpanMm, null)));
+            classify: v => ClassifyRange(v, targets.MinSpanMm, targets.MaxSpanMm, toleranceFrac: 0.02)));
 
         // 2. Projected area
         rows.Add(BuildRow(
@@ -288,8 +315,7 @@ public static class RevisionGoalScorecard
             formatDelta: d => $"{Signed(d, "0.0")} cm2",
             classify: v => targets.TargetAreaCm2 is { } tgt
                 ? ClassifyTarget(v, tgt, metFrac: 0.06, tightFrac: 0.12)
-                : GoalSatisfactionKind.Informational,
-            rankScore: v => targets.TargetAreaCm2 is { } tgt ? -Math.Abs(v - tgt) : v));
+                : GoalSatisfactionKind.Informational));
 
         // 3. Aspect ratio
         rows.Add(BuildRow(
@@ -301,21 +327,25 @@ public static class RevisionGoalScorecard
             valueOf: r => r.AspectRatio,
             formatValue: v => Fmt(v, "0.00"),
             formatDelta: d => Signed(d, "0.00"),
-            classify: v => ClassifyRange(v, targets.MinAspectRatio, targets.MaxAspectRatio, toleranceFrac: 0.03),
-            rankScore: v => ScoreRange(v, targets.MinAspectRatio, targets.MaxAspectRatio, targets.TargetAspectRatio)));
+            classify: v => ClassifyRange(v, targets.MinAspectRatio, targets.MaxAspectRatio, toleranceFrac: 0.03)));
 
         // 4. Taper & root thickness
         rows.Add(BuildRow(
             metricId: "taper",
             label: "Taper ratio (c_tip / c_root)",
             explainTopicId: "cad.taper-ratio",
-            targetDisplay: "0.32 .. 0.65",
+            targetDisplay: targets.Taper is not { Quantity: { } taper } ? NoTarget
+                : targets.Taper.Comparator is "<=" or "<" ? $"<= {Fmt(taper.Value, "0.00")}"
+                : targets.Taper.Comparator is ">=" or ">" ? $">= {Fmt(taper.Value, "0.00")}"
+                : $"~ {Fmt(taper.Value, "0.00")} (+/-6%)", // COPY-2407
             revisions: revisions,
             valueOf: r => r.RootChordMm > 1e-6 ? r.TipChordMm / r.RootChordMm : 1.0,
             formatValue: v => Fmt(v, "0.00"),
             formatDelta: d => Signed(d, "0.00"),
-            classify: v => ClassifyRange(v, 0.32, 0.65, toleranceFrac: 0.08),
-            rankScore: v => -Math.Abs(v - 0.44)));
+            classify: v => targets.Taper is not { Quantity: { } taper } ? GoalSatisfactionKind.Informational
+                : targets.Taper.Comparator is "<=" or "<" ? ClassifyRange(v, null, taper.Value, toleranceFrac: 0.06)
+                : targets.Taper.Comparator is ">=" or ">" ? ClassifyRange(v, taper.Value, null, toleranceFrac: 0.06)
+                : ClassifyTarget(v, taper.Value, metFrac: 0.06, tightFrac: 0.12)));
 
         // 5. Cruise wing-only L/D
         if (revisions.Any(r => r.CruiseGlideLd.HasValue) || targets.MinCruiseGlideLd.HasValue)
@@ -324,15 +354,14 @@ public static class RevisionGoalScorecard
                 metricId: "cruise_ld",
                 label: "Wing-only cruise L/D",
                 explainTopicId: "hydro.glide-ratio-ld",
-                targetDisplay: targets.MinCruiseGlideLd is { } minLd ? $">= {Fmt(minLd, "0.0")}" : "Higher glide",
+                targetDisplay: targets.MinCruiseGlideLd is { } minLd ? $">= {Fmt(minLd, "0.0")}" : NoTarget,
                 revisions: revisions,
                 valueOf: r => r.CruiseGlideLd,
                 formatValue: v => Fmt(v, "0.0"),
                 formatDelta: d => $"{Signed(d, "0.0")}",
                 classify: v => targets.MinCruiseGlideLd is { } minLd
                     ? (v >= minLd ? GoalSatisfactionKind.Met : v >= minLd * 0.93 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)
-                    : GoalSatisfactionKind.Met,
-                rankScore: v => v));
+                    : GoalSatisfactionKind.Informational));
         }
 
         // 6. Takeoff speed estimate
@@ -340,17 +369,16 @@ public static class RevisionGoalScorecard
         {
             rows.Add(BuildOptionalRow(
                 metricId: "takeoff_kn",
-                label: "Takeoff speed estimate",
+                label: $"Takeoff speed estimate (assumes a lift coefficient of {Fmt(RevisionSnapshotInput.AssumedTakeoffCl, "0.00")})", // COPY-2401
                 explainTopicId: "setup.takeoff-stall-speed",
-                targetDisplay: targets.MaxTakeoffKnots is { } tk ? $"<= {Fmt(tk, "0.0")} kn (with pump)" : "Recorded",
+                targetDisplay: targets.MaxTakeoffKnots is { } tk ? $"<= {Fmt(tk, "0.0")} kn" : NoTarget, // COPY-2402
                 revisions: revisions,
                 valueOf: r => r.TakeoffSpeedKnots,
                 formatValue: v => $"{Fmt(v, "0.0")} kn",
                 formatDelta: d => $"{Signed(d, "0.0")} kn",
                 classify: v => targets.MaxTakeoffKnots is { } tk
-                    ? (v <= tk * 1.18 ? GoalSatisfactionKind.Met : v <= tk * 1.38 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)
-                    : GoalSatisfactionKind.Informational,
-                rankScore: v => -v));
+                    ? (v <= tk ? GoalSatisfactionKind.Met : GoalSatisfactionKind.Gap)
+                    : GoalSatisfactionKind.Informational));
         }
 
         // 7. Cavitation onset V_crit
@@ -367,8 +395,7 @@ public static class RevisionGoalScorecard
                 formatDelta: d => $"{Signed(d, "0.0")} kn",
                 classify: v => targets.MinVCritKnots is { } vc
                     ? (v >= vc ? GoalSatisfactionKind.Met : v >= vc * 0.94 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)
-                    : GoalSatisfactionKind.Informational,
-                rankScore: v => v));
+                    : GoalSatisfactionKind.Informational));
         }
 
         // 8. Pitching moment trim |Cm|
@@ -386,28 +413,33 @@ public static class RevisionGoalScorecard
                 formatDelta: d => Signed(d, "0.000"),
                 classify: v => Math.Abs(v) <= maxCm
                     ? GoalSatisfactionKind.Met
-                    : Math.Abs(v) <= maxCm * 1.25 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap,
-                rankScore: v => -Math.Abs(v)));
+                    : Math.Abs(v) <= maxCm * 1.25 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap));
         }
 
         // 9. Spar tip deflection
         if (revisions.Any(r => r.TipDeflectionPercent.HasValue) || targets.MaxTipDeflectionPercent.HasValue)
         {
-            double maxDefl = targets.MaxTipDeflectionPercent ?? 4.0;
             rows.Add(BuildOptionalRow(
                 metricId: "spar_deflection",
                 label: "Spar tip deflection (sizing)",
                 explainTopicId: "struct.cantilever-deflection",
-                targetDisplay: $"<= {Fmt(maxDefl, "0.0")} % half-span",
+                targetDisplay: targets.MaxTipDeflectionPercent is { } limit ? $"<= {Fmt(limit, "0.0")} % half-span" : NoTarget,
                 revisions: revisions,
                 valueOf: r => r.TipDeflectionPercent,
                 formatValue: v => $"{Fmt(v, "0.00")} %",
                 formatDelta: d => $"{Signed(d, "0.00")} %",
-                classify: v => v <= maxDefl
-                    ? GoalSatisfactionKind.Met
-                    : v <= maxDefl * 1.15 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap,
-                rankScore: v => -v));
+                classify: v => targets.MaxTipDeflectionPercent is { } maxDefl
+                    ? (v <= maxDefl ? GoalSatisfactionKind.Met : v <= maxDefl * 1.15 ? GoalSatisfactionKind.TightMargin : GoalSatisfactionKind.Gap)
+                    : GoalSatisfactionKind.Informational));
         }
+
+        for (int i = 0; i < rows.Count; i++)
+            if (targets.Defaulted.Contains(rows[i].MetricId))
+                rows[i] = rows[i] with
+                {
+                    TargetDisplay = rows[i].TargetDisplay + " (default)", // COPY-2408
+                    Cells = [.. rows[i].Cells.Select(c => c with { Status = GoalSatisfactionKind.Informational })]
+                };
 
         var metCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var gapCounts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -430,18 +462,16 @@ public static class RevisionGoalScorecard
             }
         }
 
-        string topLabel = labels
-            .OrderByDescending(l => metCounts[l])
-            .ThenBy(l => gapCounts[l])
-            .LastOrDefault() ?? first.RevisionLabel;
         // Prefer the latest revision on ties so evolutionary refinement (r1 -> r2 -> r3) highlights the refined revision cleanly.
         int topMet = labels.Max(l => metCounts[l]);
         int minGapAtTopMet = labels.Where(l => metCounts[l] == topMet).Min(l => gapCounts[l]);
-        topLabel = labels.Last(l => metCounts[l] == topMet && gapCounts[l] == minGapAtTopMet);
+        string topLabel = labels.Last(l => metCounts[l] == topMet && gapCounts[l] == minGapAtTopMet);
 
         var summary = new StringBuilder();
         summary.Append($"Compared {string.Join(" vs ", labels)} against {targets.GoalSourceLabel}: ");
-        summary.Append($"{topLabel} is top-ranked ({metCounts[topLabel]} of {Math.Max(1, activeScoredRows)} active targets met, {gapCounts[topLabel]} gap(s)).");
+        summary.Append(activeScoredRows == 0
+            ? "No revision is ranked, because no row has a stated target." // COPY-2403
+            : $"{topLabel} is top-ranked ({metCounts[topLabel]} of {activeScoredRows} active targets met, {gapCounts[topLabel]} gap(s)).");
         if (revisions.Count >= 2)
         {
             var latest = revisions[^1];
@@ -480,13 +510,10 @@ public static class RevisionGoalScorecard
         Func<RevisionSnapshotInput, double> valueOf,
         Func<double, string> formatValue,
         Func<double, string> formatDelta,
-        Func<double, GoalSatisfactionKind> classify,
-        Func<double, double> rankScore)
+        Func<double, GoalSatisfactionKind> classify)
     {
         double baseVal = valueOf(revisions[0]);
         var cells = new List<RevisionMetricCell>(revisions.Count);
-        string leadingLabel = revisions[0].RevisionLabel;
-        double leadingScore = double.NegativeInfinity;
 
         for (int i = 0; i < revisions.Count; i++)
         {
@@ -494,15 +521,9 @@ public static class RevisionGoalScorecard
             string? delta = i == 0 ? null : formatDelta(v - baseVal);
             var status = classify(v);
             cells.Add(new RevisionMetricCell(revisions[i].RevisionLabel, formatValue(v), delta, status));
-            double sc = rankScore(v);
-            if (sc >= leadingScore)
-            {
-                leadingScore = sc;
-                leadingLabel = revisions[i].RevisionLabel;
-            }
         }
 
-        return new RevisionGoalRow(metricId, label, explainTopicId, targetDisplay, cells, leadingLabel);
+        return new RevisionGoalRow(metricId, label, explainTopicId, targetDisplay, cells);
     }
 
     private static RevisionGoalRow BuildOptionalRow(
@@ -514,13 +535,10 @@ public static class RevisionGoalScorecard
         Func<RevisionSnapshotInput, double?> valueOf,
         Func<double, string> formatValue,
         Func<double, string> formatDelta,
-        Func<double, GoalSatisfactionKind> classify,
-        Func<double, double> rankScore)
+        Func<double, GoalSatisfactionKind> classify)
     {
         double? baseVal = valueOf(revisions[0]);
         var cells = new List<RevisionMetricCell>(revisions.Count);
-        string leadingLabel = revisions[0].RevisionLabel;
-        double leadingScore = double.NegativeInfinity;
 
         for (int i = 0; i < revisions.Count; i++)
         {
@@ -528,12 +546,6 @@ public static class RevisionGoalScorecard
             {
                 string? delta = i == 0 || baseVal is null ? null : formatDelta(v - baseVal.Value);
                 cells.Add(new RevisionMetricCell(revisions[i].RevisionLabel, formatValue(v), delta, classify(v)));
-                double sc = rankScore(v);
-                if (sc >= leadingScore)
-                {
-                    leadingScore = sc;
-                    leadingLabel = revisions[i].RevisionLabel;
-                }
             }
             else
             {
@@ -541,7 +553,7 @@ public static class RevisionGoalScorecard
             }
         }
 
-        return new RevisionGoalRow(metricId, label, explainTopicId, targetDisplay, cells, leadingLabel);
+        return new RevisionGoalRow(metricId, label, explainTopicId, targetDisplay, cells);
     }
 
     private static GoalSatisfactionKind ClassifyTarget(double value, double target, double metFrac, double tightFrac)
@@ -566,19 +578,6 @@ public static class RevisionGoalScorecard
             if (value > hi) return GoalSatisfactionKind.TightMargin;
         }
         return GoalSatisfactionKind.Met;
-    }
-
-    private static double ScoreRange(double value, double? min, double? max, double? target)
-    {
-        if (target is { } tgt) return -Math.Abs(value - tgt);
-        if (min is { } lo && max is { } hi)
-        {
-            if (value >= lo && value <= hi) return 0.0;
-            return value < lo ? -(lo - value) : -(value - hi);
-        }
-        if (max is { } onlyHi) return value <= onlyHi ? 0.0 : -(value - onlyHi);
-        if (min is { } onlyLo) return value >= onlyLo ? 0.0 : -(onlyLo - value);
-        return 0.0;
     }
 
     private static string FormatBound(double? min, double? max, double? target, string fmt, string unit)

@@ -194,16 +194,21 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
         if (hRef is null) depthUnset = true;
 
         var val = FoilReqValidator.Validate(req);
-        double targetLoadN = val.ImpliedLoadNewtons ?? 1050.0;
+        double? statedLoadN = val.ImpliedLoadNewtons;
 
         // Derive 3 operating points: takeoff, glide, steep_drop.
-        var opSpecs = BuildOperatingPoints(req, targetLoadN, reference.SRef, water.Rho, pAtm, hRef);
+        var opSpecs = BuildOperatingPoints(req, statedLoadN, reference.SRef, water.Rho);
         var summaries = new List<CandidateOperatingPointSummary>(opSpecs.Count);
 
         for (int idx = 0; idx < opSpecs.Count; idx++)
         {
             ct.ThrowIfCancellationRequested();
             var spec = opSpecs[idx];
+            if (statedLoadN is not { } targetLoadN)
+            {
+                summaries.Add(NotSolved(spec, RequirementScorecard.NoRiderMass, 0.0));
+                continue;
+            }
             progress?.Report(new NotebookProgressUpdate(
                 "solver",
                 string.Create(CultureInfo.InvariantCulture, $"Solving {spec.OpId} ({spec.SpeedKn:0.0} kn, alpha {spec.AlphaDeg:0.0} deg)..."),
@@ -271,29 +276,32 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
             catch (ContractError ex) when (ex.Code.StartsWith("ANA-", StringComparison.Ordinal))
             {
                 opSw.Stop();
-                summaries.Add(new CandidateOperatingPointSummary(
-                    OpId: spec.OpId,
-                    SpeedKn: spec.SpeedKn,
-                    AlphaDeg: spec.AlphaDeg,
-                    Cl: 0.0,
-                    Cd: 0.0,
-                    WingOnlyLd: null,
-                    Ncrit2Ld: null,
-                    Ncrit4Ld: null,
-                    ReMac: spec.SpeedMps * reference.CRef / water.Nu,
-                    CpMin: null,
-                    Sigma: null,
-                    CavMargin: null,
-                    VCritKn: null,
-                    GoverningEta: null,
-                    HOverCRoot: null,
-                    FrH: null,
-                    DepthUnset: depthUnset,
-                    MethodVersion: $"{wingMethod.Method.Id}/{wingMethod.Method.Version}",
-                    UnavailableReason: $"Unavailable — {ex.Code}: {ex.Reason ?? ex.Message}",
-                    SolverWallMs: opSw.Elapsed.TotalMilliseconds));
+                summaries.Add(NotSolved(spec, $"Unavailable — {ex.Code}: {ex.Reason ?? ex.Message}", opSw.Elapsed.TotalMilliseconds));
             }
         }
+
+        // The record holds zeros for a point that was not solved; its reason says so.
+        CandidateOperatingPointSummary NotSolved(OpSpec spec, string reason, double wallMs) => new(
+            OpId: spec.OpId,
+            SpeedKn: spec.SpeedKn,
+            AlphaDeg: spec.AlphaDeg,
+            Cl: 0.0,
+            Cd: 0.0,
+            WingOnlyLd: null,
+            Ncrit2Ld: null,
+            Ncrit4Ld: null,
+            ReMac: spec.SpeedMps * reference.CRef / water.Nu,
+            CpMin: null,
+            Sigma: null,
+            CavMargin: null,
+            VCritKn: null,
+            GoverningEta: null,
+            HOverCRoot: null,
+            FrH: null,
+            DepthUnset: depthUnset,
+            MethodVersion: $"{wingMethod.Method.Id}/{wingMethod.Method.Version}",
+            UnavailableReason: reason,
+            SolverWallMs: wallMs);
 
         totalSw.Stop();
         progress?.Report(new NotebookProgressUpdate("done", "Local physics evaluation complete.", 1.0));
@@ -312,11 +320,9 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
 
     private static List<OpSpec> BuildOperatingPoints(
         FoilReqDocument req,
-        double loadN,
+        double? statedLoadN,
         double areaM2,
-        double rho,
-        double pAtm,
-        double? hRef)
+        double rho)
     {
         double toKn = req.FindObjective("takeoff_speed") is { Quantity: { } tq } && tq.TryToKnots(out double tk) && tk > 3.0 ? tk : 10.5;
         double dropKn = req.FindObjective("drop_speed") is { Quantity: { } dq } && dq.TryToKnots(out double dk) && dk > toKn ? dk : 24.0;
@@ -325,6 +331,7 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
         // Estimate reasonable attached-flow angle of attack from required CL = W / (q S) using 2*pi*AR/(AR+2) slope (clamped safely to [-1, 7.5] deg).
         double EstimateAlpha(double speedKn)
         {
+            if (statedLoadN is not { } loadN) return 0.0;   // no load, no angle: the point is not solved
             double v = speedKn * DisciplinePresets.KnotsToMps;
             double clReq = areaM2 > 1e-9 && v > 1e-6 ? loadN / (0.5 * rho * v * v * areaM2) : 0.4;
             double clSlopePerDeg = 0.088; // ~5.05 / rad for finite wing AR~10

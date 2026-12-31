@@ -23,6 +23,38 @@ internal static class NotebookOrchestratorTests
     {
         Check("T_NB_07_LoopbackEndToEnd_UntrustedExcerptFencing_LocalPhysics_RepairCap_Ai03Withhold_AndCancel",
             () => RunEndToEndLoopbackAsync().GetAwaiter().GetResult());
+        Check("TvR2_NotebookRunner_TakeoffPassNeedsTheLoad", () => RunTruthfulPointsAsync().GetAwaiter().GetResult());
+    }
+
+    // TV r2: from the brief through the local method to the words of the scorecard.
+    private static async Task RunTruthfulPointsAsync()
+    {
+        const string wing = """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""";
+        var delta = CandidateIntentValidator.Validate(wing).Delta!;
+        async Task<(IReadOnlyList<CandidateOperatingPointSummary> Points, ScorecardClauseResult Takeoff)> Score(string rider)
+        {
+            var brief = FoilReqParser.Parse($$"""
+                foilreq "1.0" {
+                  brief { discipline: wingfoil-surf; skill: advanced; }
+                  rider { {{rider}} }
+                  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }
+                  envelope { max_span: <= 840 mm hard @stated; }
+                  objectives { takeoff_speed: <= 10 kn high @stated; }
+                }
+                """).Document!;
+            var run = await new NotebookCandidateRunner().EvaluateCandidateAsync(brief, delta);
+            var candidate = NotebookRecords.CreateCandidateRecord(1, Guid.NewGuid().ToString("D"), delta, run.SurfaceHash, run.GeometryStatus, run.RefusalCode, run.OperatingPoints);
+            return (run.OperatingPoints, RequirementScorecard.Evaluate(brief, candidate.ReqVersionId, candidate).Clauses.Single(c => c.ClauseId == "op.takeoff"));
+        }
+
+        // 125 kg at 10 kn on 700 cm2 need CL 1.290. The local method answers at the angle of the runner.
+        var (_, heavy) = await Score("mass: 110 kg @stated;");
+        Equal("Tradeoff", heavy.Status, heavy.ActualDisplay);
+
+        // No rider mass is no load: the gear alone, or a load of nobody, must not choose the angles.
+        var (points, none) = await Score("foil_mass: 5 kg @stated;");
+        Equal("Unavailable", none.Status, none.ActualDisplay);
+        Equal(true, points.All(p => p.UnavailableReason == "Not assessed: the brief states no rider mass"), string.Join("; ", points.Select(p => $"{p.OpId} alpha {p.AlphaDeg} CL {p.Cl} {p.UnavailableReason}")));
     }
 
     private static async Task RunEndToEndLoopbackAsync()

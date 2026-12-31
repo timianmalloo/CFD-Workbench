@@ -19,8 +19,7 @@ public sealed record CandidateComparisonDelta(
     double DeltaAreaCm2,
     double? DeltaLdPercent,
     double DeltaRollInertiaPercent,
-    double RollInertiaRatio,
-    double? DeltaTakeoffKn);
+    double RollInertiaRatio);
 
 public sealed record RequirementScorecardResult(
     string ReqVersionId,
@@ -43,6 +42,9 @@ public sealed record RequirementScorecardResult(
 public static class RequirementScorecard
 {
     public const string DragNotAssessed = "Not assessed: a part of the wing has no section drag at this speed"; // COPY-2365
+    public const string NoRiderMass = "Not assessed: the brief states no rider mass"; // COPY-2405
+    private const string NotAssessed = "Not assessed";
+    private const double TrimTolerance = 0.01; // ANA-05 and ANA-12: a trimmed point carries its load within 1 %
     public const string DepthUnsetNotice = "Unavailable — depth not set";
     public const string SurrogateNotice = "XFOIL-class surrogate; accuracy relative to XFOIL, not experiment.";
     public const string AttachedFlowNotice = "Attached-flow polar limit, not measured stall; pumping not modelled.";
@@ -72,16 +74,31 @@ public static class RequirementScorecard
         var clauses = new List<ScorecardClauseResult>();
         var notices = new List<string> { WingOnlyNotice, SurrogateNotice, AttachedFlowNotice, VentilationNotice };
 
+        // The lift coefficient that carries the brief's load at a point's speed. Derived on read, so an old record is judged by it too.
+        var brief = FoilReqValidator.Validate(req);
+        double? NeededCl(CandidateOperatingPointSummary op)
+        {
+            double v = op.SpeedKn * DisciplinePresets.KnotsToMps, qS = 0.5 * brief.WaterDensityKgPerM3 * v * v * d.AreaSquareMeters;
+            return brief.ImpliedLoadNewtons is { } load && qS > 0 ? load / qS : null;
+        }
+        string? NotTrimmed(CandidateOperatingPointSummary op) => op.UnavailableReason is not null ? null
+            : NeededCl(op) is not { } needed ? "; the brief states no rider mass to carry"
+            : Math.Abs(op.Cl / needed - 1.0) > TrimTolerance ? $"; not trimmed, the lift is {Fmt(op.Cl / needed, "0.00")} times the load" // COPY-2406
+            : null;
+        // A default is shown by name and judges nothing.
+        static (string Target, string Status) Judged(FoilReqConstraint constraint, string target, string status) =>
+            constraint.Tag.Kind == FoilReqTag.Defaulted ? ($"{target} (default)", "Info") : (target, status); // COPY-2408
+
         // 1. Max span clause
         var maxSpan = req.FindConstraint("max_span");
         if (maxSpan is { Quantity: { } maxSpanQty } && maxSpanQty.TryToMeters(out double maxSpanM))
         {
             double maxSpanMm = maxSpanM * 1000.0;
-            string status = spanMm <= maxSpanMm + 1e-6 ? "Pass" : "Violated";
+            var (target, status) = Judged(maxSpan, $"<= {Fmt(maxSpanMm, "0.0")} mm", spanMm <= maxSpanMm + 1e-6 ? "Pass" : "Violated");
             clauses.Add(new ScorecardClauseResult(
                 "envelope.max_span",
                 "Max span",
-                $"<= {Fmt(maxSpanMm, "0.0")} mm",
+                target,
                 $"{Fmt(spanMm, "0.0")} mm",
                 status,
                 "Tier 0 Geometry"));
@@ -92,29 +109,37 @@ public static class RequirementScorecard
         if (targetAr is { Quantity: { } arQ })
         {
             double relDiff = Math.Abs(ar - arQ.Value) / Math.Max(1e-6, arQ.Value);
-            string status = relDiff <= 0.08 ? "Pass" : "Tradeoff";
+            var (target, status) = Judged(targetAr, $"~ {Fmt(arQ.Value, "0.00")}", relDiff <= 0.08 ? "Pass" : "Tradeoff");
             clauses.Add(new ScorecardClauseResult(
                 "envelope.target_ar",
                 "Aspect ratio",
-                $"~ {Fmt(arQ.Value, "0.00")}",
+                target,
                 Fmt(ar, "0.00"),
                 status,
                 "Tier 0 Geometry"));
         }
 
         // 3. Takeoff operating point
-        var takeoffOp = candidate.OperatingPoints.FirstOrDefault(o => string.Equals(o.OpId, "takeoff", StringComparison.OrdinalIgnoreCase))
-                        ?? candidate.OperatingPoints.FirstOrDefault();
+        var takeoffOp = candidate.OperatingPoints.FirstOrDefault(o => string.Equals(o.OpId, "takeoff", StringComparison.OrdinalIgnoreCase));
         if (takeoffOp is not null)
         {
-            string status = takeoffOp.UnavailableReason is not null
-                ? "Unavailable"
-                : takeoffOp.Cl <= FoilReqValidator.PhysicsTensionClLimit ? "Pass" : "Tradeoff";
+            double? needed = NeededCl(takeoffOp);
+            string status = takeoffOp.UnavailableReason is not null ? "Unavailable"
+                : needed is null ? NotAssessed
+                : needed <= FoilReqValidator.PhysicsTensionClLimit ? "Pass" : "Tradeoff";
+            string[] assumed =
+            [
+                .. req.Rider.Find("mass") is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "the rider mass" } : [],
+                .. brief.KitMassDefaulted ? new[] { $"{Fmt(FoilReqValidator.DefaultKitMassKg, "0.#")} kg of gear" } : [],
+                .. req.FindObjective("takeoff_speed") is { Quantity: not null, Tag.Kind: not FoilReqTag.Defaulted } ? Array.Empty<string>() : ["the speed"]
+            ];
             clauses.Add(new ScorecardClauseResult(
                 "op.takeoff",
                 "Takeoff lift",
-                $"CL <= {Fmt(FoilReqValidator.PhysicsTensionClLimit, "0.00")}",
-                takeoffOp.UnavailableReason ?? $"CL {Fmt(takeoffOp.Cl, "0.000")} at {Fmt(takeoffOp.SpeedKn, "0.0")} kn (Re_MAC {FmtSci(takeoffOp.ReMac)})",
+                $"CL needed <= {Fmt(FoilReqValidator.PhysicsTensionClLimit, "0.00")}",
+                takeoffOp.UnavailableReason ?? (needed is not { } cl ? NoRiderMass
+                    : $"CL {Fmt(cl, "0.000")} needed to carry {Fmt(brief.ImpliedLoadNewtons!.Value, "0")} N at {Fmt(takeoffOp.SpeedKn, "0.0")} kn" + // COPY-2404
+                      (assumed.Length > 0 ? $" (assumed: {string.Join(", ", assumed)})" : "")),
                 status,
                 takeoffOp.MethodVersion,
                 AttachedFlowNotice));
@@ -126,14 +151,14 @@ public static class RequirementScorecard
         if (glideOp is not null)
         {
             string actual = glideOp.WingOnlyLd is { } ld
-                ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn"
+                ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn{NotTrimmed(glideOp)}"
                 : glideOp.UnavailableReason ?? (glideOp.Cd > 0 ? "Unavailable" : DragNotAssessed); // the record holds 0 for no drag
             clauses.Add(new ScorecardClauseResult(
                 "op.glide",
                 "Wing-only L/D (glide)",
-                "Maximize glide",
+                Explain.RevisionGoalScorecard.NoTarget,
                 actual,
-                glideOp.WingOnlyLd.HasValue ? "Pass" : "Unavailable",
+                glideOp.WingOnlyLd.HasValue ? "Info" : "Unavailable",
                 glideOp.MethodVersion,
                 WingOnlyNotice));
         }
@@ -167,13 +192,14 @@ public static class RequirementScorecard
             {
                 if (dropOp.CavMargin is { } margin && dropOp.Sigma is { } sigma && dropOp.CpMin is { } cpMin)
                 {
-                    string status = margin >= 1.15 ? "Pass" : margin >= 1.0 ? "Tradeoff" : "Violated";
+                    string? notTrimmed = NotTrimmed(dropOp);
+                    string status = margin >= 1.15 ? (notTrimmed is null ? "Pass" : NotAssessed) : margin >= 1.0 ? "Tradeoff" : "Violated";
                     string vCritPart = dropOp.VCritKn is { } vc ? $", V_crit {Fmt(vc, "0.0")} kn" : "";
                     clauses.Add(new ScorecardClauseResult(
                         "op.cavitation",
                         "Cavitation margin (steep drop)",
                         "sigma / (-Cp_min) >= 1.15",
-                        $"sigma {Fmt(sigma, "0.000")}, -Cp_min {Fmt(-cpMin, "0.00")}, margin {Fmt(margin, "0.00")}{vCritPart}",
+                        $"sigma {Fmt(sigma, "0.000")}, -Cp_min {Fmt(-cpMin, "0.00")}, margin {Fmt(margin, "0.00")}{vCritPart}{notTrimmed}",
                         status,
                         "PanelMethod 200p/400p",
                         VentilationNotice));
@@ -235,11 +261,6 @@ public static class RequirementScorecard
                 ? ((curLd - prevLd) / prevLd) * 100.0
                 : null;
 
-            var baseTo = baseline.OperatingPoints.FirstOrDefault(o => string.Equals(o.OpId, "takeoff", StringComparison.OrdinalIgnoreCase));
-            double? dToKn = (takeoffOp is not null && baseTo is not null)
-                ? takeoffOp.SpeedKn - baseTo.SpeedKn
-                : null;
-
             comparison = new CandidateComparisonDelta(
                 BaselineId: baseline.CandidateId,
                 CandidateId: candidate.CandidateId,
@@ -247,8 +268,7 @@ public static class RequirementScorecard
                 DeltaAreaCm2: dAreaCm2,
                 DeltaLdPercent: dLdPct,
                 DeltaRollInertiaPercent: dRollPct,
-                RollInertiaRatio: rollRatio,
-                DeltaTakeoffKn: dToKn);
+                RollInertiaRatio: rollRatio);
         }
 
         return new RequirementScorecardResult(
@@ -296,8 +316,13 @@ public static class RequirementScorecard
         foreach (var op in candidate.OperatingPoints)
         {
             sb.Append("op=").Append(op.OpId)
-              .Append(" speed=").Append(Fmt(op.SpeedKn, "0.0")).Append(" kn")
-              .Append(" alpha=").Append(Fmt(op.AlphaDeg, "0.00")).Append(" deg")
+              .Append(" speed=").Append(Fmt(op.SpeedKn, "0.0")).Append(" kn");
+            if (op.UnavailableReason is not null)
+            {
+                sb.Append(" status=Unavailable\n"); // the record holds zeros for a point that was not solved
+                continue;
+            }
+            sb.Append(" alpha=").Append(Fmt(op.AlphaDeg, "0.00")).Append(" deg")
               .Append(" CL=").Append(Fmt(op.Cl, "0.000"))
               .Append(" CD=").Append(op.Cd > 0 ? Fmt(op.Cd, "0.0000") : "Unavailable_section_drag_missing")
               .Append(" Re_MAC=").Append(FmtSci(op.ReMac));
@@ -330,8 +355,6 @@ public static class RequirementScorecard
               .Append(" delta_roll_inertia=").Append(FmtSigned(cmp.DeltaRollInertiaPercent, "0.0")).Append("%");
             if (cmp.DeltaLdPercent is { } dld)
                 sb.Append(" delta_wing_only_LD=").Append(FmtSigned(dld, "0.0")).Append("%");
-            if (cmp.DeltaTakeoffKn is { } dto)
-                sb.Append(" delta_takeoff=").Append(FmtSigned(dto, "0.0")).Append(" kn");
             sb.Append('\n');
         }
 

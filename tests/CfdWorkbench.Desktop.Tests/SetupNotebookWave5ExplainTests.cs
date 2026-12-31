@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Explain;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Notebook;
 using CfdWorkbench.Desktop.Setup;
@@ -27,6 +28,7 @@ public static class SetupNotebookWave5ExplainTests
     {
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_Handoffs_SwitchStudioAnalysisAndExperiment", CheckSeamlessHandoffs);
         DesktopChecks.Check("Wave5T3_NotebookScorecard_ThreeWayRevisionVsPromptGoal_Comparison", CheckThreeWayGoalScorecard);
+        DesktopChecks.Check("TvR2_NotebookScorecard_DrawsNoPassWithoutATargetOrALoad", CheckScorecardWords);
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_UniversalAiNextActionsBar_AllTerminalStates", CheckUniversalNextActionsBars);
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_OfflineExplainFlyoutCards_AndLiveContext", CheckOfflineExplainFlyouts);
         DesktopChecks.Check("Wave5T3_SetupAndNotebook_100PercentTooltips_AutomationNames_AndLab01Clean", CheckTooltipsAutomationAndCopyHygiene);
@@ -156,6 +158,51 @@ public static class SetupNotebookWave5ExplainTests
                     freshScorecard.CurrentGoalComparisonReport.RevisionLabels.Contains("r2") &&
                     freshScorecard.CurrentGoalComparisonReport.RevisionLabels.Contains("r3"),
                 $"Expected r1/r2/r3 comparison on AuthoringSession revisions, got [{string.Join(", ", freshScorecard.CurrentGoalComparisonReport?.RevisionLabels ?? [])}]");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckScorecardWords()
+    {
+        // 110 kg and 15 kg of assumed gear at 10 kn on 700 cm2 need CL 1.290; the stored points are those of an old project.
+        var brief = FoilReqParser.Parse("""
+            foilreq "1.0" {
+              brief { discipline: wingfoil-surf; skill: advanced; }
+              rider { mass: 110 kg @stated; }
+              water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }
+              envelope { max_span: <= 840 mm hard @defaulted("live wing"); target_area: ~ 700 cm2 soft(0.9) @stated; }
+              objectives { takeoff_speed: <= 10 kn high @stated; }
+            }
+            """).Document!;
+        CandidateOperatingPointSummary Point(string id, double knots, double cl, double? ld) =>
+            new(id, knots, 7.5, cl, 0.02, ld, ld, ld, 5e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1", null, 1.0);
+        CandidateIterationRecord Candidate(int ordinal) => NotebookRecords.CreateCandidateRecord(ordinal, "00000000-0000-0000-0000-000000000001",
+            new CandidateIntentDelta(new string('0', 64), 0.84, 0.07, 0.4, 0.11, 0, 0, 0, "cfdw-surf-118", "cfdw-surf-105", []),
+            new string('0', 64), nameof(GeometryStatus.Certified), null, [Point("takeoff", 10, 0.84, 20), Point("glide", 15, 0.40, 24.6), Point("steep_drop", 24, 0.27, 17)]);
+
+        var view = new NotebookScorecardView();
+        var window = new Window { Content = view, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            var second = Candidate(2);
+            view.Bind(RequirementScorecard.Evaluate(brief, second.ReqVersionId, second, Candidate(1)), "", "v1");
+            var wing = new RevisionSnapshotInput("r1", "", 840, 700, 10.08, 130, 52, 11, CruiseGlideLd: 3, TakeoffSpeedKnots: 11.7);
+            view.BindGoalComparison(RevisionGoalTargets.FromFoilReq1(brief), [wing, wing with { RevisionLabel = "r2", CruiseGlideLd = 30 }]);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            string[] drawn = [.. view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "")];
+            string all = string.Join("\n", drawn);
+            Require(!drawn.Contains("Pass"), "A row of a wing that cannot take off reads Pass: " + all);
+            foreach (string words in new[] { "CL 1.290 needed to carry 1226 N at 10.0 kn (assumed: 15 kg of gear)", "CL needed <= 0.95", "<= 840.0 mm (default)",
+                "Wing-only L/D 24.6 at 15.0 kn; not trimmed, the lift is 0.70 times the load", "Takeoff speed estimate (assumes a lift coefficient of 0.88)", "<= 10.0 kn" })
+                Require(drawn.Contains(words), $"Missing '{words}' in: {all}");
+            Require(drawn.Count(t => t == "No target stated") == 3, "The glide clause, the taper row and the L/D row name no target: " + all);
+            Require(!all.Contains("\u0394Takeoff", StringComparison.Ordinal), "The comparison shows the difference of two goals as a takeoff change: " + all);
+            // Of all goal rows only the area has a target that is met.
+            Require(drawn.Contains("r1 (1 met \u00b7 1 gap)") && drawn.Contains("r2 (1 met \u00b7 1 gap)"), "Counts hold rows without a target: " + all);
         }
         finally
         {

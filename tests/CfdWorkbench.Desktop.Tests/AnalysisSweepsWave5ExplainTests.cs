@@ -57,6 +57,11 @@ public static class AnalysisSweepsWave5ExplainTests
                 Require(!ButtonNamed(pane, "Evaluate current CAD revision").IsVisible &&
                     pane.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("r3 · VLM + strip") == true),
                     "The completed local evaluation was not linked to r3");
+                // TV r2: a run gives r3 a glide ratio, and no goal names one.
+                string[] glide = [.. pane.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "Wing-only cruise L/D")
+                    .GetLogicalParent()!.GetLogicalChildren().OfType<TextBlock>().Select(t => t.Text ?? "")];
+                Require(glide[1] == "No target stated" && glide[^1].Length > 0 && !glide[^1].Contains("Met", StringComparison.Ordinal),
+                    "A glide ratio without a target has a verdict: " + string.Join(" | ", glide));
             }
             finally { controller.Changed -= CheckEvaluation; }
             Press(pane, "Compare two runs", controller, window);
