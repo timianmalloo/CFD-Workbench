@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T11:39:52Z",
+  "generated": "2026-12-31T11:47:31Z",
   "audit": [
     {
       "actor": null,
@@ -60778,6 +60778,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Test the allowance of 1.15 on the load at low Reynolds numbers",
       "done_when": "The rule is committed first, the verdict and its script are in git",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB5YTEZAVDVXVV85PDNM59P2",
+      "shortname": "xs-r10-read-closed",
+      "datetime": "2026-12-31T11:47:31Z",
+      "session": "xs-r10",
+      "prompt": "XS r10: four statements corrected after the read of record, with the words of the lens for the allowance",
+      "summary": "Ideal lift 0.518 and 0.504; Langley has no row below zero lift; half difference 0.000045 at 2e5; the need is not monotonic in Illinois. No verdict changed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r10-allowance/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Meet the conditions of the read of record",
+      "done_when": "The named sentences and the threshold are corrected, the judge runs again, the gates are green",
       "tier": "T1"
     }
   ],
