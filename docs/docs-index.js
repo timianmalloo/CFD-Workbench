@@ -4519,7 +4519,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "68a2ceef8cb81b87b3758d89251b221b0a2a2ed2856a462e81924e55ee8a6da4"
+      "sourceSha256": "c7f42bfd008557ad9d7fe8ba3ae4e2363b2896feaf6eb4a3b6e1303c7bc7a755"
     },
     {
       "id": "design-authoring-decisions",
@@ -4590,7 +4590,7 @@ window.DOCS_INDEX = {
       "phase": "design - test data and a proposal (CN r5); no product code",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "summary": "A corpus of 43 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
       "tags": [
         "council",
         "assistant",
@@ -4615,7 +4615,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
+      "sourceSha256": "68d4a90320afeed17915380bc0ece63ef196bbf6e2d36b63734a4f2beb24e889"
     },
     {
       "id": "design-byok-assistants",
@@ -9217,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
+      "sourceSha256": "32ec73f2a271c9f58cef0e5324f18722ebd9578478b627e6f6f4dcdb02edaf84"
     },
     {
       "id": "domain-experts",
@@ -9576,7 +9576,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4408cfee77018f1f0c2e4899177ee34a48ede1086540888e257020383c71f720"
+      "sourceSha256": "d676e4e5844d6dff3780e512ba6b94fb0684a0221c5133fd503b34dd1125b487"
     },
     {
       "id": "forensic-review-rev4",
@@ -33059,6 +33059,59 @@ window.DOCS_INDEX = {
       "sourceSha256": "3946afc7a3a8fe132b184c57ab36735908fc2d201a708a3305a3daf4d7c8bd8b"
     },
     {
+      "id": "proof-xs-r11-tip-strips",
+      "path": "docs/proof/xs-r11-tip-strips/README.md",
+      "title": "XS r11: do the tip strips beyond 30 degrees of sweep spoil the drag of the wing?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r11 (findings batch 42, AU-04)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Three tests of the lift method on wings whose last strips sweep past its limit of 30 degrees, by rules committed first. The sheared ellipse C fails the 1 % bound (3.2 % of the profile drag) and the cut test. C3 and R are just over (1.15 and 1.46 %), and under it only if the strips count that the product judges. B holds. The span efficiency holds for all. At equal local lift (test 4) every wing misses 1 %, half to four fifths of it in the last strip before the square end of the cut. At equal lift of the whole inboard part (test 5) three of five new wings miss 1 % and one has no value, so 10 knots stays out of every order. The drag of the lattice at 64 strips is 1.0 to 1.2 % under its limit on the four wings and on the plain ellipse.",
+      "tags": [
+        "vortex-lattice",
+        "sweep",
+        "wing-tip",
+        "envelope",
+        "induced-drag"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e5df911db083f648c68797c8542c282a7ed0bef836fa9880af076bf3be39c879"
+    },
+    {
+      "id": "proof-xs-r13-lattice-floor",
+      "path": "docs/proof/xs-r13-lattice-floor/README.md",
+      "title": "XS r13: why the induced drag of the lattice is about 1 % low, and why it stays so for now",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r13 (Rulings 438 D3 and 441 D7)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The drag from lift is about 1 % low on every wing that was run, because the sum reads the wash at the middle of the width of each strip. No order between wings moves by more than the tie band. It is pinned by a check (F-22) and not mended; the mend and its cost are in FR-354.",
+      "tags": [
+        "vortex-lattice",
+        "induced-drag",
+        "trefftz",
+        "convergence"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d3d4201e9cd3c6296247a76cf8aead5c7a00c32b2dbed862070effd8b70dabd8"
+    },
+    {
       "id": "proof-xs-r7-absent-points",
       "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
       "title": "XS r7, second part: the XFOIL points that were absent, and how they were filled",
@@ -38462,5 +38515,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a33789758b98aad3bcc7eddcd1f114019bb54eb2aa0d99f15878e30d82852f8c"
+  "graphSha256": "e64650d14eb86d9ac9bb8c2460aa700425248626ea0894d2dfa03dfa3f32a216"
 };
