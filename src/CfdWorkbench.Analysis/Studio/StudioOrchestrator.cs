@@ -64,6 +64,18 @@ public sealed record StudioLocalEvaluation(
     public string? DragNotAssessed { get; init; }
     public double? LoadNewtons { get; init; }
     public WaterRecord? Water { get; init; }
+    /// <summary>The point of the local verdict; null for an estimate at a point that somebody else chose, such as that of a 3D run.</summary>
+    public StudioVerdictPoint? Point { get; init; }
+    /// <summary>Why the first strip without a section drag has none, and the range of the strips' Reynolds numbers.</summary>
+    internal string? MissingDragCode { get; init; }
+    internal double LowestReynolds { get; init; }
+    internal double HighestReynolds { get; init; }
+    /// <summary>The strips of this estimate, for the flagged drag of the same point.</summary>
+    internal IReadOnlyList<StripLoad> Strips { get; init; } = [];
+    /// <summary>The cavitation number at the governing station, where its lowest pressure stands, and the depth of the estimate.</summary>
+    internal double? Sigma { get; init; }
+    internal string? LowestPressureAt { get; init; }
+    internal double? DepthMeters { get; init; }
 }
 
 /// <summary>A stated trim: a fixed angle (<c>fixed_alpha</c>, degrees) or a load the wing holds (<c>hold_load</c>, kg or N).</summary>
@@ -216,7 +228,7 @@ public sealed class StudioOrchestrator
     /// full spanwise geometric twist, coupled viscous profile drag, cavitation inception screening when depth is known, and
     /// takeoff speed when load is known) plus Tier-1 coupled-beam stiffness sizing.
     /// </summary>
-    public static StudioLocalEvaluation EvaluateLocal(StudioLocalRequest request)
+    public static StudioLocalEvaluation EvaluateLocal(StudioLocalRequest request, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.FoilDslBytes);
@@ -233,7 +245,7 @@ public sealed class StudioOrchestrator
         var settings = wingMethod.Settings;
         var etas = settings.SectionEtas ?? throw new ContractError("STU-LOCAL-INPUT", "Wing station grid is unavailable.");
         var xs = settings.SectionXs ?? throw new ContractError("STU-LOCAL-INPUT", "Section chord grid is unavailable.");
-        var sections = Placement.Sections(request.FoilDslBytes, etas, xs, CancellationToken.None);
+        var sections = Placement.Sections(request.FoilDslBytes, etas, xs, cancellation);
         var reference = wingMethod.Reference(request.FoilDslBytes);
 
         double span = reference.BRef;
@@ -293,9 +305,9 @@ public sealed class StudioOrchestrator
         }
 
         var op = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, request.AlphaDeg, statedLoadN);
-        var solution = wingMethod.Solve(sections, op, water, CancellationToken.None);
-        var strips = wingMethod.Couple(request.FoilDslBytes, sections, solution, op, water, CancellationToken.None);
-        var sectionTier = SectionTier.Evaluate(request.FoilDslBytes, etas, strips, op, water, CancellationToken.None);
+        var solution = wingMethod.Solve(sections, op, water, cancellation);
+        var strips = wingMethod.Couple(request.FoilDslBytes, sections, solution, op, water, cancellation);
+        var sectionTier = SectionTier.Evaluate(request.FoilDslBytes, etas, strips, op, water, cancellation);
 
         double qDyn = 0.5 * water.Rho * request.SpeedMps * request.SpeedMps;
         double lift = strips.Sum(s => Loads.Lift(s.Fx, s.Fz, request.AlphaDeg));   // the strips' forces are in the wing's axes
@@ -323,7 +335,7 @@ public sealed class StudioOrchestrator
         {
             const double takeoffAttitudeDeg = 8.0;
             var takeoffOp = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, takeoffAttitudeDeg, takeoffLoad);
-            var takeoffSolution = wingMethod.Solve(sections, takeoffOp, water, CancellationToken.None);
+            var takeoffSolution = wingMethod.Solve(sections, takeoffOp, water, cancellation);
             double takeoffCl = area > 1e-9 && qDyn > 1e-9 ? takeoffSolution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, takeoffAttitudeDeg)) / (qDyn * area) : 0.0;
             if (takeoffCl > 0.05)
             {
@@ -362,7 +374,14 @@ public sealed class StudioOrchestrator
             TotalDragNewtons = totalCd * qDyn * area,
             DragNotAssessed = dragNotAssessed,
             LoadNewtons = statedLoadN,
-            Water = water
+            Water = water,
+            MissingDragCode = strips.SelectMany(s => new[] { s.CdNcrit2, s.CdNcrit4 }).FirstOrDefault(v => v.Value is null)?.UnavailableReason,
+            LowestReynolds = strips.Count == 0 ? 0 : strips.Min(s => s.ReLocal),
+            HighestReynolds = strips.Count == 0 ? 0 : strips.Max(s => s.ReLocal),
+            Strips = strips,
+            Sigma = depthRef is null ? null : sectionTier.Cavitation.Sigma,
+            LowestPressureAt = StudioVerdictWords.Place(sectionTier),
+            DepthMeters = depthRef
         };
     }
 
