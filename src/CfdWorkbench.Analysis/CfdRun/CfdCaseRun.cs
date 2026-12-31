@@ -35,12 +35,24 @@ public static class CfdCaseRun
                 "This run cannot be retried as it was: the foil, the mesh or the stop limits have changed since. Press Run to start a new one."); // COPY-1070
     }
 
+    /// <summary>
+    /// How far the mesh of the accepted wing, or of the named revision, would be from it, at the standard first cell; null when it lies on the drawing or cannot be made. The
+    /// run measures again at its own settings, and that measure decides.
+    /// </summary>
+    public static CfdShapeDeviation? TipShape(AuthoringSession session, string? acceptedId = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if ((acceptedId is null ? session.Snapshot().Source : session.AcceptedSourceOf(acceptedId)) is not { } source) return null;
+        try { return WingShapeDeviation.CanBeOff(source) ? WingShapeDeviation.Measure(source, CfdCaseModels.StructuredMesh.FirstLayerHeightMeters) : null; }
+        catch (ContractError) { return null; }
+    }
+
     /// <summary>Runs <paramref name="model"/> on <paramref name="substrate"/> against the qualified OpenFOAM build; the record is sealed
     /// in the session's ledger. A Retry carries the prior run's experiment, case index and id; a case of a Studio sweep carries its study's id
     /// and its case index (<paramref name="experimentId"/>, <paramref name="caseIndex"/>). <paramref name="progress"/> hears every
-    /// state change and the solver's iterations.</summary>
+    /// state change and the solver's iterations. <paramref name="squaredTip"/> is what a person agreed to who asked for the solve of a squared tip (Ruling 436).</summary>
     public static Task<CfdPipelineOutcome> ExecuteAsync(AuthoringSession session, ICfdRunSubstrate substrate, TypedCaseModel model,
-        CfdRunRecord? priorRun = null, IProgress<CfdRunProgress>? progress = null, CancellationToken ct = default, string? experimentId = null, int? caseIndex = null)
+        CfdRunRecord? priorRun = null, IProgress<CfdRunProgress>? progress = null, CancellationToken ct = default, string? experimentId = null, int? caseIndex = null, SquaredTipConsent? squaredTip = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(substrate);
@@ -50,6 +62,7 @@ public static class CfdCaseRun
             experimentId: experimentId ?? priorRun?.ExperimentId,
             caseIndex: caseIndex ?? priorRun?.CaseIndex ?? 0,
             priorRunId: priorRun?.RunId,
-            ct: ct);
+            ct: ct,
+            squaredTip: squaredTip);
     }
 }
