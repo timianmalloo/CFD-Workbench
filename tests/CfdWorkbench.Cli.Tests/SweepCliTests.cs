@@ -16,7 +16,51 @@ internal static class SweepCliTests
         int failures = 0;
         failures += await CheckAsync("Cli_SweepRunAndInspect_MatchesGuiRunKeysBitwise", T17_ParityAndInspectAsync);
         failures += await CheckAsync("Cli_SweepPreview_InvalidGridRefusedWritesNothing", InvalidGridRefusedAsync);
+        failures += await CheckAsync("Cli_DragAboveTheCheckedRange_StandsWithItsFlagAndWords", FlaggedDragAsync);
         return failures;
+    }
+
+    /// <summary>CN r3e, Ruling 425: beside the empty checked drag, one member holds the pair, the code and the words. Three speeds of the example wing:
+    /// inside the checked range, above it, and above the bound.</summary>
+    private static async Task FlaggedDragAsync()
+    {
+        var host = new AnalysisHost(new ProductWingMethod(Settings.Default with { NSpanPerHalf = 8, NChord = 2 }), WaterTable.At);
+        string outPath = TestTemp.Combine(Guid.NewGuid().ToString("N") + ".cfdw.json");
+        try
+        {
+            var output = new StringWriter();
+            const string grid = """{"speedsKn":[12,20,60],"anglesDeg":[2],"hRef":0.5,"water":{"temperatureC":22,"salinityGPerKg":35.16504},"tier":"vlm-strip"}""";
+            int exit = await Cli.RunAsync(["sweep", "run", "example", "--grid", grid, "--out", outPath], output, CancellationToken.None, host);
+            Require(exit == 0, $"sweep run exit={exit}: {output}");
+            using var swept = JsonDocument.Parse(output.ToString());
+            JudgeThree(swept.RootElement.GetProperty("cases"), "sweep run");
+            for (int i = 1; i < 3; i++)
+                foreach (string member in new[] { "cdWingNcrit2", "cdWingNcrit4", "ldWingNcrit2", "ldWingNcrit4" })
+                    Require(swept.RootElement.GetProperty("cases")[i].GetProperty(member).ValueKind == JsonValueKind.Null, $"{member} of case {i} is a checked member and stays empty");
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["results", "inspect", outPath, "--json"], output);
+            Require(exit == 0, $"results inspect exit={exit}: {output}");
+            using var inspected = JsonDocument.Parse(output.ToString());
+            var bySpeed = inspected.RootElement.GetProperty("samples").EnumerateArray().OrderBy(s => s.GetProperty("speedMs").GetDouble()).ToArray();
+            JudgeThree(JsonSerializer.SerializeToElement(bySpeed), "results inspect");
+        }
+        finally { File.Delete(outPath); }
+
+        static void JudgeThree(JsonElement cases, string where)
+        {
+            Require(cases.GetArrayLength() == 3, where + ": three points");
+            JsonElement Member(int i) => cases[i].GetProperty("dragAboveCheckedRange");
+            Require(Member(0).ValueKind == JsonValueKind.Null, where + ": 12 kn is inside the range and has no flagged drag");
+            JsonElement flagged = Member(1), none = Member(2);
+            Require(flagged.ValueKind == JsonValueKind.Object, where + ": 20 kn has a flagged drag");
+            Require(flagged.GetProperty("code").GetString()!.Contains("ANA-POLAR-RE-ABOVE-CHECKED", StringComparison.Ordinal), where + ": the code");
+            Require(flagged.GetProperty("dragNcrit2N").GetDouble() > flagged.GetProperty("dragNcrit4N").GetDouble() && flagged.GetProperty("stripsAboveLimit").GetInt32() > 0, where + ": the pair and the strips");
+            foreach (string part in new[] { "computed, not validated", "they are not an error band", "The verdict and targets do not use it." })
+                Require(flagged.GetProperty("text").GetString()!.Contains(part, StringComparison.Ordinal), where + ": " + part);
+            Require(flagged.GetProperty("basis").GetString()!.Contains("one section only, NACA 0012", StringComparison.Ordinal), where + ": the basis");
+            Require(none.GetProperty("code").GetString() == "ANA-POLAR-RE-ABOVE-BOUND" && none.GetProperty("dragNcrit2N").ValueKind == JsonValueKind.Null, where + ": 60 kn has no value");
+            Require(none.GetProperty("text").GetString()!.StartsWith("No drag at 60 kn: Reynolds number ", StringComparison.Ordinal), where + ": and says why");
+        }
     }
 
     private static async Task T17_ParityAndInspectAsync()

@@ -1,4 +1,5 @@
 using System.Globalization;
+using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Core;
 
 namespace CfdWorkbench.Analysis;
@@ -217,10 +218,11 @@ public static class Labels
     public const string UnderreadNotMeasured = "Cp_min under-read not measured at this station (200 panels only)"; // COPY-384, Ruling 113
     public const string CpNoProfile = "Unavailable — no accepted section profile at this station"; // COPY-357
     public const string CpSolveFailed = "Unavailable — the panel solve failed at this station. Evaluate again."; // COPY-358
-    public const string PolarSurrogate = "surrogate, relative to XFOIL, validated at NACA 0012 pre-stall only"; // COPY-313
+    public const string PolarSurrogate = "surrogate, relative to XFOIL, checked at NACA 0012 pre-stall only"; // COPY-313
     public const string SurrogateAccuracy = "XFOIL-class surrogate; accuracy relative to XFOIL, not experiment"; // COPY-66
     public const string ConfidenceNotRecorded = "analysis_confidence: not recorded"; // spec A5.3
-    public const string BracketInside = "Inside the validated bracket (α −6° to 6°, Re 5 × 10⁴ to 10⁶, Ncrit 2, 4, 9, NACA 0012 family)"; // COPY-318
+    private static readonly string CheckedRe = Power(NeuralFoilPolarSource.ReynoldsMin) + " to " + Power(NeuralFoilPolarSource.ReynoldsMax);
+    public static string BracketInside { get; } = $"Inside the checked range (α −6° to 6°, Re {CheckedRe}, Ncrit 2, 4, 9, NACA 0012 family)"; // COPY-318, Ruling 409 D4
     public const string BracketLabel = "Polar bracket:"; // COPY-326
     public const string OverlayMenu = "Overlay a section ▾"; // COPY-327
     public const string ProfileDragNote = "Profile drag from the polar at α_eff, both Ncrit; band, not a prediction"; // COPY-328
@@ -261,10 +263,20 @@ public static class Labels
     public static string FoundAlpha(double alpha, double target) => $"α {Number(alpha, "0.00")}° meets CL {Number(target, "0.###")} within 1 %"; // COPY-332
     public static string NoAlpha(string reason) => $"Find α found no α — {reason}. Nothing was extrapolated."; // COPY-333
     public static string TransitionLegend(string revision, double re) => $"Transition x_tr/c, upper and lower · Ncrit 2 and 4 · {revision} · Re {Sci(re)}"; // COPY-365
-    public static string BracketOutsideAlpha(double alpha) => $"Outside the validated bracket — α {Number(alpha, "0.00")}° is beyond ±6°. Computed, not validated."; // COPY-319
-    public static string BracketOutsideRe(double re) => $"Outside the validated bracket — Re {Sci(re)} is beyond 5 × 10⁴ to 10⁶. Computed, not validated."; // COPY-362
-    public static string BracketOutsideNcrit(double ncrit) => $"Outside the validated bracket — Ncrit {Number(ncrit, "0.##")} is beyond 2 to 9. Computed, not validated."; // COPY-363
-    public const string BracketOutsideFamily = "Outside the validated bracket — the surrogate is validated on NACA 0012 only. Computed, not validated."; // COPY-364
+    public static string BracketOutsideAlpha(double alpha) => $"Outside the checked range — α {Number(alpha, "0.00")}° is beyond ±6°. Computed, not validated."; // COPY-319
+    public static string BracketOutsideRe(double re) => $"Outside the checked range — Re {Sci(re)} is beyond {CheckedRe}. Computed, not validated."; // COPY-362
+    public static string BracketOutsideNcrit(double ncrit) => $"Outside the checked range — Ncrit {Number(ncrit, "0.##")} is beyond 2 to 9. Computed, not validated."; // COPY-363
+    public const string BracketOutsideFamily = "Outside the checked range — the surrogate is checked on NACA 0012 only. Computed, not validated."; // COPY-364
+    /// <summary>The one line of a wing drag above the checked range (Ruling 425). The pair never stands without the sentence that it is no error band.</summary>
+    public static string FlaggedWingDrag(double knots, FlaggedSectionDrag drag) => string.Create(CultureInfo.InvariantCulture, // COPY-2360
+        $"At {knots:0.##} kn: front wing drag between {Math.Min(drag.DragNcrit2N, drag.DragNcrit4N):0.0} and {Math.Max(drag.DragNcrit2N, drag.DragNcrit4N):0.0} N, computed, not validated. " +
+        $"The two numbers assume a rougher and a smoother flow (Ncrit 2 and 4); they are not an error band. " +
+        $"The widest chords are at Reynolds number {drag.HighestReynolds:#,0}, above {NeuralFoilPolarSource.ReynoldsMax:#,0}, where the checked data ends. The verdict and targets do not use it.");
+    public static string NoDragAboveBound(double knots, double re) => string.Create(CultureInfo.InvariantCulture, // COPY-2361
+        $"No drag at {knots:0.##} kn: Reynolds number {re:#,0} is above {FlaggedSectionDrag.ReynoldsBound:#,0}, where the calculation stops.");
+    public static string FlaggedDragBasis { get; } = string.Create(CultureInfo.InvariantCulture, // COPY-2362; docs/proof/fr091-section-range/README.md, R7b
+        $"Above Reynolds number {NeuralFoilPolarSource.ReynoldsMax:#,0} the section drag was compared with XFOIL on one section only, NACA 0012. At {FlaggedSectionDrag.ReynoldsBound:#,0}, " +
+        $"37 of 39 points agree, the worst within 1.2 % in drag; XFOIL gave no value at the other two. The network was trained on XFOIL, so this is agreement with its own reference, not with a measurement.");
     public static string TrainingAlpha(double alpha) => $"Unavailable — α {Number(alpha, "0.00")}° is outside the surrogate’s training range (−27.9° to 28.6°)"; // COPY-320
     public static string TrainingRe(double re) => $"Unavailable — Re {Sci(re)} is outside the surrogate’s training range (1 × 10² to 1 × 10¹⁰)"; // COPY-348
     public static string TrainingNcrit(double ncrit) => $"Unavailable — Ncrit {Number(ncrit, "0.##")} is outside the surrogate’s training range (0 to 18)"; // COPY-349
@@ -294,6 +306,9 @@ public static class Labels
         string exponent = string.Concat(Math.Abs(power).ToString(CultureInfo.InvariantCulture).Select(c => digits[c - '0']));
         return Number(mantissa, "0.00") + " × 10" + (power < 0 ? "⁻" : "") + exponent;
     }
+
+    /// <summary>A round limit without its zeros: 5 × 10⁴, 10⁶.</summary>
+    private static string Power(double value) => Sci(value) is var text && text.StartsWith("1.00 × ", StringComparison.Ordinal) ? text[7..] : text.Replace(".00 ", " ", StringComparison.Ordinal);
 
     private const string ProgramFault = "Unavailable — the polar could not be computed for this section. This is a program fault; the run is kept."; // COPY-352
 

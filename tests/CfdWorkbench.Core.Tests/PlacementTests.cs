@@ -18,6 +18,7 @@ internal static class PlacementTests
         Check("Certificate_StoredFiles_SameBytesAndSurfaceHash", StoredFilesUnchanged);
         Check("Certificate_RecordedFixtures_OnlyOperationsMove", OnlyOperationsMove);
         Check("PlacementRule_RadiansConstant_SingleSiteInSource", RadiansSingleSite);
+        Check("SectionRange_OneLiteral", SectionRangeOneLiteral);
         Check("PlacementRule_TaylorAndGridConstants_SharedByAllModels", ConstantsShared);
         Check("PlacementRule_SelectBlend_SameStationsAsCertificate", SelectMatchesGolden);
         Check("PlacementRule_FoilFixtures_MatchGoldenSources", FoilFixturesMatchGolden);
@@ -67,6 +68,35 @@ internal static class PlacementTests
     private static void CertificatePointBits() => CertificateGolden(false);
 
     private static void CertificateAssess() => CertificateGolden(true);
+
+    /// <summary>
+    /// CN r3e, check 1 of docs/design/section-reynolds-range.md: the checked ceiling of the section drag stands once, in
+    /// WingBriefCompiler.cs, and the 950,000 that shadowed it nowhere. A factor beside * or / is a unit conversion.
+    /// </summary>
+    private static void SectionRangeOneLiteral()
+    {
+        var ceiling = new Regex(@"(?<![\d._])(?<![*/]\s*)(950_?000|1_?000_?000(\.0+)?|1(\.0+)?[eE]\+?0?6)(?![\w.])");
+        // Uses of the number that are no limit of the section drag, by file.
+        var others = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["CfdWorkbench.Core/WingDesign/WingBriefCompiler.cs"] = 1, // the one literal
+            ["CfdWorkbench.Core/Geometry.cs"] = 1, ["CfdWorkbench.Core/AuthoringSession.cs"] = 2, ["CfdWorkbench.Core/Assistant/AssistantValidators.cs"] = 1,
+            ["CfdWorkbench.Analysis/MethodRecord.cs"] = 1, ["CfdWorkbench.Analysis/WingEstimator.cs"] = 1, // the Re of the zero-lift angle
+            ["CfdWorkbench.Analysis/SolverSetup/SetupExecutor.cs"] = 1, ["CfdWorkbench.Desktop/Sweeps/ExperimentSetupView.axaml.cs"] = 1
+        };
+        // simplify: 8w/cn-r4-council-loop holds this file and has removed its four uses. Ceiling: four. Upgrade trigger: part 1b deletes this line.
+        const string held = "CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Wing.cs";
+        string source = Path.Combine(RepoRoot(), "src");
+        string obj = Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar;
+        var found = new List<string>();
+        foreach (string path in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Where(path => !path.Contains(obj, StringComparison.Ordinal)))
+        {
+            string file = Path.GetRelativePath(source, path).Replace(Path.DirectorySeparatorChar, '/');
+            int count = File.ReadLines(path).Select(line => Regex.Replace(line, @"(?<!:)//.*$", "")).Sum(line => ceiling.Count(line));
+            if (file == held ? count > 4 : count != others.GetValueOrDefault(file)) found.Add($"{file}: {count}, expected {others.GetValueOrDefault(file)}");
+        }
+        Equal("", string.Join("; ", found));
+    }
 
     private static void RadiansSingleSite()
     {
