@@ -15287,7 +15287,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "eeeeda17047195a4eb8bb55828fb35c1b8cd8fba4b656add9685dd1b58b7767d"
+      "sourceSha256": "7fd60df834ec5b743000e1fa5284b2ee4e8a61bdde1dd738c26097d7eb7ca922"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -32993,7 +32993,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3a3cb1eb5753dcb6e8b08fd6021cbc7fa79dfacb7ff2710479b8090c01a48166"
+      "sourceSha256": "150f9980d4e4aa4a80dd63ade94eb8a357a9e236df96b614fb840b74109bb23f"
     },
     {
       "id": "proof-xs-r7-measured-data",
@@ -33030,14 +33030,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-xs-r8-measured-sections",
       "path": "docs/proof/xs-r8-measured-sections/README.md",
-      "title": "XS r8 (rule, not cleared): the section estimate against measured lift and drag of two cambered sections",
+      "title": "XS r8 (rule, before the CFD lens's read): the section estimate against measured lift and drag of two cambered sections",
       "type": "proof-pack",
       "status": "draft",
       "owner": "@timianmalloo",
-      "phase": "eight waves, XS r8 (proposed; no ruling yet)",
+      "phase": "eight waves, XS r8 (Ruling 431, part D4)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; it waits for a ruling and for the lenses.",
+      "summary": "The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. Nothing was run; the CFD lens reads the rule first, with its veto.",
       "tags": [
         "neuralfoil",
         "wind-tunnel",
@@ -33048,6 +33048,10 @@ window.DOCS_INDEX = {
       ],
       "links": [
         {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
           "to": "proof-xs-r7-measured-data",
           "rel": "depends-on"
         },
@@ -33057,7 +33061,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "22b31dde64a3c758fb7c8327cfa0be5e31e808906075586f52a898a777ab9005"
+      "sourceSha256": "b60333391d8c6b8e125f8448516a386acf74b454bfcd17352ae1482ad5c434d2"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38223,5 +38227,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "3e9ba7500cfe3171d140d0d720563742147961466fb05b0706302e1716161964"
+  "graphSha256": "0fab2acb1c0f43d62d70c222a76ec2488eba71329b75221687c7985a72f947c8"
 };
