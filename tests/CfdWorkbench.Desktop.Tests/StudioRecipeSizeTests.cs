@@ -1,0 +1,173 @@
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using CfdWorkbench.Analysis.WingDesign;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Studio;
+using static CfdWorkbench.Desktop.Tests.ExportTests;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+/// <summary>The recipe holds the stated sizes, and a stated speed that cannot be flown is named and does not bar the wing (Ruling 426 D1).</summary>
+internal static class StudioRecipeSizeTests
+{
+    public static void Run()
+    {
+        DesktopChecks.Check("WingRecipe_TheMauiPromptGetsAWing", MauiGetsAWing);
+        DesktopChecks.Check("WingRecipe_TheStructuredBriefHoldsItsRanges", () => HoldsItsRanges(Reference("human-prompt-2-structured.txt")));
+        DesktopChecks.Check("WingRecipe_EachOutlineHoldsTheStatedArea", () => HoldsItsRanges("90 kg rider, area 850 to 900 cm2, span under 1000 mm, 12 to 18 kn"));
+        DesktopChecks.Check("WingRecipe_WhatGivesWayIsNamed", GivesWay);
+        DesktopChecks.Check("WingRecipe_AWingOutsideAConstraintIsNotPromoted", OutsideIsNotPromoted);
+        DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", TooLow);
+        DesktopChecks.Check("WingRecipe_ASpeedStatedAsALimitBars", () => InStudio("90 kg rider, must fly at 8 kn, 15 kn and 20 kn, area 800 cm2, span under 950 mm", (studio, _) =>
+            Require(studio.ActiveWingGoalSeek!.FeasibleCount == 0, "a wing is offered although 8 kn is a limit")));
+    }
+
+    private static string Reference(string file) => File.ReadAllText(Path.Combine(Path.GetDirectoryName(Self())!, "..", "fixtures", "wing-brief", file)).ReplaceLineEndings(" ");
+    private static string Self([System.Runtime.CompilerServices.CallerFilePath] string self = "") => self;
+
+    /// <summary>Text to result on the recipe path, offline. The second argument is the reply of the goal seek.</summary>
+    private static void InStudio(string text, Action<StudioWorkspaceView, string> check) => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    {
+        foreach (string command in new[] { "/wing brief " + text, "/wing strategize --structured-only" })
+            Require(Wait(studio.ExecuteCommandAsync(command)) is { Succeeded: true } done, "Setup: " + command);
+        var seek = Wait(studio.ExecuteCommandAsync("/wing goal-seek --budget 1"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        settle = () => StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.ActiveWingGoalSeek is not null, "Setup: the goal seek ran: " + seek.ReceiptLine);
+        check(studio, seek.ReceiptLine);
+    });
+
+    private static Action settle = () => { };
+    private static void WaitIdle() => settle();
+
+    private static byte[] Source(WingGoalSeekCandidateResult wing) => Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+
+    /// <summary>The limits of the words against the built wing, counted here and not by the recipe.</summary>
+    private static string[] Outside(string text, WingEstimates size)
+    {
+        double Actual(WingLimitKind kind) => kind switch
+        {
+            WingLimitKind.Span => size.OverallSpanMeters * 1000, WingLimitKind.Area => size.AreaSquareMeters * 10_000, WingLimitKind.AspectRatio => size.AspectRatio, WingLimitKind.RootChord => size.RootChordMeters * 1000,
+            WingLimitKind.TipChord => size.TipChordMeters * 1000, _ => size.TipChordMeters / size.RootChordMeters * 100
+        };
+        return [.. WingRequestReader.Read(text).Limits.Where(l => l.Relation switch
+        {
+            WingLimitRelation.Below => !(Actual(l.Kind) < l.Value), WingLimitRelation.AtMost => !(Actual(l.Kind) <= l.Value), WingLimitRelation.Above => !(Actual(l.Kind) > l.Value), WingLimitRelation.AtLeast => !(Actual(l.Kind) >= l.Value), _ => false
+        }).Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.Kind} {l.Relation} {l.Value}: {Actual(l.Kind):0.##}"))];
+    }
+
+    private static void MauiGetsAWing()
+    {
+        string text = Reference("human-prompt-2026-12-30.txt");
+        InStudio(text, (studio, receipt) =>
+        {
+            var offered = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
+            Require(offered.Length > 0, "no wing is offered: " + receipt);
+            // Every number stands with its own speed, and the words of the tip say what is built.
+            Require(!receipt.Contains("Vcrit", StringComparison.Ordinal) && !receipt.Contains("air-dam", StringComparison.Ordinal) && receipt.Contains("Smallest pressure margin ", StringComparison.Ordinal), receipt);
+            Require(receipt.Contains("Tip corners rounded by ", StringComparison.Ordinal) && !receipt.Contains("rounded tip", StringComparison.OrdinalIgnoreCase), receipt);
+            Require(receipt.Contains(" are not in it.", StringComparison.Ordinal) && !receipt.Contains(" kn is not in it. ", StringComparison.Ordinal) || !receipt.Contains(" and 15 and ", StringComparison.Ordinal), receipt);
+            Require(studio.StreamText.Contains("\"the smaller the better\"", StringComparison.Ordinal) && studio.StreamText.Contains("is not used by the recipe yet", StringComparison.Ordinal), "the wish of the area: " + studio.StreamText);
+            string card = string.Join("\n", studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            Require(!card.Contains("Vcrit", StringComparison.Ordinal) && !card.Contains("air-dam advisory", StringComparison.Ordinal) && card.Contains("Margin", StringComparison.Ordinal) && card.Contains("deep-water pressures at 0.4 m; no roughness, gust, turn or tip vortex.", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(card, "Smallest pressure margin [0-9.]+, at [0-9.]+ kn, at eta [0-9.]+, with the section at -?[0-9.]+ degrees"), card);
+            var setup = new WingDraftSetup(studio.ActiveWingBrief!, WingRequestReader.Read(text));
+            var wrong = new List<string>();
+            foreach (var wing in offered)
+            {
+                byte[] source = Source(wing);
+                var size = WingEstimates.From(source, "check", 0);
+                string[] outside = Outside(text, size);
+                // The evaluator of the drafts measures the wing again, by its own code.
+                var judged = new WingSourceEvaluator().Evaluate(setup, System.Text.Encoding.UTF8.GetString(source), 4, default);
+                string[] untrimmed = [.. judged.Points.Where(p => p.AlphaDeg is null).Select(p => p.SpeedKn + " kn")];
+                if (outside.Length == 0 && untrimmed.Length == 0 && judged.Points.Count == 3 && judged.Corners.Count == 2 && judged.Corners.All(c => c.Refusal is null && c.RadiusMeters > 0) && size.TipChordMeters < size.RootChordMeters) return;
+                wrong.Add($"{wing.CandidateSlug}: outside {string.Join(", ", outside)}; no trim at {string.Join(", ", untrimmed)}; corners {string.Join(", ", judged.Corners.Select(c => c.Rail + " " + (c.Refusal ?? "ok")))}; {string.Join(", ", judged.Reasons.Select(r => r.Code + " " + r.SpeedKn + " " + r.Detail))}");
+            }
+            Require(false, "no offered wing holds every stated range and trims at 10, 15 and 20 kn:\n" + string.Join("\n", wrong));
+        });
+    }
+
+    /// <summary>A wing that leaves a stated range says so. In silence none does.</summary>
+    private static void HoldsItsRanges(string text) => InStudio(text, (studio, receipt) =>
+    {
+        int holds = 0;
+        foreach (var wing in studio.ActiveWingGoalSeek!.Candidates)
+        {
+            string[] outside = Outside(text, WingEstimates.From(Source(wing), "check", 0));
+            if (outside.Length == 0) holds++;
+            string own = receipt[receipt.IndexOf('[' + wing.CandidateSlug + ']', StringComparison.Ordinal)..];
+            int next = own.IndexOf("\n  ", 1, StringComparison.Ordinal);
+            while (next >= 0 && own[next + 3] == ' ') next = own.IndexOf("\n  ", next + 1, StringComparison.Ordinal);
+            if (next > 0) own = own[..next];
+            Require(outside.Length == 0 || own.Contains("Outside your constraints: ", StringComparison.Ordinal), $"{wing.CandidateSlug} leaves {string.Join(", ", outside)} without a word:\n{own}");
+        }
+        Require(holds > 0, "no outline holds every stated range: " + receipt);
+    });
+
+    /// <summary>Area 900 and aspect ratio 11 need a span of 995 mm, and the span is under 900: something gives way, and it is named.</summary>
+    private static void GivesWay() => StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+    {
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, area 800 to 900 cm2, root chord 90 to 95 mm, span under 900 mm, 12 to 18 kn")).Succeeded, "Setup: the brief");
+        string receipt = Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only")).ReceiptLine;
+        Require(receipt.Contains("Outside your constraints: root chord ", StringComparison.Ordinal) && receipt.Contains(" mm, you asked for 90 to 95 mm.", StringComparison.Ordinal), receipt);
+        Require(!receipt.Contains("constraints: area", StringComparison.Ordinal) && !receipt.Contains("constraints: span", StringComparison.Ordinal), "the area and the span hold: " + receipt);
+    });
+
+    /// <summary>Ruling 428 D2: a wing outside a constraint is shown, and neither the command nor a button promotes it.</summary>
+    private static void OutsideIsNotPromoted()
+    {
+        string text = Reference("human-prompt-2-structured.txt");
+        InStudio(text, (studio, receipt) =>
+        {
+            var outside = studio.ActiveWingGoalSeek!.Candidates.FirstOrDefault(c => c.Feasible && Outside(text, WingEstimates.From(Source(c), "check", 0)).Length > 0);
+            Require(outside is not null, "Setup: one outline is outside a constraint: " + receipt);
+            var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+            Require(pane.Selected?.CandidateId != outside!.CandidateId, "it is chosen for the person");
+            var list = pane.GetLogicalDescendants().OfType<ListBox>().First();
+            list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(i => (i.Tag as WingGoalSeekCandidateResult)?.CandidateId == outside.CandidateId);
+            Wait(pane.PreviewReady);
+            WaitIdle();
+            Require(pane.Selected?.CandidateId == outside.CandidateId && !pane.Promote.IsEnabled && !pane.NextActions.ActionButtons[0].IsEnabled, "a button promotes it");
+            Require(string.Join("\n", pane.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text)).Contains(StudioCopy.WingPromoteOutside, StringComparison.Ordinal), "the reason is not shown");
+            var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + outside.CandidateSlug));
+            Require(refused.RefusalCode == "WING-OUTSIDE-CONSTRAINT" && !refused.MutatedGeometry && refused.ReceiptLine.Contains("Outside your constraints: ", StringComparison.Ordinal), $"{refused.RefusalCode}: {refused.ReceiptLine}");
+        });
+    }
+
+    private static void TooLow()
+    {
+        foreach (string text in new[] { "90 kg rider, 8 to 22 kn, area 800 cm2, span under 950 mm", "goals\n- 90 kg rider\n- 8 to 22 kn\nconstraints\n- area 800 cm2\n- span under 950 mm".Replace('\n', ' ') })
+            InStudio(text, (studio, receipt) =>
+            {
+                var offered = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
+                Require(offered.Length > 0, "no wing is offered: " + receipt);
+                Require(receipt.Contains("Your 8 kn is not met: it needs a lift coefficient of ", StringComparison.Ordinal) && receipt.Contains("The lift method trims this wing from ", StringComparison.Ordinal), receipt);
+                Require(!receipt.Contains("meets", StringComparison.OrdinalIgnoreCase) && !receipt.Contains("run /wing promote", StringComparison.Ordinal), "nothing says that the wing meets the brief: " + receipt);
+                var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
+                Require(refused.RefusalCode == "WING-SPEED-NOT-MET" && refused.ReceiptLine.Contains("8 kn", StringComparison.Ordinal), "a promotion names the speed: " + refused.ReceiptLine);
+                // One button alone promotes it, and it names the speed (Ruling 426 D1).
+                var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+                Wait(pane.PreviewReady);
+                WaitIdle();
+                Require(pane.Promote.IsEnabled && Equals(pane.Promote.Content, "Promote, although 8 kn is not met"), "the button: " + pane.Promote.Content);
+                Require(!pane.NextActions.ActionButtons[0].IsEnabled, "a second button promotes it without the speed");
+                var applied = new TaskCompletionSource<StudioCommandOutcome>();
+                studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
+                pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var promoted = Wait(applied.Task);
+                WaitIdle();
+                Require(promoted.MutatedGeometry && promoted.ReceiptLine.Contains("8 kn is not met", StringComparison.Ordinal), "the promotion: " + promoted.ReceiptLine);
+                var typed = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
+                Require(typed.RefusalCode == "WING-SPEED-NOT-MET", $"the button opened the typed command too: {typed.RefusalCode} {typed.ReceiptLine}");
+            });
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+}

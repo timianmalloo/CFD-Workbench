@@ -54,17 +54,16 @@ internal static class Wave7WingfoilBenchmarksTests
         {
             var doc = StudioBriefExtractor.ExtractFromPlainText($"between 600 and 800 cm2, {cue} in 10 kts of wind").Document;
             Equal(cue.Length == 0 ? 700 : 670, doc.FindConstraint("target_area")?.Quantity?.Value);
-            Equal(10.4, doc.FindObjective("takeoff_speed")?.Quantity?.Value);
-            Equal(21, doc.FindObjective("top_speed")?.Quantity?.Value);
+            // A wind is no speed of the foil, and no goal is made from it.
+            Equal(false, doc.Objectives.Any(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind != "@defaulted"));
         }
         var range = StudioBriefExtractor.ExtractFromPlainText("12 knots of wind, foiling velocity range 11 to 23 kn").Document;
-        Equal(11, range.FindObjective("takeoff_speed")?.Quantity?.Value);
-        Equal(23, range.FindObjective("top_speed")?.Quantity?.Value);
+        // The ends of a range are no goals that somebody stated.
+        Equal("@inferred 11|@inferred 23", string.Join("|", new[] { "takeoff_speed", "top_speed" }.Select(k => range.FindObjective(k)!).Select(o => $"{o.Tag.Kind} {o.Quantity!.Value}")));
         var takeoff = StudioBriefExtractor.ExtractFromPlainText("takeoff speed 11 kn in 10 knots of wind").Document;
         Equal(11, takeoff.FindObjective("takeoff_speed")?.Quantity?.Value);
         var wind = StudioBriefExtractor.ExtractFromPlainText("take off in 12 knots of wind").Document;
-        Equal(12.5, wind.FindObjective("takeoff_speed")?.Quantity?.Value);
-        Equal(25.2, wind.FindObjective("top_speed")?.Quantity?.Value);
+        Equal(false, wind.Objectives.Any(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind != "@defaulted"));
     }
 
     private static void TakeoffTipFloor()

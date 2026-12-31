@@ -101,6 +101,14 @@ internal static partial class StudioSolveTests
             Require(projection.RuledOut.Count == 1 && text.Contains(words, StringComparison.Ordinal) && summary.Contains(words, StringComparison.Ordinal), $"{outcomeName}: the fallback words show: {text} | {summary}");
             var open = projection.AllCandidates.Single(c => c.CandidateKey == eligible);
             var row = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(studio.ActiveWingGoalSeek!.Brief, ruled, projection).Candidates.Single(c => c.CandidateSlug == open.Slug);
+            // A drag that the council did not record is no number: no zero, and no other drag in its place (Ruling 427 D2).
+            var silent = projection with { AllCandidates = [.. projection.AllCandidates.Select(c => c with { DragN = null, DragNcrit2N = null, DragNcrit4N = null, EffectiveDragN = null })] };
+            var empty = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(studio.ActiveWingGoalSeek!.Brief, ruled, silent);
+            Require(empty.Candidates.All(c => double.IsNaN(c.WeightedDragN) && double.IsNaN(c.WeightedDragNcrit2N) && double.IsNaN(c.WeightedDragNcrit4N) && double.IsNaN(c.EffectiveDragWithTrimN)), "a missing drag reads as a number");
+            var half = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(studio.ActiveWingGoalSeek!.Brief, ruled, projection with { AllCandidates = [.. projection.AllCandidates.Select(c => c with { DragN = 40, DragNcrit2N = null, EffectiveDragN = null })] });
+            Require(half.Candidates.All(c => c.WeightedDragN == 40 && double.IsNaN(c.WeightedDragNcrit2N) && double.IsNaN(c.EffectiveDragWithTrimN)), "another drag stands for the missing one");
+            string shownRows = string.Join(" ", new WingCandidatePane(empty, (_, _) => Task.FromResult(new WingPreview("", false, []))).GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            Require(shownRows.Contains(StudioCopy.NotRecorded, StringComparison.Ordinal) && !shownRows.Contains(" 0.00 ", StringComparison.Ordinal), "the row says that the drag is not recorded: " + shownRows);
             Require(open.IsOffered && row.Feasible && row.RefusalCode is null, $"{outcomeName}: the row that the engine disposed as eligible is offered: {StudioWorkspaceView.WingRank(row)}, {row.RefusalCode}");
             Require(!text.Contains(StudioCopy.CouncilAllVetoedNotice, StringComparison.Ordinal) && !summary.Contains(StudioCopy.CouncilAllVetoedNotice, StringComparison.Ordinal), $"{outcomeName}: not every candidate has a blocking issue: {text} | {summary}");
         }

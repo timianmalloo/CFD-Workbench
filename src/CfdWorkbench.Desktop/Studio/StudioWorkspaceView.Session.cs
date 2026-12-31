@@ -34,10 +34,11 @@ public sealed partial class StudioWorkspaceView
                 activeUserRawBriefPrompt = RestoredWords(persisted);
                 var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
                 if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
-                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
+                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args } && IsNewest(persisted, lastBrief.UtcTimestamp))
                 {
                     // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
-                    activeWingRequest = BuildWingBriefRequest(args);
+                    if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
+                    activeWingRequest = BuildWingBriefRequest(args, ReadableStanding(), activeFoilReq, activeUserRawBriefPrompt);
                 }
                 foreach (var turn in StudioRecords.Transcript(persisted))
                 {
@@ -60,16 +61,24 @@ public sealed partial class StudioWorkspaceView
         UpdateSessionBadge(persisted);
     }
 
+    /// <summary>True when neither the words nor the document of the brief changed after a command. The first document may be stored later than the command.</summary>
+    private static bool IsNewest(StudioSessionRecord persisted, DateTimeOffset command) =>
+        !persisted.Turns.Any(t => t.Kind == StudioRecords.BriefWordsKind && t.UtcTimestamp > command) && !persisted.FoilReqs.Skip(1).Any(r => r.CreatedUtc > command);
+
     /// <summary>The words as the live session stored them (<see cref="SetBriefWords"/>).</summary>
     internal static string? RestoredWords(StudioSessionRecord persisted)
     {
         if (persisted.Turns.LastOrDefault(t => t.Kind == StudioRecords.BriefWordsKind) is { } stored)
             return StudioRecords.JoinChunks(stored.BodyLines);
 
-        // A project from before the words were stored: the last brief that was accepted in words, or else the last brief turn.
-        return persisted.Decisions?.Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
-                .Select(d => WordsOf(StudioRecords.JoinChunks(d.PromptLines))).LastOrDefault(w => w != null)
-            ?? persisted.Turns.Where(t => t.Kind == "prompt").Select(t => WordsOf(StudioRecords.JoinChunks(t.BodyLines))).LastOrDefault(w => w != null);
+        // A project from before the words were stored: what stood last, a brief that was accepted in words or words typed as they are.
+        // A typed line counts when it would be adopted as a brief. A question or an edit of the open wing is none.
+        var accepted = (persisted.Decisions ?? []).Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
+            .Select(d => (d.UtcTimestamp, Words: WordsOf(StudioRecords.JoinChunks(d.PromptLines))));
+        var typedLines = persisted.Turns.Where(t => t.Kind == "prompt")
+            .Select(t => (t.UtcTimestamp, Words: WordsOf(StudioRecords.JoinChunks(t.BodyLines))))
+            .Where(t => t.Words is not null && (StudioBriefExtractor.ExtractFromPlainText(t.Words).MatchedAnyField || StudioBriefExtractor.RequestsExplicitNewWingReset(t.Words)));
+        return typedLines.Concat(accepted).Where(w => w.Words is not null).OrderBy(w => w.UtcTimestamp).LastOrDefault().Words;
 
         static string? WordsOf(string text) => string.IsNullOrWhiteSpace(text) ? null
             : !text.TrimStart().StartsWith('/') ? text
@@ -98,6 +107,7 @@ public sealed partial class StudioWorkspaceView
             activeWingBrief = null;
             activeWingRequest = null;
             activeUserRawBriefPrompt = null;
+            acceptedWaterFor = null;
             activeWingStrategy = null;
             activeWingCouncil = null;
             SetWingReport(null, null);
@@ -248,7 +258,7 @@ public sealed partial class StudioWorkspaceView
             Add("Cruise", b.OperatingTargets[b.OperatingTargets.Count / 2].SpeedKn, "kn", "screening");
             Add("Aspect ratio", b.AspectRatio, "", "brief");
             Add("Drag", selected?.WeightedDragN, "N", "screening");
-            Add("Cavitation speed", selected?.CriticalCavitationSpeedKn, "kn", "screening");
+            Add("Smallest pressure margin", selected?.SmallestMargin?.Margin, "", "screening");
         }
         else if (latestLocalEval is { } local && local.SurfaceHash == hash)
         {
