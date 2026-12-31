@@ -58,7 +58,7 @@ def judge(data, re, say=lambda text: None, design=DESIGN):
         u = error + (repeat or 0)
         low.append(need(slope + u))
         high.append(need(slope - u))
-        say(f"  Re {re}, {name}: slope {slope:.4f} per degree from {n} points; error of the fit {error:.4f}, half difference of the runs {'none' if repeat is None else f'{repeat:.4f}'}; lattice {LATTICE / slope - 1:+.1%}; need {need(slope):.3f} ({low[-1]:.3f} to {high[-1]:.3f})")
+        say(f"  Re {re}, {name}: slope {slope:.4f} per degree from {n} points; error of the fit {error:.4f}, half difference of the runs {'none' if repeat is None else f'{repeat:.6f}'}; lowest lift {min(c for _, c in data[tunnel, re]):+.3f}; lattice {LATTICE / slope - 1:+.1%}; need {need(slope):.3f} ({low[-1]:.3f} to {high[-1]:.3f})")
     return "STANDS" if max(high) <= ALLOWANCE else "REFUSED" if max(low) > ALLOWANCE else "NOT DECIDED"
 
 
@@ -96,6 +96,7 @@ def main():
     print("shown, the other speeds:")
     for re in sorted({k[1] for k in data} - {200000, 300000}):
         judge(data, re, print)
+    print("shown, each model's own ideal lift: " + "; ".join(f"Re {re}: Illinois {need(fit(data['A1', re], 0.518)[0]):.3f}, Langley {need(fit(data['A2', re], 0.504)[0]):.3f}" for re in (300000, 200000)))
     print("shown, other windows, need by tunnel:")
     for design in (0.4, 0.6, 0.8):
         print(f"  zero lift to {design}: " + "; ".join(f"Re {re}: " + ", ".join(f"{name} {need(fit(data[t, re], design)[0]):.3f}" for t, name in TUNNELS.items()) for re in (300000, 200000)))
