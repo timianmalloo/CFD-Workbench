@@ -30,7 +30,7 @@ Every figure below was read in the document itself on 2026-12-30. Nothing was co
 | Section | Source | Re | Flow and method | Turbulence | Form | Can it be used? |
 |---|---|---|---|---|---|---|
 | **Eppler 387**, 9 % thick | Selig and McGranahan, NREL/SR-500-34515, 2004 | 1e5, 2e5, 3e5, 3.5e5, 4.6e5, 5e5 | Air, wake survey, clean and tripped | Measured, 0.064 to 0.196 % (Table 2.1, by filter and Re) | Tables of Cl and Cd; the contour as built is tabulated | **Yes, first choice.** Stated: lift 1.5 %; drag, instruments under 1 %, repeats 1.5 %, spanwise 3 % at Re 1e5 and about 1.5 % from 2e5; angle 0.08 degrees |
-| **Eppler 387** | McGhee, Walker and Millard, NASA TM-4062, 1988 | 6e4 to 4.6e5 | Air, low-turbulence pressure tunnel, wake survey | About 0.06 to 0.16 %; some effect on drag at Re 1e5 | Tables | **Yes**, the second tunnel for the same section. Drag uncertainty about 2 counts (0.0002) above a small dynamic pressure |
+| **Eppler 387** | McGhee, Walker and Millard, NASA TM-4062, 1988 | 6e4 to 4.6e5 | Air, low-turbulence pressure tunnel, wake survey | About 0.06 to 0.16 %; some effect on drag at Re 1e5 | Tables at 6e4, 1e5, 2e5 and 3e5; 4.6e5 as plots | **Yes**, the second tunnel for the same section. Drag uncertainty about 2 counts (0.0002) above a small dynamic pressure |
 | **NACA 4412**, 12 % | Kermeen, Caltech Hydrodynamics Laboratory report 47-5, 1956 | 0.55e6, 0.80e6, 1.09e6, 1.31e6, 1.49e6 | **Water**, 3.00 inch chord, 2.90 inch span, force balance, wall corrections of 2 to 3 % in lift and more in drag | "High", no number given | Table IA | **Lift: yes. Drag: no**, see below |
 | **NACA 4412**, **NACA 64-409** and 13 others | Loftin and Smith, NACA TN 1945, 1949 | 0.7e6, 1.0e6, 1.5e6, 2.0e6 and more | Air, 24 inch wooden models, wake survey, smooth and rough | Low-turbulence tunnel; no number in this report | Plots only | **Yes after digitising.** The only set found from 0.7e6 to 1.5e6. NACA 64-409 is close in kind to the NACA 6-series sections of the recipes. The reading error of the plots must be stated first |
 | **NACA 4412, 4409** | Ostowari and Naik, SERI/STR-217-2559, 1985 | 0.25e6, 0.50e6, 0.75e6, 1.0e6 | Air, wake rake every 2 degrees, 0.305 m chord | **Not stated** | Plots, drag axis to 0.14 | **No** for drag: one count cannot be read on that axis, and the flow quality is not given |
@@ -46,9 +46,11 @@ sections the searches gave design papers and forum talk and no measured drag; th
 
 ## The proposed check
 
-Not run. It needs a ruling, and its rule must be committed first, as in the study beside this note.
+Not run. It needs a ruling, and its rule must be committed first, as in the study beside this note. A draft of that rule is `docs/proof/xs-r8-measured-sections/README.md`.
 
-**A. Eppler 387, lift and drag.** The product's estimate on the contour *as built*, by the path of the probe, at Re 1e5, 2e5, 3e5 and 4.6e5, where
+*Corrected on 2026-12-30:* this note first said that both tunnels have tables at Re 4.6e5. Table B1 of TM-4062 was read again: no heading for 4.6e5 was found in it.
+
+**A. Eppler 387, lift and drag.** The product's estimate on the contour *as built*, by the path of the probe, at Re 1e5, 2e5 and 3e5, where
 both tunnels have tables. No solver and no purchase: two tables of about 25 rows are typed in and checked twice.
 
 - *Ncrit.* Mack's relation (opened in `docs/design/section-reynolds-range.md`, section 3.2) holds above 0.1 % turbulence, where it gives n under
