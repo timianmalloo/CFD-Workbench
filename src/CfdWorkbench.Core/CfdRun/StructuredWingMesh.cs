@@ -379,18 +379,35 @@ public static class StructuredWingMesh
 
     private static double RootChordMeters(PlacedSection root) => root.Upper[^1].X - root.Upper[0].X;
 
-    public static StructuredWingMeshData Build(byte[] source, double firstLayerHeightMeters, DomainExtents domain, Options? options = null,
-        CancellationToken cancellation = default)
+    private sealed record WallPlan(Options Options, Derived Derived, double HalfSpan, double RootChord, double TipChord, bool AdaptTip,
+        double[] ChordFractions, double[]? ThinChordFractions, List<double> Y, IReadOnlyList<PlacedSection> Sections);
+
+    /// <summary>
+    /// The wall the mesher makes: its sections and their stations, the last of them the flat cap's plane, and whether the tip's sections were
+    /// changed for it. <see cref="Build"/> meshes these same sections, less the points that its coarse columns skip.
+    /// </summary>
+    internal static (IReadOnlyList<double> Y, IReadOnlyList<PlacedSection> Sections, bool TipAdapted) Wall(byte[] source, double firstLayerHeightMeters,
+        Options? options = null, CancellationToken cancellation = default)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(domain);
+        var plan = PlanWall(source, firstLayerHeightMeters, options, cancellation);
+        return (plan.Y, plan.Sections, plan.AdaptTip);
+    }
+
+    /// <summary>
+    /// Whether today's <see cref="Wall"/> is that of an earlier <see cref="Revision"/>, so that a run of it can still be measured (FR-200). Three
+    /// commits moved an adapted tip under revision 4, so there it is not known. A revision that moves the wall takes the older rows away.
+    /// </summary>
+    public static bool WallStandsFor(int revision, bool tipAdapted) => revision == 5 || revision == 4 && !tipAdapted;
+
+    private static WallPlan PlanWall(byte[] source, double firstLayerHeightMeters, Options? options, CancellationToken cancellation)
+    {
         var o = options ?? new Options();
         Guard.Require(double.IsFinite(firstLayerHeightMeters) && firstLayerHeightMeters > 0, "CFD-CASE-NONFINITE");
         var (tipMode, halfSpan) = Placement.TipOf(source);
         if (tipMode is not ("open" or "rounded"))
             throw new ContractError("CFD-MESH-TIP", $"The structured wing mesh requires a finite-chord ('open' or 'rounded') tip; this wing's tip is '{tipMode}'.");
         var derived = DerivedFor(firstLayerHeightMeters, o);
-        double h1 = derived.H1, hB = derived.BeyondTipQuantum;
+        double h1 = derived.H1;
         var oIn = o;
 
         // 1. Chord fractions from the root section's upper-surface arc length (one set for every station and both surfaces).
@@ -441,7 +458,6 @@ public static class StructuredWingMesh
             ? ChordFractions(fine, rootChord, (oIn with { MaxSpacingChords = oIn.MaxSpacingChords * Math.Min(1, ThinFirstLayerHeightMeters / Options.ReferenceFirstLayerHeightMeters) })
                 .ForWing(rootChord, tipChord, tipThickness))
             : null;
-        int ns = xs.Length, le = ns - 1, tw = 2 * le + 1;
 
         // 2. Spanwise stations. On the wing: checkMesh's aspect ratio of a wall cell is about max(dx, dy) / h1, so the
         // spacing is 0.85 x 1000 x h1, clustered to the tip. Beyond the tip: from hB off the cap out to the lateral far field
@@ -449,6 +465,17 @@ public static class StructuredWingMesh
         var wingSections = Placement.PlacedSections(source, [.. wingY.Select(v => Math.Clamp(v / halfSpan, 0, 1))], xs, cancellation);
         if (adaptTip)
             wingSections = ApplyAdaptedTipSections(wingSections, wingY, halfSpan, Math.Max(h1, 2.0 * Options.ReferenceFirstLayerHeightMeters / o.Refinement), rawTipHalfZ, zAllowance, planformRelax);
+        return new WallPlan(o, derived, halfSpan, rootChord, tipChord, adaptTip, xs, xsThin, wingY, wingSections);
+    }
+
+    public static StructuredWingMeshData Build(byte[] source, double firstLayerHeightMeters, DomainExtents domain, Options? options = null,
+        CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(domain);
+        var (o, derived, halfSpan, rootChord, tipChord, adaptTip, xs, xsThin, wingY, wingSections) = PlanWall(source, firstLayerHeightMeters, options, cancellation);
+        double h1 = derived.H1, hB = derived.BeyondTipQuantum;
+        int ns = xs.Length, le = ns - 1, tw = 2 * le + 1;
         var tip = wingSections[^1];
         CheckSection(tip, "tip");
         CheckSection(wingSections[0], "root");

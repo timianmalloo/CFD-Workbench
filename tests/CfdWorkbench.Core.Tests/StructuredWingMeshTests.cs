@@ -34,6 +34,10 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_ThinLayerAbove25Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thin", null, Wing(200, 100, 60, 0, 0.12), Thin));
         Check("StructuredWingMesh_ThinnerLayerAbove30Knots_PassesCheckMeshGeometryLimits", () => Quality("example thinner", null, firstCell: StructuredWingMesh.ThinnerFirstLayerHeightMeters));
         Check("StructuredWingMesh_ThinnerLayerAbove30Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thinner", null, Wing(200, 100, 60, 0, 0.12), StructuredWingMesh.ThinnerFirstLayerHeightMeters));
+        Check("WingShape_PlainTipIsOnTheDrawing_CapAndAdaptedTipAreNot", ShapeOfTheWall);
+        Check("WingShape_AKnownMoveIsRead_EachWay", ShapeEachWay);
+        Check("WingShape_TheWallIsThatOfTheMesh", ShapeWallIsTheMesh);
+        Check("WingShape_SizesAndWords", ShapeRule);
         if (MeshSurvey.Cells is { Length: > 0 } survey && !StructuredWingMeshDeterminantTests.Asked)
             Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
@@ -352,6 +356,93 @@ internal static class StructuredWingMeshTests
             Math.Abs(maxX - stl.MaxX), Math.Abs(maxY - stl.MaxY), Math.Abs(maxZ - stl.MaxZ)
         }.Max();
         return (new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters, areaDev, boxDev), minX, maxX);
+    }
+
+    private static byte[] R37() => System.Text.Encoding.UTF8.GetBytes(FoilR37PressureRecoveryGullSurfCarver);
+
+    /// <summary>
+    /// FR-200: the wall against the drawn wing. The flat-tip example is on it; a rounded cap is missing by its own height; and the adapted tip of
+    /// r37 is off by millimetres, while R5 passes the same wing (<see cref="SculptedGullCornerTipUserFoilR37"/>): the gate cannot see it.
+    /// The values pin what MeasureVersion 1 measures. Another number here is another version, or a moved wall and then another mesh revision.
+    /// </summary>
+    private static void ShapeOfTheWall()
+    {
+        var plain = WingShapeDeviation.Measure(Example(), 1.4e-6);
+        True(!plain.TipAdapted && plain.CapRatio is null && WingShapeRule.Worst(plain)!.MaxMeters < 1e-5, $"the example's wall: {Shape(plain)}");
+        var round = WingShapeDeviation.Measure(FoilSource.PatchTipCap(Wing(150, 70, 40, -15, 0.11), "rounded", 1.0), 1.4e-6);
+        var cap = WingShapeRule.Worst(round)!;
+        True(cap.Region == WingShapeDeviation.Cap && round.CapRatio == 1.0 && Math.Abs(cap.MaxMeters - 0.5 * 0.070 * 0.11) < 2e-5, $"a cap of 3.85 mm that is not meshed: {Shape(round)}");
+        var r37 = WingShapeDeviation.Measure(R37(), 1.4e-6);
+        True(r37.TipAdapted && WingShapeRule.Worst(r37)! is { Region: WingShapeDeviation.Nose } nose && Math.Abs(nose.MaxMeters - 4.2645e-3) < 1e-5, $"r37's adapted tip: {Shape(r37)}");
+        True(WingShapeCopy.Line(r37) == "Solved on a squared tip, 4.3 mm from the design." && WingShapeCopy.Line(round) == "Solved with an open tip, 3.8 mm from the design.", $"{WingShapeCopy.Line(r37)} {WingShapeCopy.Line(round)}");
+        True(plain.Regions.Concat(r37.Regions).All(r => r.Region != WingShapeDeviation.Cap), "an open tip has no cap region");
+        Console.WriteLine("SHAPE example " + Shape(plain) + " | rounded cap " + Shape(round) + " | r37 " + Shape(r37));
+        foreach (string outline in FixtureWings) Console.WriteLine($"SHAPE {outline} " + Shape(WingShapeDeviation.Measure(FixtureWing(outline), 1.4e-6)));
+        Equal(1, WingShapeDeviation.MeasureVersion, "the version the values above belong to");
+    }
+
+    private static string Shape(CfdShapeDeviation shape) => string.Join(", ", shape.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.MaxMeters * 1000:0.0000} mm at {r.Eta:0.0000}/{r.ChordFraction:0.000}")));
+
+    /// <summary>A wall cut 0.5 mm short is missed by the drawing's points only; one wall node 0.5 mm out is seen from the wall only.</summary>
+    private static void ShapeEachWay()
+    {
+        byte[] source = Example();
+        var (y, sections, _) = StructuredWingMesh.Wall(source, 1.4e-6);
+        double half = y[^1];
+        var cutY = y.Where(v => v < half - 5e-4).Append(half - 5e-4).ToList();
+        var cut = Placement.PlacedSections(source, [.. cutY.Select(v => v / half)], [.. sections[0].Upper.Select(p => (p.X - sections[0].Upper[0].X) / (sections[0].Upper[^1].X - sections[0].Upper[0].X))]);
+        double Worst(IReadOnlyList<double> at, IReadOnlyList<PlacedSection> wall) => WingShapeRule.Worst(WingShapeDeviation.Between(source, at, wall, false))!.MaxMeters;
+        double shortBy = Worst(cutY, cut);
+        True(Math.Abs(shortBy - 5e-4) < 5e-6, $"a wall 0.5 mm short reads {shortBy * 1000:0.0000} mm");
+        var moved = sections.ToArray();
+        int k = moved.Length / 2, i = moved[k].Upper.Count / 2;
+        var upper = moved[k].Upper.ToArray();
+        upper[i] = upper[i] with { Z = upper[i].Z + 5e-4 };
+        moved[k] = moved[k] with { Upper = upper };
+        double spike = Worst(y, moved);
+        True(Math.Abs(spike - 5e-4) < 1e-5, $"one wall node 0.5 mm out reads {spike * 1000:0.0000} mm");
+    }
+
+    /// <summary>What is measured is what is meshed: every node of the wing patch below the tip plane is a point of the wall's section at its station.</summary>
+    private static void ShapeWallIsTheMesh()
+    {
+        foreach (var (name, source) in new[] { ("example", Example()), ("r37", R37()) })
+        {
+            var (y, sections, _) = StructuredWingMesh.Wall(source, 1.4e-6);
+            var mesh = StructuredWingMesh.Build(source, 1.4e-6, new DomainExtents());
+            var points = Enumerable.Range(0, y.Count).ToDictionary(k => y[k], k => sections[k].Upper.Concat(sections[k].Lower).ToArray());
+            var wing = mesh.Patches.Single(p => p.Name == "wing");
+            double worst = 0;
+            foreach (int p in Enumerable.Range(mesh.FaceStart[wing.Start], mesh.FaceStart[wing.Start + wing.Count] - mesh.FaceStart[wing.Start]).Select(at => mesh.FaceNodes[at]).Distinct())
+                if (mesh.Y[p] < y[^1]) worst = Math.Max(worst, points[mesh.Y[p]].Min(q => Math.Abs(q.X - mesh.X[p]) + Math.Abs(q.Z - mesh.Z[p])));
+            True(worst < 1e-9, $"{name}: a wall node of the mesh is {worst:R} m from the wall that is measured");
+        }
+        True(StructuredWingMesh.WallStandsFor(StructuredWingMesh.Revision, true) && StructuredWingMesh.WallStandsFor(StructuredWingMesh.Revision, false), "today's revision has today's wall");
+        True(!StructuredWingMesh.WallStandsFor(4, true) && StructuredWingMesh.WallStandsFor(4, false) && !StructuredWingMesh.WallStandsFor(StructuredWingMesh.Revision + 1, false), "an adapted tip of revision 4, and a revision to come");
+    }
+
+    private static void ShapeRule()
+    {
+        static CfdShapeDeviation Of(double mm, string region = WingShapeDeviation.Nose, double? cap = null, string mesher = "structured") =>
+            new(mesher, 5, true, cap, [new CfdShapeRegion(WingShapeDeviation.Inboard, 1e-7, 0, 0.5, 0.5), new CfdShapeRegion(region, mm / 1000, 0.1, 1, 0.01)], 1);
+        foreach (var (mm, flagged, tip, asks) in new[] { (0.3, false, true, false), (0.31, true, true, false), (1.0, true, true, false), (1.01, true, false, false), (3.0, true, false, false), (3.01, true, false, true) })
+            Equal((flagged, tip, asks), (WingShapeRule.Flagged(Of(mm)), WingShapeRule.StatesTipQuantities(Of(mm)), WingShapeRule.NeedsAsking(Of(mm))), $"{mm} mm");
+        Equal((false, false, false), (WingShapeRule.Flagged(null), WingShapeRule.StatesTipQuantities(null), WingShapeRule.NeedsAsking(null)), "not recorded");
+        Equal(null, WingShapeCopy.Line(Of(0.3)), "no line");
+        Equal("Solved on a squared tip, 10.4 mm from the design.", WingShapeCopy.Line(Of(10.4)), "a squared tip");
+        Equal("Solved on a squared tip, 10.4 mm from the design (computed after the run).", WingShapeCopy.Line(Of(10.4), computedAfter: true), "derived");
+        Equal("Solved with an open tip, 1.1 mm from the design.", WingShapeCopy.Line(Of(1.1, WingShapeDeviation.Cap)), "a missing cap");
+        Equal("Solved on a shape 0.5 mm from the design.", WingShapeCopy.Line(Of(0.5, WingShapeDeviation.Inboard + "")), "not at the tip");
+        Equal("Deviation from the design not recorded.", WingShapeCopy.Line(null), "unknown");
+        string? Refusal(CfdShapeDeviation? a, CfdShapeDeviation? b) => WingShapeRule.ComparisonRefusal(("A", a), ("B", b));
+        Equal(null, Refusal(Of(1), Of(0.2)), "both within 1 mm");
+        Equal("Not compared: B was solved on a squared tip, 2.6 mm from the design.", Refusal(Of(0.2), Of(2.6)), "one over");
+        Equal("Not compared: deviation from the design not recorded.", Refusal(Of(0.2), null), "one unknown");
+        Equal("Not compared: the two runs were meshed by different meshers.", Refusal(Of(0.2), Of(0.2, mesher: "closing-tip")), "two meshers");
+        const string Cap = WingShapeDeviation.Cap;
+        Equal(null, Refusal(Of(1.1, Cap, 1), Of(1.4, Cap, 1)), "the same missing cap");
+        True(Refusal(Of(1.1, Cap, 1), Of(1.5, Cap, 1)) is not null && Refusal(Of(1.1, Cap, 1), Of(1.1, Cap, 0.5)) is not null && Refusal(Of(1.1, Cap, 1), Of(1.1)) is not null, "caps that differ");
+        True(WingShapeCopy.Refusal(Of(10.4)).StartsWith("Not solved: the mesh would square off this tip, 10.4 mm from the design.", StringComparison.Ordinal), "the refusal");
     }
 
     private const string FoilR37PressureRecoveryGullSurfCarver = """
@@ -782,12 +873,12 @@ internal static class StructuredWingMeshTests
     }
 
     /// <summary>Every limit the mesh fails, not only the first: checkMesh's, two tripwires, and R3 as the gate measures it.</summary>
-    private static (List<string> Failed, OpenFoamQuality Quality, (string Name, string Type, int Start, int Count) Wing, WallLayerReport? Layers) Limits(
+    private static (List<string> Failed, StructuredMeshQuality Quality, (string Name, string Type, int Start, int Count) Wing, WallLayerReport? Layers) Limits(
         StructuredWingMeshData mesh, bool generatedWing)
     {
         var failed = new List<string>();
         void Limit(bool ok, string what) { if (!ok) failed.Add(what); }
-        var q = OpenFoamQuality.Measure(mesh);
+        var q = StructuredMeshQuality.Measure(mesh);
         Limit(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");
         Limit(q.MaxNonOrthogonality <= 70, $"non-orthogonality max {q.MaxNonOrthogonality:0.00} (checkMesh limit 70)");
         Limit(q.FaceTetFailures == 0, $"face tets {q.FaceTetFailures}");
@@ -797,10 +888,10 @@ internal static class StructuredWingMeshTests
         // over 8 mm of span there (58.3 degrees here): every limit above held, and the pressure residual stalled at 4e-5 in those
         // cells. 15 is a regression tripwire between that mesh and the good one (12.2), not a quality limit with a source.
         // A tapered wing's outer cells follow its chord and tilt more, 30.9 on the 200 to 100 mm wing.
-        Limit(q.OuterTipTilt <= (generatedWing ? 35 : 15), $"tripwire: outer cells near the tip tilt {q.OuterTipTilt:0.0} degrees between stations");
+        Limit(q.OuterTipTilt <= (generatedWing ? StructuredMeshQuality.OuterTiltWarningDegrees : 15), $"tripwire: outer cells near the tip tilt {q.OuterTipTilt:0.0} degrees between stations");
         // The same slide at the tip's leading-edge corner: carried through all the layers, the thinning there tilted cells 47 degrees on
         // the wing (50 past the tip) where the example had 3 (22), and no limit above saw it. 30 is a tripwire, as above.
-        Limit(q.CornerTilt <= 30, $"tripwire: cells at the tip's leading-edge corner tilt {q.CornerTilt:0.0} degrees between stations");
+        Limit(q.CornerTilt <= StructuredMeshQuality.CornerTiltWarningDegrees, $"tripwire: cells at the tip's leading-edge corner tilt {q.CornerTilt:0.0} degrees between stations");
         Limit(q.MaxSkewness <= MeshGateEvaluator.MaxInternalSkewnessLimit, $"internal skewness {q.MaxSkewness:0.00} (checkMesh limit 4)");
 
         // R3 as the gate measures it, with the gate's own probe: the live run's first structured mesh passed checkMesh and
@@ -825,7 +916,7 @@ internal static class StructuredWingMeshTests
     /// <summary>
     /// The FR-082 probe and the mesh survey (Ruling 349 b): mesh only, in-process, never in the default run (each mesh takes a minute
     /// or more and gigabytes; a solve on the machine allows nothing beside it, FR-073). <c>CFDW_MESH_SURVEY</c> names the first-cell
-    /// centres in micrometres ("1.4,1.25,1.15"); <c>CFDW_MESH_SURVEY_WINGS</c> is "example,tapered" for the probe, names of <see cref="FixtureWings"/>, or a count of seeded
+    /// centres in micrometres ("1.4,1.25,1.15"); <c>CFDW_MESH_SURVEY_WINGS</c> is "example,tapered" for the probe, names of <see cref="FixtureWings"/> or .foil paths, or a count of seeded
     /// random wings (default 32, seed <c>CFDW_MESH_SURVEY_SEED</c>, default 82). Random wings: root 100 to 200 mm, tip 50 to 120 mm and
     /// not above the root, sweep 0 to 80 mm, dihedral -25 to 0 mm, t/c 9 to 15 %, kept only when the product's geometry check certifies
     /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. For the
@@ -921,6 +1012,7 @@ internal static class StructuredWingMeshTests
                     "example" => Example(),
                     "tapered" => Wing(200, 100, 60, 0, 0.12),
                     _ when FixtureWings.Contains(w) => FixtureWing(w),
+                    _ when w.EndsWith(".foil", StringComparison.Ordinal) => File.ReadAllBytes(w),
                     _ => throw new InvalidOperationException($"CFDW_MESH_SURVEY_WINGS: '{w}' is not example, tapered or one of {string.Join(", ", FixtureWings)}")
                 }));
         else
@@ -1002,7 +1094,7 @@ internal static class StructuredWingMeshTests
     /// What the CFD lens asked the probe to record for each mesh (2026-12-16, condition 2): the checkMesh measures, the tripwires, the
     /// layer probe by region and its expansion, the layer growth at the 2 mm handover, the counts, and the written first-cell heights.
     /// </summary>
-    private static string Detail(StructuredWingMeshData mesh, double firstCell, OpenFoamQuality q, (string Name, string Type, int Start, int Count) wing, WallLayerReport? layers)
+    private static string Detail(StructuredWingMeshData mesh, double firstCell, StructuredMeshQuality q, (string Name, string Type, int Start, int Count) wing, WallLayerReport? layers)
     {
         var o = new StructuredWingMesh.Options();
         double h1 = 2 * firstCell, length = Math.Max(new DomainExtents().UpstreamChords + 0.25, new DomainExtents().VerticalChords) * StructuredWingMesh.Options.ReferenceChordMeters;
@@ -1014,7 +1106,7 @@ internal static class StructuredWingMeshTests
         static string I(FormattableString f) => FormattableString.Invariant(f);
         return I($"aspect {q.MaxAspectRatio:0.0}, skewness {q.MaxSkewness:0.000}, non-orthogonality {q.MaxNonOrthogonality:0.00}, min weight {q.MinWeight:0.0000}, face tets {q.FaceTetFailures}, non-positive volumes {q.NonPositiveVolumes}")
             + FormattableString.Invariant($" | pole fan: arc {mesh.PoleFan.FanArc * 1000:0.###} mm, pole {mesh.PoleFan.PoleAngleDegrees:0.###} deg, lines {mesh.PoleFan.LinesIntoPole}, first seam gap {mesh.PoleFan.FirstSeamGap * 1000:0.####} mm, LE arc {mesh.PoleFan.LeArcDegrees:0.###} deg")
-            + " | worst: " + q.Where
+            + " | worst: " + Places(mesh, q)
             + I($" | tilt outer {q.OuterTipTilt:0.0}, corner {q.CornerTilt:0.0}")
             + I($" | layers: {regions}; expansion p95 {layers?.ExpansionRatioP95:0.0000}, max {layers?.ExpansionRatioMax:0.0000}; growth at the handover {handover:0.000} (layer {j1}, example's root chord)")
             + I($" | cells {mesh.Cells}, core cells per line {mesh.CoreCells}, radial cells {mesh.RadialCells}, wing stations {mesh.WingStations}, stations {mesh.Stations}")
@@ -1062,185 +1154,57 @@ internal static class StructuredWingMeshTests
         return (edge, cap, cornerEdge, cornerCap, edgeMax, inboardMin, capMax, cornerEdgeMax, cornerCapMax, heights[count / 2]);
     }
 
-    /// <summary>OpenFOAM ESI's geometry (primitiveMesh face and cell centres) and its checkMesh measures, over the whole mesh.</summary>
-    private sealed record OpenFoamQuality(int NonPositiveVolumes, double MaxNonOrthogonality, int FaceTetFailures, double MaxAspectRatio, double MinWeight, double MaxSkewness, double[] TripleVolumes, double OuterTipTilt, double CornerTilt, string Where)
+    /// <summary>
+    /// Where each worst value sits, for a mesher change aimed at it: the block, the column's indices, mm from the tip's leading edge in x and z
+    /// and past the tip in y; then the sizes in um of the cell on each side of the face, in x (chordwise), y (the station step) and z (thickness
+    /// for a cap or core cell; a C cell's thickness is along its wall normal), and the wall cell's height under a C column at the tip's station.
+    /// </summary>
+    private static string Places(StructuredWingMeshData m, StructuredMeshQuality q)
     {
-        internal static OpenFoamQuality Measure(StructuredWingMeshData m)
-        {
-            int nf = m.Faces, nc = m.Cells, ni = m.Neighbour.Length;
-            var fc = new double[3 * nf];
-            var fa = new double[3 * nf];
-            for (int f = 0; f < nf; f++)
-            {
-                int s = m.FaceStart[f], n = m.FaceStart[f + 1] - s;
-                double cx = 0, cy = 0, cz = 0;
-                for (int i = 0; i < n; i++) { int p = m.FaceNodes[s + i]; cx += m.X[p]; cy += m.Y[p]; cz += m.Z[p]; }
-                cx /= n; cy /= n; cz /= n;
-                double sx = 0, sy = 0, sz = 0, sa = 0, ax = 0, ay = 0, az = 0;
-                for (int i = 0; i < n; i++)
-                {
-                    int p = m.FaceNodes[s + i], q = m.FaceNodes[s + (i + 1) % n];
-                    double ex = m.X[q] - m.X[p], ey = m.Y[q] - m.Y[p], ez = m.Z[q] - m.Z[p];
-                    double gx = cx - m.X[p], gy = cy - m.Y[p], gz = cz - m.Z[p];
-                    double nx = ey * gz - ez * gy, ny = ez * gx - ex * gz, nz = ex * gy - ey * gx, a = Math.Sqrt(nx * nx + ny * ny + nz * nz);
-                    sx += nx; sy += ny; sz += nz; sa += a;
-                    ax += a * (m.X[p] + m.X[q] + cx); ay += a * (m.Y[p] + m.Y[q] + cy); az += a * (m.Z[p] + m.Z[q] + cz);
-                }
-                if (sa < 1e-150) { fc[3 * f] = cx; fc[3 * f + 1] = cy; fc[3 * f + 2] = cz; }
-                else { fc[3 * f] = ax / (3 * sa); fc[3 * f + 1] = ay / (3 * sa); fc[3 * f + 2] = az / (3 * sa); }
-                fa[3 * f] = 0.5 * sx; fa[3 * f + 1] = 0.5 * sy; fa[3 * f + 2] = 0.5 * sz;
-            }
-            var est = new double[3 * nc];
-            var count = new int[nc];
-            var closed = new double[3 * nc];
-            void Add(int c, int f)
-            {
-                for (int d = 0; d < 3; d++) { est[3 * c + d] += fc[3 * f + d]; closed[3 * c + d] += Math.Abs(fa[3 * f + d]); }
-                count[c]++;
-            }
-            for (int f = 0; f < nf; f++) { Add(m.Owner[f], f); if (f < ni) Add(m.Neighbour[f], f); }
-            for (int c = 0; c < nc; c++) for (int d = 0; d < 3; d++) est[3 * c + d] /= count[c];
-            var cc = new double[3 * nc];
-            var vol = new double[nc];
-            void Pyramid(int c, int f, double sign)
-            {
-                double v = sign * (fa[3 * f] * (fc[3 * f] - est[3 * c]) + fa[3 * f + 1] * (fc[3 * f + 1] - est[3 * c + 1]) + fa[3 * f + 2] * (fc[3 * f + 2] - est[3 * c + 2]));
-                for (int d = 0; d < 3; d++) cc[3 * c + d] += v * (0.75 * fc[3 * f + d] + 0.25 * est[3 * c + d]);
-                vol[c] += v;
-            }
-            for (int f = 0; f < nf; f++) { Pyramid(m.Owner[f], f, 1); if (f < ni) Pyramid(m.Neighbour[f], f, -1); }
-            int nonPositive = 0, arCell = 0, noFace = 0, skewFace = 0, wFace = 0;
-            double maxAr = 0;
-            for (int c = 0; c < nc; c++)
-            {
-                if (Math.Abs(vol[c]) > 1e-300) for (int d = 0; d < 3; d++) cc[3 * c + d] /= vol[c];
-                else for (int d = 0; d < 3; d++) cc[3 * c + d] = est[3 * c + d];
-                double v = vol[c] / 3;
-                if (v <= 0) { nonPositive++; continue; }
-                double a = closed[3 * c], b = closed[3 * c + 1], e = closed[3 * c + 2];
-                double ar = Math.Max(Math.Max(a, b), e) / (Math.Min(Math.Min(a, b), e) + 1e-150);
-                double arCellValue = Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0));
-                if (arCellValue > maxAr) { maxAr = arCellValue; arCell = c; }
-            }
-            double maxNo = 0, minW = 1, maxSkew = 0, outerTilt = 0, cornerTilt = 0, tip = 0, leX = double.MaxValue, leZ = 0;
-            int outerTiltFace = 0, cornerTiltFace = 0;
-            var wing = m.Patches.Single(p => p.Name == "wing");
-            for (int f = wing.Start; f < wing.Start + wing.Count; f++)
-                for (int i = m.FaceStart[f]; i < m.FaceStart[f + 1]; i++) tip = Math.Max(tip, m.Y[m.FaceNodes[i]]);
-            for (int f = wing.Start; f < wing.Start + wing.Count; f++)
-                for (int i = m.FaceStart[f]; i < m.FaceStart[f + 1]; i++)
-                    if (m.FaceNodes[i] is var p && m.Y[p] == tip && m.X[p] < leX) { leX = m.X[p]; leZ = m.Z[p]; }
-            int tets = 0;
-            for (int f = 0; f < nf; f++)
-            {
-                int o = m.Owner[f];
-                if (f < ni)
-                {
-                    int nb = m.Neighbour[f];
-                    double dx = cc[3 * nb] - cc[3 * o], dy = cc[3 * nb + 1] - cc[3 * o + 1], dz = cc[3 * nb + 2] - cc[3 * o + 2];
-                    double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2];
-                    double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * Math.Sqrt(ax * ax + ay * ay + az * az) + 1e-300);
-                    double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
-                    if (angle > maxNo) { maxNo = angle; noFace = f; }
-                    if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1
-                        && angle > outerTilt)
+        var (fc, cc) = (q.FaceCentres, q.CellCentres);
+        int radial = Math.Max(1, m.RadialCells);
+        string Column(int cell) => m.CellColumn[cell] is var column && column >= m.CoreColumnStart
+            ? FormattableString.Invariant($"core line {(column - m.CoreColumnStart) / Math.Max(1, m.CoreCells)}, cell {(column - m.CoreColumnStart) % Math.Max(1, m.CoreCells)}")
+            : FormattableString.Invariant($"C tau {column / radial}, j {column % radial}");
+        var sought = new Dictionary<int, double[]>();
+        (string What, double[] Centre, int A, int B)[] rows =
+        [
+            ("aspect", cc[(3 * q.AspectCell)..(3 * q.AspectCell + 3)], q.AspectCell, -1), Face("non-orthogonality", q.Faces.NonOrthogonality), Face("skewness", q.Faces.Skewness),
+            Face("min weight", q.Faces.Weight), Face("outer tilt", q.Faces.OuterTilt), Face("corner tilt", q.Faces.CornerTilt)
+        ];
+        (string, double[], int, int) Face(string what, int f) => (what, fc[(3 * f)..(3 * f + 3)], m.Owner[f], f < m.Neighbour.Length ? m.Neighbour[f] : -1);
+        foreach (var (_, _, a, b) in rows)
+            foreach (int cell in new[] { a, b }.Where(c => c >= 0))
+                sought[cell] = [double.MaxValue, double.MaxValue, double.MaxValue, double.MinValue, double.MinValue, double.MinValue];
+        for (int f = 0; f < m.Faces; f++)
+            for (int side = 0; side < (f < m.Neighbour.Length ? 2 : 1); side++)
+                if (sought.TryGetValue(side == 0 ? m.Owner[f] : m.Neighbour[f], out var box))
+                    for (int i = m.FaceStart[f]; i < m.FaceStart[f + 1]; i++)
                     {
-                        outerTilt = angle; outerTiltFace = f;
+                        double[] at = [m.X[m.FaceNodes[i]], m.Y[m.FaceNodes[i]], m.Z[m.FaceNodes[i]]];
+                        for (int d = 0; d < 3; d++) { box[d] = Math.Min(box[d], at[d]); box[3 + d] = Math.Max(box[3 + d], at[d]); }
                     }
-                    if (Math.Abs(ay) > 0.7 * Math.Sqrt(ax * ax + ay * ay + az * az) && Math.Abs(fc[3 * f + 1] - tip) < 0.003
-                        && Math.Sqrt((fc[3 * f] - leX) * (fc[3 * f] - leX) + (fc[3 * f + 2] - leZ) * (fc[3 * f + 2] - leZ)) < 0.0125
-                        && angle > cornerTilt)
-                    {
-                        cornerTilt = angle; cornerTiltFace = f;
-                    }
-                    double dOwn = ax * (fc[3 * f] - cc[3 * o]) + ay * (fc[3 * f + 1] - cc[3 * o + 1]) + az * (fc[3 * f + 2] - cc[3 * o + 2]);
-                    double dNei = ax * (cc[3 * nb] - fc[3 * f]) + ay * (cc[3 * nb + 1] - fc[3 * f + 1]) + az * (cc[3 * nb + 2] - fc[3 * f + 2]);
-                    double w = dNei / (dOwn + dNei);
-                    if (Math.Min(w, 1 - w) < minW) { minW = Math.Min(w, 1 - w); wFace = f; }
-                    // faceSkewness: the miss of the centre line on the face, over the face's reach along the miss (or 0.2 |d|).
-                    double px = fc[3 * f] - cc[3 * o], py = fc[3 * f + 1] - cc[3 * o + 1], pz = fc[3 * f + 2] - cc[3 * o + 2];
-                    double t = (ax * px + ay * py + az * pz) / (ax * dx + ay * dy + az * dz + 1e-300);
-                    double svx = px - t * dx, svy = py - t * dy, svz = pz - t * dz, sv = Math.Sqrt(svx * svx + svy * svy + svz * svz);
-                    double reach = 0.2 * Math.Sqrt(dx * dx + dy * dy + dz * dz) + 1e-300;
-                    if (sv > 0)
-                        for (int i = m.FaceStart[f]; i < m.FaceStart[f + 1]; i++)
-                        {
-                            int p = m.FaceNodes[i];
-                            reach = Math.Max(reach, Math.Abs((svx * (m.X[p] - fc[3 * f]) + svy * (m.Y[p] - fc[3 * f + 1]) + svz * (m.Z[p] - fc[3 * f + 2])) / sv));
-                        }
-                    if (sv / reach > maxSkew) { maxSkew = sv / reach; skewFace = f; }
-                }
-                if (FaceTetsBad(m, f, fc, cc)) tets++;
-            }
-            // Where each worst value sits, for a mesher change aimed at it: mm from the root's LE in x and z, mm past the tip in y, and the
-            // cell's column (below CoreColumnStart a C-grid column, tangential x RadialCells + radial index; from it a core column).
-            string At(double x, double y, double z, int cell) => FormattableString.Invariant(
-                $"x {(x - leX) * 1000:0.###} mm, y {(y - tip) * 1000:0.####} mm from the tip, z {z * 1000:0.###} mm, column {m.CellColumn[cell]}{(m.CellColumn[cell] >= m.CoreColumnStart ? " (core)" : FormattableString.Invariant($" (C: tau {m.CellColumn[cell] / Math.Max(1, m.RadialCells)}, j {m.CellColumn[cell] % Math.Max(1, m.RadialCells)})"))}");
-            // The edge set of each worst cell (the face's owner for a face measure): its extents in x (chordwise), y (the station step) and
-            // z (thickness, for a cap or core cell; a C cell's thickness is along its wall normal), the lens's condition 3.
-            int[] worstCells = [arCell, m.Owner[noFace], m.Owner[skewFace], m.Owner[wFace]];
-            var eLo = new double[12];
-            var eHi = new double[12];
-            Array.Fill(eLo, double.PositiveInfinity);
-            Array.Fill(eHi, double.NegativeInfinity);
-            for (int ef = 0; ef < m.Owner.Length; ef++)
-                for (int ec = 0; ec < 4; ec++)
-                    if (m.Owner[ef] == worstCells[ec] || (ef < m.Neighbour.Length && m.Neighbour[ef] == worstCells[ec]))
-                        for (int ei = m.FaceStart[ef]; ei < m.FaceStart[ef + 1]; ei++)
-                        {
-                            int ep = m.FaceNodes[ei];
-                            double[] ev = [m.X[ep], m.Y[ep], m.Z[ep]];
-                            for (int ea = 0; ea < 3; ea++) { eLo[3 * ec + ea] = Math.Min(eLo[3 * ec + ea], ev[ea]); eHi[3 * ec + ea] = Math.Max(eHi[3 * ec + ea], ev[ea]); }
-                        }
-            string Edges(int ec) => FormattableString.Invariant(
-                $" [extent x {(eHi[3 * ec] - eLo[3 * ec]) * 1e6:G5} um, y {(eHi[3 * ec + 1] - eLo[3 * ec + 1]) * 1e6:G5} um, z {(eHi[3 * ec + 2] - eLo[3 * ec + 2]) * 1e6:G5} um]");
-            string where = $"aspect at {At(cc[3 * arCell], cc[3 * arCell + 1], cc[3 * arCell + 2], arCell)}; non-orthogonality at {At(fc[3 * noFace], fc[3 * noFace + 1], fc[3 * noFace + 2], m.Owner[noFace])}; "
-                + $"skewness at {At(fc[3 * skewFace], fc[3 * skewFace + 1], fc[3 * skewFace + 2], m.Owner[skewFace])}; min weight at {At(fc[3 * wFace], fc[3 * wFace + 1], fc[3 * wFace + 2], m.Owner[wFace])}; "
-                + $"outerTilt at {At(fc[3 * outerTiltFace], fc[3 * outerTiltFace + 1], fc[3 * outerTiltFace + 2], m.Owner[outerTiltFace])}; "
-                + $"cornerTilt at {At(fc[3 * cornerTiltFace], fc[3 * cornerTiltFace + 1], fc[3 * cornerTiltFace + 2], m.Owner[cornerTiltFace])}"
-                + $" | edges: aspect{Edges(0)}; non-orthogonality{Edges(1)}; skewness{Edges(2)}; min weight{Edges(3)}";
-            return new OpenFoamQuality(nonPositive, maxNo, tets, maxAr, minW, maxSkew, vol, outerTilt, cornerTilt, where);
-        }
-
-        // polyMeshTetDecomposition::checkFaceTets: the face-centre tets of each side, then a base point shared by both sides.
-        private static bool FaceTetsBad(StructuredWingMeshData m, int f, double[] fc, double[] cc)
+        var wing = m.Patches.Single(p => p.Name == "wing");
+        // The wall cell of a C column in the last strip before the tip: its volume over its wall face.
+        string WallHeight(int cell)
         {
-            const double tol = 1e-15;
-            int s = m.FaceStart[f], n = m.FaceStart[f + 1] - s, o = m.Owner[f], nb = f < m.Neighbour.Length ? m.Neighbour[f] : -1;
-            (double, double, double) P(int i) { int p = m.FaceNodes[s + i]; return (m.X[p], m.Y[p], m.Z[p]); }
-            var fcen = (fc[3 * f], fc[3 * f + 1], fc[3 * f + 2]);
-            var oc = (cc[3 * o], cc[3 * o + 1], cc[3 * o + 2]);
-            var nc = nb < 0 ? oc : (cc[3 * nb], cc[3 * nb + 1], cc[3 * nb + 2]);
+            if (cell < 0 || m.CellColumn[cell] >= m.CoreColumnStart) return "none";
+            int column = m.CellColumn[cell] / radial * radial, at = -1;
+            for (int f = wing.Start; f < wing.Start + wing.Count; f++)
+                if (m.CellColumn[m.Owner[f]] == column && (at < 0 || fc[3 * f + 1] > fc[3 * at + 1])) at = f;
+            if (at < 0) return "none";
+            int s = m.FaceStart[at], n = m.FaceStart[at + 1] - s;
+            double ax = 0, ay = 0, az = 0;
             for (int i = 0; i < n; i++)
             {
-                if (Quality(P(i), P((i + 1) % n), fcen, oc) > -tol) return true;
-                if (nb >= 0 && Quality(P(i), P((i + 1) % n), fcen, nc) < tol) return true;
+                int a = m.FaceNodes[s + i], b = m.FaceNodes[s + (i + 1) % n];
+                ax += m.Y[a] * m.Z[b] - m.Z[a] * m.Y[b]; ay += m.Z[a] * m.X[b] - m.X[a] * m.Z[b]; az += m.X[a] * m.Y[b] - m.Y[a] * m.X[b];
             }
-            for (int b = 0; b < n; b++)
-            {
-                double worst = double.MaxValue;
-                for (int i = 1; i < n - 1; i++)
-                {
-                    var pa = P((b + i) % n); var pq = P((b + i + 1) % n);
-                    worst = Math.Min(worst, Quality(oc, P(b), pa, pq));
-                    if (nb >= 0) worst = Math.Min(worst, Quality(nc, P(b), pq, pa));
-                }
-                if (worst > tol) return false;
-            }
-            return true;
+            return FormattableString.Invariant($"{q.TripleVolumes[m.Owner[at]] / 3 / (0.5 * Math.Sqrt(ax * ax + ay * ay + az * az)) * 1e6:0.###} um");
         }
-
-        // tetrahedron::quality: signed volume over 8 / (9 sqrt 3) R^3, R the circumradius.
-        private static double Quality((double X, double Y, double Z) a, (double X, double Y, double Z) b, (double X, double Y, double Z) c, (double X, double Y, double Z) d)
-        {
-            double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z, wx = d.X - a.X, wy = d.Y - a.Y, wz = d.Z - a.Z;
-            double vol = (ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx)) / 6.0;
-            double uu = ux * ux + uy * uy + uz * uz, vv = vx * vx + vy * vy + vz * vz, ww = wx * wx + wy * wy + wz * wz;
-            double ox = uu * (vy * wz - vz * wy) + vv * (wy * uz - wz * uy) + ww * (uy * vz - uz * vy);
-            double oy = uu * (vz * wx - vx * wz) + vv * (wz * ux - wx * uz) + ww * (uz * vx - ux * vz);
-            double oz = uu * (vx * wy - vy * wx) + vv * (wx * uy - wy * ux) + ww * (ux * vy - uy * vx);
-            double r = Math.Abs(vol) < 1e-300 ? 1e300 : Math.Min(Math.Sqrt(ox * ox + oy * oy + oz * oz) / Math.Abs(12 * vol), 1e15);
-            return vol / (8.0 / (9.0 * Math.Sqrt(3.0)) * r * r * r + 1e-150);
-        }
+        string Size(int cell) => cell < 0 ? "boundary" : sought[cell] is var b
+            ? FormattableString.Invariant($"{Column(cell)}: {(b[3] - b[0]) * 1e6:G5} x {(b[4] - b[1]) * 1e6:G5} x {(b[5] - b[2]) * 1e6:G5}") : "";
+        return string.Join("; ", rows.Select(r => FormattableString.Invariant(
+            $"{r.What} at x {(r.Centre[0] - q.Tip.LeX) * 1000:0.###}, y {(r.Centre[1] - q.Tip.Y) * 1000:0.####}, z {(r.Centre[2] - q.Tip.LeZ) * 1000:0.###} mm [{Size(r.A)} | {Size(r.B)} um; wall {WallHeight(r.A)}]")));
     }
 }

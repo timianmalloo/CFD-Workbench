@@ -27,6 +27,78 @@ internal static class MeshHashInvarianceTests
         Check("MeshHash_ThinCellSwitch_IsThe30KnotPointFromTheWaterTable", SwitchFromTable);
         Check("FirstLayerHeight_EnvelopeCorners_SpeedWaterAngle_Pinned", EnvelopeCorners);
         Check("MeshGateFailure_StructuredRoute_AdviceNamesOnlyActionsThatExist", MeshAdvice);
+        Check("CfdRunShape_ARunSavedBeforeTheField_IsIntact_AndComputedOnReading", ShapeOfAnOldRun);
+        Check("Pipeline_SquaredTip_IsNotSolvedUnlessAPersonAsked", SquaredTip);
+    }
+
+    /// <summary>
+    /// FR-200: a run saved before the field (the project was written by main at b80e9ae1) stays intact and saves to the same bytes; its deviation is
+    /// computed on reading where its mesh can be named, and is "not recorded" where it cannot.
+    /// </summary>
+    private static void ShapeOfAnOldRun()
+    {
+        byte[] saved = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "cfd-runs", "run-before-deviation.cfdw"));
+        using var session = new AuthoringSession();
+        session.Reopen(saved);
+        Equal(true, NativeProject.Encode(session.Envelope()).AsSpan().SequenceEqual(saved), "the project saves to the same bytes");
+        var ledger = session.ReadCfdLedger();
+        var old = ledger.Runs.Single();
+        Equal(CfdRecordIntegrity.Intact, old.Integrity, "the old run");
+        Equal(true, old.Run.ShapeDeviation is null, "it has no deviation of its own");
+        var (shape, after) = CfdRunShape.Of(old.Run, session);
+        Equal(true, after && shape is { MesherRevision: 5, TipAdapted: false } && WingShapeRule.Worst(shape)!.MaxMeters < 1e-5, "computed after the run");
+        Equal(null, CfdRunProjection.ProjectLedger(ledger, session).Single().ShapeLine, "the example is on its drawing");
+        Equal(WingShapeCopy.NotRecorded, CfdRunProjection.ProjectLedger(ledger).Single().ShapeLine, "with no revisions at hand");
+        // The same run on revision 4 of the mesher, whose plain tips stand; and on a mesh that no default setup gives.
+        var model = CfdCaseModels.WingRun(session, old.Run.Op, old.Run.Water);
+        Equal(4, CfdRunShape.Of(old.Run with { MeshHash = model.MeshHashAt(4) }, session).Shape?.MesherRevision, "a plain tip of revision 4");
+        Equal((null, false), CfdRunShape.Of(old.Run with { MeshHash = new string('a', 64) }, session), "a mesh with no name");
+    }
+
+    /// <summary>
+    /// FR-200, Ruling 436: a tip that the mesh would square off by more than 3 mm is not solved unless a person asked. Asked, the run goes on, its
+    /// record holds the consent and the distance, its convergence is of the meshed shape, and the mesh gate judges it like any other.
+    /// </summary>
+    private static void SquaredTip()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-squared-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = new AuthoringSession();
+            session.Open(File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "mesh-wings", "closing-tip-C.foil")), Guid.NewGuid().ToString("D"), true);
+            var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt));
+            CfdRunRecord Go(bool accept, CfdRunStartNote? note = null, MeshMetrics? metrics = null)
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+                return new CfdCasePipelineService(session, new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true, metrics))
+                    .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, startNote: note, acceptSquaredTip: accept).GetAwaiter().GetResult().Run;
+            }
+            var refused = Go(accept: false);
+            Equal((CfdRunState.Failed, WingShapeRule.RefusalCode), (refused.CurrentState, refused.Events[^1].Code), "nobody asked");
+            Equal(false, Directory.Exists(root), "nothing was staged");
+            Equal(true, WingShapeRule.NeedsAsking(refused.ShapeDeviation) && refused.Events[^1].Reason == WingShapeCopy.Refusal(refused.ShapeDeviation!), refused.Events[^1].Reason ?? "no reason");
+            Console.WriteLine("SHAPE closing-tip-C " + refused.Events[^1].Reason);
+
+            var solved = Go(accept: true);
+            Equal(CfdRunState.Completed, solved.CurrentState, "a person asked");
+            Equal((WingShapeRule.AcceptedCode, WingShapeRule.AcceptedReason), (solved.Events[0].Code, solved.Events[0].Reason), "the consent");
+            Equal(true, WingShapeRule.Accepted(solved) && !WingShapeRule.Accepted(refused), "read back");
+            Equal(true, CfdRunProjection.ConvergedLabel(solved, intact: true)?.StartsWith(WingShapeCopy.ConvergedOnMeshedShape, StringComparison.Ordinal), "its convergence");
+            var both = Go(accept: true, new CfdRunStartNote("SETUP-NOTE", "beyond a limit"));
+            Equal(("SETUP-NOTE", WingShapeRule.AcceptedCode), (both.Events[0].Code, both.Events[1].Code), "a setup note keeps the first event");
+            Equal(true, WingShapeRule.Accepted(both), "read back beside a setup note");
+            var gated = Go(accept: true, metrics: CfdWorkbench.Tests.Shared.CfdRunFakes.GoodMeshMetrics() with { MaxNonOrthogonalityDeg = 71 });
+            Equal((CfdRunState.Failed, "MESH-GATE-FAIL"), (gated.CurrentState, gated.Events[^1].Code), "the consent passes no limit of the gate");
+            // The record goes through a saved project, and a region with an unknown name does not.
+            using var again = new AuthoringSession();
+            again.Reopen(NativeProject.Encode(session.Envelope()));
+            Equal(true, again.ReadCfdLedger().Runs.All(r => r.Integrity == CfdRecordIntegrity.Intact && r.Run.ShapeDeviation is not null), "saved and read");
+            var wrong = solved with { ShapeDeviation = solved.ShapeDeviation! with { Regions = [solved.ShapeDeviation.Regions[0] with { Region = "wingtip" }] } };
+            Equal("DOC-SCHEMA", Assert(() => CfdRunRecords.CheckStore(new CfdRecords([wrong], [], []), _ => true)), "an unknown region");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+
+        static string? Assert(Action act) { try { act(); return null; } catch (ContractError e) { return e.Code; } }
     }
 
     /// <summary>FR-216: the advice offered surface layers, a refinement level and a "Draft version", none of which the structured wing case has.</summary>

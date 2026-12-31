@@ -1868,6 +1868,16 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2055 | The mesh has no quality controls: it follows the section. Change the section's profile or chord, then choose Run. — proposed — ms-r2, 2026-12-29 (FR-216: a 2D section's mesh is refused; `CfdRunProjection.MeshGateNextStep`) |
 | COPY-2056 | The first cell on the wall is too tall for this speed. Lower the speed, then choose Run. — proposed — ms-r2, 2026-12-29 (FR-216: only the y+ rows failed, and y+ was measured; `CfdRunProjection.MeshGateNextStep`) |
 | COPY-2057 | To check one section instead, choose 2D section (root station). — proposed — ms-r2, 2026-12-29 (FR-216: follows COPY-2050, COPY-2054 and COPY-2056 on a 3D wing; `CfdRunProjection.MeshGateNextStep`) |
+| COPY-2058 | Solved on a squared tip, {0} mm from the design. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: a run whose meshed tip is more than 0.3 mm from the drawing) |
+| COPY-2059 | (computed after the run) — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: added inside COPY-2058, 2064 and 2067 when an old run's deviation is computed on reading) |
+| COPY-2060 | Deviation from the design not recorded. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: a 3D run whose deviation is neither recorded nor computable) |
+| COPY-2061 | Not compared: {0} was solved on a squared tip, {1} mm from the design. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: in place of a comparison of two wings, over 1 mm; the words after was are those of COPY-2058, 2064 or 2067) |
+| COPY-2062 | Not solved: the mesh would square off this tip, {0} mm from the design. The result would be for another shape. Choose a wider tip, or choose Solve the squared tip. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: over 3 mm no solve starts unless a person asks) |
+| COPY-2063 | Converged on the meshed shape, not the design: {0} — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: in place of Converged: for a run over 0.3 mm; the rest is today's label) |
+| COPY-2064 | Solved on a shape {0} mm from the design. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: the largest distance is not at the tip) |
+| COPY-2065 | Not compared: deviation from the design not recorded. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: a comparison with a run of COPY-2060) |
+| COPY-2066 | Not compared: the two runs were meshed by different meshers. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: until one control wing is solved by both) |
+| COPY-2067 | Solved with an open tip, {0} mm from the design. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: the largest distance is the rounded cap, which the mesh leaves out) |
 | COPY-1980 | Thickness at `<station>` — proposed — st-r2b, 2026-12-30 (Ruling 390: the edited station's thickness field; `SectionThickness.Label`) |
 | COPY-1981 | % chord · mm; All stations · This station (All stations at the start) — proposed — st-r2b, 2026-12-30 (the field's unit switch, and the choice of Ruling 420; `SectionThickness.Unit`, `SectionThickness.Scope`) |
 | COPY-1982 | Thicken 0.5 (button) · Thicken by 0.5 % chord · Thicken by 0.5 mm · Thicken all stations by 0.5 % chord · Thicken all stations by 0.5 mm at `<station>` (its tooltip, Section ▾, the Section menu, the palette) — proposed — st-r2b, 2026-12-30 (`SectionThickness.StepTitle`) |

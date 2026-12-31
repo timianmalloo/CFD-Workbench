@@ -6,7 +6,7 @@ out=${1:?out folder}; cells=${2:?first cells}; shift 2
 cd "$(dirname "$0")/../../.." || exit 2
 mkdir -p "$out"; rc=0
 for wing in "$@"; do
-  file="$out/$wing-${cells//,/_}.log"
+  file="$out/$(basename "$wing" .foil)-${cells//,/_}.log"
   grep -q '^SURVEY-COUNT' "$file" 2>/dev/null && { echo "kept $wing"; continue; }
   CFDW_MESH_SURVEY="$cells" CFDW_MESH_SURVEY_WINGS="$wing" CFD_TEST_ONLY=StructuredWingMesh_Survey \
     ${HEAVY:-} tests/CfdWorkbench.Core.Tests/bin/Release/net10.0/CfdWorkbench.Core.Tests.exe --harness > "$file" 2>&1

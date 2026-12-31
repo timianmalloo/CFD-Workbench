@@ -170,7 +170,7 @@ public sealed record TypedCaseModel(
     public string ComputeMeshHash() => MeshHashAt(MesherRevision(EffectiveMesh.Mesher));
 
     /// <summary>The mesh hash of this case at a given <see cref="MesherRevision"/>: at an earlier one, what a run saved then recorded.</summary>
-    internal string MeshHashAt(int mesherRevision)
+    public string MeshHashAt(int mesherRevision)
     {
         ValidateInputs();
         var dom = EffectiveDomain;

@@ -123,6 +123,15 @@ public sealed record CfdRunStateEvent(
     string? Reason = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ElapsedMs = null);
 
+/// <summary>The largest distance in one region of the wing (m), its share of the drawn section's largest thickness there, and its place.</summary>
+public sealed record CfdShapeRegion(string Region, double MaxMeters, double? ShareOfLocalThickness, double Eta, double ChordFraction);
+
+/// <summary>
+/// How far the meshed wall is from the drawn wing, by region (FR-200): a fact of the run, measured before it was meshed. The largest is read from
+/// the regions, and what follows from it is <see cref="WingShapeRule"/>'s. <paramref name="MeasureVersion"/>: <see cref="WingShapeDeviation.MeasureVersion"/>.
+/// </summary>
+public sealed record CfdShapeDeviation(string Mesher, int MesherRevision, bool TipAdapted, double? CapRatio, IReadOnlyList<CfdShapeRegion> Regions, int MeasureVersion);
+
 public sealed record CfdRunRecord(
     string RunId,
     string? PriorRunId,
@@ -142,7 +151,8 @@ public sealed record CfdRunRecord(
     CfdRunResources Resources,
     CfdCheckpointRecord? Checkpoint,
     IReadOnlyList<CfdRunStateEvent> Events,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdSectionSummary? Section = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdSectionSummary? Section = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdShapeDeviation? ShapeDeviation = null)
 {
     /// <summary>Derived current state (DM7): always the last event in the append-only transition log.</summary>
     [JsonIgnore]
@@ -411,6 +421,19 @@ public static class CfdRunRecords
                 RequireFinite(r.FractionAtLeast20, r.FractionAtLeast10);
             foreach (var f in mg.Failures)
                 RequireFinite(f.Observed, f.Threshold);
+        }
+
+        if (run.ShapeDeviation is { } shape)
+        {
+            Guard.Require(Present(shape.Mesher, shape.Regions) && shape is { MesherRevision: > 0, MeasureVersion: > 0, Regions.Count: > 0 }, "DOC-SCHEMA");
+            RequireFinite(shape.CapRatio);
+            Guard.Require(shape.Regions.Select(r => r?.Region).Distinct().Count() == shape.Regions.Count, "DOC-SCHEMA");
+            foreach (var r in shape.Regions)
+            {
+                Guard.Require(r is not null && WingShapeDeviation.Regions.Contains(r.Region) && r.MaxMeters >= 0, "DOC-SCHEMA");
+                RequireFinite(r!.MaxMeters, r.Eta, r.ChordFraction);
+                RequireFinite(r.ShareOfLocalThickness);
+            }
         }
 
         if (run.ResidualSummary is { } rs)
