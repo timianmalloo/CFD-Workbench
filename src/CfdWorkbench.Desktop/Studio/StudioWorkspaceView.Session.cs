@@ -116,8 +116,9 @@ public sealed partial class StudioWorkspaceView
             stage1History.Clear();
             activeEditGrill = null;
             lastObservedSurfaceHash = null;
+            StopVerdict();
             localEvalCache.Clear();
-            latestLocalEval = null;
+            (latestLocalEval, latestVerdictKey, sizingWaits) = (null, null, null);
         }
         streamEntries.Clear();
         terminalHistory = new();
@@ -262,6 +263,10 @@ public sealed partial class StudioWorkspaceView
         }
         else if (latestLocalEval is { } local && local.SurfaceHash == hash)
         {
+            // The point first: a later reader compares two of these at one speed only.
+            Add("Speed", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn", "local");
+            Add("Angle", local.AlphaDeg, "°", "local");
+            Add("Water temperature", local.Water?.TemperatureC, "°C", "local");
             Add("Lift", local.LiftNewtons, "N", "local");
             Add("Drag", local.TotalDragNewtons, "N", "local");
             Add("Takeoff", local.TakeoffKnots, "kn", "local");

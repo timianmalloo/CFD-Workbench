@@ -1,0 +1,185 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Desktop.Studio;
+using static CfdWorkbench.Desktop.Tests.ExportTests;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+/// <summary>ST r6 (Rulings 424 and 425): the local verdict on the view is at a speed of the brief, says what it is, and is worked out beside the window.</summary>
+internal static class StudioVerdictTests
+{
+    public static void Run()
+    {
+        DesktopChecks.Check("StudioVerdict_FlaggedStandsBesideTheChecked", HumansCase);
+        DesktopChecks.Check("StudioVerdict_EverySurfaceHoldsOnePoint", OnePoint);
+        DesktopChecks.Check("StudioVerdict_WindowAnswersWhileItRuns", WindowAnswers);
+        DesktopChecks.Check("StudioVerdict_ANewerEditCancelsTheOlderRun", NewerEditCancels);
+        DesktopChecks.Check("StudioVerdict_ANewBriefReplacesTheEstimate", NewBriefReplaces);
+        DesktopChecks.Check("StudioVerdict_TwoSpeedsAreNotCompared", NotCompared);
+        DesktopChecks.Check("StudioVerdict_OneUnitThatOfTheSetting", OneUnit);
+    }
+
+    private static string HumansPrompt([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        File.ReadAllText(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "wing-brief", "human-prompt-2026-12-30.txt")).ReplaceLineEndings(" ");
+
+    private static StudioCommandOutcome Do(StudioWorkspaceView studio, string command)
+    {
+        var outcome = Wait(studio.ExecuteCommandAsync(command));
+        Require(outcome.Succeeded, $"{command}: {outcome.ReceiptLine}");
+        return outcome;
+    }
+
+    /// <summary>A seeded downwind wing with a brief of its own speeds.</summary>
+    private static void WithSeed(string brief, Action<WorkbenchController, StudioWorkspaceView> check, string preset = "downwind") => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    {
+        Do(studio, $"/seed {preset} --acknowledge-flagged");
+        if (brief.Length > 0) Do(studio, "/wing brief " + brief);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        check(controller, studio);
+    });
+
+    private static string[] Texts(StudioWorkspaceView studio, string name) =>
+        [.. studio.FindControl<Control>(name)!.GetSelfAndLogicalDescendants().OfType<TextBlock>().Where(t => t.IsVisible && !string.IsNullOrWhiteSpace(t.Text)).Select(t => t.Text!)];
+
+    /// <summary>A picture for the reader when <c>CFD_SHOT_DIR</c> names a folder; the check does not read it.</summary>
+    private static void Picture(StudioWorkspaceView studio, string name)
+    {
+        if (Environment.GetEnvironmentVariable("CFD_SHOT_DIR") is not { Length: > 0 } folder) return;
+        var window = (Window)TopLevel.GetTopLevel(studio)!;
+        (studio.Width, studio.Height, window.Width, window.Height) = (1500, 1700, 1500, 1700);
+        for (int i = 0; i < 20; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(20); }
+        using var bitmap = new RenderTargetBitmap(new PixelSize(1500, 1700));
+        bitmap.Render(window);
+        bitmap.Save(Path.Combine(folder, name + ".png"));
+    }
+
+    /// <summary>The human's brief from text to verdict: 10 to 20 kn, 90 kg, 22 °C, on the wing that the recipe gives.</summary>
+    private static void HumansCase() => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    {
+        Do(studio, "/wing brief " + HumansPrompt());
+        Do(studio, "/wing strategize --structured-only");
+        Do(studio, "/wing goal-seek --budget 1");
+        var wing = studio.ActiveWingGoalSeek!.Candidates.First(c => c.Feasible && c.Misses < 2);
+        Do(studio, "/wing promote " + wing.CandidateSlug);
+        Do(studio, "/verdict --offline");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Picture(studio, "verdict-humans-case");
+        var local = studio.LatestLocalEvaluation!;
+        var point = local.Point!;
+        string line = studio.FindControl<TextBlock>("VerdictPointText")!.Text!;
+        Console.WriteLine("ST-R6 " + wing.CandidateSlug + ": " + string.Join(" / ", Texts(studio, "VerdictSurface")));
+        Require(point.SpeedKn is > 10 and < 20 && local.TotalDragNewtons is > 0, $"a checked drag inside 10 to 20 kn: {point.SpeedKn} kn, {local.DragNotAssessed}");
+        Require(line.Contains("inside your 10 to 20 kn", StringComparison.Ordinal) && line.Contains("the angle at which the front wing alone carries", StringComparison.Ordinal) && line.EndsWith("salt water, 22 °C", StringComparison.Ordinal), line);
+        string rows = string.Join("\n", Texts(studio, "VerdictGoalRows"));
+        Require(rows.Contains("At 20 kn, the top of your range: front wing drag ", StringComparison.Ordinal) && rows.Contains(", computed, not validated. ", StringComparison.Ordinal), "the flagged line: " + rows);
+        Require(!rows.Contains("Reynolds", StringComparison.Ordinal) && !rows.Contains("Ncrit", StringComparison.Ordinal), "the terms of the method stand behind Details: " + rows);
+        Require(studio.FindControl<Expander>("VerdictDetails") is { IsVisible: true, IsExpanded: false }, "Details is there and closed");
+        Require(studio.FindControl<TextBlock>("VerdictNotCheckedText") is { IsVisible: true, Text: { } not } && not.Contains("sharp trailing edge", StringComparison.Ordinal), "what was not checked");
+        Require(!rows.Contains("Met", StringComparison.Ordinal) || !rows.Contains("High cruise", StringComparison.Ordinal), "a ratio without a target is no met target");
+    });
+
+    /// <summary>The verdict, the table, /analyze, the ledger and a new decision name one speed and one angle.</summary>
+    private static void OnePoint() => WithSeed("90 kg rider, 10 to 18 kn, water 22 °C", (controller, studio) =>
+    {
+        Do(studio, "/verdict --offline");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        var local = studio.LatestLocalEvaluation!;
+        string kn = FormattableString.Invariant($"{local.Point!.SpeedKn:0.##} kn");
+        Require(local.Point.SpeedKn == 13.5, $"the middle of the downwind band: {kn}");
+        string shown = studio.FindControl<TextBlock>("VerdictPointText")!.Text!, analyzed = Do(studio, "/analyze").ReceiptLine;
+        Require(shown.StartsWith(kn, StringComparison.Ordinal), "the view: " + shown);
+        Require(analyzed.Contains(shown, StringComparison.Ordinal) && analyzed.Contains($"Accepted foil at {kn}", StringComparison.Ordinal), "/analyze: " + analyzed);
+        var ledger = StudioOrchestrator.BuildLedger(local, null, null);
+        Require(ledger.Any(f => f.Name == "speed (kn)" && Math.Abs(f.Value - 13.5) < 1e-6) && ledger.Any(f => f.Name == "water temperature" && f.Value == 22), "the ledger");
+        Do(studio, "/edit tip-chord 40mm");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Do(studio, "/edit tip-chord 42mm");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        var metrics = controller.ActiveSession.ReadStudioSession()!.Decisions!.Last(d => d.KeyMetrics is { Count: > 0 } m && m.Any(f => f.Source == "local")).KeyMetrics!;
+        Require(metrics.Any(f => f.Name == "Speed" && Math.Abs(f.Value - 13.5) < 1e-6) && metrics.Any(f => f.Name == "Angle"), "a new decision stores its point: " + string.Join(", ", metrics.Select(m => m.Name)));
+    });
+
+    private static void WindowAnswers()
+    {
+        foreach (string command in new[] { "/verdict --offline", "/analyze", "/seed surf --acknowledge-flagged", "/edit tip-chord 44mm" })
+            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+            {
+                // /verdict and /analyze are asked while the verdict of the seeded wing is still in work.
+                if (!command.StartsWith("/seed", StringComparison.Ordinal)) Do(studio, "/seed downwind --acknowledge-flagged");
+                if (command.StartsWith("/edit", StringComparison.Ordinal)) StudioDesktopTests.WaitIdle(controller, studio);
+                var clock = Stopwatch.StartNew();
+                long ticks = 0, worst = 0, last = 0;
+                bool sawWork = false;
+                var task = studio.ExecuteCommandAsync(command);
+                while (!task.IsCompleted || studio.IsWorkingOutVerdict)
+                {
+                    Dispatcher.UIThread.Post(() => ticks++);
+                    Dispatcher.UIThread.RunJobs();
+                    sawWork |= studio.IsWorkingOutVerdict && studio.LatestLocalEvaluation is null;
+                    long now = clock.ElapsedMilliseconds;
+                    if (studio.IsWorkingOutVerdict) worst = Math.Max(worst, now - last);
+                    last = now;
+                    Thread.Sleep(10);
+                    Require(clock.Elapsed < TimeSpan.FromSeconds(60), command + " did not end");
+                }
+                Console.WriteLine($"MARGIN verdict-off-thread {command}: {ticks} ticks, worst gap {worst} ms of 400, {clock.ElapsedMilliseconds} ms");
+                Require(sawWork, command + " showed no work: the verdict ran on the window's thread");
+                Require(ticks >= 20 && worst < 400, $"{command} starved the window: {ticks} ticks, worst gap {worst} ms");
+            });
+    }
+
+    private static void NewerEditCancels() => WithSeed("", (controller, studio) =>
+    {
+        Do(studio, "/edit tip-chord 44mm");
+        var older = studio.VerdictWork;
+        Require(studio.IsWorkingOutVerdict && studio.LatestLocalEvaluation is null, "the older answer is gone while the new one is worked out");
+        Do(studio, "/edit tip-chord 46mm");
+        Require(older.IsCompleted, "the older run ends when a newer edit comes");
+        string current = controller.Inspection!.Authored.Binding.SurfaceHash!;
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.LatestLocalEvaluation?.SurfaceHash == current, "the verdict is of the newer shape");
+    });
+
+    private static void NewBriefReplaces() => WithSeed("90 kg rider, 10 to 18 kn, water 15 °C", (controller, studio) =>
+    {
+        var first = studio.LatestLocalEvaluation!;
+        Do(studio, "/wing brief 90 kg rider, cruise 12 kn, water 15 °C");
+        Require(!ReferenceEquals(studio.LatestLocalEvaluation, first), "the older verdict stands for the newer brief");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.LatestLocalEvaluation!.Point!.SpeedKn == 12 && first.Point!.SpeedKn == 13.5, $"12 kn after 13.5: {studio.LatestLocalEvaluation.Point.SpeedKn}");
+    });
+
+    private static void NotCompared() => WithSeed("90 kg rider, 10 to 18 kn, water 15 °C", (controller, studio) =>
+    {
+        Do(studio, "/edit tip-chord 44mm");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Do(studio, "/edit tip-chord 45mm");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        string same = Do(studio, "/analyze").ReceiptLine;
+        Require(!same.Contains("Not compared", StringComparison.Ordinal), "one speed is compared: " + same);
+        var decision = controller.ActiveSession.ReadStudioSession()!.Decisions!.Last();
+        var lines = StudioExplainBuilder.DecisionLines(decision, null, 16);
+        Require(lines.Any(l => l.StartsWith("Not compared: this wing is at 16 kn, the last decision at 13.5 kn. ", StringComparison.Ordinal)) && !lines.Any(l => l.StartsWith("Drag", StringComparison.Ordinal) || l.StartsWith("Lift", StringComparison.Ordinal)), string.Join(" / ", lines));
+        var old = decision with { KeyMetrics = [new("Lift", 3000, "N", "local"), new("Drag", 40, "N", "local"), new("Glide", 30, "", "local")] };
+        Require(string.Join(" / ", StudioExplainBuilder.DecisionLines(old)) == "Lift 3000 N, speed not recorded. Drag not shown: older drags could leave out a part of the wing.", string.Join(" / ", StudioExplainBuilder.DecisionLines(old)));
+    });
+
+    private static void OneUnit() => WithSeed("90 kg rider, 10 to 20 kn, water 22 °C", (controller, studio) =>
+    {
+        Do(studio, "/verdict --offline");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        string Shown() => studio.FindControl<TextBlock>("VerdictPointText")!.Text + "\n" + string.Join("\n", Texts(studio, "VerdictGoalRows"));
+        string unit = Labels.ForceUnit(controller.UnitPreferences);
+        Require(unit == "kg" && Shown().Contains("carries 90 kg", StringComparison.Ordinal) && !Shown().Contains(" N ", StringComparison.Ordinal) && !Shown().Contains(" N.", StringComparison.Ordinal), $"one unit, {unit}: {Shown()}");
+        studio.FindControl<Button>("StudioUnitsToggleButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Require(Shown().Contains(" lb", StringComparison.Ordinal) && !Shown().Contains(" kg", StringComparison.Ordinal), "the other unit: " + Shown());
+    });
+}

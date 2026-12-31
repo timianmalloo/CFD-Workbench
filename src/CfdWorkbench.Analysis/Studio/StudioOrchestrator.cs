@@ -66,6 +66,8 @@ public sealed record StudioLocalEvaluation(
     public WaterRecord? Water { get; init; }
     /// <summary>The point of the local verdict; null for an estimate at a point that somebody else chose, such as that of a 3D run.</summary>
     public StudioVerdictPoint? Point { get; init; }
+    /// <summary>What stands beside the verdict; null until it is worked out.</summary>
+    public StudioVerdictScreens? Screens { get; init; }
     /// <summary>Why the first strip without a section drag has none, and the range of the strips' Reynolds numbers.</summary>
     internal string? MissingDragCode { get; init; }
     internal double LowestReynolds { get; init; }
@@ -710,7 +712,7 @@ public sealed class StudioOrchestrator
     /// <param name="localAtFlow">The local estimate at the flow's own point (<see cref="EvaluateAt"/>). A 3D result is compared with no other:
     /// between two speeds or angles the difference is mostly the change of point.</param>
     public static StudioNarrativeInput BuildNarrativeInput(StudioLocalEvaluation local, FlowArtifactBundle? flow, FoilReq2Document? foilReq, string revisionLabel,
-        StudioLocalEvaluation? localAtFlow = null)
+        StudioLocalEvaluation? localAtFlow = null, UnitPreferences? units = null)
     {
         ArgumentNullException.ThrowIfNull(local);
         var beside = flow is null ? local : SamePoint(localAtFlow, flow) ?? SamePoint(local, flow);
@@ -734,7 +736,8 @@ public sealed class StudioOrchestrator
             CfdSpeedKnots: flow?.Provenance.SpeedMps / DisciplinePresets.KnotsToMps,
             CfdAlphaDeg: flow?.Provenance.AlphaDeg,
             LocalPoint: beside is null ? null : LocalPoint(beside),
-            LocalDragNotAssessed: beside?.DragNotAssessed);
+            LocalDragNotAssessed: beside?.DragNotAssessed,
+            LocalWords: StudioVerdictWords.Of(local, units));
 
         static StudioLocalEvaluation? SamePoint(StudioLocalEvaluation? at, FlowArtifactBundle flow) =>
             at is not null && at.SurfaceHash == flow.Provenance.SurfaceHash && Math.Abs(at.SpeedMps / flow.Provenance.SpeedMps - 1) < 0.002 &&
@@ -813,6 +816,36 @@ public sealed class StudioOrchestrator
             Add("lift", local.LiftNewtons, "N", source);
             Add("drag", local.TotalDragNewtons, "N", source);
             Add("load", local.LoadNewtons, "N", source);
+            Add("water temperature", local.Water?.TemperatureC, "°C", source);
+            if (local.Point is { } point)
+            {
+                Add("speed (stated)", point.SpeedKn, "kn", source);
+                Add("cruise band, low end", point.BandMinKn, "kn", source);
+                Add("cruise band, high end", point.BandMaxKn, "kn", source);
+                foreach (var (name, range) in new[] { ("stated range", point.Stated.Range), ("stated cruise", point.Stated.Cruise) })
+                {
+                    Add(name + ", low end", range?.LowKn, "kn", source);
+                    Add(name + ", high end", range?.HighKn, "kn", source);
+                }
+                Add("stated speed without a drag", point.PassedOver?.SpeedKn, "kn", source);
+                Add("lowest speed the method can assess", point.Span?.LowKn, "kn", source);
+                Add("highest speed the method can assess", point.Span?.HighKn, "kn", source);
+                Add("rider", point.Load?.RiderKg, "kg", source);
+                Add("gear", point.Load?.GearKg, "kg", source);
+            }
+            foreach (var flagged in local.Screens?.Flagged ?? [])
+                if (flagged.Drag is WingSpeedDrag.Flagged { Drag: var drag })
+                {
+                    string at = string.Create(CultureInfo.InvariantCulture, $"drag at {flagged.SpeedKn:0.##} kn, computed, not validated");
+                    Add(at + " (more disturbed inflow)", drag.DragNcrit2N, "N", source);
+                    Add(at + " (less disturbed inflow)", drag.DragNcrit4N, "N", source);
+                }
+            if (local.Screens?.Governing is { } pressure)
+            {
+                Add("pressure margin", pressure.Margin, "", source);
+                Add("speed of the pressure screen", pressure.SpeedKn, "kn", source);
+                Add("depth of the pressure screen", local.Screens.DepthMeters, "m", source);
+            }
             if (local.Stiffness is { } st)
             {
                 const string sizing = "stiffness sizing estimate";

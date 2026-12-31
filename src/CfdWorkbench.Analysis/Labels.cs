@@ -268,13 +268,10 @@ public static class Labels
     public static string BracketOutsideNcrit(double ncrit) => $"Outside the checked range — Ncrit {Number(ncrit, "0.##")} is beyond 2 to 9. Computed, not validated."; // COPY-363
     public const string BracketOutsideFamily = "Outside the checked range — the surrogate is checked on NACA 0012 only. Computed, not validated."; // COPY-364
     /// <summary>The one line of a wing drag above the checked range (Ruling 425). The pair never stands without the sentence that it is no error band.</summary>
-    /// <param name="place">What the speed is to the person, with its comma; empty on the command line.</param>
-    public static string FlaggedWingDrag(double knots, FlaggedSectionDrag drag, string place = "") => string.Create(CultureInfo.InvariantCulture, // COPY-2360
-        $"At {knots:0.##} kn{place}: front wing drag {drag.DragNcrit2N:0.0} N or {drag.DragNcrit4N:0.0} N, computed, not validated. " +
-        $"{FlaggedPair}" +
+    public static string FlaggedWingDrag(double knots, FlaggedSectionDrag drag) => string.Create(CultureInfo.InvariantCulture, // COPY-2360
+        $"At {knots:0.##} kn: front wing drag {drag.DragNcrit2N:0.0} N or {drag.DragNcrit4N:0.0} N, computed, not validated. " +
+        $"The two numbers assume a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band. " +
         $"The widest chords are at Reynolds number {drag.HighestReynolds:#,0}, above {NeuralFoilPolarSource.ReynoldsMax:#,0}, where the checked data ends. The verdict and targets do not use it.");
-    private const string FlaggedPair = "The two numbers assume a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band. ";
-    internal const string FlaggedPairs = "The two numbers of each pair assume a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band. "; // COPY-2350
     public static string NoDragAboveBound(double knots, double re) => string.Create(CultureInfo.InvariantCulture, // COPY-2361
         $"No drag at {knots:0.##} kn: Reynolds number {re:#,0} is above {FlaggedSectionDrag.ReynoldsBound:#,0}, where the calculation stops.");
     public static string FlaggedDragBasis { get; } = string.Create(CultureInfo.InvariantCulture, // COPY-2362; docs/proof/fr091-section-range/README.md, R7b

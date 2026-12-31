@@ -91,15 +91,13 @@ public partial class StudioWorkspaceView
     {
         activeFoilReq = doc;
         PersistFoilReqVersion(doc);
-        // Geometry alone no longer identifies the local evaluation after a brief change.
-        localEvalCache.Clear();
-        latestLocalEval = null;
-        latestNarrative = null;
+        StopVerdict();
+        (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
         FlowViewport.StiffnessGhost = null;
         localAtFlow = null;
         assistantVerdictOverride = null;
-        if (controller?.Inspection?.Authored.Binding.SurfaceHash is { } hash)
-            ScheduleLocalEvaluation(hash);
+        if (controller?.Inspection is not null)
+            _ = WorkOutVerdictAsync();
         RefreshAllSurfaces();
     }
 

@@ -319,3 +319,26 @@ public static class StudioLocalPoint
         return low <= high && Answers(low) ? (low, high) : null;
     }
 }
+
+/// <summary>Works out local verdicts and keeps what depends on the last shape alone, so that a new brief on it costs less. Safe for one run beside a cancelled one.</summary>
+public sealed class StudioVerdictWorker
+{
+    private readonly Lock gate = new();
+    private StudioLocalPoint.Shape? last;
+
+    /// <summary>The verdict at its point, without what stands beside it.</summary>
+    public StudioLocalEvaluation Work(StudioVerdictRequest request, Action? anotherSpeed = null, CancellationToken cancellation = default) =>
+        StudioLocalPoint.Work(request, ShapeOf(request.FoilDslBytes, cancellation), anotherSpeed, cancellation);
+
+    /// <summary>The same verdict with its flagged speeds and its pressure screen.</summary>
+    public StudioLocalEvaluation WithScreens(StudioVerdictRequest request, StudioLocalEvaluation verdict, CancellationToken cancellation = default) =>
+        verdict with { Screens = StudioVerdictScreens.Take(request, ShapeOf(request.FoilDslBytes, cancellation), verdict, cancellation) };
+
+    private StudioLocalPoint.Shape ShapeOf(byte[] source, CancellationToken cancellation)
+    {
+        lock (gate) if (last is { } known && known.Source.AsSpan().SequenceEqual(source)) return known;
+        var made = new StudioLocalPoint.Shape(source, cancellation);
+        lock (gate) last = made;
+        return made;
+    }
+}

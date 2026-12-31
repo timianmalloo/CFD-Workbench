@@ -92,6 +92,7 @@ public static class StudioDesktopTests
         StudioWingCouncilTests.Run();
         StudioBriefWalkTests.Run();
         StudioRecipeSizeTests.Run();
+        StudioVerdictTests.Run();
         BriefStyles.BriefStyleReadingTests.Run();
     }
 
@@ -2799,7 +2800,7 @@ public static class StudioDesktopTests
     {
         var deadline = Stopwatch.StartNew();
         Dispatcher.UIThread.RunJobs();
-        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true)
+        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true)
         {
             Dispatcher.UIThread.RunJobs();
             if (deadline.Elapsed > TimeSpan.FromSeconds(30))

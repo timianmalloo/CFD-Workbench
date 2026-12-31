@@ -517,7 +517,28 @@ public sealed record StudioGoalEvaluationRow(
     string? CfdValueDisplay,
     string? DiscrepancyDisplay,
     string QualitativeAssessment,
-    string Status);
+    string Status)
+{
+    /// <summary>Lines under the value, in the order that they are read.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
+
+/// <summary>The words of a local verdict, made by the Analysis project in the unit of the units setting. A null stands for a line that does not apply.</summary>
+/// <param name="Point">Speed and why, angle, load and water. It stands once, above the rows.</param>
+/// <param name="GlideNote">What the lift-to-drag ratio is, or why there is none.</param>
+public sealed record StudioLocalWords(string Point, string GlideNote)
+{
+    public string? PassedOver { get; init; }
+    public string? Glide { get; init; }
+    public string? Flagged { get; init; }
+    public string? NotChecked { get; init; }
+    public string? Pressure { get; init; }
+    public string PressureNote { get; init; } = "";
+    public string PressureStatus { get; init; } = "Pending";
+    public string? PressureTarget { get; init; }
+    /// <summary>The terms of the method, for the reader who asks.</summary>
+    public IReadOnlyList<string> Details { get; init; } = [];
+}
 
 /// <summary>One ranked deterministic refinement option naming gain, trade-off, and executable slash command.</summary>
 public sealed record StudioProposedAction(
@@ -539,7 +560,11 @@ public sealed record StudioAssessmentNarrative(
     IReadOnlyList<StudioProposedAction> ProposedNextActions,
     string? SizingOnlyDisclosure,
     string FullPlainText,
-    StudioTargetCounts Counts);
+    StudioTargetCounts Counts)
+{
+    /// <summary>The words of the local verdict that stand above and below the rows; null for an estimate without a verdict point.</summary>
+    public StudioLocalWords? Local { get; init; }
+}
 
 /// <summary>The counts of goal rows that the verdict quotes, and the words it quotes them in. A count supports only itself, in those words.</summary>
 public sealed record StudioTargetCounts(int Met, int Gap, int Total)

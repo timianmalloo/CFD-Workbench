@@ -151,7 +151,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             scope: "sizing-only-not-structural-signoff";
           }
           objectives {
-            cavitation_ceiling: >= 28 kn high @stated;
+            cavitation_ceiling: >= 28 kn high @defaulted("Standard ceiling for a race foil");
             takeoff_speed: <= 10 kn medium @defaulted("Low-end pumping lift target");
           }
         }
@@ -178,7 +178,6 @@ public sealed partial class StudioWorkspaceView : UserControl
     private readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SurfaceView> candidateSurfaceCache = new(StringComparer.Ordinal);
     private StudioTerminalHistory terminalHistory = new();
-    private long localEvalGeneration;
 
     private IReadOnlyList<StudioSlashPaletteItem> activePaletteMatches = [];
     private int selectedPaletteIndex;
@@ -347,8 +346,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 StopLiveGpuFlow(restoreStaticPreview: false);
             ProjectTitleText.Text = "CFD Studio";
             RevisionChipText.Text = "No wing";
-            latestLocalEval = null;
-            latestNarrative = null;
+            StopVerdict();
+            (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
             lastObservedSurfaceHash = null;
             FlowViewport.CandidateSurface = reviewSurface;
             latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
@@ -421,22 +420,12 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
         {
-            if (localEvalCache.TryGetValue(surfaceHash, out var cachedEval))
-            {
-                latestLocalEval = cachedEval;
-                if (cachedEval.Stiffness is not null)
-                    FlowViewport.StiffnessGhost = cachedEval.Stiffness;
-                RebuildNarrative();
-            }
-            else
-            {
-                latestLocalEval = null;
-                latestNarrative = null;
-                FlowViewport.StiffnessGhost = null;
-                bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
-                if (studioActive && !executingStudioMutation)
-                    ScheduleLocalEvaluation(surfaceHash);
-            }
+            bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
+            StopVerdict();
+            (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
+            FlowViewport.StiffnessGhost = null;
+            if (studioActive && !executingStudioMutation)
+                _ = WorkOutVerdictAsync();
         }
 
         if (bundleStale && UxState is StudioUxState.Complete or StudioUxState.Candidate)
@@ -727,7 +716,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 !StudioBriefExtractor.RequestsExplicitNewWingReset(briefText))
                 return SessionReply(briefText, "explain", LastDecisionText(), sw);
             if (Regex.IsMatch(briefText, @"(?i)^(?:please\s+)?(?:analy[sz]e\b|grill me\b)"))
-                return AnalyzeCandidate(new StudioSlashCommand.Analyze(briefText, briefText), sw);
+                return await AnalyzeCandidateAsync(new StudioSlashCommand.Analyze(briefText, briefText), sw);
             if (UxState == StudioUxState.CfdGrilling)
                 return await HandleStage2AnswerAsync(briefText, sw);
             if (UxState == StudioUxState.Grilling)
@@ -918,8 +907,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (lowerVerb == "/verdict")
         {
-            EvaluateCurrentWingLocally();
-            RebuildNarrative();
+            SetRightSurface(StudioRightSurface.Verdict);
+            await WorkOutVerdictAsync();
             SetRightSurface(StudioRightSurface.Verdict);
             bool forceOffline = text.Contains("--offline", StringComparison.OrdinalIgnoreCase);
             bool forceAssistant = text.Contains("--assistant", StringComparison.OrdinalIgnoreCase);
@@ -954,11 +943,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (parsed.Command is StudioSlashCommand.Audit audit)
             return ReadAudit(audit, sw);
         if (parsed.Command is StudioSlashCommand.Analyze analysis)
-            return AnalyzeCandidate(analysis, sw);
+            return await AnalyzeCandidateAsync(analysis, sw);
         if (parsed.Command is StudioSlashCommand.Grill)
         {
             if (activeWingBrief == null) SetUxState(StudioUxState.Grilling);
-            return AnalyzeCandidate(new StudioSlashCommand.Analyze(text), sw);
+            return await AnalyzeCandidateAsync(new StudioSlashCommand.Analyze(text), sw);
         }
         if (parsed.Command is StudioSlashCommand.Explain last && StudioExplainBuilder.ClassifyFocus(last.Topic) == StudioExplainFocus.LastDecision)
             return SessionReply(text, "explain", LastDecisionText(), sw);
@@ -986,7 +975,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             StudioSlashCommand.Solve solve => ExecuteSolveCommand(solve),
             StudioSlashCommand.Flow flow => ExecuteFlowCommand(flow),
             StudioSlashCommand.Visualize vis => await ExecuteVisualizeCommandAsync(vis),
-            StudioSlashCommand.Compare cmp => ExecuteCompareCommand(cmp),
+            StudioSlashCommand.Compare cmp => await ExecuteCompareCommandAsync(cmp),
             _ => new StudioCommandOutcome(false, false, "unknown", "Unsupported command.")
         };
 
@@ -1147,7 +1136,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 PersistFoilReqVersion(activeFoilReq);
         }
 
-        EvaluateCurrentWingLocally();
+        _ = WorkOutVerdictAsync();
         SetUxState(StudioUxState.Candidate);
         return new StudioCommandOutcome(
             true, true, "seed", receipt,
@@ -1416,7 +1405,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
     }
 
-    private StudioCommandOutcome ExecuteCompareCommand(StudioSlashCommand.Compare cmp)
+    private async Task<StudioCommandOutcome> ExecuteCompareCommandAsync(StudioSlashCommand.Compare cmp)
     {
         if (cmp.BaseRevision is not null && cmp.ComparedRevision is not null)
         {
@@ -1438,8 +1427,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             activeRevisionComparison = null;
         }
 
-        EvaluateCurrentWingLocally();
-        RebuildNarrative();
+        await WorkOutVerdictAsync();
         SetRightSurface(StudioRightSurface.Table);
         return new StudioCommandOutcome(
             true, false, "compare",
@@ -2464,7 +2452,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     timeoutSeconds: null,
                     isNetworkCall: false,
                     showCancel: false);
-                await EvaluateCurrentWingLocallyOffThreadAsync();
+                await WorkOutVerdictAsync();
                 SetUxState(StudioUxState.Candidate);
 
                 var est = controller.Estimates;
@@ -2823,7 +2811,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             return emptyFail;
         }
 
-        EvaluateCurrentWingLocally();
+        await WorkOutVerdictAsync();
+        if (controller?.Inspection is null) return new StudioCommandOutcome(false, false, "explain", "The hydrofoil was closed.", RefusalCode: "DOC-EMPTY");
         var snap = controller.ActiveSession.Snapshot();
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var report = StudioExplainBuilder.BuildFromBytes(
@@ -2923,13 +2912,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (!controller.Assistant.HasApiKey)
             return FailNaturalLanguageTurn(commandLabel, "ASSISTANT-NO-KEY", "Configure an assistant key to request an optional narrative rewrite.", showCfg: true);
 
-        EvaluateCurrentWingLocally();
-        if (latestLocalEval is null)
+        await WorkOutVerdictAsync();
+        if (latestLocalEval is null || controller is null)
             return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", "Local wing evaluation is unavailable.", showCfg: false);
 
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow));
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
         var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, ShownProof());
         var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
         StudioNarrativePrepared prepared;
@@ -3170,147 +3159,9 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     // ---------------------------------------------------------------- local evaluation & narrative
 
-    private void ScheduleLocalEvaluation(string expectedSurfaceHash)
-    {
-        if (controller?.Inspection is null) return;
-        byte[] sourceBytes;
-        string acceptedId;
-        try
-        {
-            var snap = controller.ActiveSession.Snapshot();
-            sourceBytes = snap.Source;
-            acceptedId = snap.AcceptedId;
-        }
-        catch (ContractError)
-        {
-            return;
-        }
-
-        var brief = activeFoilReq;
-        long gen = Interlocked.Increment(ref localEvalGeneration);
-        _ = Task.Run(() =>
-        {
-            var req = new StudioLocalRequest(sourceBytes, acceptedId, 12.86, 2.5, 1026.02)
-            {
-                FoilReq = brief,
-                DepthRefMeters = 0.45
-            };
-            try
-            {
-                var eval = StudioOrchestrator.EvaluateLocal(req);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (Volatile.Read(ref localEvalGeneration) != gen) return;
-                    if (!string.Equals(controller?.Inspection?.Authored.Binding.SurfaceHash, expectedSurfaceHash, StringComparison.Ordinal)) return;
-                    if (localEvalCache.Count >= 64)
-                        localEvalCache.Clear();
-                    localEvalCache[expectedSurfaceHash] = eval;
-                    latestLocalEval = eval;
-                    if (eval.Stiffness is not null)
-                        FlowViewport.StiffnessGhost = eval.Stiffness;
-                    RebuildNarrative();
-                    RefreshAllSurfaces();
-                }, DispatcherPriority.Background);
-            }
-            catch (ContractError)
-            {
-                // Keep UI responsive; explicit Re-evaluate surfaces any contract error.
-            }
-        });
-    }
-
-    private async Task EvaluateCurrentWingLocallyOffThreadAsync()
-    {
-        if (controller?.Inspection is null)
-        {
-            latestLocalEval = null;
-            latestNarrative = null;
-            return;
-        }
-
-        string surfaceHash = controller.Inspection.Authored.Binding.SurfaceHash ?? "";
-        if (localEvalCache.TryGetValue(surfaceHash, out var cached))
-        {
-            latestLocalEval = cached;
-            if (cached.Stiffness is not null)
-                FlowViewport.StiffnessGhost = cached.Stiffness;
-            RebuildNarrative();
-            return;
-        }
-
-        try
-        {
-            var snap = controller.ActiveSession.Snapshot();
-            var brief = activeFoilReq;
-            var eval = await Task.Run(() =>
-            {
-                var req = new StudioLocalRequest(snap.Source, snap.AcceptedId, 12.86, 2.5, 1026.02)
-                {
-                    FoilReq = brief,
-                    DepthRefMeters = 0.45
-                };
-                return StudioOrchestrator.EvaluateLocal(req);
-            });
-            if (localEvalCache.Count >= 64)
-                localEvalCache.Clear();
-            localEvalCache[eval.SurfaceHash] = eval;
-            latestLocalEval = eval;
-            if (eval.Stiffness is not null)
-                FlowViewport.StiffnessGhost = eval.Stiffness;
-            RebuildNarrative();
-        }
-        catch (ContractError ex)
-        {
-            SetUxState(StudioUxState.Error, ex.Reason ?? ex.Message);
-        }
-    }
-
-    private void EvaluateCurrentWingLocally()
-    {
-        if (controller?.Inspection is null)
-        {
-            latestLocalEval = null;
-            latestNarrative = null;
-            return;
-        }
-
-        string surfaceHash = controller.Inspection.Authored.Binding.SurfaceHash ?? "";
-        if (localEvalCache.TryGetValue(surfaceHash, out var cached))
-        {
-            latestLocalEval = cached;
-            if (cached.Stiffness is not null)
-                FlowViewport.StiffnessGhost = cached.Stiffness;
-            RebuildNarrative();
-            return;
-        }
-
-        try
-        {
-            var snap = controller.ActiveSession.Snapshot();
-            double speedMps = 12.86; // 25 kn default cruise evaluation point
-            double alphaDeg = 2.5;
-            double rho = 1026.02;
-            var req = new StudioLocalRequest(snap.Source, snap.AcceptedId, speedMps, alphaDeg, rho)
-            {
-                FoilReq = activeFoilReq,
-                DepthRefMeters = 0.45
-            };
-            latestLocalEval = StudioOrchestrator.EvaluateLocal(req);
-            if (localEvalCache.Count >= 64)
-                localEvalCache.Clear();
-            localEvalCache[latestLocalEval.SurfaceHash] = latestLocalEval;
-            if (latestLocalEval.Stiffness is not null)
-                FlowViewport.StiffnessGhost = latestLocalEval.Stiffness;
-            RebuildNarrative();
-        }
-        catch (ContractError ex)
-        {
-            SetUxState(StudioUxState.Error, ex.Reason ?? ex.Message);
-        }
-    }
-
     private void RebuildNarrative()
     {
+        narrativeUnits = DisplayUnits;
         if (latestLocalEval is null)
         {
             latestNarrative = null;
@@ -3319,7 +3170,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         string revLabel = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow));
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
         var built = StudioNarrativeBuilder.BuildNarrative(input);
         if (assistantVerdictOverride is { } over &&
             string.Equals(over.SurfaceHash, latestLocalEval.SurfaceHash, StringComparison.Ordinal))
@@ -3408,18 +3259,17 @@ public sealed partial class StudioWorkspaceView : UserControl
             var facts = (existing?.ProofFacts ?? []).ToList();
             if (mutatedGeometry && snap != null && controller.Inspection != null)
             {
-                // Item 29: P2 is met only once sizing ran for this revision; the local estimate (with its sizing) is taken first.
-                if (latestLocalEval?.SurfaceHash != snap.SurfaceHash) EvaluateCurrentWingLocally();
-                var (p2, p2Summary) = StudioGateRules.P2(controller.Inspection.Geometry.Status == GeometryStatus.Certified,
-                    latestLocalEval is { Stiffness: not null } sized && sized.SurfaceHash == snap.SurfaceHash);
-                facts.Add(new StudioProofGateFact(
-                    Guid.NewGuid().ToString("D"),
-                    StudioProofGateIds.P2,
-                    p2,
-                    now,
-                    p2Summary,
-                    AcceptedId: snap.AcceptedId,
-                    SurfaceHash: snap.SurfaceHash));
+                // Item 29: P2 is met only once sizing ran for this revision. The sizing comes with the local verdict, off the UI thread.
+                if (latestLocalEval?.SurfaceHash == snap.SurfaceHash)
+                {
+                    var (p2, p2Summary) = StudioGateRules.P2(controller.Inspection.Geometry.Status == GeometryStatus.Certified, latestLocalEval.Stiffness is not null);
+                    facts.Add(new StudioProofGateFact(Guid.NewGuid().ToString("D"), StudioProofGateIds.P2, p2, now, p2Summary, AcceptedId: snap.AcceptedId, SurfaceHash: snap.SurfaceHash));
+                }
+                else
+                {
+                    sizingWaits = (snap.AcceptedId!, snap.SurfaceHash!);
+                    _ = WorkOutVerdictAsync();
+                }
             }
             if (gates is not null) facts.AddRange(gates);
             if (facts.Count > StudioRecords.MaxProofFacts)
@@ -3572,7 +3422,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         ReEvaluateButton.Click += (_, _) =>
         {
-            EvaluateCurrentWingLocally();
+            _ = WorkOutVerdictAsync();
             SetUxState(StudioUxState.Candidate);
             RefreshAllSurfaces();
             OnStatusReported?.Invoke(new StatusReport("Local evaluation refreshed for the active wing revision."));
@@ -3580,7 +3430,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         RetryBannerButton.Click += (_, _) =>
         {
             FlowViewport.RetryRender();
-            EvaluateCurrentWingLocally();
+            _ = WorkOutVerdictAsync();
             SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
             RefreshAllSurfaces();
         };
@@ -5300,6 +5150,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshAllSurfaces()
     {
+        KeepVerdictCurrent();
+        if (narrativeUnits != DisplayUnits) RebuildNarrative();
         RefreshLocalFlowPreview();
         RefreshPerformanceCurve();
         var shownProof = ShownProof();
@@ -6560,10 +6412,11 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void RefreshVerdictSurface()
     {
         RefreshRevisionScorecard();
+        RefreshVerdictWords();
         if (latestNarrative is null)
         {
             VerdictIntentText.Text = "Open or seed a hydrofoil to generate an assessment.";
-            VerdictSummaryText.Text = "No evaluation data available yet.";
+            VerdictSummaryText.Text = IsWorkingOutVerdict ? "" : "No evaluation data available yet.";
             VerdictGoalRows.Children.Clear();
             VerdictActionsPanel.Children.Clear();
             return;
@@ -6605,7 +6458,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             metricsText.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
             stack.Children.Add(metricsText);
 
-            stack.Children.Add(new TextBlock { Text = row.QualitativeAssessment, Classes = { "pnl-note" } });
+            foreach (string line in row.Notes.Prepend(row.QualitativeAssessment))
+                stack.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, Classes = { "pnl-note" } });
             card.Child = stack;
             VerdictGoalRows.Children.Add(card);
         }

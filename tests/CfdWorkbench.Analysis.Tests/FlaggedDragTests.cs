@@ -264,7 +264,7 @@ internal static class FlaggedDragTests
     private static readonly string[] MayHoldIt =
     [
         "CfdWorkbench.Analysis/FlaggedSectionDrag.cs", "CfdWorkbench.Analysis/IPolarSource.cs", "CfdWorkbench.Analysis/Labels.cs", "CfdWorkbench.Analysis/StripCoupler.cs", "CfdWorkbench.Cli/FlaggedDragOutput.cs",
-        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs", "CfdWorkbench.Analysis/Studio/StudioVerdictScreens.cs"
+        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs", "CfdWorkbench.Analysis/Studio/StudioVerdictScreens.cs", "CfdWorkbench.Analysis/Studio/StudioOrchestrator.cs"
     ];
 
     // The type, its codes, and each member that gives its value under another name.

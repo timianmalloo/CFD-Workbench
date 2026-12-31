@@ -97,43 +97,58 @@ public static class StudioScreenWords
 {
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The flagged line, one for all its speeds; null when none stands. The pair never stands without the sentence that it is no error band.</summary>
-    public static string? Flagged(StudioVerdictScreens screens, StudioLocalLoad? load)
+    /// <summary>
+    /// The flagged line, one for all its speeds; null when none stands. "Computed, not validated" stands in the same line as the value, and
+    /// a pair never stands without the sentence that it is no error band. Its Reynolds number and Ncrit stand in <see cref="Details"/>.
+    /// </summary>
+    public static string? Flagged(StudioVerdictScreens screens, StudioLocalLoad? load, UnitPreferences? units = null)
     {
+        const string pair = "The two numbers assume a more and a less disturbed inflow; they are not an error band."; // COPY-2350
+        string At(double knots) => StudioVerdictWords.Speed(knots, units);
+        string Pair(FlaggedSectionDrag drag) => StudioVerdictWords.Force(drag.DragNcrit2N, units) + " or " + StudioVerdictWords.Force(drag.DragNcrit4N, units);
         var drags = screens.Flagged.Where(f => f.Drag is WingSpeedDrag.Flagged).Select(f => (f.SpeedKn, f.Role, ((WingSpeedDrag.Flagged)f.Drag!).Drag)).ToArray();
         var lines = new List<string>();
-        if (drags is [var one]) lines.Add(Labels.FlaggedWingDrag(one.SpeedKn, one.Drag, ", " + Role(one.Role))); // COPY-2350
-        else if (drags is [var first, var second]) // COPY-2350
-            lines.Add(F($"At {first.SpeedKn:0.##} kn, {Role(first.Role)}: front wing drag {first.Drag.DragNcrit2N:0.0} N or {first.Drag.DragNcrit4N:0.0} N; at {second.SpeedKn:0.##} kn, {Role(second.Role)}: {second.Drag.DragNcrit2N:0.0} N or {second.Drag.DragNcrit4N:0.0} N. Both computed, not validated. ")
-                + Labels.FlaggedPairs + F($"The widest chords are at Reynolds number {first.Drag.HighestReynolds:#,0} and {second.Drag.HighestReynolds:#,0}, above {NeuralFoilPolarSource.ReynoldsMax:#,0}, where the checked data ends. The verdict and targets do not use them."));
+        if (drags is [var one]) lines.Add($"At {At(one.SpeedKn)}, {Role(one.Role)}: front wing drag {Pair(one.Drag)}, computed, not validated. {pair} The verdict and targets do not use it."); // COPY-2350
+        else if (drags is [var first, var second])
+            lines.Add($"At {At(first.SpeedKn)}, {Role(first.Role)}: front wing drag {Pair(first.Drag)}, computed, not validated; at {At(second.SpeedKn)}, {Role(second.Role)}: {Pair(second.Drag)}, computed, not validated. {pair} The verdict and targets do not use them."); // COPY-2350
         foreach (var f in screens.Flagged.Where(f => f.Drag is not WingSpeedDrag.Flagged))
             lines.Add(f.Try.Answer switch
             {
-                StudioPointAnswer.NoAngle => F($"No drag at {f.SpeedKn:0.##} kn: no angle from −4° to 10° carries {StudioVerdictWords.Load(load!)}."), // COPY-2352
-                StudioPointAnswer.OutsideMethod => F($"No drag at {f.SpeedKn:0.##} kn: carrying {StudioVerdictWords.Load(load!)} takes part of the wing beyond what the lift method covers."), // COPY-2352
-                _ when f.Drag is WingSpeedDrag.None { Reason: WingSpeedDrag.AboveBoundCode } none => Labels.NoDragAboveBound(f.SpeedKn, none.HighestReynolds), // COPY-2351
-                _ => F($"No drag at {f.SpeedKn:0.##} kn: {StudioVerdictWords.Reason((f.Drag as WingSpeedDrag.None)?.Reason)}.") // COPY-2351
+                StudioPointAnswer.NoAngle => $"No drag at {At(f.SpeedKn)}: no angle from −4° to 10° carries {StudioVerdictWords.Load(load!, units)}.", // COPY-2352
+                StudioPointAnswer.OutsideMethod => $"No drag at {At(f.SpeedKn)}: carrying {StudioVerdictWords.Load(load!, units)} takes part of the wing beyond what the lift method covers.", // COPY-2352
+                _ when f.Drag is WingSpeedDrag.None { Reason: WingSpeedDrag.AboveBoundCode } none => F($"No drag at {At(f.SpeedKn)}: Reynolds number {none.HighestReynolds:#,0} is above {FlaggedSectionDrag.ReynoldsBound:#,0}, where the calculation stops."), // COPY-2351
+                _ => $"No drag at {At(f.SpeedKn)}: {StudioVerdictWords.Reason((f.Drag as WingSpeedDrag.None)?.Reason)}." // COPY-2351
             });
         return lines.Count == 0 ? null : string.Join(" ", lines);
     }
 
+    /// <summary>The terms of the method behind the flagged line.</summary>
+    public static IEnumerable<string> Details(StudioVerdictScreens screens)
+    {
+        var drags = screens.Flagged.Select(f => (f.SpeedKn, (f.Drag as WingSpeedDrag.Flagged)?.Drag)).Where(f => f.Drag is not null).ToArray();
+        foreach (var (knots, drag) in drags)
+            yield return F($"Drag at {knots:0.##} kn, computed, not validated: The two numbers assume a more and a less disturbed inflow (Ncrit 2 and 4); they are not an error band. ") +
+                F($"The widest chords are at Reynolds number {drag!.HighestReynolds:#,0}, above {NeuralFoilPolarSource.ReynoldsMax:#,0}, where the checked data ends."); // COPY-2350, the cleared words
+        if (drags.Length > 0) yield return Labels.FlaggedDragBasis; // COPY-2362
+    }
+
     /// <summary>The pressure screen that governs, and every speed that cannot be screened.</summary>
-    public static string Pressure(StudioVerdictScreens screens, StudioLocalLoad? load)
+    public static string Pressure(StudioVerdictScreens screens, StudioLocalLoad? load, UnitPreferences? units = null)
     {
         const string scope = "A screen, not a prediction: smooth wing, steady straight flight, deep-water pressures; no roughness, gust, turn or tip vortex.";
         string depth = F($"{screens.DepthMeters:0.##} m") + (screens.DepthAssumed ? " (assumed)" : ""); // COPY-2441
         var lines = new List<string>();
         if (screens.Governing is { Margin: { } margin } worst)
-            lines.Add(F($"Pressure screen at {worst.SpeedKn:0.##} kn{(worst.Role == StudioSpeedRole.BandMiddle ? ", middle of the cruise band" : "")}, {worst.Try.AlphaDeg:0.0}°, {depth}: ") + (margin > 0 // COPY-2354, 2440, 2443
+            lines.Add($"Pressure screen at {StudioVerdictWords.Speed(worst.SpeedKn, units)}{(worst.Role == StudioSpeedRole.BandMiddle ? ", middle of the cruise band" : "")}, " + F($"{worst.Try.AlphaDeg:0.0}°, {depth}: ") + (margin > 0 // COPY-2354, 2440, 2443
                 ? F($"the lowest pressure stays above vapour pressure, margin {margin:0.00}. ")
                 : $"the lowest pressure falls below vapour pressure at {worst.LowestPressureAt ?? "the wing"}; cavitation can start there. ") + scope);
         foreach (var p in screens.Pressure.Where(p => p.Margin is null))
-            lines.Add(F($"Not screened at {p.SpeedKn:0.##} kn: ") + (p.Try.Answer switch // COPY-2442
+            lines.Add($"Not screened at {StudioVerdictWords.Speed(p.SpeedKn, units)}: " + p.Try.Answer switch // COPY-2442
             {
-                StudioPointAnswer.NoAngle => $"no angle from −4° to 10° carries {StudioVerdictWords.Load(load!)}.",
-                StudioPointAnswer.OutsideMethod => $"carrying {StudioVerdictWords.Load(load!)} takes part of the wing beyond what the lift method covers.",
+                StudioPointAnswer.NoAngle => $"no angle from −4° to 10° carries {StudioVerdictWords.Load(load!, units)}.",
+                StudioPointAnswer.OutsideMethod => $"carrying {StudioVerdictWords.Load(load!, units)} takes part of the wing beyond what the lift method covers.",
                 _ => "the pressure could not be computed there."
-            }));
+            });
         return string.Join(" ", lines);
     }
 

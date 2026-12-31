@@ -1,6 +1,7 @@
 using System.Globalization;
 using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.Studio;
@@ -13,68 +14,79 @@ public static class StudioVerdictWords
     public const string NoSpeedAnswers = "No speed with an answer was found for this load in this water."; // COPY-2313
 
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
-    private static string Kn(double knots) => F($"{knots:0.##} kn");
-    private static string Ends(WingSpeedRange range) => F($"{range.LowKn:0.##} to {range.HighKn:0.##} kn");
+    /// <summary>Newtons and knots: what a text holds that has no view, and so no units setting.</summary>
+    public static UnitPreferences Newtons { get; } = new(Units.Metric, ForceUnitMode.Scientific, SpeedUnitMode.Knots);
 
-    /// <summary>The newtons with the kilograms that the person typed. A load typed in newtons has none.</summary>
-    public static string Load(StudioLocalLoad load) => F($"{load.Newtons:0} N") + (load.RiderKg is not { } rider ? ""
-        : load.GearKg is not { } gear ? F($" ({rider:0.##} kg)")
-        : F($" ({rider:0.##} kg rider and {(load.GearIsUpperLimit ? "up to " : "")}{gear:0.##} kg gear)"));
+    /// <summary>A speed in the unit of the units setting.</summary>
+    internal static string Speed(double knots, UnitPreferences? units = null) => F($"{SpeedValue(knots, units):0.##} {Labels.SpeedUnit(units ?? Newtons)}");
+    private static double SpeedValue(double knots, UnitPreferences? units) => Labels.SpeedUnit(units ?? Newtons) == "kn" ? knots : knots * DisciplinePresets.KnotsToMps;
+    private static string Ends(double low, double high, UnitPreferences? units) => F($"{SpeedValue(low, units):0.##} to {Speed(high, units)}");
+    private static string Ends(WingSpeedRange range, UnitPreferences? units) => Ends(range.LowKn, range.HighKn, units);
+    /// <summary>A force in the one unit of the units setting.</summary>
+    internal static string Force(double newtons, UnitPreferences? units = null) =>
+        Labels.ForceUnit(units ?? Newtons) == "N" ? F($"{newtons:0.#} N") : F($"{Labels.Force(newtons, units ?? Newtons):0.##} {Labels.ForceUnit(units ?? Newtons)}");
+
+    /// <summary>The load in the unit of the setting. In kilograms it is the person's own figure, rider and gear, and never the newtons divided back.</summary>
+    public static string Load(StudioLocalLoad load, UnitPreferences? units = null)
+    {
+        if (Labels.ForceUnit(units ?? Newtons) != "kg" || load.RiderKg is not { } rider) return Labels.ForceUnit(units ?? Newtons) == "N" ? F($"{load.Newtons:0} N") : Force(load.Newtons, units);
+        return load.GearKg is not { } gear ? F($"{rider:0.##} kg") : F($"{rider + gear:0.##} kg ({rider:0.##} kg rider and {(load.GearIsUpperLimit ? "up to " : "")}{gear:0.##} kg gear)");
+    }
 
     /// <summary>The line above the rows: speed and why, angle, load and water.</summary>
-    public static string Point(StudioVerdictPoint point)
+    public static string Point(StudioVerdictPoint point, UnitPreferences? units = null)
     {
         string speed = point.Source switch
         {
-            StudioSpeedSource.Stated => $"{Kn(point.SpeedKn)}, stated in the brief", // COPY-2300
-            StudioSpeedSource.BandMiddle => $"{Kn(point.SpeedKn)}: middle of the {point.Discipline} cruise band ({F($"{point.BandMinKn:0.##} to {point.BandMaxKn:0.##}")} kn)", // COPY-2301
-            StudioSpeedSource.RangeMiddle => $"{Kn(point.SpeedKn)}: middle of the {point.Discipline} cruise band, inside your {Ends(point.Stated.Range!)}", // COPY-2302
-            StudioSpeedSource.RangeEnd => $"{Kn(point.SpeedKn)}: the end of your {Ends(point.Stated.Range!)} that is nearest to the {point.Discipline} cruise band", // COPY-2302
-            StudioSpeedSource.RangeNearest => $"{Kn(point.SpeedKn)}: inside your {Ends(point.Stated.Range!)}, the speed nearest to the middle of the {point.Discipline} cruise band that can be assessed", // COPY-2302
-            StudioSpeedSource.CruiseMiddle => $"{Kn(point.SpeedKn)}: middle of your cruise range, {Ends(point.Stated.Cruise!)}", // COPY-2303
+            StudioSpeedSource.Stated => $"{Speed(point.SpeedKn, units)}, stated in the brief", // COPY-2300
+            StudioSpeedSource.BandMiddle => $"{Speed(point.SpeedKn, units)}: middle of the {point.Discipline} cruise band ({Ends(point.BandMinKn, point.BandMaxKn, units)})", // COPY-2301
+            StudioSpeedSource.RangeMiddle => $"{Speed(point.SpeedKn, units)}: middle of the {point.Discipline} cruise band, inside your {Ends(point.Stated.Range!, units)}", // COPY-2302
+            StudioSpeedSource.RangeEnd => $"{Speed(point.SpeedKn, units)}: the end of your {Ends(point.Stated.Range!, units)} that is nearest to the {point.Discipline} cruise band", // COPY-2302
+            StudioSpeedSource.RangeNearest => $"{Speed(point.SpeedKn, units)}: inside your {Ends(point.Stated.Range!, units)}, the speed nearest to the middle of the {point.Discipline} cruise band that can be assessed", // COPY-2302
+            StudioSpeedSource.CruiseMiddle => $"{Speed(point.SpeedKn, units)}: middle of your cruise range, {Ends(point.Stated.Cruise!, units)}", // COPY-2303
             _ => point.Stated.Cruise is { } cruise && cruise.LowKn == cruise.HighKn
-                ? $"{Kn(point.SpeedKn)}: the speed nearest to your cruise speed of {Kn(cruise.LowKn)} that can be assessed" // COPY-2303
-                : $"{Kn(point.SpeedKn)}: the speed nearest to the middle of your cruise range, {Ends(point.Stated.Cruise!)}, that can be assessed" // COPY-2303
+                ? $"{Speed(point.SpeedKn, units)}: the speed nearest to your cruise speed of {Speed(cruise.LowKn, units)} that can be assessed" // COPY-2303
+                : $"{Speed(point.SpeedKn, units)}: the speed nearest to the middle of your cruise range, {Ends(point.Stated.Cruise!, units)}, that can be assessed" // COPY-2303
         };
         string angle = point.Load is not { } load ? F($"{StudioLocalPoint.FixedAlphaDeg:0.0}° fixed angle, no load given") // COPY-2305
-            : point.Try is { Answer: StudioPointAnswer.Assessed, AlphaDeg: { } alpha } ? F($"{alpha:0.0}°, the angle at which the front wing alone carries {(load.Assumed ? "an assumed " : "")}{Load(load)}") // COPY-2300, 2304
-            : $"{(load.Assumed ? "an assumed " : "")}{Load(load)} on the front wing alone"; // COPY-2300, 2304
+            : point.Try is { Answer: StudioPointAnswer.Assessed, AlphaDeg: { } alpha } ? F($"{alpha:0.0}°, the angle at which the front wing alone carries {(load.Assumed ? "an assumed " : "")}{Load(load, units)}") // COPY-2300, 2304
+            : $"{(load.Assumed ? "an assumed " : "")}{Load(load, units)} on the front wing alone"; // COPY-2300, 2304
         return $"{speed} · {angle} · {WaterText(point.Water)}";
     }
 
     public static string WaterText(WaterRecord water) => F($"{(water.SalinityGPerKg > 0 ? "salt" : "fresh")} water, {water.TemperatureC:0.#} °C");
 
     /// <summary>The stated speed that was passed over, and why; null when none was.</summary>
-    public static string? PassedOver(StudioVerdictPoint point)
+    public static string? PassedOver(StudioVerdictPoint point, UnitPreferences? units = null)
     {
         if (point.PassedOver is not { } first) return null;
         string cause = first.Answer switch
         {
-            StudioPointAnswer.NoAngle => $"no angle from −4° to 10° carries {Load(point.Load!)} there", // COPY-2307
-            StudioPointAnswer.OutsideMethod => $"carrying {Load(point.Load!)} there takes part of the wing beyond what the lift method covers", // COPY-2308
+            StudioPointAnswer.NoAngle => $"no angle from −4° to 10° carries {Load(point.Load!, units)} there", // COPY-2307
+            StudioPointAnswer.OutsideMethod => $"carrying {Load(point.Load!, units)} there takes part of the wing beyond what the lift method covers", // COPY-2308
             _ => "the drag data does not cover part of the wing there" // COPY-2306
         };
-        string outside = point.InsideCruise ? "" : point.Stated.Cruise is { } cruise ? $", outside your cruise range ({Ends(cruise)})" // COPY-2309
-            : F($", outside the {point.Discipline} cruise band ({point.BandMinKn:0.##} to {point.BandMaxKn:0.##} kn)"); // COPY-2309
-        return $"The brief also states {Kn(first.SpeedKn)}, but {cause}, so this verdict is at {Kn(point.SpeedKn)}{outside}.";
+        string outside = point.InsideCruise ? "" : point.Stated.Cruise is { } cruise ? $", outside your cruise range ({Ends(cruise, units)})" // COPY-2309
+            : $", outside the {point.Discipline} cruise band ({Ends(point.BandMinKn, point.BandMaxKn, units)})"; // COPY-2309
+        return $"The brief also states {Speed(first.SpeedKn, units)}, but {cause}, so this verdict is at {Speed(point.SpeedKn, units)}{outside}.";
     }
 
     /// <summary>Why the point has no drag and no lift-to-drag ratio, and which speeds have one.</summary>
-    public static string NotAssessed(StudioLocalEvaluation local)
+    public static string NotAssessed(StudioLocalEvaluation local, UnitPreferences? units = null)
     {
         var point = local.Point ?? throw new ArgumentException("The estimate has no verdict point.", nameof(local));
-        string cause = Cause(point.Try, point.Load, local);
+        string cause = Cause(point.Try, point.Load, local, units);
         return cause + " " + (point.Span is { } span
-            ? $"The method can assess this wing from {F($"{span.LowKn:0.#} to {span.HighKn:0.#}")} kn{(point.Load is null ? "" : " with this load")}, in this water. That is the reach of the method, not the wing's speed range." // COPY-2312
+            ? $"The method can assess this wing from {Ends(span.LowKn, span.HighKn, units)}{(point.Load is null ? "" : " with this load")}, in this water. That is the reach of the method, not the wing's speed range." // COPY-2312
             : NoSpeedAnswers);
     }
 
-    private static string Cause(StudioPointTry at, StudioLocalLoad? load, StudioLocalEvaluation local) => at.Answer switch
+    private static string Cause(StudioPointTry at, StudioLocalLoad? load, StudioLocalEvaluation local, UnitPreferences? units) => at.Answer switch
     {
-        StudioPointAnswer.NoAngle => F($"Not assessed at {at.SpeedKn:0.##} kn: no angle from −4° to 10° carries {Load(load!)}. At {(at.LimitAlphaDeg < 0 ? "−" : "")}{Math.Abs(at.LimitAlphaDeg):0}° the wing lifts {at.LimitLiftN:0} N."), // COPY-2316
-        StudioPointAnswer.OutsideMethod => $"Not assessed at {Kn(at.SpeedKn)}: carrying {Load(load!)} takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load.", // COPY-2317
-        _ => Range(local) is { } range ? $"Not assessed at {Kn(at.SpeedKn)}: the drag data does not cover part of the wing at this speed, because {range}." // COPY-2310
-            : $"Not assessed at {Kn(at.SpeedKn)}: {Reason(local.MissingDragCode)}." // COPY-2310
+        StudioPointAnswer.NoAngle => F($"Not assessed at {Speed(at.SpeedKn, units)}: no angle from −4° to 10° carries {Load(load!, units)}. At {(at.LimitAlphaDeg < 0 ? "−" : "")}{Math.Abs(at.LimitAlphaDeg):0}° the wing lifts {Force(Math.Round(at.LimitLiftN ?? 0), units)}."), // COPY-2316
+        StudioPointAnswer.OutsideMethod => $"Not assessed at {Speed(at.SpeedKn, units)}: carrying {Load(load!, units)} takes part of the wing beyond what the lift method covers. Stall is not modelled, so the wing may not carry this load.", // COPY-2317
+        _ => Range(local) is { } range ? $"Not assessed at {Speed(at.SpeedKn, units)}: the drag data does not cover part of the wing at this speed, because {range}." // COPY-2310
+            : $"Not assessed at {Speed(at.SpeedKn, units)}: {Reason(local.MissingDragCode)}." // COPY-2310
     };
 
     /// <summary>The causes that lie in the range of the data; null for every other cause.</summary>
@@ -95,6 +107,41 @@ public static class StudioVerdictWords
         "ANA-POLAR-CD-UNAVAILABLE" or "ANA-POLAR-UNAVAILABLE" => "the drag calculation gave no value for part of the wing",
         _ => "the program could not compute the drag. This is a fault of the program, not of the wing"
     };
+
+    /// <summary>The drag names what its section was compared with (Ruling 431). One copy row, so that the state of each section can take its place here.</summary>
+    public const string SectionCompared = "The section drag was compared with XFOIL, a calculation, and not with a measurement."; // COPY-2444
+    public const string SharpEdge = "Computed for a sharp trailing edge; a built edge is not included."; // COPY-2445 (Ruling 431 D2)
+    public const string LiftWithoutViscosity = "Lift is computed without viscosity. Sections measured in air near Re 1e6 carried up to 15 % less lift per degree; the angle and the lowest speed may be higher."; // COPY-2446 (Ruling 433 D6)
+    private const string RatioNote = "Lift-to-drag ratio of the front wing alone at this speed and angle; mast, fuselage and tail are not in it. The brief sets no target for it."; // COPY-2314
+
+    /// <summary>
+    /// The local verdict in the order that a rider reads it: the speeds, the drag, and what was not checked. The terms of the method stand
+    /// in <see cref="StudioLocalWords.Details"/>. Null for an estimate without a verdict point.
+    /// </summary>
+    public static StudioLocalWords? Of(StudioLocalEvaluation local, UnitPreferences? units = null)
+    {
+        if (local.Point is not { } point) return null;
+        var screens = local.Screens;
+        bool assessed = local.GlideLd is not null && local.TotalDragNewtons is not null;
+        string? flagged = screens is null ? null : StudioScreenWords.Flagged(screens, point.Load, units);
+        var details = new List<string> { LiftWithoutViscosity };
+        if (assessed) details.Insert(0, F($"Reynolds number of the widest chords {local.HighestReynolds:#,0}, checked up to {NeuralFoilPolarSource.ReynoldsMax:#,0}. The drag is the mean of two inflows, Ncrit 2 and 4, and holds the induced drag."));
+        if (screens is not null) details.AddRange(StudioScreenWords.Details(screens));
+        return new StudioLocalWords(Point(point, units), assessed ? RatioNote : NotAssessed(local, units))
+        {
+            PassedOver = PassedOver(point, units),
+            Glide = assessed ? F($"{local.GlideLd:0.0}, drag {Force(local.TotalDragNewtons!.Value, units)}") : null,
+            Flagged = flagged,
+            NotChecked = assessed || flagged is not null ? SharpEdge + " " + SectionCompared : null,
+            Pressure = screens?.Governing is { Margin: { } margin } worst ? F($"margin {margin:0.00} at {Speed(worst.SpeedKn, units)}") : null,
+            PressureNote = screens is null ? ScreensRunning : StudioScreenWords.Pressure(screens, point.Load, units),
+            PressureStatus = screens?.PressureStatus ?? "Pending",
+            PressureTarget = screens is null || screens.OnlyInforms || screens.Pressure is not [{ Role: StudioSpeedRole.Cavitation or StudioSpeedRole.RangeTop or StudioSpeedRole.HighestStated } first, ..] ? null : "clear at " + Speed(first.SpeedKn, units),
+            Details = details
+        };
+    }
+
+    public const string ScreensRunning = "Working out the pressure screen…"; // COPY-2447
 
     /// <summary>The place of the lowest pressure of the governing station, in words; null without a judged station.</summary>
     internal static string? Place(SectionTierResult tier)

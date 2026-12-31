@@ -612,6 +612,7 @@ public partial class StudioWorkspaceView
         }
         activeWingRequest = request;
         activeWingBrief = compiled;
+        _ = WorkOutVerdictAsync();
         activeWingStrategy = null;
         activeWingCouncil = null;
         SetWingReport(null, null);
@@ -1059,7 +1060,7 @@ public partial class StudioWorkspaceView
 
             committedId = controller.Inspection.Authored.Binding.AcceptedId;
             if (activeFoilReq != null) PersistFoilReqVersion(activeFoilReq);
-            EvaluateCurrentWingLocally();
+            _ = WorkOutVerdictAsync();
             SetUxState(StudioUxState.Candidate);
         }
         else
