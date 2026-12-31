@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T13:41:03Z",
+  "generated": "2026-12-31T14:09:39Z",
   "audit": [
     {
       "actor": null,
@@ -61154,6 +61154,51 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T13:08:00Z",
       "duration_seconds": 1983.0
+    },
+    {
+      "id": "al-01MB66HRBP045Y4N7VE3WN2SD8",
+      "shortname": "human-answers-2026-12-31",
+      "datetime": "2026-12-31T14:02:35Z",
+      "session": "opus-coord-8w",
+      "prompt": "- live council run (you can run it): API-keys are in text files in this path so you can leverage but not commit anything to repo or session history (i.e. dont leak secrets)\n- Export to CAM: wont be working on this until we get high confidence in candidate foils\n- Unexplained pause of about 0.3 seconds under load ... investigate, if it is an impactful thing to the user experience add to the workstreams, if not then hold on it\n- installer with a signature: i want us to get to a good release candidate before we do that... i am, frankly, more worried about setup resilience (requirements like WSL and openFoam than signing)\n- Second solver: YES i REALLY want the SU2 impl not sure why it keeps getting pushed\n- Old private folder names and large files in the public history: rewrite the public history - and then stay green\n- Three old work copies from November and December: yes delete\n- Which model answers by default, given its price: by default the most capable anthropic model\n- A small December list of questions to you: grill me on these\n- Give our tool improvements back to the shared pack: yes\n- A 60 dollar frame to scan foils in 3D: i forked this will do when back in the US\n- Real notes from riders, and the rules for keeping them: Produce the html proposal (and open in chrome so i dont miss it): I want a store in Azure with a data model where we can capture: the foil dsl representation of the foil, the rider details, the rider verbatims, a grammar which a frontier model can use to translate the verbatims into qualities of the foil; the intent is to be able to compare what people \"feel\" to what the math \"asserts\"\n- May Codex write code here, and in which safe mode: This seems overly paranoid: I use codex ALL THE TIME in CLI on Windows. Do NOT add a linux complexity to my environment, just use Codex CLI here and allow it to function in read-write\n- Continue with everything in flight and the ready-to-start (when possible)\n- Look for what of the \"lingering\" we can pull forward to start tackling\n- Look for what of the \"waiting for something else\" we can pull forward to start tackling as well",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB66HS4B0HSBPZJH239WR387",
+      "shortname": "human-grill1-2026-12-31",
+      "datetime": "2026-12-31T14:02:36Z",
+      "session": "opus-coord-8w",
+      "prompt": "Answers to the questions of 2026-12-31 (AskUserQuestion): Gull height: \"True 5 %\". Azure, may the Coordinator start the two proof runs (one section, at most 5 dollars, then one wing, at most 10 dollars, everything deleted afterwards): \"Yes, both runs\". Taper typed in the Notebook on a wing with a rounded tip: \"Chord before rounding\". Compare: \"Newtons or KG as well as coefficients, Newtons/KG is what a rider identifies with the coefficient helps on relativity\".",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB66YP95N9VGJ1CEFGCS2AZ4",
+      "shortname": "human-grill2-2026-12-31",
+      "datetime": "2026-12-31T14:09:39Z",
+      "session": "opus-coord-8w",
+      "prompt": "Second round of answers, 2026-12-31 (AskUserQuestion). SU2, what for first: \"by default a second opinion, but should be an optimization path ALSO we should (for a given environment) have speed estimates so a designer can choose one vs the other if speed/time is a constraint\". Own limit for live council runs from here on: \"$50 in all\". The proof at a screen scale of 150 %: \"Not important\". A hand test of the whole app after the ellipse with the gull is merged: \"You do it\" (the Coordinator drives the app with screenshots).",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
