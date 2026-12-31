@@ -22,7 +22,7 @@ public static class WingShapeDeviation
     /// <summary>How far a measured value can be from the true one: the drawn surface is read as flat facets, and a plain tip that lies on it reads up to this.</summary>
     public const double ResolutionMeters = 1.5e-5;
 
-    /// <summary>simplify: this many peaks of a region are looked into; each costs about a tenth of a second. Raise it if a drawn wing ever has more that are nearly equal.</summary>
+    /// <summary>The peaks of a region that are always looked into; each costs about a tenth of a second.</summary>
     private const int PeaksInARegion = 4;
 
     /// <summary>The mesher's id on a record: runs of two meshers are not compared.</summary>
@@ -44,11 +44,27 @@ public static class WingShapeDeviation
     /// <summary>A surface as a net of points: rows across the span, or round the cap.</summary>
     private sealed record Net(Vec[][] Rows, double[] Eta, double[] Chord, bool IsCap);
 
+    // What was measured, by all that a wall is made of: the foil's bytes, the first cell and the mesher's options. A view, the run and the Results area ask
+    // for the same one, and each measure takes seconds. A cancelled one leaves nothing here.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), CfdShapeDeviation> measured = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), object> asked = new();
+    private static int measures;
+
+    /// <summary>How often a wall was worked out in this process, for a check.</summary>
+    internal static int Measures => Volatile.Read(ref measures);
+
     public static CfdShapeDeviation Measure(byte[] source, double firstLayerHeightMeters, StructuredWingMesh.Options? options = null, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var (y, sections, adapted) = StructuredWingMesh.Wall(source, firstLayerHeightMeters, options, cancellation);
-        return Between(source, y, sections, adapted, cancellation);
+        var made = (Identity.Blake3(source), firstLayerHeightMeters, options ?? new StructuredWingMesh.Options());
+        // One measure at a time of one wall: who asks for it meanwhile waits for that answer and does not work it out again.
+        lock (asked.GetOrAdd(made, _ => new object()))
+        {
+            if (measured.TryGetValue(made, out var known)) return known;
+            Interlocked.Increment(ref measures);
+            var (y, sections, adapted) = StructuredWingMesh.Wall(source, firstLayerHeightMeters, options, cancellation);
+            return measured[made] = Between(source, y, sections, adapted, cancellation);
+        }
     }
 
     /// <summary>
@@ -63,7 +79,7 @@ public static class WingShapeDeviation
 
     /// <summary>The measure for a wall given as sections at spanwise stations, closed by a flat cap at the last one. A check asks for one of the two ways.</summary>
     internal static CfdShapeDeviation Between(byte[] source, IReadOnlyList<double> wallY, IReadOnlyList<PlacedSection> wall, bool adapted,
-        CancellationToken cancellation = default, bool fromWall = true, bool fromDrawing = true)
+        CancellationToken cancellation = default, bool fromWall = true, bool fromDrawing = true, int peaksInARegion = PeaksInARegion)
     {
         var (_, half) = Placement.TipOf(source);
         // Even steps over the span, and steps that shrink to the tip, where a closing outline turns within a millimetre.
@@ -83,9 +99,13 @@ public static class WingShapeDeviation
         var peaks = new List<(int Net, int Row, int Column, double Distance)>();
         if (fromDrawing) Farthest(drawnNets, toWall, peaks);
         // Between the samples: round every sample that is as far as its neighbours, on ever finer steps, and over a region's border where it leads there.
-        // Of each region its largest peaks: the steps between samples are small against the shapes that a wall can miss, so a small one hides no large one.
-        foreach (var (net, row, column, sampled) in peaks.GroupBy(p => RegionOf(p.Net == 2, p.Net == 2 ? 1 : etas[p.Row], chord[p.Column])).SelectMany(g => g.OrderByDescending(p => p.Distance).Take(PeaksInARegion)).ToArray())
+        // Of each region its largest peaks, and then every other that could still carry the wing over a size of the rule. A distance to a surface changes by
+        // no more than the way walked, so near a peak it is at most the sample and the way to the farthest point that the sample stands for.
+        var ordered = peaks.GroupBy(p => RegionOf(p.Net == 2, p.Net == 2 ? 1 : etas[p.Row], chord[p.Column]))
+            .SelectMany(g => g.OrderByDescending(p => p.Distance).Select((p, i) => (Peak: p, First: i < peaksInARegion))).OrderByDescending(p => p.First).ThenByDescending(p => p.Peak.Distance).ToArray();
+        foreach (var ((net, row, column, sampled), first) in ordered)
         {
+            if (!first && !WingShapeRule.CouldPass(worst.Values.Max(r => r.MaxMeters), sampled + Reach(drawnNets[net].Rows, row, column))) continue;
             double top = sampled;
             double turn = net == 2 ? row / (double)(drawnNets[2].Rows.Length - 1) : 0, turnStep = 1.0 / (drawnNets[2].Rows.Length - 1);
             double eta = net == 2 ? 1 : etas[row], etaStep = net == 2 ? 0 : Math.Max(row > 0 ? etas[row] - etas[row - 1] : 0, row + 1 < etas.Length ? etas[row + 1] - etas[row] : 0);
@@ -117,6 +137,16 @@ public static class WingShapeDeviation
         }
         if (fromWall) Farthest(wallNets, new Tree(drawnNets), null);
         return new CfdShapeDeviation(StructuredMesher, StructuredWingMesh.Revision, adapted, capRatio, [.. worst.Values.OrderByDescending(r => r.MaxMeters).ThenBy(r => r.Region, StringComparer.Ordinal)], MeasureVersion);
+
+        // Half the longest diagonal of the net's cells at a sample: no point between the samples is farther from its nearest one.
+        static double Reach(Vec[][] rows, int r, int i)
+        {
+            double longest = 0;
+            for (int dr = -1; dr <= 1; dr++)
+                for (int di = -1; di <= 1; di++)
+                    if (r + dr >= 0 && r + dr < rows.Length && i + di >= 0 && i + di < rows[r].Length) { var way = rows[r + dr][i + di] - rows[r][i]; longest = Math.Max(longest, way.Dot(way)); }
+            return 0.5 * Math.Sqrt(longest);
+        }
 
         static double[] Around(double centre, double step) => [.. Enumerable.Range(-4, 9).Select(k => Math.Clamp(centre + step * k / 4, 0, 1)).Distinct()];
 

@@ -59,6 +59,10 @@ public static class WingShapeRule
     /// <summary>Whether a quantity local to the tip (a tip pressure, the tip vortex, the load of the last strips) may be stated.</summary>
     public static bool StatesTipQuantities(CfdShapeDeviation? shape) => Worst(shape) is { } worst && !Over(worst.MaxMeters, ComparisonMeters);
 
+    /// <summary>Whether a wing measured at <paramref name="known"/> would stand over another of the sizes if it were as far as <paramref name="possible"/> somewhere.</summary>
+    internal static bool CouldPass(double known, double possible) =>
+        new[] { FlagMeters, ComparisonMeters, UnaskedSolveMeters }.Any(size => !Over(known, size) && Over(possible, size));
+
     public static bool Accepted(CfdRunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -88,7 +92,7 @@ public static class WingShapeRule
     }
 }
 
-/// <summary>The words of <see cref="WingShapeRule"/> (DESIGN.md COPY-2058 to COPY-2067, COPY-2069 to COPY-2072).</summary>
+/// <summary>The words of <see cref="WingShapeRule"/> (DESIGN.md COPY-2058 to COPY-2067, COPY-2069 to COPY-2072 and COPY-2075).</summary>
 public static class WingShapeCopy
 {
     public const string NotRecorded = "Deviation from the design not recorded."; // COPY-2060
@@ -125,6 +129,9 @@ public static class WingShapeCopy
         string.Create(CultureInfo.InvariantCulture, $"Not solved: you agreed to a squared tip {consent.MaxMeters * 1000:0.0} mm from your design, and ")
         + (consent.SurfaceHash != surfaceHash ? "the wing has changed since." : WingShapeRule.Worst(shape) is { } worst ? $"this mesh is {Millimetres(worst)} mm from it." : "no squared tip was found on it.")
         + " Look at the wing again before you start.";
+
+    /// <summary>Shown while the meshed tip is compared with the drawn one, a few seconds.</summary>
+    public const string Measuring = "Comparing the meshed tip with your design…"; // COPY-2075
 
     /// <summary>In place of Converged where a run's deviation is not known.</summary>
     public const string ConvergedDeviationUnknown = "Converged on the meshed shape (deviation from the design not recorded): "; // COPY-2072

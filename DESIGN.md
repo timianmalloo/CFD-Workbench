@@ -1884,6 +1884,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2072 | Converged on the meshed shape (deviation from the design not recorded): {0} — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: in place of Converged: for a study's run saved before the deviation) |
 | COPY-2073 | --squared-tip takes the distance that the refusal named, for example 4.6mm. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: `/solve confirm` and `/solve sweep`) |
 | COPY-2074 | Every point converged on the meshed shape, not the design. The mesh passed its checks. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: the Studio's solve gate over 0.3 mm) |
+| COPY-2075 | Comparing the meshed tip with your design… — proposed — ms-r3, 2026-12-31 (FR-200: the Run area's progress line and the Studio's setup card for the few seconds of the measure) |
 | COPY-1980 | Thickness at `<station>` — proposed — st-r2b, 2026-12-30 (Ruling 390: the edited station's thickness field; `SectionThickness.Label`) |
 | COPY-1981 | % chord · mm; All stations · This station (All stations at the start) — proposed — st-r2b, 2026-12-30 (the field's unit switch, and the choice of Ruling 420; `SectionThickness.Unit`, `SectionThickness.Scope`) |
 | COPY-1982 | Thicken 0.5 (button) · Thicken by 0.5 % chord · Thicken by 0.5 mm · Thicken all stations by 0.5 % chord · Thicken all stations by 0.5 mm at `<station>` (its tooltip, Section ▾, the Section menu, the palette) — proposed — st-r2b, 2026-12-30 (`SectionThickness.StepTitle`) |

@@ -691,8 +691,19 @@ public partial class RunWorkspaceView : UserControl
 
         async Task MeasureAsync(WorkbenchController measured)
         {
-            if (await measured.MeasureTipAsync() && ReferenceEquals(controller, measured)) NameRunButton();
+            bool changed = await ShownAsync(measured.MeasureTipAsync());
+            if (changed && ReferenceEquals(controller, measured)) NameRunButton();
         }
+    }
+
+    /// <summary>The line under the buttons says that the tip is being compared while it is; a run's own progress keeps the line.</summary>
+    private async Task<bool> ShownAsync(Task<bool> measure)
+    {
+        if (measure.IsCompleted || activeRunCts is not null) return await measure;
+        RunProgressText.Text = WingShapeCopy.Measuring;
+        RunProgressText.IsVisible = true;
+        try { return await measure; }
+        finally { if (activeRunCts is null) RunProgressText.IsVisible = false; }
     }
 
     /// <summary>What the run button says now; pressed, that is what the person agreed to.</summary>
@@ -732,7 +743,7 @@ public partial class RunWorkspaceView : UserControl
         if (refused is null && wing && !isRetry && squaredTip is null)
         {
             RunButton.IsEnabled = false;
-            try { await controller.MeasureTipAsync(); }
+            try { await ShownAsync(controller.MeasureTipAsync()); }
             finally { RunButton.IsEnabled = true; }
             NameRunButton();
             if (controller.SquaredTip is { } squared) refused = WingShapeCopy.Refusal(squared);

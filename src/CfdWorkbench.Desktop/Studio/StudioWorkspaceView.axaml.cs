@@ -5395,7 +5395,12 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (activeSimReqStep?.Document is not { } doc)
             return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
         confirmingSolve = true;
-        try { await controller.MeasureTipAsync(); }
+        try
+        {
+            var measure = controller.MeasureTipAsync();
+            if (!measure.IsCompleted) OnStatusReported?.Invoke(new StatusReport(WingShapeCopy.Measuring));
+            await measure;
+        }
         finally { confirmingSolve = false; }
         if (controller.Inspection?.Authored.Binding.SurfaceHash is { } surface && WingShapeRule.SolveRefusal(surface, controller.TipShape, squaredTip) is { } unasked)
         {
@@ -6230,7 +6235,12 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         async Task MeasureAsync(WorkbenchController measured)
         {
-            if (await measured.MeasureTipAsync() && ReferenceEquals(controller, measured)) NameStage2Confirm();
+            var measure = measured.MeasureTipAsync();
+            string? ready = Stage2QuestionText.Text;
+            if (!measure.IsCompleted) Stage2QuestionText.Text = WingShapeCopy.Measuring;
+            bool changed = await measure;
+            if (Stage2QuestionText.Text == WingShapeCopy.Measuring) Stage2QuestionText.Text = ready;
+            if (changed && ReferenceEquals(controller, measured)) NameStage2Confirm();
         }
     }
 

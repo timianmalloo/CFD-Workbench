@@ -738,7 +738,9 @@ public static class RunFromProductTests
             var button = Need<Button>(view, "RunButton");
             Require((string)button.Content! == "Run", "the 2D section has the plain start");
             Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 1;
+            Require(Need<TextBlock>(view, "RunProgressText") is { IsVisible: true, Text: WingShapeCopy.Measuring }, "the tip is being compared and nothing says so: " + Text(view, "RunProgressText"));
             WaitFor(window, () => (string)button.Content! == "Solve with a squared tip, 4.6 mm from your design", "the button does not name the squared tip: " + button.Content);
+            Require(!Need<TextBlock>(view, "RunProgressText").IsVisible, "the line goes when the answer is there");
             Require(Avalonia.Automation.AutomationProperties.GetName(button) == (string)button.Content!, "its spoken name is the same");
             int before = controller.ReadCfdLedger().Runs.Count;
             Click(button);

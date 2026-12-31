@@ -38,6 +38,7 @@ internal static class StructuredWingMeshTests
         Check("WingShape_AKnownMoveIsRead_EachWay", ShapeEachWay);
         Check("WingShape_TheFlatEndUnderACap_IsMeasuredFromTheWallToo", ShapeUnderACap);
         Check("WingShape_EveryPeakIsLookedInto_AndOverARegionsBorder", ShapeOfTwoPeaks);
+        Check("WingShape_FourPeaksARegionGiveTheVerdictOfAll_AndAWallIsMeasuredOnce", ShapeOfAllPeaks);
         Check("WingShape_AConsentCoversOneWingAtOneDistance", ShapeConsent);
         Check("WingShape_TheWallIsThatOfTheMesh", ShapeWallIsTheMesh);
         Check("WingShape_SizesAndWords", ShapeRule);
@@ -404,6 +405,31 @@ internal static class StructuredWingMeshTests
         var worst = WingShapeDeviation.Between(source, [.. etas.Select(e => e * half)], wall, false, fromWall: false).Regions.Single(r => r.Region == WingShapeDeviation.Nose);
         True(worst.MaxMeters > 3.8e-4 && Math.Abs(worst.ChordFraction - 0.049) < 1e-3,
             $"the sharp ridge: {worst.Region} {worst.MaxMeters * 1000:0.0000} mm at {worst.ChordFraction:0.0000} of the chord");
+    }
+
+    /// <summary>
+    /// On the wings with the most to miss, every peak looked into gives the verdict and the distance that four a region give. And a wing whose fifth
+    /// peak could still pass a size is looked into further: that is the bound of <see cref="WingShapeRule.CouldPass"/>.
+    /// </summary>
+    private static void ShapeOfAllPeaks()
+    {
+        foreach (var (name, source) in new[] { ("r37", R37()), ("Bell", FixtureWing("Bell")), ("LowSweepHighCamber", FixtureWing("LowSweepHighCamber")), ("closing-tip-C", FixtureWing("closing-tip-C")) })
+        {
+            var (y, sections, adapted) = StructuredWingMesh.Wall(source, 1.4e-6);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var four = WingShapeRule.Worst(WingShapeDeviation.Between(source, y, sections, adapted))!;
+            double fourSeconds = clock.Elapsed.TotalSeconds;
+            clock.Restart();
+            var all = WingShapeRule.Worst(WingShapeDeviation.Between(source, y, sections, adapted, peaksInARegion: 400))!;
+            Console.WriteLine(FormattableString.Invariant($"PEAKS {name}: four {four.MaxMeters * 1000:0.00000} mm in {fourSeconds:0.0} s, all {all.MaxMeters * 1000:0.00000} mm in {clock.Elapsed.TotalSeconds:0.0} s"));
+            True(Math.Abs(four.MaxMeters - all.MaxMeters) < 1e-7, $"{name}: four peaks a region give {four.MaxMeters * 1000:0.00000} mm, all give {all.MaxMeters * 1000:0.00000} mm");
+        }
+        Equal((true, false, false), (WingShapeRule.CouldPass(2.9e-3, 3.0e-3), WingShapeRule.CouldPass(2.9e-3, 2.95e-3), WingShapeRule.CouldPass(4e-3, 9e-3)), "only a peak that could pass a size matters");
+        byte[] mine = FoilSource.PatchTipCap(Wing(150, 70, 40, -15, 0.11), "rounded", 0.5);
+        int before = WingShapeDeviation.Measures;
+        var asked = Enumerable.Range(0, 4).Select(_ => Task.Run(() => WingShapeDeviation.Measure(mine, 1.4e-6))).ToArray();
+        Task.WaitAll(asked);
+        Equal(before + 1, WingShapeDeviation.Measures, "four that ask at once get one measure");
     }
 
     private static void ShapeConsent()

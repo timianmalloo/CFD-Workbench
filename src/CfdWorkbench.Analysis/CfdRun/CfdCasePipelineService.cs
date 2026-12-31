@@ -37,18 +37,13 @@ public sealed class CfdCasePipelineService
 
     private static readonly CfdRunStartNote SquaredTipAccepted = new(WingShapeRule.AcceptedCode, WingShapeRule.AcceptedReason);
 
-    /// <summary>What was measured of a wall, by all that it is made of: the foil's bytes and the mesher's dictionary. The cases of a sweep share it, and each measure takes seconds.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, string Dict), CfdShapeDeviation> measuredShapes = new();
-
     /// <summary>The measure at the case's own settings; null when the mesher cannot make the wall, which the mesh step then says by name.</summary>
     private static CfdShapeDeviation? MeasureShape(TypedCaseModel model, byte[] foil, CancellationToken ct)
     {
         try
         {
-            var made = (Identity.Blake3(foil), StructuredCase.BuildDict(model));
-            if (measuredShapes.TryGetValue(made, out var known)) return known;
-            var (firstLayer, _, options) = StructuredCase.ParseDict(made.Item2);
-            return measuredShapes[made] = WingShapeDeviation.Measure(foil, firstLayer, options, ct);
+            var (firstLayer, _, options) = StructuredCase.ParseDict(StructuredCase.BuildDict(model));
+            return WingShapeDeviation.Measure(foil, firstLayer, options, ct);
         }
         catch (ContractError) { return null; }
         catch (OperationCanceledException) { return null; }   // the run goes on to its own cancel
