@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T14:23:41Z",
+  "generated": "2026-12-31T15:40:55Z",
   "audit": [
     {
       "actor": null,
@@ -61229,6 +61229,28 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB6C5TCDERDJ9FK34MH2J4J0",
+      "shortname": "xs-r13-lattice-floor",
+      "datetime": "2026-12-31T15:40:55Z",
+      "session": "xs-r13",
+      "prompt": "The floor of the lattice: the induced drag is about 1 percent low; cause, size over the wings that we offer, whether it moves an order, the smallest honest mend; build the row and the check",
+      "summary": "The drag sum reads the wash at the middle of the width of a strip: -0.95 % on an exact ellipse at 64 strips, +0.02 % at the middle angle. 0.9 to 1.2 % low on fourteen wings, no order moves. F-22 pins it; FR-354 holds the mend. The plant showed that InRange let NaN pass: class TEST-NAN, FR-355.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/xs-r13-lattice-floor/README.md",
+        "tests/CfdWorkbench.Analysis.Tests/LatticeFixtureTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Give the floor of the lattice its row and its check (Rulings 438 and 441)",
+      "done_when": "The cause and the size are measured, F-22 is red on the plant and green without it, the whole Analysis harness is green",
+      "tier": "T1"
     }
   ],
   "changes": [
