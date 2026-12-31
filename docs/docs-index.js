@@ -925,7 +925,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "160516d57f24df605e65c2d19f09c23f4c3d99079fe7eba64d13315c2162bb2e"
+      "sourceSha256": "55781e3813a87b8c1f2f291ff0913fcb0b30f6651746943860d4c097748a3f8a"
     },
     {
       "id": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
@@ -1854,7 +1854,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "4179ff4b470511d057d0f99f701bbb348869717fb7fa4693ee43aa1c1c4a9b84"
+      "sourceSha256": "beaa37809e143580330c3ff03794032081e1d3e065a107a76e9a768b5c98e42a"
     },
     {
       "id": "architecture-council-native-design",
@@ -9779,7 +9779,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0e13e06f079cbdf8af90d43f050fa49fc3923a02c3d3b13420b7b2d0d857eea6"
+      "sourceSha256": "42dfd38d39288661545793d319f09e5132d31b823fde679d0d9aa4707f0e4b48"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -15367,7 +15367,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "49b91aa6aa34e48a87be96a37cb6c929c7abf8ca90efcd9812484befc0037392"
+      "sourceSha256": "b827c6685f8001185b152fed919ab8c10616e7a076d1c823cf46ed643831093c"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -18075,7 +18075,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7e4d7ba4205c465c20877ec2e0f22447ea0b703ecb2a44e8fd41492e349d743d"
+      "sourceSha256": "81c2fbf40bbd0c89e1138539a41c86c487d3c2d596e3fab038441d8687ceb2bc"
     },
     {
       "id": "coordination-cfd-studio-v2",
@@ -18136,7 +18136,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "187f624b949246e65ed1df802897fb811d6de95a0d4996d574c48a0ed29aacd7"
+      "sourceSha256": "a10f87c94d012e77966aacefe2baece77b36f838f9ea22c463aedb4a86200cd2"
     },
     {
       "id": "coordination-channel-cache-followups",
@@ -36170,7 +36170,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    open([\"/solve\"]) --> has{A draft for this project?}\n    has -->|No| read\n    has -->|Yes| resume[Open the draft at its first open question<br/>its date, the answers given, Start over]\n    resume --> read[Fixed reader reads the line I typed<br/>takes each answer, names what it replaced<br/>shows the words not used]\n    read --> pre[Preflight line, not a question<br/>solver · wing · brief]\n    pre --> next{First open question}\n\n    next --> q1[Q1 What do you want to learn?]\n    next --> q2[Q2 Which speeds?]\n    next --> q3[Q3 Hold your weight, or a fixed angle?]\n    next --> q4[Q4 Which water?]\n    next --> q5[Q5 How deep?]\n    q1 & q2 & q3 & q4 & q5 -->|Answer| chk{Can the engine run it?}\n    q1 & q2 & q3 & q4 & q5 -->|Back| prev[Previous question, its answer still selected]\n    q1 & q2 & q3 & q4 & q5 -->|Review| review\n    q1 & q2 & q3 & q4 & q5 -->|Close| kept([Panel closed, draft kept])\n    chk -->|No: reason and nearest limit| next\n    chk -->|Yes: store it| next\n    prev --> next\n\n    next -->|None open| review[Review: every answer with its source,<br/>time, disk, finish, what a failed point does]\n    review -->|Change a row| next\n    review -->|Accept all suggested| review\n    review --> can{All answered · solver ready ·<br/>no run in progress · review current?}\n    can -->|No| why[Start unavailable, with the reason] --> review\n    can -->|Yes| start[Start simulation]\n    start -->|My act| again{Revision and facts<br/>still as shown?}\n    again -->|No: what changed| review\n    again -->|Yes| run([The run of the review starts;<br/>the draft becomes the confirmed setup])"
         }
       ],
-      "sourceSha256": "345efd7cff5f3aa8ef58b976d89df6cad566435748baf006b5a83169c5df0764"
+      "sourceSha256": "338c623bc4ebdf2d6dc93a746fd4555bb0dd2e41ffc6ac48c0d7b66f88cbbba2"
     },
     {
       "id": "spec-council-native-design",
@@ -38548,5 +38548,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "c98515fd942fe40ac8e8495d689b02f892ad3f763c8d7ad7c6d9ee47854736be"
+  "graphSha256": "7b086d9b7f8a7185876045fde0b676511068ff8205d0bc060b207c3eb345bc96"
 };
