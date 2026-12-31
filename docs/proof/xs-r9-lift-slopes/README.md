@@ -63,3 +63,35 @@ XFOIL gets the same table and its own words; it tells whether the excess is the 
   product" for "the estimate", and the zero-lift angle of the lattice, of the estimate and of XFOIL beside it.
 - An excess of slope means a larger angle for the same load, and so a higher lowest speed, and a drag that is read at too small an angle. The size for the human's wing is then computed, not estimated: the lattice is run at the load divided by the ratio of the slopes. That step is shown only.
 - No factor is put on any number of the product by this study. The result goes to the Owner.
+
+## 5. The lattice of the product (measured before any comparison)
+
+`probe lattice`, the product's own method and settings, straight wings without twist, span 5 m, five angles from -2 to 6 degrees:
+
+| Section | Slope of the middle strip against its own angle, per degree | Zero lift, degrees | Whole wing at aspect ratio 250 / 125 |
+|---|---|---|---|
+| NACA 0012 and 64₁-012 (no camber) | 0.1095 | 0.00 | 0.1078 / 0.1064 |
+| NACA 4412 | 0.1092 | -4.16 | 0.1075 / 0.1061 |
+| NACA 4415 | 0.1092 | -4.09 | 0.1075 / 0.1061 |
+| NACA 64₁-412 | 0.1093 | -2.95 | 0.1076 / 0.1062 |
+| NACA 23012 / 23015 | 0.1095 | -0.89 / -0.78 | 0.1078 / 0.1063 |
+
+- **So the section slope of the product's lattice is 0.109 per degree** (Verified), the 2π per radian of thin-wing theory (0.1097), for every section and at every Reynolds number. Thickness does not enter. Camber enters as an angle alone: `VortexLattice.cs:385-391` tilts the normal of a panel by the slope of the camber line at its control
+  point (`CamberSlopeAt`, `:748`).
+- **The human's wing** (aspect ratio 9.76, the file of XS r7): 0.0870 per degree for the whole wing, zero lift at -2.36 degrees. The middle strip has 0.1031 against its own angle.
+- No viscosity is in either number.
+
+## 6. Stopped: three of the five sections are not quite those of the tunnel
+
+`sections.py`, ten stations a side against the tables of TN 1945, both on the NACA axis (the catalog keeps its sections turned by 0.12 to 0.39 degrees, on their own chord; that does not touch a slope):
+
+| Section | Largest difference, chords | By the rule (1e-3) |
+|---|---|---|
+| NACA 4412 | 9.6e-4 | stays |
+| NACA 64₁-412 | 5.4e-4 | stays |
+| NACA 4415 | 1.1e-3, at 90 % | ends |
+| NACA 23012 | 1.3e-3, at 1.25 % | ends |
+| NACA 23015 | 2.2e-3, at 1.25 % | ends |
+
+At the rear the reason is known: the tunnel models have an open trailing edge of 0.26 to 0.32 % of the chord, and the catalog closes it. Two sections cannot carry a statement "in general". **To loosen 1e-3 now would be the author bending his rule.** The better way out changes what is computed and not a limit: TN 1945 prints the ordinates of all its 15 sections, so the estimate, XFOIL and
+the lattice can take **the tunnel's own section**, as XS r8 did for the Eppler 387. Then all twelve cambered sections of the figure can count, instead of five. The CFD lens decides. No slope of the estimate or of XFOIL was computed.
