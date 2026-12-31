@@ -6530,7 +6530,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b4f744918bda152b4c6b20ddad868b6579c82146efc37dd1664b7068e3f71a66"
+      "sourceSha256": "075785636e53f0a83fabbad27f6919e8f09ed8ccc036b4869de4cd266fbb11dc"
     },
     {
       "id": "design-section-catalog-expansion",
@@ -27803,6 +27803,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "5c2105ed15a9dde7f397ff6b90476dffa15091be4ae36de093a7d381908cf2d4"
     },
     {
+      "id": "proof-rulings-rotation",
+      "path": "docs/proof/rulings-rotation/README.md",
+      "title": "Rotation of the rulings register: the script for conditions 2 and 3 of Ruling 409 D7",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "One script that says, in a scratch clone, whether the rotated main of the rulings register can run between two joins: check 8 green, and every open track branch merges with it with the citation check and check-docs green.",
+      "tags": [
+        "rulings",
+        "register",
+        "rotation",
+        "fr-291"
+      ],
+      "links": [
+        {
+          "to": "design-rulings-register-rotation",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4a40fe81efa01e297a40e7f9be0a5c05e0be67fbdfd6e5d3c4f074193e918684"
+    },
+    {
       "id": "proof-runs-folder-choice",
       "path": "docs/proof/runs-folder-choice/README.md",
       "title": "A runs folder chosen in the app, and setup's one action that runs every step still to do",
@@ -38432,5 +38462,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f488f6f5c6426a71d94143e126005df644d5f9d00286e2a3df4c4c4631921d67"
+  "graphSha256": "2369d66b00d1382c1dbabd3950a948e3c4906431977a041124b932895a3b0683"
 };
