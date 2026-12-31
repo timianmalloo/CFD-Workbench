@@ -3,6 +3,7 @@ using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -55,7 +56,7 @@ public sealed partial class StudioWorkspaceView
             string studyId = newest.Definition.StudyId;
             BeginSidePaneRun();
             ActiveSolve = RunSweepAsync(newest.Definition, open,
-                (listener, ct) => StudioSweepQueue.ResumeAsync(SweepStore(), studyId, open, factory, SweepCaseRunner(solve.SquaredTip), listener, null, null, ct));
+                (listener, ct) => StudioSweepQueue.ResumeAsync(SweepStore(), studyId, open, factory, SweepCaseRunner(newest.Definition.SquaredTip), listener, null, null, ct));
             return new StudioCommandOutcome(true, false, "solve", StudioSweepCopy.Resuming(view), RequestedLens: "Sim");
         }
         // Nothing solving here: an unfinished sweep is what there is to go on with; a finished one only when no setup is being asked.
@@ -73,7 +74,7 @@ public sealed partial class StudioWorkspaceView
     }
 
     /// <summary>The confirm of a <c>/solve sweep</c> setup: the study is made from the setup and the speeds, then run.</summary>
-    private async Task<StudioCommandOutcome> ConfirmSweepAsync(SimReqDocument doc, PendingSweep sweep, bool squaredTip)
+    private async Task<StudioCommandOutcome> ConfirmSweepAsync(SimReqDocument doc, PendingSweep sweep, SquaredTipConsent? squaredTip)
     {
         var open = controller!.ActiveSession;
         bool experiment = activeSimReqStep!.Draft.Experiment;
@@ -82,7 +83,7 @@ public sealed partial class StudioWorkspaceView
         try
         {
             // One plan per speed, each through the speed rule; a held load finds its angle with the lattice, so off the window's thread.
-            study = await Task.Run(() => StudioSweepQueue.Define(open, doc, sweep.Knots, experiment, sweep.StopOnFail, DateTimeOffset.UtcNow));
+            study = await Task.Run(() => StudioSweepQueue.Define(open, doc, sweep.Knots, experiment, sweep.StopOnFail, DateTimeOffset.UtcNow, squaredTip));
             if (!ReferenceEquals(open, controller.ActiveSession))
                 return FailSimReqConfirm(StudioCopy.SolveFoilChanged, StudioSolvePlan.ChangedCode);
         }
@@ -95,7 +96,7 @@ public sealed partial class StudioWorkspaceView
         var factory = controller.CfdSubstrateFactory;
         BeginSidePaneRun();
         ActiveSolve = RunSweepAsync(study, open,
-            (listener, ct) => StudioSweepQueue.StartAsync(SweepStore(), study, open, factory, SweepCaseRunner(squaredTip), listener, null, null, ct));
+            (listener, ct) => StudioSweepQueue.StartAsync(SweepStore(), study, open, factory, SweepCaseRunner(study.SquaredTip), listener, null, null, ct));
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt));
         var outcome = new StudioCommandOutcome(true, false, "solve-confirm", receipt, AcceptedId: study.DesignRef.AcceptedId, SurfaceHash: study.DesignRef.SurfaceHash);
@@ -104,7 +105,7 @@ public sealed partial class StudioWorkspaceView
     }
 
     /// <summary>Each case runs through the controller's run, as a plan's point does, carrying the study's id and the case's index.</summary>
-    private StudioStudyCaseRunner SweepCaseRunner(bool squaredTip) => (substrate, build, studyId, caseIndex, progress, ct) =>
+    private StudioStudyCaseRunner SweepCaseRunner(SquaredTipConsent? squaredTip) => (substrate, build, studyId, caseIndex, progress, ct) =>
         controller!.RunCfdCaseAsync(substrate, build, null, progress, ct, studyId, caseIndex, squaredTip);
 
     /// <summary>Runs a queue, showing each case as a plan's point while it solves, and the speed curve when the queue ends. It never faults.</summary>

@@ -14,13 +14,16 @@ public static class WingShapeDeviation
 
     /// <summary>
     /// What <see cref="CfdShapeDeviation.MeasureVersion"/> 1 names: the largest nearest-surface distance both ways, wall nodes to the drawn
-    /// surface and 731 x 161 points a side of it (25 round the cap) to the wall's faces, in the five regions; the cap is one only where the drawing has a rounded cap. The largest sample of each region is
-    /// refined between its neighbours. Another way to measure is another number.
+    /// surface and 731 x 161 points a side of it (25 round the cap) to the wall's faces, in the five regions; the cap is one only where the drawing has a rounded cap. Every sample that is as
+    /// far as its neighbours is refined between them. Another way to measure is another number.
     /// </summary>
     public const int MeasureVersion = 1;
 
     /// <summary>How far a measured value can be from the true one: the drawn surface is read as flat facets, and a plain tip that lies on it reads up to this.</summary>
     public const double ResolutionMeters = 1.5e-5;
+
+    /// <summary>simplify: this many peaks of a region are looked into; each costs about a tenth of a second. Raise it if a drawn wing ever has more that are nearly equal.</summary>
+    private const int PeaksInARegion = 4;
 
     /// <summary>The mesher's id on a record: runs of two meshers are not compared.</summary>
     public const string StructuredMesher = "structured";
@@ -58,9 +61,9 @@ public static class WingShapeDeviation
         return CapRatio(source) is not null || StructuredWingMesh.AdaptsTip(source);
     }
 
-    /// <summary>The measure for a wall given as sections at spanwise stations, closed by a flat cap at the last one. <paramref name="fromWallOnly"/> leaves the way from the drawing out, for a check.</summary>
+    /// <summary>The measure for a wall given as sections at spanwise stations, closed by a flat cap at the last one. A check asks for one of the two ways.</summary>
     internal static CfdShapeDeviation Between(byte[] source, IReadOnlyList<double> wallY, IReadOnlyList<PlacedSection> wall, bool adapted,
-        CancellationToken cancellation = default, bool fromWallOnly = false)
+        CancellationToken cancellation = default, bool fromWall = true, bool fromDrawing = true)
     {
         var (_, half) = Placement.TipOf(source);
         // Even steps over the span, and steps that shrink to the tip, where a closing outline turns within a millimetre.
@@ -77,16 +80,20 @@ public static class WingShapeDeviation
 
         var worst = new Dictionary<string, CfdShapeRegion>(StringComparer.Ordinal);
         var toWall = new Tree(wallNets);
-        var at = new Dictionary<string, (int Net, int Row, int Column)>(StringComparer.Ordinal);
-        if (!fromWallOnly) Farthest(drawnNets, toWall, at);
-        // Between the samples: the largest of each region is looked for again on ever finer steps round the largest sample.
-        foreach (var (region, (net, row, column)) in at.ToArray())
+        var peaks = new List<(int Net, int Row, int Column, double Distance)>();
+        if (fromDrawing) Farthest(drawnNets, toWall, peaks);
+        // Between the samples: round every sample that is as far as its neighbours, on ever finer steps, and over a region's border where it leads there.
+        // Of each region its largest peaks: the steps between samples are small against the shapes that a wall can miss, so a small one hides no large one.
+        foreach (var (net, row, column, sampled) in peaks.GroupBy(p => RegionOf(p.Net == 2, p.Net == 2 ? 1 : etas[p.Row], chord[p.Column])).SelectMany(g => g.OrderByDescending(p => p.Distance).Take(PeaksInARegion)).ToArray())
         {
+            double top = sampled;
             double turn = net == 2 ? row / (double)(drawnNets[2].Rows.Length - 1) : 0, turnStep = 1.0 / (drawnNets[2].Rows.Length - 1);
             double eta = net == 2 ? 1 : etas[row], etaStep = net == 2 ? 0 : Math.Max(row > 0 ? etas[row] - etas[row - 1] : 0, row + 1 < etas.Length ? etas[row + 1] - etas[row] : 0);
             double u = chord[column], uStep = Math.Max(column > 0 ? chord[column] - chord[column - 1] : 0, column + 1 < chord.Length ? chord[column + 1] - chord[column] : 0);
-            for (int round = 0; round < 5; round++, turnStep /= 4, etaStep /= 4, uStep /= 4)
+            // The window shrinks round its best point; while the best lies on its edge it follows, with longer steps. Five shrinks, or 60 rounds.
+            for (int round = 0, shrunk = 0; round < 60 && shrunk < 5; round++)
             {
+                var (eta0, u0, turn0) = (eta, u, turn);
                 double[] us = Around(u, uStep), across = net == 2 ? [1.0] : Around(eta, etaStep), turns = net == 2 ? Around(turn, turnStep) : [0.0];
                 var finer = Placement.PlacedSections(source, across, us, cancellation);
                 for (int s = 0; s < across.Length; s++)
@@ -96,15 +103,19 @@ public static class WingShapeDeviation
                             var (upper, lower) = (finer[s].Upper[i], finer[s].Lower[i]);
                             var p = net == 0 ? Vec.Of(upper) : net == 1 ? Vec.Of(lower) : CapPoint(upper, lower, t, capRatio);
                             double distance = toWall.Distance(p);
-                            if (RegionOf(net == 2, across[s], us[i]) != region || distance <= worst[region].MaxMeters) continue;
-                            (eta, u, turn) = (across[s], us[i], t);
+                            if (distance > top) (top, eta, u, turn) = (distance, across[s], us[i], t);
+                            string region = RegionOf(net == 2, across[s], us[i]);
+                            if (distance <= worst[region].MaxMeters) continue;
                             double local = Enumerable.Range(0, us.Length).Max(j => finer[s].Upper[j].Z - finer[s].Lower[j].Z);
                             local = Math.Max(local, thickness[Near(across[s])]);
                             worst[region] = new CfdShapeRegion(region, distance, local > 0 ? distance / local : null, across[s], us[i]);
                         }
+                static bool OnEdge(double now, double was, double step) => step > 0 && Math.Abs(now - was) > 0.99 * step;
+                if (OnEdge(eta, eta0, etaStep) || OnEdge(u, u0, uStep) || OnEdge(turn, turn0, turnStep)) { turnStep *= 1.5; etaStep *= 1.5; uStep *= 1.5; }
+                else { shrunk++; turnStep /= 4; etaStep /= 4; uStep /= 4; }
             }
         }
-        Farthest(wallNets, new Tree(drawnNets), null);
+        if (fromWall) Farthest(wallNets, new Tree(drawnNets), null);
         return new CfdShapeDeviation(StructuredMesher, StructuredWingMesh.Revision, adapted, capRatio, [.. worst.Values.OrderByDescending(r => r.MaxMeters).ThenBy(r => r.Region, StringComparer.Ordinal)], MeasureVersion);
 
         static double[] Around(double centre, double step) => [.. Enumerable.Range(-4, 9).Select(k => Math.Clamp(centre + step * k / 4, 0, 1)).Distinct()];
@@ -114,21 +125,30 @@ public static class WingShapeDeviation
         string RegionOf(bool cap, double eta, double u) =>
             cap && capRatio is not null ? Cap : eta < 1 - OuterShare ? Inboard : u < EdgeShare ? Nose : u > 1 - EdgeShare ? TrailingEdge : Surface;
 
-        void Farthest(Net[] from, Tree to, Dictionary<string, (int Net, int Row, int Column)>? places)
+        void Farthest(Net[] from, Tree to, List<(int Net, int Row, int Column, double Distance)>? peaks)
         {
             for (int n = 0; n < from.Length; n++)
             {
                 var net = from[n];
                 var row = new (double Distance, int At)[net.Rows.Length][];
                 Parallel.For(0, net.Rows.Length, new ParallelOptions { CancellationToken = cancellation }, r => row[r] = [.. net.Rows[r].Select((p, i) => (to.Distance(p), i))]);
+                // A gap under the resolution is the facets' own. Of a level place its first sample stands for all.
+                bool Peak(int r, int i)
+                {
+                    double here = row[r][i].Distance;
+                    for (int dr = -1; dr <= 1; dr++)
+                        for (int di = -1; di <= 1; di++)
+                            if (r + dr >= 0 && r + dr < row.Length && i + di >= 0 && i + di < row[r].Length && (row[r + dr][i + di].Distance is var there && there > here || there == here && (dr < 0 || dr == 0 && di < 0))) return false;
+                    return here > ResolutionMeters;
+                }
                 for (int r = 0; r < row.Length; r++)
                     foreach (var (distance, at) in row[r])
                     {
+                        if (peaks is not null && Peak(r, at)) peaks.Add((n, r, at, distance));
                         double eta = net.Eta[r], u = net.Chord[at];
                         // The flat face that closes the wall under a drawn cap misses it by the cap's height at most; what is farther out is outline.
-                        string region = RegionOf(net.IsCap && (places is not null || distance <= capHeight + ResolutionMeters), eta, u);
+                        string region = RegionOf(net.IsCap && (peaks is not null || distance <= capHeight + ResolutionMeters), eta, u);
                         if (worst.TryGetValue(region, out var held) && held.MaxMeters >= distance) continue;
-                        if (places is not null) places[region] = (n, r, at);
                         double local = thickness[Near(eta)];
                         worst[region] = new CfdShapeRegion(region, distance, local > 0 ? distance / local : null, eta, u);
                     }

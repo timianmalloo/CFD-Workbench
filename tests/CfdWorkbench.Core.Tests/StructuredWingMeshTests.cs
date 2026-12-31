@@ -37,6 +37,8 @@ internal static class StructuredWingMeshTests
         Check("WingShape_PlainTipIsOnTheDrawing_CapAndAdaptedTipAreNot", ShapeOfTheWall);
         Check("WingShape_AKnownMoveIsRead_EachWay", ShapeEachWay);
         Check("WingShape_TheFlatEndUnderACap_IsMeasuredFromTheWallToo", ShapeUnderACap);
+        Check("WingShape_EveryPeakIsLookedInto_AndOverARegionsBorder", ShapeOfTwoPeaks);
+        Check("WingShape_AConsentCoversOneWingAtOneDistance", ShapeConsent);
         Check("WingShape_TheWallIsThatOfTheMesh", ShapeWallIsTheMesh);
         Check("WingShape_SizesAndWords", ShapeRule);
         if (MeshSurvey.Cells is { Length: > 0 } survey && !StructuredWingMeshDeterminantTests.Asked)
@@ -385,6 +387,42 @@ internal static class StructuredWingMeshTests
         Equal(1, WingShapeDeviation.MeasureVersion, "the version the values above belong to");
     }
 
+    /// <summary>
+    /// The largest distance hides between two samples, beside a peak that the samples show larger: a wall with a 0.3 mm ridge on a sample, and a sharp
+    /// one at the tip of 0.8 mm (0.4 mm to its nearest flank) at 4.85 % of the chord, where the next samples are at 4.59 % and, over the nose's border, at 5.01 %.
+    /// </summary>
+    private static void ShapeOfTwoPeaks()
+    {
+        byte[] source = Example();
+        double half = Placement.TipOf(source).HalfSpanMeters;
+        double[] chord = [.. Enumerable.Range(0, 2001).Select(i => i / 2000.0)];
+        double[] etas = [.. Enumerable.Range(0, 41).Select(i => i / 40.0)];
+        static double Ridge(double u, double at, double height, double width) => height * Math.Max(0, 1 - Math.Abs(u - at) / width);
+        double sample = 0.5 * (1 - Math.Cos(Math.PI * 60 / 160));
+        var wall = Placement.PlacedSections(source, etas, chord)
+            .Select(s => s with { Upper = [.. s.Upper.Select((p, i) => p with { Z = p.Z + Ridge(chord[i], sample, 3e-4, 0.02) + Ridge(chord[i], 0.0485, 8e-4 * Math.Max(0, 10 * s.Eta - 9), 0.004) })] }).ToArray();
+        var worst = WingShapeDeviation.Between(source, [.. etas.Select(e => e * half)], wall, false, fromWall: false).Regions.Single(r => r.Region == WingShapeDeviation.Nose);
+        True(worst.MaxMeters > 3.8e-4 && Math.Abs(worst.ChordFraction - 0.049) < 1e-3,
+            $"the sharp ridge: {worst.Region} {worst.MaxMeters * 1000:0.0000} mm at {worst.ChordFraction:0.0000} of the chord");
+    }
+
+    private static void ShapeConsent()
+    {
+        const string Wing = "aaaa", Other = "bbbb";
+        static CfdShapeDeviation Of(double mm) => new("structured", 5, true, null, [new CfdShapeRegion(WingShapeDeviation.Nose, mm / 1000, 0.1, 1, 0)], 1);
+        var consent = SquaredTipConsent.Offer(Wing, Of(4.62))!;
+        Equal(null, SquaredTipConsent.Offer(Wing, Of(2.9)), "nothing to agree to");
+        Equal(null, WingShapeRule.SolveRefusal(Wing, Of(4.62), consent), "the wing and the distance that were shown");
+        Equal(null, WingShapeRule.SolveRefusal(Wing, Of(4.55), new SquaredTipConsent(Wing, 4.6e-3)), "typed as it was shown");
+        Equal(WingShapeCopy.Refusal(Of(4.62)), WingShapeRule.SolveRefusal(Wing, Of(4.62), null), "nobody asked");
+        Equal("Not solved: you agreed to a squared tip 4.6 mm from your design, and the wing has changed since. Look at the wing again before you start.", WingShapeRule.SolveRefusal(Other, Of(4.62), consent), "another wing");
+        Equal("Not solved: you agreed to a squared tip 4.6 mm from your design, and this mesh is 5.1 mm from it. Look at the wing again before you start.", WingShapeRule.SolveRefusal(Wing, Of(5.1), consent), "another distance");
+        Equal("Not solved: you agreed to a squared tip 4.6 mm from your design, and the wing has changed since. Look at the wing again before you start.", WingShapeRule.SolveRefusal(Other, null, consent), "another wing that needs no asking");
+        // A thinner first cell moves the wall by less than the consent allows.
+        double[] walls = [.. new[] { 1.4e-6, 1.25e-6, 1.15e-6 }.Select(h => WingShapeRule.Worst(WingShapeDeviation.Measure(R37(), h))!.MaxMeters)];
+        True(walls.Max() - walls.Min() < SquaredTipConsent.ToleranceMeters / 2, $"r37 at three first cells: {string.Join(", ", walls.Select(w => FormattableString.Invariant($"{w * 1000:0.0000} mm")))}");
+    }
+
     /// <summary>A wall whose flat end alone stands 0.5 mm inside a drawn cap is seen from the wall too: under a cap 0.4 mm high the rim is on the drawing and the middle is not.</summary>
     private static void ShapeUnderACap()
     {
@@ -392,7 +430,7 @@ internal static class StructuredWingMeshTests
         var (y, sections, _) = StructuredWingMesh.Wall(source, 1.4e-6);
         double height = 0.25 * 0.5 * 0.070 * 0.11;
         // The drawn cap's own points taken away, what is left is what the wall's flat face sees: the cap's height above its middle.
-        var seen = WingShapeDeviation.Between(source, y, sections, false, fromWallOnly: true).Regions.Single(r => r.Region == WingShapeDeviation.Cap);
+        var seen = WingShapeDeviation.Between(source, y, sections, false, fromDrawing: false).Regions.Single(r => r.Region == WingShapeDeviation.Cap);
         True(Math.Abs(seen.MaxMeters - height) < 2e-5, $"the flat face under a cap {height * 1000:0.0000} mm high reads {seen.MaxMeters * 1000:0.0000} mm");
     }
 
@@ -1141,6 +1179,7 @@ internal static class StructuredWingMeshTests
             + " | worst: " + Places(mesh, q)
             + I($" | tilt outer {q.OuterTipTilt:0.0}, corner {q.CornerTilt:0.0}")
             + I($" | layers: {regions}; expansion p95 {layers?.ExpansionRatioP95:0.0000}, max {layers?.ExpansionRatioMax:0.0000}; growth at the handover {handover:0.000} (layer {j1}, example's root chord)")
+            + " | " + Sizes(mesh, q)
             + I($" | cells {mesh.Cells}, core cells per line {mesh.CoreCells}, radial cells {mesh.RadialCells}, wing stations {mesh.WingStations}, stations {mesh.Stations}")
             + I($" | first layer, um: median {cells.Median * 1e6:0.000}, tip edge max {cells.EdgeMax * 1e6:0.000}, cap max {cells.CapMax * 1e6:0.000}, corner wing max {cells.CornerEdgeMax * 1e6:0.000}, corner cap max {cells.CornerCapMax * 1e6:0.000}, inboard min {cells.InboardMin * 1e6:0.000}");
     }
@@ -1184,6 +1223,27 @@ internal static class StructuredWingMeshTests
         }
         Array.Sort(heights);
         return (edge, cap, cornerEdge, cornerCap, edgeMax, inboardMin, capMax, cornerEdgeMax, cornerCapMax, heights[count / 2]);
+    }
+
+    /// <summary>
+    /// What a change of the spacing can worsen without a limit of the gate seeing it (the CFD lens, 2026-12-31): the largest ratio of volumes across a face,
+    /// in the C-grid, in the core, across their joint and between stations; the smallest volume of each block; the cells of each; and a hash of every node.
+    /// </summary>
+    private static string Sizes(StructuredWingMeshData m, StructuredMeshQuality q)
+    {
+        double[] ratio = new double[4], least = [double.MaxValue, double.MaxValue];
+        int[] cells = new int[2];
+        int Block(int cell) => m.CellColumn[cell] >= m.CoreColumnStart ? 1 : 0;
+        for (int c = 0; c < m.Cells; c++) { cells[Block(c)]++; least[Block(c)] = Math.Min(least[Block(c)], q.TripleVolumes[c] / 3); }
+        for (int f = 0; f < m.Neighbour.Length; f++)
+        {
+            int a = m.Owner[f], b = m.Neighbour[f], kind = m.CellColumn[a] == m.CellColumn[b] ? 3 : Block(a) != Block(b) ? 2 : Block(a);
+            double r = q.TripleVolumes[a] / q.TripleVolumes[b];
+            ratio[kind] = Math.Max(ratio[kind], Math.Max(r, 1 / r));
+        }
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        foreach (double[] axis in new[] { m.X, m.Y, m.Z }) sha.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(axis.AsSpan()));
+        return FormattableString.Invariant($"largest volume ratio C {ratio[0]:0.00}, core {ratio[1]:0.00}, joint {ratio[2]:0.00}, stations {ratio[3]:0.00}; smallest volume C {least[0]:0.00e+0}, core {least[1]:0.00e+0} m3; cells C {cells[0]}, core {cells[1]}; nodes {Convert.ToHexStringLower(sha.GetHashAndReset())[..12]}");
     }
 
     /// <summary>

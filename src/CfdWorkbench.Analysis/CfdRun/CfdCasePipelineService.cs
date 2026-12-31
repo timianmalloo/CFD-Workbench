@@ -37,13 +37,18 @@ public sealed class CfdCasePipelineService
 
     private static readonly CfdRunStartNote SquaredTipAccepted = new(WingShapeRule.AcceptedCode, WingShapeRule.AcceptedReason);
 
+    /// <summary>What was measured of a wall, by all that it is made of: the foil's bytes and the mesher's dictionary. The cases of a sweep share it, and each measure takes seconds.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, string Dict), CfdShapeDeviation> measuredShapes = new();
+
     /// <summary>The measure at the case's own settings; null when the mesher cannot make the wall, which the mesh step then says by name.</summary>
     private static CfdShapeDeviation? MeasureShape(TypedCaseModel model, byte[] foil, CancellationToken ct)
     {
         try
         {
-            var (firstLayer, _, options) = StructuredCase.ParseDict(StructuredCase.BuildDict(model));
-            return WingShapeDeviation.Measure(foil, firstLayer, options, ct);
+            var made = (Identity.Blake3(foil), StructuredCase.BuildDict(model));
+            if (measuredShapes.TryGetValue(made, out var known)) return known;
+            var (firstLayer, _, options) = StructuredCase.ParseDict(made.Item2);
+            return measuredShapes[made] = WingShapeDeviation.Measure(foil, firstLayer, options, ct);
         }
         catch (ContractError) { return null; }
         catch (OperationCanceledException) { return null; }   // the run goes on to its own cancel
@@ -173,8 +178,8 @@ public sealed class CfdCasePipelineService
         TimeSpan? cancelBoundedWait = null,
         CfdRunStartNote? startNote = null,
         CancellationToken ct = default,
-        bool acceptSquaredTip = false) =>
-        LoggedAsync(() => ExecuteRunAsync(model, capability, experimentId, caseIndex, priorRunId, meshGateOptions, cancelBoundedWait, startNote, acceptSquaredTip, ct));
+        SquaredTipConsent? squaredTip = null) =>
+        LoggedAsync(() => ExecuteRunAsync(model, capability, experimentId, caseIndex, priorRunId, meshGateOptions, cancelBoundedWait, startNote, squaredTip, ct));
 
     /// <summary>
     /// Runs <paramref name="run"/>, then writes the last line of its log and lets the log go. A run that ended without a sealed record was cut
@@ -286,7 +291,7 @@ public sealed class CfdCasePipelineService
         MeshGateOptions? meshGateOptions,
         TimeSpan? cancelBoundedWait,
         CfdRunStartNote? startNote,
-        bool acceptSquaredTip,
+        SquaredTipConsent? squaredTip,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -304,7 +309,7 @@ public sealed class CfdCasePipelineService
         // A run started past a setup refusal says so in its first event, so the record carries it (Ruling 345 item 2). That a person asked for the
         // solve of a squared tip stands there too; where both apply the setup note keeps the first event and this takes the second (Ruling 436).
         shapeDeviation = null;
-        if (acceptSquaredTip && startNote is null) startNote = SquaredTipAccepted;
+        if (squaredTip is not null && startNote is null) startNote = SquaredTipAccepted;
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow()) with { Code = startNote?.Code, Reason = startNote?.Reason }];
 
         // 1. Capability pre-check before leaving Pending (SU2 + free surface/cavitation -> Unsupported).
@@ -328,7 +333,7 @@ public sealed class CfdCasePipelineService
         // 2. Readiness: emit deterministic files, run pure M4 pre-flight lint, stage into runs/<runKey>/ with the
         // product's own half-wing STL as constant/triSurface/wing.stl (G1: snappyHexMeshDict refers to it).
         string? coreNote = null;   // set when the wing case's core check could not be made (FR-079); every report from then on carries it
-        events = acceptSquaredTip && startNote != SquaredTipAccepted
+        events = squaredTip is not null && startNote != SquaredTipAccepted
             ? CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow(), SquaredTipAccepted.Code, SquaredTipAccepted.Reason)
             : CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
         Report(CfdRunState.Readiness);
@@ -338,6 +343,7 @@ public sealed class CfdCasePipelineService
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         byte[] wingStl = [];
         double gateChord;
+        string? meshedSurface = null;   // of the very bytes that are staged and meshed
         if (model.Section is { } section)
         {
             // The 2D-section case (Ruling 317): the section is rebuilt from the accepted revision and must be the model's; the
@@ -372,7 +378,9 @@ public sealed class CfdCasePipelineService
         else if (model.EffectiveMesh.Mesher == MeshGenerator.Structured)
         {
             // The structured wing mesh (FR-057) is built in the mesh step from the accepted revision's own source.
-            geometry[StructuredCase.FoilPath] = session.Snapshot().Source;
+            var meshed = session.Snapshot();
+            geometry[StructuredCase.FoilPath] = meshed.Source;
+            meshedSurface = meshed.SurfaceHash;
         }
         else if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
         {
@@ -386,9 +394,9 @@ public sealed class CfdCasePipelineService
         if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
         {
             shapeDeviation = await Task.Run(() => MeasureShape(model, geometry[StructuredCase.FoilPath], ct), CancellationToken.None);
-            if (!acceptSquaredTip && WingShapeRule.NeedsAsking(shapeDeviation))
+            if (WingShapeRule.SolveRefusal(meshedSurface!, shapeDeviation, squaredTip) is { } unasked)
             {
-                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), WingShapeRule.RefusalCode, WingShapeCopy.Refusal(shapeDeviation!));
+                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), WingShapeRule.RefusalCode, unasked);
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                     null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
             }
@@ -546,7 +554,8 @@ public sealed class CfdCasePipelineService
         TypedCaseModel model,
         CfdRunRecord priorRun,
         string caseDirectory,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        SquaredTipConsent? squaredTip = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(priorRun);
@@ -555,7 +564,7 @@ public sealed class CfdCasePipelineService
         {
             await EnterGateAsync(ct);
             using var held = await Task.Run(() => TakeForResume(caseDirectory), CancellationToken.None);
-            try { return await ResumeRunAsync(model, priorRun, caseDirectory, held, ct); }
+            try { return await ResumeRunAsync(model, priorRun, caseDirectory, held, squaredTip, ct); }
             finally { if (runLog is { } kept && sealedRun is { } record) { runLog = null; await EndRunLogAsync(kept, record); } }
         });
     }
@@ -571,7 +580,7 @@ public sealed class CfdCasePipelineService
         throw new ContractError(CfdRunLog.UnusableCode, "An earlier run in this case folder was cut off, or its run log cannot take another line. Run the case again.");
     }
 
-    private async Task<CfdPipelineOutcome> ResumeRunAsync(TypedCaseModel model, CfdRunRecord priorRun, string caseDirectory, CfdRunLogHold? held, CancellationToken ct)
+    private async Task<CfdPipelineOutcome> ResumeRunAsync(TypedCaseModel model, CfdRunRecord priorRun, string caseDirectory, CfdRunLogHold? held, SquaredTipConsent? squaredTip, CancellationToken ct)
     {
 
         var backend = string.Equals(model.BackendPin.Backend, "su2", StringComparison.Ordinal)
@@ -601,6 +610,16 @@ public sealed class CfdCasePipelineService
         if (!string.Equals(priorRun.CaseModelHash, model.ComputeCaseModelHash(), StringComparison.Ordinal))
             throw new ContractError("CFD-CHECKPOINT-INVALID", "The checkpoint was solved with other case settings; run the case again.");
 
+        // The checkpoint is of this model's mesh (checked above), so its wall is measured as a new run's is, and asked about in the same way.
+        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
+        {
+            byte[] foil = session.AcceptedSourceOf(model.Inputs.AcceptedId)
+                ?? throw new ContractError("CFD-CHECKPOINT-INVALID", "The project does not hold the checkpoint's wing, so its mesh cannot be compared with the design; run the case again.");
+            shapeDeviation = await Task.Run(() => MeasureShape(model, foil, ct), CancellationToken.None);
+            if (WingShapeRule.SolveRefusal(model.Inputs.SurfaceHash, shapeDeviation, squaredTip) is { } unasked) throw new ContractError(WingShapeRule.RefusalCode, unasked);
+        }
+        else shapeDeviation = null;
+
         // FR-122: verify prior MeshGateEvaluator version and constant/polyMesh on disk before resuming.
         var prereq = await Task.Run(() => CfdResumeGate.VerifyResumePrerequisites(priorRun, caseDirectory, backend), CancellationToken.None);
         // Before a process starts: the time the ranks go on from is the validated one, whole on each of them (Ruling 402, F6).
@@ -629,8 +648,7 @@ public sealed class CfdCasePipelineService
             Outcome = "resumed"
         });
 
-        shapeDeviation = priorRun.ShapeDeviation;   // the same mesh, so the same wall
-        IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow())];
+        IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow()) with { Code = squaredTip is null ? null : SquaredTipAccepted.Code, Reason = squaredTip is null ? null : SquaredTipAccepted.Reason }];
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
 
         using var awake = StayAwake.Hold("A CFD run is in progress");

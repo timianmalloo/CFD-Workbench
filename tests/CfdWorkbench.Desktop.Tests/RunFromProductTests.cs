@@ -746,7 +746,10 @@ public static class RunFromProductTests
             WaitFor(window, () => controller.ReadCfdLedger().Runs.Count > before, "the run recorded nothing");
             var run = controller.ReadCfdLedger().Runs[^1].Run;
             Require(WingShapeRule.Accepted(run) && run.Events[^1].Code != WingShapeRule.RefusalCode, "the person's choice is on the record: " + run.Events[^1].Reason);
-            Require(CfdRunProjection.ProjectLedger(controller.ReadCfdLedger(), controller.ActiveSession)[^1].ShapeLine == "Solved on a squared tip, 4.6 mm from the design.", "what it was solved on");
+            view.RefreshFromController();
+            view.SelectRun(run.RunId);
+            Settle(window);
+            Require(Need<TextBlock>(view, "ShapeLineText") is { IsVisible: true, Text: "Solved on a squared tip, 4.6 mm from the design." }, "the run says what it was solved on: " + Text(view, "ShapeLineText"));
         }
         finally
         {

@@ -76,11 +76,12 @@ internal static class MeshHashInvarianceTests
             using var session = new AuthoringSession();
             session.Open(File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "mesh-wings", "closing-tip-C.foil")), Guid.NewGuid().ToString("D"), true);
             var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt));
-            CfdRunRecord Go(bool accept, CfdRunStartNote? note = null, MeshMetrics? metrics = null)
+            var offer = SquaredTipConsent.Offer(session.Snapshot().SurfaceHash, CfdCaseRun.TipShape(session));
+            CfdRunRecord Go(bool accept, CfdRunStartNote? note = null, MeshMetrics? metrics = null, SquaredTipConsent? consent = null)
             {
                 if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
                 return new CfdCasePipelineService(session, new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true, metrics))
-                    .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, startNote: note, acceptSquaredTip: accept).GetAwaiter().GetResult().Run;
+                    .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, startNote: note, squaredTip: consent ?? (accept ? offer : null)).GetAwaiter().GetResult().Run;
             }
             var refused = Go(accept: false);
             Equal((CfdRunState.Failed, WingShapeRule.RefusalCode), (refused.CurrentState, refused.Events[^1].Code), "nobody asked");
@@ -93,6 +94,19 @@ internal static class MeshHashInvarianceTests
             Equal((WingShapeRule.AcceptedCode, WingShapeRule.AcceptedReason), (solved.Events[0].Code, solved.Events[0].Reason), "the consent");
             Equal(true, WingShapeRule.Accepted(solved) && !WingShapeRule.Accepted(refused), "read back");
             Equal(true, CfdRunProjection.ConvergedLabel(solved, intact: true)?.StartsWith(WingShapeCopy.ConvergedOnMeshedShape, StringComparison.Ordinal), "its convergence");
+            // The consent holds for the wing and the distance that were shown, and for nothing else.
+            foreach (var (what, consent) in new[] { ("another wing", offer! with { SurfaceHash = new string('b', 64) }), ("another distance", offer with { MaxMeters = 4.6e-3 }) })
+            {
+                var other = Go(accept: true, consent: consent);
+                Equal((CfdRunState.Failed, WingShapeRule.RefusalCode, false), (other.CurrentState, other.Events[^1].Code, Directory.Exists(root)), what);
+                Equal(true, other.Events[^1].Reason!.StartsWith("Not solved: you agreed to a squared tip ", StringComparison.Ordinal), other.Events[^1].Reason!);
+            }
+            var stored = session.ReadCfdLedger().Runs.Single(r => r.Run.RunId == solved.RunId);
+            Equal(offer, SquaredTipConsent.Of(stored), "a Retry asks for what its run was solved with");
+            Equal(null, SquaredTipConsent.Of(stored with { Integrity = CfdRecordIntegrity.PayloadFailedCheck }), "a damaged record gives no consent");
+            Equal(null, SquaredTipConsent.Of(session.ReadCfdLedger().Runs.Single(r => r.Run.RunId == refused.RunId)), "nor does a refused run");
+            SquaredTipResume(session, model, offer!);
+            SquaredTipSweep(session, offer!);
             var both = Go(accept: true, new CfdRunStartNote("SETUP-NOTE", "beyond a limit"));
             Equal(("SETUP-NOTE", WingShapeRule.AcceptedCode), (both.Events[0].Code, both.Events[1].Code), "a setup note keeps the first event");
             Equal(true, WingShapeRule.Accepted(both), "read back beside a setup note");
@@ -114,10 +128,76 @@ internal static class MeshHashInvarianceTests
             Equal("DOC-SCHEMA", Store(good with { CapRatio = 1 }), "a rounded cap without its row");
             Equal("DOC-SCHEMA", Store(good with { CapRatio = 9 }), "a ratio no drawing can have");
             Equal("DOC-SCHEMA", Store(good with { Regions = [good.Regions[0] with { Eta = 1.2 }, .. good.Regions.Skip(1)] }), "a place off the wing");
+            // The same run as it would have been saved before the field: Results computes its distance, and a study, which holds no revision, says it is not known.
+            var before = CfdRunRecords.Seal(solved with { RunId = Guid.NewGuid().ToString("D"), ShapeDeviation = null });
+            session.RecordCfdRun(before);
+            var sample = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == before.RunId);
+            Equal(true, sample.EvidenceLabel.StartsWith(WingShapeCopy.ConvergedOnMeshedShape, StringComparison.Ordinal), "an old run in Results: " + sample.EvidenceLabel);
+            string inStudy = CfdWorkbench.Analysis.Studio.StudioStudyView.ConvergedLabel(before)!;
+            Equal(true, inStudy.StartsWith("Converged on the meshed shape (deviation from the design not recorded): residuals", StringComparison.Ordinal), "an old run in a study: " + inStudy);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
 
         static string? Assert(Action act) { try { act(); return null; } catch (ContractError e) { return e.Code; } }
+    }
+
+    /// <summary>A checkpoint of a squared tip goes on only with the same consent, also one whose run was saved before the deviation was recorded.</summary>
+    private static void SquaredTipResume(AuthoringSession session, TypedCaseModel model, SquaredTipConsent offer)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-squared-resume-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var stopping = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: true, writeValidOutputsOnSolve: false);
+            var stopped = new CfdCasePipelineService(session, stopping).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, squaredTip: offer).GetAwaiter().GetResult().Run;
+            string folder = stopping.LastCaseDirectory!;
+            CfdWorkbench.Tests.Shared.CfdRunFakes.WriteValidOpenFoamCheckpoint(folder, "500");
+            var old = CfdRunRecords.Seal(stopped with { ShapeDeviation = null, Checkpoint = new CfdCheckpointRecord("500", CfdOutputHarvester.ComputeFileBlake3(Path.Combine(folder, "cfdw-manifest.json")), true) });
+            string? Resume(SquaredTipConsent? consent)
+            {
+                try { new CfdCasePipelineService(session, stopping).ResumeFromCheckpointAsync(model, old, folder, squaredTip: consent).GetAwaiter().GetResult(); return null; }
+                catch (ContractError e) { return e.Code; }
+            }
+            string? unasked = Resume(null), otherwise = Resume(offer with { MaxMeters = 4.6e-3 });
+            Equal((WingShapeRule.RefusalCode, WingShapeRule.RefusalCode), (unasked, otherwise), "a checkpoint with no consent, and with another");
+            Equal("CFD-RESUME-POLYMESH-MISMATCH", Resume(offer), "with the same consent the next question is asked");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A sweep keeps its consent in its own definition, under its hash; without one its first case is refused, and that is no result.</summary>
+    private static void SquaredTipSweep(AuthoringSession session, SquaredTipConsent offer)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-squared-sweep-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(root);
+            var asked = CfdWorkbench.Analysis.Studio.StudioOrchestrator.AnswerSimReq(CfdWorkbench.Analysis.Studio.StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft,
+                "15 kn at 3 degrees, 45 cm deep, salt water at 15 C").Document!;
+            var store = new CfdWorkbench.Analysis.Studio.StudioStudyStore(root);
+            CfdWorkbench.Analysis.Studio.StudioSweepRun Sweep(SquaredTipConsent? consent)
+            {
+                var study = CfdWorkbench.Analysis.Studio.StudioSweepQueue.Define(session, asked, [12, 15], false, false, DateTimeOffset.UtcNow, consent);
+                return CfdWorkbench.Analysis.Studio.StudioSweepQueue.StartAsync(store, study, session, new OneSubstrate(() => new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(Path.Combine(root, Guid.NewGuid().ToString("N")), false, true) { RunsRoot = root }),
+                    async (substrate, build, studyId, index, progress, token) => await CfdCaseRun.ExecuteAsync(session, substrate, build(session), null, progress, token, studyId, index, study.SquaredTip), freeBytes: _ => long.MaxValue).GetAwaiter().GetResult();
+            }
+            var refused = Sweep(null);
+            Equal((CfdWorkbench.Analysis.Studio.StudioSweepEnd.CaseNotRun, WingShapeRule.RefusalCode, 0, false), (refused.End, refused.Code, refused.View!.DoneCount, refused.View.Finished), "a refused case is no result");
+            var agreed = Sweep(offer);
+            Equal(2, agreed.View!.DoneCount, "both cases are solved: " + agreed.Reason);
+            string folder = Path.Combine(store.StudiesFolder, agreed.View.Definition.StudyId), file = Path.Combine(folder, CfdWorkbench.Analysis.Studio.StudioStudyStore.DefinitionFile);
+            Equal(offer, store.Read(agreed.View.Definition.StudyId)!.Definition.SquaredTip, "the consent is read back");
+            File.WriteAllText(file, File.ReadAllText(file).Replace(offer.SurfaceHash, new string('c', 64), StringComparison.Ordinal));
+            string? damaged = null;
+            try { store.Read(agreed.View.Definition.StudyId); } catch (ContractError e) { damaged = e.Code; }
+            Equal(true, damaged is not null, "a changed consent is a damaged study");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class OneSubstrate(Func<ICfdRunSubstrate> make) : ICfdRunSubstrateFactory
+    {
+        public CfdSubstrateChoice Create() => new(make(), "stub-distro", null);
+        public CfdSubstrateRefusal? Qualify() => null;
     }
 
     /// <summary>FR-216: the advice offered surface layers, a refinement level and a "Draft version", none of which the structured wing case has.</summary>

@@ -47,19 +47,12 @@ public static class CfdCaseRun
         catch (ContractError) { return null; }
     }
 
-    /// <summary>Whether a person already asked for the squared tip in a case of this study: a sweep that goes on keeps the consent it was started with.</summary>
-    public static bool StudyAccepted(AuthoringSession session, string? studyId)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        return studyId is not null && session.ReadCfdLedger().Runs.Any(r => r.Run.ExperimentId == studyId && WingShapeRule.Accepted(r.Run));
-    }
-
     /// <summary>Runs <paramref name="model"/> on <paramref name="substrate"/> against the qualified OpenFOAM build; the record is sealed
     /// in the session's ledger. A Retry carries the prior run's experiment, case index and id; a case of a Studio sweep carries its study's id
     /// and its case index (<paramref name="experimentId"/>, <paramref name="caseIndex"/>). <paramref name="progress"/> hears every
-    /// state change and the solver's iterations. <paramref name="acceptSquaredTip"/> only when a person asked for the solve of a squared tip (Ruling 436).</summary>
+    /// state change and the solver's iterations. <paramref name="squaredTip"/> is what a person agreed to who asked for the solve of a squared tip (Ruling 436).</summary>
     public static Task<CfdPipelineOutcome> ExecuteAsync(AuthoringSession session, ICfdRunSubstrate substrate, TypedCaseModel model,
-        CfdRunRecord? priorRun = null, IProgress<CfdRunProgress>? progress = null, CancellationToken ct = default, string? experimentId = null, int? caseIndex = null, bool acceptSquaredTip = false)
+        CfdRunRecord? priorRun = null, IProgress<CfdRunProgress>? progress = null, CancellationToken ct = default, string? experimentId = null, int? caseIndex = null, SquaredTipConsent? squaredTip = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(substrate);
@@ -70,6 +63,6 @@ public static class CfdCaseRun
             caseIndex: caseIndex ?? priorRun?.CaseIndex ?? 0,
             priorRunId: priorRun?.RunId,
             ct: ct,
-            acceptSquaredTip: acceptSquaredTip);
+            squaredTip: squaredTip);
     }
 }

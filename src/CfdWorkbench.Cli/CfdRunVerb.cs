@@ -30,7 +30,7 @@ internal static class CfdRunVerb
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
         "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder that holds another case; a folder that emit did not write has no identity record, and harvest then prints no hashes\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
-        "         run: [--squared-tip] solves a wing whose tip the mesh squares off by over 3 mm; without it such a wing is refused as CFD-TIP-SQUARED. The result is for the squared shape and says so\n" +
+        "         run: [--squared-tip <mm>] solves a wing whose tip the mesh squares off by over 3 mm, by the distance that the refusal named; without it such a wing is refused as CFD-TIP-SQUARED. The result is for the squared shape and says so\n" +
         "         grid study (run, on the structured mesh only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
         "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
@@ -72,7 +72,8 @@ internal static class CfdRunVerb
         int? maxIterations = null;
         double? waterTempC = null;
         bool freshWater = false;
-        bool beyondLimit = false, squaredTip = false;
+        bool beyondLimit = false;
+        double? squaredTip = null;
         bool experiment = false;
         string? experimentLabel = null;
         double? firstCellMeters = null;
@@ -82,7 +83,6 @@ internal static class CfdRunVerb
         {
             if (args[i] == "--json") continue;
             if (args[i] == RunSetupRefusals.BeyondLimitFlag && sub is "run" or "emit") { beyondLimit = true; continue; }
-            if (args[i] == WingShapeRule.AcceptedFlag && sub == "run") { squaredTip = true; continue; }
             if (args[i] == "--experiment" && sub is "run" or "emit")
             {
                 experiment = true;
@@ -110,6 +110,7 @@ internal static class CfdRunVerb
                 case "--distro": distro = args[++i]; break;
                 case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
                 case "--section": sectionName = args[++i]; break;
+                case WingShapeRule.AcceptedFlag when sub == "run" && Positive(args[i + 1]) is { } mm: squaredTip = mm; i++; break;
                 case "--wall-treatment": wallTreatmentName = args[++i].ToLowerInvariant(); break;
                 case "--water" when args[i + 1] is "salt" or "fresh": freshWater = args[++i] == "fresh"; break;
                 case "--water-temp" when double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double celsius): waterTempC = celsius; i++; break;
@@ -660,7 +661,7 @@ internal static class CfdRunVerb
         CancellationToken cancellation,
         bool beyondLimit,
         CaseOverrides overrides,
-        bool squaredTip)
+        double? squaredTip)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
         var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
@@ -675,7 +676,8 @@ internal static class CfdRunVerb
         var substrate = new LocalCfdRunSubstrate(Path.GetFullPath(runsRoot), activationPathOrDistro: runDistro);
         // Ruling 345 item 2: a run started past the speed limit with the override says so in its record and beside its result.
         var startNote = beyondLimit && sectionName is null ? RunSetupRefusals.BeyondLimitNote(speedMs, model.Water, alphaDeg) : null;
-        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, startNote: startNote, ct: cancellation, acceptSquaredTip: squaredTip);
+        var outcome = await new CfdCasePipelineService(session, substrate).ExecuteAsync(model, capability, startNote: startNote, ct: cancellation, 
+            squaredTip: squaredTip is { } mm ? new SquaredTipConsent(session.Snapshot().SurfaceHash, mm / 1000) : null);
 
         string fullOut = Path.GetFullPath(outPath);
         byte[] image = session.SaveImage();

@@ -112,7 +112,7 @@ internal static class StudioSolveCliTests
         Require((await Solve("four", "15kn@3deg")).Solver.SolveStepExecuted, "a stored run whose flow is gone is solved again");
     }
 
-    /// <summary>FR-200, Ruling 436: LowSweepHighCamber's tip would be meshed 4.6 mm off. The console refuses it by name, and solves it with --squared-tip under that name.</summary>
+    /// <summary>FR-200, Ruling 436: LowSweepHighCamber's tip would be meshed 4.6 mm off. The console refuses it by name, and solves it with --squared-tip and that distance under that name.</summary>
     private static async Task CheckSquaredTipAsync()
     {
         using var session = await Cli.OpenAsync(SquaredTipPath(), CancellationToken.None);
@@ -129,11 +129,14 @@ internal static class StudioSolveCliTests
         var refused = await Solve("");
         var run = session.ReadCfdLedger().Runs.Single().Run;
         Require(!refused.Solver.MeshStepExecuted && run.Events[^1].Code == WingShapeRule.RefusalCode && refused.Text.Contains("would square off this tip, 4.6 mm from the design", StringComparison.Ordinal), "refused by name, nothing staged: " + refused.Text);
-        var solved = await Solve(" --squared-tip");
+        var solved = await Solve(" --squared-tip 4.6mm");
         run = session.ReadCfdLedger().Runs[^1].Run;
         Require(solved.Solver.SolveStepExecuted && run.CurrentState == CfdRunState.Completed && WingShapeRule.Accepted(run), "solved when asked for: " + solved.Text);
         Require(!solved.Text.Contains("Converged: ", StringComparison.Ordinal), "no line says that the design converged: " + solved.Text);
-        Require(!StudioSolveConsole.Parse("/solve status --squared-tip", out _).IsValid, "the flag belongs to a start");
+        var other = await Solve(" --squared-tip 2.1mm");
+        Require(!other.Solver.MeshStepExecuted && other.Text.Contains("you agreed to a squared tip 2.1 mm from your design, and this mesh is 4.6 mm from it", StringComparison.Ordinal), "another distance is refused: " + other.Text);
+        foreach (string bad in new[] { "/solve status --squared-tip 4.6mm", "/solve confirm --squared-tip", "/solve confirm --squared-tip yes", "/solve confirm --squared-tip -1mm" })
+            Require(!StudioSolveConsole.Parse(bad, out _).IsValid, "refused: " + bad);
     }
 
     private static string SquaredTipPath([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>

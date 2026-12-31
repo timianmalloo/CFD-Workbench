@@ -51,7 +51,8 @@ public sealed record StudioStudyDefinition(
     IReadOnlyList<FlowProfileStation> Stations,
     bool Experiment,
     bool StopOnFail,
-    IReadOnlyList<StudioStudyCase> Cases)
+    IReadOnlyList<StudioStudyCase> Cases,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SquaredTipConsent? SquaredTip = null)
 {
     public const int CurrentSchema = 1;
 
@@ -481,8 +482,9 @@ public sealed record StudioCaseView(StudioStudyCase Case, IReadOnlyList<StudioAt
 
     public SweepAttemptState State => Selected?.Attempt.State ?? SweepAttemptState.Pending;
 
-    /// <summary>A case has its result when its selected attempt completed: converged or not. A failed or cancelled attempt is run again.</summary>
-    public bool Done => State == SweepAttemptState.Completed;
+    /// <summary>A case has its result when its selected attempt completed: converged or not. A failed or cancelled attempt is run again, and one that was
+    /// refused for its squared tip was never solved.</summary>
+    public bool Done => State == SweepAttemptState.Completed && Selected?.Run?.Events[^1].Code != WingShapeRule.RefusalCode;
 
     public bool Converged => Selected?.Converged == true;
 }
@@ -507,8 +509,13 @@ public sealed record StudioStudyView(StudioStudyDefinition Definition, IReadOnly
     /// <summary>The first case without a result: where a queue starts or goes on.</summary>
     public StudioCaseView? Next => Cases.FirstOrDefault(c => !c.Done);
 
-    /// <summary>The label every surface gives a run (<see cref="CfdRunProjection.ConvergedLabel"/>), for a sealed copy that is intact.</summary>
-    public static string? ConvergedLabel(CfdRunRecord run) => CfdRunProjection.ConvergedLabel(run, intact: true);
+    /// <summary>The label every surface gives a run (<see cref="CfdRunProjection.ConvergedLabel"/>), for a sealed copy that is intact.
+    /// A study has no revisions at hand, so of a run saved before its deviation was recorded it says that this is not known.</summary>
+    public static string? ConvergedLabel(CfdRunRecord run)
+    {
+        string? label = CfdRunProjection.ConvergedLabel(run, intact: true);
+        return label is not null && run is { Section: null, ShapeDeviation: null } ? WingShapeCopy.ConvergedDeviationUnknown + label["Converged: ".Length..] : label;
+    }
 
     public static StudioStudyView Of(StudioStudyRecord study)
     {

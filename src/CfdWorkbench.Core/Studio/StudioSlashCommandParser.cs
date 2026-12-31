@@ -82,7 +82,7 @@ public abstract record StudioSlashCommand(string RawCommand)
         bool? Fresh = null,
         double? WaterTempC = null,
         double? DepthMeters = null,
-        bool SquaredTip = false) : StudioSlashCommand(RawCommand)
+        double? SquaredTipMillimetres = null) : StudioSlashCommand(RawCommand)
     {
         /// <summary>True when the command states the water (<c>--water</c>, <c>--water-temp</c>) or the depth (<c>--depth</c>), FR-172.</summary>
         public bool HasStatedWater() => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
@@ -512,7 +512,8 @@ public static class StudioSlashCommandParser
         string action = "prepare";
         int? points = null;
         string? arm = null;
-        bool experiment = false, squaredTip = false;
+        bool experiment = false;
+        double? squaredTip = null;
         IReadOnlyList<StudioSolvePointSpec>? specs = null;
         IReadOnlyList<double>? sweepKnots = null;
         StudioSolvePointSpec? sweepTrim = null;
@@ -532,8 +533,6 @@ public static class StudioSlashCommandParser
             string flag = tokens[i].ToLowerInvariant();
             // A speed above 25 knots runs only as a stated experiment (Ruling 333 D1): the flag takes no value.
             if (flag == "--experiment") { experiment = true; continue; }
-            // A person asks for the solve of a wing whose tip the mesh squares off (Ruling 436): only where a run starts.
-            if (flag == CfdRun.WingShapeRule.AcceptedFlag && action is "confirm" or "sweep" or "resume") { squaredTip = true; continue; }
             if (i + 1 >= tokens.Count) return Fail(SyntaxErrorCode, $"Missing value after '{tokens[i]}'.");
             string val = tokens[++i];
             // The sweep's own flags (item 25): only after /solve sweep.
@@ -541,6 +540,12 @@ public static class StudioSlashCommandParser
                 return Fail(SyntaxErrorCode, $"{flag} goes with /solve sweep, for example /solve sweep --speeds 10..30/5 --hold 90kg."); // COPY-1269
             switch (flag)
             {
+                // A person asks for the solve of a wing whose tip the mesh squares off, by the distance that was named (Ruling 436). A sweep keeps it.
+                case CfdRun.WingShapeRule.AcceptedFlag when action is "confirm" or "sweep":
+                    if (!double.TryParse(val.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? val[..^2] : val, NumberStyles.Float, CultureInfo.InvariantCulture, out double off) || !(off > 0))
+                        return Fail(RangeErrorCode, "--squared-tip takes the distance that the refusal named, for example 4.6mm."); // COPY-2073
+                    squaredTip = off;
+                    break;
                 case "--speeds":
                     if (ParseSweepSpeeds(val) is not { } knots)
                         return Fail(RangeErrorCode, $"--speeds takes 2 to {MaxSweepSpeeds} speeds in knots, as a list (10,15,25) or a range with a step (10..30/5)."); // COPY-1270

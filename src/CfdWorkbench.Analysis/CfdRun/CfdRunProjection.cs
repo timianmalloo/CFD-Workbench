@@ -59,7 +59,8 @@ public static class CfdRunProjection
     {
         ArgumentNullException.ThrowIfNull(run);
         bool outputsComplete = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
-        return intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate, run.ShapeDeviation ?? derivedShape) : null;
+        var shape = run.ShapeDeviation ?? derivedShape;
+        return intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate, shape) : null;
     }
 
     /// <summary>The mesh gate's verdict as every surface shows it: not evaluated, screen only, passed with its branch, or failed with
