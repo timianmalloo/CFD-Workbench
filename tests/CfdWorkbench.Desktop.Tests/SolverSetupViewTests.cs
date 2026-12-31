@@ -740,6 +740,7 @@ public static class SolverSetupViewTests
 
             // The person restarts Windows and opens setup again: one action runs to the licence and stops there.
             world.WslOn = true;
+            world.RestartWindows();
             Pump(view.RunSurveyAsync());
             Settle(window);
             Click(runAll);

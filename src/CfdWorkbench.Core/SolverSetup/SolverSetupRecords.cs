@@ -125,7 +125,11 @@ public sealed record WslDistroInfo(
     int Version,
     bool IsDefault);
 
-/// <summary>Append-only Host survey fact (docs/design/guided-solver-setup.md §2).</summary>
+/// <summary>
+/// Append-only Host survey fact (docs/design/guided-solver-setup.md §2). <paramref name="VirtualMachineService"/> says whether Windows'
+/// virtual machine service, which WSL 2 runs on, is installed; <paramref name="LastBootUtc"/> is when Windows last started. Both are
+/// null in a fact stored before they were recorded.
+/// </summary>
 public sealed record HostSurveyFact(
     string FactId,
     DateTimeOffset AtUtc,
@@ -144,7 +148,9 @@ public sealed record HostSurveyFact(
     string? DeviceMaker,
     bool? ManagedDeviceHint,
     bool? ProxyDetected,
-    long DurationMs);
+    long DurationMs,
+    bool? VirtualMachineService = null,
+    DateTimeOffset? LastBootUtc = null);
 
 /// <summary>Append-only per-step Consent fact (A5.10, DR-SETUP-5).</summary>
 public sealed record ConsentRecordFact(

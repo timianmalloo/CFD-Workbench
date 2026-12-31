@@ -23,10 +23,6 @@ public static class HostSurveyParsers
         @"^\s*(\*)?\s*(\S+)\s+(\S+)\s+(\d+)\s*$",
         RegexOptions.CultureInvariant);
 
-    private static readonly Regex WslDefaultVersionRegex = new(
-        @"Default\s+Version\s*:\s*(\d+)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
     /// <summary>Decodes wsl.exe raw stdout bytes whether UTF-16 LE (with or without BOM) or UTF-8.</summary>
     public static string DecodeWslOutput(byte[] raw)
     {
@@ -52,19 +48,6 @@ public static class HostSurveyParsers
         }
 
         return Encoding.UTF8.GetString(raw);
-    }
-
-    public static (bool Available, int? DefaultVersion) ParseWslStatus(int exitCode, string decodedText)
-    {
-        if (exitCode != 0 && string.IsNullOrWhiteSpace(decodedText))
-            return (false, null);
-
-        var verMatch = WslDefaultVersionRegex.Match(decodedText);
-        int? version = verMatch.Success && int.TryParse(verMatch.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int v)
-            ? v
-            : null;
-        bool available = exitCode == 0 || version is >= 2;
-        return (available, version);
     }
 
     public static IReadOnlyList<WslDistroInfo> ParseWslListVerbose(string decodedText)
@@ -100,6 +83,18 @@ public static class HostSurveyParsers
 /// </summary>
 public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 {
+    private readonly Func<string[], CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl;
+    private readonly Func<bool?> virtualMachineService;
+
+    public WindowsHostSurveyProbe() : this(RunReadOnlyWslAsync, ReadVirtualMachineService) { }
+
+    /// <summary>A check gives WSL's answers and the service's presence; everything else is read from this computer.</summary>
+    internal WindowsHostSurveyProbe(Func<string[], CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl, Func<bool?> virtualMachineService)
+    {
+        this.wsl = wsl;
+        this.virtualMachineService = virtualMachineService;
+    }
+
     public async Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
@@ -135,18 +130,15 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
 
         if (OperatingSystem.IsWindows())
         {
-            var statusRun = await RunReadOnlyWslAsync(["--status"], cancellationToken);
+            var statusRun = await wsl(["--status"], cancellationToken);
             if (statusRun is not null)
             {
-                string decoded = HostSurveyParsers.DecodeWslOutput(statusRun.Value.RawOut);
-                var parsed = HostSurveyParsers.ParseWslStatus(statusRun.Value.ExitCode, decoded);
-                wslAvailable = parsed.Available;
-                wslDefaultVersion = parsed.DefaultVersion;
-                if (parsed.DefaultVersion >= 2 && hypervisorPresent is null)
-                    hypervisorPresent = true;
+                // The exit code only: WSL translates every line it prints here.
+                wslAvailable = statusRun.Value.ExitCode == 0;
+                if (wslAvailable == true) wslDefaultVersion = ReadWslDefaultVersion();
             }
 
-            var listRun = await RunReadOnlyWslAsync(["--list", "--verbose"], cancellationToken);
+            var listRun = await wsl(["--list", "--verbose"], cancellationToken);
             if (listRun is not null)
             {
                 string decoded = HostSurveyParsers.DecodeWslOutput(listRun.Value.RawOut);
@@ -175,7 +167,10 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             DeviceMaker: maker,
             ManagedDeviceHint: managedHint,
             ProxyDetected: null,
-            DurationMs: sw.ElapsedMilliseconds);
+            DurationMs: sw.ElapsedMilliseconds,
+            VirtualMachineService: virtualMachineService(),
+            // The time since Windows started counts sleep. A shutdown with fast startup keeps it running, and that is no restart either.
+            LastBootUtc: DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64));
     }
 
     private static async Task<(int ExitCode, byte[] RawOut)?> RunReadOnlyWslAsync(string[] args, CancellationToken ct)
@@ -204,6 +199,39 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             return (proc.ExitCode, ms.ToArray());
         }
         catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>WSL's default version from the value WSL itself reads; when it is absent WSL uses 2. Recorded for the report, never for a decision.</summary>
+    private static int? ReadWslDefaultVersion()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
+            return key?.GetValue("DefaultVersion") as int? ?? 2;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether Windows' virtual machine service (<c>vmcompute</c>) is installed: the same sign WSL's own <c>--status</c> reads before it
+    /// prints its virtualization warning. Null when the registry cannot be read.
+    /// </summary>
+    private static bool? ReadVirtualMachineService()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\vmcompute", writable: false);
+            return key is not null;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
             return null;
         }

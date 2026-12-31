@@ -187,7 +187,7 @@ public static class SolverSetupProjection
         if (survey.Os == SetupOs.Windows)
         {
             string wslText = survey.WslAvailable == true
-                ? $"Turned on (WSL {survey.WslDefaultVersion ?? 2})"
+                ? "Turned on"
                 : survey.WslAvailable == false ? "Not turned on yet" : "Not recorded";
             rows.Add(("WSL (Windows' built-in Linux)", wslText));
         }

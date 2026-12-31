@@ -20,6 +20,7 @@ internal static class SolverSetupAdapterTests
     {
         Check("SolverSetup_WindowsLiveSurvey_ReadOnlyUnderFiveSeconds", LiveWindowsSurveyReadOnly);
         Check("SolverSetup_WslParser_HandlesUtf16LeAndUtf8", WslParserUtf16AndUtf8);
+        Check("SolverSetup_Survey_WslStatusInEveryLanguage_ReadsAsOn", StatusInEveryLanguage);
         Check("SolverSetup_DownloadAndVerify_LoopbackHttpListener", LoopbackDownloadAndVerify);
         Check("SolverSetup_RouteParentMissing_CreatesOrRefusesBeforeCommand", RouteParentMissingRuling133);
     }
@@ -76,11 +77,41 @@ internal static class SolverSetupAdapterTests
             Equal(2, distros[1].Version);
             Equal(false, distros[1].IsDefault);
         }
+    }
 
-        string statusText = "Default Distribution: Ubuntu-24.04\r\nDefault Version: 2\r\n";
-        var (available, version) = HostSurveyParsers.ParseWslStatus(0, statusText);
-        Equal(true, available);
-        Equal(2, version);
+    /// <summary>
+    /// WSL translates the line that names its default version. These are the texts of its 22 languages, each once (microsoft/WSL, localization/strings, entry
+    /// MessageStatusDefaultVersion, read 2026-12-31), sent through the real probe as wsl.exe sends them, in UTF-16: with each, a WSL that
+    /// answers is on, and setup's first step is the download and not the administrator prompt.
+    /// </summary>
+    private static void StatusInEveryLanguage()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("SKIP SolverSetup_StatusInEveryLanguage windows-only");
+            return;
+        }
+
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        string[] lines =
+        [
+            "Standardversion: 2", "既定のバージョン: 2", "Default Version: 2", "Default Version: 1", "Výchozí verze: 2",
+            "Versión predeterminada: 2", "Oletusversio: 2", "Version par défaut : 2", "Alapértelmezett verzió: 2",
+            "Versione predefinita: 2", "기본 버전: 2", "Standardversjon: 2", "Standaardversie: 2", "Wersja domyślna: 2", "Versão Padrão: 2",
+            "Versão predefinida: 2", "Версия по умолчанию: 2", "Varsayılan Sürüm: 2", "默认版本: 2", "預設版本: 2"
+        ];
+        foreach (string line in lines)
+        {
+            HostSurveyFact Look(int exitCode) => new WindowsHostSurveyProbe(
+                (args, _) => Task.FromResult<(int, byte[])?>(args[0] == "--status"
+                    ? (exitCode, Encoding.Unicode.GetBytes(line + "\r\n"))
+                    : (0, Encoding.Unicode.GetBytes("  NAME    STATE    VERSION\r\n"))),
+                () => true).SurveyAsync(CancellationToken.None).GetAwaiter().GetResult() with { RebootPending = false };
+            var on = Look(0);
+            Equal("wsl.base.download", StepSelector.RailsNext(route, on, [SetupFactEnvelope.ForSurvey(on)]), line);
+            var failed = Look(1);
+            Equal("wsl.enable", StepSelector.RailsNext(route, failed, [SetupFactEnvelope.ForSurvey(failed)]), "WSL failed, whatever it printed: " + line);
+        }
     }
 
     private static void LoopbackDownloadAndVerify()

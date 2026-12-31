@@ -167,7 +167,7 @@ public sealed class SetupExecutor
     public async Task<bool> TryVerifyExistingReadOnlyAsync(HostSurveyFact survey, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(survey);
-        if (survey.Os != SetupOs.Windows || !WslReady(survey))
+        if (survey.Os != SetupOs.Windows || Wsl(survey) != WslState.Ready)
             return false;
 
         string? qualified = RouteCatalogue.QualifiedWslDistro(survey.WslDistros);
@@ -550,15 +550,15 @@ public sealed class SetupExecutor
 
     // ---- wsl.enable and os.restart ----------------------------------------------------------------------------------------------
 
-    private static bool WslReady(HostSurveyFact survey) => survey.WslAvailable == true && (survey.WslDefaultVersion ?? 0) >= 2;
+    private WslState Wsl(HostSurveyFact survey) => WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, survey, store.ReadAll());
 
-    private Verdict CheckWslEnable(RunState s)
+    private Verdict CheckWslEnable(RunState s) => Wsl(s.Survey) switch
     {
-        if (WslReady(s.Survey)) return Verdict.Skip(SetupRunCopy.AlreadyDone);
+        WslState.Ready => Verdict.Skip(SetupRunCopy.AlreadyDone),
         // Turned on already and waiting for the restart: never ask Windows twice.
-        if (LatestOutcome(s.Route.Id, "wsl.enable") == StepOutcome.NeedsRestart) return Verdict.Skip(SetupRunCopy.WslTurnedOn);
-        return Verdict.Run;
-    }
+        WslState.RestartNeeded => Verdict.Skip(SetupRunCopy.WslTurnedOn),
+        _ => Verdict.Run
+    };
 
     private async Task<Done> EnableWslAsync(CancellationToken ct)
     {
@@ -568,16 +568,9 @@ public sealed class SetupExecutor
         return new Done(outcome, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Elevation: true);
     }
 
-    private Verdict CheckRestart(RunState s)
-    {
-        bool waitingOnWslEnableReboot =
-            s.Survey.RebootPending == true &&
-            LatestOutcome(s.Route.Id, "wsl.enable") == StepOutcome.NeedsRestart &&
-            !s.Survey.WslDistros.Any(d => d.Version >= 2);
-        return WslReady(s.Survey) && !waitingOnWslEnableReboot
-            ? Verdict.Skip(SetupRunCopy.AlreadyDone)
-            : new Verdict(VerdictKind.NeedsRestart, SetupRunCopy.RestartNeeded);
-    }
+    private Verdict CheckRestart(RunState s) => Wsl(s.Survey) == WslState.Ready
+        ? Verdict.Skip(SetupRunCopy.AlreadyDone)
+        : new Verdict(VerdictKind.NeedsRestart, SetupRunCopy.RestartNeeded);
 
     // ---- wsl.base.download ------------------------------------------------------------------------------------------------------
 
@@ -658,6 +651,14 @@ public sealed class SetupExecutor
         }
         if (!r.Succeeded)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Target: options.DistroName);
+        // The import asks for version 2 by name; the list says what was made. Anything else than version 2 cannot run the solver.
+        var made = await actions.SurveyAsync(ct).ConfigureAwait(false);
+        store.Append(SetupFactEnvelope.ForSurvey(made));
+        s.Survey = made;
+        var linux = made.WslDistros.FirstOrDefault(d => string.Equals(d.Name, options.DistroName, StringComparison.OrdinalIgnoreCase));
+        if (linux is not { Version: >= 2 })
+            return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("wsl.import-failed").Summary, "wsl.import-failed", ExitCode: r.ExitCode,
+                Excerpt: linux is null ? "The imported Linux is not in WSL's list." : $"The imported Linux is WSL version {linux.Version}.", Target: options.DistroName);
         s.TargetListed = true;
         s.TargetOrigin = Origin.Made;
         return new Done(StepOutcome.Succeeded, "", ExitCode: r.ExitCode, Target: options.DistroName);
@@ -949,15 +950,6 @@ public sealed class SetupExecutor
 
     private static void Report(RunState s, StepOutcome? outcome, string message, long? bytesDone, long? bytesTotal) =>
         s.Progress?.Report(new SetupProgress(s.Step.Id, s.StepNumber, s.Route.Steps.Count, s.Step.Title, outcome, message, bytesDone, bytesTotal));
-
-    private StepOutcome? LatestOutcome(string routeId, string stepId)
-    {
-        StepOutcome? latest = null;
-        foreach (var f in store.ReadAll())
-            if (f.Kind == SetupFactEnvelope.KindStep && f.Step is { } st && st.RouteId == routeId && st.StepId == stepId && st.Outcome != StepOutcome.Started)
-                latest = st.Outcome;
-        return latest;
-    }
 
     private static Done Failed(string stepId, ProcessRunResult result)
     {

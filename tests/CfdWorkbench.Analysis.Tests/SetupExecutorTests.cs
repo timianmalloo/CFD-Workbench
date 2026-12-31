@@ -25,6 +25,10 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_HandInstalledDistro_UsedReadOnly_NeverChanged", HandInstalledUsedReadOnly);
         Check("SetupExecutor_Stub_LowDisk_RefusedBeforeTheDownload", LowDiskRefused);
         Check("SetupExecutor_Stub_WslNotEnabled_OneElevatedStep_RestartThenResume", WslNotEnabledPlan);
+        Check("SetupExecutor_Stub_WslDefaultVersionOneOrUnknown_NoPrompt_Ready_OnlyWithAVersion2Linux", DefaultVersionDoesNotCount);
+        Check("SetupExecutor_Stub_StatusSaysOnBeforeTheRestart_NothingDownloaded_UntilWindowsRestarted", NotReadyBeforeTheRestart);
+        Check("SetupExecutor_Stub_RestartedAndWslStillOff_StepOneAgain_NotAnotherRestart", RestartedAndStillOff);
+        Check("SetupExecutor_Stub_VirtualMachineServiceAbsent_TurnedOnBeforeTheDownload", VirtualMachineServiceAbsent);
         Check("SetupExecutor_EveryCatalogueStep_HasAnExecutorPath_AndEveryAdapterACaller", EveryStepHasAnExecutorPath);
         Check("SetupExecutor_TypedCommands_ShownEqualsRun_SigningKeyFingerprint", TypedCommandsAndKey);
         Check("SetupExecutor_ServiceForACheck_HasNoRealActions", ServiceForACheckHasNoRealActions);
@@ -264,6 +268,7 @@ internal static class SetupExecutorTests
         // After the restart (the user's act): WSL 2 is on, and setup resumes from the download.
         t.World.WslOn = true;
         t.World.RebootPending = false;
+        t.World.RestartWindows();
         var resumed = t.Run("sess-3");
         Equal(SetupRunOutcome.Ready, resumed.Outcome, Lines(resumed));
         Equal(1, t.World.ElevationCalls);
@@ -277,6 +282,89 @@ internal static class SetupExecutorTests
         Equal(StepOutcome.Declined, declined.Last!.Outcome);
         Equal("win.uac-declined", declined.Last.CauseCode);
         Equal(1, no.World.Calls.Count, "only the prompt: " + string.Join(",", no.World.Calls));
+    }
+
+    /// <summary>
+    /// Setup imports with <c>--version 2</c>, so WSL's default version does not count (SETUP r1, S2 and S19). What counts is the Linux
+    /// that was made: the survey after the import must list it as version 2, else the step fails and the Linux is removed.
+    /// </summary>
+    private static void DefaultVersionDoesNotCount()
+    {
+        foreach (int? version in new int?[] { 1, null })
+        {
+            using var t = new Trial(RouteCatalogue.WslDistroName);
+            t.World.DefaultVersion = version;
+            var result = t.Run();
+            Equal(SetupRunOutcome.Ready, result.Outcome, $"default version {version?.ToString() ?? "unknown"}: {Lines(result)}");
+            Equal(0, t.World.ElevationCalls, "WSL works, so Windows is not asked");
+        }
+
+        using var one = new Trial(Scratch);
+        one.World.DefaultVersion = 1;
+        one.World.ImportedVersion = 1;
+        var refused = one.Run();
+        Equal("wsl.base.import", refused.Last!.StepId, "a Linux made as version 1 goes no further: " + Lines(refused));
+        Equal(StepOutcome.Failed, refused.Last.Outcome);
+        Equal("wsl.import-failed", refused.Last.CauseCode);
+        Equal(0, one.World.DistroNames().Count, "and it is removed");
+    }
+
+    private static void NotReadyBeforeTheRestart()
+    {
+        // The hardest case: the installed WSL answers, its service is there and Windows reports no pending restart.
+        foreach (bool pending in new[] { false, true })
+        {
+            using var t = new Trial(Scratch);
+            t.World.WslOn = false;
+            Equal(SetupRunOutcome.NeedsRestart, t.Run().Outcome);
+            t.World.WslOn = true;
+            t.World.RebootPending = pending;
+            for (int i = 0; i < 3; i++)
+            {
+                var early = t.Run("sess-early-" + i);
+                Equal(SetupRunOutcome.NeedsRestart, early.Outcome, $"look {i}, pending {pending}: {Lines(early)}");
+                Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-early-" + i).Screen);
+            }
+            Equal(1, t.World.Calls.Count, "only the one prompt, nothing downloaded: " + string.Join(",", t.World.Calls));
+            t.World.RestartWindows();
+            // Another update can keep the pending sign set for ever; one restart since the note is enough.
+            Equal(SetupRunOutcome.Ready, t.Run("sess-after").Outcome);
+            Equal(1, t.World.ElevationCalls);
+        }
+
+        // WSL turned on by hand and not restarted: no note of setup's, but Windows says that a restart is pending and no Linux exists.
+        using var hand = new Trial(Scratch);
+        hand.World.RebootPending = true;
+        var first = hand.Run();
+        Equal(SetupRunOutcome.NeedsRestart, first.Outcome, Lines(first));
+        Equal(0, hand.World.Calls.Count, string.Join(",", hand.World.Calls));
+        hand.World.RestartWindows();
+        Equal(SetupRunOutcome.Ready, hand.Run("sess-2").Outcome, "the pending sign alone never asks for a second restart");
+    }
+
+    private static void RestartedAndStillOff()
+    {
+        using var t = new Trial(Scratch);
+        t.World.WslOn = false;
+        t.Run();
+        t.World.RestartWindows();
+        var survey = t.World.Survey();
+        Equal("wsl.enable", SolverSetupProjection.Build(t.Route, survey, t.Store.ReadAll(), "sess-2").CurrentCard?.StepId, "the window offers step 1 again");
+        var again = t.Run("sess-2");
+        Equal("wsl.enable", again.Last!.StepId, Lines(again));
+        Equal(2, t.World.ElevationCalls);
+    }
+
+    private static void VirtualMachineServiceAbsent()
+    {
+        using var t = new Trial(Scratch);
+        t.World.VirtualMachineService = false;
+        var first = t.Run();
+        Equal("wsl.enable", first.Last!.StepId, Lines(first));
+        Equal(1, t.World.Calls.Count, "only the prompt: " + string.Join(",", t.World.Calls));
+        t.World.VirtualMachineService = true;
+        t.World.RestartWindows();
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome);
     }
 
     /// <summary>

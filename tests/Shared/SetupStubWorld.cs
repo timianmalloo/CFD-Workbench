@@ -13,6 +13,7 @@ internal sealed class SetupStubWorld : ISetupActions
         public bool Keyring;
         public bool IndexUpdated;
         public bool Installed;
+        public int Version = 2;
     }
 
     private readonly Dictionary<string, Distro> distros = new(StringComparer.OrdinalIgnoreCase);
@@ -22,6 +23,15 @@ internal sealed class SetupStubWorld : ISetupActions
 
     public bool WslOn { get; set; } = true;
     public bool RebootPending { get; set; }
+    /// <summary>The default WSL version the survey read; null: it could not read one.</summary>
+    public int? DefaultVersion { get; set; } = 2;
+    /// <summary>Whether Windows' virtual machine service is installed.</summary>
+    public bool? VirtualMachineService { get; set; } = true;
+    public DateTimeOffset LastBootUtc { get; private set; } = DateTimeOffset.UtcNow.AddHours(-1);
+    /// <summary>The WSL version an import makes, whatever it was asked for.</summary>
+    public int ImportedVersion { get; set; } = 2;
+    /// <summary>The person restarts Windows.</summary>
+    public void RestartWindows() => LastBootUtc = DateTimeOffset.UtcNow;
     public long? Free { get; set; } = 200_000_000_000L;
     public string? FailStep { get; set; }
     public string? StopAfter { get; set; }
@@ -61,8 +71,9 @@ internal sealed class SetupStubWorld : ISetupActions
 
     public HostSurveyFact Survey() => new(
         "survey-" + Guid.NewGuid().ToString("N")[..8], DateTimeOffset.UtcNow, SetupOs.Windows, "Windows 11", 26100, SetupArch.Arm64,
-        Free, RebootPending, true, true, WslOn, WslOn ? 2 : null,
-        distros.Keys.Select(n => new WslDistroInfo(n, "Stopped", 2, false)).ToList(), [], "Stub", false, false, 10);
+        Free, RebootPending, true, true, WslOn, WslOn ? DefaultVersion : null,
+        distros.Select(d => new WslDistroInfo(d.Key, "Stopped", d.Value.Version, false)).ToList(), [], "Stub", false, false, 10,
+        VirtualMachineService, LastBootUtc);
 
     /// <summary>A stop after the step's work landed: the run parks for ever, as a killed process would.</summary>
     private async Task Park(string step)
@@ -134,7 +145,7 @@ internal sealed class SetupStubWorld : ISetupActions
         // WSL's ERROR_ALREADY_EXISTS, as WindowsSetupAdapters.ClassifyWindowsFailure reads it.
         if (distros.ContainsKey(distro)) return new AdapterStepResult(false, "wsl.name-taken", "Wsl/Service/RegisterDistro/ERROR_ALREADY_EXISTS", ExitCode: -1);
         if (!verified.Contains(imagePath)) return new AdapterStepResult(false, "wsl.import-failed", "no image", ExitCode: 1);
-        distros[distro] = new Distro();
+        distros[distro] = new Distro { Version = ImportedVersion };
         basePaths[distro] = folder;
         await Park("wsl.base.import");
         return FailStep == "wsl.base.import"

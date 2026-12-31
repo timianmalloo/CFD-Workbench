@@ -86,6 +86,8 @@ internal static class SolverSetupVerb
                     hypervisorPresent = s.HypervisorPresent,
                     wslAvailable = s.WslAvailable,
                     wslDefaultVersion = s.WslDefaultVersion,
+                    virtualMachineService = s.VirtualMachineService,
+                    lastBootUtc = s.LastBootUtc,
                     wslDistros = s.WslDistros.Select(d => new { name = d.Name, state = d.State, version = d.Version, isDefault = d.IsDefault }).ToArray(),
                     recommendedRoute = res.RecommendedRoute?.Id,
                     availableRoutes = res.AvailableRoutes.Select(r => r.Id).ToArray(),

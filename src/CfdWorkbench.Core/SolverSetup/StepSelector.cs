@@ -399,21 +399,8 @@ public static class StepSelector
 
         if (route.Id == RouteCatalogue.WinWslOpenFoamId)
         {
-            if (stepId == "wsl.enable")
-            {
-                bool wslReady = survey.WslAvailable == true && (survey.WslDefaultVersion ?? 0) >= 2;
-                bool askedRestart = LatestOutcomeForStep(route.Id, "wsl.enable", facts, sessionId) == StepOutcome.NeedsRestart;
-                return wslReady || askedRestart || HasStepSucceeded(route.Id, stepId, facts, sessionId);
-            }
-            if (stepId == "os.restart")
-            {
-                bool wslReady = survey.WslAvailable == true && (survey.WslDefaultVersion ?? 0) >= 2;
-                bool waitingOnWslEnableReboot =
-                    survey.RebootPending == true &&
-                    LatestOutcomeForStep(route.Id, "wsl.enable", facts, sessionId: null) == StepOutcome.NeedsRestart &&
-                    !survey.WslDistros.Any(d => d.Version >= 2);
-                return (wslReady && !waitingOnWslEnableReboot) || HasStepSucceeded(route.Id, stepId, facts, sessionId);
-            }
+            if (stepId == "wsl.enable") return WslReadiness.Judge(route.Id, survey, facts) != WslState.Off;
+            if (stepId == "os.restart") return WslReadiness.Judge(route.Id, survey, facts) == WslState.Ready;
             if (stepId is "wsl.base.download" or "wsl.base.import")
             {
                 // Any distro a run would use counts as imported, so a hand-installed -arm64 one is never imported again (Ruling 339).
@@ -529,19 +516,6 @@ public static class StepSelector
                 string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
                 (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)))
                 return s;
-        }
-        return null;
-    }
-
-    private static StepOutcome? LatestOutcomeForStep(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
-    {
-        for (int i = facts.Count - 1; i >= 0; i--)
-        {
-            if (facts[i].Kind == SetupFactEnvelope.KindStep && facts[i].Step is { } s &&
-                string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
-                string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
-                (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)))
-                return s.Outcome;
         }
         return null;
     }
