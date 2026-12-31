@@ -1030,7 +1030,7 @@ public sealed partial class StudioWorkspaceView
             speedKn = flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps;
             alphaDeg = flow.Provenance.AlphaDeg;
         }
-        else if (activeWingBrief is { OperatingTargets.Count: > 0 } wb)
+        else if (StandingWingBrief is { OperatingTargets.Count: > 0 } wb)
         {
             speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
             if (latestLocalEval is { } wEval && string.Equals(wEval.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
@@ -1155,7 +1155,7 @@ public sealed partial class StudioWorkspaceView
     }
 
     /// <summary>The depth of the brief, or of the request it was compiled from, which is all that a reopened foil has (K-24); 45 cm without either.</summary>
-    private double BriefDepthMeters => activeWingBrief?.DepthM ?? activeWingRequest?.DepthM ?? 0.45;
+    private double BriefDepthMeters => StandingWingBrief?.DepthM ?? activeWingRequest?.DepthM ?? 0.45;
 
     // FR-196: the Live GPU point is offered as an answer, never given as one: what a person looked at is not what they asked to solve.
     private (string Label, string Command) BuildLiveGpuStage2QuickAnswer(double speedKnots, double alphaDeg)
@@ -1181,7 +1181,7 @@ public sealed partial class StudioWorkspaceView
     /// <summary>How a speed misses the brief, or "". The stated speeds are read before the brief's targets, which screening may narrow and a reopened foil does not have.</summary>
     private string BriefSpeedConflict(double speedKnots)
     {
-        var asked = activeWingRequest?.SpeedsKn ?? activeWingBrief?.OperatingTargets.Select(t => t.SpeedKn).ToArray();
+        var asked = activeWingRequest?.SpeedsKn ?? StandingWingBrief?.OperatingTargets.Select(t => t.SpeedKn).ToArray();
         if (asked is not { Count: > 0 }) return "";
         double low = asked.Min(), high = asked.Max();
         return speedKnots < low ? StudioCopy.BelowBriefSpeed(low) : speedKnots > high ? StudioCopy.AboveBriefSpeed(high) : "";

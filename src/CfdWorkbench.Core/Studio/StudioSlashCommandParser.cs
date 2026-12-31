@@ -25,7 +25,11 @@ public sealed record StudioWingBriefArgs(
     bool AllowThinTeOverride = false,
     string? ThinTeOverrideReason = null,
     double? Taper = null,
-    string? NaturalBriefText = null);
+    string? NaturalBriefText = null)
+{
+    /// <summary>The person takes the default water, because the temperature of the words is no single value (Ruling 426 D2).</summary>
+    public bool DefaultWater { get; init; }
+}
 
 /// <summary>Typed AST of one deterministic CFD Studio slash command (spec §A3, §A7, §B2).</summary>
 public abstract record StudioSlashCommand(string RawCommand)
@@ -947,15 +951,18 @@ public static class StudioSlashCommandParser
         bool allowThinTe = false;
         string? thinTeReason = null;
         int? seed = null;
-        bool structuredOnly = false;
+        bool structuredOnly = false, defaultWater = false;
         var naturalWords = new List<string>();
+        // The words of a brief keep their quotation marks: a quotation is no wish (WingRequestReader.WithoutQuotations).
+        var typed = new List<string>();
+        SplitTokens(raw, typed);
 
         for (int i = startIndex; i < tokens.Count; i++)
         {
             string tok = tokens[i];
             if (!tok.StartsWith("--", StringComparison.Ordinal))
             {
-                naturalWords.Add(tok);
+                naturalWords.Add(typed[i]);
                 continue;
             }
 
@@ -963,6 +970,11 @@ public static class StudioSlashCommandParser
             if (flag == "--structured-only" && subcommand == "run")
             {
                 structuredOnly = true;
+                continue;
+            }
+            if (flag == "--default-water")
+            {
+                defaultWater = true;
                 continue;
             }
             if (i + 1 >= tokens.Count)
@@ -1061,6 +1073,8 @@ public static class StudioSlashCommandParser
         if (loadN.HasValue && massKg.HasValue)
             return Fail(SyntaxErrorCode, "Specify either --load-n or --mass-kg, not both.");
 
+        // Marks around the whole brief only hold it together.
+        if (naturalWords is [['"', .., '"'] whole] && whole.Count(c => c == '"') == 2) naturalWords[0] = whole[1..^1];
         string? naturalText = naturalWords.Count > 0 ? string.Join(" ", naturalWords) : null;
         var briefArgs = new StudioWingBriefArgs(
             Discipline: discipline,
@@ -1076,7 +1090,7 @@ public static class StudioSlashCommandParser
             AllowThinTeOverride: allowThinTe,
             ThinTeOverrideReason: thinTeReason,
             Taper: taper,
-            NaturalBriefText: naturalText);
+            NaturalBriefText: naturalText) { DefaultWater = defaultWater };
 
         return Ok(new StudioSlashCommand.Wing(raw, subcommand, Brief: briefArgs, RngSeed: seed, StructuredOnly: structuredOnly));
     }
@@ -1243,24 +1257,31 @@ public static class StudioSlashCommandParser
         return speeds;
     }
 
-    private static List<string> SplitTokens(string text)
+    /// <param name="typed">Takes each token as it was typed, with its quotation marks.</param>
+    private static List<string> SplitTokens(string text, List<string>? typed = null)
     {
         var result = new List<string>();
         var current = new StringBuilder();
+        var marked = new StringBuilder();
+        void End()
+        {
+            if (current.Length > 0) { result.Add(current.ToString()); typed?.Add(marked.ToString()); }
+            current.Clear();
+            marked.Clear();
+        }
         bool inQuotes = false;
         foreach (char c in text)
         {
-            if (c == '"') { inQuotes = !inQuotes; continue; }
-            if (!inQuotes && char.IsWhiteSpace(c))
-            {
-                if (current.Length > 0) { result.Add(current.ToString()); current.Clear(); }
-            }
+            // "28\" mast": an inch mark holds no words together.
+            if (c == '"' && !(!inQuotes && current.Length > 0 && char.IsDigit(current[^1]))) { inQuotes = !inQuotes; marked.Append(c); continue; }
+            if (!inQuotes && char.IsWhiteSpace(c)) End();
             else
             {
                 current.Append(c);
+                marked.Append(c);
             }
         }
-        if (current.Length > 0) result.Add(current.ToString());
+        End();
         return result;
     }
 

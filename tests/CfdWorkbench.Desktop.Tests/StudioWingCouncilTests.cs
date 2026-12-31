@@ -259,7 +259,7 @@ public static class StudioWingCouncilTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
-    private static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check)
+    internal static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check)
     {
         using var controller = new WorkbenchController { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
         var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
@@ -1272,7 +1272,7 @@ public static class StudioWingCouncilTests
         public Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default) => Task.FromResult(0);
     }
 
-    private static void SeedThreeEvaluatedProviders(AssistantRuntimeHub hub)
+    internal static void SeedThreeEvaluatedProviders(AssistantRuntimeHub hub)
     {
         hub.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-council-test-key-111111");
         hub.SaveKey(AssistantProviderKind.OpenAiCompatible, "sk-oai-council-test-key-222222");

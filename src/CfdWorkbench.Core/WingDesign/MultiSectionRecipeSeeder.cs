@@ -28,7 +28,8 @@ public static class MultiSectionRecipeSeeder
                 string.Create(CultureInfo.InvariantCulture,
                     $"Trailing-edge thickness {mfg.MinTeThicknessMm:0.###} mm is below {MinTeFloorMm:0.00} mm floor (K3D-MFG-01). Set TeThicknessMm >= 0.40 or provide explicit Flagged override."));
         }
-        string mfgProvenance = mfg.MeetsTeFloor ? "Verified" : "Flagged";
+        // The thickness is the one that was asked for. Nothing measures the edge of the emitted wing (Ruling 417 D9).
+        string mfgProvenance = mfg.MeetsTeFloor ? "Declared, not measured" : "Flagged";
 
         var corners = new TipCorners(spec.CornerLeMeters ?? 0.0, spec.CornerTeMeters ?? 0.0, false);
         if (!double.IsFinite(corners.Leading) || !double.IsFinite(corners.Trailing) || corners.Leading < 0.0 || corners.Trailing < 0.0)

@@ -1770,7 +1770,8 @@ internal static class MultiModelRigorCouncilTests
             var record = baseline.Candidates.Single(c => c.CandidateSlug == m.CandidateSlug);
             var receipts = CouncilComputeBarrier.Receipts(blind[i], 1, m, record, Brief);
             Require(receipts.Select(r => r.ReceiptId).Distinct().Count() == receipts.Count, "Receipt ids are unique.");
-            Require(receipts.Any(r => r.Metric == "te-floor"), "The manufacturing row is always present.");
+            var edge = receipts.Single(r => r.Metric == "te-floor");
+            Require(edge is { Comparator: "none", Crossed: null, Reason: "declared, not measured" }, $"WingRecipe_DeclaredEdgeIsNoPass: the asked thickness is compared as if it were measured: {edge}");
             Require(m.Feasible && m.WeightedDragN > 0, $"The baseline archetype must measure: {m.RefusalCode} {m.RefusalReason}");
             Equal(m.WeightedDragN, receipts.Single(r => r.Metric == "weighted-drag").Value);
             Equal(m.CriticalCavitationSpeedKn, receipts.Single(r => r.Metric == "critical-speed").Value);

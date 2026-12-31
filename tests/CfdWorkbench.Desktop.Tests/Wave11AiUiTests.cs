@@ -600,6 +600,13 @@ public static class Wave11AiUiTests
                 new AssistantPreviewRequest(AssistantArea.Cad, AssistantProposalKind.GeometryEdit, "sys", "narrow tip"),
                 controller.Assistant.CurrentSettings);
 
+            // What is left out of a request is named beside it, and nothing is said where nothing is left out.
+            string? Named(string prompt) => new AssistantConsentPreviewDialog(controller.Assistant, controller.Assistant.Service.BuildOfflinePreview(
+                new AssistantPreviewRequest(AssistantArea.Cad, AssistantProposalKind.GeometryEdit, "sys", prompt), controller.Assistant.CurrentSettings), new AssistantValidationInput(AssistantArea.Cad, AssistantProposalKind.GeometryEdit))
+                .FindControl<TextBlock>("LeftOutText") is { IsVisible: true } line ? line.Text : null;
+            if (Named("why does \"the solver stopped at step 12\" stand there") is not { } left || !left.Contains("\"the solver stopped at step 12\"", StringComparison.Ordinal) || Named("narrow tip") is not null)
+                throw new InvalidOperationException("The consent does not name the quotation that it leaves out.");
+
             foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast })
             {
                 window.RequestedThemeVariant = variant;
