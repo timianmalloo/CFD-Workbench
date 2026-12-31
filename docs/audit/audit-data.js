@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T12:25:14Z",
+  "generated": "2026-12-31T12:29:41Z",
   "audit": [
     {
       "actor": null,
@@ -60939,6 +60939,96 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T11:53:43Z",
       "duration_seconds": 1891.0
+    },
+    {
+      "id": "al-01MB617HFMCXMBCNCCPHF7WHEN",
+      "shortname": "i am stepping away / this laptop is already logged into azure / i create…",
+      "datetime": "2026-12-31T12:29:37Z",
+      "session": "prompt-log",
+      "prompt": "i am stepping away / this laptop is already logged into azure / i created a subscription [name withheld] / so you should be able to use that once you are done with the simulation of azure for local build",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB617JCMKM5J9YSV0G6ZGMZC",
+      "shortname": "you can go up to $100",
+      "datetime": "2026-12-31T12:29:38Z",
+      "session": "prompt-log",
+      "prompt": "you can go up to $100",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB617KCZ1EF4XCMQN2FE2Z98",
+      "shortname": "on the gull go with 5%",
+      "datetime": "2026-12-31T12:29:39Z",
+      "session": "prompt-log",
+      "prompt": "on the gull go with 5%",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB617MCHRJ2SSR9R4Q6P3KT2",
+      "shortname": "once you are done the mesher for round tips a few more things to add: 1:…",
+      "datetime": "2026-12-31T12:29:40Z",
+      "session": "prompt-log",
+      "prompt": "once you are done the mesher for round tips a few more things to add: 1: what else can we do for better mesher resilience overall (as we experiment with new wing geometries) 2: what else can we do for better solve efficieny from a mesh strategy perspective 3: look back at overall history what other dangling things have been lingering on the backlog - give me an html view of the broader backlog, where each item is in progress and what the next step would be ... open it in chrome so when i am back i dont need to go hunting for it",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB617MWXCR4QXBX63XY7S8YT",
+      "shortname": "for 1 and 2 of my questions... just incorporate those into the waves as …",
+      "datetime": "2026-12-31T12:29:41Z",
+      "session": "prompt-log",
+      "prompt": "for 1 and 2 of my questions... just incorporate those into the waves as I will be away, let the owner choose any decisions you would have had asked me for",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB617NBWJBJBPXET422ZEG8M",
+      "shortname": "for future prompts make sure i can do the same thing / for example: star…",
+      "datetime": "2026-12-31T12:29:41Z",
+      "session": "prompt-log",
+      "prompt": "for future prompts make sure i can do the same thing / for example: start with a wing similar to \"x\" (where x is a uri i provide like i did with the sushi) and then i add my criterion in terms of goals, conditions constraints etc / Lets make sure this is just part of the prompting/council experience and not yet another experience",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
