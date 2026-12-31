@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T00:53:33Z",
+  "generated": "2026-12-31T01:26:47Z",
   "audit": [
     {
       "actor": null,
@@ -60320,6 +60320,27 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2026-12-31T00:40:20Z",
       "duration_seconds": 793.0
+    },
+    {
+      "id": "al-01MB4V9V1R2GS5NW0Y8554VSPH",
+      "shortname": "st-r6-design-2",
+      "datetime": "2026-12-31T01:26:47Z",
+      "session": "st-r6",
+      "prompt": "ST r6: the hydrodynamics read is clear with changes; angle B in this round",
+      "summary": "The verdict's angle carries the brief's load; no fall-back to 2.5 degrees; L/D holds induced and section drag of the front wing alone; the trim time is not measured yet.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Bring the ST r6 design to the changes of the hydrodynamics read",
+      "done_when": "Changes in the text, docs index last, check-docs at 0",
+      "tier": "T1"
     }
   ],
   "changes": [
