@@ -27,6 +27,7 @@ internal static class LatticeFixtureTests
         Check("F6_ObservedOrder", F6);
         Check("F15_EllipticWing_InducedAngleUniform", F15);
         Check("F15b_EllipticMidspan_InducedAngleMatchesCLOverPiAR", F15MidspanAnchor);
+        Check("F22_InducedDragFloor_KnownAtSixtyFourAndHalvesAt128", F22);
         Check("F1_FlatPlate_RichardsonClAlphaTo2Pi", F1);
         Check("F3_SymmetricSection_ZeroLiftOddInAlpha", F3);
         Check("F4_MirroredWing_NoSideForceRollYaw", F4);
@@ -118,6 +119,33 @@ internal static class LatticeFixtureTests
             throw new InvalidOperationException("near field without the trailing legs stayed within 1 % of Trefftz: " + Num(legless));
     }
 
+    // F-22 (Ruling 438 D3; docs/proof/xs-r13-lattice-floor): the induced drag of the lattice is about 1 % low, because the wash is read at the
+    // y-midpoint of each strip. The floor is pinned so that no change of the sum, of the spacing or of the solve moves it unseen.
+    // The load of the first part is exact, Γ = √(1 − y²) at V = ρ = 1 on a span of 2, whose drag is π/8.
+    private static void F22()
+    {
+        double at64 = ExactLoadFloor(64, atMiddleAngle: false), at128 = ExactLoadFloor(128, atMiddleAngle: false);
+        InRange(at64, -0.96, -0.94, "exact elliptic load, 64 per half, % off π/8");
+        InRange(at128 / at64, 0.49, 0.52, "exact elliptic load, floor at 128 over floor at 64");
+        double mended = ExactLoadFloor(64, atMiddleAngle: true);
+        InRange(mended, 0.01, 0.02, "the same load with the wash at the middle angle, % off π/8");
+        // The solved elliptic wing of F-6 at one lift: the drag goes as 1/e.
+        Trio trio = Shared();
+        double solved64 = 100 * (trio.RichE / trio.E[1] - 1), solved128 = 100 * (trio.RichE / trio.E[2] - 1);
+        InRange(solved64, -1.05, -0.95, "solved elliptic wing, 64 per half, % off its own limit");
+        InRange(solved128 / solved64, 0.45, 0.55, "solved elliptic wing, floor at 128 over floor at 64");
+    }
+
+    private static double ExactLoadFloor(int nPerHalf, bool atMiddleAngle)
+    {
+        double[] edges = VortexLattice.SpanStations(-1, 1, nPerHalf, "cosine");
+        double[] low = edges[..^1], high = edges[1..];
+        double[] middle = low.Zip(high, (a, b) => 0.5 * (a + b)).ToArray(), width = low.Zip(high, (a, b) => b - a).ToArray();
+        double[] load = middle.Select(y => Math.Sqrt(1 - y * y)).ToArray();
+        double[] wash = middle.Select((y, i) => Trefftz.Downwash(atMiddleAngle ? -double.CosPi((i + 0.5) / (2.0 * nPerHalf)) : y, load, low, high)).ToArray();
+        return 100 * (Trefftz.InducedDrag(load, wash, width, 1) / (Math.PI / 8) - 1);
+    }
+
     private static double NearOverTrefftz(LatticeSolution wing) => Trefftz.WindAxes(wing.Forces, 5).Drag / Drag(wing);
 
     // F-15 (review 2026-10-04): pointwise α_i / (CL/(π AR)) at η 0, 0.5, 0.8, 0.9. The lattice is a lifting surface, so
@@ -161,7 +189,7 @@ internal static class LatticeFixtureTests
     private static void Near(double[] profile, string what)
     {
         for (int k = 0; k < Stations.Length; k++)
-            if (Math.Abs(profile[k] / Reference32[k] - 1) > 0.005)
+            if (!(Math.Abs(profile[k] / Reference32[k] - 1) <= 0.005))
                 throw new InvalidOperationException(what + ": α_i ratio " + Num(profile[k]) + " vs reference " + Num(Reference32[k]) + " at η " + Num(Stations[k]));
     }
 
@@ -785,7 +813,8 @@ internal static class LatticeFixtureTests
 
     private static void InRange(double value, double lo, double hi, string what)
     {
-        if (value < lo || value > hi)
+        // Not a number is outside: every comparison with it is false, so the test asks for inside (class TEST-NAN).
+        if (!(value >= lo && value <= hi))
             throw new InvalidOperationException(what + " " + Num(value) + " outside [" + lo + ", " + hi + "]");
     }
 
