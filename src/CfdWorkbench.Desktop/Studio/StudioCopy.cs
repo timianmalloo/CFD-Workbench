@@ -504,10 +504,10 @@ public static class StudioCopy
 
     public const string WingBusyGoalSeekHeader = "RUNNING MULTI-FIDELITY WING GOAL-SEEK"; // COPY-1583
 
-    public static string WingBusyGoalSeekPhase(int count, int maxEvals) =>
+    public static string WingBusyGoalSeekPhase(int count) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"Screening {count} archetype(s) up to {maxEvals} evaluation(s) each\u2026"); // COPY-1584
+            $"Measuring {count} recipe(s) at the speeds of your brief\u2026"); // COPY-1584
 
     public static string WingCancelledReceipt(string step) =>
         $"Cancelled /wing {step}. Active wing geometry is unchanged."; // COPY-1585
@@ -570,6 +570,7 @@ public static class StudioCopy
     public const string WingBriefIsWind = "it is a wind or a current, no speed of the foil"; // COPY-2147
     public const string WingBriefNoQuantity = "the words do not say what it measures"; // COPY-2148
     public const string WingBriefNoUnit = "it has no unit"; // COPY-2149
+    public const string WingBriefOtherValue = "your words take it back, or give another value for the same quantity"; // COPY-2467
     public const string WingBriefTwoValues = "there is more than one value for it, and Workbench does not choose"; // COPY-2151
     public const string WingBriefConflict = "the words beside it can be read in more than one way"; // COPY-2152
     public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
@@ -605,6 +606,10 @@ public static class StudioCopy
     public static string WingBriefQuoted(IEnumerable<string> words) => $"Quoted, not used as a wish, and not sent to any model: {string.Join("; ", words.Select(w => "\"" + First(w) + "\""))}."; // COPY-2340
     private static string First(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 12 } many ? string.Join(' ', many.Take(12)) + " …" : words;
     public static string WingBriefSlip(string typed, string read) => $" Workbench took \"{typed}\" for \"{read}\"."; // COPY-2341
+    public const string WingRecipesMeasured = "Each wing is a recipe for your brief, measured. Workbench did not search for a better one."; // COPY-2465
+    public const string WingGridUncertainty = "On fifteen recipes the drag moved by up to 3 % when the lattice had twice the strips. That is what was seen, and no ceiling."; // COPY-2466
+    public const string WingEarlierOrder = "Ordered by the earlier rule"; // COPY-2478
+    public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343
     public const string WingBriefSizesWait = " Workbench checks your sizes against each other when this one is clear."; // COPY-2326

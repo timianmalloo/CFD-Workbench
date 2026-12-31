@@ -149,6 +149,7 @@ public sealed partial class StudioWorkspaceView
             .Concat(StudioBriefExtractor.ReadTemperature(words, out string? written) is null && written is not null ? [StudioCopy.WingBriefStated(written, StudioCopy.WingBriefNotUsed(StudioCopy.WingWaterNotUsed, null))] : [])
             .Concat(ConflictOf(read) is { } conflict ? [conflict] : [])
             .Concat(read.Quoted.Count > 0 ? [StudioCopy.WingBriefQuoted(read.Quoted)] : [])
+            .Concat(read.QuoteOpen ? [StudioCopy.WingBriefQuoteOpen] : [])
             .Concat(read.Wishes.Count > 0 ? [StudioCopy.WingBriefWishes(read.Wishes)] : []).ToArray();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
@@ -260,7 +261,7 @@ public sealed partial class StudioWorkspaceView
 
     /// <summary>A span, an area or an aspect ratio that is asked about can contradict one that stands, so the check of the sizes waits for it.</summary>
     private static string SizesWait(WingRequest read, WingRequestReading r) =>
-        r.Unused?.Cause is WingUnusedCause.UnknownWord or WingUnusedCause.NoQuantity or WingUnusedCause.NoUnit or WingUnusedCause.TwoValues or WingUnusedCause.Conflict or WingUnusedCause.Notation or WingUnusedCause.TurnedAway &&
+        r.Unused?.Cause is WingUnusedCause.UnknownWord or WingUnusedCause.NoQuantity or WingUnusedCause.NoUnit or WingUnusedCause.TwoValues or WingUnusedCause.OtherValue or WingUnusedCause.Conflict or WingUnusedCause.Notation or WingUnusedCause.TurnedAway &&
         SizeName().IsMatch(r.Words) && read.Limits.Any(l => l.Kind is WingLimitKind.Span or WingLimitKind.Area or WingLimitKind.AspectRatio) ? StudioCopy.WingBriefSizesWait : "";
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:wing)?span\b|\barea\b|\bsurface\b|\baspect\b|\bAR\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
@@ -286,7 +287,7 @@ public sealed partial class StudioWorkspaceView
         {
             WingUnusedCause.UnknownWord => StudioCopy.WingBriefUnknownWord(unused.Word), WingUnusedCause.TurnedAway => StudioCopy.WingBriefTurnedAway(unused.Word), WingUnusedCause.Wind => StudioCopy.WingBriefIsWind,
             WingUnusedCause.NoQuantity => StudioCopy.WingBriefNoQuantity, WingUnusedCause.NoUnit => StudioCopy.WingBriefNoUnit,
-            WingUnusedCause.TwoValues => StudioCopy.WingBriefTwoValues, WingUnusedCause.Conflict => StudioCopy.WingBriefConflict,
+            WingUnusedCause.TwoValues => StudioCopy.WingBriefTwoValues, WingUnusedCause.OtherValue => StudioCopy.WingBriefOtherValue, WingUnusedCause.Conflict => StudioCopy.WingBriefConflict,
             WingUnusedCause.Notation => StudioCopy.WingBriefNotation, WingUnusedCause.OutOfRange => StudioCopy.WingBriefOutOfRange, WingUnusedCause.SameValue => StudioCopy.WingBriefSameValue, WingUnusedCause.Tolerance => StudioCopy.WingBriefTolerance,
             WingUnusedCause.OtherThing when unused.Word is { } thing => StudioCopy.WingBriefOfThing(thing),
             WingUnusedCause.UpperRadius => StudioCopy.WingBriefUpperRadius, WingUnusedCause.RangeEnd => StudioCopy.WingBriefRangeEnd, _ => StudioCopy.WingBriefOtherThing

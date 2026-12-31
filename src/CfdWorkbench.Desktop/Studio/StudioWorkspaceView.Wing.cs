@@ -231,6 +231,7 @@ public partial class StudioWorkspaceView
             if (old.Parent is Panel panel) panel.Children.Remove(old);
             wingPane = null;
         }
+        if (report != null) report = WingShapeSteps.Judged(report);
         activeWingGoalSeek = report;
         wingSource = source;
         if (report == null || source == null) return;
@@ -516,8 +517,8 @@ public partial class StudioWorkspaceView
         if (!gsOutcome.Succeeded || activeWingGoalSeek is not { } gsReport)
             return gsOutcome;
 
-        var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1)
-            ?? gsReport.Candidates.FirstOrDefault(c => c.Feasible);
+        // Without a first place nothing is chosen for the person.
+        var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
         if (winner is null)
             return gsOutcome;
 
@@ -739,7 +740,7 @@ public partial class StudioWorkspaceView
         int targetStations = wing.Stations ?? (strategy.Candidates.Count > 0 ? strategy.Candidates[0].Stations.Count : 3);
         string laminateId = wing.LaminateId ?? "ud-sm-carbon-135";
         var source = CaptureWingSource(brief, seed, rawCommand);
-        int budget = targetCandidates * maxEvals;
+        int budget = targetCandidates;   // each recipe is measured once (Ruling 440)
         var completed = new List<WingTrial>();
 
         using var busyCts = new CancellationTokenSource();
@@ -750,7 +751,7 @@ public partial class StudioWorkspaceView
         AutomationProperties.SetName(StudioBusyCancelButton, "Stop local screening");
         StartStudioBusy(
             StudioCopy.WingBusyGoalSeekHeader,
-            $"{LocalScreening}\nPreparing · 0 / {budget} evaluations. {StudioCopy.WingBusyGoalSeekPhase(targetCandidates, maxEvals)}",
+            $"{LocalScreening}\nPreparing · 0 / {budget} evaluations. {StudioCopy.WingBusyGoalSeekPhase(targetCandidates)}",
             modelId: null,
             timeoutSeconds: null,
             isNetworkCall: false,
@@ -1568,9 +1569,11 @@ public partial class StudioWorkspaceView
             }
         }
 
+        sb.AppendLine(StudioCopy.WingRecipesMeasured);
+        if (report.FeasibleCount > 0) sb.AppendLine(StudioCopy.WingGridUncertainty);
         if (report.Candidates.Any(c => c.SmallestMargin is not null)) sb.AppendLine(StudioCopy.WingScreenScope(N(report.Brief.DepthM)));
         if (report.FeasibleCount > 1) sb.AppendLine(StudioCopy.WingOrder);
-        var leader = report.Candidates.FirstOrDefault(c => c.Feasible && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
+        var leader = report.Candidates.FirstOrDefault(c => c is { Feasible: true, RankedByEarlierRule: false } && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
         sb.AppendLine(leader is not null ? StudioCopy.WingPromoteNextHint(leader.CandidateSlug) : report.Candidates.Any(c => c.Feasible) ? StudioCopy.WingAllUnmet : StudioCopy.WingGoalSeekNoFeasible);
         sb.Append(StudioCopy.WingTier2Disclosure);
         return sb.ToString();
@@ -1652,7 +1655,7 @@ public partial class StudioWorkspaceView
     internal static string WingRank(WingGoalSeekCandidateResult candidate) =>
         IsNotDecided(candidate) ? StudioCopy.CouncilNotDecidedLabel
         : candidate.RefusalCode == CouncilRuledOutCode ? StudioCopy.CouncilRuledOutLabel
-        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : "Dominated";
+        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : candidate.RankedByEarlierRule ? StudioCopy.WingEarlierOrder : "Dominated";
 
     internal static string WingGuardReason(WingGoalSeekCandidateResult candidate)
     {

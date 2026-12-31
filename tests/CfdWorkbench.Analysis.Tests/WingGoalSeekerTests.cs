@@ -54,7 +54,7 @@ internal static class WingGoalSeekerTests
     {
         var brief = MakeWorkedBrief();
         var strategy = new OfflineWingStrategist().Strategize(brief, 2);
-        // Force two genuine early stiffness refusals rather than exhausting the search budget.
+        // Two genuine early stiffness refusals. The budget is one measurement for each recipe, whatever the trials (Ruling 440).
         var request = new WingGoalSeekRequest(brief, strategy, 3, UnfreezeThickness: true, MaxDeflectionPercentSpan: .001);
         var seeker = new MultiFidelityGoalSeeker();
         var ticks = new List<WingGoalSeekProgress>();
@@ -62,7 +62,7 @@ internal static class WingGoalSeekerTests
         var completed = ticks.Where(t => t.Evaluation != null).ToArray();
         Equal(2, report.EvaluationsRun);
         Equal(report.EvaluationsRun, completed.Length);
-        Require(ticks.First() is { Tier: 1, Completed: 0 } && ticks.All(t => t.Budget == 6)
+        Require(ticks.First() is { Tier: 1, Completed: 0 } && ticks.All(t => t.Budget == 2)
             && ticks.Zip(ticks.Skip(1)).All(p => p.First.Elapsed <= p.Second.Elapsed), "Tier, elapsed or budget drifted.");
         Require(completed.Select(t => t.Completed).SequenceEqual([1, 2])
             && completed.All(t => t is { Tier: 2, Evaluation: { RefusalReason: not null, WeightedDragN: null } })
