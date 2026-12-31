@@ -24937,6 +24937,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "32b9f127aa9f56c65f6ffb244ddaac0b862c2cb43d5740f0d3f65925dd44cf71"
     },
     {
+      "id": "proof-fr199-stated-water",
+      "path": "docs/proof/fr199-stated-water/README.md",
+      "title": "FR-199 — stated water from brief to calculation",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "CFD-Workbench",
+      "phase": "Forensic review revision 3",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Traces the water used by wing design, optimization and run preparation. The local verdict and the transfer of a study to Studio still need their owners.",
+      "tags": [
+        "water",
+        "brief",
+        "cavitation",
+        "optimization"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b9650e07481fc595a0915b13d051acbee01cf355f8a660e0b2ebc4b1f2fa5728"
+    },
+    {
       "id": "proof-frz-red-first",
       "path": "docs/proof/frz/red-first.md",
       "title": "FRZ red-first - frozen-paths registry and the Python recovery suite in the ring",
@@ -38039,6 +38069,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-fr137-dpi150"
     },
     {
+      "id": "surface-proof-fr199-stated-water-readme",
+      "path": "docs/proof/fr199-stated-water/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-fr199-stated-water"
+    },
+    {
       "id": "surface-proof-live-gpu-cl-paths-readme",
       "path": "docs/proof/live-gpu-cl-paths/README.html",
       "title": "Readme",
@@ -38462,5 +38500,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a33789758b98aad3bcc7eddcd1f114019bb54eb2aa0d99f15878e30d82852f8c"
+  "graphSha256": "f0fa83b021d2a6c041e991f207cb71e7ff14bbee5e365bf813418640dc3b12d6"
 };
