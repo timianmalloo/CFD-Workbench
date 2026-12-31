@@ -29,8 +29,60 @@ namespace CfdWorkbench.Desktop.Studio;
 /// </summary>
 public partial class StudioWorkspaceView
 {
-    private WingDesignBrief? activeWingBrief;
-    private WingBriefRequest? activeWingRequest;
+    /// <summary>
+    /// The compiled brief, or null when the words or the document of the brief are newer than it. Everything that computes, sends or
+    /// shows a brief asks here, so no older value can win over a newer one.
+    /// </summary>
+    private WingDesignBrief? activeWingBrief
+    {
+        get => compiledFrom == BriefDocumentHash() ? compiledWingBrief : null;
+        set => (compiledWingBrief, compiledFrom) = (value, BriefDocumentHash());
+    }
+    private WingBriefRequest? activeWingRequest
+    {
+        get => compiledFrom == BriefDocumentHash() ? compiledWingRequest : null;
+        set => (compiledWingRequest, compiledFrom) = (value, BriefDocumentHash());
+    }
+    private WingDesignBrief? compiledWingBrief;
+    private WingBriefRequest? compiledWingRequest;
+    private string? compiledFrom;
+    private (FoilReq2Document Document, string Hash)? hashedBrief;
+
+    /// <summary>A brief was compiled, and the words or the document changed since.</summary>
+    private bool BriefIsOlder => compiledWingBrief is not null && activeWingBrief is null;
+
+    /// <summary>
+    /// The compiled brief for a reader that only shows a point: the Live GPU view, the local flow, the offered answers of a solve.
+    /// When it is older than the words, the words that stand are compiled for that reader, so no preset stands in for them.
+    /// </summary>
+    private WingDesignBrief? StandingWingBrief
+    {
+        get
+        {
+            if (!BriefIsOlder) return activeWingBrief;
+            var key = (activeUserRawBriefPrompt, BriefDocumentHash());
+            if (standingFor != key)
+            {
+                standingFor = key;
+                try { standingWingBrief = WingBriefCompiler.Compile(BuildWingBriefRequest(new StudioWingBriefArgs(), StandingBrief(), activeFoilReq, activeUserRawBriefPrompt)); }
+                catch (ContractError) { standingWingBrief = null; }
+            }
+            return standingWingBrief;
+        }
+    }
+    private WingDesignBrief? standingWingBrief;
+    private (string? Words, string? Document) standingFor;
+
+    /// <summary>Why a command of the recipe or the council waits for a brief.</summary>
+    private string NoBriefFor(string command, string never) => BriefIsOlder ? StudioCopy.WingBriefIsOlder(command) : never;
+
+    private string? BriefDocumentHash()
+    {
+        if (activeFoilReq is not { } document) return null;
+        if (hashedBrief is not { } known || !ReferenceEquals(known.Document, document))
+            hashedBrief = known = (document, FoilReq2Serializer.ComputeContentHash(document));
+        return known.Hash;
+    }
     private SurfaceView? reviewSurface;   // a candidate shown for review only, until the next command or edit
     private string? activeUserRawBriefPrompt;
     internal string? BriefWords => activeUserRawBriefPrompt;
@@ -56,6 +108,7 @@ public partial class StudioWorkspaceView
         string RawCommand,
         int Seed,
         IReadOnlyList<string> ExcludedSeats,
+        WingDesignBrief? StandsOn,
         bool AutoPromoteWinner = false);
     private WingSource? wingSource;
     private WingCandidatePane? wingPane;
@@ -143,14 +196,18 @@ public partial class StudioWorkspaceView
     /// words that stood last and does not have to read them out of the transcript.</summary>
     private void SetBriefWords(string? words)
     {
-        if (words == activeUserRawBriefPrompt) return;
+        if (words == activeUserRawBriefPrompt && activeWingRequest is null && activeWingBrief is null) return;
         activeUserRawBriefPrompt = words;
+        // The compiled brief and an open consent are those of the older words.
+        compiledFrom = "older words";
+        wingPane?.SetCurrent(false);
+        CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
         if (!string.IsNullOrWhiteSpace(words))
             PersistTurnToEnvelope(StudioRecords.BriefWordsKind, words, "Words of the brief.", 0.0, mutatedGeometry: false);
     }
 
     private static string WithOtherGoal(string? words, string goal) => string.IsNullOrWhiteSpace(words)
-        ? goal : $"{words}\n\nAdditional designer goal/criterion override:\n{goal}";
+        ? goal : $"{words}\n\n{WingRequestReader.LaterHeading}\n{goal}";
 
     private WingSource CaptureWingSource(WingDesignBrief brief, int seed, string command) =>
         new(controller?.ActiveSession, controller?.ActiveSession.CurrentAcceptedId, brief.BriefBlake3, seed, command);
@@ -504,13 +561,13 @@ public partial class StudioWorkspaceView
             {
                 if (WaterRefusal(text) is { } water) throw new ContractError("WING-BRIEF-INVALID", water);
                 read = StudioBriefExtractor.ExtractFromPlainText(text, activeFoilReq);
-                if (read.Unreadable is { } line) throw new ContractError(WingRequestReader.UnreadableCode, line);
+                if (read.Unreadable is { } line) throw new ContractError("WING-BRIEF-INVALID", line);
             }
             else
             {
                 if (refusedBrief is { } refused && activeUserRawBriefPrompt is null && ReferenceEquals(refused.Session, controller?.ActiveSession) &&
-                    CheckBrief(refused.Text, activeFoilReq, isBrief: true).Refusal is { } still)
-                    throw new ContractError("WING-BRIEF-INVALID", still);
+                    (StatesEveryValue(args) ? WaterRefusal(refused.Text) : CheckBrief(refused.Text, activeFoilReq, isBrief: true).Refusal) is { } still)
+                    throw new ContractError("WING-BRIEF-INVALID", StudioCopy.WingBriefEarlierRefused(still));
                 if (WaterRefusal(activeUserRawBriefPrompt) is { } water) throw new ContractError("WING-BRIEF-INVALID", water);
                 read = StandingBrief();
             }
@@ -531,7 +588,8 @@ public partial class StudioWorkspaceView
         refusedBrief = null;
         if (text is not null && read is { MatchedAnyField: true })
             AdoptRidingBrief(read.Document);
-        SetBriefWords(request.RawUserPrompt);
+        if (text is not null) SetBriefWords(text);
+        else CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
         activeWingRequest = request;
         activeWingBrief = compiled;
         activeWingStrategy = null;
@@ -560,7 +618,7 @@ public partial class StudioWorkspaceView
             return RecordWingRefusal(
                 rawCommand,
                 "wing-strategize",
-                StudioCopy.WingNoBriefYet,
+                NoBriefFor("/wing strategize", StudioCopy.WingNoBriefYet),
                 "WING-PREREQ-BRIEF",
                 repairCommand: "/wing brief",
                 repairLabel: "Run /wing brief");
@@ -636,7 +694,7 @@ public partial class StudioWorkspaceView
             return RecordWingRefusal(
                 rawCommand,
                 "wing-goal-seek",
-                StudioCopy.WingNoBriefYet,
+                NoBriefFor("/wing strategize", StudioCopy.WingNoBriefYet),
                 "WING-PREREQ-BRIEF",
                 repairCommand: "/wing brief",
                 repairLabel: "Run /wing brief");
@@ -1282,7 +1340,8 @@ public partial class StudioWorkspaceView
             ThinTeOverrideReason: args.ThinTeOverrideReason,
             Taper: args.Taper ?? (extracted?.Document.FindConstraint("taper") is { Quantity: { } taper } tip ? taper.Value - (IsStrict(tip) ? 0.001 : 0) : null),
             RawUserPrompt: rawUserPrompt,
-            Water: StatedWater(doc?.Water));
+            Water: StatedWater(doc?.Water))
+            { StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)] };
     }
 
     private static bool IsStrict(FoilReqConstraint? limit) => limit?.Tag.Rationale == StudioBriefExtractor.StrictLimit;
@@ -1318,6 +1377,13 @@ public partial class StudioWorkspaceView
 
     private StudioCommandOutcome RefuseBrief(string text, string refusal) =>
         RecordWingRefusal(text, "wing-brief", StudioCopy.WingBriefRefused(refusal), "WING-BRIEF-INVALID");
+
+    /// <summary>
+    /// Load, speeds, span and area as flags: then nothing of a refused text is missing, and no default stands in for it. The water has
+    /// no flag, so an unreadable water still stops the brief.
+    /// </summary>
+    private static bool StatesEveryValue(StudioWingBriefArgs args) =>
+        (args.LoadN ?? args.MassKg) is not null && args.SpeedsKn is not null && args.MaxSpanM is not null && args.TargetAreaM2 is not null;
 
     /// <summary>An accepted brief stands after a refusal. With none, a later command must not compute the defaults in its place.</summary>
     private void RememberRefusedBrief(string text)
@@ -1626,12 +1692,13 @@ public partial class StudioWorkspaceView
             return RecordWingRefusal(
                 rawCommand,
                 "wing-council",
-                StudioCopy.CouncilNoBriefYet,
+                NoBriefFor("/wing council", StudioCopy.CouncilNoBriefYet),
                 "WING-PREREQ-BRIEF",
                 repairCommand: "/wing brief",
                 repairLabel: "Run /wing brief");
         }
 
+        var standsOn = brief;
         if (controller?.Assistant is not { } hub)
         {
             return RecordWingRefusal(
@@ -1752,6 +1819,7 @@ public partial class StudioWorkspaceView
             rawCommand,
             seed,
             excludedSummaries,
+            standsOn,
             AutoPromoteWinner: autoPromoteWinner);
 
         if (!consent.UsesSourceReplies && autoPromoteWinner && IsCouncilSessionAutoApproveEnabled)
@@ -1856,17 +1924,18 @@ public partial class StudioWorkspaceView
     }
 
     /// <summary>Declines the pending council batch consent without sending any bytes.</summary>
-    public void DeclineCouncilConsent()
+    public void DeclineCouncilConsent() => CloseCouncilConsent(StudioCopy.CouncilConsentDeclinedReceipt);
+
+    private void CloseCouncilConsent(string receipt)
     {
         if (pendingCouncilConsent is not { } pending)
             return;
 
         ClearCouncilConsentCard();
         UpdatePromptChrome();
-        AppendStreamEntry("slash-command", pending.RawCommand, StudioCopy.CouncilConsentDeclinedReceipt);
-        var outcome = new StudioCommandOutcome(false, false, "wing-council-declined",
-            StudioCopy.CouncilConsentDeclinedReceipt, RefusalCode: "WING-COUNCIL-DECLINED");
-        OnStatusReported?.Invoke(new StatusReport(StudioCopy.CouncilConsentDeclinedReceipt));
+        AppendStreamEntry("slash-command", pending.RawCommand, receipt);
+        var outcome = new StudioCommandOutcome(false, false, "wing-council-declined", receipt, RefusalCode: "WING-COUNCIL-DECLINED");
+        OnStatusReported?.Invoke(new StatusReport(receipt));
         OnCommandExecuted?.Invoke(outcome);
     }
 
@@ -1880,8 +1949,16 @@ public partial class StudioWorkspaceView
         }
 
         var sw = Stopwatch.StartNew();
+        // The last gate before the send: the brief of the card is the one that stands, and the packet is the one that the card showed.
+        string shown = pending.Consent.Packet.PacketBlake3;
         if (activeCouncilConsentCard is { } liveCard)
             pending = pending with { Consent = liveCard.CurrentConsent };
+        if (!ReferenceEquals(pending.StandsOn, activeWingBrief) || pending.Consent.Packet.PacketBlake3 != shown)
+        {
+            CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
+            return new StudioCommandOutcome(false, false, "wing-council", StudioCopy.CouncilConsentClosedReceipt, RefusalCode: "WING-COUNCIL-NO-CONSENT",
+                RepairCommand: "/wing brief", RepairLabel: "Run /wing brief");
+        }
 
         // Persist any in-situ model / coordinator selection back into AssistantSettings so future council runs remember it!
         if (controller?.Assistant is { } persistHub && pending.Consent.Seats.Count >= 2)

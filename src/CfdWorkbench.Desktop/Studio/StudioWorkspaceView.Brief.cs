@@ -38,11 +38,27 @@ public sealed partial class StudioWorkspaceView
     private StudioBriefExtractionResult? StandingBrief() => string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) || activeFoilReq is null ? null
         : new(true, false, activeFoilReq, []) { Request = WingRequestReader.Read(activeUserRawBriefPrompt) };
 
+    /// <summary>
+    /// The speeds that the person stated, without those that Workbench added: of the active brief, or of the reopened one. Empty when
+    /// none was stated. The local verdict takes its speed from here (Ruling 424).
+    /// </summary>
+    internal IReadOnlyList<double> StatedSpeedsKn => activeWingBrief?.StatedSpeedsKn ?? activeWingRequest?.StatedSpeedsKn ?? ReadableStanding()?.Request!.Speeds.Where(s => s.Stated).Select(s => s.SpeedKn).ToArray() ?? [];
+
+    /// <summary>The answer that a solve offers from the brief.</summary>
+    internal string OfferedSolveAnswer => ResolveEffectiveStage2QuickAnswer().Command;
+
+    /// <summary>The standing brief of a reopened project, or null when an earlier build stored words that cannot be read.</summary>
+    private StudioBriefExtractionResult? ReadableStanding()
+    {
+        try { return StandingBrief(); }
+        catch (ContractError) { return null; }
+    }
+
     // ---------------------------------------------------------------- what was read, beside the words of the person
 
     /// <summary>One line for each stated value: the words as typed, what was read, and what the recipe does with it.</summary>
     private static IReadOnlyList<string> StatedLines(WingRequest read, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief) =>
-        read.Readings.Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief))).ToArray();
+        read.Readings.Select(r => StudioCopy.WingBriefStated(r.Words, r.Unused is { } unused ? NotUsed(r, unused) : Used(r, args, request, brief) + (r.Earlier ? StudioCopy.WingBriefKept : ""))).ToArray();
 
     private static string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
 
@@ -83,7 +99,7 @@ public sealed partial class StudioWorkspaceView
             _ => ("root chord", " mm", null, "", brief.EstimatedRootChordM * 1000)
         };
         string read = r.Values.Count == 2 ? $"{name} from {N(r.Values.Min())} to {N(r.Values.Max())}{unit}" : $"{name} {relation}{values}{unit}";
-        return StudioCopy.WingBriefRead(read) + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
+        return StudioCopy.WingBriefRead(read) + (r.UnitFilled ? StudioCopy.WingBriefUnitFilled : "") + (typed is not null ? StudioCopy.WingBriefReplacedBy(option)
             : r.Values.Count == 1 && r.Relation == WingLimitRelation.About && Near(planned, r.Values[0]) ? "" : StudioCopy.WingBriefPlanned(planned.ToString("0.##", CultureInfo.InvariantCulture) + unit));
     }
 
@@ -91,14 +107,15 @@ public sealed partial class StudioWorkspaceView
     {
         string value = N(r.Values[^1]);
         // What the person can type instead. A thing that Workbench does not measure has none.
-        string? example = unused.Cause is WingUnusedCause.OtherThing or WingUnusedCause.Wind or WingUnusedCause.RangeEnd or WingUnusedCause.UpperRadius ? null : r.UnitClass switch
+        string? example = unused.Cause is WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing or WingUnusedCause.Wind or WingUnusedCause.RangeEnd or WingUnusedCause.UpperRadius or WingUnusedCause.Replaced ? null : r.UnitClass switch
         {
             "Speed" => $"foil speed {value} kn", "Length" => $"span at most {value} mm", "Area" => $"area at most {value} cm2", "Mass" => $"{value} kg rider",
             "Percent" => $"tip chord under {value} % of the root chord", "None" => $"aspect ratio {value}", "Temperature" => $"water at {value} °C", _ => null
         };
+        if (unused.Cause == WingUnusedCause.Replaced) return "not used." + StudioCopy.WingBriefReplacedBy("later words");
         return StudioCopy.WingBriefNotUsed(unused.Cause switch
         {
-            WingUnusedCause.UnknownWord => StudioCopy.WingBriefUnknownWord(unused.Word), WingUnusedCause.Wind => StudioCopy.WingBriefIsWind,
+            WingUnusedCause.UnknownWord => StudioCopy.WingBriefUnknownWord(unused.Word), WingUnusedCause.TurnedAway => StudioCopy.WingBriefTurnedAway(unused.Word), WingUnusedCause.Wind => StudioCopy.WingBriefIsWind,
             WingUnusedCause.NoQuantity => StudioCopy.WingBriefNoQuantity, WingUnusedCause.NoUnit => StudioCopy.WingBriefNoUnit,
             WingUnusedCause.TwoValues => StudioCopy.WingBriefTwoValues, WingUnusedCause.Conflict => StudioCopy.WingBriefConflict,
             WingUnusedCause.UpperRadius => StudioCopy.WingBriefUpperRadius, WingUnusedCause.RangeEnd => StudioCopy.WingBriefRangeEnd, _ => StudioCopy.WingBriefOtherThing

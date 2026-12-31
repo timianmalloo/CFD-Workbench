@@ -351,27 +351,33 @@ The author of the base builds these now. The later steps use them and do not bui
 
 **The joins (this closes AD-01).** A curvature taken from the stored control points of a small blend is mostly rounding. So the check builds the points of an exact join from the authored edge, in 28 digits and in the axes of the join. The stored points must agree with them within 32 half-ulps of the largest coordinate, about 1.7e-15 m. Then the curvature step is read from the exact points, with the limit of 1e-9 times the larger of 1 per m and the edge curvature, and 1e-9 per m at the tip. Corners of 0.01, 0.2, 1.5, 2, 4, 8 and 50 mm pass. A second point moved along the normal by 1.25 (leg)² × 1e-6 / R is found at 0.01, 4 and 50 mm.
 
-**The reader loses no number** (second delta read). Each number of the text has one use: a speed, a limit, a radius, or the load and water. A number without a use stands in the list that the consent card shows as not checked. A request with words that can mean two things is refused with `WING-REQUEST-UNREADABLE` and the line itself. Refused are a comma inside a number that nothing settles, a value outside the plausible range of its quantity, a number that two quantities claim ("AR 9 and 10 to 20 kn"), and radii that do not fit the edges that the line names. Checks: `CouncilRequest_NoNumberVanishes` over the canonical prompt and ten made requests, `CouncilRequest_UnreadableIsRefusedByName`.
+**One rule that fails safe** (reader version 4, after the block on `2409fba4`). The reader stands in Core and is the only one: the brief document, the receipt and the council take every number from it, and no path reads the text a second time. A value is used only when its whole clause is understood: the value, its unit, its quantity, and every word around it. Else it is not used, and the receipt names it with the cause. A clause that reads in two ways is named too, and the rest of the brief stands. A brief is refused only for a value outside its plausible range, and for a comma that nothing settles.
 
-**Ordinary notation is read** (third delta read, reader version 3).
+| Part of a clause | Rule |
+|---|---|
+| words beside a value | from a closed list of words that change nothing. The list is finite, so a word that is missing there makes Workbench ask. No word that can turn, limit or move a value may be added |
+| comparisons | under, at most, above, at least, in their usual forms, on either side of the value. "Under" and "above" are strict. Two that disagree: not used |
+| "avoid", "not", "except" and the like | the value is out. They reach over commas and "and", and from a heading to its lines |
+| wind, gust, gale, current | never a foil speed, on either side of the number |
+| behind "in", "at", "on", "during", "into" | any word for a mass or a size. For a speed only known words and names with a capital: "17 kn in Maui" is used, "17 kn in a gale" is not |
+| "at least 14 kn" | the lower end of the speeds. Nothing is added below it |
+| two values for one quantity | both named, none chosen. A lower and an upper limit are not two values |
+| no unit | filled in only when one unit alone gives a possible size ("span of ~950"), and the receipt says so |
+| a comma | "9,25 kn", "AR 9,4" and "0,95 m" are decimals, "1,000 mm" is a thousand. "Speeds 8,9 and 10 kn" and "1,5 mm" alone are not settled |
 
-| Words | Read as | Rule |
-|---|---|---|
-| "between 0.95 m and 1000 mm" | 950 to 1000 mm | each end of a range, or of two comparisons, keeps its unit. An end with no unit takes that of the other |
-| "between 1000 mm and 0.95 m" | 950 to 1000 mm | "between" holds in both orders. Without it a falling range is refused, because it can be a change along the wing |
-| "0,95 m", "22,5 °C", "0,5 mm" | 0.95, 22.5, 0.5 | one or two digits after the comma before m, m² or °C, any number of them before °C, one digit before kn or kg, or a zero before the comma of a length or an area |
-| ",700 m", ".700 m" | 0.7 m | a comma or a point that starts a number belongs to it |
-| "root chord 115 mm, 950 mm span" | root 115 mm, span 950 mm | a value that touches a name from the left belongs to it, when a comma, a full stop, "and" or the end follows the name |
-| "span 1.05 m max", "950 mm span or less", "area 700 cm2 min" | at most, at most, at least | a comparison behind a value counts as one before it. "950 mm max root chord 120 mm" can mean both and is refused |
-| "1,000 mm", "1,200 cm2" | 1000, 1200 | groups of three digits after a whole number, before mm or cm² |
-| "AR 9, 10 to 20 kn" | aspect ratio 9, speeds 10 and 20 | a number behind the name of another quantity and before a comma and a space is no speed |
-| "radius of 2 to 4 mm", "0.2 cm radius" | at least 2 mm | the unit is mm, cm or m. The lower end is the least radius. The upper end stands in the list of what is not checked |
+**Stated and derived.** `@stated` stands only for a value as typed. The planned area between 700 and 900 cm² and the middle of a cruise range are `@inferred`, with their two ends. A strict limit says so in its tag, and the recipe plans 1 mm, 1 cm², 0.01 or 0.1 % inside it. `WingDesignBrief.StatedSpeedsKn` holds the stated speeds apart from the added ones. It is not written, because a brief file is read strictly.
 
-Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the text has a decimal comma), "950 and 1 m", "AR 8,5", "8,9 and 10 kn" (a list as well), "115 mm root chord 950 mm" (a value on each side), "1 200 cm2", "1/2 m", and a text in which the comma has two meanings. The names before a number are a list of their own. The list for temperatures in `StudioBriefExtractor` holds "speed" and "wind" too, because "speeds 10, 15, 22 °C" ends a list of speeds, and here the same words begin one. Checks: `CouncilLimits_EachEndKeepsItsUnit`, `CouncilRequest_CommaNotation`, `CouncilSpeeds_LabelledNumberIsNoSpeed`, `CouncilRounding_RadiusUnitsAndRanges`, `CouncilLimits_ValueBeforeItsName`, `CouncilLimits_ComparisonAfterTheValue`, `CouncilRequest_NoNumberIsCut`.
+**Where the person sees it.** Every value of the text has a line in the receipt of the brief, in the person's own words, before anything is screened or sent. The consent card repeats it in step D.
 
-**No comparison is turned round or dropped** (fifth read). "Not under", "cannot exceed", "nor more than" and "or equal to" are read. A word such as "limit", "cap" or "within" makes an upper limit. When another comparison stands beside a value and nothing used it, the line is refused. An upper limit of a radius is not measured: it stands in the list of what is not checked, and it cannot share a line with a least radius. A value belongs to the nearest name before it, so "depth 0.25 m max" behind a span is not one of the span. A speed has no direction: "at most 20 kn" is measured at 20 kn. Checks: `CouncilLimits_EveryComparisonIsHeard`, `CouncilLimits_TipRangeIsOne`.
+**After a refused first brief.** A later command without words does not take a default for the refused value: it is refused, and the reason names the earlier brief. Load, speeds, span and area together as flags pass, because then nothing of the refused text is missing. An unreadable water still stops it, because the water has no flag. Check: `WingBrief_FlagsPassAfterARefusedFirstBrief`.
 
-**The earlier prompts of the human** (found by the Studio suites in step 0, after the reads). 847 texts of the tests were read by a probe. Now read: "Limit span to under 950mm", "950 mm span cap", "20+ kts", "less than 50% of max chord", and any number of digits before °C. A wind speed and a cavitation speed are no foil speeds: "wind speeds 12kts-30kts" gave foil speeds of 12 and 30 kn before, and "10 to 20 kn, 25 kn of wind" lost its first two. Check: `CouncilRequest_EarlierPromptsAreRead`.
+**No compiled brief is older than the words.** New words on any path end the compiled brief, with every value that it carries, and withdraw an open consent card, which says so. A changed document ends it too. Approve looks once more at the send: the brief under the card is the one that stands, and the packet is the one that the card showed. `/wing strategize`, `/wing goal-seek` and `/wing council` then say that the words changed, and offer `/wing brief`. The readers that only show a point (Live GPU view, local flow, offered answers of a solve) use the words that stand, compiled for them, so no preset stands in. The next `/wing brief` compiles the words that stand. Words that are added behind a heading of the Studio ("Additional designer goal/criterion override", "Clarification") replace the same quantity in the earlier words, and the receipt names what they replaced and what is kept. The other end of a range, a named speed, and "also" add to what stands. After a restart the flags of the last `/wing brief` count only when nothing is newer. Checks: `WingBrief_NewWordsReplaceTheCompiledBrief_*`, `WingBrief_NewWordsWithdrawAnOpenConsent`, `CouncilRequest_LaterWordsReplaceTheSameQuantity`.
+
+**Checks.** `CouncilRequest_TwentyFiveBriefs` is the table of the read. `CouncilRequest_EveryNumberIsUsedAsTypedOrNamed` makes 6,000 sentences from parts and compares each number with an oracle. It knows only the turning words that it was given, so it proves the rule and not the word list. `CouncilRequest_DocumentHoldsOnlyWhatWasTyped`, `CouncilRequest_ATurnedValueStaysOut`, `CouncilRequest_SurroundingsChangeNoMassOrSize`, `CouncilRequest_AMissingUnitIsFilledOnlyWhenOneFits`, `WingBrief_EveryValueIsReadBack`, `WingBrief_StatedSpeedsStandApart`.
+
+**Each edge has its own least radius.** Its edge is named in its own words, or between two commas, or in the sentence. An upper limit of a radius is not measured. Check: `CouncilRounding_EachEdgeKeepsItsRadius`.
+
+**The load and water numbers** are listed as such and not compared with the brief here. The consent card shows them beside the brief (step D).
 
 **The net under the values.** Every value that is read passes a plausible range before it is used. Outside it the request is refused: `"span 700 m". A span of 700000 mm is outside 350 to 2200 mm: check the unit.` The table is `WingRequestReader.Ranges`, with the source of each row. Check: `CouncilRequest_ImplausibleValueIsRefused`, with factors of 0.001 to 1000 for each quantity.
 
@@ -387,13 +393,9 @@ Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the tex
 | speed | 1 to 60 kn | `StudioBriefExtractor` for the top | 1 to 6 kn times ten. 15 kn read as 1.5 kn, which can only block |
 | mass | 0.5 to 200 kg | `StudioBriefExtractor` | 90 kg read as 9 kg |
 | water | 0 to 50 °C | `IttcWater.csv` | 22 °C read as 2.2 °C |
-| depth, thickness | 0.05 to 3 m, 4 to 24 % | `StudioBriefExtractor` | 0.05 to 0.3 m times ten |
+| depth, thickness | 0.05 to 3 m, 4 to 24 % | the bounds of the brief | 0.05 to 0.3 m times ten |
 
-The last two are not limits here. They are looked at because the brief drops a value outside its bounds without a word. Where a slip of ten stays inside, the second net is the consent card: it shows each limit in the words of the person beside what was read (step D).
-
-**Each edge has its own least radius.** One radius in a line holds for every edge that the line names. Two radii belong to the two edges in the order of the text. Of two radii for one edge the larger one holds. A radius for an edge that may be rounded is kept and does not block. Check: `CouncilRounding_EachEdgeKeepsItsRadius`.
-
-**The load and water numbers** are listed as such and not compared with the brief here. The consent card shows them beside the brief (step D).
+Where a slip of ten stays inside, the second net is the consent card: it shows each limit in the words of the person beside what was read (step D).
 
 **What the joins do not say.** The distance of the first and second point along the tangent is taken as stored: it changes the shape of the blend and not its smoothness. A break smaller than the rounding of the stored points cannot be seen by any check of those points. At 0.01 mm that is about 5e-4 per m (calculated from the bound), five billionths of the curvature of the corner. The stored points were at most 3.6e-17 m off in the probe, so the bound could be tighter.
 
@@ -403,13 +405,13 @@ The last two are not limits here. They are looked at because the brief drops a v
 
 **One gate for a brief.** `StudioWorkspaceView.CheckBrief` makes every check on a copy: the water, `WingRequestReader.Read` and `WingBriefCompiler.Compile`. Words, document, stored version and numbers change only after it. It stands before each writer: the command, the free text, the answer to a first question, the answer to an edit question, the other goal of the Studio, and the answer and the other goal of the Notebook. Words that are added to the earlier ones are read together with them too. A line of chat that holds no brief value passes and is no brief.
 
-**One reading of the numbers.** `WingBriefWords.Read` gives the document and the numbers of one text. The document takes its span, tip, area and aspect ratio from `WingRequestReader`, and the extractor gets the text with its decimal commas settled.
+**One reading of the numbers.** `StudioBriefExtractor` reads words and the temperature. Every other number comes from `WingRequestReader`.
 
 **Speeds.** Every stated speed is computed. Two get their middle, one gets the preset ends beside it, none gets the preset. Each of those reads "added by Workbench". `BracketSteadyTrim` and the raised taper are gone.
 
 **A brief by flags** takes what it does not name from the standing words. Before, it took the preset speeds and the preset load.
 
-**The receipt.** A line `Stated "<words>": <what became of it>` stands for each value that the recipe does not use exactly as typed. A value without a line was used as typed. A speed outside the checked Reynolds range reads "drag not assessed" with the cause.
+**The receipt.** A line `Stated "<words>": <what was read>` stands for each value, used or not. A speed outside the checked Reynolds range reads "drag not assessed" with the cause.
 
 **What it costs the recipe.** A stated 20 kn on a root of 115 mm in 22 °C water has no drag data. The recipe loop screens at every stated speed now and can refuse all of its wings, where it cut the speeds before. Measured on an earlier prompt of the human, 8 to 25 kn with 98 kg on 700 cm²: 0 of 2 recipe wings pass, "Could not trim to CL=1.880 at 8 kn". After the person types `/wing brief --speeds-kn 11.5,15,18`, a wing passes. The recipe workflow itself is out of scope of this round.
 

@@ -34,10 +34,10 @@ public sealed partial class StudioWorkspaceView
                 activeUserRawBriefPrompt = RestoredWords(persisted);
                 var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
                 if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
-                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
+                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args } && IsNewest(persisted, lastBrief.UtcTimestamp))
                 {
                     // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
-                    activeWingRequest = BuildWingBriefRequest(args, null, activeFoilReq, activeUserRawBriefPrompt);
+                    activeWingRequest = BuildWingBriefRequest(args, ReadableStanding(), activeFoilReq, activeUserRawBriefPrompt);
                 }
                 foreach (var turn in StudioRecords.Transcript(persisted))
                 {
@@ -59,6 +59,10 @@ public sealed partial class StudioWorkspaceView
         if (restore) RebuildStreamLog();
         UpdateSessionBadge(persisted);
     }
+
+    /// <summary>True when neither the words nor the document of the brief changed after a command. The first document may be stored later than the command.</summary>
+    private static bool IsNewest(StudioSessionRecord persisted, DateTimeOffset command) =>
+        !persisted.Turns.Any(t => t.Kind == StudioRecords.BriefWordsKind && t.UtcTimestamp > command) && !persisted.FoilReqs.Skip(1).Any(r => r.CreatedUtc > command);
 
     /// <summary>The words as the live session stored them (<see cref="SetBriefWords"/>).</summary>
     internal static string? RestoredWords(StudioSessionRecord persisted)

@@ -1539,7 +1539,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1574 | Verify and load a wing candidate into the active design as one undo step — proposed — t3b-wing-studio-seam, 2026-12-19 (`/wing promote` palette line; `StudioCopy.WingPromoteSlashSummary`) |
 | COPY-1575 | Show /wing subcommands and workflow steps — proposed — t3b-wing-studio-seam, 2026-12-19 (`/wing help` palette line; `StudioCopy.WingHelpSlashSummary`) |
 | COPY-1576 | Wing workflow commands: `/wing brief`, `/wing strategize`, `/wing goal-seek`, `/wing promote <slug>`. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingHelpText`) |
-| COPY-1577 | Compile a wing brief first with /wing brief before running /wing strategize. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingNoBriefYet`) |
+| COPY-1577 | Compile a wing brief first with /wing brief before running /wing strategize. (When newer words ended a brief: Your words changed since the last brief. Run /wing brief, then `<command>`.) — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingNoBriefYet`; the second text CN r4, 2026-12-30, `StudioCopy.WingBriefIsOlder`) |
 | COPY-1578 | Run /wing brief and /wing strategize before running /wing goal-seek. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingNoStrategyYet`) |
 | COPY-1579 | Run /wing goal-seek before promoting a candidate with /wing promote \<slug\>. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingNoCandidatesYet`) |
 | COPY-1580 | Candidate '\<slug\>' was not found in the active goal-seek results. Available slugs: \<list\>. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingCandidateNotFound`) |
@@ -1733,7 +1733,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2135 | read as `<quantity, relation, value and unit>`. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefRead`) |
 | COPY-2136 |  The recipe plans `<value>`. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefPlanned`) |
 | COPY-2137 |  The recipe does not use it. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefNotPartOfRecipe`) |
-| COPY-2138 |  Replaced by your `<flag>`. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefReplacedBy`) |
+| COPY-2138 |  Replaced by your `<flag>`. (Of two texts that stand together: not used. Replaced by your later words. And for a value that stays: Kept from your earlier words.) — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefReplacedBy`) |
 | COPY-2139 |  The recipe counts it in full. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefUpperLoad`) |
 | COPY-2140 | added by Workbench — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefSpeedAdded`) |
 | COPY-2141 | drag not assessed above `<speed>` in this water: the root passes Reynolds 1,000,000, where the checked section data ends. A limit of the data, not of the wing — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefDragNotAssessedRoot`) |
@@ -1750,6 +1750,10 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2153 | only a least radius is measured — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefUpperRadius`) |
 | COPY-2154 | only the lower end is measured — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefRangeEnd`) |
 | COPY-2155 | Workbench does not measure it — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefOtherThing`) |
+| COPY-2156 |  You typed no unit. No other unit gives a possible size. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`, behind COPY-2135; `StudioCopy.WingBriefUnitFilled`) |
+| COPY-2157 | your word "`<word>`" turns it away (with no word: your words turn it away) — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`, a cause in COPY-2145; `StudioCopy.WingBriefTurnedAway`) |
+| COPY-2158 | Your earlier brief was refused and none was accepted since: `<reason>` Type a new brief, or state load, speeds, span and area as flags. — proposed — CN r4 step 0, 2026-12-30 (the reason in COPY-1595; `StudioCopy.WingBriefEarlierRefused`) |
+| COPY-2159 | Design council closed, because your words changed. Nothing was sent. Run /wing brief, then /wing council. — proposed — CN r4 step 0, 2026-12-30 (an open consent card when new words come; `StudioCopy.CouncilConsentClosedReceipt`) |
 | COPY-2000 | The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept. — proposed — rl-r1, 2026-12-29 (FR-210: a solve that ended with code 0 and no captured output; `CfdCasePipelineService.SolverOutputLost`) |
 | COPY-2001 | The mesh could not be built (mesher code `<code>`), so nothing was solved. Open the Run area and choose Explain this failure. — proposed — rl-r1, 2026-12-29 (punchlist 15: a mesh step with no reason of its own; `CfdCasePipelineService.MeshExitFormat`) |
 | COPY-2002 | The solver stopped before it finished (solver code `<code>`), so there is no result. Open the Run area and choose Explain this failure. — proposed — rl-r1, 2026-12-29 (punchlist 15: a solve step with no reason of its own; `CfdCasePipelineService.SolveExitFormat`) |

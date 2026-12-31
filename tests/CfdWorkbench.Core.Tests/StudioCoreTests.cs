@@ -952,8 +952,8 @@ internal static class StudioCoreTests
         Must(arC is not null && arC.Tag.Kind == "@stated" && arC.Comparator == ">=" && arC.Quantity is { } arq && Math.Abs(arq.Value - 8.0) < 1e-6,
             $"Expected target_ar >= 8 @stated from 'AR > 8' (S2), got comparator='{arC?.Comparator}' val='{arC?.Quantity?.Value}' tag='{arC?.Tag.Kind}'.");
         var areaC = ex.Document.FindConstraint("target_area");
-        Must(areaC is not null && areaC.Tag.Kind == "@stated" && areaC.Quantity is { } am && Math.Abs(am.Value - 700.0) < 1e-6,
-            $"Expected target_area ~ 700 cm2 @stated midpoint from '600-800 cm2' (S2), got '{areaC?.Quantity?.Format()}'.");
+        Must(areaC is not null && areaC.Tag.Kind == "@inferred" && areaC.Quantity is { } am && Math.Abs(am.Value - 700.0) < 1e-6,
+            $"Expected target_area ~ 700 cm2, marked as derived, from '600-800 cm2' (S2; nobody typed 700), got '{areaC?.Quantity?.Format()}'.");
 
         // S1: "make the foil tip chord smaller and rounder" MUST NOT set RequestsImmediateSeed!
         var editLike = StudioBriefExtractor.ExtractFromPlainText("make the foil tip chord smaller and rounder");

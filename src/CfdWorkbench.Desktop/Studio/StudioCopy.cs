@@ -484,6 +484,8 @@ public static class StudioCopy
     public const string WingNoBriefYet =
         "Compile a wing brief first with /wing brief before running /wing strategize."; // COPY-1577
 
+    /// <summary>A brief was compiled, and newer words ended it.</summary>
+    public static string WingBriefIsOlder(string command) => $"Your words changed since the last brief. Run /wing brief, then {command}."; // COPY-1577
     public const string WingNoStrategyYet =
         "Run /wing brief and /wing strategize before running /wing goal-seek."; // COPY-1578
 
@@ -546,6 +548,9 @@ public static class StudioCopy
     public static string WingBriefRefused(string reason) =>
         $"Could not compile wing brief: {reason}"; // COPY-1595
 
+    /// <summary>A brief by flags stops at an earlier text that was refused, because a default would stand in for its values.</summary>
+    public static string WingBriefEarlierRefused(string reason) =>
+        $"Your earlier brief was refused and none was accepted since: {reason} Type a new brief, or state load, speeds, span and area as flags."; // COPY-2158
     public const string WingBriefBoundsReason = "Check discipline, load, span, area, and speed bounds.";
 
     // CN r4, step 0: what became of each stated value of a brief.
@@ -554,10 +559,12 @@ public static class StudioCopy
     public static string WingBriefRead(string reading) => $"read as {reading}."; // COPY-2135
     public static string WingBriefPlanned(string value) => $" The recipe plans {value}."; // COPY-2136
     public const string WingBriefNotPartOfRecipe = " The recipe does not use it."; // COPY-2137
+    public const string WingBriefKept = " Kept from your earlier words."; // COPY-2138
     public static string WingBriefReplacedBy(string flag) => $" Replaced by your {flag}."; // COPY-2138
     public const string WingBriefUpperLoad = " The recipe counts it in full."; // COPY-2139
     public static string WingBriefNotUsed(string cause, string? example) => $"not used: {cause}." + (example is null ? "" : $" Type for example \"{example}\"."); // COPY-2145
     public static string WingBriefUnknownWord(string? word) => word is null ? "Workbench cannot tell what the words do to the value" : $"Workbench does not know what \"{word}\" does to the value"; // COPY-2146
+    public static string WingBriefTurnedAway(string? word) => word is null ? "your words turn it away" : $"your word \"{word}\" turns it away"; // COPY-2157
     public const string WingBriefIsWind = "it is a wind or a current, no speed of the foil"; // COPY-2147
     public const string WingBriefNoQuantity = "the words do not say what it measures"; // COPY-2148
     public const string WingBriefNoUnit = "it has no unit"; // COPY-2149
@@ -566,6 +573,7 @@ public static class StudioCopy
     public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
     public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
     public const string WingBriefOtherThing = "Workbench does not measure it"; // COPY-2155
+    public const string WingBriefUnitFilled = " You typed no unit. No other unit gives a possible size."; // COPY-2156
     public const string WingBriefSpeedAdded = "added by Workbench"; // COPY-2140
     public static string WingBriefDragNotAssessedRoot(string speed) =>
         $"drag not assessed above {speed} in this water: the root passes Reynolds 1,000,000, where the checked section data ends. A limit of the data, not of the wing"; // COPY-2141
@@ -722,6 +730,8 @@ public static class StudioCopy
         "Review the design council terms above, then choose Send council run. Nothing was sent.";
     public const string CouncilConsentDeclinedReceipt =
         "Design council declined. Nothing was sent.";
+    public const string CouncilConsentClosedReceipt =
+        "Design council closed, because your words changed. Nothing was sent. Run /wing brief, then /wing council."; // COPY-2159
     public const string CouncilNothingToStop = "No design council run is active.";
     public const string CouncilStoppingReceipt = "Stopping the design council run and keeping completed results\u2026";
     public const string CouncilNoBriefYet =

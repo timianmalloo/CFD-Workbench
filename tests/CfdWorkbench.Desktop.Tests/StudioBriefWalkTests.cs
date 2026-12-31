@@ -63,10 +63,17 @@ public static class StudioBriefWalkTests
         DesktopChecks.Check("WingBrief_NothingStatedChangesInSilence", NothingInSilence);
         DesktopChecks.Check("WingBrief_AddedSpeedIsMarked", AddedSpeedIsMarked);
         DesktopChecks.Check("WingBrief_NotAssessedSpeedNamesItsCause", NotAssessedNamesItsCause);
+        DesktopChecks.Check("WingBrief_StatedSpeedsStandApart", StatedSpeedsStandApart);
+        foreach (string path in new[] { "free_text", "other_goal", "question", "edit_question" })
+            DesktopChecks.Check("WingBrief_NewWordsReplaceTheCompiledBrief_" + path, () => NewWordsReplace(path));
+        DesktopChecks.Check("WingBrief_NewWordsWithdrawAnOpenConsent", NewWordsWithdrawConsent);
+        DesktopChecks.Check("WingBrief_NewWordsAndApprove_SendsOnlyWhatStands", ApproveSendsWhatStands);
         DesktopChecks.Check("WingBrief_LowTaperStays", LowTaperStays);
+        DesktopChecks.Check("WingBrief_EveryValueIsReadBack", EveryValueIsReadBack);
         foreach (var (name, act) in Paths)
-            DesktopChecks.Check("WingBrief_RefusedBriefChangesNothing_" + name, () => RefusedChangesNothing(act));
+            DesktopChecks.Check("WingBrief_RefusedBriefChangesNothing_" + name, () => RefusedChangesNothing(act, name == "edit_question" ? RefusedBesideAQuestion : Refused));
         DesktopChecks.Check("WingBrief_RefusedBriefChangesNothing_restart", RefusedChangesNothingAfterRestart);
+        DesktopChecks.Check("WingBrief_FlagsPassAfterARefusedFirstBrief", FlagsPassAfterRefusal);
         DesktopChecks.Check("WingBrief_OldProjectTakesTheLastWords", () => OldProject(wordsLast: true));
         DesktopChecks.Check("WingBrief_OldProjectTakesTheLastWords_command", () => OldProject(wordsLast: false));
     }
@@ -179,6 +186,136 @@ public static class StudioBriefWalkTests
             "a stated speed is not: " + receipt);
     });
 
+    /// <summary>The stated speeds are one member, apart from the added ones, also after a restart. A stored brief has no new member.</summary>
+    private static void StatedSpeedsStandApart()
+    {
+        string folder = Directory.CreateTempSubdirectory("cfdw-speeds-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "speeds.cfdw.json");
+            void Is(string expected, StudioWorkspaceView studio, string when) => Equal(expected, string.Join(" ", studio.StatedSpeedsKn), when);
+            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+            {
+                Is("", studio, "no brief");
+                Require(Wait(studio.ExecuteCommandAsync("/seed wingfoil-race")).Succeeded, "Setup: /seed");
+                Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, area 900 cm2, wind 25 kn"));
+                Is("", studio, "a wind is no stated speed");
+                Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, area 900 cm2, 10 to 20 kn"));
+                Is("10 20", studio, "15 kn is added");
+                Require(!JsonSerializer.Serialize(studio.ActiveWingBrief).Contains("StatedSpeeds", StringComparison.OrdinalIgnoreCase), "An earlier build refuses a member that it does not know.");
+                Equal("OK", Wait(controller.SaveAsync(path)).Code);
+            });
+            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+            {
+                Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
+                studio.BindController(controller);
+                Is("10 20", studio, "after a restart");
+                Wait(studio.ExecuteCommandAsync("/wing brief --speeds-kn 11,14,18"));
+                Is("11 14 18", studio, "typed as numbers");
+            });
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>A compiled brief is never older than the words: new words on any path end it, for its speeds and for every other value.</summary>
+    private static void NewWordsReplace(string path)
+    {
+        const string text = "95 kg rider, area 950 cm2, 10 and 20 kn";
+        string folder = Directory.CreateTempSubdirectory("cfdw-newer-").FullName, file = Path.Combine(folder, "newer.cfdw.json");
+        void Holds(StudioWorkspaceView studio, string when)
+        {
+            Equal("10 20", string.Join(" ", studio.StatedSpeedsKn), when);
+            var again = Wait(studio.ExecuteCommandAsync("/wing brief"));
+            Require(again.Succeeded, $"{when}: {again.ReceiptLine}");
+            Equal("10 15 20", string.Join(" ", studio.ActiveWingBrief!.OperatingTargets.Select(t => t.SpeedKn)), when + ", the brief by /wing brief");
+            Equal("10 20", string.Join(" ", studio.StatedSpeedsKn), when + ", compiled");
+            Require(Same(studio.ActiveWingBrief.TargetAreaM2, 0.095) && Math.Abs(studio.ActiveWingBrief.LoadN - 95 * 9.80665) < 95, $"{when}: area {studio.ActiveWingBrief.TargetAreaM2}, load {studio.ActiveWingBrief.LoadN}");
+        }
+        try
+        {
+            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+            {
+                Require(Wait(studio.ExecuteCommandAsync("/seed wingfoil-race")).Succeeded, "Setup: /seed");
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief 80 kg rider, area 800 cm2, 12 and 16 kn")).Succeeded, "Setup: the first brief");
+                // The flags are the newer ones until new words come.
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief --speeds-kn 12,14,16")).Succeeded, "Setup: flags");
+                Equal("12 14 16", string.Join(" ", studio.StatedSpeedsKn), "by flags");
+                switch (path)
+                {
+                    case "free_text": Wait(studio.ExecuteCommandAsync(text)); break;
+                    case "question": studio.SetUxState(StudioUxState.Grilling); Wait(studio.ExecuteCommandAsync(text)); break;
+                    case "other_goal": Paths.Single(p => p.Name == "other_goal").Act(controller, studio, text); break;
+                    default:
+                        Wait(studio.ExecuteCommandAsync("make the span wider"));
+                        Require(studio.FindControl<Border>("EditGrillCard")!.IsVisible, "Setup: a question is open");
+                        Wait(studio.ExecuteCommandAsync(text));
+                        break;
+                }
+                StudioDesktopTests.WaitIdle(controller, studio);
+                Equal("10 20", string.Join(" ", studio.StatedSpeedsKn), "at once: words " + studio.BriefWords);
+                Require(studio.ActiveWingBrief is null, "the compiled brief of the older words still stands");
+                foreach (string command in new[] { "/wing strategize --structured-only", "/wing goal-seek", "/wing council" })
+                {
+                    var asked = Wait(studio.ExecuteCommandAsync(command));
+                    Require(asked is { RefusalCode: "WING-PREREQ-BRIEF", RepairCommand: "/wing brief" } && asked.ReceiptLine.StartsWith("Your words changed since the last brief.", StringComparison.Ordinal), $"{command} on an older brief: {asked}");
+                }
+                // The offered answer of a solve is the middle speed and the mass of the words, no preset and no older value.
+                Require(studio.OfferedSolveAnswer.StartsWith("15 kn, 95 kg", StringComparison.Ordinal) || studio.OfferedSolveAnswer.StartsWith("15 kn, 10", StringComparison.Ordinal), "the offered answer is " + studio.OfferedSolveAnswer);
+                Equal("OK", Wait(controller.SaveAsync(file)).Code);
+                Holds(studio, "live");
+            });
+            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+            {
+                Require(Wait(controller.OpenAsync(file)) is OpenOutcome.Opened, "Setup: reopen");
+                studio.BindController(controller);
+                Holds(studio, "after a restart");
+            });
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>An open consent card holds the packet of the older words. New words take it away, so Approve cannot send them.</summary>
+    private static void NewWordsWithdrawConsent() => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    {
+        StudioWingCouncilTests.SeedThreeEvaluatedProviders(controller.Assistant);
+        studio.MultiModelRigorCouncil = PacketOnly.Value;
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief 80 kg rider, area 800 cm2, 12 and 16 kn")).Succeeded, "Setup: the first brief");
+        Wait(studio.ExecuteCommandAsync("/wing council"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.IsCouncilConsentPending, "Setup: a consent is open");
+        Paths.Single(p => p.Name == "other_goal").Act(controller, studio, "10 and 20 kn");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(!studio.IsCouncilConsentPending, "Approve would send the older words.");
+        // The engine of the walk throws when anything is sent.
+        Equal("WING-COUNCIL-NO-CONSENT", Wait(studio.ApproveCouncilConsentAsync()).RefusalCode);
+        Require(studio.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("closed, because your words changed", StringComparison.Ordinal) == true), "The person is told why the card closed.");
+        // The second value of the person is new, the others stay and say so.
+        string receipt = Wait(studio.ExecuteCommandAsync("/wing brief")).ReceiptLine;
+        foreach (string line in new[] { "Stated \"12 and 16 kn\": not used. Replaced by your later words.", "Stated \"area 800 cm2\": read as area 800 cm². Kept from your earlier words.", "Stated \"10 and 20 kn\": read as foil speed 10 and 20 kn." })
+            Require(receipt.Split('\n').Any(l => l.TrimEnd() == line), $"the receipt lacks: {line}\n{receipt}");
+    });
+
+    /// <summary>The gate at the send itself: a card that is still open does not send when the brief under it changed in another way.</summary>
+    private static void ApproveSendsWhatStands() => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    {
+        StudioWingCouncilTests.SeedThreeEvaluatedProviders(controller.Assistant);
+        studio.MultiModelRigorCouncil = PacketOnly.Value;
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief 80 kg rider, area 800 cm2, 12 and 16 kn")).Succeeded, "Setup: the first brief");
+        Wait(studio.ExecuteCommandAsync("/wing council"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        // An option of a question changes the document and no word.
+        string before = Hash(studio);
+        studio.SetUxState(StudioUxState.Grilling);
+        Wait(studio.ExecuteCommandAsync("1"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.IsCouncilConsentPending && Hash(studio) != before, "Setup: the card is open and the document changed");
+        var outcome = Wait(studio.ApproveCouncilConsentAsync());
+        Equal("WING-COUNCIL-NO-CONSENT", outcome.RefusalCode, outcome.ReceiptLine);
+        Require(!studio.IsCouncilConsentPending && !studio.IsCouncilRunning, "nothing runs");
+
+        static string Hash(StudioWorkspaceView studio) => FoilReq2Serializer.ComputeContentHash(studio.ActiveFoilReq!);
+    });
+
     /// <summary>A root of 115 mm at 20 kn in 22 °C water is above the range of the section data. The speed stays, and the cause is said.</summary>
     private static void NotAssessedNamesItsCause() => StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
     {
@@ -190,6 +327,19 @@ public static class StudioBriefWalkTests
             "20 kn reads not assessed with its cause: " + receipt);
     });
 
+    /// <summary>The person sees every value in the own words beside what was read, before anything is screened.</summary>
+    private static void EveryValueIsReadBack() => StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+    {
+        string receipt = Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, span of ~950, avoid 17 kn, foil 10 to 20 kn, 24 kn gusts, area 800 cm2")).ReceiptLine;
+        foreach (string line in new[]
+        {
+            "Stated \"90 kg rider\": read as a mass of 90 kg.", "Stated \"span of ~950\": read as span 950 mm. You typed no unit. No other unit gives a possible size.",
+            "Stated \"avoid 17 kn\": not used: your word \"avoid\" turns it away.",
+            "Stated \"foil 10 to 20 kn\": read as foil speed 10 and 20 kn.", "Stated \"24 kn gusts\": not used: it is a wind or a current, no speed of the foil.", "Stated \"area 800 cm2\": read as area 800 cm²."
+        })
+            Require(receipt.Split('\n').Any(l => l.TrimEnd().StartsWith(line, StringComparison.Ordinal)), $"the receipt lacks: {line}\n{receipt}");
+    });
+
     private static void LowTaperStays() => StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
     {
         string receipt = Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn")).ReceiptLine;
@@ -197,38 +347,47 @@ public static class StudioBriefWalkTests
         Require(receipt.Contains("tip", StringComparison.OrdinalIgnoreCase) && receipt.Contains("the tip is under the checked range", StringComparison.Ordinal), "and the tip's Reynolds number is said to be under the range: " + receipt);
     });
 
-    // Each of these passes the gate for the water and fails a later limit, or cannot be read.
-    private static readonly string[] Refused =
+    // Each of these passes the gate for the water and fails a later limit, or cannot be read. Beside it, words of its own refusal.
+    private static readonly (string Text, string Reason)[] Refused =
     [
-        "80 kg rider in sea water at 25 °C, span under 700 mm, area 1200 cm2, AR above 10",
-        "80 kg rider in sea water at 25 °C, span under 700 m, area 900 cm2",
-        "80 kg rider in sea water at 25 °C, span under 1,000 m",
-        "80 kg rider in sea water at 25 °C, area under 9 cm2"
+        ("80 kg rider in sea water at 25 °C, span under 700 mm, area 1200 cm2, AR above 10", "cannot reach the minimum aspect ratio"),
+        ("80 kg rider in sea water at 25 °C, span under 700 m, area 900 cm2", "outside 350 to 2200 mm"),
+        ("80 kg rider in sea water at 25 °C, span under 1,000 m", "cannot read this line"),
+        ("80 kg rider in sea water at 25 °C, area under 9 cm2", "outside 250 to 3500 cm²")
+    ];
+    // The open question asks for a span. A text with a span answers it as an edit of the wing and is no brief, so these name none.
+    private static readonly (string Text, string Reason)[] RefusedBesideAQuestion =
+    [
+        ("80 kg rider in sea water at 25 °C, area under 9 cm2", "outside 250 to 3500 cm²"), ("80 kg rider in sea water at 25 °C, area 1,000 m2", "cannot read this line"),
+        ("80 kg rider in sea water at 25 °C, 10, 20 and 120 kn", "outside 1 to 60 kn")
     ];
 
-    private static readonly (string Name, Func<WorkbenchController, StudioWorkspaceView, string, string?> Act)[] Paths =
+    private static readonly (string Name, Func<WorkbenchController, StudioWorkspaceView, string, (string? Code, string? Words)> Act)[] Paths =
     [
-        ("command", (_, studio, text) => Wait(studio.ExecuteCommandAsync("/wing brief " + text)).RefusalCode),
-        ("run", (controller, studio, text) => { var o = Wait(studio.ExecuteCommandAsync("/wing run " + text)); StudioDesktopTests.WaitIdle(controller, studio); return o.RefusalCode; }),
-        ("council", (controller, studio, text) => { var o = Wait(studio.ExecuteCommandAsync("/wing council " + text)); StudioDesktopTests.WaitIdle(controller, studio); return o.RefusalCode; }),
+        ("command", (_, studio, text) => Said(Wait(studio.ExecuteCommandAsync("/wing brief " + text)))),
+        ("run", (controller, studio, text) => { var o = Wait(studio.ExecuteCommandAsync("/wing run " + text)); StudioDesktopTests.WaitIdle(controller, studio); return Said(o); }),
+        // Words behind "/wing council" are a brief only after --discipline (StudioSlashCommandParser.ParseWing). Without it the parser refuses them.
+        ("council", (controller, studio, text) => { var o = Wait(studio.ExecuteCommandAsync("/wing council --discipline surf " + text)); StudioDesktopTests.WaitIdle(controller, studio); return Said(o); }),
         ("free_text", (controller, studio, text) =>
         {
             var o = Wait(studio.ExecuteCommandAsync("Create a new wing for an " + text));
             StudioDesktopTests.WaitIdle(controller, studio);
-            return o.RefusalCode;
+            return Said(o);
         }),
-        ("question", (_, studio, text) => { studio.SetUxState(StudioUxState.Grilling); return Wait(studio.ExecuteCommandAsync(text)).RefusalCode; }),
+        ("question", (_, studio, text) => { studio.SetUxState(StudioUxState.Grilling); return Said(Wait(studio.ExecuteCommandAsync(text))); }),
         ("edit_question", (_, studio, text) =>
         {
-            Require(Wait(studio.ExecuteCommandAsync("make the span wider")).Succeeded && studio.FindControl<Border>("EditGrillCard")!.IsVisible, "Setup: a question is open");
-            return Wait(studio.ExecuteCommandAsync(text)).RefusalCode;
+            // The question of the text before stays open after its refusal.
+            if (!studio.FindControl<Border>("EditGrillCard")!.IsVisible) Wait(studio.ExecuteCommandAsync("make the span wider"));
+            Require(studio.FindControl<Border>("EditGrillCard")!.IsVisible, "Setup: a question is open");
+            return Said(Wait(studio.ExecuteCommandAsync(text)));
         }),
         ("other_goal", (_, studio, text) =>
         {
             StudioCommandOutcome? last = null;
             studio.OnCommandExecuted += o => last = o;
             studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!.OnAdjustmentCommitted!(new InfeasibleGrillAdjustment("Other goal", [], null!, "/wing brief", [], text));
-            return last?.RefusalCode;
+            return last is null ? (null, null) : Said(last);
         }),
         ("notebook_answer", (controller, _, text) => InNotebook(controller, notebook =>
             notebook.AnswerActiveGrill(null, text) ? null : notebook.FindControl<TextBlock>("GrillErrorText")!.Text)),
@@ -242,8 +401,10 @@ public static class StudioBriefWalkTests
         }))
     ];
 
+    private static (string? Code, string? Words) Said(StudioCommandOutcome outcome) => (outcome.RefusalCode, outcome.ReceiptLine);
+
     /// <summary>The Notebook writes its answers into the stored brief of the Studio. It shows its refusal and has no code.</summary>
-    private static string? InNotebook(WorkbenchController controller, Func<NotebookWorkspaceView, string?> act)
+    private static (string? Code, string? Words) InNotebook(WorkbenchController controller, Func<NotebookWorkspaceView, string?> act)
     {
         var notebook = new NotebookWorkspaceView();
         var window = new Window { Content = notebook, Width = 1024, Height = 700 };
@@ -254,27 +415,28 @@ public static class StudioBriefWalkTests
             Require(notebook.CurrentGrillState?.ActiveQuestion is not null, "Setup: the Notebook asks a question");
             var doc = notebook.CurrentDocument;
             string? said = act(notebook);
-            return ReferenceEquals(doc, notebook.CurrentDocument) ? said : null;
+            return ReferenceEquals(doc, notebook.CurrentDocument) && said is not null ? ("WING-BRIEF-INVALID", said) : (null, null);
         }
         finally { window.Close(); }
     }
 
     private const string Accepted = "/wing brief 90kg rider in fresh water at 18 °C, span 930 mm, area 900 cm2, 10 to 18 kn";
 
-    private static void RefusedChangesNothing(Func<WorkbenchController, StudioWorkspaceView, string, string?> act)
+    private static void RefusedChangesNothing(Func<WorkbenchController, StudioWorkspaceView, string, (string? Code, string? Words)> act, (string Text, string Reason)[] refused)
     {
         var wrong = new List<string>();
         // One Studio for the four texts: a refused one leaves it as it was, which is what this checks.
         StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
         {
             Require(Wait(studio.ExecuteCommandAsync("/seed wingfoil-race")).Succeeded, "Setup: /seed");
-            foreach (string text in Refused)
+            foreach (var (text, reason) in refused)
             {
                 Require(Wait(studio.ExecuteCommandAsync(Accepted)).Succeeded, "Setup: the accepted brief");
                 var before = State(controller, studio);
-                string? code = act(controller, studio, text);
+                var (code, words) = act(controller, studio, text);
                 var after = State(controller, studio);
-                if (code is null || after != before) wrong.Add($"\"{text}\": code {code ?? "none"}; {before} became {after}");
+                if (after != before) wrong.Add($"\"{text}\": {before} became {after}");
+                if (code != "WING-BRIEF-INVALID" || words?.Contains(reason, StringComparison.Ordinal) != true) wrong.Add($"\"{text}\": code {code ?? "none"}, words \"{words}\", expected the gate with \"{reason}\"");
                 // What stands is still the accepted brief, in words and in numbers.
                 Require(Wait(studio.ExecuteCommandAsync("/wing brief --depth-m 0.5")).Succeeded, "the accepted brief compiles again");
                 if (studio.ActiveWingBrief!.Water is not { SalinityGPerKg: 0, TemperatureC: 18 } || studio.ActiveWingBrief.RawUserPrompt?.StartsWith("90kg rider in fresh water", StringComparison.Ordinal) != true)
@@ -291,6 +453,27 @@ public static class StudioBriefWalkTests
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(studio.ActiveFoilReq));
     }
 
+    /// <summary>After a refused first brief a complete one by flags passes. An incomplete one does not take a default for the refused value.</summary>
+    private static void FlagsPassAfterRefusal()
+    {
+        const string flags = "/wing brief --mass-kg 80 --speeds-kn 10,14,18 --max-span-m 0.93 --area-cm2 900";
+        foreach (var (text, _) in Refused)
+            StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+            {
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief " + text)).RefusalCode == "WING-BRIEF-INVALID", "Setup: the first brief is refused");
+                var part = Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80"));
+                Require(part.RefusalCode == "WING-BRIEF-INVALID" && part.ReceiptLine.Contains("Your earlier brief was refused", StringComparison.Ordinal) && studio.ActiveWingBrief is null, "a default stands in for the refused value: " + part.ReceiptLine);
+                var all = Wait(studio.ExecuteCommandAsync(flags));
+                Require(all.Succeeded && Same(studio.ActiveWingBrief!.MaxSpanM, 0.93) && Same(studio.ActiveWingBrief.TargetAreaM2, 0.09), $"after \"{text}\" every value by flag is refused: {all.ReceiptLine}");
+                Require(studio.ActiveWingBrief!.RawUserPrompt is null, "the refused words are no part of the brief");
+            });
+        StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("/wing brief 80 kg rider in sea water at 60 °C"));
+            Require(Wait(studio.ExecuteCommandAsync(flags)).RefusalCode == "WING-BRIEF-INVALID", "The water has no flag, so its refusal stands.");
+        });
+    }
+
     /// <summary>The refused words stand in the history as refused. A reopened project must not take them for the brief.</summary>
     private static void RefusedChangesNothingAfterRestart()
     {
@@ -302,7 +485,7 @@ public static class StudioBriefWalkTests
             {
                 Require(Wait(studio.ExecuteCommandAsync("/seed wingfoil-race")).Succeeded, "Setup: /seed");
                 Require(Wait(studio.ExecuteCommandAsync(Accepted)).Succeeded, "Setup: the accepted brief");
-                Wait(studio.ExecuteCommandAsync("/wing brief " + Refused[0]));
+                Wait(studio.ExecuteCommandAsync("/wing brief " + Refused[0].Text));
                 Equal("OK", Wait(controller.SaveAsync(path)).Code);
             });
             StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>

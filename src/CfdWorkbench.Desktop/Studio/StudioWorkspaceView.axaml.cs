@@ -1557,11 +1557,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
         if (!step.Succeeded)
         {
-            var check = CheckBrief(answerText, activeFoilReq ?? DefaultFoilReq2.Value);
+            string withEdit = WithOtherGoal(activeUserRawBriefPrompt, answerText);
+            var check = CheckBrief(answerText, activeFoilReq ?? DefaultFoilReq2.Value, combined: withEdit);
             if (check.Refusal is { } limits)
                 return RefuseBrief(answerText, limits);
             if (check.Words is { } briefOverride)
             {
+                SetBriefWords(withEdit);
                 AdoptRidingBrief(briefOverride.Document);
                 string briefReceipt = $"Updated design brief criteria ({string.Join(", ", briefOverride.SummaryParts)}).";
                 AppendStreamEntry("brief", answerText, briefReceipt);
@@ -2995,11 +2997,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         var nextQ = activeFoilReq is not null ? StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) : null;
         if (activeFoilReq is not null && nextQ is null)
         {
-            var check = CheckBrief(text, activeFoilReq);
+            string withText = WithOtherGoal(activeUserRawBriefPrompt, text);
+            var check = CheckBrief(text, activeFoilReq, combined: withText);
             if (check.Refusal is { } limits)
                 return RefuseBrief(text, limits);
             if (check.Words is { } extracted)
             {
+                SetBriefWords(withText);
                 activeFoilReq = extracted.Document;
                 PersistFoilReqVersion(activeFoilReq);
                 RefreshStage1GrillCard();
@@ -5259,7 +5263,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             double? loadN = null;
             double depthM = 0.45;
 
-            if (activeWingBrief is { } wb)
+            if (StandingWingBrief is { } wb)
             {
                 if (wb.OperatingTargets.Count > 0)
                     speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
@@ -6151,7 +6155,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (stage2QuickAnswerOverride is { } ov)
             return ov;
 
-        if (activeWingBrief is { } wb)
+        if (StandingWingBrief is { } wb)
         {
             double cruiseKn = wb.OperatingTargets.Count > 0
                 ? Math.Round(Math.Clamp(wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn, StudioSolvePlan.MinTargetKnots, StudioSolvePlan.MaxPlainKnots), 1)
@@ -6291,7 +6295,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         string? slot = step.MissingSlot;
-        var wb = activeWingBrief;
+        var wb = StandingWingBrief;
 
         if (slot == "speed")
         {

@@ -19,7 +19,11 @@ public sealed record WingBriefRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RawUserPrompt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetWashoutDeg = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WaterRecord? Water = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WaterRecord? Water = null)
+{
+    /// <inheritdoc cref="WingDesignBrief.StatedSpeedsKn"/>
+    [JsonIgnore] public IReadOnlyList<double>? StatedSpeedsKn { get; init; }
+}
 
 public sealed record WingBriefWarning(
     string Code,
@@ -64,4 +68,12 @@ public sealed record WingDesignBrief(
     double WallMs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RawUserPrompt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetWashoutDeg = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null)
+{
+    /// <summary>
+    /// The speeds that the person stated. The others of <see cref="OperatingTargets"/> were added by Workbench. Null when the caller
+    /// did not say. It is not written: a brief file is read strictly, and an earlier build refuses a member that it does not know.
+    /// The words of the brief are stored, and <see cref="WingRequestReader"/> gives the same speeds from them again.
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<double>? StatedSpeedsKn { get; init; }
+}

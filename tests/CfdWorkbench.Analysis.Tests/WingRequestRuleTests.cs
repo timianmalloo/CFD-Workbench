@@ -13,9 +13,22 @@ internal static class WingRequestRuleTests
     internal static void Run()
     {
         Check("CouncilRequest_TwentyFiveBriefs", TwentyFive);
+        Check("CouncilRequest_LaterWordsReplaceTheSameQuantity", LaterWords);
         Check("CouncilRequest_EveryNumberIsUsedAsTypedOrNamed", MadeSentences);
         Check("CouncilRequest_DocumentHoldsOnlyWhatWasTyped", DocumentHoldsTyped);
         Check("CouncilRequest_ATurnedValueStaysOut", TurnedValues);
+        Check("CouncilRequest_AMissingUnitIsFilledOnlyWhenOneFits", () =>
+        {
+            foreach (var (text, expected) in new[]
+            {
+                ("span of ~950", "Span950"), ("span under 95", "Span<950"), ("span 1.05", "Span1050"), ("area 800", "Area800"), ("root chord 115", "RootChord115"), ("span 900 to 950", "Span>=900 Span<=950"),
+                // Two units fit, or none, or the quantity has no range that settles it.
+                ("tip chord 10", "10:NoUnit"), ("span 20", "20:NoUnit"), ("speeds 10, 14 and 18", "10:NoUnit 14:NoUnit 18:NoUnit"), ("rider 90", "90:NoUnit")
+            })
+                Equal(expected, Of(text), text);
+            Equal(true, WingRequestReader.Read("span of ~950").Readings.Single().UnitFilled);
+            Equal(false, WingRequestReader.Read("span 900 to 950 mm").Readings.Single().UnitFilled);
+        });
         Check("CouncilRequest_SurroundingsChangeNoMassOrSize", () =>
         {
             Equal("RiderMass90", Of("a 90 kg rider in the bay"));
@@ -46,7 +59,7 @@ internal static class WingRequestRuleTests
         {
             ("Foil 11kt", "11kn"), ("Glide 14knots", "14kn"), ("Cruise 9,7kn", "9.7kn"), ("Foil 9,25kn", "9.25kn"), ("Foil 6m/s", "6:OtherThing"),
             ("Ride 11–19kts", "11kn 19kn"), ("Foil 9/14/23kn", "9kn 14kn 23kn"), ("Cruise 12-18kn", "12kn 18kn"), ("Top 23+ kts", ">=23kn"), ("At least 14kn", ">=14kn"),
-            ("No more than 16kn", "<=16kn"), ("Avoid 17kn", "17:UnknownWord"), ("Cruise 13kn, not 21kn", "13kn 21:UnknownWord"), ("Wind 16kn, foil 12kn", "12kn 16:Wind"),
+            ("No more than 16kn", "<=16kn"), ("Avoid 17kn", "17:TurnedAway"), ("Cruise 13kn, not 21kn", "13kn 21:TurnedAway"), ("Wind 16kn, foil 12kn", "12kn 16:Wind"),
             ("Foil 13kn in 21kn winds", "13kn 21:Wind"), ("24kn gusts", "24:Wind"), ("Foil 11kn and 19kn wind", "11kn 19:Wind"), ("Wind speed range 13-27kn", "13:Wind 27:Wind"),
             ("Rider 76,5kg", "RiderMass76.5"), ("Riders 73kg and 86kg", "73:TwoValues 86:TwoValues"), ("Span under 93cm", "Span<930"), ("Span no more than 0,94m", "Span<=940"),
             ("AR 9,4", "AspectRatio9.4"), ("Area 750-850cm²", "Area>=750 Area<=850"), ("Wind speeds 13kts-29kts", "13:Wind 29:Wind")
@@ -66,7 +79,7 @@ internal static class WingRequestRuleTests
         {
             "Avoid: 17 kn", "avoid the following:\n- 17 kn\n- 21 kn", "Not wanted\n- 17 kn", "never, under any circumstances, 17 kn", "instead of 17 kn", "anything but 17 kn", "17 kn is too fast",
             "17 kn, never", "I hate 17 kn", "avoid 17 kn and 21 kn", "not 17 or 21 kn", "avoid 17 kn, 21 kn", "except 17 kn", "17 kn (wind)", "wind (average) 17 kn", "current of 2 kn", "17 kn tidal stream",
-            "17 kn breeze", "do not design for a span of 900 mm", "a span of 900 mm is wrong", "no 90 kg rider", "double 17 kn", "half of 17 kn", "17 kn less than now", "17 kn slower", "17 kn in a gale", "foil 17 kn in a blow", "17 kn during squalls", "cruise at 17 kn on borrowed kit"
+            "17 kn breeze", "do not design for a span of 900 mm", "a span of 900 mm is wrong", "no 90 kg rider", "double 17 kn", "half of 17 kn", "17 kn less than now", "17 kn slower", "span 100 mm smaller", "area 300 cm2 up", "additional 12 kn", "3 kn higher", "I would rather not fly 17 kn", "17 kn in a gale", "foil 17 kn in a blow", "17 kn during squalls", "cruise at 17 kn on borrowed kit"
         })
         {
             var read = WingRequestReader.Read(text);
@@ -90,6 +103,41 @@ internal static class WingRequestRuleTests
     }
 
     private sealed record Part(int At, double Value, string Kind, WingLimitRelation Relation, bool Turned);
+
+    /// <summary>Words that the person adds later, behind a heading of Workbench, replace the same quantity. Other quantities stand.</summary>
+    private static void LaterWords()
+    {
+        const string head = "\n\nAdditional designer goal/criterion override:\n";
+        string Of(string text)
+        {
+            var r = WingRequestReader.Read(text);
+            return string.Join(" ", r.Speeds.Where(s => s.Stated).Select(s => N(s.SpeedKn) + "kn").Concat(r.Limits.Select(l => l.Kind + N(l.Value))).Concat(r.Brief.Where(b => b.Field == WingBriefField.RiderMass).Select(b => N(b.Value) + "kg"))
+                .Concat(r.Readings.Where(x => x.Unused is not null).Select(x => N(x.Values[0]) + ":" + x.Unused!.Cause)));
+        }
+        static string N(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var (text, expected) in new[]
+        {
+            ("80 kg rider, 12 and 16 kn, area 800 cm2" + head + "10 and 20 kn", "10kn 20kn Area800 80kg 12:Replaced"),
+            ("80 kg rider, 12 and 16 kn" + head + "95 kg rider", "12kn 16kn 95kg 80:Replaced"),
+            ("span under 950 mm, 12 and 16 kn" + head + "span under 900 mm", "12kn 16kn Span900 950:Replaced"),
+            // A lower end beside an upper one adds to it. One that contradicts it replaces it.
+            ("span under 950 mm" + head + "span above 800 mm", "Span950 Span800"),
+            ("span under 950 mm" + head + "span above 1000 mm", "Span1000 950:Replaced"),
+            // Words that add do not replace.
+            ("10 and 20 kn" + head + "also 25 kn", "10kn 20kn 25kn"),
+            ("10 and 20 kn" + head + "cruise 15 kn", "10kn 15kn 20kn"),
+            ("10 and 20 kn, cruise 14 kn" + head + "cruise 15 kn", "10kn 15kn 20kn 14:Replaced"),
+            // A later value that is not used replaces nothing.
+            ("10 and 20 kn" + head + "avoid 17 kn", "10kn 20kn 17:TurnedAway"),
+            ("12 and 16 kn\nClarification (q3_speed_cavitation): 10 and 20 kn", "10kn 20kn 12:Replaced"),
+            ("12 and 16 kn" + head + "11 and 17 kn" + head + "10 and 20 kn", "10kn 20kn 12:Replaced 11:Replaced"),
+            // A list of speeds behind the name of another value, in one text.
+            ("80 kg rider, 12 and 16 kn", "12kn 16kn 80kg"), ("80 kg rider, 12, 14 and 16 kn", "12kn 14kn 16kn 80kg"), ("80 kg rider, AR 9, 10 to 20 kn", "10kn 20kn AspectRatio9 80kg"),
+            // In one text the two stand as before.
+            ("span 900 mm, span 950 mm", "900:TwoValues 950:TwoValues")
+        })
+            Equal(expected, Of(text), text);
+    }
 
     /// <summary>
     /// Sentences from parts, with an oracle that knows which value is turned away and what each limit means. A used number must
