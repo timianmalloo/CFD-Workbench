@@ -3,6 +3,7 @@
 table.py compare <before.tsv> <after.tsv>   one line for each wing and first cell that got better or worse; exit 1 when one got worse
 table.py groups <table.tsv>                 the counts by group, as a Markdown table
 table.py why <table.tsv>                    the failures by group: which limit, how many, and the place of the worst value
+table.py processor <table.tsv> <Arm64|X64>   exit 1 when a row was measured on another processor than the one named
 table.py self-test                          the comparison sees each kind of change, and no change where there is none
 """
 import collections
@@ -157,6 +158,9 @@ def main(arguments):
         lines, worse = groups(read(arguments[1])), 0
     elif arguments[:1] == ["why"] and len(arguments) == 2:
         lines, worse = why(read(arguments[1])), 0
+    elif arguments[:1] == ["processor"] and len(arguments) == 3:
+        others = [key for key, row in read(arguments[1]).items() if row["processor"] != arguments[2]]
+        lines, worse = [f"{len(others)} rows were not measured on {arguments[2]}"], len(others)
     elif arguments == ["self-test"]:
         lines, worse = self_test(), 0
     else:

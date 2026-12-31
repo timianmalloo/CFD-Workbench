@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 
@@ -24,7 +25,7 @@ internal static class WingFamilyMeasure
         "layers20_share", "layers_min", "area_dev_pct", "box_dev_mm",
         "growth_p95", "growth_max", "ratio_layers", "ratio_core_seam", "ratio_tip_plane", "ratio_span", "ratio_other", "ratio_max_at",
         "h_nose_um", "h_trailing_um", "h_surface_um", "h_tip_um", "h_cap_um", "h_max_um",
-        "tilt_outer_deg", "tilt_corner_deg", "deviation_mm", "deviation_kind", "cap_mm", "tip_chord_mm", "tip_slope", "cells", "seconds"
+        "tilt_outer_deg", "tilt_corner_deg", "deviation_mm", "deviation_kind", "cap_mm", "tip_chord_mm", "tip_slope", "cells", "seconds", "processor"
     ];
 
     internal static string Row(WingFamily.Wing wing, double cellMicrometres)
@@ -41,6 +42,7 @@ internal static class WingFamilyMeasure
         row["cap_mm"] = F(FoilSource.Parse(source).Definition is { Tip: "rounded" } d ? TipCapMath.MaxHalfThicknessMeters(tip) * d.TipCapRatio * 1000 : 0, "0.000");
         try { Measure(source, StructuredWingMesh.Build(source, cellMicrometres * 1e-6, new DomainExtents()), row); }
         catch (ContractError e) { row["result"] = "refused"; row["failed"] = e.Code; }
+        row["processor"] = RuntimeInformation.ProcessArchitecture.ToString();
         row["seconds"] = F(clock.Elapsed.TotalSeconds, "0.0");
         return string.Join('\t', Columns.Select(c => row.GetValueOrDefault(c, "-")));
     }

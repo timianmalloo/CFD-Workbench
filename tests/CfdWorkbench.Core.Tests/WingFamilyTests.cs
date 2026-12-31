@@ -28,10 +28,13 @@ public class WingFamilyTests
 
         byte[] Of(string name) => wings.Single(w => w.Name == name).Source();
         // Each pair stands on both sides of the place where the mesher changes its method.
+        // The tip chord stays over 48 mm, so that only the slope differs between the two.
         foreach (string rail in new[] { "slope-le", "slope-te" })
         {
             Assert.InRange(WingFamily.TipSlope(Of(rail + "0.545")), 0.54, 0.5499);
             Assert.InRange(WingFamily.TipSlope(Of(rail + "0.555")), 0.5501, 0.56);
+            var tip = Placement.PlacedSections(Of(rail + "0.555"), [1.0], [0.0, 1.0], TestContext.Current.CancellationToken)[0];
+            Assert.InRange(tip.Upper[^1].X - tip.Upper[0].X, 0.06, 0.2);
         }
         foreach (string wing in new[] { "chord47.9-t9", "chord48.1-t9", "chord47.9-t14", "chord48.1-t14" })
         {

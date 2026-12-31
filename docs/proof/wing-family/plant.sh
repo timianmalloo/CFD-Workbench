@@ -21,7 +21,8 @@ git ls-files -z -- src tests docs/proof/wing-family docs/examples tools '*.props
 mesher="$copy/src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs"
 sed -i -E "s/$from/$to/" "$mesher"
 [ "$(diff src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs "$mesher" | grep -c '^>')" = 1 ] || { echo "$regime: the fault is not planted in one line"; exit 2; }
-( cd "$copy" && ${HEAVY:-} dotnet build tests/CfdWorkbench.Core.Tests -c Release -nologo -v q ) > "$copy/build.log" 2>&1 || { tail "$copy/build.log"; exit 2; }
+# A worker that another session left behind can lack the right to write here, so this build shares none.
+( cd "$copy" && ${HEAVY:-} dotnet build tests/CfdWorkbench.Core.Tests -c Release -nologo -v q -nodeReuse:false ) > "$copy/build.log" 2>&1 || { tail "$copy/build.log"; exit 2; }
 CFD_WING_FAMILY_CELLS=1.40 bash "$copy/docs/proof/wing-family/run.sh" "$copy/planted.tsv" "$wings" || exit 2
 awk -F'\t' 'NR==FNR{want[$2" "$3]=1; next} FNR==1 || ($2" "$3 in want)' "$copy/planted.tsv" docs/proof/wing-family/table.tsv > "$copy/before.tsv"
 py docs/proof/wing-family/table.py compare "$copy/before.tsv" "$copy/planted.tsv" > "$copy/compare.txt"; worse=$?

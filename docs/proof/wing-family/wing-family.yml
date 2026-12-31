@@ -45,6 +45,7 @@ jobs:
         with:
           name: wing-family-${{ matrix.os }}-${{ matrix.part.id }}
           path: wing-family-*.tsv
+          if-no-files-found: error
           retention-days: 30
   table:
     needs: meshes
@@ -53,7 +54,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm]
+        include:
+          - { os: windows-latest, processor: X64 }
+          - { os: windows-11-arm, processor: Arm64 }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -68,9 +71,12 @@ jobs:
           merge-multiple: true
       - name: One table, against the stored one
         shell: bash
+        env:
+          PROCESSOR: ${{ matrix.processor }}
         run: |
           set -euo pipefail
           { head -n 1 parts/wing-family-1.tsv; for f in parts/wing-family-*.tsv; do tail -n +2 "$f"; done; } > table-now.tsv
+          python3 docs/proof/wing-family/table.py processor table-now.tsv "$PROCESSOR"
           python3 docs/proof/wing-family/table.py groups table-now.tsv | tee -a "$GITHUB_STEP_SUMMARY"
           python3 docs/proof/wing-family/table.py compare docs/proof/wing-family/table.tsv table-now.tsv
       - uses: actions/upload-artifact@v4

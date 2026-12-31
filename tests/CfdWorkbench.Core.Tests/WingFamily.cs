@@ -80,7 +80,7 @@ internal static class WingFamily
                 yield return Drawn("threshold-chord", Name("chord", tip) + Name("-t", tc), new Drawing { Root = 110, Tip = tip, Sweep = 30, Thickness = tc / 100 });
         foreach (double slope in new[] { 0.545, 0.555 })
         {
-            yield return Drawn("threshold-slope", Name("slope-le", slope), new Drawing { Root = 150, Tip = 80, Sweep = 20, LeadingTurn = slope });
+            yield return Drawn("threshold-slope", Name("slope-le", slope), new Drawing { Root = 150, Tip = 100, Sweep = 20, LeadingTurn = slope });
             yield return Drawn("threshold-slope", Name("slope-te", slope), new Drawing { Root = 150, Tip = 120, Sweep = 20, TrailingTurn = slope });
         }
     }
