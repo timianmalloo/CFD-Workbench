@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T12:29:41Z",
+  "generated": "2026-12-31T14:17:14Z",
   "audit": [
     {
       "actor": null,
@@ -61029,6 +61029,27 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB67CKAD3CT4TP5SS9AKSTTD",
+      "shortname": "ms-r6-cancellation-rule",
+      "datetime": "2026-12-31T14:17:14Z",
+      "session": "ms-r6",
+      "prompt": "MS r6, experiment 1 (Ruling 439): the rule with its failure first, two wings alike in topology and outer cells, the solves with their lengths, what may be said afterwards, and the scripts",
+      "summary": "Coarse and medium alone cannot bring the bar under 4 %. The example's three solves of FR-086 are used again, so three solves of a light taper are left: about 2 h 20, 4 h and 7 h 35. Meshes of 7b8f4d62 and of main are the same bit for bit. Nothing solved.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Prepare the experiment on the cancellation of the grid error in the difference of two wings",
+      "done_when": "The rule stands before any solve, the scripts are ready, each solve is one piece with its length",
+      "tier": "T1"
     }
   ],
   "changes": [
