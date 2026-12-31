@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T05:48:30Z",
+  "generated": "2026-12-31T06:57:53Z",
   "audit": [
     {
       "actor": null,
@@ -60436,6 +60436,33 @@ window.AUDIT_DATA = {
       "goal": "The conditions of the three reads are closed",
       "done_when": "Each condition is red with its plant, then green; the whole Desktop harness is green on the head",
       "tier": "T2"
+    },
+    {
+      "id": "al-01MB5E82N01TFC7QGJRC1VWQ2K",
+      "shortname": "cn-r3e-flagged-drag",
+      "datetime": "2026-12-31T06:57:52Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/cn-r3e-flagged-section-drag into main",
+      "summary": "A strip between Reynolds 1.0 and 1.5 million takes its drag from the same network under a type of its own; one such strip flags the wing; above 1.5 million there is no value. `sweep run` and `results inspect` show the two numbers with their transition settings, the words that they are no error band, and what they were compared with (XFOIL, NACA 0012, angles to 6 degrees). No rank, gate, optimizer, promotion or stored record reads it, and a scan of the source keeps it so. Repaired with it: Results, its chart and the lift and drag chart of Sweeps made a drag from the induced part alone when the section part was missing; they read \"Not assessed\" with the reason, also for old projects. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 409 D4, 424 D1 (3), 425, 427; asked for by the human on 2026-12-30: \"yes computed not validated\". Checked values equal those of main by bits. No error is known for another section or for the wing drag. Next: the Studio shows it beside the local verdict (part 1b, with ST r6). Open: the Notebook's chart of stored candidates invents two drag parts (its own round); a readiness check of the CST fit limit is red on main and runs in no ring (GV r3h).",
+      "done_when": "Hydrodynamics and CFD lenses and reader of record Fable 5.2; author Opus 5.6.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-31T06:30:00Z",
+      "duration_seconds": 1672.0
     }
   ],
   "changes": [
