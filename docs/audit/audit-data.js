@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T04:10:46Z",
+  "generated": "2026-12-31T06:30:08Z",
   "audit": [
     {
       "actor": null,
@@ -60392,6 +60392,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T03:43:43Z",
       "duration_seconds": 1623.0
+    },
+    {
+      "id": "al-01MB5CN9MSHZT4GPW21TPTBR7Y",
+      "shortname": "gv-r3h-readiness-of-all",
+      "datetime": "2026-12-31T06:30:08Z",
+      "session": "gv-r3h",
+      "prompt": "GV r3h: list every harness mode and who starts it, trace the red check, put the forgotten checks into the ring, measure the cost",
+      "summary": "The readiness checks of Core (16) and Analysis (53) and five SourceTextTests checks ran in no ring. The readiness ring starts them now, tests/test_harness_modes.py fails on a mode that no ring names, and Polar_CstResidual_ShownAndLimit proves the refusal again with a section of t/c 0.8. Red since fe974d49 (built and run: green at its parent, red at it). The product is unchanged. Open for the Owner: the fit limit of 6.5e-4 c was set to admit the 77 catalog sections (largest 6.05e-4 c, reproduced); no drag or lift error was measured above 3.58e-4 c. Class LISTED-CHECK-IN-NO-RING, one more instance.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/readiness-ring.sh",
+        "tests/test_harness_modes.py"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Every readiness mode of every harness runs in the ring, and one that no ring names is a red",
+      "done_when": "ring green with Core, Analysis and Desktop; self-test rows red first; the red check traced and proving again",
+      "tier": "T1",
+      "started_at": "2026-12-31T05:04:47Z",
+      "duration_seconds": 5121.0
     }
   ],
   "changes": [
