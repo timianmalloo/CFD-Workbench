@@ -89,6 +89,10 @@ Measured at 15 °C, against the front-wing load of the preset (V; here the angle
 
 **Water.** Kind, temperature and density from one row of the water table, as the brief states. Today a fresh-water brief gets fresh viscosity with sea density, and 0.45 m overrides a stated depth (V). With no depth stated, 0.45 m stays and is listed as an assumption.
 
+**The cavitation row** (proposed; the hydrodynamics lens decides). *As designed so far*, the row takes its critical speed from the same estimate as the drag, so it moves to the same speed, angle, water and depth (V, `StudioOrchestrator.cs:295-321`). But it names none of them (V, `StudioProofAndNarrative.cs`, the row "Cavitation ceiling"), and that point is not the right one: a critical speed holds for one angle, and at the top speed the wing flies at a smaller angle than at cruise. **Proposal:** the row is screened at the speed the person stated for it: a stated cavitation speed, else the stated top speed (the upper end of a range, or the highest single speed), at the angle that carries the load *there*, in the brief's water and depth. It shows the margin σ + Cp_min at that speed, and not a critical speed carried over from another angle. The panel screen uses no section drag, so the Re limit does not stop it, and 20 kn is screened for the human's wing though its drag is only flagged; the bracket and the method envelope of this section still hold. The verdict's own speed is screened as well, and the worse of the two stands in the row, because lift per area and σ both fall with the square of the speed, so the slower point is not safe by itself (I). The status follows the rule of CN r4: not above zero is a gap, inside 15 % is close. With no stated speed the row stands at the verdict's speed, names it, and has no target. Two faults go with it: the default brief's 28 kn is tagged `@stated` though nobody typed it, and gives "Met" or "Gap" today (V, `.axaml.cs:154`), so it stops being a target; and a stated top speed is stored as `top_speed`, while the row looks for `max_speed` and never finds it (V, `StudioProofAndNarrative.cs:450-451`). A depth the brief calls unknown gives no screen; a depth it does not mention stays 0.45 m and is called assumed. Cost: one more trim and estimate, about 1.3 s (calculated), shared with the flagged line when both stand at the top speed.
+
+Text of the row (COPY-2354): "At {kn} kn, the top of your range, {angle}°, {depth} m deep: the pressure margin against cavitation is {margin}. Panel screen of the front wing alone, not a prediction." — or: "At {kn} kn, your cavitation speed, …" — or: "At {kn} kn, the speed of this verdict, …" — with "{depth} m deep (assumed)" where the brief gives none.
+
 ## 3. Words
 
 Braces are values. One row takes one number of COPY-2300 to 2319, with its variants; 20 rows. At most three texts stand at once: A, then the goal row (its value with F, or C, H or I with S or D), then B.
@@ -255,6 +259,8 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 | `Verdict_GlideWithoutTargetIsNotMet` | status "Met", or text F without "front wing alone" |
 | `LocalPoint_LoadNamesThePersonsOwnKg`: rider 90 kg and gear 8 kg | the load divided by g, "98 kg"; or kg beside a load typed in newtons |
 | `LocalPoint_EveryReasonHasWords`: each code a strip can give | a code in the text |
+| `LocalPoint_CavitationStandsAtTheStatedTopSpeed` (proposed): 10 to 20 kn is screened at 20 kn at its own angle, in the brief's depth and water | the angle or the critical speed of the verdict's speed |
+| `Verdict_NobodysCavitationGoalIsNoTarget` (proposed): the default brief | "Met" or "Gap" against 28 kn |
 | `StudioVerdict_FrontWingAloneStandsInEveryState` (Desktop): answered, C, H and I | say it in text F only |
 | `StudioVerdict_AtMostThreeTexts` (Desktop), in each state | A beside each row, or B3 as its own line |
 | `StudioVerdict_StillWorkingOnlyWhenAnotherSpeedIsTried` (Desktop) | show it by the clock alone |
@@ -269,3 +275,4 @@ New: `Analysis/Studio/StudioLocalPoint.cs`. Changed: `StudioOrchestrator.cs`, `S
 
 1. CN r4 has mended, in `4ca139e3`, that an older `/wing brief` hides later words. Its reader of record tries that on the range and the cruise member.
 2. The build waits for the join of CN r4.
+3. Hydrodynamics: the cavitation row (section 2). The stated top speed at its own angle, and the worse of that and the verdict's speed? Is 0.45 m, called assumed, enough for a screen, or must a brief without a depth have none?

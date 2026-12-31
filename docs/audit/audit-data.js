@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T03:34:47Z",
+  "generated": "2026-12-31T06:16:13Z",
   "audit": [
     {
       "actor": null,
@@ -60508,6 +60508,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Bring P1 and P4 to the phrases of the built flagged drag",
       "done_when": "Committed, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB5BVTQR6MNNS87E3G7YMBG8",
+      "shortname": "st-r6-design-11",
+      "datetime": "2026-12-31T06:16:13Z",
+      "session": "st-r6",
+      "prompt": "ST r6: the fixed point also decides the cavitation verdict; propose the point of that row",
+      "summary": "Proposed: the row is screened at the stated top speed at its own angle, in the brief's water and depth, and names them; nobody's 28 kn stops being a target.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Say at which point the Studio's cavitation row stands",
+      "done_when": "One paragraph for the hydrodynamics lens committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],
