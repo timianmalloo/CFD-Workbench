@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T01:26:47Z",
+  "generated": "2026-12-31T01:40:54Z",
   "audit": [
     {
       "actor": null,
@@ -60340,6 +60340,27 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Bring the ST r6 design to the changes of the hydrodynamics read",
       "done_when": "Changes in the text, docs index last, check-docs at 0",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB4W3PPV5D6E0TD9HXBAM157",
+      "shortname": "st-r6-design-3",
+      "datetime": "2026-12-31T01:40:54Z",
+      "session": "st-r6",
+      "prompt": "ST r6: outside the envelope drag and L/D go; measure ten wings at four speeds and the time of a verdict",
+      "summary": "None of 80 cases leaves the envelope: 51 assessed, 25 above the Re range, 4 with no angle for the load. One verdict with the trim takes about 2.2 s.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The lens's decision on the envelope and the measured outcomes in the ST r6 design",
+      "done_when": "Table and time committed, docs index last, check-docs at 0",
       "tier": "T1"
     }
   ],
