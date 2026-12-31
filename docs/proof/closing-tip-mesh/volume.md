@@ -13,13 +13,13 @@ links:
 review-by: "2027-03-31"
 summary: >-
   The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the
-  mesh gate reads from checkMesh. An ordinary wing with a cut tip fails on 77 faces. No solve was made, so nothing here speaks of forces or y+.
+  mesh gate reads from checkMesh. Ordinary wings with a cut tip fail. No solve was made, so nothing here speaks of forces or y+.
 ---
 
 # The volume, the wake and the result of the spike
 
 **Result: the spike survives its kill rule for wings whose tip closes.** Largest angle 50 to 62 degrees against 65, distance to the drawn wing 0.03 mm against
-0.30, no inverted cell, at 1.40 and 1.15 um. **It does not replace the present mesher:** the ordinary cut-tip wing fails. Full outputs:
+0.30, no inverted cell, at 1.40 and 1.15 um. **It does not replace the present mesher:** all four ordinary cut-tip wings that were tried fail. Full outputs:
 `results-volume.txt`.
 
 ## 1. The four wings
@@ -101,7 +101,7 @@ The angle no longer depends on it. 0.02 fails the aspect ratio at 1.40 um only. 
 | Inverted cell, split layer, open join | none |
 | Angle over 65 | 53.5 at the most |
 | Distance over 0.30 mm | 0.029 |
-| The two wings of the present mesher's pole failure | **not run** |
+| The two wings of the present mesher's pole failure | **fail**, section 12 |
 | The present mesher's own meshes unchanged | its code is untouched; its pins were not run |
 
 ## 7. What a first solve would need (not done)
@@ -157,3 +157,16 @@ chord fraction, and these run apart where the outline turns along the tip.
 
 `--compare <file.svg>` draws the tip as both mesh it, at one scale, with the drawn outline over both. On gull 5 at 1.40 um, over the outer 40 mm, this mesher is
 0.028 mm off the drawing at the most and the present one 8.81 mm (it cuts the tip square). The picture is not in the repository.
+
+## 12. The wings of the present mesher's pole failure
+
+The ends of that failure are 71.20 degrees (Bell) and 70.69 (Tapered and Elliptical alike), so three wings were run, as they come, with no setting changed:
+
+| Wing (tip chord, corner radius) | Present mesher | This mesher, 1.40 / 1.15 um |
+|---|---|---|
+| Bell (25.3 mm, 2.0 mm) | refused at 71.20 | **fails:** 3,761 / 4,189 inverted cells |
+| Tapered (27.0 mm, 2.1 mm) | refused at 70.69 | **fails:** 5,266 / 5,647 inverted cells, and folded quads on the wall |
+| Elliptical (22.0 mm, sharp) | refused at 70.69 | **fails:** 8,156 / 8,562 inverted cells, and folded quads on the wall |
+
+The faults lie round the front corner of the tip and above it. These tips turn a nearly right angle within 2 mm or at a point, where the drawn wing turns over 17 mm. The mesher is
+for tips that close; a cut tip needs its own surface blocks (section 4).

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T18:21:42Z",
+  "generated": "2026-12-31T19:50:02Z",
   "audit": [
     {
       "actor": null,
@@ -60716,6 +60716,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-31T12:45:41Z",
       "duration_seconds": 20161.0
+    },
+    {
+      "id": "al-01MB6TDYJF1CZZM303S13V1QY9",
+      "shortname": "ms-r4 step 5",
+      "datetime": "2026-12-31T19:50:02Z",
+      "session": "ms-r4",
+      "prompt": "Contract r21/ms-r4-closing-tip-spike.md, step 5: pictures, two writers, the STL, the pole-failure wings",
+      "summary": "MS r4 step 5: the closing-tip mesh written for OpenFOAM by the product's writer and for SU2, both read back (hexahedra only, hanging sides 0); the STL of the drawn tip within 0.035 mm of the mesh; a comparison picture for the human; the three wings of the pole failure fail on this mesher.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/closing-tip-mesh/volume.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "What the road into the product needs from the spike in any case",
+      "done_when": "picture delivered; both files read back; STL distance measured; pole wings run",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-31T18:28:17Z",
+      "duration_seconds": 4905.0
     }
   ],
   "changes": [

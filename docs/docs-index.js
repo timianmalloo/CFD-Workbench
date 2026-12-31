@@ -23495,7 +23495,7 @@ window.DOCS_INDEX = {
       "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 and 5 of 5",
       "reviewBy": "2027-03-31",
       "reviewSuggested": [],
-      "summary": "The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the mesh gate reads from checkMesh. An ordinary wing with a cut tip fails on 77 faces. No solve was made, so nothing here speaks of forces or y+.",
+      "summary": "The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the mesh gate reads from checkMesh. Ordinary wings with a cut tip fail. No solve was made, so nothing here speaks of forces or y+.",
       "tags": [
         "3d-wing",
         "mesh-gate",
@@ -23520,7 +23520,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3a2eb5b81b8efe31b0191180852c5bb0f0e8114432abb1ef559208e0debbf23e"
+      "sourceSha256": "5de241667f189e8b3f8e4ce5977c6884d1de5cd86551cf0685e0a912c264ca79"
     },
     {
       "id": "proof-clx-red-first",
@@ -38294,5 +38294,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "82eabb186296fb16b69fee790ef4125816557c2eec2762d2dbe8f9cbf106726c"
+  "graphSha256": "30ff173bd17fee65b4c43b9301328546124d8bb054637b52f4f9fe862e4cdc8c"
 };
