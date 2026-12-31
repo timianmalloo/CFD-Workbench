@@ -17,8 +17,13 @@ TIE = .06                # Ruling 431 D3
 NULL = .02
 LIFT = .10               # and 6 % of today's value, whichever is more
 THICKER = 1.06
-SIGMA20, MARGIN = 1.821, 1.15
-SUCTION = ("cl 0", "cl -0.05", "cl -0.10", "trim -2 deg", "trim +4.4 deg", "bank 30 deg")
+# Changed 2026-12-31 21:50 UTC, before any free search, on the word of the hydrodynamics lens (Inferred, ours); README section 5.
+# Before: 1.821 (surface) and 1.15 at all points but "trim", which was not asked.
+SURFACE, DEPTH = 1.821, 1.895                 # sigma at 20 kn at the surface and at 0.40 m
+SHORT, STEADY = (SURFACE, 1.00), (DEPTH, 1.15)
+PLACES = {"cl 0": SHORT, "cl -0.05": SHORT, "cl -0.10": SHORT, "trim -2 deg": SHORT, "trim +4.4 deg": SHORT,
+          "bank 30 deg": STEADY, "trim": STEADY}
+SUCTION = tuple(PLACES)
 CM_MAX, CM_RANGE = .08, .02
 FIT, CONFIDENCE = .00065, .90
 FLOOR_TC = {0: .118, 1: .102, 2: .084}
@@ -116,7 +121,8 @@ def gates(zone, today, s, drag_judged=True):
         need("moment range", max(cm) - min(cm), lambda v: v <= CM_RANGE)
     for name in SUCTION:
         cp = (s.get("suction") or {}).get(name)
-        need("suction margin at " + name, None if not number(cp) else SIGMA20 / max(-cp, 1e-9), lambda v: v >= MARGIN)
+        sigma, floor = PLACES[name]
+        need("suction margin at " + name, None if not number(cp) else sigma / max(-cp, 1e-9), lambda v, f=floor: v >= f)
     if s.get("reversed") is None:
         open_.append("attached flow in the drop")
     elif s["reversed"]:
@@ -133,6 +139,11 @@ def gates(zone, today, s, drag_judged=True):
             need(f"lift kept one degree later at Ncrit {n}", after / top if number(top) and number(after) else None,
                  lambda v: v >= 1 - PEAK_DROP)
     return no, open_
+
+
+def margins(suction):
+    """The smallest margin of the steady places and of the short ones, each by its own sigma."""
+    return tuple(min(PLACES[k][0] / max(-v, 1e-9) for k, v in suction.items() if PLACES[k] == kind) for kind in (STEADY, SHORT))
 
 
 def judge(zone, today, new, null="null holds"):
@@ -207,7 +218,9 @@ def selftest():
     check("20 % less, one point absent", judge(0, today, one(sample(.80), key, "trip", None)), "cannot tell", "missing")
     check("7 % less, methods 8 % apart at one point", judge(0, one(sample(), key, "clean", 1.08), one(sample(.93), key, "clean", 1.08)), "cannot tell", "gap between")
     check("7 % less, confidence 0.89", judge(0, today, sample(.93, conf=.89)), "loss", "confidence")
-    check("7 % less, suction too strong in the drop", judge(0, today, sample(.93, suction={**today["suction"], "cl -0.10": -1.64})), "loss", "suction")
+    check("7 % less, suction too strong in the drop", judge(0, today, sample(.93, suction={**today["suction"], "cl -0.10": -1.83})), "loss", "suction")
+    check("7 % less, today's suction in the drop", judge(0, today, sample(.93, suction={**today["suction"], "cl -0.10": -1.64})), "gain")
+    check("7 % less, the same suction when steady", judge(0, today, sample(.93, suction={**today["suction"], "trim": -1.66})), "loss", "suction")
     check("7 % less, suction unknown at one place", judge(0, today, sample(.93, suction={k: -1.2 for k in SUCTION[1:]})), "cannot tell", "suction")
     check("7 % less, attached flow unknown", judge(0, today, sample(.93, reversed=None)), "cannot tell", "attached")
     check("7 % less, reversed flow", judge(0, today, sample(.93, reversed=True)), "loss", "reversed")

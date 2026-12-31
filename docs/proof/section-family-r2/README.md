@@ -28,12 +28,12 @@ Loads, chords and Reynolds numbers are those of the design (lattice B: root cl 0
 
 ## 2. The rule
 
-The rule is [rule.py](rule.py). It gives one word for each shape, with the reason. Its 33 planted cases run with `py -3.15 docs/proof/section-family-r2/rule.py`.
+The rule is [rule.py](rule.py). It gives one word for each shape, with the reason. Its 35 planted cases run with `py -3.15 docs/proof/section-family-r2/rule.py`.
 
 It takes the acceptance rule of the [design](../../design/section-family-three-phase.md) as it is:
 
 - **Drag** at 54 conditions: 10/15/20 kn, Re x 0.8/1/1.2, Ncrit 2 and 4, cl -0.1/0/+0.1. Three values at each: the fast method (NeuralFoil of the product), XFOIL clean, XFOIL tripped at 5 % chord on both faces. *Gain*: every one of the 162 values saves more than 6 %, and the saving is larger than the gap between the methods. *Tie*: every one is within 6 %. *Loss*: every one costs more than 6 %. Else *cannot tell*. The ranking number is the worst ratio at each speed, weighted 0.4/0.4/0.2.
-- **Refused** when: fit error over 0.00065 chord; confidence under 0.90; moment over 0.08 or its range over 0.02; suction margin under 1.15 at 20 kn at cl 0, -0.05, -0.10, at the trim angle -2 and +4.4 degrees, or at 30 degrees of bank; reversed flow on a face in the drop; thickness under 11.8/10.2/8.4 %; edge not 0.40 mm; root greatest lift under 1.30, or more than 10 % of it lost one degree later.
+- **Refused** when: fit error over 0.00065 chord; confidence under 0.90; moment over 0.08 or its range over 0.02; suction margin at 20 kn under 1.15 when steady or under 1.00 in a short excursion (changed, see section 5); reversed flow on a face in the drop; thickness under 11.8/10.2/8.4 %; edge not 0.40 mm; root greatest lift under 1.30, or more than 10 % of it lost one degree later.
 
 The design leaves four things open. They are set here:
 
@@ -44,7 +44,7 @@ The design leaves four things open. They are set here:
 
 **Missing points.** One XFOIL process walks up in angle in steps of 0.25 degrees; a value at a wanted cl is taken between two converged angles at most 0.5 degrees apart. If it is missing: a walk down, then a walk in steps of 0.1 degrees. What is still missing is missing, and a missing value can never give a gain. For the last three shapes walk up and walk down must agree within 0.02 in cl and 3 % in Cd, else the point is missing.
 
-**Today's root is refused by this rule too.** Run C of round one has Cp -1.638 at cl -0.10, a margin of 1.11 under the 1.15. It is the measure for the comparison, not a candidate. A shape that only repairs this margin is reported by its number and not as a gain.
+**Today's sections** have Cp -1.638 (root) and -1.718 (mid) at cl -0.10 in run C of round one: margins of 1.11 and 1.06 in the drop. The first form of this rule refused them; the changed one does not. A shape with only a better margin is reported by its number and not as a gain. Above 20 kn the margin of today's root in the drop is gone: about 0.92 at 22 kn.
 
 ## 3. The shapes
 
@@ -62,3 +62,14 @@ Every tried shape is kept in a table with its numbers. The report states how man
 - A hidden shape that gets a bonus of 7 % in the fast method, fading with distance: the free search finds at least 6 %.
 - Today's section fitted again: every drag value within 2 % and no gain.
 - A shape made to exploit the fast method (thin nose, strong load aft, confidence under 0.90): refused.
+
+## 5. What changed after the rule was committed
+
+**2026-12-31, 21:50 UTC, before any free search: the floor of the suction margin.** The first form (commit `bbda035af`) asked for 1.15 at the surface in every excursion, as the design does. Source of the change: the hydrodynamics lens, passed on by the Coordinator (Inferred, ours). Now:
+
+- *steady* points, 1.15 with the cavitation number at the depth of the brief: trim (new) and the bank of 30 degrees. The brief names no depth. `assume:` 0.40 m, the default of the product's surf preset, so 1.895 at 20 kn. A smaller depth makes the floor stricter.
+- *short excursions*, 1.00 with the surface value 1.821: cl 0, -0.05 and -0.10, trim -2 and +4.4 degrees. The lens spoke of the drop; the pitch and the crossing are short too, so they are counted here.
+
+When it changed, 144 prescribed shapes had been scored in the fast method and none in XFOIL. `search.py rejudge` scores them again and names each shape whose margin passes only by the change. The result stands in section 6.
+
+**The same time: a fourth aim for the root,** "calm", 300 shapes: the largest margin in the short excursions at no more than 4 % more drag in the fast method. It shows what a rounder nose gives and costs. It is a trade to show, and no gain by the rule.
