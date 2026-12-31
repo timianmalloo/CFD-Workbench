@@ -22,6 +22,11 @@ summary: >-
 Sections 1 to 4 were committed before any XFOIL run and before any estimate of a cambered section was looked at. After that
 commit they change only to correct a fact, and the correction is named. Results are added below them.
 
+The rule was first committed at 0eeaf63b. The CFD lens and the hydrodynamics lens cleared it with changes; this text holds them, and
+was committed before any value of a cambered section existed: angles from -4 instead of -2 degrees, Re 1e5 counted for the tip
+section and shown for the others, three blends of the wing, points with one start named, and the words of the verdicts. The two
+controls on NACA 0012 had run by then, from -2 to 10 degrees, and had passed; no limit was changed after them.
+
 **Verified** means run or opened in this study. **Inferred** marks the rest.
 
 ## 1. The question
@@ -35,39 +40,45 @@ label, rank or drag. The result goes to the Owner.
 
 ## 2. The rule
 
-**The grid.** Angles -2 to 10 degrees by 1; Ncrit 2, 4 and 9; Re 2e5, 5e5, 1e6 and 1.5e6. That is 156 points for a section.
+**The grid.** Angles -4 to 10 degrees by 1; Ncrit 2, 4 and 9; Re 1e5, 2e5, 5e5, 1e6 and 1.5e6: 225 points for a section.
 
 **The limits, at every point:** |ΔCl| ≤ 0.02 and |ln(Cd product / Cd XFOIL)| ≤ 0.03. They are those of FR-091, kept unchanged.
 
-- *Are they sensible for a cambered section?* Yes. They bound the error of the number that a person reads: about 3 % of a
+- *Are they sensible for a cambered section?* Yes. They bound the difference from XFOIL of the number that a person reads: about 3 % of a
   section drag, and about 0.2 degrees of angle at a lift slope of 0.1 per degree. What a person may expect from the word
   "checked" does not depend on camber. The drag of the two flows that the product states (Ncrit 2 and 4) differs by more than
   3 % (FR-091 design, section 3.3: about 7 % for one unit of Ncrit on NACA 0012), so the limit is smaller than that spread.
 - *Where they are hard to meet.* At the edge of a low-drag bucket and near stall, drag and lift move fast with the angle, and
   0.2 degrees of phase uses the whole limit. A cambered laminar section has such an edge inside this grid. That is a reason to
   name the angles that fail. It is not a reason for a wider limit: a wing flies at those angles.
+- *What 3 % leaves open.* Two wings with different sections can differ by 6 % in section drag and still be undecided, because each
+  estimate may be 3 % off to its own side.
 - *Not widened.* A wider limit for the sections that matter most would make "checked" mean two things.
 
 **An XFOIL point is absent** when no start converges, or when two starts converge to two answers (more than 0.002 in Cl or 0.003
 in ln Cd apart). An absent point is not inside. It admits nothing (Ruling 334, T3-2), and it is no evidence against the estimate.
-It is counted apart from the points outside the limits.
+It is counted apart from the points outside the limits. When one start alone converges, its value is used and the point is named.
 
 **Two shapes, one verdict** (section 3). A point is *inside* when it is inside for the drawn and for the fitted shape. It is
 *outside* when it is outside for one of them. Otherwise it is *absent*.
 
-**An angle is held** when it is inside at Re 2e5, 5e5 and 1e6 and at Ncrit 2, 4 and 9: nine points.
+**An angle is held** when it is inside at Re 2e5, 5e5 and 1e6 and at Ncrit 2, 4 and 9: nine points. For cfdw-tip-ramp-084 Re 1e5 counts
+too (twelve points), because the tip strips of a wing run from about 7e4.
 
 | Verdict for a section | When | What it means |
 |---|---|---|
-| **checked** | all 13 angles are held | At Re 2e5 to 1e6 and -2 to 10 degrees the estimate is within 0.02 in lift and 3 % in drag of XFOIL 6.99 for this section |
-| **checked in part, for these angles** | at least one unbroken run of three angles is held | The same, for the angles of those runs only. The other angles are named, with outside or absent |
-| **not checked** | neither | Nothing may be said about its accuracy. Proposed to the Owner: its drag reads "not checked for this section", by name |
+| **checked** | all 15 angles are held | At Re 2e5 to 1e6 and -4 to 10 degrees the estimate is within 0.02 in lift and 3 % in drag of XFOIL 6.99 for this section, at the thickness of section 3 and with 160 panels; not for a blend or another thickness |
+| **checked in part, for these angles** | at least one unbroken run of three angles is held | The same, for the angles of those runs only. The other angles are named, with outside or absent. At the thickness of section 3 and with 160 panels; not for a blend or another thickness |
+| **not checked** | neither | Nothing may be said about its agreement with XFOIL. Proposed to the Owner: its drag reads "not checked for this section", by name |
+
+**A section that holds at low angles and fails near its stall is "checked in part".** A consequence for the Owner, with no product change
+here: a strip at an angle that is not held makes the drag of the whole wing "computed, not checked", and it decides nothing.
 
 Between two held angles, and between two Reynolds numbers, the estimate is taken as smooth. That is Inferred.
 
 **Counted:** the table above. **Shown, and counts for nothing:** the verdict at Re 1.5e6 alone, since the product already marks
 everything above 1e6; the verdict at Ncrit 2 and 4 alone, which are the two that a wing drag uses; the verdict for each shape
-alone; Re 1e5 for the three sections of the wing in section 4; XFOIL with 240 panels; XFOIL with an open trailing edge; the wing.
+alone; Re 1e5 for every other section; XFOIL with 240 panels; XFOIL with an open trailing edge; the wing.
 
 ## 3. The shape that goes to XFOIL
 
@@ -107,14 +118,23 @@ Measured before the rule was committed, geometry only (`probe shapes`; largest v
 | naca-66-209 | 8.8 % | 1.5e-4 | 3.2e-4 |
 | naca-4412 | 12.0 % | 7.2e-5 | 1.1e-4 |
 | naca-0012 | 12.0 % | 2.2e-5 | 1.2e-4 |
+| blend-25 of the wing | 11.2 % | - | 4.7e-6 |
+| blend-50 of the wing | 10.4 % | - | 4.6e-6 |
+| blend-75 of the wing | 9.4 % | - | 3.3e-6 |
 
 The first 13 are every section that `OfflineWingStrategist.cs` names.
+
+**Blends.** Most of a wing lies between two sections. The product computes a strip there with its own blended shape, and not with a mean of two
+drags (Verified, read): `ProductWingMethod.cs:74-80` reads the section at the position of each strip, and `Placement.cs:576-599` blends
+camber and thickness form linearly between the two stations and scales to the thickness of the wing there. So three blends of the wing
+of section 4 are judged by the same rule, under their own names: blend-25, blend-50 and blend-75, at a quarter, a half and three
+quarters of the half span. A verdict for a blend holds for that shape alone.
 
 ## 4. The runs, the controls and the wing
 
 **XFOIL.** 6.99, the pinned build of FR-091 (`docs/proof/fr091-section-range/xfoil/build.sh`); `run_xfoil.py` refuses another
 binary. Mach 0, natural transition, `ITER 200`. Two starts for every point: *fresh* (a process of its own for each angle) and
-*continued* (from -3 degrees upward by half degrees). FR-091 (R7b) found that a stuck point can depend on the start, and that
+*continued* (from -5 degrees upward by half degrees). FR-091 (R7b) found that a stuck point can depend on the start, and that
 converged points agree to one printed digit. The value of the fresh start is used when both agree. There is no third start, and
 no other setting is tried for an absent point.
 
@@ -122,7 +142,7 @@ no other setting is tried for an absent point.
 
 1. XFOIL on its built-in NACA 0012 gives the six polars of SPIKE-ANA-1 at all 78 points, within one printed digit (1e-4 in Cl,
    1e-5 in Cd).
-2. The old result holds on the product's own path: for naca-0012 at Re 2e5 and 1e6, -2 to 6 degrees, no point is outside.
+2. The old result holds on the product's own path: for naca-0012 at Re 2e5 and 1e6, -4 to 6 degrees, no point is outside.
 
 **The judge is tested first.** `judge.py selftest` plants faults in a table with a known answer: an angle 0.5 degrees off and a
 drag 5 % off must put every point outside; a missing shape and two answers must make every point absent. On the real values the
@@ -143,8 +163,8 @@ From the repository root, `S=.tmp-cfd/xs-r7`, `P=docs/proof/xs-r7-cambered-secti
 ```
 wsl -d Ubuntu-24.04 -- sh docs/proof/fr091-section-range/xfoil/build.sh
 dotnet build -c Release $P/probe/probe.csproj
-dotnet $P/probe/bin/Release/net10.0/probe.dll shapes $S/shapes
-dotnet $P/probe/bin/Release/net10.0/probe.dll polars $S/polars
+dotnet $P/probe/bin/Release/net10.0/probe.dll shapes <wing file> $S/shapes
+dotnet $P/probe/bin/Release/net10.0/probe.dll polars <wing file> $S/polars
 dotnet $P/probe/bin/Release/net10.0/probe.dll wing <wing file> 98 $S/wing
 wsl -d Ubuntu-24.04 -- python3 $P/run_xfoil.py grid $S/shapes $S/grid.tsv
 wsl -d Ubuntu-24.04 -- python3 $P/run_xfoil.py wing $S/wing $S/wing.tsv

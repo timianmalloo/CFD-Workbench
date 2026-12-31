@@ -16,7 +16,8 @@ import sys
 CL_LIMIT, LN_CD_LIMIT = 0.02, 0.03
 SAME_CL, SAME_LN_CD = 0.002, 0.003  # two starts of XFOIL give one answer
 JUDGED, ABOVE, BELOW = (200000, 500000, 1000000), 1500000, 100000
-NCRITS, ALPHAS, SHORTEST_RUN = (2, 4, 9), range(-2, 11), 3
+NCRITS, ALPHAS, SHORTEST_RUN = (2, 4, 9), range(-4, 11), 3
+LOW_RE = ("cfdw-tip-ramp-084",)  # Re 1e5 counts for this one
 SPIKE = Path("docs/proof/spike-ana-1/data")
 
 
@@ -64,7 +65,12 @@ def runs(held):
     return out
 
 
-def verdict(product, xfoil, section, reynolds=JUDGED, ncrits=NCRITS, shapes="DF"):
+def judged(section):
+    return (BELOW, *JUDGED) if section in LOW_RE else JUDGED
+
+
+def verdict(product, xfoil, section, reynolds=None, ncrits=NCRITS, shapes="DF"):
+    reynolds = reynolds or judged(section)
     held = [a for a in ALPHAS if all(state(product[section, re, n, a], xfoil[section, re, n, a], shapes) == "inside" for re in reynolds for n in ncrits)]
     if len(held) == len(ALPHAS):
         return "checked", [(ALPHAS[0], ALPHAS[-1])]
@@ -134,19 +140,19 @@ def grid(product_path, xfoil_path):
     ok = selftest()
     ok &= check(not off, f"control 1: the built-in NACA 0012 gives SPIKE-ANA-1's polars, {len(old) - len(off)} of {len(old)} points {off or ''}")
     twelve = "naca-0012"
-    states = Counter(state(product[twelve, re, n, a], xfoil[twelve, re, n, a]) for re in (200000, 1000000) for n in NCRITS for a in range(-2, 7))
-    ok &= check(states["outside"] == 0 and states["inside"] > 0, f"control 2: NACA 0012 by the product's path, Re 2e5 and 1e6, -2 to 6 degrees: {dict(states)}")
+    states = Counter(state(product[twelve, re, n, a], xfoil[twelve, re, n, a]) for re in (200000, 1000000) for n in NCRITS for a in range(-4, 7))
+    ok &= check(states["outside"] == 0 and states["inside"] > 0, f"control 2: NACA 0012 by the product's path, Re 2e5 and 1e6, -4 to 6 degrees: {dict(states)}")
     for name, planted in (("angle 0.5 degrees off", read_product(rows, "cl_shifted", "cd_shifted")), ("drag 5 % off", read_product(rows, factor=1.05))):
         got = verdict(planted, xfoil, twelve)
         ok &= check(got[0] == "not checked", f"planted on the real NACA 0012 values: {name}: {words(got)}")
 
     sections = list(dict.fromkeys(r["section"] for r in rows))
-    print("\nVERDICT (Re 2e5, 5e5, 1e6; Ncrit 2, 4, 9; both shapes) | shown only: at Re 1.5e6 | Ncrit 2 and 4 alone | drawn shape alone | fitted shape alone")
+    print("\nVERDICT (Re 2e5, 5e5, 1e6, and 1e5 for the tip section; Ncrit 2, 4, 9; both shapes) | shown only: at Re 1.5e6 | at Re 1e5 | Ncrit 2 and 4 alone | drawn shape alone | fitted shape alone")
     for s in sections:
-        print(f"{s} | {words(verdict(product, xfoil, s))} | {words(verdict(product, xfoil, s, (ABOVE,)))} | {words(verdict(product, xfoil, s, ncrits=(2, 4)))} | "
+        print(f"{s} | {words(verdict(product, xfoil, s))} | {words(verdict(product, xfoil, s, (ABOVE,)))} | {words(verdict(product, xfoil, s, (BELOW,)))} | {words(verdict(product, xfoil, s, ncrits=(2, 4)))} | "
               f"{words(verdict(product, xfoil, s, shapes='D'))} | {words(verdict(product, xfoil, s, shapes='F'))}")
 
-    print("\nBY REYNOLDS NUMBER\nsection | Re | inside | outside | absent (two answers) | worst dCl (Ncrit, angle, shape) | worst ln Cd ratio (Ncrit, angle, shape) | worst ln Cd ratio from -2 to 6 | mean ln Cd ratio from -2 to 6")
+    print("\nBY REYNOLDS NUMBER\nsection | Re | inside | outside | absent (two answers) | worst dCl (Ncrit, angle, shape) | worst ln Cd ratio (Ncrit, angle, shape) | worst ln Cd ratio to 6 degrees | mean ln Cd ratio to 6 degrees")
     for s in sections:
         for re in (BELOW, *JUDGED, ABOVE):
             keys = [(s, re, n, a) for n in NCRITS for a in ALPHAS]
@@ -160,17 +166,23 @@ def grid(product_path, xfoil_path):
             print(f"{s} | {re} | {c['inside']} | {c['outside']} | {c['absent']} ({double}) | {show(max(d, key=lambda x: abs(x[0][0])), 0)} | {show(max(d, key=lambda x: abs(x[0][1])), 1)} | "
                   f"{show(max(low, key=lambda x: abs(x[0][1])), 1)} | {sum(x[0][1] for x in low) / len(low):+.4f}")
 
-    print("\nANGLES THAT ARE NOT HELD (Re 2e5, 5e5, 1e6)")
+    print("\nANGLES THAT ARE NOT HELD (at the Reynolds numbers that count)")
     for s in sections:
         parts = []
         for a in ALPHAS:
-            bad = [(re, n, state(product[s, re, n, a], xfoil[s, re, n, a])) for re in JUDGED for n in NCRITS]
+            bad = [(re, n, state(product[s, re, n, a], xfoil[s, re, n, a])) for re in judged(s) for n in NCRITS]
             text = ", ".join(f"{re / 1e5:g}e5/n{n} {st}" for re, n, st in bad if st != "inside")
             if text:
                 parts.append(f"{a}: {text}")
         print(f"{s} | " + ("; ".join(parts) or "none"))
 
-    print("\nSHOWN ONLY: XFOIL against XFOIL, ln Cd ratio and dCl, -2 to 6 degrees and all angles: points, mean, largest |ln Cd ratio|, largest |dCl|")
+    print("\nPOINTS WITH ONE START ALONE (Re/Ncrit/angle/shape, the start that converged)")
+    for s in sections:
+        alone = [f"{re / 1e5:g}e5/n{n}/{a}/{shape} {next(iter(starts))}" for (name, re, n, a), by in sorted(xfoil.items()) if name == s
+                 for shape, starts in sorted(by.items()) if len(starts) == 1]
+        print(f"{s} | {len(alone)} | " + ", ".join(alone))
+
+    print("\nSHOWN ONLY: XFOIL against XFOIL, ln Cd ratio and dCl, to 6 degrees and all angles: points, mean, largest |ln Cd ratio|, largest |dCl|")
     base = {k: reference(v.get("F", {}))[0] for k, v in xfoil.items()}
     drawn = {k: reference(v.get("D", {}))[0] for k, v in xfoil.items()}
     others = {"240 panels against 160, fitted": {k: v["F"]["fresh"] for k, v in read_xfoil(xrows, "panels240").items()},

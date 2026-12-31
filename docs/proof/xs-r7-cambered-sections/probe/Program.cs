@@ -6,8 +6,8 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.WingDesign;
 
 // XS r7: the shapes and the section estimates of the product, by the product's own path (README, section 3).
-//   probe shapes <out>              drawn (D) and fitted (F) contour of every section, and shapes.tsv
-//   probe polars <out>              the product's Cl and Cd at every point of the grid, and at the planted angle
+//   probe shapes <foil> <out>       drawn (D) and fitted (F) contour of every section and blend, and shapes.tsv
+//   probe polars <foil> <out>       the product's Cl and Cd at every point of the grid, and at the planted angle
 //   probe wing <foil> <kg> <out>    the strips of one wing at 10, 15 and 20 kn, with the same two contours per strip
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 const double PlantedShiftDeg = 0.5;
@@ -19,17 +19,20 @@ const double PlantedShiftDeg = 0.5;
     ("cfdw-race-075", 0.075), ("cfdw-speed-082", 0.082), ("naca-63-210", 0.098), ("naca-63-412", 0.108),
     ("naca-64-210", 0.096), ("naca-66-209", 0.088), ("naca-4412", 0.12), ("naca-0012", 0.12)
 ];
+// Three blends of the wing file, as the product builds a strip there.
+(string Id, double Eta)[] blends = [("blend-25", 0.25), ("blend-50", 0.50), ("blend-75", 0.75)];
 double[] reynolds = [100_000, 200_000, 500_000, 1_000_000, 1_500_000];
 double[] ncrits = [2, 4, 9];
 var source = new NeuralFoilPolarSource(_ => null);
 string folder = args[^1];
+byte[] wingFile = File.ReadAllBytes(args[1]);
 Directory.CreateDirectory(folder);
 
 switch (args[0])
 {
     case "shapes": Shapes(); break;
     case "polars": Polars(); break;
-    case "wing": Wing(File.ReadAllBytes(args[1]), double.Parse(args[2])); break;
+    case "wing": Wing(wingFile, double.Parse(args[2])); break;
     default: throw new ArgumentException(args[0]);
 }
 
@@ -42,17 +45,23 @@ switch (args[0])
     return (foil, RunPolarResolver.SectionsAt(foil, [0.0])[0.0]);
 }
 
+IEnumerable<(string Id, NeuralFoilSection Section)> All()
+{
+    foreach (var (id, tc) in sections) yield return (id, Drawn(id, tc).Section);
+    var placed = RunPolarResolver.SectionsAt(wingFile, blends.Select(blend => blend.Eta).ToArray());
+    foreach (var (id, eta) in blends) yield return (id, placed[eta]);
+}
+
 void Shapes()
 {
     var catalog = Catalog.Load().ToDictionary(entry => entry.Id);
-    var table = new StringBuilder("section\ttc\tthickness_drawn\tcatalog_to_drawn_max\tdrawn_to_fitted_max\tdrawn_to_fitted_rms\tte_gap_drawn\tte_gap_fitted\n");
-    foreach (var (id, tc) in sections)
+    var table = new StringBuilder("section\tthickness_drawn\tcatalog_to_drawn_max\tdrawn_to_fitted_max\tdrawn_to_fitted_rms\tte_gap_drawn\tte_gap_fitted\n");
+    foreach (var (id, drawn) in All())
     {
-        NeuralFoilSection drawn = Drawn(id, tc).Section;
         CstFitResult fit = CstFit.Fit(drawn);
-        double worst = CatalogToDrawn(id, catalog[id].Coordinates!);
+        string worst = catalog.TryGetValue(id, out CatalogEntry? entry) ? $"{CatalogToDrawn(id, entry.Coordinates!):0.00e+00}" : "-";
         Contours(id, drawn, fit.Parameters);
-        table.Append($"{id}\t{tc}\t{drawn.X.Select((_, i) => drawn.Upper[i] - drawn.Lower[i]).Max():0.00000}\t{worst:0.00e+00}\t{fit.MaxResidual:0.00e+00}\t{fit.RmsResidual:0.00e+00}\t{drawn.Upper[^1] - drawn.Lower[^1]:0.000000}\t{fit.Parameters.TrailingEdge:0.000000}\n");
+        table.Append($"{id}\t{drawn.X.Select((_, i) => drawn.Upper[i] - drawn.Lower[i]).Max():0.00000}\t{worst}\t{fit.MaxResidual:0.00e+00}\t{fit.RmsResidual:0.00e+00}\t{drawn.Upper[^1] - drawn.Lower[^1]:0.000000}\t{fit.Parameters.TrailingEdge:0.000000}\n");
     }
     Write("shapes.tsv", table);
 }
@@ -98,12 +107,11 @@ void Contours(string name, NeuralFoilSection drawn, CstParameters fit)
 void Polars()
 {
     var table = new StringBuilder("section\tre\tncrit\talpha\tcl\tcd\tcl_shifted\tcd_shifted\tconfidence\n");
-    foreach (var (id, tc) in sections)
+    foreach (var (id, drawn) in All())
     {
-        NeuralFoilSection drawn = Drawn(id, tc).Section;
         foreach (double re in reynolds)
             foreach (double ncrit in ncrits)
-                for (int alpha = -2; alpha <= 10; alpha++)
+                for (int alpha = -4; alpha <= 10; alpha++)
                 {
                     NeuralFoilPrediction at = At(drawn, alpha, re, ncrit), shifted = At(drawn, alpha + PlantedShiftDeg, re, ncrit);
                     table.Append($"{id}\t{re:0}\t{ncrit:0}\t{alpha}\t{at.Cl:0.000000}\t{at.Cd:0.0000000}\t{shifted.Cl:0.000000}\t{shifted.Cd:0.0000000}\t{at.AnalysisConfidence:0.000}\n");

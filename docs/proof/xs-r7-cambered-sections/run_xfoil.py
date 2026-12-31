@@ -20,7 +20,7 @@ BINARY_SHA256 = "a8753b948992d46d37cde3afa77a423bf4f7904fe2dea882d522f456e9cf5f7
 EXECUTABLE = Path.cwd() / ".tmp-cfd" / "xfoil" / "Xfoil" / "bin" / "xfoil"
 OWNER = ("cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084")
 NCRITS = (2, 4, 9)
-ALPHAS = range(-2, 11)
+ALPHAS = range(-4, 11)
 HEADER = "set\tsection\tshape\tre\tncrit\tstart\talpha\tcl\tcd\tcm\txtr_upper\txtr_lower"
 
 
@@ -85,11 +85,9 @@ def grid(folder):
                 yield fresh(("control", "NACA 0012", "built-in"), "NACA 0012", reynolds, ncrit, alpha)
         for section in sections:
             for reynolds in (100000, 200000, 500000, 1000000, 1500000):
-                if reynolds == 100000 and section not in OWNER:
-                    continue
                 for shape in "DF":
                     contour = folder / f"{section}-{shape}.dat"
-                    yield continued(("grid", section, shape), contour, reynolds, ncrit, -3, ALPHAS)
+                    yield continued(("grid", section, shape), contour, reynolds, ncrit, ALPHAS[0] - 1, ALPHAS)
                     for alpha in ALPHAS:
                         yield fresh(("grid", section, shape), contour, reynolds, ncrit, alpha)
                 contour = folder / f"{section}-F.dat"
