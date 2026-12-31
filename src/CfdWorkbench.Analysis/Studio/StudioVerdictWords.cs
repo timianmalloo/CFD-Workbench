@@ -131,6 +131,7 @@ public static class StudioVerdictWords
         string? flagged = screens is null ? null : StudioScreenWords.Flagged(screens, point.Load, units);
         var details = new List<string> { LiftWithoutViscosity };
         if (assessed) details.Insert(0, F($"Reynolds number of the widest chords {local.HighestReynolds:#,0}, checked up to {NeuralFoilPolarSource.ReynoldsMax:#,0}. The drag is the mean of two inflows, Ncrit 2 and 4, and holds the induced drag."));
+        if (local.TakeoffKnots is not null) details.Add(LowestSpeedDetail);
         if (screens is not null) details.AddRange(StudioScreenWords.Details(screens));
         return new StudioLocalWords(Point(point, units), assessed ? RatioNote : NotAssessed(local, units))
         {
@@ -146,6 +147,9 @@ public static class StudioVerdictWords
             Details = details
         };
     }
+
+    /// <summary>How the lowest speed is rounded; it stands behind Details beside <see cref="LowestSpeed"/>.</summary>
+    public const string LowestSpeedDetail = "Lowest speed: the wing stands at the first limit it meets, 10 degrees of wing angle, 10 degrees from zero lift on a strip, or a strip lift coefficient of 1.0. Half a percent is added, and the speed is rounded up to the next 0.1 kn."; // COPY-2449
 
     /// <summary>The lowest speed with its load, for every surface that shows it (Ruling 438).</summary>
     public static string LowestSpeed(double knots, StudioLocalLoad load, UnitPreferences? units = null) =>

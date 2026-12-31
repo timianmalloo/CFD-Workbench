@@ -223,6 +223,8 @@ internal static class StudioLocalPointTests
         var local = Verdict("made", TenToTwenty, Brief());
         Equal(WingLowestSpeed.Knots(Wing("made").Source, 90 * 9.80665, local.Water!.Rho), local.TakeoffKnots, "the verdict takes the same function");
         Equal(true, StudioVerdictWords.Of(local, UnitPreferences.RiderDefault())!.LowestSpeed!.StartsWith("The front wing alone carries 90 kg from ", StringComparison.Ordinal), "the load is named");
+        var words = StudioVerdictWords.Of(local)!;
+        Equal(true, words.Details.Any(d => d.Contains("Half a percent is added, and the speed is rounded up to the next 0.1 kn.", StringComparison.Ordinal)) && !words.LowestSpeed!.Contains("percent", StringComparison.Ordinal), "the rounding stands behind Details and not on the front");
         Equal(null, WingLowestSpeed.Knots(Wing("made").Source, 0, local.Water.Rho), "no load, no speed");
     }
 

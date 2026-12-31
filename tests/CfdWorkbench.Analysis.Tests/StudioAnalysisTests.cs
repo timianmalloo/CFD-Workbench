@@ -1224,7 +1224,7 @@ internal static class StudioAnalysisTests
 
     private static (StudioNarrativeInput Input, IReadOnlyList<StudioGroundedFact> Ledger) GroundedInputs()
     {
-        var local = Local();
+        var local = Local() with { TakeoffKnots = 9.5 };   // a third target is met, so no other value of the text holds the count
         var input = StudioOrchestrator.BuildNarrativeInput(local, null, FoilReq(), "r1");
         return (input, StudioOrchestrator.BuildLedger(local, null, null));
     }
