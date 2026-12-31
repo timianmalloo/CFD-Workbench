@@ -32959,14 +32959,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-xs-r7-absent-points",
       "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
-      "title": "XS r7, second part (rule): how an XFOIL point that is absent may be filled",
+      "title": "XS r7, second part: the XFOIL points that were absent, and how they were filled",
       "type": "proof-pack",
-      "status": "draft",
+      "status": "active",
       "owner": "@timianmalloo",
       "phase": "eight waves, XS r7 (Rulings 430 and 431)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The rule for filling XFOIL points that did not converge in XS r7: the same problem from other starts first, then interpolation between converged neighbours under two tests, with 240 panels as a check that can only refuse. Nothing was run.",
+      "summary": "A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209 stay not checked. Agreement with XFOIL is not validation.",
       "tags": [
         "xfoil",
         "convergence",
@@ -32988,7 +32988,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "09eba2ab2c0709e526b2ffe8e5527951ffec6492607b89fb98480e7ac121e31c"
+      "sourceSha256": "a8ea1a0afc56d53f4bc14391cb8254393c363b91aceeb75cf0a8e1389c9204ec"
     },
     {
       "id": "proof-xs-r7-cambered-sections",
@@ -38346,5 +38346,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "c8ba0e793cc7748ff334ba217141473ba0121b7da7ffa05b37711ee9cb4c926f"
+  "graphSha256": "54b2687d4f5ef2ad498a8cb11f493df028d60f1fb4cec3f74c432dfd22ac6e85"
 };
