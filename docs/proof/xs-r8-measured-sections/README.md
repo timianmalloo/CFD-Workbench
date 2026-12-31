@@ -130,7 +130,7 @@ ordinates of the tunnel in `docs/proof/xs-r9-lift-slopes/sections.py`). At the a
 - **Which side is wrong is not known.** The author of the report finds his lift "in excellent agreement" with the Langley data of 1949. Against that: one tunnel, a model of 3 inches with 2.9 inches of span, walls corrected by 2 to 3 %, and a turbulence with no number.
 - **The offset can be charged to nobody** (the CFD lens): it depends on the axis from which a report counts its angle, and this report does not name one. The slope is what counts, and XS r9 asks for it in air.
 - **What it means for a wing** (Inferred, not computed): the lift of a wing in the product comes from its vortex lattice, whose section slope is 0.109 per degree (XS r9, section 5), and not from this estimate. If a real section carries less lift at an angle, the wing must fly at a larger angle for its load, and its drag is read at too small an
-  angle. The hydrodynamics lens puts the lowest speed of the human's wing, at 10 degrees, at about 9.7 kn instead of 9.2 with the slope of the lattice, and at 9.6 to 10.2 by this water test. The drag in water was not judged here.
+  angle. The hydrodynamics lens puts the lowest speed of the human's wing, at 10 degrees, at about 9.7 kn instead of 9.2 with the slope of the lattice, and at 9.6 to 10.2 by this water test. The CFD lens lets no factor stand after XS r9 (its section 8): only the direction holds, the angle and the lowest speed may be higher. The drag in water was not judged here.
 
 ## 7. Result, Eppler 387 in air (after 1524d60c; one run)
 

@@ -12,8 +12,8 @@ links:
   - { to: rulings, rel: implements }
 review-by: "2027-06-30"
 summary: >-
-  Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. On the six cambered sections that stay it is 14 % high at Re 1e6 and 3 % at 3e6, and so are the section
-  estimate and XFOIL: high in general. On all twelve the lattice is 10 % high at Re 1e6, and "in general" is not shown.
+  Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. It is high on the four- and five-digit sections and two 6-series; on all twelve, 8 of 12, not shown in general. The section estimate
+  and XFOIL are high in general on the same six. No factor follows. The cfdw sections are nearest to three 64-series sections, where the lattice is 3 to 10 % high at Re 1e6.
 ---
 
 # XS r9: is the lift slope of the section estimate too high?
@@ -123,10 +123,10 @@ The CFD lens has said which sections are computed: the tunnel's own (section 3).
 
 ## 8. Result (after ad770a98; one run, 2026-12-31)
 
-**By the rule: "high in general", for the lattice of the product, for the estimate and for XFOIL. For the lattice that word stands on six of the twelve sections, and it does not hold on all twelve.** Both sentences belong together.
+**The lattice of the product: high on the four- and five-digit sections and two 6-series; on all twelve, 8 of 12, not shown in general.** (The words of the CFD lens. Both halves belong together in every statement.) The estimate and XFOIL are high in general by the rule on the same six, and XFOIL on all twelve.
 
 **Six sections ended** at the fit limit: 64₁-412 (7.9e-4 chords), 64₂-415, 64₁-612, 63₂-415, 65₂-415 and 66₂-415 (9.2e-4 to 1.3e-3), all of the NACA 6-series. Six stay: 4412, 4415, 23012, 23015, 64-409 and 64₁A212. The fit is part of the estimate. The lattice and XFOIL do not use it, so for them the loss of these sections has no reason
-in the physics; the rule says that a section ends, and it ends for all three.
+in the physics; the rule says that a section ends, and it ends for all three. The CFD lens calls this a flaw in its own drafting and does not mend it after the result.
 
 | On the six that stay, mean q and 95 % interval | Re 1.0e6 | 1.5e6 | 2.0e6 | 3.0e6 | Verdict |
 |---|---|---|---|---|---|
@@ -161,18 +161,14 @@ For the six that ended the lattice is taken at 0.1093 per degree; it has 0.1092 
 
 - **The excess of the lattice depends on the Reynolds number.** The lattice has one slope for all; the measured slope grows from Re 1e6 to 3e6. At 3e6 the lattice is right on the mean. A wing foil flies its root at 0.6e6 to 1.2e6.
 - **It depends on the section.** At Re 1e6: 10 to 17 % for the four- and five-digit sections, 64-409, 64₁A212 and 66₂-415; 1 to 7 % for the 63, 64 and 65 sections of 12 to 15 %. Section 9 asks to which of the two the cfdw sections are nearer.
-- **The water test of XS r8 fits this.** Its slope of NACA 4412 is about 0.091 per degree at Re 1.09e6, against 0.095 in air at 1.0e6. So the walls and gaps of the small water model are probably not the main part of the miss (Inferred), since good air data show most of it.
+- **The water test of XS r8 fits this.** Its slope of NACA 4412 is about 0.091 per degree at Re 1.09e6, against 0.095 in air at 1.0e6. The CFD lens withdraws its first view: the small water model accounts for about 4 %, and the main cause is the slope of the method at Re 1e6 (Inferred).
 - **XFOIL has the excess too**, so a section estimate that follows XFOIL cannot repair the lattice.
 
-**A factor for the lattice, as information only.** Measured slope over that of the lattice, mean and range:
+**No factor** (the CFD lens). The spread over the sections, +1 to +17 % at Re 1.0e6, is as large as the effect. It follows the family of the section and the Reynolds number, and no cfdw section was measured. The first text of this section gave factors and knots as information; they are taken out (in git: 28ffa07d). What stands is a direction and a range.
 
-| | Re 0.7e6 | 1.0e6 | 1.5e6 | 2.0e6 | 3.0e6 |
-|---|---|---|---|---|---|
-| The six counted | 0.86 (0.81 to 0.91) | 0.88 (0.85 to 0.91) | 0.91 (0.87 to 0.93) | 0.91 (0.88 to 0.94) | 0.97 (0.89 to 1.02) |
-| All twelve | 0.90 (0.81 to 1.00) | 0.92 (0.85 to 0.99) | 0.94 (0.87 to 1.03) | 0.95 (0.88 to 1.02) | 1.01 (0.89 to 1.09) |
+**The words of the CFD lens:** "Lift is computed without viscosity. Sections measured in air near Re 1e6 carried up to 17 % less lift per degree; the angle and the lowest speed may be higher."
 
-No single number holds for every section and Reynolds number. On a wing of aspect ratio 9.8 the effect is smaller than on a section, because the trailing wake does not change: a section factor of 0.88 is about 0.90 on the slope of the whole wing (calculated by the lifting-line relation, Inferred). For the human's wing at 10 degrees and 98 kg that is
-about 9.6 knots instead of 9.1 (calculated from the slope and the zero-lift angle of section 5, no run). It assumes that the wing does not stall before 10 degrees. **Nothing is proposed to be built here** (Ruling 432).
+*A question of the author on the number, open:* 17 % is how far the lattice stands above the measured slope. Seen from the lattice, as the sentence has it, the measured section carries 15 % less (0.0933 against 0.1094). The sentence should read "up to 15 % less", or "the lattice gives up to 17 % more".
 
 **Not verified:** a cfdw section; water; Ncrit 2 and 4 against a measurement; the lattice on the six sections that ended; the turbulence of the Ohio State tunnel, whose slopes are 2 to 6 % above those of Langley.
 
@@ -213,5 +209,4 @@ The measured ones, for comparison:
   the same for the 6A series: its larger trailing-edge angles "cause reductions in the lift-curve slope" (page 12).
 - **Where the likeness is poor.** No measured section is close: the distances are 1.3 to 2.3 units of the spread of the set. The cfdw sections are thickest at 26 to 33 % and the 64 series at 38 %; their camber stands further forward. cfdw-surf-118 and surf-105 lie between 4412 and 64₁-612 in nose and camber, and with 64₁-612 in the edge. The units of the
   distance are the author's choice.
-- **This was looked at after the result**, on twelve sections. It is a lead for the design and no check: the slope of a cfdw section has not been measured. As information, 3 to 10 % at Re 1.0e6 is a section factor of 0.91 to 0.97, about 0.92 to 0.98 for the human's wing, and 9.2 to 9.5 knots at 10 degrees instead of 9.1 (Inferred; at the lower Reynolds
-  number of that speed, 0.6e6 at the root, the excess is larger, 7 to 12 % at 0.7e6: 9.3 to 9.5 knots).
+- **This was looked at after the result**, on twelve sections. It is a lead for the design and no check: the slope of a cfdw section has not been measured, and no factor follows from it (section 8).
