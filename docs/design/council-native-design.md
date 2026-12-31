@@ -361,7 +361,10 @@ The author of the base builds these now. The later steps use them and do not bui
 | wind, gust, gale, current | never a foil speed, on either side of the number, and across a comma. No goal is made from a wind |
 | board, tail, stabiliser, mast, sail, hand wing, kite, air, another person | such a thing owns each value that it can have, across a comma and from value to value, until the front wing is named. "Small board, area 900 cm²" is asked about, "small board, span 950 mm" is used. The receipt says whose value it was taken for |
 | a number that touches letters, a number as a word | "rider90kg", "AR9" and "ninety kilograms" are read. A word above a hundred, a count ("two boards"), a part of a name ("H105"), a date and a fraction are named, and join no list |
-| km/h, mph | converted to 0.01 kn and shown in knots. m/s is named |
+| km/h, mph, lb | converted to 0.01 and shown in knots and kg. m/s is named |
+| "wind, speed 17 kn", "wave speed 14 kn" | the word "speed" beside another thing belongs to that thing. "Foil speed", "ride" and "cruise" do not |
+| "take-off under 10 kn" | strict in the goal of the document too |
+| "water 19 degrees" | Celsius. A bare degree beside anything else is an angle |
 | two values for one named speed | "top 18 kn. Top 22 kn": both named. "Top at most 18 kn" is an upper limit in the document too |
 | behind "in", "at", "on", "during", "into" | any word for a mass or a size. For a speed only known words and names with a capital: "17 kn in Maui" is used, "17 kn in a gale" is not |
 | "at least 14 kn" | the lower end of the speeds. Nothing is added below it |
@@ -371,7 +374,20 @@ The author of the base builds these now. The later steps use them and do not bui
 
 **Stated and derived.** `@stated` stands only for a value as typed. The planned area between 700 and 900 cm² and the middle of a cruise range are `@inferred`, with their two ends. A strict limit says so in its tag, and the recipe plans 1 mm, 1 cm², 0.01 or 0.1 % inside it. `WingDesignBrief.StatedSpeedsKn` holds the stated speeds apart from the added ones. It is not written, because a brief file is read strictly. `StatedSpeedRangeKn` beside it holds the two ends when the person stated a range: "10 to 20 kn" is one, "10 and 20 kn" is not. `StatedCruiseRangeKn` holds the stated cruise, a single speed with equal ends.
 
-**Where the person sees it.** Every value of the text has a line in the receipt of `/wing brief`, in the person's own words, before anything is screened or sent. New words on another path (free text, an answer, "other goal", an edit question) put the same lines in the stream under "What Workbench read:". The consent card repeats it in step D.
+**Where the person sees it.** Every value of the text has a line in the receipt of `/wing brief`, in the person's own words, before anything is screened or sent. New words on another path (free text, an answer, "other goal", an edit question) put the same lines in the reply to those words, under "What Workbench read:". The consent card repeats it in step D.
+
+**Structure is read too.** The second reference brief (`tests/fixtures/wing-brief/human-prompt-2-structured.txt`, with a made-up product name) has headings, dashes, colons and arrows.
+
+| Form | Rule |
+|---|---|
+| a line, or in one line the part between two dashes | a clause of its own. A name binds to a value across the commas of its line: "thickness, as you optimize, in the 11% range" |
+| heading "goals", "wishes", "nice to have" | a size under it is planned for and shown. When it is missed the person is told, and no wing is blocked. Speeds under it are computed whole |
+| heading "constraints", "limits", "requirements" | its sizes are limits |
+| "115mm -> 130mm", "in the 10 to 12 range", "between 10 and 12" | ranges |
+| "at roughly 35%-39% of chord" | the place of the thickness. The brief has no field for it, so it is named |
+| a line without a number | kept as typed in one line of the receipt: "In words, for the council. The recipe does not use them: ..." |
+
+Checks: `CouncilRequest_TheStructuredBrief` (in lines and in one line), `CouncilRequest_TheSameFactsInEveryForm` (the same facts as prose, with commas, as a list, with colons, with arrows and under headings give the same reading).
 
 **Two other readers are left, not built here.** The answers of a solve (`StudioOrchestrator`, "18 kn, 90 kg") and the edits of a wing (`StudioEditIntentExtractor`, "span 860 mm") read numbers of their own. They are other sentences than a brief. What a person would see: an open edit question takes the first quantity of any text as its answer, so "80 kg rider, area 900 cm²" offers a span of 80 mm there. The same rule is wanted for both.
 
@@ -379,7 +395,7 @@ The author of the base builds these now. The later steps use them and do not bui
 
 **No compiled brief is older than the words.** New words on any path end the compiled brief, with every value that it carries, and withdraw an open consent card, which says so. A changed document ends it too. Approve looks once more at the send: the brief under the card is the one that stands, and the packet is the one that the card showed. `/wing strategize`, `/wing goal-seek` and `/wing council` then say that the words changed, and offer `/wing brief`. The readers that only show a point (Live GPU view, local flow, offered answers of a solve) use the words that stand, compiled for them. A weight or a foil speed that those words lack is assumed and named at once ("No weight in your words: 85 kg (834 N) assumed."). The receipt names each value that comes from earlier words or answers. The next `/wing brief` compiles the words that stand. Words that are added behind a heading of the Studio ("Additional designer goal/criterion override", "Clarification") replace the same quantity in the earlier words, and the receipt names what they replaced and what is kept. The other end of a range, a named speed, and "also" add to what stands. After a restart the flags of the last `/wing brief` count only when nothing is newer. Checks: `WingBrief_NewWordsReplaceTheCompiledBrief_*`, `WingBrief_NewWordsWithdrawAnOpenConsent`, `CouncilRequest_LaterWordsReplaceTheSameQuantity`.
 
-**Checks.** `CouncilRequest_TwentyFiveBriefs` is the table of the read. `CouncilRequest_EveryNumberIsUsedAsTypedOrNamed` makes 6,000 sentences from parts and compares each number with an oracle. The parts hold glued numbers, number words, dates, other owners, other units and temperatures. The oracle looks at the goals and the water of the document too. It knows only the words that it was given, so it proves the rule and not the word list. `CouncilRequest_TwentyFiveMoreBriefs` and `CouncilRequest_AThingOwnsItsValues` are tables of the second read. `CouncilRequest_DocumentHoldsOnlyWhatWasTyped`, `CouncilRequest_ATurnedValueStaysOut`, `CouncilRequest_SurroundingsChangeNoMassOrSize`, `CouncilRequest_AMissingUnitIsFilledOnlyWhenOneFits`, `WingBrief_EveryValueIsReadBack`, `WingBrief_StatedSpeedsStandApart`.
+**Checks.** `CouncilRequest_TwentyFiveBriefs` is the table of the read. `CouncilRequest_EveryNumberIsUsedAsTypedOrNamed` makes 6,000 sentences from parts and compares each number with an oracle. The parts hold ranges, take-off, top and wave speeds, glued numbers, number words, dates, other owners, other units and temperatures. The reader may name a number instead of using it. From the numbers that it uses, the oracle makes the whole result (speeds with their direction, added speeds, sizes, mass, goals, water, depth, and the sizes of the document) and asks for equality. Clear sentences must be used whole. The oracle knows only the words that it was given, so it proves the rule and not the word list. `CouncilRequest_TwentyThirdRead`, `CouncilRequest_TwentyFiveMoreBriefs` and `CouncilRequest_AThingOwnsItsValues` are tables of the second read. `CouncilRequest_DocumentHoldsOnlyWhatWasTyped`, `CouncilRequest_ATurnedValueStaysOut`, `CouncilRequest_SurroundingsChangeNoMassOrSize`, `CouncilRequest_AMissingUnitIsFilledOnlyWhenOneFits`, `WingBrief_EveryValueIsReadBack`, `WingBrief_StatedSpeedsStandApart`.
 
 **Each edge has its own least radius.** Its edge is named in its own words, or between two commas, or in the sentence. An upper limit of a radius is not measured. Check: `CouncilRounding_EachEdgeKeepsItsRadius`.
 

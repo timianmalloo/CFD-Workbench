@@ -588,7 +588,7 @@ public static class StudioWingReviewTests
             ("sea water — 22 °C", 22), ("sea water - 22 °C", 22), ("sea water – 22 °C", 22), ("90kg / 22 °C / sea water", 22),
             ("goals:\n- 22 °C sea water\n- 10 to 19 kn", 22), ("22 °C - 10 to 19 kn", 22), ("22 °C — 90kg rider", 22), ("22 °C (72 °F)", 22),
             // Known text before the number.
-            ("90kg,22 °C", 22), ("90 kg, 22 °C", 22), ("area 1060 cm2, 22 °C", 22), ("terminus 22 °C", 22), ("set to 22 °C", 22), ("temp=22C", 22),
+            ("90kg,22 °C", 22), ("90 kg, 22 °C", 22), ("area 1060 cm2, 22 °C", 22), ("terminus 22 °C", null), /* a word that Workbench does not know: named, not used */ ("set to 22 °C", 22), ("temp=22C", 22),
             ("on a lake. 22 °C", 22), ("in 22 degree Celsius sea water", 22),
             // A letter C that is not a temperature.
             ("AR 9 C", null), ("AR 9 C, water 22 C", 22), ("option 3 C", null), ("NACA 4412 C", null), ("model X22C", null)

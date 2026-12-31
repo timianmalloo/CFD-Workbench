@@ -65,12 +65,13 @@ public sealed partial class StudioWorkspaceView
     private static string WeightText(WingDesignBrief brief) => string.Create(CultureInfo.InvariantCulture, $"{brief.LoadN / 9.80665:0.#} kg ({brief.LoadN:0} N)");
 
     /// <summary>
-    /// What Workbench read, beside the words of the person, on each path that adopts words without `/wing brief`. It stands in the stream
-    /// before anything is screened or sent. A weight or a foil speed that the words lack is assumed by the views, and it is named here.
+    /// What Workbench read, beside the words of the person, on each path that adopts words without `/wing brief`. It stands in the reply to
+    /// those words, before anything is screened or sent: the next entry of the stream takes it. A weight or a foil speed that the words lack is assumed by the views, and it is named here.
     /// </summary>
-    private void ShowReading()
+    private string ReadingInReply()
     {
-        if (ReadableStanding() is not { Request: { } numbers } standing) return;
+        readingIsDue = false;
+        if (ReadableStanding() is not { Request: { } numbers } standing) return "";
         var args = new StudioWingBriefArgs();
         var lines = new List<string>();
         try
@@ -84,8 +85,9 @@ public sealed partial class StudioWorkspaceView
         }
         // The earlier and the new values together make no brief. The values that are not used are still named.
         catch (ContractError) { lines.AddRange(numbers.Readings.Where(r => r.Unused is not null).Select(r => StudioCopy.WingBriefStated(r.Words, NotUsed(r, r.Unused!)))); }
-        if (lines.Count > 0) AppendStreamEntry("brief", "", SanitizeUserText(string.Join("\n", lines.Prepend(StudioCopy.WingBriefReadBack))));
+        return lines.Count == 0 ? "" : "\n" + SanitizeUserText(string.Join("\n", lines.Prepend(StudioCopy.WingBriefReadBack)));
     }
+    private bool readingIsDue;
 
     /// <summary>What the brief takes from the stored document although the words that stand do not say it: earlier words or answers.</summary>
     private static IEnumerable<string> KeptFromDocument(WingRequest read, StudioWingBriefArgs args, FoilReq2Document document)

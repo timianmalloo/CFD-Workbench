@@ -91,6 +91,8 @@ public static class WingRequestReader
     private static readonly Regex NamedSpeed = new(@"\b(?:cruis(?:e|ing)|take-?off|take\s+off|stall|top|drops?)\b", Options);
     private static readonly Regex Cruise = new(@"\bcruis(?:e|ing)\b", Options);
     private static readonly Regex Me = P(@"i['’]?m|i\s+am|me");
+    /// <summary>Words that make a speed one of the foil. "Speed" alone can be that of anything.</summary>
+    private static readonly Regex FoilSpeed = P(@"foil(?:ing)?|cruis(?:e|es|ing)|glid(?:e|es|ing)|take-?off|take\s+off|takes\s+off|stall|top-?end|top|fly|flies|flying|ride|rides|riding|drops?");
     private static readonly Regex Arrow = new(@"[-–—=]+>|[→⇒➔]", Options);
     // A line that is a heading, or in one line the word before " - ". The last one before a value governs it.
     private static readonly Regex Heading = new(@"(?:^|[\r\n.;]|(?<=\s))[^\S\r\n]*(?<name>(?<wish>goals?|wish(?:es)?|nice\s+to\s+haves?|preferences?)|constraints?|limits?|requirements?|characteristics?|specs?|specifications?)[^\S\r\n]*(?::|[^\S\r\n]*(?=[\r\n]|$)|\s+(?=[-–—•*]\s))", Options);
@@ -175,7 +177,7 @@ public static class WingRequestReader
         "range ranges band width wide long tall deep level steady early earlier late easy fast quick slow smooth stable comfortable comfortably high low higher-speed low-speed primarily mainly mostly normally usually typically generally " +
         "surf surfing wave waves carving pumping pump downwind freeride free-ride race racing sup bump jump jumping glide turns turning control pitch roll lift drag pressure efficiency efficient " +
         "compact focus following requirements conditions constraints constraint criterion criteria brief request spec specification size sizes sized dimension dimensions value values " +
-        "corner corners tip tips root edge edges leading trailing outline rounding radius each both every one per wetted all also well there here i'm i’m im am i've i’ve offshore inshore upwind assumption assumptions characteristic characteristics consider starting start point points optimize optimise optimized optimised optimizing salt fresh warm cold degree degrees celsius " +
+        "corner corners tip tips root edge edges leading trailing outline rounding radius each both every one per wetted all also well there here i'm i’m im am i've i’ve offshore inshore upwind most day days often dry assumption assumptions characteristic characteristics consider starting start point points optimize optimise optimized optimised optimizing salt fresh warm cold degree degrees celsius " +
         "near then once what which who whose where" ).Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whole phrases that change nothing, of words that alone could move a value: "800 cm² smaller" is not 800 cm².</summary>
@@ -193,8 +195,8 @@ public static class WingRequestReader
         Tens = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
     private const string NumberWord = "(?:" + OneToNine + "|" + Teens + "|" + Tens + "|hundred|thousand|dozen)";
     private static readonly string[] Ones = ("zero|" + OneToNine + "|" + Teens).Split('|'), TensOf = ("|ten|" + Tens).Split('|');
-    private const string UnitWords = @"(?<area>cm\s*(?:2\b|²|\^2)|m(?:2\b|²|\^2)|m\s(?:²|\^2))|(?<other>m/s)|(?<length>mm\b|cm\b|m\b)|(?<speed>(?:knots?|kts?|kn|km\s?/\s?h|kmh|kph|mph)\b)|(?<mass>(?:kgs?|kilos?|kilograms?)\b(?!\s*/))|" +
-        @"(?<temp>°\s*C\b|degrees?\s*C(?:elsius)?\b|deg\s*C\b|celsius\b|(?-i:C)\b)|(?<angle>°|degrees?\b|deg\b)|(?<pct>%)";
+    private const string UnitWords = @"(?<area>cm\s*(?:2\b|²|\^2)|m(?:2\b|²|\^2)|m\s(?:²|\^2))|(?<other>m/s)|(?<length>mm\b|cm\b|m\b)|(?<speed>(?:knots?|kts?|kn|km\s?/\s?h|kmh|kph|mph)\b)|(?<mass>(?:kgs?|kilos?|kilograms?|lbs?|pounds?)\b(?!\s*/))|" +
+        @"(?<temp>°\s*C\b|degrees?\s*C(?:elsius)?\b|deg\.?\s*C\b|celsius\b|(?-i:C)\b)|(?<angle>°|degrees?\b|deg\b)|(?<pct>%)";
     private static readonly Regex Value = new($@"{NumberStart}(?<n>\d+(?:\.\d+)*|\.\d+)(?!\d)(?<plus>\+)?(?:\s*(?:{UnitWords})(?<plus>\+)?|(?<other>[\p{{L}}²³][\p{{L}}\p{{N}}²³]*))?", Options);
     // "Ninety kilograms". A run that is no number up to a hundred ("nine hundred fifty", "five and a half") is seen as a whole and not used.
     private static readonly Regex WordValue = new($@"\b(?<n>(?:a\s+(?=hundred\b))?{NumberWord}(?:[\s-]+{NumberWord}|\s+and\s+an?\s+(?:half|quarter|third)\b|(?<=\b(?:hundred|thousand))\s+and\s+{NumberWord})*)(?:(?<plus>\+)?[\s-]*(?:{UnitWords})|\b(?<plus>\+)?)", Options);
@@ -222,8 +224,8 @@ public static class WingRequestReader
         public int End => match.Index + match.Length;
         public string Digits => match.Groups["n"].Value;
         public bool Plus => match.Groups["plus"].Success;
-        /// <summary>The value as typed. A speed is in knots: km/h and mph are converted to 0.01 kn.</summary>
-        public double Typed => Unit != UnitClass.Speed || UnitText.Length == 0 || UnitText.StartsWith("kn", StringComparison.Ordinal) || UnitText.StartsWith("kt", StringComparison.Ordinal) ? value
+        /// <summary>The value as typed. A speed is in knots and a mass in kg: km/h, mph and lb are converted, to 0.01.</summary>
+        public double Typed => Unit == UnitClass.Mass ? UnitText.StartsWith('l') || UnitText.StartsWith('p') ? Math.Round(value * 0.45359237, 2) : value : Unit != UnitClass.Speed || UnitText.Length == 0 || UnitText.StartsWith("kn", StringComparison.Ordinal) || UnitText.StartsWith("kt", StringComparison.Ordinal) ? value
             : Math.Round(value * (UnitText == "mph" ? 1609.344 : 1000) / 1852, 2);
         public UnitClass Unit { get; set; } = unit;
         public string UnitText { get; set; } = unitText;
@@ -267,13 +269,13 @@ public static class WingRequestReader
     }
 
     /// <summary>
-    /// Where the numbers stand that are not used. The signs, ranges and fractions of a water temperature are read in
+    /// Where the numbers stand that are not used, and why. The signs, ranges and fractions of a water temperature are read in
     /// <see cref="Studio.StudioBriefExtractor.ReadTemperature(string?, out string?)"/>, which asks here before it takes a value.
     /// </summary>
-    public static IReadOnlySet<int> NotUsedAt(string text)
+    public static IReadOnlyDictionary<int, WingUnusedCause> NotUsedAt(string text)
     {
-        try { return Read(text).Numbers.Where(n => n.Unused is not null).Select(n => n.Index).ToHashSet(); }
-        catch (ContractError) { return new HashSet<int>(); }   // Another value of the text cannot be read, and its own gate says so.
+        try { return Read(text).Numbers.Where(n => n.Unused is not null).ToDictionary(n => n.Index, n => n.Unused!.Cause); }
+        catch (ContractError) { return new Dictionary<int, WingUnusedCause>(); }   // Another value of the text cannot be read, and its own gate says so.
     }
 
     private sealed class Reading
@@ -452,7 +454,7 @@ public static class WingRequestReader
             var unit = broken ? UnitClass.Other : m.Groups["area"].Success ? UnitClass.Area : m.Groups["length"].Success ? UnitClass.Length : m.Groups["speed"].Success ? UnitClass.Speed
                 : m.Groups["mass"].Success ? UnitClass.Mass : m.Groups["temp"].Success ? UnitClass.Temperature : m.Groups["angle"].Success ? UnitClass.Angle
                 : m.Groups["pct"].Success ? UnitClass.Percent : m.Groups["other"].Success ? UnitClass.Other : UnitClass.None;
-            return new(m, value, unit, (m.Groups["area"].Success ? m.Groups["area"] : m.Groups["length"].Success ? m.Groups["length"] : m.Groups["speed"]).Value.ToLowerInvariant());
+            return new(m, value, unit, (m.Groups["area"].Success ? m.Groups["area"] : m.Groups["length"].Success ? m.Groups["length"] : m.Groups["speed"].Success ? m.Groups["speed"] : m.Groups["mass"]).Value.ToLowerInvariant());
         }
 
         private List<Group> GroupsOf(List<Number> own, int start, int end)
@@ -482,6 +484,8 @@ public static class WingRequestReader
                     if (comma && ahead != UnitClass.Speed) break;
                     // "6/12, 15 kn" is a date and a speed. "June 15, 10 to 20 kn" begins no list either.
                     if (comma && (slashed || i + 2 < own.Count && !joints.Contains(true) && Joint.Match(text[b.End..own[i + 2].Start]).Groups["range"].Success)) break;
+                    // "0.3 m and 6/12/2027": the date begins a group of its own.
+                    if (!joint.Value.Contains('/') && i + 2 < own.Count && text[b.End..own[i + 2].Start].Trim() == "/") break;
                     slashed |= joint.Value.Contains('/');
                     joints.Add(isRange);
                     members.Add(b);
@@ -580,7 +584,12 @@ public static class WingRequestReader
             bool nextNamed = RolesIn(behind).Count > 0;
             bool sign = gap.Any(IsSign);
             if (RolesIn(gap).Count == 0 && !sign || named && !nextNamed && RolesIn(gap).Count > 0 && !Regex.IsMatch(gap, $@"^\s*[{Below}-{AtLeastNot}]")) { a.Right = (from, from); b.Left = (from, b.Start); }
-            else if (!named && nextNamed && !sign) { a.Shared = true; a.Right = (from, b.Start); b.Left = (b.Start, b.Start); }
+            else if (!named && nextNamed && !sign)
+            {
+                a.Shared = true; a.Right = (from, b.Start); b.Left = (b.Start, b.Start);
+                // An unknown word between two values can turn either.
+                if (UnknownIn(gap) is { } odd) b.Unused = new(WingUnusedCause.UnknownWord, odd);
+            }
             else { a.Right = (from, b.Start); b.Left = (from, b.Start); a.Unused = b.Unused = new(WingUnusedCause.Conflict); }
         }
 
@@ -639,7 +648,11 @@ public static class WingRequestReader
                 if (thing is Thing.Front) standing = null;
                 if (thing is null or Thing.Front) continue;
                 // "Wind speed, 27 kn cruise at 16 kn": a name between two values does not take the first one from the wind.
-                bool owned = Owns(thing.Value, g.Unit, at >= 0 ? RolesIn(own) : named);
+                // "25 kn of wind, speed 18 kn" and "85 cm mast, root chord 120 mm": the name went to the value before. "Wind, speed 17 kn" has none.
+                if (i > 0 && at >= 0 && from + at < made[i - 1].Right.End && (thing == Thing.Wind && made[i - 1].Unit == UnitClass.Speed || thing == Thing.Mast && made[i - 1].Unit == UnitClass.Length)) at = -1;
+                var mine = at >= 0 ? RolesIn(own) : named;
+                if (at >= 0 && !FoilSpeed.IsMatch(own)) mine.Remove(Role.Speed);
+                bool owned = Owns(thing.Value, g.Unit, mine) || thing == Thing.Mast && at >= 0 && g.Unit == UnitClass.Length && mine.Overlaps([Role.RootChord, Role.TipChord]);
                 if (owned) Give(g, thing.Value);
                 if (owned || direct) standing = thing;
             }
@@ -770,10 +783,12 @@ public static class WingRequestReader
         private void Assign(Group g)
         {
             var roles = OwnRoles(g);
-            if (roles.Count == 0 && g.Inherited is { } from) roles.Add(from);
+            if (roles.Count == 0 && g.Inherited is { } from and not Role.Water) roles.Add(from);
             bool Only(params Role[] allowed) => roles.All(r => allowed.Contains(r));
             void All(WingNumberUse use, WingLimitKind? kind = null) { foreach (var n in g.Members) (n.Use, n.Limit) = (use, kind); }
             void Skip(WingUnusedCause cause) => g.Unused = new(cause);
+            // "Water 19 degrees" is a temperature. A bare degree beside anything else is an angle.
+            if (g.Unit == UnitClass.Angle && RolesIn(Around(g)).Contains(Role.Water)) foreach (var n in g.Members) n.Unit = UnitClass.Temperature;
             // A mass or an area names its thing by the unit, and "foil" or "wing" beside it is no speed.
             if (g.Unit is UnitClass.Length or UnitClass.Area or UnitClass.Percent or UnitClass.None) roles.Remove(Role.Speed);
             if (g.Unit == UnitClass.Speed && roles.Contains(Role.Speed)) roles.Remove(Role.Kit);   // "board speed"

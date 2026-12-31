@@ -77,8 +77,10 @@ public static class StudioBriefExtractor
     private const string Dash = @"\-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D";
     private const string Fraction = @"\u00BC-\u00BE\u2150-\u215E";
     private const string Blank = @"[^\S\n]*";
-    private const string ExplicitCelsius = @"(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius)\b";
-    private const string Celsius = @"(?:" + ExplicitCelsius + @"|(?<bare>(?-i:C)\b))";
+    private const string ExplicitCelsius = @"(?:\u00B0\s*C|deg(?:rees?|\.)?\s*C(?:elsius)?|celsius)\b";
+    // "Water 19 degrees": without a letter only behind a water.
+    private const string WaterDegree = @"(?<=\b(?:water|sea|ocean|lake|river)\b(?:\s+(?:temp(?:erature)?|is|at|of|about|around))*[\s:=]*[0-9.,]+\s*)(?:\u00B0|deg(?:rees?)?\b)(?!\s*[CFK]\b)";
+    private const string Celsius = @"(?:" + ExplicitCelsius + "|" + WaterDegree + @"|(?<bare>(?-i:C)\b))";
     private const string OtherUnit =
         @"(?:%|(?:kgs?|lbs?|kn|kts?|knots?|[ckm]?m[23]?|km/?h|mph|m/s|ft|feet|inch(?:es)?|sq|\u00B0?\s*F|deg(?:rees?)?(?!\s*C))\b)";
 
@@ -148,7 +150,7 @@ public static class StudioBriefExtractor
     {
         unreadable = null;
         text ??= "";
-        IReadOnlySet<int>? notUsed = null;
+        IReadOnlyDictionary<int, WingUnusedCause>? notUsed = null;
         foreach (Match match in CelsiusValueRegex.Matches(text))
         {
             string number = match.Groups["number"].Value;
@@ -174,7 +176,8 @@ public static class StudioBriefExtractor
                 unreadable = Regex.Replace(odd.Value + sign.Value + text[start..end] + tail.Value, @"\s+", " ").Trim();
                 return null;
             }
-            if ((notUsed ??= WingRequestReader.NotUsedAt(text)).Contains(start)) continue;   // "not 18 °C", or two values
+            // "Not 18 °C", or two values. The word "minus" is a sign here, so the value below zero goes on to its refusal.
+            if ((notUsed ??= WingRequestReader.NotUsedAt(text)).TryGetValue(start, out var cause) && !(cause == WingUnusedCause.UnknownWord && sign.Groups["minus"].Success)) continue;
             double magnitude = double.Parse(number.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
             return new FoilReqQty(sign.Groups["minus"].Success && magnitude > 0 ? -magnitude : magnitude, "C");
         }
@@ -327,8 +330,17 @@ public static class StudioBriefExtractor
             ReplaceOrAdd(objectives, o => o.Key == key, new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag));
             matched = true;
         }
-        var takeoff = Values(WingBriefField.TakeoffSpeed);
-        var top = Values(WingBriefField.TopSpeed);
+        var takeoff = One(WingBriefField.TakeoffSpeed, WingBriefField.TopSpeed);
+        var top = One(WingBriefField.TopSpeed, WingBriefField.TakeoffSpeed);
+        // A speed with its own name comes before the end of a range. Of two that differ none is chosen: both are computed.
+        IReadOnlyList<WingBriefValue> One(WingBriefField field, WingBriefField other)
+        {
+            var ends = Values(field).ToLookup(v => Values(other).Any(o => o.Quote == v.Quote));
+            var own = (ends[false].Any() ? ends[false] : ends[true]).DistinctBy(v => v.Value).ToArray();
+            return own.Length == 1 ? own : [];
+        }
+        static FoilReqTag Strict(WingBriefValue value) => new FoilReqTag("@stated") is var tag && value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? tag with { Rationale = StrictLimit } : tag;
+        static string Shown(string sign, WingBriefValue value) => value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? sign.TrimEnd('=') : sign;
         if (Values(WingBriefField.Cavitation) is [var cavitation, ..])
         {
             Aim("cavitation_ceiling", ">=", cavitation.Value, "high", stated);
@@ -337,21 +349,23 @@ public static class StudioBriefExtractor
         // A take-off is reached at the latest there, and a top at least there, unless the words say it the other way round.
         string TakeoffSign() => takeoff[0].Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast ? ">=" : "<=";
         string TopSign() => top[0].Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=";
-        if (takeoff.Count > 0) Aim("takeoff_speed", TakeoffSign(), takeoff[0].Value, "high", stated);
-        if (top.Count > 0) Aim("top_speed", TopSign(), top[0].Value, "medium", stated);
+        if (takeoff.Count > 0) Aim("takeoff_speed", TakeoffSign(), takeoff[0].Value, "high", Strict(takeoff[0]));
+        if (top.Count > 0) Aim("top_speed", TopSign(), top[0].Value, "medium", Strict(top[0]));
         if (takeoff.Count > 0 && top.Count > 0 && takeoff[0].Quote == top[0].Quote)
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"speed {takeoff[0].Value:0.#}-{top[0].Value:0.#} kn"));
         else
         {
-            if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {TakeoffSign()} {takeoff[0].Value:0.#} kn"));
-            if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {TopSign()} {top[0].Value:0.#} kn"));
+            if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {Shown(TakeoffSign(), takeoff[0])} {takeoff[0].Value:0.#} kn"));
+            if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {Shown(TopSign(), top[0])} {top[0].Value:0.#} kn"));
         }
-        if (Values(WingBriefField.CruiseSpeed) is [var cruise])
+        // One cruise with its own value comes before a range of them. Of two that differ none is chosen.
+        var cruises = Values(WingBriefField.CruiseSpeed).GroupBy(v => v.Quote).ToArray();
+        if (cruises.Where(c => c.Count() == 1).Select(c => c.First()).DistinctBy(c => c.Value).ToArray() is [var cruise])
         {
             Aim("cruise_speed", "~", cruise.Value, "high", stated);
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {cruise.Value:0.#} kn"));
         }
-        if (Values(WingBriefField.CruiseSpeed) is [var slow, var fast])
+        else if (cruises.Length == 1 && cruises[0].ToArray() is [var slow, var fast])
         {
             Aim("cruise_speed", "~", (slow.Value + fast.Value) / 2, "high", new FoilReqTag("@inferred",
                 string.Create(CultureInfo.InvariantCulture, $"Middle of {slow.Value:0.##} to {fast.Value:0.##} kn")));

@@ -4913,7 +4913,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             Guid.NewGuid().ToString("D"),
             kind,
             commandOrPrompt,
-            summary,
+            readingIsDue ? summary + ReadingInReply() : summary,
             hashOrDelta,
             canUndo,
             repairCommand,

@@ -203,8 +203,7 @@ public partial class StudioWorkspaceView
         compiledFrom = "older words";
         wingPane?.SetCurrent(false);
         CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
-        // The document follows the words in the same step of the caller.
-        if (show) Dispatcher.UIThread.Post(ShowReading);
+        readingIsDue = show;
         if (!string.IsNullOrWhiteSpace(words))
             PersistTurnToEnvelope(StudioRecords.BriefWordsKind, words, "Words of the brief.", 0.0, mutatedGeometry: false);
     }

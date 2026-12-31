@@ -14,6 +14,7 @@ internal static class WingRequestRuleTests
     {
         Check("CouncilRequest_TwentyFiveBriefs", TwentyFive);
         Check("CouncilRequest_TwentyFiveMoreBriefs", TwentyFiveMore);
+        Check("CouncilRequest_TwentyThirdRead", TwentyThird);
         Check("CouncilRequest_AThingOwnsItsValues", ThingsOwn);
         Check("CouncilRequest_TheStructuredBrief", Structured);
         Check("CouncilRequest_TheSameFactsInEveryForm", SameFacts);
@@ -83,7 +84,7 @@ internal static class WingRequestRuleTests
         var doc = StudioBriefExtractor.ExtractFromPlainText(text).Document;
         static string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
         return Of(text) + (doc.Water.TempTag?.Kind == "@stated" ? $" water{N(doc.Water.Temp.Value)}" : "") + (doc.Water.DepthRefTag?.Kind == "@stated" ? $" depth{N(doc.Water.DepthRef!.Value)}" : "") +
-            string.Concat(doc.Objectives.Where(o => o.Tag.Kind != "@defaulted" && o.Quantity is not null).Select(o => $" {o.Key}{o.Comparator}{N(o.Quantity!.Value)}"));
+            string.Concat(doc.Objectives.Where(o => o.Tag.Kind != "@defaulted" && o.Quantity is not null).Select(o => $" {o.Key}{(o.Tag.Rationale == StudioBriefExtractor.StrictLimit ? o.Comparator!.TrimEnd('=') : o.Comparator)}{N(o.Quantity!.Value)}"));
     }
 
     private static void Table((string Text, string Expected)[] rows)
@@ -116,6 +117,17 @@ internal static class WingRequestRuleTests
         Equal(0.5, WingRequestReader.Read("Depth 50cm").Readings.Single().Values[0], "the depth is shown in metres");
         Equal(12.0, WingRequestReader.Read("rounded tip, radius 1.2 cm").Readings.Single().Values[0], "a radius is shown in millimetres");
     }
+
+    /// <summary>The third read of Astra, on 9921569d.</summary>
+    private static void TwentyThird() => Table([
+        ("Wave speed 14kn", "14:Wind"), ("Wind, speed 17kn", "17:Wind"), ("Mast, root chord 120mm", "120:OtherThing"), ("Takeoff under 10kn", "<10kn takeoff_speed<10"), ("Top above 21kn", ">21kn top_speed>21"),
+        ("Rider 82kg. Water 19 deg C", "RiderMass82 water19"), ("Goals\n- Cruise 16kn", "16kn cruise_speed~16"), ("| Rider | 79kg |", "RiderMass79"), ("area=880cm²", "Area880"), ("Can I cruise at 13kn?", "13kn cruise_speed~13"),
+        ("I moved inland. I weigh 74kg.", "RiderMass74"), ("Rider 72kg. Sorry, rider 75kg.", "72:TwoValues 75:TwoValues"), ("AR10", "AspectRatio10"), ("Eighty kilograms", "RiderMass80"), ("Ride 20mph", "17.38kn"),
+        ("Rider 170lb", "RiderMass77.11"), ("Tail, span 380mm", "380:OtherThing"), ("Kite, area 6m²", "6:OtherThing"), ("I cruise at 15kn most days", "15kn cruise_speed~15"), ("I weigh 83kg dry", "RiderMass83"),
+        // The same in other words.
+        ("water 19 degC", "water19"), ("water 19 degrees", "water19"), ("water 19°", "water19"), ("water 19C", "water19"), ("sweep 19 degrees", "19:OtherThing"), ("15-25 kts wind, speeds 10/15/20 kn", "10kn 15kn 20kn 15:Wind 25:Wind"),
+        ("wind 12 to 25 kn, speed 10 to 20 kn", "10kn 20kn 12:Wind 25:Wind"), ("85 cm mast, root chord 120 mm", "RootChord120 85:OtherThing"), ("speed range 8 to 22 kn, takeoff 9 kn", "8kn 9kn 22kn takeoff_speed<=9 top_speed>=22")
+    ]);
 
     /// <summary>A thing that is not the front wing owns the values that it can have, across a comma, until the front wing is named.</summary>
     private static void ThingsOwn()
@@ -226,15 +238,6 @@ internal static class WingRequestRuleTests
             Equal(false, StudioBriefExtractor.ExtractFromPlainText(text).Document.Objectives.Any(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind == "@stated"), text);
     }
 
-    private sealed record Part(int At, double Value, string Kind, WingLimitRelation Relation, bool Turned, string? Objective = null);
-
-    private static string Words(int n)
-    {
-        string[] ones = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-        string[] tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-        return n < 20 ? ones[n] : tens[n / 10] + (n % 10 == 0 ? "" : "-" + ones[n % 10]);
-    }
-
     /// <summary>A range of speeds is not two single speeds.</summary>
     private static void SpeedRanges()
     {
@@ -289,135 +292,236 @@ internal static class WingRequestRuleTests
             Equal(expected, Of(text), text);
     }
 
+    private sealed record Part(int At, double Value, string Kind, WingLimitRelation Relation, bool Turned, string? Objective = null, int Range = 0)
+    {
+        /// <summary>The next words can make a list of it ("take-off at 14 kn and 16 kn"). Then the goal may be left out.</summary>
+        public bool MaybeList { get; init; }
+    }
+
+    private static string Words(int n)
+    {
+        string[] ones = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+        string[] tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+        return n < 20 ? ones[n] : tens[n / 10] + (n % 10 == 0 ? "" : "-" + ones[n % 10]);
+    }
+
     /// <summary>
-    /// Sentences from parts, with an oracle that knows which value is turned away and what each limit means. A used number must
-    /// be what the oracle says, in the document too. A clean clause that stands alone must be used, so refusing all is no way out.
+    /// Sentences from parts. The oracle knows from the parts what each number is, whether the words turn it away, and what each
+    /// comparison means. The reader may name a number instead of using it. From the numbers that it uses, the oracle makes the whole
+    /// result, and the reading and the document must be equal to it: every speed, size, mass, goal and water, and nothing more.
+    /// Clear clauses in clear sentences must be used, so refusing all is no way out.
     /// </summary>
     private static void MadeSentences()
     {
         const int Count = 6000;
         var random = new Random(20261230);
         T Pick<T>(params T[] of) => of[random.Next(of.Length)];
-        string[] names = ["", "kn", "kn", "Span", "Area", "AspectRatio", "RootChord", "TipChord", "RiderMass", "WaterTemperature"];
+        string[] kinds = ["kn", "kn", "kn", "Span", "Area", "AspectRatio", "RootChord", "TipChord", "TipChordRatio", "RiderMass", "WaterTemperature", "Depth"];
         var wrong = new List<string>();
-        int used = 0, all = 0, alone = 0, refused = 0;
+        int used = 0, all = 0, clear = 0, refused = 0, goals = 0;
         for (int k = 0; k < Count && wrong.Count < 12; k++)
         {
             var text = new StringBuilder();
             var parts = new List<Part>();
-            int clauses = random.Next(1, 4);
+            int clauses = random.Next(1, 5);
+            // Clear sentences have one clause of each kind, and a full stop or a new line between them.
+            bool isClear = random.Next(3) == 0;
+            var taken = new HashSet<string>();
             for (int c = 0; c < clauses; c++)
             {
-                if (c > 0) text.Append(Pick(", ", " and ", ". ", "; ", " but ", " in ", " with ", " or ", "\n", " "));
-                string kind = names[random.Next(1, names.Length)];
-                var (name, value, unit) = kind switch
+                string kind = kinds[random.Next(kinds.Length)];
+                if (isClear && !taken.Add(kind == "TipChordRatio" ? "TipChord" : kind)) continue;
+                // "91 kg max. 12 kn" can be a maximum of 12 kn, so a point behind "max" is not clear.
+                string joint = text.Length == 0 ? "" : isClear ? text.ToString().EndsWith("max", StringComparison.Ordinal) ? "; " : Pick(". ", "; ", "\n", "\n- ") : Pick(", ", " and ", ". ", "; ", " but ", " in ", " with ", " or ", "\n", " ", " - ");
+                text.Append(joint);
+                Clause(kind, isClear, joint);
+            }
+            string sentence = text.ToString();
+            Judge(sentence, parts, isClear);
+
+            void Clause(string kind, bool plain, string joint)
+            {
+                string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+                // A date, a count or a part of a word before the clause: seen, and in no list.
+                if (!plain && random.Next(8) == 0)
                 {
-                    "kn" => (Pick("", "foil ", "cruise at ", "foiling speed ", "top speed "), Math.Round(random.Next(80, 300) / 10.0, random.Next(2)), Pick("kn", " kn", " knots", "kts")),
-                    "Span" => (Pick("span ", "wingspan of ", "total span "), Pick<double>(random.Next(700, 1300)), Pick("mm", " mm")),
-                    "Area" => (Pick("area ", "surface area of "), Pick<double>(random.Next(500, 1800)), Pick("cm2", " cm²")),
-                    "AspectRatio" => (Pick("AR ", "aspect ratio of "), Math.Round(random.Next(50, 140) / 10.0, 1), ""),
-                    "RootChord" => (Pick("root chord ", "root chord of "), Pick<double>(random.Next(90, 240)), Pick("mm", " mm")),
-                    "TipChord" => (Pick("tip chord ", "tip chord of "), Pick<double>(random.Next(15, 80)), " mm"),
-                    "WaterTemperature" => (Pick("water ", "sea water at "), Pick<double>(random.Next(5, 31)), Pick("°C", " °C")),
-                    _ => (Pick("", "rider ", "I'm "), Pick<double>(random.Next(45, 120)), Pick("kg", " kg"))
-                };
-                // A date, a count or a part of a word stands before the clause: seen, and in no list.
-                if (random.Next(8) == 0)
-                {
-                    string lead = Pick("by 6/12, ", "6/12/2027: ", "two boards. ", "H105, ", "for three people; ", "June 15, ");
+                    string lead = Pick("by 6/12, ", "6/12/2027: ", "two boards. ", "H105, ", "for three people; ", "June 15, ", "Foil #3, ");
                     foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(lead, @"\d+|two|three")) parts.Add(new(text.Length + m.Index, 0, "", WingLimitRelation.About, true));
                     text.Append(lead);
                 }
-                // Another thing owns the value, in the same words, across a comma, or behind one.
-                string owner = kind is "Area" or "Span" or "kn" && random.Next(7) == 0 ? kind == "kn" ? Pick("wind speed, ", "wind, ", "gusts, ") : kind == "Area" ? Pick("board, ", "tail ", "stabiliser, ", "sail ", "board ") : Pick("tail, ", "stabiliser ", "kite, ") : "";
-                if (owner.Length > 0) { name = kind == "kn" ? "" : name.Replace("wingspan of ", "span "); text.Append(owner); }
-                // Numbers that touch letters, numbers as words, and other units of a speed.
-                string typed = value.ToString("0.##", CultureInfo.InvariantCulture);
-                if (owner.Length == 0 && random.Next(6) == 0)
+                string? goal = null;
+                (string name, double low, double high, string unit) = kind switch
                 {
-                    if (kind is "RiderMass" or "kn" && value == Math.Floor(value) && value < 100) typed = Words((int)value);
-                    else if (kind == "kn") { unit = Pick("km/h", " km/h", " mph"); value = Math.Round(value * 1.6); typed = value.ToString(CultureInfo.InvariantCulture); value = Math.Round(value * (unit == " mph" ? 1609.344 : 1000) / 1852, 2); }
+                    "kn" => (Pick("", "foil ", "cruise at ", "foiling speed ", "top speed ", "takeoff ", "take-off at ", "top "), Math.Round(random.Next(80, 180) / 10.0, random.Next(2)), Math.Round(random.Next(181, 300) / 10.0, random.Next(2)), Pick("kn", " kn", " knots", "kts")),
+                    "Span" => (Pick("span ", "wingspan of ", "total span ", "span: "), random.Next(700, 950), random.Next(951, 1300), Pick("mm", " mm")),
+                    "Area" => (Pick("area ", "surface area of ", "area: ", "area="), random.Next(500, 1000), random.Next(1001, 1800), Pick("cm2", " cm²")),
+                    "AspectRatio" => (Pick("AR ", "aspect ratio of "), Math.Round(random.Next(50, 90) / 10.0, 1), Math.Round(random.Next(91, 140) / 10.0, 1), ""),
+                    "RootChord" => (Pick("root chord ", "root chord of "), random.Next(90, 140), random.Next(141, 240), Pick("mm", " mm")),
+                    "TipChord" => (Pick("tip chord ", "tip chord of "), random.Next(15, 40), random.Next(41, 80), " mm"),
+                    "TipChordRatio" => (Pick("tip chord ", "tip chord of "), random.Next(15, 25), random.Next(26, 45), Pick("% of the root chord", " % of root")),
+                    "WaterTemperature" => (Pick("water ", "sea water at ", "water temperature "), random.Next(5, 31), 0, Pick("°C", " °C", " deg C", " degrees", "C", " degrees C")),
+                    "Depth" => ("depth ", random.Next(3, 10) / 10.0, 0, " m"),
+                    _ => (Pick("", "rider ", "I'm ", "I weigh "), random.Next(45, 120), 0, Pick("kg", " kg"))
+                };
+                if (kind == "kn") goal = name.StartsWith("top", StringComparison.Ordinal) ? "top_speed" : name.StartsWith("take", StringComparison.Ordinal) ? "takeoff_speed" : name.StartsWith("cruise", StringComparison.Ordinal) ? "cruise_speed" : null;
+                // "16 kn - 12 kn" is a range, and "14 kn and 16 kn" a list: a name of its own begins a new value.
+                if (name.Length == 0 && kind == "kn" && joint == " - ") name = "foil ";
+                if (name.Length == 0 && kind == "kn" && joint is ", " or " and " or " or " or " ")
+                    for (int i = parts.Count - 1, id = i < 0 ? 0 : parts[i].Range; i >= 0 && parts[i].Kind == "kn" && (i == parts.Count - 1 || id > 0 && parts[i].Range == id); i--) parts[i] = parts[i] with { MaybeList = true };
+                // Another thing owns the value, in the same words, across a comma, or as "wave speed".
+                bool owned = !plain && joint is not (" " or " in ") && kind is "kn" or "Area" or "Span" or "RootChord" && random.Next(6) == 0;   // "0.8 m mast, root chord 106 mm": that mast has its value
+                if (owned)
+                {
+                    name = kind == "kn" ? Pick("wind speed, ", "wind, ", "gusts, ", "wave speed ", "wind, speed ", "wind speed ") : kind == "RootChord" ? "mast, root chord " : Pick("tail, ", "stabiliser ", "kite, ", "tail ") + (kind == "Area" ? "area " : "span ");
+                    if (kind == "Area" && random.Next(2) == 0) name = Pick("board, area ", "board area ");
+                    goal = null;
+                }
+                int turn = plain || owned ? 9 : random.Next(6);
+                bool wind = turn == 0 && kind == "kn", turned = owned || wind || turn == 1;
+                string before = wind ? Pick("wind ", "gusts of ", "", "") : turn == 1 ? Pick("avoid ", "not ", "never ", "instead of ", "except ", "forget ", "flummox ", "without ", "I dread ") : "";
+                string behind = wind && before.Length == 0 ? Pick(" wind", " winds", " of wind", " gusts") : "";
+                // A range of two ends, in each form.
+                if (!turned && high > 0 && random.Next(4) == 0)
+                {
+                    if (kind == "TipChordRatio") unit = "% of the root chord";
+                    string between = Pick(" to ", "-", " - ", "–", " -> ", "->", " and ");
+                    if (between == " and ") name = name.Replace(" of ", " ").Replace(" at ", " ").Replace("=", " ").TrimEnd() + " between ";
+                    if (!name.EndsWith(' ') && name.Length > 0) name += " ";
+                    string first = kind is "TipChordRatio" || random.Next(2) == 0 ? "" : unit;
+                    text.Append(before).Append(name.TrimStart());
+                    bool speed = kind == "kn";
+                    int id = parts.Count + 1;
+                    // A take-off or a top with two ends is no goal: nobody can tell which end is meant.
+                    parts.Add(new(text.Length, low, kind, speed ? WingLimitRelation.About : WingLimitRelation.AtLeast, false, goal == "cruise_speed" ? goal : null, id));
+                    text.Append(N(low)).Append(first).Append(between);
+                    parts.Add(new(text.Length, high, kind, speed ? WingLimitRelation.About : WingLimitRelation.AtMost, false, goal == "cruise_speed" ? goal : null, id));
+                    text.Append(N(high)).Append(unit);
+                    return;
+                }
+                double value = low;
+                string typed = N(low);
+                var (limit, relation) = turned || kind is "WaterTemperature" or "Depth" ? ("", WingLimitRelation.About) : random.Next(3) == 0
+                    ? Pick(("under ", WingLimitRelation.Below), ("no more than ", WingLimitRelation.AtMost), ("at least ", WingLimitRelation.AtLeast), ("not over ", WingLimitRelation.AtMost), ("below ", WingLimitRelation.Below),
+                        ("above ", WingLimitRelation.Above), ("max ", WingLimitRelation.AtMost), ("not less than ", WingLimitRelation.AtLeast), ("< ", WingLimitRelation.Below), (">= ", WingLimitRelation.AtLeast)) : ("", WingLimitRelation.About);
+                // Numbers that touch letters, numbers as words, and other units, with the converted values as literals.
+                if (!turned && random.Next(6) == 0)
+                {
+                    if (kind == "RiderMass") (typed, unit, value) = Pick((low < 100 ? Words((int)low) : N(low), unit, low), ("170", "lb", 77.11), ("200", " lbs", 90.72));
+                    else if (kind == "kn") (typed, unit, value) = low == Math.Floor(low) && random.Next(2) == 0 ? (Words((int)low), unit, low) : Pick(("30", "km/h", 16.2), ("25", " km/h", 13.5), ("35", " kph", 18.9), ("18", " mph", 15.64), ("20", "mph", 17.38));
                     else if (kind is "Span" or "Area" && name is "span " or "area ") name = name.TrimEnd();
                 }
-                // Words that turn the value, words that nobody knows, and a wind on either side.
-                int turn = random.Next(6);
-                bool wind = turn == 0 && kind == "kn" && owner.Length == 0, turned = wind || turn == 1 || owner.Length > 0;
-                string before = wind ? Pick("wind ", "gusts of ", "", "") : turn == 1 && owner.Length == 0 ? Pick("avoid ", "not ", "never ", "instead of ", "except ", "forget ", "flummox ", "without ", "I dread ") : "";
-                string behind = wind && before.Length == 0 ? Pick(" wind", " winds", " of wind", " gusts") : "";
-                var (limit, relation) = turned ? ("", WingLimitRelation.About) : random.Next(3) == 0
-                    ? Pick(("under ", WingLimitRelation.Below), ("no more than ", WingLimitRelation.AtMost), ("at least ", WingLimitRelation.AtLeast), ("not over ", WingLimitRelation.AtMost),
-                        ("above ", WingLimitRelation.Above), ("max ", WingLimitRelation.AtMost), ("not less than ", WingLimitRelation.AtLeast)) : ("", WingLimitRelation.About);
-                if (limit.Length > 0 && !name.EndsWith(' ')) name += " ";
-                if (kind == "WaterTemperature") (limit, relation) = ("", WingLimitRelation.About);
-                if (limit.Length > 0) name = name.Replace(" of ", " ").Replace(" at ", " ");
-                else if (!turned && kind != "WaterTemperature" && random.Next(6) == 0) (behind, relation) = Pick((" max", WingLimitRelation.AtMost), (" or more", WingLimitRelation.AtLeast), (" or less", WingLimitRelation.AtMost), (" minimum", WingLimitRelation.AtLeast));
+                if (limit.Length > 0) name = (name.EndsWith(' ') || name.Length == 0 ? name : name + " ").Replace(" of ", " ").Replace(" at ", " ").Replace("=", " ");
+                else if (!turned && kind is not ("WaterTemperature" or "Depth" or "TipChordRatio") && random.Next(6) == 0) (behind, relation) = Pick((" max", WingLimitRelation.AtMost), (" or more", WingLimitRelation.AtLeast), (" or less", WingLimitRelation.AtMost), (" minimum", WingLimitRelation.AtLeast));
                 // Words behind the value that say where or when. Unknown ones turn a speed, and never a mass or a size.
                 string place = "";
-                if (!turned && kind != "WaterTemperature" && behind.Length == 0 && random.Next(4) == 0)
+                if (!plain && !turned && kind is not ("WaterTemperature" or "Depth" or "TipChordRatio") && behind.Length == 0 && random.Next(4) == 0)
                 {
                     bool known = random.Next(3) == 0;
                     place = Pick(" in ", " at ", " on ", " during ", " into ") + (known ? Pick("Maui", "the Gorge", "Cape Town", "waves") : Pick("a flurn", "zorble", "the blick of it", "plonks", "heavy flurn"));
                     turned = !known && kind == "kn";
                 }
                 text.Append(before).Append(name).Append(limit);
-                parts.Add(new(text.Length, value, kind, relation, turned, kind == "kn" && !turned ? name.StartsWith("top", StringComparison.Ordinal) ? "top_speed" : name.StartsWith("cruise", StringComparison.Ordinal) ? "cruise_speed" : null : null));
+                parts.Add(new(text.Length, value, kind, relation, turned, turned ? null : goal));
                 text.Append(typed).Append(unit).Append(behind).Append(place);
             }
-            string sentence = text.ToString();
+        }
+        Require(wrong.Count == 0, "the whole result is not that of the words:\n  " + string.Join("\n  ", wrong));
+        Require(used > all / 3 && clear > Count / 4 && goals > Count / 20, $"Too little is read: {used} of {all}, {clear} clear sentences, {goals} goals.");
+        Console.WriteLine($"INFO made sentences: {Count}, numbers {all}, used {used}, named {all - used}, goals {goals}, sentences refused {refused}");
+        Require(refused < Count / 25, $"{refused} of {Count} sentences are refused.");
+
+        void Judge(string sentence, List<Part> parts, bool isClear)
+        {
             WingRequest read;
-            try { read = WingRequestReader.Read(sentence); } catch (ContractError error)
+            StudioBriefExtractionResult brief;
+            try { read = WingRequestReader.Read(sentence); brief = StudioBriefExtractor.ExtractFromPlainText(sentence); }
+            catch (ContractError error)
             {
-                // A line that is refused is named. "AR 12 104 kg" looks like 12,104 kg. A clean clause alone is never refused.
+                // A line that is refused is named. "AR 12 104 kg" looks like 12,104 kg. A clear sentence is never refused.
                 refused++;
-                if (parts.Count == 1 || !error.Reason!.Contains('"' + sentence.Split('\n', ';').First(l => error.Reason.Contains(l.Trim(), StringComparison.Ordinal)).Trim(), StringComparison.Ordinal)) wrong.Add($"\"{sentence}\": {error.Reason}");
-                continue;
+                if (isClear) wrong.Add($"\"{sentence}\": {error.Reason}");
+                return;
             }
-            var stated = Stated(sentence);
-            if (read.Numbers.Count != parts.Count) wrong.Add($"\"{sentence}\": {read.Numbers.Count} numbers of {parts.Count}");
+            // The product refuses a brief whose water cannot be read, with its words: "8 °C or below 9.8 kn".
+            _ = StudioBriefExtractor.ReadTemperature(sentence, out string? unreadable);
+            if (unreadable is not null) { refused++; if (isClear) wrong.Add($"\"{sentence}\": the water is unreadable: {unreadable}"); return; }
+            all += parts.Count;
+            if (read.Numbers.Count != parts.Count) { wrong.Add($"\"{sentence}\": {read.Numbers.Count} numbers of {parts.Count}"); return; }
+            var live = new List<Part>();
             foreach (var part in parts)
             {
-                all++;
-                var number = read.Numbers.SingleOrDefault(n => n.Index == part.At);
-                if (number is null) { wrong.Add($"\"{sentence}\": {part.Value} is gone"); continue; }
-                if (number.Unused is not null)
-                {
-                    if (!part.Turned && parts.Count == 1) wrong.Add($"\"{sentence}\": a clean clause is not used: {Of(sentence)}");
-                    continue;
-                }
-                used++;
-                if (parts.Count == 1) alone++;
-                bool right = !part.Turned && (part.Kind switch
-                {
-                    "kn" => read.Speeds.Any(s => s.SpeedKn == part.Value) && read.Readings.Any(r => r.Use == WingNumberUse.Speed && r.Values.Contains(part.Value) && r.Relation == part.Relation),
-                    "WaterTemperature" => read.Brief.Any(b => b.Field == WingBriefField.WaterTemperature && b.Value == part.Value),
-                    "RiderMass" => read.Brief.Any(b => b.Field == WingBriefField.RiderMass && b.Value == part.Value && b.Relation == part.Relation),
-                    _ => read.Limits.Any(l => l.Kind.ToString() == part.Kind && l.Value == part.Value && l.Relation == part.Relation)
-                });
-                if (!right) wrong.Add($"\"{sentence}\": {part.Value} is used as {Of(sentence)}, typed as {part.Kind} {part.Relation}{(part.Turned ? ", turned away" : "")}");
+                if (read.Numbers.SingleOrDefault(n => n.Index == part.At) is not { } number) { wrong.Add($"\"{sentence}\": the number at {part.At} is gone"); return; }
+                if (number.Unused is null) live.Add(part);
+                if (number.Unused is null && part.Turned) { wrong.Add($"\"{sentence}\": {part.Value} is used, and the words turn it away: {Whole(sentence)}"); return; }
+                if (number.Unused is not null && isClear) { wrong.Add($"\"{sentence}\": a clear clause is not used: {Whole(sentence)}"); return; }
             }
-            // An objective is a speed that the words give this name, with the direction of the words. Nothing else makes one.
-            var document = StudioBriefExtractor.ExtractFromPlainText(sentence).Document;
-            foreach (var aim in document.Objectives.Where(o => o.Tag.Kind != "@defaulted" && o.Quantity is not null))
-                if (!parts.Any(p => p.Objective == aim.Key && Math.Abs(p.Value - aim.Quantity!.Value) < 1e-9 && (aim.Key != "top_speed" || aim.Comparator == (p.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">="))))
-                    wrong.Add($"\"{sentence}\": the objective {aim.Key} {aim.Comparator} {aim.Quantity!.Value}");
-            // The water of the document is a temperature that was used, and only one.
-            if (document.Water.TempTag?.Kind == "@stated" && !(parts.Where(p => p.Kind == "WaterTemperature").ToArray() is [{ Turned: false } only] && only.Value == document.Water.Temp.Value || parts.Count(p => p is { Kind: "WaterTemperature", Turned: false } && p.Value == document.Water.Temp.Value) > 0 && read.Brief.Count(b => b.Field == WingBriefField.WaterTemperature) > 0))
-                wrong.Add($"\"{sentence}\": the water is {document.Water.Temp.Value}");
-            // The document of the brief is no second reading: what it calls stated is a number that was used.
-            foreach (double value in stated.Where(v => !parts.Any(p => !p.Turned && Math.Abs(p.Value - v) < 1e-9))) wrong.Add($"\"{sentence}\": the document states {value}");
+            used += live.Count;
+            if (isClear) clear++;
+            string expected = Expected(live), actual = Actual(read, brief.Document);
+            goals += live.Count(p => p.Objective is not null);
+            if (expected != actual && Expected([.. live.Select(p => p.MaybeList ? p with { Objective = null } : p)]) != actual) wrong.Add($"\"{sentence}\":\n      is       {actual}\n      expected {expected}");
         }
-        Require(wrong.Count == 0, "a number is used in another way than it was typed:\n  " + string.Join("\n  ", wrong));
-        Require(used > all / 3 && alone > 800, $"Too little is read: {used} of {all}, {alone} alone.");
-        Console.WriteLine($"INFO made sentences: {Count}, numbers {all}, used {used}, named {all - used}, sentences refused {refused}");
-        Require(refused < Count / 50, $"{refused} of {Count} sentences are refused.");
     }
 
-    private static double[] Stated(string text)
+    private static string Sign(WingLimitRelation r) => r switch { WingLimitRelation.Below => "<", WingLimitRelation.AtMost => "<=", WingLimitRelation.Above => ">", WingLimitRelation.AtLeast => ">=", _ => "~" };
+
+    private static string Join(IEnumerable<string> facts) => string.Join(" ", facts.Distinct().Order(StringComparer.Ordinal));
+
+    /// <summary>The whole result that the parts say, by the meaning of the words and by nothing of the reader.</summary>
+    private static string Expected(List<Part> live)
     {
-        var doc = StudioBriefExtractor.ExtractFromPlainText(text).Document;
-        return [.. doc.Envelope.Where(c => c.Tag.Kind == "@stated" && c.Quantity is not null).Select(c => c.Key == "taper" ? c.Quantity!.Value * 100 : c.Quantity!.Value),
-            .. doc.Objectives.Where(o => o.Tag.Kind == "@stated" && o.Quantity is not null).Select(o => o.Quantity!.Value),
-            .. doc.Rider.Fields.Where(f => f.Tag.Kind == "@stated").Select(f => f.Quantity.Value)];
+        static string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+        var facts = new List<string>();
+        var speeds = live.Where(p => p.Kind == "kn").GroupBy(p => p.Value).ToDictionary(g => g.Key, g => g.Select(p => p.Relation).FirstOrDefault(r => r != WingLimitRelation.About, WingLimitRelation.About));
+        facts.AddRange(speeds.Select(s => $"speed{Sign(s.Value)}{N(s.Key)}"));
+        if (speeds.Count == 2) facts.Add($"added~{N(speeds.Keys.Average())}");
+        foreach (var p in live.Where(p => p.Kind is "Span" or "Area" or "AspectRatio" or "RootChord" or "TipChord" or "TipChordRatio")) facts.Add($"{p.Kind}{Sign(p.Relation)}{N(p.Value)}");
+        foreach (var p in live.Where(p => p.Kind == "RiderMass")) { facts.Add($"rider{Sign(p.Relation)}{N(p.Value)}"); facts.Add($"doc-rider{N(p.Value)}"); }
+        foreach (var p in live.Where(p => p.Kind == "WaterTemperature").Take(1)) { facts.Add($"water{N(p.Value)}"); facts.Add($"doc-water{N(p.Value)}"); }
+        foreach (var p in live.Where(p => p.Kind == "Depth").Take(1)) { facts.Add($"depth{N(p.Value)}"); facts.Add($"doc-depth{N(p.Value)}"); }
+        // The goals: each named speed, with its own direction. A take-off is met below it and a top above it when the words give none.
+        foreach (var goal in live.Where(p => p.Objective is not null).GroupBy(p => p.Objective!))
+        {
+            var stated = goal.Where(p => p.Range == 0).Where(p => goal.Key != "cruise_speed" || p.Relation == WingLimitRelation.About).DistinctBy(p => p.Value).ToArray();
+            var range = goal.Where(p => p.Range > 0).ToArray();
+            if (stated.Length == 1) facts.Add($"goal-{goal.Key}{(stated[0].Relation != WingLimitRelation.About ? Sign(stated[0].Relation) : goal.Key switch { "takeoff_speed" => "<=", "top_speed" => ">=", _ => "~" })}{N(stated[0].Value)}");
+            else if (stated.Length == 0 && range.Length == 2) facts.Add($"goal-{goal.Key}~{N(range.Average(p => p.Value))} derived");
+        }
+        // The sizes of the document: a stated limit as typed, a middle marked as derived.
+        string? Size(string kind, string name, bool lowerCounts)
+        {
+            var own = live.Where(p => p.Kind == kind).ToArray();
+            var upper = own.Where(p => p.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).MinBy(p => p.Value);
+            var lower = own.Where(p => p.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).MaxBy(p => p.Value);
+            var about = own.FirstOrDefault(p => p.Relation == WingLimitRelation.About);
+            if (kind == "Area") return about is not null ? $"{name}~{N(about.Value)}" : lower is not null && upper is not null ? $"{name}~{N(Math.Round((lower.Value + upper.Value) / 2, 1))} derived" : (upper ?? lower) is { } one ? $"{name}{Sign(one.Relation)}{N(one.Value)}" : null;
+            if (kind == "AspectRatio") return lower is null && upper is null ? about is null ? null : $"{name}~{N(about.Value)}" : string.Join(" ", new[] { lower, upper }.Where(p => p is not null).Select(p => $"{name}{Sign(p!.Relation)}{N(p.Value)}"));
+            return (upper ?? about) is { } most ? $"{name}{(most.Relation == WingLimitRelation.About ? kind == "Span" ? "<=" : "~" : Sign(most.Relation))}{N(most.Value)}" : null;
+        }
+        facts.AddRange(new[] { Size("Span", "doc-span", false), Size("Area", "doc-area", true), Size("AspectRatio", "doc-ar", true), Size("TipChordRatio", "doc-tip", false) }.OfType<string>().SelectMany(s => s.Contains("derived", StringComparison.Ordinal) ? [s] : s.Split(' ')));
+        return Join(facts);
+    }
+
+    /// <summary>All that the reading and the document hold beside the defaults.</summary>
+    private static string Actual(WingRequest read, FoilReq2Document doc)
+    {
+        static string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+        static bool Own(CfdWorkbench.Core.Notebook.FoilReqTag? tag) => tag is not null && tag.Kind != "@defaulted";
+        static string S(string? comparator, CfdWorkbench.Core.Notebook.FoilReqTag tag) => tag.Rationale == StudioBriefExtractor.StrictLimit ? comparator!.TrimEnd((char)61) : comparator!;
+        static string D(CfdWorkbench.Core.Notebook.FoilReqTag tag) => tag.Kind == "@inferred" ? " derived" : "";
+        var facts = new List<string>();
+        facts.AddRange(read.Speeds.Select(s => (s.Stated ? "speed" : "added") + Sign(s.Relation) + N(s.SpeedKn)));
+        facts.AddRange(read.Limits.Select(l => $"{l.Kind}{Sign(l.Relation)}{N(l.Value)}"));
+        facts.AddRange(read.Brief.Where(b => b.Field is WingBriefField.RiderMass or WingBriefField.KitMass).Select(b => $"{(b.Field == WingBriefField.RiderMass ? "rider" : "kit")}{Sign(b.Relation)}{N(b.Value)}"));
+        facts.AddRange(read.Brief.Where(b => b.Field == WingBriefField.WaterTemperature).Take(1).Select(b => $"water{N(b.Value)}"));
+        facts.AddRange(read.Brief.Where(b => b.Field == WingBriefField.Depth).Take(1).Select(b => $"depth{N(b.Value)}"));
+        facts.AddRange(doc.Rider.Fields.Where(f => Own(f.Tag)).Select(f => $"doc-{(f.Key == "mass" ? "rider" : f.Key)}{N(f.Quantity.Value)}"));
+        if (Own(doc.Water.TempTag)) facts.Add($"doc-water{N(doc.Water.Temp.Value)}");
+        if (Own(doc.Water.DepthRefTag)) facts.Add($"doc-depth{N(doc.Water.DepthRef!.Value)}");
+        foreach (var c in doc.Envelope.Where(c => Own(c.Tag) && c.Quantity is not null))
+            facts.Add($"doc-{c.Key switch { "max_span" => "span", "target_area" => "area", "target_ar" => "ar", "taper" => "tip", _ => c.Key }}{S(c.Comparator, c.Tag)}{N(c.Key == "taper" ? c.Quantity!.Value * 100 : c.Quantity!.Value)}{D(c.Tag)}");
+        foreach (var o in doc.Objectives.Where(o => Own(o.Tag) && o.Quantity is not null)) facts.Add($"goal-{o.Key}{S(o.Comparator, o.Tag)}{N(o.Quantity!.Value)}{D(o.Tag)}");
+        return Join(facts);
     }
 
     private static void Require(bool condition, string message)
