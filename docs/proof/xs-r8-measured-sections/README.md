@@ -149,4 +149,6 @@ the product is low by 5 to 13 %.
 
 **What it does not say.** One section, in air, at Re 2e5, at low turbulence. The flows that a wing drag states (Ncrit 2 and 4), Re near 1e6 and the cfdw sections were not judged. Nothing here is a factor that may be put on a drag of the product.
 
-**For the Owner:** the statement "within 3 % of XFOIL" of XS r7 and "8 % under two tunnels" of this study are both true, and they belong together. A person who reads the first alone will trust the drag too much.
+**The words beside a drag, by the CFD lens, exactly:** "Section drag: within 3 % of XFOIL for this section. On one other section (Eppler 387, in air, Re 200,000) XFOIL and this estimate both gave 8 % less drag than two wind tunnels. Not validated." The two statements belong together: a person who reads the first alone will trust the drag too much. They are true of a section only at the angles that XS r7 holds.
+
+**It is not the laminar bubble alone** (the CFD lens, who opened the source): Timmer, AIAA 2009-268, finds RFOIL, a relative of XFOIL, about 9 % low in drag for many NACA 63 and 64 sections at Re 3e6 to 9e6, where no such bubble rules the drag.
