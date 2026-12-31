@@ -1,3 +1,5 @@
+using CfdWorkbench.Tests;
+using System.Globalization;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -55,6 +57,9 @@ public static class TipCornerDesktopTests
     public static void RunHarnessOrder()
     {
         DesktopChecks.Check("PerfCeiling_FreeDrag_TwoOfThreeRunsDecide", CheckTwoOfThree);
+        DesktopChecks.Check("LaptopChecks_MedianOfThree_OneSlowSamplePassesTwoFail", CheckMedianOfThree);
+        DesktopChecks.Check("LaptopChecks_KnownMiss_IsPrintedAndMustNotGrow", CheckKnownMiss);
+        DesktopChecks.Check("LaptopChecks_List_NamesEachCheckOnce", CheckLaptopList);
         DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite",
             () => CheckRunsAlone(mode => mode == DesktopHarness.CeilingMode, DesktopHarness.CeilingMode, 1));
         // Track E8: a --uia-probe part reads keyboard focus and listens on the desktop from another process, so it needs the
@@ -83,6 +88,78 @@ public static class TipCornerDesktopTests
             }
             catch (InvalidOperationException) { failed = true; }
             if (failed != red || ran != expected) throw new InvalidOperationException($"runs {runs}: red {failed} after {ran} runs, expected {red} after {expected}");
+        }
+    }
+
+    private static void CheckMedianOfThree()
+    {
+        foreach (var (samples, red, expected) in new[] { ("ok ok ok", false, 3), ("over ok ok", false, 3), ("ok over ok", false, 3), ("ok over over", true, 3), ("over ok over", true, 3), ("over over over", true, 3), ("ok other", true, 2),
+            ("over over miss", true, 3), ("miss over over", true, 3), ("miss ok ok", false, 3), ("miss over ok", true, 3), ("ok miss miss", true, 3) })
+        {
+            string[] steps = samples.Split(' ');
+            int ran = 0;
+            string failure = "";
+            try
+            {
+                LaptopChecks.MedianOfThree("made", () =>
+                {
+                    string step = steps[ran++];
+                    if (step == "over") throw new BudgetException("a slow sample");
+                    if (step == "miss") throw new LoadMissException("a slow sample under load");
+                    if (step == "other") throw new InvalidOperationException("another failure");
+                });
+            }
+            catch (Exception error) when (error is InvalidOperationException or LoadMissException) { failure = error.Message; }
+            bool missed = failure == "a slow sample under load";
+            if (failure.Length > 0 != red || ran != expected || samples.EndsWith("other", StringComparison.Ordinal) && failure != "another failure" ||
+                missed != (samples is "miss over ok" or "ok miss miss"))
+                throw new InvalidOperationException($"samples {samples}: '{failure}' after {ran}, expected red {red} after {expected}");
+        }
+        // Three batches of 20, 45 and 45 ms hold six slow frames: a batch is judged by its median, and each frame stands in the line.
+        foreach (var (batch, red) in new[] { (new[] { 45.0, 20, 45 }, true), (new[] { 20.0, 45, 20 }, false) })
+        {
+            bool slow = false;
+            string printed;
+            var console = Console.Out;
+            var kept = new StringWriter();
+            Console.SetOut(kept);
+            try { LaptopChecks.MedianOfThree("batches", () => LaptopChecks.MedianBudget("frame", batch, 33)); }
+            catch (BudgetException) { slow = true; }
+            finally { Console.SetOut(console); printed = kept.ToString(); }
+            string each = "(" + string.Join(", ", batch.Select(ms => ms.ToString("F1", CultureInfo.InvariantCulture))) + ")";
+            if (slow != red || printed.Split(each).Length != 4)
+                throw new InvalidOperationException($"batches {each}: red {slow}, expected {red}, each frame printed in: {printed}");
+        }
+    }
+
+    private static void CheckKnownMiss()
+    {
+        foreach (var (ms, red, said) in new[] { (1900.0, false, "KNOWN MISS, a row"), (3001.0, true, "KNOWN MISS, a row"), (40.0, false, "make this check judge it") })
+        {
+            bool failed = false;
+            var console = Console.Out;
+            var kept = new StringWriter();
+            Console.SetOut(kept);
+            try { LaptopChecks.MedianOfThree("known", () => LaptopChecks.KnownMiss("toggle", ms, 50, 3000, "a row")); }
+            catch (BudgetException) { failed = true; }
+            finally { Console.SetOut(console); }
+            if (failed != red || !kept.ToString().Contains(said, StringComparison.Ordinal))
+                throw new InvalidOperationException($"{ms} ms: red {failed}, expected {red}, printed {kept}");
+        }
+    }
+
+    private static void CheckLaptopList()
+    {
+        if (LaptopChecks.Kind("T_TC_Perf_PlanHeldDragFrameMeasured") != "drag") throw new InvalidOperationException("the list was not read");
+        if (!LaptopChecks.MedianJudged("AnalysisLayers_WindowRendersAndPeersFollowVisibility")) throw new InvalidOperationException("the camera step is judged by one sample");
+        foreach (var (asked, hosted, bound) in new[] { (15.0, true, 60.0), (15.0, false, 15.0), (90.0, true, 90.0), (0.25, true, 0.25) })
+            if (LaptopChecks.HangBound(TimeSpan.FromSeconds(asked), hosted) != TimeSpan.FromSeconds(bound)) throw new InvalidOperationException($"a wait of {asked} s, hosted {hosted}, is not bounded at {bound} s");
+        foreach (string bad in new[] { "Desktop | --a | X", "Desktop | --a | X | slow", "Desktop | --a | X | timed\nDesktop | --b | X | timed" })
+        {
+            bool refused = false;
+            try { LaptopChecks.Read(bad.Split('\n')); }
+            catch (InvalidDataException) { refused = true; }
+            if (!refused) throw new InvalidOperationException("a bad list was read: " + bad);
         }
     }
 

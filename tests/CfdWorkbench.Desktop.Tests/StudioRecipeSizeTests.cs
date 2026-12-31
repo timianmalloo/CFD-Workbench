@@ -21,7 +21,9 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingRecipe_EachOutlineHoldsTheStatedArea", () => HoldsItsRanges("90 kg rider, area 850 to 900 cm2, span under 1000 mm, 12 to 18 kn"));
         DesktopChecks.Check("WingRecipe_WhatGivesWayIsNamed", GivesWay);
         DesktopChecks.Check("WingRecipe_AWingOutsideAConstraintIsNotPromoted", OutsideIsNotPromoted);
-        DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", TooLow);
+        // Two checks: together they took 65 s on a slow hosted runner, more than half of the limit of a suite.
+        DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", () => TooLow("90 kg rider, 8 to 22 kn, area 800 cm2, span under 950 mm"));
+        DesktopChecks.Check("WingRecipe_ASpeedTooLowInAListIsNamedAndTheWingIsOffered", () => TooLow("goals - 90 kg rider - 8 to 22 kn constraints - area 800 cm2 - span under 950 mm"));
         DesktopChecks.Check("WingRecipe_AStoredSearchSelectsNothing", StoredSearch);
         DesktopChecks.Check("WingRecipe_ASpeedStatedAsALimitBars", () => InStudio("90 kg rider, must fly at 8 kn, 15 kn and 20 kn, area 800 cm2, span under 950 mm", (studio, _) =>
             Require(studio.ActiveWingGoalSeek!.FeasibleCount == 0, "a wing is offered although 8 kn is a limit")));
@@ -158,33 +160,30 @@ internal static class StudioRecipeSizeTests
         Require(pane.Promote.IsEnabled, "a person may promote it by hand");
     });
 
-    private static void TooLow()
-    {
-        foreach (string text in new[] { "90 kg rider, 8 to 22 kn, area 800 cm2, span under 950 mm", "goals\n- 90 kg rider\n- 8 to 22 kn\nconstraints\n- area 800 cm2\n- span under 950 mm".Replace('\n', ' ') })
-            InStudio(text, (studio, receipt) =>
-            {
-                var offered = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
-                Require(offered.Length > 0, "no wing is offered: " + receipt);
-                Require(receipt.Contains("Your 8 kn is not met: it needs a lift coefficient of ", StringComparison.Ordinal) && receipt.Contains("The lift method trims this wing from ", StringComparison.Ordinal), receipt);
-                Require(!receipt.Contains("meets", StringComparison.OrdinalIgnoreCase) && !receipt.Contains("run /wing promote", StringComparison.Ordinal), "nothing says that the wing meets the brief: " + receipt);
-                var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
-                Require(refused.RefusalCode == "WING-SPEED-NOT-MET" && refused.ReceiptLine.Contains("8 kn", StringComparison.Ordinal), "a promotion names the speed: " + refused.ReceiptLine);
-                // One button alone promotes it, and it names the speed (Ruling 426 D1).
-                var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
-                Wait(pane.PreviewReady);
-                WaitIdle();
-                Require(pane.Promote.IsEnabled && Equals(pane.Promote.Content, "Promote, although 8 kn is not met"), "the button: " + pane.Promote.Content);
-                Require(!pane.NextActions.ActionButtons[0].IsEnabled, "a second button promotes it without the speed");
-                var applied = new TaskCompletionSource<StudioCommandOutcome>();
-                studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
-                pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var promoted = Wait(applied.Task);
-                WaitIdle();
-                Require(promoted.MutatedGeometry && promoted.ReceiptLine.Contains("8 kn is not met", StringComparison.Ordinal), "the promotion: " + promoted.ReceiptLine);
-                var typed = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
-                Require(typed.RefusalCode == "WING-SPEED-NOT-MET", $"the button opened the typed command too: {typed.RefusalCode} {typed.ReceiptLine}");
-            });
-    }
+    private static void TooLow(string text) =>
+        InStudio(text, (studio, receipt) =>
+        {
+            var offered = studio.ActiveWingGoalSeek!.Candidates.Where(c => c.Feasible).ToArray();
+            Require(offered.Length > 0, "no wing is offered: " + receipt);
+            Require(receipt.Contains("Your 8 kn is not met: it needs a lift coefficient of ", StringComparison.Ordinal) && receipt.Contains("The lift method trims this wing from ", StringComparison.Ordinal), receipt);
+            Require(!receipt.Contains("meets", StringComparison.OrdinalIgnoreCase) && !receipt.Contains("run /wing promote", StringComparison.Ordinal), "nothing says that the wing meets the brief: " + receipt);
+            var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
+            Require(refused.RefusalCode == "WING-SPEED-NOT-MET" && refused.ReceiptLine.Contains("8 kn", StringComparison.Ordinal), "a promotion names the speed: " + refused.ReceiptLine);
+            // One button alone promotes it, and it names the speed (Ruling 426 D1).
+            var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+            Wait(pane.PreviewReady);
+            WaitIdle();
+            Require(pane.Promote.IsEnabled && Equals(pane.Promote.Content, "Promote, although 8 kn is not met"), "the button: " + pane.Promote.Content);
+            Require(!pane.NextActions.ActionButtons[0].IsEnabled, "a second button promotes it without the speed");
+            var applied = new TaskCompletionSource<StudioCommandOutcome>();
+            studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
+            pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var promoted = Wait(applied.Task);
+            WaitIdle();
+            Require(promoted.MutatedGeometry && promoted.ReceiptLine.Contains("8 kn is not met", StringComparison.Ordinal), "the promotion: " + promoted.ReceiptLine);
+            var typed = Wait(studio.ExecuteCommandAsync("/wing promote " + offered[0].CandidateSlug));
+            Require(typed.RefusalCode == "WING-SPEED-NOT-MET", $"the button opened the typed command too: {typed.RefusalCode} {typed.ReceiptLine}");
+        });
 
     private static void Require(bool condition, string message)
     {

@@ -393,14 +393,20 @@ public static partial class PlanCanvasTests
             // Front: the selected station is a 3 px tick of the station colour at its span.
             var placed = controller.Surface!.Sections.FirstOrDefault(section => section.Eta == 0.35) ?? throw new Exception("The surface has no section at 0.35");
             var camera = front.Camera!.Value;
-            var (minimum, maximum) = WorkbenchController.SectionBounds(placed);
+            var (_, maximum) = WorkbenchController.SectionBounds(placed);
             var top = camera.Project(new Point3(camera.Target.X, placed.Upper[0].Y, maximum.Z), front.BandRect.Size);
-            var bottom = camera.Project(new Point3(camera.Target.X, placed.Upper[0].Y, minimum.Z), front.BandRect.Size);
-            var middle = front.TranslatePoint(new Point(top.X, (top.Y + bottom.Y) / 2), fixture.Window)!.Value;
+            // The tick ends 6 px above the section. Its middle is no place to look: the curve and the dashed control polygon of the dihedral cross it.
+            var above = front.TranslatePoint(new Point(top.X, top.Y - 3), fixture.Window)!.Value;
             var station = fixture.Window.TryFindResource("PlanSelectionBrush", fixture.Window.ActualThemeVariant, out var value) && value is ISolidColorBrush brush
                 ? (brush.Color.R, brush.Color.G, brush.Color.B) : throw new Exception("PlanSelectionBrush is missing");
-            int run = StationRun(station, station, d => fixture.RgbAtWindow(Math.Round(middle.X) + d, Math.Round(middle.Y)));
-            if (run < 3) throw new Exception($"Front shows {run} px of station colour at the new station, not 3");
+            // The frame is drawn at 100 %, so at another scale of the window the edges can lie between two of its pixels: the width counts.
+            (byte R, byte G, byte B) Row(int d) => fixture.RgbAtWindow(Math.Floor(above.X) + d, Math.Floor(above.Y));
+            var ground = Row(-7);
+            double width = Enumerable.Range(-6, 13).Sum(d => (double)(Row(d).G - ground.G) / (station.G - ground.G));
+            string pixels = string.Join(" ", Enumerable.Range(-6, 13).Select(d => Row(d).G));
+            if (Math.Abs(width - 3) > 0.15) throw new Exception($"Front shows a tick of {width:F2} px at the new station, not 3: {pixels}");
+            int run = StationRun(station, station, Row);
+            if (fixture.Window.RenderScaling == 1 && run != 3) throw new Exception($"Front shows {run} full px of station colour at 100 %, not 3: {pixels}");
             // One Undo takes all of it back.
             controller.Undo();
             StationWait(fixture, () => StationDesktopTests.StationCount(controller) == 3, "the undo");
