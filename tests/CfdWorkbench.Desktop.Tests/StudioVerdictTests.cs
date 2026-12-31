@@ -132,6 +132,8 @@ internal static class StudioVerdictTests
             StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
             {
                 Do(studio, "/seed surf --acknowledge-flagged");
+                StudioDesktopTests.WaitIdle(controller, studio);
+                Require(studio.Viewport.Bundle is { IsLocalSynthesis: true, Provenance.DepthRefMeters: 0.4 }, $"without a brief the flow preview takes the preset of surf, as the verdict does: {studio.Viewport.Bundle?.Provenance.DepthRefMeters} m");
                 Do(studio, "/wing brief --discipline surf 90 kg rider, 10 to 18 kn, water 22 °C" + words);
                 Do(studio, "/wing strategize --structured-only");
                 string card = Do(studio, "/wing goal-seek --budget 1").ReceiptLine;

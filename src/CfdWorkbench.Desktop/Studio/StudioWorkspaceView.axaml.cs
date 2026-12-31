@@ -5116,7 +5116,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             double speedKn = 16.0;
             double alphaDeg = 3.5;
             double? loadN = null;
-            double depthM = 0.45;
+            // The depth of the verdict: the stated one, else the preset of the discipline.
+            double depthM = VerdictRequest() is { } request ? StudioLocalPoint.DepthOf(request).Meters : 0.45;
 
             if (StandingWingBrief is { } wb)
             {

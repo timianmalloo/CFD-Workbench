@@ -116,7 +116,7 @@ public static class StudioVerdictWords
     /// <summary>The drag names what its section was compared with (Ruling 431). One copy row, so that the state of each section can take its place here.</summary>
     public const string SectionCompared = "The section drag was compared with XFOIL, a calculation, and not with a measurement."; // COPY-2444
     public const string SharpEdge = "Computed for a sharp trailing edge; a built edge is not included."; // COPY-2445 (Ruling 431 D2)
-    public const string LiftWithoutViscosity = "Lift is computed without viscosity. Sections measured in air near Re 1e6 carried up to 15 % less lift per degree; the angle and the lowest speed may be higher."; // COPY-2446 (Ruling 433 D6)
+    public const string LiftWithoutViscosity = "Lift is computed without viscosity. Sections measured in air near Reynolds 1 million carried up to 15 % less lift per degree; the angle and the lowest speed may be higher."; // COPY-2446 (Ruling 433 D6)
     private const string RatioNote = "Lift-to-drag ratio of the front wing alone at this speed and angle; mast, fuselage and tail are not in it. The brief sets no target for it."; // COPY-2314
 
     /// <summary>

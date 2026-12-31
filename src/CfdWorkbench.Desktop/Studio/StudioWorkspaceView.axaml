@@ -1298,7 +1298,7 @@
                   </Grid>
                   <StackPanel x:Name="VerdictBusyPanel" IsVisible="False" Spacing="{StaticResource StackGap1}">
                     <ProgressBar x:Name="VerdictBusyBar" Maximum="100" AutomationProperties.Name="Local verdict progress" />
-                    <TextBlock x:Name="VerdictBusyText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="VerdictBusyText" TextWrapping="Wrap" />
                   </StackPanel>
                   <TextBlock x:Name="VerdictPointText" Classes="pnl-head" TextWrapping="Wrap" IsVisible="False" />
                   <TextBlock x:Name="VerdictSummaryText"
