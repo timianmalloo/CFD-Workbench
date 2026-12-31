@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -554,8 +555,7 @@ public static class StudioViewportTests
             throw new Exception($"Expected 2 hotspot pins, got {frameStats.HotspotPinCount}.");
         if (!frameStats.SlicePlaneRendered || !frameStats.HasSliceHandleHitTarget)
             throw new Exception("Slice plane was not rendered in full frame.");
-        if (frameStats.BuildDurationMs > 250.0)
-            throw new Exception($"Viewport frame build took {frameStats.BuildDurationMs:F2} ms (> 250 ms budget).");
+        LaptopChecks.Budget("viewport frame build", frameStats.BuildDurationMs, 250);
         if (string.IsNullOrWhiteSpace(frameStats.DeflectionDisclosureCaption) ||
             !frameStats.DeflectionDisclosureCaption.Contains("inferred", StringComparison.OrdinalIgnoreCase) ||
             !frameStats.DeflectionDisclosureCaption.Contains("sizing", StringComparison.OrdinalIgnoreCase))
@@ -1099,8 +1099,7 @@ public static class StudioViewportTests
         }
         var stats = frames.MinBy(frame => frame.BuildDurationMs)!;
         Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={stats.MeshTriangleCount} build_ms={stats.BuildDurationMs:F2} samples_ms={string.Join(",", frames.Select(f => f.BuildDurationMs.ToString("F2")))}");
-        if (stats.BuildDurationMs > 33.0)
-            throw new Exception($"50k-triangle orbit frame build took {stats.BuildDurationMs:F2} ms (> 33.0 ms 30-fps budget).");
+        LaptopChecks.Budget("50k-triangle orbit frame build (30 fps)", stats.BuildDurationMs, 33);
     }
 
     private static unsafe (byte R, byte G, byte B) SampleRgb(RenderTargetBitmap bitmap, int x, int y)

@@ -1,0 +1,18 @@
+# The checks that a join runs on the laptop, although the rest of their harness may run on a hosted runner (Rulings 433 D5, 436).
+# project | mode | check | kind
+#   timed: a wall-clock budget. Three samples, the median is judged, every figure is printed. A hosted run leaves it out.
+#   drag:  a wall-clock budget with the rule of Ruling 426 D4. A hosted run leaves it out.
+#   gpu:   takes the hardware adapter when there is one. A hosted run has it too, on the software adapter; here it must be the GPU.
+# tools/laptop-checks.sh runs exactly these and is red for each one that does not pass, so no check is in neither place.
+# The readiness checks are not here: tools/readiness-ring.sh runs them on the laptop.
+Desktop | --studio-desktop | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench | timed
+Desktop | --studio-desktop | StudioDesktop_CtrlBackslashToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench | timed
+Desktop | --controller-shell | Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive | timed
+Desktop | --studio-viewport | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget | timed
+Desktop | --studio-viewport | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget | timed
+Desktop | --perf-ceilings | T_TC_Perf_PlanHeldDragFrameMeasured | drag
+Analysis | - | LiveGpu_HardwareAndWarpCreation_ExecutesRealD3Q19StepsWithZeroNaNs | gpu
+Analysis | - | LiveGpu_PositiveLiftSlopeAndCavitationResponse | gpu
+Analysis | - | LiveGpu_HotSwapGeometryAndAlpha_PreservesWakeWithoutReset | gpu
+Analysis | - | LiveGpu_AllFivePresetCollectionsAndSlashVisualizeParser | gpu
+Analysis | - | LiveGpu_PitchYawAttitudeAnd2DSliceForceVectors | gpu

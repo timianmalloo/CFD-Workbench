@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -920,8 +921,7 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("new MainWindow(null, startInStudio: true) did not activate Studio.");
             if (!studioWin.StudioView.IsVisible || studioWin.Shell.DockHost.IsVisible || studioWin.Shell.ActivityRail.IsVisible)
                 throw new InvalidOperationException("Studio mount did not hide DockHost/ActivityRail or show StudioView.");
-            if (studioMountClock.Elapsed.TotalMilliseconds > 200.0)
-                throw new InvalidOperationException($"Studio mount took {studioMountClock.Elapsed.TotalMilliseconds:F2} ms (> 200 ms budget).");
+            LaptopChecks.Budget("Studio mount", studioMountClock.Elapsed.TotalMilliseconds, 200);
         }
         finally
         {
@@ -983,8 +983,7 @@ public static class StudioDesktopTests
 
             if (window.IsStudioActive || !window.Shell.DockHost.IsVisible)
                 throw new InvalidOperationException("Ctrl+\\ did not switch from Studio to Manual Workbench.");
-            if (bestToManualMs >= 50.0)
-                throw new InvalidOperationException($"Toggle to Manual Workbench took {bestToManualMs:F2} ms (>= 50 ms budget).");
+            LaptopChecks.Budget("toggle to Manual Workbench", bestToManualMs, 50, orEqual: true);
 
             // Manual Workbench PropertiesPane reflects the Studio edit on the shared controller
             double manualSpanMm = (window.Shell.Controller.Estimates?.SpanMeters ?? 0.0) * 1000.0;
@@ -1025,8 +1024,7 @@ public static class StudioDesktopTests
 
             if (!window.IsStudioActive || !window.StudioView.IsVisible)
                 throw new InvalidOperationException("Second Ctrl+\\ did not return to CFD Studio.");
-            if (bestToStudioMs >= 50.0)
-                throw new InvalidOperationException($"Toggle to Studio took {bestToStudioMs:F2} ms (>= 50 ms budget).");
+            LaptopChecks.Budget("toggle to Studio", bestToStudioMs, 50, orEqual: true);
             if (studio.StreamEntries.Count <= entriesBeforeManual ||
                 !studio.StreamEntries.Any(e => e.Kind == "manual-edit"))
                 throw new InvalidOperationException("Manual Workbench edit did not append a 1-line CLI receipt upon returning to Studio (UX-STU-2).");

@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -55,6 +56,8 @@ public static class TipCornerDesktopTests
     public static void RunHarnessOrder()
     {
         DesktopChecks.Check("PerfCeiling_FreeDrag_TwoOfThreeRunsDecide", CheckTwoOfThree);
+        DesktopChecks.Check("LaptopChecks_MedianOfThree_OneSlowSamplePassesTwoFail", CheckMedianOfThree);
+        DesktopChecks.Check("LaptopChecks_List_NamesEachCheckOnce", CheckLaptopList);
         DesktopChecks.Check("Spawn_CeilingCheckRunsAloneAfterEveryParallelSuite",
             () => CheckRunsAlone(mode => mode == DesktopHarness.CeilingMode, DesktopHarness.CeilingMode, 1));
         // Track E8: a --uia-probe part reads keyboard focus and listens on the desktop from another process, so it needs the
@@ -83,6 +86,40 @@ public static class TipCornerDesktopTests
             }
             catch (InvalidOperationException) { failed = true; }
             if (failed != red || ran != expected) throw new InvalidOperationException($"runs {runs}: red {failed} after {ran} runs, expected {red} after {expected}");
+        }
+    }
+
+    private static void CheckMedianOfThree()
+    {
+        foreach (var (samples, red, expected) in new[] { ("ok ok ok", false, 3), ("over ok ok", false, 3), ("ok over ok", false, 3), ("ok over over", true, 3), ("over ok over", true, 3), ("over over over", true, 3), ("ok other", true, 2) })
+        {
+            string[] steps = samples.Split(' ');
+            int ran = 0;
+            string failure = "";
+            try
+            {
+                LaptopChecks.MedianOfThree("made", () =>
+                {
+                    string step = steps[ran++];
+                    if (step == "over") throw new BudgetException("a slow sample");
+                    if (step == "other") throw new InvalidOperationException("another failure");
+                });
+            }
+            catch (InvalidOperationException error) { failure = error.Message; }
+            if (failure.Length > 0 != red || ran != expected || samples.EndsWith("other", StringComparison.Ordinal) && failure != "another failure")
+                throw new InvalidOperationException($"samples {samples}: '{failure}' after {ran}, expected red {red} after {expected}");
+        }
+    }
+
+    private static void CheckLaptopList()
+    {
+        if (LaptopChecks.Kind("T_TC_Perf_PlanHeldDragFrameMeasured") != "drag") throw new InvalidOperationException("the list was not read");
+        foreach (string bad in new[] { "Desktop | --a | X", "Desktop | --a | X | slow", "Desktop | --a | X | timed\nDesktop | --b | X | timed" })
+        {
+            bool refused = false;
+            try { LaptopChecks.Read(bad.Split('\n')); }
+            catch (InvalidDataException) { refused = true; }
+            if (!refused) throw new InvalidOperationException("a bad list was read: " + bad);
         }
     }
 

@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using CfdWorkbench.Desktop;
 using CfdWorkbench.Core;
 using CfdWorkbench.Persistence;
@@ -1206,6 +1207,13 @@ namespace CfdWorkbench.Desktop.Tests
             // After the selector, so a prefix counts as matched in every part and a subset run splits like a full one.
             if (part is { } p && registered++ % p.Count != p.Index - 1) return;
             ran++;
+            if (LaptopChecks.LeftToTheLaptop(name))
+            {
+                Console.WriteLine("SKIP " + name + " laptop-only");
+                return;
+            }
+            Action body = assertion;
+            if (LaptopChecks.Kind(name) == "timed") assertion = () => LaptopChecks.MedianOfThree(name, body);
             if (firstCheck == 0) firstCheck = System.Diagnostics.Stopwatch.GetTimestamp();
             RecordInFlight(name);
             // Test-runner boundary: report unexpected exceptions as failures and continue. The STACK line keeps a one-off

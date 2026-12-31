@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -350,8 +351,9 @@ public static class StationDesktopTests
             }
             task.GetAwaiter().GetResult();
             Console.WriteLine($"INFO preview-off-thread returned in {returned} ms, {ticks} dispatcher ticks during the plan, worst gap {worstGap} ms, total {clock.ElapsedMilliseconds} ms");
-            Require(ticks >= 20 && worstGap < 400, $"The dispatcher was starved during the preview: {ticks} ticks, worst gap {worstGap} ms");
+            Require(ticks >= 20, $"The dispatcher was starved during the preview: {ticks} ticks, worst gap {worstGap} ms");
             Require(!controller.SliceChecking && controller.Flyout is not null, "The press left Checking without a flyout");
+            LaptopChecks.Budget("worst gap of the dispatcher during the preview", worstGap, 400, orEqual: true);
         });
 
         DesktopChecks.Check("Controller_PromoteApply_ReusesStoredPlan_NoSecondMeasurement", () =>
