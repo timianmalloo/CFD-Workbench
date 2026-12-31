@@ -29,6 +29,12 @@ public sealed record WingEstimates(
     /// <summary>The tip chord before the corners are rounded. A stated tip chord or taper means this one; <see cref="TipChordMeters"/> is the flat end that the rounding leaves.</summary>
     public double TipChordBeforeRoundingMeters { get; init; } = TipChordMeters;
 
+    /// <summary>
+    /// What is not settled of the integral behind <see cref="MacMeters"/>, over that integral. Null where every piece settled to nine digits of its
+    /// own, which is the first rule; else the sum that the second rule holds under 1e-9.
+    /// </summary>
+    public double? MacUnsettledShare { get; init; }
+
     public static WingEstimates From(byte[] source, string basis, long generation)
     {
         var timer = Stopwatch.StartNew();
@@ -59,7 +65,8 @@ public sealed record WingEstimates(
             aspect, area, basis, generation, squared.Converged, new("estimates.compute", timer.Elapsed.TotalMilliseconds, intervals, squared.Iterations, outcome))
         {
             OverallSpanMeters = overallSpan,
-            TipChordBeforeRoundingMeters = TipCornerMath.CornerChordMeters(definition)
+            TipChordBeforeRoundingMeters = TipCornerMath.CornerChordMeters(definition),
+            MacUnsettledShare = squared.Unsettled
         };
     }
 
@@ -115,7 +122,26 @@ public sealed record WingEstimates(
     }
 
     // ∫leading·trailing dη mixes two parameterisations, so it is adaptive in η over both rails' knot images.
-    private static (double Integral, int Iterations, bool Converged) IntegrateSquare(Curve leading, Curve trailing, int exponent)
+    // The first rule asks nine digits of each piece alone. The piece at a rounded tip is a ten-thousandth of the whole and stands across the flow,
+    // so some wings fail there. Only then the second rule runs: what is left open may be 1e-9 of the WHOLE integral. A value of the first rule never changes.
+    private static (double Integral, int Iterations, bool Converged, double? Unsettled) IntegrateSquare(Curve leading, Curve trailing, int exponent)
+    {
+        var first = IntegrateSquare(leading, trailing, exponent, null);
+        if (first.Converged || !(first.Integral > 0)) return (first.Integral, first.Iterations, first.Converged, null);
+        const double Share = 1e-9;
+        var budget = new Budget(Share * first.Integral);
+        var second = IntegrateSquare(leading, trailing, exponent, budget);
+        return (second.Integral, second.Iterations, budget.Open <= budget.Allowed, budget.Open / first.Integral);
+    }
+
+    /// <summary>The absolute error that the whole integral may keep, and the measured differences of the parts that did not settle.</summary>
+    private sealed class Budget(double allowed)
+    {
+        internal double Allowed => allowed;
+        internal double Open { get; set; }
+    }
+
+    private static (double Integral, int Iterations, bool Converged) IntegrateSquare(Curve leading, Curve trailing, int exponent, Budget? budget)
     {
         var breaks = new List<double> { 0, 1 };
         void Images(Curve curve)
@@ -140,7 +166,7 @@ public sealed record WingEstimates(
                 // Exact substitution η = 1 − (1 − η_last)·sⁿ removes the tip's (1 − η)^{1/2} or ^{1/3} contact analytically.
                 // sⁿ⁻¹ is a product loop, not Math.Pow (Ruling 156).
                 double spanLen = 1.0 - previous;
-                piece = Adaptive(0.0, 1.0, s =>
+                piece = Piece(0.0, 1.0, spanLen, s =>
                 {
                     double power = 1.0;
                     for (int k = 1; k < exponent; k++) power *= s;
@@ -151,7 +177,7 @@ public sealed record WingEstimates(
             }
             else
             {
-                piece = Adaptive(previous, end, eta =>
+                piece = Piece(previous, end, end - previous, eta =>
                 {
                     double chord = OrdinateAt(trailing, eta) - OrdinateAt(leading, eta);
                     return chord * chord;
@@ -163,6 +189,10 @@ public sealed record WingEstimates(
             previous = end;
         }
         return (total, iterations, converged);
+
+        // Under the second rule a piece gets its share of the error by its length along the half span.
+        (double Value, int Iterations, bool Converged) Piece(double from, double to, double length, Func<double, double> f) =>
+            budget is null ? Adaptive(from, to, f) : Adaptive(from, to, f, budget.Allowed * length, depth: 0, budget);
     }
 
     // A short handle beside an anchor makes dη/du ≈ 0 at a piece end, so chord²(η) is near-singular there and the
@@ -174,22 +204,26 @@ public sealed record WingEstimates(
     private static (double Value, int Iterations, bool Converged) Adaptive(double start, double end, Func<double, double> f) =>
         Adaptive(start, end, f, tolerance: double.NaN, depth: 0);
 
-    private static (double Value, int Iterations, bool Converged) Adaptive(double start, double end, Func<double, double> f, double tolerance, int depth)
+    private static (double Value, int Iterations, bool Converged) Adaptive(double start, double end, Func<double, double> f, double tolerance, int depth, Budget? budget = null)
     {
         int[] orders = [4, 8, 12, 16];
-        double previous = Quadrature(orders[0], start, end, f);
+        double previous = Quadrature(orders[0], start, end, f), before = previous;
         for (int step = 1; step < orders.Length; step++)
         {
             double next = Quadrature(orders[step], start, end, f);
             double limit = double.IsNaN(tolerance) ? 1e-9 * Math.Max(Math.Max(Math.Abs(previous), Math.Abs(next)), 1e-30) : tolerance;
             if (Math.Abs(next - previous) <= limit) return (next, depth + step + 1, true);
-            previous = next;
+            (before, previous) = (previous, next);
         }
-        if (depth == MaxBisectionDepth) return (previous, depth + orders.Length, false);
+        if (depth == MaxBisectionDepth)
+        {
+            if (budget is not null) budget.Open += Math.Abs(previous - before);
+            return (previous, depth + orders.Length, false);
+        }
         double childTolerance = 0.5 * (double.IsNaN(tolerance) ? 1e-9 * Math.Max(Math.Abs(previous), 1e-30) : tolerance);
         double mid = 0.5 * (start + end);
-        var left = Adaptive(start, mid, f, childTolerance, depth + 1);
-        var right = Adaptive(mid, end, f, childTolerance, depth + 1);
+        var left = Adaptive(start, mid, f, childTolerance, depth + 1, budget);
+        var right = Adaptive(mid, end, f, childTolerance, depth + 1, budget);
         return (left.Value + right.Value, Math.Max(left.Iterations, right.Iterations), left.Converged && right.Converged);
     }
 

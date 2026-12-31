@@ -44,6 +44,8 @@ internal static class WingRecipeSizeTests
         Check("WingRecipe_NoOfferedWingHasAStepAtItsTip", NoStep);
         Check("WingRecipe_AnOwnWingWithASharpBendIsMeasuredWithTheWord", OwnBend);
         Check("WingEllipse_TheOutlineIsWhatTheWordsSay", Ellipse);
+        Check("WingRecipe_EveryRoundedWingHasAMeanChord", MeanChord);
+        Check("WingRecipe_AMeanChordThatStoodKeepsItsBits", MeanChordBits);
         Check("WingEllipse_TheWordsChooseIt", EllipseWords);
         Check("WingEllipse_IsOfferedAndNotOrdered", EllipseOffered);
         Check("WingEllipse_OnlyTipStripsAreLeftUnjudged", TipSwept);
@@ -394,6 +396,65 @@ internal static class WingRecipeSizeTests
         var used = WingOutlineWords.UsedOf(wishes);
         Equal(3, used.Count, string.Join(" | ", used));
         Equal(false, used.Any(w => w.Contains("gull", StringComparison.OrdinalIgnoreCase) || w.Contains("rounded", StringComparison.OrdinalIgnoreCase) || w.Contains("taper", StringComparison.OrdinalIgnoreCase)), string.Join(" | ", used));
+    }
+
+    /// <summary>
+    /// A stored run may lean on a mean chord, so a value that stood before the second rule keeps its bits: the example files, and the recipes of
+    /// every discipline with sharp and with rounded tips. The digest was taken on the state before (589c0db6).
+    /// </summary>
+    private static void MeanChordBits()
+    {
+        var lines = new List<string>();
+        void Add(string name, byte[] source)
+        {
+            var e = WingEstimates.From(source, "check", 0);
+            if (e.MacUnsettledShare is null && double.IsFinite(e.MacMeters)) lines.Add($"{name} {BitConverter.DoubleToInt64Bits(e.MacMeters):x16}");
+        }
+        foreach (string file in Directory.GetFiles(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "examples", "foildsl"), "*.foil").Order(StringComparer.Ordinal))
+            try { Add(Path.GetFileName(file), File.ReadAllBytes(file)); } catch (ContractError) { }   // an example of a refusal is no wing
+        foreach (string discipline in new[] { "surf", "wingfoil-freeride", "pump", "downwind", "wingfoil-race" })
+            foreach (string tips in new[] { "", ", rounded tips" })
+                for (int area = 700; area <= 1300; area += 100)
+                    foreach (var wing in new OfflineWingStrategist().Strategize(Brief(discipline, $"90 kg rider, 12 to 20 kn, area {area} cm2, span under 1100 mm{tips}"), candidateCount: 4).Candidates)
+                        Add($"{discipline}{tips} {area} {wing.CandidateSlug}", Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)));
+        string digest = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", lines)));
+        Console.WriteLine($"INFO mean chord bits: {lines.Count} wings, {digest}");
+        Equal(true, lines.Count > 200, "wings with a value: " + lines.Count);
+        Equal("a07d5ad0323d6e47221072e0aefcb9b55c0f1181523d07bf17e501d34050123a", digest, "the bits of the mean chords that stood");
+    }
+
+    /// <summary>The mean aerodynamic chord of a wing with rounded corners, over many sizes, against a plain sum over the outline that this check makes itself.</summary>
+    private static void MeanChord()
+    {
+        var missing = new List<string>();
+        int n = 0;
+        double worst = 0;
+        int second = 0;
+        for (int area = 600; area <= 1400; area += 20)
+            foreach (var wing in new OfflineWingStrategist().Strategize(EllipseBrief("surf", $"surf, 90 kg rider, 10 to 20 kn, sheared ellipse, rounded tips, area {area} cm2, span under 1100 mm")).Candidates)
+            {
+                byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+                var estimates = WingEstimates.From(source, "check", 0);
+                n++;
+                if (!estimates.Converged || !double.IsFinite(estimates.MacMeters)) { missing.Add($"{wing.CandidateSlug} at {area} cm2"); continue; }
+                if (estimates.MacUnsettledShare is { } open) { second++; Equal(true, open <= 1e-9, $"{wing.CandidateSlug} at {area}: open {open}"); }
+                // With eta = 1 - s cubed the strips crowd at the tip, where the outline stands across the flow.
+                var view = Planform.View(source, "check", 0);
+                const int Steps = 4000;
+                double chords = 0, squares = 0;
+                for (int i = 0; i < Steps; i++)
+                {
+                    double s = (i + 0.5) / Steps, eta = 1 - s * s * s, width = 3 * s * s / Steps;
+                    var p = Planform.Probe(view, eta);
+                    double chord = p.TrailingAftMeters - p.LeadingAftMeters;
+                    chords += chord * width;
+                    squares += chord * chord * width;
+                }
+                worst = Math.Max(worst, Math.Abs(estimates.MacMeters / (squares / chords) - 1));
+            }
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO mean chord: {missing.Count} of {n} wings without one, {second} by the second rule; they differ from the plain sum by at most {worst:E1}"));
+        Equal("", string.Join(", ", missing), "wings without a mean aerodynamic chord");
+        Equal(true, worst < 1e-6, "the mean chord against a plain sum: " + worst);
     }
 
     private static WingEstimates Built(WingStrategyCandidateRecord wing) => WingEstimates.From(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)), "check", 0);
