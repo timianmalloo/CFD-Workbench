@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T05:48:30Z",
+  "generated": "2026-12-31T07:28:44Z",
   "audit": [
     {
       "actor": null,
@@ -60436,6 +60436,30 @@ window.AUDIT_DATA = {
       "goal": "The conditions of the three reads are closed",
       "done_when": "Each condition is red with its plant, then green; the whole Desktop harness is green on the head",
       "tier": "T2"
+    },
+    {
+      "id": "al-01MB5G0K8A6S6EH352XJJWMBZX",
+      "shortname": "tv-r1-flow-and-results",
+      "datetime": "2026-12-31T07:28:44Z",
+      "session": "tv-r1",
+      "prompt": "You are the author of round TV r1: for each row of the flow and results group in the sweep of invented values, open the line, say whether the finding is right, show the fault red in a check that looks at what a person sees, then make the smallest honest repair.",
+      "summary": "TV r1: a local run shows its strip loading and no pressure; a recorded range is not spread over the wing; the local preview says separation not assessed, names Ncrit 4, and says when it is not trimmed to the load; one Ncrit alone gives a gap in the chart and refuses the optimizer point; a stored optimization of that kind says so. COPY-2380 to 2386.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "DESIGN.md",
+        "tests/CfdWorkbench.Analysis.Tests/TruthfulValuesTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "No value of the flow and results group that nobody computed, measured or stated reads as a result",
+      "done_when": "Each repaired row has a check that was red on the old code and is green on the new; rows left have a reason",
+      "tier": "T2",
+      "started_at": "2026-12-31T06:15:50Z",
+      "duration_seconds": 4374.0
     }
   ],
   "changes": [
