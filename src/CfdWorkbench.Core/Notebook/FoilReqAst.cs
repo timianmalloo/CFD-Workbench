@@ -100,6 +100,8 @@ public sealed record FoilReqPriority(string Kind, double? Weight = null)
 
 public sealed record FoilReqTag(string Kind, string? Rationale = null)
 {
+    public const string Defaulted = "@defaulted";
+
     public string Format() => Rationale is null
         ? Kind
         : $"{Kind}({FoilReqSerializer.QuoteString(Rationale)})";
