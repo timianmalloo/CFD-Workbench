@@ -32959,7 +32959,7 @@ window.DOCS_INDEX = {
     {
       "id": "proof-xs-r7-absent-points",
       "path": "docs/proof/xs-r7-cambered-sections/absent-points.md",
-      "title": "XS r7, second part (rule, before the CFD lens's read): how an XFOIL point that is absent may be filled",
+      "title": "XS r7, second part (rule): how an XFOIL point that is absent may be filled",
       "type": "proof-pack",
       "status": "draft",
       "owner": "@timianmalloo",
@@ -32988,7 +32988,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1693f3e27703fb3743555b44ebf0bb72f93418d613c8c6f5cc0f79bf16925069"
+      "sourceSha256": "09eba2ab2c0709e526b2ffe8e5527951ffec6492607b89fb98480e7ac121e31c"
     },
     {
       "id": "proof-xs-r7-cambered-sections",
@@ -33064,14 +33064,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-xs-r8-measured-sections",
       "path": "docs/proof/xs-r8-measured-sections/README.md",
-      "title": "XS r8 (rule): the section estimate against measured lift and drag of two cambered sections",
+      "title": "XS r8: the section estimate against measured lift and drag of two cambered sections",
       "type": "proof-pack",
-      "status": "draft",
+      "status": "active",
       "owner": "@timianmalloo",
       "phase": "eight waves, XS r8 (Ruling 431, part D4)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The rule for a first comparison of the section estimate with measurements: Eppler 387 in two low-turbulence tunnels for lift and drag, and NACA 4412 in water for lift alone. A point passes when the difference lies within the combined uncertainty of the measurement. The CFD lens cleared the rule with four changes, which it holds, before any comparison.",
+      "summary": "The section estimate against measurements, by a rule committed first. Eppler 387 in air at Re 2e5: the drag is outside the uncertainty, 8 % under two tunnels, and XFOIL misses by the same. NACA 4412 in water: the lift is outside, too high by 6 to 16 % at 4 degrees. Lift in air and drag at Re 3e5 have no verdict, because the tunnels differ too much.",
       "tags": [
         "neuralfoil",
         "wind-tunnel",
@@ -33095,7 +33095,42 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3783c5b3529a4ecb38156c7d607b4d1cf968298180c2259f48cc9cccf0799600"
+      "sourceSha256": "756eea2e8871d929df09f1efc09a60a15cf9e29f5595f2b57b31e3dccf2c744f"
+    },
+    {
+      "id": "proof-xs-r9-lift-slopes",
+      "path": "docs/proof/xs-r9-lift-slopes/README.md",
+      "title": "XS r9 (rule, before the CFD lens's read): is the lift slope of the section estimate too high, and by how much?",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r9 (asked by the CFD lens on XS r8; no ruling yet)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule for comparing the lift slope of the product's section estimate, and of XFOIL, with slopes measured at Langley on five cambered sections at Re 1e6 to 3e6, with a second tunnel for one of them. Nothing was typed or run.",
+      "tags": [
+        "lift-slope",
+        "neuralfoil",
+        "xfoil",
+        "wind-tunnel",
+        "cambered-section"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r7-measured-data",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5fdd86c08204f71cadd2fcbe10859e8d4fd1b9f611d24a307e806ed204ad2fda"
     },
     {
       "id": "receipt-win-gpu-b1-r199",
@@ -38261,5 +38296,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "617646e43df3969fc1a58c7e47feafa1af90910d8a6189c6863a64a86447d530"
+  "graphSha256": "719fe9b6c04bd35a24287a7325b1eb778b079e216e360aadd21824b697342881"
 };
