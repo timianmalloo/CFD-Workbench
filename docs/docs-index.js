@@ -32957,6 +32957,77 @@ window.DOCS_INDEX = {
       "sourceSha256": "ae8add84f0b01b39dc68613aabca41eb60830221ccf2e6b5251e2b0b2ec605b4"
     },
     {
+      "id": "proof-xs-r7-cambered-sections",
+      "path": "docs/proof/xs-r7-cambered-sections/README.md",
+      "title": "XS r7: the section estimate against XFOIL on the cambered sections of the product",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Ruling 430)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "Ruling 430 asks how well the section estimate of the product agrees with XFOIL 6.99 on cambered sections; before this it was compared on NACA 0012 alone. The rule (sections 1 to 4) was committed first. The nine cfdw sections are checked in part, naca-64-210, naca-66-209 and naca-63-210 are not checked. On the owner's wing the drag differs from XFOIL by at most 0.04 N. Agreement with XFOIL is not validation.",
+      "tags": [
+        "neuralfoil",
+        "xfoil",
+        "section-drag",
+        "cambered-section",
+        "reynolds-number"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-fr091-section-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-ana-1",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-section-reynolds-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "24bbe4fc3d1b4360a07730dd684acd1087bb718aed6e130b3d91d508c7fca845"
+    },
+    {
+      "id": "proof-xs-r7-measured-data",
+      "path": "docs/proof/xs-r7-cambered-sections/measured-data.md",
+      "title": "XS r7: measured lift and drag of cambered sections near the Reynolds numbers of a wing foil, and a proposed check",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, XS r7 (Ruling 430)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The best measured set found is the Eppler 387, 9 % thick and cambered, in two low-turbulence tunnels with tables, a measured contour and a stated drag uncertainty, at Re 1e5 to 5e5. NACA 4412 in water exists at Re 0.55e6 to 1.49e6, but its drag repeats only within about 20 %. A check against the first is proposed, with the second for lift alone. Nothing was run.",
+      "tags": [
+        "section-drag",
+        "wind-tunnel",
+        "water-tunnel",
+        "cambered-section",
+        "turbulence",
+        "validation"
+      ],
+      "links": [
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3e04c21dd173a4cd5908a2bcf68b0832707b874add0a643796fde75e7abdfbad"
+    },
+    {
       "id": "receipt-win-gpu-b1-r199",
       "path": "docs/proof/win-gpu-b1/receipt.md",
       "title": "Windows GPU B1 inventory receipt",
@@ -38120,5 +38191,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "74832a7698dd947235f287e425b7c17eade30e6d7d138b53c3ce8e68273282b2"
+  "graphSha256": "352bd42ef296a66d0b30ce7e895db29a3bcabb27751fb619eeb0e2193d2a765b"
 };
