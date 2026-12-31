@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Three sections before the outline</h1>
+<p><strong>Verified · OURS.</strong> From the repository root run <code>python docs/proof/section-family-r1/study.py</code>. Standard library only. OURS covers all numbers outside the <a href="../../../tests/fixtures/wing-brief/human-prompt-2026-12-30.txt">brief</a>, including calculations and cited data. See the <a href="../../design/section-family-three-phase.md">design and decision rule</a>.</p>
+<p><strong>Inferred · OURS.</strong> The cheapest rejection test is the tip gap. Scale the root opening by chord and reject anything under 0.40 mm. For the next trial add δ·6.75x(1−x)² to camber and multiply thickness by 1+k(0.3−x), where x is chord fraction. Rescale that thickness before adding x times the required edge ratio so the sampled peak meets the target. Positive k fattens the front relative to the rear. This tests shape freedom. Pressure recovery remains unmeasured.</p>
+<table><thead><tr><th>Trial input or sampled output</th><th>Root</th><th>Mid</th><th>Tip</th></tr></thead><tbody><tr><td>Inferred target thickness %</td><td>12</td><td>10.2</td><td>9</td></tr><tr><td>Inferred δ</td><td>.003</td><td>−.002</td><td>−.004</td></tr><tr><td>Inferred k</td><td>.12</td><td>0</td><td>.18</td></tr><tr><td>Verified net depth mm</td><td>12.803</td><td>9.461</td><td>1.382</td></tr><tr><td>Verified edge %</td><td>.348</td><td>.400</td><td>2.000</td></tr></tbody></table>
+<p><strong>Verified · OURS.</strong> A shared ratio leaves 0.070 mm. With independent gaps, 38 interior samples meet the interpolated depth and edge floors. The outer blend reaches 0.754 mm. These are catalog-grid samples using linear spanwise thickness ratios. The seeder uses a separate channel (<code>MultiSectionRecipeSeeder.cs:411–435</code>). Repeat on fitted, placed curves before accepting. No stiffness or drag verdict follows.</p>
+<p><strong>Verified · OURS.</strong> A check on real data gives 0.1029 lift coefficient per degree from −1.09° to +0.97°, or 0.2701 per degree relative to 0.381 at −0.05° (<a href="../xs-r8-measured-sections/measured.csv">A1 in air at Re 200,000</a>, lines 24–26). This illustrates the first figure only. Sea cruise and suction figures remain unknown.</p>
+<h2>Coordinator</h2>
+<p><strong>Verified.</strong> WSL denied access and the pinned executable was absent. <strong>Inferred · OURS.</strong> With the existing <a href="../fr091-section-range/xfoil/build.sh">FR-091 build</a>, run once from the root in the proof distribution.</p>
+<pre><code class="language-sh">python3 docs/proof/section-family-r1/study.py --xfoil .tmp-cfd/xfoil/Xfoil/bin/xfoil</code></pre>
+<p><strong>Inferred · OURS.</strong> This first fluid check requests equal lift for the native root, measured A1 contour and trial at 10 and 15 kn, Ncrit 2 and 4. It uses the <a href="../xs-r8-measured-sections/run_xfoil.py">XS r8 pin and process</a> with viscous CL in place of ALFA. Reject the trial on a drag loss or tie. Block on a missing row, timeout or angle outside ±6°. Even a clean run leaves the product, fitted shapes, other zones, pressure, stall and higher tiers open.</p></main></body></html>
