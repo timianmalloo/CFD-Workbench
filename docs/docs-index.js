@@ -4590,7 +4590,7 @@ window.DOCS_INDEX = {
       "phase": "design - test data and a proposal (CN r5); no product code",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "A corpus of 37 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
+      "summary": "A corpus of 43 design briefs with the reading that is right for each. Fifteen say the same facts in fifteen styles. The page proposes its use at three levels: the reader at a join, the recipe and council path with recorded answers, and a live run that needs the owner's word.",
       "tags": [
         "council",
         "assistant",
@@ -4615,7 +4615,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "be09ce6a98c141731a1fd0439b636dd13811d3d6693216077d95e753806333a3"
+      "sourceSha256": "68d4a90320afeed17915380bc0ece63ef196bbf6e2d36b63734a4f2beb24e889"
     },
     {
       "id": "design-byok-assistants",
@@ -38171,5 +38171,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "37fdbfffa5275d2430c28439a9e61a52b7d0d2f9bba98d89dc7910d46e232e0c"
+  "graphSha256": "138bd589c221c78a2161259b155eb0f4e0ad9e649c2948ab74265196b212b1ad"
 };
