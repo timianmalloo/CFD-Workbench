@@ -63,7 +63,7 @@ void Estimate(string ordinates, string folder)
     var source = new NeuralFoilPolarSource(_ => null);
     WaterRecord water = WaterTable.At(22, OperatingPoints.SaltSalinityGPerKg);
     var table = new StringBuilder("section,re,ncrit,source,alpha,cl,cd\n");
-    var lattice = new StringBuilder("section,slope,zero_lift,frame_turn\n");
+    var lattice = new StringBuilder("section,slope,zero_lift,frame_turn,counted\n");
     // A dash stands for the shared nose or for the closing point behind an open edge: neither is a printed ordinate.
     var printed = File.ReadLines(ordinates).Skip(1).Select(line => line.Split(',')).Where(field => field[2] is "upper" or "lower" && field[4] != "" && !field[5].StartsWith("second"))
         .GroupBy(field => field[1]).ToDictionary(group => group.Key, group => group.ToLookup(field => field[2], field => (X: double.Parse(field[3]) / 100, Y: double.Parse(field[4]) / 100)));
@@ -81,7 +81,6 @@ void Estimate(string ordinates, string folder)
         for (int i = 100; i >= 0; i--) text.Append($"{stations[i]:0.0000000000} {section.Upper[i]:0.0000000000}\n");
         for (int i = 1; i <= 100; i++) text.Append($"{stations[i]:0.0000000000} {section.Lower[i]:0.0000000000}\n");
         File.WriteAllText(Path.Combine(folder, id + ".dat"), text.ToString());
-        if (ends) continue;
         // The lattice takes the section as a person would bring it in: the .dat file replaces the section of a straight wing.
         var dat = new ReplaceSource.Coordinates(id, new Provenance("dat:xs-r9", false), Encoding.UTF8.GetBytes(text.ToString()));
         ReplacePreview replaced = SectionReplace.Preview(Straight("naca-4412", 0.12, 5, 0.02), 0, SectionScope.Shared, dat, ReplaceScope.BlendChain);
@@ -89,19 +88,30 @@ void Estimate(string ordinates, string folder)
         else
         {
             var (slope, zero) = Slope(id + ", the tunnel's section, straight wing", replaced.Bytes, water);
-            lattice.Append($"{id},{slope:0.00000},{zero:0.000},{replaced.Report?.FrameRotationDegrees:0.000}\n");
+            lattice.Append($"{id},{slope:0.00000},{zero:0.000},{replaced.Report?.FrameRotationDegrees:0.000},{(ends ? "no" : "yes")}\n");
+            // Shown only: the estimate as the product makes it for a section that a person brings in, on the chord that the product gives it.
+            NeuralFoilSection imported = RunPolarResolver.SectionsAt(replaced.Bytes, [0.0])[0.0];
+            double left = CstFit.Fit(imported).MaxResidual;
+            Console.WriteLine($"{id}: brought in as a .dat file, turned by {replaced.Report?.FrameRotationDegrees:0.000} degrees; fit residual {left:0.0e+00} c{(left > NeuralFoilPolarSource.MaxCstResidual ? ", refused" : "")}");
+            if (left <= NeuralFoilPolarSource.MaxCstResidual) Rows(id, "imported", (alpha, re, ncrit) => source.Evaluate(imported, alpha, re, ncrit, CancellationToken.None).Prediction!);
         }
+        if (ends) continue;
+        Rows(id, "product", (alpha, re, ncrit) => refused ? NeuralFoilNetwork.FromEmbedded().Predict(fit.Parameters, alpha, re, ncrit)
+            : source.Evaluate(section, alpha, re, ncrit, CancellationToken.None).Prediction ?? throw new InvalidOperationException(id));
+    }
+    File.WriteAllText(Path.Combine(folder, "estimate.csv"), table.ToString());
+    File.WriteAllText(Path.Combine(folder, "lattice.csv"), lattice.ToString());
+
+    void Rows(string id, string name, Func<double, int, int, NeuralFoilPrediction> at)
+    {
         foreach (int re in new[] { 700_000, 1_000_000, 1_500_000, 2_000_000, 3_000_000 })
             foreach (int ncrit in new[] { 2, 4, 9 })
                 for (int quarter = -28; quarter <= 32; quarter++)
                 {
-                    NeuralFoilPrediction value = refused ? NeuralFoilNetwork.FromEmbedded().Predict(fit.Parameters, quarter / 4.0, re, ncrit)
-                        : source.Evaluate(section, quarter / 4.0, re, ncrit, CancellationToken.None).Prediction ?? throw new InvalidOperationException(id);
-                    table.Append($"{id},{re},{ncrit},product,{quarter / 4.0},{value.Cl:0.000000},{value.Cd:0.0000000}\n");
+                    NeuralFoilPrediction value = at(quarter / 4.0, re, ncrit);
+                    table.Append($"{id},{re},{ncrit},{name},{quarter / 4.0},{value.Cl:0.000000},{value.Cd:0.0000000}\n");
                 }
     }
-    File.WriteAllText(Path.Combine(folder, "estimate.csv"), table.ToString());
-    File.WriteAllText(Path.Combine(folder, "lattice.csv"), lattice.ToString());
 }
 
 // The same curve as in XS r8: a natural cubic through the printed points in the root of x, where the nose is smooth.

@@ -1,8 +1,8 @@
 ---
 id: proof-xs-r9-lift-slopes
-title: "XS r9 (rule): is the lift slope of the section estimate too high, and by how much?"
+title: "XS r9: is the lift slope of the section estimate too high, and by how much?"
 type: proof-pack
-status: draft
+status: active
 owner: "@timianmalloo"
 phase: eight waves, XS r9 (asked by the CFD lens on XS r8; no ruling yet)
 tags: [lift-slope, neuralfoil, xfoil, wind-tunnel, cambered-section]
@@ -12,10 +12,11 @@ links:
   - { to: rulings, rel: implements }
 review-by: "2027-06-30"
 summary: >-
-  The rule for comparing the lift slope of the product's section estimate, and of XFOIL, with slopes measured at Langley on five cambered sections at Re 1e6 to 3e6, with a second tunnel for one of them. Nothing was typed or run.
+  Against slopes measured at Langley, by a rule committed first. The lattice of the product has 0.109 per degree for every section. On the six cambered sections that stay it is 14 % high at Re 1e6 and 3 % at 3e6, and so are the section
+  estimate and XFOIL: high in general. On all twelve the lattice is 10 % high at Re 1e6, and "in general" is not shown.
 ---
 
-# XS r9, the rule: is the lift slope of the section estimate too high?
+# XS r9: is the lift slope of the section estimate too high?
 
 The CFD lens cleared this rule with three changes, which it holds: the distance of the second tunnel always counts, the words name the window, and the lattice is counted with its zero-lift angle. No point of the figure was read and nothing was run before that. XS r8 found the product above the water data of NACA 4412 by an amount that grows with the angle, and above two tunnels for the Eppler 387 in the same way. This asks whether that holds for cambered sections in general, in good air data at the Reynolds numbers of a wing root.
 
@@ -119,3 +120,58 @@ the lattice can take **the tunnel's own section**, as XS r8 did for the Eppler 3
 **The judge finds its planted faults:** the measured slopes in the place of the estimate give "within"; 5 % more gives "high in general"; 5 % more on two sections alone does not.
 
 The CFD lens has said which sections are computed: the tunnel's own (section 3). No estimate exists yet; the ordinates are typed twice first (`typing-task.md`).
+
+## 8. Result (after ad770a98; one run, 2026-12-31)
+
+**By the rule: "high in general", for the lattice of the product, for the estimate and for XFOIL. For the lattice that word stands on six of the twelve sections, and it does not hold on all twelve.** Both sentences belong together.
+
+**Six sections ended** at the fit limit: 64₁-412 (7.9e-4 chords), 64₂-415, 64₁-612, 63₂-415, 65₂-415 and 66₂-415 (9.2e-4 to 1.3e-3), all of the NACA 6-series. Six stay: 4412, 4415, 23012, 23015, 64-409 and 64₁A212. The fit is part of the estimate. The lattice and XFOIL do not use it, so for them the loss of these sections has no reason
+in the physics; the rule says that a section ends, and it ends for all three.
+
+| On the six that stay, mean q and 95 % interval | Re 1.0e6 | 1.5e6 | 2.0e6 | 3.0e6 | Verdict |
+|---|---|---|---|---|---|
+| **The lattice** (0.109 per degree) | +13.9 % (10.3 to 17.4) | +10.5 % (7.4 to 13.6) | +9.9 % (3.7 to 16.0) | +3.0 % (-4.4 to 10.4) | **high in general** |
+| **The estimate**, Ncrit 9 | +14.8 % (9.2 to 20.3) | +12.8 % (8.6 to 17.1) | +13.1 % (9.3 to 16.9) | +6.8 % (0.0 to 13.5) | **high in general** |
+| XFOIL 6.99, Ncrit 9 | +14.1 % (8.8 to 19.3) | +12.0 % (7.9 to 16.1) | +15.0 % (4.2 to 25.9) | +6.0 % (-0.8 to 12.8) | high in general |
+| *Shown: the lattice on all twelve* | +9.6 % (5.4 to 13.8) | +6.6 % (2.6 to 10.5) | +5.1 % (0.4 to 9.8) | -0.2 % (-5.0 to 4.7) | ***not shown***: 8 of 12 positive, 10 are needed |
+| *Shown: XFOIL on all twelve* | +11.8 % (8.6 to 15.0) | +9.5 % (6.4 to 12.6) | +9.9 % (5.2 to 14.6) | +3.6 % (0.0 to 7.3) | high in general, 12 of 12 positive |
+
+For the six that ended the lattice is taken at 0.1093 per degree; it has 0.1092 to 0.1095 on every section that was run, so this is Inferred until it is run.
+
+**The words of the rule:** "The lift slope of the estimate, between zero lift and design lift, is 7 to 15 % above six cambered sections measured at Langley, Re 1e6 to 3e6, in air, at Ncrit 9." For the lattice: 3 to 14 %.
+
+**Section by section, slope per degree at Re 1.0e6:**
+
+| Section | Measured | Lattice against it | Estimate | XFOIL | Counted |
+|---|---|---|---|---|---|
+| 4412 | 0.0949 | +15 % | +17 % | +17 % | yes |
+| 4415 | 0.0953 | +15 % | +17 % | +16 % | yes |
+| 23012 | 0.0991 | +10 % | +6 % | +6 % | yes |
+| 23015 | 0.0949 | +15 % | +15 % | +14 % | yes |
+| 64-409 | 0.0990 | +10 % | +14 % | +12 % | yes |
+| 64₁A212 | 0.0933 | +17 % | +21 % | +19 % | yes |
+| 66₂-415 | 0.0951 | +15 % | - | +12 % | ended |
+| 64₁-412 | 0.1023 | +7 % | - | +11 % | ended |
+| 64₂-415 | 0.1050 | +4 % | - | +11 % | ended |
+| 64₁-612 | 0.1063 | +3 % | - | +8 % | ended |
+| 65₂-415 | 0.1066 | +3 % | - | +8 % | ended |
+| 63₂-415 | 0.1082 | +1 % | - | +8 % | ended |
+
+**What it shows**
+
+- **The excess of the lattice depends on the Reynolds number.** The lattice has one slope for all; the measured slope grows from Re 1e6 to 3e6. At 3e6 the lattice is right on the mean. A wing foil flies its root at 0.6e6 to 1.2e6.
+- **It depends on the section.** At Re 1e6: 10 to 17 % for the four- and five-digit sections, 64-409, 64₁A212 and 66₂-415; 1 to 7 % for the 63, 64 and 65 sections of 12 to 15 %. Nothing here says to which of the two the cfdw sections belong.
+- **The water test of XS r8 fits this.** Its slope of NACA 4412 is about 0.091 per degree at Re 1.09e6, against 0.095 in air at 1.0e6. So the walls and gaps of the small water model are probably not the main part of the miss (Inferred), since good air data show most of it.
+- **XFOIL has the excess too**, so a section estimate that follows XFOIL cannot repair the lattice.
+
+**A factor for the lattice, as information only.** Measured slope over that of the lattice, mean and range:
+
+| | Re 0.7e6 | 1.0e6 | 1.5e6 | 2.0e6 | 3.0e6 |
+|---|---|---|---|---|---|
+| The six counted | 0.86 (0.81 to 0.91) | 0.88 (0.85 to 0.91) | 0.91 (0.87 to 0.93) | 0.91 (0.88 to 0.94) | 0.97 (0.89 to 1.02) |
+| All twelve | 0.90 (0.81 to 1.00) | 0.92 (0.85 to 0.99) | 0.94 (0.87 to 1.03) | 0.95 (0.88 to 1.02) | 1.01 (0.89 to 1.09) |
+
+No single number holds for every section and Reynolds number. On a wing of aspect ratio 9.8 the effect is smaller than on a section, because the trailing wake does not change: a section factor of 0.88 is about 0.90 on the slope of the whole wing (calculated by the lifting-line relation, Inferred). For the human's wing at 10 degrees and 98 kg that is
+about 9.6 knots instead of 9.1 (calculated from the slope and the zero-lift angle of section 5, no run). It assumes that the wing does not stall before 10 degrees. **Nothing is proposed to be built here** (Ruling 432).
+
+**Not verified:** a cfdw section; water; Ncrit 2 and 4 against a measurement; the lattice on the six sections that ended; the turbulence of the Ohio State tunnel, whose slopes are 2 to 6 % above those of Langley.

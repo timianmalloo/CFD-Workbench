@@ -84,10 +84,10 @@ def second_tunnel(slopes):
     return sum(away) / len(away) / 2
 
 
-def verdict(name, estimate, slopes, u, extra, quiet=False):
+def verdict(name, estimate, slopes, u, extra, quiet=False, counted=COUNTED):
     """`estimate(section, re)` gives a slope or None."""
     table, means, intervals = {}, [], []
-    for re in COUNTED:
+    for re in counted:
         row = {}
         for s in DESIGN:
             value, m = estimate(s, re), slopes.get((s, re))
@@ -100,14 +100,14 @@ def verdict(name, estimate, slopes, u, extra, quiet=False):
         wide = math.hypot(error, extra / (sum(slopes[s, re] for s in row) / len(row)))
         means.append(mean)
         intervals.append(wide)
-    by_section = {s: [table[re][s][0] for re in COUNTED if s in table[re]] for s in DESIGN}
+    by_section = {s: [table[re][s][0] for re in counted if s in table[re]] for s in DESIGN}
     positive = sum(sum(v) / len(v) > 0 for v in by_section.values() if v)
     above = sum(m - w > 0 for m, w in zip(means, intervals))
     word = ("HIGH IN GENERAL" if above >= 3 and positive >= math.ceil(0.8 * len([v for v in by_section.values() if v])) else "WITHIN" if all(abs(m) <= w <= 0.03 for m, w in zip(means, intervals)) else "NOT SHOWN")
     if not quiet:
-        print(f"\n{name}: {word}; {above} of 4 intervals above zero, {positive} of {len([v for v in by_section.values() if v])} sections positive")
+        print(f"\n{name}: {word}; {above} of {len(counted)} intervals above zero, {positive} of {len([v for v in by_section.values() if v])} sections positive")
         print("  Re (1e6) | mean q | 95 % interval | " + " | ".join(DESIGN))
-        for re, m, w in zip(COUNTED, means, intervals):
+        for re, m, w in zip(counted, means, intervals):
             cells = [f"{table[re][s][0]:+.1%} {'high' if table[re][s][0] > table[re][s][1] else 'low' if table[re][s][0] < -table[re][s][1] else 'within'}" if s in table[re] else "-" for s in DESIGN]
             print(f"  {re} | {m:+.1%} | {m - w:+.1%} to {m + w:+.1%} | " + " | ".join(cells))
     return word
@@ -133,7 +133,8 @@ def main():
                 rows[r["source"], r["section"], int(r["re"]) / 1e6, int(r["ncrit"])].append((float(r["alpha"]), float(r["cl"])))
 
         with open(Path(sys.argv[3]).with_name("lattice.csv"), newline="") as stream:
-            drawn = {r["section"]: (float(r["slope"]), float(r["zero_lift"]) - float(r["frame_turn"] or 0)) for r in DictReader(stream)}
+            drawn = {r["section"]: (float(r["slope"]), float(r["zero_lift"]) - float(r["frame_turn"] or 0), r["counted"] == "yes") for r in DictReader(stream)}
+        stays = {s for s, v in drawn.items() if v[2]}
 
         def of(source, ncrit, design=DESIGN, low=0.0):
             def slope(s, re):
@@ -141,9 +142,16 @@ def main():
                 return window(points, design[s], low)[0] if len(points) > 5 else None
             return slope
 
-        verdict("COUNTED the lattice of the product", lambda s, re: drawn[s][0] if s in drawn else None, slopes, u, extra)
+        verdict("COUNTED the lattice of the product", lambda s, re: drawn[s][0] if s in stays else None, slopes, u, extra)
         verdict("COUNTED the estimate, Ncrit 9", of("product", 9), slopes, u, extra)
-        verdict("XFOIL 6.99, Ncrit 9", of("xfoil", 9), slopes, u, extra)
+        verdict("XFOIL 6.99, Ncrit 9, the same sections", lambda s, re: of("xfoil", 9)(s, re) if s in stays else None, slopes, u, extra)
+        verdict("shown: the lattice, all twelve sections", lambda s, re: drawn[s][0] if s in drawn else None, slopes, u, extra)
+        verdict("shown: the estimate on the sections as the product brings them in, Ncrit 9", of("imported", 9), slopes, u, extra)
+        verdict("shown: XFOIL 6.99, Ncrit 9, all twelve sections", of("xfoil", 9), slopes, u, extra)
+        verdict("shown: the lattice at Re 0.7e6, the sections that stay (the verdict word does not apply)", lambda s, re: drawn[s][0] if s in stays else None, slopes, u, extra, counted=(0.7,))
+        for name, chosen in (("the sections that stay", stays), ("all twelve", set(drawn))):
+            factors = [(re, [slopes[s, re] / drawn[s][0] for s in DESIGN if s in chosen and s in drawn and (s, re) in slopes]) for re in (0.7, *COUNTED)]
+            print(f"\nmeasured slope over that of the lattice, mean and range, {name}: " + "; ".join(f"Re {re}e6: {sum(f) / len(f):.3f} ({min(f):.2f} to {max(f):.2f}, {len(f)})" for re, f in factors))
         for ncrit in (4, 2):
             verdict(f"shown: the estimate, Ncrit {ncrit}", of("product", ncrit), slopes, u, extra)
         verdict("shown: the estimate, Ncrit 9, window 0 to 0.8", of("product", 9, dict.fromkeys(DESIGN, 0.8)), slopes, u, extra)
