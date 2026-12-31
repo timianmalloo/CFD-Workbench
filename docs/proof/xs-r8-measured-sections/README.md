@@ -69,3 +69,22 @@ Before the estimate is computed the judge must refuse three planted faults, with
 It cannot judge the drag at Ncrit 2 and 4, any drag in water, Re above 3e5 with two tunnels, or a cfdw section. No label, rank or drag of the product changes; the result goes to the Owner. Cost: tables typed twice and seconds of computing, no solver, nothing bought.
 
 **Sources beyond `measured-data.md`:** Drela 1989, `http://web.mit.edu/drela/Public/papers/xfoil_sv.pdf` (pages 7 to 9 and 12, as images); Sharpe and Hansman, `https://arxiv.org/pdf/2503.16323`.
+
+## 5. The tunnels alone (committed before any estimate was computed)
+
+`measured.csv` and `contours.csv` hold the tables, typed from the page images; `check.py tables` gives this. Every typed number of the Illinois set also stands in the text of its PDF. Four readings that the rule leaves open were fixed here, before any estimate:
+
+- The Langley report gives its contour at two places of the span, -0.14 and 0.56 of the half span. It measured pressure and drag at 3 inches from the middle, 0.17. The nearer one, -0.14, is used; the other is shown (`A2-outer`).
+- Rows are taken in order of lift up to the angle of the largest lift. Repeats of one lift or one angle are averaged.
+- NACA 4412 in water has no row at 6 degrees at Re 1.31e6, so that angle is left out there.
+- A planted fault can be tested only where a point is decided. At Re 3e5 no lift point is.
+
+| Re | Quantity | Decided | Tunnel A1 against A2 | U of the decided points | Can it have a verdict? |
+|---|---|---|---|---|---|
+| 2e5 | drag | 9 of 9 | -3.0 % to +0.5 % | 1.5 to 2.3 % | **Yes** |
+| 2e5 | lift | 4 of 9 (3 to 6 degrees) | +0.007 to +0.035 | 0.009 to 0.011 | No |
+| 3e5 | drag | 4 of 9 (lift 0.2, 0.3, 0.9, 1.0) | -8.9 % to +2.2 % | 1.9 to 2.4 % | No |
+| 3e5 | lift | 0 of 9 | +0.022 to +0.046 | - | No |
+
+**So the two tunnels agree well enough to judge one thing: the drag at Re 2e5.** Their lift differs by an almost steady 0.02 to 0.05, which is what an offset of 0.2 to 0.4 degrees would give (Inferred). The rule is not changed for that.
+The planted faults are refused at every decided point: 10 % of drag, 0.5 degrees at Re 2e5, and the drag of 3e5 judged as 2e5.
