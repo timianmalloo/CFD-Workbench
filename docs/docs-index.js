@@ -9217,7 +9217,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f8a2d298528d7653a72a8475bc24a406f45d64003b94af51c68e31dc64568f56"
+      "sourceSha256": "9bfa8d275b8e4c89caa91daef7ebe4ba861170bdd4ae75c678692a902a405d99"
     },
     {
       "id": "domain-experts",
@@ -29207,6 +29207,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "d5630d7d4d69b4d614cc3330f836bdf63e4e025038c3cee45cabe75f61d84cb0"
     },
     {
+      "id": "proof-su2-wing-mesh",
+      "path": "docs/proof/su2-wing-mesh/README.md",
+      "title": "SU2 half-wing mesh census and conversion",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r2",
+      "phase": "spike",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Tapered product census, warped hanging-cell diagnosis and checked conversion to linear SU2 elements without new points.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "mesh",
+        "3d-wing"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-section-mesh",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d9264f108b13f74d22ec754eebd113acf65cc0b83ca07b400586f209e4a9d6c5"
+    },
+    {
       "id": "proof-swp-old-build",
       "path": "docs/proof/swp-old-build/README.md",
       "title": "SWP old-build receipt: a cfdw-project-2 file carrying experiments opened by the pre-SWP build",
@@ -38153,6 +38187,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-su2-stage0"
     },
     {
+      "id": "surface-proof-su2-wing-mesh-readme",
+      "path": "docs/proof/su2-wing-mesh/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-wing-mesh"
+    },
+    {
       "id": "surface-proof-track-aa-section-release-readme",
       "path": "docs/proof/track-aa-section-release/README.html",
       "title": "Readme",
@@ -38512,5 +38554,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d8405cfbedd68f8175a8cb866ad5bab80763b3f7e92d1f0f2ed0e3d0a1ddc5cc"
+  "graphSha256": "146a0d88242b3470056fcd12ff60ea94d1391ca7af59084bd9664ddf98df41ec"
 };

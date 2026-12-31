@@ -5228,3 +5228,10 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `WingBrief_NothingStatedChangesInSilence` walks eleven briefs from the typed text to the packet and the stored document.
   `WingBrief_RefusedBriefChangesNothing_*` covers each writer. `CouncilRequest_NoNumberVanishes`, `CouncilRequest_ImplausibleValueIsRefused` and
   `CouncilLimits_EveryComparisonIsHeard` cover the reader. A new writer of the brief gets its line in `StudioBriefWalkTests.Paths`.
+
+## 2026-12-31 · MESH-WARPED-FAN
+
+- **Class.** Positive aggregate flux under a warped polygon can hide a negative child volume when a later diagonal cuts off three almost collinear vertices.
+- **Sweep.** Check the vertex chosen by a neighbour and the fallback on a face with no ranked vertex. Both paths produced inverted tetrahedra on Tapered.
+- **Derive.** Screen the projected area of each candidate triangle relative to the mean on its face. Share the face choice, then verify every serialized child and both incident shells.
+- **Prevent.** [Warped hanging fixtures](../proof/su2-wing-mesh/selftest.py) cover both paths. The positive sliver control checks that the quality count survives the orientation check.

@@ -27,6 +27,9 @@ FACES = {
          (2, 3, 7, 6), (3, 0, 4, 7)),
 }
 SIZE = {10: 4, 14: 5, 13: 6, 12: 8}
+EDGES = {code: sorted({tuple(sorted((a, b))) for q in faces
+                       for a, b in zip(q, q[1:] + q[:1])})
+         for code, faces in FACES.items()}
 
 
 def require(ok, message):
@@ -323,15 +326,19 @@ def fan(q, root):
     return [(root, b, c) for b, c in zip(q[1:], q[2:])]
 
 
-def visible(root, faces, point):
+def visible(root, faces, point, *, balanced=True):
     """Conservative star test. Check both possible diagonals on opposite quads."""
     origin = point(root)
     for q in faces:
         p = [point(i) for i in q]
         if root in q:
             normal = area_vector(p)
+            # A slightly bent rail can form an outward but almost collinear
+            # triangle. Prefer fans with >= 1% of mean projected triangle area.
+            floor = (.02 * dot(normal, normal) / (len(q)-2)
+                     if balanced and len(q) > 4 else 0.)
             for _, b, c in fan(q, root):
-                if dot(normal, cross(sub(point(b), origin), sub(point(c), origin))) <= 0:
+                if dot(normal, cross(sub(point(b), origin), sub(point(c), origin))) <= floor:
                     return False
         elif len(q) <= 4:
             for i in range(len(q)):
@@ -343,7 +350,8 @@ def visible(root, faces, point):
 
 
 class Subdivision:
-    def __init__(self):
+    def __init__(self, balanced=True):
+        self.balanced = balanced
         self.ranks = {}
         self.layers = {}
         self.walls = {}
@@ -374,7 +382,7 @@ class Subdivision:
         return True
 
 
-def plan(mesh, exceptional):
+def plan(mesh, exceptional, *, balanced=True):
     """The first selected vertex on a face controls both sides, including
     incident native cells. No recursive propagation across the mesh.
     """
@@ -382,7 +390,7 @@ def plan(mesh, exceptional):
     for c in exceptional:
         for i in set(chain.from_iterable(mesh.cell(c))):
             stars[i].append(c)
-    cuts, covered = Subdivision(), set()
+    cuts, covered = Subdivision(balanced), set()
     ranks = cuts.ranks
     blocked = []
     for c in exceptional:
@@ -392,7 +400,8 @@ def plan(mesh, exceptional):
         # Prefer a vertex on many large faces, then the writer's point order.
         weight = Counter(i for f in faces if len(f) > 4 for i in f)
         for i in sorted(set(chain.from_iterable(faces)), key=lambda i: (-weight[i], i)):
-            if all(visible(i, mesh.cell(k), mesh.point) for k in stars[i] if k not in covered):
+            if all(visible(i, mesh.cell(k), mesh.point, balanced=balanced)
+                   for k in stars[i] if k not in covered):
                 ranks[i] = len(ranks)
                 covered.update(stars[i])
                 break
@@ -422,7 +431,7 @@ def parts(q, cuts, point):
         # Choose in canonical order, independent of the observing cell.
         canonical = min(cycle(q), cycle(q[::-1]))
         for i in sorted(q):
-            if visible(i, [canonical], point):
+            if visible(i, [canonical], point, balanced=cuts.balanced):
                 root = i
                 break
         require(root is not None, f'no conformal face fan: nodes={canonical}')
@@ -492,7 +501,30 @@ def field(stream, name):
     return value.strip()
 
 
-def check_group(mesh, cuts, c, n, stream, totals):
+class Quality:
+    """Measure the serialized elements using actual edges, excluding diagonals."""
+    def __init__(self):
+        self.counts = Counter()
+        self.minimum = {}
+        self.small_tets = 0
+
+    def add(self, code, p, v, c):
+        length = max(math.dist(p[i], p[j]) for i, j in EDGES[code])
+        ratio = v / length**3
+        self.counts[code] += 1
+        if code not in self.minimum or ratio < self.minimum[code][0]:
+            self.minimum[code] = ratio, c
+        if code == 10 and ratio < 1e-6:
+            self.small_tets += 1
+
+    def report(self):
+        print(f'checked={sum(self.counts.values())} by_type={dict(self.counts)}')
+        for code, (ratio, cell) in sorted(self.minimum.items()):
+            print(f'type={code} min_V_over_Lmax3={ratio:.12g} parent={cell}')
+        print(f'tets_below_1e-6={self.small_tets}')
+
+
+def check_group(mesh, cuts, c, n, stream, quality):
     """Cancel opposite internal faces. Each surviving cycle must match its
     original outward face or one of its globally prescribed pieces.
     """
@@ -536,7 +568,7 @@ def check_group(mesh, cuts, c, n, stream, totals):
         if not (v > 0 and math.isfinite(v)):
             raise ValueError(f'cell {c}: nonpositive volume {v} for type {code}')
         volume += v
-        totals[code] += 1
+        quality.add(code, p, v, c)
     expected = [cycle(part) for q in mesh.cell(c) for part in parts(q, cuts, mesh.point)]
     require(len(shell) == len(expected) and shell == set(expected),
             f'cell {c}: nonconformal split or wrong node order')
@@ -544,11 +576,11 @@ def check_group(mesh, cuts, c, n, stream, totals):
 
 
 def verify(mesh, cuts, counts, path):
-    totals = Counter()
+    quality = Quality()
     with path.open(encoding='ascii') as stream:
         require(field(stream, 'NDIME') == '3' and int(field(stream, 'NELEM')) == sum(counts),
                 'wrong mesh header')
-        volume = math.fsum(check_group(mesh, cuts, c, n, stream, totals)
+        volume = math.fsum(check_group(mesh, cuts, c, n, stream, quality)
                            for c, n in enumerate(counts))
         require(int(field(stream, 'NPOIN')) == len(mesh.points), 'wrong point count')
         for i in mesh.points:
@@ -583,7 +615,7 @@ def verify(mesh, cuts, counts, path):
         error = abs(value-ref)/ref
         print(f'{label}={value:.16g} polyMesh={ref:.16g} relative_error={error:.6g}')
         require(error <= TOL, f'{label} exceeds {TOL:g} relative tolerance')
-    print(f'checked={sum(totals.values())} by_type={dict(totals)}')
+    quality.report()
 
 
 def run(folder, output=None):
@@ -602,9 +634,32 @@ def run(folder, output=None):
             counts = write(mesh, cuts, stream)
         verify(mesh, cuts, counts, path)
         path.rename(output)
+        print(f'output_bytes={output.stat().st_size}')
         print('PASS conversion')
     finally:
         path.unlink(missing_ok=True)
+
+
+def resources(start):
+    print(f'elapsed_s={time.perf_counter()-start:.3f}')
+    if sys.platform == 'linux':
+        import resource
+        print(f'peak_RSS_KiB={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}')
+    elif sys.platform == 'win32':
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD),
+                        ('PeakWorkingSetSize', ctypes.c_size_t),
+                        ('remaining', ctypes.c_size_t * 7)]
+
+        data = Counters()
+        data.cb = ctypes.sizeof(data)
+        if ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(-1), ctypes.byref(data), data.cb):
+            print(f'peak_working_set_bytes={data.PeakWorkingSetSize}')
+        else:
+            print('peak_working_set_bytes=unavailable')
 
 
 if __name__ == '__main__':
@@ -618,7 +673,4 @@ if __name__ == '__main__':
     except (OSError, ValueError, KeyError, OverflowError, MemoryError) as exc:
         sys.exit(f'REFUSE {type(exc).__name__} {exc}')
     finally:
-        print(f'elapsed_s={time.perf_counter()-start:.3f}')
-        if sys.platform == 'linux':
-            import resource
-            print(f'peak_RSS_KiB={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}')
+        resources(start)

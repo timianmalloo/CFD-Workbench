@@ -156,6 +156,41 @@ class Proof(unittest.TestCase):
         self.assertGreater(len(elements), 3)
         self.assertEqual(set(range(16)), {p for e in elements for p in e[1:]})
 
+    def test_warped_hanging(self):
+        # A bent rail makes (2,6,9) look outward in the face projection
+        # while it faces away from the coarse cell's apex at 0.
+        points, cells = hanging()
+        points[9] = (1 + 1e-7, 1 + 2e-7, .5)
+        log, elements = self.convert(points, cells)
+        self.assertIn('hanging_sides=1 ', log)
+        self.assertFalse(any({2, 6, 9} <= set(e[1:]) for e in elements))
+
+    def test_shared_warped_hanging(self):
+        # Repeat the three boxes along y. Now the next coarse cell can
+        # select vertex 2 and impose its skinny triangle on the first.
+        points, cells = hanging()
+        other = {}
+        for i, (x, y, z) in enumerate(points.copy()):
+            if y == 0:
+                other[i] = points.index((x, 1, z))
+            else:
+                other[i] = len(points)
+                points.append((x, 2, z))
+        cells += [[tuple(other[i] for i in q) for q in cell] for cell in cells]
+        points[9] = (1 + 1e-7, 1 + 2e-7, .5)
+        points[other[9]] = (1 + 1e-7, 2, .5)
+        log, elements = self.convert(points, cells)
+        self.assertIn('hanging_sides=2 ', log)
+        self.assertFalse(any({2, 6, 9} <= set(e[1:]) for e in elements))
+
+    def test_sliver(self):
+        points, cells = mixed()
+        points[17] = (4, 0, 1e-6)
+        log, _ = self.convert(points, cells)
+        self.assertIn('tets_below_1e-6=1', log)
+        ratio = float(log.split('type=10 min_V_over_Lmax3=')[1].split()[0])
+        self.assertAlmostEqual(ratio, 1e-6 / (6 * 2**1.5), places=17)
+
     def test_polygonal_fan(self):
         # M=16. Keep all the nodes on the long side of the fan.
         ring = [(0, 0)] + [(1, i/16) for i in range(-16, 17)]
