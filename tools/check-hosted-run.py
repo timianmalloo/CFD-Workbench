@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""May this join rest on a hosted run of tests.yml? (Rulings 433 D4 and 436; tools/join-ring.sh asks with CFDW_HOSTED_RUN=<id>.)
+
+  check-hosted-run.py --run <id> [--merge <commit>]   exit 0: yes. Anything else is no, with the reason; there is no exception.
+  check-hosted-run.py --self-test
+
+Yes needs all of this:
+- the run is of this repository and of tests.yml, started by request, completed, with success;
+- the commit that ran has the tree of the merge, and the same two parents: the tip of main and the tip of the branch. The tree
+  is compared because the two merge commits differ in their time;
+- each job is completed with success, a skipped one is a no, and the job `whole` is among them: it proves that the jobs were
+  the whole run (tools/ci_whole_run.py). Each step of `whole` succeeded, and in the merge its text is the one that the tool holds:
+  a step that is skipped leaves its job green;
+- each job is of this run; of an earlier attempt of it when only the failed jobs were started again;
+- the branch does not change what proves it (PROOF), unless CFDW_HOSTED_PROOF_READ names who read that change.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+import ci_whole_run
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ".github/workflows/tests.yml"
+PROOF = (WORKFLOW, "tools/ci_whole_run.py", "tools/ci_desktop.py", "tools/check-hosted-run.py", "tools/run-tests.sh",
+         "tools/join-ring.sh", "tools/laptop-checks.sh", "tests/laptop-checks.txt", "tests/HarnessTests.cs")
+
+
+class No(Exception):
+    pass
+
+
+def git(*words):
+    done = subprocess.run(["git", "-C", str(ROOT), *words], capture_output=True, encoding="utf-8", timeout=60, check=False)
+    if done.returncode:
+        raise No(f"git {' '.join(words)}: {done.stderr.strip()[:200]}")
+    return done.stdout.split()
+
+
+def show(name):
+    done = subprocess.run(["git", "-C", str(ROOT), "show", name], capture_output=True, encoding="utf-8", timeout=60, check=False)
+    if done.returncode:
+        raise No(f"git show {name}: {done.stderr.strip()[:200]}")
+    return done.stdout
+
+
+def api(path):
+    try:
+        said = subprocess.run(["gh", "api", path], capture_output=True, encoding="utf-8", timeout=60, check=True, cwd=ROOT).stdout
+        return json.loads(said)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        raise No(f"GitHub gave no answer for {path} ({type(error).__name__})") from error
+
+
+def judge(run_id, merge, git, api, show, reader=""):
+    """The line for the audit entry; raises No with the reason."""
+    if not re.fullmatch(r"[1-9]\d{5,}", run_id):
+        raise No(f"{run_id!r} is no run id")
+    repo = re.sub(r"^.*github\.com[:/]|\.git$", "", git("remote", "get-url", "origin")[0])
+    run = api(f"repos/{repo}/actions/runs/{run_id}")
+    for key, wanted in (("path", WORKFLOW), ("event", "workflow_dispatch"), ("status", "completed"), ("conclusion", "success")):
+        if run.get(key) != wanted:
+            raise No(f"run {run_id} has {key} {run.get(key)}, not {wanted}")
+    if (run.get("repository") or {}).get("full_name") != repo or (run.get("head_repository") or {}).get("full_name") != repo:
+        raise No(f"run {run_id} is not of {repo} alone")
+    ran = run["head_sha"]
+    if git("rev-parse", ran + "^{tree}") != git("rev-parse", merge + "^{tree}"):
+        raise No(f"run {run_id} is of {ran[:8]}, which has another tree than the merge {merge}")
+    parents = git("rev-list", "--parents", "-n", "1", merge)[1:]
+    if len(parents) != 2 or git("rev-list", "--parents", "-n", "1", ran)[1:] != parents:
+        raise No(f"{ran[:8]} and the merge {merge} do not have the same two parents")
+    jobs = api(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100")
+    listed = jobs.get("jobs") or []
+    if jobs.get("total_count") != len(listed) or not listed:
+        raise No(f"run {run_id} has {jobs.get('total_count')} jobs, and {len(listed)} were read")
+    for job in listed:
+        if job.get("status") != "completed" or job.get("conclusion") != "success" or job.get("head_sha") != ran or str(job.get("run_id")) != run_id:
+            raise No(f"job {job.get('name')} is {job.get('status')}, {job.get('conclusion')}, of run {job.get('run_id')} and commit {str(job.get('head_sha'))[:8]}")
+        # The name holds what the matrix says, the label is the machine that was asked for. The processor itself is judged by `whole`.
+        named = re.search(r"\((windows-[\w-]+), ", job["name"])
+        if named and job.get("labels") != [named[1]]:
+            raise No(f"job {job['name']} ran on {job.get('labels')}")
+    if [job["name"] for job in listed].count("whole") != 1:
+        raise No("no job `whole` proves that the jobs were the whole run")
+    whole = next(job for job in listed if job["name"] == "whole")
+    steps = [step.get("conclusion") for step in whole.get("steps") or []]
+    if not steps or set(steps) != {"success"}:
+        raise No(f"the steps of `whole` ended {steps}, not each with success")
+    problem = ci_whole_run.workflow_problem(show(f"{merge}:{WORKFLOW}"))
+    if problem:
+        raise No(problem)
+    changed = [path for path in git("diff", "--name-only", parents[0], merge) if path in PROOF]
+    if changed and not reader.strip():
+        raise No(f"the branch changes what proves it: {', '.join(changed)}. Run the ring on the laptop, or name the reader in CFDW_HOSTED_PROOF_READ")
+    attempt = run.get("run_attempt", 1)
+    return (f"HOSTED-RUN {run_id} attempt {attempt} of {ran[:12]}, tree {git('rev-parse', merge + '^{tree}')[0][:12]}, {len(listed)} jobs green"
+            + (f"; its proof was read by {reader.strip()}" if changed else ""))
+
+
+def self_test():
+    tree, other, main_tip, branch_tip, ran, merge = "1" * 40, "2" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40
+
+    def world():
+        return {"trees": {ran: tree, merge: tree}, "parents": {ran: [main_tip, branch_tip], merge: [main_tip, branch_tip]}, "changed": ["src/A.cs"],
+                "run": {"path": WORKFLOW, "event": "workflow_dispatch", "status": "completed", "conclusion": "success", "head_sha": ran, "run_attempt": 1,
+                        "repository": {"full_name": "o/r"}, "head_repository": {"full_name": "o/r"}},
+                "jobs": [{"name": name, "status": "completed", "conclusion": "success", "head_sha": ran, "run_id": 1234567,
+                          "labels": ["windows-11-arm"], "steps": [{"name": "s", "conclusion": "success"}]} for name in ("harnesses (windows-11-arm, a)", "whole", "docs")],
+                "workflow": "jobs:\n" + ci_whole_run.WHOLE_JOB, "count": None}
+
+    def ask(change, run_id="1234567", reader=""):
+        w = world()
+        change(w)
+
+        def fake_git(*words):
+            if words[0] == "remote":
+                return ["https://github.com/o/r.git"]
+            if words[0] == "rev-parse":
+                return [w["trees"][words[1].removesuffix("^{tree}")]]
+            if words[0] == "rev-list":
+                return [words[-1], *w["parents"][words[-1]]]
+            return w["changed"]
+
+        def fake_api(path):
+            if w["run"] is None:
+                raise No("GitHub gave no answer")
+            return {"total_count": w["count"] or len(w["jobs"]), "jobs": w["jobs"]} if "/jobs?" in path else w["run"]
+
+        try:
+            return judge(run_id, merge, fake_git, fake_api, lambda name: w["workflow"], reader)
+        except No as reason:
+            return "NO " + str(reason)
+
+    def put(*keys, value):
+        def change(w):
+            for key in keys[:-1]:
+                w = w[key]
+            w[keys[-1]] = value
+        return change
+
+    rows = [
+        ("the exact merge", ask(lambda w: None), "HOSTED-RUN 1234567 attempt 1 of cccccccccccc"),
+        ("another tree", ask(put("trees", ran, value=other)), "NO run 1234567 is of cccccccc, which has another tree"),
+        ("main has moved", ask(put("parents", ran, value=[other, branch_tip])), "NO cccccccc and the merge"),
+        ("no merge commit", ask(put("parents", merge, value=[main_tip])), "NO cccccccc and the merge"),
+        ("a pending run", ask(put("run", "status", value="in_progress")), "NO run 1234567 has status in_progress"),
+        ("a red run", ask(put("run", "conclusion", value="failure")), "NO run 1234567 has conclusion failure"),
+        ("a cancelled run", ask(put("run", "conclusion", value="cancelled")), "NO run 1234567 has conclusion cancelled"),
+        ("another workflow", ask(put("run", "path", value=".github/workflows/x.yml")), "NO run 1234567 has path"),
+        ("a pull request", ask(put("run", "event", value="pull_request")), "NO run 1234567 has event pull_request"),
+        ("a fork", ask(put("run", "head_repository", "full_name", value="x/r")), "NO run 1234567 is not of o/r alone"),
+        ("a skipped job", ask(put("jobs", 0, "conclusion", value="skipped")), "NO job harnesses (windows-11-arm, a) is completed, skipped"),
+        ("a job of another commit", ask(put("jobs", 0, "head_sha", value=other)), "NO job harnesses (windows-11-arm, a)"),
+        ("a job of another run", ask(put("jobs", 0, "run_id", value=7654321)), "NO job harnesses (windows-11-arm, a) is completed, success, of run 7654321"),
+        ("a job on another machine than its name", ask(put("jobs", 0, "labels", value=["windows-latest"])), "NO job harnesses (windows-11-arm, a) ran on ['windows-latest']"),
+        ("a skipped step of `whole`", ask(put("jobs", 1, "steps", 0, "conclusion", value="skipped")), "NO the steps of `whole` ended ['skipped']"),
+        ("a `whole` without steps", ask(put("jobs", 1, "steps", value=[])), "NO the steps of `whole` ended []"),
+        ("a `whole` with a line more", ask(put("workflow", value="jobs:\n" + ci_whole_run.WHOLE_JOB + "        if: false\n")), "NO tests.yml has no job `whole` that is WHOLE_JOB"),
+        ("no job `whole`", ask(lambda w: w["jobs"].pop(1)), "NO no job `whole`"),
+        ("no job at all", ask(put("jobs", value=[])), "NO run 1234567 has 0 jobs"),
+        ("more jobs than were read", ask(put("count", value=120)), "NO run 1234567 has 120 jobs, and 3 were read"),
+        ("GitHub does not answer", ask(put("run", value=None)), "NO GitHub gave no answer"),
+        ("no id", ask(lambda w: None, run_id="latest"), "NO 'latest' is no run id"),
+        ("a branch that changes its proof", ask(put("changed", value=[WORKFLOW])), "NO the branch changes what proves it"),
+        ("such a branch, read", ask(put("changed", value=[WORKFLOW]), reader="A. Reader"), "HOSTED-RUN 1234567"),
+    ]
+    red = [(label, got, wanted) for label, got, wanted in rows if not got.startswith(wanted)]
+    for label, got, wanted in red:
+        print(f"hosted run self-test: {label}: wanted {wanted!r}, got {got!r}")
+    missing = [path for path in PROOF if not (ROOT / path).is_file()]
+    if missing:
+        print(f"hosted run self-test: PROOF names files that are not there: {missing}")
+    print(f"hosted run self-test: {len(rows)} rows, {len(red)} red")
+    return 1 if red or missing else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    parser.add_argument("--run", default="")
+    parser.add_argument("--merge", default="HEAD")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    try:
+        print(judge(args.run, git("rev-parse", "--verify", args.merge + "^{commit}")[0], git, api, show, os.environ.get("CFDW_HOSTED_PROOF_READ", "")))
+    except No as reason:
+        print(f"HOSTED-REFUSED {reason}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())

@@ -1,0 +1,163 @@
+"""Runs one share of the Desktop harness on a hosted Windows runner (GV r3j, Ruling 436). The laptop runs it whole instead.
+
+  ci_desktop.py run <out> <share> <count>   every count-th suite, one at a time, then this share of the serial tail; share 1
+                                            first runs the checks before the suites, and the theme matrix
+  ci_desktop.py --self-test
+
+First it sets the largest screen that the runner has, and Windows animations on, as on a person's machine. The timed checks
+print SKIP there (CFD_HOSTED_RUN, tests/laptop-checks.txt). A suite over CHILD_LIMIT_S is stopped and red, as in the harness.
+Each mode writes its whole output to <out>/<mode>.log; <out>/checks.json is what tools/ci_whole_run.py reads.
+"""
+import ctypes
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import struct
+import subprocess
+import sys
+import time
+
+import ci_whole_run
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = ROOT / "tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests.exe"
+SOURCE = ROOT / "tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs"
+BEFORE = "--theme-evidence"
+CHILD_LIMIT_S = 120   # DesktopChecks.ChildLimitSeconds
+
+
+def mode_list(text, name):
+    body = re.search(rf"static readonly string\[\] {name} =\s*\[(.*?)\];", text, re.S)[1]
+    return [value.strip('"') if value.startswith('"') else re.search(rf'const string {value} = "([^"]+)"', text)[1]
+            for value in re.findall(r'"--[^"]+"|\b[A-Z]\w+Mode\b', body)]
+
+
+def all_modes():
+    """(the parallel suites, the serial tail) of the harness."""
+    text = SOURCE.read_text(encoding="utf-8-sig")
+    return mode_list(text, "SuiteModes"), mode_list(text, "TailModes")
+
+
+def share_of(suites, tail, share, count):
+    return ([BEFORE] if share == 1 else []) + suites[share - 1::count] + tail[share - 1::count]
+
+
+def prepare_screen():
+    from ctypes import wintypes
+
+    user = ctypes.windll.user32
+    user.SetProcessDPIAware()
+    # DEVMODEW, 220 bytes: dmSize at 68, dmFields at 72, dmBitsPerPel at 168, dmPelsWidth at 172, dmPelsHeight at 176.
+    def mode(index):
+        data = (ctypes.c_ubyte * 220)()
+        wintypes.WORD.from_buffer(data, 68).value = 220
+        return data if user.EnumDisplaySettingsW(None, index, data) else None
+
+    def field(data, offset):
+        return wintypes.DWORD.from_buffer(data, offset)
+
+    sizes, index = {}, 0
+    while (data := mode(index)) is not None:
+        if field(data, 168).value == 32:
+            sizes[field(data, 172).value, field(data, 176).value] = data
+        index += 1
+    if sizes:
+        data = sizes[max(sizes, key=lambda size: size[0] * size[1])]
+        field(data, 72).value = 0x80000 | 0x100000   # the width and the height
+        user.ChangeDisplaySettingsW(data, 0)
+        time.sleep(3)
+    user.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(1), 3)   # SPI_SETCLIENTAREAANIMATION
+    on = wintypes.BOOL()
+    user.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)
+    size = (user.GetSystemMetrics(0), user.GetSystemMetrics(1))
+    print(f"SCREEN {size[0]}x{size[1]} dpi {user.GetDpiForSystem()} animations {bool(on.value)}", flush=True)
+    return size
+
+
+def exe_processor(data):
+    """The processor that a Windows program is built for, from its PE header: the process runs as that."""
+    at = struct.unpack_from("<I", data, 0x3C)[0]
+    return {0x8664: "x64", 0xAA64: "arm64"}.get(struct.unpack_from("<H", data, at + 4)[0]) if data[at:at + 4] == b"PE\0\0" else None
+
+
+def read_log(text):
+    names = {verdict: [] for verdict in ("PASS", "FAIL", "SKIP")}
+    left, partition = [], None
+    for line in text.splitlines():
+        found = re.match(r"(PASS|FAIL|SKIP) (\S+)(.*)", line)
+        if found:
+            names[found[1]].append(found[2])
+            if found[1] == "SKIP" and found[3].strip() == "laptop-only":
+                left.append(found[2])
+        elif found := re.match(r"PARTITION (\d+)/(\d+) of (\d+) checks", line):
+            partition = [int(found[1]), int(found[2]), int(found[3])]
+    return names, left, partition
+
+
+def run_mode(mode, out):
+    log = out / (re.sub(r"[^A-Za-z0-9]+", "-", mode).strip("-") + ".log")
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("CFD_")} | {"CFD_HOSTED_RUN": "1"}
+    began, stopped = time.monotonic(), False
+    with log.open("wb") as stream:
+        child = subprocess.Popen([EXE, "--harness", *mode.split(" ")], cwd=ROOT, env=environment, stdout=stream, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL)
+        try:
+            code = child.wait(CHILD_LIMIT_S)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True, check=False)
+            code, stopped = child.wait(), True
+    names, left, partition = read_log(log.read_text(encoding="utf-8", errors="replace"))
+    seconds = round(time.monotonic() - began, 1)
+    print(f"MODE {mode} exit {code} {seconds} s pass={len(names['PASS'])} fail={len(names['FAIL'])} skip={len(names['SKIP'])}"
+          + (f" STOPPED at {CHILD_LIMIT_S} s" if stopped else ""), flush=True)
+    if names["FAIL"] or code:
+        print("\n".join(line[:400] for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if line.startswith("FAIL ")), flush=True)
+    return {"mode": mode, "names": names["PASS"] + names["FAIL"] + names["SKIP"], "left": left, "partition": partition, "seconds": seconds,
+            "red": bool(code or stopped or names["FAIL"] or not names["PASS"])}
+
+
+def self_test():
+    suites, tail = all_modes()
+    problems = []
+    if len(suites) < 50 or len(tail) < 10 or len(set(suites + tail)) != len(suites + tail):
+        problems.append(f"the mode lists were not read: {len(suites)} and {len(tail)}")
+    if sorted(mode for share in range(1, 9) for mode in share_of(suites, tail, share, 8)) != sorted([BEFORE] + suites + tail):
+        problems.append("the shares are not each mode once")
+    names, left, partition = read_log("PASS A\nCOST A 1\nSKIP B laptop-only\nSKIP C live only\nFAIL D x\nPARTITION 2/3 of 9 checks\n")
+    if (names, left, partition) != ({"PASS": ["A"], "FAIL": ["D"], "SKIP": ["B", "C"]}, ["B"], [2, 3, 9]):
+        problems.append(f"a log was misread: {names} {left} {partition}")
+    for machine, wanted in ((0x8664, "x64"), (0xAA64, "arm64"), (0x14C, None)):
+        made = b"MZ".ljust(0x3C, b"\0") + struct.pack("<I", 0x40) + b"PE\0\0" + struct.pack("<H", machine)
+        if exe_processor(made) != wanted:
+            problems.append(f"machine {machine:#x} was read as {exe_processor(made)}")
+    for line in problems:
+        print("ci_desktop self-test: " + line)
+    print(f"ci_desktop self-test: {len(suites)} suites, {len(tail)} of the tail, {len(problems)} problems")
+    return 1 if problems else 0
+
+
+def main(arguments):
+    if arguments == ["--self-test"]:
+        return self_test()
+    if len(arguments) != 4 or arguments[0] != "run":
+        print(__doc__)
+        return 2
+    out, began = Path(arguments[1]), time.monotonic()
+    out.mkdir(parents=True, exist_ok=True)
+    if prepare_screen()[0] < 1920:
+        print("the screen is under 1920 pixels wide")
+        return 1
+    modes = share_of(*all_modes(), int(arguments[2]), int(arguments[3]))
+    results = [run_mode(mode, out) for mode in modes]
+    red = [result["mode"] for result in results if result["red"]]
+    (out / "checks.json").write_text(json.dumps({"seconds": round(time.monotonic() - began), "source": ci_whole_run.this_run(), "arch": {"machine": ci_whole_run.processor(platform.machine()), "Desktop": exe_processor(EXE.read_bytes())}, "projects": {}, "python": 0, "desktop": results}), encoding="utf-8", newline="\n")
+    print(f"DESKTOP-SHARE {len(results)} modes, red: {red or 'none'}")
+    return 1 if red or not results else 0
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main(sys.argv[1:]))

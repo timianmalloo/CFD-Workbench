@@ -337,6 +337,12 @@ def dirty_fence(j: Join, branch: str, log) -> None:
     raise SystemExit(EXIT_DIRTY)
 
 
+def _timed_figures(root: Path) -> str:
+    path = root / ".tmp-readiness" / "laptop-figures.txt"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    return " timed checks: " + " | ".join(line.removeprefix("FIGURES ") for line in lines) + "." if lines else ""
+
+
 def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> int:
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -456,7 +462,11 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
              "--skill", SKILL, "--kind", "skill", "--tier", "T1", "--fan-out", "0",
              "--prompt", "the join of {0} into {1}".format(args.branch or "the resolved merge", branch_now),
              "--summary", "{0} recount_seconds={1} (docs_only={2}).".format(
-                 args.audit_summary, recount_seconds, args.docs_only),
+                 args.audit_summary, recount_seconds, args.docs_only)
+             # CFD-Workbench, Ruling 433 D4: the hosted run that the join rests on stands in its audit entry.
+             + (" hosted_run={0}.".format(env["CFDW_HOSTED_RUN"]) if env.get("CFDW_HOSTED_RUN") else "")
+             # Ruling 433 D5: every figure of the timed checks, as the ring of this join wrote them.
+             + _timed_figures(root),
              "--goal", args.audit_goal, "--done-when", args.audit_done_when,
              "--signal-verification-path", "true", "--signal-verification-executed", "true",
              "--signal-acceptance-met", "true"]

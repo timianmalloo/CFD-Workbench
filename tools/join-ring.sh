@@ -12,6 +12,9 @@
 #   tools/join-ring.sh              run, or skip, the ring for the current HEAD
 #   tools/join-ring.sh --self-test  planted merges, samples and holds in a scratch repo (ring: every join; cost: about 40 s
 #                                   beside other work, seven groups of rows at once)
+# With CFDW_HOSTED_RUN=<run id> the join rests on a hosted run of the exact merge (Rulings 433 and 436): the run is judged by
+# tools/check-hosted-run.py, and the laptop builds and runs tools/laptop-checks.sh alone. A refused run is a red; the whole ring
+# is not run in its place, so that nobody takes one for the other. The readiness ring follows in both cases.
 # Bash 3.2-safe. Exit: the ring's own exit status, 1 when the ring is refused, else 0.
 
 # stdin: changed paths, one per line. Prints the code paths (those that need the ring), none when docs-only.
@@ -189,6 +192,20 @@ join_ring_wait_for_desktop() {  # repo
   done
 }
 
+join_ring_hosted_judge() { "$(bash tools/ensure-python.sh --check)" tools/check-hosted-run.py --run "$1"; }
+join_ring_build() { dotnet build CFDWorkbench.slnx -c Release -nologo -v q; }
+join_ring_laptop() { bash tools/laptop-checks.sh; }
+join_ring_remind() { bash tools/desktop-daily.sh --remind; }
+
+# run id, in the repo. The join that rests on a hosted run.
+join_ring_hosted() {
+  if ! join_ring_hosted_judge "$1"; then echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
+  unset CFDW_JOIN_RUN
+  if ! join_ring_build; then echo "RING-RED build failed"; return 1; fi
+  if ! join_ring_laptop; then echo "RING-RED a check of the laptop"; return 1; fi
+  echo "RING-GREEN on the hosted run $1 and the checks of the laptop"
+}
+
 join_ring_main() {
   local root verdict code=0
   root="${JOIN_RING_ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}"
@@ -198,9 +215,14 @@ join_ring_main() {
   esac
   if ! join_ring_may_start "$root" || ! join_ring_wait_for_desktop "$root"; then return 1; fi
   cd "$root"
+  join_ring_remind
+  rm -f .tmp-readiness/laptop-figures.txt   # of an earlier join
+  if [ -n "${CFDW_HOSTED_RUN:-}" ]; then join_ring_hosted "$CFDW_HOSTED_RUN"; return $?; fi
   # tools/run-tests.sh is the whole ring; nothing else runs here, so it
   # printed every rule as a COST-MISS and added nothing (docs/proof/rdh/readiness.md).
   "${JOIN_RING_TESTS:-tools/run-tests.sh}" || code=$?
+  # The figures of the timed checks, for the audit entry of the join (tools/laptop-checks.sh writes the same file).
+  if [ -f .tmp-tests/Desktop-harness.log ]; then mkdir -p .tmp-readiness; grep '^FIGURES ' .tmp-tests/Desktop-harness.log > .tmp-readiness/laptop-figures.txt; fi
   if [ "$code" -ne 0 ]; then
     join_ring_log "$root" "ring-red exit=$code failed=$(join_ring_failed_checks "$root")"
   fi
@@ -392,8 +414,28 @@ join_ring_self_test() {
     case "$status $out" in "1 "*"$restore"*) result 0 "a self-test that fails says how to restore the index";;
       *) result 1 "a self-test that fails says how to restore the index" "expected exit 1 and '$restore'; got exit $status, '$out'";; esac
   }
+  hosted_rows() {  # a join on a hosted run: the steps are stubs that write their name
+    local out code said label wanted
+    said="$work/said"
+    join_ring_may_start() { :; }; join_ring_wait_for_desktop() { :; }; join_ring_decide() { echo "run code-changed"; }
+    join_ring_hosted_judge() { echo "judge $1" >> "$said"; [ "${RED:-}" != judge ]; }
+    join_ring_build() { echo build >> "$said"; [ "${RED:-}" != build ]; }
+    join_ring_laptop() { echo "laptop join=[${CFDW_JOIN_RUN:-}]" >> "$said"; [ "${RED:-}" != laptop ]; }
+    join_ring_remind() { echo remind >> "$said"; }
+    JOIN_RING_ROOT="$repo"; JOIN_RING_TESTS="$work/tests"; printf '%s\n' '#!/usr/bin/env bash' "echo tests >> '$said'" > "$JOIN_RING_TESTS"; chmod +x "$JOIN_RING_TESTS"
+    while IFS='|' read -r label run RED code wanted; do
+      : > "$said"
+      out=$(CFDW_HOSTED_RUN="$run"; CFDW_JOIN_RUN=1; join_ring_main 2>&1); got=$?
+      if [ "$got" -eq "$code" ] && [ "$(tr '\n' ' ' < "$said")" = "$wanted " ]; then result 0 "$label"
+      else result 1 "$label" "expected exit $code and '$wanted', got exit $got and '$(tr '\n' ' ' < "$said")'"; fi
+    done <<< "no hosted run: the whole ring|||0|remind tests
+a hosted run that stands: the laptop's checks alone|77||0|remind judge 77 build laptop join=[]
+a refused hosted run is a red, and nothing runs|77|judge|1|remind judge 77
+a red build|77|build|1|remind judge 77 build
+a red check of the laptop|77|laptop|1|remind judge 77 build laptop join=[]"
+  }
   # Each group with the number of its rows: a row that does not run is a red, and so is a line that no row wrote.
-  local plan="path_rows:10 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12"
+  local plan="path_rows:10 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:5"
   for name in $plan; do group "${name%:*}"; done
   wait
   out=$(cat "$base"/*_rows/out)
