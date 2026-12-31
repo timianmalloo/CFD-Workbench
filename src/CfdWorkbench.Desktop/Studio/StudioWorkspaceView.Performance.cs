@@ -23,7 +23,7 @@ public sealed partial class StudioWorkspaceView
     private UnitPreferences? curveUnits;
 
     private string ForceText(double newtons) =>
-        FormattableString.Invariant($"{Labels.Force(newtons, DisplayUnits):0.##} {Labels.ForceUnit(DisplayUnits)}");
+        double.IsNaN(newtons) ? StudioCopy.NotRecorded : FormattableString.Invariant($"{Labels.Force(newtons, DisplayUnits):0.##} {Labels.ForceUnit(DisplayUnits)}");
     private string SpeedText(double mps) =>
         FormattableString.Invariant($"{Labels.Speed(mps, DisplayUnits):0.##} {Labels.SpeedUnit(DisplayUnits)}");
     private string KnotText(double knots) => SpeedText(knots * DisciplinePresets.KnotsToMps);

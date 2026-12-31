@@ -116,7 +116,7 @@ internal sealed class WingCandidatePane : StackPanel
         string? id = Selected?.CandidateId;
         candidates.Items.Clear();
         IEnumerable<WingGoalSeekCandidateResult> rows = report.Candidates;
-        if (sorted) rows = rows.OrderBy(c => !c.Feasible).ThenBy(c => c.Misses == 2).ThenBy(c => c.WeightedDragN);
+        if (sorted) rows = rows.OrderBy(c => !c.Feasible).ThenBy(c => c.Misses == 2).ThenBy(c => double.IsNaN(c.WeightedDragN)).ThenBy(c => c.WeightedDragN);
         int index = 0;
         foreach (var c in rows)
         {
@@ -126,7 +126,7 @@ internal sealed class WingCandidatePane : StackPanel
             // Early refusals carry placeholder zeros. A final exploitation guard may have real measurements.
             bool measured = c.Feasible || c.WeightedDragN > 0;
             string Number(double? n, string format = "0.00") => measured ? F(n, format) : "—";
-            string Force(double n) => Number(Labels.Force(n, units));
+            string Force(double n) => measured && double.IsNaN(n) ? StudioCopy.NotRecorded : Number(Labels.Force(n, units));
             string confidence = measured && double.IsNaN(c.GuardVerdict.MinAnalysisConfidence)
                 ? StudioCopy.NotRecorded : Number(c.GuardVerdict.MinAnalysisConfidence, "0.000");
             string Speed(double? kn) => kn is double k ? Number(Labels.Speed(k * DisciplinePresets.KnotsToMps, units), "0.0") : "—";

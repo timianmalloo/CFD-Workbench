@@ -280,7 +280,7 @@ public partial class StudioWorkspaceView
             var gaps = card?.Projection.AllCandidates.ToDictionary(c => c.Slug, c => c.Gap);
             var closest = report.Candidates
                 .OrderBy(c => gaps?.GetValueOrDefault(c.CandidateSlug, double.PositiveInfinity) ?? OfflineGap(c))
-                .ThenBy(c => c.WeightedDragN <= 0)
+                .ThenBy(c => !(c.WeightedDragN > 0))
                 .ThenBy(c => c.GuardVerdict.Failures.Count)
                 .ThenByDescending(c => c.GuardVerdict.MinAnalysisConfidence)
                 .FirstOrDefault(c => TryVerifyWingCandidateForPromotion(c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash,
@@ -1571,10 +1571,16 @@ public partial class StudioWorkspaceView
     /// <summary>All that a wing says of itself beside its drag: its built size, what it misses, and its speeds.</summary>
     internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits) => SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits).Concat(SpeedLines(wing));
 
+    /// <summary>The sizes of the bytes of a wing. Bytes that are no wing have no sizes; the preview names their fault.</summary>
+    private static WingEstimates? SizeOf(IReadOnlyList<string> chunks)
+    {
+        try { return WingEstimates.From(Convert.FromBase64String(string.Concat(chunks)), "recipe", 0); }
+        catch (Exception ex) when (ex is FormatException or ContractError) { return null; }
+    }
+
     private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, IReadOnlyList<WingGaveWay>? gaveWay, bool tipStaysSharp, IReadOnlyList<WingLimit>? limits)
     {
-        var size = WingEstimates.From(Convert.FromBase64String(string.Concat(chunks)), "recipe", 0);
-        yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordMeters * 1000:0.0} mm ({100 * size.TipChordMeters / size.RootChordMeters:0.0} %)");
+        if (SizeOf(chunks) is { } size) yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordMeters * 1000:0.0} mm ({100 * size.TipChordMeters / size.RootChordMeters:0.0} %)");
         if (tipStaysSharp) yield return StudioCopy.WingTipStaysSharp;
         foreach (var way in gaveWay ?? [])
         {
@@ -2294,10 +2300,11 @@ public partial class StudioWorkspaceView
                 : StudioCopy.CouncilNotDecidedLabel;
             string displayTitle = $"{c.Title} ({roleTag} \u00B7 {c.Attribution})";
             string? refusalReason = c.IsRuledOut ? $"{StudioCopy.CouncilBlockingIssueLabel}: {c.BlockingReason}" : c.BlockingReason;
-            double drag = c.DragN ?? 0.0;
-            double n2 = c.DragNcrit2N ?? drag;
-            double n4 = c.DragNcrit4N ?? drag;
-            double eff = c.EffectiveDragN ?? drag;
+            // A drag that nobody recorded stays missing (NaN) and is shown as "not recorded". No zero and no other drag stands for it (Ruling 427 D2).
+            double drag = c.DragN ?? double.NaN;
+            double n2 = c.DragNcrit2N ?? double.NaN;
+            double n4 = c.DragNcrit4N ?? double.NaN;
+            double eff = c.EffectiveDragN ?? double.NaN;
             // P5: a confidence nobody recorded stays missing (NaN): it is shown as "not recorded" and ranks last, never as a stand-in number.
             double conf = c.Confidence ?? double.NaN;
 

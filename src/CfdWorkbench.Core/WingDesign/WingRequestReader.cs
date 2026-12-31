@@ -624,6 +624,8 @@ public static class WingRequestReader
                     if (!comma && (unsettled.Contains(a.Start) || unsettled.Contains(b.Start))) { joints.Add(isRange); members.Add(b); i++; continue; }
                     var ahead = b.Unit == UnitClass.None ? UnitAhead(own, i + 1) : b.Unit;
                     if (a.Unit != ahead && a.Unit != UnitClass.None && ahead != UnitClass.None) break;
+                    // "84 kg / 185 lb": one value in two units, and no list.
+                    if (joint.Value.Trim() == "/" && members.Count == 1 && a.Unit != UnitClass.None && a.Unit == b.Unit && a.UnitText != b.UnitText) break;
                     // "0.95 m to 3 stations": the 3 counts something.
                     if (a.Unit != UnitClass.None && ahead == UnitClass.None && Counted.Match(Work(b.End, end)) is { Success: true } thing && (UnknownIn(thing.Value) is not null || RolesIn(thing.Value).Count > 0)) break;
                     if (comma && labelled || !isRange && labelled && a.Unit == UnitClass.None && b.Unit != UnitClass.None) break;
