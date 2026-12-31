@@ -310,9 +310,7 @@ public sealed class StudioOrchestrator
         double? cdN2 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: false);
         double? cdN4 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: true);
         double? totalCd = 0.5 * (cdN2 + cdN4);
-        // The words hold no count of strips: a count in a text that grounds a reply would support other numbers (V-26).
-        string? dragNotAssessed = totalCd is not null ? null : "Not assessed: a part of the wing has no section drag, because " + // COPY-1955
-            Labels.FindReason(strips.SelectMany(s => new[] { s.CdNcrit2, s.CdNcrit4 }).FirstOrDefault(v => v.Value is null)?.UnavailableReason ?? "the drag could not be computed");
+        string? dragNotAssessed = totalCd is not null ? null : Labels.DragNotAssessed(strips);
         double? glideLd = totalCd is { } cdv && cdv > 1e-6 && cl > 0 ? cl / cdv : null;
 
         double? localCpMin = sectionTier.Cavitation.CpMin;

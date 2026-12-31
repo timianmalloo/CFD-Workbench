@@ -28,7 +28,7 @@ public sealed record KnowledgeCorpusLoad(
 public sealed class KnowledgeRetriever
 {
     public const string ResourceName = "CfdWorkbench.Core.CatalogData.KnowledgeCorpus.json";
-    public const string ExpectedCorpusSha256 = "96f0a134fa785682d0bb1fee3d489ca5c7caf0c19baa199e6c722da73f743843";
+    public const string ExpectedCorpusSha256 = "3d9149377a6765cb6399d6f9b2d48e6a81598a31f1e99e4397966aa546e8b7d1";
     public const string UnavailableIntegrityMessage = "Unavailable — bundled knowledge corpus failed integrity check.";
 
     private const double Bm25K1 = 1.2;

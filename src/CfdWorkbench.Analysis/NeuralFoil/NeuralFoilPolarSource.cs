@@ -1,4 +1,5 @@
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.WingDesign;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Text;
@@ -35,8 +36,9 @@ public sealed class NeuralFoilPolarSource(Func<string, NeuralFoilSection?> resol
     public const double AlphaMaxDeg = 6;
     // Ruling 334: Re 5e4 to 2e5 admitted by the section 4 rule against 21 XFOIL 6.99 polars at Ncrit 2, 4 and 9, every point within
     // DR-ANA-1 (docs/proof/fr091-section-range/README.md, R6). Above 1e6 Re 1.5e6 has absent XFOIL points at Ncrit 9, so it stays refused.
-    public const double ReynoldsMin = 50000;
-    public const double ReynoldsMax = 1000000;
+    // The literals stand in Core, because Core cannot read this project (docs/design/section-reynolds-range.md, section 5).
+    public const double ReynoldsMin = WingBriefCompiler.AdmittedReMin;
+    public const double ReynoldsMax = WingBriefCompiler.AdmittedReMax;
     public const double NcritMin = 2;
     public const double NcritMax = 9;
     public const double MaxCstResidual = 0.00065;
