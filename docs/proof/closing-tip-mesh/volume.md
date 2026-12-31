@@ -229,7 +229,27 @@ No inverted cell, no bad face tet, and every wall face has at least 13 layers. W
 | Sharp corners, both rails at 0.54, tip 12, 20, 30, 46, 50 mm; or the leading one only | 0.02 to 0.03 mm | fails: folded quads on the wall, over 12,000 inverted cells |
 | Corners of 0.3 to 0.8 mm, slopes of 0.30 to 0.50, tip 20 to 50 mm | **1.8 to 4.5 mm: squared off** | fails the same way |
 
-The two conditions exclude each other. The present mesher keeps an outline only while no corner is rounded, for even 0.3 mm of radius counts as a slope over 0.55 near the tip. This one needs an outline
+On these outlines the two conditions exclude each other. The present mesher keeps an outline only while no corner is rounded, for even 0.3 mm of radius counts as a slope over 0.55 near the tip. This one needs an outline
 that turns over some millimetres. The gate was not asked for the present mesher's six faithful meshes, since the other half of the pair is missing.
 
 The four cut-tip wings were run again with the new edges: `SweptInflectedSurf-today` has 60 bad face tets where it had 79, and Bell, Tapered and Elliptical still have thousands of inverted cells.
+
+### 13.4 The first solve: prepared, not run
+
+The drawn wing without gull, 7 m/s, 3 degrees, salt water at 15 C, first cell 1.40 um, the product's default bands (Cl 1e-3, Cd 2e-4), at most 4000 iterations. Files in `first-solve/`.
+
+| File | What it does |
+|---|---|
+| `prepare.cs` | The product's emitter writes the case round this polyMesh, its exporter the STL of the drawn flat tip. `mesh-record.json` holds the mesher, the edge rule, the distance, and the SHA-256 of the five mesh files and the STL |
+| `start.sh` | The one start. It refuses beside a join or another solve, on another mesh or reference, on a used folder, with fewer than 16 cores, and when a solver program is missing. `--check` tries all that and starts nothing |
+| `judge.py` | Says WORTHLESS, with the reasons, for another mesh, a reference that squares the tip, y+ over 2 away from a named edge or p95 over 1, a stalled residual, or a solve that ran to its cap. What it cannot read is a reason too |
+| `test_start.sh`, `test_judge.py` | Every refusal of the start against a scratch lock folder; the judge on the files of a real earlier run, whole and with six faults planted one at a time |
+
+**A named edge** is within 0.4 mm of the drawn trailing edge or of an edge of the tip face. y+ over the limit there is reported and does not decide.
+
+The steps have not run on this case. Not known: time, memory, whether the residuals fall.
+
+1. `bash docs/proof/closing-tip-mesh/checkmesh.sh <case> <wing.foil> --cell 1.40 --angle 3`
+2. `dotnet run -c Release docs/proof/closing-tip-mesh/first-solve/prepare.cs -- <wing.foil> <case> 0.04`
+3. `bash docs/proof/closing-tip-mesh/first-solve/start.sh <case> --check`, then without `--check`
+4. `py -3.15 docs/proof/closing-tip-mesh/first-solve/judge.py <case>`
