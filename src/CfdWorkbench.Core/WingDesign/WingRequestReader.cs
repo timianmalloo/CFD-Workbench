@@ -102,6 +102,7 @@ public static class WingRequestReader
     public static int LastPartAt(string text) => LaterPart.Matches(text).LastOrDefault()?.Index ?? -1;
     private static readonly Regex NamedSpeed = new(@"\b(?:cruis(?:e|ing)|take-?off|take\s+off|stall|top|drops?)\b", Options);
     private static readonly Regex Cruise = new(@"\bcruis(?:e|ing)\b", Options);
+    private static readonly Regex Weight = P("weight");
     private static readonly Regex Me = P(@"i['’]?m|i\s+am|me");
     /// <summary>Words that make a speed one of the foil. "Speed" alone can be that of anything.</summary>
     private static readonly Regex FoilSpeed = P(@"foil(?:ing)?|cruis(?:e|es|ing)|glid(?:e|es|ing)|take-?off|take\s+off|takes\s+off|stall|top-?end|top|fly|flies|flying|ride|rides|riding|drops?");
@@ -182,7 +183,7 @@ public static class WingRequestReader
         (P(@"foil\s+weighs?|foil\s+weight|foil\s+mass|kit|gear|board|equipment|(?:additional\s+)?components?"), Role.Kit), (P(@"riders?|pilot|surfer|foiler|person|body|i\s+weigh"), Role.Rider),
         (P("depth|deep|submerged|submergence"), Role.Depth), (P(@"(?:root\s+)?thickness|(?:root\s+)?t\s*/\s*c"), Role.Thickness),
         (P(@"foil(?:ing)?|speeds?|velocity|velocities|cruis(?:e|es|ing)|glid(?:e|es|ing)|take-?off|take\s+off|takes\s+off|stall|top-?end|top|fly|flies|flying|ride|rides|riding|drops?"), Role.Speed),
-        (P("temperature|temp|water|sea|ocean|lake|river|seawater"), Role.Water), (P("hand-?wing|sail|kite"), Role.HandWing), (P("root|tips?"), Role.Part), (P("waves?"), Role.Waves),
+        (P("temperature|temp|water|sea|ocean|lake|river|seawater"), Role.Water), (P(@"hand[\s-]?wing|sail|kite"), Role.HandWing), (P("root|tips?"), Role.Part), (P("waves?"), Role.Waves),
         (P("naca|section|profile|version|option|candidate|number|stations?|phases?|swell|volume|twist|washout|sweep|dihedral|anhedral|trim|taper|ratio|load|length|width|height"), Role.Other)
     ];
 
@@ -1056,6 +1057,55 @@ public static class WingRequestReader
             return roles;
         }
 
+        /// <summary>Whose value it is, from the names beside it. The reading of a value and the correction of one both ask here, and nowhere else.</summary>
+        private static void Owner(HashSet<Role> roles, UnitClass unit, string words, double typed)
+        {
+            // A mass or an area names its thing by the unit, and "foil" or "wing" beside it is no speed.
+            if (unit is not UnitClass.Speed) roles.Remove(Role.Speed);
+            else if (roles.Contains(Role.Speed)) roles.Remove(Role.Kit);   // "board speed"
+            // "Tip" and "waves" matter beside a length alone: "tip 20 mm" and "waves 2 m" are no span.
+            if (unit != UnitClass.Length) roles.ExceptWith([Role.Part, Role.Waves]);
+            if (roles.Contains(Role.Radius)) roles.Remove(Role.Part);
+            // "Board and hand wing 8 kg", "a 90 kg rider with a hand wing": beside another load, or with a mass that no hand wing has, it owns nothing.
+            if (unit == UnitClass.Mass && (roles.Count > 1 || typed >= 25)) roles.Remove(Role.HandWing);
+            // "My weight": without another load the weight is that of the rider. No rider weighs under 25 kg.
+            if (unit == UnitClass.Mass && roles.Count == 0 && typed >= 25 && Weight.IsMatch(words)) roles.Add(Role.Rider);
+        }
+
+        /// <summary>The fact that a used value is, in the terms of its names. Null for a value that is no fact of the wing.</summary>
+        private static Role? FactOf(Group g) => g.Field switch
+        {
+            WingBriefField.RiderMass => Role.Rider, WingBriefField.KitMass => Role.Kit, WingBriefField.Depth => Role.Depth, WingBriefField.RootThickness => Role.Thickness,
+            WingBriefField.WaterTemperature => Role.Water, WingBriefField.Cavitation => Role.Cavitation,
+            _ => g.Members[0].Use == WingNumberUse.Speed ? Role.Speed : g.Members[0].Limit switch
+            {
+                WingLimitKind.Span => Role.Span, WingLimitKind.Area => Role.Area, WingLimitKind.AspectRatio => Role.AspectRatio, WingLimitKind.RootChord => Role.RootChord,
+                WingLimitKind.TipChord or WingLimitKind.TipChordRatio => Role.TipChord, _ => null
+            }
+        };
+
+        /// <summary>
+        /// The quantity that a later value means: the fact that the reader made of it, or the name beside it, or the one name that stands between
+        /// the last value and this one ("the span was wrong, it is 900 mm"). Empty when no owner is named. A thing that is no part of the wing is an owner too.
+        /// </summary>
+        private HashSet<Role> MeantBy(Group g, string between, out string? speed)
+        {
+            speed = SpeedName(g) ?? (g.Unit == UnitClass.Speed && NamedSpeed.Match(between) is { Success: true } m ? m.Value[..3].ToLowerInvariant() : null);
+            HashSet<Role> Known(HashSet<Role> roles, string words)
+            {
+                roles.Remove(Role.Water);
+                Owner(roles, g.Unit, words, g.Members[0].Typed);
+                roles.Remove(Role.Part);   // "It is 900 mm. Rounded tips" names a part and no quantity.
+                return roles;
+            }
+            var near = Known(RolesIn(between), between);
+            if (LastThing(between, out _) is { } thing && Owns(thing, g.Unit, near)) return [thing == Thing.Wind ? Role.Wind : Role.Other];
+            if (near.Count > 0) return near;
+            if (g.Unit == UnitClass.Temperature) return [Role.Water];
+            if (g.Unused is null && FactOf(g) is { } fact) return [fact];
+            return Known(OwnRoles(g), Around(g));
+        }
+
         private void Assign(Group g)
         {
             var roles = OwnRoles(g);
@@ -1065,12 +1115,8 @@ public static class WingRequestReader
             void Skip(WingUnusedCause cause) => g.Unused = new(cause);
             // "Water 19 degrees" is a temperature. A bare degree beside anything else is an angle.
             if (g.Unit == UnitClass.Angle && RolesIn(Around(g)).Contains(Role.Water)) foreach (var n in g.Members) n.Unit = UnitClass.Temperature;
-            // A mass or an area names its thing by the unit, and "foil" or "wing" beside it is no speed.
-            if (g.Unit is UnitClass.Length or UnitClass.Area or UnitClass.Percent or UnitClass.None) roles.Remove(Role.Speed);
-            if (g.Unit == UnitClass.Speed && roles.Contains(Role.Speed)) roles.Remove(Role.Kit);   // "board speed"
-            // "Tip" and "waves" matter beside a length alone: "tip 20 mm" and "waves 2 m" are no span.
-            if (g.Unit != UnitClass.Length) roles.ExceptWith([Role.Part, Role.Waves]);
-            if (roles.Contains(Role.Radius)) roles.Remove(Role.Part);
+            Owner(roles, g.Unit, Around(g), g.Members[0].Typed);
+            if (g.Unit == UnitClass.Mass && Me.IsMatch(Around(g))) roles.Add(Role.Rider);
             // "Span 37 in the bay": the "in" can be inches, so no unit is filled in.
             if (g.Unit == UnitClass.None && roles.Count == 1 && !Regex.IsMatch(text[g.End..], @"\A\s*in\b", Options)) OnlyUnit(g, roles.First());
             switch (g.Unit)
@@ -1103,8 +1149,6 @@ public static class WingRequestReader
                     if (g.Members.Count == 2 && !g.Range || g.Range && g.Members[0].Typed > g.Members[1].Typed && !g.Between || g.Members.Count > 2) { Skip(WingUnusedCause.TwoValues); break; }
                     All(WingNumberUse.Limit, WingLimitKind.AspectRatio); break;
                 case UnitClass.Mass:
-                    roles.Remove(Role.Speed);
-                    if (Me.IsMatch(Around(g))) roles.Add(Role.Rider);
                     if (g.Members.Count > 1) { Skip(WingUnusedCause.TwoValues); break; }
                     // "Rider and kit 98 kg" is a sum, and 5 kg with no name is no rider.
                     var named = RolesIn(Work(g.Before, g.Left.End));
@@ -1259,23 +1303,16 @@ public static class WingRequestReader
                 if (!unclear && !(back && b.Unused?.Cause is null or WingUnusedCause.TurnedAway or WingUnusedCause.OtherThing)) continue;
                 var earlier = groups.Take(i).Where(a => a.Unused is null && (b.Unit == UnitClass.None || a.Unit == b.Unit) && !a.Members.Select(Size).SequenceEqual(b.Members.Select(Size)) && !TwoEnds(a, b)).ToArray();
                 if (earlier.Length == 0) continue;
-                // The name stands before the new value. One behind it counts where it is known: "it is 900 mm. Rounded tips" names no quantity.
-                string before = text[from..b.Start];
-                // Speeds have names of their own, and of the temperatures only the water has a use.
-                bool plain = b.Unit is UnitClass.Speed or UnitClass.Temperature;
-                if (b.Unit == UnitClass.Temperature && Regex.IsMatch(before, @"\b(?:air|wind)\b", Options)) continue;
-                var named = plain ? [] : back ? RolesIn(before) : OwnRoles(b);
-                if (named.Count == 0 && back && !plain && OwnRoles(b) is var behind && earlier.Any(a => NameOf(a).Overlaps(behind))) named = behind;
-                // "My weight" is that of the rider, unless the words name another load.
-                if (b.Unit == UnitClass.Mass && named.Count == 0 && Regex.IsMatch(before, @"\bweigh(?:t|s|ed)?\b", Options)) named.Add(Role.Rider);
-                // Take-off, cruise and top are three quantities, and a correction of one says nothing of the others.
-                string? speed = b.Unit == UnitClass.Speed && NamedSpeed.Match(around) is { Success: true } m ? m.Value[..3].ToLowerInvariant() : null;
-                var same = earlier.Where(a => speed is not null ? SpeedName(a) == speed : NameOf(a).Overlaps(named)).ToArray();
-                bool open = named.Count == 0 && speed is null;
-                // Without a name the words mean the nearest quantity before them, with all of its values: "12 and 18 kn" are two.
+                // Whose value it is says the reader: by the words of the value itself, or by those between the last value and this one.
+                // The words behind the last value, up to the next comma or stop, are still its own: "8 kg gear. My weight ...".
+                string between = text[groups[i - 1].End..b.Start];
+                if (between.IndexOfAny(['.', ',', ';', '\n']) is >= 0 and var stop) between = between[(stop + 1)..];
+                var meant = MeantBy(b, between, out string? speed);
+                var same = earlier.Where(a => FactOf(a) is { } fact && meant.Contains(fact) && (fact != Role.Speed || speed is not null && SpeedName(a) == speed)).ToArray();
+                bool open = meant.Count == 0 || b.Unit == UnitClass.Speed && speed is null && !meant.Contains(Role.Wind);
+                // Without an owner nothing is taken back for good: the nearest value before it is asked about too. "12 and 18 kn" are two of one kind.
                 if (same.Length == 0 && back && open)
-                    same = [.. earlier.Where(a => a == earlier[^1] || b.Unit == UnitClass.None && a.Members[0].Limit == WingLimitKind.AspectRatio
-                        || a.Unit == UnitClass.Speed && a.SentenceSpan == earlier[^1].SentenceSpan && SpeedName(a) is null && SpeedName(earlier[^1]) is null)];
+                    same = [.. earlier.Where(a => a == earlier[^1] || a.Unit == UnitClass.Speed && a.SentenceSpan == earlier[^1].SentenceSpan && SpeedName(a) is null && SpeedName(earlier[^1]) is null)];
                 // simplify: without a name and without such a word, a value of the same kind is a second statement where it lies near the only one
                 // before it. A far one, or one in brackets, is another thing. Upgrade: ask which quantity it is.
                 else if (same.Length == 0 && open && b.Unit != UnitClass.None && !around.TrimStart().StartsWith("(", StringComparison.Ordinal) && b.Unused!.Cause != WingUnusedCause.Conflict && earlier.Length == 1 && Size(b.Members[0]) / Size(earlier[0].Members[0]) is > 0.6 and < 1.6) same = earlier;
