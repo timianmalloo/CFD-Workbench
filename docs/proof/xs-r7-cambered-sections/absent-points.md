@@ -1,8 +1,8 @@
 ---
 id: proof-xs-r7-absent-points
-title: "XS r7, second part (rule): how an XFOIL point that is absent may be filled"
+title: "XS r7, second part: the XFOIL points that were absent, and how they were filled"
 type: proof-pack
-status: draft
+status: active
 owner: "@timianmalloo"
 phase: eight waves, XS r7 (Rulings 430 and 431)
 tags: [xfoil, convergence, section-drag, cambered-section]
@@ -12,7 +12,8 @@ links:
   - { to: rulings, rel: implements }
 review-by: "2027-06-30"
 summary: >-
-  The rule for filling XFOIL points that did not converge in XS r7: the same problem from other starts first, then interpolation between converged neighbours under two tests, with 240 panels as a check that can only refuse. Nothing was run.
+  A rule committed first, then 108 of 175 absent XFOIL points filled, 93 by another start. With them cfdw-surf-105 is checked at every angle, cfdw-surf-118 from -4 to 9 degrees, cfdw-tip-ramp-084 from -2 to 3. naca-64-210 and naca-66-209
+  stay not checked. Agreement with XFOIL is not validation.
 ---
 
 # XS r7, second part: how an absent XFOIL point may be filled
@@ -58,3 +59,49 @@ For each section: the verdict of XS r7, the verdict with filled points, and the 
 **Words:** "with N points filled (n by another start, m between neighbours)" stands beside every verdict that rests on them. Agreement with XFOIL is still not validation. The study admits no Reynolds number (Ruling 334, T3-2: an absent point admits nothing; a filled one admits none here either) and changes nothing in the product.
 
 **Cost** (Inferred from XS r7, about 13,000 processes in 9 minutes on 6 threads): 175 points and 300 test points, under 60 short processes each at most, so some 20 to 30 minutes in one slot.
+
+## 5. Result (2026-12-31, after b720ddee)
+
+**The tests of section 3 pass.** Try 1 fills 299 of 300 known points and gives the stored value at all of them; try 3 fills 261 and gives it at all. One neighbour with a drag 2 % off is refused at 1,044 of 1,044, a jump of 2 % on one side at 522 of 522.
+
+**108 of the 175 absent points are filled:** 93 by another start at the exact angle, 15 between neighbours (12 confirmed by 240 panels, 3 not, because 240 panels did not converge either). 67 stay absent, all at Ncrit 9 and 64 of them above 6 degrees; for 62 fewer than two neighbours converged on a side. The 36 points with two answers were not tried.
+240 panels refused no point.
+
+**What the filled points say.** Of the points of both shapes together, 54 went from absent to inside and **23 from absent to outside**. So the filling did not only find agreement. No verdict became worse.
+
+| Section | Verdict of XS r7 | With filled points | Filled points that count (by a start, between) |
+|---|---|---|---|
+| **cfdw-surf-118**, root | in part: -4 to 0, 4 to 9 | in part: **-4 to 9** | 2 (1, 1) |
+| **cfdw-surf-105**, middle | in part: -1 to 10 | **checked** | 1 (1, 0) |
+| **cfdw-tip-ramp-084**, tip | in part: -2 to 2 | in part: **-2 to 3** | 3 (3, 0) |
+| blend-25 | in part: -4 to 1, 6 to 9 | the same | 2 (2, 0) |
+| blend-50 | in part: 2 to 6, 8 to 10 | in part: -4 to 0, 2 to 10 | 8 (5, 3) |
+| blend-75 | in part: -4 to -2, 0 to 3 | in part: -4 to 3, 5 to 9 | 2 (1, 1) |
+| cfdw-glide-root-115 | in part: -1 to 2, 4 to 6 | in part: -4 to 8 | 4 (2, 2) |
+| cfdw-dw-105 | in part: -4 to 0, 5 to 9 | in part: -4 to 3, 5 to 9 | 3 (3, 0) |
+| cfdw-dw-092 | in part: -4 to -1, 3 to 8 | in part: -4 to 8 | 3 (3, 0) |
+| cfdw-race-085 | in part: -2 to 6 | in part: -4 to 6 | 8 (7, 1) |
+| cfdw-race-075 | in part: -3 to 0 | the same | 5 (5, 0) |
+| cfdw-speed-082 | in part: 0 to 3, 5 to 7 | in part: -2 to 3, 5 to 7 | 4 (4, 0) |
+| naca-63-210 | not checked | in part: -1 to 1 | 3 (3, 0) |
+| naca-63-412 | in part: -1 to 3 | the same | 2 (1, 1) |
+| naca-64-210 | not checked | not checked | 7 (6, 1) |
+| naca-66-209 | not checked | not checked | 7 (7, 0) |
+| naca-4412 | in part: 2 to 6 | in part: -2 to 6 | 3 (3, 0) |
+| naca-0012 | in part: -4 to -2, 0 to 9 | in part: -4 to 9 | 1 (1, 0) |
+
+The words of XS r7 hold for each: at the thickness named there, with 160 panels, not for another blend or thickness. Beside a verdict that rests on filled points stands "with N points filled".
+
+**Share of the human's wing's profile drag on passed points** (the columns of section 6.7 of the note), Ncrit 2 / 4 of the drag:
+
+| Speed | A. The strip's own point: before, after | B. Angles held by the rule: before, after | C. Held at Ncrit 2 and 4: before, after | D. Grid points beside the strip: before, after |
+|---|---|---|---|---|
+| 10 kn | 91 / 99 %, **99 / 99 %** | 30 / 28 %, **84 / 83 %** | 65 / 65 %, **100 / 100 %** | 100 / 98 %, 100 / 100 % |
+| 15 kn | 97 / 92 %, **100 / 100 %** | 32 / 32 %, 32 / 32 % | 32 / 32 %, **100 / 100 %** | 39 / 63 %, 100 / 100 % |
+| 20 kn | 94 / 100 %, **100 / 100 %** | 0 / 0 %, **35 / 35 %** | 0 / 0 %, 35 / 35 % | 36 / 100 %, 100 / 100 % |
+
+- **What still holds B down is known by name:** at 15 knots blend-50 at 1 degree, where the product is outside at Ncrit 9 (Re 5e5), and blend-25 at 2 degrees (Re 1e6, Ncrit 9), absent because the lines of the two sides do not meet, the jump that the CFD lens asked to see. A wing drag does not use Ncrit 9; at Ncrit 2 and 4 alone everything at 10 and 15 knots is held. At 20 knots it is the end of the range at Re 1e6: of the strips below it, 100 % is held.
+- **So what kept the owner's wing from a full check was XFOIL that did not converge, and not a difference** (Verified for these three speeds). It is still agreement with XFOIL and not with water: see XS r8, where XFOIL and the estimate are both 8 % under two tunnels on another section.
+
+**How it was run.** A first run was stopped after 35 minutes, because it held a slot of the machine too long; it left no result and none is used. The second went in four steps of 2 to 4.5 minutes with the points saved between them. Its limit for one XFOIL process was 30 seconds instead of 120; the tests above were made with it. The wing has 32 absent points when the drawn and
+the fitted shape are counted apart; 16 were filled.
