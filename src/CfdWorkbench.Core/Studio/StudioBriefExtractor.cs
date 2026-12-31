@@ -194,14 +194,62 @@ public static class StudioBriefExtractor
         @"\b(?:stiff(?:er|ness)?|jump(?:ed|ing|s)?\s+high|high\s+jumps?|hm\s+carbon|high[- ]modulus)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public static string? ReadWaterKind(string text)
+    private const RegexOptions WaterOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex FreshWater = new(
+        @"\b(?:fresh\s*-?\s*water|water\s*(?:is\s+|[:=,]\s*)?fresh|lakes?|rivers?|reservoir|pond|loch)\b", WaterOptions);
+    private static readonly Regex SaltWater = new(
+        @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", WaterOptions);
+
+    public static string? ReadWaterKind(string text) => WaterKindIn(WingRequestReader.WithoutQuotations(text));
+
+    private static string? WaterKindIn(string text) =>
+        FreshWater.IsMatch(text) ? "fresh" : SaltWater.IsMatch(text) ? "salt" : null;
+
+    private static readonly Regex TemperatureWithUnit = new(
+        @"(?<!\w)(?<![0-9][.,])(?<value>[+-]?[0-9]+(?:[.,][0-9]+)?)\s*(?:°|deg(?:rees?|\.)?)?\s*(?<unit>F(?:ahrenheit)?|K(?:elvin)?|C(?:elsius)?)\b",
+        WaterOptions);
+
+    /// <summary>A command has no follow-up question. Convert units before the Celsius reader
+    /// checks signs, ranges and context, and refuse a stated value it cannot use.</summary>
+    public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(string prompt)
     {
-        text = WingRequestReader.WithoutQuotations(text);
-        if (Regex.IsMatch(text, @"\b(?:fresh\s*-?water|fresh|lakes?|rivers?|reservoir|pond|loch)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            return "fresh";
-        if (Regex.IsMatch(text, @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            return "salt";
-        return null;
+        string text = WingRequestReader.WithoutQuotations(prompt);
+        if (Regex.IsMatch(text, @"\bbrackish\b", WaterOptions))
+            throw new ContractError("WING-BRIEF-INVALID", "Brackish water is unsupported. Write 'fresh water' or 'salt water'.");
+        if (FreshWater.IsMatch(text) && SaltWater.IsMatch(text))
+            throw new ContractError("WING-BRIEF-INVALID", "Conflicting water kinds. Write either 'fresh water' or 'salt water'.");
+
+        const string one = "Write one water temperature from 0 to 50 C, for example 'water at 18 C'.";
+        var conversions = new Dictionary<double, string>();
+        string normalized = TemperatureWithUnit.Replace(text, match =>
+        {
+            char unit = char.ToUpperInvariant(match.Groups["unit"].Value[0]);
+            string number = match.Groups["value"].Value.Replace(',', '.');
+            if (unit == 'C') return number + " C";
+            if (!decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value)
+                || (unit == 'F' ? value is < 32 or > 122 : value is < 273.15m or > 323.15m))
+                throw new ContractError("WING-BRIEF-INVALID", one);
+            decimal degrees = unit == 'F' ? (value - 32) * 5 / 9 : value - 273.15m;
+            string celsius = degrees.ToString(CultureInfo.InvariantCulture);
+            conversions[double.Parse(celsius, CultureInfo.InvariantCulture)] = FormattableString.Invariant($"{value} {unit}");
+            return celsius + " C";
+        });
+        var values = CelsiusValueRegex.Matches(normalized);
+        if (values.Count > 1)
+        {
+            // A separate air temperature is not a second water temperature.
+            var unused = WingRequestReader.NotUsedAt(normalized);
+            var distinct = values.Where(m => !unused.TryGetValue(m.Index, out var cause) || cause != WingUnusedCause.OtherThing)
+                .Select(m => m.Groups["number"].Value).Distinct().Take(2);
+            if (distinct.Count() > 1)
+                throw new ContractError("WING-BRIEF-INVALID", "Conflicting water temperatures. " + one);
+        }
+        var temperature = ReadTemperature(normalized, out string? unreadable);
+        if (unreadable != null || temperature is { Value: < 0 or > 50 } ||
+            temperature is null && (values.Count != 0 || conversions.Count != 0 ||
+                Regex.IsMatch(text, @"\bwater\s*(?:at\b|temp(?:erature)?\b)?\s*[:=]?\s*[+-]?[0-9]", WaterOptions)))
+            throw new ContractError("WING-BRIEF-INVALID", "Unclear or conflicting water temperatures. " + one);
+        return (WaterKindIn(text), temperature?.Value, temperature is null ? null : conversions.GetValueOrDefault(temperature.Value));
     }
 
     public static StudioBriefExtractionResult ExtractFromPlainText(string? rawText, FoilReq2Document? baseline = null)

@@ -132,6 +132,7 @@ internal static class WingGoalSeekVerb
         public string? RawUserPrompt;
         public string? WaterKind;
         public double? TemperatureC;
+        private string? convertedFrom;
         public bool HasAnyFlag;
 
         public bool TryConsume(string flag, string[] args, ref int index)
@@ -147,11 +148,14 @@ internal static class WingGoalSeekVerb
                 case "--water":
                     WaterKind = NextArg(args, ref index, flag).Trim().ToLowerInvariant();
                     if (WaterKind is not ("fresh" or "salt"))
-                        throw new ContractError("WING-BRIEF-INVALID", "--water must be salt or fresh.");
+                        throw new ContractError("WING-BRIEF-INVALID", "Use --water salt or --water fresh. Brackish water is unsupported.");
                     HasAnyFlag = true;
                     return true;
                 case "--water-temp":
-                    TemperatureC = ParseDoubleArg(NextArg(args, ref index, flag), flag);
+                    double value = ParseDoubleArg(NextArg(args, ref index, flag), flag);
+                    if (TemperatureC != null && TemperatureC != value)
+                        throw new ContractError("WING-BRIEF-INVALID", "Conflicting water temperatures. Write one, for example --water-temp 18.");
+                    TemperatureC = value;
                     HasAnyFlag = true;
                     return true;
                 case "--max-span-m": MaxSpanM = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
@@ -172,15 +176,17 @@ internal static class WingGoalSeekVerb
                 var water = saved.Water;
                 if (water is null || water != WaterTable.At(water.TemperatureC, water.SalinityGPerKg))
                     throw new ContractError("WING-ARTIFACT-INVALID", "The saved water does not match the ITTC table. Compile the brief again.");
-                prompt ??= saved.RawUserPrompt;
+                // The stored prompt is historical context. Only a new prompt can conflict with the saved record.
+                if (prompt is null) return;
             }
-            string? kind = StudioBriefExtractor.ReadWaterKind(prompt ?? "");
-            double? degrees = StudioBriefExtractor.ReadTemperature(prompt, out string? unreadable)?.Value;
-            if (unreadable != null || degrees is < 0 or > 50 || TemperatureC is < 0 or > 50)
+            var (kind, degrees, original) = StudioBriefExtractor.ReadWingWater(prompt ?? "");
+            convertedFrom = original;
+            if (TemperatureC is < 0 or > 50)
                 throw new ContractError("WING-BRIEF-INVALID", "State one water temperature from 0 to 50 C.");
-            if (kind != null && WaterKind != null && kind != WaterKind ||
-                degrees != null && TemperatureC != null && degrees != TemperatureC)
-                throw new ContractError("WING-BRIEF-INVALID", "The prompt and water flags disagree.");
+            if (kind != null && WaterKind != null && kind != WaterKind)
+                throw new ContractError("WING-BRIEF-INVALID", "Conflicting water kinds. Write either fresh water or salt water.");
+            if (degrees != null && TemperatureC != null && degrees != TemperatureC)
+                throw new ContractError("WING-BRIEF-INVALID", "Conflicting water temperatures. Write one, for example --water-temp 18.");
             WaterKind ??= kind;
             TemperatureC ??= degrees;
             if (saved != null && (WaterKind != null && (WaterKind == "fresh") != (saved.Water.SalinityGPerKg == 0) ||
@@ -217,7 +223,8 @@ internal static class WingGoalSeekVerb
                     WaterKind == "fresh" ? 0 : OperatingPoints.SaltSalinityGPerKg))) with
             {
                 WaterKindDefaulted = WaterKind is null,
-                WaterTemperatureDefaulted = TemperatureC is null
+                WaterTemperatureDefaulted = TemperatureC is null,
+                WaterTemperatureConvertedFrom = convertedFrom
             };
         }
     }
@@ -1047,9 +1054,12 @@ internal static class WingGoalSeekVerb
             (true, true) => " (default)",
             (true, false) => " (default kind)",
             (false, true) => " (default temperature)",
-            _ => ""
+            (false, false) => "",
+            _ => " (not recorded whether you stated it)"
         };
-        return FormattableString.Invariant($"ITTC {(brief.Water.SalinityGPerKg == 0 ? "fresh" : "salt")} water at {brief.Water.TemperatureC:R} C{defaults}");
+        string conversion = brief.WaterTemperatureConvertedFrom is { } original &&
+            System.Text.RegularExpressions.Regex.IsMatch(original, @"\A[0-9]+(?:\.[0-9]+)? [FK]\z") ? $" (converted from {original})" : "";
+        return FormattableString.Invariant($"ITTC {(brief.Water.SalinityGPerKg == 0 ? "fresh" : "salt")} water at {brief.Water.TemperatureC:R} C{conversion}{defaults}");
     }
 
     private static async Task WriteHumanBriefAsync(TextWriter output, WingDesignBrief brief)

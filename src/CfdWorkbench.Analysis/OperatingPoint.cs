@@ -47,8 +47,12 @@ public static class OperatingPoints
     /// Missing fields remain open for the caller to label as defaults.</summary>
     public static (double? TemperatureC, double? SalinityGPerKg) ProjectWater(AuthoringSession session)
     {
-        var goal = session.CurrentGoalSweepSnapshot()?.Water;
-        double? temperature = goal?.TemperatureC, salinity = goal?.SalinityGPerKg;
+        var goal = session.ReadSetup()?.GoalStates.LastOrDefault();
+        var origin = goal?.WaterProvenance;
+        double? temperature = origin == DisciplinePresets.DefaultWater || origin == DisciplinePresets.DefaultWaterTemperature
+            ? null : goal?.Water.TemperatureC;
+        double? salinity = origin == DisciplinePresets.DefaultWater || origin == DisciplinePresets.DefaultWaterKind
+            ? null : goal?.Water.SalinityGPerKg;
         if (session.ReadStudioSession()?.FoilReqs.LastOrDefault() is { } latest)
         {
             var water = FoilReq2Parser.Parse(StudioRecords.JoinChunks(latest.DslLines)).Document?.Water

@@ -40,6 +40,69 @@ internal static class WingCouncilCliTests
             Require(result.Contains("WING-BRIEF-INVALID"), result);
         });
         await Check("WingCouncilCli_Water_Notebook", NotebookCliTests.CheckHandoffWaterAsync);
+        await Check("WingCouncilCli_Water_NotebookDefault", NotebookCliTests.CheckDefaultHandoffAsync);
+        await Check("WingCouncilCli_Water_Tip", dir =>
+        {
+            // 350 cm², span 1.6 m, taper 0.14, 10.5 kn. Fresh 22 C has nu = 9.5653e-7 m²/s.
+            var input = new InfeasibleGrillInput(MaxSpanMm: 1600, TargetAreaCm2: 350,
+                TakeoffSpeedKnots: 10.5, TipTaperRatio: 0.14, Water: WaterTable.At(22, 0));
+            var plan = InfeasibleParameterGriller.BuildPlan(input);
+            string reason = plan.Questions.Single(q => q.QuestionId == "q-tip-taper").WhyItConflicts;
+            var warnings = InfeasibleParameterGriller.CompileAdjustment(input, []).RemainingConflictWarnings;
+            Require(reason.Contains("Reynolds to 30341 ") && warnings.Any(w => w.Contains("Reynolds at takeoff is 30341 ")),
+                reason + " " + string.Join(" ", warnings));
+            return Task.CompletedTask;
+        });
+        await Check("WingCouncilCli_Water_SizingDensity", dir =>
+        {
+            var prior = WingfoilOutlineCatalog.ComputeBenchmarkSizingPrior("wingfoil-surf", 90, 8, 12, water: WaterTable.At(22, 0));
+            // Invert CL = 0.82 W / qS. The recommendation rounds S to whole cm² and CL to three decimals.
+            double velocity = 12 * 1852.0 / 3600;
+            double expected = 0.82 * 98 * 9.80665 / (0.5 * 997.7735 * velocity * velocity * prior.RecommendedAreaTargetCm2 / 10000);
+            Require(Math.Abs(prior.EffectivePumpedReleaseCl - expected) < 0.002,
+                $"Fresh 22 C release CL expected {expected:F3}, got {prior.EffectivePumpedReleaseCl}");
+            return Task.CompletedTask;
+        });
+        await Check("WingCouncilCli_Water_Vapour", dir =>
+        {
+            var plan = InfeasibleParameterGriller.BuildPlan(new InfeasibleGrillInput(
+                TopSpeedKnots: 22, SubmergenceMeters: 0.45, FailureSummaries: ["cavitation"], Water: WaterTable.At(22, 0)));
+            // (101325 + 997.7735 g h - 2645.3) / q = 1.6131. The old 2338 Pa gives 1.6179.
+            Require(plan.DiagnosisSummary.Contains("σ = 1.61 at 22 kn"), plan.DiagnosisSummary);
+            return Task.CompletedTask;
+        });
+        await Check("WingCouncilCli_Water_Fahrenheit", dir => ConvertedAsync(dir, "water at 72 F, salt", "72 F", 200.0 / 9));
+        await Check("WingCouncilCli_Water_Kelvin", dir => ConvertedAsync(dir, "295 K", "295 K", 21.85));
+        await Check("WingCouncilCli_Water_Brackish", dir => RefusedWaterAsync("brackish water at 18 C", "brackish", "fresh", "salt"));
+        await Check("WingCouncilCli_Water_Contradiction", dir => RefusedWaterAsync("water at 18 C, water at 22 C", "temperatures", "one", "18 C"));
+        await Check("WingCouncilCli_Water_MixedUnits", async dir =>
+        {
+            await RefusedWaterAsync("salt water at 68 F and 22 C", "temperatures", "one");
+            await RefusedWaterAsync("fresh water at 272 K", "0 to 50 C");
+            await RefusedWaterAsync("fresh water at 123 °F", "0 to 50 C");
+            await RefusedWaterAsync("water at 18 or 22 C", "temperatures", "one");
+            await RefusedWaterAsync("water at 21", "temperature", "18 C");
+            await RefusedWaterAsync("fresh water or salt water", "fresh", "salt");
+            string repeat = await InvokeAsync(2, null, ["wing", "brief", .. BriefFlags, "--water-temp", "18", "--water-temp", "22"]);
+            Require(repeat.Contains("temperatures"), repeat);
+            string air = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--prompt", "air 10 C, water 18 C"]);
+            Require(air.Contains("water at 18 C"), air.Split('\n')[0]);
+        });
+        await Check("WingCouncilCli_Water_Legacy", dir => LegacyWaterAsync(dir, null));
+        await Check("WingCouncilCli_Water_FreshTake", async dir =>
+        {
+            string text = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--prompt", FreshTake]);
+            Require(text.Contains("salt water at 15 C (default temperature)"), text.Split('\n')[0]);
+            Require(StudioBriefExtractor.ReadWaterKind("a fresh take") == null, "Adjective used as salinity");
+            foreach (string words in new[] { "fresh water", "freshwater", "fresh lake", "fresh river", "water: fresh" })
+                Require(StudioBriefExtractor.ReadWaterKind(words) == "fresh", words);
+        });
+        await Check("WingCouncilCli_Water_LegacyPrompt", dir => LegacyWaterAsync(dir, FreshTake));
+        await Check("WingCouncilCli_Water_StoredWords", dir => LegacyWaterAsync(dir, "fresh water at 22 C"));
+        await Check("WingCouncilCli_Water_CaseSources", dir => SeedSourcesAsync(dir, emit: true));
+        await Check("WingCouncilCli_Water_OptimizeSources", dir => SeedSourcesAsync(dir, emit: false));
+        await Check("WingCouncilCli_Water_Sweep", dir => InheritedAsync(dir, sweep: true));
+        await Check("WingCouncilCli_Water_Analyse", dir => InheritedAsync(dir, sweep: false));
         await Check("WingCouncilCli_Water_Validation", WaterValidationAsync);
         await Check("WingCouncilCli_Water_Optimization", WaterOptimizationAsync);
         await Check("WingCouncilCli_Water_Case", WaterCaseAsync);
@@ -190,6 +253,91 @@ internal static class WingCouncilCliTests
     }
 
     private static readonly string[] BriefFlags = ["--discipline", "downwind", "--load-n", "1050", "--speeds-kn", "9.5,14,19.5"];
+    private const string FreshTake = "a fresh take on a downwind wing for the open sea";
+
+    private static async Task ConvertedAsync(string dir, string prompt, string original, double celsius)
+    {
+        string file = Path.Combine(dir, "converted.json");
+        string text = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--prompt", prompt, "--out", file]);
+        var brief = JsonSerializer.Deserialize<WingDesignBrief>(await File.ReadAllTextAsync(file), JsonSerializerOptions.Web)!;
+        Require(Math.Abs(brief.Water.TemperatureC - celsius) < 1e-10 &&
+            brief.Water == WaterTable.At(brief.Water.TemperatureC, OperatingPoints.SaltSalinityGPerKg) &&
+            text.Contains($"converted from {original}"), text.Split('\n')[0]);
+        string reopened = await InvokeAsync(0, null, "wing", "strategize", "--brief", file);
+        Require(reopened.Contains($"converted from {original}"), reopened.Split('\n')[0]);
+    }
+
+    private static async Task RefusedWaterAsync(string words, params string[] required)
+    {
+        string error = await InvokeAsync(2, null, ["wing", "brief", .. BriefFlags, "--prompt", words, "--json"]);
+        Require(required.All(s => error.Contains(s, StringComparison.OrdinalIgnoreCase)), error);
+    }
+
+    private static async Task LegacyWaterAsync(string dir, string? prompt)
+    {
+        string path = Path.Combine(dir, "legacy.json");
+        var brief = JsonNode.Parse(await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--json"]))!.AsObject();
+        brief.Remove("waterKindDefaulted");
+        brief.Remove("waterTemperatureDefaulted");
+        brief["rawUserPrompt"] = prompt;
+        await File.WriteAllTextAsync(path, brief.ToJsonString());
+        string result = await InvokeAsync(0, null, "wing", "strategize", "--brief", path);
+        Require(result.Contains("salt water at 15 C (not recorded whether you stated it)"), result.Split('\n')[0]);
+    }
+
+    private static async Task SeedSourcesAsync(string dir, bool emit)
+    {
+        foreach (var (name, flags, kind, temp) in new (string, string[], string, string)[]
+        {
+            ("default", [], "default", "default"),
+            ("kind", ["--water", "salt"], "project", "default"),
+            ("temp", ["--temp-c", "15"], "default", "project"),
+            ("both", ["--water", "salt", "--temp-c", "15"], "project", "project")
+        })
+        {
+            string path = Path.Combine(dir, name + ".cfdw.json");
+            var seed = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, null,
+                ["seed", "--preset", "wingfoil-surf", "--acknowledge-flagged", "--out", path, .. flags]));
+            string[] args = emit
+                ? ["cfd-run", "emit", path, "--backend", "openfoam", "--out", Path.Combine(dir, name), "--speed", "7", "--json"]
+                : ["optimize", "preview", path, "--spec", "{}"];
+            var output = new StringWriter();
+            int exit = await Cli.RunAsync(args, output, default, new AnalysisHost(new ProductWingMethod(), WaterTable.At));
+            Require(exit == 0, output.ToString());
+            var result = JsonSerializer.Deserialize<JsonElement>(output.ToString());
+            var source = emit ? result : result.GetProperty("waterSource");
+            string? salinity = source.GetProperty(emit ? "salinitySource" : "salinity").GetString();
+            string? temperature = source.GetProperty(emit ? "temperatureSource" : "temperature").GetString();
+            Require(salinity == kind && temperature == temp && ReadWater(result) == ReadWater(seed),
+                $"{name} seed: salinitySource={salinity}, temperatureSource={temperature}");
+        }
+    }
+
+    private static async Task InheritedAsync(string dir, bool sweep)
+    {
+        string path = await SaveWarmProjectAsync(dir);
+        WaterRecord? selected = null;
+        var host = new AnalysisHost(new ProductWingMethod(), (t, s) => selected = WaterTable.At(t, s));
+        foreach (var (water, temp, salt) in new[]
+        {
+            ("{}", 22, 0.0), ("""{"temperatureC":18}""", 18, 0.0),
+            ("""{"salinityGPerKg":35.16504}""", 22, OperatingPoints.SaltSalinityGPerKg)
+        })
+        {
+            var spec = JsonNode.Parse(sweep ? """{"speedsMs":[7],"anglesDeg":[3]}""" : """{"speed":7,"alphaDeg":3}""")!;
+            if (water != "{}") spec["water"] = JsonNode.Parse(water);
+            string[] args = sweep ? ["sweep", "preview", path, "--grid", spec.ToJsonString()] : ["analyse", path, "--op", spec.ToJsonString()];
+            var output = new StringWriter();
+            int exit = await Cli.RunAsync(args, output, default, host);
+            Require(exit == 0, output.ToString());
+            Require(selected == WaterTable.At(temp, salt), $"Selected {selected?.TemperatureC} C, salinity {selected?.SalinityGPerKg}");
+            var result = JsonSerializer.Deserialize<JsonElement>(output.ToString());
+            if (sweep)
+                Require(result.GetProperty("cases")[0].GetProperty("q").GetDouble() == 0.5 * selected!.Rho * 7 * 7, "Wrong sweep q");
+            else
+                Require(ReadWater(result.GetProperty("run")) == selected, "Wrong run water");
+        }
+    }
 
     private static WaterRecord ReadWater(JsonElement receipt) =>
         receipt.GetProperty("water").Deserialize<WaterRecord>(JsonSerializerOptions.Web)!;
@@ -212,7 +360,7 @@ internal static class WingCouncilCliTests
             Require(point.DynamicPressurePa == q && Math.Abs(point.CavitationNumberSigma - sigma) < 1e-10 &&
                 point.EstimatedReRoot == point.SpeedMps * brief.EstimatedRootChordM / expected.Nu, "Water lost in q, sigma or Re");
             string heading = await InvokeAsync(0, null, "wing", "strategize", "--brief", file, "--out", strategy, "--candidates", "2");
-            Require(heading.Contains($"{kind} water at 22 C"), heading);
+            Require(heading.Contains($"{kind} water at 22 C") && !heading.Contains("not recorded whether"), heading);
             Require((await InvokeAsync(0, null, "wing", "explain", strategy)).Contains($"{kind} water at 22 C"), "Explanation lost water");
             string report = await InvokeAsync(0, null, "wing", "goal-seek", "--strategy", strategy, "--max-evals", "2");
             Require(report.Contains($"{kind} water at 22 C"), report);
@@ -224,10 +372,8 @@ internal static class WingCouncilCliTests
     {
         string file = Path.Combine(dir, "stored.json");
         var brief = JsonNode.Parse(await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--json"]))!;
-        brief["rawUserPrompt"] = "fresh water at 22 °C";
         await File.WriteAllTextAsync(file, brief.ToJsonString());
-        await InvokeAsync(2, null, "wing", "strategize", "--brief", file);
-        brief["rawUserPrompt"] = null;
+        await InvokeAsync(2, null, "wing", "strategize", "--brief", file, "--prompt", "fresh water at 22 °C");
         brief["water"]!["temperatureC"] = 22;
         await File.WriteAllTextAsync(file, brief.ToJsonString());
         await InvokeAsync(2, null, "wing", "strategize", "--brief", file);

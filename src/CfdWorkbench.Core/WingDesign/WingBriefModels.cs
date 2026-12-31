@@ -80,8 +80,10 @@ public sealed record WingDesignBrief(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetWashoutDeg = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null)
 {
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool WaterKindDefaulted { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool WaterTemperatureDefaulted { get; init; }
+    // A missing flag in an earlier artifact gives no evidence of what the person stated.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? WaterKindDefaulted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? WaterTemperatureDefaulted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WaterTemperatureConvertedFrom { get; init; }
     /// <summary>
     /// The speeds that the person stated. The others of <see cref="OperatingTargets"/> were added by Workbench. Null when the caller
     /// did not say. It is not written, so that a stored brief keeps its form.

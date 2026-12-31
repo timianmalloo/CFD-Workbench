@@ -22,9 +22,143 @@ The compiler and the Studio wing receipt already used the brief's water at
 fixed density with the brief's other properties. The Optimize screen can also
 lose the study water on its way back to Studio.
 
+## Second pass, 2026-12-31
+
+**Builds and updated C# checks were not run.** The join still held
+`JOIN-HOLD` at 08:25 Pacific, at the end of the 45-minute wait. A first-pass
+executable reproduced the failures below. The second-pass evidence consists
+of source checks, two documentation checks and independent arithmetic.
+No new application output or compiled mutation result is claimed.
+
+### First-pass executable
+
+These are excerpts of actual CLI output. Each prompt used `wing brief`
+with `--discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5`.
+All five returned 0. The saved input for `wing strategize` had both origin
+flags removed to reproduce a brief written before the flags existed.
+
+| Input | Observed before the fix |
+|---|---|
+| water at 72 F, salt | `ITTC salt water at 15 C (default temperature)` |
+| 295 K | `ITTC salt water at 15 C (default)` |
+| brackish water at 18 C | `ITTC salt water at 15 C (default)` |
+| water at 18 C, water at 22 C | `ITTC salt water at 15 C (default)` |
+| a fresh take on a downwind wing for the open sea | `ITTC fresh water at 15 C (default temperature)` |
+| Saved brief, no prompt | `ITTC salt water at 15 C` with no origin label |
+| Saved brief with the “fresh take” prompt | Exit 2, `The prompt and saved water disagree. Compile a new brief with the stated water.` |
+| Default seed, optimize preview | `'waterSource': {'temperature': 'project', 'salinity': 'project'}` |
+| Default seed, cfd-run emit | `'salinitySource': 'project', 'temperatureSource': 'project'` |
+| Fresh 22 °C seed, sweep preview at 7 m/s | `25137.5145` Pa |
+| Same seed and speed, analyse | `'temperatureC': 15, 'salinityGPerKg': 35.16504, 'rho': 1026.021` |
+
+### Changes and C# checks awaiting a build
+
+Each name below follows `WingCouncilCli_Water_` in the Cli harness.
+The independent numbers use the CSV row for 22 °C fresh water.
+
+| Item | Change and expected result | Checks |
+|---|---|---|
+| 1 | The plan, minimum tip chord and revised warning use the same water viscosity. A 350 cm² wing with 1.6 m span and 0.14 taper at 10.5 kn gives 30341.04 instead of 27640.11. | Tip |
+| 2 | Check the pumped release coefficient against 997.7735 kg/m³ at 12 kn. Supply a cavitation finding so the diagnosis prints sigma. At 22 kn and 0.45 m the correct pressure gives 1.61310. Substituting 2338 Pa gives 1.61791. The two displayed results differ at two decimal places. | SizingDensity, Vapour |
+| 3 | Convert Fahrenheit and Kelvin before validating the Celsius input. Keep the conversion on the brief and in the heading. The examples give 22.22222222222222 °C and 21.85 °C. Refuse brackish water and conflicting temperatures with replacement wording. | Fahrenheit, Kelvin, Brackish, Contradiction, MixedUnits |
+| 4 | Missing flags mean “not recorded whether you stated it”. New seeds distinguish missing kind and temperature in goal provenance, even for explicit salt and 15 °C. Older seeds that recorded “User selection” for both cases cannot be distinguished by their numbers. | Legacy, CaseSources, OptimizeSources |
+| 5 | The saved ITTC row governs reopening. Validate new input against it and keep refusing inconsistent table records. “Fresh take” alone supplies no kind. The open sea supplies salt. | FreshTake, LegacyPrompt, StoredWords, Stored |
+| 6 | For sweep and analyse, use each explicit field, then the project, then the default. A fresh 22 °C project at 7 m/s gives 24445.45075 Pa. | Sweep, Analyse |
+| 7 | Two sessions hand off the default salt 15 °C and stated fresh 22 °C fixtures independently. | NotebookDefault, Notebook |
+| 8 | The console records the fallback assumption. The first handoff identifies both clamps. | `check.py --notes-only` |
+
+### Source and documentation output
+
+The source probes inspected the three Reynolds expressions, the water inputs
+of the two formulas, parser and receipt wiring, project water resolution and
+the two fixture strings. These are structural checks only. The first group
+ran on `ad10335ef`. I then changed each formula in isolation, ran its source
+probe and restored the exact bytes before the next plant. The last group
+ran on the edited files.
+
+```text
+SOURCE FAIL reTipTakeoff reads nu from the water
+SOURCE FAIL minTipChordM reads nu from the water
+SOURCE FAIL reTip reads nu from the water
+SOURCE FAIL converted units reach the receipt
+SOURCE FAIL brackish and multiple temperatures named
+SOURCE FAIL legacy absence represented
+SOURCE FAIL seed records water provenance
+SOURCE FAIL no bare fresh alternative
+SOURCE FAIL saved prompt stays historical
+SOURCE FAIL SweepVerb resolves project water
+SOURCE FAIL Program resolves project water
+SOURCE FAIL both notebook inputs
+FAIL Console default assumption
+FAIL Verdict temperature clamp
+
+SizingDensity (water ?? DisciplinePresets.DefaultSaltWater15C).Rho => DisciplinePresets.DefaultSaltWater15C.Rho
+SOURCE FAIL SizingDensity
+Removed and verified SizingDensity
+SOURCE PASS SizingDensity
+Vapour depthM - water.Pv => depthM - 2338.0
+SOURCE FAIL Vapour
+Removed and verified Vapour
+SOURCE PASS Vapour
+
+SOURCE PASS reTipTakeoff reads nu from the water
+SOURCE PASS minTipChordM reads nu from the water
+SOURCE PASS reTip reads nu from the water
+SOURCE PASS SizingDensity
+SOURCE PASS Vapour
+SOURCE PASS converted units reach the receipt
+SOURCE PASS brackish and multiple temperatures named
+SOURCE PASS legacy absence represented
+SOURCE PASS seed records water provenance
+SOURCE PASS no bare fresh alternative
+SOURCE PASS saved prompt stays historical
+SOURCE PASS SweepVerb resolves project water
+SOURCE PASS Program resolves project water
+SOURCE PASS both notebook inputs
+PASS Console default assumption
+PASS Verdict temperature clamp
+```
+
+Run `python docs/proof/fr199-stated-water/check.py --notes-only` for the two
+documentation checks. After a permitted Release build, run the same script
+without that option. It requires the new CLI result lines so a stale harness
+cannot pass on the old subset. For the two outstanding runtime mutations,
+make just one substitution shown above, rebuild Cli.Tests, run the named
+check and restore the expression. Repeat for the other substitution, then
+rebuild cleanly and run both. The repository documentation gate stopped in
+the temporary-directory self-test with `PermissionError: [WinError 5]` in
+both system and workspace scratch directories.
+
+## Water constants at ad10335ef
+
+I searched Core, Analysis, Cli and Desktop, plus Persistence. I checked
+water-record constructors, property names, scientific and decimal notation,
+grouped digits, and bare numeric literals. The table lists physical water
+properties in kg/m³, m²/s and Pa. It excludes numerical tolerances, mesh
+heights, dimensionless lattice density and atmospheric pressure.
+
+| Classification | Source and line | Value and role |
+|---|---|---|
+| Used | Core/Explain/InfeasibleParameterGriller.cs 108, 286, 432, 878 | 1.05e-6 for the displayed tip Reynolds number, minimum chord and adjustment warning. This is the defect under test. |
+| Used | Core/DisciplinePresets.cs 75–82 | Salt 15 °C fallback, 1026.0210, 1.1892e-6, 1670.9. Also identifies the historical default in WingBriefCompiler.cs 257. |
+| Reference | Core/DisciplinePresets.cs 85–92 | Fresh 15 °C row, 999.1026, 1.1386e-6, 1705.8. No other source project reads this field. |
+| Reference | Core/CfdRun/StructuredWingMesh.cs 157, 170–171 | 1.1892e-6 anchors the 30 kn limit and documents the 25 kn calibration. The mesh selection compares the case speed divided by case viscosity with these limits. |
+| Reference | Core/Explain/EngineeringExplainCatalog.cs 353 | Approximate 22 °C comparison in help text, 1024 and 998. |
+| Used | Analysis/Studio/LocalFlowBundleSynthesizer.cs 351–352 | A missing or invalid flow property falls back to 1025 or 2000. |
+| Reference | Analysis/Studio/StudioOrchestrator.cs 273, 730 and StudioFlowCharts.cs 146 | 1010 separates fresh and salt when inferring salinity from density. It is a threshold. |
+| Used | Desktop/Studio/StudioWorkspaceView.axaml.cs 3193, 3247, 3292 | 1026.02 enters the verdict and overwrites the lookup in StudioOrchestrator.cs 275. |
+| Used | Desktop/Notebook/NotebookWorkspaceView.axaml.cs 2647 | 999.1 or 1025 enters the lift table. |
+
+No further physical literals turned up in Cli or Persistence, or as test
+fixtures inside the source projects. The reference data itself is
+`Analysis/IttcWater.csv`. Separate fixed **lookup inputs** are 18 °C and
+35 g/kg at LiveGpuLbmSimulator.cs 117, 275 and LocalFlowBundleSynthesizer.cs
+73 (used as fallbacks), and 24.5 °C fresh at RunSetupRefusals.cs 103
+(reference limit). The two protected Desktop paths are in the handoffs below.
+
 ## Water used on each path
 
-Line numbers below refer to this worktree after the changes. File names are
+Line numbers below refer to the first pass at `ad10335ef`. File names are
 under `src/CfdWorkbench.*`. **Run** means a focused check or a CLI invocation.
 **Read** means the stated result is from code inspection only. The last column
 separates the water visible to the person from the water used in the calculation.
@@ -44,7 +178,7 @@ separates the water visible to the person from the water used in the calculation
 | Studio 3D preparation | “Use brief” carries kind and temperature at `StudioWorkspaceView.axaml.cs:6163–6178`. Setup changes are applied at lines 1354–1356. `StudioSolvePlan.cs:53–75,92–95,193–199` looks up the setup, checks viscosity, builds the wing case and passes density and vapour pressure to results. | Button and setup chip show the selected water at `StudioWorkspaceView.axaml.cs:6178,6230–6232`. | Run, warm salt and warm fresh setup, case and viscosity checks |
 | Console `/solve` and `cfd-run` preparation | `StudioSolveConsole.cs:100–121` keeps an answered draft or fills missing answers from the project. `CfdRunVerb.cs:206–219,593` resolves water before mesh admission and shares it across emit, run and harvest. | Setup names inherited fields and assumptions at `StudioSolveConsole.cs:127–139`. Case receipts show water and sources at `CfdRunVerb.cs:308,445,696`. | Run, setup and emitted case identity. Run and harvest read, no solver started |
 
-## Checks and limits
+## First pass checks and limits
 
 The one CSV is still `Analysis/IttcWater.csv`. Core embeds it once
 (`CfdWorkbench.Core.csproj:13`). The original interpolation and hash check now
@@ -83,6 +217,9 @@ was attempted.
 
 - **Verdict owner** — supply the brief's full ITTC record at the three local
   request sites above and avoid replacing its density at `StudioOrchestrator.cs:275`.
+  Remove the silent 0–50 °C clamp on both the request and the brief at
+  `StudioOrchestrator.cs:263,265`. Refuse an out-of-table temperature by name
+  before looking up water. Check both sources just outside each end of the table.
   Include the operating conditions in the cache identity at
   `StudioWorkspaceView.axaml.cs:3254–3256,3299–3301`. Show kind and temperature
   beside the result. Compare the same wing at 22 °C fresh and 22 °C salt.
@@ -99,7 +236,7 @@ was attempted.
   once a 22 °C study beside a 15 °C brief screens at 22 °C. Keep the
   candidate screen at `WingCandidatePane.cs:315` consistent with that receipt.
 
-## Observed output
+## First pass observed output
 
 The Release builds used `-m:2 -p:BuildInParallel=false -p:UseSharedCompilation=false -nr:false -p:NuGetAudit=false`.
 Core, Analysis and CLI each reported `0 Warning(s)` and `0 Error(s)`.

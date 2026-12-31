@@ -112,17 +112,30 @@ internal static class NotebookCliTests
     internal static Task CheckHandoffWaterAsync(string dir)
     {
         using var session = new AuthoringSession();
-        Handoff(session);
+        Handoff(session, fresh: true);
+        if (session.CurrentGoalSweepSnapshot()?.Water != CfdWorkbench.Analysis.WaterTable.At(22, 0))
+            throw new Exception("Notebook handoff lost fresh water at 22 C");
         return Task.CompletedTask;
     }
 
-    private static void Handoff(AuthoringSession session)
+    internal static Task CheckDefaultHandoffAsync(string dir)
     {
-        var reqDoc = FoilReqParser.Parse("""
+        using var session = new AuthoringSession();
+        Handoff(session);
+        var water = session.CurrentGoalSweepSnapshot()?.Water;
+        if (water != DisciplinePresets.DefaultSaltWater15C)
+            throw new Exception($"Expected default salt water at 15 C, got {water?.TemperatureC} C, salinity {water?.SalinityGPerKg}");
+        return Task.CompletedTask;
+    }
+
+    private static void Handoff(AuthoringSession session, bool fresh = false)
+    {
+        string water = fresh ? "kind: fresh @stated; temp: 22 C @stated;" : "kind: salt @defaulted; temp: 15 C @defaulted;";
+        var reqDoc = FoilReqParser.Parse($$"""
             foilreq "1.0" {
               brief { discipline: wingfoil-surf; skill: advanced; }
               rider { mass: 90 kg @stated; }
-              water { kind: fresh @stated; temp: 22 C @stated; depth_ref: 0.45 m @stated; }
+              water { {{water}} depth_ref: 0.45 m @stated; }
               envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @stated; }
             }
             """).Document!;
@@ -144,8 +157,6 @@ internal static class NotebookCliTests
             ""));
         session.RecordNotebookSession(nb);
         session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
-        if (session.CurrentGoalSweepSnapshot()?.Water != CfdWorkbench.Analysis.WaterTable.At(22, 0))
-            throw new Exception("Notebook handoff lost fresh water at 22 C");
     }
 
     private static async Task TestCliNotebookAndEvalModelAsync()

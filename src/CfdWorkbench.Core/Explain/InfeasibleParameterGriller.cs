@@ -105,7 +105,6 @@ public static class InfeasibleParameterGriller
     public const string OtherOptionId = "opt-other";
 
     private const double Gravity = 9.80665;
-    private const double SaltNu = 1.05e-6;
     private const double KnotsToMps = 0.5144444444444445;
     private const double PoundsPerKg = 2.2046226218487757;
     private const double PumpedLoadFactor = WingfoilOutlineCatalog.PumpedHandWingLoadFactor; // 0.82
@@ -283,7 +282,7 @@ public static class InfeasibleParameterGriller
         double meanChordM = areaM2 / Math.Max(0.2, spanM);
         double rootChordM = 2.0 * meanChordM / (1.0 + taper);
         double tipChordM = rootChordM * taper;
-        double reTipTakeoff = (vTakeoffMps * tipChordM) / SaltNu;
+        double reTipTakeoff = (vTakeoffMps * tipChordM) / water.Nu;
 
         var questions = new List<InfeasibleGrillQuestion>();
         var bottlenecks = new List<string>();
@@ -429,7 +428,7 @@ public static class InfeasibleParameterGriller
 
         if (reTipTakeoff < MinSafeTipReynolds || taper < 0.26)
         {
-            double minTipChordM = (MinSafeTipReynolds * SaltNu) / Math.Max(1.0, vTakeoffMps);
+            double minTipChordM = (MinSafeTipReynolds * water.Nu) / Math.Max(1.0, vTakeoffMps);
             double suggestedTaper = Math.Clamp(Math.Round(Math.Max(0.28, minTipChordM / Math.Max(0.08, rootChordM)), 2), 0.26, 0.45);
             bool suggestTaperChange = suggestedTaper >= taper + 0.015;
             var taperOpts = new List<InfeasibleGrillOption>();
@@ -868,14 +867,15 @@ public static class InfeasibleParameterGriller
         double totalKg = Math.Max(35.0, riderKg + gearKg);
         double totalLoadN = totalKg * Gravity;
         double vTakeoffMps = takeoffKn * KnotsToMps;
-        double qTakeoff = 0.5 * (baseInput.Water ?? DisciplinePresets.DefaultSaltWater15C).Rho * vTakeoffMps * vTakeoffMps;
+        var water = baseInput.Water ?? DisciplinePresets.DefaultSaltWater15C;
+        double qTakeoff = 0.5 * water.Rho * vTakeoffMps * vTakeoffMps;
         double clSteadyTakeoff = totalLoadN / Math.Max(1.0, qTakeoff * areaM2);
         double clPumpedTakeoff = (totalLoadN * PumpedLoadFactor) / Math.Max(1.0, qTakeoff * areaM2);
 
         double meanChordM = areaM2 / Math.Max(0.2, spanM);
         double rootChordM = 2.0 * meanChordM / (1.0 + taper);
         double tipChordM = rootChordM * taper;
-        double reTip = (vTakeoffMps * tipChordM) / SaltNu;
+        double reTip = (vTakeoffMps * tipChordM) / water.Nu;
 
         var remainingWarnings = new List<string>();
         if (clPumpedTakeoff > HardTakeoffClCeiling)

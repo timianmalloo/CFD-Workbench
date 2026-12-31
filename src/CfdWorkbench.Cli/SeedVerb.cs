@@ -98,6 +98,8 @@ internal static class SeedVerb
                 EntryKind: "parameters",
                 RiderMassKg: riderKg,
                 Water: water,
+                WaterProvenance: water is null ? null : waterKind is null ? DisciplinePresets.DefaultWaterKind
+                    : tempC is null ? DisciplinePresets.DefaultWaterTemperature : null,
                 HRefMeters: hRef,
                 MastLengthCm: mastCm,
                 RootThicknessRatio: thickness,

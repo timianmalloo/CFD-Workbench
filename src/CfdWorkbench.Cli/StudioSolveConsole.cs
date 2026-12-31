@@ -117,6 +117,8 @@ internal sealed class StudioSolveConsole
             Fresh = options.Fresh ?? (project.SalinityGPerKg.HasValue ? project.SalinityGPerKg == 0 : null),
             WaterTempC = options.WaterTempC ?? project.TemperatureC
         };
+        // assume: when neither command nor project supplies a field, use salt water at 15 C and leave depth unknown.
+        // Confirm with the Owner's ruling on console defaults. A different ruling changes the fallback and its receipt.
         return (StudioOrchestrator.AnswerSimReq(first.Draft,
             StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, options.DepthMeters, depthUnknownWhenUnstated: true)!), options);
     }
