@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# From the worktree root in Ubuntu-24.04 on the mounted Windows drive.
-# No builds, installers, MPI launcher or fallback solver.
+# From the worktree root in the distribution of the app that holds OpenFOAM and stage 0 (cfdw-openfoam2512-arm64), on the mounted Windows drive.
+# No builds, installers or fallback solver. One rank: Open MPI 4.1.6 stops in MPI_Win_create unless osc is pt2pt.
 set -eo pipefail
 proof=docs/proof/su2-section-mesh
 tool=$proof/section.py
@@ -55,7 +55,7 @@ echo "SU2 v8.5.0 $pin"
 sha256sum "$solver"
 join_clear
 status=0
-output=$("$solver" section.cfg 2>&1) || status=$?
+output=$(OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1 mpirun -n 1 --mca osc pt2pt "$solver" section.cfg 2>&1) || status=$?
 echo "SU2 exit $status"
 # Keep only the angle diagnostic on disk. Verify the running binary too.
 while IFS= read -r line; do

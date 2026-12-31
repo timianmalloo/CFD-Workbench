@@ -81,7 +81,7 @@ WSL interop path, OpenFOAM v2512 and the [stage 0](../su2-stage0/README.md) inst
 the same distribution. Run from the worktree root in Windows with
 
 ```text
-wsl.exe -d Ubuntu-24.04 --cd . --exec bash docs/proof/su2-section-mesh/run.sh
+wsl.exe -d cfdw-openfoam2512-arm64 --cd . --exec bash docs/proof/su2-section-mesh/run.sh
 ```
 
 **Verified by inspection** — [run.sh](run.sh) calls the product's [OpenFOAM emit command](../../../src/CfdWorkbench.Cli/CfdRunVerb.cs)
@@ -113,14 +113,27 @@ No build or solver ran. No root mesh or large output exists from this attempt to
 
 | Root check | Status | Evidence missing |
 |---|---|---|
-| 1 · Counts and markers | Flagged · not run | Root polyMesh and SU2 file |
-| 2 · Node identity and mirrored copy | Flagged · not run | Root point IDs and saved coordinates |
-| 3 · Wall length | Flagged · not run | Saved root wall edges |
-| 4 · Angle of attack | Flagged · not run | SU2 log |
-| 5 · Ten iterations and exit | Flagged · not run | History and process status |
+| 1 · Counts and markers | Verified · PASS | nodes 75,716, quads 75,078, wing 436, far field 840 |
+| 2 · Node identity and mirrored copy | Verified · PASS | largest component error 0 m; the mirrored copy FAILS at node 0, dy = 0.00767121 m |
+| 3 · Wall length | Verified · PASS | 0.244184146 m |
+| 4 · Angle of attack | Verified · PASS | SU2's log: 3 degrees |
+| 5 · Ten iterations and exit | Verified · PASS | inner iterations 0 to 9, exit 0 |
 
 ## What is not shown
 
 **Flagged** — Access to the stage 0 binary, Bash replay, SU2 acceptance of this configuration,
 and all five root checks remain unverified. The synthetic controls give no result about a foil.
 There is no convergence, y+, force, accuracy, agreement, timing or backend-support claim here.
+
+## The run of 2026-12-31 on the product's mesh
+
+The author's sandbox could not start WSL, so the Coordinator ran `run.sh` outside of it, in the distribution of the app that
+holds OpenFOAM v2512 and the SU2 build of stage 0. The sentence above about access is about the sandbox alone.
+
+- The first runs stopped with exit 53 in `MPI_Win_create` ("invalid window"), before SU2 printed its banner. **Verified** in the
+  same folder: with one rank, Open MPI 4.1.6 needs `--mca osc pt2pt`; `osc rdma` and `osc sm` fail; two ranks without the option
+  pass. The cause inside of Open MPI is not known.
+- With that option all five checks pass from the start. Mesh SHA-256 `b6a24ed2634bcf347383b60cf01fab429ed91cc25ca9e1afd676205f902269d0`,
+  configuration `5accf67033287e2ce5c9a5a3f6e8dd94584def6b57ddee05d8fa884d926bd4e0`.
+
+**Not shown:** convergence, lift, drag, y+, any agreement with OpenFOAM, anything in 3D. Ten iterations are a start test.

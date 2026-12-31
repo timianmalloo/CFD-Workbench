@@ -29133,6 +29133,48 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-section-mesh",
+      "path": "docs/proof/su2-section-mesh/README.md",
+      "title": "SU2 section mesh from the example root C-grid",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r1",
+      "phase": "spike",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "Off-product conversion and ten-iteration smoke test for SU2 v8.5.0. The root run is pending.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "section",
+        "mesh"
+      ],
+      "links": [
+        {
+          "to": "plan-su2-next-sessions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f892216f5860ced4342526fea3d48978db805a3c0af94a2b6313e044249b607f"
+    },
+    {
       "id": "proof-su2-stage0",
       "path": "docs/proof/su2-stage0/README.md",
       "title": "SU2 stage 0: do the adjoint tools exist and run? (off-product spike)",
@@ -38095,6 +38137,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-structured-determinant"
     },
     {
+      "id": "surface-proof-su2-section-mesh-readme",
+      "path": "docs/proof/su2-section-mesh/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-section-mesh"
+    },
+    {
       "id": "surface-proof-su2-stage0-readme",
       "path": "docs/proof/su2-stage0/README.html",
       "title": "Readme",
@@ -38462,5 +38512,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "2369d66b00d1382c1dbabd3950a948e3c4906431977a041124b932895a3b0683"
+  "graphSha256": "d8405cfbedd68f8175a8cb866ad5bab80763b3f7e92d1f0f2ed0e3d0a1ddc5cc"
 };
