@@ -15,6 +15,7 @@ internal static class TruthfulValuesTests
         Check("TruthfulValues_LocalRun_ShowsItsStripLiftAndNoSurfacePressure", LocalRunHasNoSurfacePressure);
         Check("TruthfulValues_LocalPreview_ClaimsNoWallShearAndNoSeparation", LocalPreviewClaimsNoWallShear);
         Check("TruthfulValues_LocalPreview_NotTrimmedToTheLoad_SaysSo", LocalPreviewSaysItIsNotTrimmed);
+        Check("TruthfulValues_LocalPreview_AStripsDragKeepsItsSign", StripDragKeepsItsSign);
         Check("TruthfulValues_OneNcritAlone_IsNoTotalDragInTheChart", OneNcritIsNoTotalDrag);
         Check("TruthfulValues_OneNcritAlone_RefusesTheOptimizerPoint", OneNcritRefusesThePoint);
     }
@@ -57,6 +58,50 @@ internal static class TruthfulValuesTests
             "a load that the wing does not carry at 8 kn is named: " + (heavy.FlowFieldNote ?? "nothing said"));
         var carried = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 18.0, 3.5, targetLoadNewtons: 900.0);
         Equal(null, carried.FlowFieldNote, "a load that it carries needs no word");
+    }
+
+    /// <summary>A strip in upwash has a negative induced drag. An arrow held at 0 hides it, and the arrows then add up to more than the wing's drag.</summary>
+    private static void StripDragKeepsItsSign()
+    {
+        var water = WaterTable.At(18.0, 35.0);
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 16, NChord = 2 }));
+        int negative = 0;
+        var hidden = new List<string>();
+        foreach ((string name, double washout) in new[] { ("as it is", 0.0), ("6° washout", -6.0) })
+            foreach (double alpha in new[] { 0.0, 2.5, 5.0 })
+            {
+                byte[] foil = Twisted(washout);
+                var op = new OperatingPoint(14 * 0.5144444444444445, 101_325.0, 0.45, "root-le", alpha, null);
+                var sections = Placement.Sections(foil, method.Settings.SectionEtas!, method.Settings.SectionXs!, CancellationToken.None);
+                var strips = method.Couple(foil, sections, method.Solve(sections, op, water, CancellationToken.None), op, water, CancellationToken.None);
+                double rad = VortexLattice.ToRadians(alpha), q = 0.5 * water.Rho * op.Speed * op.Speed;
+                double[] near = [.. strips.Select(s => s.Fx * Math.Cos(rad) + s.Fz * Math.Sin(rad))];
+                double? far = Loads.InducedDrag(strips, water.Rho, s => Math.Abs(s.YHigh!.Value - s.YLow!.Value)).Value;
+                Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"INFO strip drag, {name}, {alpha}°: signed {near.Sum():0.000} N, held at 0 {near.Sum(d => Math.Max(0, d)):0.000} N, Trefftz {far:0.000} N, {near.Count(d => d < 0)} of {near.Length} strips below 0, least {near.Min():0.0000} N"));
+                var arrows = LocalFlowBundleSynthesizer.Synthesize(foil, "r1", "surface", 14.0, alpha, water: water).SpanForceVectors!;
+                foreach (var arrow in arrows.Where(a => double.IsFinite(a.DragPerMeterN)))
+                {
+                    int i = Enumerable.Range(0, strips.Count).MinBy(k => Math.Abs(strips[k].Eta - arrow.Eta));
+                    if (near[i] < 0) negative++;
+                    double width = Math.Abs(strips[i].YHigh!.Value - strips[i].YLow!.Value);
+                    double expected = near[i] / width + q * strips[i].Chord * strips[i].CdNcrit4.Value!.Value;
+                    if (Math.Abs(expected - arrow.DragPerMeterN) > 1e-6 * Math.Max(1, Math.Abs(expected)))
+                        hidden.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name}, {alpha}°, span {arrow.Eta:0.00}: {arrow.DragPerMeterN:0.00} N/m for {expected:0.00}"));
+                }
+            }
+        Equal(true, negative > 0, "fixture: a strip has a negative induced drag");
+        Equal(0, hidden.Count, "arrows whose drag is not the strip's: " + string.Join("; ", hidden.Take(4)));
+    }
+
+    private static byte[] Twisted(double tipDegrees)
+    {
+        using AuthoringSession session = OptimizationEngineTests.OpenedExample();
+        if (tipDegrees == 0) return session.Snapshot().Source;
+        var tip = Channels.View(session.Snapshot().Source, "twist", "Accepted", 0).Points[^1];
+        var draft = session.BeginPointGesture(Guid.NewGuid().ToString("D"), "twist", tip.Id);
+        var frame = session.UpdatePointGesture(draft.Id, draft.Generation, tip.SpanMeters, tip.Ordinate + tipDegrees);
+        session.Apply(Guid.NewGuid().ToString("D"), session.Validate(frame.Draft.Id, frame.Draft.Generation));
+        return session.Snapshot().Source;
     }
 
     private static void OneNcritIsNoTotalDrag()

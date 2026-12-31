@@ -116,7 +116,7 @@ public static class LocalFlowBundleSynthesizer
             double dy = (s.YHigh.HasValue && s.YLow.HasValue) ? Math.Abs(s.YHigh.Value - s.YLow.Value) : (reference.BRef / Math.Max(4, strips.Count));
             profileDragN += q * s.Chord * dy * cd;
         }
-        double? cdWing = (Math.Abs(inducedDragN) + profileDragN) / Math.Max(1.0, q * reference.SRef);
+        double? cdWing = (inducedDragN + profileDragN) / Math.Max(1.0, q * reference.SRef);
 
         var (tipMode, halfSpanM) = Placement.TipOf(foilDslBytes);
         _ = tipMode;
@@ -571,7 +571,7 @@ public static class LocalFlowBundleSynthesizer
                 : Math.Max(0.01, s.Chord * 0.25);
 
             double liftN = -s.Fx * sinA + s.Fz * cosA;
-            double indDragN = Math.Max(0.0, s.Fx * cosA + s.Fz * sinA);
+            double indDragN = s.Fx * cosA + s.Fz * sinA; // below 0 on a strip in upwash, and the sum over the strips needs it
             double? sectionCd = s.CdNcrit4.Value; // DragNcrit
             double cdProf = sectionCd ?? 0.0;
             double profDragN = q * s.Chord * dy * cdProf;
