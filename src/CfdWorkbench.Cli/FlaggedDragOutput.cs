@@ -17,6 +17,15 @@ internal static class FlaggedDragOutput
             ? Member(run.Op.Speed / DisciplinePresets.KnotsToMps, WingSpeedDrag.Of(run, source)) : null;
     }
 
+    /// <summary>The words for a run on a wing whose arch turns between two strips. Null for every other run.</summary>
+    internal static Func<string?, string?> ShapeOf(AuthoringSession session)
+    {
+        var runs = session.ReadRuns().Runs.Where(stored => stored.Integrity == RunIntegrity.Intact)
+            .GroupBy(stored => stored.Run.RunId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Last().Run, StringComparer.Ordinal);
+        return runId => runId is not null && runs.TryGetValue(runId, out AnalysisRun? run) && run.Strips.Count > 0 && session.AcceptedSourceOf(run.Inputs.AcceptedId) is { } source &&
+            CfdWorkbench.Analysis.WingDesign.WingShapeSteps.ArchTurn(source) is { } bend ? Labels.LatticeStep(bend.Channel, bend.SpanMm) : null;
+    }
+
     private static object? Member(double knots, WingSpeedDrag drag) => drag switch
     {
         WingSpeedDrag.Flagged { Drag: var flagged } => new

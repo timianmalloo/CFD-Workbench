@@ -51,8 +51,11 @@ public static class RunFromProductTests
         DesktopChecks.Check("GuidedCfdCheck_OtherRevisionOpened_ResultWithdrawnAsStale", CheckGuidedStale);
         if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_SMOKE"), "1", StringComparison.Ordinal) || !OperatingSystem.IsWindows())
         {
-            Console.WriteLine("SKIP RunFromProduct_LiveWsl_RunButton_SectionCaseConverges live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
-            Console.WriteLine("SKIP GuidedCfdCheck_LiveWsl_SidebarStep_SectionCaseConverges live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
+            if (DesktopChecks.FirstPartOrWhole)   // --wave10-ui runs in parts: each SKIP is printed once across them
+            {
+                Console.WriteLine("SKIP RunFromProduct_LiveWsl_RunButton_SectionCaseConverges live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
+                Console.WriteLine("SKIP GuidedCfdCheck_LiveWsl_SidebarStep_SectionCaseConverges live-wsl-only (set CFDW_LIVE_WSL_SMOKE=1)");
+            }
         }
         else
         {
@@ -60,7 +63,9 @@ public static class RunFromProductTests
             DesktopChecks.Check("GuidedCfdCheck_LiveWsl_SidebarStep_SectionCaseConverges", CheckGuidedLive);
         }
         if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_WING"), "1", StringComparison.Ordinal) || !OperatingSystem.IsWindows())
-            Console.WriteLine("SKIP RunFromProduct_LiveWing_CancelThenConverge live-wsl-only, hours (set CFDW_LIVE_WSL_WING=1)");
+        {
+            if (DesktopChecks.FirstPartOrWhole) Console.WriteLine("SKIP RunFromProduct_LiveWing_CancelThenConverge live-wsl-only, hours (set CFDW_LIVE_WSL_WING=1)");
+        }
         else
             DesktopChecks.Check("RunFromProduct_LiveWing_CancelThenConverge", CheckLiveWing);
     }

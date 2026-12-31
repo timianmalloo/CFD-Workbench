@@ -36,11 +36,11 @@ internal static class LiveGpuLbmSimulatorTests
         string hash = SurfaceHashOf(foil);
 
         // 1. Default Hardware DirectCompute simulator via registered factory
-        using (var hwSim = LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
+        using (var hwSim = Hardware(LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
             GridPreset: LiveGpuGridPreset.Auto,
             SubStepsPerFrame: 12,
             ParticleCount: 512,
-            AllowHardwareGpu: true)))
+            AllowHardwareGpu: true))))
         {
             Require(hwSim is LiveGpuLbmSimulator, "Expected ModuleInitializer to register LiveGpuLbmSimulator.");
             Require(!string.IsNullOrWhiteSpace(hwSim.AdapterName), "AdapterName must be non-empty.");
@@ -94,11 +94,11 @@ internal static class LiveGpuLbmSimulatorTests
         byte[] foil = MakeTestFoil(tipTwistDeg: 0.0, sweepTipMm: 10.0);
         string hash = SurfaceHashOf(foil);
 
-        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
+        using var sim = Hardware(new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
             GridPreset: LiveGpuGridPreset.Compact,
             SubStepsPerFrame: 15,
             ParticleCount: 128,
-            AllowHardwareGpu: true));
+            AllowHardwareGpu: true)));
 
         double[] alphas = [-2.0, 0.0, 3.0, 6.0, 8.0];
         var cls = new double[alphas.Length];
@@ -144,11 +144,11 @@ internal static class LiveGpuLbmSimulatorTests
         string hashB = SurfaceHashOf(foilB);
         Require(!string.Equals(hashA, hashB, StringComparison.Ordinal), "Fixture foils must produce distinct surface hashes.");
 
-        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
+        using var sim = Hardware(new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
             GridPreset: LiveGpuGridPreset.Compact,
             SubStepsPerFrame: 10,
             ParticleCount: 192,
-            AllowHardwareGpu: true));
+            AllowHardwareGpu: true)));
 
         sim.HotSwapOperatingState(foilA, "r1", hashA, speedKnots: 16.0, alphaDeg: 3.5);
         _ = sim.StepFrame();
@@ -195,11 +195,11 @@ internal static class LiveGpuLbmSimulatorTests
         byte[] foil = MakeTestFoil(tipTwistDeg: -1.2, sweepTipMm: 22.0);
         string hash = SurfaceHashOf(foil);
 
-        using (var sim = LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
+        using (var sim = Hardware(LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
             GridPreset: LiveGpuGridPreset.Compact,
             SubStepsPerFrame: 12,
             ParticleCount: 256,
-            AllowHardwareGpu: true)))
+            AllowHardwareGpu: true))))
         {
             sim.HotSwapOperatingState(foil, "rev-live", hash, speedKnots: 18.0, alphaDeg: 4.5);
             _ = sim.StepFrame();
@@ -342,11 +342,11 @@ internal static class LiveGpuLbmSimulatorTests
         byte[] foil = MakeTestFoil(tipTwistDeg: -1.5, sweepTipMm: 36.0);
         string hash = SurfaceHashOf(foil);
 
-        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
+        using var sim = Hardware(new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
             GridPreset: LiveGpuGridPreset.Compact,
             SubStepsPerFrame: 12,
             ParticleCount: 160,
-            AllowHardwareGpu: true));
+            AllowHardwareGpu: true)));
 
         sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 18.0, alphaDeg: 3.5, pitchDeg: -2.0, yawDeg: 0.0);
         _ = sim.StepFrame();
@@ -708,6 +708,19 @@ internal static class LiveGpuLbmSimulatorTests
 
     private static string SurfaceHashOf(byte[] foil) =>
         FoilSource.Parse(foil).SurfaceHash ?? throw new InvalidOperationException("Expected non-null SurfaceHash.");
+
+    /// <summary>The simulator, which must run on the hardware adapter when the laptop's join asks for it (tests/laptop-checks.txt).</summary>
+    private static T Hardware<T>(T simulator, [System.Runtime.CompilerServices.CallerMemberName] string check = "") where T : ILiveGpuFlowSimulator
+    {
+        Console.WriteLine($"GPU-PATH {check} {(simulator.IsHardwareGpu ? "hardware" : "SOFTWARE")} adapter=\"{simulator.AdapterName}\"");
+        if (CfdWorkbench.Tests.LaptopChecks.GpuRequired && !simulator.IsHardwareGpu)
+        {
+            string adapter = simulator.AdapterName;
+            simulator.Dispose();
+            throw new InvalidOperationException("this check must run on the GPU here, and it got " + adapter);
+        }
+        return simulator;
+    }
 
     private static void Require(bool condition, string message)
     {

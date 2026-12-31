@@ -10,5 +10,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)HarnessTests.cs" Link="HarnessTests.cs" />
     <!-- The shared provider stand-in for every assistant test (H9). -->
     <Compile Include="$(MSBuildThisFileDirectory)Shared/LoopbackServer.cs" Link="Shared/LoopbackServer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/LaptopChecks.cs" Link="Shared/LaptopChecks.cs" />
   </ItemGroup>
 </Project>
