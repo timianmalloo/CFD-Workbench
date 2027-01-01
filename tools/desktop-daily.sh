@@ -47,6 +47,7 @@ daily_remind() {
 }
 
 daily_self_test() {
+  join_ring_own_environment
   local dir repo fails=0 rows=0 out first
   dir=$(mktemp -d "${TMPDIR:-/tmp}/desktop-daily.XXXXXX") || return 1; repo="$dir/repo"
   row() {  # label, wanted text
