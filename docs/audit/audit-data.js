@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T13:17:21Z",
+  "generated": "2027-01-01T14:37:33Z",
   "audit": [
     {
       "actor": null,
@@ -61693,6 +61693,28 @@ window.AUDIT_DATA = {
       "done_when": "A leased file is refused through the repository's own hook files, and main is pushed with its gates green",
       "tier": "T1",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MB8TYGECMDQAC4Q8S834E33X",
+      "shortname": "ms-r5 surface distance: build, check, log the measure change",
+      "datetime": "2027-01-01T14:37:33Z",
+      "session": "ms5-judge",
+      "prompt": "Track A6b: judge Grok's merge of the surface-distance measure; commit, build, family checks, regenerate four wings, log the measure change red first, run both bend plants, stop before the rehearsal if FR-355 is not on main.",
+      "summary": "Core Release build and 8 WingFamilyTests green; four regenerated wings equal the stored rows; table.py replace may add surface_mm once and names changed verdicts (none); bend and bend-plain found. Rehearsal not run: FR-355 not on local main.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "The surface-distance family is built, checked and honestly logged",
+      "done_when": "Checks green, plants found, receipt returned",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T14:01:04Z",
+      "duration_seconds": 2189.0
     }
   ],
   "changes": [
