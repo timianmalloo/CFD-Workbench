@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "63aea83740f98ffee399502ee59ec33e772b9c882c225a5945a31474aab77fdf"
+      "sourceSha256": "4b0db13199f188de353821dc819116f1c3f2f6485052558fe7f4b8a7ace30809"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -9189,7 +9189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5a1f40d160ab3f7f021b6049c9ae28358bcfdcb15dda6222af10b621819aec3d"
+      "sourceSha256": "86da158f1a41a506c7479641a29a636d3c53130db806c29e95aa4b61f5d6ef4e"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -9374,7 +9374,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "05804fae2b9e41a86b86021ab94e58e9c2250a42da4fe8f8eb39b051a9e85e41"
+      "sourceSha256": "14967eb7fe2dbf4c1f386863fbabf0218e9b76b13dfc7ddf371849cd462ed4c5"
     },
     {
       "id": "domain-experts",
@@ -15646,7 +15646,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a602329236cd744c350fd2e890678f9165259713c46f6dd38fbb22b69b2ea7ce"
+      "sourceSha256": "b55cc155effc7dae6b0ad5bbad7e60e5b93e145f6af7b9c0f621276a92164ec7"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -26559,6 +26559,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "e19b4dd1318682245d8c41085e205e10ecc347e471e8c79f9a963384e0de58d7"
     },
     {
+      "id": "proof-ms-r6-cancellation",
+      "path": "docs/proof/ms-r6-cancellation/README.md",
+      "title": "MS r6, experiment 1: does the grid error cancel in the difference of two wings?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, MS r6 (Ruling 439, part D5)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule, written before any solve: what counts as cancelling, what as not, what as cannot tell, and what may be said after each. The example wing's three solves of FR-086 are used again, so three solves of a second wing are left, 13 hours. Two meshes alone could bring the bar to 3.94 % at best, which is no gain. The rule and its judge were corrected on 2027-01-01, before any solve (section 6).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "grid-study",
+        "wing-comparison",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "114072530daf9e0404c3bdc2e34c71e0144a0498094c95e805675805bf241cdf"
+    },
+    {
       "id": "proof-msp-receipt",
       "path": "docs/proof/msp/receipt.md",
       "title": "MSP committed scale prints",
@@ -37057,7 +37092,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt was cut short\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
         }
       ],
-      "sourceSha256": "3b3c26d4ea31c6e4e43c4503867cfabef124f6de2e445ffe8a45afe0bd495758"
+      "sourceSha256": "df3b7d47207e6ccb2a593239476ec7a4083096af562564acc837b6c17c81014f"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -39224,5 +39259,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "93eef2e8ac0d4c69c176c400b6bd722098fead1bc9310cab8305924ae3c5f017"
+  "graphSha256": "6f0938cc1b0e6d632187bd2591e9cbb6cbe931b9a24bdd067a45d7fae1c607bc"
 };

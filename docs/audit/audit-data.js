@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T16:24:00Z",
+  "generated": "2027-01-01T17:38:19Z",
   "audit": [
     {
       "actor": null,
@@ -62236,25 +62236,207 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MB911E3MP3AEB958QE738E37",
-      "shortname": "cn-r7-a3",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2027-01-01T16:24:00Z",
-      "session": "a3-council",
+      "done_when": "Each finding has its named test, the crash has a cause and a red-first test, hosted run green",
+      "duration_seconds": 10053.0,
+      "goal": "No model is cut off, a slow one can be dropped, and a cost is never counted too low",
+      "id": "al-01MB911E3MP3AEB958QE738E37",
+      "kind": "skill",
+      "outcome": "partial",
       "prompt": "Track A3: bring CN r7 home. Build the applied fix, run the CouncilWire and CouncilSequence checks, find the crash in StudioWing_CardPick_IsTheEnginesWing, merge main; then mend the five findings of the fourth read as properties, red first.",
+      "session": "a3-council",
+      "shortname": "cn-r7-a3",
+      "skill": "implement",
+      "started_at": "2027-01-01T13:36:27Z",
       "summary": "CN r7 builds. The card-pick crash was in the test: its script lost the coordinator, one of two models was left, and the engine rightly named no pick. Five mends of the fourth read: counts only rise, an unread record is not an empty one, a whole answer stays, losses belong to their run, words and rounding. 94 focused Analysis checks green. Not run on the mends: whole Analysis, CLI, Desktop, hosted run.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T14:17:14Z",
+      "done_when": "The rule stands before any solve, the scripts are ready, each solve is one piece with its length",
+      "goal": "Prepare the experiment on the cancellation of the grid error in the difference of two wings",
+      "id": "al-01MB67CKAD3CT4TP5SS9AKSTTD",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "MS r6, experiment 1 (Ruling 439): the rule with its failure first, two wings alike in topology and outer cells, the solves with their lengths, what may be said afterwards, and the scripts",
+      "session": "ms-r6",
+      "shortname": "ms-r6-cancellation-rule",
+      "skill": "implement",
+      "summary": "Coarse and medium alone cannot bring the bar under 4 %. The example's three solves of FR-086 are used again, so three solves of a light taper are left: about 2 h 20, 4 h and 7 h 35. Meshes of 7b8f4d62 and of main are the same bit for bit. Nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T14:34:58Z",
+      "done_when": "The tip rows are 16, 19 and 23 on the three meshes and the rule names the wing",
+      "goal": "Give the cancellation experiment a second wing whose tip is meshed like the example's",
+      "id": "al-01MB68D1S7TVXX37QD9KNWG1YQ",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "CFD lens: clear with changes; probe a second wing with the example's own tip chord, meshes only",
+      "session": "ms-r6",
+      "shortname": "ms-r6-second-wing",
+      "skill": "implement",
+      "summary": "wider-root.foil: chord 140 to 120 mm. Rows 16, 19, 23 as the example; stations, nodes and layers equal; outer cells lean up to 0.6 degrees more. Nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:08:14Z",
+      "done_when": "Each plant is red at its named refusal; README states the correction and the open Azure condition",
+      "duration_seconds": 434.0,
+      "goal": "No invalid figure can earn CANCELS, and no solve follows a bad end",
+      "id": "al-01MB8S8TNND0S5708H56PYQMA5",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Mend the BLOCK on MS r6 as a class: a verdict only for a complete, finite, ordered, unique set of uncapped runs; a bad end ends the series; program identity; denominator; Azure as an open condition",
+      "session": "s-solver",
+      "shortname": "ms-r6-judge-class",
+      "skill": "implement",
+      "started_at": "2027-01-01T14:01:00Z",
+      "summary": "Judge, series record and program check rewritten before any solve; 93 plants pass, also under -O; the six named plants were seen on the old judge first. README sections 1 to 3 and 5 corrected, 6 and 7 new. No limit moved, nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:21:09Z",
+      "done_when": "Each of the four is red first and then refused by name",
+      "goal": "No wrong verdict from real runs",
+      "id": "al-01MB8T0FG5EF1MW9XF1QQ5A7ZX",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Mend the second read of MS r6: run identity, one truth over both tables, torn writes, a second look under the lock",
+      "session": "s-solver",
+      "shortname": "ms-r6-judge-round-2",
+      "skill": "implement",
+      "summary": "144 plants pass, also under -O; the four faults were seen on the judge and runner of 6215a7418 first. A real run record of the product is read field by field. No limit moved, nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:36:46Z",
+      "done_when": "Interruptions (a) and (b) refuse a second solve in both folders, and the level is closed from its files",
+      "goal": "A finished solve is never solved again after an interruption",
+      "id": "al-01MB8TX2XZQT0KWPN186HKH48V",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Mend the third read of MS r6: one durable record for the series, written before the program starts and closed at its end",
+      "session": "s-solver",
+      "shortname": "ms-r6-open-line",
+      "skill": "implement",
+      "summary": "series.csv gets an open line before the program starts; while it is open no start is possible in any folder. 145 plants pass, also under -O; test_run.sh breaks the runner off at three places with the same and another folder, red on f932bcc6e first. Nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:41:23Z",
+      "done_when": "--stopped against another folder of the same name is refused and the line stays",
+      "goal": "Only the folder of the solve can close its line",
+      "id": "al-01MB8V5H939EF8DXFD4BVDZ8Q2",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Store a short hash of an outside folder beside its name, and refuse to close with another folder",
+      "session": "s-solver",
+      "shortname": "ms-r6-folder-hash",
+      "skill": "implement",
+      "summary": "Two folders of one name are told apart; 147 plants pass, also under -O; red first. Nothing solved.",
+      "tags": [],
+      "tier": "T0",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-01T16:40:14Z",
+      "done_when": "Readers of record: Codex GPT-6.3 Astra (four reads) and GPT-6.2 Sol for MS r6, the Coordinator Claude Opus 5.6 for the docs check; authors Claude Opus 5.6 and Claude Sonnet 5.6.",
+      "duration_seconds": 820.0,
+      "fan_out": 0,
+      "goal": "Wave 9 M0 and Rulings 444 and 445 (D4). Nothing is solved and no product code changes. Row: an open line written before the folder hash existed could not be closed; there is none.",
+      "id": "al-01MB91Z56ZR1C4DRRHWYE3ZYRP",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-13 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-13",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-01T16:26:34Z",
+      "summary": "MS r6 (M0 of wave 9): the rule is written before any solve; a verdict exists only for a complete, finite, unique set of uncapped runs of the fixed case and the pinned program; only GO ON starts a next level; one open line for each level stops a second solve after an interruption. Its three solves, about 13 hours, run later in Azure (M5), after an equivalence between the computers is shown. tools/check-merge-bindings.py reads all bound logs through one git process: 70 s before, 4 s after. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53157463042. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 38.0 ms of 400; worst gap of the dispatcher during the preview 34.0 ms of 400; worst gap of the dispatcher during the preview 29.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 132.88 median 51.69 max 148.82 (update median 50.15, render median 1.42); held n=89 p95 7.61 median 4.83 max 68.73 (update median 1.92, render median 2.33) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 100.2 ms of 200; Studio mount 49.6 ms of 200; Studio mount 54.8 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.9 ms of 50 (1.9, 1.6, 2.1); warm toggle to Studio 1.9 ms of 50 (2.2, 1.9, 1.8); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 0.9, 0.6); warm toggle to Studio 1.4 ms of 50 (1.6, 1.1, 1.4); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 12.0, 0.8); warm toggle to Studio 1.1 ms of 50 (1.3, 1.1, 0.9) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1357.2 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1492.0 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1163.2 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 6.9 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.3 ms of 33 (14.3, 15.9, 15.3); 50k-triangle orbit frame build (30 fps) 16.3 ms of 33 (14.3, 16.3, 16.9); 50k-triangle orbit frame build (30 fps) 16.1 ms of 33 (16.1, 14.4, 17.1) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 1.99; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 2.41; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.77.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MB959GGQNX7QMP9SGEM6605A",
+      "shortname": "cn-r7-fifth-read",
+      "datetime": "2027-01-01T17:38:19Z",
+      "session": "a3b-council",
+      "prompt": "CN r7, fifth read on dd1011569: BLOCK. Mend by two principles, each held at one place. P1 cost: settled is final only when the connection closed in order after the provider's own end, with the usage complete; else the highest that was reserved, shown as at most. P2 answer: a reply that is whole by the provider's own end word is kept and used whatever happens afterwards, and no paid repeat follows it. Six mends, red first, for every wire format, streamed and whole-body JSON: late usage; a whole JSON body on an open connection; a whole reply without usage and a reset; a model dropped behind its answer; a half-written ledger line and damaged money fields; fractional stops.",
+      "summary": "Two rules, each at one place. LlmTally.EndInOrder: a cost is final only after the provider's last mark, complete closing counts and an orderly close; everything else keeps the whole reservation. The end word in ByokLlmTransport: a whole reply stays without its usage too, after a reset, an open connection, a cancellation or a dropped model, and is never asked for twice. A JSON body finds its own end. The store sets a half-written last line aside under its lock, says it once and counts the request in full; other damage refuses with the file, the line and what to do; an amount that is not a number is unknown. Red on a copy of dd1011569: 81, 5, 15, 18 and 20 wrong cases, the torn line refused, the fractional stop at $20.00. Green on the merged tree: every council check, the assistant checks, 59 command-line and 83 Desktop checks, 20 Python files, check-docs. Not done: no hosted run, no live request.",
       "kind": "skill",
       "skill": "implement",
       "tool": null,
       "actor": null,
       "artifacts": [],
       "tags": [],
-      "outcome": "partial",
+      "outcome": "success",
       "compiled": false,
-      "goal": "No model is cut off, a slow one can be dropped, and a cost is never counted too low",
-      "done_when": "Each finding has its named test, the crash has a cause and a red-first test, hosted run green",
+      "goal": "Close the six findings of the fifth read by two rules held at one place each",
+      "done_when": "Each mend red then green for every wire format, source checks green, tree clean",
       "tier": "T2",
-      "started_at": "2027-01-01T13:36:27Z",
-      "duration_seconds": 10053.0
+      "fan_out": 0,
+      "signals": {
+        "verification_executed": true
+      },
+      "started_at": "2027-01-01T16:29:47Z",
+      "duration_seconds": 4112.0,
+      "git": {
+        "sha": "2fb82d8013b9940f535682da4a921067edc2bb3e",
+        "short": "2fb82d801",
+        "branch": "8w/cn-r7-on-joint10",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -68603,6 +68785,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB8TX5SKN91MZ7J0EKVM1PRW",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB921EG647ZVYT1STW6QSERV",
+      "ts": "2027-01-01T16:41:29Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB921EFR6S2521FV3H697FQV",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB921HQP9N1XV7D6J3KX94TR",
+      "ts": "2027-01-01T16:41:33Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB921EFR6S2521FV3H697FQV",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB921KBHQG5RA2HRZJZWXVF7",
+      "ts": "2027-01-01T16:41:34Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB921KAX7KSBR994RH384J9V",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB921Q5VPEGN5S4W8FFFB4PX",
+      "ts": "2027-01-01T16:41:38Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB921KAX7KSBR994RH384J9V",
       "session": "fable-owner-0101"
     }
   ]
