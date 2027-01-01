@@ -71,6 +71,40 @@
             <TextBlock x:Name="ResumedBannerText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
           </Border>
 
+          <!-- SETUP r1: what setup waits for and for how long; shown on every screen, ended by its result or by Stop -->
+          <Border x:Name="WaitPanel" IsVisible="False" Background="{DynamicResource SurfaceBrush}"
+                  BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource SolverBannerBorder}"
+                  CornerRadius="{StaticResource RoundedSm}" Padding="{StaticResource Space2}">
+            <StackPanel Spacing="{StaticResource StackGap2}">
+              <TextBlock x:Name="WaitText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
+              <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
+                <Button x:Name="WaitTryAgainButton" Content="Try again" IsVisible="False" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Try again"
+                        ToolTip.Tip="Connect again and go on from what is already here" />
+                <Button x:Name="WaitStopButton" Content="Stop" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Stop waiting"
+                        ToolTip.Tip="Stop here; what is already done stays" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- SETUP r1: the removal's confirmation names the Linux and its folder; shown on every screen that offers the removal -->
+          <Border x:Name="RemoveConfirmPanel" IsVisible="False" Background="{DynamicResource SurfaceBrush}"
+                  BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource SolverBannerBorder}"
+                  CornerRadius="{StaticResource RoundedSm}" Padding="{StaticResource Space2}">
+            <StackPanel Spacing="{StaticResource StackGap2}">
+              <TextBlock x:Name="RemoveConfirmText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
+              <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
+                <Button x:Name="RemoveConfirmButton" Content="Remove it" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Remove it"
+                        ToolTip.Tip="Remove this Linux and everything in it" />
+                <Button x:Name="RemoveKeepButton" Content="Keep it" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Keep it"
+                        ToolTip.Tip="Remove nothing" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
           <!-- Host survey summary card -->
           <Border x:Name="SurveySummaryCard" Background="{DynamicResource SurfaceBrush}"
                   BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}"
@@ -230,7 +264,10 @@
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="RetryStepButton" Classes="primary" Content="Check again"
                           MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Check again"
-                          ToolTip.Tip="Re-run the read-only environment check after addressing the reported issue" />
+                          ToolTip.Tip="Look at this computer again, then try again what failed" />
+                  <Button x:Name="FailureRemoveButton" Content="Remove what setup installed…" IsVisible="False"
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Remove what setup installed"
+                          ToolTip.Tip="Remove the private Linux that setup made, so setup can start again" />
                   <Button x:Name="FailureCopyReportButton" Content="Copy a report"
                           MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Copy a report"
                           ToolTip.Tip="Copy a redacted failure report with user names, paths, and keys removed" />

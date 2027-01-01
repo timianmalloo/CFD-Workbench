@@ -366,7 +366,8 @@ public sealed class SolverLauncher
         string activationPathOrDistro,
         string runKey,
         string? expectedBuildId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? limit = null)
     {
         await singleJobGate.WaitAsync(cancellationToken);
         try
@@ -378,7 +379,7 @@ public sealed class SolverLauncher
                 string caseArg = os == SetupOs.Windows ? SolverLauncherPolicy.ToWslPath(prepared.RunDirectory) : prepared.RunDirectory;
                 string[] caseArgs = ["-case", caseArg];
                 var request = new SolverLaunchRequest(runKey, os, activationPathOrDistro, OpenFoamApp.BlockMesh, expectedBuildId,
-                    TypedArgs: caseArgs, Timeout: TimeSpan.FromSeconds(60));
+                    TypedArgs: caseArgs, Timeout: limit ?? TimeSpan.FromSeconds(60));
                 return await ExecuteInPreparedDirectoryAsync(prepared, request, OpenFoamApp.BlockMesh, caseArgs, cancellationToken);
             }
             finally

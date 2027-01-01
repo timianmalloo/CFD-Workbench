@@ -1,5 +1,15 @@
 namespace CfdWorkbench.Core.SolverSetup;
 
+/// <summary>WSL's registration id of a Linux as read this moment. Without <paramref name="CanTell"/> the read failed; a null
+/// <paramref name="Id"/> with it means that no Linux of that name is there.</summary>
+public readonly record struct RegistrationNow(bool CanTell, string? Id);
+
+/// <summary>Reads the registration of the Linux of this name now: one read of the registry, which starts no WSL.</summary>
+public delegate RegistrationNow ReadRegistration(string linux);
+
+/// <summary>See <see cref="StepSelector.JudgeStoredTest"/>.</summary>
+public enum StoredTest { Stands, HasToRunAgain, LinuxGone, CannotTell }
+
 /// <summary>
 /// Pure zero-I/O step selector and state derivation (docs/design/guided-solver-setup.md §2 &amp; §5).
 /// Enforces R1-R5, one-step-at-a-time invariant, resume = re-derivation (SETUP-05),
@@ -76,7 +86,7 @@ public static class StepSelector
     public static IReadOnlyList<string> AllowedNext(
         RouteDefinition route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         if (FindOpenAttempts(facts, sessionId).Count > 0)
@@ -89,7 +99,7 @@ public static class StepSelector
             return [];
 
         var allowed = new List<string>();
-        var rails = ComputeRailsStepId(route, survey, facts, sessionId);
+        var rails = ComputeRailsStepId(route, survey, facts, now, sessionId);
         if (rails is not null)
             allowed.Add(rails);
 
@@ -108,7 +118,7 @@ public static class StepSelector
     public static string? RailsNext(
         RouteDefinition route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         if (FindOpenAttempts(facts, sessionId).Count > 0)
@@ -117,20 +127,25 @@ public static class StepSelector
             return route.Steps[0].Id;
         if (survey.Os != route.Os || !route.SupportedArches.Contains(survey.Arch) || survey.OsBuild < route.MinOsBuild)
             return null;
-        return ComputeRailsStepId(route, survey, facts, sessionId);
+        return ComputeRailsStepId(route, survey, facts, now, sessionId);
     }
 
     /// <summary>
     /// Ready is strictly derived from passing Identify + Smoke <see cref="BackendCheckFact"/> facts (R4, SETUP-08, M2).
     /// No stored boolean or user action can ever set Ready.
     /// </summary>
-    public static bool IsReady(RouteDefinition route, IReadOnlyList<SetupFactEnvelope> facts)
+    public static bool IsReady(RouteDefinition route, IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now)
     {
+        if (route.Id == RouteCatalogue.WinWslOpenFoamId && LatestLookCouldNotConfirm(facts)) return false;
         var (identify, smoke) = LatestChecks(route.Id, facts);
         if (identify is null || smoke is null) return false;
         if (!identify.Passed || !smoke.Passed) return false;
         if (!string.Equals(identify.InstallIdentitySha256, smoke.InstallIdentitySha256, StringComparison.Ordinal))
             return false;
+        if (smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal) && !OneRegistration(identify.Registration, smoke.Registration))
+            return false;
+        // A test of the WSL solver that names no Linux is a damaged record.
+        if (route.Id == RouteCatalogue.WinWslOpenFoamId && !smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal)) return false;
         if (!smoke.OutputFilesPresent) return false;
 
         bool hasValidAcceptance = HasMatchingAcceptance(route.Id, smoke.InstallIdentitySha256, facts);
@@ -159,13 +174,48 @@ public static class StepSelector
                 return false;
         }
 
+        // Asked last: WSL's registry is read only when everything on record says Ready.
+        if (smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal))
+        {
+            var there = now(smoke.InstallRoot[LinuxRoot.Length..]);
+            if (!there.CanTell || !OneRegistration(smoke.Registration, there.Id)) return false;
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// The one rule about WSL's registration id: two things are about the very same Linux only when both carry an id and it is the same
+    /// one. An id that is missing or cannot be read proves nothing. Asked for the start against the test (<see cref="IsReady"/>, the
+    /// executor when it keeps a test) and for a stored check against what is there now (<see cref="LatestChecks"/>).
+    /// </summary>
+    public static bool OneRegistration(string? first, string? second) => first is not null && first == second;
+
+    /// <summary>
+    /// What the newest test of the WSL solver on record is worth at this moment: it stands, it has to be run again (it ran in another
+    /// Linux than the one that is there now, in one that is gone, or does not say which), or nobody can tell. With no passed test on
+    /// record there is nothing to say, and it stands.
+    /// </summary>
+    public static StoredTest JudgeStoredTest(IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now)
+    {
+        const string route = RouteCatalogue.WinWslOpenFoamId;
+        int voidedThrough = LastUndoIndex(route, VoidingUndoStep(route, "smoke.openfoam"), facts);
+        for (int i = facts.Count - 1; i > voidedThrough; i--)
+        {
+            if (facts[i] is not { Kind: SetupFactEnvelope.KindCheck, Check: { Kind: BackendCheckKind.Smoke, RouteId: route } smoke }) continue;
+            if (!smoke.Passed || !smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal)) break;
+            var there = now(smoke.InstallRoot[LinuxRoot.Length..]);
+            if (!there.CanTell) return StoredTest.CannotTell;
+            if (there.Id is null) return StoredTest.LinuxGone;
+            return OneRegistration(smoke.Registration, there.Id) ? StoredTest.Stands : StoredTest.HasToRunAgain;
+        }
+        return StoredTest.Stands;
     }
 
     public static SetupSessionState DeriveSessionState(
         RouteDefinition? route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         var latestSurvey = survey ?? LatestSurvey(facts);
@@ -204,25 +254,25 @@ public static class StepSelector
                 false, false, cause.Code, cause.Summary, cause.NextStep, 0, route.Steps.Count, null, cause.Code);
         }
 
-        bool ready = IsReady(route, facts);
+        bool ready = IsReady(route, facts, now);
         var (_, latestSmoke) = LatestChecks(route.Id, facts);
         bool verified = latestSmoke?.VerifiedInstall ?? false;
         int totalSteps = route.Steps.Count;
         int completedSteps = latestSurvey is null
             ? 0
-            : route.Steps.Count(step => IsStepDone(route, step.Id, latestSurvey, facts, sessionId));
+            : route.Steps.Count(step => IsStepDone(route, step.Id, latestSurvey, facts, now, sessionId));
 
         if (ready)
         {
             return new SetupSessionState(
                 sessionId, route.Id, SetupScreenKind.Ready,
-                AllowedNext(route, latestSurvey, facts, sessionId),
+                AllowedNext(route, latestSurvey, facts, now, sessionId),
                 null, null, false, resumed, true, verified,
                 null, null, null, totalSteps, totalSteps, 1.0, null);
         }
 
-        var allowed = AllowedNext(route, latestSurvey, facts, sessionId);
-        string? rails = RailsNext(route, latestSurvey, facts, sessionId);
+        var allowed = AllowedNext(route, latestSurvey, facts, now, sessionId);
+        string? rails = RailsNext(route, latestSurvey, facts, now, sessionId);
 
         if (hasOpen)
         {
@@ -232,6 +282,16 @@ public static class StepSelector
             return new SetupSessionState(
                 sessionId, route.Id, screen, [], null, open.StepId, true, resumed,
                 false, false, null, null, null, completedSteps, totalSteps, null, null);
+        }
+
+        // No answer from WSL: say so at once, before a step is offered that would ask Windows for what may already be on.
+        if (route.Id == RouteCatalogue.WinWslOpenFoamId && latestSurvey is not null &&
+            WslReadiness.Judge(route.Id, latestSurvey, facts) == WslState.NoAnswer)
+        {
+            var silent = RouteCatalogue.GetCause("wsl.no-answer");
+            return new SetupSessionState(
+                sessionId, route.Id, SetupScreenKind.FailedKnown, allowed, rails, rails,
+                false, resumed, false, false, silent.Code, silent.Summary, silent.NextStep, completedSteps, totalSteps, null, null);
         }
 
         // Check for existing unverified install awaiting decision (DR-SEC-1 A).
@@ -256,8 +316,8 @@ public static class StepSelector
                 false, resumed, false, false, null, null, null, completedSteps, totalSteps, null, null);
         }
 
-        // Check latest failed step for this route/session.
-        var lastStep = LatestStepFact(route.Id, facts, sessionId);
+        // The latest failed step of this route and session, until the computer is looked at again: a newer survey offers the step anew.
+        var lastStep = LatestStepSinceSurvey(route.Id, facts, sessionId);
         if (lastStep is { Outcome: StepOutcome.Failed or StepOutcome.Refused or StepOutcome.Declined })
         {
             string code = string.IsNullOrWhiteSpace(lastStep.CauseCode) ? "unknown" : lastStep.CauseCode;
@@ -284,7 +344,7 @@ public static class StepSelector
     public static SolverStatusSummary DeriveSolverStatus(
         RouteDefinition? route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         if (route is null)
@@ -292,7 +352,7 @@ public static class StepSelector
             // Check if any route already has Ready derived from BackendCheck facts.
             foreach (var candidate in RouteCatalogue.AllRoutes)
             {
-                if (IsReady(candidate, facts))
+                if (IsReady(candidate, facts, now))
                 {
                     var (_, smoke) = LatestChecks(candidate.Id, facts);
                     return new SolverStatusSummary(
@@ -307,7 +367,7 @@ public static class StepSelector
                 null, null, null, false, null, null, null, null, null, null);
         }
 
-        var state = DeriveSessionState(route, survey, facts, sessionId);
+        var state = DeriveSessionState(route, survey, facts, now, sessionId);
         if (state.Ready)
         {
             var (_, smoke) = LatestChecks(route.Id, facts);
@@ -372,12 +432,12 @@ public static class StepSelector
     private static string? ComputeRailsStepId(
         RouteDefinition route,
         HostSurveyFact survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId)
     {
         foreach (var step in route.Steps)
         {
-            if (!IsStepDone(route, step.Id, survey, facts, sessionId))
+            if (!IsStepDone(route, step.Id, survey, facts, now, sessionId))
                 return step.Id;
         }
         return null;
@@ -387,7 +447,7 @@ public static class StepSelector
         RouteDefinition route,
         string stepId,
         HostSurveyFact survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId)
     {
         if (stepId is "survey.win")
@@ -399,21 +459,8 @@ public static class StepSelector
 
         if (route.Id == RouteCatalogue.WinWslOpenFoamId)
         {
-            if (stepId == "wsl.enable")
-            {
-                bool wslReady = survey.WslAvailable == true && (survey.WslDefaultVersion ?? 0) >= 2;
-                bool askedRestart = LatestOutcomeForStep(route.Id, "wsl.enable", facts, sessionId) == StepOutcome.NeedsRestart;
-                return wslReady || askedRestart || HasStepSucceeded(route.Id, stepId, facts, sessionId);
-            }
-            if (stepId == "os.restart")
-            {
-                bool wslReady = survey.WslAvailable == true && (survey.WslDefaultVersion ?? 0) >= 2;
-                bool waitingOnWslEnableReboot =
-                    survey.RebootPending == true &&
-                    LatestOutcomeForStep(route.Id, "wsl.enable", facts, sessionId: null) == StepOutcome.NeedsRestart &&
-                    !survey.WslDistros.Any(d => d.Version >= 2);
-                return (wslReady && !waitingOnWslEnableReboot) || HasStepSucceeded(route.Id, stepId, facts, sessionId);
-            }
+            if (stepId == "wsl.enable") return WslReadiness.Judge(route.Id, survey, facts) is WslState.Ready or WslState.RestartNeeded;
+            if (stepId == "os.restart") return WslReadiness.Judge(route.Id, survey, facts) == WslState.Ready;
             if (stepId is "wsl.base.download" or "wsl.base.import")
             {
                 // Any distro a run would use counts as imported, so a hand-installed -arm64 one is never imported again (Ruling 339).
@@ -439,7 +486,7 @@ public static class StepSelector
         }
 
         if (stepId is "smoke.openfoam" or "smoke.su2")
-            return IsReady(route, facts);
+            return IsReady(route, facts, now);
 
         return HasStepSucceeded(route.Id, stepId, facts, sessionId);
     }
@@ -497,7 +544,42 @@ public static class StepSelector
         return -1;
     }
 
-    private static (BackendCheckFact? Identify, BackendCheckFact? Smoke) LatestChecks(string routeId, IReadOnlyList<SetupFactEnvelope> facts)
+    /// <summary>
+    /// Whether a survey after fact <paramref name="index"/> looked for the Linux and did not find it as WSL 2: removed by hand, turned into
+    /// WSL 1, or WSL turned off. What was done or tested in it before that no longer counts, also when one of the same name is made
+    /// anew. A survey that got no answer says nothing. A Linux of the same name under another registration id is another Linux, and one
+    /// whose id cannot be read may be.
+    /// </summary>
+    /// <param name="registration">WSL's id of the Linux the fact is about.</param>
+    /// <param name="byName">True for a step recorded without that id: then the name alone is compared.</param>
+    private static bool LinuxGoneAfter(IReadOnlyList<SetupFactEnvelope> facts, int index, string linux, string? registration, bool byName = false)
+    {
+        for (int i = index + 1; i < facts.Count; i++)
+            if (facts[i] is { Kind: SetupFactEnvelope.KindSurvey, Survey: { Os: SetupOs.Windows, WslAvailable: not null } seen } &&
+                !seen.WslDistros.Any(d => d.Version >= 2 && string.Equals(d.Name, linux, StringComparison.OrdinalIgnoreCase) &&
+                                          (byName || OneRegistration(registration, d.Registration))))
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The newest thing known about WSL is a look that got no answer or an error: whether the solver works is not confirmed, so it is not
+    /// Ready. The tests stay valid; the next look that is answered confirms them.
+    /// </summary>
+    private static bool LatestLookCouldNotConfirm(IReadOnlyList<SetupFactEnvelope> facts)
+    {
+        for (int i = facts.Count - 1; i >= 0; i--)
+        {
+            if (facts[i] is { Kind: SetupFactEnvelope.KindSurvey, Survey: { } look }) return look is { Os: SetupOs.Windows, WslAvailable: null };
+            if (facts[i] is { Kind: SetupFactEnvelope.KindCheck, Check: { Kind: BackendCheckKind.Smoke, Passed: true } }) return false;
+        }
+        return false;
+    }
+
+    private const string LinuxRoot = "wsl://";
+
+    /// <summary>The newest start and test of the solver that still count: not voided by a removal, and the very Linux they ran in still there.</summary>
+    public static (BackendCheckFact? Identify, BackendCheckFact? Smoke) LatestChecks(string routeId, IReadOnlyList<SetupFactEnvelope> facts)
     {
         BackendCheckFact? identify = null, smoke = null;
         string smokeStep = routeId == RouteCatalogue.WinSu2Id ? "smoke.su2" : "smoke.openfoam";
@@ -507,6 +589,7 @@ public static class StepSelector
             var f = facts[i];
             if (f.Kind != SetupFactEnvelope.KindCheck || f.Check is not { } c) continue;
             if (!string.Equals(c.RouteId, routeId, StringComparison.Ordinal)) continue;
+            if (c.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal) && LinuxGoneAfter(facts, i, c.InstallRoot[LinuxRoot.Length..], c.Registration)) continue;
             if (c.Kind == BackendCheckKind.Identify) identify = c;
             else if (c.Kind == BackendCheckKind.Smoke) smoke = c;
         }
@@ -521,10 +604,11 @@ public static class StepSelector
         return null;
     }
 
-    private static EnvironmentStepFact? LatestStepFact(string routeId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
+    private static EnvironmentStepFact? LatestStepSinceSurvey(string routeId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
     {
         for (int i = facts.Count - 1; i >= 0; i--)
         {
+            if (facts[i].Kind == SetupFactEnvelope.KindSurvey) return null;
             if (facts[i].Kind == SetupFactEnvelope.KindStep && facts[i].Step is { } s &&
                 string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
                 (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)))
@@ -533,27 +617,21 @@ public static class StepSelector
         return null;
     }
 
-    private static StepOutcome? LatestOutcomeForStep(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
+    /// <summary>Done by this session: succeeded, or skipped because the step found its own result already in place (Ruling 340).</summary>
+    private static bool HasStepSucceeded(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId)
     {
-        for (int i = facts.Count - 1; i >= 0; i--)
+        string? undo = VoidingUndoStep(routeId, stepId);
+        for (int i = LastUndoIndex(routeId, undo, facts) + 1; i < facts.Count; i++)
         {
-            if (facts[i].Kind == SetupFactEnvelope.KindStep && facts[i].Step is { } s &&
+            if (facts[i] is { Kind: SetupFactEnvelope.KindStep, Step: { Outcome: StepOutcome.Succeeded or StepOutcome.Skipped } s } &&
                 string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
                 string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
-                (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)))
-                return s.Outcome;
+                (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)) &&
+                !(undo == "wsl.unregister" && s.Target is { } linux && LinuxGoneAfter(facts, i, linux, s.Registration, byName: s.Registration is null)))
+                return true;
         }
-        return null;
+        return false;
     }
-
-    /// <summary>Done by this session: succeeded, or skipped because the step found its own result already in place (Ruling 340).</summary>
-    private static bool HasStepSucceeded(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts, string? sessionId) =>
-        facts.Skip(LastUndoIndex(routeId, VoidingUndoStep(routeId, stepId), facts) + 1).Any(f =>
-            f.Kind == SetupFactEnvelope.KindStep &&
-            f.Step is { Outcome: StepOutcome.Succeeded or StepOutcome.Skipped } s &&
-            string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
-            string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
-            (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)));
 
     /// <summary>Setup itself made it (a skip made nothing), and no later undo removed it: what an undo step may offer to remove.</summary>
     private static bool HasAnySucceededStep(string routeId, string stepId, IReadOnlyList<SetupFactEnvelope> facts) =>

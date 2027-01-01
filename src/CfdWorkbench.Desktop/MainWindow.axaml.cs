@@ -92,7 +92,8 @@ public sealed partial class MainWindow : Window
     {
     }
 
-    public MainWindow(PreferenceStore? preferences, WorkbenchController? controller = null, bool? startInStudio = null)
+    public MainWindow(PreferenceStore? preferences, WorkbenchController? controller = null, bool? startInStudio = null,
+        CfdWorkbench.Analysis.SolverSetup.SolverSetupService? solverSetup = null)
     {
         bool liveDesktopApp = Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;
         if (controller is not null)
@@ -155,6 +156,12 @@ public sealed partial class MainWindow : Window
                 liveSolverService = candidateService;
                 shellHost.BindSolverSetup(liveSolverService, hasApiKey: workbench.Assistant.HasApiKey);
             }
+        }
+        // A check hands in its own service, and the window starts with it as the app does with the product's.
+        if (solverSetup is not null)
+        {
+            liveSolverService = solverSetup;
+            shellHost.BindSolverSetup(solverSetup, hasApiKey: workbench.Assistant.HasApiKey);
         }
         Content = shellHost;
         ShellHost.BindF6(this, shellHost);
