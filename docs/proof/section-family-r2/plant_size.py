@@ -30,7 +30,7 @@ def main(starts, total):
     for k, name in enumerate(names):
         search.TRIED = OUT / f"tried-{k}.jsonl"
         if not search.TRIED.exists():
-            search.TRIED.write_text("".join(json.dumps(r) + "\\n" for r in seeds), newline="\\n")
+            search.TRIED.write_text("".join(json.dumps(r) + "\n" for r in seeds), newline="\n")
         label = "plant" if k == 0 else f"plant-start{k}"
         state = OUT / f"z0-{label}.json"
         if state.exists() and json.loads(state.read_text())["gen"] * search.LAMBDA >= total:
