@@ -37,6 +37,7 @@ public sealed class SweepController
         this.onOptimizationCandidateAccepted = onOptimizationCandidateAccepted;
         service = new SweepService(session, method, barrier, this.time);
         optService = new OptimizationService(session, method, this.time);
+        ApplyProjectWaterFromSession(force: true);
     }
 
     public event Action? Changed;
@@ -49,8 +50,72 @@ public sealed class SweepController
     public string SpeedsText { get; set; } = "10, 14, 18";
     public SweepSpeedUnit SpeedUnit { get; set; } = SweepSpeedUnit.Knots;
     public string AnglesText { get; set; } = "0, 2, 4, 6";
-    public bool SaltWater { get; set; } = true;
-    public string WaterTempText { get; set; } = "15";
+    private bool saltWater = true;
+    private string waterTempText = "15";
+
+    public bool SaltWater
+    {
+        get => saltWater;
+        set
+        {
+            if (saltWater == value) return;
+            saltWater = value;
+            WaterKindStated = true;
+            WaterUserEdited = true;
+        }
+    }
+
+    public string WaterTempText
+    {
+        get => waterTempText;
+        set
+        {
+            if (string.Equals(waterTempText, value, StringComparison.Ordinal)) return;
+            waterTempText = value;
+            WaterTemperatureStated = true;
+            WaterUserEdited = true;
+        }
+    }
+
+    public bool WaterKindStated { get; private set; }
+    public bool WaterTemperatureStated { get; private set; }
+    public bool WaterUserEdited { get; private set; }
+
+    public string WaterSourceText
+    {
+        get
+        {
+            double salinity = saltWater ? OperatingPoints.SaltSalinityGPerKg : 0.0;
+            if (double.TryParse(waterTempText.Replace('−', '-'), NumberStyles.Float, CultureInfo.InvariantCulture, out double tempC) &&
+                double.IsFinite(tempC) && tempC is >= OperatingPoints.TableMinTemperatureC and <= OperatingPoints.TableMaxTemperatureC)
+                return Labels.WaterSource(WaterTable.At(tempC, salinity), WaterKindStated, WaterTemperatureStated);
+            string kind = saltWater ? "Salt" : "Fresh";
+            return $"{kind} water ({(WaterKindStated ? "stated" : "default")})";
+        }
+    }
+
+    internal void SyncProjectWaterIfNotUserEdited() => ApplyProjectWaterFromSession(force: false);
+
+    internal void SetWater(WaterRecord water, bool kindStated, bool tempStated, bool userEdited)
+    {
+        ArgumentNullException.ThrowIfNull(water);
+        saltWater = water.SalinityGPerKg > 0;
+        waterTempText = Labels.WaterTemperatureNumber(water.TemperatureC);
+        WaterKindStated = kindStated;
+        WaterTemperatureStated = tempStated;
+        WaterUserEdited = userEdited;
+    }
+
+    private void ApplyProjectWaterFromSession(bool force)
+    {
+        if (!force && WaterUserEdited) return;
+        var resolved = OperatingPoints.ResolveProjectWater(session);
+        saltWater = resolved.Water.SalinityGPerKg > 0;
+        waterTempText = Labels.WaterTemperatureNumber(resolved.Water.TemperatureC);
+        WaterKindStated = resolved.KindStated;
+        WaterTemperatureStated = resolved.TemperatureStated;
+        if (force) WaterUserEdited = false;
+    }
     public bool DepthSet { get; set; } = true;
     public string DepthText { get; set; } = "0.5";
 
@@ -134,6 +199,7 @@ public sealed class SweepController
         session = next;
         service = new SweepService(session, method, barrier, time);
         optService = new OptimizationService(session, method, time);
+        ApplyProjectWaterFromSession(force: true);
         Preview = null;
         ValidationError = null;
         ValidationCode = null;
@@ -221,6 +287,7 @@ public sealed class SweepController
         SweepName = "Baseline local sweep";
         SpeedUnit = PreferredSpeedUnit;
         SpeedsText = "10, 14, 18";
+        ApplyProjectWaterFromSession(force: false);
         if (baseSpeedMetersPerSecond is { } speed) SetSpeeds([speed]);
         RefreshPreview();
     }
@@ -238,8 +305,7 @@ public sealed class SweepController
         Tier = def.Tier;
         SetSpeeds(def.SpeedsMetersPerSecond);
         AnglesText = string.Join(", ", def.AnglesDeg.Select(a => a.ToString("0.###", CultureInfo.InvariantCulture)));
-        SaltWater = def.Water.SalinityGPerKg > 1.0;
-        WaterTempText = def.Water.TemperatureC.ToString("0.##", CultureInfo.InvariantCulture);
+        SetWater(def.Water, kindStated: true, tempStated: true, userEdited: true);
         DepthSet = def.HRefMeters is not null;
         DepthText = def.HRefMeters is double h ? h.ToString("0.###", CultureInfo.InvariantCulture) : "";
         ActiveSubTab = SweepSubTab.ExperimentSetup;

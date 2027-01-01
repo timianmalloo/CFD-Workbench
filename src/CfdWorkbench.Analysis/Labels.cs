@@ -1,6 +1,8 @@
 using System.Globalization;
 using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis;
 
@@ -129,6 +131,31 @@ public static class Labels
         Number(Speed(speedMetersPerSecond, prefs), "0.##") +
         " " + SpeedUnit(prefs) + " · " + (water.SalinityGPerKg > 0 ? "salt" : "fresh") + " " +
         Number(water.TemperatureC, "0.#") + " °C · as the band";
+
+    /// <summary>Formats a water temperature number in decimal notation without exponent, matching COPY-1940.</summary>
+    public static string WaterTemperatureNumber(double temperatureC)
+    {
+        string withUnit = WaterTemperatureText.Of(new FoilReqQty(temperatureC, "C"));
+        return withUnit.EndsWith(" °C", StringComparison.Ordinal) ? withUnit[..^3] : withUnit;
+    }
+
+    /// <summary>COPY-1940 form: "&lt;Salt or Fresh&gt; water (&lt;stated or default&gt;), &lt;t&gt; °C (&lt;stated or default&gt;)".</summary>
+    public static string WaterSource(WaterRecord water, bool kindStated, bool temperatureStated)
+    {
+        ArgumentNullException.ThrowIfNull(water);
+        static string Source(bool stated) => stated ? "stated" : "default";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{(water.SalinityGPerKg > 0 ? "Salt" : "Fresh")} water ({Source(kindStated)}), {WaterTemperatureText.Of(new FoilReqQty(water.TemperatureC, "C"))} ({Source(temperatureStated)})");
+    }
+
+    /// <summary>Compact inline tag for the single-row Analysis conditions band when either water field is defaulted.</summary>
+    public static string WaterDefaultTag(bool kindStated, bool temperatureStated) => (kindStated, temperatureStated) switch
+    {
+        (true, true) => "",
+        (false, false) => "default",
+        (false, true) => "kind default",
+        (true, false) => "temp default",
+    };
 
     public const double KnotsPerMeterSecond = 1.9438444924406;
     public const double StandardGravity = 9.80665;

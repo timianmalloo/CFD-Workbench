@@ -18,12 +18,12 @@ public partial class ConditionsBand : UserControl
     {
         InitializeComponent();
         Control hRe = EngineeringHelp.Create("hydro.reynolds-number", () => DerivedRe.Text);
-        Control hWater = EngineeringHelp.Create("setup.water-properties", () => (WaterInput.SelectedItem as ComboBoxItem)?.Content?.ToString());
+        Control hWater = EngineeringHelp.Create("setup.water-properties", CurrentWaterHelpContext);
         Control hSigma = EngineeringHelp.Create("hydro.cavitation-number-sigma", () => DerivedSigma.Text);
         Control hCl = EngineeringHelp.Create("hydro.lift-coefficient", () => $"α = {AlphaInput.Text}°");
         inlineHelpButtons = [hRe, hWater, hSigma, hCl];
         BandRow.Children.Insert(BandRow.Children.IndexOf(SpeedUnit) + 1, hRe);
-        BandRow.Children.Insert(BandRow.Children.IndexOf(WaterInput) + 1, hWater);
+        BandRow.Children.Insert(BandRow.Children.IndexOf(WaterDefaultNote) + 1, hWater);
         BandRow.Children.Insert(BandRow.Children.IndexOf(DepthInput) + 2, hSigma);
         BandRow.Children.Insert(BandRow.Children.IndexOf(FindAlphaButton) + 1, hCl);
         EvaluateButton.Click += (_, _) => Activate();
@@ -31,7 +31,9 @@ public partial class ConditionsBand : UserControl
         SpeedInput.PropertyChanged += (_, args) => { if (!formattingSpeed && args.Property == TextBox.TextProperty) Edited(); };
         DepthInput.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) Edited(); };
         AlphaInput.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) Edited(); };
-        WaterInput.SelectionChanged += (_, _) => Edited();
+        WaterInput.SelectionChanged += (_, _) => { if (!syncingWater) Edited(waterKindEdited: true); };
+        WaterTempInput.PropertyChanged += (_, args) => { if (!syncingWater && args.Property == TextBox.TextProperty) Edited(waterTempEdited: true); };
+        UpdateWaterDefaultNote(TryBuildWater(), localWaterKindStated, localWaterTempStated);
         SizeChanged += (_, args) => { if (args.WidthChanged) SetAvailableWidth(Bounds.Width); };
     }
 
@@ -43,6 +45,10 @@ public partial class ConditionsBand : UserControl
     private UnitPreferences preferences = UnitPreferences.ScientificLegacy();
     private WorkbenchController? owner;
     private bool formattingSpeed;
+    private bool syncingWater;
+    private int syncedWaterVersion = -1;
+    private bool localWaterKindStated;
+    private bool localWaterTempStated;
     private double? convertedSpeed;       // m/s behind SpeedInput while the box still shows the text a unit change wrote
     private string? convertedText;
 
@@ -53,6 +59,7 @@ public partial class ConditionsBand : UserControl
         if (owner is null) return;
         owner.UnitsChanged += RefreshUnits;
         RefreshUnits();
+        SyncWater(owner);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -161,8 +168,62 @@ public partial class ConditionsBand : UserControl
         return op;
     }
 
-    public WaterRecord BuildWater() => WaterTable.At(OperatingPoints.DefaultTemperatureC,
-        WaterInput.SelectedIndex == 1 ? 0 : OperatingPoints.SaltSalinityGPerKg);
+    public WaterRecord BuildWater()
+    {
+        double tempC = Parse((WaterTempInput.Text ?? "").Replace('−', '-'), "ANA-INPUT-WATER");
+        return WaterTable.At(tempC, WaterInput.SelectedIndex == 1 ? 0 : OperatingPoints.SaltSalinityGPerKg);
+    }
+
+    private WaterRecord? TryBuildWater()
+    {
+        try { return BuildWater(); }
+        catch (ContractError) { return null; }
+    }
+
+    public void SyncWater(WorkbenchController controller)
+    {
+        ArgumentNullException.ThrowIfNull(controller);
+        if (syncedWaterVersion == controller.AnalysisWaterSyncVersion)
+        {
+            UpdateWaterDefaultNote(TryBuildWater() ?? controller.AnalysisWater,
+                controller.AnalysisWaterKindStated, controller.AnalysisWaterTemperatureStated);
+            return;
+        }
+        syncingWater = true;
+        try
+        {
+            WaterInput.SelectedIndex = controller.AnalysisWater.SalinityGPerKg > 0 ? 0 : 1;
+            string tempText = Labels.WaterTemperatureNumber(controller.AnalysisWater.TemperatureC);
+            if (WaterTempInput.Text != tempText) WaterTempInput.Text = tempText;
+            localWaterKindStated = controller.AnalysisWaterKindStated;
+            localWaterTempStated = controller.AnalysisWaterTemperatureStated;
+            syncedWaterVersion = controller.AnalysisWaterSyncVersion;
+            UpdateWaterDefaultNote(controller.AnalysisWater, controller.AnalysisWaterKindStated, controller.AnalysisWaterTemperatureStated);
+        }
+        finally { syncingWater = false; }
+    }
+
+    private void UpdateWaterDefaultNote(WaterRecord? water, bool kindStated, bool tempStated)
+    {
+        string tag = Labels.WaterDefaultTag(kindStated, tempStated);
+        WaterDefaultNote.Text = tag;
+        WaterDefaultNote.IsVisible = tag.Length > 0;
+        if (water is not null)
+        {
+            string full = Labels.WaterSource(water, kindStated, tempStated);
+            ToolTip.SetTip(WaterDefaultNote, full);
+            Avalonia.Automation.AutomationProperties.SetName(WaterDefaultNote, full);
+        }
+    }
+
+    private string CurrentWaterHelpContext()
+    {
+        bool kindStated = owner?.AnalysisWaterKindStated ?? localWaterKindStated;
+        bool tempStated = owner?.AnalysisWaterTemperatureStated ?? localWaterTempStated;
+        return TryBuildWater() is { } water
+            ? Labels.WaterSource(water, kindStated, tempStated)
+            : (WaterInput.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
+    }
 
     public void ShowRunState(RunState state)
     {
@@ -204,14 +265,22 @@ public partial class ConditionsBand : UserControl
     }
 
     /// <summary>An input changed: hand the live point to the controller (Ruling 140), then refresh the derived cells.</summary>
-    private void Edited()
+    private void Edited(bool waterKindEdited = false, bool waterTempEdited = false)
     {
+        if (waterKindEdited) localWaterKindStated = true;
+        if (waterTempEdited) localWaterTempStated = true;
+        WaterRecord? water = TryBuildWater();
         if (owner is { } controller)
         {
             OperatingPoint? op = null;
             try { op = BuildOperatingPoint(); }
             catch (ContractError) { }   // blank, malformed or refused: the controller reads it as changed
-            controller.SetPendingConditions(op, BuildWater());
+            controller.SetPendingConditions(op, water, waterKindEdited, waterTempEdited);
+            UpdateWaterDefaultNote(water ?? controller.AnalysisWater, controller.AnalysisWaterKindStated, controller.AnalysisWaterTemperatureStated);
+        }
+        else
+        {
+            UpdateWaterDefaultNote(water, localWaterKindStated, localWaterTempStated);
         }
         RefreshDerived();
     }

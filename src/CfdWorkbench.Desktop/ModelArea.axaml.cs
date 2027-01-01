@@ -676,6 +676,7 @@ public partial class ModelArea : UserControl
         AnalysisConditionsBand.IsVisible = foilOpen && controller.IsAnalysis;
         AnalysisConditionsBand.ReferenceChordMeters = controller.Estimates?.MeanChordMeters;
         AnalysisConditionsBand.Units = controller.AnalysisUnits;
+        AnalysisConditionsBand.SyncWater(controller);
         AnalysisConditionsBand.ShowRunState(controller.AnalysisState);
         AnalysisConditionsBand.RefreshDerived();
         var analysis = controller.AnalysisView;

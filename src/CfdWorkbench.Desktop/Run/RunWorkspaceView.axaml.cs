@@ -354,6 +354,12 @@ public partial class RunWorkspaceView : UserControl
     {
         if (controller is null) return;
 
+        controller.SyncProjectWaterIfNotUserEdited();
+        RunWaterText.Text = "Water: " + CfdWorkbench.Analysis.Labels.WaterSource(
+            controller.AnalysisWater,
+            controller.AnalysisWaterKindStated,
+            controller.AnalysisWaterTemperatureStated);
+
         var prefs = controller.UnitPreferences;
         RunUnitsToggleButton.Content = FormatUnitsToggleLabel(prefs);
 
@@ -731,6 +737,7 @@ public partial class RunWorkspaceView : UserControl
             return;
         }
         var priorRun = isRetry ? SelectedStoredRun()?.Run : null;
+        if (priorRun is null) controller.SyncProjectWaterIfNotUserEdited();
         // Ruling 342: the 3D wing at a speed too fast for its mesh in this water is refused before anything is staged, a Retry of one too.
         bool wing = priorRun is null ? SelectedCaseKind == CfdCaseKind.Wing : priorRun.Section is null;
         var (op, water) = priorRun is null ? (controller.AnalysisOperatingPoint, controller.AnalysisWater) : (priorRun.Op, priorRun.Water);

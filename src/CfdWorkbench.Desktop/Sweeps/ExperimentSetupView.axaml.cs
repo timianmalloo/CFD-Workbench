@@ -214,6 +214,7 @@ public partial class ExperimentSetupView : UserControl
             if (DepthBox.Text != controller.DepthText) DepthBox.Text = controller.DepthText;
             SpeedUnitBox.SelectedIndex = controller.SpeedUnit == SweepSpeedUnit.Knots ? 0 : 1;
             SaltWaterCheck.IsChecked = controller.SaltWater;
+            WaterSourceNote.Text = controller.WaterSourceText;
             DepthSetCheck.IsChecked = controller.DepthSet;
             DepthBox.IsEnabled = controller.DepthSet;
             SourceCartesianRadio.IsChecked = controller.SourceKind == SweepRecords.SourceCartesian;

@@ -93,8 +93,8 @@ public partial class AnalysisPanel : UserControl
         var sweep = host.Controller.Sweeps;
         sweep.BindWorkbench(host.Controller);
         sweep.SourceKind = SweepRecords.SourceCartesian;
-        sweep.SaltWater = water.SalinityGPerKg > 0;
-        sweep.WaterTempText = water.TemperatureC.ToString(CultureInfo.InvariantCulture);
+        sweep.SetWater(water, host.Controller.AnalysisWaterKindStated, host.Controller.AnalysisWaterTemperatureStated,
+            userEdited: host.Controller.AnalysisWaterKindStated || host.Controller.AnalysisWaterTemperatureStated);
         sweep.DepthSet = point.HRef.HasValue;
         sweep.DepthText = point.HRef?.ToString(CultureInfo.InvariantCulture) ?? "";
         if (sweep.HasDraft)

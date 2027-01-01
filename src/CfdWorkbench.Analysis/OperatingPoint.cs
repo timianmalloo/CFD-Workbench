@@ -22,6 +22,15 @@ public sealed record DerivedConditions(DerivedValue Q, DerivedValue ReRef, Deriv
     DerivedValue Sigma);
 
 /// <summary>
+/// Water resolved from a project's brief or goal via <see cref="OperatingPoints.ProjectWater"/>, filling any unstated
+/// field with salt water at 15 °C and recording whether each field was stated by the project or defaulted.
+/// </summary>
+public sealed record ResolvedProjectWater(WaterRecord Water, bool KindStated, bool TemperatureStated)
+{
+    public bool HasDefault => !KindStated || !TemperatureStated;
+}
+
+/// <summary>
 /// Validation and the derived quantities of an operating point (q, Re_ref, h/c, Fr_h, σ) — derived on read, never stored
 /// (design §3.5). The stored record is Core's <see cref="OperatingPoint"/>. One place builds a Custom operating point, so
 /// the conditions band and the CLI cannot default a field differently (CLI-01).
@@ -61,6 +70,17 @@ public static class OperatingPoints
             if (water.KindTag.Kind == "@stated") salinity = water.Kind == "fresh" ? 0 : SaltSalinityGPerKg;
         }
         return (temperature, salinity);
+    }
+
+    /// <summary>
+    /// Resolves <see cref="ProjectWater"/> into a checked <see cref="WaterRecord"/>, filling unstated fields with
+    /// salt water at 15 °C and reporting whether each field was stated by the project (FR-365, single rule shared with CLI).
+    /// </summary>
+    public static ResolvedProjectWater ResolveProjectWater(AuthoringSession session)
+    {
+        var (temperature, salinity) = ProjectWater(session);
+        var water = WaterTable.At(temperature ?? DefaultTemperatureC, salinity ?? SaltSalinityGPerKg);
+        return new ResolvedProjectWater(water, KindStated: salinity.HasValue, TemperatureStated: temperature.HasValue);
     }
 
     /// <summary>A Custom operating point (DR-ANA-9): speed in m/s, α in degrees, h_ref in metres or null for "depth not set".</summary>

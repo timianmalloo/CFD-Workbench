@@ -325,6 +325,10 @@ public sealed class WorkbenchController : IDisposable
     private bool pendingUnreadable;   // a band input is blank, malformed or refused: the pending point cannot match any run
     private const string UnreadableDatum = "band input unreadable";   // never a run's datum, so the key differs
     private WaterRecord analysisWater = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
+    private bool analysisWaterKindStated;
+    private bool analysisWaterTempStated;
+    private bool analysisWaterUserEdited;
+    private int analysisWaterSyncVersion;
     private AnalysisViewModel? analysisView;
     private string? analysisProjectionKey;
     private string? projectionFeedKey;
@@ -382,6 +386,7 @@ public sealed class WorkbenchController : IDisposable
         CancellationToken ct = default,
         SquaredTipConsent? squaredTip = null)
     {
+        if (priorRun is null) SyncProjectWaterIfNotUserEdited();
         var (op, water) = (AnalysisOperatingPoint, AnalysisWater);
         return RunCfdCaseAsync(substrate, open => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), priorRun, progress, ct, squaredTip: squaredTip);
     }
@@ -705,6 +710,31 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>The point freshness compares: the pending point, or one no run can hold while a band input is unreadable.</summary>
     private OperatingPoint ComparedOp => pendingUnreadable ? analysisOp with { Datum = UnreadableDatum } : analysisOp;
     public WaterRecord AnalysisWater => analysisWater;
+    public bool AnalysisWaterKindStated => analysisWaterKindStated;
+    public bool AnalysisWaterTemperatureStated => analysisWaterTempStated;
+    public bool AnalysisWaterIsDefault => !analysisWaterKindStated || !analysisWaterTempStated;
+    /// <summary>Increments whenever the controller changes <see cref="AnalysisWater"/> from project/external state so the band syncs once.</summary>
+    internal int AnalysisWaterSyncVersion => analysisWaterSyncVersion;
+
+    internal void SyncProjectWaterIfNotUserEdited() => SyncProjectWaterFromSession(force: false);
+
+    private void SyncProjectWaterFromSession(bool force)
+    {
+        if (disposed || (!force && analysisWaterUserEdited)) return;
+        var resolved = OperatingPoints.ResolveProjectWater(session);
+        bool changed = resolved.Water != analysisWater ||
+            resolved.KindStated != analysisWaterKindStated ||
+            resolved.TemperatureStated != analysisWaterTempStated;
+        analysisWater = resolved.Water;
+        analysisWaterKindStated = resolved.KindStated;
+        analysisWaterTempStated = resolved.TemperatureStated;
+        if (force) analysisWaterUserEdited = false;
+        if (force || changed)
+        {
+            analysisProjectionKey = null;
+            analysisWaterSyncVersion++;
+        }
+    }
 
     /// <summary>The one factory every Desktop CFD run builds its substrate with: the Run area (FR-009) and the guided CFD check (FR-038).
     /// The product default reads Solver setup's facts; checks inject a stub through the Run area.</summary>
@@ -849,8 +879,16 @@ public sealed class WorkbenchController : IDisposable
     {
         OperatingPoints.Validate(op);
         OperatingPoints.Validate(water);
+        bool waterChanged = water != analysisWater;
         analysisOp = op;
         analysisWater = water;
+        if (waterChanged)
+        {
+            analysisWaterKindStated = true;
+            analysisWaterTempStated = true;
+            analysisWaterUserEdited = true;
+            analysisWaterSyncVersion++;
+        }
         pendingUnreadable = false;
         analysisProjectionKey = null;
         Notify();
@@ -859,14 +897,45 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>
     /// A live edit of the conditions band (Ruling 140): the pending point moves with the boxes, so the shown result reads
     /// Historical as soon as it differs from the run's point and Current again when it matches. It records no run;
-    /// <paramref name="op"/> null means a band input is blank, malformed or refused, which reads as changed.
+    /// <paramref name="op"/> or <paramref name="water"/> null means a band input is blank, malformed or refused, which reads as changed.
     /// </summary>
-    public void SetPendingConditions(OperatingPoint? op, WaterRecord water)
+    public void SetPendingConditions(OperatingPoint? op, WaterRecord? water, bool waterKindEdited = false, bool waterTempEdited = false)
     {
-        if (op is { } point) { SetAnalysisConditions(point, water); return; }
+        bool waterTouched = waterKindEdited || waterTempEdited;
+        if (waterTouched)
+        {
+            analysisWaterUserEdited = true;
+            if (waterKindEdited) analysisWaterKindStated = true;
+            if (waterTempEdited) analysisWaterTempStated = true;
+        }
+        if (water is null)
+        {
+            pendingUnreadable = true;
+            analysisProjectionKey = null;
+            Notify();
+            return;
+        }
         OperatingPoints.Validate(water);
-        analysisWater = water;
-        pendingUnreadable = true;
+        if (water != analysisWater)
+        {
+            if (!waterTouched)
+            {
+                analysisWaterKindStated = true;
+                analysisWaterTempStated = true;
+                analysisWaterUserEdited = true;
+            }
+            analysisWater = water;
+        }
+        if (op is { } point)
+        {
+            OperatingPoints.Validate(point);
+            analysisOp = point;
+            pendingUnreadable = false;
+        }
+        else
+        {
+            pendingUnreadable = true;
+        }
         analysisProjectionKey = null;
         Notify();
     }
@@ -1627,7 +1696,11 @@ public sealed class WorkbenchController : IDisposable
             returnToCadMode = from;
             areaMode = ShellMode.Analysis;
         }
-        if (Inspection is not null) _ = AnalysisView;
+        if (Inspection is not null)
+        {
+            SyncProjectWaterIfNotUserEdited();
+            _ = AnalysisView;
+        }
         session.RecordAnalysisEvent("analysis.toggle", "OK", time.GetElapsedTime(started).TotalMilliseconds,
             new AnalysisEvent { From = from.ToString(), To = AreaMode.ToString(), LayersDrawn = LayerSet.Count });
         Notify();
@@ -1687,6 +1760,7 @@ public sealed class WorkbenchController : IDisposable
         isResults = false;
         isNotebook = false;
         isSweeps = true;
+        Sweeps.SyncProjectWaterIfNotUserEdited();
         Sweeps.SetDisplayUnits(analysisUnits);
         Sweeps.CheckPreviewFreshness();
         Notify();
@@ -1707,6 +1781,7 @@ public sealed class WorkbenchController : IDisposable
         isResults = false;
         isNotebook = false;
         isRun = true;
+        SyncProjectWaterIfNotUserEdited();
         Notify();
     }
 
@@ -5372,6 +5447,7 @@ public sealed class WorkbenchController : IDisposable
         session.Dispose();
         session = new AuthoringSession();
         analysisService = new AnalysisService(session, analysisMethod, analysisBarrier, time);
+        SyncProjectWaterFromSession(force: true);
         isSweeps = false;
         isSetup = false;
         isRun = false;
@@ -5569,6 +5645,7 @@ public sealed class WorkbenchController : IDisposable
         session.Dispose();
         session = next;
         analysisService = new AnalysisService(session, analysisMethod, analysisBarrier, time);
+        SyncProjectWaterFromSession(force: true);
         isSweeps = false;
         isSetup = false;
         isRun = false;
@@ -5791,6 +5868,7 @@ public sealed class WorkbenchController : IDisposable
             Selection = new Selection.Foil();
             RaiseSelectionChanged();
         }
+        SyncProjectWaterIfNotUserEdited();
         Sweeps.BindSession(session);
         Sweeps.SetDisplayUnits(analysisUnits);
         Status = Setup.LastReceipt ?? Labels.SetupSeedReceipt(outcome.RevisionOrdinal, Setup.SelectedPresetName, Setup.BriefHistory.Count, Setup.CurrentGoalVersion);

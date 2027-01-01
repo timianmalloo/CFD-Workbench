@@ -48,6 +48,8 @@
                    Foreground="{DynamicResource InkBrush}" />
         <TextBlock x:Name="CaseKindNoteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource MutedBrush}" />
+        <TextBlock x:Name="RunWaterText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                   Foreground="{DynamicResource MutedBrush}" />
         <TextBlock x:Name="SolverTimeAdviceText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource MutedBrush}" />
         <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"

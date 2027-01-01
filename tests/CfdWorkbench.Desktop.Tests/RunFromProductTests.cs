@@ -50,6 +50,7 @@ public static class RunFromProductTests
         DesktopChecks.Check("GuidedCfdCheck_FactoryThrows_ShowsFailed_StepIdle", CheckGuidedFailed);
         DesktopChecks.Check("GuidedCfdCheck_FocusMovedAway_KeptOnFinish", CheckGuidedFocusKept);
         DesktopChecks.Check("GuidedCfdCheck_OtherRevisionOpened_ResultWithdrawnAsStale", CheckGuidedStale);
+        ProjectWaterTests.RunCfdRun();
         if (!string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_SMOKE"), "1", StringComparison.Ordinal) || !OperatingSystem.IsWindows())
         {
             if (DesktopChecks.FirstPartOrWhole)   // --wave10-ui runs in parts: each SKIP is printed once across them
