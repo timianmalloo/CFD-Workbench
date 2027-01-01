@@ -135,3 +135,15 @@ The first planted shape was never a gain (6.1). One fair plant follows: its targ
 **A caution, written before the run:** a target that is no worse than today without the bonus has about 0.930 with it, and the search already finds shapes at 0.933 without any bonus. A miss can then mean that little pulls the search to the target, and not only that the search is weak.
 
 **The three shapes noticed in the plant runs** are judged in their own list (`noticed.py`). They are no result of the search.
+
+### 6.4 Which shapes went to the whole rule (written before any word of the rule was read)
+
+Section 3 sends the best three of each zone to the whole rule. **More were sent, and the choice was made after the table of the top twenty had been seen.** By drag ratio alone no shape for thickness or for lift would have been judged.
+
+| Zone | By drag, as section 3 promised (reported on their own) | Added by route |
+|---|---|---|
+| root | `drag-20-7`, `drag-21-15`, `drag-16-18` | thickness: `thick-12-14`; lift: `lift-11-9` |
+| mid | `drag-24-17`, `drag-15-1`, `drag-22-6` | thickness: `thick-8-10`; lift: `lift-11-5` |
+| tip (drag not judged) | none | lift: `lift-8-14`, `lift-9-7`, `lift-12-22`; thickness: `thick-12-23` |
+
+**So a gain by thickness or by lift among the added shapes is a candidate from one look among many.** It was chosen on the same numbers that would judge it, and must be confirmed by a check that it was not chosen on.
