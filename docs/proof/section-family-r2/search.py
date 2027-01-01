@@ -250,10 +250,15 @@ def rejudge():
     TRIED.unlink(missing_ok=True)
     for zone in range(3):
         mine, today = [r for r in rows if r["zone"] == zone], today_of(zone)
-        passed = {"both": 0, "neither": 0, "new only": [], "old only": []}
+        passed = {"both": 0, "neither": 0, "new only": [], "old only": [], "cannot tell": []}
         for r, q in zip(mine, score(zone, [shape(zone, r["v"]) for r in mine])):
             f, info = value(zone, "drag", today, q)
             note(zone, "seed", r["name"], f, info, r["v"])
+            if not info:  # no drag ratio: neither a pass nor a fail of the margin
+                miss = [k for k, p in ((q or {}).get("points") or {}).items() if p["fast"] is None]
+                why = f"{len(miss)} fast cd missing, first {miss[0]}" if miss else (q or {}).get("error", "no shape, or today has no answer")
+                passed["cannot tell"].append(f"{r['name']}: cannot tell, {why}")
+                continue
             first = min(rule.SURFACE / max(-v, 1e-9) for k, v in q["suction"].items() if k != "trim") >= 1.15
             now = info["steady"] >= rule.STEADY[1] and info["short"] >= rule.SHORT[1]
             if first != now:
@@ -261,11 +266,12 @@ def rejudge():
                     f"{r['name']}: ratio {info['ratio']:.3f}, lift {info['peak']:+.2f}, steady {info['steady']:.2f}, short {info['short']:.2f}")
             else:
                 passed["both" if now else "neither"] += 1
-        better = [r["name"] for r in tried(zone, "seed") if r["ratio"] < 1 - rule.TIE or r["peak"] > rule.LIFT]
+        better = [r["name"] for r in tried(zone, "seed") if "ratio" in r and (r["ratio"] < 1 - rule.TIE or r["peak"] > rule.LIFT)]
         print(f"zone {zone}, {len(mine)} shapes: margin passes in both rules {passed['both']}, in neither {passed['neither']},"
-              f" only the first {len(passed['old only'])}, only the changed {len(passed['new only'])};"
+              f" only the first {len(passed['old only'])}, only the changed {len(passed['new only'])},"
+              f" cannot tell {len(passed['cannot tell'])};"
               f" shapes over 6 % less drag or 0.10 more lift in the fast method, by any margin: {better or 'none'}")
-        for t in passed["new only"] + passed["old only"]:
+        for t in passed["cannot tell"] + passed["new only"] + passed["old only"]:
             print("   ", t)
 
 
