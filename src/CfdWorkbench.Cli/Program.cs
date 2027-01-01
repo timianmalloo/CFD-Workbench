@@ -333,11 +333,37 @@ public static class Cli
         return new { ordinal = label.Ordinal, rail = label.Rail };
     }
 
-    // Resolves a CLI project path against the working directory and normalises separators before handing it to
-    // ProjectStore, which intentionally requires drive-letter backslash paths. Invalid path syntax keeps the
-    // store's DOC-UNSUPPORTED-PERSISTENCE refusal (FR-371).
+    // Validates typed path parts with the store's own component rule before Path.GetFullPath can strip trailing
+    // dots/spaces or collapse traversal segments, then normalises to the drive-letter backslash form ProjectStore expects (FR-371).
     private static string ResolveProjectPath(string path)
     {
+        if (string.IsNullOrEmpty(path) || path.Length > 32767)
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        try { _ = new System.Text.UTF8Encoding(false, true).GetBytes(path); }
+        catch (System.Text.EncoderFallbackException) { throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE"); }
+
+        // Only drive-letter absolute (X:\... or X:/...) or relative paths; any leading separator (UNC, device, rooted) is refused.
+        string rest;
+        if (path.Length >= 4 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/')
+            rest = path[3..];
+        else if (path[0] is '\\' or '/')
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        else
+            rest = path;
+
+        string[] parts = rest.Split('\\', '/');
+        if (parts.Length is < 1 or > 256)
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i];
+            if (i < parts.Length - 1 && part is "." or "..") continue;
+            if (!ProjectStore.IsValidPathComponent(part))
+                throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        }
+        if (parts[^1].StartsWith(".cfd-", StringComparison.OrdinalIgnoreCase))
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+
         try { return Path.GetFullPath(path); }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
         {
@@ -348,6 +374,7 @@ public static class Cli
     // The accepted revision of a native document, the Example or a .foil (the inspect path's three inputs).
     internal static async Task<AuthoringSession> OpenAsync(string input, CancellationToken cancellation)
     {
+        cancellation.ThrowIfCancellationRequested();
         var session = new AuthoringSession();
         try
         {

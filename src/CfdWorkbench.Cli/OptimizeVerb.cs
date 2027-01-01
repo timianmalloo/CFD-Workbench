@@ -187,6 +187,7 @@ internal static class OptimizeVerb
         }
         try
         {
+            cancellation.ThrowIfCancellationRequested();
             using var session = await Cli.OpenAsync(input, cancellation);
             var stored = session.ReadOptimizations();
             await Cli.WriteAsync(output, new
@@ -209,6 +210,11 @@ internal static class OptimizeVerb
                 })
             });
             return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}");
+            return 130;
         }
         catch (ContractError ex)
         {

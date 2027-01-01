@@ -13,6 +13,8 @@ internal static class ProjectPathCliTests
     {
         int failures = 0;
         failures += await RunOne("ProjectPathCli_SeedAndInspect_PathFormsMissingFolderExistingAndSafety", CheckSeedAndInspectPathsAsync, only);
+        failures += await RunOne("ProjectPathCli_TypedPathTable_OpenAndRefuse", CheckTypedPathTableAsync, only);
+        failures += await RunOne("ProjectPathCli_InspectOptimizations_CancelledBeforeResolve", CheckInspectOptimizationsCancelledAsync, only);
         failures += await RunOne("ProjectPathCli_OtherVerbs_RelativeAndForwardSlashPaths", CheckOtherVerbsPathsAsync, only);
         return failures;
     }
@@ -35,14 +37,15 @@ internal static class ProjectPathCliTests
 
     private static async Task CheckSeedAndInspectPathsAsync()
     {
-        string work = TestTemp.NewDirectory("cli-project-path-");
-        string sub = Path.Combine(work, "sub");
-        string spaceDir = Path.Combine(work, "dir with space");
-        Directory.CreateDirectory(sub);
-        Directory.CreateDirectory(spaceDir);
         string originalCwd = Environment.CurrentDirectory;
+        string? work = null;
         try
         {
+            work = TestTemp.NewDirectory("cli-project-path-");
+            string sub = Path.Combine(work, "sub");
+            string spaceDir = Path.Combine(work, "dir with space");
+            Directory.CreateDirectory(sub);
+            Directory.CreateDirectory(spaceDir);
             Environment.CurrentDirectory = work;
 
             // 1. Relative, forward slashes, backslashes, and paths with spaces: what seed writes, inspect opens.
@@ -112,19 +115,138 @@ internal static class ProjectPathCliTests
         finally
         {
             Environment.CurrentDirectory = originalCwd;
-            if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+            if (work is not null && Directory.Exists(work)) Directory.Delete(work, recursive: true);
+        }
+    }
+
+    private static async Task CheckTypedPathTableAsync()
+    {
+        string originalCwd = Environment.CurrentDirectory;
+        string? work = null;
+        try
+        {
+            work = TestTemp.NewDirectory("cli-project-path-table-");
+            string sub = Path.Combine(work, "sub");
+            string spaceDir = Path.Combine(work, "dir with space");
+            Directory.CreateDirectory(sub);
+            Directory.CreateDirectory(spaceDir);
+            Environment.CurrentDirectory = work;
+
+            string rootHash = await SeedAsync("wingfoil-race", "wing.cfdw");
+            string subHash = await SeedAsync("wingfoil-race", "sub/wing.cfdw");
+            string spaceHash = await SeedAsync("wingfoil-race", "dir with space/my wing.cfdw");
+            string workFwd = work.Replace('\\', '/');
+
+            var cases = new (string Path, bool Open, int Exit, string? Code, string? ExpectedHash)[]
+            {
+                // Allowed forms that must still open.
+                ("wing.cfdw", true, 0, null, rootHash),
+                ("sub/wing.cfdw", true, 0, null, subHash),
+                (@"sub\wing.cfdw", true, 0, null, subHash),
+                ("./sub/wing.cfdw", true, 0, null, subHash),
+                ("sub/../wing.cfdw", true, 0, null, rootHash),
+                ("sub/../sub/wing.cfdw", true, 0, null, subHash),
+                (workFwd + "/sub/wing.cfdw", true, 0, null, subHash),
+                (workFwd + "/sub/../wing.cfdw", true, 0, null, rootHash),
+                ("dir with space/my wing.cfdw", true, 0, null, spaceHash),
+
+                // Refused: trailing dots and spaces in any part.
+                ("sub./wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (@"sub.\wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (workFwd + "/sub./wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (Path.Combine(work, "sub.", "wing.cfdw"), false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("sub./../wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("sub /wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (@"sub \wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("sub /../wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (".../wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+
+                // Refused: reserved device names in any part.
+                ("CON.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("nul.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("COM1.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("LPT\u00B9.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("CON/wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("CON/../wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("sub/AUX.dir/wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+
+                // Refused: streams (alternate data streams).
+                ("wing.cfdw:x", false, 2, "DOC-TYPE", null),
+                ("wing.cfdw:x.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("sub:x/wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("sub:x/../wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+
+                // Refused: UNC, device, drive-relative, rooted-without-drive, empty segment, .cfd- leaf.
+                (@"\\server\share\wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("//server/share/wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (@"\\?\" + Path.Combine(work, "wing.cfdw"), false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("//?/" + workFwd + "/wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (@"\\.\" + Path.Combine(work, "wing.cfdw"), false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("//./" + workFwd + "/wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (work[0] + ":wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("/sub/wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (@"\sub\wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                ("sub//wing.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null),
+                (".cfd-reserved.cfdw", false, 3, "DOC-UNSUPPORTED-PERSISTENCE", null)
+            };
+
+            var mismatches = new List<string>();
+            foreach (var row in cases)
+            {
+                var (exit, text) = await RunCliAsync("inspect", row.Path, "--json");
+                if (row.Open)
+                {
+                    if (exit != 0)
+                    {
+                        mismatches.Add($"[{row.Path}] expected open (0), got exit {exit} code={CodeOf(text)}");
+                        continue;
+                    }
+                    using var doc = JsonDocument.Parse(text);
+                    string? hash = doc.RootElement.GetProperty("definitionHash").GetString();
+                    if (hash != row.ExpectedHash)
+                        mismatches.Add($"[{row.Path}] definitionHash {hash} != expected {row.ExpectedHash}");
+                }
+                else
+                {
+                    string? code = CodeOf(text);
+                    if (exit != row.Exit || code != row.Code)
+                        mismatches.Add($"[{row.Path}] expected refuse ({row.Exit}, {row.Code}), got ({exit}, {code})");
+                }
+            }
+            if (mismatches.Count > 0)
+                throw new Exception($"{mismatches.Count}/{cases.Length} failed:\n" + string.Join("\n", mismatches));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = originalCwd;
+            if (work is not null && Directory.Exists(work)) Directory.Delete(work, recursive: true);
+        }
+    }
+
+    private static async Task CheckInspectOptimizationsCancelledAsync()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        foreach (string badPath in new[] { "sub./wing.cfdw", "//server/share/wing.cfdw", "bad\0path.cfdw" })
+        {
+            var output = new StringWriter();
+            int exit = await Cli.RunAsync(["inspect", badPath, "--optimizations"], output, cancelled.Token);
+            string text = output.ToString();
+            if (exit != 130 || CodeOf(text) != "DOC-CANCELLED")
+                throw new Exception($"[{badPath}] cancelled inspect --optimizations expected exit 130 DOC-CANCELLED, got {exit}: {text}");
         }
     }
 
     private static async Task CheckOtherVerbsPathsAsync()
     {
-        string work = TestTemp.NewDirectory("cli-project-path-verbs-");
-        string sub = Path.Combine(work, "sub");
-        Directory.CreateDirectory(sub);
         string originalCwd = Environment.CurrentDirectory;
-        var host = new AnalysisHost(new CliFakeWing(), CliFakeWing.Water);
+        string? work = null;
         try
         {
+            work = TestTemp.NewDirectory("cli-project-path-verbs-");
+            string sub = Path.Combine(work, "sub");
+            Directory.CreateDirectory(sub);
+            var host = new AnalysisHost(new CliFakeWing(), CliFakeWing.Water);
             Environment.CurrentDirectory = work;
             string relFwd = "sub/wing.cfdw";
             string absFwd = work.Replace('\\', '/') + "/sub/wing.cfdw";
@@ -157,7 +279,7 @@ internal static class ProjectPathCliTests
         finally
         {
             Environment.CurrentDirectory = originalCwd;
-            if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+            if (work is not null && Directory.Exists(work)) Directory.Delete(work, recursive: true);
         }
     }
 
