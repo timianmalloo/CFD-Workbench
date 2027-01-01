@@ -702,14 +702,14 @@ internal static class SectionReplaceTests
     private static double OneWay(IReadOnlyList<ProfilePoint> samples, double[] knots, double[] x, double[] y)
     {
         var dense = DatImport.Dense(knots, 5, x, y, 20000);
-        return samples.Max(point => Enumerable.Range(0, dense.Length - 1).Min(i =>
+        return samples.Select(point => Enumerable.Range(0, dense.Length - 1).Min(i =>
         {
             var (ax, ay) = dense[i];
             var (bx, by) = dense[i + 1];
             double vx = bx - ax, vy = by - ay, length = vx * vx + vy * vy;
             double t = length == 0 ? 0 : Math.Clamp(((point.X - ax) * vx + (point.Y - ay) * vy) / length, 0, 1);
             return Math.Sqrt(Math.Pow(ax + t * vx - point.X, 2) + Math.Pow(ay + t * vy - point.Y, 2));
-        }));
+        })).Aggregate(Math.Max);
     }
 
     // NACA 4-digit with the closed trailing edge (DR-M12D-7 a), in the chord frame: the leading edge at the continuous

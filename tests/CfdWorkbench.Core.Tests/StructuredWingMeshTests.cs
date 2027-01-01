@@ -42,6 +42,7 @@ internal static class StructuredWingMeshTests
         Check("WingShape_AConsentCoversOneWingAtOneDistance", ShapeConsent);
         Check("WingShape_TheWallIsThatOfTheMesh", ShapeWallIsTheMesh);
         Check("WingShape_SizesAndWords", ShapeRule);
+        Check("StructuredWingMesh_ANumberThatIsNone_FailsTheMeshByName_NotByAThrow", NumberThatIsNone);
         if (MeshSurvey.Cells is { Length: > 0 } survey && !StructuredWingMeshDeterminantTests.Asked)
             Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
@@ -60,6 +61,56 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_StudyOptions_Together_Pinned", () => Pinned("example study options", StructuredWingMesh.Build(Example(), 1.4e-6, new DomainExtents() with { VerticalChords = 24 }, StudyOptions)));
         Check("StructuredWingMesh_AdaptedTip_Refined1_15_Pinned", () => Pinned("FOILR37 refined 1.15", StructuredWingMesh.Build(System.Text.Encoding.UTF8.GetBytes(FoilR37PressureRecoveryGullSurfCarver), 1.4e-6, new DomainExtents(), new StructuredWingMesh.Options().Refined(1.15))));
         Check("StructuredWingMesh_AdaptedTip_ThinCell_Pinned", () => Pinned("FOILR37 thin", StructuredWingMesh.Build(System.Text.Encoding.UTF8.GetBytes(FoilR37PressureRecoveryGullSurfCarver), Thin, new DomainExtents())));
+    }
+
+    /// <summary>
+    /// FR-355: a face with no area gives an interpolation weight of 0 / 0. The mesh then fails and says which measure and where;
+    /// a survey of many wings goes on, and cancellation is still cancellation.
+    /// </summary>
+    private static void NumberThatIsNone()
+    {
+        var (failed, q, _, _) = Limits(TwoCells(collapsed: true), generatedWing: false);
+        True(double.IsNaN(q.MinWeight), $"the weight of a face with no area is {q.MinWeight}");
+        True(failed.Contains("MinWeight is not a number at face 0"), "the measure and its place are not named: " + string.Join("; ", failed));
+        var sound = Limits(TwoCells(collapsed: false), generatedWing: false);
+        True(!sound.Failed.Any(f => f.Contains("not a number")), "a sound mesh: " + string.Join("; ", sound.Failed));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        try { StructuredMeshQuality.Measure(TwoCells(collapsed: true), cancelled.Token); }
+        catch (OperationCanceledException) { return; }
+        throw new InvalidOperationException("a cancelled measure went on");
+    }
+
+    /// <summary>Two unit cubes side by side. Collapsed: the four corners of the face between them are one point.</summary>
+    private static StructuredWingMeshData TwoCells(bool collapsed)
+    {
+        static int P(int i, int j, int k) => i + 3 * (j + 2 * k);
+        var x = new double[12];
+        var y = new double[12];
+        var z = new double[12];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 2; j++)
+                for (int k = 0; k < 2; k++) (x[P(i, j, k)], y[P(i, j, k)], z[P(i, j, k)]) = (i, j, k);
+        int[] between = [P(1, 0, 0), P(1, 1, 0), P(1, 1, 1), P(1, 0, 1)];
+        var faces = new List<int[]> { between };
+        var owner = new List<int> { 0 };
+        for (int c = 0; c < 2; c++)
+        {
+            faces.Add([P(c, 0, 0), P(c + 1, 0, 0), P(c + 1, 0, 1), P(c, 0, 1)]);
+            faces.Add([P(c, 1, 0), P(c, 1, 1), P(c + 1, 1, 1), P(c + 1, 1, 0)]);
+            faces.Add([P(c, 0, 0), P(c, 1, 0), P(c + 1, 1, 0), P(c + 1, 0, 0)]);
+            faces.Add([P(c, 0, 1), P(c + 1, 0, 1), P(c + 1, 1, 1), P(c, 1, 1)]);
+            faces.Add(c == 0 ? [P(0, 0, 0), P(0, 0, 1), P(0, 1, 1), P(0, 1, 0)] : [P(2, 0, 0), P(2, 1, 0), P(2, 1, 1), P(2, 0, 1)]);
+            owner.AddRange(Enumerable.Repeat(c, 5));
+        }
+        if (collapsed)
+            foreach (int p in between) (x[p], y[p], z[p]) = (1, 0.5, 0.5);
+        return new StructuredWingMeshData
+        {
+            X = x, Y = y, Z = z, FaceStart = [.. Enumerable.Range(0, faces.Count + 1).Select(f => 4 * f)], FaceNodes = [.. faces.SelectMany(f => f)],
+            Owner = [.. owner], Neighbour = [1], Patches = [("wing", "wall", 1, 1), ("farfield", "patch", 2, faces.Count - 2)], Cells = 2,
+            WingStations = 1, Stations = 1, WallNodesPerSection = 4, TipChordMeters = 1, CellColumn = [0, 0], RadialCells = 1, CoreColumnStart = 0, CoreCells = 0
+        };
     }
 
     private static void Equal<T>(T expected, T actual, string what)
@@ -977,6 +1028,7 @@ internal static class StructuredWingMeshTests
         var failed = new List<string>();
         void Limit(bool ok, string what) { if (!ok) failed.Add(what); }
         var q = StructuredMeshQuality.Measure(mesh);
+        failed.AddRange(q.NotNumbers);
         Limit(q.NonPositiveVolumes == 0, $"non-positive volumes {q.NonPositiveVolumes}");
         Limit(q.MaxNonOrthogonality <= 70, $"non-orthogonality max {q.MaxNonOrthogonality:0.00} (checkMesh limit 70)");
         Limit(q.FaceTetFailures == 0, $"face tets {q.FaceTetFailures}");

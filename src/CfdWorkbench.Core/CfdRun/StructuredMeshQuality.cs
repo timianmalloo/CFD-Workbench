@@ -24,6 +24,8 @@ public sealed class StructuredMeshQuality
     public double OuterTipTilt { get; private init; }
     /// <summary>The same angle at the tip's leading-edge corner.</summary>
     public double CornerTilt { get; private init; }
+    /// <summary>Each measure that is no number, with the first cell or face of it. A mesh with any has failed.</summary>
+    public IReadOnlyList<string> NotNumbers { get; private init; } = [];
 
     internal double[] TripleVolumes { get; private init; } = [];
     internal double[] FaceCentres { get; private init; } = [];
@@ -35,13 +37,10 @@ public sealed class StructuredMeshQuality
 
     private readonly record struct Worst(double Value, int At)
     {
-        // A NaN loses every comparison, so reject it before it can disappear from a chunk or its merge.
-        internal Worst Larger(double value, int at, string measure)
-        {
-            if (double.IsNaN(value)) throw new InvalidOperationException($"{measure} at index {at}: {value}");
-            return value > Value ? new Worst(value, at) : this;
-        }
-        internal Worst Larger(Worst other) => Larger(other.Value, other.At, "face quality");
+        // A NaN loses every comparison, so the first one is kept: the measure is then no number, and At is its place.
+        internal Worst Larger(double value, int at) =>
+            double.IsNaN(Value) || (!double.IsNaN(value) && !(value > Value)) ? this : new Worst(value, at);
+        internal Worst Larger(Worst other) => Larger(other.Value, other.At);
     }
 
     private struct FaceWorst
@@ -87,6 +86,7 @@ public sealed class StructuredMeshQuality
         cancellation.ThrowIfCancellationRequested();
         int nonPositive = 0;
         double minVolume = double.PositiveInfinity;
+        int noVolume = -1;
         var aspect = new Worst(0, 0);
         for (int c = 0; c < nc; c++)
         {
@@ -94,10 +94,11 @@ public sealed class StructuredMeshQuality
             else for (int d = 0; d < 3; d++) cc[3 * c + d] = est[3 * c + d];
             double v = vol[c] / 3;
             minVolume = Math.Min(minVolume, v);
+            if (double.IsNaN(v) && noVolume < 0) noVolume = c;
             if (!(v > 0)) { nonPositive++; continue; }
             double a = closed[3 * c], b = closed[3 * c + 1], e = closed[3 * c + 2];
             double ar = Math.Max(Math.Max(a, b), e) / (Math.Min(Math.Min(a, b), e) + 1e-150);
-            aspect = aspect.Larger(Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0)), c, nameof(MaxAspectRatio));
+            aspect = aspect.Larger(Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0)), c);
         }
 
         double tip = 0, leX = double.MaxValue, leZ = 0;
@@ -129,11 +130,20 @@ public sealed class StructuredMeshQuality
             all.Corner = all.Corner.Larger(w.Corner);
             all.Tets += w.Tets;
         }
+        var notNumbers = new List<string>();
+        void Named(string measure, double value, string place, int at) { if (double.IsNaN(value)) notNumbers.Add($"{measure} is not a number at {place} {at}"); }
+        Named(nameof(MinCellVolume), minVolume, "cell", noVolume);
+        Named(nameof(MaxAspectRatio), aspect.Value, "cell", aspect.At);
+        Named(nameof(MaxNonOrthogonality), all.Angle.Value, "face", all.Angle.At);
+        Named(nameof(MaxSkewness), all.Skew.Value, "face", all.Skew.At);
+        Named(nameof(MinWeight), all.LowWeight.Value, "face", all.LowWeight.At);
+        Named(nameof(OuterTipTilt), all.Outer.Value, "face", all.Outer.At);
+        Named(nameof(CornerTilt), all.Corner.Value, "face", all.Corner.At);
         return new StructuredMeshQuality
         {
             NonPositiveVolumes = nonPositive, MinCellVolume = minVolume, MaxNonOrthogonality = all.Angle.Value, FaceTetFailures = all.Tets, MaxAspectRatio = aspect.Value,
             MinWeight = -all.LowWeight.Value, MaxSkewness = all.Skew.Value, OuterTipTilt = all.Outer.Value, CornerTilt = all.Corner.Value,
-            TripleVolumes = vol, FaceCentres = fc, CellCentres = cc, AspectCell = aspect.At,
+            NotNumbers = notNumbers, TripleVolumes = vol, FaceCentres = fc, CellCentres = cc, AspectCell = aspect.At,
             Faces = (all.Angle.At, all.Skew.At, all.LowWeight.At, all.Outer.At, all.Corner.At), Tip = (tip, leX, leZ)
         };
     }
@@ -166,16 +176,16 @@ public sealed class StructuredMeshQuality
         double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2], area = Math.Sqrt(ax * ax + ay * ay + az * az);
         double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * area + 1e-300);
         double angle = Math.Acos(Math.Clamp(cos, -1, 1)) / PlacementRule.RadiansPerDegree;
-        worst.Angle = worst.Angle.Larger(angle, f, nameof(MaxNonOrthogonality));
+        worst.Angle = worst.Angle.Larger(angle, f);
         if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
-            worst.Outer = worst.Outer.Larger(angle, f, nameof(OuterTipTilt));
+            worst.Outer = worst.Outer.Larger(angle, f);
         if (Math.Abs(ay) > 0.7 * area && Math.Abs(fc[3 * f + 1] - tip) < 0.003
             && Math.Sqrt((fc[3 * f] - leX) * (fc[3 * f] - leX) + (fc[3 * f + 2] - leZ) * (fc[3 * f + 2] - leZ)) < 0.0125)
-            worst.Corner = worst.Corner.Larger(angle, f, nameof(CornerTilt));
+            worst.Corner = worst.Corner.Larger(angle, f);
         double dOwn = ax * (fc[3 * f] - cc[3 * o]) + ay * (fc[3 * f + 1] - cc[3 * o + 1]) + az * (fc[3 * f + 2] - cc[3 * o + 2]);
         double dNei = ax * (cc[3 * nb] - fc[3 * f]) + ay * (cc[3 * nb + 1] - fc[3 * f + 1]) + az * (cc[3 * nb + 2] - fc[3 * f + 2]);
         double w = dNei / (dOwn + dNei);
-        worst.LowWeight = worst.LowWeight.Larger(-Math.Min(w, 1 - w), f, nameof(MinWeight));
+        worst.LowWeight = worst.LowWeight.Larger(-Math.Min(w, 1 - w), f);
         // faceSkewness: the miss of the centre line on the face, over the face's reach along the miss (or 0.2 |d|).
         double px = fc[3 * f] - cc[3 * o], py = fc[3 * f + 1] - cc[3 * o + 1], pz = fc[3 * f + 2] - cc[3 * o + 2];
         double t = (ax * px + ay * py + az * pz) / (ax * dx + ay * dy + az * dz + 1e-300);
@@ -187,7 +197,7 @@ public sealed class StructuredMeshQuality
                 int p = m.FaceNodes[i];
                 reach = Math.Max(reach, Math.Abs((svx * (m.X[p] - fc[3 * f]) + svy * (m.Y[p] - fc[3 * f + 1]) + svz * (m.Z[p] - fc[3 * f + 2])) / sv));
             }
-        worst.Skew = worst.Skew.Larger(sv / reach, f, nameof(MaxSkewness));
+        worst.Skew = worst.Skew.Larger(sv / reach, f);
     }
 
     // polyMeshTetDecomposition::checkFaceTets: the face-centre tets of each side, then a base point shared by both sides.
