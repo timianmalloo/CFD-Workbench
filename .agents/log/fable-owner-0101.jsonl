@@ -1,0 +1,2 @@
+{"action": "resolve", "agent": "fable-owner-0101", "at": 1798810926.8511794, "id": "req-01MB8QDNA2R6QC0CYT4NBRM3SE", "kind": "request", "outcome": "resolution", "path": "-", "seq": 1, "session": "fable-owner-0101", "type": "request", "wi": "WI-0"}
+{"at": 1798810926.8674793, "from": "fable-owner-0101", "kind": "ruling", "mail_id": "mail-01MB8QRZRKHWCAXC7HH9BHNCHW", "ref": "req-01MB8QDNA2R6QC0CYT4NBRM3SE", "session": "fable-owner-0101", "to": "opus-coord-0101", "type": "mail"}
