@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T14:01:48Z",
+  "generated": "2027-01-01T15:10:24Z",
   "audit": [
     {
       "actor": null,
@@ -61760,12 +61760,185 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MB8RX1FFN97K9CRCFSM9A7A3",
-      "shortname": "a1-join-tool",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2027-01-01T14:01:48Z",
-      "session": "a1-join-tool",
+      "done_when": "The five self-tests, tests/test_*.py, check-docs and the gates are green, and one hosted run is green",
+      "duration_seconds": 1528.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "8w/gv-r3k-repeat",
+        "pushed": null,
+        "sha": "57dff9e66e9e223d5732247b5b1da008a30a555f",
+        "short": "57dff9e66"
+      },
+      "goal": "A join may repeat one failed timing step, the merge driver works with the real Python, our double heredoc hook is gone",
+      "id": "al-01MB8RX1FFN97K9CRCFSM9A7A3",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "Track A1 (round 22): finish GV r3k (a join may repeat one failed timing step), merge the merge-driver fix, remove our own heredoc hook.",
+      "session": "a1-join-tool",
+      "shortname": "a1-join-tool",
+      "skill": "implement",
+      "started_at": "2027-01-01T13:36:20Z",
       "summary": "Merged main (pack revision 125) with no conflict in conductor-join.py; merged 8w/merge-driver-python (one conflict in the defect register, both entries kept); removed tools/hooks/no-heredoc.py after its 23 self-test cases gave the same verdicts from shell-shape-guard.py. Join self-tests, 20 Python test files, join-ring, readiness-ring and merge-driver self-tests green on the laptop. Hosted run follows this entry; its id is in the track receipt.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "datetime": "2026-12-31T14:49:34Z",
+      "id": "al-01MB697SPYZ4T5YN48PCD2KZFW",
+      "kind": "prompt",
+      "outcome": "success",
+      "prompt": "# SU2 r2, part 2: the split of a warped cell (author: Codex CLI, GPT-6.3 Astra)\n\nYour census ran on a real product mesh (the wing Tapered, 5,855,376 cells): 346 s, 839 MB, hanging sides 33,711, unresolved 0. Its output: .tmp-cfd/mesh/census-1.txt. The conversion then refused:\n\n    REFUSE ValueError cell 2829761: SU2 type 10 orientation failed, nodes=[2910406, 2894901, 2879154, 2879096]\n\nThat mesh is copied to .tmp-cfd/mesh/tapered (ASCII, 1.2 GB; ignored by git), so that you can run on it with Python on Windows, without WSL.\n\nDone when\n1. The cause is named: how many cells fail, of which topology, by how much (signed volume against the cell volume; warp of the faces), where on the wing. First a fast tool that reads only the needed cells, so that a trial takes about a minute.\n2. A split that keeps both neighbours conformal and gives positive volumes: another choice of diagonals or of the apex, per cell or per face pair, still WITHOUT new nodes if possible. If a cell has no valid split without a new node, count them, and then allow one new node inside of that cell alone (never on a face), named in the README with the count and the volume share.\n3. No sliver hidden: report the smallest ratio of volume to edge length cubed, and the number of tetrahedra below 1e-6; state what SU2 does with a node dual volume that is nearly zero, from its source.\n4. The full conversion of this mesh passes its checks: total volume and wing area within 1e-6, every element positive, no hanging side, markers complete; the file size, time and memory.\n5. README updated: prediction against census (you predicted for the example wing; this is another wing: say so and do not adjust the prediction).\n6. A self-test with a warped hanging cell, red with the old code.\n\nLimits as before: no commit, no push, no build, no solver, src/ unchanged, no home path or machine name. At most 2 processes, below 4 GB. Report real output only.",
+      "session": "su2-r2-warp",
+      "shortname": "SU2 r2, part 2: the split of a warped cell (author: Codex CLI, GPT-6.3 A…",
+      "skill": null,
+      "summary": "prompt logged for reuse",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-31T14:55:38Z",
+      "done_when": "Measure failures, quality and full conversion, preserve the prediction and prove the warped regression.",
+      "fan_out": 0,
+      "goal": "Diagnose and convert the Tapered product mesh with conformal positive splits.",
+      "id": "al-01MB69JXCHHZSM90FSY6HHPTXW",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Tapered split proof, al-01MB697SPYZ4T5YN48PCD2KZFW",
+      "session": "su2-r2-warp",
+      "shortname": "su2-r2-plan",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "optimize-graph",
+      "summary": "Planned sparse trial, red fixture, full readback and proof. Ran a 24.423 s sparse comparison and a 444.130 s full conversion. Source review overlapped readback.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-wing-mesh/trial.py"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T14:55:42Z",
+      "done_when": "Measure failures, quality and full conversion, preserve the prediction and prove the warped regression.",
+      "fan_out": 0,
+      "goal": "Diagnose and convert the Tapered product mesh with conformal positive splits.",
+      "id": "al-01MB69K0V0RN1PTY448A8C3C52",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Diagnose the failed type 10 orientation on Tapered.",
+      "session": "su2-r2-warp",
+      "shortname": "su2-r2-cause",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "investigate",
+      "summary": "237 exact negative determinants in 228 cells from tiny projected triangles along warped rails. Both ranked and fallback fans affected.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-wing-mesh/README.md",
+        "docs/proof/su2-wing-mesh/wing.py",
+        "docs/proof/su2-wing-mesh/selftest.py"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T14:55:43Z",
+      "done_when": "Measure failures, quality and full conversion, preserve the prediction and prove the warped regression.",
+      "duration_seconds": 847.0,
+      "fan_out": 0,
+      "goal": "Diagnose and convert the Tapered product mesh with conformal positive splits.",
+      "id": "al-01MB69K2AFEJPXNKGDQJX22GSS",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "# SU2 r2, part 2: the split of a warped cell (author: Codex CLI, GPT-6.3 Astra)\n\nYour census ran on a real product mesh (the wing Tapered, 5,855,376 cells): 346 s, 839 MB, hanging sides 33,711, unresolved 0. Its output: .tmp-cfd/mesh/census-1.txt. The conversion then refused:\n\n    REFUSE ValueError cell 2829761: SU2 type 10 orientation failed, nodes=[2910406, 2894901, 2879154, 2879096]\n\nThat mesh is copied to .tmp-cfd/mesh/tapered (ASCII, 1.2 GB; ignored by git), so that you can run on it with Python on Windows, without WSL.\n\nDone when\n1. The cause is named: how many cells fail, of which topology, by how much (signed volume against the cell volume; warp of the faces), where on the wing. First a fast tool that reads only the needed cells, so that a trial takes about a minute.\n2. A split that keeps both neighbours conformal and gives positive volumes: another choice of diagonals or of the apex, per cell or per face pair, still WITHOUT new nodes if possible. If a cell has no valid split without a new node, count them, and then allow one new node inside of that cell alone (never on a face), named in the README with the count and the volume share.\n3. No sliver hidden: report the smallest ratio of volume to edge length cubed, and the number of tetrahedra below 1e-6; state what SU2 does with a node dual volume that is nearly zero, from its source.\n4. The full conversion of this mesh passes its checks: total volume and wing area within 1e-6, every element positive, no hanging side, markers complete; the file size, time and memory.\n5. README updated: prediction against census (you predicted for the example wing; this is another wing: say so and do not adjust the prediction).\n6. A self-test with a warped hanging cell, red with the old code.\n\nLimits as before: no commit, no push, no build, no solver, src/ unchanged, no home path or machine name. At most 2 processes, below 4 GB. Report real output only.",
+      "session": "su2-r2-warp",
+      "shortname": "su2-r2-warp",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "started_at": "2026-12-31T14:41:36Z",
+      "summary": "Shared fan area guard. 16 tests pass, both warped fixtures red on old code. Readback passed 6202868 elements with no new nodes and 5523 tets below 1e-6. Tracked graph replay clean. Windows access denied in check-docs temporary fixture and six old local directories.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-wing-run/"
+      ],
+      "datetime": "2027-01-01T14:11:37Z",
+      "done_when": "Self-tests green, each plant seen red, notes agree with the run of 31 December",
+      "goal": "The branch says only what was seen, and a failed start keeps its error",
+      "id": "al-01MB8SF0E64XSGWF8WG65HJ8PC",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Fix the CFD lens's conditions on su2-r1 before its join and before the 50 iterations",
+      "session": "s-solver",
+      "shortname": "su2-r1-conditions",
+      "skill": "implement",
+      "summary": "Forces settled in place of converged; solver log kept without private paths; banner wording proven from the pinned source; three plants for a damaged mesh file, each red when its check is removed; notes corrected. Nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-01T15:05:37Z",
+      "done_when": "Reader of record: the CFD verification lens on Claude Opus 5.6 (PASS at 72bfb744b, the last 11 lines read by the Coordinator); authors Codex CLI GPT-6.3 Astra and, for the mends, Claude Opus 5.6.",
+      "duration_seconds": 1104.0,
+      "fan_out": 0,
+      "goal": "Ruling 441 D2 (the human: \"YES i REALLY want the SU2 impl\") and wave 9, M0. Open: the 50 iterations in a quiet hour; no plant for the limit of 1e-6.",
+      "id": "al-01MB8WHWQH7EK9KACY4PQD0ZVJ",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/su2-r1-section-mesh into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-12-su2",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-01T14:47:13Z",
+      "summary": "SU2 r1 (M0 of wave 9): converters for a section and a 3D wing with their own checks of volume, area, markers and orientation; the cells that SU2 cannot take are split on the same nodes and counted; the script of a first start of 50 iterations with a kept, cleaned log. Nothing is solved on a wing yet, SU2 is no supported backend, and no product code changes. recount_seconds=0 (docs_only=True) author_model=not recorded review_model=not recorded.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MB8WTMNF79JXRXQB7S0NP8NQ",
+      "shortname": "a1-join-tool-mend",
+      "datetime": "2027-01-01T15:10:23Z",
+      "session": "a1-join-tool",
+      "prompt": "Track A1 after the third read of GV r3k: make the repeat smaller; read all bound logs of the merge-bindings check through one git process.",
+      "summary": "The flake option is removed; a repeat needs the harness end line and budget failures only; one repeat for each join, under a lock; the join commits only the paths it names and judges the pushed commit. check-merge-bindings: 70.4 s to 4.3 s. Red first for each. No hosted run since the change.",
       "kind": "skill",
       "skill": "implement",
       "tool": null,
@@ -61774,15 +61947,15 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "A join may repeat one failed timing step, the merge driver works with the real Python, our double heredoc hook is gone",
-      "done_when": "The five self-tests, tests/test_*.py, check-docs and the gates are green, and one hosted run is green",
+      "goal": "Mend the blocking findings of the third read by making the repeat smaller; unblock check-docs",
+      "done_when": "Self-tests, check-docs and the gates are green, the index is derived, the tree is clean",
       "tier": "T1",
       "fan_out": 0,
-      "started_at": "2027-01-01T13:36:20Z",
-      "duration_seconds": 1528.0,
+      "started_at": "2027-01-01T14:39:41Z",
+      "duration_seconds": 1842.0,
       "git": {
-        "sha": "57dff9e66e9e223d5732247b5b1da008a30a555f",
-        "short": "57dff9e66",
+        "sha": "7e2d5720628dacff2c0d760b4669da3c268b14c7",
+        "short": "7e2d57206",
         "branch": "8w/gv-r3k-repeat",
         "pushed": null
       }
@@ -68116,6 +68289,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB8QDNA2R6QC0CYT4NBRM3SE",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB8TX5T1RDSGQBW9F4GRTJJ6",
+      "ts": "2027-01-01T14:36:49Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB8TX5SKN91MZ7J0EKVM1PRW",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB8V8F058BD66GYAXHRT685Z",
+      "ts": "2027-01-01T14:42:59Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB8TX5SKN91MZ7J0EKVM1PRW",
       "session": "fable-owner-0101"
     }
   ]
