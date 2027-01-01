@@ -10,14 +10,15 @@ links:
   - { to: proof-su2-wing-mesh, rel: depends-on }
   - { to: proof-fr086-grid-study, rel: depends-on }
 review-by: "2027-02-01"
-summary: "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D."
+summary: "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. On 2027-01-01 both starts of 50 iterations ran to their end on the product's example wing; nothing is settled and the times do not count."
 ---
 
 # SU2 half-wing start
 
-**No 3D start or timing result yet.** The target is the product example at 7 m/s and
-+3° in 15 °C seawater. The available r2 conversion is **Tapered**, a different
-wing. Use it for workload measurements only unless the comparison uses that
+**SU2 starts on the product's wing and runs 50 iterations to the end**
+([the run](#the-first-50-iterations-2027-01-01)). No settled force and no time that counts yet. The target is the product example at 7 m/s and
++3° in 15 °C seawater. Two meshes are converted: the example's own, and **Tapered**, a different
+wing. Use Tapered for workload measurements only unless the comparison uses that
 same wing and operating point on both sides.
 
 ## Stop rule fixed before launch
@@ -93,7 +94,51 @@ It yielded 5,962,980 nodes and 6,202,868 cells, comprising 5,780,439 hexes,
 was 0.44158804331639234 m. The [r2 census](../su2-wing-mesh/README.md#L274-L299)
 provides the independent counts. The simulated timing and process fixtures
 produce no saved benchmark records. WSL launch, MPI behavior, solver output
-and the memory sampler still require a live run.
+and the memory sampler were first seen in the live run below.
+
+## The first 50 iterations, 2027-01-01
+
+Mesh of the product's run 5de4c923 (the example, 7 m/s, 3 degrees), converted
+by [wing.py](../su2-wing-mesh/wing.py): 4,921,918 nodes, 5,036,075 elements,
+SHA-256 `72209c4cd1847f1e6c484f9e12ddb0f513aa62d969df747f8a19a78f155db25e`.
+SU2 8.5.0 of stage 0. Files: [runs/2027-01-01](runs/2027-01-01/ranks-6/run.json).
+
+**The run was made beside the builds of other work, at the lowest priority.
+Its times count for nothing and are measured again on a quiet machine.** The
+records say `idle: true`, and that is wrong for the computer: the runner sees
+the Linux system alone and not Windows.
+
+| | 6 ranks | 8 ranks |
+|---|---|---|
+| Ran to its end | yes, exit 0, 50 rows | yes, exit 0, 50 rows |
+| Largest memory seen, all ranks | 31.2 GiB | 31.5 GiB |
+| Residual of the pressure (log10), first and last row | -7.41, -7.91 | -7.41, -7.91 |
+| Residual of the turbulence variable, first and last | -12.70, -14.03 | -12.70, -14.03 |
+| CL, first and last row | 0.117, 0.362 | the same to 1e-8 |
+| CD, first and last row | 0.340, 0.423 | the same to 2e-8 |
+
+**What 50 rows show:** the mesh is read, the start holds, every figure is
+finite, and the number of ranks does not change the answer in the seventh
+digit. The pressure residual fell by half a decade and stands almost still
+from row 40 on; CL still rises. `stop.py` says "forces not settled, too
+short", as it must. **These forces say nothing about the wing:** the product's
+run on this mesh has Cd 0.0133, and this start is at 0.42.
+
+**Seen in the log and open:**
+
+- SU2's table of mesh quality prints **-nan** for the orthogonality angle, for
+  the smallest and the largest. Some control volume or edge gives no number
+  there. Which one was not looked for. It did not reach the residuals in 50 rows.
+- SU2 adds up 38.318 m³ (6 ranks) and 38.316 (8 ranks) where the mesh has
+  38.186, 0.35 % more. It sums absolute part volumes
+  ([r2](../su2-wing-mesh/README.md)), so folded parts count twice; that this
+  is the whole reason is Inferred.
+- The largest sub-volume ratio is 484,603 and the largest aspect ratio 7,799.
+- SU2 turned the boundary faces round itself (about 172,000). Nothing was asked of us.
+
+**Memory for the plan:** about 6.7 KiB for each node, so a computer with 16 GB
+cannot run this mesh. This is a sampled sum over the ranks, and shared pages
+count once for each.
 
 ## Configuration and axes
 

@@ -1,0 +1,69 @@
+{
+  "solver": "SU2_CFD",
+  "version": "8.5.0",
+  "build": {
+    "source_pin": "12eb826f049ef7f67df974dfcb44cf36ee07c0f8",
+    "binary_sha256": "bfb5c075a327af8880e00ec679a634a4972399b7b4aaf2018ba7510d045048ca"
+  },
+  "mesh": {
+    "sha256": "72209c4cd1847f1e6c484f9e12ddb0f513aa62d969df747f8a19a78f155db25e",
+    "cells": 5036075,
+    "nodes": 4921918,
+    "cell_types": {
+      "hex": 4779268,
+      "pyramid": 84870,
+      "tet": 170263,
+      "prism": 1674
+    },
+    "markers": {
+      "wing": 38932,
+      "symmetry": 15776,
+      "farfield": 115108
+    },
+    "wing_span_y_m": 0.45
+  },
+  "ranks": 6,
+  "sref_m2": 0.108,
+  "reference_area_m2": 0.054,
+  "reference_length_m": 0.12,
+  "angle_deg": 3.0,
+  "start": "cold",
+  "conversion_s": null,
+  "partition_s": null,
+  "preprocess_s": 23.3364,
+  "solve_s": 219.176,
+  "sa_noft2": true,
+  "mode": "measure",
+  "wall_s": 243.865247737,
+  "iterations_requested": 50,
+  "iterations": 50,
+  "median_iteration_s": 4.139571504,
+  "peak_rss_kib": 32705804,
+  "exit_code": 0,
+  "stop_rule": {
+    "window": 200,
+    "bands": {
+      "CL": 6e-05,
+      "CD": 1.2e-05
+    },
+    "margin": 3,
+    "ratio_limit": 0.9,
+    "cap": 4000,
+    "test": "FR-075 forces only, final four windows, also before cap at limit"
+  },
+  "result": "forces not settled",
+  "status": "complete",
+  "processor": "NVIDIA RTX Spark N1X (6144-core GPU, 20-core CPU)",
+  "architecture": "aarch64",
+  "memory_kib": 82193976,
+  "idle": true,
+  "idle_fraction": 0.9989992494370779,
+  "utc": "2027-01-01T19:32:39.209022+00:00",
+  "reason": "too short",
+  "residuals": "not judged",
+  "grid_uncertainty": "not quantified",
+  "CL": null,
+  "CD": null,
+  "CMy": null,
+  "iteration_sum_s": 218.753078978
+}

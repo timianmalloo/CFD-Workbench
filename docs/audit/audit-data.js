@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T19:00:22Z",
+  "generated": "2027-01-01T19:41:30Z",
   "audit": [
     {
       "actor": null,
@@ -62281,6 +62281,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-01T18:44:42Z",
       "duration_seconds": 940.0
+    },
+    {
+      "id": "al-01MB9CB2DH1VR0AKHEQE84MPTY",
+      "shortname": "su2-first-50",
+      "datetime": "2027-01-01T19:41:30Z",
+      "session": "s-solver",
+      "prompt": "Run SU2's 50 iterations in company with one slot, 6 then 8 ranks, a memory guard, and say that the times count for nothing",
+      "summary": "Both starts ran to their end on the example's mesh: 50 rows, finite, equal for 6 and 8 ranks to 1e-8 in CL; 31.5 GiB at most. Forces not settled. Open: -nan in SU2's mesh quality table, 0.35 % more volume. Handover for the closing tip written.",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-wing-run/"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "SU2 has run its first 50 iterations",
+      "done_when": "Run ended, history read, memory recorded, note committed",
+      "tier": "T1",
+      "started_at": "2027-01-01T19:30:43Z",
+      "duration_seconds": 647.0
     }
   ],
   "changes": [
