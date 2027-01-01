@@ -82,6 +82,7 @@ public sealed partial class AppRecord : IDisposable
     private static readonly TimeSpan BatchInterval = TimeSpan.FromSeconds(1), EndLimit = TimeSpan.FromMilliseconds(500), OpenLimit = TimeSpan.FromSeconds(2);
     private static readonly Regex CodeText = new(@"\A[A-Za-z0-9<][A-Za-z0-9_.:+\-`<>|$,\[\]]{0,255}\z", RegexOptions.CultureInvariant);
     private static readonly Regex HttpCode = new(@"\AASSISTANT-HTTP-[0-9]{3}\z", RegexOptions.CultureInvariant);
+    private static readonly Regex VersionText = new(@"\A[0-9]{1,9}(\.[0-9]{1,9}){1,3}\z", RegexOptions.CultureInvariant);
     private static readonly Regex SessionText = new(@"\A[0-9a-f]{32}\z", RegexOptions.CultureInvariant);
     /// <summary>The shell event names a crash line may repeat; any other one is written as <see cref="Unlisted"/>.</summary>
     private static readonly HashSet<string> ShellEventNames = new(StringComparer.Ordinal)
@@ -123,7 +124,7 @@ public sealed partial class AppRecord : IDisposable
 
     /// <summary>Starts a record in <paramref name="folder"/>. Every file act, the first one included, is on the background task.</summary>
     /// <param name="boundary">Called by name before each act that can fail, so that a check can make it fail there.</param>
-    public AppRecord(string folder, string appVersion, Func<string?>? lastEvent = null, long maxBytes = MaxBytes, Action<string>? boundary = null)
+    public AppRecord(string folder, Func<string?>? lastEvent = null, long maxBytes = MaxBytes, Action<string>? boundary = null)
     {
         this.boundary = boundary;
         boundary?.Invoke("create");
@@ -135,7 +136,7 @@ public sealed partial class AppRecord : IDisposable
         Enqueue(new AppRecordLine
         {
             Event = "session.start",
-            AppVersion = appVersion,
+            AppVersion = typeof(AppRecord).Assembly.GetName().Version!.ToString(3),
             Os = Environment.OSVersion.Version.ToString(),
             Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
             Runtime = Environment.Version.ToString(),
@@ -299,11 +300,21 @@ public sealed partial class AppRecord : IDisposable
             return $"{name}+IL_{frame.GetILOffset():x4}";
         }).ToArray();
 
-    /// <summary>A type of the product, of .NET or of the UI toolkit: its name was fixed when that was built.</summary>
-    private static bool Known(Type type) =>
-        !type.Assembly.IsDynamic && type.Assembly.GetName().Name is { } assembly &&
-        (assembly.StartsWith("CfdWorkbench.", StringComparison.Ordinal) || assembly.StartsWith("System.", StringComparison.Ordinal) ||
-         assembly.StartsWith("Microsoft.", StringComparison.Ordinal) || assembly.StartsWith("Avalonia", StringComparison.Ordinal));
+    /// <summary>
+    /// A type of the product, of .NET or of the UI toolkit: its name was fixed when that was built. The loaded assembly is judged by the
+    /// file it came from, because any assembly can take any name: the product's and the toolkit's lie beside the program, .NET's where
+    /// the runtime's own types lie. One that came from no file is not known.
+    /// </summary>
+    private static bool Known(Type type)
+    {
+        var assembly = type.Assembly;
+        if (assembly.IsDynamic || assembly.Location.Length == 0 || assembly.GetName().Name is not { } name) return false;
+        bool From(string? directory) => directory is not null && string.Equals(Path.GetFullPath(assembly.Location),
+            Path.GetFullPath(Path.Combine(directory, name + ".dll")), StringComparison.OrdinalIgnoreCase);
+        bool Named(string start) => name.StartsWith(start, StringComparison.Ordinal);
+        return (Named("CfdWorkbench.") || Named("Avalonia")) && From(AppContext.BaseDirectory) ||
+            (Named("System.") || Named("Microsoft.")) && From(Path.GetDirectoryName(typeof(object).Assembly.Location));
+    }
 
     /// <summary>The name without type arguments, which would carry assembly names.</summary>
     private static string TypeName(Type type) =>
@@ -521,8 +532,28 @@ public sealed partial class AppRecord : IDisposable
         var here = new HashSet<string>(StringComparer.Ordinal);
         current.Seek(0, SeekOrigin.Begin);
         Follow(current, open, here);
-        return open.Where(item => !here.Contains(item.Key)).SelectMany(item => Encoded(item.Value.Start)).ToArray();
+        var carried = open.Where(item => !here.Contains(item.Key)).Select(item => item.Value.Start).ToLookup(PassesGate);
+        Interlocked.Add(ref dropped, carried[false].Count());
+        return carried[true].SelectMany(Encoded).ToArray();
     }
+
+    /// <summary>
+    /// A line that is read from the file is copied only when it is a start line as this record writes one: no other field, and each
+    /// value one that the gate for new lines keeps.
+    /// </summary>
+    private static bool PassesGate(AppRecordLine read) => read == Clean(new AppRecordLine
+    {
+        Event = "session.start",
+        AtUtc = read.AtUtc,
+        Session = read.Session,
+        Seq = read.Seq,
+        AppVersion = read.AppVersion,
+        Os = read.Os,
+        Architecture = read.Architecture,
+        Runtime = read.Runtime,
+        ProcessId = read.ProcessId,
+        ProcessStartUtc = read.ProcessStartUtc
+    });
 
     private bool FollowOlder(Dictionary<string, (AppRecordLine Start, DateTimeOffset LastSeen)> open)
     {
@@ -599,10 +630,10 @@ public sealed partial class AppRecord : IDisposable
     {
         Session = SessionOnly(line.Session),
         Event = CodeOnly(line.Event)!,
-        AppVersion = CodeOnly(line.AppVersion),
-        Os = CodeOnly(line.Os),
-        Architecture = CodeOnly(line.Architecture),
-        Runtime = CodeOnly(line.Runtime),
+        AppVersion = VersionOnly(line.AppVersion),
+        Os = VersionOnly(line.Os),
+        Architecture = line.Architecture is null || Enum.GetNames<Architecture>().Contains(line.Architecture) ? line.Architecture : Unlisted,
+        Runtime = VersionOnly(line.Runtime),
         HResult = CodeOnly(line.HResult),
         Code = line.Code is null || IsProductCode(line.Code) ? line.Code : Unlisted,
         Thread = CodeOnly(line.Thread),
@@ -611,6 +642,8 @@ public sealed partial class AppRecord : IDisposable
     };
 
     internal static bool IsProductCode(string code) => ProductCodes.Contains(code) || HttpCode.IsMatch(code);
+
+    private static string? VersionOnly(string? text) => text is null || VersionText.IsMatch(text) ? text : Unlisted;
 
     private static string? SessionOnly(string? text) => text is null || SessionText.IsMatch(text) ? text : Unlisted;
 

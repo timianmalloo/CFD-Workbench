@@ -169,14 +169,14 @@ internal static class AppRecordTests
         for (int i = 0; i < starts.Length; i++)
         {
             long at = Stopwatch.GetTimestamp();
-            var one = new AppRecord(folder, "0.1.0");
+            var one = new AppRecord(folder);
             starts[i] = Stopwatch.GetElapsedTime(at).TotalMicroseconds;
             Thread.Sleep(30);
             at = Stopwatch.GetTimestamp();
             one.Dispose();
             ends[i] = Stopwatch.GetElapsedTime(at).TotalMicroseconds;
         }
-        using var busy = new AppRecord(folder, "0.1.0");
+        using var busy = new AppRecord(folder);
         double[] writes = new double[5000];
         for (int i = 0; i < writes.Length; i++)
         {
@@ -206,6 +206,7 @@ internal static class AppRecordTests
         var crash = Single(lines, "app.crash");
         Equal("System.InvalidOperationException", crash.ExceptionType, "type");
         Equal("ui", crash.Thread, "thread");
+        Equal(App.AppVersion, Single(lines, "session.start").AppVersion, "the version of the product");
         True(crash.Frames is { Count: > 0 } && crash.Frames.Any(frame => frame.Contains("+IL_", StringComparison.Ordinal)), "frames: " + string.Join(" | ", crash.Frames ?? []));
         True(crash.Frames!.All(frame => frame != AppRecord.Unlisted), "every frame passes the code pattern: " + string.Join(" | ", crash.Frames!));
         Single(lines, "session.start");
@@ -262,12 +263,12 @@ internal static class AppRecordTests
             string? said;
             do said = child.StandardOutput.ReadLine(); while (said is not null and not "HOLDING");
             Equal("HOLDING", said, "the child holds");
-            using (var beside = new AppRecord(folder, "0.1.0")) beside.Flush();
+            using (var beside = new AppRecord(folder)) beside.Flush();
             True(Read(folder).All(line => line.Event != "session.lost"), "a session that runs is not lost");
         }
         finally { child.Kill(entireProcessTree: true); child.WaitForExit(); }
-        using (var next = new AppRecord(folder, "0.1.0")) next.Flush();
-        using (var later = new AppRecord(folder, "0.1.0")) later.Flush();
+        using (var next = new AppRecord(folder)) next.Flush();
+        using (var later = new AppRecord(folder)) later.Flush();
         var lines = Read(folder);
         string killed = lines.First(line => line.Event == "session.start").Session!;
         Equal(killed, Single(lines, "session.lost").LostSession, "the lost session");
@@ -298,7 +299,7 @@ internal static class AppRecordTests
     {
         string folder = NewFolder();
         const int cap = 4096;
-        using (var record = new AppRecord(folder, "0.1.0", null, cap))
+        using (var record = new AppRecord(folder, null, cap))
             for (int i = 0; i < 200; i++) { record.Write(new AppRecordLine { Event = "probe.cap" }); record.Flush(); }
         var files = new DirectoryInfo(folder).GetFiles();
         Equal(2, files.Length, "files");
@@ -323,8 +324,8 @@ internal static class AppRecordTests
         {
             for (int i = 0; i < lines; i++) { record.Write(new AppRecordLine { Event = "probe.cap" }); record.Flush(); }
         }
-        using var first = new AppRecord(folder, "0.1.0", null, cap);
-        using var second = new AppRecord(folder, "0.1.0", null, cap);
+        using var first = new AppRecord(folder, null, cap);
+        using var second = new AppRecord(folder, null, cap);
         Fill(first, 60);
         True(File.Exists(older), "there is an older file to lock");
         // A program that lets nobody read the older file, and one that only refuses its replacement, as a scanner does.
@@ -356,7 +357,7 @@ internal static class AppRecordTests
     {
         const int cap = 4096;
         string folder = NewFolder();
-        using (var record = new AppRecord(folder, "0.1.0", null, cap))
+        using (var record = new AppRecord(folder, null, cap))
         {
             for (int i = 0; i < 400; i++) record.Write(new AppRecordLine { Event = "probe.batch" });
             record.Flush();
@@ -368,7 +369,7 @@ internal static class AppRecordTests
         {
             folder = NewFolder();
             File.WriteAllText(Path.Combine(folder, name), string.Concat(Enumerable.Repeat("{}\n", 5 * cap)));
-            using (var record = new AppRecord(folder, "0.1.0", null, cap)) record.Flush();
+            using (var record = new AppRecord(folder, null, cap)) record.Flush();
             WithinBudget(folder, cap, "after opening beside a large " + name);
             Equal("session.start,session.end", string.Join(",", Read(folder).Select(line => line.Event)), "the lines are written");
         }
@@ -394,8 +395,8 @@ internal static class AppRecordTests
             };
             child.BeginOutputReadLine();
             if (!child.WaitForExit(30_000)) { child.Kill(entireProcessTree: true); throw new TimeoutException(mode + " did not exit"); }
+            child.WaitForExit();   // the output has drained
             var after = reached == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(reached);
-            child.WaitForExit();
             return (child.ExitCode, error.Result, output.ToString(), after);
         }
         var without = Of("", record: false);
@@ -430,7 +431,7 @@ internal static class AppRecordTests
             Equal(0, RunChild(Child(mode, folder)), "exit code");
             File.SetAttributes(file, FileAttributes.Normal);
             True(Read(folder).All(line => line.Event != "session.end"), mode + ": the end was not written, or the check proves nothing");
-            using (var next = new AppRecord(folder, "0.1.0")) next.Flush();
+            using (var next = new AppRecord(folder)) next.Flush();
             var lines = Read(folder);
             Equal(lines[0].Session, Single(lines, "session.unknown").LostSession, mode + ": the session");
             True(lines.All(line => line.Event != "session.lost"), mode + ": a clean end is not a loss");
@@ -441,20 +442,36 @@ internal static class AppRecordTests
     {
         string folder = NewFolder();
         const int cap = 4096;
-        using var quiet = new AppRecord(folder, "0.1.0", null, cap);
+        using var quiet = new AppRecord(folder, null, cap);
         quiet.Flush();
-        using var busy = new AppRecord(folder, "0.1.0", null, cap);
+        using var busy = new AppRecord(folder, null, cap);
         for (int i = 0; i < 300; i++) { busy.Write(new AppRecordLine { Event = "probe.cap" }); busy.Flush(); }
         var held = new[] { AppRecord.PreviousFileName, AppRecord.FileName }
             .SelectMany(name => File.ReadAllLines(Path.Combine(folder, name))).Select(text => JsonSerializer.Deserialize<AppRecordLine>(text, Json)!);
         True(held.Any(line => line.Event == "session.start" && line.Session == quiet.Session), "the live session's start is still in the record");
         WithinBudget(folder, cap, "with the start written again");
+
+        // Start lines that something else put in the old file: only one of this record's own shape is copied.
+        folder = NewFolder();
+        string Start(char session, string rest) => "{\"v\":1,\"atUtc\":\"2026-12-31T00:00:00+00:00\",\"session\":\"" + new string(session, 32) +
+            "\",\"seq\":1,\"event\":\"session.start\"" + rest + "}\n";
+        using (var record = new AppRecord(folder, null, cap))
+        {
+            record.Flush();
+            File.WriteAllText(Path.Combine(folder, AppRecord.PreviousFileName), Start('a', ",\"appVersion\":\"Alice\"") +
+                Start('b', ",\"frames\":[\"Wing.Alice+IL_0000\"]") + Start('c', ",\"appVersion\":\"0.1.0\""));
+            for (int i = 0; i < 40; i++) { record.Write(new AppRecordLine { Event = "probe.cap" }); record.Flush(); }
+        }
+        string all = File.ReadAllText(Path.Combine(folder, AppRecord.PreviousFileName)) + File.ReadAllText(Path.Combine(folder, AppRecord.FileName));
+        True(all.Contains(new string('c', 32), StringComparison.Ordinal), "a start line of the record's shape is copied");
+        True(!all.Contains("Alice", StringComparison.Ordinal), "a foreign name is not copied");
+        Equal(2L, Single(Read(folder), "session.end").Dropped, "the lines that were not copied are counted");
     }
 
     private static void UnreadableSwitch()
     {
         string folder = NewFolder();
-        using (var record = new AppRecord(folder, "0.1.0", null, AppRecord.MaxBytes, at => { if (at == "switch") throw new UnauthorizedAccessException(); }))
+        using (var record = new AppRecord(folder, null, AppRecord.MaxBytes, at => { if (at == "switch") throw new UnauthorizedAccessException(); }))
         { record.Flush(); record.Crash(new InvalidOperationException()); }
         Equal(0, Directory.GetFileSystemEntries(folder).Length, "files in the folder");
     }
@@ -467,7 +484,7 @@ internal static class AppRecordTests
         File.WriteAllText(Path.Combine(folder, AppRecord.FileName),
             Start(noStart, ",\"processId\":" + Environment.ProcessId) + Start(nothing, "") + Start(gone, dead) + Start(unmarked, dead));
         File.WriteAllText(Path.Combine(folder, AppRecord.MarkerPrefix + gone), "");
-        using (var record = new AppRecord(folder, "0.1.0")) record.Flush();
+        using (var record = new AppRecord(folder)) record.Flush();
         var lines = Read(folder);
         Equal(gone, Single(lines, "session.lost").LostSession, "the session that is known to be gone");
         Equal(unmarked, Single(lines, "session.unknown").LostSession, "the session with no marker");
@@ -505,7 +522,7 @@ internal static class AppRecordTests
         il.Emit(System.Reflection.Emit.OpCodes.Newobj, error.GetConstructor(Type.EmptyTypes)!);
         il.Emit(System.Reflection.Emit.OpCodes.Throw);
         string folder = NewFolder();
-        using (var record = new AppRecord(folder, "0.1.0"))
+        using (var record = new AppRecord(folder))
             try { thrower.CreateDelegate<Action>()(); }
             catch (Exception caught) { record.Crash(caught); }
         var crash = Single(Read(folder), "app.crash");
@@ -515,7 +532,7 @@ internal static class AppRecordTests
 
         // A compiled type of neither the product, .NET nor the UI toolkit, and text that a caller hands in as a type or a frame.
         folder = NewFolder();
-        using (var record = new AppRecord(folder, "0.1.0"))
+        using (var record = new AppRecord(folder))
         {
             record.Write(new AppRecordLine { Event = "probe.names", ExceptionType = "Wing.Alice", CauseType = "Orca", Frames = ["Wing.Alice+IL_0000"] });
             record.Crash(new Xunit.Sdk.XunitException("x"));
@@ -523,17 +540,29 @@ internal static class AppRecordTests
         var written = Single(Read(folder), "probe.names");
         Equal("unlisted unlisted unlisted", $"{written.ExceptionType} {written.CauseType} {written.Frames![0]}", "a caller's names");
         Equal(AppRecord.Unlisted, Single(Read(folder), "app.crash").ExceptionType, "a type of another assembly");
+
+        // An assembly that takes a name of the product's, and did not come from the product's files.
+        var built = new System.Reflection.Emit.PersistedAssemblyBuilder(new AssemblyName("CfdWorkbench.Alice"), typeof(object).Assembly);
+        var alice = built.DefineDynamicModule("CfdWorkbench.Alice").DefineType("CfdWorkbench.Alice.AliceError", TypeAttributes.Public, typeof(Exception));
+        alice.DefineDefaultConstructor(MethodAttributes.Public);
+        alice.CreateType();
+        using var bytes = new MemoryStream();
+        built.Save(bytes);
+        folder = NewFolder();
+        using (var record = new AppRecord(folder))
+            record.Crash(Activator.CreateInstance(Assembly.Load(bytes.ToArray()).GetType("CfdWorkbench.Alice.AliceError", throwOnError: true)!));
+        Equal(AppRecord.Unlisted, Single(Read(folder), "app.crash").ExceptionType, "a type that only takes the product's name");
     }
 
     private static void Off()
     {
         string folder = NewFolder();
         File.WriteAllText(Path.Combine(folder, AppRecord.OffFileName), "");
-        using (var record = new AppRecord(folder, "0.1.0")) { record.Flush(); record.Crash(new InvalidOperationException()); }
+        using (var record = new AppRecord(folder)) { record.Flush(); record.Crash(new InvalidOperationException()); }
         Equal(1, Directory.GetFileSystemEntries(folder).Length, "only the switch is in the folder");
 
         File.Delete(Path.Combine(folder, AppRecord.OffFileName));
-        using (var record = new AppRecord(folder, "0.1.0"))
+        using (var record = new AppRecord(folder))
         {
             record.Flush();
             File.WriteAllText(Path.Combine(folder, AppRecord.OffFileName), "");
@@ -551,7 +580,7 @@ internal static class AppRecordTests
         var line = new AppRecordLine { Event = text, Frames = [text] };
         var properties = typeof(AppRecordLine).GetProperties(BindingFlags.Instance | BindingFlags.Public).Where(p => p.PropertyType == typeof(string)).ToArray();
         foreach (var property in properties) property.SetValue(line, text);
-        using (var record = new AppRecord(folder, "0.1.0")) { record.Write(line); record.Flush(); }
+        using (var record = new AppRecord(folder)) { record.Write(line); record.Flush(); }
         string written = File.ReadAllText(Path.Combine(folder, AppRecord.FileName));
         True(!written.Contains("brief", StringComparison.Ordinal) && !written.Contains("someone", StringComparison.Ordinal), "no text value got through: " + written);
         // The session is stamped by the record, so it is the one text property that is not the planted text.
@@ -568,7 +597,7 @@ internal static class AppRecordTests
         AppRecordLine Crash(string code, Func<string?> lastEvent)
         {
             string folder = NewFolder();
-            using (var record = new AppRecord(folder, "0.1.0", lastEvent)) record.Crash(new CfdWorkbench.Core.ContractError(code));
+            using (var record = new AppRecord(folder, lastEvent)) record.Crash(new CfdWorkbench.Core.ContractError(code));
             True(!File.ReadAllText(Path.Combine(folder, AppRecord.FileName)).Contains(foil, StringComparison.OrdinalIgnoreCase), "the foil's name is not in the record");
             return Single(Read(folder), "app.crash");
         }

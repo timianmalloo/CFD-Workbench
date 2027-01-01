@@ -45,7 +45,7 @@ internal static class AppRecording
         try
         {
             if (AppRecord.ProductFolder(environment) is not { } folder) return null;
-            var record = new AppRecord(folder, App.AppVersion, () => ShellEvents.LastName, AppRecord.MaxBytes, boundary);
+            var record = new AppRecord(folder, () => ShellEvents.LastName, AppRecord.MaxBytes, boundary);
             TaskScheduler.UnobservedTaskException += (_, e) => record.Unobserved(e.Exception);
             return record;
         }
