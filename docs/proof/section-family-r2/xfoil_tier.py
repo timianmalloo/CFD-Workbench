@@ -78,10 +78,10 @@ def drag(contour, re, n, trip, targets, guess, both=False):
         third = None
         for t in targets:
             a, b = out[t], other[t]
-            if both and (a is None or b is None):
+            # The finer walk goes up, so it can stand for the walk up only: no walk down, no value.
+            if both and a is None and b:
                 third = third if third is not None else process(contour, re, n, trip, fine)[0]
-                c = between(third, t)
-                a, b = (a or c, b or (c if a else None)) if c else (None, None)
+                a = between(third, t)
             if both:
                 out[t] = a if a and b and abs(math.log(a[0] / b[0])) <= SAME_LN and abs(a[2] - b[2]) * .11 <= SAME_CL else None
             else:

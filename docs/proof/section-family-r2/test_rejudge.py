@@ -1,4 +1,5 @@
-"""A shape whose fast drag has no answer is cannot tell: rejudge names it and goes on.
+"""A shape whose fast drag has no answer is cannot tell: rejudge names it and goes on. An XFOIL point of the whole rule
+without a walk down in angle is missing: the finer walk up does not stand in for it.
 
     py -3.15 docs/proof/section-family-r2/test_rejudge.py
 """
@@ -12,8 +13,16 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 import rule
 import search
+import xfoil_tier
 
 KEY = (10, 1.0, 2, 0.0)
+
+
+def without(broken):
+    """drag() with both directions asked, when the walk whose command ends with `broken` gives nothing."""
+    good = [(0.0, 0.0, .01, -.05, .5, .5), (0.5, 0.4, .01, -.05, .5, .5)]
+    xfoil_tier.process = lambda c, re, n, trip, sequence, keep=(): ([] if sequence[0].endswith(broken) else good, {})
+    return xfoil_tier.drag(None, 1e6, 2, False, [.2], lambda cl: 0., True)[.2]
 
 
 def main():
@@ -36,7 +45,9 @@ def main():
     for name, ok in (("names the shape and the point", named == [f"bare: cannot tell, 1 fast cd missing, first {KEY}"]),
                      ("counted as cannot tell only", "in both rules 0, in neither 0" in zone0 and "cannot tell 1" in zone0),
                      ("not a gain", zone0.endswith("none")),
-                     ("a complete shape is still scored", "in both rules 1" in zone1 and "cannot tell 0" in zone1)):
+                     ("a complete shape is still scored", "in both rules 1" in zone1 and "cannot tell 0" in zone1),
+                     ("no walk down: the point is missing", without("-0.25") is None),
+                     ("no first walk up: the finer one stands for it", without(" 0.25") is not None)):
         fails += not ok
         print("PASS" if ok else "FAIL", name)
     print(fails, "failed")

@@ -146,8 +146,48 @@ def margins(suction):
     return tuple(min(PLACES[k][0] / max(-v, 1e-9) for k, v in suction.items() if PLACES[k] == kind) for kind in (STEADY, SHORT))
 
 
+def used(zone, s, new):
+    """(name, where, value) of every value of one side that the rule reads: of today less than of the new shape."""
+    if zone != 2:
+        for key in GRID:
+            for m in METHODS:
+                yield f"drag of {m}", f" at {key}", s["points"].get(key, {}).get(m)
+    for n in NCRITS:
+        for m in METHODS:
+            yield f"greatest lift at Ncrit {n}, {m}", "", (s["peaks"].get((n, m)) or [None])[0]
+    yield "thickness", "", s.get("tc")
+    yield "bending inertia", "", s.get("ixx")
+    if not new:
+        return
+    if zone == 0:
+        for n in NCRITS:
+            yield f"lift one degree later at Ncrit {n}", "", (s["peaks"].get((n, "clean")) or [None, None])[1]
+    yield "confidence", "", s.get("conf")
+    yield "fit error", "", s.get("fit")
+    for v in s.get("cm") or [None]:
+        yield "moment", "", v
+    for name in SUCTION:
+        yield f"suction at {name}", "", (s.get("suction") or {}).get(name)
+    yield "reversed flow", " (attached flow in the drop)", s.get("reversed")
+    yield "edge", "", s.get("gap_mm")
+    if zone != 2:
+        yield "thickness at 90 % chord", "", s.get("t90mm")
+
+
+def absent(zone, today, new):
+    """The first value that the rule reads and that is not a finite number, by name; None when all are there."""
+    for side, s, is_new in (("today", today, False), ("new", new, True)):
+        for name, where, v in used(zone, s, is_new):
+            if not number(v):
+                return f"{name} of {side}{where}"
+    return None
+
+
 def judge(zone, today, new, null="null holds"):
     """The one word. The tip (zone 2) is judged by lift and thickness; its drag is not judged."""
+    hole = absent(zone, today, new)
+    if hole:  # before any refusal: a shape that cannot be read is not a loss either
+        return dict(parts={}, refused=[], open=[hole], word="cannot tell", reason="missing or not finite: " + hole)
     parts = {"lift": lift(today, new)}
     if zone != 2:
         parts["drag"], parts["thickness"] = drag(today, new), thickness(today, new)
@@ -240,6 +280,33 @@ def selftest():
     check("7 % less drag, 0.12 less lift", judge(0, today, sample(.93, peak=1.46)), "cannot tell", "worse")
     check("tip, 7 % less drag only", judge(2, sample(tc=.084), sample(.93, tc=.084)), "tie")
     check("tip, 7 % thicker", judge(2, sample(tc=.084), sample(tc=.090)), "gain", "thickness")
+    # A value that the rule uses and that is not there: cannot tell, with its name. Every field x every bad value x each side.
+    def put(s, path, v):
+        for k in path[:-1]:
+            s[k] = s[k].copy()
+            s = s[k]
+        s[path[-1]] = v
+    fields = [(("points", key, m), f"drag of {m}", "both") for m in METHODS]
+    fields += [(("peaks", (n, m), 0), f"greatest lift at Ncrit {n}, {m}", "both") for n in NCRITS for m in METHODS]
+    fields += [(("tc",), "thickness", "both"), (("ixx",), "bending inertia", "both")]
+    fields += [(("peaks", (n, "clean"), 1), f"lift one degree later at Ncrit {n}", "new") for n in NCRITS]
+    fields += [((name,), word, "new") for name, word in (("conf", "confidence"), ("fit", "fit error"), ("reversed", "reversed flow"),
+                                                         ("gap_mm", "edge"), ("t90mm", "thickness at 90 % chord"))]
+    fields += [(("cm", 1), "moment", "new")] + [(("suction", n), f"suction at {n}", "new") for n in SUCTION]
+    for path, word, sides in fields:
+        for side in ("today", "new") if sides == "both" else ("new",):
+            for label, v in (("NaN", math.nan), ("None", None), ("infinite", math.inf)):
+                pair = {"today": sample(), "new": sample(.93)}
+                s = pair[side]
+                s["peaks"] = {k: list(q) for k, q in s["peaks"].items()}
+                s["points"] = {k: dict(q) for k, q in s["points"].items()}
+                put(s, path, v)
+                name = f"{label} {word} of {side}"
+                try:
+                    got = judge(0, pair["today"], pair["new"])
+                except Exception as e:
+                    got = dict(word="raised", reason=type(e).__name__)
+                check(name, got, "cannot tell", f"{word} of {side}")
     for name, s, want in (("null at 0", sample(), "null holds"), ("null at 2.1 %", sample(.979), "stop"),
                           ("null with a missing point", one(sample(), key, "trip", None), "missing")):
         got = null_word(today, s)
