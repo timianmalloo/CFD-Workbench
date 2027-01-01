@@ -159,7 +159,8 @@ public static class StudioExplainBuilder
     {
         ArgumentNullException.ThrowIfNull(decision);
         string Text(StudioExplainScalarFact fact) => format?.Invoke(fact) ?? FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}");
-        string Line(StudioExplainScalarFact fact) => $"{(fact.Name == "Takeoff" ? "Lowest speed" : fact.Name)} {Text(fact)}";   // the older name of the same number
+        // Until 2027 the takeoff speed was estimated at 8 degrees of wing angle. That is another number than the lowest speed of today.
+        string Line(StudioExplainScalarFact fact) => $"{fact.Name} {Text(fact)}{(fact.Name == "Takeoff" ? ", by an earlier method; not comparable with a lowest speed" : "")}"; // COPY-2373
         var lines = new List<string>();
         var facts = decision.KeyMetrics ?? [];
         var local = facts.Where(f => f.Source == "local").ToArray();

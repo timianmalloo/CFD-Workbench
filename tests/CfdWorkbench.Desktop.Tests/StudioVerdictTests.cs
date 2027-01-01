@@ -49,12 +49,12 @@ internal static class StudioVerdictTests
     }
 
     /// <summary>A seeded downwind wing with a brief of its own speeds.</summary>
-    internal static void WithSeed(string brief, Action<WorkbenchController, StudioWorkspaceView> check, string preset = "downwind") => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    internal static void WithSeed(string brief, Action<WorkbenchController, StudioWorkspaceView> check, string preset = "downwind", bool forget = true) => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
     {
         Do(studio, $"/seed {preset} --acknowledge-flagged");
         if (brief.Length > 0) Do(studio, "/wing brief " + brief);
         StudioDesktopTests.WaitIdle(controller, studio);
-        StudioWorkspaceView.ForgetVerdicts();   // these checks look at a run, so none is known from an earlier check
+        if (forget) StudioWorkspaceView.ForgetVerdicts();   // these checks look at a run, so none is known from an earlier check
         check(controller, studio);
     });
 

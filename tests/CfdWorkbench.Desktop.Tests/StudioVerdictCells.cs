@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -9,6 +10,7 @@ using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Studio;
@@ -27,7 +29,22 @@ internal static class StudioVerdictCells
     private const string Words = "wingfoil race, 91 kg rider, 7 kg kit, 10 to 18 kn, salt water 22 °C, depth 47 cm, max span 951 mm, area 903 cm2, AR between 9 and 11, tip chord less than 31% of root chord, root chord 133 mm, cavitation above 27 kn";
 
     /// <summary>One change of one field. <paramref name="Shows"/> names the consumers that must hold the new value when the window is idle.</summary>
-    private sealed record Row(string Name, string[] Covers, string Command, string[] Old, params (string Consumer, string Token)[] Shows);
+    private sealed record Row(string Name, string[] Covers, string Command, string[] Old, params (string Consumer, string Token)[] Shows)
+    {
+        /// <summary>The limits of the walkthrough that this brief does not state, beside those of <see cref="NeverStated"/>.</summary>
+        public string[] Defaults { get; init; } = [];
+        /// <summary>Those of <see cref="NeverStated"/> that this brief does state.</summary>
+        public string[] States { get; init; } = [];
+        /// <summary>The first words do not name this value, so the document keeps it when they are typed again.</summary>
+        public bool Stays { get; init; }
+    }
+
+    /// <summary>The words give a range and no cruise speed, and the thickness and the washout are not in them.</summary>
+    private static readonly string[] NeverStated = [nameof(InfeasibleGrillInput.CruiseSpeedKnots), nameof(InfeasibleGrillInput.RootThicknessPercent), nameof(InfeasibleGrillInput.WashoutDeg)];
+    private static readonly string[] Ratio = [nameof(InfeasibleGrillInput.MinAspectRatio), nameof(InfeasibleGrillInput.MaxAspectRatio)];
+
+    /// <summary>The same flags behind words that give the older value: the third route beside the words alone and the flags alone.</summary>
+    private static Row Mixed(Row typed) => typed with { Name = typed.Name.Replace(", by flag", ", by words and flag", StringComparison.Ordinal), Command = typed.Command.Replace("/wing brief ", $"/wing brief {Words} ", StringComparison.Ordinal) };
 
     private static Row Typed(string name, string[] covers, string flags, string[] old, params (string, string)[] shows) => new(name + ", by flag", covers, "/wing brief " + flags, old, shows);
 
@@ -38,41 +55,50 @@ internal static class StudioVerdictCells
     }
 
     private static readonly string[] OldRider = ["91 kg", "98 kg", "961 N"], OldKit = ["98 kg", "961 N", "7 kg gear"], OldSpeeds = ["10 to 18 kn", "18 kn", "13.5 kn"];
-    private static readonly string[] OldSpan = ["951 mm", "0.951"], OldArea = ["903 cm2", "0.0903"], OldRatio = ["AR >= 9", "AR <= 11"];
+    private static readonly string[] OldSpan = ["951 mm", "0.951"], OldArea = ["903 cm2", "0.0903"], OldRatio = ["AR >= 9", "AR <= 11", "AR 9–11"];
 
     private static (string, string)[] Load(double kilograms) =>
-        [("point line", $"{kilograms:0} kg"), ("rows", $"{kilograms:0} kg"), ("scorecard", $"(load {kilograms * GoalStateVersion.StandardGravity:0} N)"), ("/analyze", $"{kilograms:0} kg"), ("council brief", $"\"LoadN\":{(int)(kilograms * GoalStateVersion.StandardGravity)}")];
+        [("point line", $"{kilograms:0} kg"), ("rows", $"{kilograms:0} kg"), ("scorecard", $"(load {kilograms * GoalStateVersion.StandardGravity:0} N)"), ("/analyze", $"{kilograms:0} kg"), ("walkthrough", $"evaluated: {kilograms:0} kg ("), ("council brief", $"\"LoadN\":{(int)(kilograms * GoalStateVersion.StandardGravity)}")];
     private static (string, string)[] Speed(string knots) => [("point line", knots + " kn"), ("preview", knots + " kn"), ("/analyze", knots + " kn"), ("decision", knots + " kn")];
     private static (string, string)[] Water(string shown, string density) => [("point line", shown), ("/analyze", shown), ("preview", density), ("decision", density == "fresh" ? "" : Regex.Match(shown, "[0-9]+ °C").Value)];
     private static (string, string)[] Depth(string metres) => [("rows", metres), ("/analyze", metres), ("preview", "depth " + metres), ("council brief", "\"DepthM\":" + metres.Split(' ')[0])];
     private static (string, string)[] Size(string shown) => [("scorecard", shown), ("table", shown), ("/explain", shown)];
 
-    private static readonly Row[] Rows =
+    private static readonly Row[] ByFlag =
     [
         Typed("rider mass", ["MassKg", "Load", "RiderMass"], "--mass-kg 83", OldRider, [.. Load(90), ("intent", "83 kg"), .. Size("83 kg")]),
         Typed("kit mass", ["KitKg", "KitMass"], "--mass-kg 91 --kit-kg 12", OldKit, Load(103)),
-        Typed("load in newtons", ["LoadN"], "--load-n 777", [.. OldRider, "91.0"], ("point line", "79.2 kg"), ("scorecard", "(load 777 N)")),
-        Typed("one speed above the older limit of the preview", ["SpeedsKn", "Speeds"], "--speeds-kn 50", OldSpeeds, Speed("50")),
-        Typed("two speeds", ["SpeedsKn"], "--speeds-kn 12,16", OldSpeeds, Speed("12")),
+        Typed("load in newtons", ["LoadN"], "--load-n 777", [.. OldRider, "91.0"], ("point line", "79.2 kg"), ("scorecard", "(load 777 N)"), ("walkthrough", "evaluated: 79.2 kg (")),
+        Typed("one speed above the older limit of the preview", ["SpeedsKn", "Speeds"], "--speeds-kn 50", OldSpeeds, [.. Speed("50"), ("walkthrough", "50 kn")]) with { Defaults = [nameof(InfeasibleGrillInput.TakeoffSpeedKnots)], States = [nameof(InfeasibleGrillInput.CruiseSpeedKnots)] },
+        Typed("two speeds", ["SpeedsKn"], "--speeds-kn 12,16", OldSpeeds, [.. Speed("12"), ("walkthrough", "12–16 kn")]),
+        Typed("two speeds beside each other", ["SpeedsKn"], "--speeds-kn 16,17.5", [.. OldSpeeds, "22 kn"], ("walkthrough", "16–17.5 kn")),
         Typed("depth", ["DepthM", "Depth"], "--depth-m 0.63", ["0.47", "47 cm"], Depth("0.63 m")),
-        Typed("span limit", ["MaxSpanM", "Span"], "--max-span-m 0.877", [.. OldSpan, .. OldRatio], [.. Size("877 mm"), ("intent", "877 mm")]),
-        Typed("area limit", ["TargetAreaM2", "Area"], "--area-cm2 777", [.. OldArea, .. OldRatio], Size("777 cm2")),
-        Typed("tip ratio", ["Taper", "TipChordRatio"], "--taper 0.44", ["0.31", "31%"], ("scorecard", "0.44")),
+        Typed("span limit", ["MaxSpanM", "Span"], "--max-span-m 0.877", [.. OldSpan, .. OldRatio], [.. Size("877 mm"), ("intent", "877 mm"), ("walkthrough", "877 mm")]) with { Defaults = Ratio },
+        Typed("area limit", ["TargetAreaM2", "Area"], "--area-cm2 777", [.. OldArea, .. OldRatio], [.. Size("777 cm2"), ("walkthrough", "777 cm²")]) with { Defaults = Ratio },
+        Typed("tip ratio", ["Taper", "TipChordRatio"], "--taper 0.44", ["0.31", "31%"], ("scorecard", "0.44"), ("walkthrough", "taper 0.44")),
         Typed("discipline", ["Discipline"], "--discipline surf", ["wingfoil-race"], Size("surf")),
+    ];
+
+    private static readonly Row[] Rows =
+    [
+        // A flag alone and the same flag behind words ask one question, so beside each other its verdict is worked out once.
+        .. ByFlag.SelectMany(row => new[] { row, Mixed(row) }),
 
         Said("rider mass", ["RiderMass", "NaturalBriefText", "DocumentHash", "CompiledHash"], "91 kg", "83 kg", OldRider, [.. Load(90), ("intent", "83 kg"), .. Size("83 kg")]),
         Said("kit mass", ["KitMass"], "7 kg", "12 kg", OldKit, Load(103)),
-        Said("range", ["Speeds", "TakeoffSpeed", "TopSpeed"], "10 to 18 kn", "11 to 12 kn", OldSpeeds, Speed("12")),
-        Said("cruise", ["CruiseSpeed"], "10 to 18 kn", "cruise 16 kn", OldSpeeds, Speed("16")),
+        Said("range", ["Speeds", "TakeoffSpeed", "TopSpeed"], "10 to 18 kn", "11 to 12 kn", OldSpeeds, [.. Speed("12"), ("walkthrough", "11–12 kn")]),
+        Said("cruise", ["CruiseSpeed"], "10 to 18 kn", "cruise 16 kn", OldSpeeds, [.. Speed("16"), ("walkthrough", "16 kn cruise")]) with { Defaults = [nameof(InfeasibleGrillInput.TakeoffSpeedKnots), nameof(InfeasibleGrillInput.TopSpeedKnots)], States = [nameof(InfeasibleGrillInput.CruiseSpeedKnots)] },
         Said("water temperature", ["Water", "WaterTemperature"], "water 22 °C", "water 14 °C", ["22 °C"], Water("14 °C", "1026")),
         Said("water kind", ["Water"], "salt water 22 °C", "fresh water 22 °C", ["salt water"], Water("fresh water, 22 °C", "998")),
         Said("depth", ["Depth"], "depth 47 cm", "depth 63 cm", ["0.47", "47 cm"], Depth("0.63 m")),
-        Said("span limit", ["Span", "Limits"], "951 mm", "933 mm", OldSpan, [.. Size("933 mm"), ("intent", "933 mm")]),
-        Said("area limit", ["Area"], "903 cm2", "877 cm2", OldArea, Size("877 cm2")),
-        Said("aspect ratio", ["AspectRatio"], "between 9 and 11", "between 8 and 12", OldRatio, Size("AR >= 8")),
-        Said("tip ratio", ["TipChordRatio"], "31%", "44%", ["0.31", "31%"], ("scorecard", "0.44")),
+        Said("span limit", ["Span", "Limits"], "951 mm", "933 mm", OldSpan, [.. Size("933 mm"), ("intent", "933 mm"), ("walkthrough", "933 mm")]),
+        Said("area limit", ["Area"], "903 cm2", "877 cm2", OldArea, [.. Size("877 cm2"), ("walkthrough", "877 cm²")]),
+        Said("aspect ratio", ["AspectRatio"], "between 9 and 11", "between 8 and 12", OldRatio, [.. Size("AR >= 8"), ("walkthrough", "AR 8–12")]),
+        Said("tip ratio", ["TipChordRatio"], "31%", "44%", ["0.31", "31%"], ("scorecard", "0.44"), ("walkthrough", "taper 0.44")),
         Said("tip chord", ["TipChord"], "tip chord less than 31% of root chord", "tip chord less than 44 mm", []),
         Said("root chord", ["RootChord"], "133 mm", "144 mm", ["133"]),
+        // The last one of its window, because its value stays in the document.
+        new("root thickness, by words", ["RootThickness"], $"/wing brief {Words}, root thickness 12 %", [], ("walkthrough", "12 % t/c")) { States = [nameof(InfeasibleGrillInput.RootThicknessPercent)], Stays = true },
         Said("cavitation speed", ["Cavitation"], "27 kn", "24 kn", ["27 kn", "27.0 kn"], ("intent", "24 kn"), ("pressure screen", "24 kn")),
 
         new("the bytes of the wing, by an edit", ["WingHash"], "/edit tip-chord 44mm", []),
@@ -83,7 +109,7 @@ internal static class StudioVerdictCells
     private static readonly Dictionary<string, string> Nowhere = new()
     {
         ["FuselageMm"] = "the verdict is of the front wing alone", ["TeFloorMm"] = "a floor of the recipe", ["AllowThinTeOverride"] = "a floor of the recipe",
-        ["ThinTeOverrideReason"] = "a floor of the recipe", ["DefaultWater"] = "answers a question; the water itself is a field", ["RootThickness"] = "no surface beside the verdict shows it",
+        ["ThinTeOverrideReason"] = "a floor of the recipe", ["DefaultWater"] = "answers a question; the water itself is a field", 
         ["DropSpeed"] = "no surface beside the verdict shows it", ["SolvedPoint"] = "its own check, StudioVerdict_Cells_SolvedPoint", ["Local"] = "the same question without the solved point"
     };
 
@@ -100,8 +126,46 @@ internal static class StudioVerdictCells
             $"{flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps:0.##} kn, {flow.Provenance.AlphaDeg:0.00}°, {flow.Provenance.WaterRhoKgPerM3:0} kg/m3, depth {flow.Provenance.DepthRefMeters:0.##} m, {flow.Provenance.SurfaceHash[..8]}"),
         ["pressure screen"] = (_, s) => s.LatestLocalEvaluation is { Screens: { } screens } local ? StudioScreenWords.Pressure(screens, local.Point!.Load) : "",
         ["slice"] = (_, s) => s.FindControl<TextBlock>("SliceMetricsText")!.Text ?? "",
+        ["walkthrough"] = (_, s) => Walkthrough(s.WalkthroughInput()),
         ["council brief"] = (_, s) => s.ActiveWingBrief is { } brief ? JsonSerializer.Serialize(brief with { RawUserPrompt = null, WallMs = 0 }) : "",
     };
+
+    /// <summary>What the walkthrough of /analyze and /grill says of the brief, without the values that it only suggests.</summary>
+    private static string Walkthrough(InfeasibleGrillInput input)
+    {
+        var plan = InfeasibleParameterGriller.BuildPlan(input);
+        return string.Join("\n", plan.Questions.SelectMany(q => new[] { q.CurrentValueText, q.WhyItConflicts, Kept(q).Label }).Concat(plan.ResidualNotes).Append(plan.DiagnosisSummary).Append(InfeasibleParameterGriller.BriefLine(input)));
+    }
+
+    private static InfeasibleGrillOption Kept(InfeasibleGrillQuestion question) => question.Options.Single(o => o.OptionId.EndsWith("-keep", StringComparison.Ordinal));
+
+    /// <summary>The fields of the walkthrough, each with the field of the brief that changes it.</summary>
+    private static readonly Dictionary<string, string> Offered = new()
+    {
+        [nameof(InfeasibleGrillInput.Discipline)] = "Discipline", [nameof(InfeasibleGrillInput.RiderMassKg)] = "MassKg", [nameof(InfeasibleGrillInput.GearMassKg)] = "KitKg",
+        [nameof(InfeasibleGrillInput.MaxSpanMm)] = "MaxSpanM", [nameof(InfeasibleGrillInput.TargetAreaCm2)] = "TargetAreaM2", [nameof(InfeasibleGrillInput.MinAspectRatio)] = "AspectRatio",
+        [nameof(InfeasibleGrillInput.MaxAspectRatio)] = "AspectRatio", [nameof(InfeasibleGrillInput.TakeoffSpeedKnots)] = "SpeedsKn", [nameof(InfeasibleGrillInput.CruiseSpeedKnots)] = "SpeedsKn",
+        [nameof(InfeasibleGrillInput.TopSpeedKnots)] = "SpeedsKn", [nameof(InfeasibleGrillInput.SubmergenceMeters)] = "DepthM", [nameof(InfeasibleGrillInput.TipTaperRatio)] = "Taper",
+        [nameof(InfeasibleGrillInput.Water)] = "Water", [nameof(InfeasibleGrillInput.RootThicknessPercent)] = "RootThickness",
+    };
+    private static readonly string[] NotOfTheBrief = [nameof(InfeasibleGrillInput.WashoutDeg), nameof(InfeasibleGrillInput.FailureSummaries),
+        nameof(InfeasibleGrillInput.PreferImperialDisplay), nameof(InfeasibleGrillInput.Typed), nameof(InfeasibleGrillInput.NotStated), nameof(InfeasibleGrillInput.StatedSpeedsKn)];
+
+    /// <summary>The walkthrough of a brief calls a default what the brief does not state, and "keep" on every question sends the typed flags and nothing else.</summary>
+    private static List<string> Invented(Row row, InfeasibleGrillInput before, InfeasibleGrillInput input)
+    {
+        var red = new List<string>();
+        string[] defaults = [.. NeverStated.Except(row.States), .. row.Defaults];
+        if (!defaults.ToHashSet().SetEquals(input.NotStated)) red.Add($"defaults are {string.Join(", ", input.NotStated.Order())} in place of {string.Join(", ", defaults.Order())}");
+        foreach (var (field, source) in Offered.Where(o => row.Covers.Contains(o.Value)))
+            if (Equals(Value(field, before), Value(field, input)) && field != nameof(InfeasibleGrillInput.CruiseSpeedKnots)) red.Add($"{field} does not follow {source}");
+        var plan = InfeasibleParameterGriller.BuildPlan(input);
+        var answer = InfeasibleParameterGriller.CompileAdjustment(input, [.. plan.Questions.Select(q => new InfeasibleGrillChoice(q.QuestionId, q.Parameter, Kept(q).NumericValue))]);
+        string Flags(string command) => JsonSerializer.Serialize(StudioSlashCommandParser.Parse(command).Command is StudioSlashCommand.Wing { Brief: { } args } ? args with { NaturalBriefText = null } : new StudioWingBriefArgs());
+        if (Flags(answer.WingSlashCommand) != Flags(row.Command)) red.Add($"\"{answer.WingSlashCommand}\" is sent, and the person typed \"{row.Command.Replace(Words, "<words>", StringComparison.Ordinal)}\"");
+        return red;
+        static object? Value(string field, InfeasibleGrillInput of) => typeof(InfeasibleGrillInput).GetProperty(field)!.GetValue(of);
+    }
 
     private static string Of(StudioWorkspaceView studio, string name) => string.Join("\n", Texts(studio, name));
 
@@ -123,7 +187,7 @@ internal static class StudioVerdictCells
     public static void Run()
     {
         DesktopChecks.Check("StudioVerdict_Cells_EveryFieldAndEveryConsumerHasItsPlace", Complete);
-        foreach (var (part, rows) in Rows.Chunk(3).Index())
+        foreach (var (part, rows) in Rows.Chunk(4).Index())
             DesktopChecks.Check($"StudioVerdict_Cells_NoConsumerKeepsAnOlderValue_{part + 1}", () => EachRow(rows));
         DesktopChecks.Check("StudioVerdict_Cells_SolvedPoint", SolvedPoint);
         DesktopChecks.Check("StudioVerdict_Cells_AFailedPressureScreenEnds", FailedScreen);
@@ -131,7 +195,8 @@ internal static class StudioVerdictCells
 
     private const string Prose = "The wing glides well at the older point.";
 
-    private static void EachRow(Row[] rows) => WithSeed(Words, (controller, studio) =>
+    // The verdict of the first brief stays known: each row comes back to it. The rows ask other questions, and each of those is worked out.
+    private static void EachRow(Row[] rows) => WithSeed(Words, forget: false, check: (controller, studio) =>
     {
         var red = new List<string>();
         studio.SetRightSurface(StudioRightSurface.Verdict);
@@ -139,10 +204,13 @@ internal static class StudioVerdictCells
         foreach (var (name, text) in first) if (name != "details") Require(text.Length > 0, name + " shows something for the first brief");
         foreach (var row in rows)
         {
+            Require(!row.Stays || row == rows[^1], row.Name + " is the last row of its window");
             int before = red.Count;
+            var clock = Stopwatch.StartNew();
             void Red(string consumer, string when, string why) => red.Add($"{row.Name} x {consumer}, {when}: {why}");
             var older = studio.LatestLocalEvaluation!;
             var asked = studio.QuestionNow;
+            var offered = studio.WalkthroughInput();
             studio.PlantAssistantSummary(Prose);
             if (row.Covers is ["WingHash"] or ["SeedPresetId"]) StudioWorkspaceView.ForgetVerdicts();
             Do(studio, row.Command);
@@ -152,6 +220,7 @@ internal static class StudioVerdictCells
             var atOnce = Consumers.ToDictionary(c => c.Key, c => c.Value(controller, studio));
             studio.RecordDecision("edit", "applied", "a planted act", "A planted act.", null);
             string act = controller.ActiveSession.ReadStudioSession()!.Decisions![^1].DecisionId;
+            foreach (string why in Invented(row, offered, studio.WalkthroughInput())) Red("walkthrough", "at once", why);
             var idle = Settled(controller, studio);
             var newer = studio.LatestLocalEvaluation;
             if (newer is null) { Red("the verdict", "idle", "none stands"); continue; }
@@ -177,18 +246,21 @@ internal static class StudioVerdictCells
             if (Math.Abs(live.SpeedKnots - Math.Min(45, point.SpeedKn)) > 0.01 || Math.Abs(live.AlphaDeg - newer.AlphaDeg) > 0.01)
                 Red("live GPU start", "idle", $"{live.SpeedKnots:0.##} kn and {live.AlphaDeg:0.00}°, the verdict is at {point.SpeedKn} kn and {newer.AlphaDeg:0.00}°");
 
+            long read = clock.ElapsedMilliseconds;
             foreach (string difference in Reopened(controller, idle, question!)) Red("save and reopen", "idle", difference);
 
+            long reopened = clock.ElapsedMilliseconds;
             if (row.Covers is ["WingHash"]) Require(studio.ExecuteUndo(), "undo");
             else if (row.Covers is ["SeedPresetId"]) Do(studio, "/seed downwind --acknowledge-flagged");
             Do(studio, "/wing brief " + Words);
+            StudioDesktopTests.WaitIdle(controller, studio);
             if (row.Covers is not ["SeedPresetId"])
             {
-                var again = Settled(controller, studio);
-                foreach (string consumer in Consumers.Keys.Where(c => c != "summary" && again[c] != first[c])) Red(consumer, "the first brief again", Difference(first[consumer], again[consumer]));
+                var again = Consumers.ToDictionary(c => c.Key, c => c.Value(controller, studio));
+                foreach (string consumer in Consumers.Keys.Where(c => c != "summary" && !(row.Stays && c == "walkthrough") && again[c] != first[c])) Red(consumer, "the first brief again", Difference(first[consumer], again[consumer]));
                 if (studio.QuestionNow == asked && again["summary"] != Prose) Red("summary", "the first brief again", "the words of the assistant for this question are gone");
             }
-            Console.WriteLine($"ROW {row.Name}: {(red.Count == before ? "ok" : $"{red.Count - before} red")}");
+            Console.WriteLine($"ROW {row.Name}: {(red.Count == before ? "ok" : $"{red.Count - before} red")} ({read} ms read, {reopened - read} ms reopened, {clock.ElapsedMilliseconds - reopened} ms back)");
         }
         Require(red.Count == 0, $"{red.Count} cells\n" + string.Join("\n", red));
     });
@@ -196,7 +268,7 @@ internal static class StudioVerdictCells
     /// <summary>What a project shows that was saved and opened again, where it differs from the window that saved it.</summary>
     private static List<string> Reopened(WorkbenchController controller, Dictionary<string, string> idle, StudioVerdictQuestion question)
     {
-        string project = Path.Combine(Path.GetTempPath(), $"verdict-cells-{Guid.NewGuid():N}.cfdw.json");
+        string folder = TestTemp.NewDirectory("verdict-cells-"), project = Path.Combine(folder, "verdict.cfdw.json");
         try
         {
             Require(Wait(controller.SaveAsync(project)).Code == "OK", "the project is saved");
@@ -210,13 +282,13 @@ internal static class StudioVerdictCells
                 view.BindController(second);
                 view.SetRightSurface(StudioRightSurface.Verdict);
                 StudioDesktopTests.WaitIdle(second, view);
-                if (view.QuestionNow != question) return [$"the question: {view.QuestionNow} in place of {question}"];
+                if (view.QuestionNow != question) return [.. typeof(StudioVerdictQuestion).GetProperties().Where(p => p.Name != nameof(StudioVerdictQuestion.Local) && !Equals(p.GetValue(view.QuestionNow), p.GetValue(question))).Select(p => $"the question has {p.Name} {p.GetValue(view.QuestionNow)} in place of {p.GetValue(question)}")];
                 // The brief of the council is compiled by an act, and a reopened project waits for that act.
                 return [.. Consumers.Where(c => c.Key != "council brief").Select(c => (c.Key, Text: c.Value(second, view))).Where(c => c.Text != idle[c.Key]).Select(c => $"{c.Key}: {Difference(idle[c.Key], c.Text)}")];
             }
             finally { window.Close(); }
         }
-        finally { File.Delete(project); }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     private static bool Holds(string text, string token) => Regex.IsMatch(text, @"(?<![\d.])" + Regex.Escape(token) + @"(?!\d)");
@@ -263,15 +335,16 @@ internal static class StudioVerdictCells
     /// <summary>The lift stands, and then the pressure screen throws: that part says that it failed, and no surface goes on "working out".</summary>
     private static void FailedScreen()
     {
-        foreach (var error in new Exception[] { new InvalidOperationException("index 7 of 3"), new ContractError("STU-LOCAL-INPUT", "The accepted foil does not parse.") })
-            WithSeed(Words, (controller, studio) =>
+        WithSeed(Words, (controller, studio) =>
+        {
+            studio.SetRightSurface(StudioRightSurface.Verdict);
+            foreach (var (knots, error) in new (int, Exception)[] { (12, new InvalidOperationException("index 7 of 3")), (14, new ContractError("STU-LOCAL-INPUT", "The accepted foil does not parse.")) })
             {
-                studio.SetRightSurface(StudioRightSurface.Verdict);
                 studio.WorkScreens = (_, _, _) => throw error;
-                Do(studio, "/wing brief --speeds-kn 12");
+                Do(studio, $"/wing brief --speeds-kn {knots}");
                 StudioDesktopTests.WaitIdle(controller, studio);
                 string shown = Of(studio, "VerdictGoalRows"), told = Do(studio, "/analyze").ReceiptLine;
-                Require(studio.LatestLocalEvaluation is { Point.SpeedKn: 12, GlideLd: not null }, "the lift and the drag stand");
+                Require(studio.LatestLocalEvaluation is { GlideLd: not null } stands && stands.Point!.SpeedKn == knots, "the lift and the drag stand");
                 foreach (var (where, text) in new[] { ("the verdict", shown), ("/analyze", told) })
                     Require(!text.Contains("Working out", StringComparison.Ordinal) && text.Contains("pressure screen could not be worked out", StringComparison.Ordinal), $"{where} after a failed screen: {text}");
                 Require(!studio.IsWorkingOutVerdict && !studio.FindControl<Control>("VerdictBusyPanel")!.IsVisible, "the run has ended");
@@ -279,7 +352,8 @@ internal static class StudioVerdictCells
                 Do(studio, "/verdict --offline");
                 StudioDesktopTests.WaitIdle(controller, studio);
                 Require(studio.LatestLocalEvaluation?.Screens is not null && !Of(studio, "VerdictGoalRows").Contains("could not be worked out", StringComparison.Ordinal), "asked again, the screen stands");
-            });
+            }
+        });
     }
 
     /// <summary>
@@ -297,7 +371,7 @@ internal static class StudioVerdictCells
         ["VerdictRequest"] = "(the source itself)", ["latestLocalEval"] = "(the source itself)", ["LatestLocalEvaluation"] = "(the source itself)",
         ["DrawSoon"] = "(compares questions)", ["KeepVerdictCurrent"] = "(compares questions)", ["FailureNow"] = "(compares questions)", ["SyncFromController"] = "(starts a run)", ["LoadFlowBundle"] = "(starts a run)",
         ["WorkOutVerdictAsync"] = "(starts a run)", ["RunVerdictAsync"] = "(the run)", ["ShowVerdict"] = "(the run)", ["ShowVerdictProgress"] = "(the run)",
-        ["UpdateSliceCardReadout"] = "slice", ["WalkthroughInput"] = "/analyze", ["ResolveEffectiveStage2QuickAnswer"] = "(offers the brief for a solve)", ["PopulateStage2InteractiveOptions"] = "(offers the brief for a solve)",
+        ["UpdateSliceCardReadout"] = "slice", ["WalkthroughInput"] = "walkthrough", ["ResolveEffectiveStage2QuickAnswer"] = "(offers the brief for a solve)", ["PopulateStage2InteractiveOptions"] = "(offers the brief for a solve)",
         ["BriefDepthMeters"] = "(offers the brief for a solve)", ["BriefSpeedConflict"] = "(offers the brief for a solve)",
         ["RefreshPerformanceCurve"] = "(drawn again for each other verdict)", ["ShownProof"] = "(a gate of the shape and the shown verdict)", ["UngroundedVerdictNumerals"] = "(a gate of the shape and the shown verdict)",
         ["FinishSizingGate"] = "(the sizing of the shape)", ["PersistTurnToEnvelope"] = "(the sizing of the shape)", ["EndCandidateReview"] = "(the sizing of the shape)", ["CollectRenderedCopy"] = "(read by checks)",
@@ -310,6 +384,9 @@ internal static class StudioVerdictCells
         var fields = Properties(typeof(StudioVerdictQuestion)).Concat(Properties(typeof(StudioWingBriefArgs))).Concat(Enum.GetNames<WingLimitKind>()).Concat(Enum.GetNames<WingBriefField>()).ToHashSet();
         var covered = Rows.SelectMany(r => r.Covers).Concat(Nowhere.Keys).ToHashSet();
         Require(fields.SetEquals(covered), $"fields without a row: {string.Join(", ", fields.Except(covered))}; rows without a field: {string.Join(", ", covered.Except(fields))}");
+
+        var offers = Properties(typeof(InfeasibleGrillInput)).ToHashSet();
+        Require(offers.SetEquals(Offered.Keys.Concat(NotOfTheBrief)) && Offered.Values.All(covered.Contains), "fields of the walkthrough without a row: " + string.Join(", ", offers.Except(Offered.Keys.Concat(NotOfTheBrief))));
 
         string folder = Path.Combine(Path.GetDirectoryName(Here())!, "..", "..", "src", "CfdWorkbench.Desktop", "Studio");
         var readers = new HashSet<string>();

@@ -126,7 +126,7 @@ public static class StudioWave6GrillingAndChartsTests
                 analysis.Contains("Lift") && analysis.Contains("taper"), analysis);
         }
         True(StudioSlashCommandParser.Parse(card.CurrentAdjustment!.WingSlashCommand).Command is
-            StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: 8 }, "Adjusted command can be recalled from history");
+            StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: null }, "Adjusted command can be recalled from history; it holds the change, and the words keep what they state: " + card.CurrentAdjustment.WingSlashCommand);
         // The brief is words and no council is ready: Apply is refused, and the numbers run only by the person's own choice.
         card.CommitChoices();
         WaitStudio(studio.ActiveAdjustment);

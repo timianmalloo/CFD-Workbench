@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 
@@ -74,7 +75,18 @@ public sealed record InfeasibleGrillInput(
     double? WashoutDeg = null,
     IReadOnlyList<string>? FailureSummaries = null,
     bool PreferImperialDisplay = false,
-    WaterRecord? Water = null);
+    WaterRecord? Water = null)
+{
+    /// <summary>
+    /// The flags of the brief that stands. With them the answer holds these flags and the values that the person changed, and nothing else.
+    /// Null for a caller without a typed brief, whose answer holds every value.
+    /// </summary>
+    public StudioWingBriefArgs? Typed { get; init; }
+    /// <summary>The fields of this record whose value nobody stated. Each is called a default and is never sent as the person's.</summary>
+    public IReadOnlyList<string> NotStated { get; init; } = [];
+    /// <summary>The speeds that the person stated, the ends of a range with them, in order.</summary>
+    public IReadOnlyList<double> StatedSpeedsKn { get; init; } = [];
+}
 
 /// <summary>Ordered parameter-tradeoff walkthrough generated deterministically from physics bottlenecks.</summary>
 public sealed record InfeasibleGrillPlan(
@@ -177,75 +189,148 @@ public static class InfeasibleParameterGriller
             Water: request.Water ?? compiled?.Water);
     }
 
+    /// <summary>
+    /// The walkthrough of a typed brief. A value that the person stated comes from <paramref name="document"/>, any other from the
+    /// compiled brief that the wing is judged by, and its field is listed in <see cref="InfeasibleGrillInput.NotStated"/>.
+    /// </summary>
+    /// <param name="document">The document with the typed flags over it (<see cref="TypedBrief.Over"/>).</param>
+    /// <param name="standing">The compiled brief; null when none can be compiled.</param>
+    /// <param name="typed">The flags that the person typed.</param>
     public static InfeasibleGrillInput FromFoilReq2(
         FoilReq2Document document,
         IReadOnlyList<string>? failures = null,
-        bool preferImperialDisplay = false)
+        bool preferImperialDisplay = false,
+        WingDesignBrief? standing = null,
+        StudioWingBriefArgs? typed = null)
     {
         ArgumentNullException.ThrowIfNull(document);
+        const string stated = "@stated";
         var targets = RevisionGoalTargets.FromFoilReq2(document);
-        double totalKg = (targets.RiderLoadNewtons ?? (87.5 * Gravity)) / Gravity;
-        double riderKg = 80.0;
-        double gearKg = 7.5;
-        var doc1 = document.ToFoilReq1Document();
-        var massField = doc1.Rider.Fields.FirstOrDefault(f => string.Equals(f.Key, "mass", StringComparison.OrdinalIgnoreCase));
-        var foilMassField = doc1.Rider.Fields.FirstOrDefault(f =>
-            string.Equals(f.Key, "foil_mass", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(f.Key, "kit", StringComparison.OrdinalIgnoreCase));
-        if (massField is not null && massField.Quantity.TryToKg(out double mk))
-            riderKg = mk;
-        if (foilMassField is not null && foilMassField.Quantity.TryToKg(out double gk))
-            gearKg = gk;
-        else
-            gearKg = Math.Max(0.0, totalKg - riderKg);
+        var notStated = new List<string>();
+        double Told(string field, double? value, double other)
+        {
+            if (value is null) notStated.Add(field);
+            return value ?? other;
+        }
+        double? If(string key, double? value) => document.Envelope.Any(c => c.Key == key && c.Tag.Kind == stated) ? value : null;
+        double? Goal(params string[] keys) =>
+            document.Objectives.FirstOrDefault(o => keys.Contains(o.Key) && o.Tag.Kind == stated && o.Quantity is not null)?.Quantity is { } speed && speed.TryToKnots(out double kn) ? kn : null;
+        static double? Kilograms(FoilReqRiderField? field) => field is not null && field.Quantity.TryToKg(out double kg) ? kg : null;
 
-        double takeoffKn = targets.MaxTakeoffKnots ?? 10.5;
-        double topKn = targets.MinVCritKnots ?? Math.Max(takeoffKn + 9.0, 20.0);
-        double cruiseKn = Math.Round(0.5 * (takeoffKn + topKn), 1);
+        // A load in newtons has no weight of a person in it: it stands whole in the first field.
+        double totalKg = (standing?.LoadN ?? typed?.LoadN ?? targets.RiderLoadNewtons ?? 87.5 * Gravity) / Gravity;
+        var mass = document.Rider.Find("mass");
+        var kit = document.Rider.Find("kit") ?? document.Rider.Find("foil_mass");
+        double riderKg = totalKg, gearKg = 0.0;
+        if (typed?.LoadN is null)
+        {
+            gearKg = Told(nameof(InfeasibleGrillInput.GearMassKg), kit?.Tag.Kind == stated ? Kilograms(kit) : null, Math.Max(0.0, totalKg - (Kilograms(mass) ?? totalKg)));
+            riderKg = Told(nameof(InfeasibleGrillInput.RiderMassKg), mass?.Tag.Kind == stated ? Kilograms(mass) : null, Math.Max(0.0, totalKg - gearKg));
+        }
+
+        double spanMm = Told(nameof(InfeasibleGrillInput.MaxSpanMm), If("max_span", targets.MaxSpanMm), Math.Round(standing?.MaxSpanM * 1000.0 ?? targets.MaxSpanMm ?? 880.0, 1));
+        double areaCm2 = Told(nameof(InfeasibleGrillInput.TargetAreaCm2), If("target_area", targets.TargetAreaCm2), Math.Round(standing?.TargetAreaM2 * 10_000.0 ?? targets.TargetAreaCm2 ?? 750.0, 1));
+        double ar = spanMm * spanMm / (100.0 * Math.Max(1.0, areaCm2));
+        double? leastAr = If("target_ar", targets.MinAspectRatio), mostAr = If("target_ar", targets.MaxAspectRatio);
+        double minAr = Told(nameof(InfeasibleGrillInput.MinAspectRatio), leastAr, Math.Round(mostAr is { } cap ? Math.Min(8.5, cap - 1.0) : Math.Min(Math.Max(5.5, ar * 0.88), ar), 2));
+        double maxAr = Told(nameof(InfeasibleGrillInput.MaxAspectRatio), mostAr, Math.Round(leastAr is { } floor ? Math.Max(11.0, floor + 1.0) : Math.Max(Math.Min(13.5, ar * 1.12), ar), 2));
+
+        // The speeds of the compiled brief come first: the document keeps an older goal that newer words do not repeat.
+        // Two speeds are the ends of the range. One speed, or a cruise range, is the cruise, and an end that it does not reach is not stated.
+        var range = standing?.StatedSpeedRangeKn;
+        double[] speeds = [.. (standing?.StatedSpeedsKn ?? typed?.SpeedsKn ?? []).Concat(range is null ? [] : [range.LowKn, range.HighKn]).Distinct().Order()];
+        double[] flown = [.. standing?.OperatingTargets.Select(t => t.SpeedKn).Order() ?? Enumerable.Empty<double>()];
+        var cruise = standing?.StatedCruiseRangeKn ?? (speeds.Length == 0 && Goal("cruise_speed") is { } goal ? new(goal, goal) : speeds.Length == 1 ? new WingSpeedRange(speeds[0], speeds[0]) : null);
+        double? lowest = Goal("takeoff_speed") ?? (speeds.Length > 0 && (cruise is null || speeds[0] < cruise.LowKn) ? speeds[0] : null);
+        double? highest = speeds.Length == 0 ? Goal("top_speed", "max_speed") : cruise is null || speeds[^1] > cruise.HighKn || flown.All(kn => kn <= cruise.HighKn) ? speeds[^1] : null;
+        double takeoffKn = Told(nameof(InfeasibleGrillInput.TakeoffSpeedKnots), lowest,
+            flown.Length > 0 && flown[0] < (cruise?.LowKn ?? double.PositiveInfinity) ? flown[0] : Math.Min(targets.MaxTakeoffKnots ?? 10.5, 0.6 * (cruise?.LowKn ?? highest ?? double.PositiveInfinity)));
+        double topKn = Told(nameof(InfeasibleGrillInput.TopSpeedKnots), highest, Math.Max(flown.Length > 0 ? flown[^1] : targets.MinVCritKnots ?? 20.0, takeoffKn + 2.0));
+        double cruiseKn = Told(nameof(InfeasibleGrillInput.CruiseSpeedKnots), cruise is null ? null : 0.5 * (cruise.LowKn + cruise.HighKn), Math.Round(0.5 * (takeoffKn + topKn), 1));
 
         return new InfeasibleGrillInput(
             Discipline: string.IsNullOrWhiteSpace(document.Brief.Discipline) ? "wingfoil-surf" : document.Brief.Discipline,
             RiderMassKg: riderKg,
             GearMassKg: gearKg,
-            MaxSpanMm: targets.MaxSpanMm ?? 880.0,
-            TargetAreaCm2: targets.TargetAreaCm2 ?? 750.0,
-            MinAspectRatio: targets.MinAspectRatio ?? 8.5,
-            MaxAspectRatio: targets.MaxAspectRatio ?? 11.0,
+            MaxSpanMm: spanMm,
+            TargetAreaCm2: areaCm2,
+            MinAspectRatio: minAr,
+            MaxAspectRatio: maxAr,
             TakeoffSpeedKnots: takeoffKn,
             CruiseSpeedKnots: cruiseKn,
             TopSpeedKnots: topKn,
-            SubmergenceMeters: targets.SubmergenceMeters ?? 0.45,
-            RootThicknessPercent: 10.5,
-            TipTaperRatio: 0.28,
-            WashoutDeg: -1.5,
-            FailureSummaries: failures,
+            SubmergenceMeters: Told(nameof(InfeasibleGrillInput.SubmergenceMeters), document.Water.DepthRefTag?.Kind == stated ? targets.SubmergenceMeters : null, standing?.DepthM ?? targets.SubmergenceMeters ?? 0.45),
+            // The compiled brief holds a thickness and a washout only when the person chose them in an earlier walkthrough.
+            RootThicknessPercent: Told(nameof(InfeasibleGrillInput.RootThicknessPercent), standing?.TargetRootThicknessPercent ?? If("root_tc", document.FindConstraint("root_tc")?.Quantity?.Value), 10.5),
+            TipTaperRatio: Told(nameof(InfeasibleGrillInput.TipTaperRatio), If("taper", targets.Taper?.Quantity?.Value), standing?.EstimatedTaper ?? targets.Taper?.Quantity?.Value ?? 0.28),
+            WashoutDeg: Told(nameof(InfeasibleGrillInput.WashoutDeg), standing?.TargetWashoutDeg, -0.6),
+            FailureSummaries: [.. failures ?? [], .. standing?.Warnings.Select(w => w.Message) ?? []],
             PreferImperialDisplay: preferImperialDisplay,
-            Water: document.Water.ToWaterRecord());
+            Water: document.Water.KindTag?.Kind == stated || document.Water.TempTag?.Kind == stated ? document.Water.ToWaterRecord() : null)
+        {
+            Typed = typed ?? new(),
+            NotStated = notStated,
+            StatedSpeedsKn = speeds
+        };
+    }
+
+    private const string DefaultMark = " (Workbench default)"; // COPY-2370
+
+    private static string Mark(InfeasibleGrillInput input, string field) => input.NotStated.Contains(field) ? DefaultMark : "";
+
+    /// <summary>The two ends of a window; one mark when neither end is stated.</summary>
+    private static string Window(InfeasibleGrillInput input, double low, double high, string format, string lowField, string highField, string unit = "")
+    {
+        string lowMark = Mark(input, lowField), highMark = Mark(input, highField);
+        return lowMark == highMark ? $"{Fmt(low, format)}–{Fmt(high, format)}{unit}{lowMark}" : $"{Fmt(low, format)}{unit}{lowMark} to {Fmt(high, format)}{unit}{highMark}";
+    }
+
+    /// <summary>The limits that the walkthrough works with, in one line of /analyze.</summary>
+    public static string BriefLine(InfeasibleGrillInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        string window = Window(input, input.MinAspectRatio ?? 0, input.MaxAspectRatio ?? 0, "0.##", nameof(input.MinAspectRatio), nameof(input.MaxAspectRatio));
+        return FormattableString.Invariant($"Brief · AR {window} · span {input.MaxSpanMm:0} mm{Mark(input, nameof(input.MaxSpanMm))} · taper {input.TipTaperRatio:0.##}{Mark(input, nameof(input.TipTaperRatio))}");
     }
 
     public static InfeasibleGrillPlan BuildPlan(InfeasibleGrillInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        double totalKg = Math.Max(35.0, input.RiderMassKg + input.GearMassKg);
+        // The values of a typed brief stand as they are: a bound would put another number in the person's mouth.
+        double Bound(double value, double low, double high) => input.Typed is null ? Math.Clamp(value, low, high) : value;
+        double totalKg = Math.Max(input.Typed is null ? 35.0 : 1.0, input.RiderMassKg + input.GearMassKg);
         double totalLoadN = totalKg * Gravity;
-        string forceDisplay = input.PreferImperialDisplay
+        string forceDisplay = (input.PreferImperialDisplay
             ? $"{Fmt(totalKg * PoundsPerKg, "0.#")} lb"
-            : $"{Fmt(totalKg, "0.#")} kg";
+            : $"{Fmt(totalKg, "0.#")} kg") + Mark(input, nameof(input.RiderMassKg));
 
-        double areaCm2 = Math.Clamp(input.TargetAreaCm2 ?? 750.0, 350.0, 2600.0);
+        double areaCm2 = Bound(input.TargetAreaCm2 ?? 750.0, 350.0, 2600.0);
         double areaM2 = areaCm2 / 10_000.0;
-        double spanMm = Math.Clamp(input.MaxSpanMm ?? 880.0, 450.0, 1600.0);
+        double spanMm = Bound(input.MaxSpanMm ?? 880.0, 450.0, 1600.0);
         double spanM = spanMm / 1000.0;
         double currentAr = (spanM * spanM) / areaM2;
         double minAr = input.MinAspectRatio ?? 8.0;
         double maxAr = input.MaxAspectRatio ?? 11.0;
-        double takeoffKn = Math.Clamp(input.TakeoffSpeedKnots ?? 10.5, 5.0, 24.0);
-        double topKn = Math.Clamp(input.TopSpeedKnots ?? Math.Max(takeoffKn + 8.0, 20.0), takeoffKn + 2.0, 42.0);
-        double cruiseKn = Math.Clamp(input.CruiseSpeedKnots ?? 0.5 * (takeoffKn + topKn), takeoffKn, topKn);
-        double depthM = Math.Clamp(input.SubmergenceMeters ?? 0.45, 0.10, 2.00);
-        double rootTcPct = Math.Clamp(input.RootThicknessPercent ?? 10.5, 6.5, 16.0);
-        double taper = Math.Clamp(input.TipTaperRatio ?? 0.28, 0.14, 0.65);
-        double washoutDeg = Math.Clamp(input.WashoutDeg ?? -1.5, -5.0, 1.0);
+        double takeoffKn = Bound(input.TakeoffSpeedKnots ?? 10.5, 5.0, 24.0);
+        double topKn = Bound(input.TopSpeedKnots ?? Math.Max(takeoffKn + 8.0, 20.0), takeoffKn + 2.0, 42.0);
+        double cruiseKn = Bound(input.CruiseSpeedKnots ?? 0.5 * (takeoffKn + topKn), takeoffKn, topKn);
+        double depthM = Bound(input.SubmergenceMeters ?? 0.45, 0.10, 2.00);
+        double rootTcPct = Bound(input.RootThicknessPercent ?? 10.5, 6.5, 16.0);
+        double taper = Bound(input.TipTaperRatio ?? 0.28, 0.14, 0.65);
+        double washoutDeg = Bound(input.WashoutDeg ?? -1.5, -5.0, 1.0);
+
+        string areaText = $"{Fmt(areaCm2, "0")} cm²{Mark(input, nameof(input.TargetAreaCm2))}";
+        string spanText = $"{Fmt(spanMm, "0")} mm{Mark(input, nameof(input.MaxSpanMm))}";
+        string takeoffText = $"{Fmt(takeoffKn, "0.#")} kn{Mark(input, nameof(input.TakeoffSpeedKnots))}";
+        string topText = $"{Fmt(topKn, "0.#")} kn{Mark(input, nameof(input.TopSpeedKnots))}";
+        string rangeText = Window(input, takeoffKn, topKn, "0.#", nameof(input.TakeoffSpeedKnots), nameof(input.TopSpeedKnots), " kn");
+        string arText = Window(input, minAr, maxAr, "0.#", nameof(input.MinAspectRatio), nameof(input.MaxAspectRatio));
+        string depthText = $"{Fmt(depthM, "0.##")} m submergence{Mark(input, nameof(input.SubmergenceMeters))}";
+        string taperMark = Mark(input, nameof(input.TipTaperRatio)), washoutMark = Mark(input, nameof(input.WashoutDeg)), rootTcMark = Mark(input, nameof(input.RootThicknessPercent));
+        // The option that changes nothing. Nobody stated a default, so nothing is kept, and the answer holds nothing of it.
+        InfeasibleGrillOption Keep(string id, string field, string label, double value, string formatted, string? badge, string effect) => input.NotStated.Contains(field)
+            ? new(id, $"Leave it to Workbench: {formatted}{DefaultMark}", value, formatted, badge == "Keep current" ? null : badge, "You did not state it, and the brief will not say that you did.") // COPY-2371
+            : new(id, label, value, formatted, badge, effect);
 
         string joinedFailures = input.FailureSummaries is { Count: > 0 }
             ? string.Join(" | ", input.FailureSummaries)
@@ -294,7 +379,7 @@ public static class InfeasibleParameterGriller
         if ((takeoffConflict || areaBelowCompactPrior) && suggestedAreaCm2 >= areaCm2 + 15.0)
         {
             if (requiredClTakeoff > SafeTakeoffClCeiling || lowEndPolarFailure)
-                bottlenecks.Add($"takeoff at {Fmt(takeoffKn, "0.#")} kn demands CL {Fmt(requiredClTakeoff, "0.00")} on {Fmt(areaCm2, "0")} cm² for {forceDisplay} total load");
+                bottlenecks.Add($"takeoff at {takeoffText} demands CL {Fmt(requiredClTakeoff, "0.00")} on {areaText} for {forceDisplay} total load");
 
             double midAreaCm2 = RoundToStep(0.5 * (areaCm2 + suggestedAreaCm2), 15.0);
             if (Math.Abs(midAreaCm2 - suggestedAreaCm2) < 10.0 || Math.Abs(midAreaCm2 - areaCm2) < 10.0)
@@ -306,11 +391,11 @@ public static class InfeasibleParameterGriller
                 QuestionId: "q-area-takeoff",
                 Parameter: InfeasibleParameterKind.TargetAreaCm2,
                 Title: "1. Front-wing area vs low-end takeoff load",
-                CurrentValueText: $"{Fmt(areaCm2, "0")} cm²",
+                CurrentValueText: areaText,
                 UnitLabel: "cm²",
                 WhyItConflicts: takeoffConflict
-                    ? $"Supporting {forceDisplay} at {Fmt(takeoffKn, "0.#")} kn on {Fmt(areaCm2, "0")} cm² requires release CL {Fmt(requiredClTakeoff, "0.00")}, leaving tight low-end stall margin."
-                    : $"Current {Fmt(areaCm2, "0")} cm² is below the {Fmt(suggestedAreaCm2, "0")} cm² reference target for {forceDisplay} at {Fmt(takeoffKn, "0.#")} kn.",
+                    ? $"Supporting {forceDisplay} at {takeoffText} on {areaText} requires release CL {Fmt(requiredClTakeoff, "0.00")}, leaving tight low-end stall margin."
+                    : $"An area of {areaText} is below the {Fmt(suggestedAreaCm2, "0")} cm² reference target for {forceDisplay} at {takeoffText}.",
                 TradeoffSummary: "Adding surface area lowers takeoff speed and eases low-Re polar convergence, at a modest top-speed drag cost.",
                 Options:
                 [
@@ -328,8 +413,8 @@ public static class InfeasibleParameterGriller
                         $"{Fmt(midAreaCm2, "0")} cm²",
                         null,
                         "Splits the difference between compact top-end speed and early lift."),
-                    new InfeasibleGrillOption(
-                        "area-keep",
+                    Keep(
+                        "area-keep", nameof(input.TargetAreaCm2),
                         $"Keep {Fmt(areaCm2, "0")} cm²",
                         areaCm2,
                         $"{Fmt(areaCm2, "0")} cm²",
@@ -337,8 +422,8 @@ public static class InfeasibleParameterGriller
                         "Preserves compact area; pair with section or speed adjustments below.")
                 ],
                 DefaultOptionId: suggestRaise ? "area-suggested" : "area-keep",
-                MinCustomValue: 350.0,
-                MaxCustomValue: 2400.0));
+                MinCustomValue: Math.Min(350.0, areaCm2),
+                MaxCustomValue: Math.Max(2400.0, areaCm2)));
         }
 
         double effectiveAreaM2 = (questions.FirstOrDefault(q => q.Parameter == InfeasibleParameterKind.TargetAreaCm2) is { } aq &&
@@ -351,11 +436,11 @@ public static class InfeasibleParameterGriller
         bool arConflict = arOutOfWindow || ContainsAny(joinedFailures, "aspect", "ar ", "deflection");
         if (arOutOfWindow)
         {
-            bottlenecks.Add($"span {Fmt(spanMm, "0")} mm on {Fmt(areaCm2, "0")} cm² yields AR {Fmt(currentAr, "0.00")} outside [{Fmt(minAr, "0.#")}, {Fmt(maxAr, "0.#")}]");
+            bottlenecks.Add($"span {spanText} on {areaText} yields AR {Fmt(currentAr, "0.00")} outside AR {arText}");
         }
 
         {
-            double highArTarget = Math.Clamp(maxAr - 0.2, minAr, 13.5);
+            double highArTarget = Math.Max(minAr, Math.Min(maxAr - 0.2, 13.5));
             double highArSpanMm = RoundToStep(Math.Sqrt(effectiveAreaM2 * highArTarget) * 1000.0, 10.0);
             double compactSpanMm = RoundToStep(Math.Sqrt(effectiveAreaM2 * Math.Max(6.5, minAr)) * 1000.0, 10.0);
             bool suggestSpanChange = arOutOfWindow && Math.Abs(suggestedSpanMm - spanMm) >= 10.0;
@@ -390,28 +475,28 @@ public static class InfeasibleParameterGriller
                     null,
                     "Faster rail-to-rail roll response and wider tip Reynolds margin."));
             }
-            spanOptions.Add(new InfeasibleGrillOption(
-                "span-keep",
+            spanOptions.Add(Keep(
+                "span-keep", nameof(input.MaxSpanMm),
                 $"Keep {Fmt(spanMm, "0")} mm (AR {Fmt(currentAr, "0.00")})",
                 spanMm,
                 $"{Fmt(spanMm, "0")} mm",
                 suggestSpanChange ? "Keep current" : "Suggested",
-                arOutOfWindow ? "Retains current wingspan ceiling." : $"Already inside AR {Fmt(minAr, "0.#")}–{Fmt(maxAr, "0.#")} window."));
+                arOutOfWindow ? "Retains current wingspan ceiling." : $"Already inside AR {arText}."));
 
             questions.Add(new InfeasibleGrillQuestion(
                 QuestionId: "q-span-ar",
                 Parameter: InfeasibleParameterKind.MaxSpanMm,
                 Title: $"{questions.Count + 1}. Wingspan limit vs aspect-ratio window",
-                CurrentValueText: $"{Fmt(spanMm, "0")} mm (AR {Fmt(currentAr, "0.00")})",
+                CurrentValueText: $"{spanText} (AR {Fmt(currentAr, "0.00")})",
                 UnitLabel: "mm",
                 WhyItConflicts: arOutOfWindow
-                    ? $"At {Fmt(areaCm2, "0")} cm², a {Fmt(spanMm, "0")} mm span sets AR = {Fmt(currentAr, "0.00")} outside target AR {Fmt(minAr, "0.#")}–{Fmt(maxAr, "0.#")}."
-                    : $"Current {Fmt(spanMm, "0")} mm span on {Fmt(areaCm2, "0")} cm² gives AR = {Fmt(currentAr, "0.00")} inside target AR {Fmt(minAr, "0.#")}–{Fmt(maxAr, "0.#")}.",
+                    ? $"An area of {areaText} and a span of {spanText} give AR = {Fmt(currentAr, "0.00")} outside target AR {arText}."
+                    : $"An area of {areaText} and a span of {spanText} give AR = {Fmt(currentAr, "0.00")} inside target AR {arText}.",
                 TradeoffSummary: "Span and area jointly set AR = span² / area; keeping your chosen span while raising AR requires trimming area proportionally.",
                 Options: spanOptions,
                 DefaultOptionId: suggestSpanChange ? "span-suggested" : "span-keep",
-                MinCustomValue: 450.0,
-                MaxCustomValue: 1500.0));
+                MinCustomValue: Math.Min(450.0, spanMm),
+                MaxCustomValue: Math.Max(1500.0, spanMm)));
         }
 
         bool tipLiftFailure = ContainsAny(joinedFailures, "tip-lift", "outer-panel", "outer tip", "washout", "negative");
@@ -421,9 +506,9 @@ public static class InfeasibleParameterGriller
         if (tipOrWashoutConflict)
         {
             if (washoutNeedsChange)
-                bottlenecks.Add($"at {Fmt(topKn, "0.#")} kn (wing CL {Fmt(requiredClTop, "0.00")}), washout {Fmt(washoutDeg, "0.#")}° unloads the outer panel");
+                bottlenecks.Add($"at {topText} (wing CL {Fmt(requiredClTop, "0.00")}), washout {Fmt(washoutDeg, "0.#")}°{washoutMark} unloads the outer panel");
             if (reTipTakeoff < MinSafeTipReynolds)
-                bottlenecks.Add($"tip chord {Fmt(tipChordM * 1000.0, "0")} mm hits Re_tip {Fmt(reTipTakeoff, "0")} at {Fmt(takeoffKn, "0.#")} kn (below 58,000 laminar-bubble floor)");
+                bottlenecks.Add($"tip chord {Fmt(tipChordM * 1000.0, "0")} mm hits Re_tip {Fmt(reTipTakeoff, "0")} at {takeoffText} (below 58,000 laminar-bubble floor)");
         }
 
         if (reTipTakeoff < MinSafeTipReynolds || taper < 0.26)
@@ -452,8 +537,8 @@ public static class InfeasibleParameterGriller
                     null,
                     "Extra stall forgiveness during carving turns and breach recovery."));
             }
-            taperOpts.Add(new InfeasibleGrillOption(
-                "taper-keep",
+            taperOpts.Add(Keep(
+                "taper-keep", nameof(input.TipTaperRatio),
                 $"Keep {Fmt(taper, "0.00")} taper",
                 taper,
                 Fmt(taper, "0.00"),
@@ -464,14 +549,14 @@ public static class InfeasibleParameterGriller
                 QuestionId: "q-tip-taper",
                 Parameter: InfeasibleParameterKind.TipTaperRatio,
                 Title: $"{questions.Count + 1}. Tip chord taper ratio vs tip Reynolds floor",
-                CurrentValueText: $"{Fmt(taper * 100.0, "0")} % of root ({Fmt(tipChordM * 1000.0, "0")} mm)",
+                CurrentValueText: $"{Fmt(taper * 100.0, "0")} % of root ({Fmt(tipChordM * 1000.0, "0")} mm){taperMark}",
                 UnitLabel: "ratio",
-                WhyItConflicts: $"A {Fmt(taper * 100.0, "0")} % tip chord ({Fmt(tipChordM * 1000.0, "0")} mm) drops local tip Reynolds to {Fmt(reTipTakeoff, "0")} at {Fmt(takeoffKn, "0.#")} kn, risking low-Re drag divergence or polar rejection.",
+                WhyItConflicts: $"A {Fmt(taper * 100.0, "0")} % tip chord ({Fmt(tipChordM * 1000.0, "0")} mm) drops local tip Reynolds to {Fmt(reTipTakeoff, "0")} at {takeoffText}, risking low-Re drag divergence or polar rejection.",
                 TradeoffSummary: "Widening tip taper slightly keeps outer-panel boundary layers inside the attached polar bracket while retaining low tip vortex drag.",
                 Options: taperOpts,
                 DefaultOptionId: suggestTaperChange ? "taper-suggested" : "taper-keep",
-                MinCustomValue: 0.18,
-                MaxCustomValue: 0.60));
+                MinCustomValue: Math.Min(0.18, taper),
+                MaxCustomValue: Math.Max(0.60, taper)));
         }
         else if (washoutNeedsChange)
         {
@@ -485,9 +570,9 @@ public static class InfeasibleParameterGriller
                     QuestionId: "q-washout",
                     Parameter: InfeasibleParameterKind.WashoutDeg,
                     Title: $"{questions.Count + 1}. Tip washout vs high-speed tip unloading",
-                    CurrentValueText: $"{Fmt(washoutDeg, "0.#")}°",
+                    CurrentValueText: $"{Fmt(washoutDeg, "0.#")}°{washoutMark}",
                     UnitLabel: "deg",
-                    WhyItConflicts: $"At {Fmt(topKn, "0.#")} kn the wing only needs CL {Fmt(requiredClTop, "0.00")}; negative washout ({Fmt(washoutDeg, "0.#")}°) unloads the outer panel.",
+                    WhyItConflicts: $"At {topText} the wing only needs CL {Fmt(requiredClTop, "0.00")}; negative washout ({Fmt(washoutDeg, "0.#")}°) unloads the outer panel.",
                     TradeoffSummary: "Moderating geometric washout keeps outer panels positively loaded at top speed while preserving gentle tip-after-root stall.",
                     Options:
                     [
@@ -498,8 +583,8 @@ public static class InfeasibleParameterGriller
                             $"{Fmt(suggestedWashout, "0.#")}°",
                             "Suggested",
                             $"Maintains positive outer-panel lift and cleaner tip incidence up to {Fmt(topKn, "0.#")} kn."),
-                        new InfeasibleGrillOption(
-                            "washout-keep",
+                        Keep(
+                            "washout-keep", nameof(input.WashoutDeg),
                             $"Keep {Fmt(washoutDeg, "0.#")}°",
                             washoutDeg,
                             $"{Fmt(washoutDeg, "0.#")}°",
@@ -516,7 +601,7 @@ public static class InfeasibleParameterGriller
         bool cavOrTopSpeedConflict = sigmaTop < 2.45 || topKn >= 21.0 || cavFailureMentioned;
         if (cavFailureMentioned)
         {
-            bottlenecks.Add($"high-speed suction peak crosses cavitation floor σ = {Fmt(sigmaTop, "0.00")} at {Fmt(topKn, "0.#")} kn");
+            bottlenecks.Add($"high-speed suction peak crosses cavitation floor σ = {Fmt(sigmaTop, "0.00")} at {topText}");
         }
 
         // When cavitation governs (or to provide >= 3 concrete levers without falsely inflating wing area!), offer nose/section thickness relief.
@@ -529,10 +614,10 @@ public static class InfeasibleParameterGriller
                     QuestionId: "q-root-tc-cav",
                     Parameter: InfeasibleParameterKind.RootThicknessPercent,
                     Title: $"{questions.Count + 1}. Section thickness & nose volume vs cavitation suction",
-                    CurrentValueText: $"{Fmt(rootTcPct, "0.#")} % t/c",
+                    CurrentValueText: $"{Fmt(rootTcPct, "0.#")} % t/c{rootTcMark}",
                     UnitLabel: "%",
                     WhyItConflicts: cavFailureMentioned
-                        ? $"At {Fmt(topKn, "0.#")} kn (CL {Fmt(requiredClTop, "0.00")}), thin or high-camber noses develop leading-edge suction spikes exceeding σ = {Fmt(sigmaTop, "0.00")}."
+                        ? $"At {topText} (CL {Fmt(requiredClTop, "0.00")}), thin or high-camber noses develop leading-edge suction spikes exceeding σ = {Fmt(sigmaTop, "0.00")}."
                         : $"A {Fmt(rootTcPct, "0.#")} % root section trades high-speed suction tolerance and carbon spar stiffness for slightly lower profile drag.",
                     TradeoffSummary: "Increasing section thickness slightly widens the low-suction incidence bucket against cavitation and boosts root bending stiffness.",
                     Options:
@@ -544,8 +629,8 @@ public static class InfeasibleParameterGriller
                             $"{Fmt(suggestedTcPct, "0.#")} %",
                             cavFailureMentioned ? "Suggested" : null,
                             "Widens leading-edge cavitation margin at high speed and increases carbon spar depth."),
-                        new InfeasibleGrillOption(
-                            "tc-keep",
+                        Keep(
+                            "tc-keep", nameof(input.RootThicknessPercent),
                             $"Keep {Fmt(rootTcPct, "0.#")} % thickness",
                             rootTcPct,
                             $"{Fmt(rootTcPct, "0.#")} %",
@@ -570,9 +655,9 @@ public static class InfeasibleParameterGriller
                     QuestionId: "q-top-speed-cav",
                     Parameter: InfeasibleParameterKind.TopSpeedKnots,
                     Title: $"{questions.Count + 1}. Top-speed screening ceiling vs cavitation margin",
-                    CurrentValueText: $"{Fmt(topKn, "0.#")} kn (σ = {Fmt(sigmaTop, "0.00")})",
+                    CurrentValueText: $"{topText} (σ = {Fmt(sigmaTop, "0.00")})",
                     UnitLabel: "kn",
-                    WhyItConflicts: $"At {Fmt(topKn, "0.#")} kn and {Fmt(depthM, "0.##")} m submergence, cavitation number drops to σ = {Fmt(sigmaTop, "0.00")}, requiring very flat suction peaks.",
+                    WhyItConflicts: $"At {topText} and {depthText}, cavitation number drops to σ = {Fmt(sigmaTop, "0.00")}, requiring very flat suction peaks.",
                     TradeoffSummary: "Lowering the steady 1g top-speed gate slightly avoids vetoing cambered wave-carving sections that accelerate quickly in surf.",
                     Options:
                     [
@@ -583,8 +668,8 @@ public static class InfeasibleParameterGriller
                             $"{Fmt(suggestedTopKn, "0.#")} kn",
                             cavFailureMentioned ? "Suggested" : null,
                             "Widens cavitation headroom so wave-carving sections can clear high-speed screening."),
-                        new InfeasibleGrillOption(
-                            "top-keep",
+                        Keep(
+                            "top-keep", nameof(input.TopSpeedKnots),
                             $"Keep {Fmt(topKn, "0.#")} kn ceiling",
                             topKn,
                             $"{Fmt(topKn, "0.#")} kn",
@@ -593,7 +678,7 @@ public static class InfeasibleParameterGriller
                     ],
                     DefaultOptionId: cavFailureMentioned ? "top-suggested" : "top-keep",
                     MinCustomValue: takeoffKn + 2.0,
-                    MaxCustomValue: 40.0));
+                    MaxCustomValue: Math.Max(40.0, topKn)));
             }
         }
         else if (takeoffConflict)
@@ -603,14 +688,14 @@ public static class InfeasibleParameterGriller
                 QuestionId: "q-takeoff-speed",
                 Parameter: InfeasibleParameterKind.TakeoffSpeedKnots,
                 Title: $"{questions.Count + 1}. Takeoff speed floor vs compact planform",
-                CurrentValueText: $"{Fmt(takeoffKn, "0.#")} kn",
+                CurrentValueText: takeoffText,
                 UnitLabel: "kn",
-                WhyItConflicts: $"A {Fmt(takeoffKn, "0.#")} kn takeoff floor concentrates high lift coefficient demand at the lowest Reynolds number in the sweep.",
+                WhyItConflicts: $"A takeoff floor of {takeoffText} concentrates high lift coefficient demand at the lowest Reynolds number in the sweep.",
                 TradeoffSummary: "Allowing +1.0 kn takeoff speed cuts required takeoff CL by ~17 % if you prefer a smaller wing.",
                 Options:
                 [
-                    new InfeasibleGrillOption(
-                        "takeoff-keep",
+                    Keep(
+                        "takeoff-keep", nameof(input.TakeoffSpeedKnots),
                         $"Keep {Fmt(takeoffKn, "0.#")} kn takeoff floor",
                         takeoffKn,
                         $"{Fmt(takeoffKn, "0.#")} kn",
@@ -625,18 +710,18 @@ public static class InfeasibleParameterGriller
                         "Lets a smaller, faster wing clear low-end stall checks.")
                 ],
                 DefaultOptionId: "takeoff-keep",
-                MinCustomValue: 6.0,
+                MinCustomValue: Math.Min(6.0, takeoffKn),
                 MaxCustomValue: Math.Max(7.0, topKn - 2.0)));
         }
 
         string headline = "Parameter walkthrough — resolve conflicting design gates";
         string diagnosis = bottlenecks.Count > 0
             ? "Why the candidate failed strict gates: " + string.Join("; ", bottlenecks) + ". Review the suggested adjustments below and re-run."
-            : $"Review how wing area ({Fmt(areaCm2, "0")} cm²), span ({Fmt(spanMm, "0")} mm), tip geometry, and speed range ({Fmt(takeoffKn, "0.#")}–{Fmt(topKn, "0.#")} kn) trade off for {forceDisplay} total load.";
+            : $"Review how wing area ({areaText}), span ({spanText}), tip geometry, and speed range ({rangeText}) trade off for {forceDisplay} total load.";
 
         var notes = new List<string>
         {
-            $"Total rider + gear load evaluated: {forceDisplay} ({Fmt(totalLoadN, "0")} N) in {(input.Water is null ? "default " : "")}{(water.SalinityGPerKg > 0 ? "salt" : "fresh")} water at {Fmt(water.TemperatureC, "R")} °C, {Fmt(cruiseKn, "0.#")} kn cruise."
+            $"Total rider + gear load evaluated: {forceDisplay} ({Fmt(totalLoadN, "0")} N) in {(input.Water is null ? "default " : "")}{(water.SalinityGPerKg > 0 ? "salt" : "fresh")} water at {Fmt(water.TemperatureC, "R")} °C, {Fmt(cruiseKn, "0.#")} kn cruise{Mark(input, nameof(input.CruiseSpeedKnots))}."
         };
         if (input.FailureSummaries is { Count: > 0 })
         {
@@ -685,60 +770,62 @@ public static class InfeasibleParameterGriller
 
             if (!double.IsFinite(choice.ChosenValue))
                 continue;
+            // A value that the person keeps stays as it is, also outside the bounds of a changed one.
+            double Next(double now, double low, double high) => Math.Abs(choice.ChosenValue - now) < 1e-9 ? now : Math.Clamp(choice.ChosenValue, low, high);
             switch (choice.Parameter)
             {
                 case InfeasibleParameterKind.TargetAreaCm2:
-                    double nextArea = Math.Clamp(choice.ChosenValue, 350.0, 2600.0);
+                    double nextArea = Next(areaCm2, 350.0, 2600.0);
                     if (Math.Abs(nextArea - areaCm2) >= 1.0)
-                        diffs.Add($"Area: {Fmt(areaCm2, "0")} cm² → {Fmt(nextArea, "0")} cm²");
+                        diffs.Add($"Area: {Fmt(areaCm2, "0")} cm²{Mark(baseInput, nameof(baseInput.TargetAreaCm2))} → {Fmt(nextArea, "0")} cm²");
                     areaCm2 = nextArea;
                     break;
                 case InfeasibleParameterKind.MaxSpanMm:
-                    double nextSpan = Math.Clamp(choice.ChosenValue, 450.0, 1600.0);
+                    double nextSpan = Next(spanMm, 450.0, 1600.0);
                     if (Math.Abs(nextSpan - spanMm) >= 1.0)
-                        diffs.Add($"Span: {Fmt(spanMm, "0")} mm → {Fmt(nextSpan, "0")} mm");
+                        diffs.Add($"Span: {Fmt(spanMm, "0")} mm{Mark(baseInput, nameof(baseInput.MaxSpanMm))} → {Fmt(nextSpan, "0")} mm");
                     spanMm = nextSpan;
                     break;
                 case InfeasibleParameterKind.MaxAspectRatio:
-                    double nextAr = Math.Clamp(choice.ChosenValue, 5.0, 16.0);
+                    double nextAr = Next(maxAr, 5.0, 16.0);
                     if (Math.Abs(nextAr - maxAr) >= 0.05)
                         diffs.Add($"Max AR: {Fmt(maxAr, "0.#")} → {Fmt(nextAr, "0.#")}");
                     maxAr = nextAr;
                     break;
                 case InfeasibleParameterKind.TakeoffSpeedKnots:
-                    double nextTakeoff = Math.Clamp(choice.ChosenValue, 5.0, 30.0);
+                    double nextTakeoff = Next(takeoffKn, 5.0, 30.0);
                     if (Math.Abs(nextTakeoff - takeoffKn) >= 0.1)
-                        diffs.Add($"Takeoff speed: {Fmt(takeoffKn, "0.#")} kn → {Fmt(nextTakeoff, "0.#")} kn");
+                        diffs.Add($"Takeoff speed: {Fmt(takeoffKn, "0.#")} kn{Mark(baseInput, nameof(baseInput.TakeoffSpeedKnots))} → {Fmt(nextTakeoff, "0.#")} kn");
                     takeoffKn = nextTakeoff;
                     break;
                 case InfeasibleParameterKind.TopSpeedKnots:
-                    double nextTop = Math.Clamp(choice.ChosenValue, takeoffKn + 1.5, Math.Max(45.0, takeoffKn + 1.5));
+                    double nextTop = Next(topKn, takeoffKn + 1.5, Math.Max(45.0, takeoffKn + 1.5));
                     if (Math.Abs(nextTop - topKn) >= 0.1)
-                        diffs.Add($"Top speed: {Fmt(topKn, "0.#")} kn → {Fmt(nextTop, "0.#")} kn");
+                        diffs.Add($"Top speed: {Fmt(topKn, "0.#")} kn{Mark(baseInput, nameof(baseInput.TopSpeedKnots))} → {Fmt(nextTop, "0.#")} kn");
                     topKn = nextTop;
                     break;
                 case InfeasibleParameterKind.TipTaperRatio:
-                    double nextTaper = Math.Clamp(choice.ChosenValue, 0.16, 0.65);
+                    double nextTaper = Next(taper, 0.16, 0.65);
                     if (Math.Abs(nextTaper - taper) >= 0.01)
-                        diffs.Add($"Tip taper: {Fmt(taper, "0.00")} → {Fmt(nextTaper, "0.00")}");
+                        diffs.Add($"Tip taper: {Fmt(taper, "0.00")}{Mark(baseInput, nameof(baseInput.TipTaperRatio))} → {Fmt(nextTaper, "0.00")}");
                     taper = nextTaper;
                     break;
                 case InfeasibleParameterKind.WashoutDeg:
-                    double nextWashout = Math.Clamp(choice.ChosenValue, -5.0, 1.0);
+                    double nextWashout = Next(washoutDeg, -5.0, 1.0);
                     if (Math.Abs(nextWashout - washoutDeg) >= 0.05)
-                        diffs.Add($"Washout: {Fmt(washoutDeg, "0.#")}° → {Fmt(nextWashout, "0.#")}°");
+                        diffs.Add($"Washout: {Fmt(washoutDeg, "0.#")}°{Mark(baseInput, nameof(baseInput.WashoutDeg))} → {Fmt(nextWashout, "0.#")}°");
                     washoutDeg = nextWashout;
                     break;
                 case InfeasibleParameterKind.RootThicknessPercent:
-                    double nextTc = Math.Clamp(choice.ChosenValue, 6.5, 16.0);
+                    double nextTc = Next(rootTcPct, 6.5, 16.0);
                     if (Math.Abs(nextTc - rootTcPct) >= 0.1)
-                        diffs.Add($"Root t/c: {Fmt(rootTcPct, "0.#")} % → {Fmt(nextTc, "0.#")} %");
+                        diffs.Add($"Root t/c: {Fmt(rootTcPct, "0.#")} %{Mark(baseInput, nameof(baseInput.RootThicknessPercent))} → {Fmt(nextTc, "0.#")} %");
                     rootTcPct = nextTc;
                     break;
                 case InfeasibleParameterKind.SubmergenceMeters:
-                    double nextDepth = Math.Clamp(choice.ChosenValue, 0.10, 2.00);
+                    double nextDepth = Next(depthM, 0.10, 2.00);
                     if (Math.Abs(nextDepth - depthM) >= 0.01)
-                        diffs.Add($"Depth: {Fmt(depthM, "0.##")} m → {Fmt(nextDepth, "0.##")} m");
+                        diffs.Add($"Depth: {Fmt(depthM, "0.##")} m{Mark(baseInput, nameof(baseInput.SubmergenceMeters))} → {Fmt(nextDepth, "0.##")} m");
                     depthM = nextDepth;
                     break;
             }
@@ -856,15 +943,14 @@ public static class InfeasibleParameterGriller
             diffs.Add($"Custom criteria: \"{combinedCustomText}\"");
         }
 
-        if (topKn < takeoffKn + 2.0)   // the cruise lies at least 1 kn inside both
+        if (baseInput.Typed is null && topKn < takeoffKn + 2.0)   // the cruise lies at least 1 kn inside both
             topKn = takeoffKn + 4.0;
-        cruiseKn = Math.Round(Math.Clamp(cruiseKn, takeoffKn + 1.0, topKn - 1.0), 1);
 
         double areaM2 = areaCm2 / 10_000.0;
         double spanM = spanMm / 1000.0;
         double resultingAr = (spanM * spanM) / Math.Max(1e-5, areaM2);
 
-        double totalKg = Math.Max(35.0, riderKg + gearKg);
+        double totalKg = Math.Max(baseInput.Typed is null ? 35.0 : 1.0, riderKg + gearKg);
         double totalLoadN = totalKg * Gravity;
         double vTakeoffMps = takeoffKn * KnotsToMps;
         var water = baseInput.Water ?? DisciplinePresets.DefaultSaltWater15C;
@@ -883,12 +969,12 @@ public static class InfeasibleParameterGriller
             remainingWarnings.Add(
                 $"Residual stall risk: {Fmt(areaCm2, "0")} cm² at {Fmt(takeoffKn, "0.#")} kn still requires pumped release CL {Fmt(clPumpedTakeoff, "0.00")} (steady 1g CL {Fmt(clSteadyTakeoff, "0.00")} > {Fmt(HardTakeoffClCeiling, "0.00")}). Raise area or takeoff speed further if the solver rejects low-end lift.");
         }
-        if (baseInput.MinAspectRatio is { } baseMinAr && minAr <= baseMinAr && resultingAr < minAr - 0.15)
+        if (baseInput.MinAspectRatio is { } baseMinAr && !baseInput.NotStated.Contains(nameof(baseInput.MinAspectRatio)) && minAr <= baseMinAr && resultingAr < minAr - 0.15)
         {
             remainingWarnings.Add(
                 $"Aspect ratio {Fmt(resultingAr, "0.00")} is below the {Fmt(minAr, "0.#")} floor; widen span or reduce area if high-AR glide is mandatory.");
         }
-        if (resultingAr > maxAr + 0.15)
+        if (!baseInput.NotStated.Contains(nameof(baseInput.MaxAspectRatio)) && resultingAr > maxAr + 0.15)
         {
             remainingWarnings.Add(
                 $"Aspect ratio {Fmt(resultingAr, "0.00")} still exceeds {Fmt(maxAr, "0.#")}; shorten span or add area.");
@@ -899,6 +985,48 @@ public static class InfeasibleParameterGriller
                 $"Tip Reynolds at takeoff is {Fmt(reTip, "0")} (< 50,000 polar bracket floor); increase tip taper or area.");
         }
 
+        string summary = diffs.Count > 0
+            ? $"Updated {diffs.Count} item(s) (AR {Fmt(resultingAr, "0.00")}, release CL {Fmt(clPumpedTakeoff, "0.00")}): {string.Join(" · ", diffs)}"
+            : $"Re-running with current parameters (AR {Fmt(resultingAr, "0.00")}, release CL {Fmt(clPumpedTakeoff, "0.00")}).";
+        InfeasibleGrillAdjustment Answer(WingBriefRequest revised, string command) => new(
+            SummaryLine: summary,
+            BeforeAfterLines: diffs.Count > 0 ? diffs : ["No parameter values changed from current baseline."],
+            RevisedRequest: revised,
+            WingSlashCommand: command,
+            RemainingConflictWarnings: remainingWarnings,
+            CustomGoalsAndCriteriaText: combinedCustomText,
+            SelectedOutlinePresetId: matchedOutlinePresetId);
+
+        if (baseInput.Typed is { } typed)
+        {
+            static bool Moved(double now, double? was) => was is not { } value || Math.Abs(now - value) > 1e-9;
+            bool rider = Moved(riderKg, baseInput.RiderMassKg), low = Moved(takeoffKn, baseInput.TakeoffSpeedKnots), high = Moved(topKn, baseInput.TopSpeedKnots);
+            double[] speedsKn = [.. baseInput.StatedSpeedsKn
+                .Where(s => !(low && s <= Math.Max(takeoffKn, baseInput.TakeoffSpeedKnots ?? 0)) && !(high && s >= Math.Min(topKn, baseInput.TopSpeedKnots ?? topKn)))
+                .Concat(low ? [takeoffKn] : []).Concat(high ? [topKn] : []).Distinct().Order()];
+            var changed = typed with
+            {
+                LoadN = rider ? null : typed.LoadN,
+                MassKg = rider ? riderKg : typed.MassKg,
+                SpeedsKn = low || high ? speedsKn : typed.SpeedsKn,
+                DepthM = Moved(depthM, baseInput.SubmergenceMeters) ? depthM : typed.DepthM,
+                MaxSpanM = Moved(spanMm, baseInput.MaxSpanMm) ? spanM : typed.MaxSpanM,
+                TargetAreaM2 = Moved(areaCm2, baseInput.TargetAreaCm2) ? areaM2 : typed.TargetAreaM2,
+                Taper = Moved(taper, baseInput.TipTaperRatio) ? taper : typed.Taper,
+                NaturalBriefText = null
+            };
+            string typedCommand = "/wing run" + FlagsOf(changed);
+            // The flags are read back out of the command, so the run and the record of it hold the same numbers. One out of range stays, and the run refuses it by name.
+            var flags = StudioSlashCommandParser.Parse(typedCommand).Command is StudioSlashCommand.Wing { Brief: { } read } ? read : changed;
+            double? Chosen(double now, double? was, string field) => Moved(now, was) || !baseInput.NotStated.Contains(field) ? Math.Round(now, 2) : null;
+            return Answer(new WingBriefRequest(flags.Discipline ?? discipline, flags.LoadN, flags.MassKg, flags.KitKg, flags.SpeedsKn ?? [], flags.DepthM, flags.MaxSpanM, flags.TargetAreaM2,
+                flags.FuselageMm, Taper: flags.Taper,
+                TargetWashoutDeg: Chosen(washoutDeg, baseInput.WashoutDeg, nameof(baseInput.WashoutDeg)),
+                TargetRootThicknessPercent: Chosen(rootTcPct, baseInput.RootThicknessPercent, nameof(baseInput.RootThicknessPercent)),
+                Water: baseInput.Water) { Typed = flags }, typedCommand);
+        }
+
+        cruiseKn = Math.Round(Math.Clamp(cruiseKn, takeoffKn + 1.0, topKn - 1.0), 1);
         // Ensure compiled operating speeds represent actual on-foil flight speeds (pumped release >= 10.2 kn when area <= 800 cm²
         // unless explicitly testing a slower large pump wing) so 600-750 cm² wings evaluate at realistic apparent-wind speeds.
         double effectiveLowFlightKn = (areaCm2 <= 820.0 && takeoffKn < 10.2 && totalKg >= 75.0)
@@ -945,18 +1073,30 @@ public static class InfeasibleParameterGriller
         cmd.Append($" --depth-m {Fmt(depthM, "0.##")}");
         cmd.Append($" --taper {Fmt(taper, "0.00")}");
 
-        string summary = diffs.Count > 0
-            ? $"Updated {diffs.Count} item(s) (AR {Fmt(resultingAr, "0.00")}, release CL {Fmt(clPumpedTakeoff, "0.00")}): {string.Join(" · ", diffs)}"
-            : $"Re-running with current parameters (AR {Fmt(resultingAr, "0.00")}, release CL {Fmt(clPumpedTakeoff, "0.00")}).";
+        return Answer(revisedReq, cmd.ToString());
+    }
 
-        return new InfeasibleGrillAdjustment(
-            SummaryLine: summary,
-            BeforeAfterLines: diffs.Count > 0 ? diffs : ["No parameter values changed from current baseline."],
-            RevisedRequest: revisedReq,
-            WingSlashCommand: cmd.ToString(),
-            RemainingConflictWarnings: remainingWarnings,
-            CustomGoalsAndCriteriaText: combinedCustomText,
-            SelectedOutlinePresetId: matchedOutlinePresetId);
+    /// <summary>The flags as a person types them, each that is there.</summary>
+    private static string FlagsOf(StudioWingBriefArgs args)
+    {
+        var flags = new StringBuilder();
+        void Add(string flag, string? value) { if (value is not null) flags.Append(' ').Append(flag).Append(' ').Append(value); }
+        static string? Number(double? value) => value?.ToString("0.########", CultureInfo.InvariantCulture);
+        static string? Quoted(string? text) => text is null ? null : text.Any(char.IsWhiteSpace) ? $"\"{text.Replace('"', '\'')}\"" : text;
+        Add("--discipline", Quoted(args.Discipline));
+        Add("--load-n", Number(args.LoadN));
+        Add("--mass-kg", Number(args.MassKg));
+        Add("--kit-kg", Number(args.KitKg));
+        Add("--speeds-kn", args.SpeedsKn is { } speeds ? string.Join(',', speeds.Select(s => Number(s))) : null);
+        Add("--depth-m", Number(args.DepthM));
+        Add("--max-span-m", Number(args.MaxSpanM));
+        Add("--area-cm2", Number(args.TargetAreaM2 * 10_000.0));
+        Add("--taper", Number(args.Taper));
+        Add("--fuselage-mm", Number(args.FuselageMm));
+        Add("--te-floor-mm", Number(args.TeFloorMm));
+        if (args.AllowThinTeOverride) Add("--allow-thin-te", Quoted(args.ThinTeOverrideReason));
+        if (args.DefaultWater) flags.Append(" --default-water");
+        return flags.ToString();
     }
 
     private static double RoundToStep(double value, double step) =>
