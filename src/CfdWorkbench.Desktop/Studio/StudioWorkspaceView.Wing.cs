@@ -383,6 +383,10 @@ public partial class StudioWorkspaceView
     {
         if (controller?.Assistant is not { } hub)
             return false;
+        // A damaged record of requests is not "no model": the council refuses and says where, and a local run in its place would hide that.
+        AssistantProviderKind[] keyed = [.. Enum.GetValues<AssistantProviderKind>().Where(hub.Credentials.HasKey)];
+        if (keyed.Length >= 2 && await hub.SettingsStore.CountDailyRequestsUtcAsync(keyed[0], DateOnly.FromDateTime(DateTime.UtcNow)) == int.MaxValue)
+            return true;
         var (eligible, _, _) = await ResolveEligibleCouncilSeatsAsync(hub);
         return eligible.Count >= 2 && ResolveCouncilEngine() is not null;
     }
