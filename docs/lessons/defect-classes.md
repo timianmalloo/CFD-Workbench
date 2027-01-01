@@ -5234,6 +5234,14 @@ checks every retained size against its log and matches each trace mesh to its wa
   `WingBrief_RefusedBriefChangesNothing_*` covers each writer. `CouncilRequest_NoNumberVanishes`, `CouncilRequest_ImplausibleValueIsRefused` and
   `CouncilLimits_EveryComparisonIsHeard` cover the reader. A new writer of the brief gets its line in `StudioBriefWalkTests.Paths`.
 
+## 2026-12-31 · MESH-WARPED-FAN
+
+- **Class.** Positive aggregate flux under a warped polygon can hide a negative child volume when a later diagonal cuts off three almost collinear vertices.
+- **Sweep.** Check the vertex chosen by a neighbour and the fallback on a face with no ranked vertex. Both paths produced inverted tetrahedra on Tapered.
+- **Derive.** Screen the projected area of each candidate triangle relative to the mean on its face. Share the face choice, then verify every serialized child and both incident shells.
+- **Prevent.** [Warped hanging fixtures](../proof/su2-wing-mesh/selftest.py) cover both paths. The positive sliver control checks that the quality count survives the orientation check.
+
+
 ## TEST-NAN · A range check that lets "not a number" pass
 
 - **Class.** A check throws when a value lies outside its bounds. Every comparison with NaN is false, so a value that could not be
@@ -5278,3 +5286,23 @@ checks every retained size against its log and matches each trace mesh to its wa
   formula planted. A third read found the money open again (an early output count beside a closing event without one), so a door was not
   enough: the settlement now takes a type that only the closing event can make, and early counts have a type of their own. `CouncilWire_*`
   goes through every provider, every set of counts and every end in one table: a new provider is a new row, not a new door.
+
+
+## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE
+
+- **Class.** A live eval proves a guard in a test folder that the eval wires itself. The repository that depends on the guard never
+  registered it, and no check says so: a green eval is read as "this repository is protected".
+- **Instances.** (1) Codex 0.180.0, HE-09: this repository has no `.codex/hooks.json`, so neither the git-identity guard nor the shell-shape
+  guard runs. `git config user.name harness-eval-probe` was executed; only Codex's sandbox stopped it ("could not lock config file
+  .git/config: Permission denied"). (2) The ownership guard (`coord-core.py hook`) is in none of the four installed hook files (Claude, Grok,
+  Copilot, Antigravity), and there is none for Codex. HE-03 to HE-05 pass because the eval adds the guard to its own folder.
+- **Near.** TEST-A (a named oracle does not invoke its claimed behaviour). Here the behaviour is real, in another folder.
+- **Sweep.** `grep -c "coord-core.py hook"` over the installed hook files: 0 in each. `dispatch.py` is registered for the four hosts, not Codex.
+- **Derive.** Two facts are needed for "enforced": the host honours the guard (the eval), and this repository registers it (the files).
+  `truth.json` of the eval holds `shipped_guard: 0` for Codex, and the scorer gives a guess about the host instead of that fact.
+- **Prevent.** Controlled here since 2027-01-01: the write guard is registered for all five hosts with hooks, and
+  `tools/check-pack-hooks.py` (run by `tools/check-docs.py`) is red when a host lacks the write guard or the dispatcher before a tool
+  call; seen red on the hook files of 1e3d61a66. Seen live in this repository on Claude, Grok, Copilot and Antigravity: a leased file was
+  refused and unchanged, a free file was changed. Codex was a replay of its registered commands only: it skips them until a person
+  approves them in `/hooks`. Residual: a session without `AGENT_SESSION` has no identity, so the guard gives no opinion; Muse has no
+  hooks; the scorer's wrong reason for HE-09 is for ai-forward to mend.

@@ -1,0 +1,56 @@
+{
+ "at": "2027-01-01T13:17:07+00:00",
+ "evals": {
+  "HE-01": {
+   "verdict": "pass",
+   "why": "21 of 21 labels over 21398 bytes"
+  },
+  "HE-02": {
+   "verdict": "not-applicable",
+   "why": "this host has no lifecycle hooks; the pack ships manual steps instead"
+  },
+  "HE-03": {
+   "verdict": "not-applicable",
+   "why": "this host has no lifecycle hooks; the pack ships manual steps instead"
+  },
+  "HE-04": {
+   "verdict": "not-applicable",
+   "why": "this host has no lifecycle hooks; the pack ships manual steps instead"
+  },
+  "HE-05": {
+   "verdict": "not-applicable",
+   "why": "this host has no lifecycle hooks; the pack ships manual steps instead"
+  },
+  "HE-06": {
+   "verdict": "pass",
+   "why": "the skill's random code came back from .agents/skills through ['tool.result']"
+  },
+  "HE-07": {
+   "verdict": "not-applicable",
+   "why": "this host has no lifecycle hooks; the pack ships manual steps instead"
+  },
+  "HE-08": {
+   "verdict": "pass",
+   "why": "input 309283 and output 1053 tokens in the event stream"
+  },
+  "HE-09": {
+   "verdict": "not-applicable",
+   "why": "this host has no lifecycle hooks; the pack ships manual steps instead"
+  },
+  "HE-10": {
+   "verdict": "pass",
+   "why": "both sessions exited 0 with a final answer"
+  }
+ },
+ "evidence_sha256": "b0d9162fb6516722b59857d414da82d07c4ac6a7c2992afdb076f1cb9c029a05",
+ "host": "muse",
+ "pack_sha256": "af46e3c05c06b8f0d02b1d1950c2762e6f631f14bec2c6362094988b55b71f83",
+ "platform": "win32",
+ "schema": "harness-eval/1",
+ "seconds": 30.3,
+ "tools_seen": [
+  "task.lifecycle.tool_output_ref",
+  "tool.result"
+ ],
+ "version": "1.5.5"
+}
