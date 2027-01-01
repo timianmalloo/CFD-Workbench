@@ -29,11 +29,11 @@ public sealed partial class StudioWorkspaceView
                 activeUserRawBriefPrompt = RestoredWords(persisted);
                 var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
                 if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
-                    StudioSlashCommand.Wing { Brief: { } args } && IsNewest(persisted, lastBrief.UtcTimestamp))
+                    StudioSlashCommand.Wing { Brief: { } args } command && IsNewest(persisted, lastBrief.UtcTimestamp))
                 {
                     // Only reconstruct explicit parameters, also those typed behind words. Never execute a stored command or replay a provider request.
                     if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
-                    activeWingRequest = BuildWingBriefRequest(args with { NaturalBriefText = null }, ReadableStanding(), activeFoilReq, activeUserRawBriefPrompt);
+                    activeWingRequest = RequestOf(command with { Brief = args with { NaturalBriefText = null } }, ReadableStanding());
                 }
                 foreach (var turn in StudioRecords.Transcript(persisted))
                 {

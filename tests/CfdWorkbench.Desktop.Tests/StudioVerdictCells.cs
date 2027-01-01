@@ -186,7 +186,8 @@ internal static class StudioVerdictCells
 
     public static void Run()
     {
-        DesktopChecks.Check("StudioVerdict_Cells_EveryFieldAndEveryConsumerHasItsPlace", Complete);
+        // Two in one: the checks are dealt to the parts of the suite by their number, and a long part is stopped.
+        DesktopChecks.Check("StudioVerdict_Cells_EveryFieldAndConsumerHasItsPlace_AndARunWithoutAMassComesBack", () => { Complete(); RunWithoutMass(); });
         foreach (var (part, rows) in Rows.Chunk(4).Index())
             DesktopChecks.Check($"StudioVerdict_Cells_NoConsumerKeepsAnOlderValue_{part + 1}", () => EachRow(rows));
         DesktopChecks.Check("StudioVerdict_Cells_SolvedPoint", SolvedPoint);
@@ -263,6 +264,23 @@ internal static class StudioVerdictCells
             Console.WriteLine($"ROW {row.Name}: {(red.Count == before ? "ok" : $"{red.Count - before} red")} ({read} ms read, {reopened - read} ms reopened, {clock.ElapsedMilliseconds - reopened} ms back)");
         }
         Require(red.Count == 0, $"{red.Count} cells\n" + string.Join("\n", red));
+    });
+
+    /// <summary>/wing run assumes a rider where the brief names none, and /wing brief takes the load of the discipline. Each comes back as it was.</summary>
+    private static void RunWithoutMass() => WithSeed("", (controller, studio) =>
+    {
+        studio.SetRightSurface(StudioRightSurface.Verdict);
+        var loads = new List<double>();
+        foreach (string verb in new[] { "brief", "run" })
+        {
+            // A run of words without a council is refused after its brief was accepted; the brief is what counts here.
+            Wait(studio.ExecuteCommandAsync($"/wing {verb} wingfoil race, 10 to 18 kn, salt water 22 °C --speeds-kn 12"));
+            var idle = Settled(controller, studio);
+            loads.Add(studio.ActiveWingBrief!.LoadN);
+            var red = Reopened(controller, idle, studio.QuestionNow!);
+            Require(red.Count == 0, $"/wing {verb}, saved and opened again: {string.Join("\n", red)}");
+        }
+        Require(Math.Abs(loads[0] - loads[1]) > 1, $"the two commands differ in their load: {string.Join(", ", loads)}");
     });
 
     /// <summary>What a project shows that was saved and opened again, where it differs from the window that saved it.</summary>

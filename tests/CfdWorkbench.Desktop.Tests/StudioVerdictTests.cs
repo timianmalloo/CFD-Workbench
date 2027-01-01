@@ -293,6 +293,7 @@ internal static class StudioVerdictTests
         Want(Gate() == "Clarifying: " + "The verdict does not stand yet, so its numbers are not checked against the results.", "gate P5 before the verdict: " + Gate());
         StudioDesktopTests.WaitIdle(controller, studio);
         Want(!Gate().Contains("The verdict does not stand yet, so its numbers are not checked against the results.", StringComparison.Ordinal), "gate P5 after the verdict: " + Gate());
+        Want(ToolTip.GetTip(studio.FindControl<TextBlock>("ProofSummaryText")!) is string tip && tip.Contains("Flow and verdict: ", StringComparison.Ordinal) && !tip.Contains("does not stand yet", StringComparison.Ordinal), "the gates on the screen are drawn again with the verdict");
         Want(Edit(controller.ActiveSession.ReadStudioSession())?.KeyMetrics is { } numbers && numbers.Any(n => n.Name == "Speed") && numbers.Any(n => n.Name == "Drag"), "the decision gets its numbers with the verdict");
         Require(wrong.Count == 0, string.Join("\n", wrong));
     });

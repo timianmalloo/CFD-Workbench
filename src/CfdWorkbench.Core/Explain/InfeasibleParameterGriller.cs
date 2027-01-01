@@ -760,6 +760,8 @@ public static class InfeasibleParameterGriller
         double maxAr = baseInput.MaxAspectRatio ?? 12.5;
         string? matchedOutlinePresetId = null;
 
+        // What the person accepts for a typed brief is what is sent. A value that /wing does not take is refused by name, and never replaced.
+        double Bound(double value, double low, double high) => baseInput.Typed is null ? Math.Clamp(value, low, high) : value;
         var diffs = new List<string>();
         var customNotes = new List<string>();
 
@@ -770,8 +772,7 @@ public static class InfeasibleParameterGriller
 
             if (!double.IsFinite(choice.ChosenValue))
                 continue;
-            // A value that the person keeps stays as it is, also outside the bounds of a changed one.
-            double Next(double now, double low, double high) => Math.Abs(choice.ChosenValue - now) < 1e-9 ? now : Math.Clamp(choice.ChosenValue, low, high);
+            double Next(double now, double low, double high) => Math.Abs(choice.ChosenValue - now) < 1e-9 ? now : Bound(choice.ChosenValue, low, high);
             switch (choice.Parameter)
             {
                 case InfeasibleParameterKind.TargetAreaCm2:
@@ -854,7 +855,7 @@ public static class InfeasibleParameterGriller
                     hasCustomArea = true;
                     if (Math.Abs(customArea - areaCm2) >= 1.0)
                         diffs.Add($"Area (Other): {Fmt(areaCm2, "0")} cm² → {Fmt(customArea, "0")} cm²");
-                    areaCm2 = Math.Clamp(customArea, 350.0, 2600.0);
+                    areaCm2 = Bound(customArea, 350.0, 2600.0);
                 }
 
                 bool hasCustomSpan = targets.MaxSpanMm is { } cSpan &&
@@ -866,7 +867,7 @@ public static class InfeasibleParameterGriller
                 {
                     if (Math.Abs(customSpan - spanMm) >= 1.0)
                         diffs.Add($"Span (Other): {Fmt(spanMm, "0")} mm → {Fmt(customSpan, "0")} mm");
-                    spanMm = Math.Clamp(customSpan, 450.0, 1600.0);
+                    spanMm = Bound(customSpan, 450.0, 1600.0);
                 }
 
                 if (hasCustomAr && targets.MaxAspectRatio is { } customAr)
@@ -879,7 +880,7 @@ public static class InfeasibleParameterGriller
                     {
                         double derivedSpanMm = RoundToStep(Math.Sqrt((areaCm2 / 10_000.0) * midCustomAr) * 1000.0, 5.0);
                         diffs.Add($"AR / Span (Other): AR {Fmt(midCustomAr, "0.#")} → {Fmt(derivedSpanMm, "0")} mm");
-                        spanMm = Math.Clamp(derivedSpanMm, 450.0, 1600.0);
+                        spanMm = Bound(derivedSpanMm, 450.0, 1600.0);
                     }
                     else if (!hasCustomArea)
                     {
@@ -897,12 +898,12 @@ public static class InfeasibleParameterGriller
                 if (targets.MaxTakeoffKnots is { } customTo && extracted.SummaryParts.Any(s => s.Contains("takeoff", StringComparison.OrdinalIgnoreCase) || s.StartsWith("speed ", StringComparison.OrdinalIgnoreCase)))
                 {
                     diffs.Add($"Takeoff speed (Other): {Fmt(takeoffKn, "0.#")} kn → {Fmt(customTo, "0.#")} kn");
-                    takeoffKn = Math.Clamp(customTo, 5.0, 30.0);
+                    takeoffKn = Bound(customTo, 5.0, 30.0);
                 }
                 if (targets.MinVCritKnots is { } customTop && extracted.SummaryParts.Any(s => s.Contains("cavitation", StringComparison.OrdinalIgnoreCase) || s.Contains("top", StringComparison.OrdinalIgnoreCase) || s.StartsWith("speed ", StringComparison.OrdinalIgnoreCase)))
                 {
                     diffs.Add($"Top speed (Other): {Fmt(topKn, "0.#")} kn → {Fmt(customTop, "0.#")} kn");
-                    topKn = Math.Clamp(customTop, takeoffKn + 1.5, Math.Max(45.0, takeoffKn + 1.5));
+                    topKn = Bound(customTop, takeoffKn + 1.5, Math.Max(45.0, takeoffKn + 1.5));
                 }
                 if (extracted.Document.Rider.Find("mass") is { Tag.Kind: "@stated", Quantity: { } mQty } && mQty.TryToKg(out double customKg) && Math.Abs(customKg - riderKg) >= 0.5)
                 {

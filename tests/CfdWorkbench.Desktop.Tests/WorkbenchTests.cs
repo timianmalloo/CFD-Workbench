@@ -1152,6 +1152,7 @@ namespace CfdWorkbench.Desktop.Tests
         // same registrations, so the parts together run each check exactly once; Spawn proves that from PARTITION lines.
         private static readonly (int Index, int Count)? part = ParsePart(Environment.GetCommandLineArgs());
         private static int registered, ran;
+        private static PartDeal? deal;
 
         /// <summary>True in a whole suite or its part 1: a line printed outside Check (a SKIP) is printed once across the parts
         /// (track E8: eight --uia-probe parts printed the cold rows' SKIP eight times, and HarnessTests failed a name printed twice).</summary>
@@ -1226,7 +1227,8 @@ namespace CfdWorkbench.Desktop.Tests
                 matched.Add(prefix);
             }
             // After the selector, so a prefix counts as matched in every part and a subset run splits like a full one.
-            if (part is { } p && registered++ % p.Count != p.Index - 1) return;
+            registered++;
+            if (part is { } p && (deal ??= new(Environment.GetCommandLineArgs().First(a => a.StartsWith("--", StringComparison.Ordinal) && a != "--harness"), p.Count)).Of(name) != p.Index) return;
             ran++;
             if (LaptopChecks.LeftToTheLaptop(name))
             {

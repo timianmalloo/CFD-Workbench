@@ -210,6 +210,11 @@ internal static class Wave6GrillerAndProjectExtTests
             var faster = Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.TopSpeedKnots, 20), new("a", InfeasibleParameterKind.TargetAreaCm2, 800));
             Equal("16,20", string.Join(",", faster.SpeedsKn!));
             Equal(true, Math.Abs(faster.TargetAreaM2!.Value - 0.08) < 1e-9);
+            // What the person accepts is what is sent, beside the usual sizes too.
+            foreach (double span in new[] { 1700.0, 300.0 }) Equal(span / 1000, Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.MaxSpanMm, span)).MaxSpanM!.Value);
+            Equal(0.3, Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.TargetAreaCm2, 3000)).TargetAreaM2!.Value);
+            var other = InfeasibleParameterGriller.CompileAdjustment(input, [], "max span 1700 mm");
+            Equal(true, other.RevisedRequest.MaxSpanM == 1.7 && other.SummaryLine.Contains("1700 mm", StringComparison.Ordinal), other.SummaryLine + " | " + other.WingSlashCommand);
             Equal("15,17.5", string.Join(",", Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.TakeoffSpeedKnots, 15)).SpeedsKn!));
         });
 

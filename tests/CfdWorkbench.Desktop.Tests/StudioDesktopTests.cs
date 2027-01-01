@@ -1918,6 +1918,7 @@ public static class StudioDesktopTests
                     throw new InvalidOperationException(
                         $"Stale FlowBundle overlays leaked onto edited CandidateSurface: streamlines={staleStats.StreamlineCount}, vortices={staleStats.VortexRibbonCount}, pins={staleStats.HotspotPinCount}, tris={staleStats.MeshTriangleCount}.");
                 Wait(studio.ExecuteCommandAsync("/verdict"));
+                WaitIdle(controller, studio);
                 if (studio.LatestNarrative is null ||
                     studio.LatestNarrative.GoalEvaluations.Any(g => g.CfdValueDisplay is not null || g.DiscrepancyDisplay is not null))
                     throw new InvalidOperationException("Stale FlowBundle CFD figures must not compute cross-revision delta against edited geometry.");
@@ -3168,8 +3169,9 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Consent B must commit Certified r1 geometry.");
             if (!(Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - 0.910) <= 0.005))
                 throw new InvalidOperationException($"Expected AI candidate span ~910 mm (never 800 mm preset clone), got {(controller.Estimates?.SpanMeters ?? 0.0) * 1000.0:0.0} mm.");
+            WaitIdle(controller, studio);   // the verdict is worked out beside the window
             if (studio.LatestLocalEvaluation is null)
-                throw new InvalidOperationException("Consent B handoff must immediately populate LatestLocalEvaluation.");
+                throw new InvalidOperationException("Consent B handoff must populate LatestLocalEvaluation without another act.");
             var r1RenderStats = studio.Viewport.BuildRenderStats(new Size(720, 480));
             if (r1RenderStats.MeshTriangleCount < 500)
                 throw new InvalidOperationException($"AI-synthesized r1 must render >= 500 3D triangles immediately, got {r1RenderStats.MeshTriangleCount}.");

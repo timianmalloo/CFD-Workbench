@@ -514,7 +514,7 @@ public partial class StudioWorkspaceView
         string rawCommand,
         Stopwatch sw)
     {
-        var briefOutcome = ExecuteWingBrief(wing, rawCommand, sw, applyDefaultMassWhenMissing: true);
+        var briefOutcome = ExecuteWingBrief(wing, rawCommand, sw);
         if (!briefOutcome.Succeeded)
             return briefOutcome;
 
@@ -566,11 +566,18 @@ public partial class StudioWorkspaceView
         return outcome;
     }
 
+    /// <summary>A run needs a rider and assumes one where the brief names none; `/wing brief` takes the load of the discipline.</summary>
+    private static bool AssumesRider(StudioSlashCommand.Wing wing) => wing.Subcommand == "run";
+
+    /// <summary>The request of a typed command: the one way for the command as it runs and for the same command in a reopened project.</summary>
+    /// <param name="read">The words that it stands on, as they are read: its own, or the standing ones.</param>
+    private WingBriefRequest RequestOf(StudioSlashCommand.Wing wing, StudioBriefExtractionResult? read) =>
+        BuildWingBriefRequest(wing.Brief ?? new(), read, read?.Document ?? activeFoilReq, activeUserRawBriefPrompt, AssumesRider(wing));
+
     private StudioCommandOutcome ExecuteWingBrief(
         StudioSlashCommand.Wing wing,
         string rawCommand,
-        Stopwatch sw,
-        bool applyDefaultMassWhenMissing = false)
+        Stopwatch sw)
     {
         var args = wing.Brief ?? new StudioWingBriefArgs();
         WingBriefRequest request;
@@ -596,7 +603,7 @@ public partial class StudioWorkspaceView
             }
             if (WaterRefusal(null, read?.Document.Water ?? activeFoilReq?.Water) is { } stored)
                 throw new ContractError("WING-BRIEF-INVALID", stored);
-            request = BuildWingBriefRequest(args, read, read?.Document ?? activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing);
+            request = RequestOf(wing, read);
             if (applyingInfeasibleGrillAdjustment)
                 request = request with { TargetWashoutDeg = pendingGrillWashoutDeg, TargetRootThicknessPercent = pendingGrillRootTcPercent };
             compiled = WingBriefCompiler.Compile(request);
@@ -615,7 +622,7 @@ public partial class StudioWorkspaceView
         else CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
         if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
         string[] stated = read?.Request is { } numbers ? [.. StatedLines(numbers, args, request, compiled, request.RawUserPrompt), .. AssumedDiscipline(request.RawUserPrompt, args, compiled), .. KeptFromDocument(numbers, args, read.Document),
-            .. applyDefaultMassWhenMissing && WeightIsAssumed(args) ? new[] { StudioCopy.WingBriefAssumed("weight", WeightText(compiled)) } : []] : [];
+            .. AssumesRider(wing) && WeightIsAssumed(args) ? new[] { StudioCopy.WingBriefAssumed("weight", WeightText(compiled)) } : []] : [];
         if (OpenWaterQuestion is { } question)
         {
             // The rest stands and is read back. Nothing is computed before the person answers (Ruling 426 D2).

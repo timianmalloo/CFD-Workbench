@@ -215,7 +215,11 @@ internal static partial class StudioSolveTests
     private static void VerdictWithLocalEstimate(StudioWorkspaceView studio, Action<Func<bool>> pump)
     {
         bool Written() => studio.LatestNarrative?.QualitativeAndQuantitativeSummary.Contains(" are reported side by side ", StringComparison.Ordinal) == true;
-        try { pump(Written); }
+        try
+        {
+            pump(Written);
+            SettledProof(studio);   // the screens of the verdict write it once more
+        }
         catch (Exception ex) when (!Written())
         {
             throw new InvalidOperationException("the verdict was never written again with the local estimate at the run's point, so P5 was not judged: " + studio.LatestNarrative?.QualitativeAndQuantitativeSummary, ex);
@@ -1225,9 +1229,23 @@ internal static partial class StudioSolveTests
     }
 
     private static string GateText(StudioWorkspaceView studio, string id) =>
-        studio.LatestProofState?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
+        SettledProof(studio)?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
 
-    private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Status;
+    private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => SettledProof(studio)?.Gates.Single(g => g.GateId == id).Status;
+
+    /// <summary>The gates when the verdict has landed: gate P5 judges its numbers, and the run of a solve can end before it.</summary>
+    private static StudioProofState? SettledProof(StudioWorkspaceView studio)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (studio.IsWorkingOutVerdict || studio.IsEstimatingAtFlow)
+        {
+            Require(waited.Elapsed < TimeSpan.FromSeconds(60), "the verdict lands");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        Dispatcher.UIThread.RunJobs();
+        return studio.LatestProofState;
+    }
 
     /// <summary>The solver's surface fields on a flat elliptic-section wing of the open foil's span: enough to read a flow from.</summary>
     private static void WriteFlow(string caseDirectory, double halfSpan)

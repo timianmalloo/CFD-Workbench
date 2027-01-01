@@ -203,7 +203,7 @@ internal static partial class StudioSolveTests
         Require(controller.ActiveSession.ReadStudioSession()!.Turns[^1].Kind == StudioGateRules.RevisedAnswerTurnKind, "the revision is recorded as a turn");
     });
 
-    private static string Summary(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Summary ?? "";
+    private static string Summary(StudioWorkspaceView studio, string id) => SettledProof(studio)?.Gates.Single(g => g.GateId == id).Summary ?? "";
 
     // ---------------------------------------------------------------- Ruling 350 B: the side pane shows one chart at a time
 
