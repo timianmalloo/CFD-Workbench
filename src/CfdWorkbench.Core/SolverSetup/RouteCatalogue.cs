@@ -128,6 +128,8 @@ public static class RouteCatalogue
         new("wsl.no-answer", "Setup could not confirm WSL, Windows' built-in Linux: it gave no answer, or an error.", "Nothing was changed. Save your work, restart Windows, then open Solver setup again.", null, "Inferred"),
         new("wsl.import-failed", "Windows could not create the private Linux.", "Try this step again, or copy a report.", "wsl.base.import", "Flagged"),
         new("wsl.name-taken", "A Linux with the name setup uses is already on this computer, and setup did not make it.", "Setup leaves it as it is. If you do not need it, you can remove it yourself, with everything in it: Technical details shows how. Then start setup again.", null, "Verified"),
+        new("wsl.not-proven", "Setup cannot prove that it made the Linux with the name setup uses.", "Setup leaves it as it is. If you do not need it, you can remove it yourself, with everything in it: Technical details shows how. Then start setup again.", null, "Verified"),
+        new("wsl.mark-unreadable", "Setup could not read its own mark in the Linux with the name setup uses.", "Setup leaves it as it is. Try this step again; if it repeats, copy a report.", null, "Inferred"),
         new("apt.unreachable", "The private Linux could not reach OpenFOAM's package server.", "Check your internet connection and try again.", null, "Inferred"),
         new("apt.version-gone", "The tested OpenFOAM build is no longer offered by its publisher.", "Copy a report so a new tested build can be pinned.", null, "Inferred"),
         new("apt.locked", "The private Linux is busy with its own updates, so OpenFOAM could not be installed yet.", "Wait a few minutes, then try this step again.", null, "Inferred"),

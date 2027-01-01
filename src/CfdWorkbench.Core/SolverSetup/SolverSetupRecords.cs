@@ -169,7 +169,8 @@ public sealed record ConsentRecordFact(
 /// Append-only Environment step attempt fact (<c>environment.step</c>). <see cref="Target"/> names what the step acted on (the WSL
 /// distro, or the cached file), so the executor can tell what setup made from what it found (Ruling 340); null on older facts.
 /// <see cref="Message"/> is the plain outcome line the window and the console both show. <see cref="BootId"/> is the boot the step ran in.
-/// <see cref="Mark"/> is the random id an import writes inside the Linux it makes: only a Linux that holds it now is setup's to remove.
+/// <see cref="Mark"/> is the random id an import writes inside the Linux it makes, and <see cref="Registration"/> the id Windows gave that
+/// Linux: only a Linux that has both now is setup's to change or remove.
 /// </summary>
 public sealed record EnvironmentStepFact(
     string FactId,
@@ -190,7 +191,8 @@ public sealed record EnvironmentStepFact(
     string? Target = null,
     string? Message = null,
     long? BootId = null,
-    string? Mark = null);
+    string? Mark = null,
+    string? Registration = null);
 
 /// <summary>Append-only Install acceptance fact (Type-2 by install identity hash; DR-SEC-1 A).</summary>
 public sealed record InstallAcceptanceFact(

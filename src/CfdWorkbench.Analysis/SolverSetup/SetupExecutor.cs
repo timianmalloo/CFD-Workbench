@@ -9,6 +9,12 @@ using CfdWorkbench.Core.SolverSetup;
 namespace CfdWorkbench.Analysis.SolverSetup;
 
 /// <summary>
+/// WSL's own record of a Linux: the id Windows gives each registration, which an export does not carry and every import makes anew, and
+/// the folder its disk is in (its BasePath).
+/// </summary>
+public sealed record WslRegistration(string Id, string? BasePath);
+
+/// <summary>
 /// What the setup executor does to the computer, one member per adapter (Ruling 340). <see cref="WindowsSetupActions"/> is the real
 /// one; checks drive the executor end to end over a stub. Every member is typed: no member takes command text. A <c>limit</c> is
 /// <see cref="Timeout.InfiniteTimeSpan"/> where a person sees the wait and can stop it.
@@ -25,9 +31,10 @@ public interface ISetupActions
     /// <summary>The one elevated action: Windows' administrator prompt turns on WSL.</summary>
     Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken);
     Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken);
-    Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken);
-    /// <summary>The folder WSL keeps the distro's disk in (its BasePath), or null when no distro has that name.</summary>
-    Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken);
+    /// <summary>Removes the distro, and only while the name still belongs to <paramref name="registrationId"/>.</summary>
+    Task<AdapterStepResult> UnregisterAsync(string distro, string registrationId, TimeSpan limit, CancellationToken cancellationToken);
+    /// <summary>WSL's record of the Linux that has this name now, or null when none has it or it cannot be read.</summary>
+    Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken);
     Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken);
     Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken);
     Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken);
@@ -308,16 +315,18 @@ public sealed class SetupExecutor
         public RoutePin KeyPin { get; set; } = null!;
         public bool TargetListed { get; set; }
         public Origin TargetOrigin { get; set; }
-        /// <summary>A distro a run already uses, set up by hand (not the target): setup changes nothing in it.</summary>
+        /// <summary>A distro that is used and never changed: one set up by hand, or one of an older app that holds no proof.</summary>
         public string? HandInstalled { get; set; }
         public string SolverDistro { get; set; } = "";
         public bool MayHaveImported { get; set; }
         /// <summary>The mark this run's import writes in the Linux it makes, or the one setup's record holds of an earlier import.</summary>
         public string? Mark { get; set; }
-        /// <summary>The attempt that is running: it says nothing yet about what is there.</summary>
-        public string? OpenFactId { get; set; }
-        /// <summary>The name is listed and its disk is in setup's folder, but the Linux does not hold setup's mark.</summary>
-        public bool TargetUnproven { get; set; }
+        /// <summary>WSL's id of the Linux this run's import made, or the one setup's record holds of an earlier import.</summary>
+        public string? Registration { get; set; }
+        /// <summary>The attempt that is running, as last written: it says nothing yet about what is there.</summary>
+        public EnvironmentStepFact? OpenFact { get; set; }
+        /// <summary>Why setup leaves the Linux of the target's name alone; null when there is none or it is proven to be setup's.</summary>
+        public (string Cause, string Line)? LeftAlone { get; set; }
         public string? InstallIdentity { get; set; }
         public bool VerifiedInstall { get; set; }
         public StepDefinition Step { get; set; } = null!;
@@ -353,6 +362,7 @@ public sealed class SetupExecutor
         bool said = false;
         while (true)
         {
+            await StillOursAsync(s, ct).ConfigureAwait(false);
             var result = await RootAsync(s.SolverDistro, argv, what, unseen, s.Watcher, ct).ConfigureAwait(false);
             if (result.ExitCode == 0 || WindowsSetupAdapters.ClassifyWindowsFailure(stepId, result.ExitCode, Excerpt(result)) != "apt.locked" ||
                 (s.Watcher is null && held.Elapsed > TimeSpan.FromMinutes(5)))
@@ -459,6 +469,10 @@ public sealed class SetupExecutor
                 outcome = SetupRunOutcome.Cancelled;
                 break;
             }
+            catch (NotOursException)
+            {
+                done = new Done(StepOutcome.Refused, SetupRunCopy.NotProven(options.DistroName), NotProvenCause, Target: options.DistroName);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 done = new Done(StepOutcome.Failed, RouteCatalogue.GetCause("unknown").Summary, "unknown",
@@ -488,7 +502,7 @@ public sealed class SetupExecutor
     }
 
     /// <summary>
-    /// Remove what setup installed: <c>wsl.unregister</c> removes the target distro only when the store shows setup made it, and
+    /// Remove what setup installed: <c>wsl.unregister</c> removes the target distro only when setup can prove, now, that it made it, and
     /// <c>cache.clear</c> deletes only the pinned files in setup's own cache folder. A distro setup did not make is left as it is.
     /// </summary>
     public async Task<SetupRunResult> RemoveAsync(string sessionId, IProgress<SetupProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -523,10 +537,10 @@ public sealed class SetupExecutor
         {
             reports.Add(Record(state, null, started, watch, new Done(StepOutcome.Skipped, SetupRunCopy.NothingToRemove, Target: options.DistroName)));
         }
-        else if (state.TargetOrigin == Origin.None)
+        else if (state.LeftAlone is { } left)
         {
             reports.Add(Record(state, null, started, watch, new Done(StepOutcome.Refused,
-                state.TargetUnproven ? SetupRunCopy.NotProven(options.DistroName) : SetupRunCopy.NotMadeBySetup(options.DistroName), "wsl.name-taken", Target: options.DistroName)));
+                left.Cause == NameTakenCause ? SetupRunCopy.NotMadeBySetup(options.DistroName) : left.Line, left.Cause, Target: options.DistroName)));
         }
         else if (cancellationToken.IsCancellationRequested)
         {
@@ -538,7 +552,7 @@ public sealed class SetupExecutor
             var un = await RemoveProvenAsync(state).ConfigureAwait(false);
             reports.Add(Record(state, open, started, watch, un.Succeeded
                 ? new Done(StepOutcome.Succeeded, SetupRunCopy.Removed(options.DistroName), ExitCode: un.ExitCode, Target: options.DistroName)
-                : un.CauseCode == "wsl.name-taken"
+                : LeavesLinuxAlone(un.CauseCode)
                     ? new Done(StepOutcome.Refused, un.Message, un.CauseCode, Target: options.DistroName)
                     : new Done(StepOutcome.Failed, RouteCatalogue.GetCause(un.CauseCode).Summary, un.CauseCode, ExitCode: un.ExitCode, Excerpt: un.OutputExcerpt, Target: options.DistroName)));
         }
@@ -588,36 +602,52 @@ public sealed class SetupExecutor
     /// <summary>
     /// Reads, from the survey and the store, whether the target exists and whether setup made it, and which distro the OpenFOAM steps
     /// act on. A record and a path say what was once made, not what is there now: a person may have made their own Linux of the same name in
-    /// the same folder since. So all must hold: the facts say that setup imported it, WSL keeps its disk in this run's import folder, and
-    /// the Linux holds, read now, the mark that this import wrote inside it. Anything else is neither removed nor changed (Ruling 346 D5).
-    /// A Linux an older version of the app made holds no mark: it is used as before, but only the person removes it.
+    /// the same folder since, also from an export of setup's own, which carries its mark along. So all must hold, read now: the facts say
+    /// that setup imported it, WSL keeps its disk in this run's import folder under the registration id of that import, and the Linux holds
+    /// the mark that this import wrote inside it. Anything else is neither removed nor changed (Ruling 346 D5). For a Linux of an older
+    /// version of the app there is no proof: it is used if the tested OpenFOAM is in it, as one set up by hand is, and nothing is written.
     /// </summary>
     private async Task ReadTargetAsync(RunState s, CancellationToken ct)
     {
         string name = options.DistroName;
         s.TargetListed = s.Survey.WslDistros.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
-        (Origin Origin, string? Mark) record = (Origin.None, null), before = record;
+        (Origin Origin, string? Mark, string? Registration) record = (Origin.None, null, null), before = record;
+        string? attempt = null;
         foreach (var f in store.ReadAll())
         {
             if (f.Kind != SetupFactEnvelope.KindStep || f.Step is not { } step || !string.Equals(step.Target, name, StringComparison.Ordinal)) continue;
-            if (step.StepId == "wsl.base.import" && step.FactId != s.OpenFactId)
+            if (step.StepId == "wsl.base.import" && step.FactId != s.OpenFact?.FactId)
             {
                 // An import that was skipped or refused made nothing, so what the record said before it still holds.
-                if (step.Outcome == StepOutcome.Started) before = record;
+                // An attempt is written once more when WSL's id of its Linux is known.
+                if (step.Outcome == StepOutcome.Started && step.FactId != attempt) before = record;
+                attempt = step.FactId;
                 record = step.Outcome is StepOutcome.Skipped or StepOutcome.Refused ? before
-                    : (step.Outcome == StepOutcome.Succeeded ? Origin.Made : Origin.HalfMade, step.Mark);
+                    : (step.Outcome == StepOutcome.Succeeded ? Origin.Made : Origin.HalfMade, step.Mark, step.Registration);
                 if (step.Outcome != StepOutcome.Started) before = record;
             }
             else if (step.StepId == "wsl.unregister" && step.Outcome == StepOutcome.Succeeded)
-                before = record = (Origin.None, null);
+                before = record = (Origin.None, null, null);
         }
-        bool inOurFolder = s.TargetListed && await OwnedAsync(ct).ConfigureAwait(false);
         s.Mark = record.Mark;
-        s.TargetOrigin = !inOurFolder ? Origin.None
-            : record.Mark is not null ? (await HoldsMarkAsync(record.Mark, s.Watcher, ct).ConfigureAwait(false) ? record.Origin : Origin.None)
-            : record.Origin == Origin.Made ? Origin.Made : Origin.None;
-        s.TargetUnproven = inOurFolder && s.TargetOrigin == Origin.None;
+        s.Registration = record.Registration;
         s.HandInstalled = null;
+        s.LeftAlone = null;
+        if (s.TargetListed)
+        {
+            if (await InOurFolderAsync(ct).ConfigureAwait(false) is not { } now)
+                s.LeftAlone = (NameTakenCause, SetupRunCopy.NameTaken(name));
+            else if (record is { Origin: not Origin.None, Mark: null })
+            {
+                s.LeftAlone = (NotProvenCause, SetupRunCopy.OlderLinux(name));
+                s.HandInstalled = name;
+            }
+            else if (record.Mark is not { } mark || now.Id != record.Registration)
+                s.LeftAlone = (NotProvenCause, SetupRunCopy.NotProven(name));
+            else
+                s.LeftAlone = await MarkRefusalAsync(mark, s.Watcher, ct).ConfigureAwait(false);
+        }
+        s.TargetOrigin = s.TargetListed && s.LeftAlone is null ? record.Origin : Origin.None;
         // The product's name absent while a run already qualifies another candidate (the hand-installed -arm64 distro, Ruling 339):
         // setup uses it as it is. A proof's scratch target never takes this path: it always imports its own distro.
         if (!s.TargetListed && string.Equals(name, RouteCatalogue.WslDistroName, StringComparison.Ordinal) &&
@@ -627,30 +657,51 @@ public sealed class SetupExecutor
         s.SolverDistro = s.HandInstalled ?? name;
     }
 
-    private string TakenLine(RunState s) => s.TargetUnproven ? SetupRunCopy.NotProven(options.DistroName) : SetupRunCopy.NameTaken(options.DistroName);
+    private const string NameTakenCause = "wsl.name-taken", NotProvenCause = "wsl.not-proven", MarkUnreadableCause = "wsl.mark-unreadable";
+
+    /// <summary>True for the causes that leave a Linux of the target's name as it is, where the person is shown how to remove it.</summary>
+    public static bool LeavesLinuxAlone(string? cause) => cause is NameTakenCause or NotProvenCause or MarkUnreadableCause;
+
+    /// <summary>The Linux that holds the name now is not the one this run proved to be setup's: nothing is written to it.</summary>
+    private sealed class NotOursException : Exception;
 
     /// <summary>
-    /// Reads setup's mark inside the target, now. No file, another id, an error or no answer: not proven. Where the caller cannot be
-    /// stopped the read keeps its limit, for a Linux that does not answer would hold it for ever.
+    /// Looks, right before each write into setup's own Linux, whether the name still belongs to the registration that was proven. WSL has no
+    /// command that takes an id, so the moment between this look and the command itself stays open (docs/design/setup-resilience.md).
     /// </summary>
-    private async Task<bool> HoldsMarkAsync(string mark, IProgress<SetupWait?>? watcher, CancellationToken ct)
+    private async Task StillOursAsync(RunState s, CancellationToken ct)
     {
-        var read = await Seen(watcher, SetupRunCopy.ForLinux,
-            actions.RunAsRootAsync(options.DistroName, SetupCommands.ReadMark, ct.CanBeCanceled ? Limit(watcher, QueryLimit) : QueryLimit, ct)).ConfigureAwait(false);
-        return read.ExitCode == 0 && string.Equals(read.StandardOutput.Trim(), mark, StringComparison.Ordinal);
+        if (s.Registration is not { } id || (await InOurFolderAsync(ct).ConfigureAwait(false))?.Id != id) throw new NotOursException();
     }
 
     /// <summary>
-    /// The only removal of a Linux in setup: its disk is in setup's folder and it holds setup's mark, both read right before. Its folder is
-    /// deleted only when WSL left it empty. A removal cannot be stopped half-way: a person who looks on is told so, and no clock ends it.
+    /// Reads setup's mark inside the target, now; null when it is there. A mark that cannot be read is its own cause: it does not say that
+    /// setup did not make the Linux. Where the caller cannot be stopped the read keeps its limit, for a Linux that does not answer would
+    /// hold it for ever.
+    /// </summary>
+    private async Task<(string Cause, string Line)?> MarkRefusalAsync(string mark, IProgress<SetupWait?>? watcher, CancellationToken ct)
+    {
+        var read = await Seen(watcher, SetupRunCopy.ForLinux,
+            actions.RunAsRootAsync(options.DistroName, SetupCommands.ReadMark, ct.CanBeCanceled ? Limit(watcher, QueryLimit) : QueryLimit, ct)).ConfigureAwait(false);
+        if (read.ExitCode != 0 || read.TimedOut) return (MarkUnreadableCause, SetupRunCopy.MarkUnreadable(options.DistroName));
+        return string.Equals(read.StandardOutput.Trim(), mark, StringComparison.Ordinal) ? null : (NotProvenCause, SetupRunCopy.NotProven(options.DistroName));
+    }
+
+    /// <summary>
+    /// The only removal of a Linux in setup: its disk is in setup's folder under the registration id of setup's import, and it holds setup's
+    /// mark, all read right before, the id last. Its folder is deleted only when WSL left it empty. A removal cannot be stopped half-way: a
+    /// person who looks on is told so, and no clock ends it.
     /// </summary>
     private async Task<AdapterStepResult> RemoveProvenAsync(RunState s)
     {
-        if (s.Mark is not { } mark || !await OwnedAsync(CancellationToken.None).ConfigureAwait(false) ||
-            !await HoldsMarkAsync(mark, s.Watcher, CancellationToken.None).ConfigureAwait(false))
-            return new AdapterStepResult(false, "wsl.name-taken", SetupRunCopy.NotProven(options.DistroName));
+        var unproven = new AdapterStepResult(false, NotProvenCause, SetupRunCopy.NotProven(options.DistroName));
+        if (s.Mark is not { } mark || s.Registration is not { } id || (await InOurFolderAsync(CancellationToken.None).ConfigureAwait(false))?.Id != id)
+            return unproven;
+        if (await MarkRefusalAsync(mark, s.Watcher, CancellationToken.None).ConfigureAwait(false) is { } refusal)
+            return new AdapterStepResult(false, refusal.Cause, refusal.Line);
+        if ((await InOurFolderAsync(CancellationToken.None).ConfigureAwait(false))?.Id != id) return unproven;
         var un = await Held(s.Watcher, SetupRunCopy.ForRemoval,
-            actions.UnregisterAsync(options.DistroName, Limit(s.Watcher, TimeSpan.FromMinutes(5)), CancellationToken.None)).ConfigureAwait(false);
+            actions.UnregisterAsync(options.DistroName, id, Limit(s.Watcher, TimeSpan.FromMinutes(5)), CancellationToken.None)).ConfigureAwait(false);
         if (un.Succeeded) TryDeleteEmptyFolder(options.ImportFolder);
         return un;
     }
@@ -687,9 +738,8 @@ public sealed class SetupExecutor
 
     private async Task<Verdict> CheckDownloadAsync(RunState s, CancellationToken ct)
     {
-        if (s.HandInstalled is { } hand) return Verdict.Skip(SetupRunCopy.HandInstalled(hand), hand);
-        if (s.TargetListed && s.TargetOrigin == Origin.None)
-            return Verdict.Refuse("wsl.name-taken", TakenLine(s), options.DistroName);
+        if (s.HandInstalled is { } hand) return Verdict.Skip(UsedAsItIs(s, hand), hand);
+        if (s.LeftAlone is { } left) return Verdict.Refuse(left.Cause, left.Line, options.DistroName);
         if (s.TargetListed && s.TargetOrigin == Origin.Made) return Verdict.Skip(SetupRunCopy.AlreadyDone, options.DistroName);
         if (await actions.FileMatchesPinAsync(CachedImage(s), s.ImagePin, ct).ConfigureAwait(false))
             return Verdict.Skip(SetupRunCopy.AlreadyDone, s.ImagePin.FileName);
@@ -714,9 +764,8 @@ public sealed class SetupExecutor
 
     private async Task<Verdict> CheckImportAsync(RunState s, CancellationToken ct)
     {
-        if (s.HandInstalled is { } hand) return Verdict.Skip(SetupRunCopy.HandInstalled(hand), hand);
-        if (s.TargetListed && s.TargetOrigin == Origin.None)
-            return Verdict.Refuse("wsl.name-taken", TakenLine(s), options.DistroName);
+        if (s.HandInstalled is { } hand) return Verdict.Skip(UsedAsItIs(s, hand), hand);
+        if (s.LeftAlone is { } left) return Verdict.Refuse(left.Cause, left.Line, options.DistroName);
         if (s.TargetListed && s.TargetOrigin == Origin.Made) return Verdict.Skip(SetupRunCopy.AlreadyDone, options.DistroName);
         if (!await actions.FileMatchesPinAsync(CachedImage(s), s.ImagePin, ct).ConfigureAwait(false))
             return Verdict.Refuse("download.hash-mismatch", RouteCatalogue.GetCause("download.hash-mismatch").Summary, s.ImagePin.FileName);
@@ -736,15 +785,14 @@ public sealed class SetupExecutor
         // The mark of this import; the record of this step holds it since the step began, so a Linux it marks is provable after a crash too.
         string mark = s.Mark!;
         await ReadTargetAsync(s, ct).ConfigureAwait(false);
-        if (s.TargetListed && s.TargetOrigin == Origin.None)
-            return new Done(StepOutcome.Refused, TakenLine(s), "wsl.name-taken", Target: options.DistroName);
+        if (s.LeftAlone is { } left) return new Done(StepOutcome.Refused, left.Line, left.Cause, Target: options.DistroName);
         if (s.TargetListed && s.TargetOrigin == Origin.Made)
             return new Done(StepOutcome.Skipped, SetupRunCopy.AlreadyDone, Target: options.DistroName);
         if (s.TargetListed && s.TargetOrigin == Origin.HalfMade)
         {
-            // An import of setup's own that a stop cut short: remove it (it holds setup's mark) and import again.
+            // An import of setup's own that a stop cut short: remove it (it is proven to be setup's) and import again.
             var un = await RemoveProvenAsync(s).ConfigureAwait(false);
-            if (un.CauseCode == "wsl.name-taken") return new Done(StepOutcome.Refused, un.Message, un.CauseCode, Target: options.DistroName);
+            if (LeavesLinuxAlone(un.CauseCode)) return new Done(StepOutcome.Refused, un.Message, un.CauseCode, Target: options.DistroName);
             if (!un.Succeeded)
                 return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("wsl.import-failed").Summary, "wsl.import-failed", ExitCode: un.ExitCode, Excerpt: un.OutputExcerpt, Target: options.DistroName);
             RecordUndo(s, "wsl.unregister", SetupRunCopy.Removed(options.DistroName));
@@ -756,10 +804,11 @@ public sealed class SetupExecutor
         using var held = HoldAgainstWrites(CachedImage(s));
         if (held is null || !await actions.FileMatchesPinAsync(CachedImage(s), s.ImagePin, ct).ConfigureAwait(false))
             return new Done(StepOutcome.Refused, RouteCatalogue.GetCause("download.hash-mismatch").Summary, "download.hash-mismatch", Target: s.ImagePin.FileName);
-        // The import and its mark are one: cut in between, it would leave a Linux that nobody could prove to be setup's. So a Stop waits for
-        // both, and the line says that it cannot be stopped half-way.
+        // The import, WSL's id of what it made and the mark are one: cut in between, it would leave a Linux that nobody could prove to be
+        // setup's. So a Stop waits for all, and the line says that it cannot be stopped half-way.
         ct.ThrowIfCancellationRequested();
         s.Mark = mark;
+        s.Registration = null;
         s.MayHaveImported = true;
         var r = await Held(s.Watcher, SetupRunCopy.ForImport, actions.ImportAsync(options.DistroName, options.ImportFolder, CachedImage(s),
             Limit(s.Watcher, TimeSpan.FromMinutes(10)), CancellationToken.None)).ConfigureAwait(false);
@@ -771,6 +820,11 @@ public sealed class SetupExecutor
         }
         if (!r.Succeeded)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Target: options.DistroName);
+        // The id right after the import, and in the record before anything is written into the Linux.
+        if (await InOurFolderAsync(CancellationToken.None).ConfigureAwait(false) is not { } registered) throw new NotOursException();
+        s.Registration = registered.Id;
+        s.OpenFact = s.OpenFact! with { Registration = registered.Id };
+        store.Append(SetupFactEnvelope.ForStep(s.OpenFact));
         if (await WriteMarkAsync(s, mark).ConfigureAwait(false) is { } unmarked) return unmarked;
         ct.ThrowIfCancellationRequested();
         // The import asks for version 2 by name; the list says what was made. Anything else than version 2 cannot run the solver.
@@ -796,6 +850,7 @@ public sealed class SetupExecutor
         try
         {
             await File.WriteAllTextAsync(staged, mark + "\n", new UTF8Encoding(false)).ConfigureAwait(false);
+            await StillOursAsync(s, CancellationToken.None).ConfigureAwait(false);
             var place = await Held(s.Watcher, SetupRunCopy.ForImport, actions.RunAsRootAsync(options.DistroName,
                 SetupCommands.Place(SolverLauncherPolicy.ToWslPath(staged), SetupCommands.MarkPath), QueryLimit, CancellationToken.None)).ConfigureAwait(false);
             return place.ExitCode == 0 ? null
@@ -806,9 +861,12 @@ public sealed class SetupExecutor
 
     // ---- of.repo ----------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The line for a Linux that setup uses and does not change.</summary>
+    private static string UsedAsItIs(RunState s, string distro) => s.LeftAlone?.Line ?? SetupRunCopy.HandInstalled(distro);
+
     private async Task<Verdict> CheckRepoAsync(RunState s, CancellationToken ct)
     {
-        if (s.HandInstalled is { } hand) return Verdict.Skip(SetupRunCopy.HandInstalled(hand), hand);
+        if (s.HandInstalled is { } hand) return Verdict.Skip(UsedAsItIs(s, hand), hand);
         return await RepoReadyAsync(s, ct).ConfigureAwait(false) ? Verdict.Skip(SetupRunCopy.AlreadyDone, s.SolverDistro) : Verdict.Run;
     }
 
@@ -857,6 +915,7 @@ public sealed class SetupExecutor
             await File.WriteAllTextAsync(sourceList, SetupCommands.SourceLine(s.Survey.Arch) + "\n", new UTF8Encoding(false), ct).ConfigureAwait(false);
             foreach (var (staged, destination) in new[] { (keyring, SetupCommands.KeyringPath), (sourceList, SetupCommands.SourceListPath) })
             {
+                await StillOursAsync(s, ct).ConfigureAwait(false);
                 var place = await RootAsync(s.SolverDistro, SetupCommands.Place(SolverLauncherPolicy.ToWslPath(staged), destination),
                     SetupRunCopy.ForLinux, QueryLimit, s.Watcher, ct).ConfigureAwait(false);
                 if (place.ExitCode != 0) return Failed("of.repo", place, "wsl.no-answer");
@@ -888,8 +947,9 @@ public sealed class SetupExecutor
         {
             // Read-only: the hand-installed packages must be the tested ones, read from the signed index; nothing is changed.
             if (!installed || !await IdentifyPackageAsync(s, ct).ConfigureAwait(false))
-                return Verdict.Refuse("smoke.build-mismatch", RouteCatalogue.GetCause("smoke.build-mismatch").Summary, hand);
-            return Verdict.Skip(SetupRunCopy.HandInstalled(hand), hand);
+                return s.LeftAlone is { } left ? Verdict.Refuse(left.Cause, left.Line, hand)
+                    : Verdict.Refuse("smoke.build-mismatch", RouteCatalogue.GetCause("smoke.build-mismatch").Summary, hand);
+            return Verdict.Skip(UsedAsItIs(s, hand), hand);
         }
         if (!installed) return Verdict.Run;
         return await IdentifyPackageAsync(s, ct).ConfigureAwait(false)
@@ -991,6 +1051,7 @@ public sealed class SetupExecutor
     private async Task<Done> IdentifyAsync(RunState s, CancellationToken ct)
     {
         if (s.InstallIdentity is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("smoke.build-mismatch").Summary, "smoke.build-mismatch");
+        if (s.HandInstalled is null) await StillOursAsync(s, ct).ConfigureAwait(false);
         var r = await Seen(s.Watcher, SetupRunCopy.ForStart, actions.IdentifyAsync(s.SolverDistro, RunKey("identify"), s.Route.ExpectedBuildId,
             Limit(s.Watcher, SolverLimit), ct)).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
@@ -1005,6 +1066,7 @@ public sealed class SetupExecutor
     private async Task<Done> SmokeAsync(RunState s, CancellationToken ct)
     {
         if (s.InstallIdentity is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("smoke.build-mismatch").Summary, "smoke.build-mismatch");
+        if (s.HandInstalled is null) await StillOursAsync(s, ct).ConfigureAwait(false);
         var r = await Seen(s.Watcher, SetupRunCopy.ForTest, actions.SmokeAsync(s.SolverDistro, RunKey("smoke"), s.Route.ExpectedBuildId,
             Limit(s.Watcher, SolverLimit), ct)).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
@@ -1027,7 +1089,7 @@ public sealed class SetupExecutor
 
     /// <summary>
     /// After a failed, refused, declined or cancelled run: removes only what this run made. That is the target distro when this run
-    /// started its import and the Linux holds this import's mark, and nothing else: a verified download stays in setup's cache so the next
+    /// started its import and the Linux is proven to be the one it made, and nothing else: a verified download stays in setup's cache so the next
     /// try skips it (Remove what setup installed deletes it).
     /// </summary>
     private async Task<IReadOnlyList<string>> CleanupAsync(RunState s)
@@ -1043,8 +1105,9 @@ public sealed class SetupExecutor
         return [options.DistroName];
     }
 
-    private async Task<bool> OwnedAsync(CancellationToken ct) =>
-        SamePath(await actions.DistroBasePathAsync(options.DistroName, ct).ConfigureAwait(false), options.ImportFolder);
+    /// <summary>WSL's record of the target, now, when its disk is in this run's import folder; else null.</summary>
+    private async Task<WslRegistration?> InOurFolderAsync(CancellationToken ct) =>
+        await actions.RegistrationAsync(options.DistroName, ct).ConfigureAwait(false) is { } now && SamePath(now.BasePath, options.ImportFolder) ? now : null;
 
     /// <summary>Two folder paths name the same folder: WSL's BasePath may carry the <c>\\?\</c> prefix and a trailing separator.</summary>
     internal static bool SamePath(string? basePath, string folder)
@@ -1069,7 +1132,7 @@ public sealed class SetupExecutor
         var fact = new EnvironmentStepFact(
             "step-" + Guid.NewGuid().ToString("N")[..12], s.SessionId, s.Route.Id, s.Route.Version, s.Step.Id, null, started, null,
             StepOutcome.Started, null, null, s.Step.NeedsAdmin, 0, null, null, target ?? TargetOf(s), null, Mark: s.Step.Id == "wsl.base.import" ? s.Mark : null);
-        s.OpenFactId = fact.FactId;
+        s.OpenFact = fact;
         store.Append(SetupFactEnvelope.ForStep(fact));
         return fact;
     }
@@ -1087,10 +1150,11 @@ public sealed class SetupExecutor
         long ms = watch.ElapsedMilliseconds;
         string? excerpt = done.Excerpt is null ? null : TrimExcerpt(SetupReportBuilder.Redact(done.Excerpt, Environment.UserName, Environment.MachineName));
         string? target = done.Target ?? open?.Target ?? TargetOf(s);
+        var attempt = open is null ? null : s.OpenFact;
         var fact = new EnvironmentStepFact(
             open?.FactId is { } id ? id + "-end" : "step-" + Guid.NewGuid().ToString("N")[..12],
             s.SessionId, s.Route.Id, s.Route.Version, s.Step.Id, null, open?.StartedUtc ?? started, DateTimeOffset.UtcNow,
-            done.Outcome, done.CauseCode, done.ExitCode, done.Elevation, done.Bytes, excerpt, ms, target, done.Message, s.Survey?.BootId, open?.Mark);
+            done.Outcome, done.CauseCode, done.ExitCode, done.Elevation, done.Bytes, excerpt, ms, target, done.Message, s.Survey?.BootId, attempt?.Mark, attempt?.Registration);
         store.Append(SetupFactEnvelope.ForStep(fact));
         Report(s, done.Outcome, done.Message, done.Bytes > 0 ? done.Bytes : null, null);
         return new SetupStepReport(s.Step.Id, s.StepNumber, s.Step.Title, done.Outcome, ms, done.Bytes, done.CauseCode, done.Message, target);
@@ -1136,12 +1200,17 @@ public sealed class SetupExecutor
             throw new ContractError("SETUP-NOT-HTTPS", $"Setup downloads over HTTPS only: {url}");
     }
 
+    private static string RunLockPath(SetupFactStore store) => Path.Combine(store.DirectoryPath, "setup-run.lock");
+
+    /// <summary>Whether a run is going, in this window or another: its lock file is there only as long as it runs.</summary>
+    internal static bool RunIsGoing(SetupFactStore store) => File.Exists(RunLockPath(store));
+
     private FileStream? TryHoldRunLock()
     {
         Directory.CreateDirectory(store.DirectoryPath);
         try
         {
-            return new FileStream(Path.Combine(store.DirectoryPath, "setup-run.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+            return new FileStream(RunLockPath(store), FileMode.OpenOrCreate, FileAccess.ReadWrite,
                 FileShare.None, 1, FileOptions.DeleteOnClose);
         }
         catch (IOException)

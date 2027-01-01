@@ -40,6 +40,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_ClosedWhileTheRetryLooks_StartsNothing", CheckCloseEndsPendingRetry);
         DesktopChecks.Check("SolverSetup_ClosedDuringADownload_NoLaterStepStarts", CheckCloseEndsThePlan);
         DesktopChecks.Check("SolverSetup_NotesCannotBeWritten_SaysSoAndWhatToDo", CheckNotesCannotBeWritten);
+        DesktopChecks.Check("SolverSetup_DiskFullAtTheEndOfAStep_StartButtonsWorkAgain", CheckEndNotWritten);
         DesktopChecks.Check("SolverSetup_RemoveRefused_SaysWhy_AndShowsHowToDoItYourself", CheckRemoveRefused);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
@@ -909,7 +910,11 @@ public static class SolverSetupViewTests
             Press("RetryStepButton");
             Require(view.ViewModel.CauseCode == "apt.broken" && remove!.IsEffectivelyVisible, $"the failure offers it: {view.ViewModel.CauseCode}");
             Require(world.DistroNames().Count == 1, "nothing is removed before the person says so");
-            Press("FailureRemoveButton");
+            Click(Need<Button>(view, "FailureRemoveButton"));
+            Pump(Becomes(Need<Border>(view, "RemoveConfirmPanel"), visible: true));
+            Settle(window);
+            Require(world.DistroNames().Count == 1 && Need<Border>(view, "RemoveConfirmPanel").IsEffectivelyVisible, "it asks first");
+            Press("RemoveConfirmButton");
             Require(world.DistroNames().Count == 0 && Consents(service, "wsl.unregister") == 1, "the click removes it, with its consent");
             Require(view.ViewModel is { Screen: SetupScreenKind.StepReady, CurrentCard.StepId: "wsl.base.download" }
                     && Need<Button>(view, "RunAllButton").IsEffectivelyVisible, $"setup starts again: {view.ViewModel.Screen}, {view.ViewModel.CurrentCard?.StepId}");
@@ -1060,9 +1065,34 @@ public static class SolverSetupViewTests
         finally { DeleteDir(dir); }
     }
 
+    /// <summary>The disk fills while a step runs, so its end cannot be written; with space again the person goes on with one click.</summary>
+    private static void CheckEndNotWritten()
+    {
+        var gate = new TaskCompletionSource();
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { DownloadGate = gate }, (world, service, view, window) =>
+        {
+            var write = service.Store.Write;
+            Click(Need<Button>(view, "RunAllButton"));
+            Pump(world.DownloadReached.Task);
+            service.Store.Write = (_, _) => throw new IOException("full", unchecked((int)0x80070070));
+            gate.SetResult();
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(NeedText(view, "ReportReceiptText").StartsWith("Setup cannot write its notes", StringComparison.Ordinal), NeedText(view, "ReportReceiptText"));
+            Require(StepSelector.FindOpenAttempts(service.Store.ReadAll()).Count == 1, "positive control: the attempt has no end in the record");
+            service.Store.Write = write;
+            foreach (string button in new[] { "PrimaryActionButton", "RunAllButton" })
+                Require(Need<Button>(view, button).IsEffectivelyEnabled, $"{button} works: an attempt without an end does not hold the next one");
+            Click(Need<Button>(view, "RunAllButton"));
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(world.Calls.Any(c => c.StartsWith("import ", StringComparison.Ordinal)), "and setup goes on: " + string.Join("; ", world.Calls));
+        });
+    }
+
     private static void CheckRemoveRefused()
     {
-        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld(), (world, _, view, window) =>
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld(), (world, service, view, window) =>
         {
             void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
             Press("RunAllButton");
@@ -1072,7 +1102,21 @@ public static class SolverSetupViewTests
             Require(view.ViewModel.Screen == SetupScreenKind.Ready, $"positive control: {view.ViewModel.Screen}");
             string name = world.DistroNames().Single();
             world.ReplaceByHand(name, sameFolder: true);
-            Press("RemoveInstalledButton");
+            var question = Need<Border>(view, "RemoveConfirmPanel");
+            Click(Need<Button>(view, "RemoveInstalledButton"));
+            Pump(Becomes(question, visible: true));
+            Settle(window);
+            string asks = NeedText(view, "RemoveConfirmText");
+            Require(asks.Contains(name, StringComparison.Ordinal) && asks.Contains(service.Executor!.Options.ImportFolder, StringComparison.Ordinal)
+                    && asks.Contains("by its name", StringComparison.Ordinal), "the question names the Linux, its folder and how Windows removes: " + asks);
+            Click(Need<Button>(view, "RemoveKeepButton"));
+            Pump(Becomes(question, visible: false));
+            Settle(window);
+            Require(Consents(service, "wsl.unregister") == 0, "Keep it removes nothing");
+            Click(Need<Button>(view, "RemoveInstalledButton"));
+            Pump(Becomes(question, visible: true));
+            Settle(window);
+            Press("RemoveConfirmButton");
             Require(world.Unregistered.Count == 0 && NeedText(view, "ReportReceiptText") == SetupRunCopy.NotProven(name), "it says why: " + NeedText(view, "ReportReceiptText"));
             var details = Need<Expander>(view, "TechnicalDetailsExpander");
             Require(details is { IsEffectivelyVisible: true, IsExpanded: true } && NeedText(view, "TechnicalCommandText") == SetupCommands.RemoveYourself(name),
@@ -1357,6 +1401,15 @@ public static class SolverSetupViewTests
         public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default, IProgress<SetupWait?>? watcher = null) => Task.FromResult(world.Survey());
     }
 
+    /// <summary>Ends when the control is shown, or hidden.</summary>
+    private static Task Becomes(Control control, bool visible)
+    {
+        var done = new TaskCompletionSource();
+        control.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Visual.IsVisibleProperty && control.IsVisible == visible) done.TrySetResult(); };
+        if (control.IsVisible == visible) done.TrySetResult();
+        return done.Task;
+    }
+
     private static Exception? Record(Action action)
     {
         try { action(); return null; }
@@ -1394,8 +1447,8 @@ public static class SolverSetupViewTests
         public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) => throw Never("fetch");
         public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Never("elevate");
         public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) => throw Never("import");
-        public Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken) => throw Never("unregister");
-        public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Never("base path");
+        public Task<AdapterStepResult> UnregisterAsync(string distro, string registrationId, TimeSpan limit, CancellationToken cancellationToken) => throw Never("unregister");
+        public Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken) => throw Never("base path");
         public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Never("root");
         public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Never("identify");
         public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Never("smoke");
@@ -1498,8 +1551,8 @@ internal sealed class NoRealSetupActions : ISetupActions
     public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
     public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Refused();
     public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
-    public Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
-    public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Refused();
+    public Task<AdapterStepResult> UnregisterAsync(string distro, string registrationId, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
+    public Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken) => throw Refused();
     public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Refused();
     public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
     public Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();

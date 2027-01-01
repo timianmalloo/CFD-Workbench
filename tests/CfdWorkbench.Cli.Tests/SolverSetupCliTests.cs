@@ -167,6 +167,10 @@ internal static class SolverSetupCliTests
             var remove = new StringWriter();
             int removeExit = await Cli.RunAsync(["solver-setup", "remove", "--root", root, "--distro", Scratch, "--json"], remove);
             Require(removeExit == 0 && remove.ToString().Contains("\"Removed\"", StringComparison.Ordinal), $"remove ({removeExit}): {remove}");
+            var plain = new StringWriter();
+            await Cli.RunAsync(["solver-setup", "remove", "--root", root, "--distro", Scratch], plain);
+            Require(plain.ToString().Contains(SetupRunCopy.RemoveNotice(Scratch, new SetupExecutorOptions(Path.GetFullPath(root), Scratch).ImportFolder), StringComparison.Ordinal),
+                "remove names the Linux and its folder first: " + plain);
             Require(string.Join(",", world.Unregistered) == Scratch && string.Join(",", world.DistroNames()) == "Ubuntu-24.04",
                 "remove took only the distro the run made");
         }

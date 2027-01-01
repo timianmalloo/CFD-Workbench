@@ -56,6 +56,8 @@ public static class SolverSetupCopy
     public const string ReadyHeading = "Ready";                                                             // COPY-800
     public const string BackToAnalysisButton = "Back to my analysis";                                       // COPY-800
     public const string DoneButton = "Done";                                                                // COPY-800
+    public const string RemoveConfirmButton = "Remove it";                                                   // COPY-2773
+    public const string RemoveKeepButton = "Keep it";                                                       // COPY-2774
     public const string RemoveInstalledButton = "Remove what setup installed…";                             // COPY-800
 
     public const string AssistantAskHeading = "Ask about this step";                                        // COPY-801
@@ -191,6 +193,8 @@ public static class SolverSetupCopy
         (nameof(ReadyHeading), ReadyHeading),
         (nameof(BackToAnalysisButton), BackToAnalysisButton),
         (nameof(DoneButton), DoneButton),
+        (nameof(RemoveConfirmButton), RemoveConfirmButton),
+        (nameof(RemoveKeepButton), RemoveKeepButton),
         (nameof(RemoveInstalledButton), RemoveInstalledButton),
         (nameof(AssistantAskHeading), AssistantAskHeading),
         (nameof(AssistantExplainHeading), AssistantExplainHeading),

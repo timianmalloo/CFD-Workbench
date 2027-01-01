@@ -36,7 +36,11 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_LinuxReplacedInTheSameFolder_NeverRemovedNorUsed", ReplacedInTheSameFolder);
         Check("SetupExecutor_Stub_Removal_LeavesAFolderThatHoldsAnythingElse", ForeignFilesStay);
         Check("SetupExecutor_Stub_StoppedAfterTheMark_IsProvenAndMadeAgain", StoppedAfterTheMark);
-        Check("SetupExecutor_Stub_LinuxOfAnOlderApp_IsUsed_ButOnlyThePersonRemovesIt", OlderLinuxWithoutMark);
+        Check("SetupExecutor_Stub_LinuxOfAnOlderApp_IsUsedButNeverWrittenNorRemoved", OlderLinuxWithoutMark);
+        Check("SetupExecutor_Stub_OldImportReplacedByHand_NothingIsWrittenIntoIt", OldImportReplacedByHand);
+        Check("SetupExecutor_Stub_CopyOfSetupsLinux_IsNeverSetups", CopyIsNeverSetups);
+        Check("SetupExecutor_Stub_ReplacedBetweenTwoCommands_IsNeitherMarkedNorWrittenNorRemoved", ReplacedBetweenCommands);
+        Check("SetupExecutor_Stub_MarkCannotBeRead_IsItsOwnCause", MarkCannotBeRead);
         Check("SetupExecutor_Stub_StopIsLookedAtBeforeEveryStep", StopBeforeEveryStep);
         Check("SetupExecutor_Stub_WatchedRemoval_SaysThatItCannotBeStopped", WatchedRemoval);
         Check("SetupExecutor_Stub_IndexNotReached_IsANetworkFault_NotAVersionGone", IndexNotReached);
@@ -52,7 +56,10 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_FactsAndReports_HoldNoLocalPath", NoLocalPathInFacts);
         Check("SetupExecutor_Stub_PackageCheck_ReadOnly_MatchesThePinsOrSaysWhich", PackageCheckReadOnly);
         if (OperatingSystem.IsWindows())
+        {
             Check("SetupExecutor_RealActions_OtherDistro_OnlyReadOnlyRootCommands", OtherDistroReadOnly);
+            Check("SetupExecutor_RealActions_RemovalOfAnUnprovenRegistration_StartsNothing", RealRemovalNeedsTheRegistration);
+        }
         SetupExecutorLiveProof.Run();
     }
 
@@ -118,7 +125,7 @@ internal static class SetupExecutorTests
             if (stop == "wsl.base.import")
             {
                 // Killed inside WSL's own import, before setup's mark: nobody can prove whose that Linux is, so it stays and the person is told.
-                Equal("wsl.name-taken", resumed.Last!.CauseCode, Lines(resumed));
+                Equal("wsl.not-proven", resumed.Last!.CauseCode, Lines(resumed));
                 Equal(SetupRunCopy.NotProven(Scratch), resumed.Last.Message);
                 Equal(0, t.World.Unregistered.Count, "nothing is removed without its proof");
                 continue;
@@ -524,7 +531,7 @@ internal static class SetupExecutorTests
         Equal(StepOutcome.Refused, removal.Steps[0].Outcome);
         int calls = t.World.Calls.Count;
         var run = t.Run("sess-3");
-        Equal("wsl.name-taken", run.Last!.CauseCode, Lines(run));
+        Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
         Require(t.World.Calls.Skip(calls).All(c => !c.Contains(" install ", StringComparison.Ordinal) && !c.Contains("/usr/bin/install ", StringComparison.Ordinal)),
             "nothing is installed in it: " + string.Join("; ", t.World.Calls.Skip(calls)));
         Equal(0, t.World.Unregistered.Count);
@@ -552,18 +559,142 @@ internal static class SetupExecutorTests
     {
         using var t = new Trial(Scratch);
         Equal(SetupRunOutcome.Ready, t.Run().Outcome);
-        // As an older app left it: no mark in the record, none in the Linux.
-        string facts = t.Store.FilePath, text = File.ReadAllText(facts);
-        string older = System.Text.RegularExpressions.Regex.Replace(text, "\"mark\":\"[0-9a-f]{32}\"", "\"mark\":null", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        Require(older != text, "positive control: the record held a mark");
-        File.WriteAllText(facts, older);
-        t.World.ForgetMark(Scratch);
+        AsAnOlderAppLeftIt(t);
+        int calls = t.World.Calls.Count;
         var again = t.Run("sess-2");
         Equal(SetupRunOutcome.Ready, again.Outcome, "it is used as before: " + Lines(again));
+        Equal(SetupRunCopy.OlderLinux(Scratch), again.Steps.Single(s => s.StepId == "of.install").Message, "the person is told");
+        NothingWritten(t, calls);
         var removal = t.Executor().RemoveAsync("sess-3").GetAwaiter().GetResult();
         Equal(StepOutcome.Refused, removal.Steps[0].Outcome);
-        Equal(SetupRunCopy.NotProven(Scratch), removal.Steps[0].Message);
+        Equal(SetupRunCopy.OlderLinux(Scratch), removal.Steps[0].Message);
         Equal(0, t.World.Unregistered.Count);
+    }
+
+    /// <summary>No proof in the record and none in the Linux, as an older app left both.</summary>
+    private static void AsAnOlderAppLeftIt(Trial t)
+    {
+        string facts = t.Store.FilePath, text = File.ReadAllText(facts);
+        string older = System.Text.RegularExpressions.Regex.Replace(text, "\"(mark|registration)\":\"[^\"]+\"", "\"$1\":null", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Require(older != text, "positive control: the record held a proof");
+        File.WriteAllText(facts, older);
+        t.World.ForgetMark(Scratch);
+    }
+
+    private static void NothingWritten(Trial t, int since)
+    {
+        string[] reads = [.. SetupCommands.ReadOnlyRootCommands.Append(SetupCommands.ReadMark).Append(SetupCommands.ReadSourceList).Select(argv => " " + string.Join(' ', argv))];
+        var written = t.World.Calls.Skip(since).Where(c => c.StartsWith("root ", StringComparison.Ordinal) && !reads.Any(r => c.EndsWith(r, StringComparison.Ordinal))).ToList();
+        Require(written.Count == 0, "nothing is written into it: " + string.Join("; ", written));
+        Equal(0, t.World.Unregistered.Count, "and it is not removed");
+    }
+
+    /// <summary>Astra's legacy case: an old successful import, and since then a person's own Linux in its place.</summary>
+    private static void OldImportReplacedByHand()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        AsAnOlderAppLeftIt(t);
+        t.World.ReplaceByHand(Scratch, sameFolder: true);
+        int calls = t.World.Calls.Count;
+        var run = t.Run("sess-2");
+        NothingWritten(t, calls);
+        Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
+        Equal(SetupRunCopy.OlderLinux(Scratch), run.Last.Message);
+    }
+
+    /// <summary>Exported, removed by hand and imported again under the same name in the same folder: the mark came along, WSL's id did not.</summary>
+    private static void CopyIsNeverSetups()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        string? mark = t.World.MarkOf(Scratch);
+        t.World.ReplaceByHand(Scratch, sameFolder: true, copy: true);
+        Require(mark is not null && t.World.MarkOf(Scratch) == mark, "positive control: the copy holds setup's mark");
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        Equal(0, t.World.Unregistered.Count, "a copy is the person's: " + Lines(removal));
+        Equal("wsl.not-proven", removal.Steps[0].CauseCode);
+        int calls = t.World.Calls.Count;
+        var run = t.Run("sess-3");
+        Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
+        NothingWritten(t, calls);
+    }
+
+    private static void ReplacedBetweenCommands()
+    {
+        // After the mark was read and before the removal: the last look is at WSL's id.
+        using (var t = new Trial(Scratch))
+        {
+            Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+            // The first read of the mark finds out whether it is setup's; the second is the one right before the removal.
+            t.World.AfterMarkRead = () => t.World.AfterMarkRead = () => t.World.ReplaceByHand(Scratch, sameFolder: true, copy: true);
+            var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+            Equal(0, t.World.Unregistered.Count, "replaced before the removal: " + Lines(removal));
+            Equal("wsl.not-proven", removal.Steps[0].CauseCode);
+        }
+
+        // After the import and the look at its id, before the mark is written.
+        using (var t = new Trial(Scratch))
+        {
+            t.World.AfterRegistrationRead = () => t.World.ReplaceByHand(Scratch, sameFolder: true);
+            var run = t.Run();
+            Equal((string?)null, t.World.MarkOf(Scratch), "the replacement gets no mark of setup's");
+            Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
+            Equal(0, t.World.Unregistered.Count, "nor is it removed after the failure");
+        }
+
+        // Before each later write.
+        foreach (string step in new[] { "of.repo", "of.install" })
+        {
+            using var t = new Trial(Scratch);
+            int calls = -1;
+            var run = t.Executor().RunAsync("sess-1", s =>
+            {
+                if (s.Id == step)
+                {
+                    t.World.ReplaceByHand(Scratch, sameFolder: true, copy: true);
+                    calls = t.World.Calls.Count;
+                }
+                return true;
+            }).GetAwaiter().GetResult();
+            NothingWritten(t, calls);
+            Equal("wsl.not-proven", run.Last!.CauseCode, step + ": " + Lines(run));
+        }
+    }
+
+    private static void MarkCannotBeRead()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        t.World.MarkUnreadable = true;
+        int calls = t.World.Calls.Count;
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        Equal("wsl.mark-unreadable", removal.Steps[0].CauseCode, Lines(removal));
+        Equal(SetupRunCopy.MarkUnreadable(Scratch), removal.Steps[0].Message);
+        var run = t.Run("sess-3");
+        Equal("wsl.mark-unreadable", run.Last!.CauseCode, Lines(run));
+        Require(!RouteCatalogue.GetCause("wsl.mark-unreadable").Summary.Contains("did not make", StringComparison.Ordinal), "it does not claim that setup did not make it");
+        NothingWritten(t, calls);
+        t.World.MarkUnreadable = false;
+        Equal(StepOutcome.Succeeded, t.Executor().RemoveAsync("sess-4").GetAwaiter().GetResult().Steps[0].Outcome, "readable again, and it is setup's");
+    }
+
+    /// <summary>The real actions, over a scripted runner and with a name that no Linux on this computer has: nothing starts.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void RealRemovalNeedsTheRegistration()
+    {
+        string dir = NewRoot(), name = SetupExecutorOptions.ScratchPrefix + Guid.NewGuid().ToString("N");
+        try
+        {
+            int started = 0;
+            var runner = new ScriptedRunner(_ => { started++; return new ProcessRunResult(0, "", "", false, false, 0); });
+            var actions = new WindowsSetupActions(new SetupExecutorOptions(dir, name), new StubProbe(new SetupStubWorld()), runner);
+            Require(actions.RegistrationAsync(name, CancellationToken.None).GetAwaiter().GetResult() is null, "no Linux has this name");
+            var removal = actions.UnregisterAsync(name, Guid.NewGuid().ToString("B"), TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+            Equal("wsl.not-proven", removal.CauseCode);
+            Equal(0, started, "no removal is started");
+        }
+        finally { TryDelete(dir); }
     }
 
     private static void ForeignFilesStay()

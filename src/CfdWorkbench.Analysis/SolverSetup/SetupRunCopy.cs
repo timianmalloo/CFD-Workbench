@@ -50,6 +50,16 @@ public static class SetupRunCopy
     public const string NotesDiskFullFormat = "Setup cannot write its notes: drive {0} is full. Setup needs {1} GB free there. Free some space, then try again."; // COPY-2768
     public const string NotesDeniedFormat = "Setup cannot write its notes in its folder on drive {0}. Check that the folder may be written to, then try again."; // COPY-2769
 
+    public const string OlderLinuxFormat =
+        "Setup cannot tell whether {0} is still the Linux that an earlier version of it made, so it changes nothing in it and does not remove it; if you do not need it, Technical details shows how to remove it yourself, and setup can then make a new one."; // COPY-2770
+    public const string MarkUnreadableFormat =
+        "Setup could not read its own mark in the Linux {0}, so it leaves it as it is. Try again; if this repeats, copy a report.";          // COPY-2771
+    public const string RemoveNoticeFormat =
+        "This removes the Linux {0} in {1}, with everything in it. Setup looks once more whether it is the one it made, then asks Windows to remove it by its name. Do not replace it in that moment: Windows would remove the new one."; // COPY-2772
+
+    public static string OlderLinux(string distro) => string.Format(CultureInfo.InvariantCulture, OlderLinuxFormat, distro);
+    public static string MarkUnreadable(string distro) => string.Format(CultureInfo.InvariantCulture, MarkUnreadableFormat, distro);
+    public static string RemoveNotice(string distro, string folder) => string.Format(CultureInfo.InvariantCulture, RemoveNoticeFormat, distro, folder);
     public static string NotProven(string distro) => string.Format(CultureInfo.InvariantCulture, NotProvenFormat, distro);
     public static string Held(string what, int seconds) => string.Format(CultureInfo.InvariantCulture, HeldFormat, what, seconds);
     public static string NotesDiskFull(string drive, long neededBytes) => string.Format(CultureInfo.InvariantCulture, NotesDiskFullFormat, drive,
@@ -83,7 +93,7 @@ public static class SetupRunCopy
     [
         AlreadyDone, WslTurnedOn, RestartNeeded, HandInstalledFormat, NameTakenFormat, DiskLowFormat, DiskUnknown, KeyMismatch,
         StoppedByYou, RemovedByRunFormat, DoneInFormat, DownloadedFormat, BusyElsewhere, NothingToRemove, RemovedFormat, NotMadeBySetupFormat,
-        NotProvenFormat, HeldFormat, NotesDiskFullFormat, NotesDeniedFormat, WaitingFormat, NoDataFormat, WslPartMissing, ForWsl, ForWindows, ForImport, ForLinux, ForLock, ForIndex, ForPackages, ForRepair, ForKey,
+        NotProvenFormat, OlderLinuxFormat, MarkUnreadableFormat, RemoveNoticeFormat, HeldFormat, NotesDiskFullFormat, NotesDeniedFormat, WaitingFormat, NoDataFormat, WslPartMissing, ForWsl, ForWindows, ForImport, ForLinux, ForLock, ForIndex, ForPackages, ForRepair, ForKey,
         ForStart, ForTest, ForRemoval
     ];
 }

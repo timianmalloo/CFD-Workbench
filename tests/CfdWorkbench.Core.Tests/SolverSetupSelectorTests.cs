@@ -60,8 +60,9 @@ internal static class SolverSetupSelectorTests
 
         // Every cause code in the catalogue maps to a non-empty plain-words summary and one next step (R3).
         // 27 causes on main 9f2dfbbe, less the five causes that left with the removed second-platform route (Ruling 310 D1), plus
-        // wsl.name-taken: the executor's refusal when the target name is already taken by a distro setup did not make (Ruling 340).
-        Equal(30, RouteCatalogue.AllCauses.Count);
+        // wsl.name-taken: the executor's refusal when the target name is already taken by a distro setup did not make (Ruling 340);
+        // and its two neighbours, a Linux that setup cannot prove to be its own and a mark that cannot be read (Ruling 441 D4).
+        Equal(32, RouteCatalogue.AllCauses.Count);
         Equal("wsl.name-taken", RouteCatalogue.GetCause("wsl.name-taken").Code);
         Equal(false, RouteCatalogue.AllCauses.Any(c => c.Code.StartsWith("mac.", StringComparison.Ordinal)));
         foreach (var cause in RouteCatalogue.AllCauses)

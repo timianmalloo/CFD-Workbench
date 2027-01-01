@@ -182,6 +182,7 @@ internal static class SolverSetupVerb
             {
                 foreach (string undo in route.UndoStepIds)
                     service.RecordConsent(sessionId, route.Id, undo, undo, null, false);
+                if (!json) await output.WriteLineAsync(SetupRunCopy.RemoveNotice(options.DistroName, options.ImportFolder));
                 result = await executor.RemoveAsync(sessionId, progress, cancellation);
             }
             else
@@ -230,7 +231,7 @@ internal static class SolverSetupVerb
             {
                 foreach (var r in result.Steps)
                     await output.WriteLineAsync(StepLine(r));
-                if (result.Steps.Any(r => r.CauseCode == "wsl.name-taken"))
+                if (result.Steps.Any(r => SetupExecutor.LeavesLinuxAlone(r.CauseCode)))
                     await output.WriteLineAsync("To remove it yourself: " + SetupCommands.RemoveYourself(options.DistroName));
                 await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Setup: {result.Outcome} in {result.TotalMs} ms."));
             }

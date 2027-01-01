@@ -300,14 +300,26 @@ made anew is tested anew.
 
 ### What setup removes
 
-Only a Linux that it can prove, now, to have made. At the import setup writes a random id inside the Linux (`/etc/cfd-workbench-setup-id`) and
-keeps the same id in its record. Right before a removal it reads the id again. With no id, another id or no answer nothing is removed and
-nothing is installed; the window says so, and Technical details shows how the person removes it. A folder is deleted only when it is empty.
-An old record and a path are no proof: a person may have made their own Linux of the same name in the same folder since.
+Only a Linux that it can prove, now, to have made. Two things prove it, and both must hold:
 
-- The import and its id are one unit, so a Stop takes effect after both. If the app is killed in between, nobody can prove whose that Linux is,
-  and the person removes it.
-- A Linux that an earlier version made holds no id. It is used as before, and only the person removes it.
+1. **WSL's registration id.** Windows gives each registration an id of its own (the key's name under `HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss`).
+   An export does not carry it, and every import makes a new one. Setup reads it right after its import and writes it into its record before
+   it writes anything into the Linux.
+2. **Setup's mark.** A random number that setup writes inside the Linux (`/etc/cfd-workbench-setup-id`) and keeps in its record. Alone it
+   proves nothing, for an exported and imported copy carries it along.
+
+WSL must also keep the disk in setup's folder. If one of these does not hold, nothing is removed and nothing is written; the window says so,
+and Technical details shows how the person removes it. A folder is deleted only when it is empty. An old record and a path are no proof.
+
+- The id is read again right before each write into the Linux and, as the last thing, right before the removal.
+- **What is left:** the moment between that last look and the command itself. WSL's commands take a name and no id, so a Linux that takes the
+  name in that moment would be written to or removed. Setup cannot close this. The removal's confirmation says so, and names the Linux
+  and its folder.
+- The import, its id and the mark are one unit, so a Stop takes effect after all three. If the app is killed in between, nobody can prove whose
+  that Linux is, and the person removes it.
+- A Linux that an earlier version made has neither. Setup uses it if the tested OpenFOAM is in it, as it uses one that was set up by hand, but
+  writes nothing into it and does not remove it. The person is told so in one sentence, with what they can do.
+- A mark that cannot be read is a cause of its own. It does not say that setup did not make the Linux.
 
 ### After a failure
 
@@ -335,8 +347,14 @@ Stop reaches: writing setup's id, and reading it before a removal.
 Setup starts nothing without its note. If the drive is full, the window says which drive and how many GB setup needs there. If the folder may
 not be written to, it says that. The console prints the same line.
 
+If the drive fills while a step runs, the record holds the step's start and not its end. Such an attempt counts as over as soon as no run is
+going, so both start buttons work; the next run writes the missing end.
+
 ### Beliefs carried in the code
 
+- Every import makes a new registration id. Read in WSL's source on 2027-01-01 (`DistributionRegistration.cpp`, `CoCreateGuid` in a loop until
+  the key is new); this laptop's two entries have such ids. No import was made to see it. If a release kept the id, a copy of setup's Linux
+  imported in its place would count as setup's again.
 - **To be proved (row):** a shutdown with fast startup keeps the boot number, and the fixed address `0x7FFE02C4` holds it on x64 too. Read so
   far: this ARM64 computer, where it equals the number in the registry. Proof: one shutdown with fast startup and one restart on an x64 and on
   an ARM64 computer, each with the number and the running time before and after. Until then nothing rests on it alone.

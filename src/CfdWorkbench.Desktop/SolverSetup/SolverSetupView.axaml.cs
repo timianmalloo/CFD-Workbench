@@ -61,6 +61,8 @@ public partial class SolverSetupView : UserControl
         ReadyDoneButton.Content = SolverSetupCopy.DoneButton;
         RemoveInstalledButton.Content = SolverSetupCopy.RemoveInstalledButton;
         FailureRemoveButton.Content = SolverSetupCopy.RemoveInstalledButton;
+        RemoveConfirmButton.Content = SolverSetupCopy.RemoveConfirmButton;
+        RemoveKeepButton.Content = SolverSetupCopy.RemoveKeepButton;
         WaitTryAgainButton.Content = SolverSetupCopy.WaitTryAgainButton;
         WaitStopButton.Content = SolverSetupCopy.StopRunButton;
         PlanHeadingText.Text = SolverSetupCopy.PlanHeading;
@@ -94,8 +96,10 @@ public partial class SolverSetupView : UserControl
             if (CurrentRun is not { IsCompleted: false }) CurrentRun = RetryStepAsync();
         };
         CopyDetailsButton.Click += (_, _) => CopyTechnicalDetails();
-        RemoveInstalledButton.Click += (_, _) => OnRemoveInstalled();
-        FailureRemoveButton.Click += (_, _) => OnRemoveInstalled();
+        RemoveInstalledButton.Click += (_, _) => AskRemove();
+        FailureRemoveButton.Click += (_, _) => AskRemove();
+        RemoveConfirmButton.Click += (_, _) => OnRemoveInstalled();
+        RemoveKeepButton.Click += (_, _) => RemoveConfirmPanel.IsVisible = false;
         WaitTryAgainButton.Click += (_, _) => tryWaitAgain?.Invoke();
         WaitStopButton.Click += (_, _) => (runStop ?? lookStop)?.Cancel();
         AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(NoteRestartIfShown, DispatcherPriority.Loaded);
@@ -224,6 +228,7 @@ public partial class SolverSetupView : UserControl
         if (service is null) return false;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         lookStop = stop;
+        RemoveConfirmPanel.IsVisible = false;
         RefreshSurveyButton.IsEnabled = false;
         try
         {
@@ -1072,8 +1077,23 @@ public partial class SolverSetupView : UserControl
         }, plan);
     }
 
+    /// <summary>Names the Linux and its folder and asks; nothing is removed before the person says so.</summary>
+    private void AskRemove()
+    {
+        if (CurrentRun is { IsCompleted: false }) return;
+        if (service?.Executor is not { } executor)
+        {
+            OnRemoveInstalled();
+            return;
+        }
+        RemoveConfirmText.Text = SetupRunCopy.RemoveNotice(executor.Options.DistroName, executor.Options.ImportFolder);
+        RemoveConfirmPanel.IsVisible = true;
+        RemoveKeepButton.Focus();
+    }
+
     private void OnRemoveInstalled()
     {
+        RemoveConfirmPanel.IsVisible = false;
         if (service is null || ViewModel.RouteId is null || CurrentRun is { IsCompleted: false }) return;
         var route = RouteCatalogue.GetRoute(ViewModel.RouteId);
         string? undoId = route.UndoStepIds.FirstOrDefault();
@@ -1100,6 +1120,7 @@ public partial class SolverSetupView : UserControl
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(plan);
         bool taken = false;
         runStop = stop;
+        RemoveConfirmPanel.IsVisible = false;
         PrimaryActionButton.IsEnabled = false;
         RunAllButton.IsEnabled = false;
         RemoveInstalledButton.IsEnabled = false;
@@ -1115,7 +1136,7 @@ public partial class SolverSetupView : UserControl
             RunProgressText.Text = string.Join(Environment.NewLine, result.Steps.Select(StepLine));
             // What did not go through is what the person has to read, also when a later part of a removal did.
             var stopped = result.Steps.FirstOrDefault(s => s.Outcome is StepOutcome.Refused or StepOutcome.Failed);
-            taken = stopped?.CauseCode == "wsl.name-taken";
+            taken = SetupExecutor.LeavesLinuxAlone(stopped?.CauseCode);
             ShowReceipt(closingLine?.Invoke(result) ?? (stopped ?? result.Last)?.Message ?? "");
         }
         catch (SetupNotesException e)

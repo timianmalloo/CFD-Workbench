@@ -177,6 +177,9 @@ public sealed class SolverSetupService
         IReadOnlySet<string>? shownTermsIds = null)
     {
         var facts = store.ReadAll();
+        // An attempt whose end could not be written (a full disk) is over when no run is going: it must not keep the next one from starting.
+        // The next run writes its end; here it is only read so.
+        if (!SetupExecutor.RunIsGoing(store)) facts = [.. facts, .. StepSelector.CloseInterrupted(facts, DateTimeOffset.UtcNow)];
         HostSurveyFact? latestSurvey = null;
         for (int i = facts.Count - 1; i >= 0; i--)
         {

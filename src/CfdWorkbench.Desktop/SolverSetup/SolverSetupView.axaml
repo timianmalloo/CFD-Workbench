@@ -88,6 +88,23 @@
             </StackPanel>
           </Border>
 
+          <!-- SETUP r1: the removal's confirmation names the Linux and its folder; shown on every screen that offers the removal -->
+          <Border x:Name="RemoveConfirmPanel" IsVisible="False" Background="{DynamicResource SurfaceBrush}"
+                  BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource SolverBannerBorder}"
+                  CornerRadius="{StaticResource RoundedSm}" Padding="{StaticResource Space2}">
+            <StackPanel Spacing="{StaticResource StackGap2}">
+              <TextBlock x:Name="RemoveConfirmText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
+              <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
+                <Button x:Name="RemoveConfirmButton" Content="Remove it" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Remove it"
+                        ToolTip.Tip="Remove this Linux and everything in it" />
+                <Button x:Name="RemoveKeepButton" Content="Keep it" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Keep it"
+                        ToolTip.Tip="Remove nothing" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
           <!-- Host survey summary card -->
           <Border x:Name="SurveySummaryCard" Background="{DynamicResource SurfaceBrush}"
                   BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}"

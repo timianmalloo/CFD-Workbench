@@ -15,6 +15,8 @@ internal sealed class SetupStubWorld : ISetupActions
         public bool Installed;
         public int Version = 2;
         public string? Mark;
+        /// <summary>WSL's id of this registration: every import makes a new one.</summary>
+        public string Registration = Guid.NewGuid().ToString("B");
     }
 
     private readonly Dictionary<string, Distro> distros = new(StringComparer.OrdinalIgnoreCase);
@@ -180,7 +182,7 @@ internal sealed class SetupStubWorld : ISetupActions
             : new AdapterStepResult(true, null, "ok", ExitCode: 0);
     }
 
-    public async Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken)
+    public async Task<AdapterStepResult> UnregisterAsync(string distro, string registrationId, TimeSpan limit, CancellationToken cancellationToken)
     {
         Calls.Add("unregister " + distro);
         Limits.Add(limit);
@@ -192,20 +194,47 @@ internal sealed class SetupStubWorld : ISetupActions
             : new AdapterStepResult(false, "unknown", "not there", ExitCode: 1);
     }
 
-    public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) =>
-        Task.FromResult(distros.ContainsKey(distro) && basePaths.TryGetValue(distro, out var path) ? path : null);
+    public Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken)
+    {
+        var now = distros.TryGetValue(distro, out var d) ? new WslRegistration(d.Registration, basePaths.GetValueOrDefault(distro)) : null;
+        if (now is not null) Once(ref afterRegistrationRead);
+        return Task.FromResult(now);
+    }
 
-    /// <summary>Someone removes setup's distro by hand and makes another of the same name, elsewhere or in the very folder setup used.</summary>
-    public void ReplaceByHand(string name, bool sameFolder = false)
+    private Action? afterRegistrationRead, afterMarkRead;
+    /// <summary>Runs once, right after the next look at a registration that is there.</summary>
+    public Action? AfterRegistrationRead { set => afterRegistrationRead = value; }
+    /// <summary>Runs once, right after the next read of the mark.</summary>
+    public Action? AfterMarkRead { set => afterMarkRead = value; }
+
+    private static void Once(ref Action? action)
+    {
+        var now = action;
+        action = null;
+        now?.Invoke();
+    }
+
+    /// <summary>
+    /// Someone removes setup's distro by hand and makes another of the same name, elsewhere or in the very folder setup used. A copy is
+    /// setup's own, exported before and imported again: everything in it comes along, setup's mark too, and WSL gives it a new id.
+    /// </summary>
+    public void ReplaceByHand(string name, bool sameFolder = false, bool copy = false)
     {
         string? folder = sameFolder ? basePaths[name] : null;
+        var was = distros[name];
         distros.Remove(name);
         AddDistro(name);
         if (folder is not null) basePaths[name] = folder;
+        if (!copy) return;
+        var now = distros[name];
+        (now.SourceList, now.Keyring, now.IndexUpdated, now.Installed, now.Mark) = (was.SourceList, was.Keyring, was.IndexUpdated, was.Installed, was.Mark);
     }
 
     /// <summary>The Linux as an older version of the app made it: without a mark.</summary>
     public void ForgetMark(string name) => distros[name].Mark = null;
+    public string? MarkOf(string name) => distros[name].Mark;
+    /// <summary>WSL fails at reading the mark, as it does when a Linux does not start.</summary>
+    public bool MarkUnreadable { get; set; }
 
     /// <summary>The download ends when this does, whatever is cancelled meanwhile.</summary>
     public TaskCompletionSource? DownloadGate { get; set; }
@@ -223,7 +252,12 @@ internal sealed class SetupStubWorld : ISetupActions
                 throw new InvalidOperationException("a shell-shaped argument: " + a);
 
         if (argv.SequenceEqual(SetupCommands.ReadMark))
-            return d.Mark is null ? Result(1, "", "No such file or directory") : Result(0, d.Mark + "\n");
+        {
+            var read = MarkUnreadable ? Result(-1, "", "Wsl/Service/CreateInstance/E_FAIL")
+                : d.Mark is null ? Result(1, "", "No such file or directory") : Result(0, d.Mark + "\n");
+            Once(ref afterMarkRead);
+            return read;
+        }
         if (argv.SequenceEqual(SetupCommands.ReadSourceList))
             return d.SourceList is null ? Result(1, "", "No such file") : Result(0, d.SourceList + "\n");
         if (argv.SequenceEqual(SetupCommands.IndexEntry))
