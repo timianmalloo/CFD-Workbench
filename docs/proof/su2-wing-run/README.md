@@ -10,14 +10,15 @@ links:
   - { to: proof-su2-wing-mesh, rel: depends-on }
   - { to: proof-fr086-grid-study, rel: depends-on }
 review-by: "2027-02-01"
-summary: "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D."
+summary: "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. On 2027-01-01 both starts of 50 iterations ran to their end on the product's example wing; nothing is settled and the times do not count."
 ---
 
 # SU2 half-wing start
 
-**No 3D start or timing result yet.** The target is the product example at 7 m/s and
-+3° in 15 °C seawater. The available r2 conversion is **Tapered**, a different
-wing. Use it for workload measurements only unless the comparison uses that
+**SU2 starts on the product's wing and runs 50 iterations to the end**
+([the run](#the-first-50-iterations-2027-01-01)). No settled force and no time that counts yet. The target is the product example at 7 m/s and
++3° in 15 °C seawater. Two meshes are converted: the example's own, and **Tapered**, a different
+wing. Use Tapered for workload measurements only unless the comparison uses that
 same wing and operating point on both sides.
 
 ## Stop rule fixed before launch
@@ -73,6 +74,10 @@ each start. An unavailable shared directory fails closed. These checks
 cover cooperating jobs and visible WSL processes. Other guests and host
 jobs can evade them. The Coordinator still controls the idle window.
 
+The runner cannot see the host. When other work runs there, add
+`--host-load "what runs"` to measure or solve: the records then say
+`timing_valid: false`.
+
 Read the printed scratch name under `/var/tmp/cfdw-xs-r1`. Each ranks-N
 directory contains wing.cfg and run.json plus any SU2 history.csv and restart.
 Keep large files there. A nonzero runner exit requires inspection. The JSON
@@ -93,7 +98,59 @@ It yielded 5,962,980 nodes and 6,202,868 cells, comprising 5,780,439 hexes,
 was 0.44158804331639234 m. The [r2 census](../su2-wing-mesh/README.md#L274-L299)
 provides the independent counts. The simulated timing and process fixtures
 produce no saved benchmark records. WSL launch, MPI behavior, solver output
-and the memory sampler still require a live run.
+and the memory sampler were first seen in the live run below.
+
+## The first 50 iterations, 2027-01-01
+
+Mesh of the product's run 5de4c923 (the example, 7 m/s, 3 degrees), converted
+by [wing.py](../su2-wing-mesh/wing.py): 4,921,918 nodes, 5,036,075 elements,
+SHA-256 `72209c4cd1847f1e6c484f9e12ddb0f513aa62d969df747f8a19a78f155db25e`.
+SU2 8.5.0 of stage 0. Files: [runs/2027-01-01](runs/2027-01-01/ranks-6/run.json).
+
+**The run was made beside the builds of other work, at nice 19 inside Linux only.
+Its times count for nothing and are measured again on a quiet machine.** The
+records say `idle: true`, as measured in the Linux system, and
+`timing_valid: false` with the reason: the runner sees the Linux system alone
+and not Windows. The two timing fields were added to the records by hand after
+the run.
+
+| | 6 ranks | 8 ranks |
+|---|---|---|
+| Ran to its end | yes, exit 0, 50 rows | yes, exit 0, 50 rows |
+| Largest memory seen, all ranks | 31.2 GiB | 31.5 GiB |
+| Residual of the pressure (log10), first and last row | -7.41, -7.91 | -7.41, -7.91 |
+| Residual of the turbulence variable, first and last | -12.70, -14.03 | -12.70, -14.03 |
+| CL, first and last row | 0.117, 0.362 | 0.117, 0.362 |
+| CD, first and last row | 0.340, 0.423 | 0.340, 0.423 |
+
+**What 50 rows show:** the mesh is read, the start holds, every figure is
+finite. Between 6 and 8 ranks, over all 50 rows of the two history.csv, the
+largest paired difference is 1.33e-8 in CL (iterations 36 to 39) and 1.62e-8
+in CD (iterations 46 to 49). The pressure residual fell by half a decade and stands almost still
+from row 40 on; CL still rises. `stop.py` says "forces not settled, too
+short", as it must. **These forces say nothing about the wing:** the product's
+run on this mesh has Cd 0.0133, and this start is at 0.42.
+
+**Open, for M3, before any force is trusted:**
+
+- SU2's table of mesh quality prints **-nan** for the orthogonality angle, for
+  the smallest and the largest. Some control volume or edge gives no number
+  there. Which one was not looked for. It did not reach the residuals in 50 rows.
+- SU2 adds up 38.318 m³ (6 ranks) and 38.316 (8 ranks) where the mesh has
+  38.186, 0.35 % more. It sums absolute part volumes
+  ([r2](../su2-wing-mesh/README.md)), so folded parts count twice; that this
+  is the whole reason is Inferred. The excess also depends on the number of
+  ranks, and why is not explained.
+- The published conversion receipt
+  ([r2](../su2-wing-mesh/README.md#full-tapered-result)) covers the Tapered wing
+  and not this example. The example's volume is not established by it.
+- The largest sub-volume ratio is 484,603 and the largest aspect ratio 7,799.
+- SU2 turned the boundary faces round itself (about 172,000). Nothing was asked of us.
+
+**Memory for the plan:** the largest sampled sum of memory over the ranks was
+31.5 GiB (about 6.7 KiB for each node), so a run of this size on a computer with
+16 GB is not expected to fit; it was not tried. Shared pages count once for each
+rank in that sum.
 
 ## Configuration and axes
 
@@ -189,6 +246,7 @@ Unknowns stay null. No per-computer estimate is made here.
 | median_iteration_s, iteration_sum_s | Median and sum of positive Time(sec) samples, including the first. [COutput.cpp](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/output/COutput.cpp) assigns ITER_TIME from consecutive clock reads after the first. Request the individual field because WALL_TIME also emits a running average under the same heading. |
 | peak_rss_kib | Largest sampled sum of VmRSS across all requested SU2_CFD ranks, sampled about every 250 ms. Shared pages count per rank. Short peaks can be missed. |
 | idle | At least 95% guest CPU idle ticks over two seconds before launch. An operational screen, with no host-wide guarantee. |
+| timing_valid, timing_invalid_reason | False, with the reason, when --host-load was given or the guest was not idle. No time of such a record counts. Null means unknown, never valid. |
 | start, status, result | Cold solver state, process and evidence completion, then the force statistic. File cache may be warm for the second launch. |
 
 Fifty iterations characterize startup cost and early iteration rate only.

@@ -128,15 +128,16 @@ class Runner(unittest.TestCase):
                 run.diagnostic(line, record)
             record.update(exit_code=0, peak_rss_kib=9876)
 
-        for n in (50, 49):
-            with (patch.object(run, 'machine', return_value={'idle': None}),
+        for n, idle, load, valid in ((50, True, None, None), (49, None, None, None),
+                                     (50, True, 'builds on the host', False), (50, False, None, False)):
+            with (patch.object(run, 'machine', return_value={'idle': idle}),
                   patch.object(run, 'execute', simulate), patch('builtins.print'),
                   patch.object(Path, 'mkdir'), patch.object(Path, 'symlink_to'),
                   patch.object(Path, 'write_text') as write, patch.object(run, 'render', return_value='cfg'),
                   patch.object(Path, 'is_file', return_value=True),
                   patch.object(Path, 'open', return_value=history(n))):
                 if n == 50:
-                    self.assertTrue(run.trial(Path('fake'), {}, {}, .108, .12, 6, 50, lambda: None))
+                    self.assertTrue(run.trial(Path('fake'), {}, {}, .108, .12, 6, 50, lambda: None, host_load=load))
                 else:
                     with self.assertRaises(ValueError):
                         run.trial(Path('fake'), {}, {}, .108, .12, 6, 50, lambda: None)
@@ -148,6 +149,9 @@ class Runner(unittest.TestCase):
                 self.assertIsNone(data['partition_s'])
                 self.assertEqual(data['result'], 'forces not settled')
                 self.assertTrue(data['sa_noft2'])
+                self.assertIs(data['timing_valid'], valid)
+                self.assertEqual(data['timing_invalid_reason'] is None, valid is None)
+                self.assertIs(data['idle'], idle)
 
     def test_output_is_kept_without_private_paths(self):
         lines = [b'Error in "void CConfig::SetConfig_Parsing()":\n',
