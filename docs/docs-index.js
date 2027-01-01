@@ -12767,6 +12767,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "19f5463141be2536409ef11559469ec2c875e63f24cc8ffc0e230877a838198d"
     },
     {
+      "id": "proposal-mesh-strategy-openfoam-su2",
+      "path": "docs/proposals/mesh-strategy-openfoam-su2.md",
+      "title": "Proposal: meshing strategies for OpenFOAM and SU2",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@mesh-strategy",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal, updated with review answers. Closing tips are in scope. A mesh may round an edge by 0.04 mm. Classify each foil, apply the strategy with a passing prior, and on a gate failure open a guided recommendation from the application and the models. One unstructured coupon qualifies the import route. Azure burst and the run scenarios are today's work. The next 10 days are simulations and optimizations on SU2 and OpenFOAM in Azure, until both are supported and robust in the application.",
+      "tags": [
+        "proposal",
+        "openfoam",
+        "su2",
+        "meshing",
+        "structured-mesh",
+        "resilience"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4f5ec5e5445698ab1ecc1b4bf6cab5ea4ed868744a4c9e8c5593ada7f5d96deb"
+    },
+    {
       "id": "proposal-multi-model-rigor-foil-design",
       "path": "docs/proposals/multi-model-rigor-foil-design.md",
       "title": "Proposal: Google Gemini BYOK Integration and Multi-Model Rigor Council for Hybrid AI + Compute Foil Design",
@@ -38039,6 +38075,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-m12d-catalog"
     },
     {
+      "id": "surface-proposals-mesh-strategy-openfoam-su2",
+      "path": "docs/proposals/mesh-strategy-openfoam-su2.html",
+      "title": "Meshing strategies for OpenFOAM and SU2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-mesh-strategy-openfoam-su2"
+    },
+    {
       "id": "surface-mockups-tip-corner-fillet",
       "path": "docs/mockups/tip-corner-fillet.html",
       "title": "Mockup — Tip corner + radius (smooth G2 blend)",
@@ -38717,5 +38761,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d354157dbd979dfdb436ee3622cdf9ad8fcf45dc080be4b14f834a4b589bdfdd"
+  "graphSha256": "ba78f62316ef450e4b5dbae5d1597d7c68a85da468e2db51492a75060fbb17cc"
 };
