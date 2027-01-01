@@ -149,5 +149,66 @@ class Replacement(unittest.TestCase):
         self.refused("table-log.txt")
 
 
+def without(row):
+    return {column: value for column, value in row.items() if column not in ("surface_mm", "surface_at")}
+
+
+class NewMeasure(unittest.TestCase):
+    """The parent's table has no surface_mm: the one change of measure that a replacement may make, and the log says so."""
+
+    setUp_repository = Replacement.setUp
+    git, commit, sha, refused = Replacement.git, Replacement.commit, Replacement.sha, Replacement.refused
+
+    def setUp(self):
+        self.setUp_repository()
+        self.git("switch", "-q", "main")
+        self.write({("base", "1.40"): without(BASE)})
+        (self.place / "table-log.txt").write_text(f"first table: sha256 {self.sha()}\n", encoding="utf-8", newline="\n")
+        self.commit()
+        self.git("switch", "-q", "-C", "work")
+        (self.place / "why.md").write_text("The surface is measured now.\n", encoding="utf-8", newline="\n")
+        self.commit()
+
+    def write(self, rows):
+        lines = ["\t".join(next(iter(rows.values())))] + ["\t".join(row.values()) for row in rows.values()]
+        (self.place / "table.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+    def replaced(self, row):
+        new = self.root / "new.tsv"
+        self.write({("base", "1.40"): row})
+        (self.place / "table.tsv").replace(new)
+        self.git("checkout", "-q", "--", ".")
+        return table.replace(self.root, "main", new, f"{table.PLACE}/why.md")
+
+    def test_the_line_says_that_the_measure_was_added_and_that_no_verdict_changed(self):
+        line = self.replaced(BASE)
+        self.commit()
+        start = f"table replaced: 0 better, 0 worse, reason {table.PLACE}/why.md; the measure surface_mm was added, verdicts changed by it: none; sha256 "
+        self.assertTrue(line.startswith(start), line)
+        self.assertEqual(line, table.baseline(self.root, "main")[1])
+
+    def test_a_wing_whose_verdict_the_measure_changes_is_named_and_counted(self):
+        line = self.replaced(BASE | {"surface_mm": "0.400"})
+        self.commit()
+        self.assertIn("0 better, 1 worse", line)
+        self.assertIn("verdicts changed by it: base at 1.40 um;", line)
+        log = self.place / "table-log.txt"
+        log.write_text(log.read_text(encoding="utf-8").replace("by it: base at 1.40 um", "by it: none"), encoding="utf-8", newline="\n")
+        self.refused("base at 1.40 um")
+
+    def test_another_measure_that_got_worse_beside_it_is_still_counted(self):
+        self.assertIn("0 better, 1 worse", self.replaced(BASE | {"margin": "0.0100"}))
+
+    def test_the_new_measure_must_be_a_number_on_every_measured_wing(self):
+        for value in ("-", "NaN", ""):
+            with self.subTest(value=value), self.assertRaises(SystemExit) as caught:
+                self.replaced(BASE | {"result": "fail", "surface_mm": value})
+            self.assertIn("surface_mm", str(caught.exception))
+
+    def test_the_measure_is_not_taken_out_again(self):
+        self.assertRaises(SystemExit, table.compare, {("base", "1.40"): BASE}, {("base", "1.40"): without(BASE)})
+        self.assertRaises(SystemExit, table.compare, {("base", "1.40"): without(BASE)}, {("base", "1.40"): BASE})
+
+
 if __name__ == "__main__":
     unittest.main()

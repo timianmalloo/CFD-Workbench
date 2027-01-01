@@ -116,7 +116,7 @@ the wing, the measure and the change in the message. The witnesses are radius10 
 - `table.py judge <now>` compares with the table of the parent on main, not with the one of the branch, so a table cannot move together with the code that broke it.
 - **To replace the table:** `table.py replace <now> <reason file>`. It writes one line into `table-log.txt`: how many wings got better, how many worse, and the reason file, which is
   required. `table.py check` computes that line again and is red when it is missing or untrue. `tests/test_wing_family.py` runs it at every join;
-  a shallow clone skips it by name. A Core test holds the last line to the hash of the table in both.
+  a shallow clone skips it by name. A Core test holds the last line to the hash of the table in both. A new table may add `surface_mm` to a parent that has none, once: the line then says that the measure was added and names each wing whose verdict it changed (here none). It is never taken out again.
 - A measure that is no finite number, an unknown result and an exception in one wing all count as worse, by name. The other wings of the run are still measured.
 - Four wings run in the normal tests and must equal the table in every measure. A changed mesher therefore comes with a new table.
 - `wing-family.yml` is a proposed workflow for GitHub's free runners. It has not run yet.

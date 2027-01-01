@@ -21,6 +21,7 @@ FAITHFUL_MM = 0.3  # Ruling 436: above it a run is flagged; Ruling 439 D5: only 
 ROOT = Path(__file__).resolve().parents[3]
 PLACE = "docs/proof/wing-family"
 MEASURED = ("pass", "fail")  # The results that come with measures. "refused": the mesher said no. Every other word is a loss.
+ADDED = "surface_mm"  # FR-200. The one measure that a replacement may find missing in the parent's table; it is never taken out again.
 
 # Column, the direction that is better, and the smallest change that is told: absolute, or a share of the value where it ends in %.
 MEASURES = [
@@ -85,7 +86,7 @@ def rank(row):
 NAMES = ["no result", "refused by the mesher", "over a limit", "passes, not the drawn shape", "passes within 0.3 mm"]
 
 
-def changes(old, new):
+def changes(old, new, measures=MEASURES):
     """What got worse and what got better, each by name."""
     down, up = [], []
     if rank(new) == 0:
@@ -94,7 +95,7 @@ def changes(old, new):
         (up if rank(new) > rank(old) else down).append(f"{NAMES[rank(old)]} -> {NAMES[rank(new)]} ({new['failed']})")
     if new["result"] not in MEASURED:
         return down, up
-    for column, direction, least in MEASURES:
+    for column, direction, least in measures:
         a, b = number(old, column), number(new, column)
         if b is None:
             down.append(f"{column} {old.get(column)} -> {new.get(column)!r}, no finite number")
@@ -107,8 +108,11 @@ def changes(old, new):
     return down, up
 
 
-def compare(before, after):
-    """The lines to print, and how many wings got worse. A gain elsewhere does not cancel a loss."""
+def compare(before, after, added=False):
+    """
+    The lines to print, and how many wings got worse. A gain elsewhere does not cancel a loss. `added`: `before` has no surface_mm and
+    `after` has it, so that measure has no number to be held against; the verdicts still are, each by its own table's rule.
+    """
     lines, worse, better, same = [], 0, 0, 0
     for key in sorted(before.keys() | after.keys()):
         name = f"{key[0]} at {key[1]} um"
@@ -122,11 +126,11 @@ def compare(before, after):
             worse += bool(down)
             continue
         old, new = before[key], after[key]
-        if ("surface_mm" in old) != ("surface_mm" in new):
+        if not added and (ADDED in old) != (ADDED in new):
             raise SystemExit(f"{name}: only one of the two tables has the distance of the surface; measure both alike")
         if old["deviation_kind"] != new["deviation_kind"] and old["result"] in MEASURED and new["result"] in MEASURED:
             raise SystemExit(f"{name}: the deviation is '{old['deviation_kind']}' in one table and '{new['deviation_kind']}' in the other; measure both alike")
-        down, up = changes(old, new)
+        down, up = changes(old, new, [m for m in MEASURES if not (added and m[0] == ADDED)])
         if not down and not up:
             same += 1
             continue
@@ -164,13 +168,26 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def verdicts_by_the_new_measure(before, now):
+    """The wings whose verdict surface_mm changes, where `now` adds it to `before`; None where no measure was added."""
+    if any(ADDED in row for row in before.values()) or not all(ADDED in row for row in now.values()):
+        return None
+    for key, row in now.items():
+        if row["result"] in MEASURED and number(row, ADDED) is None:
+            raise SystemExit(f"{key[0]} at {key[1]} um: {ADDED} is {row[ADDED]!r}; a new measure is taken on every measured wing")
+    return [f"{key[0]} at {key[1]} um" for key, row in sorted(now.items()) if rank(row) != rank({c: v for c, v in row.items() if c != ADDED})]
+
+
 def line_for(root, before, now, reason):
     path = (root / reason).resolve()
     if not path.is_relative_to(root.resolve()) or not path.is_file() or not path.read_text(encoding="utf-8").strip():
         raise SystemExit(f"the reason file '{reason}' is not in the repository, or says nothing")
-    lines, worse = compare(parse(before.decode("utf-8"), "the parent's table"), parse(now.decode("utf-8"), "the new table"))
+    old, new = parse(before.decode("utf-8"), "the parent's table"), parse(now.decode("utf-8"), "the new table")
+    changed = verdicts_by_the_new_measure(old, new)
+    lines, worse = compare(old, new, added=changed is not None)
     better = sum(line.startswith("BETTER") for line in lines)
-    return f"table replaced: {better} better, {worse} worse, reason {reason}; sha256 {sha(now)} after {sha(before)}"
+    measure = "" if changed is None else f" the measure {ADDED} was added, verdicts changed by it: {', '.join(changed) or 'none'};"
+    return f"table replaced: {better} better, {worse} worse, reason {reason};{measure} sha256 {sha(now)} after {sha(before)}"
 
 
 def baseline(root=ROOT, branch="origin/main"):
