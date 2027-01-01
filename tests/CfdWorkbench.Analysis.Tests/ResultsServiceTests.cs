@@ -138,7 +138,7 @@ internal static class ResultsServiceTests
 
         // CL values stay strictly per-tier (never averaged together!).
         Equal(0.512, cfdSample.Cl!.Value);
-        if (vlmSample.Cl is null || Math.Abs(vlmSample.Cl.Value - cfdSample.Cl.Value) < 1e-6)
+        if (vlmSample.Cl is null || !(Math.Abs(vlmSample.Cl.Value - cfdSample.Cl.Value) >= 1e-6))
             throw new InvalidOperationException($"Expected distinct per-tier CL values; VLM={vlmSample.Cl}, CFD={cfdSample.Cl}.");
 
         // All 9 ProvenanceStrip fields populated on both samples.
@@ -244,8 +244,11 @@ internal static class ResultsServiceTests
                     [new FieldRangeRecord("Cp", "dimensionless", -1.5, 1.0, "sample-range")],
                     "crameri-8.0", "cfdw-harvester", "1.0.0", false, null, false, false, [])));
 
-                return ResultsService.ProjectWorkspace(session, caseRootDirectory: caseRoot, paraViewLocator: new FakeParaViewLocator(null))
+                var sample = ResultsService.ProjectWorkspace(session, caseRootDirectory: caseRoot, paraViewLocator: new FakeParaViewLocator(null))
                     .Samples.Single();
+                if (sample.SurfaceCpData!.Values.Any(double.IsNaN))
+                    throw new InvalidOperationException($"NaN surface Cp for {relPath}");
+                return sample;
             }
 
             // 1. Positive control: valid in-root relative path IS read from disk (-1.25, 0.75).

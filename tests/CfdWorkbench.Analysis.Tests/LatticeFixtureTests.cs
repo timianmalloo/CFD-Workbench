@@ -78,8 +78,9 @@ internal static class LatticeFixtureTests
         InRange(shared.OrderCl, 0.8, 1.2, "p(CL)");
         InRange(shared.OrderE, 0.8, 1.2, "p(e)");
         Trio mutant = mutantTrio!;
-        if (Math.Abs(mutant.OrderCl - 1) <= 0.2 && Math.Abs(mutant.OrderE - 1) <= 0.2)
-            throw new InvalidOperationException("F-6 wake-per-panel mutant stayed inside 1 ± 0.2: p(CL) "
+        if (double.IsNaN(mutant.OrderCl) || double.IsNaN(mutant.OrderE)
+            || (Math.Abs(mutant.OrderCl - 1) <= 0.2 && Math.Abs(mutant.OrderE - 1) <= 0.2))
+            throw new InvalidOperationException("F-6 expected a measured order outside 1 ± 0.2 for the wake-per-panel mutant: p(CL) "
                 + Num(mutant.OrderCl) + " p(e) " + Num(mutant.OrderE));
     }
 
@@ -87,14 +88,14 @@ internal static class LatticeFixtureTests
     {
         Trio wing = Shared();
         // BC-3: a miss stops the track. The band is not widened.
-        if (wing.RichCl < 0.4156 || wing.RichCl > 0.4198)
+        if (!(wing.RichCl >= 0.4156 && wing.RichCl <= 0.4198))
             throw new InvalidOperationException("BC-3 F-2 Richardson CL " + Num(wing.RichCl)
                 + " is outside [0.4156, 0.4198]. CL " + Num(wing.Cl[0]) + " " + Num(wing.Cl[1]) + " " + Num(wing.Cl[2])
                 + " p " + Num(wing.OrderCl) + ". Stopping for an operator ruling.");
         InRange(wing.RichE, 0.995, 1.005, "Richardson e");
         Trio mutant = Trio.Build(LatticePlant.ControlAtMidPanel);
-        if (mutant.RichCl >= 0.4156 && mutant.RichCl <= 0.4198)
-            throw new InvalidOperationException("F-2 mid-panel mutant stayed inside the band: " + Num(mutant.RichCl));
+        if (!(mutant.RichCl < 0.4156 || mutant.RichCl > 0.4198))
+            throw new InvalidOperationException("F-2 expected mid-panel mutant outside the band: " + Num(mutant.RichCl));
     }
 
     // F-5 (review 2026-10-04): the near field is checked for convergence, not for a band hit at one lattice. On the
@@ -112,10 +113,11 @@ internal static class LatticeFixtureTests
         if (!(Math.Abs(ratio[0] - 1) > Math.Abs(ratio[1] - 1) && Math.Abs(ratio[1] - 1) > Math.Abs(ratio[2] - 1)))
             throw new InvalidOperationException("near-field/Trefftz gap does not shrink 32 → 64 → 128: " + seen);
         double rich = Richardson(ratio[1], ratio[2], Order(ratio[0], ratio[1], ratio[2]));
-        if (Math.Abs(ratio[2] - 1) > Settings.ReconciliationTolerance && Math.Abs(rich - 1) > Settings.ReconciliationTolerance)
+        if (!(double.IsFinite(ratio[2]) && double.IsFinite(rich) &&
+            (Math.Abs(ratio[2] - 1) <= Settings.ReconciliationTolerance || Math.Abs(rich - 1) <= Settings.ReconciliationTolerance)))
             throw new InvalidOperationException("near-field/Trefftz " + seen + ", Richardson " + Num(rich) + ": outside 1 %");
         double legless = NearOverTrefftz(Elliptic(Lattices[0], LatticePlant.NearFieldTrailingOmitted, "cosine"));
-        if (Math.Abs(legless - 1) <= Settings.ReconciliationTolerance)
+        if (!(Math.Abs(legless - 1) > Settings.ReconciliationTolerance))
             throw new InvalidOperationException("near field without the trailing legs stayed within 1 % of Trefftz: " + Num(legless));
     }
 
@@ -165,24 +167,26 @@ internal static class LatticeFixtureTests
             double rich = Richardson(profile[1][k], profile[2][k], p);
             string at = "η " + Num(Stations[k]) + ": " + Num(profile[0][k]) + " " + Num(profile[1][k]) + " " + Num(profile[2][k]);
             InRange(p, 0.8, 1.2, "α_i order at " + at + ", p");
-            if (Math.Abs(rich / ReferenceRichardson[k] - 1) > 0.005)
+            if (!(Math.Abs(rich / ReferenceRichardson[k] - 1) <= 0.005))
                 throw new InvalidOperationException("Richardson α_i ratio " + Num(rich) + " vs reference " + Num(ReferenceRichardson[k]) + " at " + at);
         }
         Near(profile[0], "32 per half");
         LatticeSolution wing64 = trio.Solved[1];
-        double largest = wing64.Strips.Max(strip => Math.Abs(strip.InducedAngleDeg));
+        double largest = wing64.Strips.Select(strip => Math.Abs(strip.InducedAngleDeg)).Aggregate(Math.Max);
         for (int s = 0; s < wing64.Strips.Count; s++)
         {
             double mirror = wing64.Strips[wing64.Strips.Count - 1 - s].InducedAngleDeg;
-            if (Math.Abs(wing64.Strips[s].InducedAngleDeg - mirror) > 1e-10 * largest)
-                throw new InvalidOperationException("α_i not even in y at strip " + s + ": " + Num(wing64.Strips[s].InducedAngleDeg) + " vs " + Num(mirror));
+            if (!(Math.Abs(wing64.Strips[s].InducedAngleDeg - mirror) <= 1e-10 * largest))
+                throw new InvalidOperationException("α_i not even in y at strip " + s + ": " + Num(wing64.Strips[s].InducedAngleDeg) + " vs " + Num(mirror) + ", largest " + Num(largest));
         }
         foreach (LatticePlant plant in new[] { LatticePlant.InducedFromControlPoint, LatticePlant.DownwashNeighbour })
         {
             LatticeSolution wrong = Elliptic(Lattices[0], plant);
-            try { Near(Profile(wrong, Coefficient(wrong, EllipticS)), plant.ToString()); }
-            catch (InvalidOperationException) { continue; }
-            throw new InvalidOperationException(plant + " mutant stayed within 0.5 % of the 32-span reference profile");
+            double[] mutantProfile = Profile(wrong, Coefficient(wrong, EllipticS));
+            double deviation = Enumerable.Range(0, Stations.Length)
+                .Select(k => Math.Abs(mutantProfile[k] / Reference32[k] - 1)).Aggregate(Math.Max);
+            if (!(deviation > 0.005))
+                throw new InvalidOperationException(plant + " mutant expected over 0.5 % deviation from the 32-span reference profile, got " + Num(deviation));
         }
     }
 
@@ -216,11 +220,11 @@ internal static class LatticeFixtureTests
         double p = Order(cla[0], cla[1], cla[2]);
         double rich = Richardson(cla[1], cla[2], p);
         double twoPi = 2 * Math.PI;
-        if (Math.Abs(rich - twoPi) / twoPi > 0.005)
+        if (!(Math.Abs(rich - twoPi) / twoPi <= 0.005))
             throw new InvalidOperationException("Richardson CLα " + Num(rich) + " vs 2π " + Num(twoPi)
                 + " from " + Num(cla[0]) + " " + Num(cla[1]) + " " + Num(cla[2]) + " p " + Num(p));
         double mid = FlatPlateSlope(80, 40, LatticePlant.BoundAtMidChord);
-        if (Math.Abs(mid - twoPi) / twoPi <= 0.005)
+        if (!(Math.Abs(mid - twoPi) / twoPi > 0.005))
             throw new InvalidOperationException("mid-chord bound vortex still matched 2π: " + Num(mid));
     }
 
@@ -230,12 +234,12 @@ internal static class LatticeFixtureTests
         double zero = LiftCoefficient(Rectangular(half, chord, 8, 1, 0, 0, null), 2 * half * chord);
         double up = LiftCoefficient(Rectangular(half, chord, 8, 1, 4, 0, null), 2 * half * chord);
         double down = LiftCoefficient(Rectangular(half, chord, 8, 1, -4, 0, null), 2 * half * chord);
-        if (Math.Abs(zero) > 1e-6) throw new InvalidOperationException("Cl(0) " + Num(zero));
-        if (Math.Abs(up + down) / Math.Abs(up) > 1e-12)
+        if (!(Math.Abs(zero) <= 1e-6)) throw new InvalidOperationException("Cl(0) " + Num(zero));
+        if (!(Math.Abs(up + down) / Math.Abs(up) <= 1e-12))
             throw new InvalidOperationException("oddness " + Num(up) + " " + Num(down));
         if (!(up > 0.3)) throw new InvalidOperationException("Cl(4°) " + Num(up));
         double camber = LiftCoefficient(Rectangular(half, chord, 8, 1, 0, 0, UpperSurface), 2 * half * chord);
-        if (Math.Abs(camber) <= 1e-6)
+        if (!(Math.Abs(camber) > 1e-6))
             throw new InvalidOperationException("upper-surface camber mutant stayed at Cl(0) " + Num(camber));
     }
 
@@ -404,8 +408,9 @@ internal static class LatticeFixtureTests
             throw new InvalidOperationException(label + " κ₁ " + Num(wings[0].Diagnostics.Kappa1)
                 + " exceeds 10× flat " + Num(wings[1].Diagnostics.Kappa1));
         double mutantTip = Outermost(wings[2]).InducedAngleDeg;
-        if (Math.Abs(mutantTip) <= TipBoundDeg)
-            throw new InvalidOperationException(label + " camber-surface horseshoe mutant stayed within ±" + Num(TipBoundDeg) + "°: " + Num(mutantTip));
+        double magnitude = Math.Abs(mutantTip);
+        if (!(magnitude > TipBoundDeg))
+            throw new InvalidOperationException(label + " camber-surface horseshoe mutant expected outside ±" + Num(TipBoundDeg) + "°: " + Num(mutantTip));
         Console.WriteLine("MUTANT " + label + " camber-surface n64 tipAi=" + Num(mutantTip) + " RED (fast bound)");
     }
 
@@ -433,8 +438,9 @@ internal static class LatticeFixtureTests
             throw new InvalidOperationException(label + " κ₁ " + Num(wing64.Diagnostics.Kappa1)
                 + " exceeds 10× flat " + Num(flat.Diagnostics.Kappa1));
         double mutantTip = Outermost(mutant).InducedAngleDeg;
-        if (Math.Abs(mutantTip - ai128) <= 0.1)
-            throw new InvalidOperationException(label + " camber-surface horseshoe mutant stayed within 0.1°: " + Num(mutantTip));
+        double separation = Math.Abs(mutantTip - ai128);
+        if (!(separation > 0.1))
+            throw new InvalidOperationException(label + " camber-surface horseshoe mutant expected over 0.1° from " + Num(ai128) + "°: " + Num(mutantTip));
         Console.WriteLine("MUTANT " + label + " camber-surface n64 tipAi=" + Num(mutantTip) + " RED");
     }
 
@@ -471,13 +477,13 @@ internal static class LatticeFixtureTests
         foreach (int n in counts)
         {
             LatticeSolution wing = Elliptic(n, LatticePlant.None, "cosine");
-            double maximum = wing.Strips.Max(strip => Math.Abs(strip.SweepDeg));
+            double maximum = wing.Strips.Select(strip => Math.Abs(strip.SweepDeg)).Aggregate(Math.Max);
             Console.WriteLine("MEASURE straight-quarter-chord n=" + n + " maxSweep=" + Num(maximum));
             if (!(maximum <= 1e-9))
                 throw new InvalidOperationException("quarter-chord sweep at n=" + n + " is " + Num(maximum));
             if (!plantMutant) continue;
             LatticeSolution mutant = Elliptic(n, LatticePlant.FrontBoundSweep, "cosine");
-            double wrong = mutant.Strips.Max(strip => Math.Abs(strip.SweepDeg));
+            double wrong = mutant.Strips.Select(strip => Math.Abs(strip.SweepDeg)).Aggregate(Math.Max);
             if (!(wrong > 1e-9))
                 throw new InvalidOperationException("front-bound sweep mutant at n=" + n + " stayed at zero");
             Console.WriteLine("MUTANT front-bound sweep n=" + n + " max=" + Num(wrong) + " RED");
@@ -501,10 +507,10 @@ internal static class LatticeFixtureTests
     {
         double slope = SweptSlope(LatticePlant.None);
         double target = 3.443;
-        if (Math.Abs(slope - target) / target > 0.005)
+        if (!(Math.Abs(slope - target) / target <= 0.005))
             throw new InvalidOperationException("CLα " + Num(slope) + " outside 0.5 % of 3.443");
         double ignored = SweptSlope(LatticePlant.BoundUnswept);
-        if (Math.Abs(ignored - target) / target <= 0.005)
+        if (!(Math.Abs(ignored - target) / target > 0.005))
             throw new InvalidOperationException("unswept bound vortex stayed inside the band: " + Num(ignored));
     }
 
@@ -580,7 +586,7 @@ internal static class LatticeFixtureTests
         LatticeSolution wing = Elliptic(64, LatticePlant.None, "cosine");
         double idealDeg = Coefficient(wing, EllipticS) / (Math.PI * EllipticAr) * (180 / Math.PI);
         LatticeStrip midspan = Nearest(wing, 0);
-        if (Math.Abs(midspan.InducedAngleDeg - idealDeg) > toleranceDeg)
+        if (!(Math.Abs(midspan.InducedAngleDeg - idealDeg) <= toleranceDeg))
             throw new InvalidOperationException("midspan α_i " + Num(midspan.InducedAngleDeg) + " at η " + Num(midspan.Eta)
                 + " vs CL/(π AR) " + Num(idealDeg) + " exceeds " + Num(toleranceDeg));
     }
@@ -787,6 +793,8 @@ internal static class LatticeFixtureTests
         double fy = 0, mx = 0, mz = 0;
         foreach (StripForce force in solved.Forces) { fy += force.Fy; mx += force.Mx; mz += force.Mz; }
         double scale = Math.Abs(lift);
+        if (double.IsNaN(fy) || double.IsNaN(mx) || double.IsNaN(mz) || double.IsNaN(scale * span))
+            throw new InvalidOperationException($"Invalid symmetry inputs: Fy {fy}, Mx {mx}, Mz {mz}, lift {lift}, span {span}");
         return Math.Abs(fy) <= 1e-12 * scale && Math.Abs(mx) <= 1e-12 * scale * span && Math.Abs(mz) <= 1e-12 * scale * span;
     }
 

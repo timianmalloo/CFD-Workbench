@@ -183,11 +183,11 @@ public static class ViewCameraTests
                     if (camera.Projection == Projection.Orthographic)
                     {
                         var (width, height) = Extent(camera, Minimum, Maximum, viewport);
-                        if (Math.Max(width / (viewport.Width - 2 * ViewCamera.FitMarginPixels),
-                                height / (viewport.Height - 2 * ViewCamera.FitMarginPixels)) < 0.999)
+                        if (!(Math.Max(width / (viewport.Width - 2 * ViewCamera.FitMarginPixels),
+                                height / (viewport.Height - 2 * ViewCamera.FitMarginPixels)) >= 0.999))
                             throw new Exception($"{name} at {viewport} does not fill the viewport");
                     }
-                    else if (Reach(camera, Minimum, Maximum, viewport) < 0.999)
+                    else if (!(Reach(camera, Minimum, Maximum, viewport) >= 0.999))
                         throw new Exception($"{name} at {viewport} reaches only {Reach(camera, Minimum, Maximum, viewport):P1} of the way to the margin");
                 }
         });
@@ -205,7 +205,7 @@ public static class ViewCameraTests
                 var (width, height) = Extent(camera, low, high, Viewport);
                 double fill = Math.Max(width / (Viewport.Width - 2 * ViewCamera.FitMarginPixels),
                     height / (Viewport.Height - 2 * ViewCamera.FitMarginPixels));
-                if (camera.Projection == Projection.Orthographic ? fill < 0.999 : Reach(camera, low, high, Viewport) < 0.999)
+                if (camera.Projection == Projection.Orthographic ? !(fill >= 0.999) : !(Reach(camera, low, high, Viewport) >= 0.999))
                     throw new Exception($"{name}: the station fills only {fill:P0} of the view");
             }
         });
@@ -266,7 +266,7 @@ public static class ViewCameraTests
                 {
                     var at = camera.Project(new Point3(x, y, z), viewport);
                     double margin = ViewCamera.FitMarginPixels - 1e-6;
-                    if (at.X < margin || at.Y < margin || at.X > viewport.Width - margin || at.Y > viewport.Height - margin)
+                    if (!(at.X >= margin) || !(at.Y >= margin) || !(at.X <= viewport.Width - margin) || !(at.Y <= viewport.Height - margin))
                         throw new Exception($"{label}: corner {x},{y},{z} at {at} is outside the {viewport} margin");
                 }
     }

@@ -297,7 +297,7 @@ internal static class FoilSourceTests
     private static void Near(double expected, double actual, double relative)
     {
         double scale = Math.Max(1e-30, Math.Abs(expected));
-        if (Math.Abs(actual - expected) / scale > relative)
+        if (!(Math.Abs(actual - expected) / scale <= relative))
             throw new InvalidOperationException("Expected " + expected.ToString("G17", CultureInfo.InvariantCulture) + "; actual " + actual.ToString("G17", CultureInfo.InvariantCulture));
     }
 

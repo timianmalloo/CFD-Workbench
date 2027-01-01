@@ -80,8 +80,8 @@ public static class StatusStripTests
             double bottom = origin.Y + strip.Bounds.Height;
             var dock = host.DockHost.TranslatePoint(new Point(0, host.DockHost.Bounds.Height), window)!.Value;
             Console.WriteLine(FormattableString.Invariant($"MEASURE strip y {origin.Y:0.#} h {strip.Bounds.Height:0.#} w {strip.Bounds.Width:0.#} in {window.ClientSize.Width:0.#}x{window.ClientSize.Height:0.#}"));
-            if (Math.Abs(bottom - window.ClientSize.Height) > 0.5 || Math.Abs(origin.X) > 0.5 ||
-                Math.Abs(strip.Bounds.Width - window.ClientSize.Width) > 0.5 || strip.Bounds.Height < 23.5 || origin.Y < dock.Y - 0.5)
+            if (!(Math.Abs(bottom - window.ClientSize.Height) <= 0.5) || !(Math.Abs(origin.X) <= 0.5) ||
+                !(Math.Abs(strip.Bounds.Width - window.ClientSize.Width) <= 0.5) || !(strip.Bounds.Height >= 23.5) || !(origin.Y >= dock.Y - 0.5))
                 throw new InvalidOperationException($"strip at y {origin.Y}, h {strip.Bounds.Height}, w {strip.Bounds.Width}; dock bottom {dock.Y}");
         });
 
@@ -195,9 +195,9 @@ public static class StatusStripTests
             full.Measure(Size.Infinity);
             var strip = Strip(host);
             Console.WriteLine(FormattableString.Invariant($"MEASURE long report {full.DesiredSize.Width:0} px in {line.Bounds.Width:0} px, strip h {strip.Bounds.Height:0.#}"));
-            if (full.DesiredSize.Width <= line.Bounds.Width + 0.5)
+            if (!(full.DesiredSize.Width > line.Bounds.Width + 0.5))
                 throw new InvalidOperationException("the report fits; the check needs a longer one");
-            if (line.TextTrimming != TextTrimming.CharacterEllipsis || line.TextWrapping != TextWrapping.NoWrap || strip.Bounds.Height > 24.5)
+            if (line.TextTrimming != TextTrimming.CharacterEllipsis || line.TextWrapping != TextWrapping.NoWrap || !(strip.Bounds.Height <= 24.5))
                 throw new InvalidOperationException($"trimming {line.TextTrimming}, wrapping {line.TextWrapping}, strip h {strip.Bounds.Height}");
             if (ToolTip.GetTip(line) as string != text || AutomationProperties.GetName(line) != text)
                 throw new InvalidOperationException($"tooltip '{ToolTip.GetTip(line)}' name '{AutomationProperties.GetName(line)}'");
@@ -225,12 +225,12 @@ public static class StatusStripTests
                     var retry = Need<Button>(strip, "StatusTryAgainButton");
                     string text = Text(host).Text ?? "";
                     if (!text.StartsWith("The recent-files list wasn't cleared: ", StringComparison.Ordinal) || Kind(host) != "error" ||
-                        !retry.IsEffectivelyVisible || !strip.IsVisualAncestorOf(retry) || retry.Bounds.Height < 23.5)
+                        !retry.IsEffectivelyVisible || !strip.IsVisualAncestorOf(retry) || !(retry.Bounds.Height >= 23.5))
                         throw new InvalidOperationException($"strip '{text}' kind {Kind(host)} retry {retry.IsEffectivelyVisible} h {retry.Bounds.Height}");
                     // "right after the message": the action follows the text, not the far end of the strip.
                     double textRight = Text(host).TranslatePoint(new Point(Text(host).Bounds.Width, 0), strip)!.Value.X;
                     double retryLeft = retry.TranslatePoint(default, strip)!.Value.X;
-                    if (retryLeft - textRight > 12 || retryLeft < textRight - 0.5)
+                    if (!(retryLeft - textRight <= 12) || !(retryLeft >= textRight - 0.5))
                         throw new InvalidOperationException($"Try again at x {retryLeft:0}, the message ends at {textRight:0}");
                 }
                 finally { window.Close(); }

@@ -146,7 +146,7 @@ public static class SectionCanvasTests
         var pA = canvas.ModelToScreen(0.50, 0.10);
         var pB = canvas.ModelToScreen(0.52, 0.10);
         double distBetween = Math.Abs(pB.X - pA.X);
-        if (distBetween > 30)
+        if (!(distBetween <= 30))
             throw new Exception($"Test assumption invalid: vertices too far apart ({distBetween} px)");
 
         // Pick a point between pA and pB closer to pA (e.g., 1/3 of the way from pA to pB)
@@ -154,7 +154,7 @@ public static class SectionCanvasTests
         var testPointCloserToA = new Point(pA.X + distBetween * 0.3, pA.Y);
         double dToA = Math.Abs(testPointCloserToA.X - pA.X);
         double dToB = Math.Abs(testPointCloserToA.X - pB.X);
-        if (dToA > 20 || dToB > 20 || dToA >= dToB)
+        if (!(dToA <= 20) || !(dToB <= 20) || !(dToA < dToB))
             throw new Exception("Test point geometry not as expected for nearest-vertex test");
 
         Press(canvas, testPointCloserToA);
@@ -186,20 +186,20 @@ public static class SectionCanvasTests
 
         // Arrow moves 0.001 chord
         SendKey(canvas, Key.Right);
-        if (movedSide != "upper" || movedId != "u2" || Math.Abs(movedX - 0.501) > 1e-6 || Math.Abs(movedY - 0.10) > 1e-6)
+        if (movedSide != "upper" || movedId != "u2" || !(Math.Abs(movedX - 0.501) <= 1e-6) || !(Math.Abs(movedY - 0.10) <= 1e-6))
             throw new Exception($"Arrow Right move failed: x={movedX}, y={movedY}");
 
         SendKey(canvas, Key.Up);
-        if (movedSide != "upper" || movedId != "u2" || Math.Abs(movedX - 0.50) > 1e-6 || Math.Abs(movedY - 0.101) > 1e-6)
+        if (movedSide != "upper" || movedId != "u2" || !(Math.Abs(movedX - 0.50) <= 1e-6) || !(Math.Abs(movedY - 0.101) <= 1e-6))
             throw new Exception($"Arrow Up move failed: x={movedX}, y={movedY}");
 
         // Shift+Arrow moves 0.01 chord (Shift x10)
         SendKey(canvas, Key.Left, KeyModifiers.Shift);
-        if (movedSide != "upper" || movedId != "u2" || Math.Abs(movedX - 0.49) > 1e-6 || Math.Abs(movedY - 0.10) > 1e-6)
+        if (movedSide != "upper" || movedId != "u2" || !(Math.Abs(movedX - 0.49) <= 1e-6) || !(Math.Abs(movedY - 0.10) <= 1e-6))
             throw new Exception($"Shift+Arrow Left move failed: x={movedX}, y={movedY}");
 
         SendKey(canvas, Key.Down, KeyModifiers.Shift);
-        if (movedSide != "upper" || movedId != "u2" || Math.Abs(movedX - 0.50) > 1e-6 || Math.Abs(movedY - 0.09) > 1e-6)
+        if (movedSide != "upper" || movedId != "u2" || !(Math.Abs(movedX - 0.50) <= 1e-6) || !(Math.Abs(movedY - 0.09) <= 1e-6))
             throw new Exception($"Shift+Arrow Down move failed: x={movedX}, y={movedY}");
     }
 

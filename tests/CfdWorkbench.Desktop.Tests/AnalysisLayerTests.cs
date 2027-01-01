@@ -155,7 +155,7 @@ public static class AnalysisLayerTests
                 ]
             };
             var arrows = View3dLoadLayer.Build(layer);
-            if (arrows.Count != 1 || Math.Abs(arrows[0].Direction.Y - .6) > 1e-12 || Math.Abs(arrows[0].Direction.Z - .8) > 1e-12)
+            if (arrows.Count != 1 || !(Math.Abs(arrows[0].Direction.Y - .6) <= 1e-12) || !(Math.Abs(arrows[0].Direction.Z - .8) <= 1e-12))
                 throw new Exception("Arrow must use the run's local normal; absent force must stay absent.");
         });
         DesktopChecks.Check("View3dLayer_AnchorInterpolatesBetweenSections", () =>

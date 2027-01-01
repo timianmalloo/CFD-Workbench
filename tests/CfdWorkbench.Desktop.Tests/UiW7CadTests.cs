@@ -175,7 +175,7 @@ public static class UiW7CadTests
             DesktopChecks.PumpToCompletion(host.Points.Pending, "points LostFocus commit", TimeSpan.FromSeconds(8));
             PropertiesViewTests.WaitIdle(controller, window);
             double afterOrd = controller.CurveFor("trailing")!.Points.First(p => p.Id == pt.Id).Ordinate;
-            if (Math.Abs(afterOrd - (oldOrd + 0.004)) > 1e-4)
+            if (!(Math.Abs(afterOrd - (oldOrd + 0.004)) <= 1e-4))
                 throw new InvalidOperationException($"PointsPane LostFocus did not commit edit: before={oldOrd:F5}, after={afterOrd:F5}");
 
             // (5) PropertiesPane Shift+Tab & second Escape in Section mode route to SectionModeEditor.ModeCanvas.
@@ -279,7 +279,7 @@ public static class UiW7CadTests
             });
             Settle(window);
             double xAfterAltPan = canvas.ScreenToModel(new Point(0, 0)).X;
-            if (Math.Abs(xAfterAltPan - xBeforePan) < 1e-5)
+            if (!(Math.Abs(xAfterAltPan - xBeforePan) >= 1e-5))
                 throw new InvalidOperationException("SectionCanvas Alt+Arrow did not pan view");
 
             // (3) Empty-space drag pan.
@@ -299,7 +299,7 @@ public static class UiW7CadTests
                 new PointerPointProperties(), KeyModifiers.None, MouseButton.Left));
             Settle(window);
             double xAfterDrag = canvas.ScreenToModel(new Point(0, 0)).X;
-            if (Math.Abs(xAfterDrag - xBeforeDrag) < 1e-5)
+            if (!(Math.Abs(xAfterDrag - xBeforeDrag) >= 1e-5))
                 throw new InvalidOperationException("SectionCanvas empty-space drag did not pan view");
 
             canvas.Fit();
@@ -396,13 +396,13 @@ public static class UiW7CadTests
                 ?? throw new InvalidOperationException("ElevationView.ScalePlateBounds not exposed");
             var portRect = (Rect)portProp.GetValue(front)!;
             var scaleRect = (Rect?)scaleProp.GetValue(front);
-            if (scaleRect is null || portRect.Width <= 0)
+            if (scaleRect is null || !(portRect.Width > 0))
                 throw new InvalidOperationException($"Front elevation missing port/scale bounds: port={portRect}, scale={scaleRect}");
             if (portRect.Intersects(scaleRect.Value))
                 throw new InvalidOperationException($"Front 'port' label {portRect} overlaps scale plate {scaleRect.Value}");
 
             // (2) Four-View Elevation lanes usable at 1024x700 (>= 60 px height).
-            if (front.LaneRect.Height < 60 || side.LaneRect.Height < 60)
+            if (!(front.LaneRect.Height >= 60) || !(side.LaneRect.Height >= 60))
                 throw new InvalidOperationException(
                     $"Four-view Elevation lanes too short at 1024x700: Front={front.LaneRect.Height:F1} px, Side={side.LaneRect.Height:F1} px");
 
@@ -422,9 +422,9 @@ public static class UiW7CadTests
                 ?? throw new InvalidOperationException("Finish button has no visual transform");
             var cancelOrigin = cancelBtn.TranslatePoint(default, window)
                 ?? throw new InvalidOperationException("Cancel button has no visual transform");
-            if (cancelOrigin.X + cancelBtn.Bounds.Width > window.Bounds.Width + 0.5 ||
-                finishOrigin.X + finishBtn.Bounds.Width > window.Bounds.Width + 0.5 ||
-                finishBtn.Bounds.Width < 60)
+            if (!(cancelOrigin.X + cancelBtn.Bounds.Width <= window.Bounds.Width + 0.5) ||
+                !(finishOrigin.X + finishBtn.Bounds.Width <= window.Bounds.Width + 0.5) ||
+                !(finishBtn.Bounds.Width >= 60))
                 throw new InvalidOperationException(
                     $"SectionEditorView ModeBar clipped Cancel/Finish at 1024 px: cancel={cancelOrigin.X:F1}+{cancelBtn.Bounds.Width:F1}, finish={finishOrigin.X:F1}+{finishBtn.Bounds.Width:F1}, win={window.Bounds.Width:F1}");
             controller.CancelSection();
@@ -441,7 +441,7 @@ public static class UiW7CadTests
             var tipProp = typeof(PlanCanvas).GetProperty("TooltipBounds", BindingFlags.Public | BindingFlags.Instance)
                 ?? throw new InvalidOperationException("PlanCanvas.TooltipBounds not exposed");
             var tipRect = (Rect?)tipProp.GetValue(plan);
-            if (tipRect is null || tipRect.Value.Right > plan.Bounds.Width + 0.5 || tipRect.Value.Left < 0)
+            if (tipRect is null || !(tipRect.Value.Right <= plan.Bounds.Width + 0.5) || !(tipRect.Value.Left >= 0))
                 throw new InvalidOperationException($"PlanCanvas tooltip bounds invalid/clipped: {tipRect} in width {plan.Bounds.Width}");
 
             var bannerProp = typeof(PlanCanvas).GetProperty("RenderBannerBounds", BindingFlags.Public | BindingFlags.Instance)
@@ -452,7 +452,7 @@ public static class UiW7CadTests
                 plan.InvalidateVisual();
                 using (var bmp = PropertiesCellsTests.Render(window, 1)) { }
                 var bannerRect = (Rect?)bannerProp.GetValue(plan);
-                if (bannerRect is null || bannerRect.Value.Y < 36)
+                if (bannerRect is null || !(bannerRect.Value.Y >= 36))
                     throw new InvalidOperationException($"PlanCanvas error banner overlaps PlanLabel: {bannerRect}");
             }
             finally
@@ -560,9 +560,9 @@ public static class UiW7CadTests
             host.SetTextScale(1.5);
             Settle(window);
             double scaled = (double)textScaleProp.GetValue(host.Points)!;
-            if (Math.Abs(scaled - 1.5) > 1e-6)
+            if (!(Math.Abs(scaled - 1.5) <= 1e-6))
                 throw new InvalidOperationException($"ShellHost.SetTextScale(1.5) did not scale PointsPane (TextScale={scaled})");
-            if (!host.Points.TryFindResource("PropFontSize", out var fontRes) || fontRes is not double fs || Math.Abs(fs - 16.5) > 0.1)
+            if (!host.Points.TryFindResource("PropFontSize", out var fontRes) || fontRes is not double fs || !(Math.Abs(fs - 16.5) <= 0.1))
                 throw new InvalidOperationException($"PointsPane PropFontSize did not scale to 16.5 (got {fontRes})");
             host.SetTextScale(1.0);
             Settle(window);
@@ -573,7 +573,7 @@ public static class UiW7CadTests
             Settle(window);
             var plate = host.ModelView.CombPlate;
             var card = plate.FindControl<Border>("Card")!;
-            if (!double.IsNaN(card.Width) || Math.Abs(card.MaxWidth - 360) > 0.5)
+            if (!double.IsNaN(card.Width) || !(Math.Abs(card.MaxWidth - 360) <= 0.5))
                 throw new InvalidOperationException($"CombPlate Card should use MaxWidth=360 & NaN Width (got Width={card.Width}, MaxWidth={card.MaxWidth})");
             var hostBorder = new Border { Width = 320 };
             var narrowWin = new Window { Content = hostBorder, Width = 360, Height = 500 };
@@ -585,7 +585,7 @@ public static class UiW7CadTests
                 narrowWin.Show();
                 Settle(narrowWin);
                 var narrowCard = narrowPlate.FindControl<Border>("Card")!;
-                if (narrowCard.Bounds.Width > 320.5)
+                if (!(narrowCard.Bounds.Width <= 320.5))
                     throw new InvalidOperationException($"CombPlate overflowed 320 px disclosure: width={narrowCard.Bounds.Width:F1}");
             }
             finally { narrowWin.Close(); }

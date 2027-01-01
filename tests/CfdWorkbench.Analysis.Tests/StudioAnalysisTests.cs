@@ -601,7 +601,7 @@ internal static class StudioAnalysisTests
         Equal(2, cores.Count, "a starboard core and its port mirror");
         var core = cores.Single(c => c.RibbonId == "tip-core-starboard");
         Must(core.CenterlinePoints.Count >= 100, "the core is followed down the box, got " + core.CenterlinePoints.Count + " planes");
-        double off = core.CenterlinePoints.Max(p => Math.Sqrt((p.Y - Yc) * (p.Y - Yc) + (p.Z - Zc - W / U * p.X) * (p.Z - Zc - W / U * p.X)));
+        double off = core.CenterlinePoints.Select(p => Math.Sqrt((p.Y - Yc) * (p.Y - Yc) + (p.Z - Zc - W / U * p.X) * (p.Z - Zc - W / U * p.X))).Aggregate(Math.Max);
         Must(off <= H / 2, string.Create(CultureInfo.InvariantCulture, $"the Q core lies within h/2 of the axis; worst {off * 1000:0.000} mm"));
         double inner = Gamma * (1 - Math.Exp(-1.121 * 1.121));
         Near(inner, core.CoreStrength, 0.10 * inner, "the core's circulation inside Q > 0");
@@ -728,7 +728,7 @@ internal static class StudioAnalysisTests
             Must(station.AlphaEffDeg < bundle.Provenance.AlphaDeg, "the lattice's downwash lowers the section's angle");
             var direct = PanelMethod.Solve(PanelMethod.SampleSection(foil, 0.38, PanelMethod.GoverningPanelCount), station.AlphaEffDeg);
             double gap = direct.Upper.Count != station.Estimate.Panel.Upper.Count ? double.PositiveInfinity
-                : direct.Upper.Zip(station.Estimate.Panel.Upper).Concat(direct.Lower.Zip(station.Estimate.Panel.Lower)).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+                : direct.Upper.Zip(station.Estimate.Panel.Upper).Concat(direct.Lower.Zip(station.Estimate.Panel.Lower)).Select(p => Math.Abs(p.First.Cp - p.Second.Cp)).Aggregate(Math.Max);
             Must(gap <= 1e-12, "the panel solve of that section at that angle; largest Cp gap " + gap + ", counts " + direct.Upper.Count + "/" + station.Estimate.Panel.Upper.Count);
             var port = solver.At(-0.38);
             Must(port.Estimate.Panel.Upper.Select(p => p.Cp).SequenceEqual(station.Estimate.Panel.Upper.Select(p => p.Cp)), "the port slice has the same local curve");

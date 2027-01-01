@@ -34,21 +34,21 @@ internal static class FitTests
             double ordinate = 0;
             for (int i = 0; i < count; i++)
             {
-                if (Math.Abs(basis[i] - jet[i]) > 1e-12)
+                if (!(Math.Abs(basis[i] - jet[i]) <= 1e-12))
                     throw new InvalidOperationException($"Basis mismatch {basis[i]} vs {jet[i]} at t {t}");
                 n[s, i] = basis[i];
                 ordinate += basis[i] * known[i];
             }
             q[s] = ordinate;
             double evaluated = DeBoor(design, knots, degree, t)[1];
-            if (Math.Abs(evaluated - ordinate) > 1e-12)
+            if (!(Math.Abs(evaluated - ordinate) <= 1e-12))
                 throw new InvalidOperationException($"De Boor mismatch {evaluated} vs {ordinate}");
         }
         var smoothing = new double[count, count];
         for (int i = 0; i < count; i++) smoothing[i, i] = 1;
         double[] solved = ConstrainedFit.Solve(n, q, w, smoothing, 0, new double[0, count], []);
         for (int i = 0; i < count; i++)
-            if (Math.Abs(solved[i] - known[i]) > 1e-12)
+            if (!(Math.Abs(solved[i] - known[i]) <= 1e-12))
                 throw new InvalidOperationException($"Ordinate {i} is {solved[i]}, expected {known[i]}");
     }
 
@@ -81,7 +81,7 @@ internal static class FitTests
         {
             double value = 0;
             for (int column = 0; column < count; column++) value += constraints[row, column] * solved[column];
-            if (Math.Abs(value - bound[row]) > 1e-12)
+            if (!(Math.Abs(value - bound[row]) <= 1e-12))
                 throw new InvalidOperationException($"Constraint residual {value - bound[row]}");
         }
         Refuses("GEOMETRY-FIT-SINGULAR", () =>
@@ -94,7 +94,7 @@ internal static class FitTests
         double upperFairness = ProfileFair.Fairness(profile.Upper);
         double lowerFairness = ProfileFair.Fairness(profile.Lower);
         FairResult result = ProfileFair.Fair(profile, 1e-4, PreserveEnds.Position);
-        if (result.MaxDeviation > 1e-4)
+        if (!(result.MaxDeviation <= 1e-4))
             throw new InvalidOperationException($"Max deviation {result.MaxDeviation}");
         Equal(true, result.WithinTolerance);
         Equal(true, result.MonotonePiecesAfter <= result.MonotonePiecesBefore);

@@ -79,7 +79,7 @@ public static partial class PlanCanvasTests
             if (fixture.Controller.Planform!.Trailing.Points.Count != 5 ||
                 fixture.Controller.Selection is not Selection.Points { Items.Count: 1 } points ||
                 fixture.Controller.Planform.Trailing.Points.All(point => point.Id != points.Items[0].VertexId ||
-                    Math.Abs(point.SpanMeters - 0.25) > 0.001))
+                    !(Math.Abs(point.SpanMeters - 0.25) <= 0.001)))
                 throw new Exception("Typed position did not add and select the new point");
         });
 
@@ -226,7 +226,7 @@ public static partial class PlanCanvasTests
                 Settle(window);
                 var canvas = host.ModelView.FindControl<PlanCanvas>("PlanCanvas")!;
                 if (!ReferenceEquals(canvas.GetVisualRoot(), window) || !canvas.IsEffectivelyVisible ||
-                    canvas.Bounds.Width < 320 || canvas.Bounds.Height < 240)
+                    !(canvas.Bounds.Width >= 320) || !(canvas.Bounds.Height >= 240))
                     throw new Exception("Plan canvas is not realized at the required size");
                 var point = canvas.ScreenPoint(controller.Planform!.Trailing.Points[4]);
                 var inWindow = canvas.TranslatePoint(point, window)
@@ -268,7 +268,7 @@ public static partial class PlanCanvasTests
                     ?? throw new Exception("Plan peer missing");
                 var point = peer.GetChildren()?.FirstOrDefault(child => child.GetName().Contains("Trailing edge, point 5"))
                     ?? throw new Exception("Point peer missing");
-                if (point.GetBoundingRectangle().Width < 24 || point.GetBoundingRectangle().Height < 24)
+                if (!(point.GetBoundingRectangle().Width >= 24) || !(point.GetBoundingRectangle().Height >= 24))
                     throw new Exception("Point peer has no target bounds");
                 // MC-6 (§10.9): a point's spanwise coordinate is "from root"; "span" means only the wing span b.
                 if (!point.GetName().Contains(", from root ", StringComparison.Ordinal) || point.GetName().Contains(", span ", StringComparison.Ordinal))
@@ -313,11 +313,11 @@ public static partial class PlanCanvasTests
             var plan = fixture.Controller.Planform!;
             var root = plan.Leading.Points[0];
             var tip = plan.Leading.Points[^1];
-            if (fixture.Canvas.ScreenPoint(tip).X <= fixture.Canvas.ScreenPoint(root).X)
+            if (!(fixture.Canvas.ScreenPoint(tip).X > fixture.Canvas.ScreenPoint(root).X))
                 throw new Exception("Positive span did not run right");
             var leading = fixture.Canvas.ScreenPoint(plan.Leading.Points[4]);
             var trailing = fixture.Canvas.ScreenPoint(plan.Trailing.Points[4]);
-            if (trailing.Y <= leading.Y) throw new Exception("Positive aft did not run down");
+            if (!(trailing.Y > leading.Y)) throw new Exception("Positive aft did not run down");
             fixture.AssertGlyphPixel(plan.Leading.Points[4]);
             fixture.AssertGlyphPixel(plan.Trailing.Points[4]);
         });
@@ -354,7 +354,7 @@ public static partial class PlanCanvasTests
             fixture.Settle();
             var after = fixture.RgbAtPoint(point);
             if (before == after) throw new Exception("Selected control shape has the same rendered interior");
-            if (Contrast(after, fixture.BackgroundPixel()) < 3)
+            if (!(Contrast(after, fixture.BackgroundPixel()) >= 3))
                 throw new Exception("Selected glyph does not contrast with the viewport by 3:1");
         });
 
@@ -377,7 +377,7 @@ public static partial class PlanCanvasTests
             if (fixture.Canvas.TooltipText?.Contains("Trailing edge, point 5", StringComparison.Ordinal) != true ||
                 fixture.Canvas.TooltipText?.Contains(", from root ", StringComparison.Ordinal) != true ||
                 fixture.Canvas.TooltipText?.Contains(", span ", StringComparison.Ordinal) == true ||
-                Contrast(fixture.RgbNear(point, 10, 0), fixture.BackgroundPixel()) < 3)
+                !(Contrast(fixture.RgbNear(point, 10, 0), fixture.BackgroundPixel()) >= 3))
                 throw new Exception("Hover tooltip or rendered 10 px ring missing");
         });
 
@@ -538,8 +538,8 @@ public static partial class PlanCanvasTests
         DesktopChecks.Check("ModelArea_MinimumWindow_PlanAtLeast320x240", () =>
         {
             using var fixture = new PlanFixture(width: 1024, height: 700);
-            if (!fixture.Canvas.IsEffectivelyVisible || fixture.Canvas.Bounds.Width < 320 ||
-                fixture.Canvas.Bounds.Height < 240)
+            if (!fixture.Canvas.IsEffectivelyVisible || !(fixture.Canvas.Bounds.Width >= 320) ||
+                !(fixture.Canvas.Bounds.Height >= 240))
                 throw new Exception($"Plan minimum bounds are {fixture.Canvas.Bounds}");
         });
 
@@ -549,7 +549,7 @@ public static partial class PlanCanvasTests
             var point = fixture.Controller.Planform!.Trailing.Points[4];
             fixture.Canvas.FocusPoint(new PointRef(point.Curve, point.Id));
             fixture.Settle();
-            if (Contrast(fixture.RgbNear(point, 13, 0), fixture.BackgroundPixel()) < 3)
+            if (!(Contrast(fixture.RgbNear(point, 13, 0), fixture.BackgroundPixel()) >= 3))
                 throw new Exception("Focused point has no contrasting 13 px ring");
         });
 
@@ -560,7 +560,7 @@ public static partial class PlanCanvasTests
             fixture.Canvas.FocusPoint(new PointRef(point.Curve, point.Id));
             fixture.Settle();
             var ring = fixture.RgbNear(point, 13, 0);
-            if (ring.R < 200 || ring.G < 200 || Contrast(ring, fixture.BackgroundPixel()) < 7)
+            if (ring.R < 200 || ring.G < 200 || !(Contrast(ring, fixture.BackgroundPixel()) >= 7))
                 throw new Exception($"High contrast ring is not the primary token: {ring}");
         });
 
@@ -626,7 +626,7 @@ public static partial class PlanCanvasTests
             var draftPoint = fixture.Controller.Planform!.Trailing.Points[4];
             fixture.Settle();
             if (before == fixture.RgbAtPoint(draftPoint) ||
-                Contrast(fixture.RgbAtPoint(draftPoint), fixture.BackgroundPixel()) < 3)
+                !(Contrast(fixture.RgbAtPoint(draftPoint), fixture.BackgroundPixel()) >= 3))
                 throw new Exception("Draft control point did not move in the realized pixels");
             fixture.ReleaseDrag(point, 0, 24);
         });
@@ -784,13 +784,13 @@ public static partial class PlanCanvasTests
                 throw new Exception("Chips are not one strip: tops " + string.Join(", ", chips.Select(chip => chip.Bounds.Top.ToString("F1"))));
             foreach (var chip in chips)
             {
-                if (chip.Bounds.Intersects(planform) || chip.Bounds.Top < planform.Bottom + 8)
+                if (chip.Bounds.Intersects(planform) || !(chip.Bounds.Top >= planform.Bottom + 8))
                     throw new Exception($"Chip {chip.Index} {chip.Bounds} is not clear of the planform {planform}");
                 if (chip.Bounds.Intersects(canvas.ScaleBarBounds))
                     throw new Exception($"Chip {chip.Index} {chip.Bounds} collides with the scale bar {canvas.ScaleBarBounds}");
-                if (Math.Abs(chip.Bounds.Center.X - canvas.StationLineX(chip.Index)) > .5)
+                if (!(Math.Abs(chip.Bounds.Center.X - canvas.StationLineX(chip.Index)) <= .5))
                     throw new Exception($"Chip {chip.Index} is not aligned to its station line");
-                if (chip.Bounds.Left < 0 || chip.Bounds.Right > canvas.Bounds.Width || chip.Bounds.Bottom > canvas.Bounds.Height)
+                if (!(chip.Bounds.Left >= 0) || !(chip.Bounds.Right <= canvas.Bounds.Width) || !(chip.Bounds.Bottom <= canvas.Bounds.Height))
                     throw new Exception($"Chip {chip.Index} {chip.Bounds} leaves the canvas");
             }
         });
@@ -824,7 +824,7 @@ public static partial class PlanCanvasTests
             fixture.Canvas.FocusPoint(new PointRef(point.Curve, point.Id));
             fixture.Settle();
             var position = fixture.Canvas.ScreenPoint(point);
-            if (position.X < 16 || position.X > fixture.Canvas.Bounds.Width - 16)
+            if (!(position.X >= 16) || !(position.X <= fixture.Canvas.Bounds.Width - 16))
                 throw new Exception("Focused offscreen point was not panned into view");
             fixture.AssertGlyphPixel(point);
         });
@@ -838,7 +838,8 @@ public static partial class PlanCanvasTests
             fixture.Canvas.FocusPoint(new PointRef(point.Curve, point.Id));
             fixture.Settle();
             var position = fixture.Canvas.ScreenPoint(point);
-            if (position.X > fixture.Canvas.Bounds.Width - 428 && position.Y < 60)
+            if (double.IsNaN(position.X) || double.IsNaN(position.Y)) throw new Exception($"Focused point {position}");
+            if (!(position.X <= fixture.Canvas.Bounds.Width - 428 || position.Y >= 60))
                 throw new Exception("Focused point remains under the probe");
             fixture.AssertGlyphPixel(point);
         });
@@ -1118,7 +1119,7 @@ public static partial class PlanCanvasTests
             double median = MedianRenderMilliseconds(canvas);
             Console.WriteLine(FormattableString.Invariant(
                 $"READINESS-MEASURE PlanRender median {median:F2} ms target 8.00 ms canvas {canvas.Bounds.Width:F0}x{canvas.Bounds.Height:F0}"));
-            if (median > 8) throw new Exception(FormattableString.Invariant($"Plan render median {median:F2} ms is over its 8 ms budget"));
+            if (!(median <= 8)) throw new Exception(FormattableString.Invariant($"Plan render median {median:F2} ms is over its 8 ms budget"));
         });
         // The whole window in the default Plan + 3D layout, mesh drawn: one frame of the spec's 33 ms frame target
         // (§1237). Baseline when this check was written (VW1, 2026-10-02): see docs/design/m12b2-3d-elevations.md §12.3.
@@ -1683,7 +1684,7 @@ public static partial class PlanCanvasTests
             for (int dx = -7; dx <= 7; dx++)
             for (int dy = -7; dy <= 7; dy++)
                 contrast = Math.Max(contrast, Contrast(RgbNear(point, dx, dy), background));
-            if (contrast < 3)
+            if (!(contrast >= 3))
                 throw new Exception($"{point.Curve} point {point.Index} is not rendered with 3:1 contrast: {contrast:F2}, screen {Canvas.ScreenPoint(point)}");
         }
 

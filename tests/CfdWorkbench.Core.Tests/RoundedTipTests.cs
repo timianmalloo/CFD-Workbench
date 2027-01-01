@@ -45,7 +45,7 @@ internal static class RoundedTipTests
 
     private static void Near(double expected, double actual, double tolerance, string label)
     {
-        if (!double.IsFinite(actual) || Math.Abs(expected - actual) > tolerance)
+        if (!double.IsFinite(actual) || !(Math.Abs(expected - actual) <= tolerance))
             throw new InvalidOperationException($"{label}: expected {expected:G12} ± {tolerance:G4}, actual {actual:G12}");
     }
 

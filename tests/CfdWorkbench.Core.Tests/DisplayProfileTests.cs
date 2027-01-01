@@ -59,7 +59,7 @@ internal static class DisplayProfileTests
         {
             var box = Bernstein.EncloseAt(spans, Rational.From(sample.X), watch, accuracy);
             double outside = Outside(box.Lower.Down(), box.Upper.Up(), sample.Y);
-            if (outside > Binding)
+            if (!(outside <= Binding))
                 throw new InvalidOperationException(name + " x=" + sample.X.ToString("G17", CultureInfo.InvariantCulture)
                     + " outside=" + outside.ToString("G17", CultureInfo.InvariantCulture));
         }
@@ -79,7 +79,7 @@ internal static class DisplayProfileTests
                 double display = Placement.ProfileDifferenceMaximum(profiles[index].Upper, profiles[index].Lower);
                 var box = certificate.Profiles[index].Maximum;
                 double outside = Outside(box.Lower.Down(), box.Upper.Up(), display);
-                if (outside > Binding)
+                if (!(outside <= Binding))
                     throw new InvalidOperationException(name + " maximum outside=" + outside.ToString("G17", CultureInfo.InvariantCulture));
             }
         }
@@ -305,9 +305,7 @@ internal static class DisplayProfileTests
 
     private static double Outside(double lower, double upper, double value)
     {
-        if (value < lower) return lower - value;
-        if (value > upper) return value - upper;
-        return 0;
+        return Math.Max(0, Math.Max(lower - value, value - upper));
     }
 
     private static string Between(string text, string start, string end)

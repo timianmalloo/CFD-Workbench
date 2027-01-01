@@ -47,9 +47,9 @@ public class WingFamilyTests
             byte[] source = Of(name);
             double percent = Placement.TipOf(source).HalfSpanMeters / 100;
             var height = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0], TestContext.Current.CancellationToken).Select(s => s.Upper[^1].Z).ToArray();
-            double top = height.Max() - height[0];
+            double top = CrestHeight(height);
             Assert.True(Math.Abs(top / percent - crest) < 0.15, FormattableString.Invariant($"{name}: the crest is {top / percent:0.00} % of the half span"));
-            Assert.InRange(Array.IndexOf(height, height.Max()), 22, 40);
+            Assert.InRange(Array.IndexOf(height, height.Aggregate(Math.Max)), 22, 40);
         }
         // A winglet reaches its angle at the tip.
         foreach (double angle in new[] { -45.0, -70, 45, 70 })
@@ -60,6 +60,12 @@ public class WingFamilyTests
             Assert.Equal(angle, Math.Atan2(s[1].Upper[0].Z - s[0].Upper[0].Z, run) * 180 / Math.PI, 0.6);
         }
     }
+
+    /// <summary>The highest of the heights over the root; a height that is no number makes it none (FR-355).</summary>
+    private static double CrestHeight(double[] height) => height.Aggregate(Math.Max) - height[0];
+
+    [Fact]
+    public void Family_AHeightThatIsNoNumber_HasNoCrest() => Assert.True(double.IsNaN(CrestHeight([0, double.NaN, 1])), "the height that is no number was skipped");
 
     /// <summary>
     /// No result of a held-back wing is in the table: a remedy tuned on it could not be judged by it.

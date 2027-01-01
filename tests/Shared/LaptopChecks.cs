@@ -61,7 +61,8 @@ internal static class LaptopChecks
     /// <summary>As <see cref="Budget"/>, for one sample that measures several times: their median is judged, never the best of them, and each is noted.</summary>
     public static void MedianBudget(string what, IReadOnlyCollection<double> trials, double budget, bool orEqual = false)
     {
-        double median = trials.Order().ElementAt(trials.Count / 2);
+        // Sorting can hide a missing measurement below the median.
+        double median = trials.All(double.IsFinite) ? trials.Order().ElementAt(trials.Count / 2) : double.NaN;
         string each = string.Join(", ", trials.Select(ms => FormattableString.Invariant($"{ms:F1}")));
         Judge(median, budget, orEqual, FormattableString.Invariant($"{what} {median:F1} ms of {budget:0} ({each})"));
     }
@@ -79,7 +80,9 @@ internal static class LaptopChecks
     private static void Judge(double milliseconds, double budget, bool orEqual, string figure)
     {
         figures.Add(figure);
-        if (milliseconds > budget || orEqual && milliseconds >= budget) throw new BudgetException(figure);
+        // A missing measurement is a failure, not a slow sample that two others can outvote.
+        if (!double.IsFinite(milliseconds)) throw new InvalidOperationException(figure);
+        if (!(orEqual ? milliseconds < budget : milliseconds <= budget)) throw new BudgetException(figure);
     }
 
     /// <summary>

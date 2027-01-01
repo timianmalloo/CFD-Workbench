@@ -35,7 +35,7 @@ internal static class OperatingSearchTests
             return new(lift / (q * reference.SRef), null);
         }
         SearchResult result = OperatingSearch.FindAlpha(Cl, 0.3, 0, 6, "ANA-BASIS-DEEP-WATER");
-        if (result.Value is not { } alphaRoot || Math.Abs(Cl(alphaRoot).Value!.Value - 0.3) > 0.003 ||
+        if (result.Value is not { } alphaRoot || !(Math.Abs(Cl(alphaRoot).Value!.Value - 0.3) <= 0.003) ||
             result.TerminationCode != "ANA-FIND-ROOT")
             throw new InvalidOperationException("target CL root outside 1%: " + result);
     }
@@ -52,7 +52,7 @@ internal static class OperatingSearchTests
     {
         SearchResult root = OperatingSearch.FindAlpha(alpha => new StripValue(0.1 * (alpha + 2), null),
             0, -5, 1, "ANA-BASIS-DEEP-WATER");
-        if (root.Value is not { } alpha || Math.Abs(alpha + 2) > 0.01)
+        if (root.Value is not { } alpha || !(Math.Abs(alpha + 2) <= 0.01))
             throw new InvalidOperationException("zero-lift operating alpha was unavailable");
     }
 
@@ -64,7 +64,7 @@ internal static class OperatingSearchTests
             visited.Add(speed);
             return new StripValue(100 * speed * speed * (1 + speed / 100), null);
         }, 1030, 1, 5, "ANA-BASIS-DEEP-WATER");
-        if (result.Value is not { } speed || Math.Abs(100 * speed * speed * (1 + speed / 100) - 1030) > 10.3 ||
+        if (result.Value is not { } speed || !(Math.Abs(100 * speed * speed * (1 + speed / 100) - 1030) <= 10.3) ||
             visited.Distinct().Count() < 3)
             throw new InvalidOperationException("take-off did not re-evaluate the load over V");
     }
@@ -74,10 +74,10 @@ internal static class OperatingSearchTests
         FreeSurfaceResult result = FreeSurfaceCorrection.Evaluate(100, 10, 20, 5, 0.3, 0.1, 2, 150000, 3);
         double expectedLift = 1 - 0.45 * Math.Exp(-Math.Pow(3, 0.70));
         double expectedDrag = 1 - 0.50 * Math.Exp(-Math.Pow(3, 0.40));
-        if (Math.Abs(result.Lift!.Value - 100 * expectedLift) > 1e-9 ||
-            Math.Abs(result.DragLow!.Value - 10 * expectedDrag) > 1e-9 ||
-            Math.Abs(result.DragHigh!.Value - 20 * expectedDrag) > 1e-9 ||
-            Math.Abs(result.HOverC!.Value - 3) > 1e-12 || result.FroudeDepth is not > 0 || result.Id != "JMSA-2026-depth-fit")
+        if (!(Math.Abs(result.Lift!.Value - 100 * expectedLift) <= 1e-9) ||
+            !(Math.Abs(result.DragLow!.Value - 10 * expectedDrag) <= 1e-9) ||
+            !(Math.Abs(result.DragHigh!.Value - 20 * expectedDrag) <= 1e-9) ||
+            !(Math.Abs(result.HOverC!.Value - 3) <= 1e-12) || result.FroudeDepth is not > 0 || result.Id != "JMSA-2026-depth-fit")
             throw new InvalidOperationException("A5.2 depth-only correction or provenance changed");
         if (result.ModelScaleReFrom != 73000 || result.ModelScaleReTo != 290000 ||
             result.FroudeLiftLossAtHc4Fr2To5 != 0.17 || result.FroudeDependenceCode != "ANA-FREE-SURFACE-FROUDE-NOT-MODELLED")
