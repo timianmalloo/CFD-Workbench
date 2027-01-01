@@ -194,7 +194,6 @@ internal static partial class StudioSolveTests
     {
         SolveOnce(controller, studio, pump, root);
         VerdictWithLocalEstimate(studio, pump);
-        var field = typeof(StudioWorkspaceView).GetField("latestNarrative", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         var written = studio.LatestNarrative!;
         Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met before the number is planted: " + GateText(studio, StudioProofGateIds.P5));
         // A count that no fact of the ledger rounds to, so only the words around the count itself could support it.
@@ -203,9 +202,9 @@ internal static partial class StudioSolveTests
         var counts = written.Counts with { Met = met };
         foreach (var (number, verdict) in new[] { ("97.31", written), (met.ToString(CultureInfo.InvariantCulture), written with { Counts = counts, QualitativeAndQuantitativeSummary = "The wing " + counts.MetWords + "." }) })
         {
-            field.SetValue(studio, verdict);
+            studio.PlantNarrative(verdict);
             Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met with the count alone: " + GateText(studio, StudioProofGateIds.P5));
-            field.SetValue(studio, verdict with { QualitativeAndQuantitativeSummary = verdict.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
+            studio.PlantNarrative(verdict with { QualitativeAndQuantitativeSummary = verdict.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
             Console.WriteLine("INFO planted " + number + ": " + GateText(studio, StudioProofGateIds.P5));
             Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Clarifying && GateText(studio, StudioProofGateIds.P5).Contains("The verdict quotes " + number + ",", StringComparison.Ordinal),
                 "the number " + number + ", which nothing supports, keeps P5 clarifying: " + GateText(studio, StudioProofGateIds.P5));

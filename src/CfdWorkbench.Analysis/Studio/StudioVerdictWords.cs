@@ -11,6 +11,12 @@ public static class StudioVerdictWords
 {
     public const string WorkingOut = "Working out the local verdict…"; // COPY-2318
     public const string AnotherSpeed = "Still working: trying another speed…"; // COPY-2318
+    public const string NoWing = "No verdict: no wing is open. Open or seed a hydrofoil first."; // COPY-2355
+    public const string Replaced = "No verdict for this command: the wing or its brief changed, or the wing was closed, before it was worked out. Type /verdict for the one that stands now."; // COPY-2356
+    /// <summary>A run that ended without an answer. Without a reason of the program's own, the text names none.</summary>
+    public static string Failed(string? reason) => "The local verdict could not be worked out: " + (reason is null ? "the calculation stopped with an error." : reason.Trim().TrimEnd('.') + ".") + " Type /verdict to try again."; // COPY-2357
+    public const string RequestIsOlder = "Nothing was sent: the wing, its brief or the shown 3D result changed after this request was prepared. Ask again."; // COPY-2358
+    public const string AnswerIsOlder = "The answer of the assistant is not shown: the wing, its brief or the shown 3D result changed after it was asked. Ask again."; // COPY-2358
     public const string NoSpeedAnswers = "No speed with an answer was found for this load in this water."; // COPY-2313
 
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

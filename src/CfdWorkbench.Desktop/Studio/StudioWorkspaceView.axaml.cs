@@ -176,7 +176,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private readonly List<StudioStreamEntry> streamEntries = [];
     private readonly List<GrillResolution> stage1History = [];
     // Shared by all views: the key names everything that a verdict depends on, so the same shape, brief and speed are worked out once. UI thread only.
-    private static readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<StudioVerdictQuestion, StudioLocalEvaluation> localEvalCache = [];
 
     internal static void ForgetVerdicts() => localEvalCache.Clear();
     private readonly Dictionary<string, SurfaceView> candidateSurfaceCache = new(StringComparer.Ordinal);
@@ -195,9 +195,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private StudioSimReqGrillStep? activeSimReqStep;
     private StudioEditGrillSession? activeEditGrill;
     private PendingStudioByokConsent? pendingByokConsent;
-    private (string SurfaceHash, string Summary)? assistantVerdictOverride;
     private (string LabelA, byte[] BytesA, string SurfaceHashA, string LabelB, byte[] BytesB, string SurfaceHashB)? activeRevisionComparison;
-    private StudioLocalEvaluation? latestLocalEval;
     private FlowArtifactBundle? latestFlowBundle;
     private string? suppressedLocalPreviewSurfaceHash;
     private bool restoreFlowInFlight;
@@ -213,7 +211,6 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>Builds the local section solver for a flow result, off the window's thread; a check swaps in one it holds or refuses.</summary>
     internal Func<byte[], FlowArtifactProvenance, Task<(StudioFlowCharts.LocalSectionSolver? Solver, string? Unavailable)>> SectionSolverFactory { get; set; } =
         (foil, at) => StudioSectionCpPlotView.CreateLocalSolver(foil, at);
-    private StudioAssessmentNarrative? latestNarrative;
     private StudioProofState? latestProofState;
     private CancellationTokenSource? liveStreamCts;
     private bool samplingVelocity;
@@ -349,8 +346,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 StopLiveGpuFlow(restoreStaticPreview: false);
             ProjectTitleText.Text = "CFD Studio";
             RevisionChipText.Text = "No wing";
-            StopVerdict();
-            (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
+            ForgetVerdict();
             lastObservedSurfaceHash = null;
             FlowViewport.CandidateSurface = reviewSurface;
             latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
@@ -421,16 +417,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         FlowViewport.IsFlowStale = bundleStale;
         FlowViewport.CandidateSurface = reviewSurface ?? ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
 
-        if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
+        if (latestLocalEval is null)
         {
             bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
-            // A run for this very shape goes on: a refresh in its time must not begin it again.
-            if (verdictRun is null || !verdictRun.Key.StartsWith(surfaceHash + "|", StringComparison.Ordinal))
-            {
-                StopVerdict();
-                (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
-                FlowViewport.StiffnessGhost = null;
-            }
+            // A run for this very question goes on: a refresh in its time must not begin it again.
+            if (verdictRun?.Question != QuestionNow?.Local) ForgetVerdict();
             if (studioActive && !executingStudioMutation)
                 _ = WorkOutVerdictAsync();
         }
@@ -916,9 +907,12 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (lowerVerb == "/verdict")
         {
             SetRightSurface(StudioRightSurface.Verdict);
+            var asked = QuestionNow?.Local;
             var stands = WorkOutVerdictAsync();
             bool fresh = !stands.IsCompleted;   // a run that ends draws the surface itself
-            await stands;
+            var end = await stands;
+            if (end.Value is null || asked != QuestionNow?.Local)
+                return FailNaturalLanguageTurn(text, "STU-NO-EVAL", end.Value is null ? end.Reason : StudioVerdictWords.Replaced, showCfg: false);
             if (!fresh || ActiveRightSurface != StudioRightSurface.Verdict) SetRightSurface(StudioRightSurface.Verdict);
             bool forceOffline = text.Contains("--offline", StringComparison.OrdinalIgnoreCase);
             bool forceAssistant = text.Contains("--assistant", StringComparison.OrdinalIgnoreCase);
@@ -2246,7 +2240,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         return planOutcome;
     }
 
-    private async Task DeclineByokConsentAsync()
+    /// <summary>A prepared request holds the figures of one question. When that is no longer the one on the screen, it goes, and nothing of it is sent.</summary>
+    private bool DropOlderConsent()
+    {
+        if (pendingByokConsent?.Question is not { } asked || asked == QuestionNow) return false;
+        _ = DeclineByokConsentAsync(StudioVerdictWords.RequestIsOlder);
+        return true;
+    }
+
+    private async Task DeclineByokConsentAsync(string msg = "Cancelled assistant request before sending.")
     {
         if (pendingByokConsent is not { } pending)
             return;
@@ -2260,7 +2262,6 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (controller is not null)
             await controller.Assistant.RecordDeclinedAsync(pending.Call);
 
-        const string msg = "Cancelled assistant request before sending.";
         AppendStreamEntry("assistant-consent", pending.PromptLabel, msg);
         OnStatusReported?.Invoke(new StatusReport(msg));
         if (IsVisible)
@@ -2270,6 +2271,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     private async Task ConfirmByokConsentAsync()
     {
         if (isSubmittingCommand || pendingByokConsent is not { } pending || controller is null)
+            return;
+        if (DropOlderConsent())   // the last look before the send
             return;
 
         isSubmittingCommand = true;
@@ -2534,13 +2537,13 @@ public sealed partial class StudioWorkspaceView : UserControl
                     verdict.Call.Payload.PayloadSha256,
                     verdict.Ledger,
                     cancellation: busyCts.Token);
-                // An answer belongs to the shape and the brief that it was asked for. A later one keeps its own words.
-                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal) && latestLocalEval is { } judged && latestVerdictKey == verdict.VerdictKey)
+                // An answer belongs to the question that it was asked for. A later one keeps its own words.
+                bool stillAsked = verdict.Question == QuestionNow;
+                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal) && stillAsked)
                 {
                     string cleanProse = SanitizeUserText(reply.Text);
-                    assistantVerdictOverride = (judged.SurfaceHash, cleanProse);
-                    if (latestNarrative is not null)
-                        latestNarrative = latestNarrative with { QualitativeAndQuantitativeSummary = cleanProse };
+                    assistantSummary = (verdict.Question!, cleanProse);
+                    RebuildNarrative();
                     RefreshVerdictSurface();
                     const string vMsg = "Updated assessment summary with grounded assistant explanation.";
                     AppendStreamEntry("assistant-verdict", verdict.PromptLabel, vMsg);
@@ -2549,7 +2552,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 }
                 else
                 {
-                    const string withheldMsg = "Assistant narrative reply was withheld or unavailable; kept deterministic assessment.";
+                    string withheldMsg = stillAsked ? "Assistant narrative reply was withheld or unavailable; kept deterministic assessment." : StudioVerdictWords.AnswerIsOlder;
                     AppendStreamEntry("refusal", verdict.PromptLabel, withheldMsg);
                     OnStatusReported?.Invoke(new StatusReport(withheldMsg, ReportKind.Warning));
                     OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "verdict", withheldMsg, RefusalCode: reply.ErrorCode ?? "AI-WITHHELD"));
@@ -2563,6 +2566,11 @@ public sealed partial class StudioWorkspaceView : UserControl
                     explainPending.Prepared,
                     explainPending.Call.Payload.PayloadSha256,
                     cancellation: busyCts.Token);
+                if (explainPending.Question != QuestionNow)
+                {
+                    FailNaturalLanguageTurn(explainPending.PromptLabel, "AI-BASE-DRIFT", StudioVerdictWords.AnswerIsOlder, showCfg: false);
+                    return;
+                }
                 string curHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? "";
                 string? hashTag = curHash.Length >= 8
                     ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {curHash[..8]}"
@@ -2834,6 +2842,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (!explain.ForceOffline && IsGuidedByokReady())
         {
+            var asked = QuestionNow;
             var flow = ActiveFreshFlowBundle();
             var ledger = StudioOrchestrator.BuildExplainLedger(report, latestLocalEval, flow, ShownProof());
             var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
@@ -2858,6 +2867,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 StopStudioBusy();
             }
 
+            if (asked != QuestionNow)
+                return FailNaturalLanguageTurn(displayCommand, "AI-BASE-DRIFT", StudioVerdictWords.RequestIsOlder, showCfg: false);
             if (prepared.Guided?.Call is { } call)
             {
                 if (pendingByokConsent is not null)
@@ -2865,7 +2876,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
                 string offlineCmd = BuildOfflineExplainCommand(explain.Topic);
                 ShowByokConsentCard(
-                    new PendingStudioByokConsent.ExplainQuestion(displayCommand, report, prepared, call, offlineCmd),
+                    new PendingStudioByokConsent.ExplainQuestion(displayCommand, report, prepared, call, offlineCmd) { Question = asked },
                     "Review redacted design explanation request before sending once.");
                 const string consentMsg = "Prepared redacted design explanation request. Confirm Send or click Show offline /explain.";
                 AppendStreamEntry("assistant-consent", displayCommand, consentMsg);
@@ -2923,15 +2934,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (!controller.Assistant.HasApiKey)
             return FailNaturalLanguageTurn(commandLabel, "ASSISTANT-NO-KEY", "Configure an assistant key to request an optional narrative rewrite.", showCfg: true);
 
-        await WorkOutWholeVerdictAsync();
+        var end = await WorkOutWholeVerdictAsync();
         if (latestLocalEval is null || controller is null)
-            return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", "Local wing evaluation is unavailable.", showCfg: false);
+            return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", end.Value is null ? end.Reason : StudioVerdictWords.Replaced, showCfg: false);
 
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var flow = ActiveFreshFlowBundle();
         var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
         var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, ShownProof());
-        string? verdictKey = latestVerdictKey;
+        var asked = QuestionNow;
         var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
         StudioNarrativePrepared prepared;
         StartStudioBusy(
@@ -2950,6 +2961,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             StopStudioBusy();
         }
 
+        if (asked != QuestionNow)
+            return FailNaturalLanguageTurn(commandLabel, "AI-BASE-DRIFT", StudioVerdictWords.RequestIsOlder, showCfg: false);
         if (prepared.Guided?.Call is not { } call)
         {
             string blockMsg = prepared.Guided?.Blocked?.Message ?? "Assistant model is not evaluated or eligible yet.";
@@ -2958,7 +2971,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         ShowByokConsentCard(
-            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call, verdictKey),
+            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call) { Question = asked },
             "Review redacted assessment summary request before sending once.");
         const string msg = "Prepared redacted verdict explanation request. Confirm Send in the left stream.";
         AppendStreamEntry("assistant-consent", commandLabel, msg);
@@ -3173,10 +3186,9 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RebuildNarrative()
     {
-        narrativeUnits = DisplayUnits;
-        if (latestLocalEval is null)
+        if (latestLocalEval is not { } local || QuestionNow is not { } asked)
         {
-            latestNarrative = null;
+            narrated = null;
             return;
         }
 
@@ -3187,12 +3199,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (flow is not null && input is { LocalGlideLd: null, LocalDragNotAssessed: null })
             input = input with { LocalDragNotAssessed = IsEstimatingAtFlow ? StudioVerdictWords.WorkingOut : "not computed" };
         var built = StudioNarrativeBuilder.BuildNarrative(input);
-        if (assistantVerdictOverride is { } over &&
-            string.Equals(over.SurfaceHash, latestLocalEval.SurfaceHash, StringComparison.Ordinal))
-        {
-            built = built with { QualitativeAndQuantitativeSummary = over.Summary };
-        }
-        latestNarrative = built;
+        if (assistantSummary is { } over && over.Question == asked)
+            built = built with { QualitativeAndQuantitativeSummary = over.Text };
+        narrated = (asked, local, DisplayUnits, controller?.CurrentRevisionOrdinal ?? 0, built);
     }
 
     private (string FlowHash, bool Done, StudioLocalEvaluation? Estimate)? localAtFlow;
@@ -5094,7 +5103,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void RefreshAllSurfaces()
     {
         KeepVerdictCurrent();
-        if (narrativeUnits != DisplayUnits) RebuildNarrative();
+        DropOlderConsent();
         RefreshLocalFlowPreview();
         RefreshPerformanceCurve();
         RefreshProof();
@@ -5105,6 +5114,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (Stage2GrillCard.IsVisible) RefreshStage2GrillCard();
         if (EditGrillCard.IsVisible) RefreshEditGrillCard();
         RefreshActiveSurface();
+        drawn = (QuestionNow, latestLocalEval);
     }
 
     private void RefreshProof()
@@ -5291,8 +5301,9 @@ public sealed partial class StudioWorkspaceView : UserControl
     private IReadOnlyList<SolvedPoint> solvedPoints = [];
 
     /// <summary>A point while it solves: what its strip says, its live monitor, and the flow shown before it.</summary>
-    private sealed class PointRun(string label, FlowArtifactBundle? flowBefore)
+    private sealed class PointRun(string label, FlowArtifactBundle? flowBefore, StudioVerdictQuestion? asked)
     {
+        public StudioVerdictQuestion? Asked { get; } = asked;
         public string Label { get; } = label;
         public FlowArtifactBundle? FlowBefore { get; } = flowBefore;
         public Stopwatch Clock { get; } = Stopwatch.StartNew();
@@ -5334,7 +5345,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private PointRun StartPoint(StudioSolvePlan plan, int index, CancellationToken stopped)
     {
-        var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle);
+        var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle, QuestionNow);
         if (FlowViewport.Bundle is { IsLocalSynthesis: true })
             FlowViewport.Bundle = latestFlowBundle;
         RunIterationText.Text = point.Label;
@@ -5430,7 +5441,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         string command = plan.Experiment ? StudioSolvePlan.ExperimentCommand : "/solve";
         AppendStreamEntry(kind, command, receipt, result.RunId?[..8]);
         PersistTurnToEnvelope(kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, result.RunId, SolveGates(plan, solved, WingShapeRule.Flagged(result.Outcome?.Run.ShapeDeviation)), simReqId);
-        RecordDecision("solve", kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, solvedPlan: plan);
+        RecordDecision("solve", kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, solvedPlan: plan, asked: point.Asked);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt, report));
         return solved.Count == result.Index + 1;
@@ -6368,15 +6379,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                 AddKeyValueRow(TableComparisonRows, row.GoalName, GoalRowText(row));
             }
         }
-        else if (latestLocalEval is { } loc)
-        {
-            AddKeyValueRow(TableComparisonRows, "Local lift coefficient Cl", string.Create(CultureInfo.InvariantCulture, $"{loc.Cl:0.000} ({StudioOrchestrator.LocalPoint(loc)})"));
-            AddKeyValueRow(TableComparisonRows, "Local glide ratio L/D", (loc.GlideLd is { } ld ? string.Create(CultureInfo.InvariantCulture, $"{ld:0.0}") : loc.DragNotAssessed ?? "Pending") + $" ({StudioOrchestrator.LocalPoint(loc)})");
-            AddKeyValueRow(TableComparisonRows, "3D CFD result", "Not run yet");
-        }
         else
         {
-            TableComparisonRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
+            TableComparisonRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : FailureNow ?? "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
         }
 
         // 4. Stiffness Sizing Rows (Ruling 329 D1 disclosure always shown above)
@@ -6407,7 +6412,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         RefreshVerdictWords();
         if (latestNarrative is null)
         {
-            VerdictIntentText.Text = IsWorkingOutVerdict ? "" : "Open or seed a hydrofoil to generate an assessment.";
+            VerdictIntentText.Text = IsWorkingOutVerdict ? "" : FailureNow ?? "Open or seed a hydrofoil to generate an assessment.";
             VerdictSummaryText.Text = IsWorkingOutVerdict ? "" : "No evaluation data available yet.";
             VerdictGoalRows.Children.Clear();
             VerdictActionsPanel.Children.Clear();
@@ -6556,6 +6561,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         string? OfflineFallbackLabel = null,
         StudioEditExecutionPlan? OfflineEditPlan = null)
     {
+        /// <summary>The question whose figures the request holds; null when it holds none.</summary>
+        public StudioVerdictQuestion? Question { get; init; }
+
         public sealed record InitialDecomp(
             string BriefText,
             PreparedAssistantCall Call,
@@ -6585,8 +6593,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             StudioNarrativeInput Input,
             IReadOnlyList<StudioGroundedFact> Ledger,
             StudioNarrativePrepared Prepared,
-            PreparedAssistantCall Call,
-            string? VerdictKey)
+            PreparedAssistantCall Call)
             : PendingStudioByokConsent(CommandLabel, Call);
 
         public sealed record ExplainQuestion(

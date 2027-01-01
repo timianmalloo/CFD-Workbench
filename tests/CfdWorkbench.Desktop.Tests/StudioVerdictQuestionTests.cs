@@ -27,7 +27,9 @@ internal static class StudioVerdictQuestionTests
 
     public static void Run()
     {
-        DesktopChecks.Check("StudioVerdict_EachSurfaceAnswersTheQuestionOnTheScreen", EachAct);
+        // One table, in parts so that no check takes a large share of the limit of a suite.
+        foreach (var (part, acts) in Acts.Chunk(3).Index())
+            DesktopChecks.Check($"StudioVerdict_EachSurfaceAnswersTheQuestionOnTheScreen_{part + 1}", () => EachAct(acts));
         DesktopChecks.Check("StudioVerdict_TheAssistantIsAskedAndAnswersForOneQuestion", Assistant);
     }
 
@@ -150,10 +152,10 @@ internal static class StudioVerdictQuestionTests
         Require(outcome.Succeeded, "asked again, it stands: " + outcome.ReceiptLine);
     }
 
-    private static void EachAct()
+    private static void EachAct(IEnumerable<(string Name, Action<WorkbenchController, StudioWorkspaceView, Action<Asked?, string>> Walk)> acts)
     {
         var wrong = new List<string>();
-        foreach (var (name, walk) in Acts)
+        foreach (var (name, walk) in acts)
         {
             int before = wrong.Count;
             try
@@ -198,14 +200,14 @@ internal static class StudioVerdictQuestionTests
         else if (card.Contains("(load ", StringComparison.Ordinal)) Look("the scorecard", card, card.Contains($"(load {newtons})", StringComparison.Ordinal));
         var flow = studio.Viewport.Bundle;
         Look("the preview", flow is null ? "" : FormattableString.Invariant($"{flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps:0.##} kn, {flow.Provenance.WaterRhoKgPerM3:0.00} kg/m3"),
-            flow is not null && Math.Abs(flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps - asked.Knots) < 0.02 && Math.Abs(flow.Provenance.WaterRhoKgPerM3 - WaterTable.At(asked.Celsius, 35).Rho) < 0.01);
+            flow is not null && Math.Abs(flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps - asked.Knots) < 0.02 && Math.Abs(flow.Provenance.WaterRhoKgPerM3 - WaterTable.At(asked.Celsius, OperatingPoints.SaltSalinityGPerKg).Rho) < 0.01);
         if (studio.LatestLocalEvaluation is { Point: { } at } local)
             Look("the verdict", Kn(at.SpeedKn), Math.Abs(at.SpeedKn - asked.Knots) < 0.05 && Math.Abs(at.Load!.Newtons - asked.Kilograms * GoalStateVersion.StandardGravity) < 0.01);
         else if (settled) wrong.Add("no verdict stands");
         if (!settled) return wrong;
         studio.SetRightSurface(StudioRightSurface.Table);
         string table = Of("TableComparisonRows");
-        Look("the table", table, table.Contains(load, StringComparison.Ordinal));
+        Look("the table", table, table.Contains(FormattableString.Invariant($"Local: {studio.LatestLocalEvaluation?.GlideLd:0.0}, drag"), StringComparison.Ordinal) && table.Contains(FormattableString.Invariant($"{studio.LatestLocalEvaluation?.TakeoffKnots:0.0} kn"), StringComparison.Ordinal));
         studio.SetRightSurface(StudioRightSurface.Verdict);
         string told2 = Do(studio, "/analyze").ReceiptLine;
         Look("/analyze", told2, told2.Contains($"Accepted foil at {Kn(asked.Knots)}", StringComparison.Ordinal) && told2.Contains(line, StringComparison.Ordinal));
@@ -244,19 +246,19 @@ internal static class StudioVerdictQuestionTests
                 Idle();
                 Require(card.IsVisible, command + " asks for consent");
             }
-            void Click()
+            void Confirm()
             {
                 send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, send));
-                Dispatcher.UIThread.RunJobs();
+                StudioDesktopTests.WaitIdle(controller, studio);
             }
+            void PumpUntil(Func<bool> met) { for (var clock = Stopwatch.StartNew(); !met() && clock.Elapsed.TotalSeconds < 20; Thread.Sleep(2)) Dispatcher.UIThread.RunJobs(); }
             var wrong = new List<string>();
             void Want(bool condition, string message) { if (!condition) wrong.Add(message); }
 
             var flow = StudioDesktopTests.BuildSampleFlowBundle(controller.Inspection!.Authored.Binding.SurfaceHash!);
             studio.LoadFlowBundle(flow);
             Ask();
-            Click();
-            Idle();
+            Confirm();
             Require(Summary() == prose && requests == 1, $"the summary of the assistant stands after {requests} requests: {Summary()}");
             studio.SetRightSurface(StudioRightSurface.Verdict);
             studio.LoadFlowBundle(flow with { ContentHash = new string('d', 64), Provenance = flow.Provenance with { RunId = "run-studio-other", SpeedMps = 9 } });
@@ -277,14 +279,14 @@ internal static class StudioVerdictQuestionTests
                     Ask(command);
                     int before = requests;
                     change();
-                    Click();
-                    Idle();
+                    Confirm();
                     Want(requests == before && !card.IsVisible, $"{command}, then {name}: {requests - before} requests were sent, the card is {(card.IsVisible ? "open" : "closed")}");
 
+                    if (name == "another speed") continue;   // no command is taken while a request is out
                     Ask(command);
                     Volatile.Write(ref wait, true);
-                    Click();
-                    for (var clock = Stopwatch.StartNew(); Volatile.Read(ref requests) == before && clock.Elapsed.TotalSeconds < 20; Thread.Sleep(2)) Dispatcher.UIThread.RunJobs();
+                    send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, send));
+                    PumpUntil(() => studio.IsSubmittingCommand && Volatile.Read(ref requests) > before);
                     string stream = studio.StreamText;
                     change();
                     Volatile.Write(ref wait, false);

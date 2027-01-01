@@ -93,11 +93,7 @@ public partial class StudioWorkspaceView
     {
         activeFoilReq = doc;
         PersistFoilReqVersion(doc);
-        StopVerdict();
-        (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
-        FlowViewport.StiffnessGhost = null;
         localAtFlow = null;
-        assistantVerdictOverride = null;
         if (controller?.Inspection is not null)
             _ = WorkOutVerdictAsync();
         RefreshAllSurfaces();
@@ -106,7 +102,7 @@ public partial class StudioWorkspaceView
     // The geometry of each revision, by its source. UI thread only; a shape does not change, so it is worked out once.
     private readonly Dictionary<string, Task<RevisionSnapshotInput>> scorecardGeometry = new(StringComparer.Ordinal);
     private int scorecardWork;
-    private (object? Session, int Revisions, FoilReq2Document? Brief, StudioLocalLoad? Load)? scorecardShows;
+    private (object? Session, int Revisions, StudioVerdictQuestion? Question)? scorecardShows;
 
     /// <summary>True while a row of the scorecard is being worked out.</summary>
     internal bool IsWorkingOutScorecard => scorecardWork > 0;
@@ -115,7 +111,7 @@ public partial class StudioWorkspaceView
     {
         var panel = RevisionScorecardPanel;
         // It does not depend on the verdict, so a verdict that arrives leaves it, and the revisions that the person chose, as they are.
-        var shows = (controller?.ActiveSession, controller?.Inspection is null ? 0 : controller.CurrentRevisionOrdinal, activeFoilReq, activeFoilReq is null ? null : TypedLoad());
+        var shows = (controller?.ActiveSession, controller?.Inspection is null ? 0 : controller.CurrentRevisionOrdinal, LocalQuestion()?.Question);
         if (panel.Children.Count > 0 && scorecardShows == shows) return;
         scorecardShows = shows;
         panel.Children.Clear();

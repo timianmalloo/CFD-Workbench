@@ -159,19 +159,21 @@ public static class StudioExplainBuilder
     {
         ArgumentNullException.ThrowIfNull(decision);
         string Text(StudioExplainScalarFact fact) => format?.Invoke(fact) ?? FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}");
+        string Line(StudioExplainScalarFact fact) => $"{(fact.Name == "Takeoff" ? "Lowest speed" : fact.Name)} {Text(fact)}";   // the older name of the same number
         var lines = new List<string>();
         var facts = decision.KeyMetrics ?? [];
         var local = facts.Where(f => f.Source == "local").ToArray();
+        if (facts.Count == 0 && decision.SurfaceHash is not null) lines.Add("Lift and drag of this decision: not computed."); // COPY-2359
         lines.AddRange(facts.Except(local).Select(f => $"{f.Name} {Text(f)}"));
         if (local.Length == 0) return lines;
         if (local.FirstOrDefault(f => f.Name == "Speed") is not { } speed)
         {
             if (local.FirstOrDefault(f => f.Name == "Lift") is { } lift) lines.Add($"Lift {Text(lift)}, speed not recorded. Drag not shown: older drags could leave out a part of the wing."); // COPY-2315
-            lines.AddRange(local.Where(f => f.Name == "Takeoff").Select(f => $"{f.Name} {Text(f)}"));
+            lines.AddRange(local.Where(f => f.Name is "Takeoff" or "Lowest speed").Select(Line));
         }
         else if (besideKnots is { } open && Math.Abs(open - speed.Value) > 0.05)
             lines.Add($"Not compared: this wing is at {Text(speed with { Value = Math.Round(open, 2) })}, the last decision at {Text(speed)}. To compare two revisions, run both in 3D at the same speed, load and water, then type /compare r1 r2."); // COPY-2319
-        else lines.AddRange(local.Select(f => $"{f.Name} {Text(f)}"));
+        else lines.AddRange(local.Select(Line));
         return lines;
     }
 

@@ -1281,7 +1281,7 @@ public static class StudioDesktopTests
         if (string.Equals(controller.Inspection!.Authored.Binding.SurfaceHash ?? "", hashBefore, StringComparison.Ordinal))
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' did not change SurfaceHash.");
 
-        // The missing drag says why in the receipt of /analyze, in the goal row of the table, and in the table's own row, which stands where there is no narrative.
+        // The missing drag says why in the receipt of /analyze and in the goal row of the table.
         var silent = new List<string>();
         // The local verdict is at a speed of the brief now, so the brief states one at which the wide strips have no drag.
         const string noDragStated = "Not assessed at 25 kn: the drag data does not cover part of the wing at this speed";
@@ -1289,15 +1289,10 @@ public static class StudioDesktopTests
         WaitIdle(controller, studio);
         string receipt = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
         if (!receipt.Contains("Drag " + noDragStated, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
-        foreach (bool withNarrative in new[] { true, false })
-        {
-            studio.SetRightSurface(StudioRightSurface.Flow3D);
-            if (!withNarrative) typeof(StudioWorkspaceView).GetField("latestNarrative", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(studio, null);
-            studio.SetRightSurface(StudioRightSurface.Table);
-            string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
-            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(noDragStated, StringComparison.Ordinal)))
-                silent.Add((withNarrative ? "the goal row: " : "the table's own row: ") + string.Join(" / ", rows));
-        }
+        studio.SetRightSurface(StudioRightSurface.Table);
+        string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
+        if (!rows.Any(r => r.StartsWith("Glide efficiency (L/D)", StringComparison.Ordinal) && r.Contains(noDragStated, StringComparison.Ordinal)))
+            silent.Add("the goal row: " + string.Join(" / ", rows));
         if (silent.Count > 0) throw new InvalidOperationException("a missing drag does not say why in " + string.Join(" | ", silent));
     }
 

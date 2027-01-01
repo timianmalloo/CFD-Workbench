@@ -5,16 +5,14 @@ using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Desktop.Studio;
 
-// The local flow preview (FR-037): worked out off the UI thread for one shape at one point, that of the verdict. While it is in work the 3D view says so, and nothing of an
-// older shape is shown or lands for a newer one.
+// The local flow preview (FR-037): worked out off the UI thread at the point, the water and the depth of the verdict on the screen. While either is in work the
+// 3D view says so, and nothing of an older question is shown or lands for a newer one.
 public sealed partial class StudioWorkspaceView
 {
-    private sealed record PreviewPoint(double SpeedKn, double AlphaDeg, double? LoadN, double DepthM);
-
-    private sealed record PreviewRun(object Session, string SurfaceHash, PreviewPoint Point, CancellationTokenSource Stop);
+    private sealed record PreviewRun(object Session, string SurfaceHash, StudioVerdictQuestion Question, CancellationTokenSource Stop);
 
     private PreviewRun? previewRun;
-    private (FlowArtifactBundle Bundle, PreviewPoint Point)? landedPreview;
+    private (FlowArtifactBundle Bundle, StudioVerdictQuestion Question)? landedPreview;
 
     /// <summary>True while the flow preview of the open wing is worked out.</summary>
     internal bool IsWorkingOutPreview => previewRun is not null;
@@ -40,44 +38,24 @@ public sealed partial class StudioWorkspaceView
             StopPreview();
             return;
         }
-        bool sameShape = previewRun is { } running && running.SurfaceHash == hash && ReferenceEquals(running.Session, controller.ActiveSession);
-        if (!sameShape) StopPreview();
-        if (FlowViewport.Bundle is { } old && !string.Equals(old.Provenance.SurfaceHash, hash, StringComparison.Ordinal)) FlowViewport.Bundle = null;   // the flow of an older shape
+        var now = QuestionNow?.Local;
+        if (previewRun is { } running && (running.Question != now || !ReferenceEquals(running.Session, controller.ActiveSession))) StopPreview();
+        bool shown = FlowViewport.Bundle is { } old && landedPreview is { } landed && ReferenceEquals(landed.Bundle, old) && landed.Question == now;
+        if (!shown) FlowViewport.Bundle = null;   // the flow of an older question
+        // The preview comes with the verdict. Without one there is no point to show a flow at.
+        if (shown || previewRun is not null || now is null || latestLocalEval is not { Point: { } at } local) return;
 
         try
         {
-            var snapshot = controller.ActiveSession.Snapshot();
-            if (snapshot.Source is not { Length: > 0 } || snapshot.AcceptedId is not { } acceptedId || snapshot.SurfaceHash != hash) return;
-
-            double speedKn = 16.0;
-            double alphaDeg = 3.5;
-            double? loadN = null;
-            // The depth of the verdict: the stated one, else the preset of the discipline.
-            double depthM = VerdictRequest() is { } request ? StudioLocalPoint.DepthOf(request).Meters : 0.45;
-
-            if (StandingWingBrief is { } wb)
-            {
-                if (wb.OperatingTargets.Count > 0)
-                    speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
-                loadN = wb.LoadN;
-                depthM = wb.DepthM;
-            }
-            else if (latestLocalEval is { } local && string.Equals(local.SurfaceHash, hash, StringComparison.Ordinal))
-            {
-                speedKn = local.SpeedMps / DisciplinePresets.KnotsToMps;
-                alphaDeg = local.AlphaDeg;
-            }
-            else if (IsWorkingOutVerdict) return;   // the preview comes with the verdict, at its speed and angle
-
-            var point = new PreviewPoint(speedKn, alphaDeg, loadN, depthM);
-            if (sameShape && previewRun!.Point == point) return;
-            if (!sameShape && FlowViewport.Bundle is { } shown && landedPreview is { } landed && ReferenceEquals(landed.Bundle, shown) && landed.Point == point) return;
-            StopPreview();
-            var run = previewRun = new(controller.ActiveSession, hash, point, new CancellationTokenSource());
+            if (VerdictRequest() is not { } request) return;
+            double depthM = StudioLocalPoint.DepthOf(request).Meters;
+            // The angle is that of the verdict. Where no angle carries the load, the view says so beside the flow at the last angle.
+            double? missed = at.Try.Answer == StudioPointAnswer.NoAngle ? at.Load?.Newtons : null;
+            var run = previewRun = new(controller.ActiveSession, hash, now, new CancellationTokenSource());
             ShowPreviewProgress();
             var stop = run.Stop.Token;
-            _ = LandPreviewAsync(run, Task.Run(() => LocalFlowBundleSynthesizer.Synthesize(snapshot.Source, acceptedId, hash, speedKnots: speedKn,
-                alphaDeg: alphaDeg, targetLoadNewtons: loadN, depthRefMeters: depthM, cancellation: stop), stop));
+            _ = LandPreviewAsync(run, Task.Run(() => LocalFlowBundleSynthesizer.Synthesize(request.FoilDslBytes, request.AcceptedId, hash, speedKnots: at.SpeedKn,
+                alphaDeg: local.AlphaDeg, targetLoadNewtons: missed, depthRefMeters: depthM, water: at.Water, cancellation: stop, findAngle: false), stop));
         }
         catch (ContractError) { }   // the wing cannot be read now: its bare surface stays in the view
     }
@@ -89,14 +67,14 @@ public sealed partial class StudioWorkspaceView
             var bundle = await work;
             if (!ReferenceEquals(previewRun, run)) return;
             // Asked again on landing: an edit, another foil, a solve or a live view can have taken the 3D view since.
-            if (PreviewSurface() != run.SurfaceHash || !ReferenceEquals(controller?.ActiveSession, run.Session)) return;
-            landedPreview = (bundle, run.Point);
+            if (PreviewSurface() != run.SurfaceHash || QuestionNow?.Local != run.Question || !ReferenceEquals(controller?.ActiveSession, run.Session)) return;
+            landedPreview = (bundle, run.Question);
             FlowViewport.Bundle = bundle;
             FlowViewport.IsFlowStale = false;
             RefreshSlice2DIfVisible(FlowViewport.SliceEta);
             UpdateSliceCardReadout(FlowViewport.SliceEta);
         }
-        catch (OperationCanceledException) when (run.Stop.IsCancellationRequested) { }   // a newer shape took its place
+        catch (OperationCanceledException) when (run.Stop.IsCancellationRequested) { }   // a newer question took its place
         catch (Exception error) when (error is ContractError or ArgumentException or InvalidOperationException) { }   // no preview for this shape: its bare surface stays
         finally
         {

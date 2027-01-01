@@ -111,8 +111,8 @@ public sealed partial class StudioWorkspaceView
             stage1History.Clear();
             activeEditGrill = null;
             lastObservedSurfaceHash = null;
-            StopVerdict();
-            (latestLocalEval, latestVerdictKey, sizingWaits) = (null, null, null);
+            ForgetVerdict();
+            sizingWaits = null;
         }
         streamEntries.Clear();
         terminalHistory = new();
@@ -213,7 +213,7 @@ public sealed partial class StudioWorkspaceView
         };
 
     private void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
-        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null)
+        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null, StudioVerdictQuestion? asked = null)
     {
         if (controller == null) return;
         var session = controller.ActiveSession;
@@ -242,7 +242,7 @@ public sealed partial class StudioWorkspaceView
         if (action == "grill.apply" && ran) repairs.Add(summary);
 
         var metrics = new List<StudioExplainScalarFact>();
-        bool numbersFollow = false;
+        VerdictRun? numbersFollow = null;
         void Add(string name, double? value, string unit, string source)
         {
             if (value is double v && double.IsFinite(v)) metrics.Add(new(name, v, unit, source));
@@ -256,8 +256,13 @@ public sealed partial class StudioWorkspaceView
             Add("Drag", selected?.WeightedDragN, "N", "screening");
             Add("Smallest pressure margin", selected?.SmallestMargin?.Margin, "", "screening");
         }
-        else if (latestLocalEval is { } local && local.SurfaceHash == hash) metrics.AddRange(LocalNumbers(local));
-        else numbersFollow = verdictRun is not null;
+        else if ((asked ?? QuestionNow)?.Local is { } question)
+        {
+            // The figures of the question that the act stood on, which a solve of hours can outlive.
+            var local = answered is { } now && now.Question == question ? now.Value : localEvalCache.GetValueOrDefault(question);
+            if (local?.SurfaceHash == hash) metrics.AddRange(LocalNumbers(local!));
+            else if (verdictRun?.Question == question) numbersFollow = verdictRun;
+        }
         string cleanPrompt = WorkbenchAuditLogStore.ScrubSensitiveText(prompt);
         string cleanSummary = WorkbenchAuditLogStore.ScrubSensitiveText(summary);
         var cleanVetoes = vetoes.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
@@ -269,7 +274,7 @@ public sealed partial class StudioWorkspaceView
         try
         {
             UpdateSessionBadge(session.AppendStudioDecision(decision));
-            if (numbersFollow) _ = AddNumbersToDecisionAsync(session, decision.DecisionId, hash);
+            if (numbersFollow is not null) _ = AddNumbersToDecisionAsync(numbersFollow, session, decision.DecisionId);
         }
         catch (ContractError) { OnStatusReported?.Invoke(new StatusReport("Decision could not be saved in this project.", ReportKind.Warning)); }
         var entry = controller.RecordAudit("studio", action, outcome, cleanSummary, durationMs: elapsed,

@@ -134,7 +134,7 @@ public sealed partial class StudioWorkspaceView
 
     private async Task<StudioCommandOutcome> AnalyzeCandidateAsync(StudioSlashCommand.Analyze command, Stopwatch sw)
     {
-        await WorkOutWholeVerdictAsync();
+        var end = await WorkOutWholeVerdictAsync();
         var input = WalkthroughInput();
         var plan = InfeasibleParameterGriller.BuildPlan(input);
         var lines = new List<string>();
@@ -149,6 +149,7 @@ public sealed partial class StudioWorkspaceView
             lines.Add(takeoff + (local.Screens is null ? "" : " " + StudioScreenWords.Pressure(local.Screens, local.Point?.Load, DisplayUnits)));
             lines.Add(FormattableString.Invariant($"AR {local.AspectRatio:0.##} · span {local.SpanMeters * 1000:0} mm"));
         }
+        else if (controller?.Inspection is not null) lines.Add(end.Value is null ? end.Reason : StudioVerdictWords.Replaced);
         string? activeSurfaceHash = controller?.Inspection?.Authored.Binding.SurfaceHash;
         var liveGpuFrame = LatestLiveGpuFrame ?? controller?.LatestLiveGpuFrame;
         if (liveGpuFrame is not null &&

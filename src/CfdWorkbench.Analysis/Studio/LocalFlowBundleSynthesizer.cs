@@ -51,6 +51,7 @@ public static class LocalFlowBundleSynthesizer
         0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.94, 0.975, 0.996
     ];
 
+    /// <param name="findAngle">False takes <paramref name="alphaDeg"/> as it is; the load is then only compared with the lift.</param>
     /// <param name="depthRefMeters">Used as it is stated. Null, or not above 0: the preview has no critical speed and no cavitation pocket.</param>
     /// <param name="recoveryScreen">Fills the wall shear with the pressure recovery formula, which has no source. Only the Live GPU tier takes
     /// it, and only as its screen (Ruling 409 D1); a preview that shows a wall shear or an attached flow from it would invent both.</param>
@@ -64,7 +65,8 @@ public static class LocalFlowBundleSynthesizer
         double? depthRefMeters = 0.45,
         WaterRecord? water = null,
         CancellationToken cancellation = default,
-        bool recoveryScreen = false)
+        bool recoveryScreen = false,
+        bool findAngle = true)
     {
         ArgumentNullException.ThrowIfNull(foilDslBytes);
         double clampedKn = Math.Clamp(double.IsFinite(speedKnots) && speedKnots > 1.0 ? speedKnots : 16.0, 4.0, 45.0);
@@ -81,7 +83,7 @@ public static class LocalFlowBundleSynthesizer
         double solvedAlphaDeg = Math.Clamp(double.IsFinite(alphaDeg) ? alphaDeg : 3.5, -4.0, 12.0);
         var baseOp = new OperatingPoint(speedMps, StandardAtmospherePa, depthM is > 0 ? depthM : null, "root-le", solvedAlphaDeg, targetLoadNewtons);
 
-        if (targetLoadNewtons is { } loadN && double.IsFinite(loadN) && loadN > 20.0 && reference.SRef > 1e-5)
+        if (findAngle && targetLoadNewtons is { } loadN && double.IsFinite(loadN) && loadN > 20.0 && reference.SRef > 1e-5)
         {
             double targetCl = Math.Clamp(loadN / Math.Max(1.0, q * reference.SRef), 0.08, 1.25);
             try

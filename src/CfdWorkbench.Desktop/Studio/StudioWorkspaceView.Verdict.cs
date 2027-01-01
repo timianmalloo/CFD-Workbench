@@ -6,20 +6,46 @@ using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.Studio;
 
-// The local verdict (ST r6, Ruling 424): one function works it out, off the UI thread, for one shape, one brief and the speeds that
-// the person stated. A newer shape or brief cancels the older run, and nothing of an older one is shown for it.
+// The local verdict (ST r6, Ruling 424): one function works it out, off the UI thread, for one question (StudioVerdictQuestion). A newer
+// question cancels the older run, and nothing of an older one is shown or stored for it.
 public sealed partial class StudioWorkspaceView
 {
-    private sealed record VerdictRun(string Key, CancellationTokenSource Stop) { public Task Work { get; set; } = Task.CompletedTask; public TaskCompletionSource Ended { get; } = new(); public bool AnotherSpeed { get; set; } }
+    private sealed record VerdictRun(StudioVerdictQuestion Question, CancellationTokenSource Stop)
+    {
+        /// <summary>Ends when the verdict stands, or cannot.</summary>
+        public TaskCompletionSource<StudioVerdictEnd> Stands { get; } = new();
+        /// <summary>Ends with its flagged speeds and its pressure screen.</summary>
+        public TaskCompletionSource<StudioVerdictEnd> Ended { get; } = new();
+        public bool AnotherSpeed { get; set; }
+    }
 
     private readonly System.Diagnostics.Stopwatch verdictClock = new();
     private DispatcherTimer? verdictTimer;
     private VerdictRun? verdictRun;
-    private string? latestVerdictKey;
-    private UnitPreferences? narrativeUnits;   // the words of the narrative are in the unit of the setting
+    private (StudioVerdictQuestion Question, StudioLocalEvaluation Value)? answered;
+    private (StudioVerdictQuestion Question, string Reason)? failed;
+    private (StudioVerdictQuestion Question, StudioLocalEvaluation Of, UnitPreferences Units, int Revision, StudioAssessmentNarrative Text)? narrated;
+    private (StudioVerdictQuestion Question, string Text)? assistantSummary;
+    private (StudioVerdictQuestion? Question, StudioLocalEvaluation? Value) drawn;
+
+    /// <summary>The verdict of the question on the screen, or null while none stands for it. Every reader takes it from here, so no surface can show that of another question.</summary>
+    private StudioLocalEvaluation? latestLocalEval => answered is { } known && known.Question == QuestionNow?.Local ? known.Value : null;
+
+    /// <summary>The words of <see cref="latestLocalEval"/>, with the solved point beside it, in the units of the setting.</summary>
+    private StudioAssessmentNarrative? latestNarrative
+    {
+        get
+        {
+            if (latestLocalEval is not { } local) return null;
+            if (narrated is not { } told || told.Question != QuestionNow || !ReferenceEquals(told.Of, local) || told.Units != DisplayUnits || told.Revision != (controller?.CurrentRevisionOrdinal ?? 0)) RebuildNarrative();
+            return narrated?.Text;
+        }
+    }
+
     // The revision whose sizing gate waits for the verdict, and with it for the sizing.
     private (string AcceptedId, string SurfaceHash)? sizingWaits;
 
@@ -27,137 +53,172 @@ public sealed partial class StudioWorkspaceView
     internal bool IsWorkingOutVerdict => verdictRun is not null;
 
     /// <summary>The run in hand, for a caller that needs its end; completed when none is.</summary>
-    internal Task VerdictWork => verdictRun?.Work ?? Task.CompletedTask;
+    internal Task VerdictWork => verdictRun?.Stands.Task ?? Task.CompletedTask;
 
     /// <summary>The calculation; a check puts one in its place that waits or fails.</summary>
     internal Func<StudioVerdictRequest, Action?, CancellationToken, StudioLocalEvaluation> WorkVerdict { get; set; } = StudioLocalPoint.Work;
 
-    private StudioVerdictRequest? VerdictRequest()
+    /// <summary>Why no verdict stands for the question on the screen, when its run failed.</summary>
+    private string? FailureNow => failed is { } none && none.Question == QuestionNow?.Local ? none.Reason : null;
+
+    /// <summary>A check puts other words in the place of those that stand.</summary>
+    internal void PlantNarrative(StudioAssessmentNarrative text) => narrated = narrated!.Value with { Text = text };
+
+    // The question is asked for by each reader, so it is built again only when one of its sources is another object.
+    private (object? Session, object? Wing, object? Document, object? Brief, object? Request, string? From, string? Words, string? Water, object? Refused) questionFrom;
+    private (StudioVerdictQuestion Question, StudioStatedSpeeds Stated)? questionBuilt;
+
+    /// <summary>The question on the screen, or null without a wing.</summary>
+    private StudioVerdictQuestion? QuestionNow => LocalQuestion() is not { } local ? null
+        : ActiveFreshFlowBundle() is { } flow ? local.Question with { SolvedPoint = flow.ContentHash } : local.Question;
+
+    private (StudioVerdictQuestion Question, StudioStatedSpeeds Stated)? LocalQuestion()
     {
-        if (controller?.Inspection is null) return null;
+        if (controller?.Inspection is not { } inspection) return null;
+        var from = (controller.ActiveSession, inspection, activeFoilReq, compiledWingBrief, compiledWingRequest, compiledFrom, activeUserRawBriefPrompt, acceptedWaterFor, refusedBrief?.Session);
+        if (questionBuilt is { } built && ReferenceEquals(questionFrom.Session, from.ActiveSession) && ReferenceEquals(questionFrom.Wing, inspection) && ReferenceEquals(questionFrom.Document, activeFoilReq)
+            && ReferenceEquals(questionFrom.Brief, compiledWingBrief) && ReferenceEquals(questionFrom.Request, compiledWingRequest) && questionFrom.From == compiledFrom
+            && questionFrom.Words == activeUserRawBriefPrompt && questionFrom.Water == acceptedWaterFor && ReferenceEquals(questionFrom.Refused, refusedBrief?.Session)) return built;
+        static string Range(CfdWorkbench.Core.WingDesign.WingSpeedRange? range) => range is null ? "-" : FormattableString.Invariant($"{range.LowKn:R}..{range.HighKn:R}");
         try
         {
-            var snap = controller.ActiveSession.Snapshot();
-            if (snap.AcceptedId is null) return null;
             string? seeded = controller.ActiveSession.RecipeStatus().PresetId;
-            return new(snap.Source, snap.AcceptedId, activeFoilReq, new(StatedSpeedsKn, StatedSpeedRangeKn, StatedCruiseRangeKn)) 
-            {
-                SeedPresetId = seeded, Load = TypedLoad(),
-                Depth = StandingWingBrief is { } brief ? (brief.DepthM, activeWingRequest?.DepthM is null ? brief.Discipline : null) : null   // the cards of this brief show the same one
-            };
+            var brief = StandingWingBrief;
+            var stated = new StudioStatedSpeeds(StatedSpeedsKn, StatedSpeedRangeKn, StatedCruiseRangeKn);
+            var question = new StudioVerdictQuestion(inspection.Authored.Binding.SourceHash, seeded, BriefDocumentHash(), brief?.BriefBlake3,
+                string.Join(';', brief?.StatedLimits?.Select(l => l.ToString()) ?? []),
+                string.Join('|', string.Join(',', stated.SpeedsKn.Select(v => v.ToString("R", CultureInfo.InvariantCulture))), Range(stated.Range), Range(stated.Cruise)),
+                TypedLoad() ?? StudioLocalLoad.Of(activeFoilReq), StudioLocalPoint.WaterOf(activeFoilReq),
+                brief is null ? null : (brief.DepthM, activeWingRequest?.DepthM is null ? brief.Discipline : null));   // the cards of this brief show the same one
+            (questionFrom, questionBuilt) = (from, (question, stated));
+            return questionBuilt;
         }
         catch (ContractError) { return null; }   // the foil was closed under a queued refresh
     }
 
-    /// <summary>A load that the person typed as a flag. The words of the brief are in its document.</summary>
+    /// <summary>What the calculation takes for the question on the screen.</summary>
+    private StudioVerdictRequest? VerdictRequest()
+    {
+        if (LocalQuestion() is not { } now) return null;
+        try
+        {
+            var snap = controller!.ActiveSession.Snapshot();
+            if (snap.AcceptedId is null || snap.SourceHash != now.Question.WingHash) return null;   // the wing moved on, and its view comes after
+            return new(snap.Source, snap.AcceptedId, activeFoilReq, now.Stated) { SeedPresetId = now.Question.SeedPresetId, Load = TypedLoad(), Depth = now.Question.Depth };
+        }
+        catch (ContractError) { return null; }
+    }
+
+    /// <summary>The load that the flags of the brief give, with the kit. Null when it is that of the document, which also knows how each weight was stated.</summary>
     private StudioLocalLoad? TypedLoad()
     {
         if (activeWingRequest is not { } request) return null;
         if (request.LoadN is { } newtons) return new(newtons, false);
-        double? document = activeFoilReq?.Rider.Find("mass") is { } mass && mass.Quantity.TryToKg(out double kg) ? kg : null;
-        return request.MassKg is { } typed && typed != document ? new((typed + (request.KitKg ?? 0)) * GoalStateVersion.StandardGravity, false, typed, request.KitKg is > 0 ? request.KitKg : null) : null;
-    }
-
-    private string KeyOf(StudioVerdictRequest request)
-    {
-        static string Range(CfdWorkbench.Core.WingDesign.WingSpeedRange? range) => range is null ? "-" : FormattableString.Invariant($"{range.LowKn:R}..{range.HighKn:R}");
-        return string.Join('|', controller!.Inspection!.Authored.Binding.SurfaceHash, request.Brief is null ? "-" : FoilReq2Serializer.ComputeContentHash(request.Brief),
-            string.Join(',', request.Stated.SpeedsKn.Select(v => v.ToString("R", CultureInfo.InvariantCulture))), Range(request.Stated.Range), Range(request.Stated.Cruise),
-            request.SeedPresetId ?? "-", request.Load is null ? "-" : FormattableString.Invariant($"{request.Load.Newtons:R}"), FormattableString.Invariant($"{request.Depth}"));
+        if (request.MassKg is not { } rider) return null;
+        var document = StudioLocalLoad.Of(activeFoilReq);
+        if (rider == document?.RiderKg && (request.KitKg is null || request.KitKg.Value == (document.GearKg ?? 0))) return null;
+        return new((rider + (request.KitKg ?? 0)) * GoalStateVersion.StandardGravity, false, rider, request.KitKg is > 0 ? request.KitKg : null);
     }
 
     /// <summary>
     /// The verdict of the open wing for the brief as it stands. What is known is shown at once. Otherwise the older one goes from every
     /// surface, and the new one is worked out off the UI thread; the task ends when the verdict stands, before its screens do.
     /// </summary>
-    private Task WorkOutVerdictAsync()
+    private Task<StudioVerdictEnd> WorkOutVerdictAsync()
     {
-        if (VerdictRequest() is not { } request)
+        if (VerdictRequest() is not { } request || LocalQuestion()?.Question is not { } asked)
         {
-            StopVerdict();
-            (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
-            return Task.CompletedTask;
+            ForgetVerdict();
+            DrawSoon();
+            return Task.FromResult(StudioVerdictEnd.NoWing);
         }
-        string key = KeyOf(request);
-        if (verdictRun is { } running && running.Key == key) return latestVerdictKey == key ? Task.CompletedTask : running.Work;
-        if (latestVerdictKey == key && latestLocalEval is { Screens: not null })
-        {
-            RebuildNarrative();
-            return Task.CompletedTask;
-        }
+        if (verdictRun is { } running && running.Question == asked) return running.Stands.Task;
+        if (latestLocalEval is { Screens: not null } stands && stands.AcceptedId == request.AcceptedId) return Task.FromResult(new StudioVerdictEnd(stands));
         StopVerdict();
-        if (localEvalCache.TryGetValue(key, out var known))
+        DrawSoon();
+        if (localEvalCache.TryGetValue(asked, out var known))
         {
-            ShowVerdict(key, known with { AcceptedId = request.AcceptedId });   // the same shape can be another revision, or stand in another project
-            RebuildNarrative();
-            return Task.CompletedTask;
+            known = known with { AcceptedId = request.AcceptedId };   // the same wing can be another revision, or stand in another project
+            ShowVerdict(asked, known);
+            return Task.FromResult(new StudioVerdictEnd(known));
         }
-        (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
-        FlowViewport.StiffnessGhost = null;
-        var run = verdictRun = new(key, new CancellationTokenSource());
+        ForgetVerdict();
+        var run = verdictRun = new(asked, new CancellationTokenSource());
         verdictClock.Restart();
         verdictTimer ??= new(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => ShowVerdictProgress());
         verdictTimer.Start();
-        var stands = new TaskCompletionSource();
-        run.Work = stands.Task;
-        _ = RunVerdictAsync(run, request, stands);
+        _ = RunVerdictAsync(run, request);
         ShowVerdictProgress();
-        return run.Work;
+        return run.Stands.Task;
     }
 
     /// <summary>The verdict with its flagged speeds and its pressure screen, for a text that is written once and not renewed when they come.</summary>
-    private async Task WorkOutWholeVerdictAsync()
+    private async Task<StudioVerdictEnd> WorkOutWholeVerdictAsync()
     {
-        await WorkOutVerdictAsync();
-        if (verdictRun is { } run) await run.Ended.Task;
+        var stands = WorkOutVerdictAsync();
+        var run = verdictRun;
+        var end = await stands;
+        return run is null ? end : await run.Ended.Task;
     }
 
     /// <summary>A brief can change by an answer, a picked option or a command. Whatever changed it, the verdict on the view is of the brief as it stands.</summary>
     private void KeepVerdictCurrent()
     {
-        if (executingStudioMutation || (latestLocalEval is null && verdictRun is null) || VerdictRequest() is not { } request) return;
-        string key = KeyOf(request);
-        if (key != latestVerdictKey && key != verdictRun?.Key) _ = WorkOutVerdictAsync();
+        if (executingStudioMutation || (answered is null && verdictRun is null && failed is null) || QuestionNow?.Local is not { } now) return;
+        if (now != answered?.Question && now != verdictRun?.Question && now != failed?.Question) _ = WorkOutVerdictAsync();
     }
 
-    private async Task RunVerdictAsync(VerdictRun run, StudioVerdictRequest request, TaskCompletionSource stands)
+    /// <summary>Draws the surfaces before the next picture when they show another question or answer than the one that stands. Who draws them by itself pays nothing.</summary>
+    private void DrawSoon() => Dispatcher.UIThread.Post(() =>
+    {
+        if (drawn.Question != QuestionNow || !ReferenceEquals(drawn.Value, latestLocalEval)) RefreshAllSurfaces();
+    }, DispatcherPriority.Normal);
+
+    private async Task RunVerdictAsync(VerdictRun run, StudioVerdictRequest request)
     {
         var stop = run.Stop.Token;
+        var end = StudioVerdictEnd.Replaced;
         try
         {
             var verdict = await Task.Run(() => WorkVerdict(request, () => run.AnotherSpeed = true, stop), stop);
             if (!ReferenceEquals(verdictRun, run)) return;
-            ShowVerdict(run.Key, verdict);
+            end = new(verdict);
+            ShowVerdict(run.Question, verdict);
             FinishSizingGate();
-            RebuildNarrative();
             RefreshAllSurfaces();
             var screens = Task.Run(() => verdict with { Screens = StudioVerdictScreens.Take(request, verdict, stop) }, stop);
             await InputFirst();
-            stands.TrySetResult();
+            run.Stands.TrySetResult(end);
             var whole = await screens;
             if (!ReferenceEquals(verdictRun, run)) return;
-            ShowVerdict(run.Key, whole);
+            end = new(whole);
+            ShowVerdict(run.Question, whole);
             EndVerdict(run);
-            RebuildNarrative();
             // The screens change the words and the gates only; the curve, the slice and the flow stand since the verdict.
             curveEvaluation = ReferenceEquals(curveEvaluation, verdict) ? whole : curveEvaluation;
             RefreshProof();
             RefreshActiveSurface();
+            drawn = (QuestionNow, latestLocalEval);
             await InputFirst();
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }   // a newer shape or brief took its place
-        catch (ContractError error)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }   // a newer question took its place
+        catch (Exception error)
         {
+            // Nobody waits for this task, so an error that is not told here is lost.
+            controller?.RecordAudit("studio", "verdict", "failed", WorkbenchAuditLogStore.ScrubSensitiveText($"{error.GetType().Name}: {error.Message}"));
             if (!ReferenceEquals(verdictRun, run)) return;
+            string reason = SanitizeUserText(StudioVerdictWords.Failed((error as ContractError)?.Reason));
+            if (end.Value is null) (end, failed) = (new(null, reason), (run.Question, reason));
             EndVerdict(run);
-            SetUxState(StudioUxState.Error, error.Reason ?? error.Message);
+            SetUxState(StudioUxState.Error, reason);
+            OnStatusReported?.Invoke(new StatusReport(reason, ReportKind.Warning));
             RefreshAllSurfaces();
         }
         finally
         {
-            if (ReferenceEquals(verdictRun, run)) EndVerdict(run);
-            stands.TrySetResult();
-            run.Ended.TrySetResult();
+            EndVerdict(run);
+            run.Stands.TrySetResult(end);
+            run.Ended.TrySetResult(end);
             run.Stop.Dispose();
         }
     }
@@ -168,17 +229,25 @@ public sealed partial class StudioWorkspaceView
     /// <summary>The time since the run in hand began, for a check that judges only the turns of the window from then on.</summary>
     internal TimeSpan VerdictElapsed => verdictClock.Elapsed;
 
-    private void ShowVerdict(string key, StudioLocalEvaluation verdict)
+    private void ShowVerdict(StudioVerdictQuestion question, StudioLocalEvaluation verdict)
     {
         // Only a whole verdict is kept: a run can be stopped between the verdict and its screens.
         if (verdict.Screens is not null)
         {
             if (localEvalCache.Count >= 64) localEvalCache.Clear();
-            localEvalCache[key] = verdict;
+            localEvalCache[question] = verdict;
         }
-        if (key != latestVerdictKey) assistantVerdictOverride = null;   // a rewritten summary belongs to one shape, brief and speed
-        (latestLocalEval, latestVerdictKey) = (verdict, key);
-        FlowViewport.StiffnessGhost = verdict.Stiffness;
+        if (failed is not null && UxState == StudioUxState.Error) SetUxState(StateAfterRun());
+        (answered, failed) = ((question, verdict), null);
+        FlowViewport.StiffnessGhost = latestLocalEval?.Stiffness;
+    }
+
+    /// <summary>No run and no answer: another project, a closed wing, or a new question.</summary>
+    private void ForgetVerdict()
+    {
+        StopVerdict();
+        (answered, failed) = (null, null);
+        FlowViewport.StiffnessGhost = null;
     }
 
     private void StopVerdict()
@@ -228,13 +297,12 @@ public sealed partial class StudioWorkspaceView
     }
 
     /// <summary>
-    /// A decision is stored at once, so a save right after it holds it. Its lift and drag come with the verdict of its own revision and are
-    /// added then. A newer edit or a closed project ends the wait, and the decision stays without numbers.
+    /// A decision is stored at once, so a save right after it holds it. Its lift and drag come with the run of its own question and are
+    /// added then. When a newer question or a closed project ends that run, the decision stays without numbers and says so.
     /// </summary>
-    private async Task AddNumbersToDecisionAsync(AuthoringSession session, string decisionId, string? surfaceHash)
+    private static async Task AddNumbersToDecisionAsync(VerdictRun run, AuthoringSession session, string decisionId)
     {
-        while (!VerdictWork.IsCompleted) await VerdictWork;   // a new brief on the same shape starts another run
-        if (!ReferenceEquals(controller?.ActiveSession, session) || latestLocalEval is not { } local || local.SurfaceHash != surfaceHash) return;
+        if ((await run.Stands.Task).Value is not { } local) return;
         try
         {
             if (session.ReadStudioSession() is not { Decisions: { } stored } record || stored.FirstOrDefault(d => d.DecisionId == decisionId) is not { KeyMetrics: null }) return;
@@ -252,7 +320,7 @@ public sealed partial class StudioWorkspaceView
         .. new (string Name, double? Value, string Unit)[]
         {
             ("Speed", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn"), ("Angle", local.AlphaDeg, "°"), ("Water temperature", local.Water?.TemperatureC, "°C"),
-            ("Lift", local.LiftNewtons, "N"), ("Drag", local.TotalDragNewtons, "N"), ("Takeoff", local.TakeoffKnots, "kn")
+            ("Lift", local.LiftNewtons, "N"), ("Drag", local.TotalDragNewtons, "N"), ("Lowest speed", local.TakeoffKnots, "kn")
         }.Where(n => n.Value is { } v && double.IsFinite(v)).Select(n => new StudioExplainScalarFact(n.Name, n.Value!.Value, n.Unit, "local"))
     ];
 
