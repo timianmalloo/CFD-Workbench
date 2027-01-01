@@ -10,25 +10,39 @@ links:
   - { to: design-local-app-record, rel: documents }
 review-by: "2027-03-31"
 summary: >-
-  A planted crash, a crash in the dispatcher, a killed app and two writers at once, each in real child processes; four
-  planted faults with the check that finds each; and what the record costs the UI thread.
+  A planted crash, a crash in the dispatcher, a killed app and two writers at once, each in real child processes; each
+  planted fault with the check that finds it; and what the record costs the UI thread.
 ---
 
 # Proof: the local app record, slice 1 (FR-006)
 
-Observed on 2026-12-31 on the Windows ARM64 laptop.
+Observed on 2027-01-01 on the Windows ARM64 laptop.
 
 ## Checks
 
-Ten checks, `AppRecord_*` in `tests/CfdWorkbench.Desktop.Tests/AppRecordTests.cs`, in the suite `--shell-window` (Debug, `CFD_TEST_ONLY=AppRecord_,Unhandled_Exception_`).
-With no plant: exit 0, all pass. Each plant below gave exit 1.
+Eighteen checks, `AppRecord_*` in `tests/CfdWorkbench.Desktop.Tests/AppRecordTests.cs`, in the suite `--shell-window` (Debug, `CFD_TEST_ONLY=AppRecord_,Unhandled_Exception_`).
+With no plant: exit 0, all pass. Each plant below gave a non-zero exit. Each check has a limit of 60 s, so a fault that never returns is a red.
 
-| Plant in `AppRecord.cs` | Fails | First words of the failure |
+| Plant | Fails | First words of the failure |
 |---|---|---|
-| the write to the file is taken out | nine of ten (the tenth only tests which folder is chosen) | `0 lines of app.crash, expected 1` |
-| one exception may give two lines | `AppRecord_DispatcherCrash_LeavesOneLineOnTheUiThread` only | `2 lines of app.crash, expected 1` |
-| a text value is not checked | `AppRecord_TextValues_AreCodesOnly` only | `no text value got through` |
-| two writers may open the file at once | `AppRecord_TwoProcesses_LoseNoLine` only | `JsonException` on a damaged line |
+| the write to the file is taken out | every check that reads a line | `0 lines of app.crash, expected 1` |
+| one exception may give two lines | `DispatcherCrash` | `2 lines of app.crash, expected 1` |
+| a text value is not checked | `TextValues_AreCodesOnly` | `no text value got through` |
+| a code is not held to the product's shape and list | `AFoilNameAsCodeOrLastEvent` | `the foil's name is not in the record` |
+| a code of any first part is kept | `AFoilNameAsCodeOrLastEvent` | `BELL-200 as the code` |
+| one first part is missing from the list | `CodeFamilies_AreThoseOfTheSource` | `codes that the record would lose` |
+| the last event is not held to its list | `AFoilNameAsCodeOrLastEvent` | `the foil's name is not in the record` |
+| a name made at run time is kept | `NamesMadeAtRunTime` | `OrcaMethod` |
+| two writers may open the file at once | `TwoProcesses_LoseNoLine` | `JsonException` on a damaged line |
+| a refused rename is passed over | `LockedOlderFile` | `the lines that were not written are counted` |
+| a batch is not split into parts | `LargeBatch` | `the batch is written, in parts` |
+| the same, and the rotation loop has no end | `LargeBatch` | `hung: not done within 60 s` |
+| a switch that cannot be read counts as not there | `SwitchThatCannotBeRead` | `files in the folder: expected 0, got 1` |
+| a session that cannot be judged is called lost | `SessionThatCannotBeJudged` | `3 lines of session.lost, expected 1` |
+| the queue does not contain a failure | `FailingAnywhere` | `queue/throw/task: exit 70, expected 0` |
+| the start does not contain a failure | `FailingAnywhere` | `create/throw/end: exit 70, expected 0` |
+| the close does not contain a failure | `FailingAnywhere` | `thread/throw/end: exit 70, expected 0` |
+| the writer does not contain a failure | `FailingAnywhere` and `LockedOlderFile`; the harness itself ends with exit 70 | `append/throw/end: exit 70, expected 0` |
 
 The second row also shows that Avalonia raises the dispatcher's event and the app-domain's for one exception.
 
@@ -38,13 +52,15 @@ The second row also shows that Avalonia raises the dispatcher's event and the ap
 
 | Call | n | p50 | p95 | max |
 |---|---|---|---|---|
-| start a record | 30 | 108 µs | 192 µs | 563 µs |
-| queue a line | 5,000 | 0.2 µs | 5.3 µs | 1.04 ms |
-| end the record (at close) | 30 | 3.0 ms | 12.6 ms | 27.8 ms |
+| start a record | 30 | 88 µs | 133 µs | 187 µs |
+| queue a line | 5,000 | 0.2 µs | 5.2 µs | 502 µs |
+| end the record (at close) | 30 | 2.0 ms | 3.6 ms | 7.5 ms |
 
 The end writes to the disk on another thread, and the app waits for it 500 ms at most. A crash waits in the same way.
 
 ## Cost of a start
+
+Observed on 2026-12-31 with the first round of the code, and not repeated.
 
 `python docs/proof/local-app-record/measure.py starts 12`, 12 alternating pairs of the product's smoke start:
 
