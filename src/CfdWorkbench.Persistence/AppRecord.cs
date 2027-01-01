@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -12,8 +13,8 @@ namespace CfdWorkbench.Persistence;
 
 /// <summary>
 /// One line of the local app record: one thing that happened in one app process (docs/design/local-app-record.md section 2).
-/// Every text value is a code: <see cref="AppRecord"/> writes <c>not-a-code</c> for one that is not, so no message, path, name,
-/// brief or key has a field to land in. A value that was not measured is null and is left out.
+/// Every text value is one the product knows: <see cref="AppRecord"/> writes <c>unlisted</c> for any other, so no message, path,
+/// name, brief or key has a field to land in. A value that was not measured is null and is left out.
 /// </summary>
 public sealed record AppRecordLine
 {
@@ -45,7 +46,7 @@ public sealed record AppRecordLine
     /// <summary>Method and IL offset, innermost first; no file and no line.</summary>
     public IReadOnlyList<string>? Frames { get; init; }
 
-    /// <summary>The session a <c>session.lost</c> line is about, and the time of its last line.</summary>
+    /// <summary>The session a <c>session.lost</c> or <c>session.unknown</c> line is about, and the time of its last line.</summary>
     public string? LostSession { get; init; }
     public DateTimeOffset? LastSeenUtc { get; init; }
 
@@ -65,30 +66,24 @@ public sealed record AppRecordLine
 /// Two app processes may write the same file. A writer opens it so that no other writer can (sharing read and delete only) and holds
 /// that handle over the append and the rename, so no line is lost or torn between them.
 /// </remarks>
-public sealed class AppRecord : IDisposable
+public sealed partial class AppRecord : IDisposable
 {
     public const string FileName = "app-record.jsonl";
     public const string PreviousFileName = "app-record.1.jsonl";
     /// <summary>A file with this name in the folder turns the record off.</summary>
     public const string OffFileName = "off";
     public const string FolderVariable = "CFDW_APP_RECORD_DIR";
-    public const string NotACode = "not-a-code";
+    public const string Unlisted = "unlisted";
+    /// <summary>One empty file for each session that runs, removed at its end: only a session that left it is called lost.</summary>
+    public const string MarkerPrefix = "open-";
     public const long MaxBytes = 1_048_576;
 
     private const int Capacity = 512, MaxFrames = 20, MaxUnobserved = 10, SharingViolation = unchecked((int)0x80070020);
     private static readonly TimeSpan BatchInterval = TimeSpan.FromSeconds(1), EndLimit = TimeSpan.FromMilliseconds(500), OpenLimit = TimeSpan.FromSeconds(2);
     private static readonly Regex CodeText = new(@"\A[A-Za-z0-9<][A-Za-z0-9_.:+\-`<>|$,\[\]]{0,255}\z", RegexOptions.CultureInvariant);
-    /// <summary>
-    /// The first parts of the product's error codes. A <see cref="ContractError"/> takes any string as its code, so a code is kept only when
-    /// it has the closed shape and begins with one of these. A check compares the list with the codes in src/.
-    /// </summary>
-    internal static readonly HashSet<string> CodeFamilies = new(StringComparer.Ordinal)
-    {
-        "AI", "ANA", "ASSISTANT", "CAND", "CAT", "CFD", "DOC", "DSL", "EXPORT", "GEOMETRY", "LAB", "LIB", "NB", "OPT", "RES", "ROUTE",
-        "SETUP", "SOLVER", "STATION", "STIFFNESS", "STU", "WING"
-    };
-    private static readonly Regex ContractCodeText = new(@"\A(?=.{1,48}\z)[A-Z0-9]+(?:-[A-Z0-9]+)+\z", RegexOptions.CultureInvariant);
-    /// <summary>The shell event names a crash line may repeat; any other one is written as <see cref="NotACode"/>.</summary>
+    private static readonly Regex HttpCode = new(@"\AASSISTANT-HTTP-[0-9]{3}\z", RegexOptions.CultureInvariant);
+    private static readonly Regex SessionText = new(@"\A[0-9a-f]{32}\z", RegexOptions.CultureInvariant);
+    /// <summary>The shell event names a crash line may repeat; any other one is written as <see cref="Unlisted"/>.</summary>
     private static readonly HashSet<string> ShellEventNames = new(StringComparer.Ordinal)
     {
         "a11y.notification", "assistant.request", "display.load", "display.save", "gesture.end", "rebuild.close", "rebuild.preview",
@@ -118,6 +113,10 @@ public sealed class AppRecord : IDisposable
     private bool earlierSessionsRead;
     private volatile bool ended;
     private Exception? crashed;
+    private bool disposed;
+    // A thread that is started with the record and waits: at a crash nothing but a signal and a bounded wait is on the app's thread.
+    private readonly ConcurrentQueue<(Action Act, ManualResetEventSlim Done)> endings = new();
+    private readonly SemaphoreSlim endAsked = new(0);
 
     /// <summary>A queued line; the background task reads the exception, so its caller never builds a stack trace.</summary>
     private readonly record struct Entry(AppRecordLine Line, Exception? Error = null);
@@ -133,7 +132,7 @@ public sealed class AppRecord : IDisposable
         previous = Path.Combine(this.folder, PreviousFileName);
         this.maxBytes = maxBytes;
         this.lastEvent = lastEvent;
-        Write(new AppRecordLine
+        Enqueue(new AppRecordLine
         {
             Event = "session.start",
             AppVersion = appVersion,
@@ -142,8 +141,9 @@ public sealed class AppRecord : IDisposable
             Runtime = Environment.Version.ToString(),
             ProcessId = Environment.ProcessId,
             ProcessStartUtc = ProcessStart()
-        });
+        }, null);
         _ = Task.Run(WriteLoopAsync);
+        new Thread(EndLoop) { IsBackground = true, Name = "app-record-end" }.Start();
     }
 
     public string Session => session;
@@ -160,8 +160,16 @@ public sealed class AppRecord : IDisposable
         return string.IsNullOrEmpty(local) ? null : Path.Combine(local, "CFD Workbench", "app-record");
     }
 
-    /// <summary>Queues one line. It never waits and never throws; a full queue drops the line and counts it.</summary>
-    public void Write(AppRecordLine line) => Enqueue(line, null);
+    /// <summary>
+    /// Queues one line. It never waits and never throws; a full queue drops the line and counts it. The fields that come from an
+    /// exception are the record's own to fill: a caller's text for one is not kept.
+    /// </summary>
+    internal void Write(AppRecordLine line) => Enqueue(line with
+    {
+        ExceptionType = line.ExceptionType is null ? null : Unlisted,
+        CauseType = line.CauseType is null ? null : Unlisted,
+        Frames = line.Frames?.Select(_ => Unlisted).ToArray()
+    }, null);
 
     private void Enqueue(AppRecordLine line, Exception? error)
     {
@@ -178,19 +186,21 @@ public sealed class AppRecord : IDisposable
         Interlocked.Increment(ref dropped);
     }
 
-    /// <summary>Records a crash and waits, at most half a second, until it is on the disk. One exception gives one line.</summary>
+    /// <summary>
+    /// Records a crash and waits, at most half a second for all of it, until it is on the disk. One exception gives one line.
+    /// </summary>
     public void Crash(object? exceptionObject)
     {
         try
         {
             var exception = exceptionObject as Exception;
             if (exception is not null && ReferenceEquals(Interlocked.Exchange(ref crashed, exception), exception)) return;
-            WriteWithin(EndLimit, new Entry(Stamp(new AppRecordLine
+            string where = Environment.CurrentManagedThreadId == uiThread ? "ui" : Thread.CurrentThread.IsThreadPoolThread ? "pool" : "other";
+            EndWithin(() =>
             {
-                Event = "app.crash",
-                Thread = Environment.CurrentManagedThreadId == uiThread ? "ui" : System.Threading.Thread.CurrentThread.IsThreadPoolThread ? "pool" : "other",
-                LastEvent = LastEventName()
-            }), exception), toDisk: true);
+                var line = Stamp(new AppRecordLine { Event = "app.crash", Thread = where, LastEvent = LastEventName() });
+                if (WriteBatch(new Entry(line, exception), toDisk: true)) Remove(session);
+            });
         }
         catch (Exception)
         {
@@ -221,21 +231,38 @@ public sealed class AppRecord : IDisposable
     /// <summary>Writes what is queued now, on the calling thread.</summary>
     internal void Flush() => WriteBatch(null, toDisk: false);
 
-    /// <summary>Ends the session with its counts. After a crash there is no end line: the crash line is the end.</summary>
+    /// <summary>
+    /// Ends the session with its counts, in half a second at most. After a crash there is no end line: the crash line is the end. The
+    /// session's marker goes first and needs neither room on the disk nor the file, so an end that cannot be written is not a loss.
+    /// </summary>
     public void Dispose()
     {
-        if (ended) return;
+        if (disposed) return;
+        disposed = true;
         try
         {
-            Entry? end = Volatile.Read(ref crashed) is null ? new Entry(Stamp(new AppRecordLine { Event = "session.end" })) : null;
+            boundary?.Invoke("close");
+            bool crash = Volatile.Read(ref crashed) is not null;
+            Entry? end = crash || ended ? null : new Entry(Stamp(new AppRecordLine { Event = "session.end" }));
             ended = true;
             stop.Cancel();
-            WriteWithin(EndLimit, end, toDisk: false);
+            EndWithin(() =>
+            {
+                if (!crash) Remove(session);
+                WriteBatch(end, toDisk: false);
+            });
+            endAsked.Release();   // nothing is queued for this turn, so the thread ends
         }
         catch (Exception)
         {
-            // The app closes as it would without a record; the next start then calls this session lost.
+            // The app closes as it would without a record.
         }
+    }
+
+    private void Remove(string id)
+    {
+        try { File.Delete(Path.Combine(folder, MarkerPrefix + id)); }
+        catch (Exception) { }   // a marker that stays makes the next start say lost
     }
 
     private AppRecordLine Stamp(AppRecordLine line) =>
@@ -264,21 +291,23 @@ public sealed class AppRecord : IDisposable
         };
     }
 
-    /// <summary>
-    /// Names of compiled code only: they were fixed when the code was built, so nothing a person enters can be one. Code that is made while
-    /// the app runs can carry any name, so it is written as <c>dynamic</c>.
-    /// </summary>
     private static IReadOnlyList<string> Frames(Exception exception) =>
         new StackTrace(exception, fNeedFileInfo: false).GetFrames().Take(MaxFrames).Select(frame =>
         {
             MethodBase? method = frame.GetMethod();
-            string name = method?.DeclaringType is not { } type || type.Assembly.IsDynamic ? "dynamic" : TypeName(type) + "." + method!.Name;
+            string name = method?.DeclaringType is not { } type || !Known(type) ? Unlisted : TypeName(type) + "." + method!.Name;
             return $"{name}+IL_{frame.GetILOffset():x4}";
         }).ToArray();
 
+    /// <summary>A type of the product, of .NET or of the UI toolkit: its name was fixed when that was built.</summary>
+    private static bool Known(Type type) =>
+        !type.Assembly.IsDynamic && type.Assembly.GetName().Name is { } assembly &&
+        (assembly.StartsWith("CfdWorkbench.", StringComparison.Ordinal) || assembly.StartsWith("System.", StringComparison.Ordinal) ||
+         assembly.StartsWith("Microsoft.", StringComparison.Ordinal) || assembly.StartsWith("Avalonia", StringComparison.Ordinal));
+
     /// <summary>The name without type arguments, which would carry assembly names.</summary>
     private static string TypeName(Type type) =>
-        type.Assembly.IsDynamic ? "dynamic" : (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name;
+        Known(type) ? (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name : Unlisted;
 
     private async Task WriteLoopAsync()
     {
@@ -297,17 +326,39 @@ public sealed class AppRecord : IDisposable
         }
     }
 
-    /// <summary>Reads the exception and writes on a thread of its own, so that neither can hold the app's end.</summary>
-    private void WriteWithin(TimeSpan limit, Entry? last, bool toDisk)
+    private void EndLoop()
     {
-        boundary?.Invoke("thread");
-        var writer = new Thread(() => WriteBatch(last, toDisk)) { IsBackground = true, Name = "app-record-end" };
-        writer.Start();
-        writer.Join(limit);
+        while (true)
+        {
+            endAsked.Wait();
+            if (!endings.TryDequeue(out var ending)) return;
+            try
+            {
+                boundary?.Invoke("thread");
+                ending.Act();
+            }
+            catch (Exception)
+            {
+                // The line is lost; the app's end is not held and not changed.
+            }
+            finally { ending.Done.Set(); }
+        }
     }
 
-    /// <summary>Writes the queue and <paramref name="last"/>. Nothing leaves this method: a line that was not written is counted.</summary>
-    private void WriteBatch(Entry? last, bool toDisk)
+    /// <summary>Runs <paramref name="act"/> on the waiting thread and waits for it, at most <see cref="EndLimit"/>.</summary>
+    private void EndWithin(Action act)
+    {
+        var done = new ManualResetEventSlim();
+        endings.Enqueue((act, done));
+        endAsked.Release();
+        done.Wait(EndLimit);
+    }
+
+    /// <summary>
+    /// Writes the queue and <paramref name="last"/>. Nothing leaves this method: a line that was not written is counted. True when each
+    /// line was written.
+    /// </summary>
+    private bool WriteBatch(Entry? last, bool toDisk)
     {
         List<AppRecordLine>? lines = null;
         int done = 0;
@@ -318,16 +369,18 @@ public sealed class AppRecord : IDisposable
             {
                 while (queue.Reader.TryRead(out var entry)) lines.Add(Described(entry));
                 if (last is { } final) lines.Add(final.Line.Event == "session.end" ? WithCounts(final.Line, lines.Count) : Described(final));
-                if (lines.Count == 0) return;
-                if (SwitchedOff()) { ended = true; return; }
+                if (lines.Count == 0) return false;
+                if (SwitchedOff()) { ended = true; return false; }
                 boundary?.Invoke("folder");
                 if (PrepareFolder()) Append(lines, toDisk, ref done);
                 Interlocked.Add(ref failed, lines.Count - done);
+                return done == lines.Count;
             }
         }
         catch (Exception)
         {
             Interlocked.Add(ref failed, (lines?.Count ?? 0) - done);
+            return false;
         }
     }
 
@@ -380,12 +433,15 @@ public sealed class AppRecord : IDisposable
     {
         boundary?.Invoke("open");
         var file = OpenForWriting();
+        var judged = new List<AppRecordLine>();
         try
         {
             if (!earlierSessionsRead)
             {
                 earlierSessionsRead = true;
-                lines.InsertRange(0, LostSessions(file));
+                judged = EarlierSessions(file);
+                lines.InsertRange(0, judged);
+                if (!ended) File.Create(Path.Combine(folder, MarkerPrefix + session)).Dispose();
             }
             while (done < lines.Count)
             {
@@ -393,32 +449,40 @@ public sealed class AppRecord : IDisposable
                 int count = 0;
                 while (done + count < lines.Count)
                 {
-                    byte[] line = Encoding.UTF8.GetBytes(WorkbenchAuditLogStore.ScrubSensitiveText(JsonSerializer.Serialize(Clean(lines[done + count]), LineOptions)) + "\n");
+                    byte[] line = Encoded(lines[done + count]);
                     if (part.Length + line.Length > maxBytes) break;
                     part.Write(line);
                     count++;
                 }
                 if (count == 0) throw new IOException("One line is larger than the app record may be.");
-                bool torn = MakeRoom(ref file, part.Length);
+                var (torn, carried) = MakeRoom(ref file, part.Length);
                 boundary?.Invoke("append");
                 file.Seek(0, SeekOrigin.End);
                 if (torn) file.WriteByte((byte)'\n');
+                file.Write(carried);
                 file.Write(part.GetBuffer(), 0, (int)part.Length);
                 file.Flush(flushToDisk: toDisk);
                 done += count;
                 Interlocked.Add(ref written, count);
             }
+            foreach (var line in judged)
+                if (line.LostSession is { } id && SessionText.IsMatch(id)) Remove(id);
         }
         finally { file.Dispose(); }
     }
 
+    private static byte[] Encoded(AppRecordLine line) =>
+        Encoding.UTF8.GetBytes(WorkbenchAuditLogStore.ScrubSensitiveText(JsonSerializer.Serialize(Clean(line), LineOptions)) + "\n");
+
     /// <summary>
     /// Keeps one budget over both files: each is at most <see cref="maxBytes"/> after the write. A full file replaces the older one; when
-    /// that is refused (another program holds the older file) this throws and nothing is written. True when the last line has no end, which
-    /// a process killed in a write can leave.
+    /// that is refused (another program holds the older file) this throws and nothing is written. Torn is true when the last line has no
+    /// end, which a process killed in a write can leave. Carried is the start line of each session with no end that the older file took
+    /// with it: a session that still runs must not drop out of the record.
     /// </summary>
-    private bool MakeRoom(ref FileStream file, long size)
+    private (bool Torn, byte[] Carried) MakeRoom(ref FileStream file, long size)
     {
+        byte[] carried = [];
         while (true)
         {
             // Only a file from elsewhere is over the limit. It is emptied, not kept as the older one.
@@ -429,19 +493,44 @@ public sealed class AppRecord : IDisposable
                 file.Seek(-1, SeekOrigin.End);
                 torn = file.ReadByte() != '\n';
             }
-            if (file.Length + size + (torn ? 1 : 0) <= maxBytes)
+            if (file.Length + carried.Length + size + (torn ? 1 : 0) <= maxBytes)
             {
                 if (new FileInfo(previous) is { Exists: true } older && older.Length > maxBytes) File.Delete(previous);
-                return torn;
+                return (torn, carried);
             }
             // The handle stays open over the rename, so another process cannot write to the file in between. It may write to the new one
             // before this process opens it, so the room is judged again. An empty file that cannot take the part never will:
             // without this the loop renames for ever.
-            if (file.Length == 0) throw new IOException("The lines do not fit in one file of the app record.");
+            if (file.Length == 0)
+            {
+                if (carried.Length == 0) throw new IOException("The lines do not fit in one file of the app record.");
+                carried = [];
+                continue;
+            }
+            carried = [.. carried, .. OpenStartsOnlyInOlder(file)];
             File.Move(path, previous, overwrite: true);
             file.Dispose();
             file = OpenForWriting();
         }
+    }
+
+    private byte[] OpenStartsOnlyInOlder(FileStream current)
+    {
+        var open = new Dictionary<string, (AppRecordLine Start, DateTimeOffset LastSeen)>(StringComparer.Ordinal);
+        if (!FollowOlder(open)) return [];
+        var here = new HashSet<string>(StringComparer.Ordinal);
+        current.Seek(0, SeekOrigin.Begin);
+        Follow(current, open, here);
+        return open.Where(item => !here.Contains(item.Key)).SelectMany(item => Encoded(item.Value.Start)).ToArray();
+    }
+
+    private bool FollowOlder(Dictionary<string, (AppRecordLine Start, DateTimeOffset LastSeen)> open)
+    {
+        if (new FileInfo(previous) is not { Exists: true } file || file.Length > maxBytes ||
+            WorkbenchAuditLogStore.IsReparseOrSymlink(previous, isDirectory: false)) return false;
+        using var old = UserFile.OpenRead(previous);
+        Follow(old, open);
+        return true;
     }
 
     /// <summary>Opens the record so that no other writer can, and waits a short time for one that has it.</summary>
@@ -455,23 +544,25 @@ public sealed class AppRecord : IDisposable
         }
     }
 
-    /// <summary>One line for each earlier session with no end and no crash line whose process is gone.</summary>
-    private List<AppRecordLine> LostSessions(FileStream current)
+    /// <summary>
+    /// One line for each earlier session with no end and no crash line whose process is gone: <c>session.lost</c> when its marker is
+    /// still there, <c>session.unknown</c> when it is not, as after a clean end that could not be written.
+    /// </summary>
+    private List<AppRecordLine> EarlierSessions(FileStream current)
     {
         var open = new Dictionary<string, (AppRecordLine Start, DateTimeOffset LastSeen)>(StringComparer.Ordinal);
-        if (File.Exists(previous) && !WorkbenchAuditLogStore.IsReparseOrSymlink(previous, isDirectory: false))
-            using (var old = UserFile.OpenRead(previous)) Follow(old, open);
+        FollowOlder(open);
         current.Seek(0, SeekOrigin.Begin);
         Follow(current, open);
-        return open.Values.Where(item => !StillRuns(item.Start)).Select(item => Stamp(new AppRecordLine
+        return open.Where(item => !StillRuns(item.Value.Start)).Select(item => Stamp(new AppRecordLine
         {
-            Event = "session.lost",
-            LostSession = item.Start.Session,
-            LastSeenUtc = item.LastSeen
+            Event = SessionText.IsMatch(item.Key) && File.Exists(Path.Combine(folder, MarkerPrefix + item.Key)) ? "session.lost" : "session.unknown",
+            LostSession = item.Key,
+            LastSeenUtc = item.Value.LastSeen
         })).ToList();
     }
 
-    private static void Follow(Stream stream, Dictionary<string, (AppRecordLine Start, DateTimeOffset LastSeen)> open)
+    private static void Follow(Stream stream, Dictionary<string, (AppRecordLine Start, DateTimeOffset LastSeen)> open, HashSet<string>? started = null)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
         while (reader.ReadLine() is { } text)
@@ -480,7 +571,12 @@ public sealed class AppRecord : IDisposable
             try { line = JsonSerializer.Deserialize<AppRecordLine>(text, LineOptions); }
             catch (JsonException) { continue; }
             if (line?.Session is not { } id) continue;
-            if (line.Event == "session.start") open[id] = (line, line.AtUtc);
+            if (line.Event == "session.start")
+            {
+                // A start that was carried over a rotation keeps the latest time that was seen.
+                open[id] = (line, open.TryGetValue(id, out var before) && before.LastSeen > line.AtUtc ? before.LastSeen : line.AtUtc);
+                started?.Add(id);
+            }
             else if (line.Event is "session.end" or "app.crash") open.Remove(id);
             else if (open.TryGetValue(id, out var known)) open[id] = (known.Start, line.AtUtc);
             if (line.LostSession is { } lost) open.Remove(lost);
@@ -501,23 +597,22 @@ public sealed class AppRecord : IDisposable
 
     private static AppRecordLine Clean(AppRecordLine line) => line with
     {
-        Session = CodeOnly(line.Session),
+        Session = SessionOnly(line.Session),
         Event = CodeOnly(line.Event)!,
         AppVersion = CodeOnly(line.AppVersion),
         Os = CodeOnly(line.Os),
         Architecture = CodeOnly(line.Architecture),
         Runtime = CodeOnly(line.Runtime),
-        ExceptionType = CodeOnly(line.ExceptionType),
-        CauseType = CodeOnly(line.CauseType),
         HResult = CodeOnly(line.HResult),
-        Code = line.Code is null || IsProductCode(line.Code) ? line.Code : NotACode,
+        Code = line.Code is null || IsProductCode(line.Code) ? line.Code : Unlisted,
         Thread = CodeOnly(line.Thread),
-        LastEvent = line.LastEvent is null || ShellEventNames.Contains(line.LastEvent) ? line.LastEvent : NotACode,
-        LostSession = CodeOnly(line.LostSession),
-        Frames = line.Frames?.Select(frame => CodeOnly(frame)!).ToArray()
+        LastEvent = line.LastEvent is null || ShellEventNames.Contains(line.LastEvent) ? line.LastEvent : Unlisted,
+        LostSession = SessionOnly(line.LostSession),
     };
 
-    internal static bool IsProductCode(string code) => ContractCodeText.IsMatch(code) && CodeFamilies.Contains(code[..code.IndexOf('-')]);
+    internal static bool IsProductCode(string code) => ProductCodes.Contains(code) || HttpCode.IsMatch(code);
 
-    private static string? CodeOnly(string? text) => text is null || CodeText.IsMatch(text) ? text : NotACode;
+    private static string? SessionOnly(string? text) => text is null || SessionText.IsMatch(text) ? text : Unlisted;
+
+    private static string? CodeOnly(string? text) => text is null || CodeText.IsMatch(text) ? text : Unlisted;
 }

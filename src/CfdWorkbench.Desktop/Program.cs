@@ -53,9 +53,15 @@ internal static class AppRecording
     }
 
     /// <summary>An exception in a dispatcher job is recorded where it was thrown; what the app then does is unchanged.</summary>
-    internal static void WatchDispatcher(AppRecord? record)
+    internal static void WatchDispatcher(AppRecord? record, Action<string>? boundary = null)
     {
-        if (record is not null) Dispatcher.UIThread.UnhandledException += (_, e) => record.Crash(e.Exception);
+        if (record is null) return;
+        try
+        {
+            boundary?.Invoke("watch");
+            Dispatcher.UIThread.UnhandledException += (_, e) => record.Crash(e.Exception);
+        }
+        catch (Exception) { }   // a start must not end for the record
     }
 }
 

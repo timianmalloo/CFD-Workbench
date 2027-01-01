@@ -15,6 +15,7 @@ namespace CfdWorkbench.Desktop.Tests;
 internal static class AppRecordTests
 {
     private const string Hold = "=hold", OnDispatcher = "=dispatcher", Task_ = "=unobserved", Many = "=many", Cost = "=cost", Fault = "=fault";
+    private const string Watch = "=watch", Held = "=held", ReadOnly = "=readonly";
     private const int ManyLines = 300;
 
     // A check that hangs is a red, not a wait: a writer that never returns once held a run for 12 hours. The limit is under
@@ -24,7 +25,8 @@ internal static class AppRecordTests
     private static void Check(string name, Action body) => DesktopChecks.Check(name, () =>
     {
         var run = Task.Factory.StartNew(body, TaskCreationOptions.LongRunning);
-        if (Task.WaitAny([run], CheckLimit) < 0) throw new TimeoutException($"hung: not done within {CheckLimit.TotalSeconds:0} s");
+        if (Task.WaitAny([run], CheckLimit) < 0)
+            throw new TimeoutException($"hung: not done within {CheckLimit.TotalSeconds:0} s; its thread cannot be stopped and still runs");
         run.GetAwaiter().GetResult();
     });
 
@@ -42,7 +44,9 @@ internal static class AppRecordTests
         Check("AppRecord_FailingAnywhere_LeavesTheAppAsWithoutIt", FailingAnywhere);
         Check("AppRecord_SwitchThatCannotBeRead_WritesNothing", UnreadableSwitch);
         Check("AppRecord_SessionThatCannotBeJudged_IsNotCalledLost", UnknownSession);
-        Check("AppRecord_CodeFamilies_AreThoseOfTheSource", () => FamiliesOfTheSource());
+        Check("AppRecord_ProductCodes_AreThoseOfTheSource", () => CodesOfTheSource());
+        Check("AppRecord_CleanEndThatCannotBeWritten_IsUnknownNotLost", UnwrittenEnd);
+        Check("AppRecord_LiveSessionsStart_IsWrittenAgainAfterRotation", StartAfterRotation);
         Check("AppRecord_NamesMadeAtRunTime_AreNotKept", RunTimeNames);
         Check("AppRecord_OffFile_StopsTheWriting", Off);
         Check("AppRecord_TextValues_AreCodesOnly", CodesOnly);
@@ -59,11 +63,12 @@ internal static class AppRecordTests
     internal static void Probe(string mode)
     {
         string[] parts = mode.Split(':');
-        AppRecording.Run(Environment.GetEnvironmentVariable, record => Act(parts[^1], record), parts[0] == Fault ? FaultAt(parts[1], parts[2]) : null);
+        var fault = parts[0] == Fault ? FaultAt(parts[1], parts[2]) : null;
+        AppRecording.Run(Environment.GetEnvironmentVariable, record => Act(parts[^1], record, fault), fault);
         Environment.Exit(0);
     }
 
-    /// <summary>Makes the record fail, or stand still, at one boundary, each time it gets there. The queue holds for the first line, so that the
+    /// <summary>Makes the record fail, stall for five seconds or stand still, at one boundary, each time it gets there. The queue holds for the first line, so that the
     /// record starts and its later callers meet the fault.</summary>
     private static Action<string> FaultAt(string at, string how)
     {
@@ -74,12 +79,18 @@ internal static class AppRecordTests
             Console.WriteLine("REACHED " + at);
             Console.Out.Flush();
             if (how == "stand") Thread.Sleep(Timeout.Infinite);
+            if (how == "stall") { Thread.Sleep(5_000); return; }
             throw new OutOfMemoryException("planted at " + at);
         };
     }
 
-    private static void Act(string mode, AppRecord? record)
+    private static void Act(string mode, AppRecord? record, Action<string>? boundary)
     {
+        if (mode == Watch)
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().AfterSetup(_ => AppRecording.WatchDispatcher(record, boundary)).SetupWithoutStarting();
+            return;
+        }
         if (mode == "end") { Thread.Sleep(200); return; }
         if (mode == "crash") { Thread.Sleep(200); throw new InvalidOperationException("the app's own"); }
         if (mode == "task") { AbandonFailedTask(); Collect(); return; }
@@ -95,6 +106,17 @@ internal static class AppRecordTests
             AppBuilder.Configure<App>().UsePlatformDetect().AfterSetup(_ => AppRecording.WatchDispatcher(record)).SetupWithoutStarting();
             Dispatcher.UIThread.Post(() => throw new InvalidOperationException("dispatcher"));
             Dispatcher.UIThread.MainLoop(CancellationToken.None);
+        }
+        if (mode is Held or ReadOnly)
+        {
+            record.Flush();
+            string file = Path.Combine(Environment.GetEnvironmentVariable(AppRecord.FolderVariable)!, AppRecord.FileName);
+            // A second window that holds the file, or a file that cannot be written, at the moment of a clean end.
+            FileStream? other = mode == Held ? new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+            if (mode == ReadOnly) File.SetAttributes(file, FileAttributes.ReadOnly);
+            record.Dispose();
+            GC.KeepAlive(other);
+            Environment.Exit(0);
         }
         if (mode == Task_)
         {
@@ -185,7 +207,7 @@ internal static class AppRecordTests
         Equal("System.InvalidOperationException", crash.ExceptionType, "type");
         Equal("ui", crash.Thread, "thread");
         True(crash.Frames is { Count: > 0 } && crash.Frames.Any(frame => frame.Contains("+IL_", StringComparison.Ordinal)), "frames: " + string.Join(" | ", crash.Frames ?? []));
-        True(crash.Frames!.All(frame => frame != AppRecord.NotACode), "every frame passes the code pattern: " + string.Join(" | ", crash.Frames!));
+        True(crash.Frames!.All(frame => frame != AppRecord.Unlisted), "every frame passes the code pattern: " + string.Join(" | ", crash.Frames!));
         Single(lines, "session.start");
         True(lines.All(line => line.Event != "session.end"), "a crash is the end");
         foreach (string file in Directory.GetFiles(folder))
@@ -344,36 +366,81 @@ internal static class AppRecordTests
         }
     }
 
-    // The property: with the record failing at any point, the exit code and the words on stderr are those of the app without a record.
+    // The property: with the record failing at any point, the exit code and the words on stderr are those of the app without a record,
+    // and a record that stalls or stands holds the app's end for its half second and no more.
     private static void FailingAnywhere()
     {
-        (int Exit, string Error, string Output) Of(string mode, bool record)
+        (int Exit, string Error, string Output, TimeSpan After) Of(string mode, bool record)
         {
             var info = record ? Child(mode, NewFolder()) : SelfLaunch.StartInfo(SelfLaunchTests.FailureProbe);
             info.RedirectStandardError = info.RedirectStandardOutput = true;
             using var child = Process.Start(info)!;
             var error = child.StandardError.ReadToEndAsync();
-            var output = child.StandardOutput.ReadToEndAsync();
-            if (!child.WaitForExit(60_000)) { child.Kill(entireProcessTree: true); throw new TimeoutException(mode + " did not exit"); }
-            return (child.ExitCode, error.Result, output.Result);
+            var output = new System.Text.StringBuilder();
+            long reached = 0;
+            child.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data is null) return;
+                output.AppendLine(e.Data);
+                if (reached == 0 && e.Data.StartsWith("REACHED ", StringComparison.Ordinal)) reached = Stopwatch.GetTimestamp();
+            };
+            child.BeginOutputReadLine();
+            if (!child.WaitForExit(30_000)) { child.Kill(entireProcessTree: true); throw new TimeoutException(mode + " did not exit"); }
+            var after = reached == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(reached);
+            child.WaitForExit();
+            return (child.ExitCode, error.Result, output.ToString(), after);
         }
         var without = Of("", record: false);
         Equal(StartupFailure.ExitCode, without.Exit, "a crash without a record");
+        var watching = Of(Watch, record: true);
+        Equal(0, watching.Exit, "a start that watches the dispatcher");
         string[] everywhere = ["create", "loop", "thread", "switch", "folder", "open", "append"];
         var cases = everywhere.SelectMany(at => new[] { (at, "throw", "end"), (at, "throw", "crash") })
-            .Concat([("queue", "throw", "task"), ("describe", "throw", "task"), ("describe", "throw", "crash"), ("event", "throw", "crash")])
-            .Concat([("folder", "stand", "end"), ("folder", "stand", "crash"), ("describe", "stand", "crash")]).ToArray();
+            .Concat([("queue", "throw", "task"), ("describe", "throw", "task"), ("describe", "throw", "crash"), ("event", "throw", "crash"),
+                ("close", "throw", "end"), ("watch", "throw", Watch)])
+            .Concat([("folder", "stand", "end"), ("folder", "stand", "crash"), ("describe", "stand", "crash")])
+            .Concat([("event", "stall", "crash"), ("thread", "stall", "crash"), ("thread", "stall", "end"), ("describe", "stall", "crash")]).ToArray();
         var wrong = new System.Collections.Concurrent.ConcurrentBag<string>();
         Parallel.ForEach(cases, new ParallelOptions { MaxDegreeOfParallelism = 4 }, one =>
         {
             var (at, how, act) = one;
             var with = Of($"{Fault}:{at}:{how}:{act}", record: true);
             int exit = act == "crash" ? without.Exit : 0;
-            string error = act == "crash" ? without.Error : "";
+            string error = act == "crash" ? without.Error : act == Watch ? watching.Error : "";
             if (with.Exit != exit || with.Error != error) wrong.Add($"{at}/{how}/{act}: exit {with.Exit}, expected {exit}; stderr {with.Error.Trim().Split('\n')[0]}");
             else if (!with.Output.Contains("REACHED " + at, StringComparison.Ordinal)) wrong.Add($"{at}/{how}/{act}: the fault was not reached");
+            else if (how != "throw" && with.After > TimeSpan.FromSeconds(3.5)) wrong.Add($"{at}/{how}/{act}: the app's end took {with.After.TotalSeconds:0.0} s");
         });
         True(wrong.IsEmpty, string.Join(" | ", wrong.Order(StringComparer.Ordinal)));
+    }
+
+    private static void UnwrittenEnd()
+    {
+        foreach (string mode in new[] { Held, ReadOnly })
+        {
+            string folder = NewFolder(), file = Path.Combine(folder, AppRecord.FileName);
+            Equal(0, RunChild(Child(mode, folder)), "exit code");
+            File.SetAttributes(file, FileAttributes.Normal);
+            True(Read(folder).All(line => line.Event != "session.end"), mode + ": the end was not written, or the check proves nothing");
+            using (var next = new AppRecord(folder, "0.1.0")) next.Flush();
+            var lines = Read(folder);
+            Equal(lines[0].Session, Single(lines, "session.unknown").LostSession, mode + ": the session");
+            True(lines.All(line => line.Event != "session.lost"), mode + ": a clean end is not a loss");
+        }
+    }
+
+    private static void StartAfterRotation()
+    {
+        string folder = NewFolder();
+        const int cap = 4096;
+        using var quiet = new AppRecord(folder, "0.1.0", null, cap);
+        quiet.Flush();
+        using var busy = new AppRecord(folder, "0.1.0", null, cap);
+        for (int i = 0; i < 300; i++) { busy.Write(new AppRecordLine { Event = "probe.cap" }); busy.Flush(); }
+        var held = new[] { AppRecord.PreviousFileName, AppRecord.FileName }
+            .SelectMany(name => File.ReadAllLines(Path.Combine(folder, name))).Select(text => JsonSerializer.Deserialize<AppRecordLine>(text, Json)!);
+        True(held.Any(line => line.Event == "session.start" && line.Session == quiet.Session), "the live session's start is still in the record");
+        WithinBudget(folder, cap, "with the start written again");
     }
 
     private static void UnreadableSwitch()
@@ -386,26 +453,35 @@ internal static class AppRecordTests
 
     private static void UnknownSession()
     {
-        string folder = NewFolder();
+        string folder = NewFolder(), noStart = new('a', 32), nothing = new('b', 32), gone = new('c', 32), unmarked = new('d', 32);
         string Start(string session, string rest) => "{\"v\":1,\"atUtc\":\"2026-12-31T00:00:00+00:00\",\"session\":\"" + session + "\",\"seq\":1,\"event\":\"session.start\"" + rest + "}\n";
+        string dead = ",\"processId\":" + int.MaxValue + ",\"processStartUtc\":\"2026-12-31T00:00:00+00:00\"";
         File.WriteAllText(Path.Combine(folder, AppRecord.FileName),
-            Start("nostart", ",\"processId\":" + Environment.ProcessId) + Start("nothing", "") +
-            Start("gone", ",\"processId\":" + int.MaxValue + ",\"processStartUtc\":\"2026-12-31T00:00:00+00:00\""));
+            Start(noStart, ",\"processId\":" + Environment.ProcessId) + Start(nothing, "") + Start(gone, dead) + Start(unmarked, dead));
+        File.WriteAllText(Path.Combine(folder, AppRecord.MarkerPrefix + gone), "");
         using (var record = new AppRecord(folder, "0.1.0")) record.Flush();
-        Equal("gone", Single(Read(folder), "session.lost").LostSession, "only the session that is known to be gone");
+        var lines = Read(folder);
+        Equal(gone, Single(lines, "session.lost").LostSession, "the session that is known to be gone");
+        Equal(unmarked, Single(lines, "session.unknown").LostSession, "the session with no marker");
+        Equal(0, Directory.GetFiles(folder, AppRecord.MarkerPrefix + "*").Length, "no marker is left");
     }
 
-    // A code with a new first part would become not-a-code in silence, so the list is held to the source, both ways.
-    private static void FamiliesOfTheSource([CallerFilePath] string self = "")
+    // A code that is not in the list would be written as unlisted, so the list is held to the source, both ways.
+    private static void CodesOfTheSource([CallerFilePath] string self = "")
     {
         string src = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, "..", "..", "src"));
-        var literal = new System.Text.RegularExpressions.Regex("""(?:new ContractError\(\s*|Guard\.Require\([^;]*?,\s*)"([A-Z0-9]+-[^"]*)"\s*[,)]""");
-        var codes = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .SelectMany(file => literal.Matches(File.ReadAllText(file)).Select(match => match.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
-        True(codes.Count > 200, $"the scan finds the codes: {codes.Count}");
-        Equal("", string.Join(", ", codes.Where(code => !AppRecord.IsProductCode(code)).Order(StringComparer.Ordinal)), "codes that the record would lose");
-        Equal("", string.Join(", ", AppRecord.CodeFamilies.Except(codes.Select(code => code.Split('-')[0])).Order(StringComparer.Ordinal)), "first parts that no code has");
+        var texts = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                !Path.GetFileName(file).StartsWith("AppRecord", StringComparison.Ordinal))
+            .Select(File.ReadAllText).ToArray();
+        var thrown = new System.Text.RegularExpressions.Regex("""(?:new ContractError\(\s*|Guard\.Require\([^;]*?,\s*)"([A-Z0-9]+)-[^"]*"\s*[,)]""");
+        var families = texts.SelectMany(text => thrown.Matches(text).Select(match => match.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
+        var shape = new System.Text.RegularExpressions.Regex("\"([A-Z0-9]+(?:-[A-Z0-9]+)+)\"");
+        var codes = texts.SelectMany(text => shape.Matches(text).Select(match => match.Groups[1].Value))
+            .Where(code => code.Length <= 48 && families.Contains(code.Split('-')[0])).ToHashSet(StringComparer.Ordinal);
+        True(codes.Count > 400, $"the scan finds the codes: {codes.Count}");
+        Equal("", string.Join(", ", codes.Except(AppRecord.ProductCodes).Order(StringComparer.Ordinal)), "codes to add to AppRecordCodes.cs");
+        Equal("", string.Join(", ", AppRecord.ProductCodes.Except(codes).Order(StringComparer.Ordinal)), "codes that the source no longer has");
     }
 
     // Names of compiled code are fixed by the build. Only code made at run time could carry a person's words, so it has no name here.
@@ -425,9 +501,20 @@ internal static class AppRecordTests
             try { thrower.CreateDelegate<Action>()(); }
             catch (Exception caught) { record.Crash(caught); }
         var crash = Single(Read(folder), "app.crash");
-        Equal("dynamic", crash.ExceptionType, "the type");
-        True(crash.Frames!.Any(frame => frame.StartsWith("dynamic+IL_", StringComparison.Ordinal)), "the frame: " + string.Join(" | ", crash.Frames!));
+        Equal(AppRecord.Unlisted, crash.ExceptionType, "the type");
+        True(crash.Frames!.Any(frame => frame.StartsWith(AppRecord.Unlisted + "+IL_", StringComparison.Ordinal)), "the frame: " + string.Join(" | ", crash.Frames!));
         True(!File.ReadAllText(Path.Combine(folder, AppRecord.FileName)).Contains(foil, StringComparison.Ordinal), "the name is not in the record");
+
+        // A compiled type of neither the product, .NET nor the UI toolkit, and text that a caller hands in as a type or a frame.
+        folder = NewFolder();
+        using (var record = new AppRecord(folder, "0.1.0"))
+        {
+            record.Write(new AppRecordLine { Event = "probe.names", ExceptionType = "Wing.Alice", CauseType = "Orca", Frames = ["Wing.Alice+IL_0000"] });
+            record.Crash(new Xunit.Sdk.XunitException("x"));
+        }
+        var written = Single(Read(folder), "probe.names");
+        Equal("unlisted unlisted unlisted", $"{written.ExceptionType} {written.CauseType} {written.Frames![0]}", "a caller's names");
+        Equal(AppRecord.Unlisted, Single(Read(folder), "app.crash").ExceptionType, "a type of another assembly");
     }
 
     private static void Off()
@@ -460,7 +547,7 @@ internal static class AppRecordTests
         string written = File.ReadAllText(Path.Combine(folder, AppRecord.FileName));
         True(!written.Contains("brief", StringComparison.Ordinal) && !written.Contains("someone", StringComparison.Ordinal), "no text value got through: " + written);
         // The session is stamped by the record, so it is the one text property that is not the planted text.
-        Equal(properties.Length - 1 + 1, written.Split(AppRecord.NotACode).Length - 1, "each text property and the frame became the mark");
+        Equal(properties.Length - 1 + 1, written.Split(AppRecord.Unlisted).Length - 1, "each text property and the frame became the mark");
         var known = typeof(AppRecordLine).GetProperties().Where(p => p.PropertyType != typeof(string)).Select(p => Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType)
             .Where(type => type != typeof(int) && type != typeof(long) && type != typeof(DateTimeOffset) && type != typeof(IReadOnlyList<string>));
         True(!known.Any(), "every other property is a number, a time or the frames");
@@ -477,15 +564,16 @@ internal static class AppRecordTests
             True(!File.ReadAllText(Path.Combine(folder, AppRecord.FileName)).Contains(foil, StringComparison.OrdinalIgnoreCase), "the foil's name is not in the record");
             return Single(Read(folder), "app.crash");
         }
-        Equal(AppRecord.NotACode, Crash(foil, () => null).Code, "a name as the code");
-        Equal(AppRecord.NotACode, Crash(foil.ToUpperInvariant(), () => null).Code, "a name in capitals as the code");
-        foreach (string name in new[] { "BELL-200", "Orca.foil", "ORCA.FOIL", "bell-200" })
-            Equal(AppRecord.NotACode, Crash(name, () => null).Code, name + " as the code");
-        Equal(AppRecord.NotACode, Crash("DOC-" + new string('A', 45), () => null).Code, "a code of 49 characters");
+        Equal(AppRecord.Unlisted, Crash(foil, () => null).Code, "a name as the code");
+        Equal(AppRecord.Unlisted, Crash(foil.ToUpperInvariant(), () => null).Code, "a name in capitals as the code");
+        foreach (string name in new[] { "BELL-200", "Orca.foil", "ORCA.FOIL", "bell-200", "WING-ALICE", "DOC-ORCA" })
+            Equal(AppRecord.Unlisted, Crash(name, () => null).Code, name + " as the code");
+        Equal(AppRecord.Unlisted, Crash("DOC-" + new string('A', 45), () => null).Code, "a code of 49 characters");
         foreach (string name in new[] { foil, "BELL-200", "Orca.foil", "orca.foil" })
-            Equal(AppRecord.NotACode, Crash("DOC-EMPTY", () => name).LastEvent, name + " as the last event");
+            Equal(AppRecord.Unlisted, Crash("DOC-EMPTY", () => name).LastEvent, name + " as the last event");
         var real = Crash("DOC-EMPTY", () => "gesture.end");
         Equal("DOC-EMPTY gesture.end", real.Code + " " + real.LastEvent, "a real code and event are kept");
+        Equal("ASSISTANT-HTTP-429", Crash("ASSISTANT-HTTP-429", () => null).Code, "the one code with a number");
         var broken = Crash("DOC-EMPTY", () => throw new InvalidOperationException(foil));
         Equal("DOC-EMPTY ", broken.Code + " " + broken.LastEvent, "a reader that fails does not cost the line");
     }
