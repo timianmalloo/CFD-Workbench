@@ -29772,7 +29772,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D.",
+      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. On 2027-01-01 both starts of 50 iterations ran to their end on the product's example wing; nothing is settled and the times do not count.",
       "tags": [
         "su2",
         "3d-wing",
@@ -29790,7 +29790,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e572837c44bf05803f142e06d4d42a1023dcd9fd954a5fc401bc5e443a1c7c2c"
+      "sourceSha256": "69d48d353eaeed5ab790eba6bba73445f3be8127f732e1a8da0ed8f7aba525f6"
     },
     {
       "id": "proof-swp-old-build",
@@ -39311,5 +39311,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "9ddd155665fab8d911d04fca1bd2818c39849800db48d29e8eea8356d62008ce"
+  "graphSha256": "fa850245c241475fcd98b6ae006e56bc4c72bb2016a3762cac17dfedeb97fca2"
 };
