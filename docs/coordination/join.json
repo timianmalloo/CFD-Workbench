@@ -11,6 +11,8 @@
     ["tools/join-ring.sh"],
     ["tools/readiness-ring.sh"],
     ["tools/join-ring.sh", "--self-test"],
+    ["tools/laptop-checks.sh", "--self-test"],
+    ["tools/desktop-daily.sh", "--self-test"],
     ["tools/readiness-ring.sh", "--self-test"],
     ["python3", "docs/ai-forward-pack/scripts/xaml-token-lint.py", "--root", ".", "src/CfdWorkbench.Desktop"],
     ["python3", "tools/check-event-subscribers.py"]

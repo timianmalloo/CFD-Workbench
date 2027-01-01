@@ -2,7 +2,7 @@
 id: forensic-review-rev4
 title: "CFD-Workbench rev4 • what reached main and where the council loses intent"
 type: doc
-status: in-review
+status: superseded
 owner: "@timianmalloo"
 tags: [forensic-review, council, foildsl, solver, handover]
 links:

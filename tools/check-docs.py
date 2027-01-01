@@ -54,6 +54,10 @@ def run_lesson_controls():
         ("check-guided-spec-ids.py", ()),
         ("trace-brief.py", ("--self-test",)),
         ("check-main-ci.py", ("--self-test",)),  # Ruling 364: a live query would block CI on itself.
+        ("ci_whole_run.py", ("--self-test",)),
+        ("ci_desktop.py", ("--self-test",)),
+        ("check-hosted-run.py", ("--self-test",)),
+        ("ci_whole_run.py", ("workflow",)),  # The job that proves the whole run is itself not in the harness matrix.
         ("check-windows-only.py", ("--self-test",)),
         ("verify-xmsg-register.py", ("--self-test",)),
         ("verify-xmsg-register.py", ()),  # Includes xmsg.check on the local register.
@@ -62,6 +66,7 @@ def run_lesson_controls():
         ("check-text-mode-hash.py", ()),
         ("check-proof-pii.py", ("--self-test",)),
         ("check-proof-pii.py", ()),
+        ("check-push-range.py", ("--self-test", "--light")),  # PUSH-RANGE: each class once; the whole self-test is a row of the readiness ring's
         ("check-proof-size.py", ("--self-test",)),
         ("check-proof-size.py", ()),
         ("check-architecture-docs.py", ("--self-test",)),  # FR-229: live check stays out of joins (line numbers move).
@@ -326,6 +331,8 @@ def main():
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")
     run(ROOT / "tools" / "check-rollup-links.py")
+    # RULINGS-VOLUMES, RULINGS-SEAL (FR-291): one planted tree for each refusal of the register.
+    run(SCRIPTS / "coord_rulings.py", "--self-test")
     # FR-028: an ADR's status matches the ruling that accepted it (superseded passes when a successor names it).
     run(ROOT / "tools" / "check-adr-status.py", "--self-test")
     run(ROOT / "tools" / "check-adr-status.py")

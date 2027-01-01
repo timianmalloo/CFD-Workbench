@@ -1827,11 +1827,14 @@ public sealed class AuthoringSession : IDisposable
     private (string Revision, string Key, object Plan)? stationMemo, removeMemo;
     /// <summary>The measurement grid of Add and Remove station. Production is 129 eta per interval x 2001 x; a test may set a coarser one before the first plan.</summary>
     internal StationGrid StationGrid { get; set; } = StationGrid.Production;
+    /// <summary>Called before each plan that is measured, and not for a stored one; a test counts the plans and slows them.</summary>
+    internal Action? StationPlanning { get; set; }
 
     private T StationPlan<T>(string revision, string key, Func<T> make) where T : class
     {
         bool remove = key.StartsWith("remove\u001f", StringComparison.Ordinal);
         lock (sync) if ((remove ? removeMemo : stationMemo) is { } memo && memo.Revision == revision && memo.Key == key && memo.Plan is T hit) return hit;
+        StationPlanning?.Invoke();
         var plan = make();
         lock (sync) { if (remove) removeMemo = (revision, key, plan); else stationMemo = (revision, key, plan); }
         return plan;
@@ -4487,9 +4490,7 @@ public sealed class AuthoringSession : IDisposable
 
             double? riderMassKg = reqDoc.Rider.Find("mass") is { } mf && mf.Quantity.TryToKg(out double rkg) ? rkg : null;
             double? hRefM = !reqDoc.Water.IsDepthUnset && reqDoc.Water.DepthRef is { } dq && dq.TryToMeters(out double dm) ? dm : null;
-            WaterRecord waterRec = string.Equals(reqDoc.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase)
-                ? DisciplinePresets.DefaultFreshWater15C
-                : DisciplinePresets.DefaultSaltWater15C;
+            WaterRecord waterRec = reqDoc.Water.ToWaterRecord();
 
             string? parentGoalId = goalStates.Count > 0 ? goalStates[^1].GoalStateId : null;
             var goalState = DisciplinePresets.BuildGoalState(

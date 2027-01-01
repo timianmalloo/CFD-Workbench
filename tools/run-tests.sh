@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run-tests.sh - build once, run every test project with dotnet test, report. Nothing else.
 #
-#   bash tools/run-tests.sh [Release|Debug] [--no-desktop]
+#   bash tools/run-tests.sh [Release|Debug] [--no-desktop] [--group=rest|--group=analysis-<k>/<n>]
 #
 # The four C# test projects are xunit v3 assemblies around console harnesses (tests/HarnessTests.cs): `dotnet test` runs each
 # harness once and reports every PASS/FAIL/SKIP line as one test, plus the harness's exit code. After one build Core and
@@ -10,17 +10,23 @@
 # run afterwards when any exist. Exit 0 when everything passed, 75 when the start is refused because a join holds the
 # machine (Ruling 410 D1; the rows are in tools/join-ring.sh --self-test), 1 otherwise.
 #
+# --group (CI, one job for each): `analysis-k/n` runs part k of n of the Analysis harness alone; `rest` runs everything else but
+# Desktop. The job `whole` of tests.yml proves that the groups were the whole run (tools/ci_whole_run.py). A run without it is whole.
+#
 # TMPDIR is set to a directory under the repository because the store tests refuse symlinked paths and a temp root can be one.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$root"
 configuration=Release
 no_desktop=0
+group=
 for arg in "$@"; do
   case "$arg" in
     Release|Debug) configuration=$arg ;;
     --no-desktop) no_desktop=1 ;;   # the Desktop harness samples pixels, focus and window geometry: it needs a real display
-    *) echo "usage: run-tests.sh [Release|Debug] [--no-desktop]"; exit 64 ;;
+    --group=rest) group=rest; no_desktop=1 ;;
+    --group=analysis-[1-9]/[1-9]) group=${arg#--group=analysis-}; no_desktop=1 ;;
+    *) echo "usage: run-tests.sh [Release|Debug] [--no-desktop] [--group=rest|--group=analysis-<k>/<n>]"; exit 64 ;;
   esac
 done
 . "$root/tools/join-ring.sh"
@@ -42,6 +48,8 @@ unset CFD_FORCE_HEAP_CORRUPTION 2>/dev/null || true
 unset CFD_COMPARE_ENCODE_TIMING 2>/dev/null || true
 unset CFD_SF2_TIMING 2>/dev/null || true
 unset CFD_VERTICES_GC_PROBE
+unset CFD_HARNESS_PART
+unset CFD_HOSTED_RUN   # it leaves the timed Desktop checks out (tools/ci_desktop.py sets it for its own children)
 for v in $(compgen -e | grep '^CFD_OWNER_STRIPPING_'); do unset "$v"; done
 # The Desktop harness's own log (SUITE-TIME, MARGIN, INFO timing lines): dotnet test prints it only when a check fails.
 export CFD_DESKTOP_HARNESS_LOG="$scratch/Desktop-harness.log"
@@ -62,6 +70,11 @@ echo "build $((SECONDS - started)) s ($configuration)"
 
 projects=(Core Desktop Analysis Cli)
 if [ "$no_desktop" -eq 1 ]; then projects=(Core Analysis Cli); echo "== CfdWorkbench.Desktop.Tests: not run (--no-desktop: needs a display)"; fi
+case "$group" in
+  "") ;;
+  rest) projects=(Core Cli); echo "== CfdWorkbench.Analysis.Tests: not run (--group=rest)" ;;
+  *) projects=(Analysis); export CFD_HARNESS_PART="$group"; echo "== only part $group of CfdWorkbench.Analysis.Tests" ;;
+esac
 # Desktop runs first beside Core alone, on half the processors; Analysis and Cli start when it ends. Core is the critical
 # path (about 7.5 min against Desktop's 2-3), so the wall does not grow. 2026-12-03, 20-core laptop: a suite child uses
 # about 1.7 cores, so the harness default (5/8, 12 slots) holds the machine at 97-99 % CPU alone. Beside all three
@@ -117,7 +130,7 @@ for index in "${!projects[@]}"; do
   fi
 done
 
-if ls "$root"/tests/test_*.py >/dev/null 2>&1; then
+if [ -z "${CFD_HARNESS_PART:-}" ] && ls "$root"/tests/test_*.py >/dev/null 2>&1; then
   py_status=0
   py -m unittest discover -s tests -p 'test_*.py' > "$scratch/python-unittest.log" 2>&1 || py_status=$?
   ran=$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$scratch/python-unittest.log" | tail -1)

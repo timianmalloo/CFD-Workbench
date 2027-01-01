@@ -1,12 +1,12 @@
 ---
 doc: INSTALL
 purpose: 'Deployment map and refresh changelog used by the portable bootstrap. For expert manual refreshes, `changes` lists the source paths and marked instruction sections to update. Preserve project-owned files and policy; the first-use path is one-line setup followed by a deliver request.'
-bundle_version: '2026.11.19.1'
-revision: 120
-counts: { lenses: 23, skills: 30, knowledge_docs: 40, templates: 29, scripts: 47 }
+bundle_version: '2026.12.31.3'
+revision: 125
+counts: { lenses: 23, skills: 31, knowledge_docs: 40, templates: 29, scripts: 49 }
 refresh_protocol: 'Compare your repo last-applied revision to the `revision` above. If it is lower, apply each entry in `changes` in order — re-copy the listed `paths` to their mapped destinations (deployment map in the body), re-apply the Copilot frontmatter wraps, and where an entry `deploy` says RE-PASTE, replace the managed blocks wholesale between their markers. Never overwrite an accumulated docs/docs-index.js.'
 changes:
-  - { type: changed, area: agy-native-swarm-coordination, paths: ['commands/prepare-for-coordination/SKILL.md', 'commands/execute-with-coordination/SKILL.md', 'commands/execute-with-coordination/reference/agy-swarm.md', 'adapters/antigravity/agy-surface.md', 'adapters/INSTALL.md'], deploy: 'Use the updated SOURCE clone: `python3 <ai-forward-clone>/pack/scripts/pack-apply.py plan --target <project>` then `python3 <ai-forward-clone>/pack/scripts/pack-apply.py apply --target <project>`. Refreshes prepare-for-coordination and execute-with-coordination (including reference/agy-swarm.md) across .claude/skills/, .agents/skills/, and .grok/skills/, refreshes .agents/rules/agy-surface.md and codex-skills.json, and updates INSTALL.md. No managed block, hook, Copilot prompt, or context-budget baseline change.', summary: 'ANTIGRAVITY NATIVE SWARM COORDINATION (`--swarm`). Extends /prepare-for-coordination (Stage 7 `agy-swarm` harness option and optional `### Swarm topology (AGY)` sub-table) and /execute-with-coordination (`--swarm` execution mode backed by progressive-disclosure `reference/agy-swarm.md`) to use Agy native swarm primitives (`workspace: "share"` for authors, `"inherit"` for read-only verifiers, `"branch"` for spikes, `swarm_wait` zero-token sleep, `monitor`/`narrator` lifecycle, `swarm model` quota failover) while enforcing `conductor-join.py` convergence before any `swarm kill`. Both SKILL.md files stay within their existing per-skill token baselines (~3,073 and ~3,373 est. tokens) with zero regression on Claude Code, Codex, Copilot, Grok, or Muse. Updates `agy-surface.md` and adds deployment/parity assertions in `tests/docs_explorer/test_antigravity_surface.py`. Counts unchanged.' }
+  - { type: changed, area: codex-identity-guard-and-compile-scope, paths: ['adapters/hooks/git-identity-guard.py', 'adapters/hooks/shell-shape-guard.py', 'adapters/hooks/dispatch.py', 'adapters/hooks/codex.hooks.json', 'adapters/hooks/README.md', 'adapters/codex/codex.md', 'adapters/managed-blocks/AGENTS.block.md', 'knowledge/agent-coordination.md', 'commands/compile/SKILL.md', 'commands/create-proposal/SKILL.md', 'commands/prepare-for-coordination/SKILL.md', 'commands/execute-with-coordination/reference/co-s0.md', 'scripts/audit-log.py', 'scripts/dream.py', 'scripts/session-profile.py', 'scripts/pack-apply.py', 'scripts/harness-eval.py', 'context-budget.json', 'adapters/INSTALL.md'], deploy: 'Use the updated SOURCE clone: `python3 <ai-forward-clone>/pack/scripts/pack-apply.py plan --target <project>` then `python3 <ai-forward-clone>/pack/scripts/pack-apply.py apply --target <project>`. RE-PASTE the AGENTS managed block. CODEX NEEDS ONE APPROVAL: a .codex/hooks.json that already runs the lease guard gains one entry (matcher Bash); open Codex in the project and approve it in /hooks, because Codex skips it until then. No file is created where there is none.', summary: 'Codex now runs the git-identity guard and the shell-shape guard (no heredoc, no pipe before git commit or push) on every shell call, through one entry. Prompt compiling (CO-S0) is required for large or multi-agent work only (tier T2, a fan-out cap of 2 or more, or the two coordination skills) and optional elsewhere; `audit-log.py selfcheck --gate` fails covered work that skipped it, and the dream miner and profiler count only that work.' }
 ---
 
 ## Changelog — what changed since the last version
@@ -21,6 +21,51 @@ changes:
 So at any moment: the frontmatter `changes` = the latest delta (the refresh guide), and this section = the full rolling history.
 
 ### Prior revisions
+
+<details>
+<summary>Revision 124 — 31 December 2026 — the controls dream drm-0011 asked for</summary>
+
+```yaml
+changes:
+  - { type: changed, area: dream-0011-controls, paths: ['adapters/hooks/shell-shape-guard.py', 'adapters/hooks/dispatch.py', 'adapters/hooks/heartbeat.py', 'adapters/hooks/README.md', 'adapters/antigravity/agy-surface.md', 'adapters/grok/grok-surface.md', 'scripts/coord-core.py', 'scripts/conductor-join.py', 'scripts/dream.py', 'scripts/pack-apply.py', 'scripts/harness-eval.py', 'knowledge/no-guessing-protocol.md', 'knowledge/end-to-end-integrity.md', 'templates/proof-pack.template.md', 'commands/addpacktorepo/SKILL.md', 'commands/execute-with-coordination/reference/', 'adapters/INSTALL.md'], deploy: 'Use the updated SOURCE clone: `python3 <ai-forward-clone>/pack/scripts/pack-apply.py plan --target <project>` then `python3 <ai-forward-clone>/pack/scripts/pack-apply.py apply --target <project>`. NEW REFUSAL: on Claude Code, Copilot, Grok and Antigravity a shell heredoc, or a pipeline followed by && and git commit or push, is now refused; write a file and run it. The guard reads the command text, not a script it runs. No hook config changes: the dispatcher runs the new guard. A project with its own copy of the heredoc hook can remove it. Optional: name `load_bearing` paths in docs/coordination/join.json to require a second model review at the join.', summary: 'The controls dream drm-0011 asked for. A shell-shape guard makes CT27 mechanical. Two spellings of one path (`./a`, `a//b`, an absolute path) or a claim that only overlaps an `--except` no longer give two sessions one lease; a path outside the checkout is refused (COORD-CLAIM-OUTSIDE). A write the host carried out after a refusal is recorded (`refusal-not-honoured`) and counted by `coord metrics`, on hosts with a post-tool event (not Grok). The dream miner reads six register entry forms, names what it could not read, and stops when that is most of the register. A join over a load-bearing path names two different models (exit 15). Grok 1.0.122 writes new files with a tool named `write` that the installed lease guard did not match: a refresh adds it to a matcher the pack emitted and leaves an edited one alone. The Codex eval hooks keep one approval across runs. Citations are read for support, a changed limit carries a sweep receipt, and an empty output is a void run. No trust, permission, identity or model change.' }
+```
+</details>
+
+<details>
+<summary>Revision 123 — 31 December 2026 — two sessions are never both granted one lease</summary>
+
+```yaml
+changes:
+  - { type: changed, area: claim-double-grant, paths: ['scripts/coord-core.py', 'adapters/INSTALL.md'], deploy: 'Use the updated SOURCE clone: `python3 <ai-forward-clone>/pack/scripts/pack-apply.py plan --target <project>` then `python3 <ai-forward-clone>/pack/scripts/pack-apply.py apply --target <project>`. One script changes. Update every checkout that shares a coordination record together: a session on the old script can still be granted a lease that a session on the new one holds.', summary: 'Two sessions that claimed one path at the same moment could both be told `granted` (5 of 60 two-way races). `coord claim` now reads the record again after it appends and withdraws when another live lease overlaps: exit 3, code COORD-CLAIM-RACED, and the message says to claim again. Both may withdraw; no two are granted. A record that becomes unreadable during a claim grants nothing (exit 4). No hook, permission, trust, identity or model change.' }
+```
+</details>
+
+<details>
+<summary>Revision 122 — 30 December 2026 — write guards on Copilot and Antigravity, AGENTS.md size limit, claims register</summary>
+
+```yaml
+changes:
+  - { type: changed, area: host-reply-vocabulary-size-limit-and-claims, paths: ['scripts/coord-core.py', 'scripts/pack-apply.py', 'scripts/context-budget.py', 'scripts/prove.py', 'adapters/hooks/dispatch.py', 'adapters/hooks/reread-guard.py', 'adapters/hooks/git-identity-guard.py', 'adapters/hooks/agy.ai-forward-hooks.json', 'adapters/hooks/README.md', 'adapters/antigravity/agy-surface.md', 'adapters/managed-blocks/AGENTS.block.md', 'context-budget.json', 'adapters/INSTALL.md'], deploy: 'Use the updated SOURCE clone: `python3 <ai-forward-clone>/pack/scripts/pack-apply.py plan --target <project>` then `python3 <ai-forward-clone>/pack/scripts/pack-apply.py apply --target <project>`. RE-PASTE the AGENTS managed block (10 KB shorter; same rules, detail in the cited standards). Update the hook scripts and .agents/hooks.json together. An existing Antigravity ownership guard with the shipped matcher gets the current tool names; an edited matcher or command is kept, and no guard is switched on. Then run `harness-eval.py run --record` to see it work on your host versions. `context-budget.py prefix --gate` now fails when AGENTS.md is over 22,000 bytes.', summary: 'Two hosts had no working write guard. Copilot CLI 1.0.98 ignored a deny sent only inside hookSpecificOutput: the reply now carries it at the top level. Antigravity 1.6.5 renamed its file tools: the guards and the parser read the new names, the git-identity guard runs there, and no pack hook approves a shell command. AGENTS.md is under the size Antigravity cuts at. prove.py records claims whose standing is computed from an oracle that was seen to fail. No trust, permission, identity or model change.' }
+```
+</details>
+
+<details>
+<summary>Revision 121 — 30 December 2026 — live harness conformance evals (/harness-evals)</summary>
+
+```yaml
+changes:
+  - { type: added, area: harness-conformance-evals, paths: ['commands/harness-evals/', 'adapters/copilot/prompts/harness-evals.prompt.md', 'scripts/harness-eval.py', 'adapters/managed-blocks/AGENTS.block.md', 'context-budget.json', 'OVERVIEW.md', 'adapters/INSTALL.md'], deploy: 'Use the updated SOURCE clone: `python3 <ai-forward-clone>/pack/scripts/pack-apply.py plan --target <project>` then `python3 <ai-forward-clone>/pack/scripts/pack-apply.py apply --target <project>`. Adds the harness-evals skill on every surface and scripts/harness-eval.py; RE-PASTE the AGENTS managed block (skill list). No hook, permission, trust, identity or model change. Optional, once per machine: run `harness-eval.py trust` and grant trust yourself on Codex, Grok and Muse.', summary: 'Live conformance evals for Claude Code, Codex, Copilot CLI, Grok Build, Antigravity and Muse: ten evals scored from files, hook records and event streams, a receipt per host version, a stale check that costs no model call, and a planted fault for every eval. First receipts show Copilot CLI 1.0.98 ignoring the ownership deny and Antigravity 1.6.6 outside the pack tool vocabulary; the repairs are planned in docs/plans/harness-conformance-hardening.md and are NOT in this revision.' }
+```
+</details>
+
+<details>
+<summary>Revision 120 — 19 November 2026 — Antigravity native swarm coordination (--swarm)</summary>
+
+```yaml
+changes:
+  - { type: changed, area: agy-native-swarm-coordination, paths: ['commands/prepare-for-coordination/SKILL.md', 'commands/execute-with-coordination/SKILL.md', 'commands/execute-with-coordination/reference/agy-swarm.md', 'adapters/antigravity/agy-surface.md', 'adapters/INSTALL.md'], deploy: 'Use the updated SOURCE clone: `python3 <ai-forward-clone>/pack/scripts/pack-apply.py plan --target <project>` then `python3 <ai-forward-clone>/pack/scripts/pack-apply.py apply --target <project>`. Refreshes prepare-for-coordination and execute-with-coordination (including reference/agy-swarm.md) across .claude/skills/, .agents/skills/, and .grok/skills/, refreshes .agents/rules/agy-surface.md and codex-skills.json, and updates INSTALL.md. No managed block, hook, Copilot prompt, or context-budget baseline change.', summary: 'ANTIGRAVITY NATIVE SWARM COORDINATION (`--swarm`). Extends /prepare-for-coordination (Stage 7 `agy-swarm` harness option and optional `### Swarm topology (AGY)` sub-table) and /execute-with-coordination (`--swarm` execution mode backed by progressive-disclosure `reference/agy-swarm.md`) to use Agy native swarm primitives (`workspace: "share"` for authors, `"inherit"` for read-only verifiers, `"branch"` for spikes, `swarm_wait` zero-token sleep, `monitor`/`narrator` lifecycle, `swarm model` quota failover) while enforcing `conductor-join.py` convergence before any `swarm kill`. Both SKILL.md files stay within their existing per-skill token baselines (~3,073 and ~3,373 est. tokens) with zero regression on Claude Code, Codex, Copilot, Grok, or Muse. Updates `agy-surface.md` and adds deployment/parity assertions in `tests/docs_explorer/test_antigravity_surface.py`. Counts unchanged.' }
+```
+</details>
 
 <details>
 <summary>Revision 119 — 26 October 2026 — upstream consumer fixes (join R2, loaders, regen, rollup, POSIX names, craft gate)</summary>
@@ -490,13 +535,13 @@ It emits a `python interpreter` check that names the exact substitution to use, 
 |---|---|---|---|---|
 | Rules of the Road (the always-on rules) | `CLAUDE.md` (link to it) + `.claude/` | `AGENTS.md` | `AGENTS.md` (native) + `.grok/rules/grok-surface.md` (path map only — not a copy of the block) | `AGENTS.md` (native) + `.agents/rules/agy-surface.md` (path map only) |
 | Knowledge docs (`knowledge/*.md`, plus the existing pack) | `.claude/knowledge/` or repo `docs/` referenced from `CLAUDE.md` | `.github/instructions/*.instructions.md` with `applyTo` globs | **shared** `.claude/knowledge/` — do **not** wrap into `.grok/rules/` (CTX-B) | **shared** `.claude/knowledge/` — read on-demand via `view_file` (CTX-B) |
-| The 30 skills (`commands/<name>/SKILL.md` + `reference/*.md`) | `.claude/skills/<name>/` — the **whole directory**: the contract plus the stage files it reads on demand | `.github/prompts/<name>.prompt.md` (wrapper that carries the same flow); Copilot CLI also reads `.claude/skills/` | `.grok/skills/<name>/` (same SKILL.md). Claude-compat (default on) also discovers `.claude/skills/`; `.grok/skills/` wins on name. Pack `/implement` overrides Grok's bundled implement in a pack-installed repo — intended. | `.agents/skills/<name>/` (same SKILL.md) + `.agents/skills.json` (explicit path declaration) |
+| The 31 skills (`commands/<name>/SKILL.md` + `reference/*.md`) | `.claude/skills/<name>/` — the **whole directory**: the contract plus the stage files it reads on demand | `.github/prompts/<name>.prompt.md` (wrapper that carries the same flow); Copilot CLI also reads `.claude/skills/` | `.grok/skills/<name>/` (same SKILL.md). Claude-compat (default on) also discovers `.claude/skills/`; `.grok/skills/` wins on name. Pack `/implement` overrides Grok's bundled implement in a pack-installed repo — intended. | `.agents/skills/<name>/` (same SKILL.md) + `.agents/skills.json` (explicit path declaration) |
 | Thin command entry points | *(none - Claude Code auto-discovers `.claude/skills/*/SKILL.md` by description)* | `.github/prompts/<name>.prompt.md` | slash `/<name>` from `.grok/skills/` (and `.claude/skills/` when Claude-compat is on) | slash `/<name>` or auto-discovery from `.agents/skills/` |
 | Peer agents (orchestrator, product-strategist, domain-researcher) | `.claude/agents/<name>.md` | `.github/agents/<name>.agent.md` | `.grok/agents/<name>.md` — spawn with `spawn_subagent`, `subagent_type` = persona `name` | inline turn / `invoke_subagent` (`self`) / `define_subagent` from `.claude/agents/<name>.md` |
 | Adversary agents (the existing 11) | `.claude/agents/<name>.md` | `.github/agents/<name>.agent.md` | `.grok/agents/<name>.md` (`*_agent` suffix stripped, `tools:` stripped) | inline turn / `invoke_subagent` (`self`) / `define_subagent` from `.claude/agents/<name>.md` |
 | Templates (`templates/*`, 29 top-level templates) | `docs/ai-forward-pack/templates/` (referenced by skills) | same shared files | same shared files | same shared files |
 | Script bundle (`scripts/*` — stdlib-only Python tools plus dependency-free `docs-explorer-core.js`) | `docs/ai-forward-pack/scripts/` (`docs-graph.py` owns graph mechanics + bounded grounding packets; `docs-explorer-core.js` owns deterministic browser state/layout; `audit-log.py`/`prompt-log.py` own history/reuse; `design-lint.py` checks design-language references; Python tools need Python 3.8+) | same (shared) | same (shared) | same (shared) |
-| Hooks (`adapters/hooks/*`) §1.4 | `docs/ai-forward-pack/hooks/reread-guard.py` + `session-start.py` + `mail-doorbell.py` + `heartbeat.py` + `owner-review-gate.py` + `git-identity-guard.py` (PK-07's mechanical control) + merge `claude-code.settings.hooks.json` into `.claude/settings.json` | the same scripts + `copilot.ai-forward-hooks.json` → `.github/hooks/ai-forward.json` (`git-identity-guard.py` included) | the same scripts + `grok.ai-forward-hooks.json` → `.grok/hooks/ai-forward.json` (`git-identity-guard.py` included; requires folder trust) | the same scripts + `agy.ai-forward-hooks.json` → `.agents/hooks.json` (`git-identity-guard.py` NOT wired — its PreToolUse deny contract is unverified for agy; PK-07 stays prose-only there) |
+| Hooks (`adapters/hooks/*`) §1.4 | `docs/ai-forward-pack/hooks/reread-guard.py` + `session-start.py` + `mail-doorbell.py` + `heartbeat.py` + `owner-review-gate.py` + `git-identity-guard.py` (PK-07's mechanical control) + `shell-shape-guard.py` (CT27's) + merge `claude-code.settings.hooks.json` into `.claude/settings.json` | the same scripts + `copilot.ai-forward-hooks.json` → `.github/hooks/ai-forward.json` (`git-identity-guard.py` included) | the same scripts + `grok.ai-forward-hooks.json` → `.grok/hooks/ai-forward.json` (`git-identity-guard.py` included; requires folder trust) | the same scripts + `agy.ai-forward-hooks.json` → `.agents/hooks.json` (`git-identity-guard.py` included since revision 122) |
 | CI reference workflow (`ci/docs-health.yml`) | `.github/workflows/docs-health.yml` (optional but recommended — gates PRs on graph health) | same (shared) | same (shared) | same (shared) |
 | Pack regression suite (`evals/`) | **not deployed** — pack-maintenance tooling; lives wherever you maintain the pack source | — | — | — |
 | Pack docs (`README`, `OVERVIEW`, `research-synthesis`, this file) | `docs/ai-forward-pack/` | same (shared) | same (shared) | same (shared) |
@@ -670,10 +715,10 @@ Antigravity (`agy`) loads root `AGENTS.md` as its primary project rule set and a
 |---|---|
 | `.agents/skills/<name>/` | Whole skill directory (same `SKILL.md` + `reference/` as Claude Code / Grok) |
 | `.agents/skills.json` | Explicit skill manifest pointing to all `.agents/skills/*/SKILL.md` files |
-| `.agents/hooks.json` | PreToolUse re-read guard + PreInvocation session-start marker (`--host agy`) |
+| `.agents/hooks.json` | PreToolUse re-read and git-identity guards + PreInvocation session-start marker (`--host agy`) |
 | `.agents/rules/agy-surface.md` | Path map only (`AGENTS.md` → `.agents/rules/agy-surface.md`). **Never** copy knowledge docs here — Antigravity loads rule files into turn context. |
 
-Knowledge stays at `.claude/knowledge/` (one shared copy), read on-demand via `view_file`. Personas are defined in `.claude/agents/*.md` and can be enacted inline, spawned via `invoke_subagent` (`self`), or declared via `define_subagent`.
+Knowledge stays at `.claude/knowledge/` (one shared copy), read on-demand via `read_file`. Personas are defined in `.claude/agents/*.md` and can be enacted inline, spawned via `invoke_subagent` (`self`), or declared via `define_subagent`.
 
 `pack-doctor.py` reports an Antigravity (`.agents/{skills,hooks,rules}`) surface check.
 
@@ -693,7 +738,7 @@ notation, not custom Codex slash commands. The CLI/IDE `/skills` picker also wor
 | Scripts and templates | `docs/ai-forward-pack/scripts/` and `templates/`, invoked/read by workflows |
 | Codex guide | `adapters/codex/codex.md` → `docs/ai-forward-pack/codex.md` |
 | Readiness inventory | Derived from `commands/` → `docs/ai-forward-pack/codex-skills.json`; pack-owned names and relative companion paths |
-| Hooks | Other hosts' hook configurations do not install Codex hooks; use explicit workflow audit commands |
+| Hooks | Other hosts' hook configurations do not install Codex hooks; use explicit workflow audit commands. A `.codex/hooks.json` that runs our lease guard gains the git-identity guard (revision 125) |
 
 Both `pack-apply.py` and source-repo `sync-pack.ps1` deploy this surface. Run
 `pack-doctor.py` after install/update. Its Codex check is filesystem readiness,

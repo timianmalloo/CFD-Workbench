@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using CfdWorkbench.Core;
@@ -44,6 +45,11 @@ public static class ShellModelTests
                 throw new Exception("a slow frame at load 90 did not end in READINESS-MISS: " + loaded);
             if (DesktopChecks.Outcome("X", () => DesktopChecks.RequireFrameBudget("X", 20, 33, 90, unix)) != "PASS X")
                 throw new Exception("a fast frame did not pass");
+            // Three samples of 4 ms at loads 1, 2 and 3 against 3 ms: two failures decide, and the miss of the third does not take them away.
+            double[] loads = [1, 2, 3];
+            int sample = 0;
+            string judged = DesktopChecks.Outcome("X", () => LaptopChecks.MedianOfThree("X", () => DesktopChecks.RequireFrameBudget("X", 4, 3, loads[sample++], 3.0, failsAtGate: false)));
+            if (!judged.StartsWith("FAIL X 2 of 3", StringComparison.Ordinal)) throw new Exception("two failures and a miss gave: " + judged);
         });
         // Track N2 (C2), red-first: a planted frame that spins every processor for 60 ms. The load is recorded on every OS, and
         // on Windows it leaves out the harness's own CPU (own_cpus shows the spin), so at a quiet load the frame FAILs rather

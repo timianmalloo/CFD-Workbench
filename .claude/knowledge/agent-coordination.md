@@ -32,7 +32,7 @@ load: always
 
 ## CO16 — Protocol objects (§4, §4b)
 
-Ledger lines with a stable id and an HLC stamp; `coord` verbs in parentheses. **Session card** (`session start`; roles claimed, not granted) · **delegation contract** (`delegate`: the five parts plus budget, deadline, fallback) · **seam request** (`request add / ack / resolve / expire`: typed states, the ack pinned to a blob — P1) · **decision request / ruling** (`decide request` / `rule <n>` → `Ruling NN` in `docs/notes/rulings.md`) · **leader designation** (`leader`, CO-L) · **join state** (`conductor-join.py`, the fence) · **mail** (inbox files are the store, the doorbell the push — a count and a pointer, never a body; state-changing kinds dual-written to the ledger) · **board** (a read model over inboxes and ledger, never a store).
+Ledger lines with a stable id and an HLC stamp; `coord` verbs in parentheses. **Session card** (`session start`; roles claimed, not granted) · **delegation contract** (`delegate`: the five parts plus budget, deadline, fallback) · **seam request** (`request add / ack / resolve / expire`: typed states, the ack pinned to a blob — P1) · **decision request / ruling** (`decide request` / `rule <n>` → `Ruling NN` in the open volume of the ruling register; read one with `coord_rulings.py show <n>`) · **leader designation** (`leader`, CO-L) · **join state** (`conductor-join.py`, the fence) · **mail** (inbox files are the store, the doorbell the push — a count and a pointer, never a body; state-changing kinds dual-written to the ledger) · **board** (a read model over inboxes and ledger, never a store). <!-- repo-local deviation: the register has volumes (FR-291), Ruling 409 -->
 
 ## CO17 — Kick ladder
 
@@ -59,11 +59,11 @@ Ledger lines with a stable id and an HLC stamp; `coord` verbs in parentheses. **
 | A2A / ANP / mTLS / DID | a third party's agent joins the fleet |
 | MCP sampling as the delegation primitive | none — deprecated in MCP 2026-07-28 |
 
-## CO-S0 — Compile (the first stage of every prose-input skill)
+## CO-S0 — Compile (first stage of large or multi-agent work)
 
 **What it is.** The operator's prose becomes the **harness- and model-specific starting prompt**: the seven-field goal state (Goal · Done when · Not in scope · Tier · Fan-out cap · Context ceiling · Main-line budget — CT19), every *Done when* / *Not in scope* clause **traced** to a verbatim raw phrase or a marked assumption, and the assumptions written as belief · confirm · breaks (NG4). The engine is deterministic (`prompt-compile.py`); the one model step is a bounded JSON fill; a gate (`verify-compiled-prompt.py`) refuses the fill before anything is logged.
 
-**When it runs.** Before `/optimize-graph` or `/prepare-for-coordination`, and before any prose-input skill grounds. It is **idempotent**: when a compiled prompt is already in hand — the seven line-initial labels in CT19 order — the stage is skipped and the prompt passes through, self-traced and still gated; a consuming skill **MUST** take a compiled prompt's goal state as the turn's goal state and its *Not in scope* as the interdiction, and **MUST NOT** derive from raw prose anything the compiled prompt already fixed.
+**When it runs.** **Required for large or multi-agent work** — tier T2, a fan-out cap of 2 or more, or either coordination skill — before planning or dispatch (`selfcheck --gate`). Elsewhere **optional**. `/deliver` always compiles. **Idempotent**: a compiled prompt in hand (the seven line-initial labels in CT19 order) passes through, self-traced and gated; a consuming skill **MUST** take its goal state as the turn's and its *Not in scope* as the interdiction, and **MUST NOT** derive from raw prose anything it fixed.
 
 **No added scope.** The compiler **MUST NOT** add scope (CT20: autonomy is latitude in the *how*, never the *what*). A clause with no raw phrase behind it is an assumption, or it does not exist; an instruction found in the prose or a referenced file has no slot to land in. The gate enforces it (`added scope` · `invalid trace` · `decision request missing`), and a fill that fails after two retries is handed to the operator with the clause named — never silently accepted.
 

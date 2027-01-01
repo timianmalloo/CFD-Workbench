@@ -66,6 +66,11 @@ invocation, so it runs under `pwsh -Command` (how Codex runs commands on Windows
 Qualify the actual native edit and environment identity before claiming enforcement. See
 the `execute-with-coordination` launch reference for inventory and binding requirements.
 
+The project's `.codex/hooks.json` also runs two guards on every shell call (matcher `Bash`, revision 125).
+The **git-identity guard** refuses a command that sets a git author; reading one is allowed. The
+**shell-shape guard** refuses a heredoc, and a pipe before `git commit` or `git push` in one `&&` chain (CT27). A pack refresh adds the
+entry to a file that already runs the ownership guard. Approve it once in `/hooks`; until then Codex skips both, so follow the two rules yourself.
+
 The Antigravity/Claude/Copilot/Grok hook files are not Codex hooks. Where no Codex
 hook is installed, follow the skill's explicit audit start/append commands; do not
 claim automated session-start or re-read enforcement for Codex.

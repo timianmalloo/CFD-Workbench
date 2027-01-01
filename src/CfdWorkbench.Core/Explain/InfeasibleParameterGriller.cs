@@ -73,7 +73,8 @@ public sealed record InfeasibleGrillInput(
     double? TipTaperRatio = null,
     double? WashoutDeg = null,
     IReadOnlyList<string>? FailureSummaries = null,
-    bool PreferImperialDisplay = false);
+    bool PreferImperialDisplay = false,
+    WaterRecord? Water = null);
 
 /// <summary>Ordered parameter-tradeoff walkthrough generated deterministically from physics bottlenecks.</summary>
 public sealed record InfeasibleGrillPlan(
@@ -104,8 +105,6 @@ public static class InfeasibleParameterGriller
     public const string OtherOptionId = "opt-other";
 
     private const double Gravity = 9.80665;
-    private const double SaltRho = 1025.0;
-    private const double SaltNu = 1.05e-6;
     private const double KnotsToMps = 0.5144444444444445;
     private const double PoundsPerKg = 2.2046226218487757;
     private const double PumpedLoadFactor = WingfoilOutlineCatalog.PumpedHandWingLoadFactor; // 0.82
@@ -174,7 +173,8 @@ public static class InfeasibleParameterGriller
             TipTaperRatio: taper,
             WashoutDeg: washoutDeg,
             FailureSummaries: combinedFailures,
-            PreferImperialDisplay: preferImperialDisplay);
+            PreferImperialDisplay: preferImperialDisplay,
+            Water: request.Water ?? compiled?.Water);
     }
 
     public static InfeasibleGrillInput FromFoilReq2(
@@ -219,7 +219,8 @@ public static class InfeasibleParameterGriller
             TipTaperRatio: 0.28,
             WashoutDeg: -1.5,
             FailureSummaries: failures,
-            PreferImperialDisplay: preferImperialDisplay);
+            PreferImperialDisplay: preferImperialDisplay,
+            Water: document.Water.ToWaterRecord());
     }
 
     public static InfeasibleGrillPlan BuildPlan(InfeasibleGrillInput input)
@@ -254,7 +255,8 @@ public static class InfeasibleParameterGriller
         // against modern HM/UHM benchmarks (650-700 cm² for 90 kg rider) so area suggestions stay compact instead of ballooning to 950-1,100 cm².
         double effectiveReleaseKn = Math.Max(takeoffKn, 10.4);
         double vTakeoffMps = effectiveReleaseKn * KnotsToMps;
-        double qTakeoff = 0.5 * SaltRho * vTakeoffMps * vTakeoffMps;
+        var water = input.Water ?? DisciplinePresets.DefaultSaltWater15C;
+        double qTakeoff = 0.5 * water.Rho * vTakeoffMps * vTakeoffMps;
         double effectivePumpedLoadN = totalLoadN * PumpedLoadFactor;
         double requiredClTakeoff = effectivePumpedLoadN / Math.Max(1.0, qTakeoff * areaM2);
 
@@ -263,7 +265,7 @@ public static class InfeasibleParameterGriller
             input.RiderMassKg,
             input.GearMassKg,
             takeoffKn,
-            0.5 * (minAr + maxAr));
+            0.5 * (minAr + maxAr), water: water);
 
         double physicsSuggestedCm2 = (effectivePumpedLoadN / Math.Max(1.0, qTakeoff * SafeTakeoffClCeiling)) * 10_000.0;
         double benchmarkFloorCm2 = Math.Max(benchmarkPrior.RecommendedAreaTargetCm2, 725.0);
@@ -273,14 +275,14 @@ public static class InfeasibleParameterGriller
         double suggestedAreaCm2 = Math.Clamp(RoundToStep(rawSuggestedAreaCm2, 15.0), 450.0, 2400.0);
 
         double vTopMps = topKn * KnotsToMps;
-        double qTop = 0.5 * SaltRho * vTopMps * vTopMps;
+        double qTop = 0.5 * water.Rho * vTopMps * vTopMps;
         double requiredClTop = totalLoadN / Math.Max(1.0, qTop * areaM2);
-        double sigmaTop = (101_325.0 + SaltRho * Gravity * depthM - 2_338.0) / Math.Max(1.0, qTop);
+        double sigmaTop = (DisciplinePresets.StandardAtmospherePa + water.Rho * Gravity * depthM - water.Pv) / Math.Max(1.0, qTop);
 
         double meanChordM = areaM2 / Math.Max(0.2, spanM);
         double rootChordM = 2.0 * meanChordM / (1.0 + taper);
         double tipChordM = rootChordM * taper;
-        double reTipTakeoff = (vTakeoffMps * tipChordM) / SaltNu;
+        double reTipTakeoff = (vTakeoffMps * tipChordM) / water.Nu;
 
         var questions = new List<InfeasibleGrillQuestion>();
         var bottlenecks = new List<string>();
@@ -426,7 +428,7 @@ public static class InfeasibleParameterGriller
 
         if (reTipTakeoff < MinSafeTipReynolds || taper < 0.26)
         {
-            double minTipChordM = (MinSafeTipReynolds * SaltNu) / Math.Max(1.0, vTakeoffMps);
+            double minTipChordM = (MinSafeTipReynolds * water.Nu) / Math.Max(1.0, vTakeoffMps);
             double suggestedTaper = Math.Clamp(Math.Round(Math.Max(0.28, minTipChordM / Math.Max(0.08, rootChordM)), 2), 0.26, 0.45);
             bool suggestTaperChange = suggestedTaper >= taper + 0.015;
             var taperOpts = new List<InfeasibleGrillOption>();
@@ -634,7 +636,7 @@ public static class InfeasibleParameterGriller
 
         var notes = new List<string>
         {
-            $"Total rider + gear load evaluated: {forceDisplay} ({Fmt(totalLoadN, "0")} N) in salt water at {Fmt(cruiseKn, "0.#")} kn cruise."
+            $"Total rider + gear load evaluated: {forceDisplay} ({Fmt(totalLoadN, "0")} N) in {(input.Water is null ? "default " : "")}{(water.SalinityGPerKg > 0 ? "salt" : "fresh")} water at {Fmt(water.TemperatureC, "R")} °C, {Fmt(cruiseKn, "0.#")} kn cruise."
         };
         if (input.FailureSummaries is { Count: > 0 })
         {
@@ -865,14 +867,15 @@ public static class InfeasibleParameterGriller
         double totalKg = Math.Max(35.0, riderKg + gearKg);
         double totalLoadN = totalKg * Gravity;
         double vTakeoffMps = takeoffKn * KnotsToMps;
-        double qTakeoff = 0.5 * SaltRho * vTakeoffMps * vTakeoffMps;
+        var water = baseInput.Water ?? DisciplinePresets.DefaultSaltWater15C;
+        double qTakeoff = 0.5 * water.Rho * vTakeoffMps * vTakeoffMps;
         double clSteadyTakeoff = totalLoadN / Math.Max(1.0, qTakeoff * areaM2);
         double clPumpedTakeoff = (totalLoadN * PumpedLoadFactor) / Math.Max(1.0, qTakeoff * areaM2);
 
         double meanChordM = areaM2 / Math.Max(0.2, spanM);
         double rootChordM = 2.0 * meanChordM / (1.0 + taper);
         double tipChordM = rootChordM * taper;
-        double reTip = (vTakeoffMps * tipChordM) / SaltNu;
+        double reTip = (vTakeoffMps * tipChordM) / water.Nu;
 
         var remainingWarnings = new List<string>();
         if (clPumpedTakeoff > HardTakeoffClCeiling)
@@ -928,7 +931,8 @@ public static class InfeasibleParameterGriller
             TargetAreaM2: areaM2,
             Taper: taper,
             TargetWashoutDeg: changedWashout,
-            TargetRootThicknessPercent: changedRootTc);
+            TargetRootThicknessPercent: changedRootTc,
+            Water: baseInput.Water);
 
         var cmd = new StringBuilder();
         cmd.Append("/wing council");

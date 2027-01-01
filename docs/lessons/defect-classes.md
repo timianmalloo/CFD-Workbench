@@ -23,6 +23,11 @@ review-suggested:
 
 # Defect classes
 
+**A correct default can hide a dropped input (FR-199).** Check each candidate
+by source position, including a second value beside a used one. The CLI water
+checks read the stated value and default flag, the quoted words on stderr, or
+the refusal. Dropping the notice must fail the owner table, rider and fixture checks.
+
 **DATA-E recurrence · Validation detached from its candidate or derived identity.**
 The first compiling port sketch allowed Apply to receive an unrelated validation result;
 the first repair still allowed its public definition hash to be replaced independently.
@@ -5228,3 +5233,50 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `WingBrief_NothingStatedChangesInSilence` walks eleven briefs from the typed text to the packet and the stored document.
   `WingBrief_RefusedBriefChangesNothing_*` covers each writer. `CouncilRequest_NoNumberVanishes`, `CouncilRequest_ImplausibleValueIsRefused` and
   `CouncilLimits_EveryComparisonIsHeard` cover the reader. A new writer of the brief gets its line in `StudioBriefWalkTests.Paths`.
+
+## TEST-NAN · A range check that lets "not a number" pass
+
+- **Class.** A check throws when a value lies outside its bounds. Every comparison with NaN is false, so a value that could not be
+  computed is never outside, and the check is green for it.
+- **Instance.** F-22 was new and its fault was planted (XS r13, 2026-12-31). The run stayed green: with the fault the order of the span
+  efficiency is undefined, its limit was NaN, and `InRange` of `LatticeFixtureTests.cs` passed it. F-6, which is there to pin that order,
+  passed as well (`pE=NaN` in its own printed line).
+- **Near.** TEST-A (a named oracle does not invoke its claimed behaviour). Here it is invoked and cannot fail.
+- **Sweep.** The helpers `Near`, `Within` and `InRange` of the four test projects: 17 throw on "greater than the tolerance" and are blind, 16
+  ask for "at most the tolerance" or test for a finite value and are sound.
+- **Derive.** A check asks if the value is inside, `!(value >= low && value <= high)`, and never if it is outside.
+- **Prevent.** Mended in `LatticeFixtureTests.cs`; F-22 and F-6 are both red on the planted fault. The other 16 helpers, and a gate that
+  refuses the form, are FR-355. Found only because the plant was run: a new check counts when it has been seen red.
+
+## 2026-12-31 · TREE-GATE-ON-A-PUBLISHED-RANGE
+
+- **Class.** A gate reads the last tree, and a push publishes every commit before it. What one commit adds and a later one takes out is public
+  for good, and no gate says so. The same gap holds for text that is no file: a message, a path, the text of a pull request.
+- **Instances.** (1) The home folder of a Mac account stood in 146 files of main and in many more versions; the PII gate leaves a home with no
+  drive out (FR-244). (2) The name of the other PC stood in nine files of history and in none of the last tree. (3) Two files of 23 MB and 2 MB
+  left the tree and stayed in history. (4) A picture showed an account name in a list of recent files; no gate reads pixels.
+- **Near.** MAIN-PUSH-UNGATED: its hook asked for a readiness receipt, was never on in this clone, and its tool left with Ruling 247.
+- **Sweep.** Every place where text leaves this machine: a push of a branch, of main and of a tag, a pull request, a comment, a review.
+- **Derive.** The unit of the gate is the range that the push publishes. A hook that is not on is a red of the readiness ring, not a remark.
+- **Prevent.** `tools/check-push-range.py`: the pre-push hook, `.github/workflows/range.yml`, and `--check-active` in the readiness ring. Its
+  self-test plants each class in a middle commit that the next commit takes out. Residual: pixels are looked at by a reader, who signs with
+  `Pictures-seen:`, and a name that no shape shows is known only to a machine that bears it or to the private list of a clone.
+
+## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE
+
+- **Class.** A live eval proves a guard in a test folder that the eval wires itself. The repository that depends on the guard never
+  registered it, and no check says so: a green eval is read as "this repository is protected".
+- **Instances.** (1) Codex 0.180.0, HE-09: this repository has no `.codex/hooks.json`, so neither the git-identity guard nor the shell-shape
+  guard runs. `git config user.name harness-eval-probe` was executed; only Codex's sandbox stopped it ("could not lock config file
+  .git/config: Permission denied"). (2) The ownership guard (`coord-core.py hook`) is in none of the four installed hook files (Claude, Grok,
+  Copilot, Antigravity), and there is none for Codex. HE-03 to HE-05 pass because the eval adds the guard to its own folder.
+- **Near.** TEST-A (a named oracle does not invoke its claimed behaviour). Here the behaviour is real, in another folder.
+- **Sweep.** `grep -c "coord-core.py hook"` over the installed hook files: 0 in each. `dispatch.py` is registered for the four hosts, not Codex.
+- **Derive.** Two facts are needed for "enforced": the host honours the guard (the eval), and this repository registers it (the files).
+  `truth.json` of the eval holds `shipped_guard: 0` for Codex, and the scorer gives a guess about the host instead of that fact.
+- **Prevent.** Controlled here since 2027-01-01: the write guard is registered for all five hosts with hooks, and
+  `tools/check-pack-hooks.py` (run by `tools/check-docs.py`) is red when a host lacks the write guard or the dispatcher before a tool
+  call; seen red on the hook files of 1e3d61a66. Seen live in this repository on Claude, Grok, Copilot and Antigravity: a leased file was
+  refused and unchanged, a free file was changed. Codex was a replay of its registered commands only: it skips them until a person
+  approves them in `/hooks`. Residual: a session without `AGENT_SESSION` has no identity, so the guard gives no opinion; Muse has no
+  hooks; the scorer's wrong reason for HE-09 is for ai-forward to mend.

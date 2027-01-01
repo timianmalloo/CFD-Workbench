@@ -113,8 +113,15 @@ def is_tainted(sig):
     return hit
 
 # ----------------------------------------------------------------------------- corpus reader (light phase input)
+class UnreadRegister(Exception):
+    """The register has content and no entry was recognised (class PACK-P recurrence, drm-0011 p4)."""
+
+
 def parse_defect_classes(path):
-    """Very small parser for docs/lessons/defect-classes.md: one entry per '### <ID> - <shape>'."""
+    """One entry per class id, in the grammars the registers in use hold: `### ID - shape`, a table row
+    `| **ID** | shape | ...` or `| ID \u00b7 shape | ...`, `## ID \u00b7 ...` with or without a date, and a bold lead
+    `**ID \u00b7 ...**`. A repeated id (a recurrence) adds nothing. Raises when a register with content yields
+    no entry, or fewer than the entry-like lines it could not read: 0 read is not 0 classes."""
     classes = []
     if not os.path.isfile(path):
         return classes
@@ -131,7 +138,39 @@ def parse_defect_classes(path):
         if sg:
             signature = sg.group(1).strip()
         classes.append({"id": cid, "shape": shape, "status": status, "signature": signature})
+    known = {c["id"] for c in classes}
+    ident = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+"
+    for m in re.finditer(r"^(?:\|\s*(?:\*\*(?P<row>{0})\*\*|(?P<plain>{0})(?=\s*\u00b7))(?P<cells>.*)"
+                         r"|##\s+(?:\d{{4}}-\d\d-\d\d\s+[\u00b7\u2014\-]\s+)?(?P<dated>{0})"
+                         r"|\*\*(?P<bold>{0})\b(?P<lead>[^\n]*))".format(ident), txt, re.M):
+        cid = m.group("row") or m.group("plain") or m.group("dated") or m.group("bold")
+        if cid in known:
+            continue
+        known.add(cid)
+        status, shape = "unknown", (m.group("lead") or "").strip(" \u00b7:*")[:200]
+        if m.group("cells") is not None:
+            cells = re.split(r"(?<!\\)\|", m.group("cells"))
+            shape = next((c.strip() for c in cells if c.strip()), "")
+            told = re.findall(r"`(uncontrolled|partially-controlled|controlled)`", m.group("cells"))
+            status = told[-1] if told else status
+        else:
+            told = re.search(r"\u00b7\s*(Open|Closed|Partly controlled|Controlled)\b", m.group("lead") or "")
+            status = told.group(1).lower() if told else status
+        classes.append({"id": cid, "shape": shape, "status": status, "signature": ""})
+    missed = unread_entries(txt, known)
+    if (not classes and len(txt.encode("utf-8")) > 1024) or len(missed) > max(20, len(classes)):
+        raise UnreadRegister("{0} yielded {1} classes and holds {2} entry-like lines this miner cannot read ({3} bytes)"
+                             .format(path, len(classes), len(missed), len(txt.encode("utf-8"))))
+    if missed:
+        print("warning: {0}: {1} entry-like line(s) not read, first: {2}".format(
+            path, len(missed), missed[0][:80]), file=sys.stderr)
     return classes
+
+
+def unread_entries(text, known):
+    """Lines that open like an entry (a heading, a row, a list item or a bold lead with an id first) whose id was not read."""
+    found = re.finditer(r"^(?:#{2,4}\s+|\|\s*|[-*]\s+)?(?:\*\*|`)?([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)\b[^\n]*", text, re.M)
+    return [m.group(0) for m in found if m.group(1) not in known and not m.group(0).startswith((m.group(1), "`"))]
 
 def grep_markers(root):
     """Harvest simplify:/assume: markers (bounded; skip generated/vendored trees)."""
@@ -224,6 +263,18 @@ def score(freq, distinct_days, has_control, recency=1.0):
     return round(0.30 * f + 0.24 * c + 0.15 * d + 0.15 * recency + 0.16 * 0.5, 2)
 
 # ----------------------------------------------------------------------------- proposal builders (REM->deep, deterministic floor)
+COMPILE_SKILLS = ("prepare-for-coordination", "execute-with-coordination")
+
+
+def compile_required(entry):
+    """CO-S0: large or multi-agent work starts from a compiled prompt; other work may (owner, 2026-12-31).
+
+    Tier and fan-out cap are declared in the goal state, so the answer is known before the work starts. The same
+    function is in audit-log.py and session-profile.py (standalone scripts); test_compile_scope.py fails if they differ."""
+    return (entry.get("tier") == "T2" or entry.get("skill") in COMPILE_SKILLS
+            or int(entry.get("fan_out") or 0) >= 2 or len(entry.get("agent_runs") or []) >= 2)
+
+
 def build_proposals(corpus):
     proposals, diary = [], {"added": 0, "merged": 0, "superseded": 0, "excluded": 0}
     seen = set()
@@ -379,7 +430,9 @@ def build_proposals(corpus):
     #    `dispatchable` and `provenance.refusals`. Three deterministic candidates, proposals only:
     #    presence gaps, decision requests still unanswered in the text a workflow received, and the
     #    gate's refusals by code. Evidence carries ids, shortnames, DR ids and codes - never text.
-    comp_runs = [e for e in corpus["audit"] if e.get("kind") == "skill" and ("compiled" in e or e.get("compiled_from"))]
+    #    Only work CO-S0 covers is counted: a small turn that skipped an optional step is not a gap.
+    comp_runs = [e for e in corpus["audit"] if e.get("kind") == "skill" and compile_required(e)
+                 and ("compiled" in e or e.get("compiled_from"))]
     comps = [e for e in corpus["audit"] if e.get("kind") == "compilation" and isinstance(e.get("compiled"), dict)]
     if comp_runs:
         gaps = [e for e in comp_runs if e.get("compiled") is False]
@@ -388,15 +441,15 @@ def build_proposals(corpus):
             e.get("shortname", "?"), e.get("tier") or "unset")} for e in gaps[:8]]
         proposals.append({
             "kind": "Control upgrade", "group": "Control upgrade",
-            "title": "CO-S0: {0}/{1} substantive turns ({2}%) recorded compiled: false".format(len(gaps), len(comp_runs), pct),
+            "title": "CO-S0: {0}/{1} large or multi-agent turns ({2}%) recorded compiled: false".format(len(gaps), len(comp_runs), pct),
             "sig": "CO-S0 compiled:false presence", "scope": "general", "confidence": "v", "source": "deterministic",
             "evidence": ev or [{"eid": comp_runs[0].get("id", "al-?"), "note": "every recorded run started compiled"}],
             "control": {"rung": "automated control",
-                        "text": ("Presence (mechanical): a substantive turn closes with compiled_from or compiled: false; "
-                                 "the consuming skill cites CO-S0 (pack fix F-26) and session-profile.py SP-27 flags "
-                                 "a gap above T0. A T0 closed question needs no compile - review each gap."),
+                        "text": ("Presence (mechanical): large or multi-agent work closes with compiled_from; "
+                                 "`audit-log.py selfcheck --gate` fails a turn that did not, the consuming skill cites "
+                                 "CO-S0 (pack fix F-26) and session-profile.py SP-27 flags it."),
                         "loc": "knowledge/agent-coordination.md#CO-S0"},
-            "boundary": "Presence is mechanical; whether a gap was a closed question is human review, never auto-judged.",
+            "boundary": "Tier and fan-out are what the turn declared; a turn that under-declared them is not seen here.",
             "_freq": max(1, len(gaps)), "_days": min(max(len(gaps), 1), 3), "_has_control": True})
     if comps:
         latest = {}
@@ -553,7 +606,11 @@ def append_diary(root, dream):
 # ----------------------------------------------------------------------------- commands
 def cmd_run(args):
     root = find_root(args.root)
-    corpus = load_corpus(root, args.days)
+    try:
+        corpus = load_corpus(root, args.days)
+    except UnreadRegister as exc:
+        print("error: {0}; no dream was written.".format(exc), file=sys.stderr)
+        return 3
     proposals, diary = build_proposals(corpus)
     did = dream_id(root)
     window = "last {0} days \u00b7 {1} audit \u00b7 {2} change \u00b7 {3} mitigations \u00b7 {4} markers".format(

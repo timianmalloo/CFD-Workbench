@@ -16,11 +16,13 @@ namespace CfdWorkbench.Desktop.Tests;
 
 public static class Wave6SweepsAndAnalysisChartsTests
 {
+    /// <summary>The mode --wave6-long.</summary>
+    public static void RunLong() => DesktopChecks.Check("Wave6T2_OptimizationUnitsTradeoffsAndAudit", Optimization);
+
     public static void Run()
     {
         DesktopChecks.Check("Wave6T2_AnalysisUnitsAndPolarHandoff", AnalysisHandoff);
         DesktopChecks.Check("Wave6T2_SweepAxesAnglesTwinVersionAndAudit", SweepChart);
-        DesktopChecks.Check("Wave6T2_OptimizationUnitsTradeoffsAndAudit", Optimization);
         DesktopChecks.Check("Wave6T2_OptimizationTradeoffs_NameTheStudyWater", () => StudyWater(false, false));
         DesktopChecks.Check("Wave6T2_OptimizationTradeoffs_SelectedExperiment", () => StudyWater(true, true));
         DesktopChecks.Check("Wave6T2_OptimizationTradeoffs_MissingDefinition", () => StudyWater(false, true));

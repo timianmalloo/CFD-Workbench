@@ -379,10 +379,33 @@ public sealed class WorkbenchController : IDisposable
         CfdWorkbench.Analysis.CfdRun.CfdCaseKind kind,
         CfdRunRecord? priorRun = null,
         IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        SquaredTipConsent? squaredTip = null)
     {
         var (op, water) = (AnalysisOperatingPoint, AnalysisWater);
-        return RunCfdCaseAsync(substrate, open => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), priorRun, progress, ct);
+        return RunCfdCaseAsync(substrate, open => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), priorRun, progress, ct, squaredTip: squaredTip);
+    }
+
+    private (string Surface, CfdShapeDeviation? Shape)? tipShape;
+
+    /// <summary>The open wing's meshed shape once it is measured; null before, and for a tip that lies on its drawing by the way it is made.</summary>
+    public CfdShapeDeviation? TipShape => tipShape is { } known && known.Surface == Inspection?.Authored.Binding.SurfaceHash ? known.Shape : null;
+
+    /// <summary>The open wing's squared tip when its solve needs asking (Ruling 436); null when it does not, or is not measured yet.</summary>
+    public CfdShapeDeviation? SquaredTip => TipShape is { } known && WingShapeRule.NeedsAsking(known) ? known : null;
+
+    /// <summary>What a start of the open wing asks a person to agree to; null when it asks nothing, or nothing is measured yet.</summary>
+    public SquaredTipConsent? SquaredTipOffer => SquaredTip is { } squared ? SquaredTipConsent.Offer(tipShape!.Value.Surface, squared) : null;
+
+    /// <summary>Measures the open wing's meshed tip off this thread, once a surface. True when <see cref="SquaredTip"/> may have changed.</summary>
+    public async Task<bool> MeasureTipAsync()
+    {
+        if (Inspection?.Authored.Binding.SurfaceHash is not { } surface || tipShape?.Surface == surface) return false;
+        var (open, revision) = (session, Inspection.Authored.Binding.AcceptedId);   // of this wing, also when another is open before the measure starts
+        var shape = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open, revision));
+        if (!ReferenceEquals(open, session) || Inspection?.Authored.Binding.SurfaceHash != surface) return false;
+        tipShape = (surface, shape);
+        return true;
     }
 
     /// <summary>The one way the app starts a CFD run: the case <paramref name="build"/> makes of the open foil, off this thread. The run is known
@@ -395,7 +418,8 @@ public sealed class WorkbenchController : IDisposable
         IProgress<CfdWorkbench.Analysis.CfdRun.CfdRunProgress>? progress = null,
         CancellationToken ct = default,
         string? experimentId = null,
-        int? caseIndex = null)
+        int? caseIndex = null,
+        SquaredTipConsent? squaredTip = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var run = ExecuteAsync(stop.Token);
@@ -407,7 +431,10 @@ public sealed class WorkbenchController : IDisposable
         {
             var open = session;
             var model = await Task.Run(() => build(open), CancellationToken.None);
-            var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped, experimentId, caseIndex);
+            var outcome = await CfdWorkbench.Analysis.CfdRun.CfdCaseRun.ExecuteAsync(open, substrate, model, priorRun, progress, stopped, experimentId, caseIndex,
+                squaredTip);
+            // The run's own measure decides, so a wing it refused is asked about by name the next time.
+            if (ReferenceEquals(session, open) && outcome.Run.Events[^1].Code == WingShapeRule.RefusalCode) tipShape = (outcome.Run.Inputs.SurfaceHash, outcome.Run.ShapeDeviation);
             if (ReferenceEquals(session, open)) cfdRecords++;
             return outcome;
         }
@@ -737,7 +764,7 @@ public sealed class WorkbenchController : IDisposable
                         selected.Run.Outcome is RunOutcome.Completed && RunRecord.RecomputedKey(selected.Run) != Freshness.CurrentKey(current)
                         ? HistoricalBanner(selected.Run, current) : null,
                     RoundedTipCap: projectionFeed.RoundedTipCap, TipBlends: projectionFeed.TipBlends,
-                    UnitPreferences: unitPreferences));
+                    UnitPreferences: unitPreferences, ArchTurn: projectionFeed.ArchTurn));
             if (AnalysisRunning)
                 view = view with { State = RunState.Running, StatusText = "Analysis: Running", ErrorCard = null };   // a failed attempt's card is not shown while the next one runs
             LayerSet = view.Layers;
@@ -757,7 +784,7 @@ public sealed class WorkbenchController : IDisposable
     /// </summary>
     public sealed record RunFeed(IReadOnlyList<StripVerdict>? Verdicts, IReadOnlyList<StationFrame>? Stations, double? RootThicknessRatio,
         IReadOnlyList<Loads.Vec>? StripNormals, string? Unavailable, SectionTierResult? SectionTier, string? SectionFailureCode = null,
-        bool RoundedTipCap = false, IReadOnlyList<TipBlendSpan>? TipBlends = null);
+        bool RoundedTipCap = false, IReadOnlyList<TipBlendSpan>? TipBlends = null, CfdWorkbench.Analysis.WingDesign.WingShapeStep? ArchTurn = null);
 
     private static readonly RunFeed NoFeed = new(null, null, null, null, null, null);
 
@@ -773,20 +800,22 @@ public sealed class WorkbenchController : IDisposable
         if (source is null) return NoFeed with { Unavailable = Labels.FeedRevisionNotHeld };
         bool roundedTipCap = false;
         IReadOnlyList<TipBlendSpan>? tipBlends = null;   // the run's own corner blends: strips inside them are "Not judged — tip blend" (RTIP2-COPY-13)
+        CfdWorkbench.Analysis.WingDesign.WingShapeStep? archTurn = null;
         try
         {
+            archTurn = CfdWorkbench.Analysis.WingDesign.WingShapeSteps.ArchTurn(source);
             var parsed = FoilSource.Parse(source);
             roundedTipCap = parsed.IsParsed && parsed.Authored().Tip == "rounded";
             tipBlends = CfdWorkbench.Core.Planform.TipBlends(source);
             var verdicts = MethodRecord.DeriveVerdicts(run, source);
             var normals = MethodRecord.DeriveNormals(run, source);
             SectionTierResult sectionTier = SectionTier.Derive(run, source);
-            if (run.Settings.SectionEtas is not { Count: > 0 } etas) return new(verdicts, null, null, normals, null, sectionTier, RoundedTipCap: roundedTipCap, TipBlends: tipBlends);
+            if (run.Settings.SectionEtas is not { Count: > 0 } etas) return new(verdicts, null, null, normals, null, sectionTier, RoundedTipCap: roundedTipCap, TipBlends: tipBlends, ArchTurn: archTurn);
             double[] all = etas.Append(0).Distinct().Order().ToArray();
             var frames = Placement.Sections(source, all, [0d, 1d], CancellationToken.None).Select(section => section.Frame).ToArray();
-            return new(verdicts, frames.Where((_, i) => etas.Contains(all[i])).ToArray(), frames[0].ThicknessRatio, normals, null, sectionTier, RoundedTipCap: roundedTipCap, TipBlends: tipBlends);
+            return new(verdicts, frames.Where((_, i) => etas.Contains(all[i])).ToArray(), frames[0].ThicknessRatio, normals, null, sectionTier, RoundedTipCap: roundedTipCap, TipBlends: tipBlends, ArchTurn: archTurn);
         }
-        catch (ContractError error) { return NoFeed with { SectionFailureCode = error.Code, RoundedTipCap = roundedTipCap, TipBlends = tipBlends }; }   // Row 10: the projection tells a failed solve (COPY-358) from no profile (COPY-357)
+        catch (ContractError error) { return NoFeed with { SectionFailureCode = error.Code, RoundedTipCap = roundedTipCap, TipBlends = tipBlends, ArchTurn = archTurn }; }   // Row 10: the projection tells a failed solve (COPY-358) from no profile (COPY-357)
     }
 
     private string HistoricalBanner(AnalysisRun run, CurrentInputs current)

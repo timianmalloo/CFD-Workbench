@@ -1,3 +1,5 @@
+using CfdWorkbench.Tests;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -554,8 +556,7 @@ public static class StudioViewportTests
             throw new Exception($"Expected 2 hotspot pins, got {frameStats.HotspotPinCount}.");
         if (!frameStats.SlicePlaneRendered || !frameStats.HasSliceHandleHitTarget)
             throw new Exception("Slice plane was not rendered in full frame.");
-        if (frameStats.BuildDurationMs > 250.0)
-            throw new Exception($"Viewport frame build took {frameStats.BuildDurationMs:F2} ms (> 250 ms budget).");
+        LaptopChecks.Budget("viewport frame build", frameStats.BuildDurationMs, 250);
         if (string.IsNullOrWhiteSpace(frameStats.DeflectionDisclosureCaption) ||
             !frameStats.DeflectionDisclosureCaption.Contains("inferred", StringComparison.OrdinalIgnoreCase) ||
             !frameStats.DeflectionDisclosureCaption.Contains("sizing", StringComparison.OrdinalIgnoreCase))
@@ -863,7 +864,7 @@ public static class StudioViewportTests
                     _ = prime;
 
                 using var cts = new CancellationTokenSource();
-                long pollCount = 0;
+                int drawing = 0, polledWhileDrawing = 0;
                 int tearCount = 0;
                 string? firstTear = null;
 
@@ -871,6 +872,7 @@ public static class StudioViewportTests
                 {
                     while (!cts.IsCancellationRequested)
                     {
+                        bool began = Volatile.Read(ref drawing) == 1;
                         var snap = viewport.LastLegendSnapshot;
                         var swatches = snap.Swatches;
                         var thresholds = snap.Thresholds;
@@ -897,16 +899,34 @@ public static class StudioViewportTests
                                 $"torn fills count={fills.Length} under {theme}",
                                 null);
                         }
-                        Interlocked.Increment(ref pollCount);
+                        if (began && Volatile.Read(ref drawing) == 1) Interlocked.Increment(ref polledWhileDrawing);
                     }
                 });
+                RenderTargetBitmap DrawPolled()
+                {
+                    Volatile.Write(ref drawing, 1);
+                    try { return Draw(viewport); }
+                    finally { Volatile.Write(ref drawing, 0); }
+                }
+                // A tear can only be seen by a poll during a drawing. On a busy machine the reader may not run for a while, so a phase goes
+                // on until it had such a poll; a reader that failed ends it, and after 30 s the check is red.
+                var phase = Stopwatch.StartNew();
+                void Begin() { Interlocked.Exchange(ref polledWhileDrawing, 0); phase.Restart(); }
+                bool Unpolled()
+                {
+                    if (Volatile.Read(ref polledWhileDrawing) > 0 || reader.IsCompleted) return false;
+                    if (phase.Elapsed <= TimeSpan.FromSeconds(30)) return true;
+                    cts.Cancel();   // else the reader would go on beside the next checks
+                    throw new Exception($"The concurrent reader did not poll during a drawing in 30 s under {theme}.");
+                }
 
                 // Phase 1: Steady y+ mode while hammering both compositor invalidations and synchronous Draw(viewport).
-                for (int iter = 0; iter < 12; iter++)
+                Begin();
+                for (int iter = 0; iter < 12 || Unpolled(); iter++)
                 {
                     viewport.InvalidateVisual();
                     Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
-                    using var bmp = Draw(viewport);
+                    using var bmp = DrawPolled();
                     _ = bmp;
                     var swatches = viewport.LastLegendSwatches;
                     if (viewport.LastLegendMode != "yplus" || swatches.Length != 5)
@@ -916,14 +936,15 @@ public static class StudioViewportTests
                 }
 
                 // Phase 2: Alternating WallShear <-> YPlusWall under live composition churn.
-                for (int iter = 0; iter < 12; iter++)
+                Begin();
+                for (int iter = 0; iter < 12 || Unpolled(); iter++)
                 {
                     bool useYPlus = (iter & 1) == 0;
                     viewport.FieldMode = useYPlus ? StudioFlowFieldMode.YPlusWall : StudioFlowFieldMode.WallShear;
                     viewport.Bundle = useYPlus ? yPlusBundle : cfBundle;
                     viewport.InvalidateVisual();
                     Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
-                    using var bmp = Draw(viewport);
+                    using var bmp = DrawPolled();
                     _ = bmp;
                     var snap = viewport.LastLegendSnapshot;
                     string expectedMode = useYPlus ? "yplus" : "vik";
@@ -935,8 +956,6 @@ public static class StudioViewportTests
                 cts.Cancel();
                 reader.GetAwaiter().GetResult();
 
-                if (pollCount == 0)
-                    throw new Exception($"Concurrent reader recorded zero polls under {theme}.");
                 if (tearCount > 0)
                     throw new Exception($"Observed {tearCount} torn render snapshots under {theme}: {firstTear}");
             }
@@ -1085,7 +1104,7 @@ public static class StudioViewportTests
         // Warm up one-time cached topology + JIT
         viewport.BuildRenderStats(new Size(960, 640));
 
-        // Sample three distinct views so one scheduler or GC pause cannot fail the frame budget.
+        // Three distinct views; their median is judged, so one scheduler or GC pause cannot fail the frame budget.
         var frames = new StudioViewportRenderStats[3];
         for (int i = 0; i < frames.Length; i++)
         {
@@ -1097,10 +1116,8 @@ public static class StudioViewportTests
             if (frame.MeshTriangleCount < 48_000)
                 throw new Exception($"Expected >= 48,000 triangles in 50k stress mesh, got {frame.MeshTriangleCount}.");
         }
-        var stats = frames.MinBy(frame => frame.BuildDurationMs)!;
-        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={stats.MeshTriangleCount} build_ms={stats.BuildDurationMs:F2} samples_ms={string.Join(",", frames.Select(f => f.BuildDurationMs.ToString("F2")))}");
-        if (stats.BuildDurationMs > 33.0)
-            throw new Exception($"50k-triangle orbit frame build took {stats.BuildDurationMs:F2} ms (> 33.0 ms 30-fps budget).");
+        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={frames[0].MeshTriangleCount} samples_ms={string.Join(",", frames.Select(f => f.BuildDurationMs.ToString("F2")))}");
+        LaptopChecks.MedianBudget("50k-triangle orbit frame build (30 fps)", [.. frames.Select(frame => frame.BuildDurationMs)], 33);
     }
 
     private static unsafe (byte R, byte G, byte B) SampleRgb(RenderTargetBitmap bitmap, int x, int y)
