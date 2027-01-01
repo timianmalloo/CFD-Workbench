@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T18:16:14Z",
+  "generated": "2027-01-01T18:26:33Z",
   "audit": [
     {
       "actor": null,
@@ -62147,6 +62147,32 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "388290ec7156d290f53ead357d3664023e6e7e9f",
         "short": "388290ec7",
+        "branch": "8w/fr006-run-telemetry",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MB981SWFZKJ3PTN11C05A3YV",
+      "shortname": "fr006-a5-third-read",
+      "datetime": "2027-01-01T18:26:32Z",
+      "session": "a5-record",
+      "prompt": "Track A5 after the third read of 9bbe819f8: version from the product's own assembly, carried start lines through the gate, assembly provenance, elapsed time after the output drains.",
+      "summary": "All four made; four new plants each red; focused checks green.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the privacy block on the FR-006 record.",
+      "done_when": "Focused checks green, derived, committed.",
+      "started_at": "2027-01-01T18:19:56Z",
+      "duration_seconds": 396.0,
+      "git": {
+        "sha": "cbce97e730c92186bb9289a8cf385b7eae54f2c8",
+        "short": "cbce97e73",
         "branch": "8w/fr006-run-telemetry",
         "pushed": null
       }
