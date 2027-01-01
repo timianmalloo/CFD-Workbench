@@ -26538,7 +26538,7 @@ window.DOCS_INDEX = {
       "phase": "eight waves, MS r6 (Ruling 439, part D5)",
       "reviewBy": "2027-06-30",
       "reviewSuggested": [],
-      "summary": "The rule, written before any solve: what counts as cancelling, what as not, what as cannot tell, and what may be said after each. The example wing's three solves of FR-086 are used again, so three solves of a second wing are left, 13 hours. Two meshes alone could never bring the bar of 4 % down.",
+      "summary": "The rule, written before any solve: what counts as cancelling, what as not, what as cannot tell, and what may be said after each. The example wing's three solves of FR-086 are used again, so three solves of a second wing are left, 13 hours. Two meshes alone could bring the bar to 3.94 % at best, which is no gain. The rule and its judge were corrected on 2027-01-01, before any solve (section 6).",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -26561,7 +26561,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e7a2672e6d6b29cc68af81e9f700c4ed9973623185d9de0278fe3c384be4f579"
+      "sourceSha256": "23b1eb9ff10c05e0dd4d93b6ecd3b0c44516c93786681ed75272bcb59c17d96b"
     },
     {
       "id": "proof-msp-receipt",
@@ -39091,5 +39091,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "856c1c52855e03925022395060a8355beb0afd3e0ed09e5d97a465ce28beff94"
+  "graphSha256": "092aeab80851b224321f5f1bf69cb17736317f0d7c3af39735949da0adb9eac5"
 };
