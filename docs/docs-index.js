@@ -9374,7 +9374,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dd9ffcfaaefcf86277a9963088b68a52e6965de70459b173b94e95577bf1656c"
+      "sourceSha256": "339e738a4631ae0e99c992e46c5a382effb7fc281ab7d2ed65ab285a2fa801e3"
     },
     {
       "id": "domain-experts",
@@ -29546,6 +29546,48 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-section-mesh",
+      "path": "docs/proof/su2-section-mesh/README.md",
+      "title": "SU2 section mesh from the example root C-grid",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r1",
+      "phase": "spike",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "Off-product conversion and ten-iteration start test for SU2 v8.5.0. All five checks passed on the example's root section on 2026-12-31.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "section",
+        "mesh"
+      ],
+      "links": [
+        {
+          "to": "plan-su2-next-sessions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e1f12b85f25b065f7ae8ef676ae8ce88d00faaaac2bd5ed4a3e5ea540594c8cb"
+    },
+    {
       "id": "proof-su2-stage0",
       "path": "docs/proof/su2-stage0/README.md",
       "title": "SU2 stage 0: do the adjoint tools exist and run? (off-product spike)",
@@ -29576,6 +29618,70 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "d5630d7d4d69b4d614cc3330f836bdf63e4e025038c3cee45cabe75f61d84cb0"
+    },
+    {
+      "id": "proof-su2-wing-mesh",
+      "path": "docs/proof/su2-wing-mesh/README.md",
+      "title": "SU2 half-wing mesh census and conversion",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r2",
+      "phase": "spike",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Tapered product census, warped hanging-cell diagnosis and checked conversion to linear SU2 elements without new points.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "mesh",
+        "3d-wing"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-section-mesh",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "15b008b53e350d0b6f03b580b710dcf2508a70a85d3ec0b65db482bde069d10b"
+    },
+    {
+      "id": "proof-su2-wing-run",
+      "path": "docs/proof/su2-wing-run/README.md",
+      "title": "SU2 half-wing start, 50-iteration timing and force stop rule",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r3",
+      "phase": "spike",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D.",
+      "tags": [
+        "su2",
+        "3d-wing",
+        "timing",
+        "convergence"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e572837c44bf05803f142e06d4d42a1023dcd9fd954a5fc401bc5e443a1c7c2c"
     },
     {
       "id": "proof-swp-old-build",
@@ -38681,12 +38787,36 @@ window.DOCS_INDEX = {
       "artifactId": "proof-structured-determinant"
     },
     {
+      "id": "surface-proof-su2-section-mesh-readme",
+      "path": "docs/proof/su2-section-mesh/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-section-mesh"
+    },
+    {
       "id": "surface-proof-su2-stage0-readme",
       "path": "docs/proof/su2-stage0/README.html",
       "title": "Readme",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-su2-stage0"
+    },
+    {
+      "id": "surface-proof-su2-wing-mesh-readme",
+      "path": "docs/proof/su2-wing-mesh/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-wing-mesh"
+    },
+    {
+      "id": "surface-proof-su2-wing-run-readme",
+      "path": "docs/proof/su2-wing-run/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-wing-run"
     },
     {
       "id": "surface-proof-track-aa-section-release-readme",
@@ -39056,5 +39186,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "773ddc4fdaf913e1c497df7960ef364d4293573d2fafa2525758d987235469b9"
+  "graphSha256": "5761712945553dd4df5917d74144bf05126189fec512b1a1a44643c53e3b9c7e"
 };
