@@ -8,6 +8,7 @@ using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Persistence;
 using CfdWorkbench.Persistence.Assistant;
@@ -97,6 +98,7 @@ internal static class WingGoalSeekVerb
             "Usage: cfd-workbench wing <subcommand> [options]",
             "  brief      --discipline <id> (--load-n <N> | --mass-kg <kg> [--kit-kg <kg>]) --speeds-kn <v1,v2[,v3]>",
             "             [--depth-m <h>] [--max-span-m <b>] [--area-cm2 <s>] [--fuselage-mm <L>] [--te-floor-mm <t>]",
+            "             [--water salt|fresh] [--water-temp <C>] (defaults: salt water at 15 C)",
             "             [--allow-thin-te <reason>] [--taper <r>] [--prompt <text>] [--out <brief.json>] [--json]",
             "  strategize (--brief <brief.json> | <brief flags>) [--candidates 2..4] [--stations 3|4] [--seed <k>]",
             "             [--byok --prompt <text> [--confirm-payload-sha256 <hex>] [--store <dir>]] [--out <file>] [--out-dir <dir>] [--json]",
@@ -128,6 +130,11 @@ internal static class WingGoalSeekVerb
         public double? Taper;
         public string? SpeedsRaw;
         public string? RawUserPrompt;
+        public string? WaterKind;
+        public double? TemperatureC;
+        private string? convertedFrom;
+        private string? unownedTemperature;
+        private string? assumedCelsius;
         public bool HasAnyFlag;
 
         public bool TryConsume(string flag, string[] args, ref int index)
@@ -140,6 +147,19 @@ internal static class WingGoalSeekVerb
                 case "--kit-kg": KitKg = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
                 case "--speeds-kn": SpeedsRaw = NextArg(args, ref index, flag); HasAnyFlag = true; return true;
                 case "--depth-m": DepthM = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
+                case "--water":
+                    WaterKind = NextArg(args, ref index, flag).Trim().ToLowerInvariant();
+                    if (WaterKind is not ("fresh" or "salt"))
+                        throw new ContractError("WING-BRIEF-INVALID", "Use --water salt or --water fresh. Brackish water is unsupported.");
+                    HasAnyFlag = true;
+                    return true;
+                case "--water-temp":
+                    double value = ParseDoubleArg(NextArg(args, ref index, flag), flag);
+                    if (TemperatureC != null && TemperatureC != value)
+                        throw new ContractError("WING-BRIEF-INVALID", "Conflicting water temperatures. Write one, for example --water-temp 18.");
+                    TemperatureC = value;
+                    HasAnyFlag = true;
+                    return true;
                 case "--max-span-m": MaxSpanM = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
                 case "--area-cm2": AreaCm2 = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
                 case "--fuselage-mm": FuselageMm = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
@@ -149,6 +169,46 @@ internal static class WingGoalSeekVerb
                 case "--prompt": RawUserPrompt = NextArg(args, ref index, flag); return true;
                 default: return false;
             }
+        }
+
+        public void ReadWater(string? prompt, WingDesignBrief? saved = null)
+        {
+            if (saved != null)
+            {
+                var water = saved.Water;
+                if (water is null || water != WaterTable.At(water.TemperatureC, water.SalinityGPerKg))
+                    throw new ContractError("WING-ARTIFACT-INVALID", "The saved water does not match the ITTC table. Compile the brief again.");
+                // The stored prompt is historical context. Only a new prompt can conflict with the saved record.
+                if (prompt is null) return;
+            }
+            var (kind, degrees, original) = StudioBriefExtractor.ReadWingWater(prompt ?? "", out var words, out assumedCelsius);
+            unownedTemperature = words.Unowned;
+            convertedFrom = original;
+            if (TemperatureC is < 0 or > 50)
+                throw new ContractError("WING-BRIEF-INVALID", "State one water temperature from 0 to 50 °C.");
+            if (kind != null && WaterKind != null && kind != WaterKind)
+                throw new ContractError("WING-BRIEF-INVALID", $"Conflicting water kinds '{words.Kind}' and '--water {WaterKind}'. Write either fresh water or salt water.");
+            if (degrees != null && TemperatureC != null && degrees != TemperatureC)
+                throw new ContractError("WING-BRIEF-INVALID", FormattableString.Invariant(
+                    $"Conflicting water temperatures '{words.Temperature}' and '--water-temp {TemperatureC}'. Write one temperature."));
+            WaterKind ??= kind;
+            TemperatureC ??= degrees;
+            if (saved != null)
+            {
+                bool kindConflict = WaterKind != null && (WaterKind == "fresh") != (saved.Water.SalinityGPerKg == 0);
+                if (kindConflict || TemperatureC != null && TemperatureC != saved.Water.TemperatureC)
+                    throw new ContractError("WING-BRIEF-INVALID",
+                        $"The prompt '{(kindConflict ? words.Kind : words.Temperature)}' and saved water disagree. Compile a new brief with the stated water.");
+            }
+        }
+
+        public async Task WriteTemperatureNoticeAsync(TextWriter output, bool json)
+        {
+            var writer = json ? Console.Error : output;
+            if (assumedCelsius != null)
+                await writer.WriteLineAsync($"I read '{assumedCelsius}' as Celsius because no scale was given.");
+            if (unownedTemperature != null)
+                await writer.WriteLineAsync($"Possible temperature not used for water: '{unownedTemperature}'. Write 'water at 18 C' to state it.");
         }
 
         public WingDesignBrief CompileBrief()
@@ -175,7 +235,14 @@ internal static class WingGoalSeekVerb
                 AllowThinTeOverride: AllowThinTe,
                 ThinTeOverrideReason: ThinTeReason,
                 Taper: Taper,
-                RawUserPrompt: RawUserPrompt));
+                RawUserPrompt: RawUserPrompt,
+                Water: WaterTable.At(TemperatureC ?? OperatingPoints.DefaultTemperatureC,
+                    WaterKind == "fresh" ? 0 : OperatingPoints.SaltSalinityGPerKg))) with
+            {
+                WaterKindDefaulted = WaterKind is null,
+                WaterTemperatureDefaulted = TemperatureC is null,
+                WaterTemperatureConvertedFrom = convertedFrom
+            };
         }
     }
 
@@ -194,7 +261,9 @@ internal static class WingGoalSeekVerb
             throw new ContractError("WING-BRIEF-INVALID", $"Unknown option '{flag}'.");
         }
 
+        flags.ReadWater(flags.RawUserPrompt);
         var brief = flags.CompileBrief();
+        await flags.WriteTemperatureNoticeAsync(output, asJson);
         string serialized = JsonSerializer.Serialize(brief, PrettyJson);
         if (!string.IsNullOrWhiteSpace(outPath))
             await WriteAtomicUtf8Async(outPath, serialized, cancellation);
@@ -245,7 +314,8 @@ internal static class WingGoalSeekVerb
             }
         }
 
-        var brief = await ResolveBriefAsync(briefPath, briefFlags, cancellation);
+        var brief = await ResolveBriefAsync(briefPath, briefFlags, cancellation, prompt);
+        await briefFlags.WriteTemperatureNoticeAsync(output, asJson);
         var offlineStrategist = new OfflineWingStrategist(new CatalogEnvelopeEvaluator());
 
         if (byok)
@@ -280,6 +350,7 @@ internal static class WingGoalSeekVerb
                 {
                     schemaVersion = WingReportModels.CurrentSchemaVersion,
                     artifactKind = "wing-strategy-byok-preview",
+                    brief.Water,
                     previewOnly = true,
                     allowed = preview.Allowed,
                     blockCode = preview.BlockCode,
@@ -297,6 +368,7 @@ internal static class WingGoalSeekVerb
                 else
                 {
                     await output.WriteLineAsync($"BYOK AI-04 Preview (zero network calls) | PayloadSha256: {preview.Prepared.Payload.PayloadSha256}");
+                    await output.WriteLineAsync(WaterText(brief));
                     if (!preview.Allowed)
                         await output.WriteLineAsync($"Gate status: {preview.BlockCode} — {preview.Message}");
                     await output.WriteLineAsync("Pass --confirm-payload-sha256 <hex> to send.");
@@ -372,6 +444,7 @@ internal static class WingGoalSeekVerb
             if (!string.IsNullOrWhiteSpace(briefPath) || briefFlags.HasAnyFlag)
                 throw new ContractError("WING-GOALSEEK-INVALID", "Specify either --strategy or --brief/brief flags, not both.");
             strategy = await ReadAndVerifyStrategyAsync(strategyPath, cancellation);
+            briefFlags.ReadWater(briefFlags.RawUserPrompt, strategy.Brief);
         }
         else
         {
@@ -380,6 +453,7 @@ internal static class WingGoalSeekVerb
             strategy = strategist.Strategize(brief, candidates, stations, seed, cancellation);
         }
 
+        await briefFlags.WriteTemperatureNoticeAsync(output, asJson);
         _ = analysis;
         var seeker = new MultiFidelityGoalSeeker();
         var req = new WingGoalSeekRequest(
@@ -459,6 +533,7 @@ internal static class WingGoalSeekVerb
             flags.SpeedsRaw ??= FormattableString.Invariant($"{defaults.CruiseMinKnots},{defaults.CruiseMaxKnots}");
         }
         var brief = await ResolveBriefAsync(briefPath, flags, ct);
+        await flags.WriteTemperatureNoticeAsync(output, json);
         var store = new AssistantSettingsStore(CouncilPath(storeDir ?? AssistantVerb.DefaultStoreDirectory()));
         if (HasReparsePointInPath(store.AssistantDirectory))
             throw new ContractError("DOC-IO", "Linked assistant directories are refused.");
@@ -494,7 +569,7 @@ internal static class WingGoalSeekVerb
         if (confirm == null)
         {
             BindPreview(store, consent, today, consume: false);
-            await WriteConsentAsync(output, consent, brief.RawUserPrompt, json);
+            await WriteConsentAsync(output, consent, brief, json);
             return 0;
         }
         if (confirm != consent.Packet.PacketBlake3)
@@ -520,7 +595,11 @@ internal static class WingGoalSeekVerb
             await WriteFoilArtifactsAsync(outDir, report.Candidates.Select(c =>
                 (c.Slug ?? throw new ContractError("WING-ARTIFACT-INVALID"), c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash)), CancellationToken.None);
         if (json) await output.WriteLineAsync(wire);
-        else await ExplainCouncilAsync(output, report, null, false);
+        else
+        {
+            await output.WriteLineAsync(WaterText(brief));
+            await ExplainCouncilAsync(output, report, null, false);
+        }
         return Field(report.Facts.LastOrDefault(f => f.Kind == "terminal"), "outcome") switch
         {
             "Cancelled" or "cancelled" => 130,
@@ -603,8 +682,9 @@ internal static class WingGoalSeekVerb
     private static string Quote(string value) => string.Join("\n", value.ReplaceLineEndings("\n").Split('\n')
         .Select(line => "> " + new string(line.Select(c => char.IsControl(c) ? ' ' : c).ToArray())));
 
-    private static async Task WriteConsentAsync(TextWriter output, CouncilBatchConsent consent, string? typed, bool json)
+    private static async Task WriteConsentAsync(TextWriter output, CouncilBatchConsent consent, WingDesignBrief brief, bool json)
     {
+        string? typed = brief.RawUserPrompt;
         string? words = CouncilDesignReview.OutgoingWords(consent);
         bool edited = words != null && words != typed;
         var disclosures = CouncilDesignReview.Disclosures(consent);
@@ -620,12 +700,14 @@ internal static class WingGoalSeekVerb
             await Cli.WriteAsync(output, new
             {
                 schemaVersion = 1, consentRequired = true, consent.ConsentId, consent.Packet.PacketBlake3, consent.Packet.Seed,
+                brief.Water, brief.WaterKindDefaulted, brief.WaterTemperatureDefaulted,
                 mode = consent.Mode.Wire(), outgoingWords = words, privacyEditsApplied = edited, disclosures, packetUtf8Bytes, seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
                 consent.MaxLogicalCalls, consent.MaxPhysicalRequests
             });
             return;
         }
         await output.WriteLineAsync($"Council preview · coordinator {consent.CoordinatorProvider} · seed {consent.Packet.Seed}");
+        await output.WriteLineAsync(WaterText(brief));
         await output.WriteLineAsync(CouncilDesignReview.ModeLine(consent.Mode, typed));
         if (words != null)
         {
@@ -771,6 +853,7 @@ internal static class WingGoalSeekVerb
                 schemaVersion = WingReportModels.CurrentSchemaVersion,
                 artifactKind = "wing-explain",
                 sourceArtifactKind = strategy.ArtifactKind,
+                strategy.Brief.Water, strategy.Brief.WaterKindDefaulted, strategy.Brief.WaterTemperatureDefaulted,
                 strategistTier = strategy.StrategistTier,
                 strategistMode = strategy.StrategistMode,
                 fallbackDisclosed = strategy.FallbackDisclosed,
@@ -808,7 +891,7 @@ internal static class WingGoalSeekVerb
 
         if (kind == WingReportModels.GoalSeekArtifactKind)
         {
-            var report = DeserializeStrict<WingGoalSeekReport>(rawText);
+            var report = WingShapeSteps.Judged(DeserializeStrict<WingGoalSeekReport>(rawText));
             foreach (var c in report.Candidates)
                 _ = WingReportModels.VerifyAndDecodeFoilDsl(c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash);
 
@@ -819,6 +902,7 @@ internal static class WingGoalSeekVerb
                 artifactKind = "wing-explain",
                 sourceArtifactKind = report.ArtifactKind,
                 verificationStatus = report.VerificationStatus,
+                report.Brief.Water, report.Brief.WaterKindDefaulted, report.Brief.WaterTemperatureDefaulted,
                 seed = report.Seed,
                 evaluationsRun = report.EvaluationsRun,
                 feasibleCount = report.FeasibleCount,
@@ -869,7 +953,7 @@ internal static class WingGoalSeekVerb
     private static async Task<WingDesignBrief> ResolveBriefAsync(
         string? briefPath,
         BriefFlagAccumulator briefFlags,
-        CancellationToken cancellation)
+        CancellationToken cancellation, string? strategyPrompt = null)
     {
         if (!string.IsNullOrWhiteSpace(briefPath))
         {
@@ -883,11 +967,13 @@ internal static class WingGoalSeekVerb
                 throw new ContractError("WING-ARTIFACT-INVALID", "Input file is not a valid v1 wing-brief artifact.");
             }
             var loadedBrief = DeserializeStrict<WingDesignBrief>(root.GetRawText());
+            briefFlags.ReadWater(strategyPrompt ?? briefFlags.RawUserPrompt, loadedBrief);
             return !string.IsNullOrWhiteSpace(briefFlags.RawUserPrompt)
                 ? loadedBrief with { RawUserPrompt = briefFlags.RawUserPrompt }
                 : loadedBrief;
         }
 
+        briefFlags.ReadWater(strategyPrompt ?? briefFlags.RawUserPrompt);
         return briefFlags.CompileBrief();
     }
 
@@ -982,10 +1068,25 @@ internal static class WingGoalSeekVerb
         }
     }
 
+    private static string WaterText(WingDesignBrief brief)
+    {
+        string defaults = (brief.WaterKindDefaulted, brief.WaterTemperatureDefaulted) switch
+        {
+            (true, true) => " (default)",
+            (true, false) => " (default kind)",
+            (false, true) => " (default temperature)",
+            (false, false) => "",
+            _ => " (not recorded whether you stated it)"
+        };
+        string conversion = brief.WaterTemperatureConvertedFrom is { } original &&
+            System.Text.RegularExpressions.Regex.IsMatch(original, @"\A[0-9]+(?:\.[0-9]+)? [FK]\z") ? $" (converted from {original})" : "";
+        return FormattableString.Invariant($"ITTC {(brief.Water.SalinityGPerKg == 0 ? "fresh" : "salt")} water at {brief.Water.TemperatureC:R} C{conversion}{defaults}");
+    }
+
     private static async Task WriteHumanBriefAsync(TextWriter output, WingDesignBrief brief)
     {
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-            $"WING BRIEF | {brief.Discipline} | ITTC 15 C Seawater | Load {brief.LoadN:0.0} N | Depth {brief.DepthM:0.00} m"));
+            $"WING BRIEF | {brief.Discipline} | {WaterText(brief)} | Load {brief.LoadN:0.0} N | Depth {brief.DepthM:0.00} m"));
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
             $"Planform: span {brief.MaxSpanM:0.00} m, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, c_root {brief.EstimatedRootChordM * 1e3:0.0} mm, c_tip {brief.EstimatedTipChordM * 1e3:0.0} mm"));
         await output.WriteLineAsync($"Fuselage trim: {brief.FuselageTrimProvenance} | TE floor: {brief.TeFloorMm:0.00} mm");
@@ -1002,7 +1103,7 @@ internal static class WingGoalSeekVerb
 
     private static async Task WriteHumanStrategyAsync(TextWriter output, WingStrategyReport report)
     {
-        await output.WriteLineAsync($"WING STRATEGY | {report.Brief.Discipline} | Mode: {report.StrategistMode} ({report.StrategistTier}) | Seed: {report.Seed}");
+        await output.WriteLineAsync($"WING STRATEGY | {report.Brief.Discipline} | {WaterText(report.Brief)} | Mode: {report.StrategistMode} ({report.StrategistTier}) | Seed: {report.Seed}");
         if (report.FallbackDisclosed)
             await output.WriteLineAsync($"Offline fallback disclosed: {report.FallbackReason}");
         foreach (var c in report.Candidates)
@@ -1015,7 +1116,7 @@ internal static class WingGoalSeekVerb
 
     private static async Task WriteHumanGoalSeekAsync(TextWriter output, WingGoalSeekReport report)
     {
-        await output.WriteLineAsync($"WING GOAL-SEEK | {report.Brief.Discipline} | ITTC 15 C Seawater | Seed: {report.Seed} | Status: {report.VerificationStatus}");
+        await output.WriteLineAsync($"WING GOAL-SEEK | {report.Brief.Discipline} | {WaterText(report.Brief)} | Seed: {report.Seed} | Status: {report.VerificationStatus}");
         await output.WriteLineAsync("Rank | Archetype            | Sections (R/M/T)               | DragN [N2..N4]   | V_crit | Guard");
         foreach (var c in report.Candidates)
         {
@@ -1030,12 +1131,13 @@ internal static class WingGoalSeekVerb
             string gdStr = c.Feasible && c.GuardVerdict.Passed ? "OK" : "FAIL";
             await output.WriteLineAsync($"{rankStr,4} | {c.ArchetypeTitle,-20} | {secStr,-30} | {dragStr,-16} | {vcStr,6} | {gdStr}");
         }
+        await output.WriteLineAsync("Each wing is a recipe for your brief, measured. Workbench did not search for a better one.");
         await output.WriteLineAsync("Note: Low-order Tier-2 screening output (Tier2UnverifiedFor3dRans) — 3D RANS verification required.");
     }
 
     private static async Task WriteHumanExplainStrategyAsync(TextWriter output, WingStrategyReport strategy, IReadOnlyList<WingStrategyCandidateRecord> candidates)
     {
-        await output.WriteLineAsync($"EXPLAIN WING STRATEGY | {strategy.Brief.Discipline} | Mode: {strategy.StrategistMode} | Rulebook: {strategy.RulebookVersion}");
+        await output.WriteLineAsync($"EXPLAIN WING STRATEGY | {strategy.Brief.Discipline} | {WaterText(strategy.Brief)} | Mode: {strategy.StrategistMode} | Rulebook: {strategy.RulebookVersion}");
         foreach (var c in candidates)
         {
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug})");
@@ -1061,10 +1163,10 @@ internal static class WingGoalSeekVerb
 
     private static async Task WriteHumanExplainGoalSeekAsync(TextWriter output, WingGoalSeekReport report, IReadOnlyList<WingGoalSeekCandidateResult> candidates)
     {
-        await output.WriteLineAsync($"EXPLAIN WING GOAL-SEEK | {report.Brief.Discipline} | Status: {report.VerificationStatus} | Evaluations: {report.EvaluationsRun}");
+        await output.WriteLineAsync($"EXPLAIN WING GOAL-SEEK | {report.Brief.Discipline} | {WaterText(report.Brief)} | Status: {report.VerificationStatus} | Evaluations: {report.EvaluationsRun}");
         foreach (var c in candidates)
         {
-            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
+            string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
             foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");

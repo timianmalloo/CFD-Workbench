@@ -109,6 +109,56 @@ internal static class NotebookCliTests
         }
     }
 
+    internal static Task CheckHandoffWaterAsync(string dir)
+    {
+        using var session = new AuthoringSession();
+        Handoff(session, fresh: true);
+        if (session.CurrentGoalSweepSnapshot()?.Water != CfdWorkbench.Analysis.WaterTable.At(22, 0))
+            throw new Exception("Notebook handoff lost fresh water at 22 C");
+        return Task.CompletedTask;
+    }
+
+    internal static Task CheckDefaultHandoffAsync(string dir)
+    {
+        using var session = new AuthoringSession();
+        Handoff(session);
+        var water = session.CurrentGoalSweepSnapshot()?.Water;
+        if (water != DisciplinePresets.DefaultSaltWater15C)
+            throw new Exception($"Expected default salt water at 15 C, got {water?.TemperatureC} C, salinity {water?.SalinityGPerKg}");
+        return Task.CompletedTask;
+    }
+
+    private static void Handoff(AuthoringSession session, bool fresh = false)
+    {
+        string water = fresh ? "kind: fresh @stated; temp: 22 C @stated;" : "kind: salt @defaulted; temp: 15 C @defaulted;";
+        var reqDoc = FoilReqParser.Parse($$"""
+            foilreq "1.0" {
+              brief { discipline: wingfoil-surf; skill: advanced; }
+              rider { mass: 90 kg @stated; }
+              water { {{water}} depth_ref: 0.45 m @stated; }
+              envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @stated; }
+            }
+            """).Document!;
+        var reqVer = NotebookRecords.CreateRequirementVersion(reqDoc, "v1.0");
+        var delta = CandidateIntentValidator.Validate("""
+            {"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"930 mm","reason":"Test"}]}
+            """).Delta!;
+        byte[] dsl = NotebookRecords.MaterializeCandidateDsl(delta);
+        string surfHash = FoilSource.Parse(dsl).SurfaceHash!;
+        var cand = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, delta, surfHash, nameof(GeometryStatus.Certified), null, []);
+        var nb = NotebookRecords.FinalizeSession(new NotebookSessionRecord(
+            Guid.NewGuid().ToString("D"),
+            "wingfoil-surf · 90 kg",
+            DateTimeOffset.UtcNow,
+            [reqVer],
+            [new NotebookTurnRecord(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "user-prompt", reqVer.ReqVersionId, null, NotebookRecords.ChunkText("90 kg surf foil"))],
+            [cand],
+            [],
+            ""));
+        session.RecordNotebookSession(nb);
+        session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
+    }
+
     private static async Task TestCliNotebookAndEvalModelAsync()
     {
         string workDir = TestTemp.NewDirectory("nb-cli-");
@@ -118,36 +168,9 @@ internal static class NotebookCliTests
 
         try
         {
-            // 1. Build a project with Envelope.Notebook + CAD handoff and save via ProjectStore.
-            var reqDoc = FoilReqParser.Parse("""
-                foilreq "1.0" {
-                  brief { discipline: wingfoil-surf; skill: advanced; }
-                  rider { mass: 90 kg @stated; }
-                  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }
-                  envelope { max_span: <= 950 mm hard @stated; target_ar: ~ 10.2 soft(0.85) @stated; }
-                }
-                """).Document!;
-            var reqVer = NotebookRecords.CreateRequirementVersion(reqDoc, "v1.0");
-            var delta = CandidateIntentValidator.Validate("""
-                {"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5.0,"washoutDeg":-1.2,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"930 mm","reason":"Test"}]}
-                """).Delta!;
-            byte[] dsl = NotebookRecords.MaterializeCandidateDsl(delta);
-            string surfHash = FoilSource.Parse(dsl).SurfaceHash!;
-            var cand = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, delta, surfHash, nameof(GeometryStatus.Certified), null, []);
-            var nb = NotebookRecords.FinalizeSession(new NotebookSessionRecord(
-                Guid.NewGuid().ToString("D"),
-                "wingfoil-surf · 90 kg",
-                DateTimeOffset.UtcNow,
-                [reqVer],
-                [new NotebookTurnRecord(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "user-prompt", reqVer.ReqVersionId, null, NotebookRecords.ChunkText("90 kg surf foil"))],
-                [cand],
-                [],
-                ""));
-
             using (var session = new AuthoringSession())
             {
-                session.RecordNotebookSession(nb);
-                session.HandoffNotebookCandidate(cand.CandidateId, Guid.NewGuid().ToString("D"));
+                Handoff(session);
                 byte[] image = session.SaveImage();
                 using var store = new ProjectStore(session);
                 var save = await store.SaveAsync(projectPath, new SaveRequest(image, null, Guid.NewGuid().ToString("D")));

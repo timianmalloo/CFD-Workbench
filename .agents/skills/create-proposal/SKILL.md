@@ -15,7 +15,7 @@ mockup is created. **Mode:** collaborative brainstorming; the proposal is explor
 requirements.
 
 ## Grounding (first action)
-CO-S0 applies first: compile the idea without adding scope, then use that goal state throughout.
+CO-S0: use a compiled prompt's goal state when one is in hand; an idea needs no compile. Add no scope.
 Load related proposals, research, specs, and mockups. Reuse established facts and clearly separate
 them from new possibilities.
 

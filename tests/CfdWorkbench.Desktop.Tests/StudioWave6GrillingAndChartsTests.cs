@@ -24,10 +24,17 @@ public static class StudioWave6GrillingAndChartsTests
         "keep total span under 950mm, keep AR above 8.5 but no more than 11, target surface area between 600cm2 and 800 cm2, " +
         "tip chord less than 25% of root chord, takeoff <= 11 kn, cruise 13..17 kn, top speed 22 kn";
 
+    /// <summary>The mode --wave6-long.</summary>
+    public static void RunLong()
+    {
+        DesktopChecks.Check("Wave6Studio_SurfBriefAndWalkthrough", Walkthrough);
+        DesktopChecks.Check("Wave6Studio_BriefOfNumbers_ApplyScreensIt", BriefOfNumbers);
+    }
+
     public static void Run()
     {
         DesktopChecks.Check("Wave6Studio_RepairConsensus", Consensus);
-        DesktopChecks.Check("Wave6Studio_SurfBriefAndWalkthrough", Walkthrough);
+        DesktopChecks.Check("Wave6Studio_StatedTipTaper_StaysAndIsDisclosed", StatedTipTaper);
         DesktopChecks.Check("Wave6Studio_UnitsChartAndLedger", Chart);
         DesktopChecks.Check("Wave6Studio_SessionRoundTripAndAudit", Session);
         DesktopChecks.Check("Wave7Studio_GrillingAlwaysHasOtherAndFoldsCriteria", Wave7GrillingOtherAcrossSurfaces);
@@ -96,6 +103,9 @@ public static class StudioWave6GrillingAndChartsTests
         True(MultiModelRigorCouncil.MergeRepairs([profile, profile with { ProfileId = "two" }]) == null, "Separate profiles");
     }
 
+    private static string[] Applies(WorkbenchController of) =>
+        of.ActiveSession.ReadStudioSession()!.AuditEntries!.Where(e => e.Action == "grill.apply").Select(e => e.Outcome).ToArray();
+
     private static void Walkthrough()
     {
         using var controller = new WorkbenchController();
@@ -121,21 +131,28 @@ public static class StudioWave6GrillingAndChartsTests
         WaitStudio(studio.ActiveAdjustment);
         True(studio.ActiveWingGoalSeek is null && studio.StreamEntries[^1].RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true,
             studio.StreamEntries[^1].Summary);
-        string[] Applies(WorkbenchController of) => of.ActiveSession.ReadStudioSession()!.AuditEntries!.Where(e => e.Action == "grill.apply").Select(e => e.Outcome).ToArray();
         True(Applies(controller) is ["refused"] && StudioRecords.ExtractCouncilPriorContext(controller.ActiveSession.ReadStudioSession())!.PriorAppliedRepairs.Count == 0,
             "A refused Apply is recorded as: " + string.Join(",", Applies(controller)));
         Run(studio, studio.StreamEntries[^1].RepairCommand!);
         True(studio.ActiveWingGoalSeek is { Candidates.Count: > 0 } && studio.ActiveWingBrief!.RawUserPrompt == Surf["/wing brief ".Length..],
             "The structured-only choice runs the local screening and keeps the words: " + studio.ActiveWingBrief!.RawUserPrompt);
+    }
 
+    private static void StatedTipTaper()
+    {
+        using var controller = new WorkbenchController();
+        var studio = Seed(controller);
         Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
         // Rulings 417 D2 and 420 D5: the stated 3 % stays. Before, it became 28 %.
         True(studio.ActiveWingBrief!.EstimatedTaper == 0.03 && studio.StreamEntries[^1].Summary.Contains("the tip is under the checked range"), "Tip Reynolds disclosure");
+    }
 
-        // A brief of numbers has no words to lose: Apply screens it as before.
+    // A brief of numbers has no words to lose: Apply screens it as before.
+    private static void BriefOfNumbers()
+    {
         using var numbers = new WorkbenchController();
-        studio = Seed(numbers);
-        card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
+        var studio = Seed(numbers);
+        var card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
         Run(studio, "/wing brief --discipline surf --mass-kg 90 --kit-kg 8 --area-cm2 700 --max-span-m 0.826 --taper 0.25 --speeds-kn 11,15,22");
         Run(studio, "/grill");
         card.CommitChoices();

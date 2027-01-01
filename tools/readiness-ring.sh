@@ -189,9 +189,20 @@ readiness_run_bounded() {
   wait "$pid"
 }
 
+# root. The join ends in a push: red unless git runs the committed pre-push hook in this clone (PUSH-RANGE).
+readiness_push_hook() {
+  local py out
+  py=$(bash "$READINESS_HERE/ensure-python.sh" --check) || { echo "READINESS-FAIL $py"; return 1; }
+  out=$($py "$READINESS_HERE/check-push-range.py" --check-active --root "$1" 2>&1) || { echo "READINESS-FAIL $out"; return 1; }
+  # For the reader of the join: each exception that this push adds, with its reason.
+  $py "$READINESS_HERE/check-push-range.py" --new-exceptions --root "$1" || { echo "READINESS-FAIL the exceptions cannot be read"; return 1; }
+}
+
 readiness_main() {
   local root verdict
   root="${READINESS_ROOT:-$(cd "$READINESS_HERE/.." && pwd -P)}"
+  # A docs-only join is pushed too, so this stands before the skip.
+  if ! readiness_push_hook "$root"; then join_ring_recovery; return 1; fi
   verdict=$(join_ring_decide "$root")
   case "$verdict" in
     skip*) echo "READINESS-SKIPPED docs-only: ${verdict#skip }"; return 0;;
@@ -259,6 +270,7 @@ readiness_run() {  # repo
   for pid in $pids; do wait "$pid" || bad=1; done
   readiness_one "$root" Desktop "$exe" "$known" "$log" > "$dir/readiness-desktop.verdict" 2>&1 || bad=1
   cat "$dir"/readiness-*.verdict | grep -v '^READINESS-MODE '
+  grep '^FIGURES ' "$log" >> "$dir/laptop-figures.txt"   # beside those of tools/join-ring.sh, for the audit entry of the join
   readiness_listed_stale "$known" "$dir"/readiness*.log
   echo "READINESS-RING $((SECONDS - start)) s$(cat "$dir"/readiness-*.verdict | readiness_summary)"
   return "$bad"
@@ -388,11 +400,12 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   expect "a missing volume 1 is named" 1 "RULINGS-VOLUME-MISSING  docs/notes/rulings.md" readiness_known_check "$dir/second" "$dir/split" 1
 
   # The whole step against scratch repos and a stubbed harness.
+  READINESS_HOOKS="$(cd "$READINESS_HERE/hooks" && { pwd -W 2>/dev/null || pwd -P; })"
   make_repo() {  # <repo>: one commit with the files the step reads; the stub exes are written after the inputs
     mkdir -p "$1/src" "$1/docs/notes" "$1/tests" "$1/$READINESS_EXE_DIR"
     readiness_plant_beside "$1"
     git init -q "$1"; git -C "$1" config user.email t@t; git -C "$1" config user.name t; git -C "$1" config commit.gpgsign false
-    git -C "$1" config core.autocrlf false
+    git -C "$1" config core.autocrlf false; git -C "$1" config core.hooksPath "$READINESS_HOOKS"
     echo 'class A {}' > "$1/src/A.cs"; cp "$rulings" "$1/docs/notes/rulings.md"
     cp "$known" "$1/tests/readiness-known-failures.txt"   # one entry, Readiness_Listed; the steps below run with pin 1
     git -C "$1" add -A; git -C "$1" commit -qm base
@@ -403,8 +416,11 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
       'if [ -f "$d/hang" ]; then sleep 60 & echo "$!" > "$d/grandchild"; sleep 30; fi' 'exit "$(cat "$d/rc.txt" 2>/dev/null || echo 0)"' \
       > "$1/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
     chmod +x "$1/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests"
-    printf '%s\n' 'PASS A' 'READINESS-MISS Readiness_Orbit load=not-recorded' 'SPLIT-PARTS x' > "$1/$READINESS_EXE_DIR/out.txt"
+    printf '%s\n' 'PASS A' 'FIGURES Frame 1; 2; 3' 'READINESS-MISS Readiness_Orbit load=not-recorded' 'SPLIT-PARTS x' > "$1/$READINESS_EXE_DIR/out.txt"
   }
+  # The push gate's whole self-test runs here; tools/check-docs.py runs its light part.
+  expect "the push gate refuses what it must (tools/check-push-range.py)" 0 "PUSH-RANGE self-test ok" \
+    "$(bash "$READINESS_HERE/ensure-python.sh" --check)" "$READINESS_HERE/check-push-range.py" --self-test
   # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
     env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
@@ -414,6 +430,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
     expect "a current exe runs the ring and passes" 0 "READINESS-WALL" readiness_main
     expect "the stub was started with --harness --readiness" 0 "--harness --readiness" cat "$repo/$READINESS_EXE_DIR/started"
     expect "the ring log is kept under .tmp-readiness" 0 "SPLIT-PARTS" cat "$repo/.tmp-readiness/readiness.log"
+    expect "the figures of a readiness check go beside the laptop's" 0 "FIGURES Frame 1; 2; 3" cat "$repo/.tmp-readiness/laptop-figures.txt"
     # A hung harness (D1, D2): its log passes on its own, yet the timeout fails the join and kills the process tree.
     printf '%s\n' 'PASS A' 'FAIL Readiness_Listed E: x' 'SPLIT-PARTS x' > "$repo/$READINESS_EXE_DIR/out.txt"
     touch "$repo/$READINESS_EXE_DIR/hang"; READINESS_TIMEOUT_S=3
@@ -440,6 +457,9 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
     echo r > "$repo/docs/notes/repair.md"; git -C "$repo" add docs/notes/repair.md; git -C "$repo" commit -qm "docs repair"
     expect "a docs-only merge + docs repair skips" 0 "READINESS-SKIPPED docs-only:" readiness_main
     expect "a docs-only merge + docs repair never starts the harness" 1 "" test -f "$repo/$READINESS_EXE_DIR/started"
+    git -C "$repo" config core.hooksPath "$repo/none"
+    expect "no active pre-push hook: a docs-only join is red too" 1 "READINESS-FAIL PUSH-RANGE-INACTIVE" readiness_main
+    git -C "$repo" config core.hooksPath "$READINESS_HOOKS"
   }
   merge_rows() {
     git -C "$repo" checkout -qb side; echo 'class B {}' > "$repo/src/B.cs"
@@ -473,7 +493,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   group() {  # the function that holds the rows
     ( repo="$dir/$1"; READINESS_ROOT="$repo"; total=0; fails=0; make_repo "$repo"; "$1"; echo "GROUP-END $total $fails" ) > "$dir/$1.out" 2>&1 &
   }
-  plan="run_rows:10 docs_rows:4 merge_rows:8 harness_rows:6 build_rows:5"
+  plan="run_rows:11 docs_rows:5 merge_rows:8 harness_rows:6 build_rows:5"
   for name in $plan; do group "${name%:*}"; done
   wait
   for name in $plan; do
@@ -489,7 +509,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 44 ]; then echo "SELFTEST FAIL $total of 44 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 47 ]; then echo "SELFTEST FAIL $total of 47 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }

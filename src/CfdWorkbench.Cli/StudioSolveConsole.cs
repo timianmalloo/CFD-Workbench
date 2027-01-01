@@ -9,7 +9,8 @@ using CfdWorkbench.Core.Studio;
 namespace CfdWorkbench.Cli;
 
 /// <summary>Water and depth flags read by the shared parser. Null means the command left that answer unstated (FR-172).</summary>
-internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null);
+internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null,
+    bool ProjectKind = false, bool ProjectTemperature = false);
 
 /// <summary>What one console <c>/solve</c> did: the receipt the command line prints, and what ended (null when nothing ran).</summary>
 internal sealed record StudioSolveStep(StudioCommandOutcome Outcome, object? Report, bool AllConverged, string? RetentionNote = null, string? Assumed = null);
@@ -89,7 +90,7 @@ internal sealed class StudioSolveConsole
             return Done(string.Join(" ", new[] { ready, echo, assumed, notes }.Where(t => !string.IsNullOrEmpty(t))), assumed);
         }
         if (print && echo is not null) live.WriteLine(echo);
-        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, assumed, live, print, ct).ConfigureAwait(false);
+        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, assumed, live, print, Consent(session, solve), ct).ConfigureAwait(false);
     }
 
     /// <summary>A confirmation can finish the batch's setup with just the water or depth flags. Only a new setup takes defaults.</summary>
@@ -101,14 +102,23 @@ internal sealed class StudioSolveConsole
         {
             if (solve.Experiment && !kept.Experiment) kept = StudioOrchestrator.WithExperiment(kept).Draft;
             var stated = new ConsoleSolveOptions(options.Fresh ?? draftOptions.Fresh, options.WaterTempC ?? draftOptions.WaterTempC,
-                options.DepthMeters ?? draftOptions.DepthMeters);
+                options.DepthMeters ?? draftOptions.DepthMeters, options.Fresh is null && draftOptions.ProjectKind,
+                options.WaterTempC is null && draftOptions.ProjectTemperature);
             string? answer = StudioSolvePlan.WaterAnswer(options.Fresh, options.WaterTempC, options.DepthMeters);
             return (StudioOrchestrator.AnswerSimReq(kept, answer ?? ""), stated);
         }
 
         var first = StudioOrchestrator.StartSimReqGrill($"r{session.RevisionOf(snapshot.AcceptedId).Ordinal}", snapshot.SurfaceHash, solve.PointCount, solve.PressureArm, solve.Experiment, solve.Points);
-        // assume: a command line that states no water means the salt water at 15 C the run command has always used, and no depth means unknown;
-        // confirmed when the Owner rules on the console defaults (decision request); if wrong, only these two defaults change.
+        var project = OperatingPoints.ProjectWater(session);
+        options = options with
+        {
+            ProjectKind = options.Fresh is null && project.SalinityGPerKg.HasValue,
+            ProjectTemperature = options.WaterTempC is null && project.TemperatureC.HasValue,
+            Fresh = options.Fresh ?? (project.SalinityGPerKg.HasValue ? project.SalinityGPerKg == 0 : null),
+            WaterTempC = options.WaterTempC ?? project.TemperatureC
+        };
+        // assume: when neither command nor project supplies a field, use salt water at 15 C and leave depth unknown.
+        // Confirm with the Owner's ruling on console defaults. A different ruling changes the fallback and its receipt.
         return (StudioOrchestrator.AnswerSimReq(first.Draft,
             StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, options.DepthMeters, depthUnknownWhenUnstated: true)!), options);
     }
@@ -124,10 +134,14 @@ internal sealed class StudioSolveConsole
                 _ => string.Create(CultureInfo.InvariantCulture, $"a water temperature of {OperatingPoints.DefaultTemperatureC:0.#} C"),
             });
         if (options.DepthMeters is null) assumes.Add("depth unknown");
-        return assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
+        string? note = assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
+        if (!options.ProjectKind && !options.ProjectTemperature) return note;
+        string source = options.ProjectKind && options.ProjectTemperature ? "kind and temperature" : options.ProjectKind ? "kind" : "temperature";
+        string water = StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, null)!;
+        return $"Using {water} ({source} from the project)." + (note is null ? "" : " " + note);
     }
 
-    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, string? assumed, TextWriter live, bool print, CancellationToken ct)
+    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, string? assumed, TextWriter live, bool print, SquaredTipConsent? squaredTip, CancellationToken ct)
     {
         StudioSolvePlan plan;
         try { plan = await Task.Run(() => StudioSolvePlan.From(session, doc, experiment), ct).ConfigureAwait(false); }
@@ -152,7 +166,7 @@ internal sealed class StudioSolveConsole
             async (build, progress, token) =>
             {
                 var model = await Task.Run(() => build(session), CancellationToken.None).ConfigureAwait(false);
-                return await CfdCaseRun.ExecuteAsync(session, choice.Substrate!, model, null, progress, token).ConfigureAwait(false);
+                return await CfdCaseRun.ExecuteAsync(session, choice.Substrate!, model, null, progress, token, squaredTip: squaredTip).ConfigureAwait(false);
             },
             lines.Starting, lines.EndedAsync, ct, choice.Substrate!.RunsRoot).ConfigureAwait(false);
 
@@ -192,7 +206,7 @@ internal sealed class StudioSolveConsole
     private async Task<StudioSolveStep> SweepAsync(AuthoringSession session, StudioSlashCommand.Solve solve, ConsoleSolveOptions options, TextWriter live, bool print,
         CancellationToken ct)
     {
-        var (step, _) = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
+        var (step, stated) = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
         var water = StudioSolvePlan.TryWater(step.Draft.WaterKind, step.Draft.WaterTemp);
         if (StudioSolvePlan.FirstSpeedRefusal(step.Draft.Speeds, step.Draft.Trims, step.Draft.Experiment, water) is { } refused)
             return Refuse(StudioSolvePlan.SpeedCode, refused);
@@ -204,20 +218,25 @@ internal sealed class StudioSolveConsole
         if (factory.Qualify() is { } notReady)
             return Refuse("STU-SOLVER-UNAVAILABLE", $"This computer's solver is not ready ({notReady}). Run solver-setup first."); // COPY-1156
 
+        // The wing is the same in every case, so it is asked about before the study is written.
+        var consent = Consent(session, solve);
+        var shape = await Task.Run(() => CfdCaseRun.TipShape(session), ct).ConfigureAwait(false);
+        if (WingShapeRule.SolveRefusal(session.Snapshot().SurfaceHash, shape, consent) is { } unasked) return Refuse(WingShapeRule.RefusalCode, unasked);
+
         StudioStudyDefinition study;
         var knots = solve.Points!.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN).ToArray();
-        try { study = await Task.Run(() => StudioSweepQueue.Define(session, step.Document, knots, solve.Experiment, solve.StopOnFail, DateTimeOffset.UtcNow), ct).ConfigureAwait(false); }
+        try { study = await Task.Run(() => StudioSweepQueue.Define(session, step.Document, knots, solve.Experiment, solve.StopOnFail, DateTimeOffset.UtcNow, consent), ct).ConfigureAwait(false); }
         catch (ContractError refusal) { return Refuse(refusal.Code, refusal.Reason ?? refusal.Message); }
 
         var plan = study.Plan();
         if (print)
         {
-            if (Assumptions(options) is { } assumed) await live.WriteLineAsync(assumed).ConfigureAwait(false);
+            if (Assumptions(stated) is { } assumed) await live.WriteLineAsync(assumed).ConfigureAwait(false);
             await live.WriteLineAsync(StudioSweepCopy.Started(study)).ConfigureAwait(false);
             await live.WriteLineAsync(plan.CheckedOn()).ConfigureAwait(false);
         }
         var lines = new Printer(live, print, plan);
-        var ran = await StudioSweepQueue.StartAsync(Store(), study, session, factory, Runner(session), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
+        var ran = await StudioSweepQueue.StartAsync(Store(), study, session, factory, Runner(session, study.SquaredTip), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
         return await EndedAsync(ran, study, live, print).ConfigureAwait(false);
     }
 
@@ -230,7 +249,7 @@ internal sealed class StudioSolveConsole
         var factory = SubstrateFactory ?? new LocalCfdRunSubstrateFactory();
         if (print) await live.WriteLineAsync(StudioSweepCopy.Resuming(StudioStudyView.Of(newest))).ConfigureAwait(false);
         var lines = new Printer(live, print, study.Plan());
-        var ran = await StudioSweepQueue.ResumeAsync(store, study.StudyId, session, factory, Runner(session), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
+        var ran = await StudioSweepQueue.ResumeAsync(store, study.StudyId, session, factory, Runner(session, study.SquaredTip), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
         return await EndedAsync(ran, study, live, print).ConfigureAwait(false);
     }
 
@@ -246,11 +265,15 @@ internal sealed class StudioSolveConsole
     private static StudioSolveStep Status(StudioStudyView view) =>
         new(new StudioCommandOutcome(true, false, "solve", StudioSweepCopy.Status(view), RequestedLens: "Sim"), Report(view, null), true);
 
+    /// <summary>What the command agreed to: the open wing, at the distance that was typed.</summary>
+    private static SquaredTipConsent? Consent(AuthoringSession session, StudioSlashCommand.Solve solve) =>
+        solve.SquaredTipMillimetres is { } mm ? new SquaredTipConsent(session.Snapshot().SurfaceHash, mm / 1000) : null;
+
     /// <summary>Each case runs through the case run every surface uses, carrying the study's id and the case's index into its record.</summary>
-    private static StudioStudyCaseRunner Runner(AuthoringSession session) => async (substrate, build, studyId, caseIndex, progress, token) =>
+    private static StudioStudyCaseRunner Runner(AuthoringSession session, SquaredTipConsent? squaredTip) => async (substrate, build, studyId, caseIndex, progress, token) =>
     {
         var model = await Task.Run(() => build(session), CancellationToken.None).ConfigureAwait(false);
-        return await CfdCaseRun.ExecuteAsync(session, substrate, model, null, progress, token, studyId, caseIndex).ConfigureAwait(false);
+        return await CfdCaseRun.ExecuteAsync(session, substrate, model, null, progress, token, studyId, caseIndex, squaredTip).ConfigureAwait(false);
     };
 
     private static StudioSweepListener Listener(Printer lines) => new(

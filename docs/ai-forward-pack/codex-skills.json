@@ -70,6 +70,10 @@
     "SKILL.md",
     "reference/co-s0.md"
   ],
+  "harness-evals": [
+    "SKILL.md",
+    "reference/co-s0.md"
+  ],
   "implement": [
     "SKILL.md",
     "reference/co-s0.md",

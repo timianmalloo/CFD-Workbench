@@ -75,6 +75,7 @@ A marker without a confirmation route and a consequence is not a marker — it i
 - A **web search** result is a lead until checked against the primary source (BoK §III.1).
 - A **sub-agent's** counts or listings are evidence to verify, not evidence to cite (`end-to-end-integrity.md` E16).
 - A graph edge tagged **`INFERRED`** is Inferred, no matter how precise its `file:line` looks (`code-knowledge-graph.md` GK7) — **a citation is not a promotion**.
+- **A citation is checked for support, not presence.** Quote the words that carry the claim; a line that only declares or names the thing is not support. Someone other than the author reads **every** added citation and records *supports*, *imprecise* or *wrong* (EVID-S: 76 read in full gave 49 imprecise after a sample had passed).
 - Your **own earlier statement** in this session is not a source. Re-derive or re-check it; drift across a long session is a known failure (BoK §VI.2).
 
 **NG8 — Ask when it is consequential *and* unresolvable; never to offload what you can check.** Naming a fork you cannot settle is discipline. Asking the human to confirm something one command would answer is the opposite failure (BoK §VI.3, the Offloaded Decision). The test: *could I resolve this myself in under five minutes?* If yes, resolve it.

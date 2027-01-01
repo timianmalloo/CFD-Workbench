@@ -509,7 +509,8 @@ public static class Wave10UiTests
             var termBadge = Need<Border>(runView, "TerminalStatusBadge");
             Require(!termBadge.IsVisible, "TerminalStatusBadge must be hidden on Completed happy-path run");
             string convergedText = NeedText(runView, "ConvergedLabelText");
-            Require(convergedText.Contains("Converged:", StringComparison.Ordinal) &&
+            // The seeded record holds no deviation and its mesh hash names no mesh, so the label says that the tip was not compared (FR-200).
+            Require(convergedText.StartsWith("Converged; the tip was not compared with the design: residuals", StringComparison.Ordinal) &&
                     convergedText.Contains("outputs complete", StringComparison.Ordinal) &&
                     convergedText.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal),
                 $"Converged label missing LAB-01 three parts: '{convergedText}'");
@@ -521,6 +522,22 @@ public static class Wave10UiTests
             // G-02 (Ruling 385): a count that was not recorded says so; it is neither blank nor 0.
             Require(NeedText(runView, "TurbulenceBoundingText") == "Turbulence bounding: 0 event(s)",
                 $"a known count: '{NeedText(runView, "TurbulenceBoundingText")}'");
+            // The same run with a recorded deviation: on its drawing it converged, off it the label names the meshed shape. The run above has none.
+            foreach (var (alpha, meters, label) in new[] { (3.0, 1e-5, "Converged: residuals"), (5.0, 4.6e-3, "Converged on the meshed shape, not the design: residuals") })
+            {
+                CfdShapeRegion[] regions = [.. WingShapeDeviation.Regions.Where(r => r != WingShapeDeviation.Cap)
+                    .Select(r => new CfdShapeRegion(r, r == WingShapeDeviation.Nose ? meters : 1e-6, 0.1, r == WingShapeDeviation.Inboard ? 0.5 : 1, 0.01))];
+                var measured = CfdRunRecords.Seal(BuildCfdRunRecord(snap, meshHash, alpha, 7.2, true, false, converged: true, null, null) with
+                {
+                    ShapeDeviation = new CfdShapeDeviation(WingShapeDeviation.StructuredMesher, StructuredWingMesh.Revision, true, null, regions, WingShapeDeviation.MeasureVersion)
+                });
+                controller.RecordCfdRun(measured);
+                runView.RefreshFromController();
+                runView.SelectRun(measured.RunId);
+                Settle(window);
+                string said = NeedText(runView, "ConvergedLabelText");
+                Require(said.StartsWith(label, StringComparison.Ordinal) && said.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal), $"{meters * 1000} mm off: '{said}'");
+            }
             var unread = BuildCfdRunRecord(snap, meshHash, 2.0, 7.2, true, false, converged: false, null, null);
             unread = CfdRunRecords.Seal(unread with { ResidualSummary = unread.ResidualSummary! with { TurbulenceBoundingCountInWindow = null } });
             controller.RecordCfdRun(unread);

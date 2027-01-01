@@ -45,7 +45,7 @@ public static class ResultsService
         foreach (var stored in cfdLedger.Runs)
         {
             evidenceByRun.TryGetValue(stored.Run.RunId, out var runEvidence);
-            samples.Add(ProjectCfdRun(stored, runEvidence ?? [], caseRootDirectory, unitPreferences));
+            samples.Add(ProjectCfdRun(stored, runEvidence ?? [], caseRootDirectory, CfdRun.CfdRunShape.Of(stored.Run, session).Shape, unitPreferences));
         }
 
         var smallMultiples = ResultsProjection.BuildSmallMultiples(samples, unitPreferences);
@@ -340,6 +340,7 @@ public static class ResultsService
         StoredCfdRun stored,
         IReadOnlyList<FieldEvidenceRecord> runEvidence,
         string? caseRootDirectory,
+        CfdShapeDeviation? shape,
         UnitPreferences? unitPreferences = null)
     {
         var run = stored.Run;
@@ -354,7 +355,7 @@ public static class ResultsService
 
         string methodLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})";
         string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum, unitPreferences);
-        string? converged = admitted ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete: true, run.MeshGate) : null;
+        string? converged = CfdRun.CfdRunProjection.ConvergedLabel(run, intact, shape);
         string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason);
         string evidenceLabel = !intact
             ? Labels.CfdPayloadFailed
