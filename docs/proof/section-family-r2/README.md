@@ -130,7 +130,7 @@ The grid takes each Re times 0.8, 1 and 1.2. What "checked" means has two answer
 
 ### 6.3 The fair plant, before it runs (Ruling 449)
 
-The first planted shape was never a gain (6.1). One fair plant follows: its target must be a gain by the **full** rule with its bonus on it, with `held` set **for the plant alone**, before it is planted. It is run once, 5 starts of 2,400 shapes. Not found to 6 %: the study says that it cannot answer.
+The first planted shape was never a gain (6.1). One fair plant follows (its result is 6.6): its target must be a gain by the **full** rule with its bonus on it, with `held` set **for the plant alone**, before it is planted. It is run once, 5 starts of 2,400 shapes. Not found to 6 %: the study says that it cannot answer.
 
 **A caution, written before the run:** a target that is no worse than today without the bonus has about 0.930 with it, and the search already finds shapes at 0.933 without any bonus. A miss can then mean that little pulls the search to the target, and not only that the search is weak.
 
@@ -182,3 +182,12 @@ What the drag shapes save, they save with free transition only. With the nose tr
 - **A Spalart-Allmaras RANS without a transition model cannot.** It is turbulent from the nose, so it can check the tripped drag, the pressure and separation in the drop and roughly the greatest lift. The savings found here exist only with laminar flow, which it does not have. Inferred.
 - **A RANS with a transition model** (for example k-omega SST with the Langtry-Menter model), on a mesh shown fine enough and with the turbulence of the water stated, would be a third opinion on the natural drag. It would not be a measurement. Inferred.
 - **A water tunnel or tow test** of today's root against one of these shapes, at equal finish, is what could decide. A 7 % difference needs an uncertainty under about 3 %; whether a tunnel that can be had reaches that was not looked into.
+
+### 6.6 The fair plant, run once (Ruling 449)
+
+**Found: 6.81 % of the hidden 7 % (needs 6 %).** At 5 starts of 2,400 shapes the search is shown able to find a gain of this size. Every start reached 6.69 % or more.
+
+- **Where:** the mid, not the root, because the root cannot hold a plant (6.5). The target is `fair-1`, the first draw taken up; with 7 % off it is a gain by the full rule (6.6 to 12.7 %), `held` set for the plant alone.
+- **What it shows, and no more:** with its bonus the planted place was by far the lowest value met (about 0.91), and every start ran to it. This shows that the search finds a gain that is clearly the best, in the mid, for drag, in the fast method. It says nothing of a gain that has a near rival, of the other zones, or of lift and thickness.
+- **The free search of section 6 was smaller than this size** (300 or 600 shapes a run), so its "no gain" stays **cannot tell**. A repeat at 5 x 2,400 would now mean something. It was not started.
+- **What a repeat could at most say, by the rule as it stands:** in drag nothing better than cannot tell, in any zone (6.2); in the root nothing better than cannot tell at all (the null refit); in the tip the same (its null refit is missing). Only a gain in greatest lift or in thickness in the mid could be called a gain.
