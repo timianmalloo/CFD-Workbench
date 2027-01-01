@@ -295,6 +295,11 @@ default version is not used: setup imports with `--version 2` and then accepts o
 
 ### Ready needs its Linux
 
+A start and a test of the solver are kept with WSL's registration id of the Linux they ran in, read before and after. A later look that
+finds another id under the name, or none that can be read, drops them, and setup starts and tests the solver again. So a Linux that was
+replaced by another of the same name is never Ready on the old one's test. Results that an older app kept have no id; the next look drops
+them once.
+
 What was done and tested in a Linux counts until a look finds that Linux gone, turned into WSL 1, or WSL off. A Linux of the same name that is
 made anew is tested anew.
 
@@ -312,9 +317,16 @@ WSL must also keep the disk in setup's folder. If one of these does not hold, no
 and Technical details shows how the person removes it. A folder is deleted only when it is empty. An old record and a path are no proof.
 
 - The id is read again right before each write into the Linux and, as the last thing, right before the removal.
-- **What is left:** the moment between that last look and the command itself. WSL's commands take a name and no id, so a Linux that takes the
-  name in that moment would be written to or removed. Setup cannot close this. The removal's confirmation says so, and names the Linux
-  and its folder.
+- **Two moments stay open** (Ruling 450). In both, someone would have to remove setup's Linux and make another of the same name in setup's own
+  folder within that moment.
+  1. Between the end of the import and the first read of the id: setup would take the other Linux for its own, mark it, and could later remove
+     it. How long this moment is stands in the record of every import (`registrationReadMs`, in milliseconds). Closing it is a backlog row.
+  2. Between the last look and the command itself: WSL's commands take a name and no id, so the other Linux would be written to or removed.
+- **Which removals ask.** Only the one that the person starts in the window asks first: it names the Linux, its folder and the second moment.
+  These do not ask; each needs the same proof:
+  - the cleanup after a failed, refused or stopped run, which removes the Linux that this run has just made;
+  - the new import after one that was cut short, which first removes the unfinished Linux of that earlier import;
+  - the command line: `solver-setup remove` names the Linux and its folder and then removes it, for the typed command is the answer.
 - The import, its id and the mark are one unit, so a Stop takes effect after all three. If the app is killed in between, nobody can prove whose
   that Linux is, and the person removes it.
 - A Linux that an earlier version made has neither. Setup uses it if the tested OpenFOAM is in it, as it uses one that was set up by hand, but
@@ -329,8 +341,8 @@ screen it only looks. Stop, or closing setup, ends the whole plan: it is looked 
 
 An interrupted package install is repaired once and tried once more. An outdated package list is refreshed, checked against the pins again, and
 tried once more. (After "404 Not Found" and a refreshed list the install is called a second time; the first call installed nothing.) If the
-repair fails, the failure offers "Remove what setup installed"; setup removes no Linux of an earlier run by itself
-(Ruling 340).
+repair fails, the failure offers "Remove what setup installed"; setup removes no finished Linux of an earlier run by itself
+(Ruling 340). An unfinished import of an earlier run is the exception named above.
 
 ### Waiting (the product owner, 2026-12-31)
 

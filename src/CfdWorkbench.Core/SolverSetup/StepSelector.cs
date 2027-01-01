@@ -498,13 +498,17 @@ public static class StepSelector
     /// <summary>
     /// Whether a survey after fact <paramref name="index"/> looked for the Linux and did not find it as WSL 2: removed by hand, turned into
     /// WSL 1, or WSL turned off. What was done or tested in it before that no longer counts, also when one of the same name is made
-    /// anew. A survey that got no answer says nothing.
+    /// anew. A survey that got no answer says nothing. A Linux of the same name under another registration id is another Linux, and one
+    /// whose id cannot be read may be.
     /// </summary>
-    private static bool LinuxGoneAfter(IReadOnlyList<SetupFactEnvelope> facts, int index, string linux)
+    /// <param name="registration">WSL's id of the Linux the fact is about.</param>
+    /// <param name="byName">True for a step recorded without that id: then the name alone is compared.</param>
+    private static bool LinuxGoneAfter(IReadOnlyList<SetupFactEnvelope> facts, int index, string linux, string? registration, bool byName = false)
     {
         for (int i = index + 1; i < facts.Count; i++)
             if (facts[i] is { Kind: SetupFactEnvelope.KindSurvey, Survey: { Os: SetupOs.Windows, WslAvailable: not null } seen } &&
-                !seen.WslDistros.Any(d => d.Version >= 2 && string.Equals(d.Name, linux, StringComparison.OrdinalIgnoreCase)))
+                !seen.WslDistros.Any(d => d.Version >= 2 && string.Equals(d.Name, linux, StringComparison.OrdinalIgnoreCase) &&
+                                          (byName || (registration is not null && d.Registration == registration))))
                 return true;
         return false;
     }
@@ -525,7 +529,7 @@ public static class StepSelector
 
     private const string LinuxRoot = "wsl://";
 
-    /// <summary>The newest start and test of the solver that still count: not voided by a removal, and their Linux still there.</summary>
+    /// <summary>The newest start and test of the solver that still count: not voided by a removal, and the very Linux they ran in still there.</summary>
     public static (BackendCheckFact? Identify, BackendCheckFact? Smoke) LatestChecks(string routeId, IReadOnlyList<SetupFactEnvelope> facts)
     {
         BackendCheckFact? identify = null, smoke = null;
@@ -536,7 +540,7 @@ public static class StepSelector
             var f = facts[i];
             if (f.Kind != SetupFactEnvelope.KindCheck || f.Check is not { } c) continue;
             if (!string.Equals(c.RouteId, routeId, StringComparison.Ordinal)) continue;
-            if (c.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal) && LinuxGoneAfter(facts, i, c.InstallRoot[LinuxRoot.Length..])) continue;
+            if (c.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal) && LinuxGoneAfter(facts, i, c.InstallRoot[LinuxRoot.Length..], c.Registration)) continue;
             if (c.Kind == BackendCheckKind.Identify) identify = c;
             else if (c.Kind == BackendCheckKind.Smoke) smoke = c;
         }
@@ -574,7 +578,7 @@ public static class StepSelector
                 string.Equals(s.RouteId, routeId, StringComparison.Ordinal) &&
                 string.Equals(s.StepId, stepId, StringComparison.Ordinal) &&
                 (sessionId is null || string.Equals(s.SessionId, sessionId, StringComparison.Ordinal)) &&
-                !(undo == "wsl.unregister" && s.Target is { } linux && LinuxGoneAfter(facts, i, linux)))
+                !(undo == "wsl.unregister" && s.Target is { } linux && LinuxGoneAfter(facts, i, linux, s.Registration, byName: s.Registration is null)))
                 return true;
         }
         return false;

@@ -119,11 +119,13 @@ public sealed record ExistingInstallInfo(
     bool MatchesPin,
     bool IsSupportedVersion);
 
+/// <summary>One Linux as a look found it; <see cref="Registration"/> is WSL's id of it, null when it could not be read.</summary>
 public sealed record WslDistroInfo(
     string Name,
     string State,
     int Version,
-    bool IsDefault);
+    bool IsDefault,
+    string? Registration = null);
 
 /// <summary>
 /// Append-only Host survey fact (docs/design/guided-solver-setup.md §2). <paramref name="VirtualMachineService"/> says whether Windows'
@@ -170,7 +172,8 @@ public sealed record ConsentRecordFact(
 /// distro, or the cached file), so the executor can tell what setup made from what it found (Ruling 340); null on older facts.
 /// <see cref="Message"/> is the plain outcome line the window and the console both show. <see cref="BootId"/> is the boot the step ran in.
 /// <see cref="Mark"/> is the random id an import writes inside the Linux it makes, and <see cref="Registration"/> the id Windows gave that
-/// Linux: only a Linux that has both now is setup's to change or remove.
+/// Linux: only a Linux that has both now is setup's to change or remove. <see cref="RegistrationReadMs"/> is the time from the end of an
+/// import to the end of the first read of that id, in which a replacement would go unseen (Ruling 450); null on every other step.
 /// </summary>
 public sealed record EnvironmentStepFact(
     string FactId,
@@ -192,7 +195,8 @@ public sealed record EnvironmentStepFact(
     string? Message = null,
     long? BootId = null,
     string? Mark = null,
-    string? Registration = null);
+    string? Registration = null,
+    long? RegistrationReadMs = null);
 
 /// <summary>Append-only Install acceptance fact (Type-2 by install identity hash; DR-SEC-1 A).</summary>
 public sealed record InstallAcceptanceFact(
@@ -202,7 +206,10 @@ public sealed record InstallAcceptanceFact(
     string RouteId,
     string DisclosureCopyId);
 
-/// <summary>Append-only Backend check fact (identify or smoke; sole source of Ready, A3.1, SETUP-08).</summary>
+/// <summary>
+/// Append-only Backend check fact (identify or smoke; sole source of Ready, A3.1, SETUP-08). <see cref="Registration"/> is WSL's id of the
+/// Linux it ran in; null outside WSL and in a fact stored before it was recorded.
+/// </summary>
 public sealed record BackendCheckFact(
     string FactId,
     DateTimeOffset AtUtc,
@@ -221,7 +228,8 @@ public sealed record BackendCheckFact(
     double? SmokeRelativeTolerance,
     bool OutputFilesPresent,
     long DurationMs,
-    string? CauseCode);
+    string? CauseCode,
+    string? Registration = null);
 
 /// <summary>Discriminated append-only setup fact envelope stored as one JSONL line.</summary>
 public sealed record SetupFactEnvelope(

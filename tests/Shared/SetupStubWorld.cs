@@ -97,7 +97,7 @@ internal sealed class SetupStubWorld : ISetupActions
     private HostSurveyFact Known() => new(
         "survey-" + Guid.NewGuid().ToString("N")[..8], DateTimeOffset.UtcNow, SetupOs.Windows, "Windows 11", 26100, SetupArch.Arm64,
         Free, RebootPending, true, true, WslOn, WslOn ? DefaultVersion : null,
-        distros.Select(d => new WslDistroInfo(d.Key, "Stopped", d.Value.Version, false)).ToList(), [], "Stub", WslBlockedByPolicy, false, 10,
+        distros.Select(d => new WslDistroInfo(d.Key, "Stopped", d.Value.Version, false, RegistrationUnreadable ? null : d.Value.Registration)).ToList(), [], "Stub", WslBlockedByPolicy, false, 10,
         VirtualMachineService, BootId, uptimeMs += 1000);
 
     /// <summary>A stop after the step's work landed: the run parks for ever, as a killed process would.</summary>
@@ -194,12 +194,19 @@ internal sealed class SetupStubWorld : ISetupActions
             : new AdapterStepResult(false, "unknown", "not there", ExitCode: 1);
     }
 
-    public Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken)
+    /// <summary>How long WSL's record takes to be read.</summary>
+    public TimeSpan RegistrationReadTakes { get; set; }
+
+    public async Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken)
     {
-        var now = distros.TryGetValue(distro, out var d) ? new WslRegistration(d.Registration, basePaths.GetValueOrDefault(distro)) : null;
+        if (RegistrationReadTakes > TimeSpan.Zero) await Task.Delay(RegistrationReadTakes, CancellationToken.None);
+        var now = !RegistrationUnreadable && distros.TryGetValue(distro, out var d) ? new WslRegistration(d.Registration, basePaths.GetValueOrDefault(distro)) : null;
         if (now is not null) Once(ref afterRegistrationRead);
-        return Task.FromResult(now);
+        return now;
     }
+
+    /// <summary>WSL's record of its registrations cannot be read.</summary>
+    public bool RegistrationUnreadable { get; set; }
 
     private Action? afterRegistrationRead, afterMarkRead;
     /// <summary>Runs once, right after the next look at a registration that is there.</summary>

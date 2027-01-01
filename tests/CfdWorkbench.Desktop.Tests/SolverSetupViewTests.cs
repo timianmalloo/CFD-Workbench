@@ -41,6 +41,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_ClosedDuringADownload_NoLaterStepStarts", CheckCloseEndsThePlan);
         DesktopChecks.Check("SolverSetup_NotesCannotBeWritten_SaysSoAndWhatToDo", CheckNotesCannotBeWritten);
         DesktopChecks.Check("SolverSetup_DiskFullAtTheEndOfAStep_StartButtonsWorkAgain", CheckEndNotWritten);
+        DesktopChecks.Check("SolverSetup_LinuxReplacedByABrokenOne_NotReady_AndStartIsOffered", CheckReplacedIsNotReady);
         DesktopChecks.Check("SolverSetup_RemoveRefused_SaysWhy_AndShowsHowToDoItYourself", CheckRemoveRefused);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
@@ -1087,6 +1088,27 @@ public static class SolverSetupViewTests
             Pump(view.CurrentRun!);
             Settle(window);
             Require(world.Calls.Any(c => c.StartsWith("import ", StringComparison.Ordinal)), "and setup goes on: " + string.Join("; ", world.Calls));
+        });
+    }
+
+    private static void CheckReplacedIsNotReady()
+    {
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld(), (world, _, view, window) =>
+        {
+            void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
+            Press("RunAllButton");
+            Need<Expander>(view, "TermsExpander").IsExpanded = true;
+            Settle(window);
+            Press("RunAllButton");
+            Require(view.ViewModel.Screen == SetupScreenKind.Ready, $"positive control: {view.ViewModel.Screen}");
+            string name = world.DistroNames().Single();
+            world.ReplaceByHand(name, sameFolder: true);
+            Pump(view.RunSurveyAsync());
+            Settle(window);
+            Require(view.ViewModel.Screen != SetupScreenKind.Ready && Need<Button>(view, "RunAllButton") is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                $"the one that is there now was never tested, and setup can be started: {view.ViewModel.Screen}");
+            Press("RunAllButton");
+            Require(NeedText(view, "ReportReceiptText") == SetupRunCopy.NotProven(name) && world.Unregistered.Count == 0, "and it says what to do: " + NeedText(view, "ReportReceiptText"));
         });
     }
 

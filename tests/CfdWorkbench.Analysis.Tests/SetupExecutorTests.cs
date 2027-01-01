@@ -41,6 +41,8 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_CopyOfSetupsLinux_IsNeverSetups", CopyIsNeverSetups);
         Check("SetupExecutor_Stub_ReplacedBetweenTwoCommands_IsNeitherMarkedNorWrittenNorRemoved", ReplacedBetweenCommands);
         Check("SetupExecutor_Stub_MarkCannotBeRead_IsItsOwnCause", MarkCannotBeRead);
+        Check("SetupExecutor_Stub_EveryImport_RecordsHowLongItsIdWasUnread", ImportRecordsTheUnreadTime);
+        Check("SetupExecutor_Stub_LinuxReplacedBetweenTwoLooks_OldTestsDropped_TestedAgain", ReplacedBetweenLooks);
         Check("SetupExecutor_Stub_StopIsLookedAtBeforeEveryStep", StopBeforeEveryStep);
         Check("SetupExecutor_Stub_WatchedRemoval_SaysThatItCannotBeStopped", WatchedRemoval);
         Check("SetupExecutor_Stub_IndexNotReached_IsANetworkFault_NotAVersionGone", IndexNotReached);
@@ -660,6 +662,53 @@ internal static class SetupExecutorTests
             NothingWritten(t, calls);
             Equal("wsl.not-proven", run.Last!.CauseCode, step + ": " + Lines(run));
         }
+    }
+
+    /// <summary>Ruling 450: between the end of the import and the first read of the id a replacement is not seen, so its length is recorded.</summary>
+    private static void ImportRecordsTheUnreadTime()
+    {
+        using var t = new Trial(Scratch);
+        t.World.RegistrationReadTakes = TimeSpan.FromMilliseconds(80);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        var steps = t.Store.ReadAll().Where(f => f.Step is not null).Select(f => f.Step!).ToList();
+        var import = steps.Single(s => s.StepId == "wsl.base.import" && s.Outcome == StepOutcome.Succeeded);
+        // A timer may end a little early; the upper end only tells it from the time of the whole step or run.
+        Require(import.RegistrationReadMs is >= 60 && import.RegistrationReadMs <= import.DurationMs, $"the import's record holds the time: {import.RegistrationReadMs} of {import.DurationMs} ms");
+        Require(steps.Any(s => s.StepId == "wsl.base.import" && s.Outcome == StepOutcome.Started && s.Registration is not null && s.RegistrationReadMs == import.RegistrationReadMs),
+            "and holds it as soon as the id is known, also if the run is cut short after it");
+        Require(steps.Where(s => s.StepId != "wsl.base.import").All(s => s.RegistrationReadMs is null), "no other step has one");
+    }
+
+    /// <summary>Astra's fourth read: the tests of the Linux that was there say nothing about the one of the same name that is there now.</summary>
+    private static void ReplacedBetweenLooks()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        using var t = new Trial(RouteCatalogue.WslDistroName, Linux);
+        t.World.PreInstall(Linux);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        int Tests() => t.World.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal));
+        var service = new SolverSetupService(t.Store.DirectoryPath, new StubProbe(t.World), setupActions: t.World, executorOptions: t.Options);
+        bool Look()
+        {
+            service.RunSurveyAsync().GetAwaiter().GetResult();
+            return service.Project(t.Route.Id, "sess-2").Screen == SetupScreenKind.Ready;
+        }
+        Equal(true, Look(), "positive control: the same Linux");
+        Equal(1, Tests(), "and it is not tested again");
+
+        t.World.ReplaceByHand(Linux, copy: true);
+        Equal(true, Look(), "another one that works is Ready");
+        Equal(2, Tests(), "after a test of its own");
+
+        t.World.ReplaceByHand(Linux);
+        Equal(false, Look(), "a broken one is not Ready on the test of the one before it");
+
+        t.World.PreInstall(Linux);
+        Equal(true, Look());
+        t.World.RegistrationUnreadable = true;
+        Equal(false, Look(), "an id that cannot be read confirms nothing");
+        t.World.RegistrationUnreadable = false;
+        Equal(true, Look(), "readable again");
     }
 
     private static void MarkCannotBeRead()

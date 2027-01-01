@@ -234,11 +234,11 @@ internal static class SolverSetupSelectorTests
     {
         var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
-        const string Linux = "cfdw-openfoam2512";
-        var good = MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64) with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true)] };
+        const string Linux = "cfdw-openfoam2512", Id = "{11111111-1111-1111-1111-111111111111}";
+        var good = MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64) with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true, Id)] };
         SetupFactEnvelope Chk(BackendCheckKind kind) => SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
-            kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null));
+            kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, Id));
         List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(good), Chk(BackendCheckKind.Identify), Chk(BackendCheckKind.Smoke)];
         Equal(true, StepSelector.IsReady(route, facts), "positive control");
         // WSL fails or is silent, and its list still names the Linux: nobody confirmed that it works.
@@ -274,13 +274,13 @@ internal static class SolverSetupSelectorTests
     {
         var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
         var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
-        const string Linux = "cfdw-openfoam2512";
-        var with2 = MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64) with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true)] };
+        const string Linux = "cfdw-openfoam2512", Id = "{11111111-1111-1111-1111-111111111111}";
+        var with2 = MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64) with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true, Id)] };
         SetupFactEnvelope Step(string id) => SetupFactEnvelope.ForStep(new EnvironmentStepFact(
             "f-" + id, "s1", route.Id, route.Version, id, null, t0, t0, StepOutcome.Succeeded, null, 0, false, 0, null, 10, Linux, "line"));
         SetupFactEnvelope Chk(BackendCheckKind kind) => SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
-            kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null));
+            kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, Id));
         List<SetupFactEnvelope> ready =
             [SetupFactEnvelope.ForSurvey(with2), Step("wsl.base.import"), Step("of.repo"), Step("of.install"), Chk(BackendCheckKind.Identify), Chk(BackendCheckKind.Smoke)];
         SetupSessionState After(HostSurveyFact survey) => StepSelector.DeriveSessionState(route, survey, [.. ready, SetupFactEnvelope.ForSurvey(survey)], "s1");
@@ -297,6 +297,9 @@ internal static class SolverSetupSelectorTests
             Equal(false, gone.Ready, what);
             Equal("wsl.base.download", gone.RailsNext, what + ": the way back is offered");
         }
+        // Another Linux of the same name, between two looks: only WSL's id tells them apart. One that cannot be read confirms nothing.
+        foreach (string? id in new[] { "{22222222-2222-2222-2222-222222222222}", null })
+            Equal(false, After(with2 with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true, id)] }).Ready, "the tests ran in another registration than " + (id ?? "(not read)"));
         // The Linux made anew is a new one: the old one's test does not count for it.
         List<SetupFactEnvelope> anew = [.. ready, SetupFactEnvelope.ForSurvey(with2 with { WslDistros = [] }), Step("wsl.base.import"), SetupFactEnvelope.ForSurvey(with2)];
         Equal(false, StepSelector.IsReady(route, anew), "a Linux made anew has not been tested");

@@ -91,6 +91,7 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
     private readonly Func<bool?> virtualMachineService;
     private readonly Func<bool?> linuxRegistered;
     private readonly Func<bool?> wslInstalled;
+    private readonly Func<IReadOnlyDictionary<string, string>> registrations;
     private readonly SetupPace pace;
 
     public WindowsHostSurveyProbe() : this(RunReadOnlyWslAsync, ReadVirtualMachineService) { }
@@ -98,8 +99,9 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
     /// <summary>A check gives WSL's answers, the service's presence and whether any Linux is registered; the rest is read from this computer.</summary>
     internal WindowsHostSurveyProbe(Func<string[], TimeSpan, CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl, Func<bool?> virtualMachineService,
         Func<bool?>? linuxRegistered = null, SetupPace? pace = null,
-        Func<bool?>? wslInstalled = null)
+        Func<bool?>? wslInstalled = null, Func<IReadOnlyDictionary<string, string>>? registrations = null)
     {
+        this.registrations = registrations ?? ReadRegistrations;
         this.wslInstalled = wslInstalled ?? ReadWslInstalled;
         this.linuxRegistered = linuxRegistered ?? ReadLinuxRegistered;
         this.pace = pace ?? SetupPace.Normal;
@@ -156,7 +158,8 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             if (listRun is { ExitCode: 0 })
             {
                 string decoded = HostSurveyParsers.DecodeWslOutput(listRun.Value.RawOut);
-                distros = HostSurveyParsers.ParseWslListVerbose(decoded);
+                var ids = registrations();
+                distros = [.. HostSurveyParsers.ParseWslListVerbose(decoded).Select(d => d with { Registration = ids.GetValueOrDefault(d.Name) })];
             }
             // WSL is on, but nobody knows which Linux is there: that is no answer, and not an empty list.
             else if (wslAvailable == true && (listRun is null || linuxRegistered() != false))
@@ -225,6 +228,24 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
         {
             return null;
         }
+    }
+
+    /// <summary>WSL's id of each registered Linux, by its name; without those that cannot be read.</summary>
+    private static IReadOnlyDictionary<string, string> ReadRegistrations()
+    {
+        var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!OperatingSystem.IsWindows()) return ids;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
+            foreach (string id in key?.GetSubKeyNames() ?? [])
+            {
+                using var entry = key!.OpenSubKey(id, writable: false);
+                if (entry?.GetValue("DistributionName") is string name) ids[name] = id;
+            }
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        return ids;
     }
 
     /// <summary>Whether WSL's own record names any Linux of this user; null when it cannot be read.</summary>

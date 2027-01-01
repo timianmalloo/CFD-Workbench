@@ -213,9 +213,10 @@ public sealed class SetupExecutor
             return false;
 
         string installRoot = "wsl://" + qualified;
-        var idRes = await Seen(watcher, SetupRunCopy.ForStart,
-            actions.IdentifyAsync(qualified, RunKey("identify"), route.ExpectedBuildId, Limit(watcher, SolverLimit), cancellationToken)).ConfigureAwait(false);
+        var (idRes, startedIn) = await InOneLinuxAsync(qualified, () => Seen(watcher, SetupRunCopy.ForStart,
+            actions.IdentifyAsync(qualified, RunKey("identify"), route.ExpectedBuildId, Limit(watcher, SolverLimit), cancellationToken)), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        if (startedIn is null) return false;
         store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "chk-" + Guid.NewGuid().ToString("N")[..12],
             DateTimeOffset.UtcNow,
@@ -234,13 +235,15 @@ public sealed class SetupExecutor
             null,
             idRes.Succeeded,
             idRes.DurationMs,
-            idRes.CauseCode)));
+            idRes.CauseCode,
+            startedIn)));
         if (!idRes.Succeeded)
             return false;
 
-        var smRes = await Seen(watcher, SetupRunCopy.ForTest,
-            actions.SmokeAsync(qualified, RunKey("smoke"), route.ExpectedBuildId, Limit(watcher, SolverLimit), cancellationToken)).ConfigureAwait(false);
+        var (smRes, testedIn) = await InOneLinuxAsync(qualified, () => Seen(watcher, SetupRunCopy.ForTest,
+            actions.SmokeAsync(qualified, RunKey("smoke"), route.ExpectedBuildId, Limit(watcher, SolverLimit), cancellationToken)), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        if (testedIn is null || testedIn != startedIn) return false;
         double reference = route.SmokeScalarReference!.Value;
         double tolerance = route.SmokeRelativeTolerance!.Value;
         bool withinTolerance = smRes.CourantMean is { } c && double.IsFinite(c) && Math.Abs(c - reference) / Math.Abs(reference) <= tolerance;
@@ -264,7 +267,8 @@ public sealed class SetupExecutor
             tolerance,
             smRes.Succeeded,
             smRes.DurationMs,
-            cause)));
+            cause,
+            testedIn)));
 
         return passed && StepSelector.IsReady(route, store.ReadAll());
     }
@@ -812,6 +816,7 @@ public sealed class SetupExecutor
         s.MayHaveImported = true;
         var r = await Held(s.Watcher, SetupRunCopy.ForImport, actions.ImportAsync(options.DistroName, options.ImportFolder, CachedImage(s),
             Limit(s.Watcher, TimeSpan.FromMinutes(10)), CancellationToken.None)).ConfigureAwait(false);
+        var unread = Stopwatch.StartNew();
         if (r.CauseCode == "wsl.name-taken")
         {
             // WSL refused because the name exists: this attempt made nothing, so nothing of it may be removed.
@@ -821,10 +826,10 @@ public sealed class SetupExecutor
         if (!r.Succeeded)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Target: options.DistroName);
         // The id right after the import, and in the record before anything is written into the Linux.
-        if (await InOurFolderAsync(CancellationToken.None).ConfigureAwait(false) is not { } registered) throw new NotOursException();
-        s.Registration = registered.Id;
-        s.OpenFact = s.OpenFact! with { Registration = registered.Id };
+        s.Registration = (await InOurFolderAsync(CancellationToken.None).ConfigureAwait(false))?.Id;
+        s.OpenFact = s.OpenFact! with { Registration = s.Registration, RegistrationReadMs = unread.ElapsedMilliseconds };
         store.Append(SetupFactEnvelope.ForStep(s.OpenFact));
+        if (s.Registration is null) throw new NotOursException();
         if (await WriteMarkAsync(s, mark).ConfigureAwait(false) is { } unmarked) return unmarked;
         ct.ThrowIfCancellationRequested();
         // The import asks for version 2 by name; the list says what was made. Anything else than version 2 cannot run the solver.
@@ -1046,18 +1051,34 @@ public sealed class SetupExecutor
             ? Verdict.Skip(SetupRunCopy.AlreadyDone, s.SolverDistro)
             : Verdict.Run;
 
+    /// <summary>
+    /// Runs one start or test of the solver and says in which registration it ran: WSL's id, read before and after. Null when it cannot be
+    /// read or changed meanwhile; then nobody knows which Linux was tested, and the result is not kept.
+    /// </summary>
+    private async Task<(SolverLaunchResult Result, string? Registration)> InOneLinuxAsync(string distro, Func<Task<SolverLaunchResult>> test, CancellationToken ct)
+    {
+        string? before = (await actions.RegistrationAsync(distro, ct).ConfigureAwait(false))?.Id;
+        var result = await test().ConfigureAwait(false);
+        string? after = (await actions.RegistrationAsync(distro, ct).ConfigureAwait(false))?.Id;
+        return (result, before == after ? after : null);
+    }
+
+    private static Done NotConfirmed(RunState s) =>
+        new(StepOutcome.Failed, RouteCatalogue.GetCause("wsl.no-answer").Summary, "wsl.no-answer", Target: s.SolverDistro);
+
     private static string RunKey(string kind) => "setup-" + kind + "-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
 
     private async Task<Done> IdentifyAsync(RunState s, CancellationToken ct)
     {
         if (s.InstallIdentity is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("smoke.build-mismatch").Summary, "smoke.build-mismatch");
         if (s.HandInstalled is null) await StillOursAsync(s, ct).ConfigureAwait(false);
-        var r = await Seen(s.Watcher, SetupRunCopy.ForStart, actions.IdentifyAsync(s.SolverDistro, RunKey("identify"), s.Route.ExpectedBuildId,
-            Limit(s.Watcher, SolverLimit), ct)).ConfigureAwait(false);
+        var (r, linux) = await InOneLinuxAsync(s.SolverDistro, () => Seen(s.Watcher, SetupRunCopy.ForStart, actions.IdentifyAsync(s.SolverDistro,
+            RunKey("identify"), s.Route.ExpectedBuildId, Limit(s.Watcher, SolverLimit), ct)), ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
+        if (linux is null) return NotConfirmed(s);
         store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "chk-" + Guid.NewGuid().ToString("N")[..12], DateTimeOffset.UtcNow, s.Route.Id, Backend, Version, InstallRoot(s), s.InstallIdentity,
-            s.VerifiedInstall, BackendCheckKind.Identify, r.Succeeded, r.BuildId, r.BannerStatus, null, null, null, r.Succeeded, r.DurationMs, r.CauseCode)));
+            s.VerifiedInstall, BackendCheckKind.Identify, r.Succeeded, r.BuildId, r.BannerStatus, null, null, null, r.Succeeded, r.DurationMs, r.CauseCode, linux)));
         return r.Succeeded
             ? new Done(StepOutcome.Succeeded, "", Target: s.SolverDistro)
             : new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode ?? "unknown", ExitCode: r.ExitCode, Excerpt: r.OutputExcerptRedacted);
@@ -1067,9 +1088,10 @@ public sealed class SetupExecutor
     {
         if (s.InstallIdentity is null) return new Done(StepOutcome.Failed, RouteCatalogue.GetCause("smoke.build-mismatch").Summary, "smoke.build-mismatch");
         if (s.HandInstalled is null) await StillOursAsync(s, ct).ConfigureAwait(false);
-        var r = await Seen(s.Watcher, SetupRunCopy.ForTest, actions.SmokeAsync(s.SolverDistro, RunKey("smoke"), s.Route.ExpectedBuildId,
-            Limit(s.Watcher, SolverLimit), ct)).ConfigureAwait(false);
+        var (r, linux) = await InOneLinuxAsync(s.SolverDistro, () => Seen(s.Watcher, SetupRunCopy.ForTest, actions.SmokeAsync(s.SolverDistro,
+            RunKey("smoke"), s.Route.ExpectedBuildId, Limit(s.Watcher, SolverLimit), ct)), ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
+        if (linux is null) return NotConfirmed(s);
         double reference = s.Route.SmokeScalarReference!.Value, tolerance = s.Route.SmokeRelativeTolerance!.Value;
         bool withinTolerance = r.CourantMean is { } c && double.IsFinite(c) && Math.Abs(c - reference) / Math.Abs(reference) <= tolerance;
         bool passed = r.Succeeded && withinTolerance;
@@ -1077,7 +1099,7 @@ public sealed class SetupExecutor
         store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "chk-" + Guid.NewGuid().ToString("N")[..12], DateTimeOffset.UtcNow, s.Route.Id, Backend, Version, InstallRoot(s), s.InstallIdentity,
             s.VerifiedInstall, BackendCheckKind.Smoke, passed, r.BuildId, r.BannerStatus, s.Route.SmokeScalarName, r.CourantMean, tolerance,
-            r.Succeeded, r.DurationMs, cause)));
+            r.Succeeded, r.DurationMs, cause, linux)));
         if (!passed)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(cause).Summary, cause ?? "unknown", ExitCode: r.ExitCode, Excerpt: r.OutputExcerptRedacted);
         // Setup is complete: the image has become the distro, so setup's own cache copy goes (about 390 MB).
@@ -1154,7 +1176,7 @@ public sealed class SetupExecutor
         var fact = new EnvironmentStepFact(
             open?.FactId is { } id ? id + "-end" : "step-" + Guid.NewGuid().ToString("N")[..12],
             s.SessionId, s.Route.Id, s.Route.Version, s.Step.Id, null, open?.StartedUtc ?? started, DateTimeOffset.UtcNow,
-            done.Outcome, done.CauseCode, done.ExitCode, done.Elevation, done.Bytes, excerpt, ms, target, done.Message, s.Survey?.BootId, attempt?.Mark, attempt?.Registration);
+            done.Outcome, done.CauseCode, done.ExitCode, done.Elevation, done.Bytes, excerpt, ms, target, done.Message, s.Survey?.BootId, attempt?.Mark, attempt?.Registration, attempt?.RegistrationReadMs);
         store.Append(SetupFactEnvelope.ForStep(fact));
         Report(s, done.Outcome, done.Message, done.Bytes > 0 ? done.Bytes : null, null);
         return new SetupStepReport(s.Step.Id, s.StepNumber, s.Step.Title, done.Outcome, ms, done.Bytes, done.CauseCode, done.Message, target);
