@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2549e16b153599fb5728efc7ea5dd51235a12abb44ed0d535a6c0d3225534158"
+      "sourceSha256": "4867b6cee5f6d785083ba7817ea67c03231f04b35beba6d640b21106409c68aa"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -9417,7 +9417,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2f63c8127276c8f2ace2a423fa5b859a04262ed7f9adfc0c928a422b05f60835"
+      "sourceSha256": "e3d3d350ff95aeef6049d170f17aea90e0a6052611b110ac4a109bf323243144"
     },
     {
       "id": "domain-experts",
@@ -15689,7 +15689,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0a1714534e79b6d059b9e8d9f5e7fb2bda76476db11ffa9153be2ac2660f5450"
+      "sourceSha256": "33b0402d9375e6e0b6f5bded2113b04844537a2f512924f763735224697b7ea2"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -24008,7 +24008,7 @@ window.DOCS_INDEX = {
       "phase": "validation",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Generated courses of replies, kills at any byte of the record, damaged ledger fields and silent models, on the code before and after the rule was turned round: 4,024 of 48,090 courses cost too little before, none after.",
+      "summary": "Generated courses of replies, kills at any byte of the record, damaged ledger fields and silent models, on the code before and after the rule was turned round: the whole disk-full council held $49.84 of $30 before, never more than $30 after.",
       "tags": [
         "council",
         "money",
@@ -24022,7 +24022,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "44fdb641fdd2477c136b2a654c7a39e31c3168d0f1b65fc6e04938450a0ecdb6"
+      "sourceSha256": "ffa30a963100daaf6043a669302a01d78c17060cae0fd093b0f4b1656667f0bd"
     },
     {
       "id": "proof-cpv-captures",
@@ -39383,5 +39383,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d88121edc2f7ee1794693450ca4bebde721c18f0d23a5eadb78254c38d9c9d79"
+  "graphSha256": "a5dee918c55b7fa2e7fb20fdbac7f91d113349d3a9842f3e802efde1cd724e4c"
 };

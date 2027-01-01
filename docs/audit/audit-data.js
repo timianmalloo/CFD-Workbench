@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T22:03:55Z",
+  "generated": "2027-01-01T23:58:01Z",
   "audit": [
     {
       "actor": null,
@@ -62997,6 +62997,40 @@ window.AUDIT_DATA = {
         "branch": "8w/cn-r7-on-joint10",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MB9V0QWXFFK37QKE84CVQEMZ",
+      "shortname": "council-eighth-read",
+      "datetime": "2027-01-01T23:58:01Z",
+      "session": "a3d-council",
+      "prompt": "Take over track A3 (the council of models): mend the five findings of the eighth read by structure, red first. One door for events and counts of the request's format; a settled row proves its amount; a cost counts only when its row is on the disk; the reservation covers the worst reading of the provider's page; the judge of the generated courses is written by hand.",
+      "summary": "All five closed. On the code before, 45 of 96,370 generated courses cost too little, 360 settled in no written order, 7 of 41 replies of another format settled, and a council with a full disk held 49.84 of 30 dollars in its record. None after. grok-4.7 now sets aside 3.77 dollars for its output (3.00 before) and 4.54 after a cut reply (1.54 before), because xAI says that its limit leaves the reasoning out.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/council-orders/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the five findings of the eighth read of the council money rule",
+      "done_when": "Each finding has a check that is red on 8110020e4 and green now",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true
+      },
+      "started_at": "2027-01-01T22:50:03Z",
+      "duration_seconds": 4078.0,
+      "git": {
+        "sha": "10951e5fdf7a7354c8168ccf110e6bc824ed0271",
+        "short": "10951e5fd",
+        "branch": "8w/cn-r7-on-joint10",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -69435,6 +69469,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB99A7SA2WQ24H8AS6CTC4FS",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB9N3M5Q2BCSMZQW5ZRGAX9Q",
+      "ts": "2027-01-01T22:14:44Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB9N3M5AG0RTAMY7CW4X06RB",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB9N3QGMPW4GWQCEAB0K6EZE",
+      "ts": "2027-01-01T22:14:47Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB9N3M5AG0RTAMY7CW4X06RB",
       "session": "fable-owner-0101"
     }
   ]
