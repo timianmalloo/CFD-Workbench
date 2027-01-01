@@ -59,9 +59,9 @@ public static class UiW7ShellTests
             static void AssertModalLayout(string name, Window dialog, double viewportHeight)
             {
                 Settle(dialog);
-                if (double.IsInfinity(dialog.MaxHeight) || dialog.MaxHeight > viewportHeight)
+                if (!double.IsFinite(dialog.MaxHeight) || !(dialog.MaxHeight <= viewportHeight))
                     throw new InvalidOperationException($"{name}: MaxHeight {dialog.MaxHeight} is not bounded to viewport {viewportHeight}");
-                if (dialog.Bounds.Height > viewportHeight + 0.5)
+                if (!(dialog.Bounds.Height <= viewportHeight + 0.5))
                     throw new InvalidOperationException($"{name}: rendered height {dialog.Bounds.Height:F1} exceeds viewport {viewportHeight}");
                 var scroller = dialog.GetVisualDescendants().OfType<ScrollViewer>()
                     .FirstOrDefault(s => s.VerticalScrollBarVisibility == ScrollBarVisibility.Auto)
@@ -76,7 +76,7 @@ public static class UiW7ShellTests
                     var origin = btn.TranslatePoint(default, dialog)
                         ?? throw new InvalidOperationException($"{name}: footer button '{btn.Content}' has no visual transform");
                     double bottom = origin.Y + btn.Bounds.Height;
-                    if (btn.Bounds.Height < 24 || origin.Y < -0.5 || bottom > dialog.Bounds.Height + 0.5)
+                    if (!(btn.Bounds.Height >= 24) || !(origin.Y >= -0.5) || !(bottom <= dialog.Bounds.Height + 0.5))
                         throw new InvalidOperationException(
                             $"{name}: footer button '{btn.Content}' clipped at y={origin.Y:F1}..{bottom:F1} in dialog h={dialog.Bounds.Height:F1}");
                 }
@@ -424,7 +424,7 @@ public static class UiW7ShellTests
             host.SetPaneSize("properties", "Narrow");
             Settle(window);
             double narrowW = WidthOfLeft();
-            if (wideW <= defaultW + 40 || narrowW >= defaultW - 40)
+            if (!(wideW > defaultW + 40) || !(narrowW < defaultW - 40))
                 throw new InvalidOperationException($"Dock Size preset did not resize rendered pane: narrow={narrowW:F1}, default={defaultW:F1}, wide={wideW:F1}");
         }
         finally
@@ -531,7 +531,7 @@ public static class UiW7ShellTests
                 var exportPrimary = export.FindControl<Button>("ExportButton")!;
                 double cancelX = exportCancel.TranslatePoint(default, export)!.Value.X;
                 double primaryX = exportPrimary.TranslatePoint(default, export)!.Value.X;
-                if (primaryX >= cancelX)
+                if (!(primaryX < cancelX))
                     throw new InvalidOperationException($"Windows ExportDialog must put primary left of Cancel (primaryX={primaryX:F1}, cancelX={cancelX:F1})");
             }
             finally { export.Close(); Settle(window); }

@@ -48,7 +48,7 @@ internal static class ThicknessIntentTests
             Near(1, proposal.TargetEta[1]);
             foreach (double target in proposal.TargetThickness) Near(max, target);
             foreach (double residual in proposal.Residuals)
-                if (Math.Abs(residual) > 1e-9) throw new InvalidOperationException("Residual " + residual);
+                if (!(Math.Abs(residual) <= 1e-9)) throw new InvalidOperationException("Residual " + residual);
             session.Apply(Id(), assessment);
             Equal(ThicknessIntent.UseSource, Receipt(session).Intent);
             byte[] image = session.SaveImage();
@@ -79,11 +79,11 @@ internal static class ThicknessIntentTests
             Near(max, proposal.TargetThickness[0]);
             Near(max, ChannelAt(drafted, proposal.TargetEta[0]));
             foreach (double residual in proposal.Residuals)
-                if (Math.Abs(residual) > 1e-9) throw new InvalidOperationException("Residual " + residual);
+                if (!(Math.Abs(residual) <= 1e-9)) throw new InvalidOperationException("Residual " + residual);
             (double Start, double End) support = Support(drafted, proposal.TargetEta[0]);
-            if (proposal.AffectedEtaStart < support.Start - 1e-9 || proposal.AffectedEtaEnd > support.End + 1e-9)
+            if (!(proposal.AffectedEtaStart >= support.Start - 1e-9) || !(proposal.AffectedEtaEnd <= support.End + 1e-9))
                 throw new InvalidOperationException($"Affected [{proposal.AffectedEtaStart}, {proposal.AffectedEtaEnd}] outside support [{support.Start}, {support.End}].");
-            if (proposal.AffectedEtaStart > proposal.AffectedEtaEnd)
+            if (!(proposal.AffectedEtaStart <= proposal.AffectedEtaEnd))
                 throw new InvalidOperationException("Affected span is reversed.");
         });
         Check("Thickness_UseSource_ConflictingValueLock_RefusesApply", () =>
@@ -125,7 +125,7 @@ internal static class ThicknessIntentTests
 
     private static void Near(double expected, double actual)
     {
-        if (Math.Abs(expected - actual) > 1e-9)
+        if (!(Math.Abs(expected - actual) <= 1e-9))
             throw new InvalidOperationException($"Expected {expected}; actual {actual}");
     }
 

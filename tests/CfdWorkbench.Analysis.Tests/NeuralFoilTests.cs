@@ -53,7 +53,7 @@ internal static class NeuralFoilTests
             {
                 double difference = Math.Abs(expected[i] - actual[i]);
                 maxDifference = Math.Max(maxDifference, difference);
-                if (difference > 1e-10) throw new Exception($"{row.Name} output {i} difference {difference:G17}");
+                if (!(difference <= 1e-10)) throw new Exception($"{row.Name} output {i} difference {difference:G17}");
             }
         }
         Console.WriteLine("NeuralFoil fidelity max difference " + maxDifference.ToString("G17", CultureInfo.InvariantCulture));
@@ -80,7 +80,7 @@ internal static class NeuralFoilTests
             {
                 double difference = Math.Abs(expected[i] - actual[i]);
                 maxDifference = Math.Max(maxDifference, difference);
-                if (difference > EndToEndTolerance)
+                if (!(difference <= EndToEndTolerance))
                     throw new Exception($"{row.Foil} a{row.Alpha} output {i} difference {difference:G17}");
             }
         }
@@ -119,11 +119,11 @@ internal static class NeuralFoilTests
     {
         NeuralFoilSection section = Section(false, "naca2412");
         CstFitResult fit = CstFit.Fit(section);
-        if (fit.MaxResidual > 1e-8 || fit.RmsResidual > 1e-8)
+        if (!(fit.MaxResidual <= 1e-8) || !(fit.RmsResidual <= 1e-8))
             throw new Exception($"exact CST section fit residual {fit.MaxResidual:G17}");
         var expected = NeuralFoilCaseTable.Rows[3];
-        if (Math.Abs(fit.Parameters.Upper[2] - expected.Upper[2]) > 1e-6 ||
-            Math.Abs(fit.Parameters.TrailingEdge - expected.Trailing) > 1e-6)
+        if (!(Math.Abs(fit.Parameters.Upper[2] - expected.Upper[2]) <= 1e-6) ||
+            !(Math.Abs(fit.Parameters.TrailingEdge - expected.Trailing) <= 1e-6))
             throw new Exception("CST coefficient recovery changed");
     }
 
@@ -134,9 +134,9 @@ internal static class NeuralFoilTests
         var water = new WaterRecord(15, 0, 999, 1e-6, 1000, "fixture", new string('b', 64));
         PolarSample? sample = source.Sample(section.ProfileHash, 1000000, 4, 0, water, CancellationToken.None)?.Sample;
         var expected = NeuralFoilCaseTable.Rows[1];
-        if (sample is null || Math.Abs(sample.Cl!.Value - expected.Cl) > 1e-8 ||
-            Math.Abs(sample.Cd!.Value - expected.Cd) > 1e-8 ||
-            Math.Abs(sample.Confidence!.Value - expected.Confidence) > 1e-8 ||
+        if (sample is null || !(Math.Abs(sample.Cl!.Value - expected.Cl) <= 1e-8) ||
+            !(Math.Abs(sample.Cd!.Value - expected.Cd) <= 1e-8) ||
+            !(Math.Abs(sample.Confidence!.Value - expected.Confidence) <= 1e-8) ||
             sample.MethodVersion != NeuralFoilNetwork.MethodVersion || sample.WaterHash.Length != 64)
             throw new Exception("polar source lost a coefficient, confidence, or method key");
     }
@@ -227,7 +227,7 @@ internal static class NeuralFoilTests
         var source = new NeuralFoilPolarSource(_ => section);
         NeuralFoilEvaluation result = source.Evaluate(section, 27, 1000, 0, CancellationToken.None);
         if (!result.Computable || result.Prediction is null) throw new Exception("low-confidence point was refused: " + result.Reason);
-        if (result.Prediction.AnalysisConfidence >= NeuralFoilPolarSource.LowConfidenceBelow)
+        if (!(result.Prediction.AnalysisConfidence < NeuralFoilPolarSource.LowConfidenceBelow))
             throw new Exception("fixture point is not low confidence: " + result.Prediction.AnalysisConfidence);
         if (!result.LowConfidence || result.ConfidenceWarning is null) throw new Exception("low-confidence flag missing");
         string text = result.ConfidenceWarning;
@@ -236,7 +236,7 @@ internal static class NeuralFoilTests
             throw new Exception("warning does not say the confidence is advisory and not an accuracy statement: " + text);
         var water = new WaterRecord(15, 0, 999, 1e-6, 1000, "fixture", new string('b', 64));
         PolarSample? sample = source.Sample(section.ProfileHash, 1000, 0, 27, water, CancellationToken.None)?.Sample;
-        if (sample?.Confidence is not { } carried || carried >= NeuralFoilPolarSource.LowConfidenceBelow)
+        if (sample?.Confidence is not { } carried || !(carried < NeuralFoilPolarSource.LowConfidenceBelow))
             throw new Exception("sample dropped the advisory confidence");
         NeuralFoilEvaluation fine = source.Evaluate(section, 0, 500000, 4, CancellationToken.None);
         if (fine.LowConfidence || fine.ConfidenceWarning is not null) throw new Exception("high-confidence point was flagged");

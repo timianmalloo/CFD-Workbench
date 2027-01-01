@@ -51,7 +51,7 @@ public static class UiP0HardeningTests
                 rows++;
                 Console.WriteLine(FormattableString.Invariant(
                     $"THEME-EXT-ROW {theme}/{name} fg=#{fg.ToUInt32():X8} bg=#{bg.ToUInt32():X8} ratio={ratio:F4} floor={floor}"));
-                if (ratio < floor) failures.Add($"{theme}/{name} {fg} on {bg} = {ratio:F2} < {floor}");
+                if (!(ratio >= floor)) failures.Add($"{theme}/{name} {fg} on {bg} = {ratio:F2} < {floor}");
             }
 
             foreach (var (theme, variant) in new[] { ("light", ThemeVariant.Light), ("dark", ThemeVariant.Dark), ("high-contrast", NativeReviewThemes.HighContrast) })
@@ -307,7 +307,7 @@ public static class UiP0HardeningTests
                 host.OpenPalette();
                 Settle(window);
                 double dockYAfter = host.DockHost.Bounds.Y;
-                if (Math.Abs(dockYAfter - dockYBefore) > 0.5)
+                if (!(Math.Abs(dockYAfter - dockYBefore) <= 0.5))
                     throw new InvalidOperationException($"Palette shifted Windows DockHost Y from {dockYBefore:F1} to {dockYAfter:F1}");
 
                 // (2) Palette overlay must track live theme changes via DynamicResource.
@@ -330,7 +330,7 @@ public static class UiP0HardeningTests
                 Settle(window);
                 RaiseKey(host.PaletteSearch, Key.Enter);   // settle-only: palette Enter sets the text scale on the UI thread (no direct command)
                 Settle(window);
-                if (Math.Abs(host.Properties.TextScale - 1.5) > 1e-6)
+                if (!(Math.Abs(host.Properties.TextScale - 1.5) <= 1e-6))
                     throw new InvalidOperationException($"Palette did not execute selected '150 %' item; TextScale={host.Properties.TextScale}");
 
                 // (4) Previously dropped pane/view commands execute from palette: view.comb and view.zoom-in.
@@ -354,7 +354,7 @@ public static class UiP0HardeningTests
                 RaiseKey(host.PaletteSearch, Key.Enter);   // settle-only: palette Enter zooms the Plan camera on the UI thread (no direct command)
                 Settle(window);
                 var camAfter = controller.PlanCamera;
-                if (camAfter is null || (camBefore is not null && camAfter.PixelsPerMeter <= camBefore.PixelsPerMeter))
+                if (camAfter is null || (camBefore is not null && !(camAfter.PixelsPerMeter > camBefore.PixelsPerMeter)))
                     throw new InvalidOperationException($"Palette 'Zoom in' did not zoom focused PlanCanvas (before={camBefore}, after={camAfter})");
 
                 // (5) Outside click / backdrop dismiss closes the palette without executing.
@@ -443,7 +443,7 @@ public static class UiP0HardeningTests
                     var hoverBg = SolidColor(presenter.Background, $"{name} card hover bg");
                     var hoverFg = SolidColor(caption.Foreground, $"{name} card caption hover fg");
                     double hoverRatio = Contrast(hoverFg, hoverBg);
-                    if (hoverRatio < 4.5)
+                    if (!(hoverRatio >= 4.5))
                         throw new InvalidOperationException($"{name}: StartView hovered card caption contrast {hoverRatio:F2} < 4.5 ({hoverFg} on {hoverBg})");
                     if (hoverBg == primary)
                         throw new InvalidOperationException($"{name}: generic Button:pointerover inverted to solid PrimaryBrush {primary}");
@@ -454,7 +454,7 @@ public static class UiP0HardeningTests
                     var pressBg = SolidColor(presenter.Background, $"{name} card press bg");
                     var pressFg = SolidColor(caption.Foreground, $"{name} card caption press fg");
                     double pressRatio = Contrast(pressFg, pressBg);
-                    if (pressRatio < 4.5)
+                    if (!(pressRatio >= 4.5))
                         throw new InvalidOperationException($"{name}: StartView pressed card caption contrast {pressRatio:F2} < 4.5 ({pressFg} on {pressBg})");
                     Pseudo(card).Remove(":pressed");
                     Pseudo(card).Remove(":pointerover");
@@ -487,7 +487,7 @@ public static class UiP0HardeningTests
                     Settle(catalog);
                     var hovBg = SolidColor(cp.Background, $"{name} catalog disabled hover bg");
                     var hovFg = SolidColor(text.Foreground, $"{name} catalog disabled hover fg");
-                    if (Contrast(hovFg, hovBg) < 4.5)
+                    if (!(Contrast(hovFg, hovBg) >= 4.5))
                         throw new InvalidOperationException($"{name}: Catalog disabled row hover contrast {Contrast(hovFg, hovBg):F2} < 4.5 ({hovFg} on {hovBg})");
                     if (hovBg == primary)
                         throw new InvalidOperationException($"{name}: ListBoxItem:pointerover inverted to solid PrimaryBrush");
@@ -497,7 +497,7 @@ public static class UiP0HardeningTests
                     Settle(catalog);
                     var selHovBg = SolidColor(cp.Background, $"{name} catalog disabled sel+hover bg");
                     var selHovFg = SolidColor(text.Foreground, $"{name} catalog disabled sel+hover fg");
-                    if (Contrast(selHovFg, selHovBg) < 4.5)
+                    if (!(Contrast(selHovFg, selHovBg) >= 4.5))
                         throw new InvalidOperationException($"{name}: Catalog disabled row selected+hover contrast {Contrast(selHovFg, selHovBg):F2} < 4.5 ({selHovFg} on {selHovBg})");
                     if (selHovBg != primary)
                         throw new InvalidOperationException($"{name}: ListBoxItem:selected:pointerover lost selection fill (got {selHovBg}, expected {primary})");
@@ -505,7 +505,7 @@ public static class UiP0HardeningTests
                     Settle(catalog);
                     var selBg = SolidColor(cp.Background, $"{name} catalog disabled sel bg");
                     var selFg = SolidColor(text.Foreground, $"{name} catalog disabled sel fg");
-                    if (Contrast(selFg, selBg) < 4.5)
+                    if (!(Contrast(selFg, selBg) >= 4.5))
                         throw new InvalidOperationException($"{name}: Catalog disabled row selected contrast {Contrast(selFg, selBg):F2} < 4.5 ({selFg} on {selBg})");
                 }
                 finally { catalog.Close(); }
@@ -543,14 +543,14 @@ public static class UiP0HardeningTests
                     {
                         var fg = SolidColor(cell.Foreground, $"{name} {string.Join(".", cell.Classes)} fg");
                         double ratio = Contrast(fg, rowBg);
-                        if (ratio < 4.5)
+                        if (!(ratio >= 4.5))
                             throw new InvalidOperationException($"{name}: PointsPane selected {string.Join(".", cell.Classes)} contrast {ratio:F2} < 4.5 ({fg} on {rowBg})");
                     }
                     var pointButton = selectedRow.GetVisualDescendants().OfType<Button>()
                         .FirstOrDefault(b => b.Classes.Contains("pts-point"))
                         ?? throw new InvalidOperationException($"{name}: no Button.pts-point found in selected row");
                     var btnFg = SolidColor(pointButton.Foreground, $"{name} pts-point fg");
-                    if (Contrast(btnFg, rowBg) < 4.5)
+                    if (!(Contrast(btnFg, rowBg) >= 4.5))
                         throw new InvalidOperationException($"{name}: PointsPane selected Button.pts-point contrast {Contrast(btnFg, rowBg):F2} < 4.5 ({btnFg} on {rowBg})");
                 }
                 finally { window.Close(); }
@@ -581,7 +581,7 @@ public static class UiP0HardeningTests
                     var bg = ThemeColor(window, "CanvasBrush", variant);
                     var expectedPrimary = ThemeColor(window, "PrimaryBrush", variant);
                     var expectedWarning = ThemeColor(window, "WarningBrush", variant);
-                    if (Contrast(expectedPrimary, bg) < 3.0 || Contrast(expectedWarning, bg) < 3.0)
+                    if (!(Contrast(expectedPrimary, bg) >= 3.0) || !(Contrast(expectedWarning, bg) >= 3.0))
                         throw new InvalidOperationException($"{name}: theme PrimaryBrush/WarningBrush < 3.0 against CanvasBrush");
 
                     // Render SectionChartView to a bitmap and verify the drawn pixels actually use PrimaryBrush/WarningBrush (not fallback Teal/DarkGoldenrod).
@@ -698,7 +698,7 @@ public static class UiP0HardeningTests
                 var chipRect = new Rect(chipTopLeft, chip.Bounds.Size);
                 var plateRect = new Rect(plateTopLeft, plateBorder.Bounds.Size);
 
-                if (chipRect.Width <= 0 || chipRect.Height <= 0 || plateRect.Width <= 0 || plateRect.Height <= 0)
+                if (!(chipRect.Width > 0) || !(chipRect.Height > 0) || !(plateRect.Width > 0) || !(plateRect.Height > 0))
                     throw new InvalidOperationException($"Zero bounds: chip={chipRect}, plate={plateRect}");
                 if (chipRect.Intersects(plateRect))
                     throw new InvalidOperationException($"ModePlate ({plateRect}) overlaps ModeSourceChip ({chipRect})");
@@ -716,12 +716,12 @@ public static class UiP0HardeningTests
             {
                 catalog.Show();
                 Settle(catalog);
-                if (!catalog.TryFindResource("CatalogListMinHeight", out var minVal) || minVal is not double minH || Math.Abs(minH - 160) > 1e-6)
+                if (!catalog.TryFindResource("CatalogListMinHeight", out var minVal) || minVal is not double minH || !(Math.Abs(minH - 160) <= 1e-6))
                     throw new InvalidOperationException($"CatalogListMinHeight missing or not 160: {minVal}");
-                if (!catalog.TryFindResource("CatalogListMaxHeight", out var maxVal) || maxVal is not double maxH || Math.Abs(maxH - 320) > 1e-6)
+                if (!catalog.TryFindResource("CatalogListMaxHeight", out var maxVal) || maxVal is not double maxH || !(Math.Abs(maxH - 320) <= 1e-6))
                     throw new InvalidOperationException($"CatalogListMaxHeight missing or not 320: {maxVal}");
                 var list = catalog.FindControl<ListBox>("SectionList")!;
-                if (Math.Abs(list.MinHeight - 160) > 1e-6 || Math.Abs(list.MaxHeight - 320) > 1e-6)
+                if (!(Math.Abs(list.MinHeight - 160) <= 1e-6) || !(Math.Abs(list.MaxHeight - 320) <= 1e-6))
                     throw new InvalidOperationException($"CatalogDialog SectionList MinHeight={list.MinHeight}, MaxHeight={list.MaxHeight} (expected 160, 320)");
                 // Measure the state the user reads: the first row's fit runs off the UI thread, and its landed detail
                 // (wrapped text plus the t/c checkbox) is the tallest content. Settle alone races the fit.
@@ -730,11 +730,11 @@ public static class UiP0HardeningTests
                 if (!replace.IsEnabled)
                     throw new InvalidOperationException("The first row's preview did not land within 15 s; the landed height was not measured");
                 Settle(catalog);
-                if (catalog.Bounds.Height > 660)
+                if (!(catalog.Bounds.Height <= 660))
                     throw new InvalidOperationException($"CatalogDialog height {catalog.Bounds.Height:F1} clips on 700 px display");
                 var replaceTop = replace.TranslatePoint(new Point(0, 0), catalog)
                     ?? throw new InvalidOperationException("ReplaceButton position unresolvable");
-                if (replaceTop.Y + replace.Bounds.Height > catalog.Bounds.Height)
+                if (!(replaceTop.Y + replace.Bounds.Height <= catalog.Bounds.Height))
                     throw new InvalidOperationException($"ReplaceButton bottom {replaceTop.Y + replace.Bounds.Height:F1} falls below the dialog's {catalog.Bounds.Height:F1}");
             }
             finally { catalog.Close(); }
@@ -762,14 +762,14 @@ public static class UiP0HardeningTests
                 if (!error.IsVisible)
                     throw new InvalidOperationException("The duplicate refusal did not land within 15 s; the landed height was not measured");
                 Settle(dialog);
-                if (dialog.Bounds.Height > 660)
+                if (!(dialog.Bounds.Height <= 660))
                     throw new InvalidOperationException($"SaveSectionDialog height {dialog.Bounds.Height:F1} clips on 700 px display");
                 foreach (var name in new[] { "SaveButton", "CancelButton" })
                 {
                     var button = dialog.FindControl<Button>(name)!;
                     var top = button.TranslatePoint(new Point(0, 0), dialog)
                         ?? throw new InvalidOperationException($"{name} position unresolvable");
-                    if (top.Y + button.Bounds.Height > dialog.Bounds.Height)
+                    if (!(top.Y + button.Bounds.Height <= dialog.Bounds.Height))
                         throw new InvalidOperationException($"{name} bottom {top.Y + button.Bounds.Height:F1} falls below the dialog's {dialog.Bounds.Height:F1}");
                 }
                 Console.WriteLine(FormattableString.Invariant($"  SaveSectionDialog: landed height {dialog.Bounds.Height:F1}, MaxHeight {dialog.MaxHeight:F1}"));
@@ -807,9 +807,9 @@ public static class UiP0HardeningTests
                     ?? throw new InvalidOperationException("SaveError position unresolvable");
                 string measured = FormattableString.Invariant(
                     $"dialog {dialog.Bounds.Height:F1} (MaxHeight {dialog.MaxHeight:F1}), viewport {scroller.Viewport.Height:F1}, offset {scroller.Offset.Y:F1}, error {top.Y:F1}..{top.Y + error.Bounds.Height:F1}");
-                if (dialog.MaxHeight != 280 || dialog.Bounds.Height > 280)
+                if (dialog.MaxHeight != 280 || !(dialog.Bounds.Height <= 280))
                     throw new InvalidOperationException("not at the stated 280 px floor: " + measured);
-                if (scroller.Offset.Y != 0 || top.Y < 0 || top.Y + error.Bounds.Height > scroller.Viewport.Height)
+                if (scroller.Offset.Y != 0 || !(top.Y >= 0) || !(top.Y + error.Bounds.Height <= scroller.Viewport.Height))
                     throw new InvalidOperationException("the refusal is not inside the unscrolled viewport: " + measured);
                 if (Avalonia.Automation.AutomationProperties.GetLiveSetting(error) != Avalonia.Automation.AutomationLiveSetting.Assertive)
                     throw new InvalidOperationException("SaveError is no longer an assertive live region");
@@ -955,7 +955,7 @@ public static class UiP0HardeningTests
                     ?? throw new InvalidOperationException("loading-table StackPanel not realized");
                 var scroller = table.FindAncestorOfType<ScrollViewer>()
                     ?? throw new InvalidOperationException("LoadingChart table twin is not wrapped in a ScrollViewer");
-                if (scroller.Extent.Height <= scroller.Viewport.Height)
+                if (!(scroller.Extent.Height > scroller.Viewport.Height))
                     throw new InvalidOperationException($"64-row table twin is not scrollable: Extent={scroller.Extent.Height:F1}, Viewport={scroller.Viewport.Height:F1}");
             }
             finally { window.Close(); }
@@ -1268,7 +1268,7 @@ public static class UiP0HardeningTests
                 if (children is null || children.Count == 0 || !children.All(c => c is CurvePointLayer.PointPeer))
                     throw new InvalidOperationException($"SectionCanvas peer children are not CurvePointLayer.PointPeer (count={children?.Count}, types={string.Join(",", children?.Select(c => c.GetType().Name) ?? [])})");
                 var firstRect = children[0].GetBoundingRectangle();
-                if (firstRect.Width <= 0 || firstRect.Height <= 0)
+                if (!(firstRect.Width > 0) || !(firstRect.Height > 0))
                     throw new InvalidOperationException($"SectionCanvas PointPeer has zero bounding rect: {firstRect}");
                 controller.CancelSection();
             }

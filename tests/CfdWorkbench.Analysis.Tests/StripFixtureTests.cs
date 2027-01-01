@@ -49,7 +49,7 @@ internal static class StripFixtureTests
         double down = Coefficient(Wing(450 * Math.Cos(radians), 120, 120, -450 * Math.Sin(radians)), settings, op, water);
         Ratio(up / planar, "dihedral +20°");
         Ratio(down / planar, "dihedral −20°");
-        if (planar < 0.1) throw new InvalidOperationException("planar CL " + planar.ToString("G6", CultureInfo.InvariantCulture));
+        if (!(planar >= 0.1)) throw new InvalidOperationException("planar CL " + planar.ToString("G6", CultureInfo.InvariantCulture));
     }
 
     private static void F9()
@@ -83,7 +83,7 @@ internal static class StripFixtureTests
         WaterRecord water = Fresh();
         WingLoads small = Coefficients(Wing(450, 120, 120, 0), settings, op, water);
         WingLoads large = Coefficients(Wing(450 * k, 120 * k, 120 * k, 0), settings, op, water);
-        if (small.Cl < 0.1) throw new InvalidOperationException("CL " + small.Cl);
+        if (!(small.Cl >= 0.1)) throw new InvalidOperationException("CL " + small.Cl);
         Relative(small.Cl, large.Cl, "CL");
         Relative(small.Cdi, large.Cdi, "CDi");
         Relative(small.E, large.E, "e");
@@ -115,12 +115,12 @@ internal static class StripFixtureTests
         (LatticeSolution freshSolution, IReadOnlyList<StripLoad> freshLoads) = Solved(wing, settings, op, fresh);
         (LatticeSolution saltSolution, IReadOnlyList<StripLoad> saltLoads) = Solved(wing, settings, op, salt);
         double fall = 1 - saltLoads[0].ReLocal / freshLoads[0].ReLocal;
-        if (fall < 0.0420 || fall > 0.0430)
+        if (!(fall >= 0.0420) || !(fall <= 0.0430))
             throw new InvalidOperationException("Re fall " + (100 * fall).ToString("G6", CultureInfo.InvariantCulture) + " %");
         double rhoRatio = salt.Rho / fresh.Rho;
         double liftRatio = Loads.TrefftzLift(saltSolution, salt.Rho, op.Speed) / Loads.TrefftzLift(freshSolution, fresh.Rho, op.Speed);
         Relative(rhoRatio, liftRatio, "lift/rho");
-        if (Math.Abs(liftRatio - 1.0269) < 1e-5)
+        if (!(Math.Abs(liftRatio - 1.0269) >= 1e-5))
             throw new InvalidOperationException("loads scaled by the rounded 1.0269");
         Relative(freshLoads[0].ClLocal, saltLoads[0].ClLocal, "Cl local");
     }
@@ -313,7 +313,7 @@ internal static class StripFixtureTests
         Near(estimates.SpanMeters, reference.BRef, "span");
         Near(estimates.MeanChordMeters, reference.CRef, "chord");
         double foreshortened = estimates.AreaSquareMeters * Math.Cos(radians);
-        if (Math.Abs(reference.SRef - foreshortened) < 1e-4)
+        if (!(Math.Abs(reference.SRef - foreshortened) >= 1e-4))
             throw new InvalidOperationException("Sref collapsed to the foreshortened planform");
     }
 
@@ -508,20 +508,20 @@ internal static class StripFixtureTests
 
     private static void Ratio(double ratio, string name)
     {
-        if (Math.Abs(ratio - 0.8938) / 0.8938 > 0.01)
-            throw new InvalidOperationException(name + " CL ratio " + ratio.ToString("G8", CultureInfo.InvariantCulture));
+        if (!(Math.Abs(ratio - 0.8938) / 0.8938 <= 0.01))
+            throw new InvalidOperationException(name + " expected CL ratio 0.8938, actual " + ratio.ToString("G8", CultureInfo.InvariantCulture));
     }
 
     private static void Near(double expected, double actual, string name)
     {
-        if (Math.Abs(actual - expected) > 1e-9)
+        if (!(Math.Abs(actual - expected) <= 1e-9))
             throw new InvalidOperationException(name + " " + actual.ToString("G17", CultureInfo.InvariantCulture) + " vs " + expected.ToString("G17", CultureInfo.InvariantCulture));
     }
 
     private static void Relative(double expected, double actual, string name, double tolerance = 1e-12)
     {
         double scale = Math.Max(Math.Abs(expected), 1e-30);
-        if (Math.Abs(actual - expected) / scale > tolerance)
+        if (!(Math.Abs(actual - expected) / scale <= tolerance))
             throw new InvalidOperationException(name + " " + actual.ToString("G17", CultureInfo.InvariantCulture) + " vs " + expected.ToString("G17", CultureInfo.InvariantCulture));
     }
 

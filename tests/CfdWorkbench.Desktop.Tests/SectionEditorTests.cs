@@ -118,15 +118,15 @@ public static class SectionEditorTests
             var sample = Placement.Sections(draft.Bytes, [0], Enumerable.Range(0, 201).Select(index => (1 - Math.Cos(Math.PI * index / 200)) / 2).ToArray(), CancellationToken.None)[0];
             var after = fixture.Canvas.DrawnCamberLine;
             for (int index = 0; index < after.Count; index++)
-                if (Point.Distance(after[index], fixture.Canvas.ModelToScreen(sample.X[index], sample.Camber[index])) > 1e-6) throw new Exception($"point {index} is not the new step's sample");
-            if (before.Zip(after).Max(pair => Math.Abs(pair.First.Y - pair.Second.Y)) < 1) throw new Exception("the drag did not move the camber line");
+                if (!(Point.Distance(after[index], fixture.Canvas.ModelToScreen(sample.X[index], sample.Camber[index])) <= 1e-6)) throw new Exception($"point {index} is not the new step's sample");
+            if (!(before.Zip(after).Select(pair => Math.Abs(pair.First.Y - pair.Second.Y)).Aggregate(Math.Max) >= 1)) throw new Exception("the drag did not move the camber line");
         });
         DesktopChecks.Check("SectionEditor_StripThumbnail_WholeOutlineLiesInsideItsBox", () =>
         {
             fixture.Reset();
             fixture.Window.UpdateLayout();
             var box = fixture.View.GetVisualDescendants().OfType<SectionThumb>().First().Bounds.Size;
-            if (box.Width <= 16 || box.Height <= 0) throw new Exception($"no box: {box}");
+            if (!(box.Width > 16) || !(box.Height > 0)) throw new Exception($"no box: {box}");
             foreach (double thickness in new[] { 0.09, 0.20 })
                 foreach (double camber in new[] { 0, 0.02, 0.06, -0.04 })
                 {
@@ -136,7 +136,7 @@ public static class SectionEditorTests
                     var profile = new CfdWorkbench.Core.ProfileView("t", "t", [], [], Side(1), Side(-1), "closed");
                     var points = SectionThumb.Outline(profile, box).SelectMany(curve => curve).ToArray();
                     // The stroke is 1.5 px wide, so its middle stays that far inside.
-                    if (points.Any(point => point.X < 0.75 || point.X > box.Width - 0.75 || point.Y < 0.75 || point.Y > box.Height - 0.75))
+                    if (points.Any(point => !(point.X >= 0.75) || !(point.X <= box.Width - 0.75) || !(point.Y >= 0.75) || !(point.Y <= box.Height - 0.75)))
                         throw new Exception($"t/c {thickness:P0}, camber {camber:P0}: y {points.Min(point => point.Y):F1} to {points.Max(point => point.Y):F1} in a box {box.Height:F1} high");
                 }
         });
@@ -177,7 +177,7 @@ public static class SectionEditorTests
             fixture.KeyUp(Key.Right);
             WaitUntil(() => fixture.Controller.Section!.Draft.Cursor == cursor + 1);
             var moved = fixture.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
-            if (Math.Abs(moved.SpanMeters - point.SpanMeters - .003) > 1e-8)
+            if (!(Math.Abs(moved.SpanMeters - point.SpanMeters - .003) <= 1e-8))
                 throw new Exception("Arrow run did not accumulate three nudges into one step");
         });
         // release-freeze: after the key that begins the run (one refresh, as a press), a nudge only records its target. Each
@@ -207,7 +207,7 @@ public static class SectionEditorTests
             fixture.KeyUp(Key.Up);
             WaitUntil(() => fixture.Controller.Section!.Draft.Cursor == cursor + 1 && fixture.Controller.Section.Assessment is not null);
             var moved = fixture.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
-            if (Math.Abs(moved.Ordinate - point.Ordinate - .005) > 1e-8)
+            if (!(Math.Abs(moved.Ordinate - point.Ordinate - .005) <= 1e-8))
                 throw new Exception($"Five nudges moved y by {moved.Ordinate - point.Ordinate:G6}, not 0.005 in one step");
         });
         DesktopChecks.Check("SectionEditor_BracketKeys_WalkInOrder", () =>
@@ -229,7 +229,7 @@ public static class SectionEditorTests
             fixture.View.FindControl<ToggleButton>("ThicknessToggle")!.IsChecked = true;
             fixture.Canvas.ThicknessDoubled = true;
             var after = fixture.Canvas.ModelToScreen(point.SpanMeters, point.Ordinate);
-            if (Math.Abs(after.Y - fixture.Canvas.Bounds.Height / 2) <= Math.Abs(before.Y - fixture.Canvas.Bounds.Height / 2) * 1.9 ||
+            if (!(Math.Abs(after.Y - fixture.Canvas.Bounds.Height / 2) > Math.Abs(before.Y - fixture.Canvas.Bounds.Height / 2) * 1.9) ||
                 !fixture.Controller.Section!.Draft.Bytes.SequenceEqual(bytes))
                 throw new Exception("Thickness ×2 changed values or failed to double drawing height");
             fixture.View.FindControl<ToggleButton>("ThicknessToggle")!.IsChecked = false;
@@ -239,7 +239,7 @@ public static class SectionEditorTests
         {
             fixture.Reset();
             using var pixels = PropertiesCellsTests.Render(fixture.Window, 1);
-            if (fixture.Canvas.CombScale <= 0 || fixture.Canvas.CombClippedCount < 0)
+            if (!(fixture.Canvas.CombScale > 0) || fixture.Canvas.CombClippedCount < 0)
                 throw new Exception("The rendered comb did not compute its automatic scale");
         });
         // UXR (marine-CAD re-review): §11.2 "teeth point outward" — on the convex 20–60 % chord span of the Example section,
@@ -281,8 +281,8 @@ public static class SectionEditorTests
             WaitUntil(() => fixture.Controller.Section!.Draft.Cursor == cursor + 1);
             var changedUpper = fixture.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
             var changedLower = fixture.Controller.SectionCurve(SurfaceSide.Lower)!.Points[3];
-            if (Math.Abs(changedUpper.SpanMeters - point.SpanMeters - .01) > 1e-8 ||
-                Math.Abs(changedLower.SpanMeters - changedUpper.SpanMeters) > 1e-10)
+            if (!(Math.Abs(changedUpper.SpanMeters - point.SpanMeters - .01) <= 1e-8) ||
+                !(Math.Abs(changedLower.SpanMeters - changedUpper.SpanMeters) <= 1e-10))
                 throw new Exception("Drag did not append a paired controller step");
         });
         DesktopChecks.Check("SectionEditor_DragUnderPointer_WithinTwoPixels", () =>
@@ -338,11 +338,11 @@ public static class SectionEditorTests
                         throw new Exception($"Move {i} notified the shell {probe.Count} times: {probe.Describe()}");
                     if (fixture.Controller.Section!.Draft.Generation != generation)
                         throw new Exception($"Move {i} applied a step (generation {fixture.Controller.Section!.Draft.Generation} vs {generation})");
-                    if (MaxOffset(drawn, previous) < .5)
+                    if (!(MaxOffset(drawn, previous) >= .5))
                         throw new Exception($"Move {i}: the drawn upper curve did not follow the point (largest offset {MaxOffset(drawn, previous):F2} px)");
                     previous = drawn;
                 }
-                if (MaxOffset(previous, rest) < 4) throw new Exception($"The drawn curve moved only {MaxOffset(previous, rest):F2} px over a 36 px drag");
+                if (!(MaxOffset(previous, rest) >= 4)) throw new Exception($"The drawn curve moved only {MaxOffset(previous, rest):F2} px over a 36 px drag");
                 dragMeasured = true;
             }
             finally
@@ -407,7 +407,7 @@ public static class SectionEditorTests
             using (var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size)) bitmap.Render(canvas);
             if (gate.Task.IsCompleted || slow.Controller.Section!.Assessment is not null)
                 throw new Exception("The assessment finished before the draw was checked");
-            if (MaxOffset(canvas.DrawnCurves[0], rest) < 2)
+            if (!(MaxOffset(canvas.DrawnCurves[0], rest) >= 2))
                 throw new Exception($"With the check pending the curve did not follow the pointer ({MaxOffset(canvas.DrawnCurves[0], rest):F2} px)");
             slow.Release(second, to);
             WaitUntil(() => slow.Controller.Section!.Draft.Cursor == cursor + 2);
@@ -447,7 +447,7 @@ public static class SectionEditorTests
                 if (mode.Draft.Cursor != cursor || mode.CanFinish || held.Button("ModeFinishButton").IsEnabled)
                     throw new Exception($"While the step applied: cursor {mode.Draft.Cursor} (was {cursor}), Finish enabled {held.Button("ModeFinishButton").IsEnabled}");
                 using (var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size)) bitmap.Render(canvas);
-                if (MaxOffset(canvas.DrawnCurves[0], dragged) > .5)
+                if (!(MaxOffset(canvas.DrawnCurves[0], dragged) <= .5))
                     throw new Exception($"The drawn drag result did not stay while the step applied ({MaxOffset(canvas.DrawnCurves[0], dragged):F2} px)");
             }
             finally { hold.Set(); }
@@ -753,7 +753,7 @@ public static class SectionEditorTests
             foreach (var neighbour in new[] { points[anchor.Index - 1], points[anchor.Index + 1] })
             {
                 double gap = Point.Distance(centre, fixture.Centre(neighbour));
-                if (gap < 24) throw new Exception($"Fit Selection left {neighbour.Role} {neighbour.Id} {gap:F1} px from the anchor");
+                if (!(gap >= 24)) throw new Exception($"Fit Selection left {neighbour.Role} {neighbour.Id} {gap:F1} px from the anchor");
             }
             fixture.Canvas.Fit();
         });
@@ -963,7 +963,7 @@ public static class SectionEditorTests
                 shell.Settle();
                 var canvas = shell.Canvas;
                 double width = canvas.ModelToScreen(crossing.X1, 0).X - canvas.ModelToScreen(crossing.X0, 0).X;
-                if (width < canvas.Bounds.Width / 4) throw new Exception($"Show did not frame the crossing: {width:F0} px of {canvas.Bounds.Width:F0}");
+                if (!(width >= canvas.Bounds.Width / 4)) throw new Exception($"Show did not frame the crossing: {width:F0} px of {canvas.Bounds.Width:F0}");
                 double x = (crossing.X0 + crossing.X1) / 2;
                 var probe = Sections.Probe(shell.Controller.Section!.Draft.Bytes, 0, x);
                 var at = canvas.TranslatePoint(canvas.ModelToScreen(x, probe.UpperY), shell.Window)!.Value;
@@ -1047,7 +1047,7 @@ public static class SectionEditorTests
                 throw new Exception("Finish did not return to the views");
             fixture.Reset();
             var moved = fixture.Controller.SectionCurve(SurfaceSide.Upper)!.Points[3];
-            if (Math.Abs(moved.Ordinate - raised) > 1e-12) throw new Exception("Re-entry did not read the finished section");
+            if (!(Math.Abs(moved.Ordinate - raised) <= 1e-12)) throw new Exception("Re-entry did not read the finished section");
             fixture.Controller.Select(new Selection.Station(0, 0));
             Dispatcher.UIThread.RunJobs();
             using var pixels = PropertiesCellsTests.Render(fixture.Window, 1);
@@ -2227,7 +2227,7 @@ public static class SectionEditorTests
 
     /// <summary>The drawn curves' screen polylines, for "did the curve follow" checks.</summary>
     private static double MaxOffset(IReadOnlyList<Point> moved, IReadOnlyList<Point> rest) =>
-        moved.Max(point => rest.Min(other => Point.Distance(point, other)));
+        moved.Select(point => rest.Min(other => Point.Distance(point, other))).Aggregate(Math.Max);
 
     /// <summary>
     /// Review captures of the built app (CFDW_EDT_CAPTURE=&lt;dir&gt;): the approved mockup's paired screens 2, 2b, 2c and 3

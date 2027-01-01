@@ -59,7 +59,7 @@ internal static class TipChordTests
             Near(0.005, frame.Limit.LimitMeters);
             double held = WingEstimates.ChordMeters(frame.Draft.Bytes, 1);
             Within(0.005, held, 1.1e-6);
-            if (held < 0.005 - 1e-9) throw new InvalidOperationException($"held under the minimum: {held}");
+            if (!(held >= 0.005 - 1e-9)) throw new InvalidOperationException($"held under the minimum: {held}");
             s.Apply(Id(), s.Validate(draft.Id, frame.Draft.Generation));
             Equal(accepted + 1, s.Envelope().Accepted.Length);
             Equal(held, WingEstimates.ChordMeters(s.Snapshot().Source, 1));
@@ -231,7 +231,7 @@ internal static class TipChordTests
                 if (!TipChord.Admits(tip, root, next, root)) break;
                 tip = next; admitted++;
             }
-            if (tip < min - 1.1e-9) throw new InvalidOperationException($"ratcheted {admitted} edits to {min - tip} m under the minimum");
+            if (!(tip >= min - 1.1e-9)) throw new InvalidOperationException($"ratcheted {admitted} edits to {min - tip} m under the minimum");
         });
         Check("TipChord_Admits_NonFiniteOldTip_AdmitsRepairingEdit", () =>
         {
@@ -288,7 +288,7 @@ internal static class TipChordTests
 
     private static void Within(double expected, double actual, double tolerance = 0)
     {
-        if (Math.Abs(expected - actual) > tolerance) throw new InvalidOperationException($"expected {expected}; actual {actual}");
+        if (!(Math.Abs(expected - actual) <= tolerance)) throw new InvalidOperationException($"expected {expected}; actual {actual}");
     }
 
     private static void Near(double expected, double actual) => Within(expected, actual, 1e-9);

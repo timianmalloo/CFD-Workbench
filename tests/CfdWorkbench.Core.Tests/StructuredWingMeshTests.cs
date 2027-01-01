@@ -272,14 +272,14 @@ internal static class StructuredWingMeshTests
         var (failed, q, wing, layers) = Limits(mesh, generatedWing: true);
         True(layers is not null, "wall-layer probe measured wing patch");
 
-        double dMinX = mesh.X.Min(), dMaxX = mesh.X.Max();
+        double dMinX = mesh.X.Min(), dMaxX = mesh.X.Aggregate(Math.Max);
         var (geometry, minX, maxX) = MeshedWing(mesh, wing, source);
         double areaDev = geometry.AreaDeviationFraction, boxDev = geometry.MaxAxisDeviationMeters;
         double rootChord = StructuredWingMesh.RootChordMeters(source);
-        double largest = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0]).Max(s => s.Upper[^1].X - s.Upper[0].X);
+        double largest = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0]).Select(s => s.Upper[^1].X - s.Upper[0].X).Aggregate(Math.Max);
         True(largest <= rootChord * (1 + 1e-9), $"{label}: the largest chord {largest:R} is at the root {rootChord:R} (Ruling 379)");
         int failedCheckMesh = (q.NonPositiveVolumes > 0 ? 1 : 0) + (q.FaceTetFailures > 0 ? 1 : 0)
-            + (q.MaxAspectRatio > 1000.0 ? 1 : 0) + (q.MaxNonOrthogonality > 70.0 ? 1 : 0) + (q.MaxSkewness > 4.0 ? 1 : 0);
+            + (q.MaxAspectRatio <= 1000.0 ? 0 : 1) + (q.MaxNonOrthogonality <= 70.0 ? 0 : 1) + (q.MaxSkewness <= 4.0 ? 0 : 1);
         var metrics = new MeshMetrics(
             MinCellVolume: q.TripleVolumes.Min() / 3.0,
             InvalidFaces: q.FaceTetFailures,
@@ -358,7 +358,7 @@ internal static class StructuredWingMeshTests
         {
             Math.Abs(minX - stl.MinX), Math.Abs(minY - stl.MinY), Math.Abs(minZ - stl.MinZ),
             Math.Abs(maxX - stl.MaxX), Math.Abs(maxY - stl.MaxY), Math.Abs(maxZ - stl.MaxZ)
-        }.Max();
+        }.Aggregate(Math.Max);
         return (new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters, areaDev, boxDev), minX, maxX);
     }
 
@@ -1059,10 +1059,10 @@ internal static class StructuredWingMeshTests
         }
         double widened = StructuredWingMesh.PoleFanLeArc(1.15e-6, leArc, half, teArc, 90, 86, 80, 76);
         const double Expected = 0.021127247867329817, Target = 0.028580948523120597;
-        if (Math.Abs(widened - Expected) > 1e-9 * Expected)
+        if (!(Math.Abs(widened - Expected) <= 1e-9 * Expected))
             throw new InvalidOperationException($"widened LE arc at 1.15 um: expected {R(Expected)} (1e-9 relative); actual {R(widened)}");
         double fan = half - StructuredWingMesh.ArcPositions(90, half, teArc, widened)[86];
-        if (Math.Abs(fan - Target) > 1e-9 * Target)
+        if (!(Math.Abs(fan - Target) <= 1e-9 * Target))
             throw new InvalidOperationException($"fan arc at 1.15 um: expected the thin layout's {R(Target)}; actual {R(fan)}");
     }
 
@@ -1088,7 +1088,7 @@ internal static class StructuredWingMeshTests
         foreach (var (cell, count) in LayerCountPins)
         {
             double actual = StructuredWingMesh.DerivedFor(cell, new StructuredWingMesh.Options()).LayerCountExact;
-            if (Math.Abs(actual - count) > 1e-12 * count || Math.Ceiling(actual) != Math.Ceiling(count))
+            if (!(Math.Abs(actual - count) <= 1e-12 * count) || Math.Ceiling(actual) != Math.Ceiling(count))
                 throw new InvalidOperationException($"j1 before its ceiling at {R(cell)} m: expected {R(count)} (1e-12 relative); actual {R(actual)}");
         }
     }
@@ -1139,8 +1139,8 @@ internal static class StructuredWingMeshTests
                     double build = clock.Elapsed.TotalSeconds;
                     var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
                     var r5 = MeshedWing(mesh, wing, source).Geometry;
-                    if (Math.Abs(r5.AreaDeviationFraction) > MeshGateEvaluator.MaxWingAreaDeviationFraction) failed.Add($"R5 area {r5.AreaDeviationFraction:P3}");
-                    if (r5.MaxAxisDeviationMeters > MeshGateEvaluator.MaxWingBoxAxisDeviationMeters) failed.Add($"R5 box {r5.MaxAxisDeviationMeters * 1000:0.###} mm");
+                    if (!(Math.Abs(r5.AreaDeviationFraction) <= MeshGateEvaluator.MaxWingAreaDeviationFraction)) failed.Add($"R5 area {r5.AreaDeviationFraction:P3}");
+                    if (!(r5.MaxAxisDeviationMeters <= MeshGateEvaluator.MaxWingBoxAxisDeviationMeters)) failed.Add($"R5 box {r5.MaxAxisDeviationMeters * 1000:0.###} mm");
                     if (failed.Count == 0) passed[c].All++;
                     if (failed.All(f => f.StartsWith("tripwire", StringComparison.Ordinal))) passed[c].Limits++;
                     Console.WriteLine(FormattableString.Invariant(

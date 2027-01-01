@@ -576,7 +576,7 @@ internal static class SectionReplaceTests
         var b = Profile(right, "section-a");
         if (!a.Upper.Knots.SequenceEqual(b.Upper.Knots)) return double.PositiveInfinity;
         return a.Upper.Points.Zip(b.Upper.Points).Concat(a.Lower.Points.Zip(b.Lower.Points))
-            .Max(pair => Math.Sqrt(Math.Pow(pair.First[0] - pair.Second[0], 2) + Math.Pow(pair.First[1] - pair.Second[1], 2)));
+            .Select(pair => Math.Sqrt(Math.Pow(pair.First[0] - pair.Second[0], 2) + Math.Pow(pair.First[1] - pair.Second[1], 2))).Aggregate(Math.Max);
     }
 
     // The Example with an anchor at upper cv-4 carrying one tangent kind on both surfaces.

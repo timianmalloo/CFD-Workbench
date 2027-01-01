@@ -172,7 +172,8 @@ internal static class SectionEditTests
             {
                 double t = ParameterAt(before, knots, degree, sample / 1000d);
                 double delta = Math.Abs(DeBoor(before, knots, degree, t)[1] - DeBoor(after, knots, degree, t)[1]);
-                if (t < t0 - margin || t > t1 + margin) { outside++; if (delta > 1e-12) throw new InvalidOperationException($"Δy {delta} at x {sample / 1000d}"); }
+                if (double.IsNaN(t) || double.IsNaN(delta)) throw new InvalidOperationException($"sample {sample}: t {t}, Δy {delta}");
+                if (t < t0 - margin || t > t1 + margin) { outside++; if (!(delta <= 1e-12)) throw new InvalidOperationException($"Δy {delta} at x {sample / 1000d}"); }
                 else if (t > t0 + margin && t < t1 - margin && delta > 1e-6) moved++;
             }
             Equal(true, outside > 0); Equal(true, moved > 0);

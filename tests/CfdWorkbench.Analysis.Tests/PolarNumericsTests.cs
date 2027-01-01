@@ -67,11 +67,11 @@ internal static class PolarNumericsTests
             CdNcrit2 = new StripValue(0.02, null), CdNcrit4 = new StripValue(0.03, null)
         }).Run;
         StripValue wing = Loads.WingDrag(complete, 2);
-        if (wing.Value is not { } drag || Math.Abs(drag - 20.4) > 1e-9)
+        if (wing.Value is not { } drag || !(Math.Abs(drag - 20.4) <= 1e-9))
             throw new InvalidOperationException("wing-only drag must sum Trefftz induced and Ncrit 2 profile drag: " + wing);
         // Relative 1e-9: the cosine span edges (Loads.cs:109) call Math.Cos, whose last bit may differ per OS (Ruling 157).
         double ncrit4Drag = Loads.WingDrag(complete, 4).Value!.Value;
-        if (Math.Abs(ncrit4Drag - 30.4) > 1e-9 * 30.4)
+        if (!(Math.Abs(ncrit4Drag - 30.4) <= 1e-9 * 30.4))
             throw new InvalidOperationException("Ncrit 4 wing drag expected 30.4; actual " + ncrit4Drag.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
         StripValue total = Loads.TotalDrag(complete, 2);
         if (total.Value is not null || total.UnavailableReason != "ANA-TOTAL-DRAG-MISSING-JUNCTION-MAST-WAVE-SPRAY")
@@ -116,7 +116,7 @@ internal static class PolarNumericsTests
         var current = Freshness.Current(session.Snapshot(), Fixture.Salt, Fixture.Op(3), method.Method, method.Settings);
         var view = AnalysisProjection.Build(run, current, Units.Metric, new ProjectionContext(Source: source));
         if (view.SectionTier is not { } projectedSection ||
-            Math.Abs(projectedSection.PanelUnderreadFraction - emitted.PanelUnderreadFraction!.Value) > 1e-12 ||
+            !(Math.Abs(projectedSection.PanelUnderreadFraction - emitted.PanelUnderreadFraction!.Value) <= 1e-12) ||
             projectedSection.Stations.Any(station => station.Estimate.Panel.Upper.Count == 0))
             throw new InvalidOperationException("section Cp curves or exact event delta did not reach projection");
         PolarConsistencyResult? consistency = view.PolarConsistency;
@@ -172,7 +172,7 @@ internal static class PolarNumericsTests
             AnalysisChecks.Equal("20.40–30.40", row.Value, group + " band ordered by drag value");
             ResultRow ratio = view.Groups.Single(g => g.Title == group).Rows.Single(r => r.Label == "Wing-only CL/CD");
             double[] values = ratio.Value.Split('–').Select(double.Parse).ToArray();
-            if (values.Length != 2 || values[0] > values[1])
+            if (values.Length != 2 || !(values[0] <= values[1]))
                 throw new InvalidOperationException(group + " CL/CD band is not ascending by value");
         }
     }
