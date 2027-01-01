@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4b0db13199f188de353821dc819116f1c3f2f6485052558fe7f4b8a7ace30809"
+      "sourceSha256": "2549e16b153599fb5728efc7ea5dd51235a12abb44ed0d535a6c0d3225534158"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -4252,7 +4252,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "22bf1f041a84314bd866095a373d88edd655dfab08df073a00a61ffd89362d4b"
+      "sourceSha256": "f517f7dffdbcb264901184e4cbea4d37eb35f09e7fec411825546b08eb8a69b2"
     },
     {
       "id": "design-application-contracts",
@@ -5437,6 +5437,49 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
+    },
+    {
+      "id": "design-local-app-record",
+      "path": "docs/design/local-app-record.md",
+      "title": "Design: the local app record (FR-006)",
+      "type": "design",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design, revision 3 - slice 1 built and mended after the Privacy lens and GPT-6.3 Astra (on ae4de6e8d); third round after two reads of c37f8c0ad (Astra: block; Privacy lens: pass with conditions); not read again yet",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One small JSONL file on the person's own computer says how the app started, ended, crashed and paused, how long drags took, and what each 3D run cost. It holds codes and numbers only, is written off the UI thread, has a size cap and can be turned off. No new dependency and no minidump.",
+      "tags": [
+        "desktop",
+        "observability",
+        "telemetry",
+        "privacy",
+        "crash"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-cfd-run-start-record",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-guided-solver-setup",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-u-stall-wait",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-desktop-native-crash",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b53f6cbd441f85d489e1b7b2400a37fbb7862d3a565db0ee1c84b454b381417d"
     },
     {
       "id": "design-local-optimization",
@@ -9189,7 +9232,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "86da158f1a41a506c7479641a29a636d3c53130db806c29e95aa4b61f5d6ef4e"
+      "sourceSha256": "caa1ac67b83d3c3bf6128a0812f844672229a5956339ef34e3107f829e9d6c94"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -9374,7 +9417,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b19d29dacb8651cbae24e9db05390e3df7a6ae4c7d19dc03761b6b56f9f1e918"
+      "sourceSha256": "2f63c8127276c8f2ace2a423fa5b859a04262ed7f9adfc0c928a422b05f60835"
     },
     {
       "id": "domain-experts",
@@ -15646,7 +15689,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "678da7cccea4fa104f28c434759a4f6184f473fd185d3b07fed4e760b47e4a5a"
+      "sourceSha256": "0a1714534e79b6d059b9e8d9f5e7fb2bda76476db11ffa9153be2ac2660f5450"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -21102,10 +21145,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-council-native-design",
           "rel": "documents"
+        },
+        {
+          "to": "design-local-app-record",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1ef2f41a8c5c95d7e0f66219c6a9fb9a189eeffa6ccfb5213fd33eff18690691"
+      "sourceSha256": "943495bd29791ef9a76ad3e5c3233a41609d940cc95da349ae6abe71e97fca96"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -23952,6 +23999,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "2b262d8e8979cf6d9f01ae9441cbe10c6944931195b453cf6c7fd3589ab3cf48"
     },
     {
+      "id": "proof-council-orders",
+      "path": "docs/proof/council-orders/README.md",
+      "title": "Council money: a cost is known only after the one written order of events",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@a3c-council",
+      "phase": "validation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Generated courses of replies, kills at any byte of the record, damaged ledger fields and silent models, on the code before and after the rule was turned round: 4,024 of 48,090 courses cost too little before, none after.",
+      "tags": [
+        "council",
+        "money",
+        "property-test",
+        "ledger"
+      ],
+      "links": [
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "34b5b2a552b88ec652bb4e49c6f91de4deef1d349a26a18007ffa2482126c21e"
+    },
+    {
       "id": "proof-cpv-captures",
       "path": "docs/proof/cpv/captures.md",
       "title": "CPV captures of the Cp-coloured Section profile against the approved mockups",
@@ -25959,6 +26032,33 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1d69414718ecdad5409ec94cc0653ea23e51df04b4d880b1a7d14e85d07f5e57"
+    },
+    {
+      "id": "proof-local-app-record",
+      "path": "docs/proof/local-app-record/README.md",
+      "title": "Proof: the local app record, slice 1 (FR-006)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A planted crash, a crash in the dispatcher, a killed app and two writers at once, each in real child processes; each planted fault with the check that finds it; and what the record costs the UI thread.",
+      "tags": [
+        "desktop",
+        "observability",
+        "privacy",
+        "crash",
+        "proof"
+      ],
+      "links": [
+        {
+          "to": "design-local-app-record",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "29f2f847439c059016a4c82392742def7289552aefe86ba57839a7094fa9c612"
     },
     {
       "id": "proof-m12b-b0-red-runs",
@@ -29728,7 +29828,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D.",
+      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. On 2027-01-01 both starts of 50 iterations ran to their end on the product's example wing; nothing is settled and the times do not count.",
       "tags": [
         "su2",
         "3d-wing",
@@ -29746,7 +29846,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e572837c44bf05803f142e06d4d42a1023dcd9fd954a5fc401bc5e443a1c7c2c"
+      "sourceSha256": "69d48d353eaeed5ab790eba6bba73445f3be8127f732e1a8da0ed8f7aba525f6"
     },
     {
       "id": "proof-swp-old-build",
@@ -33218,7 +33318,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "62621492c1ad08ae858ce4698ba22b8ebc37cb325ad8fe51fe270488e9df99e2"
+      "sourceSha256": "bee5d4097ce3ff444791f4456d68c20339efe1e564775b11880ab9c8a40d32af"
     },
     {
       "id": "proof-wlk-red-first",
@@ -37398,7 +37498,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "17cd00ad9280ae38170ee9369164ec5838b31c3e639c04fa1e773e1abab241a9"
+      "sourceSha256": "e61af84de36f812bd2ff5169aa1902a62ee0b216f7616dba937e70e4a1c0671d"
     }
   ],
   "surfaces": [
@@ -37496,6 +37596,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-export-step-3dm"
+    },
+    {
+      "id": "surface-design-local-app-record",
+      "path": "docs/design/local-app-record.html",
+      "title": "Local App Record",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-local-app-record"
     },
     {
       "id": "surface-design-local-optimization",
@@ -38804,6 +38912,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-live-gpu-screen-anchors"
     },
     {
+      "id": "surface-proof-local-app-record-readme",
+      "path": "docs/proof/local-app-record/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-local-app-record"
+    },
+    {
       "id": "surface-proof-mesh-fixture-wings-readme",
       "path": "docs/proof/mesh-fixture-wings/README.html",
       "title": "Readme",
@@ -39259,5 +39375,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "6fbf98a9a727dea02802dc2eef04d0ccfd18b746dec08a5bace7565517245170"
+  "graphSha256": "09aaf6bb736d2f3ae9d889bb08305764904ce106ef8903cd386aa7cc0397c6b2"
 };

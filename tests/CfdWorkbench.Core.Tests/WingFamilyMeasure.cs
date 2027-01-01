@@ -15,8 +15,9 @@ internal static class WingFamilyMeasure
     /// The columns, in order. Lengths are in the unit of their name. "margin" is the smallest distance to a limit as a share of that limit
     /// (negative: over it), and "margin_of" names the measure; the layer growth counts only where it fails. A place is part, station and mm: aft of the tip's leading edge, past the
     /// tip's plane, up. "ratio_*" is the larger over the smaller distance from the two cell centres to the face between them.
-    /// "deviation" is measured in plan only (deviation_kind plan), and the height of a rounded cap, which the mesher leaves out, stands
-    /// beside it; the mesh is faithful where both are at most 0.3 mm.
+    /// "surface_mm" is the largest distance between the drawn surface, its cap included, and the meshed wall, both ways (WingShapeDeviation, FR-200),
+    /// with its region, span and chord fraction in "surface_at". "deviation" is the outline in plan only. The 0.3 mm gate is the larger of the
+    /// surface, the plan and the cap, and a missing one of them is not faithful.
     /// </summary>
     internal static readonly string[] Columns =
     [
@@ -25,7 +26,7 @@ internal static class WingFamilyMeasure
         "layers20_share", "layers_min", "area_dev_pct", "box_dev_mm",
         "growth_p95", "growth_max", "ratio_layers", "ratio_core_seam", "ratio_tip_plane", "ratio_span", "ratio_other", "ratio_max_at",
         "h_nose_um", "h_trailing_um", "h_surface_um", "h_tip_um", "h_cap_um", "h_max_um",
-        "tilt_outer_deg", "tilt_corner_deg", "deviation_mm", "deviation_kind", "cap_mm", "tip_chord_mm", "tip_slope", "cells", "seconds", "processor"
+        "tilt_outer_deg", "tilt_corner_deg", "deviation_mm", "deviation_kind", "surface_mm", "surface_at", "cap_mm", "tip_chord_mm", "tip_slope", "cells", "seconds", "processor"
     ];
 
     /// <summary>
@@ -48,6 +49,9 @@ internal static class WingFamilyMeasure
             var tip = Placement.PlacedSections(source, [1.0], Placement.ChordGrid(201))[0];
             row["tip_chord_mm"] = F((tip.Upper[^1].X - tip.Upper[0].X) * 1000, "0.00");
             row["cap_mm"] = F(FoilSource.Parse(source).Definition is { Tip: "rounded" } d ? TipCapMath.MaxHalfThicknessMeters(tip) * d.TipCapRatio * 1000 : 0, "0.000");
+            var surface = WingShapeRule.Worst(WingShapeDeviation.Measure(source, cellMicrometres * 1e-6)) ?? throw new InvalidOperationException("the surface measure gave no region");
+            row["surface_mm"] = F(surface.MaxMeters * 1000, "0.000");
+            row["surface_at"] = FormattableString.Invariant($"{surface.Region} {surface.Eta:0.0000} {surface.ChordFraction:0.000}");
             Measure(source, build(source, cellMicrometres * 1e-6), row);
         }
         catch (ContractError e) { row["result"] = "refused"; row["failed"] = e.Code; }
@@ -249,10 +253,8 @@ internal static class WingFamilyMeasure
 
     /// <summary>
     /// How far the outline of the meshed wing is from the drawn one in plan, both ways, over the last 15 % of the half span; inboard of that
-    /// the mesher takes the drawn sections as they are.
+    /// the mesher takes the drawn sections as they are. The surface distance is surface_mm, measured apart from this outline.
     /// </summary>
-    // simplify: plan only, so a tip moved up or down does not show, and a rounded cap is counted by its height (cap_mm). WingShapeDeviation
-    // (MS r3, FR-200) measures the surface both ways: take it, with deviation_kind "surface", as soon as it is on main.
     private static double PlanDeviation(byte[] source, StructuredWingMeshData mesh, int start, int count)
     {
         double half = Placement.TipOf(source).HalfSpanMeters, from = 0.85 * half;

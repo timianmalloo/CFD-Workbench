@@ -1359,6 +1359,8 @@ public static class ShellWindowTests
                 throw new InvalidOperationException("Unhandled stderr leaked the marker or lost its exit contract");
         });
 
+        AppRecordTests.Run();
+
         DesktopChecks.Check("Telemetry_MarkerPaths_SeparatorShapeCreatesFolder", () =>
         {
             string root = ScratchPath("cfdw-markerpaths-" + Guid.NewGuid().ToString("N"));
