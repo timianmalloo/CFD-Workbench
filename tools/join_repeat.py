@@ -13,7 +13,7 @@ when all of this holds, else it refuses with the reason:
   of tests/laptop-checks.txt (timed, drag, readiness) that failed by its budget. A crash, a timeout, a build error, a failed Python test
   and a line that cannot be read refuse it. So does a red of a whole harness run: no line of its log shows that it ended.
 - the ring ended with exit 1, its own "checks are red", and its wrapper printed its last line (LAPTOP-CHECKS, READINESS-RING) with as
-  many harness runs in it as it was to start.
+  many harness runs in it as it was to start, by its own count and by the list at the merge commit of the join.
 The failed ring then runs whole, and its self-test with it. The other shell steps that were green on this tree are not run again; every
 other check is. The audit entry gets each attempt with each exit status and the reds with their figures.
 Any other red is mended, or the merge is backed out; --continue alone runs the whole join again.
@@ -49,7 +49,20 @@ def git(root, *words):
     return done.returncode, done.stdout.strip()
 
 
-def reds(root, command, code, output, began):
+def planned(root, command, merge):
+    """How many harness runs the ring was to start, from its list as it is at the merge of the join, or None. The ring's own count is not
+    trusted alone: a list that was cut short lowers what ran and what was to run together."""
+    if command == RINGS[0]:
+        status, text = git(root, "show", f"{merge}:tests/laptop-checks.txt")
+        rows = [[field.strip() for field in line.split("|")] for line in text.splitlines() if line.strip() and not line.startswith("#")]
+        groups = {(row[0], row[1]) for row in rows if len(row) == 4 and row[3] != "readiness"}
+        return None if status or not groups else len(groups)
+    status, text = git(root, "show", f"{merge}:{RINGS[1]}")
+    beside = re.search(r'^READINESS_BESIDE="((?:\w+:\d+ ?)*)"', text, re.MULTILINE)
+    return None if status or not beside else 1 + sum(int(entry.split(":")[1]) for entry in beside[1].split())   # and Desktop
+
+
+def reds(root, command, code, output, began, merge):
     """({check: its FAIL lines}, [what does not allow a repeat]) of a failed ring. Each log of the run is of one harness run, and it
     ended: its last line of results stands in it. Each FAIL line in it is a wall-clock check that failed by its budget."""
     if command not in RINGS:
@@ -65,6 +78,8 @@ def reds(root, command, code, output, began):
         odd.append(f"no {CLOSING[command]} line with its modes: the wrapper did not come to its end")
     elif modes[1] != modes[2]:
         odd.append(f"{CLOSING[command]} has {modes[1]} of {modes[2]} modes")
+    elif int(modes[2]) != (wanted := planned(root, command, merge)):
+        odd.append(f"{CLOSING[command]} counts {modes[1]} of {modes[2]}, and the list at the merge {merge[:9]} has {wanted or 'none that can be read'}")
     for log in logs:
         if log.stat().st_mtime < began - 2:
             continue   # of an earlier run
@@ -271,7 +286,7 @@ class Steps:
         return " ".join(command) in self.skipped
 
     def note(self, command, code, output, began):
-        command, (found, odd) = " ".join(command), reds(self.root, " ".join(command), code, output, began) if code else ({}, [])
+        command, (found, odd) = " ".join(command), reds(self.root, " ".join(command), code, output, began, self.merge) if code else ({}, [])
         self.append({"event": "step", "command": command, "exit": code, "reds": found, "odd": odd})
         now = self.attempts[-1]
         now["steps"].append((command, code))
@@ -333,6 +348,7 @@ def self_test():
         git(root, "init", "-q", "-b", "main")
         write(".gitignore", ".tmp-*\n")
         write("tests/laptop-checks.txt", "# x\nDesktop | --a | Slow | timed\nDesktop | --readiness | Frame | readiness\nAnalysis | - | Gpu | gpu\n")
+        write("tools/readiness-ring.sh", 'READINESS_BESIDE="Core:3 Analysis:2"\n')
         commit("base")
         git(root, "checkout", "-qb", "other")
         write("tests/B.cs", "x\n")
@@ -432,6 +448,10 @@ def self_test():
                                             ("a readiness run that is missing", camera_red.replace("modes=6 of 6", "modes=5 of 6"), 1, no + "READINESS-RING has 5 of 6 modes")):
             fail(camera, output, ready, ready_log, code=code)
             row(label, ask(), wanted)
+        fail(output=summary.replace("modes=2 of 2", "modes=1 of 1"))
+        row("a laptop ring whose list was cut short", ask(), no + "LAPTOP-CHECKS counts 1 of 1")
+        fail(camera, camera_red.replace("modes=6 of 6", "modes=1 of 1"), ready, ready_log)
+        row("a readiness ring whose launch loop was cut short", ask(), no + "READINESS-RING counts 1 of 1")
         fail(camera, camera_red, ready, ready_log)
         row("the camera step of join 39", getattr(ask(), "repeat", "refused"), "tools/readiness-ring.sh")
         fail(camera, "READINESS-FAIL timeout after 420 s\n", ready, ready_log)
@@ -577,7 +597,7 @@ def self_test():
     for label, got, wanted in bad:
         print(f"join-repeat self-test: {label}: wanted {wanted!r}, got {got!r}")
     print(f"join-repeat self-test: {len(rows)} rows, {len(bad)} red")
-    return 1 if bad or len(rows) != 72 else 0
+    return 1 if bad or len(rows) != 74 else 0
 
 
 if __name__ == "__main__":

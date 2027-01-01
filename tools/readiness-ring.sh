@@ -258,13 +258,15 @@ readiness_run() {  # repo
   # The same selector and probe variables run-tests.sh clears, so an inherited shell cannot narrow the ring.
   unset CFD_TEST_ONLY CFD_NATIVE_CAPABILITY_PROBE CFD_DESKTOP_SLOTS_BASELINE CFD_TEST_CHILD_WRAPPER \
         CFD_FORCE_HEAP_CORRUPTION CFD_COMPARE_ENCODE_TIMING CFD_SF2_TIMING CFD_VERTICES_GC_PROBE CFDW_JOIN_RUN
+  # How many harness runs there are to be, fixed before the first starts: Desktop and each part of the others.
+  for project in $READINESS_BESIDE; do planned=$((planned + ${project#*:})); done
   start=$SECONDS
   for project in $READINESS_BESIDE; do
     parts="${project#*:}"; project="${project%:*}"; part=1
     while [ "$part" -le "$parts" ]; do
       name="$dir/readiness-$project-$part"
       readiness_one "$root" "$project" "$(readiness_exe "$root" "$project")" "$known" "$name.log" "$part/$parts" > "$name.verdict" 2>&1 &
-      pids="$pids $!"; part=$((part + 1)); planned=$((planned + 1))
+      pids="$pids $!"; part=$((part + 1))
     done
   done
   for pid in $pids; do wait "$pid" || bad=1; done

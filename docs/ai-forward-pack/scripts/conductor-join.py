@@ -1227,7 +1227,7 @@ def self_test() -> int:
             ".gitignore": ".tmp-*\n", "tests/laptop-checks.txt": "Desktop | --readiness | Frame | readiness\n",
             "tools/join_repeat.py": source.read_text(encoding="utf-8"),
             "tools/join-ring.sh": "echo ring >> .tmp-ran\n",
-            "tools/readiness-ring.sh": "echo ready >> .tmp-ran; mkdir -p .tmp-readiness; [ -f .tmp-green ] && exit 0\n"
+            "tools/readiness-ring.sh": "READINESS_BESIDE=\"\"\necho ready >> .tmp-ran; mkdir -p .tmp-readiness; [ -f .tmp-green ] && exit 0\n"
                                        "printf 'FAIL Frame BudgetException: 6.47 ms\\nSPLIT-PARTS x\\n' > .tmp-readiness/readiness.log; echo 'READINESS-RING 1 s | modes=1 of 1'; exit 1\n",
         }.items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
