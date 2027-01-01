@@ -292,7 +292,7 @@ internal static partial class MultiModelRigorCouncilTests
             fx.Handler.Respond = async (req, ct) =>
             {
                 var row = CouncilModelTable.Rows.Single(r => r.ModelId == (req.Provider switch { A => ModelIds[0], O => ModelIds[1], G => ModelIds[2], _ => "grok-4.7" }));
-                decimal highest = row.Price(Encoding.UTF8.GetByteCount(req.Text), req.Limit ?? row.HighestOutputTokens);
+                decimal highest = row.Price(Encoding.UTF8.GetByteCount(req.Text), row.HighestOutput(req.Limit ?? CouncilModelTable.NotSent));
                 int input, output, fate;
                 lock (gate)
                 {

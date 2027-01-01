@@ -402,7 +402,7 @@ internal static partial class MultiModelRigorCouncilTests
         {
             if (req.Provider == A) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
             await Task.Run(() => paused.Wait(TimeSpan.FromSeconds(20), ct), ct);
-            return Used(req, consent.Packet.PacketBlake3, 100, req.Provider == O ? 128_000 : 50);
+            return Used(req, consent.Packet.PacketBlake3, 100, req.Provider is O or X ? 128_000 : 50);
         };
         var result = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = stop }).GetAwaiter().GetResult();
         Equal(1, fx.Handler.Seen.Count(r => r.Provider == A), "A failed request was sent again without the money for it.");
