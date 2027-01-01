@@ -157,13 +157,52 @@ Section 3 sends the best three of each zone to the whole rule. **More were sent,
 | Shape | Word | Weighted ratio | Natural, 10 kn | Natural, 15 kn | Tripped, 10 and 15 kn |
 |---|---|---|---|---|---|
 | root `drag-20-7` | cannot tell | 1.005 | +2.2 to +18.4 % | +0.9 to +5.4 % | -0.2 to -0.1 % |
-| root `drag-21-15` | cannot tell | 1.011 | -1.4 to +7.0 % | +4.0 to +9.4 % | -0.5 to +0.1 % |
+| root `drag-21-15` | cannot tell (2 points missing) | not known | -1.4 to +7.0 % | +4.0 to +9.4 % | -0.5 to +0.1 % |
 | root `drag-16-18` | cannot tell | 1.002 | -0.0 to +7.5 % | +3.1 to +5.8 % | -0.3 to +0.0 % |
 | mid `drag-24-17` | loss: suction margin in the drop 0.97 | 1.004 | +0.4 to +6.9 % | +4.1 to +6.5 % | -0.1 to +1.4 % |
 | mid `drag-15-1` | cannot tell | 1.016 | -3.0 to +2.4 % | +6.3 to +9.0 % | -0.4 to +0.7 % |
 | mid `drag-22-6` | cannot tell | 1.014 | -2.2 to +3.8 % | +5.0 to +8.6 % | -0.4 to +1.8 % |
 
-What the drag shapes save, they save with free transition only. With the nose tripped they are within 2 % of today. The second search inside XFOIL (216 shapes an aim, root and mid) found at most 0.6 % less tripped drag at its best. So for what this search found, a drag gain by the rule is out of reach.
+**Material savings need free transition.** With the nose tripped the root and mid shapes of the search save at most 1.8 %. The second search inside XFOIL (216 shapes an aim, root and mid) found at most 0.6 % less tripped drag at its best. So for what this search found, a drag gain by the rule is out of reach.
+
+**Closest to a gain, and why it failed.**
+
+- root `thick-12-14`: 7.3 % thicker, at a drag ratio of 1.027 where the rule allows 1.02. Also cannot tell: one greatest lift is missing.
+- mid `thick-8-10`: 9.1 % thicker, at 1.029.
+- tip `lift-8-14`: 0.40 to 0.43 more greatest lift, refused for reversed flow in the drop. The other three tip shapes are refused too. **Today's tip itself is refused by the rule** (suction margin 0.72 at trim +4.4 degrees), and 12 of its 36 XFOIL drags of the first grid are missing.
+
+**The null refit does not hold in the root.** One of its points has no walk down and is missing, and among the other 161 the two roads to today's own section differ by up to 2.35 %, over the 2 % of the rule. So no root shape could have been more than cannot tell. In the mid it holds. In the tip it is missing.
+
+**The three shapes noticed in the plant runs** are judged in their own list (`noticed.py`). They are no result of the search.
+
+### 6.4 Which shapes went to the whole rule (written before any word of the rule was read)
+
+Section 3 sends the best three of each zone to the whole rule. **More were sent, and the choice was made after the table of the top twenty had been seen.** By drag ratio alone no shape for thickness or for lift would have been judged.
+
+| Zone | By drag, as section 3 promised (reported on their own) | Added by route |
+|---|---|---|
+| root | `drag-20-7`, `drag-21-15`, `drag-16-18` | thickness: `thick-12-14`; lift: `lift-11-9` |
+| mid | `drag-24-17`, `drag-15-1`, `drag-22-6` | thickness: `thick-8-10`; lift: `lift-11-5` |
+| tip (drag not judged) | none | lift: `lift-8-14`, `lift-9-7`, `lift-12-22`; thickness: `thick-12-23` |
+
+**So a gain by thickness or by lift among the added shapes is a candidate from one look among many.** It was chosen on the same numbers that would judge it, and must be confirmed by a check that it was not chosen on.
+
+### 6.5 What the rule said
+
+**No gain.** Of 14 new shapes judged by the whole rule: 0 gain, 0 tie, 8 cannot tell, 6 loss. By calculation, not validated. The picture is [picture.svg](picture.svg) (`picture.py`).
+
+**The three best by drag of each zone, on their own, as section 3 promised.** Savings are against today, least to most over Re, Ncrit and cl; "natural" is both methods with free transition.
+
+| Shape | Word | Weighted ratio | Natural, 10 kn | Natural, 15 kn | Tripped, 10 and 15 kn |
+|---|---|---|---|---|---|
+| root `drag-20-7` | cannot tell | 1.005 | +2.2 to +18.4 % | +0.9 to +5.4 % | -0.2 to -0.1 % |
+| root `drag-21-15` | cannot tell (2 points missing) | not known | -1.4 to +7.0 % | +4.0 to +9.4 % | -0.5 to +0.1 % |
+| root `drag-16-18` | cannot tell | 1.002 | -0.0 to +7.5 % | +3.1 to +5.8 % | -0.3 to +0.0 % |
+| mid `drag-24-17` | loss: suction margin in the drop 0.97 | 1.004 | +0.4 to +6.9 % | +4.1 to +6.5 % | -0.1 to +1.4 % |
+| mid `drag-15-1` | cannot tell | 1.016 | -3.0 to +2.4 % | +6.3 to +9.0 % | -0.4 to +0.7 % |
+| mid `drag-22-6` | cannot tell | 1.014 | -2.2 to +3.8 % | +5.0 to +8.6 % | -0.4 to +1.8 % |
+
+**Material savings need free transition.** With the nose tripped the root and mid shapes of the search save at most 1.8 %. The second search inside XFOIL (216 shapes an aim, root and mid) found at most 0.6 % less tripped drag at its best. So for what this search found, a drag gain by the rule is out of reach.
 
 **Closest to a gain, and why it failed.**
 
@@ -193,3 +232,21 @@ What the drag shapes save, they save with free transition only. With the nose tr
 - **What it shows, and no more:** with its bonus the planted place was by far the lowest value met (about 0.91), and every start ran to it. This shows that the search finds a gain that is clearly the best, in the mid, for drag, in the fast method. It says nothing of a gain that has a near rival, of the other zones, or of lift and thickness.
 - **The free search of section 6 was smaller than this size** (300 or 600 shapes a run), so its "no gain" stays **cannot tell**. A repeat at 5 x 2,400 would now mean something. It was not started.
 - **What a repeat could at most say, by the rule as it stands:** in drag nothing better than cannot tell, in any zone (6.2); in the root nothing better than cannot tell at all (the null refit); in the tip the same (its null refit is missing). Only a gain in greatest lift or in thickness in the mid could be called a gain.
+
+## 8. After the read of another model (GPT-6.2 Sol, 2027-01-01)
+
+**Changed, after the search and its first verdicts:**
+
+- `rule.py`: one gate at the front of `judge()`. A value that the rule reads and that is not a finite number gives cannot tell, with its name. Before, a missing fit gave tie, a baseline thickness that was not a number gave a thickness gain, and None raised. 111 rows (each field; not a number, None, infinite; each side) failed first.
+- `xfoil_tier.py`: where both directions are asked, a point without a walk down in angle is missing; the finer walk up no longer stands for it. **This hits 5 of the 3,491 recorded XFOIL drag values of the whole rule**; no other value changed.
+- The recorded shapes were judged again. **No word changed:** 14 shapes of the search, 8 cannot tell and 6 loss; the three noticed shapes, loss; `fair-1` with its bonus, gain. The null refit of the root now reads "missing" and `drag-21-15` has no weighted ratio.
+
+**The records behind the verdicts** are in [verdicts.json](verdicts.json): every value that the rule read for each judged shape, for today and the refits, and what the plants reached. `py -3.15 docs/proof/section-family-r2/verdicts.py` prints the counts, the table of 6.5 and the plant figures from it alone.
+
+**Said more exactly:**
+
+- The first tier of the tip was split 10 shapes for lift and 10 for thickness (root and mid: 10 for drag, 5 for lift, 5 for thickness).
+- Section 1 speaks of the order of stall in the tip. **The code judges the greatest lift** of the section, not the order in which parts of the wing stall.
+- Material savings of drag need free transition; tripped savings go up to 1.8 %.
+
+**The tip and the wave crossing** (the hydrodynamics lens). The rule adds the whole 4.4 degrees of a wave crossing (0.8 m/s at 20 kn; this is not the drop) to the two-dimensional section, without downwash. So today's tip is refused too strictly: its suction margin there is 0.72, while its steady margin is above 4 (4.3 in the bank, 4.5 at trim). The check that would settle it is the lattice and panel screen of the product, at 80 to 98 % of the span. It was not run.
