@@ -151,6 +151,7 @@ internal static class StudioVerdictTests
     }
 
     private static int shapes;
+    private const double WindowTurnMs = 50;
 
     private static void WindowAnswers()
     {
@@ -166,24 +167,37 @@ internal static class StudioVerdictTests
                 if (command[1] is 'v' or 'a') Do(studio, FormattableString.Invariant($"/edit tip-chord {41 + 0.05 * ++shapes:0.00}mm"));
                 StudioWorkspaceView.ForgetVerdicts();
                 var clock = Stopwatch.StartNew();
-                long ticks = 0, worst = 0, last = 0;
+                var waits = new List<(double Ms, double Ended)>();
+                double? began = null;   // when the verdict went to work; 0 when it was in work before the act
                 bool sawWork = false;
-                var task = studio.ExecuteCommandAsync(command);
-                while (!task.IsCompleted || studio.IsWorkingOutVerdict)
+                int asked = 0;
+                // Another thread asks as a key press does, one at a time, so each wait is one turn of the window and not the sum of several.
+                using (var asks = new Timer(_ =>
                 {
-                    Dispatcher.UIThread.Post(() => ticks++);
+                    if (Interlocked.Exchange(ref asked, 1) == 1) return;
+                    long at = Stopwatch.GetTimestamp();
+                    Dispatcher.UIThread.Post(() => { waits.Add((Stopwatch.GetElapsedTime(at).TotalMilliseconds, clock.Elapsed.TotalMilliseconds)); Volatile.Write(ref asked, 0); }, DispatcherPriority.Input);
+                }, null, 0, 2))
+                {
+                    var task = studio.ExecuteCommandAsync(command);
+                    while (!task.IsCompleted || studio.IsWorkingOutVerdict)
+                    {
+                        Dispatcher.UIThread.RunJobs();
+                        sawWork |= studio.IsWorkingOutVerdict && studio.LatestLocalEvaluation is null;
+                        if (studio.IsWorkingOutVerdict) began ??= Math.Max(0, (clock.Elapsed - studio.VerdictElapsed).TotalMilliseconds);
+                        Thread.Sleep(1);
+                        Require(clock.Elapsed < TimeSpan.FromSeconds(60), command + " did not end");
+                    }
                     Dispatcher.UIThread.RunJobs();
-                    sawWork |= studio.IsWorkingOutVerdict && studio.LatestLocalEvaluation is null;
-                    long now = clock.ElapsedMilliseconds;
-                    if (studio.IsWorkingOutVerdict) worst = Math.Max(worst, now - last);
-                    last = now;
-                    Thread.Sleep(10);
-                    Require(clock.Elapsed < TimeSpan.FromSeconds(60), command + " did not end");
                 }
-                Console.WriteLine($"MARGIN verdict-off-thread {command}: {ticks} ticks, worst gap {worst} ms of 400, {clock.ElapsedMilliseconds} ms");
-                Require(sawWork, command + " showed no work: the verdict ran on the window's thread");
-                Require(ticks >= clock.ElapsedMilliseconds / 100, $"{command} starved the window: {ticks} ticks in {clock.ElapsedMilliseconds} ms");
-                LaptopChecks.Budget("worst gap of the window during " + command, worst, 400, orEqual: true);
+                Require(sawWork && began is not null, command + " showed no work: the verdict ran on the window's thread");
+                // A turn that holds the act's own geometry, before the verdict goes to work, counts for the verdict only from there on.
+                double beside = waits.Max(w => w.Ended - Math.Max(w.Ended - w.Ms, began!.Value)), whole = waits.Max(w => w.Ms);
+                string longest = string.Join(", ", waits.OrderByDescending(w => w.Ms).Take(5).Select(w => FormattableString.Invariant($"{w.Ms:0} (to {w.Ended:0})")));
+                Console.WriteLine($"MARGIN verdict-off-thread {command}: {waits.Count} answers, the longest wait beside the verdict {beside:0} ms of {WindowTurnMs}, the verdict in work from {began:0} ms, all waits {longest}, {clock.ElapsedMilliseconds} ms");
+                Require(waits.Count >= clock.ElapsedMilliseconds / 100, $"{command} starved the window: {waits.Count} answers in {clock.ElapsedMilliseconds} ms");
+                LaptopChecks.Budget("longest wait for the window beside the verdict, " + command, beside, WindowTurnMs, orEqual: true);
+                LaptopChecks.Budget("longest wait for the window with the act's own geometry, " + command, whole, 400, orEqual: true);
             });
     }
 

@@ -203,11 +203,12 @@ public partial class StudioWorkspaceView
         return StudioOrchestrator.FindUngroundedNumerals(narrative.Counts.Without(narrative.QualitativeAndQuantitativeSummary), ledger, grounded);
     }
 
-    /// <summary>A goal row as the table writes it: target, local, 3D CFD, the discrepancy, and its status.</summary>
+    /// <summary>A goal row as the table writes it: target, local, 3D CFD, the discrepancy, and its status. Without any value it says why.</summary>
     private static string GoalRowText(StudioGoalEvaluationRow row) =>
         $"Target: {row.TargetDisplay}" +
         (row.LocalValueDisplay is not null ? $" | Local: {row.LocalValueDisplay}" : "") +
         (row.CfdValueDisplay is not null ? $" | 3D CFD: {row.CfdValueDisplay}" : "") +
+        (row.LocalValueDisplay is null && row.CfdValueDisplay is null ? $" | {row.QualitativeAssessment}" : "") +
         (row.DiscrepancyDisplay is not null ? $" | δ: {row.DiscrepancyDisplay}" : "") +
         $" [{row.Status}]";
 

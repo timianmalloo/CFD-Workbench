@@ -127,14 +127,17 @@ public sealed partial class StudioWorkspaceView
             ShowVerdict(run.Key, verdict);
             FinishSizingGate();
             RebuildNarrative();
-            stands.TrySetResult();
             RefreshAllSurfaces();
-            var whole = await Task.Run(() => verdict with { Screens = StudioVerdictScreens.Take(request, verdict, stop) }, stop);
+            var screens = Task.Run(() => verdict with { Screens = StudioVerdictScreens.Take(request, verdict, stop) }, stop);
+            await InputFirst();
+            stands.TrySetResult();
+            var whole = await screens;
             if (!ReferenceEquals(verdictRun, run)) return;
             ShowVerdict(run.Key, whole);
             EndVerdict(run);
             RebuildNarrative();
             RefreshAllSurfaces();
+            await InputFirst();
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }   // a newer shape or brief took its place
         catch (ContractError error)
@@ -152,6 +155,12 @@ public sealed partial class StudioWorkspaceView
             run.Stop.Dispose();
         }
     }
+
+    /// <summary>Who waits for the verdict goes on in the same turn of the window. This ends the turn first, so that a key press comes between.</summary>
+    private static async Task InputFirst() => await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+
+    /// <summary>The time since the run in hand began, for a check that judges only the turns of the window from then on.</summary>
+    internal TimeSpan VerdictElapsed => verdictClock.Elapsed;
 
     private void ShowVerdict(string key, StudioLocalEvaluation verdict)
     {

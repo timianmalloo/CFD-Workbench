@@ -175,7 +175,11 @@ public sealed partial class StudioWorkspaceView
             lines.AddRange(StudioExplainBuilder.DecisionLines(decision, FormatDecisionMetric, latestLocalEval is { Point: not null } open ? open.SpeedMps / DisciplinePresets.KnotsToMps : null));
         }
         var result = SessionReply(command.RawCommand, "analyze", string.Join("\n", lines), sw);
-        if (command.OpenGrill) OpenWalkthrough();
+        if (command.OpenGrill)
+        {
+            await InputFirst();
+            OpenWalkthrough();
+        }
         return result;
     }
 

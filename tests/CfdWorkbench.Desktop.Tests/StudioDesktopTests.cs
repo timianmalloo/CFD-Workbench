@@ -1282,7 +1282,6 @@ public static class StudioDesktopTests
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' did not change SurfaceHash.");
 
         // The missing drag says why in the receipt of /analyze, in the goal row of the table, and in the table's own row, which stands where there is no narrative.
-        const string noDrag = "Not assessed: a part of the wing has no section drag, because ";
         var silent = new List<string>();
         // The local verdict is at a speed of the brief now, so the brief states one at which the wide strips have no drag.
         const string noDragStated = "Not assessed at 25 kn: the drag data does not cover part of the wing at this speed";
@@ -1296,7 +1295,7 @@ public static class StudioDesktopTests
             if (!withNarrative) typeof(StudioWorkspaceView).GetField("latestNarrative", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(studio, null);
             studio.SetRightSurface(StudioRightSurface.Table);
             string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
-            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(withNarrative ? noDrag : noDragStated, StringComparison.Ordinal)))
+            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(noDragStated, StringComparison.Ordinal)))
                 silent.Add((withNarrative ? "the goal row: " : "the table's own row: ") + string.Join(" / ", rows));
         }
         if (silent.Count > 0) throw new InvalidOperationException("a missing drag does not say why in " + string.Join(" | ", silent));
@@ -2852,7 +2851,7 @@ public static class StudioDesktopTests
     {
         var deadline = Stopwatch.StartNew();
         Dispatcher.UIThread.RunJobs();
-        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true || studio?.IsEstimatingAtFlow == true)
+        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true || studio?.IsEstimatingAtFlow == true || studio?.IsWorkingOutPreview == true || studio?.IsWorkingOutScorecard == true)
         {
             Dispatcher.UIThread.RunJobs();
             if (deadline.Elapsed > TimeSpan.FromSeconds(30))

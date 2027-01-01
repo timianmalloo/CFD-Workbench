@@ -468,7 +468,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         Stage2GrillCard.IsVisible = state == StudioUxState.CfdGrilling;
         EditGrillCard.IsVisible = activeEditGrill is not null && state is not (StudioUxState.Grilling or StudioUxState.CfdGrilling);
 
-        FlowViewport.IsLoading = state == StudioUxState.Running;
+        ShowPreviewProgress();
         FlowViewport.IsFlowStale = !IsLiveGpuActive && (state == StudioUxState.Stale ||
             (latestFlowBundle is not null &&
              controller?.Inspection is { } insp &&
@@ -916,8 +916,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (lowerVerb == "/verdict")
         {
             SetRightSurface(StudioRightSurface.Verdict);
-            await WorkOutVerdictAsync();
-            SetRightSurface(StudioRightSurface.Verdict);
+            var stands = WorkOutVerdictAsync();
+            bool fresh = !stands.IsCompleted;   // a run that ends draws the surface itself
+            await stands;
+            if (!fresh || ActiveRightSurface != StudioRightSurface.Verdict) SetRightSurface(StudioRightSurface.Verdict);
             bool forceOffline = text.Contains("--offline", StringComparison.OrdinalIgnoreCase);
             bool forceAssistant = text.Contains("--assistant", StringComparison.OrdinalIgnoreCase);
             if (!forceOffline && (forceAssistant || IsGuidedByokReady()))
@@ -5087,82 +5089,6 @@ public sealed partial class StudioWorkspaceView : UserControl
         FlowViewport.ShowStreamlines = streamlines;
         FlowViewport.ShowTipVortex = tipVortex;
         FlowViewport.ShowSlicePlane = slicePlane;
-    }
-
-    private void RefreshLocalFlowPreview()
-    {
-        if (controller?.Inspection is not { } inspection)
-        {
-            if (FlowViewport.Bundle is { IsLocalSynthesis: true })
-            {
-                FlowViewport.Bundle = null;
-                FlowViewport.IsFlowStale = false;
-            }
-            return;
-        }
-
-        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight || reviewSurface is not null)
-            return;
-
-        if (latestFlowBundle is not null || FlowViewport.Bundle is { IsLocalSynthesis: false })
-            return;
-
-        string currentSurfaceHash = inspection.Authored.Binding.SurfaceHash ?? "";
-        if (string.IsNullOrEmpty(currentSurfaceHash))
-            return;
-
-        if (string.Equals(suppressedLocalPreviewSurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-            return;
-
-        var shown = FlowViewport.Bundle is { IsLocalSynthesis: true } existing && string.Equals(existing.Provenance.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal) ? existing : null;
-
-        try
-        {
-            var snapshot = controller.ActiveSession.Snapshot();
-            if (snapshot.Source is not { Length: > 0 } || string.IsNullOrEmpty(snapshot.SurfaceHash))
-                return;
-
-            double speedKn = 16.0;
-            double alphaDeg = 3.5;
-            double? loadN = null;
-            // The depth of the verdict: the stated one, else the preset of the discipline.
-            double depthM = VerdictRequest() is { } request ? StudioLocalPoint.DepthOf(request).Meters : 0.45;
-
-            if (StandingWingBrief is { } wb)
-            {
-                if (wb.OperatingTargets.Count > 0)
-                    speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
-                loadN = wb.LoadN;
-                depthM = wb.DepthM;
-            }
-            else if (latestLocalEval is { } local &&
-                     string.Equals(local.SurfaceHash, snapshot.SurfaceHash, StringComparison.Ordinal))
-            {
-                speedKn = local.SpeedMps / DisciplinePresets.KnotsToMps;
-                alphaDeg = local.AlphaDeg;
-            }
-            else if (IsWorkingOutVerdict)
-            {
-                if (shown is null) FlowViewport.Bundle = null;   // the preview comes with the verdict, at its speed and angle; never the older shape's
-                return;
-            }
-
-            if (shown is not null && Math.Abs(shown.Provenance.SpeedMps - speedKn * DisciplinePresets.KnotsToMps) < 1e-6 && (loadN is not null || Math.Abs(shown.Provenance.AlphaDeg - alphaDeg) < 1e-6))
-                return;
-            FlowViewport.Bundle = LocalFlowBundleSynthesizer.Synthesize(
-                snapshot.Source,
-                snapshot.AcceptedId,
-                snapshot.SurfaceHash,
-                speedKnots: speedKn,
-                alphaDeg: alphaDeg,
-                targetLoadNewtons: loadN,
-                depthRefMeters: depthM);
-            FlowViewport.IsFlowStale = false;
-        }
-        catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException)
-        {
-            // Keep CandidateSurface 3D mesh fallback when transient geometry cannot be synthesized.
-        }
     }
 
     private void RefreshAllSurfaces()

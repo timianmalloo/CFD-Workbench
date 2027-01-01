@@ -103,9 +103,21 @@ public partial class StudioWorkspaceView
         RefreshAllSurfaces();
     }
 
+    // The geometry of each revision, by its source. UI thread only; a shape does not change, so it is worked out once.
+    private readonly Dictionary<string, Task<RevisionSnapshotInput>> scorecardGeometry = new(StringComparer.Ordinal);
+    private int scorecardWork;
+    private (object? Session, int Revisions, FoilReq2Document? Brief, StudioLocalLoad? Load)? scorecardShows;
+
+    /// <summary>True while a row of the scorecard is being worked out.</summary>
+    internal bool IsWorkingOutScorecard => scorecardWork > 0;
+
     private void RefreshRevisionScorecard()
     {
         var panel = RevisionScorecardPanel;
+        // It does not depend on the verdict, so a verdict that arrives leaves it, and the revisions that the person chose, as they are.
+        var shows = (controller?.ActiveSession, controller?.Inspection is null ? 0 : controller.CurrentRevisionOrdinal, activeFoilReq, activeFoilReq is null ? null : TypedLoad());
+        if (panel.Children.Count > 0 && scorecardShows == shows) return;
+        scorecardShows = shows;
         panel.Children.Clear();
         static TextBlock Note(string text, bool heading = false) => new()
         {
@@ -138,6 +150,7 @@ public partial class StudioWorkspaceView
         panel.Children.Add(output);
         var boxes = new List<ComboBox>();
         var cache = new Dictionary<string, RevisionSnapshotInput>();
+        var asked = new HashSet<string>();
         for (int i = 0; i < 3; i++)
         {
             string name = $"Rev {"ABC"[i]}";
@@ -156,13 +169,21 @@ public partial class StudioWorkspaceView
         foreach (var box in boxes) box.SelectionChanged += (_, _) => Render();
         Render();
 
-        // The first question about a shape takes about a second, so it is asked off the UI thread and the row is drawn again.
-        async Task WorkOut(string label, byte[] source)
+        // The geometry of a revision takes some 50 ms and its first lowest speed about a second, so both are asked off the UI thread and the rows are drawn again.
+        async Task WorkOut(string label, byte[] source, Task<RevisionSnapshotInput> geometry)
         {
-            var waiting = cache[label];
-            var known = await Task.Run(() => WingLowestSpeed.Into(waiting, source, load?.Newtons, density, work: true));
-            cache[label] = known;
-            if (output.Parent == panel) Render();
+            scorecardWork++;
+            try
+            {
+                cache[label] = WingLowestSpeed.Into(await geometry with { RevisionLabel = label }, source, load?.Newtons, density, work: false);
+                if (output.Parent == panel) Render();
+                if (cache[label].LowestSpeedNotComputed != WingLowestSpeed.Working) return;
+                var waiting = cache[label];
+                cache[label] = await Task.Run(() => WingLowestSpeed.Into(waiting, source, load?.Newtons, density, work: true));
+                if (output.Parent == panel) Render();
+            }
+            catch (ContractError) { if (output.Parent == panel) Render(); }   // the rows say that the geometry has no readings
+            finally { scorecardWork--; }
         }
 
         void Render()
@@ -177,12 +198,28 @@ public partial class StudioWorkspaceView
             }
             try
             {
+                bool waits = false;
                 foreach (string label in selected)
                     if (!cache.ContainsKey(label) && session.AcceptedByLabel(label) is { } revision)
                     {
-                        cache[label] = WingLowestSpeed.Into(RevisionSnapshotInput.FromFoilBytes(revision.Source, label), revision.Source, load?.Newtons, density, work: false);
-                        if (cache[label].LowestSpeedNotComputed == WingLowestSpeed.Working) _ = WorkOut(label, revision.Source);
+                        string key = Identity.Blake3(revision.Source);
+                        if (!scorecardGeometry.TryGetValue(key, out var geometry))
+                        {
+                            if (scorecardGeometry.Count >= 64) scorecardGeometry.Clear();
+                            scorecardGeometry[key] = geometry = Task.Run(() => RevisionSnapshotInput.FromFoilBytes(revision.Source, label));
+                        }
+                        if (geometry.IsCompleted)
+                        {
+                            cache[label] = WingLowestSpeed.Into(geometry.GetAwaiter().GetResult() with { RevisionLabel = label }, revision.Source, load?.Newtons, density, work: false);
+                            if (cache[label].LowestSpeedNotComputed == WingLowestSpeed.Working && asked.Add(label)) _ = WorkOut(label, revision.Source, geometry);
+                        }
+                        else
+                        {
+                            waits = true;
+                            if (asked.Add(label)) _ = WorkOut(label, revision.Source, geometry);
+                        }
                     }
+                if (waits) output.Children.Add(Note(WingLowestSpeed.WorkingRevisions));
                 if (selected.Any(label => !cache.ContainsKey(label))) return;
                 var report = RevisionGoalScorecard.Compare(targets, selected.Select(label => cache[label]).ToArray());
                 output.Children.Add(Note(report.PlainEnglishSummary));
