@@ -73,3 +73,29 @@ Every tried shape is kept in a table with its numbers. The report states how man
 When it changed, 144 prescribed shapes had been scored in the fast method and none in XFOIL. `search.py rejudge` scores them again and names each shape whose margin passes only by the change. The result stands in section 6.
 
 **The same time: a fourth aim for the root,** "calm", 300 shapes: the largest margin in the short excursions at no more than 4 % more drag in the fast method. It shows what a rounder nose gives and costs. It is a trade to show, and no gain by the rule.
+
+## 6. Results
+
+### 6.1 What the search can and cannot say (written before any shape was ranked)
+
+**The free search is not shown able to find a gain of the size asked for. Its "no gain" is "cannot tell", not "no".**
+
+The plant of section 4 hides a bonus of 7 % in the fast method. It must be found to 6 % (Rulings 446 and 447: the 6 % does not move, and the size is fixed on the plant alone).
+
+| Size for the plant | Reached, of the hidden 7 % |
+|---|---|
+| 1 start, 600 shapes (as first run) | 2.8 % |
+| 5 starts of 2,400 shapes | 3.86 % |
+| 10 starts of 4,800 shapes | 3.86 % |
+
+The two larger sizes were committed (`12cd3b245`) before they ran. Neither finds it, so the free search is not repeated. For a gain of this kind the study ends with: **this search cannot answer it.** The plant is a narrow gain at one place; whether the search finds a broad one was not tested.
+
+**Read before the sizes were written:** the log of the first free search, with the best shape of each of its nine runs in the fast method (drag ratio, lift, margins), soon after 15:28:56 UTC on 2027-01-01. The sizes were written after that. No shape had been ranked in XFOIL or judged by the rule.
+
+**The exploiting shape.** As first built its confidence was 0.908: refused for moment and suction, and the floor of 0.90 was not tested. Made harder by a quarter, its confidence is 0.360 and it is refused for that too.
+
+**The XFOIL self-test is red at one point of 50:** root, natural transition, 10 kn, Re x 1.2, Ncrit 4, cl -0.1. The walk in angle gives Cd 0.008418, the direct request of round one 0.008220: 2.4 % against the 1 % of the test. The other points of the four checks are within 1 %.
+
+**The run that crashed.** `rejudge()` stopped at a tip shape without two fast drag values. It now says "cannot tell" for such a shape (mend by Grok 4.7, checked and cut down by Claude Sonnet 5.6; `test_rejudge.py`). On the 153 recorded shapes, 147 have every answer and give the same records and values as the code before.
+
+**The floor of the suction margin (section 5).** Passing by the changed rule only: 26 of 51 shapes for the root, 26 of 51 for the mid, none for the tip (6 cannot tell). No prescribed shape saved 6 % drag or gained 0.10 lift in the fast method.
