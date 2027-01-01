@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T15:46:15Z",
+  "generated": "2027-01-01T16:18:45Z",
   "audit": [
     {
       "actor": null,
@@ -61984,6 +61984,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "aa1b2e7e6455a5547262623bb5ff8a7078e21f4c",
         "short": "aa1b2e7e6",
+        "branch": "8w/gv-r3k-repeat",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MB90QSGWRH78KJRFS3XZDXSR",
+      "shortname": "a1-join-tool-mend3",
+      "datetime": "2027-01-01T16:18:44Z",
+      "session": "a1-join-tool",
+      "prompt": "Track A1, Ruling 447 BF-03: fix the ring count before the first launch and derive it in the repeat.",
+      "summary": "readiness-ring fixes N before its first launch; join_repeat derives N from the list at the merge commit and refuses any other. Red first with one row for each ring. No hosted run; main not merged.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A ring count that was cut short is never accepted",
+      "done_when": "Self-tests, check-docs and the gates are green, the index is derived, the tree is clean",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T16:16:23Z",
+      "duration_seconds": 141.0,
+      "git": {
+        "sha": "0181026a01d1cd99a676aa81e0e62550688fb534",
+        "short": "0181026a0",
         "branch": "8w/gv-r3k-repeat",
         "pushed": null
       }
