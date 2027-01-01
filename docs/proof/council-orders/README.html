@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Council money: the one written order of events</h1>
+<p>Before a request leaves, the most that it can cost is set aside. This note shows when that sum may go down to the counted cost. The rule stands in ADR-0020 under &quot;Money&quot;. The code is <code>LlmWire</code> and <code>LlmTally</code> in <code>src/CfdWorkbench.Core/Assistant/LlmWire.cs</code>.</p>
+<h2>The accepted order of each format</h2>
+<p><code>+</code> is one or more, <code>*</code> is any number. After the last event only the end of the connection may come.</p>
+<table><thead><tr><th>Format</th><th>Order</th></tr></thead><tbody><tr><td>Anthropic</td><td><code>message_start</code>, (<code>content_block_*</code> or <code>ping</code>)<em>, `message_delta` with `end_turn` or `max_tokens` and the counts, `ping`</em>, <code>message_stop</code></td></tr><tr><td>OpenAI responses</td><td><code>response.created</code>, (named parts of the output)*, <code>response.completed</code> or <code>response.incomplete</code> with the same status and the counts</td></tr><tr><td>Chat completions, xAI</td><td>(chunk with one choice)*, the chunk with <code>stop</code> or <code>length</code>, the counts in it or in a chunk without a choice behind it (if in both, with the same values), <code>[DONE]</code></td></tr><tr><td>Gemini</td><td>(chunk with one candidate)*, the chunk with <code>STOP</code> or <code>MAX_TOKENS</code> and the counts</td></tr><tr><td>One JSON body</td><td>the same end words and counts in the body, and nothing but white space behind it</td></tr></tbody></table>
+<h2>Result, 2027-01-01, arm64 (the laptop)</h2>
+<p>The stub counts honestly what it wrote so far. Each event that is not a count and not a mark is work that it bills. A course is any row of up to three of 14 events, and each row that is one or two changes away from the usual answer of its provider, for five formats.</p>
+<table><thead><tr><th>Rule</th><th>Tried</th><th>Broken before (<code>0e212d5e8</code>)</th><th>Broken after</th></tr></thead><tbody><tr><td>A course counts at least its true cost</td><td>48,090 courses</td><td>4,024</td><td>0</td></tr><tr><td>A course never counts more than was set aside</td><td>48,090 courses</td><td>697</td><td>0</td></tr><tr><td>Only a written order settles</td><td>48,090 courses</td><td>21,296</td><td>0</td></tr><tr><td>Each written order settles</td><td>48,090 courses</td><td>0</td><td>0</td></tr><tr><td>A kill at a byte of the record: the next start counts at least the true cost</td><td>2,184 before, 1,825 after</td><td>48</td><td>0</td></tr><tr><td>The same kill: never above the amount of the person</td><td>the same</td><td>0</td><td>0</td></tr><tr><td>A damaged ledger field is refused, with the file and the line</td><td>612 fields before, 720 after</td><td>206</td><td>0</td></tr><tr><td>A wait ends, or the person can drop it</td><td>1,055 courses</td><td>0</td><td>0</td></tr><tr><td>Every model of three runs on one engine can be dropped</td><td>8 models</td><td>4, and both runs never ended</td><td>0</td></tr></tbody></table>
+<p>The number of kills follows the length of the record: fewer requests fit into the amount when more of them count in full. The first run of the check for waits reported 16 courses of xAI. That was a fault of the check: it took a foreign event for an end.</p>
+<h2>Repeat it</h2>
+<pre><code>CFD_TEST_ONLY=CouncilOrder_ tests/CfdWorkbench.Analysis.Tests/bin/Debug/net10.0/CfdWorkbench.Analysis.Tests.exe --harness</code></pre>
+<p>The lines <code>INFO CouncilOrder</code> hold the numbers.</p>
+<h2>What this does not show</h2>
+<p>No raw stream of a live run is in the repository. The orders come from the pages of the providers, read on 2027-01-01, and from hand-made transcripts. The page of xAI does not show its last chunks, and the page of Gemini shows no stream. If a real order is not in the table, the person&#x27;s count is too high and never too low. The report then says where the reply left the order (<code>orderLeftAt</code> of the attempt).</p></main></body></html>
