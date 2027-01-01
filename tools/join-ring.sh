@@ -238,7 +238,17 @@ join_ring_main() {
   return "$code"
 }
 
+# A self-test builds its own scratch joins, and a join runs it in the join's own environment (join 41: with the id of the real run,
+# 13 rows were red). So each self-test of a join sets these variables first and then clears them: without the clearing it is red
+# everywhere, and not first in a real join.
+join_ring_own_environment() {
+  export CFDW_HOSTED_RUN=7654321 CFDW_HOSTED_PROOF_READ=nobody CFDW_JOIN_RUN=1 CFD_HOSTED_RUN=1 CFD_REQUIRE_GPU=1 CFD_TEST_ONLY=none
+  join_ring_clear_environment
+}
+join_ring_clear_environment() { unset CFDW_HOSTED_RUN CFDW_HOSTED_PROOF_READ CFDW_JOIN_RUN CFD_HOSTED_RUN CFD_REQUIRE_GPU CFD_TEST_ONLY; }
+
 join_ring_self_test() {
+  join_ring_own_environment
   local dir base repo here work out name wanted got other status total=0 fails=0
   dir=$(mktemp -d "${TMPDIR:-/tmp}/join-ring-test.XXXXXX") || return 1; base="$dir"; repo="$base/repo"
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"

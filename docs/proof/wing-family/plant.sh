@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# plant.sh <scratch folder> <tip|nose-pole|trailing-edge|bend>: one fault in a COPY of the mesher, and what the family says of it.
+# plant.sh <scratch folder> <tip|nose-pole|trailing-edge|bend|bend-plain>: one fault in a COPY of the mesher, and what the family says of it.
 # Twice: the wings of that regime are meshed by the copy and compared with table.tsv; and the compact set of the normal tests runs on the copy, where
 # the witness must fail with its name, the measure and the change. Exit 0: both found the fault. HEAVY as in run.sh.
 set -u
@@ -14,7 +14,10 @@ case $regime in
   # The first piece of the teardrop beside the sharp edge is three times as long.
   trailing-edge) from='teArc = 0\.1 \* r'; to='teArc = 0.3 * r'; wings=base,thickness7; must='nonorth_deg|weight|aspect'; witness=base; says=' weight [0-9.]+ -> [0-9.]+';;
   # The outer sections of a bent tip may leave the drawn height by 2.1 mm in place of 0.21.
+  # The surface distance does not see it: the squared nose is already farther than 2.1 mm, and that one largest value hides the rest.
   bend) from='rawMeanZ - 0\.00021, rawMeanZ \+ 0\.00021'; to='rawMeanZ - 0.0021, rawMeanZ + 0.0021'; wings=closing-sheared-ellipse-gull5,hard-r37; must='box|margin'; witness=hard-r37; says='box_dev_mm [0-9.]+ -> [0-9.]+';;
+  # Each section is taken 0.2 % of the half span inboard of its station: on a bent tip that is a wrong height, and the tip itself is plain.
+  bend-plain) from='PlacedSections\(source, \[\.\. wingY\.Select\(v => Math\.Clamp\(v \/ halfSpan, 0, 1\)\)\], xs'; to='PlacedSections(source, [.. wingY.Select(v => Math.Clamp(0.998 * v \/ halfSpan, 0, 1))], xs'; wings=winglet45,winglet-45; must='surface_mm'; witness=winglet-45; says='surface_mm [0-9.]+ -> [0-9.]+';;
   *) echo "no such regime: $regime"; exit 2;;
 esac
 copy="$scratch/$regime"; rm -rf "$copy"; mkdir -p "$copy"

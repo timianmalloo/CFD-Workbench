@@ -242,7 +242,7 @@ readiness_summary() {
 }
 
 readiness_run() {  # repo
-  local root="$1" exe known log start project dir pids="" pid bad=0 name part parts
+  local root="$1" exe known log start project dir pids="" pid bad=0 name part parts planned=1
   known="$root/tests/readiness-known-failures.txt"
   readiness_known_check "$known" "$root" "$READINESS_KNOWN_PIN" || return 1
   exe="$root/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests.exe"
@@ -258,6 +258,8 @@ readiness_run() {  # repo
   # The same selector and probe variables run-tests.sh clears, so an inherited shell cannot narrow the ring.
   unset CFD_TEST_ONLY CFD_NATIVE_CAPABILITY_PROBE CFD_DESKTOP_SLOTS_BASELINE CFD_TEST_CHILD_WRAPPER \
         CFD_FORCE_HEAP_CORRUPTION CFD_COMPARE_ENCODE_TIMING CFD_SF2_TIMING CFD_VERTICES_GC_PROBE CFDW_JOIN_RUN
+  # How many harness runs there are to be, fixed before the first starts: Desktop and each part of the others.
+  for project in $READINESS_BESIDE; do planned=$((planned + ${project#*:})); done
   start=$SECONDS
   for project in $READINESS_BESIDE; do
     parts="${project#*:}"; project="${project%:*}"; part=1
@@ -272,7 +274,7 @@ readiness_run() {  # repo
   cat "$dir"/readiness-*.verdict | grep -v '^READINESS-MODE '
   grep '^FIGURES ' "$log" >> "$dir/laptop-figures.txt"   # beside those of tools/join-ring.sh, for the audit entry of the join
   readiness_listed_stale "$known" "$dir"/readiness*.log
-  echo "READINESS-RING $((SECONDS - start)) s$(cat "$dir"/readiness-*.verdict | readiness_summary)"
+  echo "READINESS-RING $((SECONDS - start)) s$(cat "$dir"/readiness-*.verdict | readiness_summary) | modes=$(cat "$dir"/readiness-*.verdict | grep -c '^READINESS-MODE ') of $planned"
   return "$bad"
 }
 
@@ -297,7 +299,7 @@ harness_rows() {
   expect "Core was started with --harness --readiness, each part once" 0 "1/3 2/3 3/3 " readiness_parts_started "$core/started"
   expect "Analysis was started with --harness --readiness, each part once" 0 "1/2 2/2 " readiness_parts_started "$analysis/started"
   expect "the last line has the time and the counts of each harness" 0 "" \
-    readiness_last_line 'READINESS-RING [0-9]+ s \| Analysis [0-9]+ s pass=2 .*\| Core [0-9]+ s pass=3 .*\| Desktop [0-9]+ s pass=1 '
+    readiness_last_line 'READINESS-RING [0-9]+ s \| Analysis [0-9]+ s pass=2 .*\| Core [0-9]+ s pass=3 .*\| Desktop [0-9]+ s pass=1 .*\| modes=6 of 6$'
   printf '%s\n' 'PASS A' 'FAIL Analysis_New E: x' 'RESULT failures=1' > "$analysis/out.txt"; echo 1 > "$analysis/rc.txt"
   expect "a new FAIL of Analysis fails the ring" 1 "READINESS-NEW-FAIL FAIL Analysis_New" readiness_main
   printf '%s\n' 'RESULT failures=0' > "$analysis/out.txt"; echo 0 > "$analysis/rc.txt"
@@ -339,7 +341,7 @@ readiness_last_line() {
 
 readiness_self_test() {
   local dir fails=0 total=0 out rc known rulings r gc saved_n saved_pin began=$SECONDS beside=0 repo plan name wanted ran restore="RECOVERY 2: when docs/docs-index.js is the one modified file"
-  unset CFDW_JOIN_RUN   # the join has it set, and the rows set it themselves
+  join_ring_own_environment   # the rows set the join's variables themselves
   dir=$(mktemp -d "${TMPDIR:-/tmp}/readiness-ring-test.XXXXXX") || return 1
   # expect <label> <want exit> <text the output must contain, or ""> <command...>
   expect() {
@@ -421,6 +423,8 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   # The push gate's whole self-test runs here; tools/check-docs.py runs its light part.
   expect "the push gate refuses what it must (tools/check-push-range.py)" 0 "PUSH-RANGE self-test ok" \
     "$(bash "$READINESS_HERE/ensure-python.sh" --check)" "$READINESS_HERE/check-push-range.py" --self-test
+  expect "the merge driver of the defect register gets a Python that runs (tools/install-merge-drivers.sh)" 0 "4 rows, 0 red" \
+    bash "$READINESS_HERE/install-merge-drivers.sh" --self-test
   # N is a constant on a real join: an inherited variable of the same name does not change it (D3).
   expect "an inherited READINESS_TIMEOUT_S does not change N (420 s)" 0 "N=420" \
     env READINESS_TIMEOUT_S=5 bash -c '. "$1"; echo "N=$READINESS_TIMEOUT_S"' sourced "${BASH_SOURCE[0]}"
@@ -509,7 +513,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 47 ]; then echo "SELFTEST FAIL $total of 47 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 48 ]; then echo "SELFTEST FAIL $total of 48 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }

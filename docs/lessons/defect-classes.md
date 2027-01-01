@@ -5270,6 +5270,18 @@ checks every retained size against its log and matches each trace mesh to its wa
   self-test plants each class in a middle commit that the next commit takes out. Residual: pixels are looked at by a reader, who signs with
   `Pictures-seen:`, and a name that no shape shows is known only to a machine that bears it or to the private list of a clone.
 
+## 2026-12-31 · INTERPRETER-REGISTERED-BY-NAME
+
+- **Class.** A setup step finds a program by its name on PATH, writes the hit into a config, and reports success. Nobody runs what was written.
+  It fails much later, inside of another tool.
+- **Instance.** `tools/install-merge-drivers.sh` took `command -v python3`. On Windows that is the Store alias: it exists, exits 49 and runs
+  nothing. Each merge of this register would have failed. The path stood in the output of the setup test, and its author did not report it.
+- **Near.** Ruling 327 D3 and `tools/py-resolve.sh`: a command name is not proof. This script was older and was not taken along.
+- **Sweep.** `command -v python` and `which python` in `tools`, the workflows and the pack's hooks: this one place.
+- **Derive.** Take the interpreter from the one resolver, read the registration back, and run it.
+- **Prevent.** `check_driver` in that script ends the setup red when the registered Python prints no version. Its self-test, a row of the
+  readiness ring's, puts a fake `python3` first on PATH.
+
 ## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE
 
 - **Class.** A live eval proves a guard in a test folder that the eval wires itself. The repository that depends on the guard never
@@ -5285,6 +5297,22 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** Controlled here since 2027-01-01: the write guard is registered for all five hosts with hooks, and
   `tools/check-pack-hooks.py` (run by `tools/check-docs.py`) is red when a host lacks the write guard or the dispatcher before a tool
   call; seen red on the hook files of 1e3d61a66. Seen live in this repository on Claude, Grok, Copilot and Antigravity: a leased file was
-  refused and unchanged, a free file was changed. Codex was a replay of its registered commands only: it skips them until a person
-  approves them in `/hooks`. Residual: a session without `AGENT_SESSION` has no identity, so the guard gives no opinion; Muse has no
+  refused and unchanged, a free file was changed. Codex skips
+  them until a person approves them in `/hooks`: approved on 2027-01-01, and then seen live as well. Residual: a session without `AGENT_SESSION` has no identity, so the guard gives no opinion; Muse has no
   hooks; the scorer's wrong reason for HE-09 is for ai-forward to mend.
+
+## 2027-01-01 · PUBLISHED-PAST-A-STOPPED-JOIN
+
+- **Class.** A step that commits and pushes main runs after another step that changes main, without reading how that one ended. The push
+  publishes whatever the first step left behind.
+- **Instance.** Joint 15 stopped with exit 4 at the proof check, with its merge on local main and its hold kept. The Coordinator printed the
+  last lines and, in the same command, recorded Ruling 450 and pushed: 36 commits went out, the merge 2939804f0 with them. The
+  notification of the runner had said "exit code 0": that was the exit of the `echo` after the join.
+- **Cause of the stop.** `CFDW_HOSTED_PROOF_READ` named 36899875d, the commit of an earlier read, and not the head that was cleared.
+- **Near.** CT27 (the status of a gate behind a pipe): here it stood behind an `echo`.
+- **Sweep.** The joins 50 and 51 were called in the same way. Both ended with their closing commit `chore(join)` on main, so neither was a stop.
+- **Repair.** Each check that the join had not reached was run under its hold: the hosted proof, the build, 12 of 12 laptop checks, the
+  readiness ring with 6 of 6 modes, five self-tests, the gates. All were green; the tree of the merge is the tree of the hosted run.
+- **Prevent.** The Coordinator records rulings with one script that refuses while `.tmp-cfd/JOIN-HOLD` stands, and when main and origin/main
+  differ; seen to refuse under this very hold (exit 21). It lies outside the repository, so it binds one seat. Open row: `tools/hooks/pre-push`
+  refuses a push of main under a join's hold, except from the join itself.

@@ -1,0 +1,4 @@
+Why table.tsv was replaced (FR-200, session ms5-judge; table measured and merged by Grok 4.7).
+The distance of each mesh from its drawing is now also measured on the surface (surface_mm, surface_at).
+The parent table has no such column, so that measure has no earlier value to be held against.
+The mesher was not changed by this replacement. The 0.3 mm gate takes the largest of surface, plan and cap.
