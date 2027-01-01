@@ -5445,7 +5445,7 @@ window.DOCS_INDEX = {
       "type": "design",
       "status": "active",
       "owner": "@timianmalloo",
-      "phase": "design, revision 3 - slice 1 built and mended after the Privacy lens and GPT-6.3 Astra (on ae4de6e8d); the second round is built and run; not read yet",
+      "phase": "design, revision 3 - slice 1 built and mended after the Privacy lens and GPT-6.3 Astra (on ae4de6e8d); third round after two reads of c37f8c0ad (Astra: block; Privacy lens: pass with conditions); not read again yet",
       "reviewBy": "2027-03-31",
       "reviewSuggested": [],
       "summary": "One small JSONL file on the person's own computer says how the app started, ended, crashed and paused, how long drags took, and what each 3D run cost. It holds codes and numbers only, is written off the UI thread, has a size cap and can be turned off. No new dependency and no minidump.",
@@ -5479,7 +5479,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "796e937e40a3c87a51968e93998662843fab0885510dd66b6036fcb608307514"
+      "sourceSha256": "b53f6cbd441f85d489e1b7b2400a37fbb7862d3a565db0ee1c84b454b381417d"
     },
     {
       "id": "design-local-optimization",
@@ -9232,7 +9232,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5a1f40d160ab3f7f021b6049c9ae28358bcfdcb15dda6222af10b621819aec3d"
+      "sourceSha256": "86da158f1a41a506c7479641a29a636d3c53130db806c29e95aa4b61f5d6ef4e"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -15689,7 +15689,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a602329236cd744c350fd2e890678f9165259713c46f6dd38fbb22b69b2ea7ce"
+      "sourceSha256": "678da7cccea4fa104f28c434759a4f6184f473fd185d3b07fed4e760b47e4a5a"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -21145,10 +21145,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-council-native-design",
           "rel": "documents"
+        },
+        {
+          "to": "design-local-app-record",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1ef2f41a8c5c95d7e0f66219c6a9fb9a189eeffa6ccfb5213fd33eff18690691"
+      "sourceSha256": "943495bd29791ef9a76ad3e5c3233a41609d940cc95da349ae6abe71e97fca96"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -25998,7 +26002,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7710a6661f22996d1c1309830ada630d1a29aeaf4686c9b4b9bbdc1003493eda"
+      "sourceSha256": "29f2f847439c059016a4c82392742def7289552aefe86ba57839a7094fa9c612"
     },
     {
       "id": "proof-m12b-b0-red-runs",
@@ -26597,6 +26601,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e19b4dd1318682245d8c41085e205e10ecc347e471e8c79f9a963384e0de58d7"
+    },
+    {
+      "id": "proof-ms-r6-cancellation",
+      "path": "docs/proof/ms-r6-cancellation/README.md",
+      "title": "MS r6, experiment 1: does the grid error cancel in the difference of two wings?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, MS r6 (Ruling 439, part D5)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule, written before any solve: what counts as cancelling, what as not, what as cannot tell, and what may be said after each. The example wing's three solves of FR-086 are used again, so three solves of a second wing are left, 13 hours. Two meshes alone could bring the bar to 3.94 % at best, which is no gain. The rule and its judge were corrected on 2027-01-01, before any solve (section 6).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "grid-study",
+        "wing-comparison",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "114072530daf9e0404c3bdc2e34c71e0144a0498094c95e805675805bf241cdf"
     },
     {
       "id": "proof-msp-receipt",
@@ -39272,5 +39311,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "24af91b2664654469a5a7b5583911fdee5617db254910c8f9d78bff10ec0b800"
+  "graphSha256": "3d9bc8cc0efd42c965b02cfdf3b8390fb614af62258ce991ed2b485b6cb8f505"
 };

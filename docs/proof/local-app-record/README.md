@@ -61,9 +61,11 @@ The second row also shows that Avalonia raises the dispatcher's event and the ap
 
 | Call | n | p50 | p95 | max |
 |---|---|---|---|---|
-| start a record | 30 | 88 µs | 133 µs | 187 µs |
-| queue a line | 5,000 | 0.2 µs | 5.2 µs | 502 µs |
-| end the record (at close) | 30 | 2.0 ms | 3.6 ms | 7.5 ms |
+| start a record | 30 | 381 µs | 729 µs | 901 µs |
+| queue a line | 5,000 | 0.2 µs | 7.4 µs | 1.21 ms |
+| end the record (at close) | 30 | 1.9 ms | 2.7 ms | 3.3 ms |
+
+A start now also starts the thread that waits for the end, which is most of its cost.
 
 The end writes to the disk on another thread, and the app waits for it 500 ms at most. A crash waits in the same way.
 
