@@ -64,6 +64,22 @@ public sealed record StudioLocalEvaluation(
     public string? DragNotAssessed { get; init; }
     public double? LoadNewtons { get; init; }
     public WaterRecord? Water { get; init; }
+    /// <summary>The point of the local verdict; null for an estimate at a point that somebody else chose, such as that of a 3D run.</summary>
+    public StudioVerdictPoint? Point { get; init; }
+    /// <summary>What stands beside the verdict; null until it is worked out.</summary>
+    public StudioVerdictScreens? Screens { get; init; }
+    /// <summary>Why <see cref="Screens"/> will not come for this verdict; null while they are worked out, and when they are there.</summary>
+    public string? ScreensNotComputed { get; init; }
+    /// <summary>Why the first strip without a section drag has none, and the range of the strips' Reynolds numbers.</summary>
+    internal string? MissingDragCode { get; init; }
+    internal double LowestReynolds { get; init; }
+    internal double HighestReynolds { get; init; }
+    /// <summary>The strips of this estimate, for the flagged drag of the same point.</summary>
+    internal IReadOnlyList<StripLoad> Strips { get; init; } = [];
+    /// <summary>The cavitation number at the governing station, where its lowest pressure stands, and the depth of the estimate.</summary>
+    internal double? Sigma { get; init; }
+    internal string? LowestPressureAt { get; init; }
+    internal double? DepthMeters { get; init; }
 }
 
 /// <summary>A stated trim: a fixed angle (<c>fixed_alpha</c>, degrees) or a load the wing holds (<c>hold_load</c>, kg or N).</summary>
@@ -216,7 +232,7 @@ public sealed class StudioOrchestrator
     /// full spanwise geometric twist, coupled viscous profile drag, cavitation inception screening when depth is known, and
     /// takeoff speed when load is known) plus Tier-1 coupled-beam stiffness sizing.
     /// </summary>
-    public static StudioLocalEvaluation EvaluateLocal(StudioLocalRequest request)
+    public static StudioLocalEvaluation EvaluateLocal(StudioLocalRequest request, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.FoilDslBytes);
@@ -233,7 +249,7 @@ public sealed class StudioOrchestrator
         var settings = wingMethod.Settings;
         var etas = settings.SectionEtas ?? throw new ContractError("STU-LOCAL-INPUT", "Wing station grid is unavailable.");
         var xs = settings.SectionXs ?? throw new ContractError("STU-LOCAL-INPUT", "Section chord grid is unavailable.");
-        var sections = Placement.Sections(request.FoilDslBytes, etas, xs, CancellationToken.None);
+        var sections = Placement.Sections(request.FoilDslBytes, etas, xs, cancellation);
         var reference = wingMethod.Reference(request.FoilDslBytes);
 
         double span = reference.BRef;
@@ -293,9 +309,9 @@ public sealed class StudioOrchestrator
         }
 
         var op = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, request.AlphaDeg, statedLoadN);
-        var solution = wingMethod.Solve(sections, op, water, CancellationToken.None);
-        var strips = wingMethod.Couple(request.FoilDslBytes, sections, solution, op, water, CancellationToken.None);
-        var sectionTier = SectionTier.Evaluate(request.FoilDslBytes, etas, strips, op, water, CancellationToken.None);
+        var solution = wingMethod.Solve(sections, op, water, cancellation);
+        var strips = wingMethod.Couple(request.FoilDslBytes, sections, solution, op, water, cancellation);
+        var sectionTier = SectionTier.Evaluate(request.FoilDslBytes, etas, strips, op, water, cancellation);
 
         double qDyn = 0.5 * water.Rho * request.SpeedMps * request.SpeedMps;
         double lift = strips.Sum(s => Loads.Lift(s.Fx, s.Fz, request.AlphaDeg));   // the strips' forces are in the wing's axes
@@ -317,21 +333,6 @@ public sealed class StudioOrchestrator
         double? localVCritKnots = depthRef is not null && sectionTier.Cavitation.CriticalSpeed is { } vcs
             ? vcs / DisciplinePresets.KnotsToMps
             : null;
-
-        double? localTakeoffKnots = null;
-        if (statedLoadN is { } takeoffLoad && takeoffLoad > 0)
-        {
-            const double takeoffAttitudeDeg = 8.0;
-            var takeoffOp = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, takeoffAttitudeDeg, takeoffLoad);
-            var takeoffSolution = wingMethod.Solve(sections, takeoffOp, water, CancellationToken.None);
-            double takeoffCl = area > 1e-9 && qDyn > 1e-9 ? takeoffSolution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, takeoffAttitudeDeg)) / (qDyn * area) : 0.0;
-            if (takeoffCl > 0.05)
-            {
-                double vTakeoffMps = Math.Sqrt(2.0 * takeoffLoad / (water.Rho * area * takeoffCl));
-                localTakeoffKnots = vTakeoffMps / DisciplinePresets.KnotsToMps;
-                assumptions.Add("Takeoff speed is estimated at an 8.0 deg wing attitude using the 3D vortex lattice lift coefficient.");
-            }
-        }
 
         StiffnessSizingResult? stiffness = null;
         string? basis = null;
@@ -357,12 +358,19 @@ public sealed class StudioOrchestrator
         return new StudioLocalEvaluation(request.AcceptedId, parsed.SourceHash, parsed.SurfaceHash, halfSpan, span, area, aspect, sweep, alphaZero,
             request.SpeedMps, request.AlphaDeg, cl, inducedCd, spanEfficiency, lift, stiffness, basis,
             stiffness is null ? null : stiffness.Disclosure, stiffness is null ? null : CouplingDisclosureText, assumptions,
-            TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots, TakeoffKnots: localTakeoffKnots)
+            TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots)
         {
             TotalDragNewtons = totalCd * qDyn * area,
             DragNotAssessed = dragNotAssessed,
             LoadNewtons = statedLoadN,
-            Water = water
+            Water = water,
+            MissingDragCode = strips.SelectMany(s => new[] { s.CdNcrit2, s.CdNcrit4 }).FirstOrDefault(v => v.Value is null)?.UnavailableReason,
+            LowestReynolds = strips.Count == 0 ? 0 : strips.Min(s => s.ReLocal),
+            HighestReynolds = strips.Count == 0 ? 0 : strips.Max(s => s.ReLocal),
+            Strips = strips,
+            Sigma = depthRef is null ? null : sectionTier.Cavitation.Sigma,
+            LowestPressureAt = StudioVerdictWords.Place(sectionTier),
+            DepthMeters = depthRef
         };
     }
 
@@ -691,10 +699,10 @@ public sealed class StudioOrchestrator
     /// <param name="localAtFlow">The local estimate at the flow's own point (<see cref="EvaluateAt"/>). A 3D result is compared with no other:
     /// between two speeds or angles the difference is mostly the change of point.</param>
     public static StudioNarrativeInput BuildNarrativeInput(StudioLocalEvaluation local, FlowArtifactBundle? flow, FoilReq2Document? foilReq, string revisionLabel,
-        StudioLocalEvaluation? localAtFlow = null)
+        StudioLocalEvaluation? localAtFlow = null, UnitPreferences? units = null)
     {
         ArgumentNullException.ThrowIfNull(local);
-        var beside = flow is null ? local : SamePoint(localAtFlow, flow) ?? SamePoint(local, flow);
+        var beside = flow is null ? local : SamePoint(localAtFlow, flow) ?? (SameWater(local, flow.Provenance) ? SamePoint(local, flow) : null);
         // A wing's inception speed is for the angle it was solved at. Only a run at the ceiling speed says whether the wing reaches it.
         double? ceiling = StudioNarrativeBuilder.CavitationTargetKnots(foilReq);
         bool atCeiling = flow is not null && (ceiling is null || Math.Abs(flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps - ceiling.Value) <= 0.5);
@@ -715,11 +723,17 @@ public sealed class StudioOrchestrator
             CfdSpeedKnots: flow?.Provenance.SpeedMps / DisciplinePresets.KnotsToMps,
             CfdAlphaDeg: flow?.Provenance.AlphaDeg,
             LocalPoint: beside is null ? null : LocalPoint(beside),
-            LocalDragNotAssessed: beside?.DragNotAssessed);
+            LocalDragNotAssessed: beside?.DragNotAssessed,
+            LocalWords: StudioVerdictWords.Of(local, units));
 
         static StudioLocalEvaluation? SamePoint(StudioLocalEvaluation? at, FlowArtifactBundle flow) =>
             at is not null && at.SurfaceHash == flow.Provenance.SurfaceHash && Math.Abs(at.SpeedMps / flow.Provenance.SpeedMps - 1) < 0.002 &&
             Math.Abs(at.AlphaDeg - flow.Provenance.AlphaDeg) < 0.01 ? at : null;
+
+        // The estimate at the flow's own point took the water and the depth from it. The verdict has those of the brief, so it is asked.
+        static bool SameWater(StudioLocalEvaluation at, FlowArtifactProvenance flow) =>
+            at.Water is { } water && Math.Abs(water.Rho / flow.WaterRhoKgPerM3 - 1) < 1e-4 && Math.Abs(water.Pv / flow.WaterPvPa - 1) < 0.002 &&
+            (at.DepthMeters is { } depth && flow.DepthRefMeters is { } solved ? Math.Abs(depth - solved) < 0.001 : at.DepthMeters is null && flow.DepthRefMeters is null);
     }
 
     /// <summary>The local estimate of a foil at the speed, angle, depth and water a 3D result was solved at.</summary>
@@ -789,11 +803,41 @@ public sealed class StudioOrchestrator
             Add("local lift-to-drag ratio", local.GlideLd, "", source);
             Add("local minimum Cp", local.MinCp, "", source);
             Add("local cavitation inception speed", local.VCritKnots, "kn", source);
-            Add("local takeoff speed", local.TakeoffKnots, "kn", source);
+            Add("local lowest speed", local.TakeoffKnots, "kn", source);
             Add("span efficiency", local.SpanEfficiency, "", source);
             Add("lift", local.LiftNewtons, "N", source);
             Add("drag", local.TotalDragNewtons, "N", source);
             Add("load", local.LoadNewtons, "N", source);
+            Add("water temperature", local.Water?.TemperatureC, "°C", source);
+            if (local.Point is { } point)
+            {
+                Add("speed (stated)", point.SpeedKn, "kn", source);
+                Add("cruise band, low end", point.BandMinKn, "kn", source);
+                Add("cruise band, high end", point.BandMaxKn, "kn", source);
+                foreach (var (name, range) in new[] { ("stated range", point.Stated.Range), ("stated cruise", point.Stated.Cruise) })
+                {
+                    Add(name + ", low end", range?.LowKn, "kn", source);
+                    Add(name + ", high end", range?.HighKn, "kn", source);
+                }
+                Add("stated speed without a drag", point.PassedOver?.SpeedKn, "kn", source);
+                Add("lowest speed the method can assess", point.Span?.LowKn, "kn", source);
+                Add("highest speed the method can assess", point.Span?.HighKn, "kn", source);
+                Add("rider", point.Load?.RiderKg, "kg", source);
+                Add("gear", point.Load?.GearKg, "kg", source);
+            }
+            foreach (var flagged in local.Screens?.Flagged ?? [])
+                if (flagged.Drag is WingSpeedDrag.Flagged { Drag: var drag })
+                {
+                    string at = string.Create(CultureInfo.InvariantCulture, $"drag at {flagged.SpeedKn:0.##} kn, {StudioNarrativeBuilder.FlaggedWords}");
+                    Add(at + " (more disturbed inflow)", drag.DragNcrit2N, "N", source);
+                    Add(at + " (less disturbed inflow)", drag.DragNcrit4N, "N", source);
+                }
+            if (local.Screens?.Governing is { } pressure)
+            {
+                Add("part of the pressure available that is used", pressure.UsedPercent, "%", source);
+                Add("speed of the pressure screen", pressure.SpeedKn, "kn", source);
+                Add("depth of the pressure screen", local.Screens.DepthMeters, "m", source);
+            }
             if (local.Stiffness is { } st)
             {
                 const string sizing = "stiffness sizing estimate";
@@ -862,6 +906,41 @@ public sealed class StudioOrchestrator
         }
     }
 
+    /// <summary>
+    /// What is wrong with a drag above the checked range in <paramref name="prose"/>; null when nothing is. Its number needs
+    /// <see cref="StudioNarrativeBuilder.FlaggedWords"/> in its own sentence, and no word there or in the sentences beside it that claims a
+    /// check. A number that happens to equal such a drag is refused too: the local text then stands, which is always right.
+    /// </summary>
+    public static string? FlaggedWithoutWords(string prose, IReadOnlyList<StudioGroundedFact> ledger)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        // The view shows a force in the unit of the setting, and the ledger holds newtons.
+        double[] values = [.. ledger.Where(f => f.Name.Contains(StudioNarrativeBuilder.FlaggedWords, StringComparison.Ordinal))
+            .SelectMany(f => new[] { f.Value, f.Value / GoalStateVersion.StandardGravity, Labels.Force(f.Value, Units.Imperial) })];
+        if (values.Length == 0 || string.IsNullOrWhiteSpace(prose)) return null;
+        string[] sentences = [.. SentenceEndRegex.Split(prose).Where(s => !string.IsNullOrWhiteSpace(s))];
+        for (int i = 0; i < sentences.Length; i++)
+        {
+            if (!ForceNumberRegex.Matches(sentences[i]).Any(m => IsFlagged(m.Value))) continue;
+            if (!sentences[i].Contains(StudioNarrativeBuilder.FlaggedWords, StringComparison.OrdinalIgnoreCase)) return $"a drag that is {StudioNarrativeBuilder.FlaggedWords} stands without these words";
+            string around = string.Join(" ", sentences[Math.Max(0, i - 1)..Math.Min(sentences.Length, i + 2)]).Replace(StudioNarrativeBuilder.FlaggedWords, "", StringComparison.OrdinalIgnoreCase);
+            if (ClaimedCheckRegex.Match(around) is { Success: true } claim) return $"\"{claim.Value}\" beside a drag that is {StudioNarrativeBuilder.FlaggedWords}";
+        }
+        return null;
+
+        bool IsFlagged(string token)
+        {
+            int decimals = token.Contains('.') ? token.Length - token.IndexOf('.') - 1 : 0;
+            return double.TryParse(token, NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double value)
+                && values.Any(v => Math.Abs(Math.Round(v, Math.Min(decimals, 15), MidpointRounding.AwayFromZero) - value) < 1e-9);
+        }
+    }
+
+    private static readonly Regex SentenceEndRegex = new(@"(?<=[.!?])\s+|[\r\n]+", RegexOptions.CultureInvariant);
+    // A number that is no force by its own unit, or that names the inflow, is not taken for a drag.
+    private static readonly Regex ForceNumberRegex = new(@"(?<![\w.,])(?<!Ncrit\s*)\d+(?:,\d{3})*(?:\.\d+)?(?![\w.,]*\d)(?!\s*(?:kn\b|knots?\b|°|deg|%|percent|mm\b|cm|m\b|km/h|mph|ft\b))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex ClaimedCheckRegex = new(@"\b(?:confirm|validat|verif|check|prove[ns]?\b|proof|measur|certif|reliabl|accurate)\w*", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
     private static readonly Lazy<IReadOnlySet<string>> DefaultKnowledgeIds = new(() =>
         new HashSet<string>(KnowledgeRetriever.LoadEmbedded().Entries.Select(e => e.Id), StringComparer.Ordinal));
 
@@ -926,7 +1005,7 @@ public sealed class StudioOrchestrator
 
         string prose = text.Trim();
         var numerals = FindUngroundedNumerals(prose, ledger, grounded.FullPlainText, grounded.Counts);
-        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
+        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation) && (violation = FlaggedWithoutWords(prose, ledger)) is null;
         return numerals.Count > 0 || !clean
             ? Reply(grounded, grounded.FullPlainText, "withheld", clock, numerals, clean ? null : violation)
             : Reply(grounded, prose, "assistant", clock);
@@ -1047,7 +1126,7 @@ public sealed class StudioOrchestrator
         }
 
         var numerals = FindUngroundedNumerals(prose, prepared.Ledger, report.ExplanationText);
-        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
+        bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation) && (violation = FlaggedWithoutWords(prose, prepared.Ledger)) is null;
         return numerals.Count > 0 || !clean
             ? ExplainReply(report, report.ExplanationText, "withheld", clock, numerals, clean ? null : violation)
             : ExplainReply(report, prose, "assistant", clock);

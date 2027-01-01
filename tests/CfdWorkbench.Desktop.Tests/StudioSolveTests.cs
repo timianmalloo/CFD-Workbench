@@ -194,12 +194,17 @@ internal static partial class StudioSolveTests
     {
         SolveOnce(controller, studio, pump, root);
         VerdictWithLocalEstimate(studio, pump);
-        var field = typeof(StudioWorkspaceView).GetField("latestNarrative", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         var written = studio.LatestNarrative!;
         Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met before the number is planted: " + GateText(studio, StudioProofGateIds.P5));
-        foreach (string number in new[] { "97.31", written.GoalEvaluations.Count.ToString(CultureInfo.InvariantCulture) })
+        // A count that no fact of the ledger rounds to, so only the words around the count itself could support it.
+        var facts = StudioOrchestrator.BuildLedger(studio.LatestLocalEvaluation, studio.Viewport.Bundle, studio.LatestProofState);
+        int met = Enumerable.Range(61, 39).First(n => facts.All(f => Math.Abs(Math.Abs(f.Value) - n) > 1));
+        var counts = written.Counts with { Met = met };
+        foreach (var (number, verdict) in new[] { ("97.31", written), (met.ToString(CultureInfo.InvariantCulture), written with { Counts = counts, QualitativeAndQuantitativeSummary = "The wing " + counts.MetWords + "." }) })
         {
-            field.SetValue(studio, written with { QualitativeAndQuantitativeSummary = written.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
+            studio.PlantNarrative(verdict);
+            Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met with the count alone: " + GateText(studio, StudioProofGateIds.P5));
+            studio.PlantNarrative(verdict with { QualitativeAndQuantitativeSummary = verdict.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
             Console.WriteLine("INFO planted " + number + ": " + GateText(studio, StudioProofGateIds.P5));
             Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Clarifying && GateText(studio, StudioProofGateIds.P5).Contains("The verdict quotes " + number + ",", StringComparison.Ordinal),
                 "the number " + number + ", which nothing supports, keeps P5 clarifying: " + GateText(studio, StudioProofGateIds.P5));
@@ -210,7 +215,11 @@ internal static partial class StudioSolveTests
     private static void VerdictWithLocalEstimate(StudioWorkspaceView studio, Action<Func<bool>> pump)
     {
         bool Written() => studio.LatestNarrative?.QualitativeAndQuantitativeSummary.Contains(" are reported side by side ", StringComparison.Ordinal) == true;
-        try { pump(Written); }
+        try
+        {
+            pump(Written);
+            SettledProof(studio);   // the screens of the verdict write it once more
+        }
         catch (Exception ex) when (!Written())
         {
             throw new InvalidOperationException("the verdict was never written again with the local estimate at the run's point, so P5 was not judged: " + studio.LatestNarrative?.QualitativeAndQuantitativeSummary, ex);
@@ -889,6 +898,10 @@ internal static partial class StudioSolveTests
     {
         var curves = Pane<StudioLiveCurvesView>(studio, "LiveCurves");
         var empty = Pane<TextBlock>(studio, "LiveCurvesEmptyText");
+        // The local curve selects its own chart when the verdict arrives: at once when an earlier check of this process left it in the cache. So the pane is looked at after it.
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Pane<ToggleButton>(studio, "SidePaneRunCurvesButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(controller, studio);
         Require(!curves.IsVisible && empty.IsEffectivelyVisible && empty.Text == StudioWorkspaceView.LiveCurvesNoRun, $"before a run the pane says what shows there: '{empty.Text}'");
         double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1216,9 +1229,23 @@ internal static partial class StudioSolveTests
     }
 
     private static string GateText(StudioWorkspaceView studio, string id) =>
-        studio.LatestProofState?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
+        SettledProof(studio)?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
 
-    private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Status;
+    private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => SettledProof(studio)?.Gates.Single(g => g.GateId == id).Status;
+
+    /// <summary>The gates when the verdict has landed: gate P5 judges its numbers, and the run of a solve can end before it.</summary>
+    private static StudioProofState? SettledProof(StudioWorkspaceView studio)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (studio.IsWorkingOutVerdict || studio.IsEstimatingAtFlow)
+        {
+            Require(waited.Elapsed < TimeSpan.FromSeconds(60), "the verdict lands");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        Dispatcher.UIThread.RunJobs();
+        return studio.LatestProofState;
+    }
 
     /// <summary>The solver's surface fields on a flat elliptic-section wing of the open foil's span: enough to read a flow from.</summary>
     private static void WriteFlow(string caseDirectory, double halfSpan)

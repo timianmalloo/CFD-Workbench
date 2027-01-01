@@ -94,6 +94,7 @@ public static class StudioDesktopTests
         StudioWingCouncilTests.Run();
         StudioBriefWalkTests.Run();
         StudioRecipeSizeTests.Run();
+        StudioVerdictTests.Run();
         BriefStyles.BriefStyleReadingTests.Run();
     }
 
@@ -1208,6 +1209,7 @@ public static class StudioDesktopTests
             throw new InvalidOperationException($"Studio /seed failed: {seedOutcome.ReceiptLine}");
         if (studio.ActiveFoilReq is null)
             throw new InvalidOperationException("ActiveFoilReq must be non-null (valid FoilReq 2.0 default).");
+        WaitIdle(controller, studio);   // the verdict and its sizing are worked out beside the window
         if (studio.LatestLocalEvaluation?.Stiffness is null)
             throw new InvalidOperationException("LatestLocalEvaluation.Stiffness must be populated after /seed with FoilReq 2.0 stiffness block.");
         if (studio.Viewport.StiffnessGhost is null)
@@ -1220,6 +1222,7 @@ public static class StudioDesktopTests
         if (!verdictOutcome.Succeeded || studio.ActiveRightSurface != StudioRightSurface.Verdict)
             throw new InvalidOperationException("Studio /verdict did not activate Verdict surface.");
 
+        WaitIdle(controller, studio);   // the local estimate at the point of the 3D run comes beside the window too
         var narrative = studio.LatestNarrative ?? throw new InvalidOperationException("LatestNarrative was null after /verdict.");
         if (string.IsNullOrWhiteSpace(narrative.DesignIntentRecap))
             throw new InvalidOperationException("Verdict missing Part 1 Original Intent.");
@@ -1278,20 +1281,18 @@ public static class StudioDesktopTests
         if (string.Equals(controller.Inspection!.Authored.Binding.SurfaceHash ?? "", hashBefore, StringComparison.Ordinal))
             throw new InvalidOperationException($"Proposed Next Action '{firstEditAction.Command}' did not change SurfaceHash.");
 
-        // The missing drag says why in the receipt of /analyze, in the goal row of the table, and in the table's own row, which stands where there is no narrative.
-        const string noDrag = "Not assessed: a part of the wing has no section drag, because ";
+        // The missing drag says why in the receipt of /analyze and in the goal row of the table.
         var silent = new List<string>();
+        // The local verdict is at a speed of the brief now, so the brief states one at which the wide strips have no drag.
+        const string noDragStated = "Not assessed at 25 kn: the drag data does not cover part of the wing at this speed";
+        Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, 25 kn"));
+        WaitIdle(controller, studio);
         string receipt = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
-        if (!receipt.Contains("Drag " + noDrag, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
-        foreach (bool withNarrative in new[] { true, false })
-        {
-            studio.SetRightSurface(StudioRightSurface.Flow3D);
-            if (!withNarrative) typeof(StudioWorkspaceView).GetField("latestNarrative", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(studio, null);
-            studio.SetRightSurface(StudioRightSurface.Table);
-            string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
-            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(noDrag, StringComparison.Ordinal)))
-                silent.Add((withNarrative ? "the goal row: " : "the table's own row: ") + string.Join(" / ", rows));
-        }
+        if (!receipt.Contains("Drag " + noDragStated, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
+        studio.SetRightSurface(StudioRightSurface.Table);
+        string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
+        if (!rows.Any(r => r.StartsWith("Glide efficiency (L/D)", StringComparison.Ordinal) && r.Contains(noDragStated, StringComparison.Ordinal)))
+            silent.Add("the goal row: " + string.Join(" / ", rows));
         if (silent.Count > 0) throw new InvalidOperationException("a missing drag does not say why in " + string.Join(" | ", silent));
     }
 
@@ -1917,6 +1918,7 @@ public static class StudioDesktopTests
                     throw new InvalidOperationException(
                         $"Stale FlowBundle overlays leaked onto edited CandidateSurface: streamlines={staleStats.StreamlineCount}, vortices={staleStats.VortexRibbonCount}, pins={staleStats.HotspotPinCount}, tris={staleStats.MeshTriangleCount}.");
                 Wait(studio.ExecuteCommandAsync("/verdict"));
+                WaitIdle(controller, studio);
                 if (studio.LatestNarrative is null ||
                     studio.LatestNarrative.GoalEvaluations.Any(g => g.CfdValueDisplay is not null || g.DiscrepancyDisplay is not null))
                     throw new InvalidOperationException("Stale FlowBundle CFD figures must not compute cross-revision delta against edited geometry.");
@@ -2845,7 +2847,7 @@ public static class StudioDesktopTests
     {
         var deadline = Stopwatch.StartNew();
         Dispatcher.UIThread.RunJobs();
-        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true)
+        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true || studio?.IsEstimatingAtFlow == true || studio?.IsWorkingOutPreview == true || studio?.IsWorkingOutScorecard == true)
         {
             Dispatcher.UIThread.RunJobs();
             if (deadline.Elapsed > TimeSpan.FromSeconds(30))
@@ -3167,8 +3169,9 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException("Consent B must commit Certified r1 geometry.");
             if (!(Math.Abs((controller.Estimates?.SpanMeters ?? 0.0) - 0.910) <= 0.005))
                 throw new InvalidOperationException($"Expected AI candidate span ~910 mm (never 800 mm preset clone), got {(controller.Estimates?.SpanMeters ?? 0.0) * 1000.0:0.0} mm.");
+            WaitIdle(controller, studio);   // the verdict is worked out beside the window
             if (studio.LatestLocalEvaluation is null)
-                throw new InvalidOperationException("Consent B handoff must immediately populate LatestLocalEvaluation.");
+                throw new InvalidOperationException("Consent B handoff must populate LatestLocalEvaluation without another act.");
             var r1RenderStats = studio.Viewport.BuildRenderStats(new Size(720, 480));
             if (r1RenderStats.MeshTriangleCount < 500)
                 throw new InvalidOperationException($"AI-synthesized r1 must render >= 500 3D triangles immediately, got {r1RenderStats.MeshTriangleCount}.");

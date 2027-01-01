@@ -145,11 +145,46 @@ public static class StudioExplainBuilder
             lines.Add("Standing vetoes · " + string.Join(" · ", vetoes));
         if (decision.AppliedRepairs is { Count: > 0 } repairs)
             lines.Add("Applied repairs · " + string.Join(" · ", repairs));
-        foreach (var fact in decision.KeyMetrics ?? [])
-            lines.Add($"{fact.Name} {format?.Invoke(fact) ?? FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}")}");
+        lines.AddRange(DecisionLines(decision, format));
         lines.Add("Use /analyze to check limits or /grill to adjust the brief.");
         return ScrubCopy(string.Join("\n", lines));
     }
+
+    /// <summary>
+    /// The numbers of a decision. A local estimate stored without its speed keeps its lift, and its drag and ratio are not shown: at that time
+    /// a part of the wing without section drag was left out of the sum. Beside an open wing at another speed, load or water nothing is compared.
+    /// </summary>
+    /// <param name="beside">The numbers of the open wing's verdict when both stand in one text.</param>
+    public static IReadOnlyList<string> DecisionLines(StudioDecisionSnapshot decision, Func<StudioExplainScalarFact, string>? format = null, IReadOnlyList<StudioExplainScalarFact>? beside = null)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        string Text(StudioExplainScalarFact fact) => format?.Invoke(fact) ?? FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}");
+        // Until 2027 the takeoff speed was estimated at 8 degrees of wing angle. That is another number than the lowest speed of today.
+        string Line(StudioExplainScalarFact fact) => $"{fact.Name} {Text(fact)}{(fact.Name == "Takeoff" ? ", by an earlier method; not comparable with a lowest speed" : "")}"; // COPY-2373
+        var lines = new List<string>();
+        var facts = decision.KeyMetrics ?? [];
+        var local = facts.Where(f => f.Source == "local").ToArray();
+        if (facts.Count == 0 && decision.SurfaceHash is not null) lines.Add("Lift and drag of this decision: not computed."); // COPY-2359
+        lines.AddRange(facts.Except(local).Select(f => $"{f.Name} {Text(f)}"));
+        if (local.Length == 0) return lines;
+        if (local.FirstOrDefault(f => f.Name == "Speed") is not { } speed)
+        {
+            if (local.FirstOrDefault(f => f.Name == "Lift") is { } lift) lines.Add($"Lift {Text(lift)}, speed not recorded. Drag not shown: older drags could leave out a part of the wing."); // COPY-2315
+            lines.AddRange(local.Where(f => f.Name is "Takeoff" or "Lowest speed").Select(Line));
+        }
+        else if (beside is not null && PointFacts.Select(p => (p.Name, Open: beside.FirstOrDefault(f => f.Name == p.Name), Then: local.FirstOrDefault(f => f.Name == p.Name), p.Same))
+            .FirstOrDefault(p => p.Open is null != p.Then is null || (p.Open is { } a && Math.Abs(a.Value - p.Then!.Value) > p.Same)) is { Name: { } other } apart)
+        {
+            string Side(StudioExplainScalarFact? fact) => fact is null ? "not recorded" : Text(fact with { Value = Math.Round(fact.Value, 2) });
+            lines.Add((other == "Speed" ? $"Not compared: this wing is at {Side(apart.Open)}, the last decision at {Side(apart.Then)}."
+                : $"Not compared: {other.ToLowerInvariant()} {Side(apart.Open)} here, {Side(apart.Then)} at the last decision.") + " To compare two revisions, run both in 3D at the same speed, load and water, then type /compare r1 r2."); // COPY-2319
+        }
+        else lines.AddRange(local.Select(Line));
+        return lines;
+    }
+
+    /// <summary>What makes two local estimates comparable, and how near two values of it are the same.</summary>
+    private static readonly (string Name, double Same)[] PointFacts = [("Speed", 0.05), ("Load", 0.5), ("Water temperature", 0.05), ("Water density", 0.05)];
 
     public static StudioExplainReport BuildFromSession(AuthoringSession session, string? topic = null)
     {
