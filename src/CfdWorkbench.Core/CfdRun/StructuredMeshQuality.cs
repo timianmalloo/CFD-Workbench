@@ -1,14 +1,10 @@
-// simplify: a copy of src/CfdWorkbench.Core/CfdRun/StructuredMeshQuality.cs of MS r3 (23a0e3a6), which is not on main yet. Delete this file when it is:
-// the name then means the one in Core, and nothing else changes.
-using CfdWorkbench.Core.CfdRun;
-
-namespace CfdWorkbench.Core.Tests;
+namespace CfdWorkbench.Core.CfdRun;
 
 /// <summary>
 /// OpenFOAM ESI's geometry (primitiveMesh face and cell centres) and the measures its checkMesh prints, for a structured wing mesh still in
 /// memory (FR-083 step 0): what the mesh gate will read, known before a file is written. The two tilts are no limit of the gate; they warn.
 /// </summary>
-internal sealed class StructuredMeshQuality
+public sealed class StructuredMeshQuality
 {
     public const double MaxAspectRatioLimit = 1000.0;
     /// <summary>
@@ -164,7 +160,7 @@ internal sealed class StructuredMeshQuality
         double dx = cc[3 * nb] - cc[3 * o], dy = cc[3 * nb + 1] - cc[3 * o + 1], dz = cc[3 * nb + 2] - cc[3 * o + 2];
         double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2], area = Math.Sqrt(ax * ax + ay * ay + az * az);
         double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * area + 1e-300);
-        double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
+        double angle = Math.Acos(Math.Clamp(cos, -1, 1)) / PlacementRule.RadiansPerDegree;
         worst.Angle = worst.Angle.Larger(angle, f);
         if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
             worst.Outer = worst.Outer.Larger(angle, f);

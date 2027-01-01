@@ -1205,7 +1205,16 @@ def cmd_suggest(args):
 # `compilation` is deliberately absent (P7): a compilation is a record of a prompt, not a turn,
 # so `selfcheck` never asks it for a goal-state - exactly as for `prompt`.
 PACKO_SUBSTANTIVE = {"skill", "manual", "prompt", "command"}
+COMPILE_SKILLS = ("prepare-for-coordination", "execute-with-coordination")
 
+
+def compile_required(entry):
+    """CO-S0: large or multi-agent work starts from a compiled prompt; other work may (owner, 2026-12-31).
+
+    Tier and fan-out cap are declared in the goal state, so the answer is known before the work starts. The same
+    function is in dream.py and session-profile.py (standalone scripts); test_compile_scope.py fails if they differ."""
+    return (entry.get("tier") == "T2" or entry.get("skill") in COMPILE_SKILLS
+            or int(entry.get("fan_out") or 0) >= 2 or len(entry.get("agent_runs") or []) >= 2)
 
 
 def main_line_findings(entries):
@@ -1252,13 +1261,15 @@ def cmd_selfcheck(args):
     have = [e for e in subst if e.get("done_when")]
     tier_gaps = [e for e in have if not e.get("tier")]
     over_cap = [e for e in subst if e.get("fan_out") is not None and len(e.get("agent_runs") or []) > int(e.get("fan_out") or 0)]
+    compile_gaps = [e for e in subst if e.get("compiled") is False and compile_required(e)]
     if getattr(args, "since", None):
         known = ids_at_ref(args.root, "audit", args.since)
         if known is not None:
+            compile_gaps = [e for e in compile_gaps if e.get("id") not in known]
             gaps = [e for e in gaps if e.get("id") not in known]
             tier_gaps = [e for e in tier_gaps if e.get("id") not in known]
             over_cap = [e for e in over_cap if e.get("id") not in known]
-    gate_fail = bool(getattr(args, "gate", False) and (gaps or tier_gaps or over_cap))
+    gate_fail = bool(getattr(args, "gate", False) and (gaps or tier_gaps or over_cap or compile_gaps))
     budgets = budget_findings(subst)
     mainline = main_line_findings(subst)
     review = [{"shortname": e.get("shortname", "?"),
@@ -1271,6 +1282,7 @@ def cmd_selfcheck(args):
             "tier_gaps": [{"shortname": e.get("shortname", "?"), "id": e.get("id")} for e in tier_gaps],
             "over_cap": [{"shortname": e.get("shortname", "?"), "id": e.get("id"), "fan_out": e.get("fan_out"),
                           "agent_runs": len(e.get("agent_runs") or [])} for e in over_cap],
+            "compile_gaps": [{"shortname": e.get("shortname", "?"), "id": e.get("id")} for e in compile_gaps],
             "budget_gaps": budgets["no_budget"],
             "over_budget": budgets["over_budget"],
             "main_line_gaps": mainline["no_budget"],
@@ -1318,12 +1330,16 @@ def cmd_selfcheck(args):
         print("  fan-out OVER CAP (more agent_runs than the declared fan_out - a council above tier unless a hard gate was named):")
         for e in over_cap:
             print(f"    [cap] {e.get('shortname', '?')}: {len(e.get('agent_runs') or [])} runs vs cap {e.get('fan_out')}")
+    if compile_gaps:
+        print("  compile GAPS (large or multi-agent work that did not start from a compiled prompt, CO-S0):")
+        for e in compile_gaps:
+            print(f"    [compile] {e.get('shortname', '?')}")
     if review:
         print("  scope review (done_when -> summary; judge drift yourself, this is not a verdict):")
         for r in review:
             print(f"    {r['shortname']}: '{r['done_when'][:60]}' -> '{r['summary'][:80]}'")
     if gate_fail:
-        print("  GATE: FAIL - a substantive turn in scope recorded no goal-state/tier or exceeded its fan-out cap.")
+        print("  GATE: FAIL - a substantive turn in scope recorded no goal-state/tier, exceeded its fan-out cap, or skipped a required compile (CO-S0).")
     return 1 if gate_fail else 0
 
 
@@ -1489,7 +1505,7 @@ def main():
     ap_sc.add_argument("--since", help="a git ref (e.g. origin/main); consider only entries whose id "
                                        "is absent from that ref's committed audit log - a forward ratchet")
     ap_sc.add_argument("--gate", action="store_true", help="exit non-zero when a substantive turn in "
-                                       "scope recorded no goal-state/tier or exceeded its declared fan-out cap")
+                                       "scope recorded no goal-state/tier, exceeded its declared fan-out cap, or skipped a required compile (CO-S0)")
 
     ap_imp = sub.add_parser("import", help="ingest a session-export JSON array into the audit log")
     ap_imp.add_argument("--file", default="-", help="JSON file (or - for stdin)")

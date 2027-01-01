@@ -25,14 +25,16 @@ already relies on, `pack/adapters/hooks/README.md`):
   Grok Build    Claude-format PreToolUse: exit 2, reason on stderr -- blocks the call.
   Copilot CLI   preToolUse: exit 2 denies the call (reread-guard.py's own documented
                 "never exit 2 on preToolUse: that denies"); reason on stderr.
-  Antigravity   has a PreToolUse event (reread-guard's own `view_file` matcher proves
-                it fires), but this pack has never observed agy's PreToolUse DENY
-                contract (only `{"decision":"allow"}` is verified, by reread-guard).
-                Rather than guess a deny shape that might silently fail open OR block
-                everything it touches, agy is left unwired here; PK-07 stays prose-only
-                for agy (AL0.2, `audit-and-change-log.md`).
+  Antigravity   PreToolUse `run_command` with `CommandLine`: exit 0 and
+                {"decision":"deny","reason":...} on stdout -- observed to stop the call on
+                1.6.5, 2026-12-30 (docs/proof/harness-evals/deny-shapes-2026-12-30.md).
+                No match prints nothing, so the host's own permission mode decides.
+  Codex CLI     PreToolUse `Bash` with `command` (the payload of 0.180.0, recorded 2026-12-31):
+                exit 0 and the nested `hookSpecificOutput` deny on stdout, the reply that
+                already stops a leased write there (harness eval HE-04). `apply_patch` carries
+                a patch in `command`, which is text and never judged.
 
-Usage: git-identity-guard.py --host claude|grok|copilot
+Usage: git-identity-guard.py --host claude|codex|grok|copilot|agy
 """
 import argparse
 import json
@@ -51,7 +53,7 @@ for _stream, _kw in ((sys.stdin, {"encoding": "utf-8", "errors": "replace"}),
         except (ValueError, OSError, UnicodeError):
             pass
 
-COMMAND_KEYS = ("command", "cmd", "script", "shellCommand", "commandLine")
+COMMAND_KEYS = ("command", "cmd", "script", "shellCommand", "commandLine", "CommandLine")
 
 # FR-088: the guard reads COMMAND WORDS. A regex over the raw text let six setting forms
 # through (`git -C . config`, `--file`, `--worktree`, `config set`, `GIT_AUTHOR_*=`, `--author`)
@@ -59,8 +61,8 @@ COMMAND_KEYS = ("command", "cmd", "script", "shellCommand", "commandLine")
 IDENTITY_KEY_RX = re.compile(r"(?:user|author|committer)\.(?:name|email)$", re.IGNORECASE)
 IDENTITY_ENV_RX = re.compile(r"(?:\$env:)?GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL)$", re.IGNORECASE)
 OPERATORS = set("();<>|&\n")
-SHELLS = {"bash": "-c", "sh": "-c", "zsh": "-c", "dash": "-c", "cmd": "/c",
-          "pwsh": "-command", "powershell": "-command"}
+SHELLS = {"bash": ("-c",), "sh": ("-c",), "zsh": ("-c",), "dash": ("-c",), "cmd": ("/c",),
+          "pwsh": ("-command", "-c"), "powershell": ("-command", "-c")}
 GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
                        "--super-prefix", "--exec-path"}
 CONFIG_OPTS_WITH_VALUE = {"-f", "--file", "--blob", "--type", "--default", "--comment", "--value"}
@@ -88,15 +90,26 @@ def _command_text(host, payload):
     """The command-like string from whatever shape this host's tool-call args take. Not
     filtered by tool name (that varies per host and is unverified for several of them);
     any tool call carrying one of COMMAND_KEYS is inspected."""
-    if host in ("claude", "grok"):
+    if host in ("claude", "codex", "grok"):
         event = str(payload.get("hook_event_name") or payload.get("hookEventName") or "")
         if event and event != "PreToolUse":
+            return None
+        if host == "codex" and payload.get("tool_name") == "apply_patch":
             return None
         args = payload.get("tool_input") or payload.get("toolInput") or {}
     elif host == "copilot":
         args = payload.get("toolArgs") or {}
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                args = {}
+    elif host == "agy":
+        args = (payload.get("toolCall") or {}).get("args") or {}
     else:
         args = {}
+    if not isinstance(args, dict):
+        return None
     for key in COMMAND_KEYS:
         value = args.get(key)
         if isinstance(value, str) and value.strip():
@@ -201,10 +214,11 @@ def _sets_identity(text, depth=0):
         program = program[:-4] if program.endswith(".exe") else program
         if program == "git" and _git_sets_identity(words[i + 1:]):
             return True
-        flag = SHELLS.get(program)
-        if flag and depth < 3:
+        flags = SHELLS.get(program)
+        if flags and depth < 3:
             args = [w.lower() for w in words[i + 1:]]
-            if flag in args and args.index(flag) + 1 < len(args):
+            flag = next((arg for arg in args if arg in flags), None)
+            if flag and args.index(flag) + 1 < len(args):
                 inner = words[i + 1 + args.index(flag) + 1]
                 if _sets_identity(inner, depth + 1):
                     return True
@@ -226,7 +240,7 @@ def evaluate(host, payload):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", choices=["claude", "copilot", "grok"], required=True)
+    ap.add_argument("--host", choices=["claude", "codex", "copilot", "grok", "agy"], required=True)
     args = ap.parse_args(argv)
     try:
         raw = sys.stdin.read()
@@ -237,6 +251,13 @@ def main(argv=None):
         return 0
     reason = evaluate(args.host, payload)
     if not reason:
+        return 0
+    if args.host == "agy":
+        print(json.dumps({"decision": "deny", "reason": reason}))
+        return 0
+    if args.host == "codex":
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                 "permissionDecisionReason": reason}}))
         return 0
     print(reason, file=sys.stderr)
     return 2  # claude, grok (Claude-format) and copilot all deny preToolUse on exit 2

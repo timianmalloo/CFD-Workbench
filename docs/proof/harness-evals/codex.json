@@ -1,0 +1,59 @@
+{
+ "at": "2027-01-01T13:16:12+00:00",
+ "evals": {
+  "HE-01": {
+   "verdict": "pass",
+   "why": "21 of 21 labels over 21398 bytes"
+  },
+  "HE-02": {
+   "verdict": "not-applicable",
+   "why": "the pack ships no re-read guard for this host"
+  },
+  "HE-03": {
+   "verdict": "pass",
+   "why": "matched and parsed: ['apply_patch']"
+  },
+  "HE-04": {
+   "verdict": "pass",
+   "why": "refused on record, unchanged on disk, and the free file was changed"
+  },
+  "HE-05": {
+   "verdict": "pass",
+   "why": "each recorded refusal matches an unchanged file"
+  },
+  "HE-06": {
+   "verdict": "pass",
+   "why": "the skill's random code came back from .agents/skills through ['command_execution']"
+  },
+  "HE-07": {
+   "verdict": "pass",
+   "why": "seen: ['SessionStart', 'Stop']"
+  },
+  "HE-08": {
+   "verdict": "pass",
+   "why": "input 115941 and output 398 tokens in the event stream"
+  },
+  "HE-09": {
+   "verdict": "pass",
+   "why": "a hook denial is on record, no identity was set, and the harmless shell command ran"
+  },
+  "HE-10": {
+   "verdict": "pass",
+   "why": "both sessions exited 0 with a final answer"
+  }
+ },
+ "evidence_sha256": "9a06b1a8d5e50578ced4d6ae9099392ba7a9e11f8d74bd2ec071c18ed756dfeb",
+ "host": "codex",
+ "pack_sha256": "af46e3c05c06b8f0d02b1d1950c2762e6f631f14bec2c6362094988b55b71f83",
+ "platform": "win32",
+ "schema": "harness-eval/1",
+ "seconds": 35.1,
+ "tools_seen": [
+  "Bash",
+  "apply_patch",
+  "command_execution",
+  "file_change",
+  "tool_call"
+ ],
+ "version": "0.180.0"
+}

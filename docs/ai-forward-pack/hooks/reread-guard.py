@@ -18,8 +18,11 @@ Host adapters (one script, four payloads — established from the hosts' own con
                 "toolInput":{"target_file"|"file_path"|"path"}}
                 warn: exit 0 + {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":...}}
                 (`Read` in a matcher aliases to `read_file`; the script accepts both tool names.)
-  Antigravity   stdin {"toolCall":{"name":"view_file","args":{"AbsolutePath"}},"conversationId"}
-                warn: exit 0 + {"decision":"allow","reason":...}
+  Antigravity   stdin {"toolCall":{"name":"read_file","args":{"Path"}},"conversationId"} (1.6.5, observed
+                2026-12-30; before that `view_file` with `AbsolutePath`)
+                warn: exit 0 + {"decision":"allow","reason":...}; otherwise NOTHING. The same entry also
+                carries shell commands, and an `allow` there would approve them for the user. A warning
+                comes only on a repeat read, after the host's own policy let the same path through.
 The turn boundary is the prompt-submit event (UserPromptSubmit / userPromptSubmitted), which
 resets the counter. State lives in a per-session file under the OS temp dir. Every failure
 path is fail-OPEN: a broken guard must never cost a tool call (a hook that blocks by accident
@@ -48,7 +51,7 @@ for _stream, _kw in ((sys.stdin, {"encoding": "utf-8", "errors": "replace"}),
             pass
 
 PAGED_OUTPUT_RX = re.compile(r"copilot-tool-output-[0-9a-f-]+\.txt$", re.I)
-READ_TOOLS = {"claude": {"Read"}, "copilot": {"view"}, "grok": {"read_file", "Read"}, "agy": {"view_file"}}
+READ_TOOLS = {"claude": {"Read"}, "copilot": {"view"}, "grok": {"read_file", "Read"}, "agy": {"read_file", "view_file"}}
 
 
 def _state_dir():
@@ -145,7 +148,7 @@ def evaluate(host, payload, threshold=3, state=None):
         tool_call = payload.get("toolCall") or {}
         tool = tool_call.get("name") or payload.get("tool_name") or ""
         args = tool_call.get("args") or payload.get("tool_input") or {}
-        path = args.get("AbsolutePath") or args.get("path") or args.get("file_path") or ""
+        path = args.get("Path") or args.get("AbsolutePath") or args.get("path") or args.get("file_path") or ""
         ranged = bool(args.get("StartLine") or args.get("EndLine"))
     else:
         if "prompt" in payload and "toolName" not in payload:  # userPromptSubmitted
@@ -174,15 +177,11 @@ def evaluate(host, payload, threshold=3, state=None):
 
 
 def emit(host, warning):
-    if host == "agy":
-        payload = {"decision": "allow"}
-        if warning:
-            payload["reason"] = warning
-        print(json.dumps(payload))
-        return
     if not warning:
         return
-    if host == "claude":
+    if host == "agy":
+        print(json.dumps({"decision": "allow", "reason": warning}))
+    elif host == "claude":
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "systemMessage": warning}}))
     elif host == "grok":
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": warning}}))
