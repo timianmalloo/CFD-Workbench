@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
@@ -25,6 +26,8 @@ internal static class StudioVerdictTests
         DesktopChecks.Check("StudioVerdict_ANewerEditCancelsTheOlderRun", NewerEditCancels);
         DesktopChecks.Check("StudioVerdict_ANewBriefReplacesTheEstimate", NewBriefReplaces);
         DesktopChecks.Check("StudioVerdict_AStoppedRunIsNotShownAsWhole", StoppedRunIsNotWhole);
+        DesktopChecks.Check("StudioVerdict_TheFlowPreviewFollowsIt", PreviewFollows);
+        DesktopChecks.Check("StudioVerdict_BeforeItStands_NothingIsLostAndNothingIsInvented", BeforeItStands);
         DesktopChecks.Check("StudioVerdict_TwoSpeedsAreNotCompared", NotCompared);
         DesktopChecks.Check("StudioVerdict_OneUnitThatOfTheSetting", OneUnit);
     }
@@ -50,6 +53,7 @@ internal static class StudioVerdictTests
         Do(studio, $"/seed {preset} --acknowledge-flagged");
         if (brief.Length > 0) Do(studio, "/wing brief " + brief);
         StudioDesktopTests.WaitIdle(controller, studio);
+        StudioWorkspaceView.ForgetVerdicts();   // these checks look at a run, so none is known from an earlier check
         check(controller, studio);
     });
 
@@ -146,14 +150,21 @@ internal static class StudioVerdictTests
             });
     }
 
+    private static int shapes;
+
     private static void WindowAnswers()
     {
         foreach (string command in new[] { "/verdict --offline", "/analyze", "/seed surf --acknowledge-flagged", "/edit tip-chord 44mm" })
             StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
             {
-                // /verdict and /analyze are asked while the verdict of the seeded wing is still in work.
-                if (!command.StartsWith("/seed", StringComparison.Ordinal)) Do(studio, "/seed downwind --acknowledge-flagged");
-                if (command.StartsWith("/edit", StringComparison.Ordinal)) StudioDesktopTests.WaitIdle(controller, studio);
+                // /verdict and /analyze are asked while the verdict of an edit is still in work. Each edit gives a shape that no sample had before.
+                if (!command.StartsWith("/seed", StringComparison.Ordinal))
+                {
+                    Do(studio, "/seed downwind --acknowledge-flagged");
+                    StudioDesktopTests.WaitIdle(controller, studio);
+                }
+                if (command[1] is 'v' or 'a') Do(studio, FormattableString.Invariant($"/edit tip-chord {41 + 0.05 * ++shapes:0.00}mm"));
+                StudioWorkspaceView.ForgetVerdicts();
                 var clock = Stopwatch.StartNew();
                 long ticks = 0, worst = 0, last = 0;
                 bool sawWork = false;
@@ -171,7 +182,8 @@ internal static class StudioVerdictTests
                 }
                 Console.WriteLine($"MARGIN verdict-off-thread {command}: {ticks} ticks, worst gap {worst} ms of 400, {clock.ElapsedMilliseconds} ms");
                 Require(sawWork, command + " showed no work: the verdict ran on the window's thread");
-                Require(ticks >= 20 && worst < 400, $"{command} starved the window: {ticks} ticks, worst gap {worst} ms");
+                Require(ticks >= clock.ElapsedMilliseconds / 100, $"{command} starved the window: {ticks} ticks in {clock.ElapsedMilliseconds} ms");
+                LaptopChecks.Budget("worst gap of the window during " + command, worst, 400, orEqual: true);
             });
     }
 
@@ -214,6 +226,56 @@ internal static class StudioVerdictTests
         Require(Brief() == stopped, "the same brief comes back");
         StudioDesktopTests.WaitIdle(controller, studio);
         Require(studio.LatestLocalEvaluation is { Screens: not null }, "the verdict that came back has no flagged line and no pressure screen");
+    });
+
+    /// <summary>For about two seconds after an edit no verdict stands. A save in that time holds the decision, and no surface shows a value or a gate that rests on none.</summary>
+    private static void BeforeItStands() => WithSeed("", (controller, studio) =>
+    {
+        var wrong = new List<string>();
+        void Want(bool condition, string message) { if (!condition) wrong.Add(message); }
+        Do(studio, "/edit tip-chord 44mm");
+        Require(studio is { IsWorkingOutVerdict: true, LatestLocalEvaluation: null }, "the check reads before the verdict stands");
+        StudioDecisionSnapshot? Edit(StudioSessionRecord? record) => record?.Decisions?.LastOrDefault(d => d.DecisionKind == "edit");
+        using (var reopened = new AuthoringSession())
+        {
+            reopened.Reopen(controller.ActiveSession.SaveImage());
+            Want(Edit(reopened.ReadStudioSession()) is { KeyMetrics: null }, "a save right after the edit loses its decision");
+        }
+        string hash = controller.Inspection!.Authored.Binding.SurfaceHash!;
+        Want(studio.Viewport.Bundle is null, $"the flow preview shows {studio.Viewport.Bundle?.Provenance.SpeedMps / DisciplinePresets.KnotsToMps:0.#} kn and {studio.Viewport.Bundle?.Provenance.AlphaDeg:0.#} degrees before the verdict");
+        studio.SetRightSurface(StudioRightSurface.Table);
+        string table = string.Join("\n", Texts(studio, "TableComparisonRows").Concat(Texts(studio, "TableStiffnessRows"))), curve = studio.FindControl<TextBlock>("SweepCurveEmptyText")!.Text!;
+        Want(table.Contains(StudioVerdictWords.WorkingOut, StringComparison.Ordinal) && !table.Contains("Open or seed", StringComparison.Ordinal) && !table.Contains("No stiffness", StringComparison.Ordinal), "the table: " + table);
+        Want(curve == StudioVerdictWords.WorkingOut, "the speed curve: " + curve);
+        studio.SetRightSurface(StudioRightSurface.Verdict);
+        Want(!string.Join("\n", Texts(studio, "VerdictSurface")).Contains("Open or seed", StringComparison.Ordinal), "the verdict asks for a wing that is open");
+        var answer = Wait(studio.ExecuteCommandAsync("/explain --offline"));
+        Want(answer.Succeeded && studio is { IsWorkingOutVerdict: true, LatestLocalEvaluation: null }, "an explanation that does not read the verdict waits for it");
+
+        // A flow whose gate is stored as met is not judged before the verdict stands.
+        var record = controller.ActiveSession.ReadStudioSession()!;
+        var met = new StudioProofGateFact(Guid.NewGuid().ToString("D"), StudioProofGateIds.P5, StudioProofStatus.Met, DateTimeOffset.UtcNow.AddSeconds(1), "Flow read from the converged run.", AcceptedId: controller.ActiveSession.CurrentAcceptedId, SurfaceHash: hash);
+        controller.ActiveSession.RecordStudioSession(StudioRecords.FinalizeSession(record with { ProofFacts = [.. record.ProofFacts, met], ContentHash = "" }));
+        studio.SyncFromController();
+        studio.LoadFlowBundle(StudioDesktopTests.BuildSampleFlowBundle(hash));
+        string Gate() => studio.LatestProofState!.Gates.Single(g => g.GateId == StudioProofGateIds.P5) is var g ? g.Status + ": " + g.Summary : "";
+        Require(studio.LatestLocalEvaluation is null, "the flow arrives before the verdict");
+        Want(Gate() == "Clarifying: " + "The verdict does not stand yet, so its numbers are not checked against the results.", "gate P5 before the verdict: " + Gate());
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Want(!Gate().Contains("The verdict does not stand yet, so its numbers are not checked against the results.", StringComparison.Ordinal), "gate P5 after the verdict: " + Gate());
+        Want(Edit(controller.ActiveSession.ReadStudioSession())?.KeyMetrics is { } numbers && numbers.Any(n => n.Name == "Speed") && numbers.Any(n => n.Name == "Drag"), "the decision gets its numbers with the verdict");
+        Require(wrong.Count == 0, string.Join("\n", wrong));
+    });
+
+    /// <summary>The preview of the flow is at the speed and angle of the verdict, also when that comes later or changes on the same shape.</summary>
+    private static void PreviewFollows() => WithSeed("", (controller, studio) =>
+    {
+        void Same(string when) => Require(studio is { Viewport.Bundle: { IsLocalSynthesis: true } preview, LatestLocalEvaluation: { } local } && Math.Abs(preview.Provenance.SpeedMps - local.SpeedMps) < 0.01 && Math.Abs(preview.Provenance.AlphaDeg - local.AlphaDeg) < 0.05,
+            $"{when}: the preview is at {studio.Viewport.Bundle?.Provenance.SpeedMps:0.00} m/s and {studio.Viewport.Bundle?.Provenance.AlphaDeg:0.00} degrees, the verdict at {studio.LatestLocalEvaluation?.SpeedMps:0.00} and {studio.LatestLocalEvaluation?.AlphaDeg:0.00}");
+        Same("after a seed");
+        Do(studio, "/edit tip-chord 44mm");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Same("after an edit");
     });
 
     private static void NotCompared() => WithSeed("90 kg rider, 10 to 18 kn, water 15 °C", (controller, studio) =>

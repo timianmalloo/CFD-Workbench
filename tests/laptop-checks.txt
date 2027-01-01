@@ -10,6 +10,7 @@
 Desktop | --studio-desktop | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench | timed
 Desktop | --studio-desktop | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench | timed
 Desktop | --studio-desktop | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss | timed
+Desktop | --studio-desktop | StudioVerdict_WindowAnswersWhileItRuns | timed
 Desktop | --controller-shell | Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive | timed
 Desktop | --studio-viewport | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget | timed
 Desktop | --studio-viewport | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget | timed

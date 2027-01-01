@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
@@ -90,8 +91,53 @@ public static class StudioLocalPoint
         private readonly ProductWingMethod method = new();
         private readonly IReadOnlyDictionary<double, double> zeroLift;
         private readonly double? blendStart;
+        // The searches bisect one bracket, so runs at other speeds ask for the same angles again.
+        private readonly ConcurrentDictionary<double, double> lifts = new();
+        private readonly ConcurrentDictionary<double, bool> insides = new();
 
-        public Shape(byte[] source, CancellationToken cancellation)
+        private const int Kept = 16;
+        private static readonly Lock Gate = new();
+        private static readonly Dictionary<string, Task<Shape?>> Shapes = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The shape of a source, worked out once for every reader: the verdict, its screens, the lowest speed of a scorecard, another view.
+        /// Who comes second waits for the first. When the first is cancelled, the next one works it out.
+        /// </summary>
+        public static Shape Of(byte[] source, CancellationToken cancellation)
+        {
+            string key = Identity.Blake3(source);
+            while (true)
+            {
+                TaskCompletionSource<Shape?>? own = null;
+                Task<Shape?>? known;
+                lock (Gate)
+                {
+                    if (!Shapes.TryGetValue(key, out known))
+                    {
+                        if (Shapes.Count >= Kept)
+                            foreach (string done in Shapes.Where(s => s.Value.IsCompleted).Select(s => s.Key).ToArray()) Shapes.Remove(done);
+                        own = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                        Shapes[key] = own.Task;
+                    }
+                }
+                if (own is null)
+                {
+                    known!.Wait(cancellation);
+                    if (known.Result is { } shape) return shape;
+                    continue;
+                }
+                Shape? made = null;
+                try { return made = new Shape(source, cancellation); }
+                finally
+                {
+                    // A shape that was not finished is not kept: its reader gets the reason, and the next one tries again.
+                    if (made is null) lock (Gate) Shapes.Remove(key);
+                    own.SetResult(made);
+                }
+            }
+        }
+
+        internal Shape(byte[] source, CancellationToken cancellation)
         {
             Source = source;
             var parsed = FoilSource.Parse(source);
@@ -134,13 +180,17 @@ public static class StudioLocalPoint
         public double BracketCl { get; }
         public double MostCl { get; }
 
-        public double Cl(double alphaDeg, CancellationToken cancellation)
+        public double Cl(double alphaDeg, CancellationToken cancellation) => lifts.TryGetValue(alphaDeg, out double known) ? known : lifts[alphaDeg] = LiftAt(alphaDeg, cancellation);
+
+        public bool Inside(double alphaDeg, CancellationToken cancellation) => insides.TryGetValue(alphaDeg, out bool known) ? known : insides[alphaDeg] = InsideAt(alphaDeg, cancellation);
+
+        private double LiftAt(double alphaDeg, CancellationToken cancellation)
         {
             var forces = method.Solve(Sections, Op(ReferenceKn, alphaDeg, null), DisciplinePresets.DefaultSaltWater15C, cancellation).Forces;
             return forces.Sum(f => Loads.Lift(f.Fx, f.Fz, alphaDeg)) / (Pressure(ReferenceKn, DisciplinePresets.DefaultSaltWater15C) * AreaM2);
         }
 
-        public bool Inside(double alphaDeg, CancellationToken cancellation)
+        private bool InsideAt(double alphaDeg, CancellationToken cancellation)
         {
             var water = DisciplinePresets.DefaultSaltWater15C;
             var at = Op(ReferenceKn, alphaDeg, null);
@@ -222,7 +272,7 @@ public static class StudioLocalPoint
     /// point; where the point has no answer, it holds no drag, no lift-to-drag ratio and no critical speed.
     /// </summary>
     public static StudioLocalEvaluation Work(StudioVerdictRequest request, Action? anotherSpeed = null, CancellationToken cancellation = default)
-        => Work(request, new Shape(request.FoilDslBytes, cancellation), anotherSpeed, cancellation);
+        => Work(request, Shape.Of(request.FoilDslBytes, cancellation), anotherSpeed, cancellation);
 
     internal static StudioLocalEvaluation Work(StudioVerdictRequest request, Shape shape, Action? anotherSpeed, CancellationToken cancellation)
     {
@@ -318,28 +368,5 @@ public static class StudioLocalPoint
         if (Answers(low)) return (low, high);
         low = Math.Round(low + 0.1, 1);
         return low <= high && Answers(low) ? (low, high) : null;
-    }
-}
-
-/// <summary>Works out local verdicts and keeps what depends on the last shape alone, so that a new brief on it costs less. Safe for one run beside a cancelled one.</summary>
-public sealed class StudioVerdictWorker
-{
-    private readonly Lock gate = new();
-    private StudioLocalPoint.Shape? last;
-
-    /// <summary>The verdict at its point, without what stands beside it.</summary>
-    public StudioLocalEvaluation Work(StudioVerdictRequest request, Action? anotherSpeed = null, CancellationToken cancellation = default) =>
-        StudioLocalPoint.Work(request, ShapeOf(request.FoilDslBytes, cancellation), anotherSpeed, cancellation);
-
-    /// <summary>The same verdict with its flagged speeds and its pressure screen.</summary>
-    public StudioLocalEvaluation WithScreens(StudioVerdictRequest request, StudioLocalEvaluation verdict, CancellationToken cancellation = default) =>
-        verdict with { Screens = StudioVerdictScreens.Take(request, ShapeOf(request.FoilDslBytes, cancellation), verdict, cancellation) };
-
-    private StudioLocalPoint.Shape ShapeOf(byte[] source, CancellationToken cancellation)
-    {
-        lock (gate) if (last is { } known && known.Source.AsSpan().SequenceEqual(source)) return known;
-        var made = new StudioLocalPoint.Shape(source, cancellation);
-        lock (gate) last = made;
-        return made;
     }
 }

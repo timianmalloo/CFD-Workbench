@@ -24,7 +24,7 @@ public static class WingLowestSpeed
         if (!Known.TryGetValue(key, out var wing))
         {
             // A wing that the method does not take has no speed, and the answer stands as every other.
-            try { var shape = new StudioLocalPoint.Shape(foilDslBytes, cancellation); wing = (shape.AreaM2, shape.MostCl); }
+            try { var shape = StudioLocalPoint.Shape.Of(foilDslBytes, cancellation); wing = (shape.AreaM2, shape.MostCl); }
             catch (ContractError) { wing = default; }
             if (Known.Count >= 64) Known.Clear();
             Known[key] = wing;

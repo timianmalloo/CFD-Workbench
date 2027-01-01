@@ -890,6 +890,13 @@ public sealed partial class StudioWorkspaceView
                         RefusalCode: "STU-SOLVE-BUSY");
                 }
 
+                // The view starts at the angle of the verdict, so it waits for it, unless the command names its own.
+                if (!IsLiveGpuActive && (vis.SpeedKnots is null || vis.AlphaDeg is null) && latestLocalEval is null)
+                {
+                    await WorkOutVerdictAsync();
+                    if (controller?.Inspection is null || IsSolveRunning) { SyncLiveGpuControls(); return new StudioCommandOutcome(false, false, "visualize", "Live GPU fluid exploration was stopped while starting.", RefusalCode: "STU-LIVE-CANCELLED"); }
+                }
+
                 SetRightSurface(StudioRightSurface.Flow3D);
                 if (vis.SliceEta is { } requestedEta)
                     SetSliceEta(requestedEta);

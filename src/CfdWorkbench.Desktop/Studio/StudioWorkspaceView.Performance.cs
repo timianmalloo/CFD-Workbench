@@ -49,6 +49,7 @@ public sealed partial class StudioWorkspaceView
     {
         var units = DisplayUnits;
         wingPane?.UpdateUnits(units);
+        SweepCurveEmptyText.Text = IsWorkingOutVerdict && latestLocalEval is null ? StudioVerdictWords.WorkingOut : StudioCopy.SpeedCurveNone;
         if (curveUnits == units && ReferenceEquals(curveEvaluation, latestLocalEval)) return;
         curveEvaluation = latestLocalEval;
         curveUnits = units;
@@ -133,7 +134,7 @@ public sealed partial class StudioWorkspaceView
 
     private async Task<StudioCommandOutcome> AnalyzeCandidateAsync(StudioSlashCommand.Analyze command, Stopwatch sw)
     {
-        await WorkOutVerdictAsync();
+        await WorkOutWholeVerdictAsync();
         var input = WalkthroughInput();
         var plan = InfeasibleParameterGriller.BuildPlan(input);
         var lines = new List<string>();

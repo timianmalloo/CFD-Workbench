@@ -229,7 +229,7 @@ public partial class StudioWorkspaceView
             bool sized = latestLocalEval is { Stiffness: not null } local && local.SurfaceHash == state.CurrentSurfaceHash;
             state = StudioGateRules.WithP2(state, inspection.Geometry.Status == GeometryStatus.Certified, sized);
         }
-        return StudioGateRules.WithP5Check(state, PlotParityMismatches(), UngroundedVerdictNumerals(raw));
+        return StudioGateRules.WithP5Check(state, PlotParityMismatches(), UngroundedVerdictNumerals(raw), verdictStands: latestNarrative is not null || ActiveFreshFlowBundle() is null);
     }
 
     /// <summary>The proof indicator's tooltip (UX-STU-4): each gate and its state, then the shown run's lineage.</summary>

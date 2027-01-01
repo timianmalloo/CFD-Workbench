@@ -234,11 +234,11 @@ internal static partial class StudioSolveTests
 
     private static void CheckSidePaneOneChart() => With((controller, studio, pump, root) =>
     {
-        // Before any run each option shows its own empty note.
+        // Before any run the speed curve holds the local estimate of the wing, and the other two show their own empty note.
         ClickSidePane(studio, "SidePaneSpeedCurveButton");
         StudioDesktopTests.WaitIdle(controller, studio);
         var speedNone = studio.FindControl<TextBlock>("SweepCurveEmptyText")!;
-        Require(speedNone.IsEffectivelyVisible && speedNone.Text == StudioCopy.SpeedCurveNone, $"the speed curve says it has none yet: '{speedNone.Text}'");
+        Require(!speedNone.IsVisible && studio.FindControl<PerformanceCurveChart>("StudioLiftDragChart")!.IsEffectivelyVisible && studio.LatestLocalEvaluation is { TotalDragNewtons: > 0 }, $"the speed curve holds the local estimate: '{speedNone.Text}'");
         ClickSidePane(studio, "SidePanePressureButton");
         StudioDesktopTests.WaitIdle(controller, studio);
         var cpState = studio.FindControl<TextBlock>("SectionCpStateText")!;

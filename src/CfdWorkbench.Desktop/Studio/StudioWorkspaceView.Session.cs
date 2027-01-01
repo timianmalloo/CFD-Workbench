@@ -112,7 +112,6 @@ public sealed partial class StudioWorkspaceView
             activeEditGrill = null;
             lastObservedSurfaceHash = null;
             StopVerdict();
-            localEvalCache.Clear();
             (latestLocalEval, latestVerdictKey, sizingWaits) = (null, null, null);
         }
         streamEntries.Clear();
@@ -214,7 +213,7 @@ public sealed partial class StudioWorkspaceView
         };
 
     private void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
-        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null, (string? AcceptedId, string? SurfaceHash)? revision = null)
+        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null)
     {
         if (controller == null) return;
         var session = controller.ActiveSession;
@@ -243,11 +242,12 @@ public sealed partial class StudioWorkspaceView
         if (action == "grill.apply" && ran) repairs.Add(summary);
 
         var metrics = new List<StudioExplainScalarFact>();
+        bool numbersFollow = false;
         void Add(string name, double? value, string unit, string source)
         {
             if (value is double v && double.IsFinite(v)) metrics.Add(new(name, v, unit, source));
         }
-        string? hash = solvedPlan?.SurfaceHash ?? revision?.SurfaceHash ?? controller.Inspection?.Authored.Binding.SurfaceHash;
+        string? hash = solvedPlan?.SurfaceHash ?? controller.Inspection?.Authored.Binding.SurfaceHash;
         if (ran && activeWingBrief is { } b && (action.StartsWith("wing", StringComparison.Ordinal) || action == "council"))
         {
             Add("Load", b.LoadN, "N", "brief");
@@ -256,25 +256,21 @@ public sealed partial class StudioWorkspaceView
             Add("Drag", selected?.WeightedDragN, "N", "screening");
             Add("Smallest pressure margin", selected?.SmallestMargin?.Margin, "", "screening");
         }
-        else if (latestLocalEval is { } local && local.SurfaceHash == hash)
-        {
-            // The point first: a later reader compares two of these at one speed only.
-            Add("Speed", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn", "local");
-            Add("Angle", local.AlphaDeg, "°", "local");
-            Add("Water temperature", local.Water?.TemperatureC, "°C", "local");
-            Add("Lift", local.LiftNewtons, "N", "local");
-            Add("Drag", local.TotalDragNewtons, "N", "local");
-            Add("Takeoff", local.TakeoffKnots, "kn", "local");
-        }
+        else if (latestLocalEval is { } local && local.SurfaceHash == hash) metrics.AddRange(LocalNumbers(local));
+        else numbersFollow = verdictRun is not null;
         string cleanPrompt = WorkbenchAuditLogStore.ScrubSensitiveText(prompt);
         string cleanSummary = WorkbenchAuditLogStore.ScrubSensitiveText(summary);
         var cleanVetoes = vetoes.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
         var cleanRepairs = repairs.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
         var decision = StudioRecords.CreateDecision(action, outcome, cleanPrompt, cleanSummary, selected?.CandidateSlug,
-            selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? revision?.AcceptedId ?? session.CurrentAcceptedId, hash,
+            selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? session.CurrentAcceptedId, hash,
             report?.FeasibleCount, report?.EvaluationsRun, council?.Seats.Select(s => $"{s.ProviderKind} · {s.ModelId}").ToArray(),
             cleanVetoes, cleanRepairs, metrics);
-        try { UpdateSessionBadge(session.AppendStudioDecision(decision)); }
+        try
+        {
+            UpdateSessionBadge(session.AppendStudioDecision(decision));
+            if (numbersFollow) _ = AddNumbersToDecisionAsync(session, decision.DecisionId, hash);
+        }
         catch (ContractError) { OnStatusReported?.Invoke(new StatusReport("Decision could not be saved in this project.", ReportKind.Warning)); }
         var entry = controller.RecordAudit("studio", action, outcome, cleanSummary, durationMs: elapsed,
             promptOrCommand: cleanPrompt, findings: cleanVetoes, metrics: metrics, persistInProjectSession: true);

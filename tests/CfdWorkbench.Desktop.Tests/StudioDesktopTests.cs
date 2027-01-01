@@ -1209,6 +1209,7 @@ public static class StudioDesktopTests
             throw new InvalidOperationException($"Studio /seed failed: {seedOutcome.ReceiptLine}");
         if (studio.ActiveFoilReq is null)
             throw new InvalidOperationException("ActiveFoilReq must be non-null (valid FoilReq 2.0 default).");
+        WaitIdle(controller, studio);   // the verdict and its sizing are worked out beside the window
         if (studio.LatestLocalEvaluation?.Stiffness is null)
             throw new InvalidOperationException("LatestLocalEvaluation.Stiffness must be populated after /seed with FoilReq 2.0 stiffness block.");
         if (studio.Viewport.StiffnessGhost is null)
@@ -1221,6 +1222,7 @@ public static class StudioDesktopTests
         if (!verdictOutcome.Succeeded || studio.ActiveRightSurface != StudioRightSurface.Verdict)
             throw new InvalidOperationException("Studio /verdict did not activate Verdict surface.");
 
+        WaitIdle(controller, studio);   // the local estimate at the point of the 3D run comes beside the window too
         var narrative = studio.LatestNarrative ?? throw new InvalidOperationException("LatestNarrative was null after /verdict.");
         if (string.IsNullOrWhiteSpace(narrative.DesignIntentRecap))
             throw new InvalidOperationException("Verdict missing Part 1 Original Intent.");
@@ -1282,15 +1284,19 @@ public static class StudioDesktopTests
         // The missing drag says why in the receipt of /analyze, in the goal row of the table, and in the table's own row, which stands where there is no narrative.
         const string noDrag = "Not assessed: a part of the wing has no section drag, because ";
         var silent = new List<string>();
+        // The local verdict is at a speed of the brief now, so the brief states one at which the wide strips have no drag.
+        const string noDragStated = "Not assessed at 25 kn: the drag data does not cover part of the wing at this speed";
+        Wait(studio.ExecuteCommandAsync("/wing brief 90 kg rider, 25 kn"));
+        WaitIdle(controller, studio);
         string receipt = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
-        if (!receipt.Contains("Drag " + noDrag, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
+        if (!receipt.Contains("Drag " + noDragStated, StringComparison.Ordinal)) silent.Add("/analyze: " + receipt);
         foreach (bool withNarrative in new[] { true, false })
         {
             studio.SetRightSurface(StudioRightSurface.Flow3D);
             if (!withNarrative) typeof(StudioWorkspaceView).GetField("latestNarrative", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(studio, null);
             studio.SetRightSurface(StudioRightSurface.Table);
             string[] rows = [.. studio.FindControl<Panel>("TableComparisonRows")!.Children.Select(r => string.Join(" ", r.GetSelfAndLogicalDescendants().OfType<TextBlock>().Select(b => b.Text)))];
-            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(noDrag, StringComparison.Ordinal)))
+            if (!rows.Any(r => r.StartsWith(withNarrative ? "Glide efficiency (L/D)" : "Local glide ratio L/D", StringComparison.Ordinal) && r.Contains(withNarrative ? noDrag : noDragStated, StringComparison.Ordinal)))
                 silent.Add((withNarrative ? "the goal row: " : "the table's own row: ") + string.Join(" / ", rows));
         }
         if (silent.Count > 0) throw new InvalidOperationException("a missing drag does not say why in " + string.Join(" | ", silent));
@@ -2832,7 +2838,7 @@ public static class StudioDesktopTests
     {
         var deadline = Stopwatch.StartNew();
         Dispatcher.UIThread.RunJobs();
-        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true)
+        while (controller.Gesture != GestureState.Idle || studio?.IsSubmittingCommand == true || studio?.IsWorkingOutVerdict == true || studio?.IsEstimatingAtFlow == true)
         {
             Dispatcher.UIThread.RunJobs();
             if (deadline.Elapsed > TimeSpan.FromSeconds(30))

@@ -13,9 +13,8 @@ namespace CfdWorkbench.Desktop.Studio;
 // the person stated. A newer shape or brief cancels the older run, and nothing of an older one is shown for it.
 public sealed partial class StudioWorkspaceView
 {
-    private sealed record VerdictRun(string Key, CancellationTokenSource Stop) { public Task Work { get; set; } = Task.CompletedTask; public bool AnotherSpeed { get; set; } }
+    private sealed record VerdictRun(string Key, CancellationTokenSource Stop) { public Task Work { get; set; } = Task.CompletedTask; public TaskCompletionSource Ended { get; } = new(); public bool AnotherSpeed { get; set; } }
 
-    private readonly StudioVerdictWorker verdictWorker = new();
     private readonly System.Diagnostics.Stopwatch verdictClock = new();
     private DispatcherTimer? verdictTimer;
     private VerdictRun? verdictRun;
@@ -86,7 +85,7 @@ public sealed partial class StudioWorkspaceView
         StopVerdict();
         if (localEvalCache.TryGetValue(key, out var known))
         {
-            ShowVerdict(key, known);
+            ShowVerdict(key, known with { AcceptedId = request.AcceptedId });   // the same shape can be another revision, or stand in another project
             RebuildNarrative();
             return Task.CompletedTask;
         }
@@ -103,6 +102,13 @@ public sealed partial class StudioWorkspaceView
         return run.Work;
     }
 
+    /// <summary>The verdict with its flagged speeds and its pressure screen, for a text that is written once and not renewed when they come.</summary>
+    private async Task WorkOutWholeVerdictAsync()
+    {
+        await WorkOutVerdictAsync();
+        if (verdictRun is { } run) await run.Ended.Task;
+    }
+
     /// <summary>A brief can change by an answer, a picked option or a command. Whatever changed it, the verdict on the view is of the brief as it stands.</summary>
     private void KeepVerdictCurrent()
     {
@@ -116,14 +122,14 @@ public sealed partial class StudioWorkspaceView
         var stop = run.Stop.Token;
         try
         {
-            var verdict = await Task.Run(() => verdictWorker.Work(request, () => run.AnotherSpeed = true, stop), stop);
+            var verdict = await Task.Run(() => StudioLocalPoint.Work(request, () => run.AnotherSpeed = true, stop), stop);
             if (!ReferenceEquals(verdictRun, run)) return;
             ShowVerdict(run.Key, verdict);
             FinishSizingGate();
             RebuildNarrative();
             stands.TrySetResult();
             RefreshAllSurfaces();
-            var whole = await Task.Run(() => verdictWorker.WithScreens(request, verdict, stop), stop);
+            var whole = await Task.Run(() => verdict with { Screens = StudioVerdictScreens.Take(request, verdict, stop) }, stop);
             if (!ReferenceEquals(verdictRun, run)) return;
             ShowVerdict(run.Key, whole);
             EndVerdict(run);
@@ -142,6 +148,7 @@ public sealed partial class StudioWorkspaceView
         {
             if (ReferenceEquals(verdictRun, run)) EndVerdict(run);
             stands.TrySetResult();
+            run.Ended.TrySetResult();
             run.Stop.Dispose();
         }
     }
@@ -206,16 +213,33 @@ public sealed partial class StudioWorkspaceView
     }
 
     /// <summary>
-    /// A decision holds the lift and drag of its own revision, so it is stored when the verdict stands. A newer edit ends the wait: the
-    /// older decision is then stored for its own revision, without numbers.
+    /// A decision is stored at once, so a save right after it holds it. Its lift and drag come with the verdict of its own revision and are
+    /// added then. A newer edit or a closed project ends the wait, and the decision stays without numbers.
     /// </summary>
-    private async Task RecordDecisionWithVerdictAsync(string action, string outcome, string prompt, string summary, double elapsed)
+    private async Task AddNumbersToDecisionAsync(AuthoringSession session, string decisionId, string? surfaceHash)
     {
-        var session = controller?.ActiveSession;
-        (string?, string?) revision = (session?.CurrentAcceptedId, controller?.Inspection?.Authored.Binding.SurfaceHash);
-        await VerdictWork;
-        if (session is not null && ReferenceEquals(controller?.ActiveSession, session)) RecordDecision(action, outcome, prompt, summary, elapsed, revision: revision);
+        while (!VerdictWork.IsCompleted) await VerdictWork;   // a new brief on the same shape starts another run
+        if (!ReferenceEquals(controller?.ActiveSession, session) || latestLocalEval is not { } local || local.SurfaceHash != surfaceHash) return;
+        try
+        {
+            if (session.ReadStudioSession() is not { Decisions: { } stored } record || stored.FirstOrDefault(d => d.DecisionId == decisionId) is not { KeyMetrics: null }) return;
+            session.RecordStudioSession(StudioRecords.FinalizeSession(record with
+            {
+                Decisions = stored.Select(d => d.DecisionId == decisionId ? d with { KeyMetrics = LocalNumbers(local) } : d).ToArray(), ContentHash = ""
+            }));
+        }
+        catch (ContractError) { }   // the session cannot be written now; the decision stands without its numbers
     }
+
+    /// <summary>The numbers of a decision. The point comes first: a later reader compares two of these at one speed only.</summary>
+    private static StudioExplainScalarFact[] LocalNumbers(StudioLocalEvaluation local) =>
+    [
+        .. new (string Name, double? Value, string Unit)[]
+        {
+            ("Speed", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn"), ("Angle", local.AlphaDeg, "°"), ("Water temperature", local.Water?.TemperatureC, "°C"),
+            ("Lift", local.LiftNewtons, "N"), ("Drag", local.TotalDragNewtons, "N"), ("Takeoff", local.TakeoffKnots, "kn")
+        }.Where(n => n.Value is { } v && double.IsFinite(v)).Select(n => new StudioExplainScalarFact(n.Name, n.Value!.Value, n.Unit, "local"))
+    ];
 
     /// <summary>The line above the rows, what was not checked, and the terms of the method behind Details.</summary>
     private void RefreshVerdictWords()

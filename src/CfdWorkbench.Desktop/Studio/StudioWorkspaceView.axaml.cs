@@ -175,7 +175,10 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private readonly List<StudioStreamEntry> streamEntries = [];
     private readonly List<GrillResolution> stage1History = [];
-    private readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
+    // Shared by all views: the key names everything that a verdict depends on, so the same shape, brief and speed are worked out once. UI thread only.
+    private static readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
+
+    internal static void ForgetVerdicts() => localEvalCache.Clear();
     private readonly Dictionary<string, SurfaceView> candidateSurfaceCache = new(StringComparer.Ordinal);
     private StudioTerminalHistory terminalHistory = new();
 
@@ -421,9 +424,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
         {
             bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
-            StopVerdict();
-            (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
-            FlowViewport.StiffnessGhost = null;
+            // A run for this very shape goes on: a refresh in its time must not begin it again.
+            if (verdictRun is null || !verdictRun.Key.StartsWith(surfaceHash + "|", StringComparison.Ordinal))
+            {
+                StopVerdict();
+                (latestLocalEval, latestNarrative, latestVerdictKey) = (null, null, null);
+                FlowViewport.StiffnessGhost = null;
+            }
             if (studioActive && !executingStudioMutation)
                 _ = WorkOutVerdictAsync();
         }
@@ -562,6 +569,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool stale = controller?.Inspection is { } insp &&
                      !string.Equals(bundle.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
         FlowViewport.IsFlowStale = stale;
+        if (latestLocalEval is null) _ = WorkOutVerdictAsync();   // a result that arrives behind another view is judged too
         RebuildNarrative();
         SetUxState(stale ? StudioUxState.Stale : StudioUxState.Complete);
         RefreshAllSurfaces();
@@ -1004,7 +1012,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         if (parsed.Command is StudioSlashCommand.Edit or StudioSlashCommand.Tweak or StudioSlashCommand.Solve)
-            _ = RecordDecisionWithVerdictAsync(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
+            RecordDecision(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
         else if (parsed.Command is StudioSlashCommand.Visualize visRecorded)
             RecordDecision(
                 "visualize",
@@ -2524,11 +2532,11 @@ public sealed partial class StudioWorkspaceView : UserControl
                     verdict.Call.Payload.PayloadSha256,
                     verdict.Ledger,
                     cancellation: busyCts.Token);
-                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal))
+                // An answer belongs to the shape and the brief that it was asked for. A later one keeps its own words.
+                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal) && latestLocalEval is { } judged && latestVerdictKey == verdict.VerdictKey)
                 {
                     string cleanProse = SanitizeUserText(reply.Text);
-                    string curHash = latestLocalEval?.SurfaceHash ?? "";
-                    assistantVerdictOverride = (curHash, cleanProse);
+                    assistantVerdictOverride = (judged.SurfaceHash, cleanProse);
                     if (latestNarrative is not null)
                         latestNarrative = latestNarrative with { QualitativeAndQuantitativeSummary = cleanProse };
                     RefreshVerdictSurface();
@@ -2811,7 +2819,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             return emptyFail;
         }
 
-        await WorkOutVerdictAsync();
+        // Only the assistant reads the verdict; the program's own explanation answers at once.
+        if (!explain.ForceOffline && IsGuidedByokReady()) await WorkOutWholeVerdictAsync();
         if (controller?.Inspection is null) return new StudioCommandOutcome(false, false, "explain", "The hydrofoil was closed.", RefusalCode: "DOC-EMPTY");
         var snap = controller.ActiveSession.Snapshot();
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
@@ -2912,7 +2921,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (!controller.Assistant.HasApiKey)
             return FailNaturalLanguageTurn(commandLabel, "ASSISTANT-NO-KEY", "Configure an assistant key to request an optional narrative rewrite.", showCfg: true);
 
-        await WorkOutVerdictAsync();
+        await WorkOutWholeVerdictAsync();
         if (latestLocalEval is null || controller is null)
             return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", "Local wing evaluation is unavailable.", showCfg: false);
 
@@ -2920,6 +2929,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         var flow = ActiveFreshFlowBundle();
         var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
         var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, ShownProof());
+        string? verdictKey = latestVerdictKey;
         var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
         StudioNarrativePrepared prepared;
         StartStudioBusy(
@@ -2946,7 +2956,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         ShowByokConsentCard(
-            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call),
+            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call, verdictKey),
             "Review redacted assessment summary request before sending once.");
         const string msg = "Prepared redacted verdict explanation request. Confirm Send in the left stream.";
         AppendStreamEntry("assistant-consent", commandLabel, msg);
@@ -3171,6 +3181,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         string revLabel = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
         var flow = ActiveFreshFlowBundle();
         var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
+        // Beside a 3D result the local side is taken at the point of that run. Until it is there, and when it never comes, the row says so.
+        if (flow is not null && input is { LocalGlideLd: null, LocalDragNotAssessed: null })
+            input = input with { LocalDragNotAssessed = IsEstimatingAtFlow ? StudioVerdictWords.WorkingOut : "not computed" };
         var built = StudioNarrativeBuilder.BuildNarrative(input);
         if (assistantVerdictOverride is { } over &&
             string.Equals(over.SurfaceHash, latestLocalEval.SurfaceHash, StringComparison.Ordinal))
@@ -3180,7 +3193,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         latestNarrative = built;
     }
 
-    private (string FlowHash, StudioLocalEvaluation? Estimate)? localAtFlow;
+    private (string FlowHash, bool Done, StudioLocalEvaluation? Estimate)? localAtFlow;
+
+    /// <summary>True until the local estimate at the point of the shown 3D run is there.</summary>
+    internal bool IsEstimatingAtFlow => localAtFlow is { Done: false };
 
     /// <summary>The local estimate at the shown flow's own point. The first ask starts it and answers null; the verdict is written again when it is there.</summary>
     private StudioLocalEvaluation? LocalAtFlow(FlowArtifactBundle? flow)
@@ -3190,24 +3206,19 @@ public sealed partial class StudioWorkspaceView : UserControl
         byte[] source;
         try { source = controller.ActiveSession.Snapshot().Source; }
         catch (ContractError) { return null; }   // an earlier estimate came back after the foil was closed
-        localAtFlow = (flow.ContentHash, null);
+        localAtFlow = (flow.ContentHash, false, null);
         _ = Task.Run(() =>
         {
-            try
+            StudioLocalEvaluation? estimate = null;
+            try { estimate = StudioOrchestrator.EvaluateAt(source, flow.Provenance); }
+            catch (ContractError) { }   // the verdict then says beside the 3D result that there is no local one
+            Dispatcher.UIThread.Post(() =>
             {
-                var estimate = StudioOrchestrator.EvaluateAt(source, flow.Provenance);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (localAtFlow?.FlowHash != flow.ContentHash) return;
-                    localAtFlow = (flow.ContentHash, estimate);
-                    RebuildNarrative();
-                    RefreshAllSurfaces();
-                }, DispatcherPriority.Background);
-            }
-            catch (ContractError)
-            {
-                // The verdict then shows the 3D result without a local one beside it.
-            }
+                if (localAtFlow?.FlowHash != flow.ContentHash) return;
+                localAtFlow = (flow.ContentHash, true, estimate);
+                RebuildNarrative();
+                RefreshAllSurfaces();
+            }, DispatcherPriority.Background);
         });
         return null;
     }
@@ -5103,9 +5114,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (string.Equals(suppressedLocalPreviewSurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
             return;
 
-        if (FlowViewport.Bundle is { IsLocalSynthesis: true } existing &&
-            string.Equals(existing.Provenance.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-            return;
+        var shown = FlowViewport.Bundle is { IsLocalSynthesis: true } existing && string.Equals(existing.Provenance.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal) ? existing : null;
 
         try
         {
@@ -5132,7 +5141,14 @@ public sealed partial class StudioWorkspaceView : UserControl
                 speedKn = local.SpeedMps / DisciplinePresets.KnotsToMps;
                 alphaDeg = local.AlphaDeg;
             }
+            else if (IsWorkingOutVerdict)
+            {
+                if (shown is null) FlowViewport.Bundle = null;   // the preview comes with the verdict, at its speed and angle; never the older shape's
+                return;
+            }
 
+            if (shown is not null && Math.Abs(shown.Provenance.SpeedMps - speedKn * DisciplinePresets.KnotsToMps) < 1e-6 && (loadN is not null || Math.Abs(shown.Provenance.AlphaDeg - alphaDeg) < 1e-6))
+                return;
             FlowViewport.Bundle = LocalFlowBundleSynthesizer.Synthesize(
                 snapshot.Source,
                 snapshot.AcceptedId,
@@ -6385,7 +6401,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else
         {
-            TableComparisonRows.Children.Add(new TextBlock { Text = "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
+            TableComparisonRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
         }
 
         // 4. Stiffness Sizing Rows (Ruling 329 D1 disclosure always shown above)
@@ -6403,7 +6419,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else
         {
-            TableStiffnessRows.Children.Add(new TextBlock { Text = "No stiffness sizing result calculated yet.", Classes = { "pnl-note" } });
+            TableStiffnessRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : "No stiffness sizing result calculated yet.", Classes = { "pnl-note" } });
         }
 
         // 5. Item 28's revision compare, then item 16's plotted values (the compare is one of the plots).
@@ -6416,7 +6432,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         RefreshVerdictWords();
         if (latestNarrative is null)
         {
-            VerdictIntentText.Text = "Open or seed a hydrofoil to generate an assessment.";
+            VerdictIntentText.Text = IsWorkingOutVerdict ? "" : "Open or seed a hydrofoil to generate an assessment.";
             VerdictSummaryText.Text = IsWorkingOutVerdict ? "" : "No evaluation data available yet.";
             VerdictGoalRows.Children.Clear();
             VerdictActionsPanel.Children.Clear();
@@ -6594,7 +6610,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             StudioNarrativeInput Input,
             IReadOnlyList<StudioGroundedFact> Ledger,
             StudioNarrativePrepared Prepared,
-            PreparedAssistantCall Call)
+            PreparedAssistantCall Call,
+            string? VerdictKey)
             : PendingStudioByokConsent(CommandLabel, Call);
 
         public sealed record ExplainQuestion(
