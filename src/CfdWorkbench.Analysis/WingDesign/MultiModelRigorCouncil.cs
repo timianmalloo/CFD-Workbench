@@ -119,7 +119,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     private readonly Func<DateTimeOffset> clock;
     private readonly ConcurrentDictionary<string, PreviewState> issued = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> spent = new(StringComparer.Ordinal);
-    private volatile Run? activeRun;
+    // Every run that lives, by its consent: a consent is spent once.
+    private readonly ConcurrentDictionary<string, Run> running = new(StringComparer.Ordinal);
 
     public MultiModelRigorCouncil(AssistantService assistant, IAssistantSettingsStore store,
         CatalogEnvelopeEvaluator? envelopes = null, ICouncilMeasurer? measurer = null, CouncilEngineOptions? options = null)
@@ -421,10 +422,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         _ => "did not match the stage contract"
     };
 
-    public IReadOnlyList<AssistantProviderKind> GetSkippableProviders()
+    public IReadOnlyList<AssistantProviderKind> GetSkippableProviders(string consentId)
     {
-        var run = activeRun;
-        if (run is null)
+        if (!running.TryGetValue(consentId, out var run))
             return [];
 
         lock (run.Sync)
@@ -448,10 +448,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     // Any model that the council waits for. With one left there is no council any more, and the result says so.
     private static bool CanSkipLocked(SeatCall call) => !call.Finished && call.Seat.Available && !call.SkippedByOperator;
 
-    public bool TrySkipSeat(AssistantProviderKind provider)
+    public bool TrySkipSeat(string consentId, AssistantProviderKind provider)
     {
-        var run = activeRun;
-        if (run is null)
+        if (!running.TryGetValue(consentId, out var run))
             return false;
 
         CancellationTokenSource? ctsToCancel;
@@ -496,7 +495,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
         var seats = accepted.Seats.Select((s, i) => new Seat(i, s, s.ProviderKind == accepted.CoordinatorProvider)).ToArray();
         var run = new Run(state, accepted, seats, assistant.CouncilRedaction()) { AllowanceId = id };
-        activeRun = run;
+        running[accepted.ConsentId] = run;
         using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.council");
         var sw = Stopwatch.StartNew();
         CouncilRunResult result;
@@ -524,8 +523,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         }
         finally
         {
-            if (ReferenceEquals(activeRun, run))
-                activeRun = null;
+            running.TryRemove(accepted.ConsentId, out _);
         }
         sw.Stop();
         string outcome = result.Outcome.ToString();
@@ -664,7 +662,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     }
 
     private CouncilProgressUpdate Update(Run run, string stage, string summary, string? consoleLine) =>
-        new(stage, run.Door(summary), BuildSeatStatuses(run), GetSkippableProviders(), consoleLine == null ? null : run.Door(consoleLine)) { Seats = SeatProgress(run) };
+        new(stage, run.Door(summary), BuildSeatStatuses(run), GetSkippableProviders(run.Consent.ConsentId), consoleLine == null ? null : run.Door(consoleLine)) { Seats = SeatProgress(run) };
 
     /// <summary>Every fact so far goes to the caller before the next stage spends anything.</summary>
     private void StageEnded(Run run, string stage, IProgress<CouncilProgressUpdate>? progress) =>
@@ -1073,9 +1071,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 string model = seat.Spec.ModelId.Value;
                 if (sent) call.Attempts[^1]["costDollars"] = exec.Settlement is { } settled ? Num((double)settled.Dollars)
                     : CouncilModelTable.Find(model) == null ? CouncilModelTable.NoPrice : CouncilModelTable.NoUsage;
-                if (exec.Settlement is { InputIsBound: true }) call.Attempts[^1]["costIsAtMost"] = true;
+                if (exec.Settlement is { IsAtMost: true }) call.Attempts[^1]["costIsAtMost"] = true;
+                if (t is { OrderLeftAt: { } place }) call.Attempts[^1]["orderLeftAt"] = place;
                 if (t is { TextAfterTheEnd: > 0 }) call.Attempts[^1]["textAfterTheEnd"] = t.TextAfterTheEnd;
-                if (t?.Usage is { Disagreed: true }) call.Attempts[^1]["usageDisagreed"] = true;
                 Settle(run, call, sent, exec.Settlement);
                 if (exec.Succeeded && exec.Validation is { } validation)
                 {

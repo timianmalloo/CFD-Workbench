@@ -16,8 +16,9 @@ public interface IMultiModelRigorCouncil
 
 public interface ISkippableRigorCouncil : IMultiModelRigorCouncil
 {
-    bool TrySkipSeat(AssistantProviderKind provider);
-    IReadOnlyList<AssistantProviderKind> GetSkippableProviders();
+    /// <param name="consentId">The run: several can live on one engine, each with a consent of its own.</param>
+    bool TrySkipSeat(string consentId, AssistantProviderKind provider);
+    IReadOnlyList<AssistantProviderKind> GetSkippableProviders(string consentId);
 }
 
 public sealed record CouncilProgressUpdate(

@@ -2127,7 +2127,7 @@ public partial class StudioWorkspaceView
         var skippableEngine = pending.Engine as ISkippableRigorCouncil;
         CouncilWaitList? waiting = skippableEngine == null ? null : new CouncilWaitList(kind =>
         {
-            if (skippableEngine.TrySkipSeat(kind))
+            if (skippableEngine.TrySkipSeat(pending.Consent.ConsentId, kind))
                 AppendStudioBusyConsoleLine(StudioCopy.CouncilSeatSkippedNotice(AssistantCopy.ProviderDisplayName(kind)));
         });
         void RefreshSkipButtons(IReadOnlyList<AssistantProviderKind>? inFlight = null)
@@ -2137,10 +2137,10 @@ public partial class StudioWorkspaceView
                 UpdateStudioBusySkipSeats(null, null);
                 return;
             }
-            var candidates = inFlight ?? skippableEngine.GetSkippableProviders();
+            var candidates = inFlight ?? skippableEngine.GetSkippableProviders(pending.Consent.ConsentId);
             UpdateStudioBusySkipSeats(candidates, providerToSkip =>
             {
-                if (skippableEngine.TrySkipSeat(providerToSkip))
+                if (skippableEngine.TrySkipSeat(pending.Consent.ConsentId, providerToSkip))
                 {
                     string pName = AssistantCopy.ProviderDisplayName(providerToSkip);
                     AppendStudioBusyConsoleLine(StudioCopy.CouncilSeatSkippedNotice(pName));

@@ -310,8 +310,8 @@ internal static partial class MultiModelRigorCouncilTests
         };
         var run = fx.Council.RunDetailedAsync(consent with { Accepted = true });
         Require(parked.Wait(TimeSpan.FromSeconds(20)), "No mend was sent.");
-        Require(fx.Council.GetSkippableProviders().SequenceEqual([A]), "Two seats: the mend can be dropped, no model is lost by it.");
-        Equal(true, fx.Council.TrySkipSeat(A));
+        Require(Waiting(fx, consent).SequenceEqual([A]), "Two seats: the mend can be dropped, no model is lost by it.");
+        Equal(true, Drop(fx, consent, A));
         var result = run.GetAwaiter().GetResult();
         Equal(1, fx.Handler.Seen.Count(IsMend), "A skipped mend is not asked again.");
         Equal("SourceComplete", result.Outcome.ToString());
@@ -331,7 +331,7 @@ internal static partial class MultiModelRigorCouncilTests
         };
         var run = fx.Council.RunDetailedAsync(consent with { Accepted = true });
         Require(parked.Wait(TimeSpan.FromSeconds(20)), "The closing request was not sent.");
-        Equal(true, fx.Council.TrySkipSeat(A));
+        Equal(true, Drop(fx, consent, A));
         var result = run.GetAwaiter().GetResult();
         Equal("SourceComplete", result.Outcome.ToString());
         Require(CouncilDesignReview.StatusText(result.Report)!.Contains("OpenAI-compatible closed the review in place of Anthropic (skipped by user)"),
@@ -362,9 +362,9 @@ internal static partial class MultiModelRigorCouncilTests
 
     private static void StopBeforeTheNextStage()
     {
-        // Fable's opening costs 8 dollars. The 12 that are left of 20 cannot carry a second round, which can cost 15. They can carry
+        // Fable's opening is as long as it can be and costs 5.12 dollars. What is left of 20 cannot carry a second round, which can cost 15. They can carry
         // the closing answer, so the council closes with what it has and nothing passes the amount.
-        var run = StoppedRun(20, _ => "", out var fx, r => r is { Provider: A, Stage: "open" } ? 200_000 : 50);
+        var run = StoppedRun(20, _ => "", out var fx, r => r is { Provider: A, Stage: "open" } ? 128_000 : 50);
         Equal("open, open, open, open, converge", string.Join(", ", fx.Handler.Seen.Select(r => r.Stage)));
         Equal("SourcePartial", run.Outcome.ToString());
         Equal("WING-COUNCIL-MONEY-STOP", run.StopCode);
@@ -380,8 +380,8 @@ internal static partial class MultiModelRigorCouncilTests
     private static void ClosingBeforeMends()
     {
         string draft = DraftFile("mako-784-draft.foil");
-        // 8 of 20 dollars are left: enough for the mend, or for the closing answer, but not for both.
-        var run = StoppedRun(20, r => r is { Provider: X, Stage: "open" } ? draft : "", out var fx, r => r is { Provider: A, Stage: "open" } ? 300_000 : 50);
+        // The two long openings cost 10.24 dollars. What is left of 18 is enough for the mend, or for the closing answer, but not for both.
+        var run = StoppedRun(18, r => r is { Provider: X, Stage: "open" } ? draft : "", out var fx, r => r is { Provider: A or O, Stage: "open" } ? 128_000 : 50);
         Equal(0, fx.Handler.Seen.Count(IsMend), "A mend took money that the closing answer needs.");
         Equal(1, run.Report.Facts.Count(f => f is { Kind: "model-answer", Stage: "converge" }));
         Require(CouncilDesignReview.Events(run.Report).Any(e => e.Contains("grok-4.7") && e.Contains("the closing answer goes first")), "The result does not say why there was no mend.");
@@ -392,38 +392,41 @@ internal static partial class MultiModelRigorCouncilTests
 
     private static void StopHoldsBackARepeat()
     {
-        // The failed request may have cost all that was set aside for it. After it, 20 dollars carry no second one beside the others.
+        // The failed request may have cost all that was set aside for it. After it, the price of one round carries no second one beside the others.
         using var paused = new ManualResetEventSlim();
         var fx = new Fixture(FourSettings(), [A, O, G, X]);
         var consent = NativeConsent(fx);
+        decimal stop = CouncilModelTable.FirstRound(consent, Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText))!.Value;
         fx.OnDelay = () => { paused.Set(); return Task.Delay(1_000); };
         fx.Handler.Respond = async (req, ct) =>
         {
             if (req.Provider == A) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
             await Task.Run(() => paused.Wait(TimeSpan.FromSeconds(20), ct), ct);
-            return Used(req, consent.Packet.PacketBlake3, 100, req.Provider == O ? 300_000 : 50);
+            return Used(req, consent.Packet.PacketBlake3, 100, req.Provider == O ? 128_000 : 50);
         };
-        var result = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 20 }).GetAwaiter().GetResult();
+        var result = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = stop }).GetAwaiter().GetResult();
         Equal(1, fx.Handler.Seen.Count(r => r.Provider == A), "A failed request was sent again without the money for it.");
         Require(CouncilDesignReview.Events(result.Report).Any(e => e.Contains("claude-fable-5-2") && e.Contains("was not repeated")), "The result does not name it.");
         Equal(3, result.Report.Facts.Count(f => f is { Kind: "model-answer", Stage: "open" }));
         string measured = CouncilModelTable.MeasuredText(result.Report.Facts)!;
-        Require(measured.Contains("1 without a final cost; they may have cost up to $5."), measured);
+        Require(measured.Contains("1 without a final cost. Their cost is not known, so the reserved amount is counted: up to $5."), measured);
     }
 
     private static void StopInARecipeCouncil()
     {
         var fx = new Fixture();
         var consent = fx.PreviewAsync().GetAwaiter().GetResult().Consent;
+        // The amount just carries the first round, and two replies of it are as long as they can be.
+        decimal stop = CouncilModelTable.FirstRound(consent, Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText))!.Value;
         var plain = fx.Handler.Respond;
         fx.Handler.Respond = async (req, ct) =>
         {
             var reply = await plain(req, ct);
-            if (req.Provider != A) return reply;
-            string body = (await reply.Content.ReadAsStringAsync(ct)).Replace("\"output_tokens\":50", "\"output_tokens\":300000", StringComparison.Ordinal);
+            if (req.Provider == G) return reply;
+            string body = (await reply.Content.ReadAsStringAsync(ct)).Replace("put_tokens\":50", $"put_tokens\":{req.Limit}", StringComparison.Ordinal).Replace("completion_tokens\":50", $"completion_tokens\":{req.Limit}", StringComparison.Ordinal);
             return new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         };
-        var run = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 14 }).GetAwaiter().GetResult();
+        var run = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = stop }).GetAwaiter().GetResult();
         Require(fx.Handler.Seen.All(r => r.Stage == "open") && fx.Handler.Seen.Count == 3, "A recipe council went on without the money for a round.");
         Require(CouncilDesignReview.Events(run.Report).Any(e => e.StartsWith("Stopped at your limit of $", StringComparison.Ordinal)), "The result does not say that it stopped.");
         Equal("WING-COUNCIL-USAGE", CodeOf(() => fx.Council.RunDetailedAsync(fx.PreviewAsync().GetAwaiter().GetResult().Consent with

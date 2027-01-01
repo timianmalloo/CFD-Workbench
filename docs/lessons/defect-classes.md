@@ -5300,6 +5300,11 @@ checks every retained size against its log and matches each trace mesh to its wa
   each end goes through one function that starts the clock (`Ends`), and who counts first asks `CountOrRefuseAsync`. The check is now
   a grid: each wire, each place in the stream, each thing that can come there, and a connection that closes or stays open
   (`CouncilSequence_Grid_*`).
+- **A seventh read turned the rule round.** Three more orders, one more damaged field, one more wait. Each mend had taken one wrong order out of an
+  open set. Now the set is closed: money is released only after the one order that is written down for a wire (`LlmWire`, `LlmTally`), a ledger line
+  has one closed schema, and a run is found by its consent and not in one field. The proof is a property over generated courses
+  (`CouncilOrder_*`): on the code before, 4,024 of 48,090 courses counted less than the true cost. Sign of this class: a second mend of the
+  same rule that adds a case. Then ask for the allowed set.
 
 
 ## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE

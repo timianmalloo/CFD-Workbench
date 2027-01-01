@@ -181,7 +181,7 @@ public static class CouncilModelTable
     {
         decimal sum = 0;
         int silent = 0, unpriced = 0, seen = 0;
-        bool noInput = false, disagreed = false;
+        bool noInput = false;
         foreach (var fact in facts.Where(f => f.Kind == "attempt" && f.Data.ValueKind == JsonValueKind.Object))
         {
             if (!fact.Data.TryGetProperty("costDollars", out var cost)) continue;
@@ -189,7 +189,6 @@ public static class CouncilModelTable
             {
                 sum += cost.GetDecimal();
                 noInput |= fact.Data.TryGetProperty("costIsAtMost", out _);
-                disagreed |= fact.Data.TryGetProperty("usageDisagreed", out _);
             }
             else if (cost.ValueKind == JsonValueKind.String && cost.GetString() == NoPrice) unpriced++;
             else if (cost.ValueKind == JsonValueKind.String) silent++;
@@ -200,9 +199,9 @@ public static class CouncilModelTable
         string[] left = [.. new[] { silent == 0 ? "" : $"{silent} without a final cost", unpriced == 0 ? "" : $"{unpriced} of a model whose price is not known" }.Where(s => s.Length > 0)];
         decimal more = facts.LastOrDefault(f => f.Kind == "terminal") is { Data.ValueKind: JsonValueKind.Object } end && end.Data.TryGetProperty("mayBeBilledDollars", out var rest) &&
             rest.ValueKind == JsonValueKind.Number ? rest.GetDecimal() : 0;
-        return $"Measured cost: {Measured(sum, noInput || disagreed)} at list prices." + (noInput ? " A provider left out the size of the input, so the highest possible input is counted." : "") +
-            (disagreed ? " A provider gave two different counts for one reply, so the higher one is counted." : "") + (left.Length == 0 ? "" : $" Not in it: requests, {string.Join(" and ", left)}" +
-            (more > 0 ? $"; they may have cost up to {DollarsUp(more)}." : "."));
+        return $"Measured cost: {Measured(sum, noInput)} at list prices." + (noInput ? " A provider left out the size of the input, so the highest possible input is counted." : "") +
+            (left.Length == 0 ? "" : $" Not in it: requests, {string.Join(" and ", left)}" +
+            (more > 0 ? $". Their cost is not known, so the reserved amount is counted: up to {DollarsUp(more)}." : "."));
     }
 
     public static string Dollars(decimal value) => value >= 100

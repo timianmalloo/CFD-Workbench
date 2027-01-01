@@ -109,8 +109,8 @@ internal static partial class MultiModelRigorCouncilTests
     }
 
     /// <summary>What the purse gets back for a reply: dollars, or null when the reservation stands in full.</summary>
-    private static (decimal? Dollars, bool InputIsBound) Settled(Wire wire, LlmTransportResponse reply, int textBytes) =>
-        CouncilSettlement.Of(wire.Model, reply.Usage, textBytes) is { } s ? (s.Dollars, s.InputIsBound) : (null, false);
+    private static (decimal? Dollars, bool InputIsBound) Settled(Wire wire, LlmTransportResponse reply, int textBytes, decimal? reserved = null) =>
+        CouncilSettlement.Of(wire.Model, reply.Usage, textBytes, reserved) is { } s ? (s.Dollars, s.IsAtMost) : (null, false);
 
     private static void EverySubsetOfTheCounts()
     {
@@ -129,6 +129,8 @@ internal static partial class MultiModelRigorCouncilTests
                     var (dollars, bound) = Settled(wire, reply, bytes);
                     // Bit 1 is the output, bit 2 the thinking, which has a price of its own only when it stands beside the output.
                     bool output = (subset & 2) != 0 && (!wire.Beside || (subset & 4) != 0), input = (subset & 1) != 0;
+                    // Gemini gives its counts with the end word. Behind it they stand in no order that is written down.
+                    output &= shape != "later" || wire.Kind != G;
                     if (dollars < cost) wrong.Add($"{where}: settled {dollars} for a true cost of {cost}");
                     if ((dollars != null) != output) wrong.Add($"{where}: {(output ? "the counts were there and the reservation stands" : $"a missing count was settled with {dollars}")}");
                     if (output && input && dollars != cost) wrong.Add($"{where}: {dollars}, not the measured {cost}");

@@ -16,12 +16,10 @@ internal static partial class MultiModelRigorCouncilTests
 {
     private static void RunFaults()
     {
-        Check("CouncilSequence_Money_CountsNeverGoDown", CountsNeverGoDown);
         Check("CouncilSequence_Money_AnUnreadableLedgerIsNotEmpty", UnreadableLedger);
         Check("CouncilSequence_Stream_AWholeAnswerOutlivesItsConnection", WholeAnswerStays);
         Check("CouncilSequence_Grid_AnyEventAfterEveryEvent", AnyEventAfterEveryEvent);
         Check("CouncilSequence_Grid_ALateTextIsNotedAndChangesNothing", LateTextIsNoted);
-        Check("CouncilSequence_Money_IsFinalOnlyAfterAnEndInOrder", FinalOnlyAfterAnEndInOrder);
         Check("CouncilSequence_Money_AWholeReplyIsNeverPaidTwice", NeverPaidTwice);
         Check("CouncilSequence_Skip_AWholeAnswerOfADroppedModelCounts", DroppedBehindItsAnswer);
         Check("CouncilSequence_Ledger_AHalfWrittenLastLineIsSetAside", HalfWrittenLastLine);
@@ -32,52 +30,6 @@ internal static partial class MultiModelRigorCouncilTests
     }
 
     private static Wire WireOf(AssistantProviderKind kind) => Wires.First(w => w.Kind == kind);
-
-    /// <summary>A stream with one closing event for each entry of <paramref name="closings"/>.</summary>
-    private static string ManyClosings(Wire wire, string text, params int[][] closings)
-    {
-        string[] Frames(int[] counts) => WireStream(wire, wire.Whole, Counts(wire, 7, counts), text: text).Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
-        int at = wire.Name is "Anthropic" or "OpenAI responses" ? 2 : 1;
-        string[] all = Frames(closings[0]);
-        return string.Concat(all[..at].Concat(closings.Select(c => Frames(c)[at])).Concat(all[(at + 1)..]).Select(f => f + "\n\n"));
-    }
-
-    private static void CountsNeverGoDown()
-    {
-        var wrong = new List<string>();
-        foreach (var wire in Wires)
-        {
-            decimal Cost(int input, int output, int thinking) => CouncilModelTable.Find(wire.Model)!.Price(input, output + (wire.Beside ? thinking : 0));
-            void Settles(string name, string stream, decimal cost)
-            {
-                var (reply, _, bytes) = SendWire(wire, stream, stream: true);
-                var (dollars, _) = Settled(wire, reply, bytes);
-                if (!reply.Succeeded || dollars != cost) wrong.Add($"{wire.Name}, {name}: settled {dollars?.ToString() ?? "nothing"} for {cost} ({reply.ErrorCode ?? "ok"})");
-            }
-            int[] low = [1, 1, 1];
-            Settles("a lower second end", ManyClosings(wire, WireText, TrueCounts, low), Cost(900, 60_000, 40_000));
-            Settles("a higher second end", ManyClosings(wire, WireText, low, TrueCounts), Cost(900, 60_000, 40_000));
-            Settles("each count highest in another end", ManyClosings(wire, WireText, [900, 1, 1], [1, 60_000, 1], [1, 1, 40_000]), Cost(900, 60_000, 40_000));
-            Settles("an early count above the end", WireStream(wire, wire.Whole, Counts(wire, 7, low), early: TrueCounts), Cost(900, 60_000, 40_000));
-            // A later end that leaves a count out says that nobody knows the cost.
-            var (half, _, size) = SendWire(wire, ManyClosings(wire, WireText, TrueCounts, TrueCounts).Replace("\"" + wire.Fields[1] + "\":60000", "\"left_out\":0", StringComparison.Ordinal), stream: true);
-            if (Settled(wire, half, size).Dollars != null) wrong.Add($"{wire.Name}: ends without an output count settled a cost");
-        }
-        Require(wrong.Count == 0, $"{wrong.Count} wrong:\n" + string.Join("\n", wrong));
-
-        foreach (var kind in new[] { A, O, G, X })
-        {
-            var fx = new Fixture(FourSettings(), [A, O, G, X]);
-            var consent = NativeConsent(fx);
-            fx.Handler.Respond = (req, _) => Task.FromResult(req.Provider == kind && req.Stage == "open"
-                ? Stream(ManyClosings(WireOf(kind), Envelope(req, consent.Packet.PacketBlake3), TrueCounts, [1, 1, 1])) : SourceReply(req, consent.Packet.PacketBlake3, "A view.", ""));
-            var run = fx.Council.RunDetailedAsync(consent with { Accepted = true }).GetAwaiter().GetResult();
-            var attempt = AttemptsOf(run, fx.SeatId(kind), "open").Single();
-            Require(attempt.TryGetProperty("usageDisagreed", out var said) && said.GetBoolean(), $"{kind}: the record does not say that the counts disagreed.");
-            string text = CouncilModelTable.MeasuredText(run.Report.Facts)!;
-            Require(text.StartsWith("Measured cost: at most $", StringComparison.Ordinal) && text.Contains("two different counts"), $"{kind}: {text}");
-        }
-    }
 
     private static void UnreadableLedger()
     {
@@ -268,28 +220,6 @@ internal static partial class MultiModelRigorCouncilTests
         }
     }
 
-    private static void FinalOnlyAfterAnEndInOrder()
-    {
-        var wrong = new List<string>();
-        foreach (var wire in Wires)
-        {
-            int[] low = [1, 1, 1];
-            string all = ManyClosings(wire, WireText, low, TrueCounts);
-            string[] frames = all.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
-            int at = wire.Name is "Anthropic" or "OpenAI responses" ? 3 : 2;
-            string first = string.Concat(frames[..at].Select(f => f + "\n\n")), rest = string.Concat(frames[at..].Select(f => f + "\n\n"));
-            decimal cost = CouncilModelTable.Find(wire.Model)!.Price(900, 60_000 + (wire.Beside ? 40_000 : 0));
-            foreach (var (wait, dollars) in new (int, decimal?)[] { (200, cost), (3_500, null) })
-            {
-                var reply = SendContent(wire, new SlowContent((0, first), (wait, rest)), true).GetAwaiter().GetResult();
-                decimal? settled = reply == null ? -1 : Settled(wire, reply, 1_000).Dollars;
-                if (reply?.Succeeded != true || settled != dollars)
-                    wrong.Add($"{wire.Name}, the higher usage after {wait} ms: {reply?.ErrorCode ?? "ok"}, settled {settled?.ToString() ?? "nothing"} where {dollars?.ToString() ?? "the reservation"} stands");
-            }
-        }
-        Require(wrong.Count == 0, $"{wrong.Count} wrong:\n" + string.Join("\n", wrong));
-    }
-
     /// <summary>Parts that come at once, one read each; then the connection closes as it should, or stays open for ever.</summary>
     private static HttpContent Course(bool closes, params string[] parts) => closes
         ? new SlowContent([.. parts.Select(p => (0, p))]) : new SlowContent([.. parts.Select(p => (0, p)), (Timeout.Infinite, "")]);
@@ -441,7 +371,7 @@ internal static partial class MultiModelRigorCouncilTests
                 var running = fx.Council.RunDetailedAsync(consent with { Accepted = true });
                 Require(arrived.Wait(TimeSpan.FromSeconds(20)), "Setup: no request went out.");
                 Thread.Sleep(400);
-                if (!fx.Council.TrySkipSeat(kind)) wrong.Add($"{kind}, {(stream ? "stream" : "body")}: Setup: the model could not be dropped");
+                if (!Drop(fx, consent, kind)) wrong.Add($"{kind}, {(stream ? "stream" : "body")}: Setup: the model could not be dropped");
                 var run = running.GetAwaiter().GetResult();
                 string seat = fx.SeatId(kind), name = $"{kind}, {(stream ? "stream" : "body")}";
                 if (!run.Report.Facts.Any(f => f is { Kind: "model-answer", Stage: "open" } && f.Data.GetProperty("seat").GetString() == seat)) wrong.Add(name + ": the whole answer is lost");
@@ -498,7 +428,7 @@ internal static partial class MultiModelRigorCouncilTests
     private static void HalfWrittenLastLine()
     {
         using var disk = new DiskLedger();
-        string first = disk.Line(DiskLedger.Row("a", 5.25m)), outcome = disk.Line(DiskLedger.Row("a", 5.25m, 1.5m, "shown")), cost = "\"reservedDollars\":5.25";
+        string first = disk.Line(DiskLedger.Row("a", 5.25m)), outcome = disk.Line(DiskLedger.Row("a", 5.25m, 1.5m, "shown")), run = "\"councilRun\":\"r1\"";
         var wrong = new List<string>();
         void Is(string name, string text, decimal total, bool said = true)
         {
@@ -517,10 +447,9 @@ internal static partial class MultiModelRigorCouncilTests
         Is("the outcome without its settled sum", first + outcome[..(outcome.IndexOf(",\"settled", StringComparison.Ordinal) + 1)], 5.25m);
         Is("zeros, as after a power cut", first + new string('\0', 40), 5.25m);
         Is("only the line end is missing", first + outcome[..^1], 1.5m, said: false);
-        // The first row was cut: its amount counts when it stands there whole, and is never a part of itself.
-        int amount = first.IndexOf(cost, StringComparison.Ordinal) + cost.Length;
-        Is("the first row behind its amount", first[..(amount + 1)], 5.25m);
-        Is("the first row inside its amount", first[..(amount - 1)], 0);
+        // The first row was cut: its amount counts as soon as it stands there whole with its run. Before that its request never left.
+        int known = first.IndexOf(run, StringComparison.Ordinal) + run.Length;
+        for (int cut = 1; cut < first.Length - 1; cut++) Is($"the first row, cut at {cut}", first[..cut], cut >= known ? 5.25m : 0);
         // The next row stands on a line of its own, and the half line is kept.
         disk.Write(first + outcome[..90]);
         Equal(true, disk.Store.AppendAuditEntryAsync(DiskLedger.Row("b", 2, 1, "shown")).GetAwaiter().GetResult(), "No row could be written behind a half line.");
@@ -537,7 +466,7 @@ internal static partial class MultiModelRigorCouncilTests
     private static void OtherDamage()
     {
         using var disk = new DiskLedger();
-        string first = disk.Line(DiskLedger.Row("a", 5.25m)), outcome = disk.Line(DiskLedger.Row("a", 5.25m, 1.5m, "shown")), other = disk.Line(DiskLedger.Row("b", 2, 1, "shown"));
+        string first = disk.Line(DiskLedger.Row("a", 5.25m)), other = disk.Line(DiskLedger.Row("b", 2, 1, "shown"));
         var wrong = new List<string>();
         void Refuses(string name, string text, int line)
         {
@@ -547,12 +476,6 @@ internal static partial class MultiModelRigorCouncilTests
             else if (!refusal.Message.Contains(disk.Store.AuditPath, StringComparison.Ordinal) || !refusal.Message.Contains($"Line {line} ", StringComparison.Ordinal) || !refusal.Message.Contains("rename the file", StringComparison.Ordinal))
                 wrong.Add($"{name}: it does not say where and what to do: {refusal.Message}");
             if (File.ReadAllText(disk.Store.AuditPath) != text) wrong.Add($"{name}: the record was changed");
-        }
-        void Counts(string name, string text, decimal total)
-        {
-            disk.Write(text);
-            var (ledger, refusal) = disk.Next();
-            if (ledger?.Total != total) wrong.Add($"{name}: {ledger?.Total.ToString() ?? refusal!.Code} for {total}");
         }
         disk.Write(first[..80] + "\n" + other);
         if (disk.Next(preview: true).Refusal?.Code != "WING-COUNCIL-LEDGER-UNREADABLE") wrong.Add("a preview stood on a damaged record");
@@ -565,17 +488,6 @@ internal static partial class MultiModelRigorCouncilTests
         File.WriteAllBytes(disk.Store.AuditPath, noText);
         if (disk.Next().Refusal is not { } at || !at.Message.Contains("Line 1 ", StringComparison.Ordinal)) wrong.Add("bytes that are no text are not named");
         Refuses("a damaged last line with its line end", other + first[..80] + "\n", 2);
-        foreach (string bad in new[] { "\"5\"", "-1", "true", "1e999", "{}" })
-        {
-            string Broken(string line, string name, string value) => line.Replace($"\"{name}\":{value}", $"\"{name}\":{bad}", StringComparison.Ordinal);
-            string noAmount = Broken(first, "reservedDollars", "5.25"), noSum = Broken(outcome, "settledDollars", "1.5");
-            Require(noAmount != first && noSum != outcome, "Setup: no amount was replaced.");
-            Refuses($"set aside {bad}", other + noAmount, 2);
-            Refuses($"neither amount, {bad}", other + Broken(noSum, "reservedDollars", "5.25"), 2);
-            Counts($"settled {bad}", first + noSum, 5.25m);
-            Counts($"settled {bad} and its copy of what was set aside", first + Broken(noSum, "reservedDollars", "5.25"), 5.25m);
-            Counts($"set aside {bad} and a good outcome", noAmount + outcome, 1.5m);
-        }
         // The amounts of a running council are money too.
         disk.Write(first);
         string live = Path.Combine(disk.Folder, "council-live");

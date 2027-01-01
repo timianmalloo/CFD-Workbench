@@ -86,7 +86,7 @@ internal sealed class CouncilConsole : IProgress<CouncilProgressUpdate>
             : consent.Seats.ToList().FindIndex(s => s.ModelId.Value.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (index < 0 || index >= consent.Seats.Count) { Say($"No model {name} in this council."); return; }
         var seat = consent.Seats[index];
-        Say(council.TrySkipSeat(seat.ProviderKind) ? $"{seat.ModelId.Value} is skipped. The others go on."
+        Say(council.TrySkipSeat(consent.ConsentId, seat.ProviderKind) ? $"{seat.ModelId.Value} is skipped. The others go on."
             : $"{seat.ModelId.Value} was not skipped: it is not working now, or it is one of the last two models.");
     }
 

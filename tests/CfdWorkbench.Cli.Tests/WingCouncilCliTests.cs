@@ -695,8 +695,8 @@ internal static class WingCouncilCliTests
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
             AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) => inner.PreviewAsync(brief, seats, coordinator, seed, mode, ct);
-        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders() => [];
-        public bool TrySkipSeat(AssistantProviderKind provider) { Skipped = provider; skipped.TrySetResult(); return true; }
+        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders(string consentId) => [];
+        public bool TrySkipSeat(string consentId, AssistantProviderKind provider) { Skipped = provider; skipped.TrySetResult(); return true; }
 
         public async Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default)
         {
@@ -765,7 +765,7 @@ internal static class WingCouncilCliTests
         await SeedAsync(dir);
         var profile = (await new AssistantSettingsStore(dir).LoadSettingsAsync()).Settings.Providers.Single(p => p.ProviderKind == AssistantProviderKind.Anthropic);
         var out1 = new AssistantAuditEntry("request-1", DateTimeOffset.UtcNow, AssistantArea.Setup, AssistantProposalKind.WingStrategy, AssistantProviderKind.Anthropic,
-            AssistantEvalSuite.CanonicalizeEndpointOrigin(profile.EndpointUrl), profile.FrontierModelId, new string('b', 64), 9_000, "consented", "reserved", null, null, null, null) { ReservedDollars = 5.25m };
+            AssistantEvalSuite.CanonicalizeEndpointOrigin(profile.EndpointUrl), profile.FrontierModelId, new string('b', 64), 9_000, "consented", "reserved", null, null, null, null) { ReservedDollars = 5.25m, CouncilRun = "r1" };
         Require(await new AssistantSettingsStore(dir).ReserveRequestCreditAsync(out1, 50), "Setup: the row was not written.");
         // No stand-in engine: the preview comes from the engine that a person gets.
         async Task<(int Exit, string Text)> Preview(params string[] more)

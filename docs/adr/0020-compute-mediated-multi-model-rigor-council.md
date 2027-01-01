@@ -122,14 +122,18 @@ nobody closed. The decision above allowed no call to repair either. For a native
 - **Money.** The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set an amount in dollars;
   it is off by default. Before a request goes out, the most that it can cost is set aside. What is spent and what is set
   aside never pass the amount together. A request without a reported cost counts in full, and a repeat is judged when it
-  would go out. A count never goes down: when two events of one reply disagree, the higher count stands and the record says so. A cost is final only when the connection closed in order after the provider's own last mark, with the closing counts complete. In every other case the reservation stands in full, as "at most": a sum may be too high and never too low. Only the closing event settles a request, by one object that only the table
-  of the providers can make. It exists when that event holds the output count, and the thinking count where thinking is billed beside the
+  would go out. A cost is known only when the reply was, from its first event to the end of the connection,
+  the one order of events that is written down for its provider (`LlmWire`): which event may follow which, which one holds the end word, and
+  which one the closing counts, once and complete. Everything else, known or unknown, keeps the whole reservation: the cost is not known, and
+  the reserved amount is counted. So does a count that goes down, comes again with another value, is no count, or makes a cost above the
+  reservation. A provider whose real order is not in the table costs the person a count that is too high, never one that is too low. The
+  closing counts hold the output, and the thinking where it is billed beside the
   output. A missing input count is replaced by the highest input that the reservation assumed, and every sum that holds such a bound is
-  shown as "at most". So a settled sum is never below the true cost. Without the object the reservation stands in full. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another
+  shown as "at most". So a settled sum is never below the true cost. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another
   round, the council closes with what it has. The amount of each request is on disk before the request leaves, so a run
   that was cut off is named at the next start and counts toward a total for all runs. A run takes its whole amount in the store,
   under the lock of the store, before its first request, and gives the rest back when it ends. So two runs at once share one total.
-  It reads the earlier rows at that moment. Rows that cannot be read, a damaged line, or an amount that is not a number are an unknown cost and not none: no preview is made and no council starts under a total then, and the message names the file and the line. Only a last line without its line end, which a crash leaves, is set aside in a file of its own: its request counts with all that it had set aside, and the next preview says so once.
+  It reads the earlier rows at that moment. A line of the record has every field, each of its type and in its range, and no other field, or it is damaged. Rows that cannot be read, a damaged line, or an amount that is not a number are an unknown cost and not none: no preview is made and no council starts under a total then, and the message names the file and the line. Only a last line without its line end, which a crash leaves, is set aside in a file of its own: its request counts with all that it had set aside, unless the cut came before the amount was whole, when the request had not left. The next preview says so once.
   The total of a running council holds for every council that starts beside it, and one without an amount is refused. The other way
   round, a run with a total does not start beside a run without an amount.
 

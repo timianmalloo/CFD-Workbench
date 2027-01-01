@@ -1175,12 +1175,12 @@ public static class StudioWingCouncilTests
         public List<string> ReportedStages { get; } = [];
         public TaskCompletionSource<bool> EnteredRun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders() =>
+        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders(string consentId) =>
             mode == FakeCouncilMode.WaitUntilSlowSeatSkipped && SkippedProvider is null
                 ? [AssistantProviderKind.XaiGrok]
                 : [];
 
-        public bool TrySkipSeat(AssistantProviderKind provider)
+        public bool TrySkipSeat(string consentId, AssistantProviderKind provider)
         {
             if (mode != FakeCouncilMode.WaitUntilSlowSeatSkipped || SkippedProvider is not null)
                 return false;

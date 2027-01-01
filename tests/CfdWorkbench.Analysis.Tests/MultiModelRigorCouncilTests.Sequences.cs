@@ -17,7 +17,6 @@ internal static partial class MultiModelRigorCouncilTests
     private static void SequenceChecks()
     {
         Check("CouncilSequence_Money_AlmostSpentLetsNeitherOfTwoGoOut", AlmostSpent);
-        Check("CouncilSequence_Money_ARepeatIsJudgedAfterItsDelay", RepeatAfterTheDelay);
         Check("CouncilSequence_Money_AReplyWithoutUsageCountsInFull", ReplyWithoutUsage);
         Check("CouncilSequence_Money_TooLittleForTheFirstRoundIsSaidBeforeTheStart", TooLittleForTheStart);
         Check("CouncilSequence_Money_SpentAndReservedNeverPassTheAmount", NeverPassesTheAmount);
@@ -34,6 +33,7 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilWire_Ends_EveryProviderHasItsOwn", EveryEndOfEveryProvider);
         Check("CouncilWire_Keys_TheStoreTakesWhatTheScrubRemoves", AShortKeyIsNeverStored);
         RunFaults();
+        OrderChecks();
         Check("CouncilSequence_Crash_TheAmountIsOnDiskBeforeTheRequestAndCountsAtTheNextStart", CrashBetweenRequestAndReply);
     }
 
@@ -132,7 +132,7 @@ internal static partial class MultiModelRigorCouncilTests
         var preview = fx.PreviewAsync().GetAwaiter().GetResult();
         var run = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true });
         Require(parked.Wait(TimeSpan.FromSeconds(30)), "Setup: the closing request was not sent.");
-        Equal(true, fx.Council.TrySkipSeat(A));
+        Equal(true, Drop(fx, preview.Consent, A));
         var result = run.GetAwaiter().GetResult();
         Require(result.PickCandidateId == null && result.Outcome == CouncilOutcome.FellBackToT2 && result.Badge.Contains("Single-model"), $"One model gave a council's pick: {result.Outcome}, {result.Badge}");
 
@@ -244,31 +244,15 @@ internal static partial class MultiModelRigorCouncilTests
 
     private static void AlmostSpent()
     {
-        // The two opening replies cost 49.90 of 50 dollars. The next request of either model can cost more than the ten cents left.
+        // The amount just carries the first round, and the two opening replies use nearly all of it.
         var fx = new Fixture(FourSettings(), [A, O]);
         var consent = NativeConsent(fx);
-        fx.Handler.Respond = (req, _) => Task.FromResult(Used(req, consent.Packet.PacketBlake3, 0, req.Provider == A ? 1_200_000 : 47_500));
-        var run = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 50 }).GetAwaiter().GetResult();
+        fx.Handler.Respond = (req, _) => Task.FromResult(Used(req, consent.Packet.PacketBlake3, 0, req.Limit ?? 120_000));
+        decimal stop = CouncilModelTable.FirstRound(consent, Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText))!.Value;
+        var run = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = stop }).GetAwaiter().GetResult();
         Require(fx.Handler.Seen.Select(r => r.Stage).SequenceEqual(["open", "open"]), "A request went out that could pass the amount: " +
             string.Join(", ", fx.Handler.Seen.Select(r => $"{r.Provider} {r.Stage}")));
         Equal(2, run.Report.Facts.Count(f => f.Kind == "model-answer"), "What was paid for is kept.");
-    }
-
-    private static void RepeatAfterTheDelay()
-    {
-        // Anthropic fails and waits. In that pause the other model's reply uses the amount up. Only then is the repeat due.
-        using var pause = new ManualResetEventSlim();
-        var fx = new Fixture(FourSettings(), [A, O]);
-        var consent = NativeConsent(fx);
-        fx.OnDelay = () => { pause.Set(); return Task.Delay(1_500); };
-        fx.Handler.Respond = async (req, ct) =>
-        {
-            if (req.Provider == A) return new(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
-            await Task.Run(() => pause.Wait(TimeSpan.FromSeconds(20), ct), ct);
-            return Used(req, consent.Packet.PacketBlake3, 0, 1_200_000);
-        };
-        fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 50 }).GetAwaiter().GetResult();
-        Equal(1, fx.Handler.Seen.Count(r => r.Provider == A), "The repeat was allowed before its delay and never judged again.");
     }
 
     private static void ReplyWithoutUsage()
@@ -386,8 +370,8 @@ internal static partial class MultiModelRigorCouncilTests
         };
         var run = fx.Council.RunDetailedAsync(consent with { Accepted = true });
         Require(parked.Wait(TimeSpan.FromSeconds(20)), "Setup: nothing hangs.");
-        Require(fx.Council.GetSkippableProviders().Contains(A), "A model that never answers cannot be dropped.");
-        Equal(true, fx.Council.TrySkipSeat(A));
+        Require(Waiting(fx, consent).Contains(A), "A model that never answers cannot be dropped.");
+        Equal(true, Drop(fx, consent, A));
         Require(run.Wait(TimeSpan.FromSeconds(20)), "The council did not end.");
         var result = run.Result;
         Require(fx.Handler.Seen.All(r => r.Stage == "open"), "One model was asked to discuss with nobody.");
@@ -431,7 +415,7 @@ internal static partial class MultiModelRigorCouncilTests
         var preview = fx.PreviewAsync().GetAwaiter().GetResult();
         var run = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true });
         Require(parked.Wait(TimeSpan.FromSeconds(20)), "Setup: nothing hangs.");
-        Equal(true, fx.Council.TrySkipSeat(A));
+        Equal(true, Drop(fx, preview.Consent, A));
         Require(run.Wait(TimeSpan.FromSeconds(20)), "The council did not end.");
         Equal(CouncilOutcome.FellBackToT2, run.Result.Outcome, "One model's recipe, not a council's pick.");
         Require(run.Result.PickCandidateId == null && run.Result.Badge.Contains("Single-model"), run.Result.Badge);

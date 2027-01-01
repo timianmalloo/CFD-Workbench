@@ -737,17 +737,17 @@ internal static partial class MultiModelRigorCouncilTests
 
         // Wait for Seat A (coordinator) to enter Stage 1 (open) and block.
         Require(openParked.Wait(TimeSpan.FromSeconds(5)), "Seat A did not reach open stage hold");
-        var skippableAt3 = fx.Council.GetSkippableProviders();
+        var skippableAt3 = Waiting(fx, preview.Consent);
         Require(skippableAt3.Contains(A), $"Expected Seat A in GetSkippableProviders, got [{string.Join(",", skippableAt3)}]");
 
         // Skip slow coordinator seat A -> must return true, unblock Stage 1, and drop remaining seats to 2 (O and G).
-        Equal(true, fx.Council.TrySkipSeat(A), "TrySkipSeat(A) should succeed when 3 seats are active");
+        Equal(true, Drop(fx, preview.Consent, A), "TrySkipSeat(A) should succeed when 3 seats are active");
 
         // Wait for Stage 2 (collaborate) where only 2 seats remain (O and G): quorum floor MUST refuse skipping a 2nd seat!
         Require(collabParked.Wait(TimeSpan.FromSeconds(5)), "Seat O did not reach collaborate stage");
         // The human's rule (2026-12-31): any waiting model can be dropped, the last but one too. What then remains is one model's
         // opinion; CouncilSequence_Skip_* follows that to the result. Here O goes on, so that the council of two can end.
-        Require(fx.Council.GetSkippableProviders().Contains(O), "The last but one cannot be dropped while it works.");
+        Require(Waiting(fx, preview.Consent).Contains(O), "The last but one cannot be dropped while it works.");
         collabRelease.Set();
 
         var result = runTask.GetAwaiter().GetResult();

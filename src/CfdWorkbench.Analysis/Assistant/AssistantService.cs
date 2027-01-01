@@ -596,7 +596,7 @@ public sealed class AssistantService
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
         // From here on the request is paid for. Its cost and its answer are written down also when the person cancels now.
-        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview));
+        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview), prepared.ReservedDollars);
         if (!transportResponse.Succeeded)
         {
             string safeErrorMsg = ByokLlmTransport.ScrubSecrets(transportResponse.ErrorMessage, keyResult.Secret);
