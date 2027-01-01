@@ -182,7 +182,7 @@ If the first solve of work 11 is worthless, M1, M3 and M4 still go ahead. M2 wai
 | **M2** | **The closing-tip mesher in the product.** Your ellipse and gull mesh as drawn. Edges rounded by 0.04 mm, and the run says so | FR-376 | M1, a usable first solve |
 | **M3** | **One mesh for both solvers.** SU2 gets the mesh that OpenFOAM solves, and no longer Gmsh | FR-377 | M0 |
 | **M4** | **One trial of an unstructured mesher** on a blunt trailing edge. If it passes, it becomes the way for foils that are not lofts: fillets, tubercles, scans | FR-378 | M0 |
-| **M5** | **The campaign on Azure**, both solvers, over the classes, with the `ms-r6` solves in it | FR-379 | **your limit** |
+| **M5** | **The campaign on Azure**, both solvers, over the classes, with the `ms-r6` solves in it | FR-379 | M0 with both Azure proof runs passed. Limit: $500 (Ruling 444) |
 | **M6** | **A third layout for cut tips.** It serves the eight recipe outlines, which both meshers miss | FR-380 | the first solve, a trial with a stop rule |
 
 M1, M3 and M4 run side by side. Grok is the natural author for M4 and M5, with a reader from another model.
@@ -201,6 +201,8 @@ M1, M3 and M4 run side by side. Grok is the natural author for M4 and M5, with a
 **One doubt of mine.** The proposal puts the third layout (M6) near the end. It is the only step that helps our own recipe outlines, and those are what most people will draw first. There is a cheaper way: draw the recipes so that they turn into the tip, which the closing-tip mesher already keeps. I would decide between the two right after the first solve.
 
 ## 6. Your decisions
+
+**Answered on 1 January 2027, recorded in Ruling 444.** 1 yes. 2 and 5: $1,000 in Azure for January, at most $500 of it for M5, for investigations and not for CI. 3 yes, pushed without pull requests. 4 yes to both. 6 yes to the words and the roughness check; whose data may leave the laptop is not named, so none does. The Owner's own defaults for the gull, until you say otherwise: percent of the half span with mm beside it, measured at the leading edge. Rows 7 and 8 stay as they are. The table is the question as it was asked.
 
 | # | Question | My advice |
 |---|---|---|
