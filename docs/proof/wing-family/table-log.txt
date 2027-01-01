@@ -1,1 +1,2 @@
 first table: sha256 0a65ce9a42553dbe37de916c1dd90213401ffa968b75a8334b61c7f3fa88aef1
+table replaced: 0 better, 0 worse, reason docs/proof/wing-family/reason-surface.txt; the measure surface_mm was added, verdicts changed by it: none; sha256 1051441d8d23d70218e248cf0e954c606e9b908d4b61bd423a175a341eebcf8c after 0a65ce9a42553dbe37de916c1dd90213401ffa968b75a8334b61c7f3fa88aef1
