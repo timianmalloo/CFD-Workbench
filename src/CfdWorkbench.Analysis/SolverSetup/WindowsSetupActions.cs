@@ -56,15 +56,15 @@ public sealed class WindowsSetupActions : ISetupActions
     public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) =>
         WindowsSetupAdapters.RunWslImportStepAsync(distro, folder, imagePath, runner, cancellationToken, limit);
 
-    public async Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken)
+    public async Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken)
     {
-        // The executor removes only its own target, and only while WSL keeps its disk in setup's import folder: a slip upstream, a
-        // name re-created by hand or a run from another app root cannot reach another distro.
+        // The executor has just read setup's mark inside this Linux. Here once more: only the executor's own target, and only while WSL
+        // keeps its disk in setup's import folder, so a slip upstream or a run from another app root cannot reach another distro.
         if (!string.Equals(distro, options.DistroName, StringComparison.Ordinal))
             throw new Core.ContractError("SETUP-DISTRO-NAME", $"Setup removes only the distro it makes ('{options.DistroName}').");
         if (!SetupExecutor.SamePath(await DistroBasePathAsync(distro, cancellationToken).ConfigureAwait(false), options.ImportFolder))
             throw new Core.ContractError("SETUP-DISTRO-NOT-OURS", $"'{distro}' does not keep its disk in setup's folder, so setup does not remove it.");
-        return await WindowsSetupAdapters.UnregisterWslDistroAsync(distro, WorkingDirectory(), runner, cancellationToken).ConfigureAwait(false);
+        return await WindowsSetupAdapters.UnregisterWslDistroAsync(distro, WorkingDirectory(), limit, runner, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

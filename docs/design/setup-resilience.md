@@ -180,7 +180,7 @@ first even though rank 2 meets more people.
 - **Today.** Setup asks for 4 GB before the download (EX:595-597, **R**). A disk that fills during the download gives "The download
   did not match the tested file" (AD:142-145, **R**). With the image already there, no space is checked before the import
   (EX:592-593). The import error 0x80070070 becomes "could not create the private Linux" (**P**). When the notes of setup cannot be
-  written, the run ends with an error that no screen shows; see the open row at the end of section 4.
+  written, the run ends with an error that no screen shows (EX:945, UI:967-993, **R** that nothing catches it).
 - **Should.** One cause, `disk.low`, with the number of GB to free, at each of these places.
 - **Resume.** Yes after freeing space.
 - **Proof.** Adapter check with a stream that ends in a disk-full error; a check with a kept image and little space.
@@ -278,12 +278,15 @@ Each slice is red first, uses the stub computer, and changes no real computer.
 `WslReadiness.Judge` in Core answers Off, No answer, Restart needed or Ready. The window, the executor and the read-only check of an
 existing Linux all ask it.
 
-1. **Restart needed.** Setup's note of a restart holds for the whole boot in which it was written, whatever `wsl --status` says. Which boot
-   it is tells Windows' own boot number (`KUSER_SHARED_DATA.BootId`, "incremented for each boot attempt by the OS loader", **W**). It is no
-   time, so a changed clock does not move it. The window writes the note when it shows the screen; the executor when it stops there.
+1. **Restart needed.** Setup's note of a restart holds until Windows has shown that it restarted. No clock is asked. Two things must show:
+   Windows' own boot number is another one (`KUSER_SHARED_DATA.BootId`, "incremented for each boot attempt by the OS loader", **W**), **and**
+   either Windows waits for no restart, or it has been running for a shorter time than it already had in the boot of the note. Fast startup,
+   sleep and hibernation do not bring that time back to the start (**I** for fast startup; the row below proves it). So the number alone can delay a Ready, but never pass over a restart that
+   is still to come. The window writes the note when it shows the screen; the executor when it stops there.
 2. **WSL turned on by hand, without a note.** Windows' "restart pending" sign asks for a restart, unless a WSL 2 Linux exists, which only a
    working WSL can have made. The sign can stay for ever, so it gets one restart. It asks again only after a look at which it was gone.
-3. **No answer.** Never treated as off, so Windows is asked for nothing. An earlier Ready stays.
+3. **Not confirmed.** WSL gave no answer, or an error. It is off only where it is not installed, which its service tells. Not confirmed is
+   never Ready and never off: Windows is asked for nothing, and the tests stay valid until a look is answered again.
 4. **Ready** needs exit code 0 and Windows' virtual machine service. If the service is missing, the window names it and step 1 adds it before
    the download.
 
@@ -295,39 +298,50 @@ default version is not used: setup imports with `--version 2` and then accepts o
 What was done and tested in a Linux counts until a look finds that Linux gone, turned into WSL 1, or WSL off. A Linux of the same name that is
 made anew is tested anew.
 
+### What setup removes
+
+Only a Linux that it can prove, now, to have made. At the import setup writes a random id inside the Linux (`/etc/cfd-workbench-setup-id`) and
+keeps the same id in its record. Right before a removal it reads the id again. With no id, another id or no answer nothing is removed and
+nothing is installed; the window says so, and Technical details shows how the person removes it. A folder is deleted only when it is empty.
+An old record and a path are no proof: a person may have made their own Linux of the same name in the same folder since.
+
+- The import and its id are one unit, so a Stop takes effect after both. If the app is killed in between, nobody can prove whose that Linux is,
+  and the person removes it.
+- A Linux that an earlier version made holds no id. It is used as before, and only the person removes it.
+
 ### After a failure
 
 The button looks at the computer again and then runs the step that failed, and no other. If the person had started all remaining steps,
 the button says "Try again and go on with the remaining steps". The look itself starts and tests no solver. With firmware steps on the
-screen it only looks. Closing setup during the look ends it, and nothing starts.
+screen it only looks. Stop, or closing setup, ends the whole plan: it is looked at before every step.
 
 An interrupted package install is repaired once and tried once more. An outdated package list is refreshed, checked against the pins again, and
-tried once more. If the repair fails, the failure offers "Remove what setup installed"; setup removes no Linux of an earlier run by itself
+tried once more. (After "404 Not Found" and a refreshed list the install is called a second time; the first call installed nothing.) If the
+repair fails, the failure offers "Remove what setup installed"; setup removes no Linux of an earlier run by itself
 (Ruling 340).
 
 ### Waiting (the product owner, 2026-12-31)
 
 Where a person looks on, no clock ends anything. After five seconds the window says what is awaited and for how long, on every screen, with
-Stop. A download without data also shows its size so far and offers "Try again", which goes on from what is here if the server allows it. It
-goes on by itself when data comes. The whole file is checked against its pin at the end, the kept part included.
+Stop. What cannot be stopped half-way, the import and the removal of a Linux, says so and shows no Stop. A download without data also shows its size so far and offers "Try again", which goes on from what is here if the server allows it. It
+goes on by itself when data comes. The whole file is checked against its pin at the end, the kept part included. If every byte is here already,
+it is checked and used without asking the server.
 
-Time limits stay in two places: where nobody can see the wait (the look at the start of the app, the console with `--json`), and on the removal
-of a Linux, which cannot be stopped half-way.
+Time limits stay where nobody can see the wait (the look at the start of the app, the console with `--json`), and on two short calls that no
+Stop reaches: writing setup's id, and reading it before a removal.
+
+### Notes that cannot be written
+
+Setup starts nothing without its note. If the drive is full, the window says which drive and how many GB setup needs there. If the folder may
+not be written to, it says that. The console prints the same line.
 
 ### Beliefs carried in the code
 
-- `assume:` a shutdown with fast startup keeps the boot number, because it brings the same kernel back. If false, setup takes it for a restart.
+- **To be proved (row):** a shutdown with fast startup keeps the boot number, and the fixed address `0x7FFE02C4` holds it on x64 too. Read so
+  far: this ARM64 computer, where it equals the number in the registry. Proof: one shutdown with fast startup and one restart on an x64 and on
+  an ARM64 computer, each with the number and the running time before and after. Until then nothing rests on it alone.
 - WSL turned on by hand, not restarted, with the service present and no pending sign, reads as Ready. The import then fails with its error; it
   does not loop. Only a computer that never had WSL can show whether this state exists.
-
-### Open: the disk is so full that setup cannot write its own notes
-
-| | |
-|---|---|
-| **Where** | `SetupFactStore.Append` (`SetupFactStore.cs:43-44`) throws. `SetupExecutor.RunAsync` records each outcome outside its `try` (`SetupExecutor.cs:371-425`), and `SolverSetupView.DriveAsync` has a `finally` but no `catch` (`SolverSetupView.axaml.cs:967-993`). A click also records its consent first (`SolverSetupView.axaml.cs:889`), before any `try`. |
-| **The person sees** | The step stops and nothing says why; on the click itself the error reaches the window's event loop. **R**; not tried on a full disk. |
-| **Should** | "Setup cannot write its notes: this drive is full", with the GB to free, and the step can start again. |
-| **Proof** | A window check with a store that cannot be written. |
 
 ## 5. A computer to prove it on
 

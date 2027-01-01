@@ -38,6 +38,9 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_PendingRestartOfWindows_AsksForOneRestart_InTheWindow", CheckOneRestartInTheWindow);
         DesktopChecks.Check("SolverSetup_TryThisStepAgain_NoOtherStepRuns_AndNoneTwice", CheckRetryRunsNothingElse);
         DesktopChecks.Check("SolverSetup_ClosedWhileTheRetryLooks_StartsNothing", CheckCloseEndsPendingRetry);
+        DesktopChecks.Check("SolverSetup_ClosedDuringADownload_NoLaterStepStarts", CheckCloseEndsThePlan);
+        DesktopChecks.Check("SolverSetup_NotesCannotBeWritten_SaysSoAndWhatToDo", CheckNotesCannotBeWritten);
+        DesktopChecks.Check("SolverSetup_RemoveRefused_SaysWhy_AndShowsHowToDoItYourself", CheckRemoveRefused);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
         DesktopChecks.Check("SolverSetup_LicenceReadiness_ReachesWindowsUia", CheckLicenceReadinessReachesUia);
@@ -1026,6 +1029,85 @@ public static class SolverSetupViewTests
         }
     }
 
+    private static void CheckCloseEndsThePlan()
+    {
+        string dir = NewScratchDir("slv-closeplan");
+        try
+        {
+            var world = new CfdWorkbench.Tests.Shared.SetupStubWorld { DownloadGate = new TaskCompletionSource() };
+            var service = new SolverSetupService(dir, new WorldProbe(world), setupActions: world,
+                executorOptions: new SetupExecutorOptions(dir, SetupExecutorOptions.ScratchPrefix + "desk-closeplan"));
+            using var controller = new WorkbenchController();
+            var host = new ShellHost(controller);
+            host.BindSolverSetup(service);
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                host.OpenSolverSetup();
+                Pump(host.SolverSetup.RunSurveyAsync());
+                Settle(window);
+                Click(Need<Button>(host.SolverSetup, "RunAllButton"));
+                Pump(world.DownloadReached.Task);
+                host.CloseSolverSetup();
+                world.DownloadGate.SetResult();
+                Pump(host.SolverSetup.CurrentRun!);
+                Require(!world.Calls.Any(c => c.StartsWith("import ", StringComparison.Ordinal)), "setup was closed during the download, so no later step may start: " + string.Join("; ", world.Calls));
+                Require(host.SolverSetup.LastRunOutcome == SetupRunOutcome.Cancelled, $"the plan ended: {host.SolverSetup.LastRunOutcome}");
+            }
+            finally { window.Close(); }
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    private static void CheckRemoveRefused()
+    {
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld(), (world, _, view, window) =>
+        {
+            void Press(string button) { Click(Need<Button>(view, button)); Pump(view.CurrentRun!); Settle(window); }
+            Press("RunAllButton");
+            Need<Expander>(view, "TermsExpander").IsExpanded = true;
+            Settle(window);
+            Press("RunAllButton");
+            Require(view.ViewModel.Screen == SetupScreenKind.Ready, $"positive control: {view.ViewModel.Screen}");
+            string name = world.DistroNames().Single();
+            world.ReplaceByHand(name, sameFolder: true);
+            Press("RemoveInstalledButton");
+            Require(world.Unregistered.Count == 0 && NeedText(view, "ReportReceiptText") == SetupRunCopy.NotProven(name), "it says why: " + NeedText(view, "ReportReceiptText"));
+            var details = Need<Expander>(view, "TechnicalDetailsExpander");
+            Require(details is { IsEffectivelyVisible: true, IsExpanded: true } && NeedText(view, "TechnicalCommandText") == SetupCommands.RemoveYourself(name),
+                "and how the person does it: " + NeedText(view, "TechnicalCommandText"));
+        });
+    }
+
+    private static void CheckNotesCannotBeWritten()
+    {
+        foreach (string button in new[] { "PrimaryActionButton", "RunAllButton" })
+        {
+            RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld(), (world, service, view, window) =>
+            {
+                File.SetAttributes(service.Store.FilePath, FileAttributes.ReadOnly);
+                try
+                {
+                    var fault = Record(() =>
+                    {
+                        Click(Need<Button>(view, button));
+                        Pump(view.CurrentRun ?? Task.CompletedTask);
+                    });
+                    Settle(window);
+                    Require(fault is null, $"{button}: no error reaches the window's event loop: {fault?.GetType().Name}");
+                    Require(NeedText(view, "ReportReceiptText").StartsWith("Setup cannot write its notes", StringComparison.Ordinal), $"{button}: it says so: {NeedText(view, "ReportReceiptText")}");
+                    Require(!world.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal)), $"{button}: nothing is started without its note");
+                }
+                finally { File.SetAttributes(service.Store.FilePath, FileAttributes.Normal); }
+                Click(Need<Button>(view, button));
+                Pump(view.CurrentRun!);
+                Settle(window);
+                Require(world.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal)), $"{button}: and it starts when the notes can be written");
+            });
+        }
+    }
+
     private static void CheckCloseEndsPendingRetry()
     {
         string dir = NewScratchDir("slv-close");
@@ -1312,7 +1394,7 @@ public static class SolverSetupViewTests
         public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) => throw Never("fetch");
         public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Never("elevate");
         public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) => throw Never("import");
-        public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken) => throw Never("unregister");
+        public Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken) => throw Never("unregister");
         public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Never("base path");
         public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Never("root");
         public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Never("identify");
@@ -1416,7 +1498,7 @@ internal sealed class NoRealSetupActions : ISetupActions
     public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
     public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) => throw Refused();
     public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
-    public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken) => throw Refused();
+    public Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();
     public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) => throw Refused();
     public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken) => throw Refused();
     public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) => throw Refused();

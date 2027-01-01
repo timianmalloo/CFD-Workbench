@@ -23,6 +23,8 @@ internal static class SolverSetupSelectorTests
         Check("SolverSetup_WslReadiness_NoClockChangeMovesTheRestartNote", ClockNeverMovesTheNote);
         Check("SolverSetup_WslReadiness_OldAnsweredNote_DoesNotHideALaterPendingRestart", LaterPendingRestart);
         Check("SolverSetup_Selector_ReadyEndsWhenANewerSurveyListsNoLinux_NotWhenItIsSilent", ReadyNeedsItsLinux);
+        Check("SolverSetup_WslReadiness_AChangedBootNumberAlone_NeverPassesAPendingRestart", BootNumberAloneProvesNothing);
+        Check("SolverSetup_Selector_AnUnconfirmedLook_IsNeverReady_AndVoidsNothing", UnconfirmedIsNotReady);
         Check("SolverSetup_Policy_ControlDictBannerArgvAndCleanEnv", LauncherPolicyRules);
         Check("SolverSetup_CopyLint_RejectsCommandsAndAllowsProse", CopyLintRules);
         Check("SolverSetup_ReportBuilder_StripsPiiAndCredentials", ReportBuilderZeroPii);
@@ -217,13 +219,48 @@ internal static class SolverSetupSelectorTests
         Equal(WslState.RestartNeeded, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, back with { RebootPending = true }, old));
     }
 
+    /// <summary>If a shutdown with fast startup should change the number, Windows' own sign is still set and no restart happened.</summary>
+    private static void BootNumberAloneProvesNothing()
+    {
+        var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
+        var after = MakeSurvey(SetupOs.Windows, 26100, SetupArch.X64) with { BootId = 8, RebootPending = true };
+        Equal(WslState.RestartNeeded, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, after, [RestartNote(t0), SetupFactEnvelope.ForSurvey(after)]));
+        Equal(WslState.RestartNeeded, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, after with { RebootPending = null }, [RestartNote(t0)]), "a sign that could not be read is no all-clear");
+        Equal(WslState.Ready, WslReadiness.Judge(RouteCatalogue.WinWslOpenFoamId, after with { RebootPending = false }, [RestartNote(t0)]), "another boot, and Windows waits for nothing");
+    }
+
+    private static void UnconfirmedIsNotReady()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
+        const string Linux = "cfdw-openfoam2512";
+        var good = MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64) with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true)] };
+        SetupFactEnvelope Chk(BackendCheckKind kind) => SetupFactEnvelope.ForCheck(new BackendCheckFact(
+            "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
+            kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null));
+        List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(good), Chk(BackendCheckKind.Identify), Chk(BackendCheckKind.Smoke)];
+        Equal(true, StepSelector.IsReady(route, facts), "positive control");
+        // WSL fails or is silent, and its list still names the Linux: nobody confirmed that it works.
+        var unsure = good with { WslAvailable = null };
+        facts.Add(SetupFactEnvelope.ForSurvey(unsure));
+        Equal(false, StepSelector.IsReady(route, facts), "a look that could not confirm is never Ready");
+        var state = StepSelector.DeriveSessionState(route, unsure, facts, "s1");
+        Equal("wsl.no-answer", state.CauseCode);
+        Equal(false, StepSelector.DeriveSolverStatus(route, unsure, facts, "s1").Readiness == SolverReadiness.Ready);
+        facts.Add(SetupFactEnvelope.ForSurvey(good));
+        Equal(true, StepSelector.IsReady(route, facts), "the next look confirms it, and nothing has to be tested again");
+    }
+
     private static void LaterPendingRestart()
     {
         var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
         string id = RouteCatalogue.WinWslOpenFoamId;
-        var after = MakeSurvey(SetupOs.Windows, 26100, SetupArch.X64) with { BootId = 8 };
+        // Windows had run for an hour in the boot of the note, and has run for a minute now: that is a restart.
+        var noted = MakeSurvey(SetupOs.Windows, 26100, SetupArch.X64) with { BootId = 7, RebootPending = true, UptimeMs = 3_600_000 };
+        var after = noted with { BootId = 8, RebootPending = false, UptimeMs = 60_000 };
         var pending = after with { RebootPending = true };
-        List<SetupFactEnvelope> facts = [RestartNote(t0), SetupFactEnvelope.ForSurvey(pending)];
+        List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(noted), RestartNote(t0), SetupFactEnvelope.ForSurvey(pending)];
+        Equal(WslState.RestartNeeded, WslReadiness.Judge(id, pending with { UptimeMs = 3_700_000 }, facts[..2]), "Windows ran on, as fast startup lets it: no restart, whatever the number says");
         Equal(WslState.Ready, WslReadiness.Judge(id, pending, facts), "the sign that never went away has had its one restart");
         facts.Add(SetupFactEnvelope.ForSurvey(after));
         Equal(WslState.Ready, WslReadiness.Judge(id, after, facts));
@@ -248,7 +285,7 @@ internal static class SolverSetupSelectorTests
         SetupSessionState After(HostSurveyFact survey) => StepSelector.DeriveSessionState(route, survey, [.. ready, SetupFactEnvelope.ForSurvey(survey)], "s1");
 
         Equal(SetupScreenKind.Ready, After(with2).Screen, "positive control: the Linux is there");
-        Equal(SetupScreenKind.Ready, After(with2 with { WslAvailable = null, WslDistros = [] }).Screen, "a silent WSL takes no Ready away");
+        Equal("wsl.no-answer", After(with2 with { WslAvailable = null, WslDistros = [] }).CauseCode, "a silent WSL confirms nothing, and says so");
         foreach (var (what, survey) in new[]
                  {
                      ("removed", with2 with { WslDistros = [] }), ("another Linux only", with2 with { WslDistros = [new WslDistroInfo("Ubuntu", "Stopped", 2, true)] }),

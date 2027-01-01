@@ -14,6 +14,7 @@ internal sealed class SetupStubWorld : ISetupActions
         public bool IndexUpdated;
         public bool Installed;
         public int Version = 2;
+        public string? Mark;
     }
 
     private readonly Dictionary<string, Distro> distros = new(StringComparer.OrdinalIgnoreCase);
@@ -44,7 +45,12 @@ internal sealed class SetupStubWorld : ISetupActions
     /// <summary>The WSL version an import makes, whatever it was asked for.</summary>
     public int ImportedVersion { get; set; } = 2;
     /// <summary>The person restarts Windows.</summary>
-    public void RestartWindows() => BootId++;
+    public void RestartWindows()
+    {
+        BootId++;
+        uptimeMs = 60_000;
+    }
+    private long uptimeMs = 3_600_000;
     /// <summary>The limit each call was given, in order.</summary>
     public List<TimeSpan> Limits { get; } = [];
     public long? Free { get; set; } = 200_000_000_000L;
@@ -90,7 +96,7 @@ internal sealed class SetupStubWorld : ISetupActions
         "survey-" + Guid.NewGuid().ToString("N")[..8], DateTimeOffset.UtcNow, SetupOs.Windows, "Windows 11", 26100, SetupArch.Arm64,
         Free, RebootPending, true, true, WslOn, WslOn ? DefaultVersion : null,
         distros.Select(d => new WslDistroInfo(d.Key, "Stopped", d.Value.Version, false)).ToList(), [], "Stub", WslBlockedByPolicy, false, 10,
-        VirtualMachineService, BootId);
+        VirtualMachineService, BootId, uptimeMs += 1000);
 
     /// <summary>A stop after the step's work landed: the run parks for ever, as a killed process would.</summary>
     private async Task Park(string step)
@@ -125,6 +131,8 @@ internal sealed class SetupStubWorld : ISetupActions
         verified.Add(destinationPath);
         if (TakeNameDuringDownload is { } taken) AddDistro(taken);
         progress?.Report(new DownloadProgress(pin.SizeBytes, pin.SizeBytes));
+        DownloadReached.TrySetResult();
+        if (DownloadGate is { } gate) await gate.Task;
         await Park("wsl.base.download");
         return new AdapterStepResult(true, null, "ok", BytesDownloaded: pin.SizeBytes);
     }
@@ -172,25 +180,38 @@ internal sealed class SetupStubWorld : ISetupActions
             : new AdapterStepResult(true, null, "ok", ExitCode: 0);
     }
 
-    public Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken)
+    public async Task<AdapterStepResult> UnregisterAsync(string distro, TimeSpan limit, CancellationToken cancellationToken)
     {
         Calls.Add("unregister " + distro);
+        Limits.Add(limit);
         Unregistered.Add(distro);
+        if (UnregisterGate is { } gate) await gate.Task;
         basePaths.Remove(distro);
-        return Task.FromResult(distros.Remove(distro)
+        return distros.Remove(distro)
             ? new AdapterStepResult(true, null, "ok", ExitCode: 0)
-            : new AdapterStepResult(false, "unknown", "not there", ExitCode: 1));
+            : new AdapterStepResult(false, "unknown", "not there", ExitCode: 1);
     }
 
     public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken) =>
         Task.FromResult(distros.ContainsKey(distro) && basePaths.TryGetValue(distro, out var path) ? path : null);
 
-    /// <summary>Someone removes setup's distro by hand and makes another of the same name elsewhere.</summary>
-    public void ReplaceByHand(string name)
+    /// <summary>Someone removes setup's distro by hand and makes another of the same name, elsewhere or in the very folder setup used.</summary>
+    public void ReplaceByHand(string name, bool sameFolder = false)
     {
+        string? folder = sameFolder ? basePaths[name] : null;
         distros.Remove(name);
         AddDistro(name);
+        if (folder is not null) basePaths[name] = folder;
     }
+
+    /// <summary>The Linux as an older version of the app made it: without a mark.</summary>
+    public void ForgetMark(string name) => distros[name].Mark = null;
+
+    /// <summary>The download ends when this does, whatever is cancelled meanwhile.</summary>
+    public TaskCompletionSource? DownloadGate { get; set; }
+    public TaskCompletionSource DownloadReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>The removal ends when this does, whatever is cancelled meanwhile.</summary>
+    public TaskCompletionSource? UnregisterGate { get; set; }
 
     public async Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -201,6 +222,8 @@ internal sealed class SetupStubWorld : ISetupActions
             if (a.Contains(';', StringComparison.Ordinal) || a.Contains("&&", StringComparison.Ordinal) || a == "-c" || a.EndsWith("/sh", StringComparison.Ordinal))
                 throw new InvalidOperationException("a shell-shaped argument: " + a);
 
+        if (argv.SequenceEqual(SetupCommands.ReadMark))
+            return d.Mark is null ? Result(1, "", "No such file or directory") : Result(0, d.Mark + "\n");
         if (argv.SequenceEqual(SetupCommands.ReadSourceList))
             return d.SourceList is null ? Result(1, "", "No such file") : Result(0, d.SourceList + "\n");
         if (argv.SequenceEqual(SetupCommands.IndexEntry))
@@ -221,6 +244,11 @@ internal sealed class SetupStubWorld : ISetupActions
             {
                 if (OpenPgpKey.PrimaryFingerprint(File.ReadAllBytes(windowsPath)) != RouteCatalogue.OpenFoamGpgFingerprint) return Result(1, "", "bad key");
                 d.Keyring = true;
+            }
+            else if (argv[5] == SetupCommands.MarkPath)
+            {
+                d.Mark = File.ReadAllText(windowsPath).Trim();
+                await Park("mark");
             }
             else if (argv[5] == SetupCommands.SourceListPath) d.SourceList = File.ReadAllText(windowsPath).Trim();
             else throw new InvalidOperationException("an unexpected destination: " + argv[5]);

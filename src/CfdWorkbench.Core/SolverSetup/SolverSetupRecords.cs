@@ -128,7 +128,8 @@ public sealed record WslDistroInfo(
 /// <summary>
 /// Append-only Host survey fact (docs/design/guided-solver-setup.md §2). <paramref name="VirtualMachineService"/> says whether Windows'
 /// virtual machine service, which WSL 2 runs on, is installed; <paramref name="BootId"/> is Windows' own number of this boot, which no
-/// change of the clock moves. Both are null in a fact stored before they were recorded.
+/// change of the clock moves; <paramref name="UptimeMs"/> is how long Windows has been running, which only a real restart brings back to
+/// the start. All are null in a fact stored before they were recorded.
 /// </summary>
 public sealed record HostSurveyFact(
     string FactId,
@@ -150,7 +151,8 @@ public sealed record HostSurveyFact(
     bool? ProxyDetected,
     long DurationMs,
     bool? VirtualMachineService = null,
-    long? BootId = null);
+    long? BootId = null,
+    long? UptimeMs = null);
 
 /// <summary>Append-only per-step Consent fact (A5.10, DR-SETUP-5).</summary>
 public sealed record ConsentRecordFact(
@@ -167,6 +169,7 @@ public sealed record ConsentRecordFact(
 /// Append-only Environment step attempt fact (<c>environment.step</c>). <see cref="Target"/> names what the step acted on (the WSL
 /// distro, or the cached file), so the executor can tell what setup made from what it found (Ruling 340); null on older facts.
 /// <see cref="Message"/> is the plain outcome line the window and the console both show. <see cref="BootId"/> is the boot the step ran in.
+/// <see cref="Mark"/> is the random id an import writes inside the Linux it makes: only a Linux that holds it now is setup's to remove.
 /// </summary>
 public sealed record EnvironmentStepFact(
     string FactId,
@@ -186,7 +189,8 @@ public sealed record EnvironmentStepFact(
     long? DurationMs,
     string? Target = null,
     string? Message = null,
-    long? BootId = null);
+    long? BootId = null,
+    string? Mark = null);
 
 /// <summary>Append-only Install acceptance fact (Type-2 by install identity hash; DR-SEC-1 A).</summary>
 public sealed record InstallAcceptanceFact(

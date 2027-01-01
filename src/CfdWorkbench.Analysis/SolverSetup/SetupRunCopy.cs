@@ -44,6 +44,17 @@ public static class SetupRunCopy
     public const string ForTest = "the test run to finish";                                                                         // COPY-2763
     public const string ForRemoval = "Windows to remove the private Linux";                                                         // COPY-2763
 
+    public const string NotProvenFormat =
+        "Setup cannot prove that it made {0}, so it leaves it as it is. If you do not need it, Technical details shows how to remove it yourself."; // COPY-2766
+    public const string HeldFormat = "Waiting for {0}: {1} seconds so far. This cannot be stopped half-way.";                     // COPY-2767
+    public const string NotesDiskFullFormat = "Setup cannot write its notes: drive {0} is full. Setup needs {1} GB free there. Free some space, then try again."; // COPY-2768
+    public const string NotesDeniedFormat = "Setup cannot write its notes in its folder on drive {0}. Check that the folder may be written to, then try again."; // COPY-2769
+
+    public static string NotProven(string distro) => string.Format(CultureInfo.InvariantCulture, NotProvenFormat, distro);
+    public static string Held(string what, int seconds) => string.Format(CultureInfo.InvariantCulture, HeldFormat, what, seconds);
+    public static string NotesDiskFull(string drive, long neededBytes) => string.Format(CultureInfo.InvariantCulture, NotesDiskFullFormat, drive,
+        Math.Ceiling(neededBytes / 1e9).ToString("0", CultureInfo.InvariantCulture));
+    public static string NotesDenied(string drive) => string.Format(CultureInfo.InvariantCulture, NotesDeniedFormat, drive);
     public static string Waiting(string what, int seconds) => string.Format(CultureInfo.InvariantCulture, WaitingFormat, what, seconds);
     public static string NoData(int seconds, long bytes, long total) => string.Format(CultureInfo.InvariantCulture, NoDataFormat, seconds,
         Math.Round(bytes / 1e6), Math.Round(total / 1e6));
@@ -72,7 +83,7 @@ public static class SetupRunCopy
     [
         AlreadyDone, WslTurnedOn, RestartNeeded, HandInstalledFormat, NameTakenFormat, DiskLowFormat, DiskUnknown, KeyMismatch,
         StoppedByYou, RemovedByRunFormat, DoneInFormat, DownloadedFormat, BusyElsewhere, NothingToRemove, RemovedFormat, NotMadeBySetupFormat,
-        WaitingFormat, NoDataFormat, WslPartMissing, ForWsl, ForWindows, ForImport, ForLinux, ForLock, ForIndex, ForPackages, ForRepair, ForKey,
+        NotProvenFormat, HeldFormat, NotesDiskFullFormat, NotesDeniedFormat, WaitingFormat, NoDataFormat, WslPartMissing, ForWsl, ForWindows, ForImport, ForLinux, ForLock, ForIndex, ForPackages, ForRepair, ForKey,
         ForStart, ForTest, ForRemoval
     ];
 }

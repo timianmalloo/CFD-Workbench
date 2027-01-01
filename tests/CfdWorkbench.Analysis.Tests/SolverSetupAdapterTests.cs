@@ -27,6 +27,9 @@ internal static class SolverSetupAdapterTests
         Check("SolverSetup_Download_SilentWhileWatched_SaysSo_TryAgainGoesOn_NoClockEndsIt", SilentDownloadWatched);
         Check("SolverSetup_Survey_SilentWslWhileWatched_WaitsUntilItAnswersOrStop", SilentWslWatched);
         Check("SolverSetup_BootId_IsTheNumberWindowsKeeps", BootIdIsWindowsOwn);
+        Check("SolverSetup_Survey_WslFails_IsNotConfirmed_OnlyAMissingWslIsOff", FailingWslIsNotOff);
+        Check("SolverSetup_Download_AllBytesHere_NotPromoted_IsCheckedAndUsed_WithoutTheServer", FullPartIsUsed);
+        Check("SolverSetup_FactStore_FullDisk_SaysWhereAndHowMuch", FullDiskSaysWhere);
         Check("SolverSetup_DownloadAndVerify_LoopbackHttpListener", LoopbackDownloadAndVerify);
         Check("SolverSetup_RouteParentMissing_CreatesOrRefusesBeforeCommand", RouteParentMissingRuling133);
     }
@@ -128,7 +131,7 @@ internal static class SolverSetupAdapterTests
                 (args, _, _) => Task.FromResult<(int, byte[])?>(args[0] == "--status"
                     ? (exitCode, Encoding.Unicode.GetBytes(line + "\r\n"))
                     : (0, Encoding.Unicode.GetBytes("  NAME    STATE    VERSION\r\n"))),
-                () => true).SurveyAsync(CancellationToken.None).GetAwaiter().GetResult() with { RebootPending = false };
+                () => true, wslInstalled: () => false).SurveyAsync(CancellationToken.None).GetAwaiter().GetResult() with { RebootPending = false };
             var on = Look(0);
             Equal("wsl.base.download", StepSelector.RailsNext(route, on, [SetupFactEnvelope.ForSurvey(on)]), line);
             var failed = Look(1);
@@ -156,7 +159,7 @@ internal static class SolverSetupAdapterTests
                 limits.Add(limit);
                 asked[args[0]] = asked.GetValueOrDefault(args[0]) + 1;
                 return Task.FromResult(answer(args[0], asked[args[0]]));
-            }, () => true).SurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+            }, () => true, wslInstalled: () => false).SurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
         }
         byte[] list = Encoding.UTF8.GetBytes("  NAME    STATE    VERSION\r\n* cfdw-openfoam2512    Stopped    2\r\n");
 
@@ -352,6 +355,73 @@ internal static class SolverSetupAdapterTests
         var held = Probe().SurveyAsync(stop.Token, new InlineProgress<SetupWait?>(_ => stop.Cancel()));
         try { held.WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult(); throw new InvalidOperationException("Stop did not end the look"); }
         catch (OperationCanceledException) { }
+    }
+
+    private static void FailingWslIsNotOff()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("SKIP SolverSetup_FailingWsl windows-only");
+            return;
+        }
+
+        byte[] list = Encoding.UTF8.GetBytes("  NAME    STATE    VERSION\r\n* cfdw-openfoam2512    Stopped    2\r\n");
+        foreach (var (installed, known) in new (bool?, bool?)[] { (true, null), (null, null), (false, false) })
+        {
+            var survey = new WindowsHostSurveyProbe((args, _, _) => Task.FromResult<(int, byte[])?>(args[0] == "--status" ? (1, []) : (0, list)),
+                () => true, () => true, Fast, () => installed).SurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Equal(known, survey.WslAvailable, $"status failed, WSL installed: {installed?.ToString() ?? "not known"}");
+        }
+    }
+
+    private static void FullDiskSaysWhere()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-notes-" + Guid.NewGuid().ToString("N"));
+        var survey = new HostSurveyFact("s", DateTimeOffset.UtcNow, SetupOs.Windows, "Windows 11", 26100, SetupArch.X64, 0, false, null, null, true, 2, [], [], null, false, null, 5);
+        string drive = Path.GetPathRoot(dir)!.TrimEnd('\\');
+        foreach (var (code, says) in new[]
+                 {
+                     (0x80070070, $"Setup cannot write its notes: drive {drive} is full. Setup needs 5 GB free there. Free some space, then try again."),
+                     (0x80070005, $"Setup cannot write its notes in its folder on drive {drive}. Check that the folder may be written to, then try again.")
+                 })
+        {
+            var store = new SetupFactStore(dir) { Write = (_, _) => throw new IOException("fault", unchecked((int)code)) };
+            try { store.Append(SetupFactEnvelope.ForSurvey(survey)); throw new InvalidOperationException("the fault was not told"); }
+            catch (SetupNotesException e) { Equal(says, e.Message); }
+        }
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+    }
+
+    private static void FullPartIsUsed()
+    {
+        byte[] file = Enumerable.Range(0, 3000).Select(i => (byte)(i * 7)).ToArray();
+        string sha = Convert.ToHexStringLower(SHA256.HashData(file));
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-full-" + Guid.NewGuid().ToString("N"));
+        string target = Path.Combine(dir, "image.wsl"), part = target + ".part";
+        try
+        {
+            Directory.CreateDirectory(dir);
+            // A real server answers 416 when it is asked to go on from the end.
+            Server Real() => new((_, from) => from is null
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(file) }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.RequestedRangeNotSatisfiable));
+            AdapterStepResult Get(Server server) => WindowsSetupAdapters.DownloadAndVerifyAsync(new Uri("https://example.invalid/image.wsl"), target, sha, file.Length, null,
+                CancellationToken.None, new HttpClient(server), Fast).WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult();
+            File.WriteAllBytes(part, file);
+            var none = Real();
+            Equal(true, Get(none).Succeeded);
+            Equal(0, none.From.Count, "every byte was here, so nothing is asked for");
+            Equal(true, File.Exists(target) && !File.Exists(part));
+
+            // As long as the file, but another one: loaded anew, once.
+            File.Delete(target);
+            File.WriteAllBytes(part, new byte[file.Length]);
+            var anew = Real();
+            Equal(true, Get(anew).Succeeded);
+            Equal(1, anew.From.Count, "one whole download");
+            Equal((long?)null, anew.From[0]);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
 
     /// <summary>The boot number read from Windows' shared page is the one its registry keeps, so the fixed address is the right one here.</summary>

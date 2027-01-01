@@ -126,6 +126,7 @@ public static class StepSelector
     /// </summary>
     public static bool IsReady(RouteDefinition route, IReadOnlyList<SetupFactEnvelope> facts)
     {
+        if (route.Id == RouteCatalogue.WinWslOpenFoamId && LatestLookCouldNotConfirm(facts)) return false;
         var (identify, smoke) = LatestChecks(route.Id, facts);
         if (identify is null || smoke is null) return false;
         if (!identify.Passed || !smoke.Passed) return false;
@@ -505,6 +506,20 @@ public static class StepSelector
             if (facts[i] is { Kind: SetupFactEnvelope.KindSurvey, Survey: { Os: SetupOs.Windows, WslAvailable: not null } seen } &&
                 !seen.WslDistros.Any(d => d.Version >= 2 && string.Equals(d.Name, linux, StringComparison.OrdinalIgnoreCase)))
                 return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The newest thing known about WSL is a look that got no answer or an error: whether the solver works is not confirmed, so it is not
+    /// Ready. The tests stay valid; the next look that is answered confirms them.
+    /// </summary>
+    private static bool LatestLookCouldNotConfirm(IReadOnlyList<SetupFactEnvelope> facts)
+    {
+        for (int i = facts.Count - 1; i >= 0; i--)
+        {
+            if (facts[i] is { Kind: SetupFactEnvelope.KindSurvey, Survey: { } look }) return look is { Os: SetupOs.Windows, WslAvailable: null };
+            if (facts[i] is { Kind: SetupFactEnvelope.KindCheck, Check: { Kind: BackendCheckKind.Smoke, Passed: true } }) return false;
+        }
         return false;
     }
 

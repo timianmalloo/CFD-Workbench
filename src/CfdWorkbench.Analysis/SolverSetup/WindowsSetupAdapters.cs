@@ -84,6 +84,20 @@ public static class WindowsSetupAdapters
         var parentOk = EnsureOwnedParentDirectory(destinationPath);
         if (!parentOk.Succeeded) return parentOk;
 
+        // Every byte may be here already, from a try that ended just before the file got its name: then nothing is asked of the server.
+        string full = destinationPath + ".part";
+        if (expectedSizeBytes is { } size && File.Exists(full) && new FileInfo(full).Length >= size)
+        {
+            bool same = new FileInfo(full).Length == size && string.Equals(
+                await Task.Run(() => SolverLauncher.ComputeFileSha256(full), cancellationToken).ConfigureAwait(false), expectedSha256, StringComparison.OrdinalIgnoreCase);
+            if (same)
+            {
+                File.Move(full, destinationPath, overwrite: true);
+                return new AdapterStepResult(true, null, "The file was complete; verified and stored.");
+            }
+            File.Delete(full);
+        }
+
         bool ownsClient = httpClient is null;
         var client = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         try
@@ -299,11 +313,11 @@ public static class WindowsSetupAdapters
 
     /// <summary>Unregisters one WSL distro by name (<c>wsl.exe --unregister</c>). Only the setup executor calls it, for a distro setup made.</summary>
     public static async Task<AdapterStepResult> UnregisterWslDistroAsync(
-        string distroName, string workingDirectory, IProcessRunner runner, CancellationToken cancellationToken)
+        string distroName, string workingDirectory, TimeSpan limit, IProcessRunner runner, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(distroName);
         var res = await runner.RunAsync(new ProcessRunRequest("wsl.exe", ["--unregister", distroName], workingDirectory,
-            WslEnvironment(workingDirectory), TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(2)), cancellationToken);
+            WslEnvironment(workingDirectory), limit, TimeSpan.FromSeconds(2)), cancellationToken);
         string excerpt = SetupReportBuilder.Redact(res.StandardOutput + "\n" + res.StandardError);
         return res.ExitCode == 0
             ? new AdapterStepResult(true, null, "Distro unregistered.", ExitCode: 0, OutputExcerpt: excerpt)

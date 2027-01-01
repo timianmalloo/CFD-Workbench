@@ -16,7 +16,7 @@ public enum WslState
 /// The one rule for whether WSL can be used (SETUP r1, docs/design/setup-resilience.md): the window, the executor and the read-only check
 /// all ask it. It reads no text of WSL's, which WSL translates; not WSL's default version, which setup never uses (it imports with
 /// <c>--version 2</c> and then checks the Linux it made); and no clock, which can be changed: whether Windows has restarted is told by
-/// Windows' own boot number.
+/// Windows' own boot number, together with a second sign.
 /// </summary>
 public static class WslReadiness
 {
@@ -37,9 +37,9 @@ public static class WslReadiness
         {
             if (signAsks) return WslState.RestartNeeded;
         }
-        else if (facts[at].Step!.BootId is { } noted && survey.BootId is { } now)
+        else if (facts[at].Step!.BootId is { } noted && survey.BootId is not null)
         {
-            if (noted == now) return WslState.RestartNeeded;
+            if (!Restarted(facts, at, noted, survey)) return WslState.RestartNeeded;
             // The sign can stay for ever, so it gets one restart: it asks again only after a look at which it was gone.
             if (signAsks && SignWasGoneAfter(facts, at, noted)) return WslState.RestartNeeded;
         }
@@ -58,6 +58,20 @@ public static class WslReadiness
         ArgumentNullException.ThrowIfNull(survey);
         int at = LatestNote(routeId, facts);
         return at >= 0 && facts[at].Step!.BootId == survey.BootId;
+    }
+
+    /// <summary>
+    /// Whether Windows has restarted since the note. Another boot number alone does not prove it: it is not shown yet that a shutdown with
+    /// fast startup keeps the number. So a look since then must also have found that Windows waits for no restart, or that Windows had
+    /// been running for a shorter time than it already had in the boot of the note, which fast startup, sleep and hibernation do not do.
+    /// Where neither shows, setup asks once more: that delays, and never passes over a restart that is still to come.
+    /// </summary>
+    private static bool Restarted(IReadOnlyList<SetupFactEnvelope> facts, int at, long noted, HostSurveyFact survey)
+    {
+        long? ran = facts.Where(f => f.Kind == SetupFactEnvelope.KindSurvey && f.Survey?.BootId == noted).Max(f => f.Survey!.UptimeMs);
+        bool Shows(HostSurveyFact look) => look.BootId is { } boot && boot != noted &&
+            (look.RebootPending == false || (look.UptimeMs is { } up && ran is { } before && up < before));
+        return Shows(survey) || facts.Skip(at + 1).Any(f => f is { Kind: SetupFactEnvelope.KindSurvey, Survey: { } look } && Shows(look));
     }
 
     private static bool SignWasGoneAfter(IReadOnlyList<SetupFactEnvelope> facts, int at, long noted)

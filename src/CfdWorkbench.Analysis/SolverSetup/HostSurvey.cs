@@ -90,14 +90,17 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
     private readonly Func<string[], TimeSpan, CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl;
     private readonly Func<bool?> virtualMachineService;
     private readonly Func<bool?> linuxRegistered;
+    private readonly Func<bool?> wslInstalled;
     private readonly SetupPace pace;
 
     public WindowsHostSurveyProbe() : this(RunReadOnlyWslAsync, ReadVirtualMachineService) { }
 
     /// <summary>A check gives WSL's answers, the service's presence and whether any Linux is registered; the rest is read from this computer.</summary>
     internal WindowsHostSurveyProbe(Func<string[], TimeSpan, CancellationToken, Task<(int ExitCode, byte[] RawOut)?>> wsl, Func<bool?> virtualMachineService,
-        Func<bool?>? linuxRegistered = null, SetupPace? pace = null)
+        Func<bool?>? linuxRegistered = null, SetupPace? pace = null,
+        Func<bool?>? wslInstalled = null)
     {
+        this.wslInstalled = wslInstalled ?? ReadWslInstalled;
         this.linuxRegistered = linuxRegistered ?? ReadLinuxRegistered;
         this.pace = pace ?? SetupPace.Normal;
         this.wsl = wsl;
@@ -142,8 +145,9 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             var statusRun = await AskAsync(["--status"], watcher, cancellationToken);
             if (statusRun is not null)
             {
-                // The exit code only: WSL translates every line it prints here.
-                wslAvailable = statusRun.Value.ExitCode == 0;
+                // The exit code only: WSL translates every line it prints here. An error of a WSL that is installed says that something is
+                // wrong, not that WSL is off; it is off only where it is not installed.
+                wslAvailable = statusRun.Value.ExitCode == 0 ? true : wslInstalled() == false ? false : null;
                 if (wslAvailable == true) wslDefaultVersion = ReadWslDefaultVersion();
             }
 
@@ -182,7 +186,8 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
             ProxyDetected: null,
             DurationMs: sw.ElapsedMilliseconds,
             VirtualMachineService: virtualMachineService(),
-            BootId: ReadBootId());
+            BootId: ReadBootId(),
+            UptimeMs: Environment.TickCount64);
     }
 
     private async Task<(int ExitCode, byte[] RawOut)?> AskAsync(string[] args, IProgress<SetupWait?>? watcher, CancellationToken ct)
@@ -196,14 +201,30 @@ public sealed class WindowsHostSurveyProbe : IHostSurveyProbe
     /// Windows' number of this boot ("incremented for each boot attempt by the OS loader": KUSER_SHARED_DATA.BootId, ntddk.h), read from the
     /// page Windows shows every process at a fixed address, on x64 and ARM64 alike. It is no time, so a changed clock does not move it.
     /// assume: a shutdown with fast startup brings the same kernel back and so keeps the number, which is right, for it is no restart
-    /// (inferred: the page belongs to the kernel that is saved and restored). If false, setup takes such a shutdown for a restart; the
-    /// virtual machine service and Windows' pending sign still stand before a false Ready.
+    /// (inferred: the page belongs to the kernel that is saved and restored). Nothing rests on it: the number alone never shows a restart
+    /// (<see cref="WslReadiness"/>). It is checked against the registry's copy on this ARM64 computer only.
     /// </summary>
     internal static long? ReadBootId()
     {
         if (!OperatingSystem.IsWindows()) return null;
         uint id = unchecked((uint)Marshal.ReadInt32((nint)0x7FFE_02C4));
         return id == 0 ? null : id;
+    }
+
+    /// <summary>Whether WSL is installed: its service, of today's WSL or of the older one that came with Windows. Null when it cannot be read.</summary>
+    private static bool? ReadWslInstalled()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var today = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WslService", writable: false);
+            using var older = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LxssManager", writable: false);
+            return today is not null || older is not null;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Whether WSL's own record names any Linux of this user; null when it cannot be read.</summary>

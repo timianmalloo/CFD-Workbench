@@ -230,6 +230,8 @@ internal static class SolverSetupVerb
             {
                 foreach (var r in result.Steps)
                     await output.WriteLineAsync(StepLine(r));
+                if (result.Steps.Any(r => r.CauseCode == "wsl.name-taken"))
+                    await output.WriteLineAsync("To remove it yourself: " + SetupCommands.RemoveYourself(options.DistroName));
                 await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Setup: {result.Outcome} in {result.TotalMs} ms."));
             }
             return result.Outcome switch
@@ -239,6 +241,11 @@ internal static class SolverSetupVerb
                 SetupRunOutcome.Cancelled => 130,
                 _ => 1
             };
+        }
+        catch (SetupNotesException e)
+        {
+            await output.WriteLineAsync(e.Message);
+            return 1;
         }
         catch (Core.ContractError err)
         {
