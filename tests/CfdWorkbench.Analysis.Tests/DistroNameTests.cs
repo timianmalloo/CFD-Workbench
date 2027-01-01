@@ -94,7 +94,7 @@ internal static class DistroNameTests
         Equal(imported, distro, "runs use the distro the setup imported");
 
         // And the setup itself treats its own distro as imported.
-        Assert(StepSelector.IsStepDone(Route, "wsl.base.import", survey, [], null), "the setup sees its imported distro as done");
+        Assert(StepSelector.IsStepDone(Route, "wsl.base.import", survey, [], _ => new RegistrationNow(false, null), null), "the setup sees its imported distro as done");
     }
 
     private static void CandidateOrder()
@@ -106,7 +106,7 @@ internal static class DistroNameTests
         Equal((default(CfdSubstrateRefusal?), ThisLaptopDistro),
             RunDecides(Survey(SetupArch.Arm64, new WslDistroInfo("Ubuntu-24.04", "Stopped", 2, true), Wsl2(ThisLaptopDistro))),
             "this laptop's -arm64 distro keeps qualifying with no reinstall");
-        Assert(StepSelector.IsStepDone(Route, "wsl.base.import", Survey(SetupArch.Arm64, Wsl2(ThisLaptopDistro)), [], null),
+        Assert(StepSelector.IsStepDone(Route, "wsl.base.import", Survey(SetupArch.Arm64, Wsl2(ThisLaptopDistro)), [], _ => new RegistrationNow(false, null), null),
             "the setup does not ask this laptop to import again");
 
         // Both exist: the neutral name is tried first.
@@ -165,7 +165,7 @@ internal static class DistroNameTests
         foreach (var r in Recorded)
         {
             var survey = Survey(r.Arch);
-            var vm = SolverSetupProjection.Build(Route, survey, [SetupFactEnvelope.ForSurvey(survey)]);
+            var vm = SolverSetupProjection.Build(Route, survey, [SetupFactEnvelope.ForSurvey(survey)], _ => new RegistrationNow(false, null));
             Assert(vm.CurrentCard is { StepId: "wsl.base.download" }, $"{r.Arch}: the card is the image download (was {vm.CurrentCard?.StepId})");
             string summary = vm.CurrentCard!.TechnicalPinSummary;
             Assert(summary.Contains(r.Image, StringComparison.Ordinal) && summary.Contains(r.ImageSha[..16], StringComparison.Ordinal),

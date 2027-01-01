@@ -196,7 +196,7 @@ public sealed class SetupExecutor
         if (!route.SupportedArches.Contains(survey.Arch) || survey.OsBuild < route.MinOsBuild)
             return false;
 
-        if (StepSelector.IsReady(route, store.ReadAll()))
+        if (StepSelector.IsReady(route, store.ReadAll(), ReadingFrom(actions)))
             return true;
 
         using var hold = TryHoldRunLock();
@@ -270,8 +270,21 @@ public sealed class SetupExecutor
             cause,
             testedIn)));
 
-        return passed && StepSelector.IsReady(route, store.ReadAll());
+        return passed && StepSelector.IsReady(route, store.ReadAll(), ReadingFrom(actions));
     }
+
+    /// <summary>The read of which Linux is there now, through these actions. A read that fails means that nobody can tell.</summary>
+    public static ReadRegistration ReadingFrom(ISetupActions actions) => linux =>
+    {
+        try
+        {
+            return new RegistrationNow(true, actions.RegistrationAsync(linux, CancellationToken.None).GetAwaiter().GetResult()?.Id);
+        }
+        catch (Exception)
+        {
+            return new RegistrationNow(false, null);
+        }
+    };
 
     /// <summary>The actions every step acts through (a check confirms the harness's product service holds refusing ones).</summary>
     public ISetupActions Actions => actions;
@@ -1054,7 +1067,7 @@ public sealed class SetupExecutor
         CheckMatches(s, LatestCheck(s, BackendCheckKind.Identify)) ? Verdict.Skip(SetupRunCopy.AlreadyDone, s.SolverDistro) : Verdict.Run;
 
     private Verdict CheckSmoke(RunState s) =>
-        StepSelector.IsReady(s.Route, store.ReadAll()) && CheckMatches(s, LatestCheck(s, BackendCheckKind.Smoke))
+        StepSelector.IsReady(s.Route, store.ReadAll(), ReadingFrom(actions)) && CheckMatches(s, LatestCheck(s, BackendCheckKind.Smoke))
             ? Verdict.Skip(SetupRunCopy.AlreadyDone, s.SolverDistro)
             : Verdict.Run;
 

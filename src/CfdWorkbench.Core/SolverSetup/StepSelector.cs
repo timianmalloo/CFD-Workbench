@@ -1,5 +1,15 @@
 namespace CfdWorkbench.Core.SolverSetup;
 
+/// <summary>WSL's registration id of a Linux as read this moment. Without <paramref name="CanTell"/> the read failed; a null
+/// <paramref name="Id"/> with it means that no Linux of that name is there.</summary>
+public readonly record struct RegistrationNow(bool CanTell, string? Id);
+
+/// <summary>Reads the registration of the Linux of this name now: one read of the registry, which starts no WSL.</summary>
+public delegate RegistrationNow ReadRegistration(string linux);
+
+/// <summary>See <see cref="StepSelector.JudgeStoredTest"/>.</summary>
+public enum StoredTest { Stands, HasToRunAgain, CannotTell }
+
 /// <summary>
 /// Pure zero-I/O step selector and state derivation (docs/design/guided-solver-setup.md §2 &amp; §5).
 /// Enforces R1-R5, one-step-at-a-time invariant, resume = re-derivation (SETUP-05),
@@ -76,7 +86,7 @@ public static class StepSelector
     public static IReadOnlyList<string> AllowedNext(
         RouteDefinition route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         if (FindOpenAttempts(facts, sessionId).Count > 0)
@@ -89,7 +99,7 @@ public static class StepSelector
             return [];
 
         var allowed = new List<string>();
-        var rails = ComputeRailsStepId(route, survey, facts, sessionId);
+        var rails = ComputeRailsStepId(route, survey, facts, now, sessionId);
         if (rails is not null)
             allowed.Add(rails);
 
@@ -108,7 +118,7 @@ public static class StepSelector
     public static string? RailsNext(
         RouteDefinition route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         if (FindOpenAttempts(facts, sessionId).Count > 0)
@@ -117,14 +127,14 @@ public static class StepSelector
             return route.Steps[0].Id;
         if (survey.Os != route.Os || !route.SupportedArches.Contains(survey.Arch) || survey.OsBuild < route.MinOsBuild)
             return null;
-        return ComputeRailsStepId(route, survey, facts, sessionId);
+        return ComputeRailsStepId(route, survey, facts, now, sessionId);
     }
 
     /// <summary>
     /// Ready is strictly derived from passing Identify + Smoke <see cref="BackendCheckFact"/> facts (R4, SETUP-08, M2).
     /// No stored boolean or user action can ever set Ready.
     /// </summary>
-    public static bool IsReady(RouteDefinition route, IReadOnlyList<SetupFactEnvelope> facts)
+    public static bool IsReady(RouteDefinition route, IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now)
     {
         if (route.Id == RouteCatalogue.WinWslOpenFoamId && LatestLookCouldNotConfirm(facts)) return false;
         var (identify, smoke) = LatestChecks(route.Id, facts);
@@ -162,6 +172,13 @@ public static class StepSelector
                 return false;
         }
 
+        // Asked last: WSL's registry is read only when everything on record says Ready.
+        if (smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal))
+        {
+            var there = now(smoke.InstallRoot[LinuxRoot.Length..]);
+            if (!there.CanTell || !OneRegistration(smoke.Registration, there.Id)) return false;
+        }
+
         return true;
     }
 
@@ -173,23 +190,30 @@ public static class StepSelector
     public static bool OneRegistration(string? first, string? second) => first is not null && first == second;
 
     /// <summary>
-    /// The newest test of the WSL solver passed and is still on record, but was stored without WSL's id (by an earlier version): it counts
-    /// for nothing, and the solver has to be tested again.
+    /// What the newest test of the WSL solver on record is worth at this moment: it stands, it has to be run again (it ran in another
+    /// Linux than the one that is there now, in one that is gone, or does not say which), or nobody can tell. With no passed test on
+    /// record there is nothing to say, and it stands.
     /// </summary>
-    public static bool TestLacksRegistration(IReadOnlyList<SetupFactEnvelope> facts)
+    public static StoredTest JudgeStoredTest(IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now)
     {
         const string route = RouteCatalogue.WinWslOpenFoamId;
         int voidedThrough = LastUndoIndex(route, VoidingUndoStep(route, "smoke.openfoam"), facts);
         for (int i = facts.Count - 1; i > voidedThrough; i--)
-            if (facts[i] is { Kind: SetupFactEnvelope.KindCheck, Check: { Kind: BackendCheckKind.Smoke, RouteId: route } smoke })
-                return smoke.Passed && smoke.Registration is null && smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal);
-        return false;
+        {
+            if (facts[i] is not { Kind: SetupFactEnvelope.KindCheck, Check: { Kind: BackendCheckKind.Smoke, RouteId: route } smoke }) continue;
+            if (!smoke.Passed || !smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal)) break;
+            if (smoke.Registration is null) return StoredTest.HasToRunAgain;
+            var there = now(smoke.InstallRoot[LinuxRoot.Length..]);
+            if (!there.CanTell) return StoredTest.CannotTell;
+            return OneRegistration(smoke.Registration, there.Id) ? StoredTest.Stands : StoredTest.HasToRunAgain;
+        }
+        return StoredTest.Stands;
     }
 
     public static SetupSessionState DeriveSessionState(
         RouteDefinition? route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         var latestSurvey = survey ?? LatestSurvey(facts);
@@ -228,25 +252,25 @@ public static class StepSelector
                 false, false, cause.Code, cause.Summary, cause.NextStep, 0, route.Steps.Count, null, cause.Code);
         }
 
-        bool ready = IsReady(route, facts);
+        bool ready = IsReady(route, facts, now);
         var (_, latestSmoke) = LatestChecks(route.Id, facts);
         bool verified = latestSmoke?.VerifiedInstall ?? false;
         int totalSteps = route.Steps.Count;
         int completedSteps = latestSurvey is null
             ? 0
-            : route.Steps.Count(step => IsStepDone(route, step.Id, latestSurvey, facts, sessionId));
+            : route.Steps.Count(step => IsStepDone(route, step.Id, latestSurvey, facts, now, sessionId));
 
         if (ready)
         {
             return new SetupSessionState(
                 sessionId, route.Id, SetupScreenKind.Ready,
-                AllowedNext(route, latestSurvey, facts, sessionId),
+                AllowedNext(route, latestSurvey, facts, now, sessionId),
                 null, null, false, resumed, true, verified,
                 null, null, null, totalSteps, totalSteps, 1.0, null);
         }
 
-        var allowed = AllowedNext(route, latestSurvey, facts, sessionId);
-        string? rails = RailsNext(route, latestSurvey, facts, sessionId);
+        var allowed = AllowedNext(route, latestSurvey, facts, now, sessionId);
+        string? rails = RailsNext(route, latestSurvey, facts, now, sessionId);
 
         if (hasOpen)
         {
@@ -318,7 +342,7 @@ public static class StepSelector
     public static SolverStatusSummary DeriveSolverStatus(
         RouteDefinition? route,
         HostSurveyFact? survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId = null)
     {
         if (route is null)
@@ -326,7 +350,7 @@ public static class StepSelector
             // Check if any route already has Ready derived from BackendCheck facts.
             foreach (var candidate in RouteCatalogue.AllRoutes)
             {
-                if (IsReady(candidate, facts))
+                if (IsReady(candidate, facts, now))
                 {
                     var (_, smoke) = LatestChecks(candidate.Id, facts);
                     return new SolverStatusSummary(
@@ -341,7 +365,7 @@ public static class StepSelector
                 null, null, null, false, null, null, null, null, null, null);
         }
 
-        var state = DeriveSessionState(route, survey, facts, sessionId);
+        var state = DeriveSessionState(route, survey, facts, now, sessionId);
         if (state.Ready)
         {
             var (_, smoke) = LatestChecks(route.Id, facts);
@@ -406,12 +430,12 @@ public static class StepSelector
     private static string? ComputeRailsStepId(
         RouteDefinition route,
         HostSurveyFact survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId)
     {
         foreach (var step in route.Steps)
         {
-            if (!IsStepDone(route, step.Id, survey, facts, sessionId))
+            if (!IsStepDone(route, step.Id, survey, facts, now, sessionId))
                 return step.Id;
         }
         return null;
@@ -421,7 +445,7 @@ public static class StepSelector
         RouteDefinition route,
         string stepId,
         HostSurveyFact survey,
-        IReadOnlyList<SetupFactEnvelope> facts,
+        IReadOnlyList<SetupFactEnvelope> facts, ReadRegistration now,
         string? sessionId)
     {
         if (stepId is "survey.win")
@@ -460,7 +484,7 @@ public static class StepSelector
         }
 
         if (stepId is "smoke.openfoam" or "smoke.su2")
-            return IsReady(route, facts);
+            return IsReady(route, facts, now);
 
         return HasStepSucceeded(route.Id, stepId, facts, sessionId);
     }

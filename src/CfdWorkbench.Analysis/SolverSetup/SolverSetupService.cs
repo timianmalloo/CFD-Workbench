@@ -26,7 +26,8 @@ public sealed class SolverSetupService
         IHostSurveyProbe? surveyProbe = null,
         IProcessRunner? processRunner = null,
         ISetupActions? setupActions = null,
-        SetupExecutorOptions? executorOptions = null)
+        SetupExecutorOptions? executorOptions = null,
+        ReadRegistration? registrationNow = null)
     {
         RouteCatalogue.VerifyManifest();
         store = new SetupFactStore(storeDirectory);
@@ -38,6 +39,8 @@ public sealed class SolverSetupService
         var options = executorOptions ?? SetupExecutorOptions.Product();
         ISetupActions? actions = setupActions ?? (productService ? NewProductActions(options) : null);
         Executor = actions is null ? null : new SetupExecutor(store, actions, options);
+        // With nothing to read through, nobody can tell which Linux is there, so nothing of one is Ready.
+        Registration = registrationNow ?? (actions is null ? _ => new RegistrationNow(false, null) : SetupExecutor.ReadingFrom(actions));
     }
 
     /// <summary>
@@ -75,7 +78,7 @@ public sealed class SolverSetupService
         if (verifyExisting && Executor is not null &&
             survey.Os == SetupOs.Windows &&
             RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null &&
-            !StepSelector.IsReady(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), store.ReadAll()))
+            !StepSelector.IsReady(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), store.ReadAll(), Registration))
         {
             try
             {
@@ -170,8 +173,11 @@ public sealed class SolverSetupService
     public void RecordBackendCheck(BackendCheckFact checkFact) =>
         store.Append(SetupFactEnvelope.ForCheck(checkFact));
 
-    /// <summary>Whether the stored test counts for nothing because it does not say which Linux it ran in.</summary>
-    public bool SolverTestLacksRegistration() => StepSelector.TestLacksRegistration(store.ReadAll());
+    /// <summary>Reads which Linux is there now; every reader of the stored checks asks it at that moment.</summary>
+    public ReadRegistration Registration { get; }
+
+    /// <summary>What the stored test is worth now.</summary>
+    public StoredTest JudgeStoredTest() => StepSelector.JudgeStoredTest(store.ReadAll(), Registration);
 
     public SolverSetupViewModel Project(
         string? selectedRouteId = null,
@@ -199,7 +205,7 @@ public sealed class SolverSetupService
         else if (latestSurvey is not null)
             route = StepSelector.RecommendRoute(latestSurvey).Route;
 
-        return SolverSetupProjection.Build(route, latestSurvey, facts, sessionId, hasApiKey, shownTermsIds);
+        return SolverSetupProjection.Build(route, latestSurvey, facts, Registration, sessionId, hasApiKey, shownTermsIds);
     }
 
     public string BuildSupportReport(string appVersion, string? selectedRouteId = null, IReadOnlyList<string>? extraSecrets = null)

@@ -44,6 +44,7 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_EveryImport_RecordsHowLongItsIdWasUnread", ImportRecordsTheUnreadTime);
         Check("SetupExecutor_Stub_LinuxReplacedBetweenTwoLooks_OldTestsDropped_TestedAgain", ReplacedBetweenLooks);
         Check("SetupExecutor_Stub_RunAll_LinuxReplacedBetweenStartAndTest_IsNotReady", ReplacedBetweenStartAndTest);
+        Check("SetupExecutor_Stub_EveryReaderOfTheRecord_FourRegistrations", EveryReaderFourRegistrations);
         Check("SetupExecutor_Stub_StopIsLookedAtBeforeEveryStep", StopBeforeEveryStep);
         Check("SetupExecutor_Stub_WatchedRemoval_SaysThatItCannotBeStopped", WatchedRemoval);
         Check("SetupExecutor_Stub_IndexNotReached_IsANetworkFault_NotAVersionGone", IndexNotReached);
@@ -91,8 +92,8 @@ internal static class SetupExecutorTests
                 $"{id}: terminal fact with time and message ({terminal.Outcome}, {terminal.DurationMs}, '{terminal.Message}')");
         }
         Equal(0, StepSelector.FindOpenAttempts(t.Store.ReadAll()).Count, "no attempt left open");
-        Require(StepSelector.IsReady(t.Route, t.Store.ReadAll()), "Ready derives from the executor's checks");
-        Equal(SetupScreenKind.Ready, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+        Require(StepSelector.IsReady(t.Route, t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World)), "Ready derives from the executor's checks");
+        Equal(SetupScreenKind.Ready, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").Screen);
         Equal(Scratch, string.Join(",", t.World.DistroNames()), "the one distro made is the target");
         Equal(false, File.Exists(t.CachedImage), "the cached image goes once setup is complete");
         Equal(0, t.World.ElevationCalls, "nothing elevated when WSL is on");
@@ -175,7 +176,7 @@ internal static class SetupExecutorTests
             Require(File.Exists(t.CachedImage), "the checked download stays for the next try");
             var lastStepFact = t.Store.ReadAll().Last(f => f.Step is not null).Step!;
             Equal("of.install", lastStepFact.StepId, "the failure is the last fact the window reads");
-            Equal(SetupScreenKind.FailedKnown, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+            Equal(SetupScreenKind.FailedKnown, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").Screen);
         }
 
         // (b) the distro came from an earlier run; this run fails at of.repo and made nothing, so it removes nothing.
@@ -284,7 +285,7 @@ internal static class SetupExecutorTests
         Equal(SetupRunCopy.WslTurnedOn, enable.Message);
         Require(t.Store.ReadAll().Any(f => f.Step is { StepId: "wsl.enable", Outcome: StepOutcome.NeedsRestart, ElevationUsed: true }), "the fact says elevation was used");
         Require(!t.World.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal)), "nothing downloaded before the restart");
-        Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+        Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").Screen);
 
         // Before the restart: Windows is never asked twice, and the restart step stops the run. Setup never restarts Windows.
         t.World.RebootPending = true;
@@ -353,7 +354,7 @@ internal static class SetupExecutorTests
             {
                 var early = t.Run("sess-early-" + i);
                 Equal(SetupRunOutcome.NeedsRestart, early.Outcome, $"look {i}, pending {pending}: {Lines(early)}");
-                Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-early-" + i).Screen);
+                Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-early-" + i).Screen);
             }
             Equal(1, t.World.Calls.Count, "only the one prompt, nothing downloaded: " + string.Join(",", t.World.Calls));
             t.World.RestartWindows();
@@ -379,7 +380,7 @@ internal static class SetupExecutorTests
         t.Run();
         t.World.RestartWindows();
         var survey = t.World.Survey();
-        Equal("wsl.enable", SolverSetupProjection.Build(t.Route, survey, t.Store.ReadAll(), "sess-2").CurrentCard?.StepId, "the window offers step 1 again");
+        Equal("wsl.enable", SolverSetupProjection.Build(t.Route, survey, t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-2").CurrentCard?.StepId, "the window offers step 1 again");
         var again = t.Run("sess-2");
         Equal("wsl.enable", again.Last!.StepId, Lines(again));
         Equal(2, t.World.ElevationCalls);
@@ -398,7 +399,7 @@ internal static class SetupExecutorTests
         Equal(StepOutcome.Refused, result.Last!.Outcome, Lines(result));
         Equal("win.policy-blocked", result.Last.CauseCode);
         Equal(0, t.World.Calls.Count, "Windows is not asked: " + string.Join(",", t.World.Calls));
-        string next = SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").NextStepText ?? "";
+        string next = SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").NextStepText ?? "";
         Require(next.Contains("3D solve needs WSL", StringComparison.Ordinal) && next.Contains("work without it", StringComparison.Ordinal), next);
         foreach (var cause in RouteCatalogue.AllCauses)
             Require(!cause.NextStep.Contains("SU2", StringComparison.Ordinal), $"{cause.Code} names a solver the app does not set up: {cause.NextStep}");
@@ -408,7 +409,7 @@ internal static class SetupExecutorTests
     {
         using var t = new Trial(Scratch);
         t.World.Silent = true;
-        var early = SolverSetupProjection.Build(t.Route, t.World.Survey(), [SetupFactEnvelope.ForSurvey(t.World.Survey())], "sess-0");
+        var early = SolverSetupProjection.Build(t.Route, t.World.Survey(), [SetupFactEnvelope.ForSurvey(t.World.Survey())], SetupExecutor.ReadingFrom(t.World), "sess-0");
         Equal("wsl.no-answer", early.CauseCode, "the window says so before anything is started");
         var silent = t.Run();
         Equal(StepOutcome.Refused, silent.Last!.Outcome, Lines(silent));
@@ -420,7 +421,7 @@ internal static class SetupExecutorTests
         t.World.Silent = true;
         int before = t.World.Calls.Count;
         Equal("wsl.no-answer", t.Run("sess-3").Last!.CauseCode);
-        Equal("wsl.no-answer", SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-3").CauseCode, "not confirmed is not Ready");
+        Equal("wsl.no-answer", SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-3").CauseCode, "not confirmed is not Ready");
         var removal = t.Executor().RemoveAsync("sess-3").GetAwaiter().GetResult();
         Equal(SetupRunOutcome.Stopped, removal.Outcome, "setup cannot say that there is nothing to remove");
         Equal("wsl.no-answer", removal.Last!.CauseCode);
@@ -575,13 +576,13 @@ internal static class SetupExecutorTests
     }
 
     /// <summary>No proof in the record and none in the Linux, as an older app left both.</summary>
-    private static void AsAnOlderAppLeftIt(Trial t)
+    private static void AsAnOlderAppLeftIt(Trial t, string linux = Scratch)
     {
         string facts = t.Store.FilePath, text = File.ReadAllText(facts);
         string older = System.Text.RegularExpressions.Regex.Replace(text, "\"(mark|registration)\":\"[^\"]+\"", "\"$1\":null", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         Require(older != text, "positive control: the record held a proof");
         File.WriteAllText(facts, older);
-        t.World.ForgetMark(Scratch);
+        t.World.ForgetMark(linux);
     }
 
     private static void NothingWritten(Trial t, int since)
@@ -733,8 +734,47 @@ internal static class SetupExecutorTests
         Require(run.Outcome != SetupRunOutcome.Ready, "Run All must not say Ready: " + Lines(run));
         Equal(StepOutcome.Failed, run.Last!.Outcome, Lines(run));
         Require(!t.Store.ReadAll().Any(f => f.Check is { Kind: BackendCheckKind.Smoke }), "the test of another registration is not kept");
-        Require(!StepSelector.IsReady(t.Route, t.Store.ReadAll()), "nor is it Ready from the record");
+        Require(!StepSelector.IsReady(t.Route, t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World)), "nor is it Ready from the record");
         Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome, "the next run tests the one that is there");
+    }
+
+    /// <summary>The window's look, its survey and Run All on the same record, with what is there now in each of four states.</summary>
+    private static void EveryReaderFourRegistrations()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        Trial Tested(string what)
+        {
+            var t = new Trial(RouteCatalogue.WslDistroName, Linux);
+            t.World.PreInstall(Linux);
+            Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+            if (what == "another") t.World.ReplaceByHand(Linux, copy: true);
+            if (what == "no id in the record") AsAnOlderAppLeftIt(t, Linux);
+            if (what == "unreadable") t.World.RegistrationUnreadable = t.World.RegistrationThrows = true;
+            return t;
+        }
+        int Tests(Trial t) => t.World.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal));
+        SolverSetupService Service(Trial t) => new(t.Store.DirectoryPath, new StubProbe(t.World), setupActions: t.World, executorOptions: t.Options);
+        bool Ready(Trial t) => Service(t).Project(t.Route.Id, "sess-2").StatusSummary.Readiness == SolverReadiness.Ready;
+        foreach (string what in new[] { "same", "another", "no id in the record", "unreadable" })
+        {
+            using (var t = Tested(what))
+                Equal(what == "same", Ready(t), what + ": at the window's start and on its start buttons");
+            using (var t = Tested(what))
+            {
+                int before = Tests(t);
+                Service(t).RunSurveyAsync().GetAwaiter().GetResult();
+                Equal(what is "another" or "no id in the record" ? before + 1 : before, Tests(t), what + ": the survey tests only what has to be");
+                Equal(what != "unreadable", Ready(t), what + ": after the survey");
+            }
+            using (var t = Tested(what))
+            {
+                if (what == "unreadable") t.World.RegistrationThrows = false;
+                int before = Tests(t);
+                var outcome = t.Run("sess-3").Outcome;
+                Equal(what != "unreadable", outcome == SetupRunOutcome.Ready, what + ": Run All says " + outcome);
+                Require(what == "same" ? Tests(t) == before : what == "unreadable" || Tests(t) == before + 1, what + ": tests in Run All " + (Tests(t) - before));
+            }
+        }
     }
 
     private static void MarkCannotBeRead()
@@ -764,7 +804,10 @@ internal static class SetupExecutorTests
             int started = 0;
             var runner = new ScriptedRunner(_ => { started++; return new ProcessRunResult(0, "", "", false, false, 0); });
             var actions = new WindowsSetupActions(new SetupExecutorOptions(dir, name), new StubProbe(new SetupStubWorld()), runner);
-            Require(actions.RegistrationAsync(name, CancellationToken.None).GetAwaiter().GetResult() is null, "no Linux has this name");
+            var read = System.Diagnostics.Stopwatch.StartNew();
+            var found = actions.RegistrationAsync(name, CancellationToken.None).GetAwaiter().GetResult();
+            Console.WriteLine($"MEASURE registration read {read.Elapsed.TotalMilliseconds:F2} ms");
+            Require(found is null, "no Linux has this name");
             var removal = actions.UnregisterAsync(name, Guid.NewGuid().ToString("B"), TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
             Equal("wsl.not-proven", removal.CauseCode);
             Equal(0, started, "no removal is started");

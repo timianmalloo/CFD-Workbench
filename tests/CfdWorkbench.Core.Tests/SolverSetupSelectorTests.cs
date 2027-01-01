@@ -110,8 +110,8 @@ internal static class SolverSetupSelectorTests
         var t0 = DateTimeOffset.Parse("2026-11-23T12:00:00Z");
 
         var facts = new List<SetupFactEnvelope> { SetupFactEnvelope.ForSurvey(survey) };
-        var allowed0 = StepSelector.AllowedNext(route, survey, facts, "s1");
-        Equal("wsl.enable", StepSelector.RailsNext(route, survey, facts, "s1"));
+        var allowed0 = StepSelector.AllowedNext(route, survey, facts, Now, "s1");
+        Equal("wsl.enable", StepSelector.RailsNext(route, survey, facts, Now, "s1"));
         Equal(true, allowed0.Contains("wsl.enable"));
         Equal(false, allowed0.Contains("smoke.openfoam"));
         Equal(false, allowed0.Contains("wsl.unregister"));
@@ -120,9 +120,9 @@ internal static class SolverSetupSelectorTests
         facts.Add(SetupFactEnvelope.ForStep(new EnvironmentStepFact(
             "f1", "s1", route.Id, route.Version, "wsl.enable", "c1",
             t0, null, StepOutcome.Started, null, null, true, 0, null, null)));
-        var allowedDuring = StepSelector.AllowedNext(route, survey, facts, "s1");
+        var allowedDuring = StepSelector.AllowedNext(route, survey, facts, Now, "s1");
         Equal(0, allowedDuring.Count);
-        Equal((string?)null, StepSelector.RailsNext(route, survey, facts, "s1"));
+        Equal((string?)null, StepSelector.RailsNext(route, survey, facts, Now, "s1"));
 
         // Completing wsl.enable with NeedsRestart moves rails to os.restart.
         facts.Add(SetupFactEnvelope.ForStep(new EnvironmentStepFact(
@@ -130,7 +130,7 @@ internal static class SolverSetupSelectorTests
             t0, t0.AddSeconds(10), StepOutcome.NeedsRestart, null, 0, true, 0, null, 10_000)));
         var surveyRestart = survey with { RebootPending = true, WslAvailable = false };
         facts.Add(SetupFactEnvelope.ForSurvey(surveyRestart));
-        Equal("os.restart", StepSelector.RailsNext(route, surveyRestart, facts, "s1"));
+        Equal("os.restart", StepSelector.RailsNext(route, surveyRestart, facts, Now, "s1"));
     }
 
     private static void ResumeRederivation()
@@ -162,7 +162,7 @@ internal static class SolverSetupSelectorTests
         var postRestartSurvey = MakeSurvey(SetupOs.Windows, 26100, SetupArch.X64, wslAvailable: true, wslVersion: 2, rebootPending: false);
         facts.Add(SetupFactEnvelope.ForSurvey(postRestartSurvey));
 
-        var state = StepSelector.DeriveSessionState(route, postRestartSurvey, facts, "s1");
+        var state = StepSelector.DeriveSessionState(route, postRestartSurvey, facts, Now, "s1");
         Equal(true, state.ResumedFromInterruption);
         Equal(false, state.HasOpenAttempt);
         Equal("wsl.base.download", state.RailsNext);
@@ -188,12 +188,12 @@ internal static class SolverSetupSelectorTests
                 SetupFactEnvelope.ForStep(new EnvironmentStepFact("f1", "s1", route.Id, route.Version, "wsl.base.download", null, t0, t0.AddSeconds(3),
                     outcome, cause, 1, false, 0, null, 3000))
             };
-            var failed = StepSelector.DeriveSessionState(route, survey, facts, "s1");
+            var failed = StepSelector.DeriveSessionState(route, survey, facts, Now, "s1");
             Equal(cause == "unknown" ? SetupScreenKind.FailedUnknown : SetupScreenKind.FailedKnown, failed.Screen, "the failure is shown: " + cause);
-            Equal(SolverReadiness.NotReady, StepSelector.DeriveSolverStatus(route, survey, facts, "s1").Readiness);
+            Equal(SolverReadiness.NotReady, StepSelector.DeriveSolverStatus(route, survey, facts, Now, "s1").Readiness);
 
             facts.Add(SetupFactEnvelope.ForSurvey(survey));
-            var after = StepSelector.DeriveSessionState(route, survey, facts, "s1");
+            var after = StepSelector.DeriveSessionState(route, survey, facts, Now, "s1");
             Equal(SetupScreenKind.StepReady, after.Screen, "a newer survey offers the step: " + cause);
             Equal("wsl.base.download", after.ActiveStepId);
             Equal(true, after.AllowedNext.Contains("wsl.base.download"));
@@ -241,16 +241,16 @@ internal static class SolverSetupSelectorTests
             "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
             kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, Id));
         List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(good), Chk(BackendCheckKind.Identify), Chk(BackendCheckKind.Smoke)];
-        Equal(true, StepSelector.IsReady(route, facts), "positive control");
+        Equal(true, StepSelector.IsReady(route, facts, Now), "positive control");
         // WSL fails or is silent, and its list still names the Linux: nobody confirmed that it works.
         var unsure = good with { WslAvailable = null };
         facts.Add(SetupFactEnvelope.ForSurvey(unsure));
-        Equal(false, StepSelector.IsReady(route, facts), "a look that could not confirm is never Ready");
-        var state = StepSelector.DeriveSessionState(route, unsure, facts, "s1");
+        Equal(false, StepSelector.IsReady(route, facts, Now), "a look that could not confirm is never Ready");
+        var state = StepSelector.DeriveSessionState(route, unsure, facts, Now, "s1");
         Equal("wsl.no-answer", state.CauseCode);
-        Equal(false, StepSelector.DeriveSolverStatus(route, unsure, facts, "s1").Readiness == SolverReadiness.Ready);
+        Equal(false, StepSelector.DeriveSolverStatus(route, unsure, facts, Now, "s1").Readiness == SolverReadiness.Ready);
         facts.Add(SetupFactEnvelope.ForSurvey(good));
-        Equal(true, StepSelector.IsReady(route, facts), "the next look confirms it, and nothing has to be tested again");
+        Equal(true, StepSelector.IsReady(route, facts, Now), "the next look confirms it, and nothing has to be tested again");
     }
 
     private static void LaterPendingRestart()
@@ -284,7 +284,7 @@ internal static class SolverSetupSelectorTests
             kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, Id));
         List<SetupFactEnvelope> ready =
             [SetupFactEnvelope.ForSurvey(with2), Step("wsl.base.import"), Step("of.repo"), Step("of.install"), Chk(BackendCheckKind.Identify), Chk(BackendCheckKind.Smoke)];
-        SetupSessionState After(HostSurveyFact survey) => StepSelector.DeriveSessionState(route, survey, [.. ready, SetupFactEnvelope.ForSurvey(survey)], "s1");
+        SetupSessionState After(HostSurveyFact survey) => StepSelector.DeriveSessionState(route, survey, [.. ready, SetupFactEnvelope.ForSurvey(survey)], Now, "s1");
 
         Equal(SetupScreenKind.Ready, After(with2).Screen, "positive control: the Linux is there");
         Equal("wsl.no-answer", After(with2 with { WslAvailable = null, WslDistros = [] }).CauseCode, "a silent WSL confirms nothing, and says so");
@@ -303,7 +303,7 @@ internal static class SolverSetupSelectorTests
             Equal(false, After(with2 with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true, id)] }).Ready, "the tests ran in another registration than " + (id ?? "(not read)"));
         // The Linux made anew is a new one: the old one's test does not count for it.
         List<SetupFactEnvelope> anew = [.. ready, SetupFactEnvelope.ForSurvey(with2 with { WslDistros = [] }), Step("wsl.base.import"), SetupFactEnvelope.ForSurvey(with2)];
-        Equal(false, StepSelector.IsReady(route, anew), "a Linux made anew has not been tested");
+        Equal(false, StepSelector.IsReady(route, anew, Now), "a Linux made anew has not been tested");
     }
 
     /// <summary>Every reader of the stored checks asks one rule: both ran in one and the same registration, the one that is there now.</summary>
@@ -317,6 +317,15 @@ internal static class SolverSetupSelectorTests
             "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
             kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, id));
         var wrong = new List<string>();
+        // Nothing was looked at since the checks: only the read at this moment can tell.
+        foreach (var (what, there) in new (string, RegistrationNow)[]
+                     { ("another one since", new(true, B)), ("gone since", new(true, null)), ("unreadable since", new(false, null)) })
+        {
+            List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(Lists(A)), Chk(BackendCheckKind.Identify, A), Chk(BackendCheckKind.Smoke, A)];
+            if (StepSelector.IsReady(route, facts, _ => there)) wrong.Add(what + ": Ready");
+            var judged = StepSelector.JudgeStoredTest(facts, _ => there);
+            if (judged != (there.CanTell ? StoredTest.HasToRunAgain : StoredTest.CannotTell)) wrong.Add(what + ": " + judged);
+        }
         foreach (var (what, started, tested, later, ready) in new (string, string?, string?, HostSurveyFact?, bool)[]
                  {
                      ("same id", A, A, null, true),
@@ -333,19 +342,22 @@ internal static class SolverSetupSelectorTests
             List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(Lists(started ?? A)), Chk(BackendCheckKind.Identify, started), Chk(BackendCheckKind.Smoke, tested)];
             if (later is not null) facts.Add(SetupFactEnvelope.ForSurvey(later));
             var survey = later ?? Lists(started ?? A);
-            var session = StepSelector.DeriveSessionState(route, survey, facts, "s1");
+            var session = StepSelector.DeriveSessionState(route, survey, facts, Now, "s1");
             foreach (var (reader, said) in new[]
                      {
-                         ("IsReady", StepSelector.IsReady(route, facts)),
+                         ("IsReady", StepSelector.IsReady(route, facts, Now)),
                          ("session", session.Ready),
                          ("screen", session.Screen == SetupScreenKind.Ready),
-                         ("status", StepSelector.DeriveSolverStatus(route, survey, facts, "s1").Readiness == SolverReadiness.Ready),
-                         ("status without a route", StepSelector.DeriveSolverStatus(null, null, facts).Readiness == SolverReadiness.Ready),
+                         ("status", StepSelector.DeriveSolverStatus(route, survey, facts, Now, "s1").Readiness == SolverReadiness.Ready),
+                         ("status without a route", StepSelector.DeriveSolverStatus(null, null, facts, Now).Readiness == SolverReadiness.Ready),
                      })
                 if (said != ready) wrong.Add($"{what}: {reader} says Ready={said}");
         }
         Equal("", string.Join("; ", wrong));
     }
+
+    /// <summary>The Linux there now is the one the stored checks of these cases ran in.</summary>
+    private static RegistrationNow Now(string linux) => new(true, "{11111111-1111-1111-1111-111111111111}");
 
     private static void ExistingInstallDrSec1A()
     {
@@ -357,28 +369,28 @@ internal static class SolverSetupSelectorTests
         var verifiedExisting = new ExistingInstallInfo("SU2", "v8.5.0", @"C:\su2", "hash-pin-ok", true, true);
         var surveyVerified = MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64, existing: [verifiedExisting]);
         var factsVerified = new List<SetupFactEnvelope> { SetupFactEnvelope.ForSurvey(surveyVerified) };
-        Equal("smoke.su2", StepSelector.RailsNext(route, surveyVerified, factsVerified, "s1"));
+        Equal("smoke.su2", StepSelector.RailsNext(route, surveyVerified, factsVerified, Now, "s1"));
         // Pre-existing install NEVER exposes the su2.remove undo step!
-        Equal(false, StepSelector.AllowedNext(route, surveyVerified, factsVerified, "s1").Contains("su2.remove"));
+        Equal(false, StepSelector.AllowedNext(route, surveyVerified, factsVerified, Now, "s1").Contains("su2.remove"));
 
         // Case 2: Existing install does NOT match pin -> default rails offers the tested download;
         // once InstallAcceptanceFact matches identity H1, skips to the smoke step.
         var unverifiedH1 = new ExistingInstallInfo("SU2", "v8.5.0", @"C:\su2", "hash-unverified-h1", false, true);
         var surveyUnverified = MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64, existing: [unverifiedH1]);
         var factsUnverified = new List<SetupFactEnvelope> { SetupFactEnvelope.ForSurvey(surveyUnverified) };
-        var stateBeforeAccept = StepSelector.DeriveSessionState(route, surveyUnverified, factsUnverified, "s1");
+        var stateBeforeAccept = StepSelector.DeriveSessionState(route, surveyUnverified, factsUnverified, Now, "s1");
         Equal(SetupScreenKind.ExistingUnverified, stateBeforeAccept.Screen);
         Equal("su2.download", stateBeforeAccept.RailsNext);
 
         factsUnverified.Add(SetupFactEnvelope.ForAcceptance(
             new InstallAcceptanceFact("acc-1", t0, "hash-unverified-h1", route.Id, "COPY-UNVERIFIED")));
-        Equal("smoke.su2", StepSelector.RailsNext(route, surveyUnverified, factsUnverified, "s1"));
+        Equal("smoke.su2", StepSelector.RailsNext(route, surveyUnverified, factsUnverified, Now, "s1"));
 
         // Type-2 by identity: if existing install identity changes to H2, old H1 acceptance is voided!
         var unverifiedH2 = unverifiedH1 with { InstallIdentitySha256 = "hash-unverified-h2" };
         var surveyChanged = MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64, existing: [unverifiedH2]);
         factsUnverified.Add(SetupFactEnvelope.ForSurvey(surveyChanged));
-        var stateAfterChange = StepSelector.DeriveSessionState(route, surveyChanged, factsUnverified, "s1");
+        var stateAfterChange = StepSelector.DeriveSessionState(route, surveyChanged, factsUnverified, Now, "s1");
         Equal(SetupScreenKind.ExistingUnverified, stateAfterChange.Screen);
         Equal("su2.download", stateAfterChange.RailsNext);
 
@@ -389,7 +401,7 @@ internal static class SolverSetupSelectorTests
             SetupFactEnvelope.ForStep(new EnvironmentStepFact("p1", "s2", route.Id, route.Version, "su2.place", "c3",
                 t0, t0.AddSeconds(5), StepOutcome.Succeeded, null, 0, false, 0, null, 5000))
         };
-        Equal(true, StepSelector.AllowedNext(route, MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64), placedFacts, "s2").Contains("su2.remove"));
+        Equal(true, StepSelector.AllowedNext(route, MakeSurvey(SetupOs.Windows, build, SetupArch.Arm64), placedFacts, Now, "s2").Contains("su2.remove"));
     }
 
     private static void ReadyDerivation()
@@ -401,27 +413,27 @@ internal static class SolverSetupSelectorTests
             "hash-ok", true, BackendCheckKind.Identify, true, "_bd2b6720-20260127", "Disallowing", null, null, null, true, 500, null, "{11111111-1111-1111-1111-111111111111}");
 
         // Identify alone -> NOT Ready.
-        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass)]));
+        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass)], Now));
 
         // Smoke with Allowing banner -> NOT Ready (M2).
         var smokeAllowing = new BackendCheckFact("bc-2", t0.AddSeconds(5), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
             "hash-ok", true, BackendCheckKind.Smoke, true, "_bd2b6720-20260127", "Allowing", "courant_mean", 0.222158, 1e-3, true, 4000, null, "{11111111-1111-1111-1111-111111111111}");
-        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeAllowing)]));
+        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeAllowing)], Now));
 
         // Smoke with scalar outside tolerance -> NOT Ready.
         var smokeBadScalar = smokeAllowing with { BannerStatus = "Disallowing", SmokeScalarValue = 0.250 };
-        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeBadScalar)]));
+        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeBadScalar)], Now));
 
         // Smoke with missing output files -> NOT Ready.
         var smokeNoOutputs = smokeAllowing with { BannerStatus = "Disallowing", OutputFilesPresent = false };
-        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeNoOutputs)]));
+        Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeNoOutputs)], Now));
 
         // Passing Identify + Smoke with Disallowing, outputs present, scalar in tolerance -> Ready!
         var smokePass = smokeAllowing with { BannerStatus = "Disallowing" };
-        Equal(true, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokePass)]));
+        Equal(true, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokePass)], Now));
 
         var summary = StepSelector.DeriveSolverStatus(route, MakeSurvey(SetupOs.Windows, 22631, SetupArch.Arm64),
-            [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokePass)]);
+            [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokePass)], Now);
         Equal(SolverReadiness.Ready, summary.Readiness);
         Equal("Solver: Ready", summary.StripLabel);
     }
@@ -625,20 +637,20 @@ internal static class SolverSetupSelectorTests
             Step("of.repo", StepOutcome.Skipped, 3), Step("of.install", StepOutcome.Succeeded, 4),
             Chk(BackendCheckKind.Identify, 5), Chk(BackendCheckKind.Smoke, 6)
         };
-        Equal(true, StepSelector.IsStepDone(route, "of.repo", survey, facts, "s1"), "a skip is done");
-        Equal(true, StepSelector.IsReady(route, facts));
-        Equal(true, StepSelector.AllowedNext(route, survey, facts, "s1").Contains("wsl.unregister"), "setup made the distro, so it may remove it");
+        Equal(true, StepSelector.IsStepDone(route, "of.repo", survey, facts, Now, "s1"), "a skip is done");
+        Equal(true, StepSelector.IsReady(route, facts, Now));
+        Equal(true, StepSelector.AllowedNext(route, survey, facts, Now, "s1").Contains("wsl.unregister"), "setup made the distro, so it may remove it");
 
         facts.Add(Step("wsl.unregister", StepOutcome.Succeeded, 7));
-        Equal(false, StepSelector.IsReady(route, facts), "the removed distro's checks no longer count");
+        Equal(false, StepSelector.IsReady(route, facts, Now), "the removed distro's checks no longer count");
         foreach (string id in new[] { "wsl.base.import", "of.repo", "of.install" })
-            Equal(false, StepSelector.IsStepDone(route, id, survey, facts, "s1"), id + " is voided by the removal");
-        Equal(true, StepSelector.IsStepDone(route, "wsl.base.download", survey, facts, "s1"), "the cache is voided only by cache.clear");
-        Equal(false, StepSelector.AllowedNext(route, survey, facts, "s1").Contains("wsl.unregister"), "nothing left to remove");
-        Equal("wsl.base.import", StepSelector.RailsNext(route, survey, facts, "s1"));
+            Equal(false, StepSelector.IsStepDone(route, id, survey, facts, Now, "s1"), id + " is voided by the removal");
+        Equal(true, StepSelector.IsStepDone(route, "wsl.base.download", survey, facts, Now, "s1"), "the cache is voided only by cache.clear");
+        Equal(false, StepSelector.AllowedNext(route, survey, facts, Now, "s1").Contains("wsl.unregister"), "nothing left to remove");
+        Equal("wsl.base.import", StepSelector.RailsNext(route, survey, facts, Now, "s1"));
 
         var onlySkips = new List<SetupFactEnvelope> { Step("wsl.base.import", StepOutcome.Skipped, 1) };
-        Equal(false, StepSelector.AllowedNext(route, survey, onlySkips, "s1").Contains("wsl.unregister"), "a skip made nothing to remove");
+        Equal(false, StepSelector.AllowedNext(route, survey, onlySkips, Now, "s1").Contains("wsl.unregister"), "a skip made nothing to remove");
     }
 
     private static HostSurveyFact MakeSurvey(SetupOs os, int build, SetupArch arch,

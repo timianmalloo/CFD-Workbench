@@ -67,7 +67,9 @@ internal static class SolverSetupVerb
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            var service = new SolverSetupService(storeDir);
+            // Which Linux is there is read for a named store too: one read of the registry, which starts and changes nothing.
+            var service = new SolverSetupService(storeDir,
+                registrationNow: SetupExecutor.ReadingFrom(ActionsFactory(SetupExecutorOptions.Product())));
 
             if (sub == "survey")
             {
@@ -103,7 +105,14 @@ internal static class SolverSetupVerb
             {
                 var vm = service.Project(selectedRouteId: routeId, hasApiKey: false);
                 var st = vm.StatusSummary;
-                bool testAgain = vm.RouteId is null or RouteCatalogue.WinWslOpenFoamId && service.SolverTestLacksRegistration();
+                string? testWords = vm.RouteId is null or RouteCatalogue.WinWslOpenFoamId
+                    ? service.JudgeStoredTest() switch
+                    {
+                        StoredTest.CannotTell => SetupRunCopy.CannotTell,
+                        StoredTest.HasToRunAgain => storeDir is null ? SetupRunCopy.TestAgain : SetupRunCopy.StoreReadOnly,
+                        _ => null
+                    }
+                    : null;
                 var payload = new
                 {
                     schemaVersion = 1,
@@ -118,11 +127,11 @@ internal static class SolverSetupVerb
                     currentStepId = vm.CurrentCard?.StepId,
                     currentStepNumber = st.CurrentStepNumber,
                     totalSteps = st.TotalSteps,
-                    reason = testAgain ? SetupRunCopy.TestAgain : SetupReportBuilder.Redact(st.Reason, Environment.UserName, Environment.MachineName)
+                    reason = testWords ?? SetupReportBuilder.Redact(st.Reason, Environment.UserName, Environment.MachineName)
                 };
                 if (json) await Cli.WriteAsync(output, payload);
                 else await output.WriteLineAsync($"{payload.stripLabel} (route={payload.routeId ?? "none"}, screen={payload.screen})");
-                if (!json && testAgain) await output.WriteLineAsync(SetupRunCopy.TestAgain);
+                if (!json && testWords is not null) await output.WriteLineAsync(testWords);
                 return 0;
             }
 

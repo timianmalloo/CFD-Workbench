@@ -229,7 +229,9 @@ public static class SolverSetupViewTests
                 string readyDir = NewScratchDir("slv-ready");
                 try
                 {
-                    var readyService = new SolverSetupService(readyDir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)));
+                    var there = new RegistrationNow(true, "{11111111-1111-1111-1111-111111111111}");
+                    var readyService = new SolverSetupService(readyDir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)),
+                        registrationNow: _ => there);
                     Pump(readyService.RunSurveyAsync());
                     const string idHash = "verified-pin-hash-2512";
                     readyService.RecordBackendCheck(new BackendCheckFact(
@@ -250,6 +252,17 @@ public static class SolverSetupViewTests
                         $"expected header '{SolverSetupCopy.HeaderReady}', got '{NeedText(view, "HeaderStatusText")}'");
                     Require(NeedText(view, "ReadySummaryText").Contains("OpenFOAM v2512", StringComparison.Ordinal),
                         $"unexpected Ready summary: '{NeedText(view, "ReadySummaryText")}'");
+
+                    // The window's start and the start buttons ask this, each time: the record alone is not enough.
+                    var host = new ShellHost(new WorkbenchController());
+                    host.BindSolverSetup(readyService, RouteCatalogue.WinWslOpenFoamId, "sess-ready", false);
+                    Require(host.IsSolverReady, "positive control: the tested Linux is there");
+                    foreach (var other in new RegistrationNow[]
+                                 { new(true, "{22222222-2222-2222-2222-222222222222}"), new(true, null), new(false, null) })
+                    {
+                        there = other;
+                        Require(!host.IsSolverReady, $"not Ready since ({other.CanTell}, {other.Id}), though the view still shows it");
+                    }
                 }
                 finally { DeleteDir(readyDir); }
             }

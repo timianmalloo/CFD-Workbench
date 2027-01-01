@@ -25,6 +25,8 @@ public partial class SolverSetupView : UserControl
     public const double AssistantCollapseWidthBreakpoint = 1100.0;
 
     private SolverSetupService? service;
+    /// <summary>With no service there is no record, and no Linux to ask about.</summary>
+    private static readonly ReadRegistration NoLinux = _ => new RegistrationNow(false, null);
     private Assistant.AssistantRuntimeHub? assistantHub;
     private string? lastCardStepId;
     private string? lastTermsStepId;
@@ -126,7 +128,7 @@ public partial class SolverSetupView : UserControl
         SizeChanged += (_, e) => ApplyAssistantPaneVisibility(e.NewSize.Width);
 
         SessionId = "sess-" + Guid.NewGuid().ToString("N")[..8];
-        ViewModel = SolverSetupProjection.Build(null, null, [], SessionId, hasApiKey: false);
+        ViewModel = SolverSetupProjection.Build(null, null, [], NoLinux, SessionId, hasApiKey: false);
         Render(ViewModel);
         ApplyAssistantPaneVisibility();
     }
@@ -205,7 +207,7 @@ public partial class SolverSetupView : UserControl
     {
         if (service is null)
         {
-            ViewModel = SolverSetupProjection.Build(null, null, [], SessionId, HasApiKey, shownTermsIds);
+            ViewModel = SolverSetupProjection.Build(null, null, [], NoLinux, SessionId, HasApiKey, shownTermsIds);
             Render(ViewModel);
             return;
         }
@@ -1393,7 +1395,7 @@ public partial class SolverSetupView : UserControl
                     break;
                 }
             }
-            foreach (string id in StepSelector.AllowedNext(route, survey, facts, SessionId))
+            foreach (string id in StepSelector.AllowedNext(route, survey, facts, service!.Registration, SessionId))
                 set.Add(id);
         }
         else if (ViewModel.CurrentCard is { } card)

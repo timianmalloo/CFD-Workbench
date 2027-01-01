@@ -99,7 +99,7 @@ internal static class SolverSetupAdapterTests
         // WSL on, but Windows' virtual machine part missing (WSL then still ends with 0): the window names what is missing.
         var half = new HostSurveyFact("half", DateTimeOffset.UtcNow, SetupOs.Windows, "Windows 11", 26100, SetupArch.X64, 200_000_000_000L, false, null, null,
             true, 2, [], [], null, false, null, 5, VirtualMachineService: false);
-        string line = SolverSetupProjection.Build(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), half, [SetupFactEnvelope.ForSurvey(half)], "s1")
+        string line = SolverSetupProjection.Build(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), half, [SetupFactEnvelope.ForSurvey(half)], _ => new RegistrationNow(false, null), "s1")
             .SurveyLines.Single(l => l.Label.StartsWith("WSL", StringComparison.Ordinal)).Value;
         Equal(true, line.Contains("virtual machine part", StringComparison.Ordinal), line);
     }
@@ -133,9 +133,9 @@ internal static class SolverSetupAdapterTests
                     : (0, Encoding.Unicode.GetBytes("  NAME    STATE    VERSION\r\n"))),
                 () => true, wslInstalled: () => false).SurveyAsync(CancellationToken.None).GetAwaiter().GetResult() with { RebootPending = false };
             var on = Look(0);
-            Equal("wsl.base.download", StepSelector.RailsNext(route, on, [SetupFactEnvelope.ForSurvey(on)]), line);
+            Equal("wsl.base.download", StepSelector.RailsNext(route, on, [SetupFactEnvelope.ForSurvey(on)], _ => new RegistrationNow(false, null)), line);
             var failed = Look(1);
-            Equal("wsl.enable", StepSelector.RailsNext(route, failed, [SetupFactEnvelope.ForSurvey(failed)]), "WSL failed, whatever it printed: " + line);
+            Equal("wsl.enable", StepSelector.RailsNext(route, failed, [SetupFactEnvelope.ForSurvey(failed)], _ => new RegistrationNow(false, null)), "WSL failed, whatever it printed: " + line);
         }
     }
 

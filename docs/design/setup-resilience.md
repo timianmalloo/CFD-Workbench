@@ -317,8 +317,9 @@ WSL must also keep the disk in setup's folder. If one of these does not hold, no
 and Technical details shows how the person removes it. A folder is deleted only when it is empty. An old record and a path are no proof.
 
 - The id is read again right before each write into the Linux and, as the last thing, right before the removal.
-- The solver counts as Ready only when its start and its test ran in one registration, the one the newest survey lists. A test stored without
-  an id counts for nothing; `solver-setup status` then says to test again with `solver-setup survey`.
+- The solver counts as Ready only when its start and its test ran in one registration, the one that is there at the moment of asking:
+  every reader reads the id again (one read of the registry). Otherwise the window looks again at start, and `solver-setup status` says to
+  test again, or that it cannot tell. A store named with `--store` can only be read there.
 - **Two moments stay open** (Ruling 450). In both, someone would have to remove setup's Linux and make another of the same name in setup's own
   folder within that moment.
   1. Between the end of the import and the first read of the id: setup would take the other Linux for its own, mark it, and could later remove

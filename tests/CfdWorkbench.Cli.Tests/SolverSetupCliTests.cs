@@ -15,7 +15,7 @@ internal static class SolverSetupCliTests
         int failures = 0;
         failures += await RunOne("Cli_SolverSetup_SurveyStatusReportJson_ZeroPii", SurveyStatusReportAsync);
         failures += await RunOne("Cli_SolverSetup_RunAndRemove_DriveTheExecutor_PrintEachStepsOutcome", RunAndRemoveAsync);
-        failures += await RunOne("Cli_SolverSetup_Status_ChecksWithoutRegistrationId_NotReady_SaysTestAgain", StatusWithoutIdAsync);
+        failures += await RunOne("Cli_SolverSetup_StatusAndRun_FourRegistrations", StatusAndRunAsync);
         return failures;
     }
 
@@ -34,37 +34,56 @@ internal static class SolverSetupCliTests
         }
     }
 
-    private static async Task StatusWithoutIdAsync()
+    /// <summary>`status` and `run` on the same record, with what is there now in each of four states.</summary>
+    private static async Task StatusAndRunAsync()
     {
-        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
-        const string Linux = "cfdw-openfoam2512", Id = "{11111111-1111-1111-1111-111111111111}";
-        foreach (string? id in new[] { Id, null })
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        var real = SolverSetupVerb.ActionsFactory;
+        try
         {
-            string storeDir = TestTemp.NewDirectory("solver-setup-cli-");
-            try
+            foreach (string what in new[] { "same", "another", "no id in the record", "unreadable" })
             {
-                var store = new SetupFactStore(storeDir);
-                foreach (var kind in new[] { BackendCheckKind.Identify, BackendCheckKind.Smoke })
-                    store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
-                        "c" + kind, DateTimeOffset.UtcNow, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId,
-                        "Disallowing", kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, id)));
-                foreach (bool json in new[] { true, false })
+                string root = TestTemp.NewDirectory("solver-setup-cli-");
+                var world = new SetupStubWorld();
+                world.PreInstall(Linux);
+                SolverSetupVerb.ActionsFactory = _ => world;
+                async Task<(int Exit, string Text)> Verb(params string[] args)
                 {
                     var output = new StringWriter();
-                    string[] args = ["solver-setup", "status", "--store", storeDir, "--route", route.Id];
-                    int exit = await Cli.RunAsync(json ? [.. args, "--json"] : args, output);
-                    string text = output.ToString();
-                    bool saysReady = text.Contains("Solver: Ready", StringComparison.Ordinal);
-                    bool saysAgain = text.Contains("tested again", StringComparison.Ordinal) && text.Contains("solver-setup survey", StringComparison.Ordinal);
-                    if (exit != 0 || saysReady != (id is not null) || saysAgain != (id is null))
-                        throw new Exception($"id {id ?? "(none)"}, json {json}, exit {exit}: {text}");
+                    int exit = await Cli.RunAsync(["solver-setup", .. args], output);
+                    return (exit, output.ToString());
                 }
-            }
-            finally
-            {
-                Directory.Delete(storeDir, recursive: true);
+                var seeded = await Verb("run", "--root", root);
+                if (seeded.Exit != 0) throw new Exception($"{what}: the first run: {seeded.Text}");
+                string store = Path.Combine(root, "solver-setup");
+                if (what == "another") world.ReplaceByHand(Linux, copy: true);
+                if (what == "no id in the record")
+                {
+                    string file = Directory.GetFiles(store, "*.jsonl").Single();
+                    File.WriteAllText(file, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(file),
+                        "\"registration\":\"[^\"]+\"", "\"registration\":null", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+                }
+                world.RegistrationThrows = what == "unreadable";
+                string? words = what switch { "same" => null, "unreadable" => "Cannot tell", _ => "run without --store" };
+                foreach (bool json in new[] { true, false })
+                {
+                    var status = await Verb(json ? ["status", "--store", store, "--json"] : ["status", "--store", store]);
+                    if (status.Exit != 0 || status.Text.Contains("Solver: Ready", StringComparison.Ordinal) != (words is null) ||
+                        (words is not null && !status.Text.Contains(words, StringComparison.Ordinal)))
+                        throw new Exception($"{what}, json {json}: {status.Text}");
+                }
+                world.RegistrationThrows = false;
+                world.RegistrationUnreadable = what == "unreadable";
+                int Tests() => world.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal));
+                int before = Tests();
+                var run = await Verb("run", "--root", root);
+                if ((run.Exit == 0) != (what != "unreadable") || (what == "same" && Tests() != before) ||
+                    (what is "another" or "no id in the record" && Tests() != before + 1))
+                    throw new Exception($"{what}: run exit {run.Exit}, {Tests() - before} tests: {run.Text}");
+                Directory.Delete(root, recursive: true);
             }
         }
+        finally { SolverSetupVerb.ActionsFactory = real; }
     }
 
     private static async Task SurveyStatusReportAsync()
