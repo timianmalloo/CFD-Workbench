@@ -5097,16 +5097,26 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (narrativeUnits != DisplayUnits) RebuildNarrative();
         RefreshLocalFlowPreview();
         RefreshPerformanceCurve();
-        var shownProof = ShownProof();
-        ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
-        ShowProofTip(shownProof);
-        RefreshSetupStaleBand(shownProof);
+        RefreshProof();
         UpdatePromptChrome();
         UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         UpdateSliceCardReadout(FlowViewport.SliceEta);
         if (Stage1GrillCard.IsVisible) RefreshStage1GrillCard();
         if (Stage2GrillCard.IsVisible) RefreshStage2GrillCard();
         if (EditGrillCard.IsVisible) RefreshEditGrillCard();
+        RefreshActiveSurface();
+    }
+
+    private void RefreshProof()
+    {
+        var shownProof = ShownProof();
+        ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
+        ShowProofTip(shownProof);
+        RefreshSetupStaleBand(shownProof);
+    }
+
+    private void RefreshActiveSurface()
+    {
         if (ActiveRightSurface == StudioRightSurface.Table) RefreshTableSurface();
         if (ActiveRightSurface == StudioRightSurface.Verdict) RefreshVerdictSurface();
     }

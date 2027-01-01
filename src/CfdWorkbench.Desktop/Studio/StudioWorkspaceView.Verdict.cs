@@ -136,7 +136,10 @@ public sealed partial class StudioWorkspaceView
             ShowVerdict(run.Key, whole);
             EndVerdict(run);
             RebuildNarrative();
-            RefreshAllSurfaces();
+            // The screens change the words and the gates only; the curve, the slice and the flow stand since the verdict.
+            curveEvaluation = ReferenceEquals(curveEvaluation, verdict) ? whole : curveEvaluation;
+            RefreshProof();
+            RefreshActiveSurface();
             await InputFirst();
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }   // a newer shape or brief took its place
