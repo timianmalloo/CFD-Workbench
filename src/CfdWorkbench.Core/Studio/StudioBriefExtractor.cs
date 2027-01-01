@@ -496,8 +496,10 @@ public static class StudioBriefExtractor
         // 5. Speed & cavitation objectives
         var objectives = baseDoc.Objectives.ToList();
         // What Workbench derived from the speeds of the older words goes with them. A goal that the person stated stays until another one takes its place.
+        // In its place stands the default of a new brief, when that has one.
         if (request.Speeds.Count > 0)
-            objectives.RemoveAll(o => o.Tag is { Kind: "@inferred", Rationale: { } why } && (why.StartsWith(RangeEnd, StringComparison.Ordinal) || why.StartsWith(RangeMiddle, StringComparison.Ordinal)));
+            objectives = [.. objectives.Select(o => o.Tag is { Kind: "@inferred", Rationale: { } why } && (why.StartsWith(RangeEnd, StringComparison.Ordinal) || why.StartsWith(RangeMiddle, StringComparison.Ordinal))
+                ? CreateDefaultBaseline().FindObjective(o.Key) : o).OfType<FoilReqObjective>()];
         void Aim(string key, string comparator, double knots, string priority, FoilReqTag tag)
         {
             ReplaceOrAdd(objectives, o => o.Key == key, new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag));
