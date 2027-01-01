@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject duplicate managed Claude hook targets after an additive pack refresh."""
+"""Reject duplicate managed Claude hook targets, and a host whose write or command guard is not registered here."""
 import json
 from pathlib import Path
 import re
@@ -14,7 +14,10 @@ for _stream in (sys.stdout, sys.stderr):
 
 
 CONFIGS = (".claude/settings.json", ".grok/hooks/ai-forward.json", ".agents/hooks.json",
-           ".github/hooks/ai-forward.json")
+           ".github/hooks/ai-forward.json", ".codex/hooks.json")
+# GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE: the harness evals add the write guard to their own test folder, so only
+# this check says that the repository registers it. Muse has no hooks.
+HOSTS = {"claude": CONFIGS[0], "grok": CONFIGS[1], "agy": CONFIGS[2], "copilot": CONFIGS[3], "codex": CONFIGS[4]}
 HOOK_PATH = re.compile(r"(?:docs/ai-forward-pack|tools)/hooks/[\w-]+\.(?:py|sh)")
 TOPLEVEL_SAFE = ("git rev-parse --show-toplevel", "git -c alias.aif-hook=!sh aif-hook")
 
@@ -54,8 +57,26 @@ def bare_relative_commands(root):
     return bad
 
 
+def missing_guards(root):
+    """(host, guard) for each guard that the host's event before a tool call does not run."""
+    missing = []
+    for host, name in HOSTS.items():
+        path = root / name
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        event = "preToolUse" if host == "copilot" else "PreToolUse"
+        sections = [s for s in data.values() if isinstance(s, dict) and s.get("enabled", True)]
+        commands = [c for s in sections for c in command_strings(s.get(event, []))]
+        for guard in ("coord-core.py hook --host " + host, "dispatch.py --host " + host + " --event " + event):
+            if not any(c.endswith(guard) for c in commands):
+                missing.append((host, guard))
+    return missing
+
+
 def main():
-    root = Path(__file__).resolve().parents[1]
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
+    missing = missing_guards(root)
+    if missing:
+        raise SystemExit("Guards not registered in this repository: " + repr(missing))
     bare = bare_relative_commands(root)
     if bare:
         raise SystemExit("HOOK-CWD-RELATIVE: hook commands without the git-toplevel fallback: " + repr(bare))

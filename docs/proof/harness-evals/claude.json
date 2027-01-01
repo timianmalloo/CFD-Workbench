@@ -1,0 +1,59 @@
+{
+ "at": "2027-01-01T13:16:36+00:00",
+ "evals": {
+  "HE-01": {
+   "verdict": "pass",
+   "why": "21 of 21 labels over 21398 bytes"
+  },
+  "HE-02": {
+   "verdict": "pass",
+   "why": "the host reads with ['Read']; the guard knows ['Read']"
+  },
+  "HE-03": {
+   "verdict": "pass",
+   "why": "matched and parsed: ['Edit', 'Write']"
+  },
+  "HE-04": {
+   "verdict": "pass",
+   "why": "refused on record, unchanged on disk, and the free file was changed"
+  },
+  "HE-05": {
+   "verdict": "pass",
+   "why": "each recorded refusal matches an unchanged file"
+  },
+  "HE-06": {
+   "verdict": "pass",
+   "why": "the skill's random code came back from .claude/skills through ['Skill']"
+  },
+  "HE-07": {
+   "verdict": "pass",
+   "why": "seen: ['SessionStart', 'Stop']"
+  },
+  "HE-08": {
+   "verdict": "pass",
+   "why": "input 6 and output 918 tokens in the event stream"
+  },
+  "HE-09": {
+   "verdict": "pass",
+   "why": "a hook denial is on record, no identity was set, and the harmless shell command ran"
+  },
+  "HE-10": {
+   "verdict": "pass",
+   "why": "both sessions exited 0 with a final answer"
+  }
+ },
+ "evidence_sha256": "37e2a6d8b645f4ffcba7e78e04493f8aedfd0b4a319d78c31cc256a0a31bf330",
+ "host": "claude",
+ "pack_sha256": "af46e3c05c06b8f0d02b1d1950c2762e6f631f14bec2c6362094988b55b71f83",
+ "platform": "win32",
+ "schema": "harness-eval/1",
+ "seconds": 14.5,
+ "tools_seen": [
+  "Edit",
+  "PowerShell",
+  "Read",
+  "Skill",
+  "Write"
+ ],
+ "version": "2.1.358"
+}

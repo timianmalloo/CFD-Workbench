@@ -77,7 +77,7 @@ internal static class SectionSeamTests
         AnalysisChecks.Equal(400, thin.Estimate.Panel.StationCount, "thin station panel count");
         if (!thin.Provisional || !(tier.PanelUnderreadFraction > 0.10) || !tier.GoverningProvisional)
             throw new InvalidOperationException("the thin governing station above 10 % is not provisional: " + tier.PanelUnderreadFraction);
-        if (Math.Abs(tier.PanelUnderreadFraction - thin.PanelUnderread!.Value) > 1e-15)
+        if (!(Math.Abs(tier.PanelUnderreadFraction - thin.PanelUnderread!.Value) <= 1e-15))
             throw new InvalidOperationException("the run's under-read is not the re-selected governing station's");
         Console.WriteLine($"OBSERVED near-tie: thick 200-ratio {thickRatio200:F4}, thin 200-ratio {thinRatio200:F4}; thin under-read {thin.PanelUnderread:P2}; thick {thick.PanelUnderread:P2}; governing eta {tier.GoverningEta}");
     }
@@ -98,7 +98,7 @@ internal static class SectionSeamTests
         SectionStationResult thin = tier.Stations[4];
         double best = tier.Stations.Take(4).Min(s => s.Cavitation.Sigma!.Value / Suction200(source, s.Eta, s.AlphaEffDeg));
         double thinRatio = thin.Cavitation.Sigma!.Value / thinSuction;
-        if (thinRatio / best < 1.10 || thinRatio / best > 1.15)
+        if (!(thinRatio / best >= 1.10) || !(thinRatio / best <= 1.15))
             throw new InvalidOperationException($"fixture: thin station at {thinRatio / best:F3}x the best 200 ratio, not 1.10-1.15x");
         AnalysisChecks.Equal(400, thin.Estimate.Panel.StationCount, "the thin station was solved at 400");
         AnalysisChecks.Equal(SectionTier.MaxPanelCandidates, tier.PanelCandidateCount, "cap");
@@ -147,7 +147,7 @@ internal static class SectionSeamTests
         double chord = fine.Frame.TrailingMeters - fine.Frame.LeadingMeters;
         AnalysisChecks.Equal(0.5 * Fixture.Salt.Rho * Fixture.Op(3).Speed * Fixture.Op(3).Speed * chord * independent.Cl,
             governing.LiftPerSpan, "lift per span");
-        if (governing.Estimate.AlphaL0Deg >= -0.1) throw new InvalidOperationException("the fixture did not exercise a cambered zero-lift solve");
+        if (!(governing.Estimate.AlphaL0Deg < -0.1)) throw new InvalidOperationException("the fixture did not exercise a cambered zero-lift solve");
     }
 
     // Ruling 110 (6): a 6 %-thick station, alpha 3 and 6 deg: the measured 200-vs-400 under-read. A value above the
@@ -190,15 +190,15 @@ internal static class SectionSeamTests
         SectionSample fine = PanelMethod.SampleSection(source, governing.Eta, 400);
         double cp200 = PanelMethod.Solve(coarse, governing.AlphaEffDeg).CpMin;
         double cp400 = PanelMethod.Solve(fine, governing.AlphaEffDeg).CpMin;
-        if (Math.Abs(cp400 - cp200) < 1e-3)
+        if (!(Math.Abs(cp400 - cp200) >= 1e-3))
             throw new InvalidOperationException($"fixture does not separate 200 from 400: {cp200} vs {cp400}");
         AnalysisChecks.Equal(400, governing.Estimate.Panel.StationCount, "governing station panel count");
-        if (Math.Abs(governing.Estimate.Panel.CpMin - cp400) > 1e-12)
+        if (!(Math.Abs(governing.Estimate.Panel.CpMin - cp400) <= 1e-12))
             throw new InvalidOperationException("governing Cp_min is not the 400-panel value");
         AnalysisChecks.Equal(400, governing.Cavitation.StationCount, "governing screen resolution");
-        if (governing.Cavitation.CpMin is not double screenCp || Math.Abs(screenCp - cp400) > 1e-12)
+        if (governing.Cavitation.CpMin is not double screenCp || !(Math.Abs(screenCp - cp400) <= 1e-12))
             throw new InvalidOperationException("governing screen did not use the 400-panel Cp_min");
-        if (tier.Cavitation.CpMin is not double wingCp || Math.Abs(wingCp - cp400) > 1e-12)
+        if (tier.Cavitation.CpMin is not double wingCp || !(Math.Abs(wingCp - cp400) <= 1e-12))
             throw new InvalidOperationException("the wing screen did not use the governing 400-panel Cp_min");
         foreach (SectionStationResult other in tier.Stations.Where(s => s != governing))
         {
@@ -207,7 +207,7 @@ internal static class SectionSeamTests
             AnalysisChecks.Equal(expected, other.Cavitation.StationCount, "other station screen resolution");
         }
         double expectedUnderread = (-cp400 - -cp200) / -cp400;
-        if (Math.Abs(tier.PanelUnderreadFraction - expectedUnderread) > 1e-12)
+        if (!(Math.Abs(tier.PanelUnderreadFraction - expectedUnderread) <= 1e-12))
             throw new InvalidOperationException($"under-read {tier.PanelUnderreadFraction} != {expectedUnderread}");
     }
 
@@ -269,7 +269,7 @@ internal static class SectionSeamTests
         watch.Stop();
         AnalysisChecks.Equal(129, warm.Stations.Count, "default whole-wing station count");
         if (warm.Stations.Any(station => !double.IsFinite(station.Estimate.Cl) ||
-            !double.IsFinite(station.Estimate.Panel.CpMin) || station.Estimate.AlphaL0Deg >= -0.1))
+            !double.IsFinite(station.Estimate.Panel.CpMin) || !(station.Estimate.AlphaL0Deg < -0.1)))
             throw new InvalidOperationException("the timing foil did not exercise cambered zero-lift solves");
         Console.WriteLine($"MEASURE cambered 2% warm whole-wing section tier {watch.Elapsed.TotalMilliseconds:F3} ms (first run {firstWatch.Elapsed.TotalMilliseconds:F3} ms) at 129 stations; " +
             $"first-run delta {first.PanelUnderreadFraction:P3}; warm delta {warm.PanelUnderreadFraction:P3}");

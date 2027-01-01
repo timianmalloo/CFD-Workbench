@@ -31,7 +31,7 @@ public static class AnalysisToggleTests
             double p95 = samples[(int)Math.Ceiling(samples.Count * .95) - 1];
             Console.WriteLine("COST Toggle_LayersFirstFrame_P95WithinPreviewBudget " +
                 p95.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
-            if (p95 > 250) throw new Exception($"Toggle p95 {p95:F3} ms exceeds 250 ms.");
+            if (!(p95 <= 250)) throw new Exception($"Toggle p95 {p95:F3} ms exceeds 250 ms.");
         });
     }
 

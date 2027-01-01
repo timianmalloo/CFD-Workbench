@@ -15,6 +15,10 @@ Each checks.json names its run, attempt and commit, and verify takes only those 
 attempt of the same run: when only the failed jobs are started again, the good jobs keep what they said. That is safe, because
 one run has one commit, and a job that ran in two attempts replaces its file (overwrite in tests.yml).
 
+A plain xunit test stands in no harness log. So a job also says how many tests dotnet test counted beside the harness, and verify wants
+the same number on both platforms. A plain test that is lost on both is not seen. The hosted Desktop jobs start the harness itself, so
+the Desktop project may have no plain test (tests/test_laptop_checks.py).
+
 Each checks.json also names the processor of the machine and of each test process, as they say it themselves. The name of the
 platform comes from the matrix, and `runs-on` can be something else.
 
@@ -73,6 +77,13 @@ def read_harness(text):
     return {"names": names, "failed": failed, "part": part, "empty": empty}
 
 
+def plain_tests(harness, text):
+    """How many tests `dotnet test` counted beside the harness: each name of its log is one test, and its exit status is one more."""
+    plain = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text)
+    total = re.findall(r"^\s*(?:Test summary: )?total: *(\d+)", plain, re.M)
+    return int(total[-1]) - len(set(harness["names"])) - 1 if total else None
+
+
 def processor(name):
     return {"amd64": "x64", "x86_64": "x64", "x64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get((name or "").lower())
 
@@ -85,7 +96,9 @@ def collect(logs, out, seconds, this):
             result["projects"][project] = read_harness(log.read_text(encoding="utf-8", errors="replace"))
             # dotnet test names the processor of the test process: "Running tests from ....dll (net10.0|arm64)".
             said = logs / f"{project}.log"
-            ran = re.search(r"\(net[\d.]+\|(\w+)\)", said.read_text(encoding="utf-8", errors="replace")) if said.is_file() else None
+            text = said.read_text(encoding="utf-8", errors="replace") if said.is_file() else ""
+            result["projects"][project]["plain"] = plain_tests(result["projects"][project], text)
+            ran = re.search(r"\(net[\d.]+\|(\w+)\)", text)
             result["arch"][project] = processor(ran[1]) if ran else None
     log = logs / "python-unittest.log"
     if log.is_file():
@@ -178,7 +191,13 @@ def problems(jobs, this, modes, left, scale):
                     found.append(f"{platform}: {project} has failed checks: {', '.join(one['failed'][:10])}")
                 if one["empty"]:
                     found.append(f"{platform}: {project} groups without a check: {', '.join(one['empty'])}")
+            if any(one.get("plain") is None or one["plain"] < 0 for one in ran):
+                found.append(f"{platform}: {project} does not say how many plain xunit tests ran")
         found += desktop_problems(platform, [one for job in mine for one in job.get("desktop", [])], modes, left, scale)
+    for project in ("Core", "Analysis", "Cli"):
+        plain = {platform: sorted(job["projects"][project].get("plain") or 0 for where, job in jobs if where == platform and project in job["projects"]) for platform in PLATFORMS}
+        if len(set(map(tuple, plain.values()))) != 1:
+            found.append(f"{project} ran another number of plain xunit tests on each platform: {plain}")
     return found
 
 
@@ -220,7 +239,7 @@ def workflow_problem(text):
 
 def self_test():
     def harness(names, part=None, empty=()):
-        return {"names": list(names), "failed": [], "part": part, "empty": list(empty)}
+        return {"names": list(names), "failed": [], "part": part, "empty": list(empty), "plain": 2}
 
     def mode(name, names, partition=None, skipped=()):
         return {"mode": name, "names": [*names, *skipped], "left": list(skipped), "partition": partition, "scale": True, "seconds": 1, "red": False}
@@ -274,6 +293,9 @@ def self_test():
         ("a timed check that ran there", planted(lambda jobs: jobs[3][1]["desktop"][1].update(left=[])), "left to the laptop: []"),
         ("a check left out that is not listed", planted(lambda jobs: jobs[4][1]["desktop"][0].update(left=["r"])), "left to the laptop: ['Slow', 'r']"),
         ("one Desktop name twice", planted(lambda jobs: jobs[4][1]["desktop"][0].update(names=["p"])), "Desktop has a check name twice: p"),
+        ("a plain test lost on one platform", planted(lambda jobs: jobs[5][1]["projects"]["Core"].update(plain=1)), "Core ran another number of plain xunit tests"),
+        ("a job that does not count them", planted(lambda jobs: jobs[0][1]["projects"]["Core"].pop("plain")), "windows-latest: Core does not say how many plain xunit tests ran"),
+        ("fewer tests than names", planted(lambda jobs: jobs[0][1]["projects"]["Core"].update(plain=-1)), "windows-latest: Core does not say how many plain"),
         ("one name in both parts", planted(lambda jobs: jobs[2][1]["projects"]["Analysis"]["names"].append("x")), "a check name twice: x"),
         ("a part without a check", planted(lambda jobs: jobs[2][1]["projects"]["Analysis"].update(names=[])), "Analysis 2/2 ran without a check"),
         ("a job of another run", planted(lambda jobs: jobs[1][1]["source"].update(run="6")), "a job of run 6, attempt 2, commit abc"),
@@ -290,12 +312,12 @@ def self_test():
         ("a group without a check", planted(lambda jobs: jobs[1][1]["projects"]["Analysis"]["empty"].append("Labels")), "without a check: Labels"),
     ]
     log = "PASS A\nCOST A 1\nGROUP One 5\nGROUP Two 6\nSKIP B why\nFAIL C x\nGROUP Three 7\nPARTITION 2/3 of 9 groups\nRESULT failures=1\n"
-    rows.append(("a log", [] if read_harness(log) == harness("ABC", [2, 3], ["Two"]) | {"failed": ["C"]} else ["misread"], None))
+    rows.append(("a log", [] if read_harness(log) | {"plain": 2} == harness("ABC", [2, 3], ["Two"]) | {"failed": ["C"]} else ["misread"], None))
     with tempfile.TemporaryDirectory() as scratch:
         scratch = Path(scratch)
         (scratch / "logs").mkdir()
         (scratch / "logs/Core-harness.log").write_text("PASS A\n", encoding="utf-8", newline="\n")
-        (scratch / "logs/Core.log").write_text("Running tests from x.dll (net10.0|arm64)\n", encoding="utf-8", newline="\n")
+        (scratch / "logs/Core.log").write_text("Running tests from x.dll (net10.0|arm64)\n  \x1b[32mtotal: 4\x1b[0m\n  failed: 0\n", encoding="utf-8", newline="\n")
         (scratch / "logs/python-unittest.log").write_text("Ran 91 tests in 20 s\n", encoding="utf-8", newline="\n")
         collect(scratch / "logs", scratch / "out", 7, this)
         got = json.loads((scratch / "out/checks.json").read_text(encoding="utf-8"))

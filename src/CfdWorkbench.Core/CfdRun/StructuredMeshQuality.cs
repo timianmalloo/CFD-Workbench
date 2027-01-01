@@ -1,14 +1,10 @@
-// simplify: a copy of src/CfdWorkbench.Core/CfdRun/StructuredMeshQuality.cs of MS r3 (23a0e3a6), which is not on main yet. Delete this file when it is:
-// the name then means the one in Core, and nothing else changes.
-using CfdWorkbench.Core.CfdRun;
-
-namespace CfdWorkbench.Core.Tests;
+namespace CfdWorkbench.Core.CfdRun;
 
 /// <summary>
 /// OpenFOAM ESI's geometry (primitiveMesh face and cell centres) and the measures its checkMesh prints, for a structured wing mesh still in
 /// memory (FR-083 step 0): what the mesh gate will read, known before a file is written. The two tilts are no limit of the gate; they warn.
 /// </summary>
-internal sealed class StructuredMeshQuality
+public sealed class StructuredMeshQuality
 {
     public const double MaxAspectRatioLimit = 1000.0;
     /// <summary>
@@ -28,6 +24,8 @@ internal sealed class StructuredMeshQuality
     public double OuterTipTilt { get; private init; }
     /// <summary>The same angle at the tip's leading-edge corner.</summary>
     public double CornerTilt { get; private init; }
+    /// <summary>Each measure that is no number, with the first cell or face of it. A mesh with any has failed.</summary>
+    public IReadOnlyList<string> NotNumbers { get; private init; } = [];
 
     internal double[] TripleVolumes { get; private init; } = [];
     internal double[] FaceCentres { get; private init; } = [];
@@ -39,8 +37,10 @@ internal sealed class StructuredMeshQuality
 
     private readonly record struct Worst(double Value, int At)
     {
-        internal Worst Larger(double value, int at) => value > Value ? new Worst(value, at) : this;
-        internal Worst Larger(Worst other) => other.Value > Value ? other : this;
+        // A NaN loses every comparison, so the first one is kept: the measure is then no number, and At is its place.
+        internal Worst Larger(double value, int at) =>
+            double.IsNaN(Value) || (!double.IsNaN(value) && !(value > Value)) ? this : new Worst(value, at);
+        internal Worst Larger(Worst other) => Larger(other.Value, other.At);
     }
 
     private struct FaceWorst
@@ -86,6 +86,7 @@ internal sealed class StructuredMeshQuality
         cancellation.ThrowIfCancellationRequested();
         int nonPositive = 0;
         double minVolume = double.PositiveInfinity;
+        int noVolume = -1;
         var aspect = new Worst(0, 0);
         for (int c = 0; c < nc; c++)
         {
@@ -93,7 +94,8 @@ internal sealed class StructuredMeshQuality
             else for (int d = 0; d < 3; d++) cc[3 * c + d] = est[3 * c + d];
             double v = vol[c] / 3;
             minVolume = Math.Min(minVolume, v);
-            if (v <= 0) { nonPositive++; continue; }
+            if (double.IsNaN(v) && noVolume < 0) noVolume = c;
+            if (!(v > 0)) { nonPositive++; continue; }
             double a = closed[3 * c], b = closed[3 * c + 1], e = closed[3 * c + 2];
             double ar = Math.Max(Math.Max(a, b), e) / (Math.Min(Math.Min(a, b), e) + 1e-150);
             aspect = aspect.Larger(Math.Max(ar, (a + b + e) / 6 / Math.Pow(v, 2.0 / 3.0)), c);
@@ -128,11 +130,20 @@ internal sealed class StructuredMeshQuality
             all.Corner = all.Corner.Larger(w.Corner);
             all.Tets += w.Tets;
         }
+        var notNumbers = new List<string>();
+        void Named(string measure, double value, string place, int at) { if (double.IsNaN(value)) notNumbers.Add($"{measure} is not a number at {place} {at}"); }
+        Named(nameof(MinCellVolume), minVolume, "cell", noVolume);
+        Named(nameof(MaxAspectRatio), aspect.Value, "cell", aspect.At);
+        Named(nameof(MaxNonOrthogonality), all.Angle.Value, "face", all.Angle.At);
+        Named(nameof(MaxSkewness), all.Skew.Value, "face", all.Skew.At);
+        Named(nameof(MinWeight), all.LowWeight.Value, "face", all.LowWeight.At);
+        Named(nameof(OuterTipTilt), all.Outer.Value, "face", all.Outer.At);
+        Named(nameof(CornerTilt), all.Corner.Value, "face", all.Corner.At);
         return new StructuredMeshQuality
         {
             NonPositiveVolumes = nonPositive, MinCellVolume = minVolume, MaxNonOrthogonality = all.Angle.Value, FaceTetFailures = all.Tets, MaxAspectRatio = aspect.Value,
             MinWeight = -all.LowWeight.Value, MaxSkewness = all.Skew.Value, OuterTipTilt = all.Outer.Value, CornerTilt = all.Corner.Value,
-            TripleVolumes = vol, FaceCentres = fc, CellCentres = cc, AspectCell = aspect.At,
+            NotNumbers = notNumbers, TripleVolumes = vol, FaceCentres = fc, CellCentres = cc, AspectCell = aspect.At,
             Faces = (all.Angle.At, all.Skew.At, all.LowWeight.At, all.Outer.At, all.Corner.At), Tip = (tip, leX, leZ)
         };
     }
@@ -164,7 +175,7 @@ internal sealed class StructuredMeshQuality
         double dx = cc[3 * nb] - cc[3 * o], dy = cc[3 * nb + 1] - cc[3 * o + 1], dz = cc[3 * nb + 2] - cc[3 * o + 2];
         double ax = fa[3 * f], ay = fa[3 * f + 1], az = fa[3 * f + 2], area = Math.Sqrt(ax * ax + ay * ay + az * az);
         double cos = (dx * ax + dy * ay + dz * az) / (Math.Sqrt(dx * dx + dy * dy + dz * dz) * area + 1e-300);
-        double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
+        double angle = Math.Acos(Math.Clamp(cos, -1, 1)) / PlacementRule.RadiansPerDegree;
         worst.Angle = worst.Angle.Larger(angle, f);
         if (Math.Abs(ay) > Math.Abs(ax) + Math.Abs(az) && Math.Abs(fc[3 * f + 1] - tip) < 0.01 && Math.Abs(fc[3 * f + 2]) > 0.1)
             worst.Outer = worst.Outer.Larger(angle, f);
@@ -200,8 +211,8 @@ internal sealed class StructuredMeshQuality
         var nc = nb < 0 ? oc : (cc[3 * nb], cc[3 * nb + 1], cc[3 * nb + 2]);
         for (int i = 0; i < n; i++)
         {
-            if (Quality(P(i), P((i + 1) % n), fcen, oc) > -tol) return true;
-            if (nb >= 0 && Quality(P(i), P((i + 1) % n), fcen, nc) < tol) return true;
+            if (!(Quality(P(i), P((i + 1) % n), fcen, oc) <= -tol)) return true;
+            if (nb >= 0 && !(Quality(P(i), P((i + 1) % n), fcen, nc) >= tol)) return true;
         }
         for (int b = 0; b < n; b++)
         {
@@ -212,6 +223,7 @@ internal sealed class StructuredMeshQuality
                 worst = Math.Min(worst, Quality(oc, P(b), pa, pq));
                 if (nb >= 0) worst = Math.Min(worst, Quality(nc, P(b), pq, pa));
             }
+            if (double.IsNaN(worst)) return true;
             if (worst > tol) return false;
         }
         return true;

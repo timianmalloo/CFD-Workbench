@@ -334,14 +334,14 @@ internal static class ResultsDomainTests
         Equal(true, diffOk.Available);
         Equal((string?)null, diffOk.UnavailableReason);
         Equal(4, diffOk.DeltaValues.Count);
-        if (Math.Abs(diffOk.DeltaValues[0] - (-0.4)) > 1e-12) throw new InvalidOperationException($"Delta[0]={diffOk.DeltaValues[0]}");
-        if (Math.Abs(diffOk.DeltaValues[1] - 0.1) > 1e-12) throw new InvalidOperationException($"Delta[1]={diffOk.DeltaValues[1]}");
-        if (Math.Abs(diffOk.DeltaValues[2] - 0.0) > 1e-12) throw new InvalidOperationException($"Delta[2]={diffOk.DeltaValues[2]}");
-        if (Math.Abs(diffOk.DeltaValues[3] - 0.2) > 1e-12) throw new InvalidOperationException($"Delta[3]={diffOk.DeltaValues[3]}");
+        if (!(Math.Abs(diffOk.DeltaValues[0] - (-0.4)) <= 1e-12)) throw new InvalidOperationException($"Delta[0]={diffOk.DeltaValues[0]}");
+        if (!(Math.Abs(diffOk.DeltaValues[1] - 0.1) <= 1e-12)) throw new InvalidOperationException($"Delta[1]={diffOk.DeltaValues[1]}");
+        if (!(Math.Abs(diffOk.DeltaValues[2] - 0.0) <= 1e-12)) throw new InvalidOperationException($"Delta[2]={diffOk.DeltaValues[2]}");
+        if (!(Math.Abs(diffOk.DeltaValues[3] - 0.2) <= 1e-12)) throw new InvalidOperationException($"Delta[3]={diffOk.DeltaValues[3]}");
         // Symmetric zero-pinned scale [-0.4, +0.4] on vik · Crameri 8.0.
-        if (Math.Abs(diffOk.SymmetricAbsMax!.Value - 0.4) > 1e-12) throw new InvalidOperationException($"AbsMax={diffOk.SymmetricAbsMax}");
-        if (Math.Abs(diffOk.ScaleMin!.Value - (-0.4)) > 1e-12) throw new InvalidOperationException($"ScaleMin={diffOk.ScaleMin}");
-        if (Math.Abs(diffOk.ScaleMax!.Value - 0.4) > 1e-12) throw new InvalidOperationException($"ScaleMax={diffOk.ScaleMax}");
+        if (!(Math.Abs(diffOk.SymmetricAbsMax!.Value - 0.4) <= 1e-12)) throw new InvalidOperationException($"AbsMax={diffOk.SymmetricAbsMax}");
+        if (!(Math.Abs(diffOk.ScaleMin!.Value - (-0.4)) <= 1e-12)) throw new InvalidOperationException($"ScaleMin={diffOk.ScaleMin}");
+        if (!(Math.Abs(diffOk.ScaleMax!.Value - 0.4) <= 1e-12)) throw new InvalidOperationException($"ScaleMax={diffOk.ScaleMax}");
         Equal(true, ProvenanceStrip.HasAllNineFields(diffOk.Provenance!));
         Equal(ProvenanceStrip.VikCrameri, diffOk.Provenance!.ColormapNameAndVersion);
         if (!diffOk.Provenance.SourceRunAndSample.Contains(baseSample.RunId[..8], StringComparison.Ordinal) ||

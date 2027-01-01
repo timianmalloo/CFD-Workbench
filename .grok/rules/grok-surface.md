@@ -28,6 +28,7 @@ Grok's built-in `explore`, `plan`, and `general-purpose` types remain available.
 - **mail doorbell** (`mail-doorbell.py`) on `PreToolUse` and `UserPromptSubmit` — count and pointer as `additionalContext`, never a body
 - **heartbeat** (`heartbeat.py`) on `PreToolUse` (Claude-format; this config has no `PostToolUse`)
 - **git-identity guard** (`git-identity-guard.py`, PK-07) on `PreToolUse` — exit 2 blocks a git-identity set
+- **shell-shape guard** (`shell-shape-guard.py`, CT27) on `PreToolUse` — exit 2 blocks a heredoc, or a pipe before a commit
 - **session-start audit marker** (`session-start.py`, AL4a) on `SessionStart` and `SubagentStart`
 - **owner review gate** (`owner-review-gate.py`) on `Stop` — exit 2 with a reason on stderr when this session still holds an unresolved decision request it sent
 

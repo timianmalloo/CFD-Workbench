@@ -81,7 +81,8 @@ public abstract record StudioSlashCommand(string RawCommand)
         bool StopOnFail = false,
         bool? Fresh = null,
         double? WaterTempC = null,
-        double? DepthMeters = null) : StudioSlashCommand(RawCommand)
+        double? DepthMeters = null,
+        double? SquaredTipMillimetres = null) : StudioSlashCommand(RawCommand)
     {
         /// <summary>True when the command states the water (<c>--water</c>, <c>--water-temp</c>) or the depth (<c>--depth</c>), FR-172.</summary>
         public bool HasStatedWater() => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
@@ -512,6 +513,7 @@ public static class StudioSlashCommandParser
         int? points = null;
         string? arm = null;
         bool experiment = false;
+        double? squaredTip = null;
         IReadOnlyList<StudioSolvePointSpec>? specs = null;
         IReadOnlyList<double>? sweepKnots = null;
         StudioSolvePointSpec? sweepTrim = null;
@@ -538,6 +540,12 @@ public static class StudioSlashCommandParser
                 return Fail(SyntaxErrorCode, $"{flag} goes with /solve sweep, for example /solve sweep --speeds 10..30/5 --hold 90kg."); // COPY-1269
             switch (flag)
             {
+                // A person asks for the solve of a wing whose tip the mesh squares off, by the distance that was named (Ruling 436). A sweep keeps it.
+                case CfdRun.WingShapeRule.AcceptedFlag when action is "confirm" or "sweep":
+                    if (!double.TryParse(val.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? val[..^2] : val, NumberStyles.Float, CultureInfo.InvariantCulture, out double off) || !(off > 0))
+                        return Fail(RangeErrorCode, "--squared-tip takes the distance that the refusal named, for example 4.6mm."); // COPY-2073
+                    squaredTip = off;
+                    break;
                 case "--speeds":
                     if (ParseSweepSpeeds(val) is not { } knots)
                         return Fail(RangeErrorCode, $"--speeds takes 2 to {MaxSweepSpeeds} speeds in knots, as a list (10,15,25) or a range with a step (10..30/5)."); // COPY-1270
@@ -600,9 +608,9 @@ public static class StudioSlashCommandParser
             if (sweepKnots is null || sweepTrim is null)
                 return Fail(SyntaxErrorCode, "A sweep needs its speeds and an angle or a load, for example /solve sweep --speeds 10..30/5 --hold 90kg."); // COPY-1275
             specs = sweepKnots.Select(k => sweepTrim with { Speed = new FoilReqQty(k, "kn") }).ToArray();
-            return Ok(new StudioSlashCommand.Solve(raw, action, specs.Count, arm, experiment, specs, stopOnFail, fresh, waterTempC, depthMeters));
+            return Ok(new StudioSlashCommand.Solve(raw, action, specs.Count, arm, experiment, specs, stopOnFail, fresh, waterTempC, depthMeters, squaredTip));
         }
-        return Ok(new StudioSlashCommand.Solve(raw, action, points, arm, experiment, specs, false, fresh, waterTempC, depthMeters));
+        return Ok(new StudioSlashCommand.Solve(raw, action, points, arm, experiment, specs, false, fresh, waterTempC, depthMeters, squaredTip));
     }
 
     private static readonly Regex DepthText = new(@"^(\d+(?:\.\d+)?)(mm|cm|m)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

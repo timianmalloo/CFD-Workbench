@@ -76,6 +76,8 @@ internal static class DesktopHarness
             WorkbenchAuditLogStore.TestDefaultPathOverride = Path.Combine(CfdWorkbench.Desktop.Tests.TestTemp.NewDirectory("cfdw-harness-audit-"), "workbench-audit.jsonl");
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
+        if (failureProbe is not null && CfdWorkbench.Desktop.Tests.AppRecordTests.IsProbe)
+            CfdWorkbench.Desktop.Tests.AppRecordTests.Probe(failureProbe[CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe.Length..]);
         StartupFailure.Install(detail: failureProbe is null);
         // A stage name before it runs: the last STAGE or SUITE line in a crashed log names where it died.
         static void Stage(string name) => CfdWorkbench.Desktop.Tests.DesktopChecks.Stage(name, Console.Out);
@@ -749,7 +751,7 @@ internal static class DesktopHarness
             {
                 if (!loadedStyles.TryGetResource(key, variant, out var value) ||
                     value is not ISolidColorBrush brush || brush.Color != Color.Parse(expected) ||
-                    Math.Abs(brush.Opacity - 1) > 0.000001)
+                    !(Math.Abs(brush.Opacity - 1) <= 0.000001))
                     throw new Exception($"Loaded XAML focus brush {variant.Key}/{key} is missing, translucent, or wrong");
                 Console.WriteLine($"THEME-FOCUS-RESOURCE {variant.Key}/{key}=#{brush.Color.A:X2}{brush.Color.R:X2}{brush.Color.G:X2}{brush.Color.B:X2}");
             }

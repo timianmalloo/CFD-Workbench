@@ -1043,7 +1043,7 @@ public static class VignetteDirectorRunner
             // Re-synthesize slightly faster if a voice spoke slower than expected so strict < 60 s cap always holds.
             audioTrack = WindowsSpeechSynthesizer.SynthesizeTrack(cueInputs, fps: fps, speechRate: Math.Min(3, speechRate + 1));
         }
-        if (audioTrack.TotalDurationSeconds >= HardDurationCapSeconds)
+        if (!(audioTrack.TotalDurationSeconds < HardDurationCapSeconds))
             throw new InvalidOperationException($"Vignette '{id}' exceeded strict 60 s cap ({audioTrack.TotalDurationSeconds:0.1} s).");
 
         WindowsSpeechSynthesizer.WriteSrt(srtPath, audioTrack.Cues);

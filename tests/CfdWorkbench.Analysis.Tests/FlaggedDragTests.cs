@@ -257,11 +257,15 @@ internal static class FlaggedDragTests
         Equal(true, rows[1] is { WingDragNcrit2N: null, WingDragNcrit4N: null, CdWingNcrit2: null, CdWingNcrit4: null, LdWingNcrit2: null, LdWingNcrit4: null }, "and none at 20 kn");
     }
 
+    // The local app record's list of the product's codes: it holds the code as a text and gives no value.
+    private const string CodeList = "CfdWorkbench.Persistence/AppRecordCodes.cs";
+
     // A file that is not here must not name the type. Part 1b adds the Studio's local verdict and the Analysis pane.
     private static readonly string[] MayHoldIt =
     [
         "CfdWorkbench.Analysis/FlaggedSectionDrag.cs", "CfdWorkbench.Analysis/IPolarSource.cs", "CfdWorkbench.Analysis/Labels.cs", "CfdWorkbench.Analysis/StripCoupler.cs", "CfdWorkbench.Cli/FlaggedDragOutput.cs",
-        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs"
+        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs",
+        CodeList
     ];
 
     // The type, its codes, and each member that gives its value under another name.
@@ -276,6 +280,9 @@ internal static class FlaggedDragTests
             .Where(path => File.ReadAllText(path) is var text && Names.Any(name => text.Contains(name, StringComparison.Ordinal)))
             .Select(path => Path.GetRelativePath(src, path).Replace(Path.DirectorySeparatorChar, '/')).Order(StringComparer.Ordinal).ToArray();
         Equal(string.Join("\n", MayHoldIt.Order(StringComparer.Ordinal)), string.Join("\n", holders), "the files that name the flagged drag");
+        // A whole quoted code that begins with the flagged code is a text of the list, like the code itself.
+        string list = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(Path.Combine(src, CodeList)), "\"ANA-POLAR-RE-ABOVE(-[A-Z]+)*\"", "");
+        Equal("", string.Join(", ", Names.Where(name => list.Contains(name, StringComparison.Ordinal))), "the code list names only the code's text");
     }
 
     private static readonly StripValue Outside = new(null, "ANA-POLAR-RE-OUTSIDE");

@@ -461,8 +461,9 @@ internal static class LiveGpuLbmSimulatorTests
         int asked = 0;
         var off = Slice(null);
         var on = Slice((_, _, _) => { asked++; return (0.9, 0.0, 0.1, -2.5, 0.3, true); });
-        Require(asked > 0 && on.GridCells.Zip(off.GridCells).Any(p => Math.Abs(p.First.UxRatio - p.Second.UxRatio) > 1e-3), "the lattice sampler is valid and moves the slice's velocity");
-        double worst = on.GridCells.Zip(off.GridCells).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+        double velocityChange = on.GridCells.Zip(off.GridCells).Select(p => Math.Abs(p.First.UxRatio - p.Second.UxRatio)).Aggregate(Math.Max);
+        Require(asked > 0 && velocityChange > 1e-3, $"the lattice sampler is valid and moves the slice's velocity by {velocityChange}");
+        double worst = on.GridCells.Zip(off.GridCells).Select(p => Math.Abs(p.First.Cp - p.Second.Cp)).Aggregate(Math.Max);
         Require(worst < 1e-12, string.Create(CultureInfo.InvariantCulture, $"the Cp of the slice is the same with the lattice sampler on and off; it moves by up to {worst:0.000}"));
     }
 
@@ -487,11 +488,11 @@ internal static class LiveGpuLbmSimulatorTests
                 string line = string.Create(CultureInfo.InvariantCulture,
                     $"alpha {alpha:0.0}, span {eta:0.00}: min Cp {slice.MinCp:0.0000} against {station.MinCp:0.0000}, critical speed {slice.MinVCritKnots:0.000} against {station.MinVCritKnots:0.000} kn, angle {slice.Forces.EffectiveAlphaDeg:0.000} against {angle:0.000}");
                 Console.WriteLine("INFO slice against station: " + line);
-                if (station.MinCp is not { } cp || Math.Abs(slice.MinCp - cp) > 1e-9 || slice.MinVCritKnots != station.MinVCritKnots || Math.Abs(slice.Forces.EffectiveAlphaDeg - angle) > 0.02)
+                if (station.MinCp is not { } cp || !(Math.Abs(slice.MinCp - cp) <= 1e-9) || slice.MinVCritKnots != station.MinVCritKnots || !(Math.Abs(slice.Forces.EffectiveAlphaDeg - angle) <= 0.02))
                     wrong.Add(line);
                 // The wall that is drawn, not only the number: every glyph stands on the station's own curve.
-                double drawn = slice.WallPressureGlyphs.Max(g => Math.Abs(g.Cp - OnCurve(g.IsUpper ? station.UpperSamples : station.LowerSamples, g.XOverC)));
-                if (drawn > 1e-9) wrong.Add(string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {eta:0.00}: the drawn wall Cp leaves the station's by up to {drawn:0.0000}"));
+                double drawn = slice.WallPressureGlyphs.Select(g => Math.Abs(g.Cp - OnCurve(g.IsUpper ? station.UpperSamples : station.LowerSamples, g.XOverC))).Aggregate(Math.Max);
+                if (!(drawn <= 1e-9)) wrong.Add(string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {eta:0.00}: the drawn wall Cp leaves the station's by up to {drawn:0.0000}"));
             }
         }
         Require(wrong.Count == 0, "the slice shows the Cp, the critical speed and the angle of its station: " + string.Join("; ", wrong));
@@ -516,6 +517,7 @@ internal static class LiveGpuLbmSimulatorTests
         {
             sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
             var bundle = sim.StepFrame(1).Bundle;
+            if (bundle.SurfaceSamples.Any(s => double.IsNaN(s.Cp))) throw new InvalidOperationException($"NaN surface Cp at alpha {alpha}");
             var strips = LatticeStrips(foil, alpha);
             for (int i = 0; i < etas.Length; i++)
             {
@@ -524,10 +526,12 @@ internal static class LiveGpuLbmSimulatorTests
                 PanelCp[] upper = [.. panel.Upper.OrderBy(p => p.X)], lower = [.. panel.Lower.OrderBy(p => p.X)];
                 // The whole chord, the nose too; the one sample a side that carries the panel's peak has its own check.
                 double worst = bundle.SurfaceSamples.Where(s => Math.Abs(s.Eta - etas[i]) < 1e-9).GroupBy(s => s.IsUpper)
-                    .Max(side => side.OrderBy(s => s.Cp).Skip(1).Max(s => Math.Abs(s.Cp - At(side.Key ? upper : lower, s.XOverC))));
+                    .Select(side => side.OrderBy(s => s.Cp).Skip(1)
+                        .Select(s => Math.Abs(s.Cp - At(side.Key ? upper : lower, s.XOverC))).Aggregate(Math.Max))
+                    .Aggregate(Math.Max);
                 string line = string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {etas[i]:0.00}, lattice angle {angle:0.000}: the Cp differs by up to {worst:0.0000}");
                 Console.WriteLine("INFO screen against lattice: " + line);
-                if (worst > 1e-3) wrong.Add(line);
+                if (!(worst <= 1e-3)) wrong.Add(line);
             }
         }
         Require(wrong.Count == 0, "the screen is solved at the lattice's angle: " + string.Join("; ", wrong));
@@ -576,9 +580,9 @@ internal static class LiveGpuLbmSimulatorTests
                     (low, high) = (Math.Min(low, ratio), Math.Max(high, ratio));
                     if (alpha is >= -1 and <= 5) cruise = Math.Min(cruise, ratio);
                     // The low side, from docs/proof/live-gpu-screen-anchors: a wing cruises between the anchors, and a reading far too low is no help.
-                    if (ratio < 0.961)
+                    if (!(ratio >= 0.961))
                         wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0.00} deg, span {etas[i]:0.00}: the critical speed reads {ratio:0.000} of the direct one, less than 0.961"));
-                    if (ratio > 1.005)
+                    if (!(ratio <= 1.005))
                         wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0.00} deg, span {etas[i]:0.00}: min Cp {shown:0.000} against {cp:0.000}, critical speed {ratio:0.000} of the direct one"));
                 }
             }
@@ -599,9 +603,9 @@ internal static class LiveGpuLbmSimulatorTests
             return sim.StepFrame(1).Bundle.SurfaceSamples;
         }
         var none = At(0.0);
-        double worst = At(12.0).Zip(none).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+        double worst = At(12.0).Zip(none).Select(p => Math.Abs(p.First.Cp - p.Second.Cp)).Aggregate(Math.Max);
         Require(worst == 0.0, string.Create(CultureInfo.InvariantCulture, $"12 degrees of yaw move the Cp by up to {worst:0.0000}"));
-        double sides = none.Where(s => s.Eta > 0).Max(s => Math.Abs(s.Cp - none.Single(p => p.IsUpper == s.IsUpper && p.XOverC == s.XOverC && p.Eta == -s.Eta).Cp));
+        double sides = none.Where(s => s.Eta > 0).Select(s => Math.Abs(s.Cp - none.Single(p => p.IsUpper == s.IsUpper && p.XOverC == s.XOverC && p.Eta == -s.Eta).Cp)).Aggregate(Math.Max);
         Require(sides == 0.0, "port and starboard have one pressure");
     }
 
@@ -633,7 +637,7 @@ internal static class LiveGpuLbmSimulatorTests
                     double cl = strips.MinBy(s => Math.Abs(s.Eta - Math.Abs(f.Eta)))!.ClLocal;
                     var row = bundle.SurfaceSamples.Where(s => s.IsUpper && s.Eta == f.Eta).ToArray();
                     double lift = q * (row.Max(s => s.X) - row.Min(s => s.X)) * cl;
-                    if (Math.Abs(f.LocalCl - cl) > 1e-6 || Math.Abs(f.LiftPerMeterN - lift) > 0.01)
+                    if (!(Math.Abs(f.LocalCl - cl) <= 1e-6) || !(Math.Abs(f.LiftPerMeterN - lift) <= 0.01))
                         wrong.Add(at + string.Create(CultureInfo.InvariantCulture, $"span {f.Eta:0.00}: Cl {f.LocalCl:0.0000} against the lattice's {cl:0.0000}, {f.LiftPerMeterN:0.0} against {lift:0.0} N/m"));
                 }
             }

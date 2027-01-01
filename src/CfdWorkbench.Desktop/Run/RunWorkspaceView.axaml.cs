@@ -87,6 +87,7 @@ public partial class RunWorkspaceView : UserControl
 
         CaseKindBox.ItemsSource = new[] { RunCopy.SectionCaseChoice, RunCopy.WingCaseChoice };
         CaseKindBox.SelectionChanged += (_, _) => CaseKindNoteText.Text = SelectedCaseKind == CfdCaseKind.Wing ? RunCopy.WingCaseNote : RunCopy.SectionCaseNote;
+        CaseKindBox.SelectionChanged += (_, _) => NameRunButton();
         CaseKindBox.SelectedIndex = 0;
         SetUpSolverButton.Click += (_, _) => SolverSetupRequested?.Invoke();
         InspectFieldResultsButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.OpenResultsForRun(selectedRunId);
@@ -365,7 +366,8 @@ public partial class RunWorkspaceView : UserControl
 
         CfdLedger ledger = hasFoil ? controller.ReadCfdLedger() : new CfdLedger([], [], []);
         storedRuns = ledger.Runs;
-        summaries = CfdRunProjection.ProjectLedger(ledger);
+        summaries = CfdRunProjection.ProjectLedger(ledger, hasFoil ? controller.ActiveSession : null);
+        NameRunButton();
 
         QueueSummaryText.Text = string.Create(CultureInfo.InvariantCulture,
             $"{summaries.Count} {(summaries.Count == 1 ? "run" : "runs")} recorded");
@@ -435,6 +437,7 @@ public partial class RunWorkspaceView : UserControl
             ExplainFailureButton.IsEnabled = false;
             PreviewCaseDiffButton.IsEnabled = false;
             UpdatePipelineStepper(active: null, events: null);
+            ShapeLineText.IsVisible = false;
             RenderMeshGate(null, "Not evaluated");
             RenderResiduals(null, null);
             RenderCase(null, intact: false);
@@ -457,6 +460,8 @@ public partial class RunWorkspaceView : UserControl
 
         ConvergedBanner.IsVisible = !string.IsNullOrWhiteSpace(summary.ConvergedLabel);
         ConvergedLabelText.Text = summary.ConvergedLabel ?? "";
+        ShapeLineText.IsVisible = summary.ShapeLine is not null;
+        ShapeLineText.Text = summary.ShapeLine ?? "";
 
         RetrySampleButton.IsEnabled = activeRunCts is null && CfdRunStateMachine.IsTerminal(summary.State);
         ExplainFailureButton.IsEnabled = true;
@@ -672,8 +677,42 @@ public partial class RunWorkspaceView : UserControl
         ResourcesText.Text = resources is null ? RunCopy.RunResourcesUnavailable : RunCopy.RunResources(resources);
     }
 
+    /// <summary>
+    /// The run button of a wing whose tip the mesh would square off names that, in place of the plain start (Ruling 436). The measure takes a
+    /// second or two and is made off this thread once a wing; a run asked for before it is known waits for it.
+    /// </summary>
+    private void NameRunButton()
+    {
+        var squared = SelectedCaseKind == CfdCaseKind.Wing ? controller?.SquaredTip : null;
+        runOffer = squared is null ? null : controller!.SquaredTipOffer;
+        RunButton.Content = squared is null ? "Run" : WingShapeCopy.SolveSquared(squared);
+        Avalonia.Automation.AutomationProperties.SetName(RunButton, squared is null ? "Run CFD case" : WingShapeCopy.SolveSquared(squared));
+        if (squared is null && SelectedCaseKind == CfdCaseKind.Wing && controller is { } open) _ = MeasureAsync(open);
+
+        async Task MeasureAsync(WorkbenchController measured)
+        {
+            bool changed = await ShownAsync(measured.MeasureTipAsync());
+            if (changed && ReferenceEquals(controller, measured)) NameRunButton();
+        }
+    }
+
+    /// <summary>The line under the buttons says that the tip is being compared while it is; a run's own progress keeps the line.</summary>
+    private async Task<bool> ShownAsync(Task<bool> measure)
+    {
+        if (measure.IsCompleted || activeRunCts is not null) return await measure;
+        RunProgressText.Text = WingShapeCopy.Measuring;
+        RunProgressText.IsVisible = true;
+        try { return await measure; }
+        finally { if (activeRunCts is null) RunProgressText.IsVisible = false; }
+    }
+
+    /// <summary>What the run button says now; pressed, that is what the person agreed to.</summary>
+    private SquaredTipConsent? runOffer;
+
     private async Task HandleRunActionAsync(bool isRetry)
     {
+        // What the button said when it was pressed is what the person asked for; a Retry asks for what its run was solved with.
+        var squaredTip = isRetry ? SelectedStoredRun() is { } retried ? SquaredTipConsent.Of(retried) : null : runOffer;
         if (controller is null || controller.Inspection is null)
         {
             StatusReported?.Invoke(new StatusReport("Open a foil before starting a CFD run.", ReportKind.Warning));
@@ -701,6 +740,14 @@ public partial class RunWorkspaceView : UserControl
             : SpeedUnit.MetresPerSecond;
         string? refused = wing ? RunSetupRefusals.SpeedRefusal(op.Speed, water, unit, op.AlphaDeg) : null;
         CfdSubstrateChoice? choice = null;
+        if (refused is null && wing && !isRetry && squaredTip is null)
+        {
+            RunButton.IsEnabled = false;
+            try { await ShownAsync(controller.MeasureTipAsync()); }
+            finally { RunButton.IsEnabled = true; }
+            NameRunButton();
+            if (controller.SquaredTip is { } squared) refused = WingShapeCopy.Refusal(squared);
+        }
         if (refused is null)
         {
             try { choice = SubstrateFactory.Create(); }
@@ -756,7 +803,7 @@ public partial class RunWorkspaceView : UserControl
 
         try
         {
-            var outcome = await controller.RunCfdCaseAsync(choice.Substrate!, SelectedCaseKind, priorRun, progress, cts.Token);
+            var outcome = await controller.RunCfdCaseAsync(choice.Substrate!, SelectedCaseKind, priorRun, progress, cts.Token, squaredTip);
 
             selectedRunId = outcome.Run.RunId;
             var lastEvent = outcome.Run.Events[^1];

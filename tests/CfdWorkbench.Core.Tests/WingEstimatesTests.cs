@@ -411,7 +411,7 @@ internal static class WingEstimatesTests
     private static void Near(double expected, double actual)
     {
         double scale = Math.Max(1e-15, Math.Abs(expected));
-        if (Math.Abs(actual - expected) / scale > 1e-6)
+        if (!(Math.Abs(actual - expected) / scale <= 1e-6))
             throw new InvalidOperationException($"Expected {expected}; actual {actual}");
     }
 

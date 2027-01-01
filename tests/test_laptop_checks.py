@@ -19,6 +19,7 @@ PROJECTS = ("Core", "Analysis", "Cli", "Desktop")
 # does not need it.
 HOSTED = "generous budget of a cancel, a wait or a search; judged on both hosted machines and in the whole ring"
 EXEMPT = {
+    "LaptopChecks_NaNTimeFailsEvenWithTwoFastSamples": "its times are made up; it measures nothing",
     "RunLog_AShortForeignHold_IsWaitedFor_AtEveryOpen": HOSTED,
     "CfdSubstrate_MeshStep_Structured_CancelWhileBuilding_IsACancelledStep": HOSTED,
     "MultiModelRigorCouncil_Cancel_MidStageWithinTwoSecondsKeepsFacts": HOSTED,
@@ -131,6 +132,10 @@ class LaptopCheckTests(unittest.TestCase):
         self.assertEqual(bare_skips(["if (x)\n    Console.WriteLine(\"SKIP Live set it\");"]), ["Live"])
         self.assertEqual(bare_skips(["if (DesktopChecks.FirstPartOrWhole)\n    Console.WriteLine(\"SKIP Live set it\");"]), [])
         self.assertEqual(bare_skips(sources("Desktop")), [])
+
+    def test_desktop_has_no_plain_xunit_test(self):
+        """The hosted jobs start the Desktop harness by its modes and not through dotnet test, so a plain test would run on no runner."""
+        self.assertEqual([text[:80] for text in sources("Desktop") if re.search(r"\[(?:Xunit\.)?(?:Fact|Theory)\b", text)], [])
 
     def test_the_default_options_take_the_gpu(self):
         for body, wanted in (("new LiveGpuSimulatorOptions(GridPreset: Compact)", True), ("new LiveGpuSimulatorOptions(\n A: F(1),\n AllowHardwareGpu: false)", False),

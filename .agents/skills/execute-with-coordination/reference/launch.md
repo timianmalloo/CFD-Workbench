@@ -384,3 +384,10 @@ An already-open standalone harness without a native socket cannot be retroactive
 converted into a shared backend: start an addressable native session and register it
 before using this attachment path. Claude Remote Control and Agy interactive sessions
 remain their own native workflows; this runner does not claim attachment to them.
+
+## A harness launched by hand
+
+The runner already keeps prompts, progress and output in the git common directory and accepts a worker only on
+nonempty evidence. A run you launch yourself gets the same two rules: keep its prompt, log and output **outside the
+folder it may write to**, and read the output, because **an empty or missing output is a void run** whatever the exit
+code (HARN-O: a harness deleted its launcher's folder and exited 0).

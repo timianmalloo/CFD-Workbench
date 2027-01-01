@@ -103,12 +103,12 @@ public static class PropertiesViewTests
             Select(controller, window, tip);
             Type(controller, window, Need<TextBox>(host.Properties, "PointAftInput"), "-0.75");
             var valued = Reload(controller, tip);
-            if (Math.Abs(valued.Ordinate + 0.75) > 1e-5 || Math.Abs(valued.SpanMeters - tip.SpanMeters) > 1e-9)
+            if (!(Math.Abs(valued.Ordinate + 0.75) <= 1e-5) || !(Math.Abs(valued.SpanMeters - tip.SpanMeters) <= 1e-9))
                 throw new InvalidOperationException($"value commit: {valued.SpanMeters} m, {valued.Ordinate}°");
             Type(controller, window, Need<TextBox>(host.Properties, "PointSpanInput"),
                 Quantity.ForField(Quantity.TypedLength(valued.SpanMeters + 0.005)));
             var spanned = Reload(controller, tip);
-            if (Math.Abs(spanned.SpanMeters - valued.SpanMeters - 0.005) > 1e-5 || Math.Abs(spanned.Ordinate - valued.Ordinate) > 1e-5)
+            if (!(Math.Abs(spanned.SpanMeters - valued.SpanMeters - 0.005) <= 1e-5) || !(Math.Abs(spanned.Ordinate - valued.Ordinate) <= 1e-5))
                 throw new InvalidOperationException($"span commit: {spanned.SpanMeters} m, {spanned.Ordinate}°");
         });
     }
@@ -196,7 +196,7 @@ public static class PropertiesViewTests
             var none = new Dictionary<string, double>();
             var cases = new (string Text, double Want)[] { ("−21°", -21), ("3 deg", 3), ("0.35 rad", 0.35 * 180 / Math.PI), ("1+2", 3), ("(1 + 2) × 2", 6) };
             foreach (var (text, want) in cases)
-                if (!UnitEntry.TryParse(text, UnitFamily.Angle, none, out var entry) || Math.Abs(entry.Value - want) > 1e-9)
+                if (!UnitEntry.TryParse(text, UnitFamily.Angle, none, out var entry) || !(Math.Abs(entry.Value - want) <= 1e-9))
                     throw new InvalidOperationException($"'{text}' parsed to {(UnitEntry.TryParse(text, UnitFamily.Angle, none, out var got) ? got.Value : double.NaN)}");
             UnitEntry.TryParse("0.35 rad", UnitFamily.Angle, none, out var radians);
             if (UnitEntry.Echo("0.35 rad", radians, "°") != "0.35 rad = 20.05°.")
@@ -210,7 +210,7 @@ public static class PropertiesViewTests
         {
             // MC-3: an expression with a reference is set once and says so (COPY-161); a unit expression echoes (COPY-157).
             var dims = new Dictionary<string, double> { ["span"] = 1.0, ["root_chord"] = 0.1267, ["tip_chord"] = 0.05 };
-            if (!UnitEntry.TryParse("#root_chord × 0.1", UnitFamily.Length, dims, out var entry) || Math.Abs(entry.Value - 12.67) > 1e-9)
+            if (!UnitEntry.TryParse("#root_chord × 0.1", UnitFamily.Length, dims, out var entry) || !(Math.Abs(entry.Value - 12.67) <= 1e-9))
                 throw new InvalidOperationException("reference value " + entry.Value);
             string? echo = UnitEntry.Echo("#root_chord × 0.1", entry, "mm");
             if (echo != "#root_chord × 0.1 = 12.67 mm (set once; doesn’t follow Root chord)")
@@ -313,7 +313,7 @@ public static class PropertiesViewTests
             Type(controller, window, Need<TextBox>(host.Properties, "PointAftInput"), "0.12");
             var committed = Reload(controller, point);
             string strip = Status(host).Text ?? "";
-            if (Math.Abs(committed.Ordinate - 0.0012) > 1e-7 || strip != "0.12 % — for 12 %, type 12 or 0.12 × 100." ||
+            if (!(Math.Abs(committed.Ordinate - 0.0012) <= 1e-7) || strip != "0.12 % — for 12 %, type 12 or 0.12 × 100." ||
                 StatusStripTests.Kind(host) != "warning")
                 throw new InvalidOperationException($"t/c {committed.Ordinate}, strip '{strip}' ({StatusStripTests.Kind(host)})");
             var none = new Dictionary<string, double>();
@@ -321,7 +321,7 @@ public static class PropertiesViewTests
                 throw new InvalidOperationException("0.12 became " + bare.Value);
             if (UnitEntry.Hint(bare, UnitFamily.Percent)?.Text != "0.12 % — for 12 %, type 12 or 0.12 × 100.")
                 throw new InvalidOperationException("hint: " + UnitEntry.Hint(bare, UnitFamily.Percent)?.Text);
-            if (!UnitEntry.TryParse("0.12 × 100", UnitFamily.Percent, none, out var scaled) || Math.Abs(scaled.Value - 12) > 1e-9 ||
+            if (!UnitEntry.TryParse("0.12 × 100", UnitFamily.Percent, none, out var scaled) || !(Math.Abs(scaled.Value - 12) <= 1e-9) ||
                 UnitEntry.Hint(scaled, UnitFamily.Percent) is not null)
                 throw new InvalidOperationException("0.12 × 100 became " + scaled.Value);
         });
@@ -414,7 +414,7 @@ public static class PropertiesViewTests
                     .Where(block => block.Classes.Contains("prop-label") && block.IsEffectivelyVisible && block.TextTrimming != TextTrimming.None)
                     .Select(block => block.Text).ToList();
                 foreach (var option in host.Properties.GetVisualDescendants().OfType<RadioButton>().Where(radio => radio.IsEffectivelyVisible))
-                    if (option.Bounds.Width + 0.5 < option.DesiredSize.Width) clipped.Add(option.Content?.ToString());
+                    if (!(option.Bounds.Width + 0.5 >= option.DesiredSize.Width)) clipped.Add(option.Content?.ToString());
                 if (clipped.Count > 0) throw new InvalidOperationException($"{width}: truncated " + string.Join(", ", clipped));
             }
         });
@@ -440,7 +440,7 @@ public static class PropertiesViewTests
                     var wing = Need<Border>(host.Properties, "WingBlock");
                     var scroll = Need<ScrollViewer>(host.Properties, "WingScroll");
                     var top = wing.TranslatePoint(new Point(0, 0), host.Properties)!.Value.Y;
-                    if (scroll.Extent.Height > scroll.Viewport.Height + 0.5 || top < 0 || top + wing.Bounds.Height > host.Properties.Bounds.Height + 0.5)
+                    if (!(scroll.Extent.Height <= scroll.Viewport.Height + 0.5) || !(top >= 0) || !(top + wing.Bounds.Height <= host.Properties.Bounds.Height + 0.5))
                         failures.Add($"{name}: wing {scroll.Extent.Height:0}/{scroll.Viewport.Height:0} in pane {host.Properties.Bounds.Height:0}");
                 }
                 if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
@@ -497,11 +497,11 @@ public static class PropertiesViewTests
             from.Focus();
             WaitIdle(controller, window);
             var moved = Reload(controller, point);
-            if (Math.Abs(moved.Ordinate - point.Ordinate - 0.002) > 2e-6) throw new InvalidOperationException("blur did not commit: " + moved.Ordinate);
+            if (!(Math.Abs(moved.Ordinate - point.Ordinate - 0.002) <= 2e-6)) throw new InvalidOperationException("blur did not commit: " + moved.Ordinate);
             if (!from.IsFocused) throw new InvalidOperationException("focus left the field it was sent to");
             controller.Undo();
             Settle(window);
-            if (Math.Abs(Reload(controller, point).Ordinate - point.Ordinate) > 1e-6 || controller.CanUndo)
+            if (!(Math.Abs(Reload(controller, point).Ordinate - point.Ordinate) <= 1e-6) || controller.CanUndo)
                 throw new InvalidOperationException("the blur commit was not exactly one undo row");
         });
 
@@ -822,7 +822,7 @@ public static class PropertiesViewTests
             Key(aft, Avalonia.Input.Key.Up, up: true);
             WaitIdle(controller, window);
             var moved = Reload(controller, point);
-            if (Math.Abs(moved.Ordinate - point.Ordinate - 0.0002) > 2e-6) throw new InvalidOperationException("run moved " + (moved.Ordinate - point.Ordinate));
+            if (!(Math.Abs(moved.Ordinate - point.Ordinate - 0.0002) <= 2e-6)) throw new InvalidOperationException("run moved " + (moved.Ordinate - point.Ordinate));
             controller.Undo();
             Settle(window);
             if (controller.AcceptedSource != source || controller.CanUndo) throw new InvalidOperationException("KeyUp was not exactly one row");
@@ -1084,7 +1084,7 @@ public static class PropertiesViewTests
             var (root, after) = Handles(controller, anchor);
             double expected = Math.Atan2(after.Ordinate - root.Ordinate, after.SpanMeters - root.SpanMeters) * 180 / Math.PI;
             var failures = new List<string>();
-            if (Math.Abs(expected) < 0.5) failures.Add($"the tangent did not tilt ({expected}°)");
+            if (!(Math.Abs(expected) >= 0.5)) failures.Add($"the tangent did not tilt ({expected}°)");
             foreach (var handle in new[] { root, after })
             {
                 var rows = Build(controller, new Selection.Points([Ref(handle)])).Groups.SelectMany(group => group.Rows).ToList();
@@ -1108,7 +1108,7 @@ public static class PropertiesViewTests
             var seen = Changes(Status(host));
             Type(controller, window, Need<TextBox>(host.Properties, "PointAftInput"), "-1.5 + 0.25");
             var moved = Reload(controller, point);
-            if (Math.Abs(moved.Ordinate + 1.25) > 1e-5 || Math.Abs(moved.SpanMeters - point.SpanMeters) > 1e-9)
+            if (!(Math.Abs(moved.Ordinate + 1.25) <= 1e-5) || !(Math.Abs(moved.SpanMeters - point.SpanMeters) <= 1e-9))
                 throw new InvalidOperationException($"twist {moved.Ordinate}° at {moved.SpanMeters} m");
             if (!seen.Contains("-1.5 + 0.25 = −1.25°.")) throw new InvalidOperationException("strip: " + string.Join(" | ", seen));
             string field = Need<TextBox>(host.Properties, "PointAftInput").Text ?? "";
@@ -1123,7 +1123,7 @@ public static class PropertiesViewTests
             var seen = Changes(Status(host));
             Type(controller, window, Need<TextBox>(host.Properties, "PointAftInput"), "12 + 0.5");
             var moved = Reload(controller, point);
-            if (Math.Abs(moved.Ordinate - 0.125) > 1e-7) throw new InvalidOperationException("t/c " + moved.Ordinate);
+            if (!(Math.Abs(moved.Ordinate - 0.125) <= 1e-7)) throw new InvalidOperationException("t/c " + moved.Ordinate);
             if (!seen.Contains("12 + 0.5 = 12.50 %.")) throw new InvalidOperationException("strip: " + string.Join(" | ", seen));
             string field = Need<TextBox>(host.Properties, "PointAftInput").Text ?? "";
             if (field != "12.50") throw new InvalidOperationException("field " + field);
@@ -1140,7 +1140,7 @@ public static class PropertiesViewTests
             string limit = Quantity.PlacedAngle(CfdWorkbench.Core.Geometry.TwistDomainDegrees);
             string want = $"70 typed; set to {limit}°, the largest that can be checked.";
             string strip = Status(host).Text ?? "";
-            if (Math.Abs(clamped.Ordinate - CfdWorkbench.Core.Geometry.TwistDomainDegrees) > 1e-5 || !controller.LastGestureClamped ||
+            if (!(Math.Abs(clamped.Ordinate - CfdWorkbench.Core.Geometry.TwistDomainDegrees) <= 1e-5) || !controller.LastGestureClamped ||
                 strip != want || StatusStripTests.Kind(host) != "warning")
                 throw new InvalidOperationException($"twist {clamped.Ordinate}, clamped {controller.LastGestureClamped}, strip '{strip}' ({StatusStripTests.Kind(host)})");
             string field = Need<TextBox>(host.Properties, "PointAftInput").Text ?? "";

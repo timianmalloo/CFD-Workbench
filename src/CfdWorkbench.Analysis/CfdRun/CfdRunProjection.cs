@@ -22,7 +22,8 @@ public sealed record CfdRunSummaryView(
     string BackendLabel,
     bool CanResume,
     double AlphaDeg,
-    double SpeedMs);
+    double SpeedMs,
+    string? ShapeLine = null);
 
 public sealed record FailureExplanation(
     string RunId,
@@ -53,12 +54,14 @@ public sealed record CaseDiffValidationResult(
 public static class CfdRunProjection
 {
     /// <summary>The LAB-01 three-part converged label of a run, or null when it is not intact, did not complete, or did not meet its
-    /// criterion before the limit. Every surface that labels a run reads it here (the Run area, the guided CFD check).</summary>
-    public static string? ConvergedLabel(CfdRunRecord run, bool intact)
+    /// criterion before the limit. Of a wing whose deviation is neither recorded nor given it says that the tip was not compared. Every surface that labels a run reads it here (the Run area, the guided CFD check).</summary>
+    public static string? ConvergedLabel(CfdRunRecord run, bool intact, CfdShapeDeviation? derivedShape = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         bool outputsComplete = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
-        return intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate) : null;
+        var shape = run.ShapeDeviation ?? derivedShape;
+        string? label = intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate, shape) : null;
+        return label is not null && run.Section is null && shape is null ? WingShapeCopy.ConvergedDeviationUnknown + label["Converged: ".Length..] : label;
     }
 
     /// <summary>The mesh gate's verdict as every surface shows it: not evaluated, screen only, passed with its branch, or failed with
@@ -71,7 +74,11 @@ public static class CfdRunProjection
                 ? $"Passed ({gate.Branch})"
                 : $"Failed ({gate.Failures.Count} check(s))";
 
-    public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(CfdLedger ledger)
+    /// <summary>
+    /// The runs as every surface lists them. With <paramref name="session"/>, which holds the revisions, a run saved before its deviation was
+    /// recorded gets it computed here where its mesh can be named (<see cref="CfdRunShape"/>); nothing of that is stored.
+    /// </summary>
+    public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(CfdLedger ledger, AuthoringSession? session = null)
     {
         ArgumentNullException.ThrowIfNull(ledger);
         var views = new List<CfdRunSummaryView>(ledger.Runs.Count);
@@ -82,7 +89,8 @@ public static class CfdRunProjection
             bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
             var lastEvent = run.Events[^1];
             string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, lastEvent.Reason);
-            string? convergedLabel = ConvergedLabel(run, intact);
+            var (shape, computedAfter) = CfdRunShape.Of(run, session);
+            string? convergedLabel = ConvergedLabel(run, intact, shape);
 
             string meshGateLabel = MeshGateLabel(run.MeshGate);
 
@@ -108,7 +116,8 @@ public static class CfdRunProjection
                 CanResume: intact && run.CurrentState != CfdRunState.Completed
                     && CfdResumeGate.RecordRefusal(run, run.BackendPin.Backend == "su2" ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi) is null,
                 AlphaDeg: run.Op.AlphaDeg,
-                SpeedMs: run.Op.Speed));
+                SpeedMs: run.Op.Speed,
+                ShapeLine: CfdRunShape.Applies(run) ? WingShapeCopy.Line(shape, computedAfter) : null));
         }
 
         return views;

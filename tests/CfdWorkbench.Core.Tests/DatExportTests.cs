@@ -240,7 +240,7 @@ internal static class DatExportTests
             Equal(true, Math.Abs(peak - tc) < 1e-12);
             // The written points: their thickest row is the station t/c to the grid's resolution, not the authored 0.1126.
             var written = DatExport.Build(source, "F", station, "S", DatShape.AtStation, DatOrder.Selig, 201, 1);
-            double thickest = Enumerable.Range(0, 201).Max(index => written.Upper[index].Y - written.Lower[index].Y);
+            double thickest = Enumerable.Range(0, 201).Select(index => written.Upper[index].Y - written.Lower[index].Y).Aggregate(Math.Max);
             Equal(true, Math.Abs(thickest - tc) < 1e-4 && thickest <= tc + 1e-15);
         }
     }
@@ -272,7 +272,7 @@ internal static class DatExportTests
         var atThin = DatExport.Build(thin, "F", 0, "Root", DatShape.AtStation, DatOrder.Selig, 101, 1);
         Equal(true, Math.Abs(StationPeak(thin, 0) - 0.1) < 1e-12);
         Equal(0.1, atThin.StationThicknessRatio);
-        Equal(true, Math.Abs(Enumerable.Range(0, 101).Max(index => atThin.Upper[index].Y - atThin.Lower[index].Y) - 0.1) < 5e-4);
+        Equal(true, Math.Abs(Enumerable.Range(0, 101).Select(index => atThin.Upper[index].Y - atThin.Lower[index].Y).Aggregate(Math.Max) - 0.1) < 5e-4);
     }
 
     private static void OwnEqualsAtStation()
@@ -292,7 +292,7 @@ internal static class DatExportTests
         // And they differ when t/c is not the authored peak.
         var ownDefault = DatExport.Build(plain, "F", 0, "Root", DatShape.Own, DatOrder.Selig, 101, 1);
         var atDefault = DatExport.Build(plain, "F", 0, "Root", DatShape.AtStation, DatOrder.Selig, 101, 1);
-        Equal(true, Enumerable.Range(0, 101).Any(index => Math.Abs(ownDefault.Upper[index].Y - atDefault.Upper[index].Y) > 1e-4));
+        Equal(true, Enumerable.Range(0, 101).Select(index => Math.Abs(ownDefault.Upper[index].Y - atDefault.Upper[index].Y)).Aggregate(Math.Max) > 1e-4);
     }
 
     private static void BlendedEta()

@@ -27,7 +27,7 @@ public static class CadWave5DiscoverabilityTests
             Settle(window);
             var navbar = area.FindControl<Border>("Navbar")!;
             double clearance = navbar.Bounds.Height + navbar.Margin.Bottom;
-            if (((Control)area.TracingStrip.Parent!).Margin.Bottom < clearance || area.RebuildPanel.Margin.Bottom < clearance)
+            if (!(((Control)area.TracingStrip.Parent!).Margin.Bottom >= clearance) || !(area.RebuildPanel.Margin.Bottom >= clearance))
                 throw new InvalidOperationException($"Narrow toolbar needs {clearance} px below the tracing strip and rebuild panel");
 
             controller.CombVisible = true;

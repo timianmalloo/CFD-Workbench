@@ -48,11 +48,11 @@ internal static class PanelCpTests
             }
             errors[k] = Math.Sqrt(sum / (n - 6));
             minimumErrors[k] = Math.Abs(result.CpMin - exactMin);
-            if (minimumErrors[k] > cpMinCeilings[k] || result.Cl <= 0)
+            if (!(minimumErrors[k] <= cpMinCeilings[k]) || !(result.Cl > 0))
                 throw new InvalidOperationException($"n={n}: Cp_min {result.CpMin}, exact {exactMin}, Cl {result.Cl}");
         }
         double[] orders = Enumerable.Range(0, 2).Select(i => Math.Log2(errors[i] / errors[i + 1])).ToArray();
-        if (orders.Any(p => p < 0.9))
+        if (orders.Any(p => !(p >= 0.9)))
             throw new InvalidOperationException($"KT interior Cp RMS {string.Join(" / ", errors)}; order {string.Join(" / ", orders)}");
         Console.WriteLine($"OBSERVED KT interior Cp RMS 100/200/400: {string.Join(" / ", errors.Select(e => e.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)))}; p {string.Join(" / ", orders.Select(p => p.ToString("G4", System.Globalization.CultureInfo.InvariantCulture)))}; exact Cp_min {exactMin:G7}; |ΔCp_min| {string.Join(" / ", minimumErrors.Select(e => e.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)))}");
     }
@@ -66,7 +66,7 @@ internal static class PanelCpTests
             throw new InvalidOperationException("method version omits panel count or TE exclusion");
         PanelResult result = PanelMethod.Solve(JoukowskiContour(panels), 4);
         double relativeError = Math.Abs(result.CpMin - ExactJoukowskiCpMin) / -ExactJoukowskiCpMin;
-        if (relativeError > 0.04)
+        if (!(relativeError <= 0.04))
             throw new InvalidOperationException($"{panels} panels: Cp_min {result.CpMin:G9}, exact {ExactJoukowskiCpMin:G9}, relative error {relativeError:P3} > 4%");
         Console.WriteLine($"OBSERVED default {panels}-panel KT Cp_min relative error {relativeError:P3}");
     }

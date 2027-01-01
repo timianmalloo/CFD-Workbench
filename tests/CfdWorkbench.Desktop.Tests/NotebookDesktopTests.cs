@@ -945,7 +945,7 @@ public static class NotebookDesktopTests
             }
             Require(host.AnalysisPanel.SectionView.ProfileView.Model is not null,
                 "Main-area 2D Section tab must render the live brief foil's section without requiring an Area 3 Analysis run first");
-            double initialMaxUpperZ = host.AnalysisPanel.SectionView.ProfileView.Model!.Outline.Max(p => p.Z);
+            double initialMaxUpperZ = host.AnalysisPanel.SectionView.ProfileView.Model!.Outline.Select(p => p.Z).Aggregate(Math.Max);
 
             // 3. Switch back to Area 2 CAD, modify span to 1080 mm AND edit the Root 2D section upper curve!
             host.LayoutFactory.MainDocumentDock.ActiveDockable = host.LayoutFactory.ModelDocument;
@@ -982,7 +982,7 @@ public static class NotebookDesktopTests
             double expectedEditedMaxUpperZ = PanelMethod.Solve(
                 PanelMethod.SampleSections(liveBytes, [0.0], PanelMethod.DefaultPanelCount)[0],
                 2.0,
-                CancellationToken.None).Upper.Max(p => p.Z);
+                CancellationToken.None).Upper.Select(p => p.Z).Aggregate(Math.Max);
             Require(expectedEditedMaxUpperZ > initialMaxUpperZ + 0.005,
                 $"Edited root section upper Z ({expectedEditedMaxUpperZ:0.0000}) should exceed initial ({initialMaxUpperZ:0.0000})");
 
@@ -1005,7 +1005,7 @@ public static class NotebookDesktopTests
             Require(nbSpanText == "1080.0 mm", $"AI-Brief MetricSpanText should reflect live 1080.0 mm CAD span, got '{nbSpanText}'");
             var nbSectionModel = Need<SectionProfileView>(nb, "NotebookSectionProfileView").Model;
             Require(nbSectionModel is not null, "AI-Brief 2D Section profile must be populated for live edited foil");
-            double nbMaxUpperZ = nbSectionModel!.Outline.Max(p => p.Z);
+            double nbMaxUpperZ = nbSectionModel!.Outline.Select(p => p.Z).Aggregate(Math.Max);
             Require(Math.Abs(nbMaxUpperZ - expectedEditedMaxUpperZ) < 0.004,
                 $"AI-Brief 2D Section max upper Z ({nbMaxUpperZ:0.0000}) diverged from live CAD-edited section ({expectedEditedMaxUpperZ:0.0000})");
 
@@ -1033,13 +1033,13 @@ public static class NotebookDesktopTests
             host.LayoutFactory.MainDocumentDock.ActiveDockable = host.LayoutFactory.SectionDocument;
             var waitEditedSection = DateTime.UtcNow + TimeSpan.FromSeconds(5);
             while ((host.AnalysisPanel.SectionView.ProfileView.Model is null ||
-                    Math.Abs(host.AnalysisPanel.SectionView.ProfileView.Model.Outline.Max(p => p.Z) - expectedEditedMaxUpperZ) >= 0.004) &&
+                    !(Math.Abs(host.AnalysisPanel.SectionView.ProfileView.Model.Outline.Select(p => p.Z).Aggregate(Math.Max) - expectedEditedMaxUpperZ) < 0.004)) &&
                    DateTime.UtcNow < waitEditedSection)
             {
                 Settle(window);
                 Thread.Sleep(15);
             }
-            double mainSectionMaxUpperZ = host.AnalysisPanel.SectionView.ProfileView.Model?.Outline.Max(p => p.Z) ?? 0.0;
+            double mainSectionMaxUpperZ = host.AnalysisPanel.SectionView.ProfileView.Model?.Outline.Select(p => p.Z).Aggregate(Math.Max) ?? 0.0;
             Require(Math.Abs(mainSectionMaxUpperZ - expectedEditedMaxUpperZ) < 0.004,
                 $"Main-area 2D Section tab max upper Z ({mainSectionMaxUpperZ:0.0000}) diverged from live CAD-edited section ({expectedEditedMaxUpperZ:0.0000})");
         }

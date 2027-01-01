@@ -1038,7 +1038,7 @@ internal static class CompareTests
 
     private static void Near(double expected, double actual, string what)
     {
-        if (Math.Abs(expected - actual) > Tolerance) throw new InvalidOperationException($"{what} expected {expected:F10}; actual {actual:F10}");
+        if (!(Math.Abs(expected - actual) <= Tolerance)) throw new InvalidOperationException($"{what} expected {expected:F10}; actual {actual:F10}");
     }
 
     private static double Delta(AnalysisRun first, AnalysisRun second, double firstCl, double secondCl) =>

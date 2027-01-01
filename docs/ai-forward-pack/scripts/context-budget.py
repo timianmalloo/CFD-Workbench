@@ -649,6 +649,16 @@ def cmd_prefix(args):
         write_baseline(cfgpath, worst, key="prefix_tokens", stamp="prefix_set_on")
         print("prefix baseline updated to ~{0:,} in {1}".format(worst, cfgpath))
         return 0
+    limit = (cfg.get("instruction_file_limit") or {}).get("agents_md_bytes")
+    size = _file_chars(os.path.join(root, "AGENTS.md"))
+    if limit and size:
+        # CTX-S2: a host that cuts the file says nothing, so the size is the only place to see it coming.
+        print("AGENTS.md: {0:,} of {1:,} bytes (the smallest measured host limit, less a margin)".format(size, limit))
+        if args.gate and size > limit:
+            print("FAIL: AGENTS.md is {0:,} bytes over. Antigravity drops the end of a longer file without an "
+                  "error; move detail into a cited standard. Raising the limit needs a passing HE-01 receipt "
+                  "at the new size (harness-eval.py).".format(size - limit))
+            failed = True
     if args.gate:
         if baseline:
             allowed = int(baseline * (1 + tol / 100.0))

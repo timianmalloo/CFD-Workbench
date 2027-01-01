@@ -18,9 +18,13 @@ import subprocess
 import sys
 
 FAITHFUL_MM = 0.3  # Ruling 436: above it a run is flagged; Ruling 439 D5: only meshes within it count.
+# surface_mm is judged where the product judges it: from 0.25 mm up it is flagged, which is WingShapeRule.FlagMeters (0.3 mm) less
+# WingShapeDeviation.SamplingMarginMeters (0.050 mm, what the sampled measure can miss). test_table.py holds this number to those two.
+SURFACE_FLAG_MM = 0.25
 ROOT = Path(__file__).resolve().parents[3]
 PLACE = "docs/proof/wing-family"
 MEASURED = ("pass", "fail")  # The results that come with measures. "refused": the mesher said no. Every other word is a loss.
+ADDED = "surface_mm"  # FR-200. The one measure that a replacement may find missing in the parent's table; it is never taken out again.
 
 # Column, the direction that is better, and the smallest change that is told: absolute, or a share of the value where it ends in %.
 MEASURES = [
@@ -29,7 +33,7 @@ MEASURES = [
     ("growth_p95", -1, "0.002"), ("growth_max", -1, "0.05"),
     ("ratio_layers", -1, "5%"), ("ratio_core_seam", -1, "5%"), ("ratio_tip_plane", -1, "5%"), ("ratio_span", -1, "5%"), ("ratio_other", -1, "5%"),
     ("h_nose_um", -1, "3%"), ("h_trailing_um", -1, "3%"), ("h_surface_um", -1, "3%"), ("h_tip_um", -1, "3%"), ("h_cap_um", -1, "3%"),
-    ("h_max_um", -1, "3%"), ("tilt_outer_deg", -1, "1"), ("tilt_corner_deg", -1, "1"), ("deviation_mm", -1, "0.02"), ("cap_mm", -1, "0.02"), ("cells", -1, "5%"),
+    ("h_max_um", -1, "3%"), ("tilt_outer_deg", -1, "1"), ("tilt_corner_deg", -1, "1"), ("deviation_mm", -1, "0.02"), ("surface_mm", -1, "0.02"), ("cap_mm", -1, "0.02"), ("cells", -1, "5%"),
 ]
 
 
@@ -37,6 +41,9 @@ def parse(text, name):
     lines = [line.split("\t") for line in text.splitlines() if line.strip()]
     if not lines:
         raise SystemExit(f"{name}: no table")
+    twice = sorted(column for column, count in collections.Counter(lines[0]).items() if count > 1)
+    if twice:
+        raise SystemExit(f"{name}: the head names {', '.join(twice)} twice")
     rows = {}
     for line in lines[1:]:
         if len(line) != len(lines[0]):
@@ -63,13 +70,25 @@ def number(row, column):
 
 
 def off(row):
-    """The larger of the outline's distance and the height of a cap that the mesh leaves out, in mm; None when one was not measured."""
+    """The largest distance from the drawing, in mm.
+
+    A row that carries surface_mm is judged by the larger of that distance, the outline's plan distance and the cap's height.
+    A missing one of those is not a measurement. A table without surface_mm keeps the plan distance and the cap only.
+    """
     parts = [number(row, "deviation_mm"), number(row, "cap_mm")]
+    if "surface_mm" in row:
+        parts.append(number(row, "surface_mm"))
     return None if None in parts else max(parts)
 
 
+def far(row):
+    """Whether a measured distance is over its limit: 0.3 mm for the plan outline and the cap, and for the surface where the product flags it."""
+    surface = number(row, "surface_mm")
+    return off(row) > FAITHFUL_MM or surface is not None and surface >= SURFACE_FLAG_MM
+
+
 def faithful(row):
-    return row["result"] == "pass" and off(row) is not None and off(row) <= FAITHFUL_MM
+    return row["result"] == "pass" and off(row) is not None and not far(row)
 
 
 def rank(row):
@@ -79,7 +98,7 @@ def rank(row):
 NAMES = ["no result", "refused by the mesher", "over a limit", "passes, not the drawn shape", "passes within 0.3 mm"]
 
 
-def changes(old, new):
+def changes(old, new, measures=MEASURES):
     """What got worse and what got better, each by name."""
     down, up = [], []
     if rank(new) == 0:
@@ -88,7 +107,7 @@ def changes(old, new):
         (up if rank(new) > rank(old) else down).append(f"{NAMES[rank(old)]} -> {NAMES[rank(new)]} ({new['failed']})")
     if new["result"] not in MEASURED:
         return down, up
-    for column, direction, least in MEASURES:
+    for column, direction, least in measures:
         a, b = number(old, column), number(new, column)
         if b is None:
             down.append(f"{column} {old.get(column)} -> {new.get(column)!r}, no finite number")
@@ -101,8 +120,11 @@ def changes(old, new):
     return down, up
 
 
-def compare(before, after):
-    """The lines to print, and how many wings got worse. A gain elsewhere does not cancel a loss."""
+def compare(before, after, added=False):
+    """
+    The lines to print, and how many wings got worse. A gain elsewhere does not cancel a loss. `added`: `before` has no surface_mm and
+    `after` has it, so that measure has no number to be held against; the verdicts still are, each by its own table's rule.
+    """
     lines, worse, better, same = [], 0, 0, 0
     for key in sorted(before.keys() | after.keys()):
         name = f"{key[0]} at {key[1]} um"
@@ -116,9 +138,11 @@ def compare(before, after):
             worse += bool(down)
             continue
         old, new = before[key], after[key]
+        if not added and (ADDED in old) != (ADDED in new):
+            raise SystemExit(f"{name}: only one of the two tables has the distance of the surface; measure both alike")
         if old["deviation_kind"] != new["deviation_kind"] and old["result"] in MEASURED and new["result"] in MEASURED:
             raise SystemExit(f"{name}: the deviation is '{old['deviation_kind']}' in one table and '{new['deviation_kind']}' in the other; measure both alike")
-        down, up = changes(old, new)
+        down, up = changes(old, new, [m for m in MEASURES if not (added and m[0] == ADDED)])
         if not down and not up:
             same += 1
             continue
@@ -156,13 +180,26 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def verdicts_by_the_new_measure(before, now):
+    """The wings whose verdict surface_mm changes, where `now` adds it to `before`; None where no measure was added."""
+    if any(ADDED in row for row in before.values()) or not all(ADDED in row for row in now.values()):
+        return None
+    for key, row in now.items():
+        if row["result"] in MEASURED and number(row, ADDED) is None:
+            raise SystemExit(f"{key[0]} at {key[1]} um: {ADDED} is {row[ADDED]!r}; a new measure is taken on every measured wing")
+    return [f"{key[0]} at {key[1]} um" for key, row in sorted(now.items()) if rank(row) != rank({c: v for c, v in row.items() if c != ADDED})]
+
+
 def line_for(root, before, now, reason):
     path = (root / reason).resolve()
     if not path.is_relative_to(root.resolve()) or not path.is_file() or not path.read_text(encoding="utf-8").strip():
         raise SystemExit(f"the reason file '{reason}' is not in the repository, or says nothing")
-    lines, worse = compare(parse(before.decode("utf-8"), "the parent's table"), parse(now.decode("utf-8"), "the new table"))
+    old, new = parse(before.decode("utf-8"), "the parent's table"), parse(now.decode("utf-8"), "the new table")
+    changed = verdicts_by_the_new_measure(old, new)
+    lines, worse = compare(old, new, added=changed is not None)
     better = sum(line.startswith("BETTER") for line in lines)
-    return f"table replaced: {better} better, {worse} worse, reason {reason}; sha256 {sha(now)} after {sha(before)}"
+    measure = "" if changed is None else f" the measure {ADDED} was added, verdicts changed by it: {', '.join(changed) or 'none'};"
+    return f"table replaced: {better} better, {worse} worse, reason {reason};{measure} sha256 {sha(now)} after {sha(before)}"
 
 
 def baseline(root=ROOT, branch="origin/main"):
@@ -238,7 +275,7 @@ def why(rows):
                      for f in row["failed"].split(",") if f != "-"]
             if off(row) is None and row["result"] in MEASURED:
                 parts.append("its distance from the drawing is no number")
-            elif off(row) is not None and off(row) > FAITHFUL_MM:
+            elif off(row) is not None and far(row):
                 parts.append(f"{off(row):.1f} mm off the drawing" + (" (the cap)" if number(row, "cap_mm") > number(row, "deviation_mm") else ""))
             lines.append(f"{name}\t{row['wing']}\t{row['cell_um']}\t{row['result']}\t" + "; ".join(parts))
     return lines

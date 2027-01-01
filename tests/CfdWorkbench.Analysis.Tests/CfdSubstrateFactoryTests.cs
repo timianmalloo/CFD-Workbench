@@ -167,6 +167,6 @@ internal static class CfdSubstrateFactoryTests
 
     private static void Near(double expected, double actual, double tolerance, string what)
     {
-        if (Math.Abs(expected - actual) > tolerance) throw new InvalidOperationException($"{what}: expected {expected}, got {actual}");
+        if (!(Math.Abs(expected - actual) <= tolerance)) throw new InvalidOperationException($"{what}: expected {expected}, got {actual}");
     }
 }
