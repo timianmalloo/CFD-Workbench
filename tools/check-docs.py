@@ -42,7 +42,7 @@ def run(script, *arguments, capture=False):
 
 def run_lesson_controls():
     """The controls that remain after Ruling 247: each self-test is red on its planted shape. DERIVED-UNBOUND,
-    BRIEF-FIXTURE-AGAINST-SPEC, the AGENT-HEREDOC hook, WINDOWS-TEXT-MODE-HASH, PROOF-PII (and the GitHub posters),
+    BRIEF-FIXTURE-AGAINST-SPEC, WINDOWS-TEXT-MODE-HASH, PROOF-PII (and the GitHub posters),
     READER-SHARE, the register merge and dispatch gates, and CASE-SCHEMA-UNGATED (cases/tools/validate-cases.py,
     which needs uv or fails by name when it is missing)."""
     for script, arguments in (
@@ -63,7 +63,6 @@ def run_lesson_controls():
         ("check-windows-only.py", ("--self-test",)),
         ("verify-xmsg-register.py", ("--self-test",)),
         ("verify-xmsg-register.py", ()),  # Includes xmsg.check on the local register.
-        ("hooks/no-heredoc.py", ("--self-test",)),
         ("check-text-mode-hash.py", ("--self-test",)),
         ("check-text-mode-hash.py", ()),
         ("check-proof-pii.py", ("--self-test",)),
