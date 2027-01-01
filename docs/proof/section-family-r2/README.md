@@ -175,6 +175,8 @@ What the drag shapes save, they save with free transition only. With the nose tr
 
 **The three shapes noticed in the plant runs** (own list, no result of the search; `noticed.py`). In the fast method they save 6.7 % by the weighted figure; all sit on the limits (fit 0.00064 to 0.00065 of 0.00065, short margin 1.000 to 1.003 of 1.00, greatest lift 0.05 under today), confidence 0.97. By the whole rule all three are **refused** for the suction margin in the drop (0.979 to 0.990 against 1.00), and with the nose tripped they cost up to 1.8 % more drag.
 
+**Three of the shapes as files:** [shapes-judged](shapes-judged) (root `drag-16-18` and `thick-12-14`, mid `drag-15-1`; chord 1, edge 0.40 mm). None is a gain.
+
 **Shapes tried:** 144 prescribed and 3,384 of the free search in the fast method, 864 of the second search inside XFOIL. Six prescribed tip shapes have no fast drag ratio (cannot tell). The planted runs are not counted.
 
 ## 7. What could decide
