@@ -207,7 +207,7 @@ M1, M3 and M4 run side by side. Grok is the natural author for M4 and M5, with a
 | 1 | Do FR-356 to FR-360 go in front of the second live council run? | **Yes.** Otherwise a paid run again ends in text |
 | 2 | **How much may the mesh campaign (M5) cost?** You allowed $100 in all. I count at least 13 wing solves. At the recorded ceiling of $9.76 each that is up to **$127**, and optimizer loops come on top | Decide after the two proof runs, when the real price of a wing is known. Until then nothing beyond $5 and $10 |
 | 3 | Push our pack fixes and open the pull request? | **Yes**, see the [backport plan](pack-backport-plan-2027-01-01.html) |
-| 4 | Wire the missing write guard, and drop our double heredoc hook? Both change `.claude/settings.json` | **Yes to both**, before many agents run again |
+| 4 | Drop our double heredoc hook? It changes `.claude/settings.json`. **The write guard is wired** for Claude, Codex, Grok, Copilot and Antigravity since 1 January; approve Codex's hooks once in `/hooks`, and start each agent with `AGENT_SESSION` set | **Yes**, before many agents run again |
 | 5 | Three questions on the gull: percent or mm, leading edge or quarter chord, the default gull | In the [proposal](../proposals/gull-and-polyhedral-height.html) |
 | 6 | Rider notes: are the words at 1, 5 and 10 right, one real Waterspeed export, the six-step roughness check, Azure now or later, whose data may leave the laptop | Blocks nothing |
 | 7 | Is the old search aid for an empty Properties panel still needed? | Remove it if you no longer see the fault |

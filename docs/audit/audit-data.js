@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T11:55:51Z",
+  "generated": "2027-01-01T13:17:21Z",
   "audit": [
     {
       "actor": null,
@@ -61645,6 +61645,54 @@ window.AUDIT_DATA = {
       "goal": "The accepted mesh strategy has its place in the plan",
       "done_when": "plan, backlog and proposal agree on order and limits",
       "tier": "T1"
+    },
+    {
+      "id": "al-01MB8NTM6W1PNFSVHVRA98HHKQ",
+      "shortname": "harness-evals",
+      "datetime": "2027-01-01T13:08:03Z",
+      "session": "harness-evals-2027-01-01",
+      "prompt": "C:/Program Files/Git/harness-evals",
+      "summary": "claude 2.1.358: 10 pass. grok 1.0.122: 10 pass. agy 1.6.7: 10 pass. copilot 1.0.129: 9 pass, 1 inconclusive (HE-01: model refuses to recite; token counts 15.2k/17.2k/19.1k for none/half/full show the file loads whole). codex 0.180.0: 8 pass, 1 n/a, 1 inconclusive (HE-09: no .codex/hooks.json here, the identity command ran and only the sandbox stopped it). muse 1.5.5: 4 pass, 6 n/a after one re-run (HE-06). Ownership guard is registered for no harness in this repository. Self-test 24 of 24.",
+      "kind": "skill",
+      "skill": "harness-evals",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/harness-evals/",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Find out whether each installed harness still honours the pack controls",
+      "done_when": "Self-test green, a receipt for each installed version, each non-pass has a cause, results shown",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T13:04:21Z",
+      "duration_seconds": 222.0
+    },
+    {
+      "id": "al-01MB8PBN8041K66M2YXH90EJA5",
+      "shortname": "wire-guards",
+      "datetime": "2027-01-01T13:17:21Z",
+      "session": "harness-evals-2027-01-01",
+      "prompt": "wire the guards now and then commit and push all",
+      "summary": "Write guard registered for Claude, Codex, Grok, Copilot and Antigravity; seen live here on four, Codex by replay until its hooks are approved. check-pack-hooks.py is red when a guard is missing. Receipts re-run: Codex HE-09 now passes; Copilot HE-01 stays inconclusive.",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/check-pack-hooks.py",
+        ".codex/hooks.json",
+        "docs/proof/harness-evals/"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Register the write guard for the five harnesses with hooks, add Codex's guards, commit and push main",
+      "done_when": "A leased file is refused through the repository's own hook files, and main is pushed with its gates green",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [
