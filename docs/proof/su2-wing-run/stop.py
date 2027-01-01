@@ -54,7 +54,8 @@ def settled(s, band):
 
 
 def analyze(stream):
-    report = dict(result='not converged', reason='invalid history', iterations=None,
+    report = dict(result='forces not settled', reason='invalid history', residuals='not judged',
+                  grid_uncertainty='not quantified', iterations=None,
                   CL=None, CD=None, CMy=None, median_iteration_s=None, iteration_sum_s=None)
     try:
         rows = csv.reader(stream, skipinitialspace=True)
@@ -83,7 +84,7 @@ def analyze(stream):
             if n == CAP and not all(settled(stats(series[k][:-1], b), b) for k, b in BANDS.items()):
                 report['reason'] = 'first pass at limit refused'
             else:
-                report.update(result='converged', reason='force statistic only')
+                report.update(result='forces settled', reason='force statistic only')
     except (ValueError, StopIteration, csv.Error, OverflowError):
         pass
     return report
@@ -96,6 +97,6 @@ if __name__ == '__main__':
         with open(sys.argv[1], encoding='utf-8-sig', newline='') as stream:
             result = analyze(stream)
     except OSError:
-        sys.exit('not converged (history unavailable)')
+        sys.exit('forces not settled (history unavailable)')
     print(json.dumps(dict(stop_rule=RULE, **result), indent=2, allow_nan=False))
-    sys.exit(0 if result['result'] == 'converged' else 1)
+    sys.exit(0 if result['result'] == 'forces settled' else 1)

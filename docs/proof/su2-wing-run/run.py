@@ -1,5 +1,6 @@
 """Half-wing r3. 'inspect' reads an r2 mesh without touching the solver."""
 import argparse
+import getpass
 import hashlib
 import json
 import math
@@ -14,7 +15,7 @@ import tempfile
 import threading
 import time
 from array import array
-from collections import Counter
+from collections import Counter, deque
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +31,8 @@ PROC = Path('/proc')
 TYPES = {10: ('tet', 4), 12: ('hex', 8), 13: ('prism', 6), 14: ('pyramid', 5)}
 FLAGS = {'JOIN-HOLD', 'JOIN-PENDING', 'SOLVER-BUSY'}
 SAMPLES = 50
+TAIL = 20
+FOLDERS = re.compile(r'''(?:(?<=[\s"'(=:,\[])|^)(?:[A-Za-z]:[\\/]|/(?!/))(?:[^\s"'),:\]\\/]*[\\/])*''')
 
 
 def require(ok, message):
@@ -254,6 +257,29 @@ def diagnostic(line, record):
                 record[key] = v
 
 
+def clean(line):
+    """The line without folders, computer name and user name. File names stay."""
+    line = FOLDERS.sub('<folder>/', line)
+    line = re.sub(r'\[[^\]\s:]+:(\d+)\]', r'[<computer>:\1]', line)
+    names = [(platform.node(), '<computer>'), (getpass.getuser(), '<user>')]
+    for name, word in names:
+        if name and name != 'root':
+            line = re.sub(rf'\b{re.escape(name)}\b', word, line)
+    return line
+
+
+def follow(stream, record, out):
+    """Read the solver's output to its end: the known lines into the record, every line, cleaned, into the log."""
+    tail = deque(maxlen=TAIL)
+    for raw in stream:
+        line = raw.decode(errors='replace')
+        diagnostic(line, record)
+        kept = clean(line.rstrip())
+        out.write(kept + '\n')
+        tail.append(kept)
+    record['last_output'] = list(tail)
+
+
 def execute(folder, ranks, record):
     done = threading.Event()
     monitor = threading.Thread(target=sample_rss, args=(done, ranks, record))
@@ -262,8 +288,8 @@ def execute(folder, ranks, record):
                           start_new_session=True) as child:
         monitor.start()
         try:
-            for line in child.stdout:
-                diagnostic(line.decode(errors='replace'), record)
+            with (folder/'solver.log').open('w', encoding='utf-8', buffering=1) as out:
+                follow(child.stdout, record, out)
             record['exit_code'] = child.wait()
         finally:
             if child.poll() is None:
@@ -288,7 +314,7 @@ def trial(root, mesh, build, sref, cref, ranks, count, guard, conversion_s=None)
                   start='cold', conversion_s=conversion_s, partition_s=None, preprocess_s=None, solve_s=None,
                   sa_noft2=None, mode='measure' if count == SAMPLES else 'solve',
                   wall_s=None, iterations_requested=count, iterations=None, median_iteration_s=None,
-                  peak_rss_kib=None, exit_code=None, stop_rule=stop.RULE, result='not converged',
+                  peak_rss_kib=None, exit_code=None, stop_rule=stop.RULE, result='forces not settled',
                   status='failed', **machine())
     guard()
     record['utc'] = datetime.now(timezone.utc).isoformat()
@@ -305,13 +331,14 @@ def trial(root, mesh, build, sref, cref, ranks, count, guard, conversion_s=None)
         require(count < stop.WINDOW or record.get('CMy') is not None, 'missing pitch')
         require(record['median_iteration_s'] and record['peak_rss_kib'], 'missing timing or RSS')
         record['status'] = 'complete'
+        record.pop('last_output', None)
     finally:
         if record['status'] != 'complete':
-            record.update(result='not converged', reason='incomplete run')
+            record.update(result='forces not settled', reason='incomplete run')
         data = json.dumps(record, indent=2, allow_nan=False)
         (folder/'run.json').write_text(data+'\n', encoding='utf8')
         print(data, flush=True)
-    return count == SAMPLES or record['result'] == 'converged'
+    return count == SAMPLES or record['result'] == 'forces settled'
 
 
 def main():

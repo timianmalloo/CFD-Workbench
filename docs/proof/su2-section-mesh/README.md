@@ -2,7 +2,7 @@
 id: proof-su2-section-mesh
 title: "SU2 section mesh from the example root C-grid"
 type: proof-pack
-summary: "Off-product conversion and ten-iteration smoke test for SU2 v8.5.0. The root run is pending."
+summary: "Off-product conversion and ten-iteration start test for SU2 v8.5.0. All five checks passed on the example's root section on 2026-12-31."
 status: active
 owner: "SU2 r1"
 phase: spike
@@ -105,13 +105,13 @@ Ran 5 tests in 0.055s
 OK
 ```
 
-**Verified** — WSL returned `Wsl/Service/E_ACCESSDENIED` for Ubuntu-24.04 and for the distribution
+**The author's own attempt, before the run below** — WSL returned `Wsl/Service/E_ACCESSDENIED` for Ubuntu-24.04 and for the distribution
 named by stage 0. The committed root receipt contains measurements and hashes. A search of the
 tracked files found no root `blockMeshDict` or root `polyMesh`. This checkout has no built
 `CfdWorkbench.Cli.exe` or `CfdWorkbench.Cli.dll`. A CLI build is needed to emit the case here.
-No build or solver ran. No root mesh or large output exists from this attempt to hash.
+No build or solver ran in that attempt. **The Coordinator then ran all five checks, and they passed:**
 
-| Root check | Status | Evidence missing |
+| Root check | Status | Evidence |
 |---|---|---|
 | 1 · Counts and markers | Verified · PASS | nodes 75,716, quads 75,078, wing 436, far field 840 |
 | 2 · Node identity and mirrored copy | Verified · PASS | largest component error 0 m; the mirrored copy FAILS at node 0, dy = 0.00767121 m |
@@ -121,14 +121,13 @@ No build or solver ran. No root mesh or large output exists from this attempt to
 
 ## What is not shown
 
-**Flagged** — Access to the stage 0 binary, Bash replay, SU2 acceptance of this configuration,
-and all five root checks remain unverified. The synthetic controls give no result about a foil.
+The five checks show that SU2 reads the product's root section and starts on it. The synthetic controls give no result about a foil.
 There is no convergence, y+, force, accuracy, agreement, timing or backend-support claim here.
 
 ## The run of 2026-12-31 on the product's mesh
 
 The author's sandbox could not start WSL, so the Coordinator ran `run.sh` outside of it, in the distribution of the app that
-holds OpenFOAM v2512 and the SU2 build of stage 0. The sentence above about access is about the sandbox alone.
+holds OpenFOAM v2512 and the SU2 build of stage 0. The paragraph above about the author's attempt is about the sandbox alone.
 
 - The first runs stopped with exit 53 in `MPI_Win_create` ("invalid window"), before SU2 printed its banner. **Verified** in the
   same folder: with one rank, Open MPI 4.1.6 needs `--mca osc pt2pt`; `osc rdma` and `osc sm` fail; two ranks without the option

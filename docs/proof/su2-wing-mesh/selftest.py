@@ -246,6 +246,40 @@ class Proof(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'repeated node'), redirect_stdout(io.StringIO()):
             wing.verify(wing.Mesh(self.path), wing.Subdivision(), [1]*4, self.out)
 
+    def damaged(self, error, change):
+        """A finished file with one row changed, read back against its source mesh."""
+        self.convert(*mixed())
+        good = self.out.read_text(encoding='ascii')
+        lines = good.splitlines()
+        change(lines)
+        self.assertNotEqual('\n'.join(lines) + '\n', good)
+        self.out.write_text('\n'.join(lines) + '\n', encoding='ascii')
+        with self.assertRaisesRegex(ValueError, error), redirect_stdout(io.StringIO()):
+            wing.verify(wing.Mesh(self.path), wing.Subdivision(), [1]*4, self.out)
+
+    def test_marker_row_changed(self):
+        def turn(lines):
+            # The same wing face, seen from its other side: all nodes and the area are right.
+            i = lines.index('MARKER_TAG= wing') + 2
+            code, *ids = lines[i].split()
+            lines[i] = ' '.join([code] + ids[::-1])
+        self.damaged('wing face .*wrong marker connectivity', turn)
+
+    def test_coordinate_moved(self):
+        def move(lines):
+            i = next(k for k, line in enumerate(lines) if line.startswith('NPOIN=')) + 1
+            x, *rest = lines[i].split()
+            lines[i] = ' '.join([repr(float(x) + 1e-9)] + rest)
+        self.damaged('point 0: coordinate or label changed', move)
+
+    def test_element_turned_inside_out(self):
+        def invert(lines):
+            # The tetrahedron with two nodes exchanged: a valid row, a negative volume.
+            i = next(k for k, line in enumerate(lines) if line.startswith('10 '))
+            code, a, b, *rest = lines[i].split()
+            lines[i] = ' '.join([code, b, a] + rest)
+        self.damaged('SU2 type 10 orientation failed', invert)
+
     def refuse(self, data, error):
         fixture(self.path, *data)
         with self.assertRaisesRegex(ValueError, error), redirect_stdout(io.StringIO()):

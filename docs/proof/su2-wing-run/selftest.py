@@ -19,11 +19,18 @@ def history(n, cl=lambda i: .2, cd=lambda i: .01):
 class Forces(unittest.TestCase):
     def test_constant(self):
         r = stop.analyze(history(800))
-        self.assertEqual(r['result'], 'converged')
+        self.assertEqual(r['result'], 'forces settled')
         self.assertAlmostEqual(r['CL']['mean'], .2)
         self.assertAlmostEqual(r['CMy']['mean'], -.04)
         self.assertEqual(r['CD']['drift'], 0)
         self.assertEqual(r['median_iteration_s'], 400.5)
+
+    def test_forces_alone_are_no_convergence(self):
+        for stream in (history(800), history(799), history(4000)):
+            r = stop.analyze(stream)
+            self.assertNotIn('converged', r['result'])
+            self.assertEqual(r['residuals'], 'not judged')
+            self.assertEqual(r['grid_uncertainty'], 'not quantified')
 
     def test_misses(self):
         for stream in [history(799), history(800, lambda i: .1 + i*1e-7),
@@ -32,29 +39,29 @@ class Forces(unittest.TestCase):
                        history(800, cd=lambda i: float('inf')),
                        history(4001), io.StringIO('Inner_Iter,CL,CD\n1,0,0\n')]:
             r = stop.analyze(stream)
-            self.assertEqual(r['result'], 'not converged')
+            self.assertEqual(r['result'], 'forces not settled')
             json.dumps(r, allow_nan=False)
 
     def test_geometric_tail_and_turn(self):
         r = stop.analyze(history(800, lambda i: [0, .00008, .00012, .00014][i//200]))
         self.assertAlmostEqual(r['CL']['drift'], .00012)
         self.assertEqual(r['CL']['half_band'], 0)
-        self.assertEqual(r['result'], 'not converged')
+        self.assertEqual(r['result'], 'forces not settled')
         self.assertAlmostEqual(stop.rest(0, 1, .75, 6e-5), .75)
         self.assertIsNone(stop.rest(0, 10, 19, 6e-5))
         self.assertAlmostEqual(stop.rest(0, 0, 1e-8, 6e-5), 3e-8)
 
     def test_cap(self):
-        self.assertEqual(stop.analyze(history(4000))['result'], 'converged')
+        self.assertEqual(stop.analyze(history(4000))['result'], 'forces settled')
         # Last window alone settles exactly at the limit.
         r = stop.analyze(history(4000, lambda i: .2002 if i == 3799 else .2))
-        self.assertEqual(r['result'], 'not converged')
+        self.assertEqual(r['result'], 'forces not settled')
 
     def test_timing(self):
         r = stop.analyze(history(50))
         self.assertEqual((r['iterations'], r['median_iteration_s']), (50, 25.5))
         self.assertIsNone(r['CL'])
-        self.assertEqual(r['result'], 'not converged')
+        self.assertEqual(r['result'], 'forces not settled')
 
 
 class Runner(unittest.TestCase):
@@ -139,8 +146,29 @@ class Runner(unittest.TestCase):
                 self.assertEqual(data['iterations'], n)
                 self.assertIsNone(data['conversion_s'])
                 self.assertIsNone(data['partition_s'])
-                self.assertEqual(data['result'], 'not converged')
+                self.assertEqual(data['result'], 'forces not settled')
                 self.assertTrue(data['sa_noft2'])
+
+    def test_output_is_kept_without_private_paths(self):
+        lines = [b'Error in "void CConfig::SetConfig_Parsing()":\n',
+                 b'cannot open /home/someone/work/wing.su2, line 7\n',
+                 b'[quiet-host:4711] *** An error occurred in MPI_Win_create\n',
+                 b'  Local host:   quiet-host\n',
+                 b'mesh at C:\\Users\\someone\\wing.su2 and /mnt/d/Projects/x/wing.cfg\n',
+                 b'see https://su2code.github.io 7 m/s\n',
+                 b'Turbulence model: Spalart-Allmaras\n']
+        record, out = {}, io.StringIO()
+        with patch('platform.node', return_value='quiet-host'), patch('getpass.getuser', return_value='someone'):
+            run.follow(lines, record, out)
+        kept = out.getvalue()
+        self.assertEqual(len(kept.splitlines()), len(lines))
+        for private in ('someone', 'quiet-host', '/home', '/mnt', 'Users', 'Projects'):
+            self.assertNotIn(private, kept)
+        for needed in ('SetConfig_Parsing()', 'wing.su2, line 7', 'MPI_Win_create', 'wing.cfg',
+                       'https://su2code.github.io 7 m/s', 'Turbulence model: Spalart-Allmaras\n'):
+            self.assertIn(needed, kept)
+        self.assertIs(record['sa_noft2'], False)
+        self.assertEqual(record['last_output'], kept.splitlines()[-run.TAIL:])
 
     def test_tapered_refused_as_example(self):
         with self.assertRaises(ValueError):

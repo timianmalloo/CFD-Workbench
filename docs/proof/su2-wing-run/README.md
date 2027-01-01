@@ -10,7 +10,7 @@ links:
   - { to: proof-su2-wing-mesh, rel: depends-on }
   - { to: proof-fr086-grid-study, rel: depends-on }
 review-by: "2027-02-01"
-summary: "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing."
+summary: "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D."
 ---
 
 # SU2 half-wing start
@@ -31,8 +31,8 @@ No wider bands, extra iterations, restart or search for a favorable interval.
 - Require finite, contiguous history starting with Inner_Iter 0. Four adjacent windows of 200 iterations are essential. Report the last window mean and half-range (max − min)/2. CMy is diagnostic. Judge CL and CD independently.
 - For successive window means a, b, c take s = c − b and r = s/(b − a), using zero for a zero denominator. For |s| ≤ 0.001 times the cap or r ≤ 0, take 3|s|. Otherwise take 3|s|r/(1 − r) for r < 0.9. A larger or equal ratio leaves drift unknown. Estimate drift still to come as the larger of the last two such estimates. Both must exist. See the [margin and window count](../../../src/CfdWorkbench.Core/CfdRun/CfdRunStateMachine.cs#L45-L51) and [window implementation](../../../src/CfdWorkbench.Core/CfdRun/CfdRunStateMachine.cs#L293-L308).
 - Both half-range and drift must be ≤ **0.000060 for CL** and **0.000012 for CD**. The 0.025 factor in FR-086 controls OpenFOAM's internal early stop. The offline statistic compares against the caps directly.
-- **Hard cap 4,000 iterations.** SU2 runs the requested count with its convergence start beyond the end. This offline adaptation requires a pass at 3,999 as well as 4,000 for a full run. A first pass at the limit fails. Shorter files can be examined separately at their last row. The runner rejects a short solve even if that row passes. Every miss reads **not converged**. Both 50-row measurements are necessarily too short.
-- A pass is limited to this force statistic. The [product criterion](../../../src/CfdWorkbench.Core/CfdRun/CfdRunStateMachine.cs#L198-L219) also requires equation residual drop, no turbulence bounding and a stop before the limit. This exercise awards no product convergence label or y+ gate.
+- **Hard cap 4,000 iterations.** SU2 runs the requested count with its convergence start beyond the end. This offline adaptation requires a pass at 3,999 as well as 4,000 for a full run. A first pass at the limit fails. Shorter files can be examined separately at their last row. The runner rejects a short solve even if that row passes. Every miss reads **forces not settled**. Both 50-row measurements are necessarily too short.
+- A pass reads **forces settled**, beside "residuals: not judged" and "grid uncertainty: not quantified". It is limited to this force statistic and is never called converged. The [product criterion](../../../src/CfdWorkbench.Core/CfdRun/CfdRunStateMachine.cs#L198-L219) also requires equation residual drop, no turbulence bounding and a stop before the limit. This exercise awards no product convergence label or y+ gate.
 
 ## Coordinator runbook
 
@@ -76,13 +76,16 @@ jobs can evade them. The Coordinator still controls the idle window.
 Read the printed scratch name under `/var/tmp/cfdw-xs-r1`. Each ranks-N
 directory contains wing.cfg and run.json plus any SU2 history.csv and restart.
 Keep large files there. A nonzero runner exit requires inspection. The JSON
-separates completion from the offline decision. Raw process output is
-filtered to avoid saving host identifiers. Check version, angle, SA mode,
+separates completion from the offline decision. Check version, angle, SA mode,
 row count and the two timing and memory fields before estimating time.
+
+Every line that the solver and its launcher print is kept in `solver.log` of
+that folder, without folders, computer name and user name. A failed start also
+puts its last 20 lines into run.json. So the text of an error is not lost.
 
 ### Solver-free rehearsal
 
-Python 3.15.3 ran 15 checks in [selftest.py](selftest.py). All passed.
+Python 3.15.3 ran 17 checks in [selftest.py](selftest.py) on 2027-01-01. All passed.
 The inspect command above read the actual Tapered file with SHA-256
 `cfd47fd0425cab2763650d0872b22b37e715a8e5ff1e1ccec42d87f897186a20`.
 It yielded 5,962,980 nodes and 6,202,868 cells, comprising 5,780,439 hexes,
@@ -118,7 +121,16 @@ SA_Options_Map distinguishes NONE from WITHFT2. The flag starts false
 [CConfig.cpp](https://github.com/su2code/SU2/blob/v8.5.0/Common/src/CConfig.cpp#L1448)
 binds FREESTREAM_NU_FACTOR and [CTurbSASolver.cpp](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/solvers/CTurbSASolver.cpp#L110-L120)
 multiplies it by μ/ρ. The prescribed ratio refers to the transported variable.
-The runner requires the Spalart-Allmaras-noft2 banner.
+The runner requires the banner `Turbulence model: Spalart-Allmaras-noft2`.
+Its wording is read from the pinned source: `Common/src/CConfig.cpp` lines
+6400 to 6420 print the name, then `-noft2` whenever FT2 is not asked for, and
+further words only for the other options. The section run of 31 December
+printed the same line.
+
+**Walls.** Neither side uses a wall function. The product's default case is
+wall-resolved and sets the turbulent viscosity at the wing to zero
+([BuildNutField](../../../src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs#L705-L719));
+the SU2 settings name no MARKER_WALL_FUNCTIONS.
 
 **Area.** [Example geometry](../../../src/CfdWorkbench.Desktop/Assets/example.foil#L4-L12)
 has half-span 0.45 m and constant chord 0.12 m. Full planform is 0.108 m².
@@ -183,8 +195,22 @@ Fifty iterations characterize startup cost and early iteration rate only.
 They cannot establish convergence, final forces, steady-state throughput,
 a scaling law or a grid error. For eligible comparisons use only these forms.
 
-- “second opinion, same mesh; grid uncertainty not quantified”
-- “difference between two solvers on one mesh: x %; not an error of either”
+- “second opinion on the same nodes, with N cells split; grid uncertainty not quantified”
+- “difference between two solvers on the same nodes, with N cells split: x %; not an error of either”
+
+The two solvers do not have the same mesh. The nodes are the same; the cells
+with hanging sides are split for SU2, and SU2 puts its unknowns at the nodes
+where OpenFOAM has them in the cells. N is stated each time. For Tapered,
+OpenFOAM has 5,855,376 cells and SU2 6,202,868 elements, with N = 72,683.
+
 
 State the coefficient and denominator with x. For a nonzero product reference
 use 100 × |SU2 − OpenFOAM| / |OpenFOAM|. Leave a zero-denominator percentage unknown.
+
+## Read by others
+
+The CFD numerical lens (Claude Opus) read the branch at 7800f507c on
+2027-01-01: pass with conditions. Changed for it: the wording for two solvers
+on the same nodes, "forces settled" in place of "converged", the kept log, the
+source of the banner, the sentence on walls, and three plants for a damaged
+finished mesh file in [su2-wing-mesh](../su2-wing-mesh/selftest.py).
