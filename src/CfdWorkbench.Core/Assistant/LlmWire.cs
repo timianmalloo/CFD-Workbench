@@ -29,21 +29,23 @@ public sealed class LlmWire
     private readonly string usageName, input, output, thinking, limitEnd;
     private readonly bool thinkingBeside;
     private readonly string[] unpriced;
-    private readonly Func<LlmWire, LlmPlace, string?, JsonElement, LlmPlace> next;
+    private readonly Func<string, string> countsIn;
+    private readonly Func<LlmWire, LlmPlace, string, JsonElement, LlmPlace> next;
     private readonly Func<JsonElement, string?> bodyEnd;
 
     /// <param name="limitEnd">The word for a reply that its length limit cut. It is no answer, but its counts are final.</param>
     /// <param name="input">A path into the usage object; a dot goes one level down.</param>
     /// <param name="thinkingBeside">The thinking is billed beside the output. Otherwise it is part of the output count.</param>
-    /// <param name="next">Where an event leads, by its type. Each event that is not in the order leads to <see cref="LlmPlace.Off"/>.</param>
-    /// <param name="bodyEnd">The end word of a reply that comes as one body.</param>
+    /// <param name="countsIn">The one object that holds the usage of an event, by the name of the event; empty for the event itself.</param>
+    /// <param name="next">Where an event leads, by its name. Each event that is not in the order leads to <see cref="LlmPlace.Off"/>.</param>
+    /// <param name="bodyEnd">The end word of a reply that comes as one body of this format.</param>
     /// <param name="unpriced">Counts that stand outside the input count and whose price the table does not know.</param>
     private LlmWire(string wholeEnd, string limitEnd, string usageName, string input, string output, string thinking, bool thinkingBeside,
-        Func<LlmWire, LlmPlace, string?, JsonElement, LlmPlace> next, Func<JsonElement, string?> bodyEnd, params string[] unpriced)
+        Func<string, string> countsIn, Func<LlmWire, LlmPlace, string, JsonElement, LlmPlace> next, Func<JsonElement, string?> bodyEnd, params string[] unpriced)
     {
         (WholeEnd, this.limitEnd) = (wholeEnd, limitEnd);
         (this.usageName, this.input, this.output, this.thinking) = (usageName, input, output, thinking);
-        (this.thinkingBeside, this.next, this.bodyEnd, this.unpriced) = (thinkingBeside, next, bodyEnd, unpriced);
+        (this.thinkingBeside, this.countsIn, this.next, this.bodyEnd, this.unpriced) = (thinkingBeside, countsIn, next, bodyEnd, unpriced);
     }
 
     /// <summary>The line without an event that ends a stream of chat completions.</summary>
@@ -51,17 +53,24 @@ public sealed class LlmWire
 
     public string WholeEnd { get; }
 
+    /// <summary>The name of an event in a format whose events have none.</summary>
+    private const string Unnamed = "";
+
+    // What stands at the top of an event or a body of one format only.
+    private static readonly string[] AnthropicMarks = ["message", "content_block", "stop_reason"], ResponsesMarks = ["response", "output"], ChatMarks = ["choices"],
+        GeminiMarks = ["candidates", "usageMetadata", "promptFeedback"];
+
     // Workbench sends no cache mark, so the two cache counts stay 0. If one is not, nobody here knows what it costs.
     public static LlmWire Anthropic { get; } = new("end_turn", "max_tokens", "usage", "input_tokens", "output_tokens", "output_tokens_details.thinking_tokens", false,
-        NextOfAnthropic, body => Text(body, "stop_reason"), "cache_creation_input_tokens", "cache_read_input_tokens");
+        name => name == "message_start" ? "message" : "", NextOfAnthropic, body => IsKind(body, "type", "message") ? Text(body, "stop_reason") : null, "cache_creation_input_tokens", "cache_read_input_tokens");
     public static LlmWire OpenAiResponses { get; } = new("completed", "incomplete", "usage", "input_tokens", "output_tokens", "output_tokens_details.reasoning_tokens", false,
-        NextOfResponses, body => Text(body, "status"));
+        name => name.StartsWith("response.", StringComparison.Ordinal) ? "response" : "", NextOfResponses, body => IsKind(body, "object", "response") ? Text(body, "status") : null);
     public static LlmWire ChatCompletions { get; } = new("stop", "length", "usage", "prompt_tokens", "completion_tokens", "completion_tokens_details.reasoning_tokens", false,
-        NextOfChat, EndOfChatBody);
+        _ => "", NextOfChat, EndOfChatBody);
     public static LlmWire Xai { get; } = new("stop", "length", "usage", "prompt_tokens", "completion_tokens", "completion_tokens_details.reasoning_tokens", true,
-        NextOfChat, EndOfChatBody);
+        _ => "", NextOfChat, EndOfChatBody);
     public static LlmWire Gemini { get; } = new("STOP", "MAX_TOKENS", "usageMetadata", "promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", true,
-        NextOfGemini, body => Only(body, "candidates") is { } candidate ? Text(candidate, "finishReason") : null, "toolUsePromptTokenCount");
+        _ => "", NextOfGemini, body => Only(body, "candidates") is { } candidate ? Text(candidate, "finishReason") : null, "toolUsePromptTokenCount");
 
     public static LlmWire For(AssistantProviderKind provider, bool openAiResponses) => provider switch
     {
@@ -78,7 +87,7 @@ public sealed class LlmWire
     private bool HasFinalCounts(string? end) => IsWhole(end) || string.Equals(end, limitEnd, StringComparison.Ordinal);
 
     // message_start, content blocks, one message_delta with the end word and the counts, message_stop. A ping may stand between any two of them.
-    private static LlmPlace NextOfAnthropic(LlmWire wire, LlmPlace at, string? type, JsonElement root) => (at, type) switch
+    private static LlmPlace NextOfAnthropic(LlmWire wire, LlmPlace at, string name, JsonElement root) => (at, name) switch
     {
         (LlmPlace.Start, "message_start") => LlmPlace.Writing,
         (LlmPlace.Writing or LlmPlace.Counted, "ping") => at,
@@ -89,7 +98,7 @@ public sealed class LlmWire
     };
 
     // response.created, parts of the output, then response.completed or response.incomplete with that same word as its status and with the counts.
-    private static LlmPlace NextOfResponses(LlmWire wire, LlmPlace at, string? type, JsonElement root) => (at, type) switch
+    private static LlmPlace NextOfResponses(LlmWire wire, LlmPlace at, string name, JsonElement root) => (at, name) switch
     {
         (LlmPlace.Start, "response.created") => LlmPlace.Writing,
         (LlmPlace.Writing, "response.queued" or "response.in_progress" or "response.output_item.added" or "response.output_item.done" or
@@ -98,23 +107,24 @@ public sealed class LlmWire
             "response.reasoning_summary_text.delta" or "response.reasoning_summary_text.done" or "response.reasoning_text.delta" or
             "response.reasoning_text.done") => LlmPlace.Writing,
         (LlmPlace.Writing, "response.completed" or "response.incomplete") when root.TryGetProperty("response", out var response) &&
-            Text(response, "status") is { } status && type == "response." + status && wire.HasFinalCounts(status) => LlmPlace.Closed,
+            Text(response, "status") is { } status && name == "response." + status && wire.HasFinalCounts(status) => LlmPlace.Closed,
         _ => LlmPlace.Off
     };
 
-    // Chunks with one choice, the last of them with the end word. The counts stand in that one, in a chunk without a choice behind it, or alike in both. Then [DONE].
-    private static LlmPlace NextOfChat(LlmWire wire, LlmPlace at, string? type, JsonElement root)
+    // Chunks with one choice, the last of them with the end word. The counts stand once: in that one, or in a chunk without a choice behind it. Then [DONE].
+    private static LlmPlace NextOfChat(LlmWire wire, LlmPlace at, string name, JsonElement root)
     {
-        if (type != null) return at == LlmPlace.Counted && type == DoneMark ? LlmPlace.Closed : LlmPlace.Off;
-        bool counts = wire.CountsOf(root) != null;
+        if (name == DoneMark) return at == LlmPlace.Counted ? LlmPlace.Closed : LlmPlace.Off;
+        if (!IsKind(root, "object", "chat.completion.chunk")) return LlmPlace.Off;
+        bool counts = wire.CountsOf(name, root) != null;
         if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array && choices.GetArrayLength() == 0)
-            return counts && at is LlmPlace.Ended or LlmPlace.Counted ? LlmPlace.Counted : LlmPlace.Off;
+            return counts && at == LlmPlace.Ended ? LlmPlace.Counted : LlmPlace.Off;
         return at is LlmPlace.Start or LlmPlace.Writing ? WithChoice(wire, root, "choices", "finish_reason", counts ? LlmPlace.Counted : LlmPlace.Ended) : LlmPlace.Off;
     }
 
     // Chunks with one candidate, the last of them with the end word and the counts.
-    private static LlmPlace NextOfGemini(LlmWire wire, LlmPlace at, string? type, JsonElement root) =>
-        type == null && at is LlmPlace.Start or LlmPlace.Writing && !root.TryGetProperty("promptFeedback", out _)
+    private static LlmPlace NextOfGemini(LlmWire wire, LlmPlace at, string name, JsonElement root) =>
+        name == Unnamed && at is LlmPlace.Start or LlmPlace.Writing && !root.TryGetProperty("promptFeedback", out _)
             ? WithChoice(wire, root, "candidates", "finishReason", LlmPlace.Closed) : LlmPlace.Off;
 
     private static LlmPlace WithChoice(LlmWire wire, JsonElement root, string list, string end, LlmPlace ended) =>
@@ -122,7 +132,7 @@ public sealed class LlmWire
         : !choice.TryGetProperty(end, out var word) || word.ValueKind == JsonValueKind.Null ? LlmPlace.Writing
         : wire.HasFinalCounts(Text(choice, end)) ? ended : LlmPlace.Off;
 
-    private static string? EndOfChatBody(JsonElement body) => Only(body, "choices") is { } choice ? Text(choice, "finish_reason") : null;
+    private static string? EndOfChatBody(JsonElement body) => IsKind(body, "object", "chat.completion") && Only(body, "choices") is { } choice ? Text(choice, "finish_reason") : null;
 
     private static JsonElement? Only(JsonElement root, string list) => root.TryGetProperty(list, out var all) && all.ValueKind == JsonValueKind.Array &&
         all.GetArrayLength() == 1 && all[0].ValueKind == JsonValueKind.Object ? all[0] : null;
@@ -130,28 +140,68 @@ public sealed class LlmWire
     private static string? Text(JsonElement root, string name) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var word) &&
         word.ValueKind == JsonValueKind.String ? word.GetString() : null;
 
-    /// <summary>Where an event leads. One that names itself in two ways, or that holds an error, is in no order.</summary>
-    internal LlmPlace Next(LlmPlace at, string eventName, JsonElement root)
+    /// <summary>A reply that says what it is says this.</summary>
+    private static bool IsKind(JsonElement root, string field, string kind) => !root.TryGetProperty(field, out _) || Text(root, field) == kind;
+
+    /// <summary>
+    /// The one name of an event, from all that it says: its line, its data and its format. Null when these do not agree, when it holds
+    /// an error, or when it is of another format. Such an event is in no order.
+    /// </summary>
+    /// <param name="data">Null when the data are no object: then they are the text <paramref name="text"/>.</param>
+    internal string? NameOf(string eventName, string text, JsonElement? data)
     {
+        if (data is not { } root) return eventName.Length == 0 && text == DoneMark ? DoneMark : null;
         string? type = Text(root, "type");
-        return eventName.Length > 0 && eventName != type || type == DoneMark || HasError(root) ? LlmPlace.Off : next(this, at, type, root);
+        bool named = this == Anthropic || this == OpenAiResponses;
+        if (root.TryGetProperty("type", out _) != named || named && (string.IsNullOrEmpty(type) || type == DoneMark) || eventName.Length > 0 && eventName != type) return null;
+        return IsForeignOrError(root) ? null : type ?? Unnamed;
     }
 
-    internal LlmPlace AfterDone(LlmPlace at) => next(this, at, DoneMark, default);
+    private bool IsForeignOrError(JsonElement root)
+    {
+        string[] own = this == Anthropic ? AnthropicMarks : this == OpenAiResponses ? ResponsesMarks : this == Gemini ? GeminiMarks : ChatMarks;
+        static bool HasError(JsonElement at) => at.ValueKind == JsonValueKind.Object && at.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null;
+        return HasError(root) || root.TryGetProperty("response", out var response) && HasError(response) ||
+            new[] { AnthropicMarks, ResponsesMarks, ChatMarks, GeminiMarks }.Any(marks => marks != own && marks.Any(mark => root.TryGetProperty(mark, out _)));
+    }
+
+    internal LlmPlace Next(LlmPlace at, string? name, JsonElement? data) => name == null ? LlmPlace.Off : next(this, at, name, data ?? default);
 
     /// <summary>A reply that comes as one body is its own closing event.</summary>
-    internal LlmPlace AfterBody(JsonElement body) => HasFinalCounts(bodyEnd(body)) && !HasError(body) ? LlmPlace.Closed : LlmPlace.Off;
+    internal LlmPlace AfterBody(JsonElement body) => !IsForeignOrError(body) && HasFinalCounts(bodyEnd(body)) ? LlmPlace.Closed : LlmPlace.Off;
 
-    private static bool HasError(JsonElement root) => root.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null;
-
-    /// <summary>What an event reports; null when it reports nothing. A field that should hold a count and does not makes it <c>Damaged</c>.</summary>
-    internal (int? Input, int? Output, int? Thinking, bool Damaged)? CountsOf(JsonElement root)
+    /// <summary>
+    /// What an event reports, read from the one place of its format; null when it reports nothing. <c>Damaged</c>: a field that should
+    /// hold a count does not, or the event holds a second usage that says something else.
+    /// </summary>
+    internal (int? Input, int? Output, int? Thinking, bool Damaged)? CountsOf(string? name, JsonElement? data)
     {
-        var holder = root;
-        // Anthropic opens with a message, and OpenAI puts a response into its events: the usage stands in there.
-        foreach (string name in new[] { "message", "response" })
-            if (root.TryGetProperty(name, out var inner) && inner.ValueKind == JsonValueKind.Object) holder = inner;
-        if (!holder.TryGetProperty(usageName, out var usage) || usage.ValueKind == JsonValueKind.Null) return null;
+        if (data is not { } root) return null;
+        var holder = name != null && countsIn(name) is { Length: > 0 } inner ? root.TryGetProperty(inner, out var inside) ? inside : default : root;
+        var home = holder.ValueKind == JsonValueKind.Object && holder.TryGetProperty(usageName, out var usage) && usage.ValueKind != JsonValueKind.Null ? Read(usage) : null;
+        int places = 0;
+        bool differs = false;
+        Visit(root);
+        return home is { } counts ? counts with { Damaged = counts.Damaged || differs } : places > 0 ? (null, null, null, true) : null;
+
+        void Visit(JsonElement at)
+        {
+            if (at.ValueKind == JsonValueKind.Array) foreach (var item in at.EnumerateArray()) Visit(item);
+            if (at.ValueKind != JsonValueKind.Object) return;
+            foreach (var field in at.EnumerateObject())
+            {
+                if (field.Name is "usage" or "usageMetadata" && field.Value.ValueKind != JsonValueKind.Null)
+                {
+                    places++;
+                    differs |= Read(field.Value) != home;
+                }
+                Visit(field.Value);
+            }
+        }
+    }
+
+    private (int? Input, int? Output, int? Thinking, bool Damaged)? Read(JsonElement usage)
+    {
         bool damaged = false;
         int? Count(string path)
         {
@@ -172,7 +222,8 @@ public sealed class LlmWire
         return (i, o, t, damaged);
     }
 
-    internal bool ThinkingBeside => thinkingBeside;
+    /// <summary>All that is billed as output; null when a count that has a price is missing.</summary>
+    internal long? Billed(int? output, int? thinking) => thinkingBeside ? (long?)output + thinking : output;
 }
 
 /// <summary>
@@ -193,19 +244,21 @@ public sealed class LlmTally(LlmWire wire)
     public EarlyCounts Highest => new(input, output, thinking);
 
     /// <summary>The usage of a finished request; null when nobody knows its cost.</summary>
-    public ClosingUsage? Usage => ended && at == LlmPlace.Closed && closing is { Output: { } written } said
-        ? new ClosingUsage(said.Input, written, said.Thinking, (long)written + (wire.ThinkingBeside ? said.Thinking!.Value : 0), input ?? 0) : null;
+    public ClosingUsage? Usage => ended && at == LlmPlace.Closed && closing is { Output: { } written } said && wire.Billed(written, said.Thinking) is { } billed
+        ? new ClosingUsage(said.Input, written, said.Thinking, billed, input ?? 0) : null;
 
     /// <summary>Where the reply left the written order, without a word of the provider: so a real order that the table lacks can be found. Null when it did not.</summary>
     public string? LeftAt => left ?? (Usage == null ? $"the connection, after {at}" : null);
 
-    /// <summary>Takes the next event of a stream.</summary>
-    /// <param name="eventName">The name on its own line, or nothing.</param>
-    public void Take(string eventName, JsonElement root) => Go(wire.Next(at, eventName, root), wire.CountsOf(root));
+    /// <summary>Takes the next event of a stream: the name on its own line, or nothing, and its data.</summary>
+    /// <param name="root">The data as an object; null when they are none.</param>
+    public void Take(string eventName, string text, JsonElement? root)
+    {
+        string? name = wire.NameOf(eventName, text, root);
+        Go(wire.Next(at, name, root), wire.CountsOf(name, root));
+    }
 
-    public void TakeDone() => Go(wire.AfterDone(at), null);
-
-    public void TakeBody(JsonElement body) => Go(wire.AfterBody(body), wire.CountsOf(body));
+    public void TakeBody(JsonElement body) => Go(wire.AfterBody(body), wire.CountsOf(null, body));
 
     /// <summary>A line arrived. Behind the last event nothing may, whatever it says.</summary>
     public void TakeLine() { if (at == LlmPlace.Closed) Move(LlmPlace.Off); }
@@ -216,11 +269,10 @@ public sealed class LlmTally(LlmWire wire)
     private void Go(LlmPlace to, (int? Input, int? Output, int? Thinking, bool Damaged)? counts)
     {
         bool closes = at < LlmPlace.Counted && to is LlmPlace.Counted or LlmPlace.Closed;
-        if (closes && (counts is not { Output: not null } last || wire.ThinkingBeside && last.Thinking == null)) to = LlmPlace.Off;
+        if (closes && (counts is not { } last || wire.Billed(last.Output, last.Thinking) == null)) to = LlmPlace.Off;
         if (counts is { } said)
         {
-            bool mayCount = closes || to == LlmPlace.Writing || said == closing;
-            if (!mayCount || said.Damaged || said.Input < input || said.Output < output || said.Thinking < thinking) to = LlmPlace.Off;
+            if (!closes && to != LlmPlace.Writing || said.Damaged || said.Input < input || said.Output < output || said.Thinking < thinking) to = LlmPlace.Off;
             if (closes) closing = said;
             input = Higher(input, said.Input);
             output = Higher(output, said.Output);
@@ -257,14 +309,16 @@ public sealed class ClosingUsage
 }
 
 /// <summary>
-/// The cost with which a reservation ends. It is never below the true cost by the list prices: the output is what the closing event
-/// reported, and an input count that the event leaves out is the highest that this request can have.
+/// The cost with which a reservation ends, with the counts that give it. It is never below the true cost by the list prices: the output
+/// is what the closing event reported, and an input count that the event leaves out is the highest that this request can have.
 /// </summary>
 public sealed class CouncilSettlement
 {
-    private CouncilSettlement(decimal dollars, bool isAtMost) => (Dollars, IsAtMost) = (dollars, isAtMost);
+    private CouncilSettlement(decimal dollars, int input, bool isAtMost) => (Dollars, Input, IsAtMost) = (dollars, input, isAtMost);
 
     public decimal Dollars { get; }
+    /// <summary>The input tokens in that cost: as reported, or the bound.</summary>
+    public int Input { get; }
     /// <summary>The output is measured, the input is a bound: the cost is "at most" these dollars.</summary>
     public bool IsAtMost { get; }
 
@@ -274,7 +328,16 @@ public sealed class CouncilSettlement
     public static CouncilSettlement? Of(string modelId, ClosingUsage? usage, int textBytes, decimal? reserved)
     {
         if (usage == null || CouncilModelTable.Find(modelId) is not { } row) return null;
-        decimal dollars = row.Price(usage.Input ?? Math.Max(CouncilModelTable.HighestInput(textBytes), usage.InputSeen), usage.BilledOutput);
-        return dollars > reserved ? null : new(dollars, usage.Input == null);
+        int input = usage.Input ?? Math.Max(CouncilModelTable.HighestInput(textBytes), usage.InputSeen);
+        decimal dollars = row.Price(input, usage.BilledOutput);
+        return dollars > reserved ? null : new(dollars, input, usage.Input == null);
+    }
+
+    /// <summary>A settled row proves its amount: its own counts are complete and give it, by the list price of its model. A row without a settled amount frees nothing.</summary>
+    public static bool IsProven(AssistantAuditEntry row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return row.SettledDollars is not { } dollars || row.UsageInputTokens is { } input && CouncilModelTable.Find(row.ModelId) is { } model &&
+            LlmWire.For(row.ProviderKind, openAiResponses: false).Billed(row.UsageOutputTokens, row.UsageThoughtsTokens) is { } billed && model.Price(input, billed) == dollars;
     }
 }

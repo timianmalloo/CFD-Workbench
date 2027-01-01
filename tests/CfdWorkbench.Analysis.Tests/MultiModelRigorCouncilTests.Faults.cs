@@ -397,7 +397,7 @@ internal static partial class MultiModelRigorCouncilTests
             Equal(true, Store.SaveSettingsAsync(FourSettings()).GetAwaiter().GetResult().Succeeded, "Setup: the settings were not saved.");
         }
         public static AssistantAuditEntry Row(string id, decimal? reserved, decimal? settled = null, string verdict = "reserved") => new(id, DateTimeOffset.UtcNow, AssistantArea.Setup,
-            AssistantProposalKind.WingCouncilReview, A, "https://api.anthropic.com", "claude-fable-5-2", "hash", 100, "consented", verdict, null, null, null, null)
+            AssistantProposalKind.WingCouncilReview, A, "https://api.anthropic.com", "claude-fable-5-2", "hash", 100, "consented", verdict, settled == null ? null : 0, (int?)(settled * 25_000), null, null)
             { ReservedDollars = reserved, SettledDollars = settled, CouncilRun = "r1" };
         public string Line(AssistantAuditEntry row)
         {

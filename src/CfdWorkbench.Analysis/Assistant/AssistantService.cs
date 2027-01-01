@@ -93,8 +93,10 @@ public sealed record AssistantExecutionResult(
     string? FallbackText)
 {
     internal CouncilSourceReply? SourceReply { get; init; }
-    /// <summary>What the request cost, for the row in the store and for the purse alike; null when nobody knows.</summary>
+    /// <summary>What the request cost, as its row on the disk says it; null when nobody knows, or when that row could not be written.</summary>
     internal CouncilSettlement? Settlement { get; init; }
+    /// <summary>The cost was known, and the disk refused its row: the whole reservation stands, there and here.</summary>
+    internal bool CostNotWritten { get; init; }
 }
 
 public sealed record AssistantStatusSnapshot(
@@ -609,9 +611,8 @@ public sealed class AssistantService
                 usageOut: transportResponse.UsageOutputTokens,
                 durationMs: transportResponse.DurationMs,
                 errorCode: transportResponse.ErrorCode) with
-                { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { IsAtMost: true } };
-
-            await settingsStore.AppendAuditEntryAsync(errEntry, CancellationToken.None).ConfigureAwait(false);
+                { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
+            (errEntry, settlement, bool notWritten) = await WriteOutcomeAsync(errEntry, settlement).ConfigureAwait(false);
             EmitTelemetry(errEntry);
 
             return new AssistantExecutionResult(
@@ -621,7 +622,7 @@ public sealed class AssistantService
                 AuditEntry: errEntry,
                 ErrorCode: transportResponse.ErrorCode,
                 ErrorMessage: safeErrorMsg,
-                FallbackText: validationInput.FallbackText) { Settlement = settlement };
+                FallbackText: validationInput.FallbackText) { Settlement = settlement, CostNotWritten = notWritten };
         }
 
         // T0 deterministic validation authority — raw LLM text is never trusted directly.
@@ -657,9 +658,8 @@ public sealed class AssistantService
             usageOut: transportResponse.UsageOutputTokens,
             durationMs: transportResponse.DurationMs,
             errorCode: valErrCode) with
-            { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { IsAtMost: true } };
-
-        await settingsStore.AppendAuditEntryAsync(entry, CancellationToken.None).ConfigureAwait(false);
+            { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
+        (entry, settlement, bool costNotWritten) = await WriteOutcomeAsync(entry, settlement).ConfigureAwait(false);
         EmitTelemetry(entry);
 
         return new AssistantExecutionResult(
@@ -671,7 +671,16 @@ public sealed class AssistantService
             ErrorMessage: validation.Verdict == AssistantVerdict.Shown
                 ? null
                 : ByokLlmTransport.ScrubSecrets(validation.Message, keyResult.Secret),
-            FallbackText: validationInput.FallbackText) { SourceReply = sourceReply, Settlement = settlement };
+            FallbackText: validationInput.FallbackText) { SourceReply = sourceReply, Settlement = settlement, CostNotWritten = costNotWritten };
+    }
+
+    /// <summary>The one way to a settlement: its row is on the disk with the counts that prove it. Without that row nothing is settled.</summary>
+    private async Task<(AssistantAuditEntry Row, CouncilSettlement? Settlement, bool CostNotWritten)> WriteOutcomeAsync(AssistantAuditEntry row, CouncilSettlement? settlement)
+    {
+        if (settlement != null)
+            row = row with { UsageInputTokens = settlement.Input, SettledDollars = settlement.Dollars, SettledIsAtMost = settlement.IsAtMost };
+        bool written = await settingsStore.AppendAuditEntryAsync(row, CancellationToken.None).ConfigureAwait(false);
+        return written ? (row, settlement, false) : (row with { SettledDollars = null, SettledIsAtMost = false }, null, settlement != null);
     }
 
     // The receipt gate per feature set (Ruling 311 Q8): guided requests need a v3 receipt (GuidedReceiptGate); the v2 proposal

@@ -74,7 +74,7 @@ public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decima
     /// can only add to what was spent and never frees an amount.</summary>
     internal static decimal? BeforeReservations(AssistantProviderKind kind, string modelId, int? input, int? output, int? thinking) =>
         CouncilModelTable.Find(modelId) is { } row && input != null && (output ?? thinking) != null
-            ? row.Price(input.Value, (output ?? 0) + (kind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ? thinking ?? 0 : 0)) : null;
+            ? row.Price(input.Value, LlmWire.For(kind, openAiResponses: false).Billed(output ?? 0, thinking ?? 0)!.Value) : null;
 
     /// <summary>What a person must know about earlier runs before the next one; empty when there were none.</summary>
     public IReadOnlyList<string> Lines

@@ -5305,6 +5305,11 @@ checks every retained size against its log and matches each trace mesh to its wa
   has one closed schema, and a run is found by its consent and not in one field. The proof is a property over generated courses
   (`CouncilOrder_*`): on the code before, 4,024 of 48,090 courses counted less than the true cost. Sign of this class: a second mend of the
   same rule that adds a case. Then ask for the allowed set.
+- **Again, 2027-01-01, the eighth read.** The written order was right, and five places went round it: the name on the line of an event was not
+  asked, a count was read wherever it was found, a row on the disk freed money without the counts that prove it, the memory freed it
+  although the disk had refused the row, and the sum set aside left out reasoning that is billed on top. The check had missed them because its
+  judge took the prices and the ceiling from the code under test. The judge (`Pages` in `MultiModelRigorCouncilTests.Orders.cs`) is now
+  written by hand from the pages of the providers. Sign of this class: an expected value that calls the product.
 
 
 

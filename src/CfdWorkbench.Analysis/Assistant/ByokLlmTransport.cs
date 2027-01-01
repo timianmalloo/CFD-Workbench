@@ -346,6 +346,8 @@ public sealed class ByokLlmTransport : IDisposable
         httpReq.Content = new ByteArrayContent(bodyBytes);
         httpReq.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
 
+        // The format of the request. What the reply looks like does not change it.
+        var asked = LlmWire.For(request.ProviderKind, UsesOpenAiResponsesApi(request.EndpointUrl));
         int timeoutSec = EffectiveTimeoutSeconds(request.TimeoutSeconds);
         // Live remote HTTPS SSE streams run without an arbitrary wall-clock cutoff while the socket/stream stays alive
         // (ConnectTimeout + OS TCP keep-alive detect dead connections; user cancels manually via ct).
@@ -382,7 +384,7 @@ public sealed class ByokLlmTransport : IDisposable
             if (isSseResponse)
             {
                 ReportStreamProgress(request, LlmStreamPhase.Connected, sw, 0, 0, 0);
-                var course = new StreamCourse(LlmWire.For(request.ProviderKind, request.ProviderKind == AssistantProviderKind.OpenAiCompatible && UsesOpenAiResponsesApi(request.EndpointUrl)));
+                var course = new StreamCourse(asked);
                 return await ReadAndParseSseAsync(request, response.Content, statusCode, sw, course, timeoutCts.Token).ConfigureAwait(false) with
                     { Usage = course.Tally.Usage, OrderLeftAt = course.Tally.LeftAt, StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs, TextAfterTheEnd = course.TextAfterTheEnd };
             }
@@ -401,7 +403,7 @@ public sealed class ByokLlmTransport : IDisposable
             // What the connection does behind a whole body does not change what the provider said. A person who cancels keeps a whole answer, and nothing less.
             broken?.Throw();
             if (!endedInOrder && (statusCode is < 200 or >= 300 ||
-                !ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw, endedInOrder).Succeeded))
+                !ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw, endedInOrder, asked).Succeeded))
                 ct.ThrowIfCancellationRequested();
             if (!bodyOk)
             {
@@ -465,7 +467,7 @@ public sealed class ByokLlmTransport : IDisposable
                 };
             }
 
-            var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw, endedInOrder);
+            var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw, endedInOrder, asked);
             if (parsedUnary.Succeeded)
             {
                 ReportStreamProgress(
@@ -921,13 +923,14 @@ public sealed class ByokLlmTransport : IDisposable
             string data = rawData.Trim();
             if (data.Length == 0)
             {
+                tally.Take(evt, data, null);
                 MaybeEmitProgress();
                 return null;
             }
             if (string.Equals(data, LlmWire.DoneMark, StringComparison.Ordinal))
             {
                 // Nobody writes on behind it, also where the format does not know this mark.
-                tally.TakeDone();
+                tally.Take(evt, data, null);
                 Ends();
                 MaybeEmitProgress(force: true);
                 return null;
@@ -939,7 +942,7 @@ public sealed class ByokLlmTransport : IDisposable
                 return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "SSE data frame was not a JSON object.");
 
             sawJsonFrame = true;
-            tally.Take(evt, root);
+            tally.Take(evt, data, root);
             string frameType = StringProperty(root, "type") ?? evt;
 
             if (string.Equals(frameType, "error", StringComparison.OrdinalIgnoreCase) ||
@@ -1121,7 +1124,8 @@ public sealed class ByokLlmTransport : IDisposable
             if (line.Length > 0) tally.TakeLine();
             if (line.Length == 0)
             {
-                if (dataSb.Length == 0) return;
+                // A name without data is an event too.
+                if (dataSb.Length == 0 && eventName.Length == 0) return;
                 string data = dataSb.ToString(), evt = eventName;
                 dataSb.Clear();
                 eventName = "";
@@ -1427,7 +1431,8 @@ public sealed class ByokLlmTransport : IDisposable
         string activeApiKey,
         int statusCode,
         Stopwatch sw,
-        bool endedInOrder)
+        bool endedInOrder,
+        LlmWire asked)
     {
         try
         {
@@ -1448,7 +1453,7 @@ public sealed class ByokLlmTransport : IDisposable
                 _ when responses => ParseOpenAiResponses(root, activeApiKey, statusCode, sw),
                 _ => ParseChat(root, wire, providerKind == AssistantProviderKind.XaiGrok ? "xAI Grok" : "OpenAI-compatible", statusCode, sw)
             };
-            var tally = new LlmTally(wire);
+            var tally = new LlmTally(asked);
             tally.TakeBody(root);
             if (endedInOrder) tally.EndInOrder();
             return parsed with { Usage = tally.Usage, OrderLeftAt = tally.LeftAt };

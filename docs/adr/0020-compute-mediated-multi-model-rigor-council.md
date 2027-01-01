@@ -125,8 +125,11 @@ nobody closed. The decision above allowed no call to repair either. For a native
   would go out. A cost is known only when the reply was, from its first event to the end of the connection,
   the one order of events that is written down for its provider (`LlmWire`): which event may follow which, which one holds the end word, and
   which one the closing counts, once and complete. Everything else, known or unknown, keeps the whole reservation: the cost is not known, and
-  the reserved amount is counted. So does a count that goes down, comes again with another value, is no count, or makes a cost above the
-  reservation. A provider whose real order is not in the table costs the person a count that is too high, never one that is too low. The
+  the reserved amount is counted. So does a count that goes down, comes again, stands in a second place with another value, is no count, or makes a cost above the
+  reservation. The format is the one of the request, whatever the reply looks like. A cost counts only after its row is on the disk, with
+  the counts that give it by the list price: if the disk refuses that row, the whole reservation stands in the run and in the record, and the
+  person is told. What is set aside is the output limit, and the most reasoning on top of it where the provider does not say clearly that
+  the limit counts the reasoning. That is so for xAI. A provider whose real order is not in the table costs the person a count that is too high, never one that is too low. The
   closing counts hold the output, and the thinking where it is billed beside the
   output. A missing input count is replaced by the highest input that the reservation assumed, and every sum that holds such a bound is
   shown as "at most". So a settled sum is never below the true cost. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another

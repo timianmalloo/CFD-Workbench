@@ -1072,6 +1072,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 if (sent) call.Attempts[^1]["costDollars"] = exec.Settlement is { } settled ? Num((double)settled.Dollars)
                     : CouncilModelTable.Find(model) == null ? CouncilModelTable.NoPrice : CouncilModelTable.NoUsage;
                 if (exec.Settlement is { IsAtMost: true }) call.Attempts[^1]["costIsAtMost"] = true;
+                if (exec.CostNotWritten)
+                {
+                    call.Attempts[^1]["costNotWritten"] = true;
+                    EmitSeatProgress("cost not recorded", $"{seatLabel} · {CostNotWritten}", force: true);
+                }
                 if (t is { OrderLeftAt: { } place }) call.Attempts[^1]["orderLeftAt"] = place;
                 if (t is { TextAfterTheEnd: > 0 }) call.Attempts[^1]["textAfterTheEnd"] = t.TextAfterTheEnd;
                 Settle(run, call, sent, exec.Settlement);
@@ -1203,6 +1208,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     }
 
     private const string StoreFailed = "ASSISTANT-STORE-IO";
+    internal const string CostNotWritten = "Workbench could not write the cost of this request to the disk, so all that was set aside for it counts.";
     private const string SentAgain = "This request was sent again after a fault. It may be billed twice.";
 
     /// <summary>A failed call loses its seat. A failed mend does not: it is optional, and its draft is already kept.</summary>

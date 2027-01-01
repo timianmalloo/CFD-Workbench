@@ -5,17 +5,24 @@ using CfdWorkbench.Core.WingDesign;
 namespace CfdWorkbench.Core.Assistant;
 
 /// <summary>What a provider's own page says about one model: how much it may write, and what that costs.</summary>
-/// <param name="MaxOutputTokens">The documented maximum of one reply, thinking included; null when the page states none.</param>
+/// <param name="MaxOutputTokens">The documented maximum of one reply; null when the page states none.</param>
 /// <param name="ShortOutputTokens">Thinking and answer of the shortest council reply in the first live run (2026-12-31).</param>
 /// <param name="LongOutputTokens">The same for the longest reply.</param>
 /// <param name="LengthNote">What of the two is assumed, because that run cut this model off or did not have it.</param>
+/// <param name="LimitSource">The sentence of the provider that says whether the output limit counts the reasoning, its page and the day it was read.</param>
+/// <param name="UnsetOutputTokens">What the provider applies when a request states no limit.</param>
+/// <param name="ReasoningBeside">The most reasoning that is billed on top of the limit; 0 where the provider says that the limit counts it.</param>
 /// <param name="LongPromptTokens">From this prompt size on, the whole request is billed at the long prices.</param>
 public sealed record CouncilModelFacts(string ModelId, int? MaxOutputTokens, int ContextTokens, decimal InputPerMillion,
-    decimal OutputPerMillion, int ShortOutputTokens, int LongOutputTokens, string Source, int? LongPromptTokens = null,
-    decimal LongInputPerMillion = 0, decimal LongOutputPerMillion = 0, string? LengthNote = null)
+    decimal OutputPerMillion, int ShortOutputTokens, int LongOutputTokens, string Source, string LimitSource, int? LongPromptTokens = null,
+    decimal LongInputPerMillion = 0, decimal LongOutputPerMillion = 0, string? LengthNote = null,
+    int UnsetOutputTokens = 0, int ReasoningBeside = 0)
 {
-    /// <summary>The most that one reply can bill as output. Without a documented maximum only the context window bounds it.</summary>
-    public int HighestOutputTokens => MaxOutputTokens ?? ContextTokens;
+    /// <summary>The most that one reply can bill as output under the limit that is sent, by the worst reading of the provider's page.</summary>
+    public int HighestOutput(int allowance) => (allowance == CouncilModelTable.NotSent ? UnsetOutputTokens : allowance) + ReasoningBeside;
+
+    /// <summary>The same under the largest limit that a council sends to this model.</summary>
+    public int HighestOutputTokens => HighestOutput(MaxOutputTokens ?? CouncilModelTable.GrokSecondTokens);
 
     public decimal Price(long inputTokens, long outputTokens) => LongPromptTokens is { } from && inputTokens >= from
         ? (inputTokens * LongInputPerMillion + outputTokens * LongOutputPerMillion) / 1_000_000m
@@ -37,25 +44,35 @@ public static class CouncilModelTable
     // twice that once when a reply is cut. A larger first value could be refused by a model that allows less.
     private const int UnknownModelTokens = AssistantSettings.MaxPerRequestMaxTokens;
     // The xAI interface applies 128,000 visible tokens when the field is left out, and accepts a larger value.
-    private const int GrokSecondTokens = 256_000;
+    internal const int GrokSecondTokens = 256_000;
     // The context window of the three Claude models.
     private const int ClaudeContext = 1_000_000;
 
+    // Whether an output limit counts the reasoning. Where the provider does not say so clearly, both are set aside.
+    private const string ClaudeLimit = "\"`max_tokens` covers thinking and text together, and Claude doesn't write past it.\" https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration, 2027-01-01",
+        OpenAiLimit = "\"An upper bound for the number of tokens that can be generated for a response, including visible output tokens and reasoning tokens.\" https://developers.openai.com/api/reference/python/resources/responses/methods/create, 2027-01-01",
+        GeminiLimit = "\"sets the maximum number of tokens a response can generate, including thought tokens.\" https://aistudio.google.com/docs/thinking?generate-content=true, 2027-01-01",
+        // No page bounds the reasoning, and the page of the model does not say what its context window of 500,000 tokens covers. So the window is set aside for the reasoning alone.
+        GrokLimit = "\"An upper bound for the number of tokens that can be generated for a completion, only applies to visible output tokens (i.e. does not apply to tokens used for reasoning or function calls). Defaults to 128,000 when unset\" https://docs.grok.com/developers/rest-api-reference/inference/chat-completions, 2027-01-01";
+
+    // The record of requests proves each settled amount with these prices (CouncilSettlement.IsProven). Who changes a price keeps the old
+    // one for the rows before that day, or those rows are refused as damaged.
     public static IReadOnlyList<CouncilModelFacts> Rows { get; } =
     [
         // assume: the long length of the Claude models and of Gemini, which the first run cut off. The second live run measures
         // them. If they are wrong, the upper end of the likely range is wrong, and the preview says that it is assumed.
-        new("claude-fable-5-2", 128_000, ClaudeContext, 8m, 40m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+        new("claude-fable-5-2", 128_000, ClaudeContext, 8m, 40m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview", ClaudeLimit,
             LengthNote: "claude-fable-5-2 was cut off there at 16,384 tokens, so 60,000 is assumed for its longest reply"),
-        new("claude-opus-5-6", 128_000, ClaudeContext, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+        new("claude-opus-5-6", 128_000, ClaudeContext, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/fable-5-2/overview", ClaudeLimit,
             LengthNote: "claude-opus-5-6 did not take part, so 16,384 to 60,000 tokens a reply are assumed"),
-        new("claude-opus-5-5", 128_000, ClaudeContext, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+        new("claude-opus-5-5", 128_000, ClaudeContext, 4m, 20m, 16_384, 60_000, "https://platform.claude.com/docs/en/models/opus-5-5/overview", ClaudeLimit,
             LengthNote: "claude-opus-5-5 did not take part, so 16,384 to 60,000 tokens a reply are assumed"),
-        new("gpt-6.3-astra", 128_000, 1_050_000, 8m, 40m, 3_281, 4_780, "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+        new("gpt-6.3-astra", 128_000, 1_050_000, 8m, 40m, 3_281, 4_780, "https://developers.openai.com/api/docs/models/gpt-6.3-astra", OpenAiLimit,
             272_000, 16m, 60m),
-        new("gemini-4-carbon", 65_536, 1_048_576, 4m, 20m, 4_812, 16_384, "https://aistudio.google.com/docs/models/gemini-4-carbon",
+        new("gemini-4-carbon", 65_536, 1_048_576, 4m, 20m, 4_812, 16_384, "https://aistudio.google.com/docs/models/gemini-4-carbon", GeminiLimit,
             LengthNote: "gemini-4-carbon was cut off there at 8,192 tokens, so 16,384 is assumed for its longest reply"),
-        new("grok-4.7", null, 500_000, 2m, 6m, 30_518, 81_914, "https://docs.grok.com/developers/models/grok-4.7.md", 200_000, 4m, 12m)
+        new("grok-4.7", null, 500_000, 2m, 6m, 30_518, 81_914, "https://docs.grok.com/developers/models/grok-4.7.md", GrokLimit, 200_000, 4m, 12m,
+            UnsetOutputTokens: 128_000, ReasoningBeside: 500_000)
     ];
 
     public static CouncilModelFacts? Find(string modelId) => Rows.FirstOrDefault(r => r.ModelId == modelId);
@@ -69,10 +86,10 @@ public static class CouncilModelTable
         ? row.MaxOutputTokens == null && current == NotSent ? GrokSecondTokens : null
         : 2 * current;
 
-    /// <summary>The most that one request can cost: each byte of its text one token, and the longest reply that it allows.</summary>
-    /// <param name="allowance">The output limit that is sent; <see cref="NotSent"/> leaves only the context window.</param>
+    /// <summary>The most that one request can cost: each byte of its text one token, and the longest reply that its limit allows, with the reasoning that the limit does not count.</summary>
+    /// <param name="allowance">The output limit that is sent; <see cref="NotSent"/> leaves the one that the provider applies.</param>
     public static decimal? HighestRequest(string modelId, int textBytes, int allowance) => Find(modelId) is { } row
-        ? row.Price(HighestInput(textBytes), allowance == NotSent ? row.HighestOutputTokens : allowance) : null;
+        ? row.Price(HighestInput(textBytes), row.HighestOutput(allowance)) : null;
 
     // The reply schema and the names of the fields around the text of a request.
     private const int EnvelopeTokens = 2_000;

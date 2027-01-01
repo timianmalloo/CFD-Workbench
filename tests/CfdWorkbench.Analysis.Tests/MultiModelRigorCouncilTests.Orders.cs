@@ -16,18 +16,23 @@ namespace CfdWorkbench.Analysis.Tests;
 /// Money and waits as rules over generated courses of a reply, not as a list of the orders that somebody found. A letter is one event:
 /// S opening, T text, P a part without text, E end word with counts, e end word without, L length limit with counts, U counts alone,
 /// N end word with a negative count, M message_stop, D [DONE], R the closing event of another format, X an unknown event, Z an error,
-/// B a refused prompt. The stub is honest: it counts what it wrote so far. Everything but a count and a mark is work that it bills.
+/// B a refused prompt, d an event called error that holds [DONE], n such an event without data, Q the end word with counts, and with lower
+/// ones in a second place. The stub is honest: it counts what it wrote so far. Everything but a count and a mark is work that it bills.
 /// </summary>
 internal static partial class MultiModelRigorCouncilTests
 {
-    private const string Letters = "STPEeLUNMDRXZB", Work = "TRXZB";
-    private const int WorkTokens = 1_000;
+    private const string Letters = "STPEeLUNMDRXZBdnQ", Work = "TRXZB";
 
     private static void OrderChecks()
     {
         Check("CouncilOrder_Money_NoCourseCostsTooLittle", NoCourseCostsTooLittle);
         Check("CouncilOrder_Money_TheThreeOrdersOfTheSeventhRead", OrdersOfTheSeventhRead);
+        Check("CouncilOrder_Money_TheOrdersOfTheEighthRead", OrdersOfTheEighthRead);
+        Check("CouncilOrder_Money_AReplyOfAnotherFormatSettlesNothing", RepliesOfAnotherFormat);
+        Check("CouncilOrder_Money_TheReservationCoversTheWorstReading", ReservationCoversTheWorst);
         Check("CouncilOrder_Ledger_TheLineOfTheSeventhRead", LineOfTheSeventhRead);
+        Check("CouncilOrder_Ledger_AnAmountWithoutItsCountsIsDamage", AmountWithoutCounts);
+        Check("CouncilOrder_Disk_ACostThatIsNotWrittenFreesNothing", CostThatIsNotWritten);
         Check("CouncilOrder_Money_TheUsualAnswerOfEachProviderSettles", UsualAnswersSettle);
         Check("CouncilOrder_Money_AKillAtAnyByteKeepsTheSum", KillAtAnyByte);
         Check("CouncilOrder_Ledger_EveryFieldByEveryDamage", EveryFieldByEveryDamage);
@@ -35,30 +40,53 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilOrder_Waits_EveryModelOfEveryRunCanBeDropped", EveryModelOfEveryRun);
     }
 
-    /// <summary>The one order of each wire, written here a second time and in another form than in the product.</summary>
-    private static readonly Dictionary<string, Regex> Written = new()
+    /// <summary>
+    /// The judge. It is written by hand from the pages of the providers (2027-01-01) and takes nothing from the product: the order of each
+    /// format, the prices of a million tokens below the long prompt, and how far an output limit holds the provider back.
+    /// </summary>
+    /// <param name="Order">The counts stand once at the end. Counts that come again are in no order.</param>
+    /// <param name="Limits">The output limits that a council sends; 0 is none.</param>
+    /// <param name="Reasoning">0: the limit counts the reasoning. Otherwise the most reasoning beside it.</param>
+    private sealed record Page(string Format, Regex Order, decimal Input, decimal Output, int[] Limits, int Unset = 0, int Reasoning = 0)
     {
-        ["Anthropic"] = new("^S[TP]*[EL]P*M$"),
-        ["OpenAI responses"] = new("^S[TPU]*[EL]$"),
-        ["chat completions"] = new("^[STP]*([EL]|eU)U*D$"),
-        ["xAI"] = new("^[STP]*([EL]|eU)U*D$"),
-        ["Gemini"] = new("^[STP]*[EL]$")
+        /// <summary>What the provider writes when the course asks it for <paramref name="wanted"/> tokens, and as much reasoning where that is counted apart.</summary>
+        public (int Written, int Thinking) Write(Wire wire, int wanted, int limit) => Reasoning > 0 ? (Math.Min(wanted, limit == 0 ? Unset : limit), Math.Min(wanted, Reasoning))
+            : Math.Min(wanted, wire.Beside ? limit / 2 : limit) is var written ? (written, written) : default;
+
+        public decimal Cost(Wire wire, int written, int thinking) => (900 * Input + ((long)written + (wire.Beside ? thinking : 0)) * Output) / 1_000_000m;
+    }
+
+    private static readonly Dictionary<string, Page> Pages = new()
+    {
+        ["Anthropic"] = new("messages", new("^S[TP]*[EL]P*M$"), 8, 40, [128_000]),
+        ["OpenAI responses"] = new("responses", new("^S[TPU]*[EL]$"), 8, 40, [128_000]),
+        ["chat completions"] = new("chat", new("^[STP]*([EL]|eU)D$"), 8, 40, [128_000]),
+        ["xAI"] = new("chat", new("^[STP]*([EL]|eU)D$"), 2, 6, [0, 256_000], Unset: 128_000, Reasoning: 500_000),
+        ["Gemini"] = new("generateContent", new("^[STP]*[EL]$"), 4, 20, [65_536])
     };
 
     private static string Usual(Wire wire) => wire.Name switch { "Anthropic" => "STEM", "OpenAI responses" => "STE", "Gemini" => "STE", _ => "STeUD" };
 
     /// <summary>One event as the provider of <paramref name="wire"/> would write it after <paramref name="written"/> tokens.</summary>
-    private static string Event(Wire wire, char letter, int written, string text)
+    private static string Event(Wire wire, char letter, int written, int thinking, string text)
     {
         JsonObject With(JsonObject frame, int? output = null)
         {
-            frame[wire.UsageName] = Counts(wire, 7, [900, output ?? written, output ?? written]);
+            frame[wire.UsageName] = Counts(wire, 7, [900, output ?? written, output ?? thinking]);
             return frame;
         }
         JsonObject Response(string type, JsonObject? response = null) => response == null ? new() { ["type"] = type } : new() { ["type"] = type, ["response"] = response };
         switch (letter)
         {
             case 'D': return "data: [DONE]\n\n";
+            case 'd': return "event: error\ndata: [DONE]\n\n";
+            case 'n': return "event: error\n\n";
+            case 'Q':
+                var end = JsonNode.Parse(Event(wire, 'E', written, thinking, text)["data: ".Length..])!.AsObject();
+                var second = Counts(wire, 7, [1, 1, 1]);
+                if (wire.Name == "OpenAI responses") end["usage"] = second;
+                else end["response"] = new JsonObject { ["usage"] = second };
+                return Frame(end);
             case 'M': return Frame(new() { ["type"] = "message_stop" });
             case 'X': return Frame(new() { ["type"] = "news", ["note"] = 1 });
             case 'Z': return "event: error\n" + Frame(new() { ["type"] = "error", ["error"] = new JsonObject { ["type"] = "overloaded_error", ["message"] = "x" } });
@@ -117,19 +145,21 @@ internal static partial class MultiModelRigorCouncilTests
         return Frame(frame);
     }
 
-    private static string CourseOf(Wire wire, string letters, out int written, string text = WireText)
+    /// <param name="work">The tokens that each piece of work asks for.</param>
+    private static string CourseOf(Wire wire, string letters, out decimal cost, string text = WireText, int work = 1_000, int limit = 1_000_000)
     {
         var stream = new StringBuilder();
-        written = 0;
+        int wanted = 0;
+        (int Written, int Thinking) done = default;
         foreach (char letter in letters)
         {
-            if (Work.Contains(letter)) written += WorkTokens;
-            stream.Append(Event(wire, letter, written, text));
+            if (Work.Contains(letter)) wanted += work;
+            done = Pages[wire.Name].Write(wire, wanted, limit);
+            stream.Append(Event(wire, letter, done.Written, done.Thinking, text));
         }
+        cost = Pages[wire.Name].Cost(wire, done.Written, done.Thinking);
         return stream.ToString();
     }
-
-    private static decimal PriceOf(Wire wire, int output) => CouncilModelTable.Find(wire.Model)!.Price(900, output + (wire.Beside ? output : 0));
 
     /// <summary>Every course up to <paramref name="length"/> events, and every course that is one or two changes away from the usual one.</summary>
     private static HashSet<string> Courses(Wire wire, int length)
@@ -162,21 +192,22 @@ internal static partial class MultiModelRigorCouncilTests
         int tried = 0, settledAll = 0, tooLittle = 0, above = 0, unwritten = 0, kept = 0;
         var wrong = new List<string>();
         var gate = new object();
-        foreach (var wire in Wires)
+        // Four pieces of work pass every limit, so the stub also stops where its provider would.
+        const int work = 40_000;
+        foreach (var (wire, limit) in Wires.SelectMany(w => Pages[w.Name].Limits.Select(l => (w, l))))
         {
-            // A reply that did more than this stands at its limit, and the true cost is never above what was set aside.
-            decimal reserved = PriceOf(wire, 2 * WorkTokens + 500);
+            decimal reserved = CouncilModelTable.HighestRequest(wire.Model, 1_000, limit)!.Value;
             Parallel.ForEach(Courses(wire, 3), new ParallelOptions { MaxDegreeOfParallelism = 4 }, () =>
             {
                 var handler = new FixedHandler();
                 return (handler, new ByokLlmTransport(handler));
             }, (letters, _, own) =>
             {
-                own.handler.Reply = CourseOf(wire, letters, out int written);
-                var reply = own.Item2.SendAsync(new LlmTransportRequest(wire.Kind, wire.Url, wire.Model, WireKey, payload, 1024, 0) { PreferStreaming = true }).GetAwaiter().GetResult();
+                own.handler.Reply = CourseOf(wire, letters, out decimal cost, work: work, limit: limit);
+                var reply = own.Item2.SendAsync(new LlmTransportRequest(wire.Kind, wire.Url, wire.Model, WireKey, payload, limit, 0) { PreferStreaming = true }).GetAwaiter().GetResult();
                 decimal? settled = Settled(wire, reply, 1_000, reserved).Dollars;
-                decimal spent = settled ?? reserved, cost = Math.Min(PriceOf(wire, written), reserved);
-                bool isWritten = Written[wire.Name].IsMatch(letters);
+                decimal spent = settled ?? reserved;
+                bool isWritten = Pages[wire.Name].Order.IsMatch(letters);
                 string fault = "";
                 lock (gate)
                 {
@@ -185,7 +216,7 @@ internal static partial class MultiModelRigorCouncilTests
                     if (spent < cost) { tooLittle++; fault += $" counts {spent} for {cost};"; }
                     if (spent > reserved) { above++; fault += $" counts {spent} above {reserved};"; }
                     if (settled != null && !isWritten) { unwritten++; fault += " settles in an order that is not written down;"; }
-                    if (settled == null && isWritten && PriceOf(wire, written) <= reserved) { kept++; fault += " does not settle;"; }
+                    if (settled == null && isWritten) { kept++; fault += " does not settle;"; }
                     if (fault.Length > 0) wrong.Add($"{wire.Name} {letters}:{fault}");
                 }
                 return own;
@@ -212,6 +243,136 @@ internal static partial class MultiModelRigorCouncilTests
             var reply = SendWire(wire, stream, stream: true).Reply;
             if (Settled(wire, reply, 1_000).Dollars is { } dollars) wrong.Add($"{name}: settles {dollars}");
             if (reply.OrderLeftAt != left) wrong.Add($"{name}: left at {reply.OrderLeftAt ?? "nothing"}");
+        }
+        Require(wrong.Count == 0, string.Join("; ", wrong));
+    }
+
+    private static void OrdersOfTheEighthRead()
+    {
+        Wire chat = Wires.Single(w => w.Name == "chat completions");
+        var wrong = new List<string>();
+        foreach (var (name, wire, letters) in new[] { ("[DONE] inside an error event", chat, "SEd"), ("an error event without data", chat, "SEnD"), ("counts that come again", chat, "SEUD") }
+            .Concat(Wires.Select(w => ("lower counts in a second place", w, Usual(w).Replace("eU", "E").Replace('E', 'Q')))))
+        {
+            var reply = SendWire(wire, CourseOf(wire, letters, out _), stream: true).Reply;
+            if (Settled(wire, reply, 1_000).Dollars is { } dollars) wrong.Add($"{wire.Name}, {name}: settles {dollars}");
+        }
+        Require(wrong.Count == 0, string.Join("; ", wrong));
+    }
+
+    /// <summary>A whole reply, as a stream and as a body, to a request of every other format.</summary>
+    private static void RepliesOfAnotherFormat()
+    {
+        int tried = 0;
+        var wrong = new List<string>();
+        foreach (var asked in Wires)
+            foreach (var came in Wires.Where(w => Pages[w.Name].Format != Pages[asked.Name].Format))
+                foreach (bool stream in new[] { true, false })
+                {
+                    tried++;
+                    string text = stream ? CourseOf(came, Usual(came), out _) : WireBody(came, came.Whole, Counts(came, 7, TrueCounts));
+                    if (Settled(asked, SendWire(asked, text, stream).Reply, 1_000).Dollars is { } dollars) wrong.Add($"{came.Name} to {asked.Name}, {(stream ? "stream" : "body")}: settles {dollars}");
+                }
+        // A body that holds two formats at once is of none.
+        foreach (var wire in Wires)
+        {
+            tried++;
+            var body = JsonNode.Parse(WireBody(wire, wire.Whole, Counts(wire, 7, TrueCounts)))!.AsObject();
+            body["response"] = new JsonObject { ["usage"] = Counts(wire, 7, [1, 1, 1]) };
+            if (Settled(wire, SendWire(wire, body.ToJsonString(), stream: false).Reply, 1_000).Dollars is { } dollars) wrong.Add($"{wire.Name}, a second usage in the body: settles {dollars}");
+        }
+        Console.WriteLine($"INFO CouncilOrder {tried} replies of another format, {wrong.Count} settle.");
+        Require(wrong.Count == 0, string.Join("; ", wrong));
+    }
+
+    private static void ReservationCoversTheWorst()
+    {
+        var wrong = new List<string>();
+        foreach (var wire in Wires)
+            foreach (int limit in Pages[wire.Name].Limits)
+            {
+                var (written, thinking) = Pages[wire.Name].Write(wire, int.MaxValue, limit);
+                decimal cost = Pages[wire.Name].Cost(wire, written, thinking), reserved = CouncilModelTable.HighestRequest(wire.Model, 1_000, limit)!.Value;
+                Console.WriteLine($"INFO CouncilOrder {wire.Name}, limit {limit}: {reserved} set aside, {cost} possible");
+                if (reserved < cost) wrong.Add($"{wire.Name}, limit {limit}: {reserved} set aside, {cost} possible");
+            }
+        Require(wrong.Count == 0, string.Join("; ", wrong));
+    }
+
+    /// <summary>An outcome that frees a part of its reservation proves the amount with its own counts.</summary>
+    private static void AmountWithoutCounts()
+    {
+        using var disk = new DiskLedger();
+        string first = disk.Line(DiskLedger.Row("a", 5.25m)), outcome = disk.Line(DiskLedger.Row("a", 5.25m, 1.5m, "shown"));
+        var wrong = new List<string>();
+        void Refuses(string name, Action<JsonObject> damage)
+        {
+            var row = JsonNode.Parse(outcome)!.AsObject();
+            damage(row);
+            disk.Write(first + row.ToJsonString() + "\n");
+            if (disk.Next().Ledger is { } ledger) wrong.Add($"{name}: counts {ledger.Total}");
+        }
+        Refuses("nothing settled and no counts", r => { r["settledDollars"] = 0; r["usageInputTokens"] = r["usageOutputTokens"] = null; });
+        Refuses("nothing settled", r => r["settledDollars"] = 0);
+        Refuses("no output count", r => r["usageOutputTokens"] = null);
+        Refuses("no input count", r => r["usageInputTokens"] = null);
+        Refuses("a lower output count", r => r["usageOutputTokens"] = 1);
+        Refuses("thinking left out where it is billed apart", r => { r["providerKind"] = "XaiGrok"; r["modelId"] = "grok-4.7"; r["settledDollars"] = 0.225; });
+        // Rows from before the reservations: two counts that no 32-bit sum holds.
+        foreach (var (kind, model, price) in new[] { (G, "gemini-4-carbon", 20m), (X, "grok-4.7", 6m) })
+        {
+            var old = DiskLedger.Row("o", null, null, "shown") with { ProviderKind = kind, ModelId = model, CouncilRun = null, UsageInputTokens = 0, UsageOutputTokens = 2_000_000_000, UsageThoughtsTokens = 2_000_000_000 };
+            if (CouncilLedger.Of([old]).Total != 4_000 * price) wrong.Add($"{kind}: two large counts are {CouncilLedger.Of([old]).Total}");
+        }
+        Require(wrong.Count == 0, $"{wrong.Count} wrong: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>A real store whose disk is full while the outcomes of the first round are written, and has space again behind it.</summary>
+    private sealed class FullDisk(AssistantSettingsStore store, int refused) : IAssistantSettingsStore
+    {
+        private int left = refused;
+        public Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default) =>
+            Interlocked.Decrement(ref left) >= 0 ? Task.FromResult(false) : store.AppendAuditEntryAsync(entry, ct);
+        public Task<AssistantSettingsLoadResult> LoadSettingsAsync(CancellationToken ct = default) => store.LoadSettingsAsync(ct);
+        public Task<AssistantSettingsSaveResult> SaveSettingsAsync(AssistantSettings settings, CancellationToken ct = default) => store.SaveSettingsAsync(settings, ct);
+        public Task<IReadOnlyList<AssistantAuditEntry>> ReadAuditEntriesAsync(int maxEntries = 200, CancellationToken ct = default) => store.ReadAuditEntriesAsync(maxEntries, ct);
+        public Task<AssistantLedgerRows> ReadLedgerRowsAsync(CancellationToken ct = default) => store.ReadLedgerRowsAsync(ct);
+        public Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default) => store.CountDailyRequestsUtcAsync(utcDate, ct);
+        public Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default) => store.CountDailyRequestsUtcAsync(provider, utcDate, ct);
+        public Task<CouncilAllowance> TakeAllowanceAsync(string run, decimal? stop, decimal? total, CancellationToken ct = default) => store.TakeAllowanceAsync(run, stop, total, ct);
+        public Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default) => store.ReserveRequestCreditAsync(attempt, cap, ct);
+    }
+
+    private static void CostThatIsNotWritten()
+    {
+        const decimal limit = 30;
+        var wrong = new List<string>();
+        foreach (int refused in new[] { 0, 1, 4, 100 })
+        {
+            using var disk = new DiskLedger();
+            var full = new FullDisk(disk.Store, refused);
+            var fx = new Fixture(FourSettings(), [A, O, G, X]);
+            var council = new MultiModelRigorCouncil(new AssistantService(fx.Keys, full, new ByokLlmTransport(fx.Handler)), full, Envelopes);
+            var consent = council.PreviewAsync(Brief with { RawUserPrompt = "Round the tip." }, fx.Seats, A, 72, CouncilMode.NativeSource, default).GetAwaiter().GetResult();
+            decimal highest = 0;
+            var gate = new object();
+            fx.Handler.Respond = (req, _) =>
+            {
+                lock (gate)
+                {
+                    highest = Math.Max(highest, disk.Next().Ledger!.Total);
+                    var wire = req.Provider == O ? Wires.Single(w => w.Name == "chat completions") : WireOf(req.Provider);
+                    return Task.FromResult(Stream(CourseOf(wire, Usual(wire), out decimal _, Envelope(req, consent.Packet.PacketBlake3))));
+                }
+            };
+            var run = council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = limit }).GetAwaiter().GetResult();
+            decimal after = disk.Next().Ledger!.Total;
+            var end = run.Report.Facts.Last(f => f.Kind == "terminal").Data;
+            decimal inMemory = end.GetProperty("measuredDollars").GetDecimal() + end.GetProperty("mayBeBilledDollars").GetDecimal();
+            if (Math.Max(highest, after) > limit) wrong.Add($"{refused} refused: the record holds {Math.Max(highest, after)} of {limit}");
+            if (Math.Abs(inMemory - after) > 0.001m) wrong.Add($"{refused} refused: {inMemory} in the run, {after} on the disk");
+            int told = CouncilDesignReview.Events(run.Report).Count(l => l.Contains("could not write the cost of this request", StringComparison.Ordinal));
+            if (refused <= 4 ? told != refused : told == 0) wrong.Add($"{refused} refused: the person is told of {told}");
         }
         Require(wrong.Count == 0, string.Join("; ", wrong));
     }
@@ -284,12 +445,10 @@ internal static partial class MultiModelRigorCouncilTests
                 lock (gate)
                 {
                     var wire = WireHere(req.Provider);
-                    var row = CouncilModelTable.Rows.Single(r => r.ModelId == wire.Model);
-                    decimal highest = row.Price(Encoding.UTF8.GetByteCount(req.Text), req.Limit ?? row.HighestOutputTokens);
                     string letters = Usual(wire);
                     for (int i = random.Next(3); i > 0; i--) letters = letters.Insert(random.Next(letters.Length + 1), Letters[random.Next(Letters.Length)].ToString());
-                    string stream = CourseOf(wire, letters, out int written, Envelope(req, consent.Packet.PacketBlake3));
-                    costs.Add((new FileInfo(disk.Store.AuditPath).Length, Math.Min(highest, PriceOf(wire, written))));
+                    string stream = CourseOf(wire, letters, out decimal cost, Envelope(req, consent.Packet.PacketBlake3));
+                    costs.Add((new FileInfo(disk.Store.AuditPath).Length, cost));
                     return Task.FromResult(Stream(stream));
                 }
             };
@@ -320,6 +479,8 @@ internal static partial class MultiModelRigorCouncilTests
         string[] words = ["requestId", "endpointOrigin", "modelId", "payloadSha256", "councilRun", "errorCode"];
         // What the store itself writes as null: a count, a time or a code that nobody gave, and a cost that is not known.
         static bool MayBeNull(string field) => field is "usageInputTokens" or "usageOutputTokens" or "usageThoughtsTokens" or "durationMs" or "errorCode" or "settledDollars";
+        // A settled amount is nothing without the counts and the model that give it.
+        static bool Proves(string field) => field is "usageInputTokens" or "usageOutputTokens" or "modelId";
         (string Name, Func<JsonNode?> Value)[] damages =
         [
             ("null", () => null), ("text", () => "text"), ("NaN", () => "NaN"), ("negative", () => -1), ("huge", () => JsonNode.Parse("1e30")), ("a huge number as text", () => "99999999999999"),
@@ -336,8 +497,8 @@ internal static partial class MultiModelRigorCouncilTests
                     var row = JsonNode.Parse(line)!.AsObject();
                     if (damage == "missing") row.Remove(field);
                     else row[field] = value();
-                    bool legal = damage == "null" && (MayBeNull(field) || !money && field is "reservedDollars" or "settledDollars" or "councilRun") ||
-                        words.Contains(field) && damage is "text" or "NaN" or "a huge number as text" && (money || field != "councilRun");
+                    bool legal = !(name.StartsWith("the outcome") && Proves(field)) && (damage == "null" && (MayBeNull(field) || !money && field is "reservedDollars" or "settledDollars" or "councilRun") ||
+                        words.Contains(field) && damage is "text" or "NaN" or "a huge number as text" && (money || field != "councilRun"));
                     string text = before + row.ToJsonString() + "\n";
                     disk.Write(text);
                     cells++;

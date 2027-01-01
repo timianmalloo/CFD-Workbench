@@ -172,11 +172,12 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         {
             var seat = report.Seats.FirstOrDefault(s => s.SeatId == Text(fact, "seat"));
             string who = $"{seat?.ModelId} · {fact.Stage}";
+            if (fact.Kind == "attempt" && fact.Data.TryGetProperty("costNotWritten", out _)) lines.Add($"{who}: {MultiModelRigorCouncil.CostNotWritten}");
             string? line = fact.Kind switch
             {
                 "attempt" when Text(fact, "code") == "ASSISTANT-RESPONSE-TRUNCATED" => who + ": the reply was cut off" +
                     (Whole(fact, "maxOutputTokens") is { } tokens
-                        ? string.Create(CultureInfo.InvariantCulture, $" at {tokens:N0} output tokens, thinking included") +
+                        ? string.Create(CultureInfo.InvariantCulture, $" at {tokens:N0} output tokens, thinking {(CouncilModelTable.Find(seat?.ModelId ?? "") is { ReasoningBeside: > 0 } ? "not counted" : "included")}") +
                             (CouncilModelTable.Find(seat?.ModelId ?? "")?.MaxOutputTokens == tokens ? ", the most that this model can write." : ".")
                         : " at the output limit."),
                 "attempt" when Text(fact, "result") == "aborted" => who + ": stopped by you. The request may still be billed.",

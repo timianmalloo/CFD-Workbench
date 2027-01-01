@@ -1225,7 +1225,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 SettledIsAtMost = sound && !early && root.GetProperty("settledIsAtMost").GetBoolean(),
                 CouncilRun = inCouncil ? run : null
             };
-            return sound;
+            // An amount that frees a part of a reservation stands only with the counts that give it.
+            return sound && CouncilSettlement.IsProven(entry);
         }
         // A text with half a character in it throws the second one.
         catch (Exception e) when (e is JsonException or InvalidOperationException)
