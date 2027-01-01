@@ -212,7 +212,7 @@ public sealed partial class StudioWorkspaceView
             _ => FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}")
         };
 
-    private void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
+    internal void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
         WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null, StudioVerdictQuestion? asked = null)
     {
         if (controller == null) return;

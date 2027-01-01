@@ -58,6 +58,9 @@ public sealed partial class StudioWorkspaceView
     /// <summary>The calculation; a check puts one in its place that waits or fails.</summary>
     internal Func<StudioVerdictRequest, Action?, CancellationToken, StudioLocalEvaluation> WorkVerdict { get; set; } = StudioLocalPoint.Work;
 
+    /// <summary>The flagged speeds and the pressure screen beside the verdict, with the same seam.</summary>
+    internal Func<StudioVerdictRequest, StudioLocalEvaluation, CancellationToken, StudioVerdictScreens> WorkScreens { get; set; } = StudioVerdictScreens.Take;
+
     /// <summary>Why no verdict stands for the question on the screen, when its run failed.</summary>
     private string? FailureNow => failed is { } none && none.Question == QuestionNow?.Local ? none.Reason : null;
 
@@ -186,7 +189,7 @@ public sealed partial class StudioWorkspaceView
             ShowVerdict(run.Question, verdict);
             FinishSizingGate();
             RefreshAllSurfaces();
-            var screens = Task.Run(() => verdict with { Screens = StudioVerdictScreens.Take(request, verdict, stop) }, stop);
+            var screens = Task.Run(() => verdict with { Screens = WorkScreens(request, verdict, stop) }, stop);
             await InputFirst();
             run.Stands.TrySetResult(end);
             var whole = await screens;

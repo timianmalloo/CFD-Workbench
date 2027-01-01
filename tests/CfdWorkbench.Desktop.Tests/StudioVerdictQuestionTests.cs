@@ -31,6 +31,7 @@ internal static class StudioVerdictQuestionTests
         foreach (var (part, acts) in Acts.Chunk(3).Index())
             DesktopChecks.Check($"StudioVerdict_EachSurfaceAnswersTheQuestionOnTheScreen_{part + 1}", () => EachAct(acts));
         DesktopChecks.Check("StudioVerdict_TheAssistantIsAskedAndAnswersForOneQuestion", Assistant);
+        StudioVerdictCells.Run();
     }
 
     private static readonly (string Name, Action<WorkbenchController, StudioWorkspaceView, Action<Asked?, string>> Walk)[] Acts =
