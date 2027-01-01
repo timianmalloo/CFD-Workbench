@@ -130,6 +130,8 @@ internal static class StudioVerdictQuestionTests
             var edit = controller.ActiveSession.ReadStudioSession()!.Decisions!.Last(d => d.DecisionKind == "edit");
             Require(edit.KeyMetrics?.Any(m => m.Name == "Speed" && Math.Abs(m.Value - OfFirst.Knots) < 0.05) == true, "the edit has the figures of its own point");
             Require(edit.KeyMetrics!.All(m => m.Name != "Takeoff"), "the lowest speed is not a takeoff speed");
+            string stored = string.Join("\n", StudioExplainBuilder.DecisionLines(edit with { KeyMetrics = [new("Speed", 13.5, "kn", "local"), new("Takeoff", 8, "kn", "local")] }));
+            Require(stored.Contains("Lowest speed 8 kn", StringComparison.Ordinal) && !stored.Contains("Takeoff", StringComparison.Ordinal), "a decision stored under the older name: " + stored);
         }),
         ("a refusal", (controller, studio, look) => Fails(controller, studio, new ContractError("STU-LOCAL-INPUT", "The accepted foil does not parse."), "The accepted foil does not parse.")),
         ("an error that nobody expected", (controller, studio, look) => Fails(controller, studio, new InvalidOperationException("index 7 of 3"), null)),

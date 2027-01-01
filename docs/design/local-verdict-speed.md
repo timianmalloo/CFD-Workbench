@@ -190,7 +190,7 @@ If the wing lifts too much even at −4°, text H says "At −4°".
 | Tests of the old point: `StudioAnalysisTests.cs:1410`, `StudioDesktopTests.cs:1194`, `:1247`, `StudioWave6GrillingAndChartsTests.cs:176` | the first keeps 12.86 m/s as a typed input; the others get a brief whose speeds have no drag |
 | All other tests (3D runs, meshes, setup answers, sample flows) | stay: inputs of their own |
 
-Without a brief speed, the Live GPU and flow previews start from the verdict's speed (V), so they follow it.
+The flow preview always takes the speed, angle, water and depth of the verdict, with or without a brief (2027-01-01). Without a brief speed, the Live GPU view starts from the verdict's speed (V), so it follows it.
 
 ## 5. What holds the point
 
@@ -214,7 +214,8 @@ Without a brief speed, the Live GPU and flow previews start from the verdict's s
 | `/compare rA rB`, "Revisions vs brief goals", before and after a promotion | shape data, 3D runs and the scorecard's own estimate; no local verdict (V). No change; a check holds that none enters |
 
 **Off the UI thread.** One function works out the verdict; all callers use it: `/verdict`, `/analyze`, `/seed`, edits, and also `/compare`, `/explain`, promotion, Re-evaluate and Retry (V: ten calls of `EvaluateCurrentWingLocally`).
-- Its key is shape, brief and speeds. A new key cancels the older run, and the cancellation reaches the lattice and the section data, which get none today (V, `EvaluateLocal`).
+- **One question (2027-01-01).** `StudioVerdictQuestion` holds the bytes of the wing, the brief as compiled (speeds, load with the kit, water, depth, limits) and the solved point shown beside. Each result carries it. Every reader takes the verdict, its words and its failure through a comparison with the question on the screen, and shows or stores nothing when they differ. The assistant's summary, a prepared request and a decision carry their question too. `StudioVerdict_EachSurfaceAnswersTheQuestionOnTheScreen_1` to `_4` walk a person's acts against every surface. A new input of the verdict goes into this record.
+- Its key is that question without the solved point. A new key cancels the older run, and the cancellation reaches the lattice and the section data, which get none today (V, `EvaluateLocal`).
 - The old answer goes from the view, the ledger and the table at once, and text J stands there. Only a run whose key is still the current one may write.
 - `/verdict`, `/analyze`, `/compare` and `/explain` wait for it without holding the thread. `/seed`, an edit and a promotion return at once.
 - An edit writes the proof fact P2 from the stiffness sizing in the same call today (V, `.axaml.cs:3396`). It is written when the run ends, for the revision it belongs to. A cancelled run writes none, and P2 stays open for that revision.
