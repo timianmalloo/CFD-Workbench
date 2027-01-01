@@ -76,11 +76,11 @@ internal static class DesktopHarness
             WorkbenchAuditLogStore.TestDefaultPathOverride = Path.Combine(CfdWorkbench.Desktop.Tests.TestTemp.NewDirectory("cfdw-harness-audit-"), "workbench-audit.jsonl");
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
-        var probeRecord = failureProbe is null ? null : CfdWorkbench.Desktop.Tests.AppRecordTests.ProbeRecord();
-        StartupFailure.Install(detail: failureProbe is null, record: probeRecord);
+        if (failureProbe is not null && CfdWorkbench.Desktop.Tests.AppRecordTests.IsProbe)
+            CfdWorkbench.Desktop.Tests.AppRecordTests.Probe(failureProbe[CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe.Length..]);
+        StartupFailure.Install(detail: failureProbe is null);
         // A stage name before it runs: the last STAGE or SUITE line in a crashed log names where it died.
         static void Stage(string name) => CfdWorkbench.Desktop.Tests.DesktopChecks.Stage(name, Console.Out);
-        if (probeRecord is not null) CfdWorkbench.Desktop.Tests.AppRecordTests.Probe(failureProbe!, probeRecord);
         if (failureProbe is not null) throw new InvalidOperationException(failureProbe);
         // `--theme-evidence` (tools/verify-application-adapters.py, Debug): the same in-process prefix as a full run, then only the
         // suite that prints the THEME-ROW matrix. The fast ring runs every mode in Release (docs/plans/test-cost.md L2).

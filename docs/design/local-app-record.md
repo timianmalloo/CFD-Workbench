@@ -4,7 +4,7 @@ title: "Design: the local app record (FR-006)"
 type: design
 status: active
 owner: "@timianmalloo"
-phase: "design, revision 2 - decided by the coordinator, slice 1 built; the Privacy lens and a second model have not read the code yet"
+phase: "design, revision 3 - slice 1 built and mended after the Privacy lens and GPT-6.3 Astra (on ae4de6e8d); the mend is not read yet"
 tags: [desktop, observability, telemetry, privacy, crash]
 links:
   - { to: rulings, rel: depends-on }
@@ -56,9 +56,10 @@ So the row is right for crashes, pauses and launches; a failed setup step is alr
 
 ## 3. Parts, and what each reuses
 
-- **File:** `%LOCALAPPDATA%\CFD Workbench\app-record\app-record.jsonl`. At 1 MiB it replaces `app-record.1.jsonl`: 2 MiB at most. Private folder by the existing `WindowsNative.EnsurePrivateDirectory`.
+- **File:** `%LOCALAPPDATA%\CFD Workbench\app-record\app-record.jsonl`. At 1 MiB it replaces `app-record.1.jsonl`: 2 MiB at most, over both files. When another program holds the older file, new lines are not written, and they are counted. Private folder by the existing `WindowsNative.EnsurePrivateDirectory`.
 - **Writer:** a bounded `Channel` (512) and one background task, a batch each second, `System.Text.Json`. A full channel drops and counts. Two windows can be two processes: a writer opens the file so that no other writer can, and holds it over the append and the rename. A failed write never reaches the person's work.
-- **Crash:** a callback in `StartupFailure.Install`, before `Environment.Exit`, empties the channel and flushes to disk within 500 ms. `Dispatcher.UnhandledException` (present in the pinned Avalonia 11.3.14) and `TaskScheduler.UnobservedTaskException` only record; behaviour does not change. One exception object gives one line.
+- **The app comes first:** with the record failing at any point, the app's behaviour and exit code are those of an app without one. The exit handler is installed before the record starts, and each way into the record is contained.
+- **Crash:** a callback in `StartupFailure.Install`, before `Environment.Exit`, reads the stack, empties the channel and flushes to disk on another thread; the app waits 500 ms at most. `Dispatcher.UnhandledException` (present in the pinned Avalonia 11.3.14) and `TaskScheduler.UnobservedTaskException` only record; behaviour does not change. One exception object gives one line.
 - **Pauses:** a background loop posts one probe to the dispatcher each 100 ms, never two at once. After **250 ms** (track U's line, which caught the 275 to 330 ms stalls) it samples `ProcessThread.WaitReason`, which named those stalls as a sleep. Operations come from the two rings. A gap is also written at 5 s while it lasts, so a frozen app that is killed leaves a line. If the loop itself woke late, the line says `machine` (sleep or starvation). At most 20 lines a minute; the rest are counted.
 - **Launch:** `Process.StartTime`, `Opened`, `TopLevel.RequestAnimationFrame`.
 - **3D runs:** a metrics file in each run folder, from the app and the command line alike, and one pointer line here. It has its own design, OpenFOAM first and SU2 in mind; `CfdCasePipelineService.cs` is held by another branch until it joins.
@@ -68,9 +69,11 @@ So the row is right for crashes, pauses and launches; a failed setup step is alr
 ## 4. Privacy
 
 - Nothing is sent; no part opens a connection.
-- **Codes and numbers only, by construction.** No free-text field: a text value must match a short code pattern, else `not-a-code` is written. Messages, file and foil names, briefs and keys have no field. `CfdTelemetry.Outcome` can hold a sentence (`CfdCasePipelineService.cs:825`) and is not copied.
+- **Codes and numbers only, by construction.** No free-text field: a text value must match a short code pattern, else `not-a-code` is written. `Code` has a closed shape (upper-case parts joined by hyphens, at most 48 characters) and begins with a first part that the source uses; the last event comes from a fixed list. A `ContractError` takes any string, so neither is trusted. Type and method names are those of compiled code, fixed by the build; code made at run time is written as `dynamic`. Messages, file and foil names, briefs and keys have no field. `CfdTelemetry.Outcome` can hold a sentence (`CfdCasePipelineService.cs:825`) and is not copied.
 - No path, user name or computer name is recorded, so no home path needs shortening. The existing `ScrubSensitiveText` runs on each line as a second guard.
-- **Switch:** on by default. A file named `off` in the folder stops it; it is read first at start, so damaged preferences do not matter. About gets a tick box, **Open folder** and **Delete the record**.
+- **Switch:** on by default. A file named `off` in the folder stops it; it is read before each write, so damaged preferences do not matter. When it cannot be read, nothing is written. About gets a tick box, **Open folder** and **Delete the record**.
+- **Known limit:** a name such as `WING-2` or `LAB-1` has the shape and a real first part. It could get in only if the app's own code passed a name where a code belongs.
+- **About says** (the Privacy lens, slice 4): what is kept (starts, crashes, error types and codes, times, app and Windows version); "no name, file, design or text of yours; nothing is sent"; where the file is and its size limit; how to turn it off and delete it; that it stays after uninstall; that sending it later is your own act.
 - The switch does not cover the audit log, which holds prompts and has no cap: a finding for its own row. The threat model's crash rule (type and code only) gains "frames without paths, on local disk".
 
 ## 5. Cost on the UI thread
@@ -84,7 +87,7 @@ It builds a small record and calls `TryWrite`: no file, JSON or lock on a file, 
 | **1**, small | File, cap, `off`, `session.*`, `app.crash`, `task.unobserved`. New `Persistence/AppRecord.cs`; `Program.cs` | A planted crash in a child leaves one line with type and frames, and its message's marker path is nowhere in the folder; without the sink it fails. A killed child gives `session.lost`. Two processes lose no line. The cap holds. `off` writes nothing |
 | 2 | `app.launch`, `ui.gap`, drags. New `Desktop/Shell/DispatcherWatch.cs`; `ShellEvents.cs`, `MainWindow.axaml.cs` | A planted 400 ms sleep gives one gap that names the sleep; a busy loop gives another reason; no plant, no gap |
 | 3 | The metrics file of a run and its pointer line; `setup.fault`. A design of its own first | On a fake substrate a completed, a failed and a cancelled run each leave the file, from the app and the command line |
-| 4 | About controls. `App.axaml.cs`, `DESIGN.md` | The tick box stops writing at once; Delete leaves no record |
+| 4 | About controls. `App.axaml.cs`, `DESIGN.md` | The tick box writes `session.end`, then makes the `off` file, so that the session is not called lost when the record is turned on again; no line follows; Delete leaves no record |
 
 Only `Program.Main` turns the record on, so no harness writes to the real folder; the planted child gets a scratch folder through `CFDW_APP_RECORD_DIR`. A review or smoke start keeps no record unless that variable names a folder.
 

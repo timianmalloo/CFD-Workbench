@@ -14,27 +14,42 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        using var record = AppRecording.Start(Environment.GetEnvironmentVariable);
-        StartupFailure.Install(record: record);
-        NativeReviewOptions.Current = NativeReviewOptions.Parse(Environment.GetEnvironmentVariable);
-        BuildAvaloniaApp().AfterSetup(_ => AppRecording.WatchDispatcher(record)).StartWithClassicDesktopLifetime(args);
+        AppRecording.Run(Environment.GetEnvironmentVariable, record =>
+        {
+            NativeReviewOptions.Current = NativeReviewOptions.Parse(Environment.GetEnvironmentVariable);
+            BuildAvaloniaApp().AfterSetup(_ => AppRecording.WatchDispatcher(record)).StartWithClassicDesktopLifetime(args);
+        });
     }
 
     private static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
 }
 
-/// <summary>Turns the local app record on (FR-006); only the product's entry calls it.</summary>
+/// <summary>
+/// Runs the app with the local app record beside it (FR-006). Whatever fails in the record, the app's behaviour and exit code are those of
+/// an app without one: the exit handler is there first, and each way into the record is contained.
+/// </summary>
 internal static class AppRecording
 {
-    /// <summary>The local app record (FR-006), or null when this start keeps none.</summary>
-    internal static AppRecord? Start(Func<string, string?> environment)
+    internal static void Run(Func<string, string?> environment, Action<AppRecord?> app, Action<string>? boundary = null)
     {
-        if (AppRecord.ProductFolder(environment) is not { } folder) return null;
-        AppRecord record;
-        try { record = new AppRecord(folder, App.AppVersion, () => ShellEvents.Read().LastOrDefault()?.Name); }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }   // a folder that is no path must not stop the app
-        TaskScheduler.UnobservedTaskException += (_, e) => record.Unobserved(e.Exception);
-        return record;
+        AppRecord? record = null;
+        StartupFailure.Install(onCrash: error => record?.Crash(error));
+        record = Start(environment, boundary);
+        app(record);
+        record?.Dispose();
+    }
+
+    /// <summary>The record, or null when this start keeps none or it cannot begin.</summary>
+    private static AppRecord? Start(Func<string, string?> environment, Action<string>? boundary)
+    {
+        try
+        {
+            if (AppRecord.ProductFolder(environment) is not { } folder) return null;
+            var record = new AppRecord(folder, App.AppVersion, () => ShellEvents.LastName, AppRecord.MaxBytes, boundary);
+            TaskScheduler.UnobservedTaskException += (_, e) => record.Unobserved(e.Exception);
+            return record;
+        }
+        catch (Exception) { return null; }
     }
 
     /// <summary>An exception in a dispatcher job is recorded where it was thrown; what the app then does is unchanged.</summary>
@@ -63,10 +78,11 @@ public static class StartupFailure
         return detail && exceptionObject is Exception exception ? head + Environment.NewLine + exception : head;
     }
 
-    /// <summary><paramref name="record"/> takes its line first, because the exit ends every other handler.</summary>
-    public static void Install(bool detail = false, AppRecord? record = null) => AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+    /// <summary><paramref name="onCrash"/> goes first, because the exit ends every other handler; its failure changes nothing.</summary>
+    public static void Install(bool detail = false, Action<object?>? onCrash = null) => AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
     {
-        record?.Crash(eventArgs.ExceptionObject);
+        try { onCrash?.Invoke(eventArgs.ExceptionObject); }
+        catch (Exception) { }   // the app's own error is the one to report
         Console.Error.WriteLine(Describe(eventArgs.ExceptionObject, detail));
         Console.Error.Flush();
         Environment.Exit(ExitCode);
