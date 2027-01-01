@@ -6748,7 +6748,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2c7edebc9ee1bcafaccdff309deb4bb7d5193bfef808cff5cae28ac69558f092"
+      "sourceSha256": "9e2e9c9477034a8a5481c7de9c4f5506d6137aa7e0e4fe8584ff7d988556815c"
     },
     {
       "id": "design-setup-seeding",
@@ -9222,7 +9222,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "86da158f1a41a506c7479641a29a636d3c53130db806c29e95aa4b61f5d6ef4e"
+      "sourceSha256": "caa1ac67b83d3c3bf6128a0812f844672229a5956339ef34e3107f829e9d6c94"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -9407,7 +9407,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "339e738a4631ae0e99c992e46c5a382effb7fc281ab7d2ed65ab285a2fa801e3"
+      "sourceSha256": "9f606fecc8229ace4d0e79e80f27511614b78154a69c3e69846fd04d3267a786"
     },
     {
       "id": "domain-experts",
@@ -15679,7 +15679,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b55cc155effc7dae6b0ad5bbad7e60e5b93e145f6af7b9c0f621276a92164ec7"
+      "sourceSha256": "0a1714534e79b6d059b9e8d9f5e7fb2bda76476db11ffa9153be2ac2660f5450"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -33221,7 +33221,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "62621492c1ad08ae858ce4698ba22b8ebc37cb325ad8fe51fe270488e9df99e2"
+      "sourceSha256": "bee5d4097ce3ff444791f4456d68c20339efe1e564775b11880ab9c8a40d32af"
     },
     {
       "id": "proof-wlk-red-first",
@@ -39262,5 +39262,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a9bd4beb6f037746a3fa7282a3f550c17e7a337cae0a5c0ddad507941acc211a"
+  "graphSha256": "f8f96215d488c569525cfc75848a16def240ea2029652ec107099083cd35803f"
 };

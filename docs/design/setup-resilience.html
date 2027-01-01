@@ -148,6 +148,7 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 <p>the download.</p>
 <p>No translated text is read. The checks hold 20 texts: the 19 different translations of WSL&#x27;s 22 languages, and one with version 1. The default version is not used: setup imports with <code>--version 2</code> and then accepts only a Linux that WSL lists as version 2.</p>
 <h3>Ready needs its Linux</h3>
+<p>A start and a test of the solver are kept with WSL&#x27;s registration id of the Linux they ran in, read before and after. A later look that finds another id under the name, or none that can be read, drops them, and setup starts and tests the solver again. So a Linux that was replaced by another of the same name is never Ready on the old one&#x27;s test. Results that an older app kept have no id; the next look drops them once.</p>
 <p>What was done and tested in a Linux counts until a look finds that Linux gone, turned into WSL 1, or WSL off. A Linux of the same name that is made anew is tested anew.</p>
 <h3>What setup removes</h3>
 <p>Only a Linux that it can prove, now, to have made. Two things prove it, and both must hold:</p>
@@ -156,16 +157,21 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 <ol><li><strong>Setup&#x27;s mark.</strong> A random number that setup writes inside the Linux (<code>/etc/cfd-workbench-setup-id</code>) and keeps in its record. Alone it</li></ol>
 <p>proves nothing, for an exported and imported copy carries it along.</p>
 <p>WSL must also keep the disk in setup&#x27;s folder. If one of these does not hold, nothing is removed and nothing is written; the window says so, and Technical details shows how the person removes it. A folder is deleted only when it is empty. An old record and a path are no proof.</p>
-<ul><li>The id is read again right before each write into the Linux and, as the last thing, right before the removal.</li><li><strong>What is left:</strong> the moment between that last look and the command itself. WSL&#x27;s commands take a name and no id, so a Linux that takes the</li></ul>
-<p>name in that moment would be written to or removed. Setup cannot close this. The removal&#x27;s confirmation says so, and names the Linux and its folder.</p>
-<ul><li>The import, its id and the mark are one unit, so a Stop takes effect after all three. If the app is killed in between, nobody can prove whose</li></ul>
+<ul><li>The id is read again right before each write into the Linux and, as the last thing, right before the removal.</li><li><strong>Two moments stay open</strong> (Ruling 450). In both, someone would have to remove setup&#x27;s Linux and make another of the same name in setup&#x27;s own</li></ul>
+<p>folder within that moment.</p>
+<ol><li>Between the end of the import and the first read of the id: setup would take the other Linux for its own, mark it, and could later remove</li></ol>
+<p>it. How long this moment is stands in the record of every import (<code>registrationReadMs</code>, in milliseconds). Closing it is a backlog row.</p>
+<ol><li>Between the last look and the command itself: WSL&#x27;s commands take a name and no id, so the other Linux would be written to or removed.</li></ol>
+<ul><li><strong>Which removals ask.</strong> Only the one that the person starts in the window asks first: it names the Linux, its folder and the second moment.</li></ul>
+<p>These do not ask; each needs the same proof:</p>
+<ul><li>the cleanup after a failed, refused or stopped run, which removes the Linux that this run has just made;</li><li>the new import after one that was cut short, which first removes the unfinished Linux of that earlier import;</li><li>the command line: <code>solver-setup remove</code> names the Linux and its folder and then removes it, for the typed command is the answer.</li><li>The import, its id and the mark are one unit, so a Stop takes effect after all three. If the app is killed in between, nobody can prove whose</li></ul>
 <p>that Linux is, and the person removes it.</p>
 <ul><li>A Linux that an earlier version made has neither. Setup uses it if the tested OpenFOAM is in it, as it uses one that was set up by hand, but</li></ul>
 <p>writes nothing into it and does not remove it. The person is told so in one sentence, with what they can do.</p>
 <ul><li>A mark that cannot be read is a cause of its own. It does not say that setup did not make the Linux.</li></ul>
 <h3>After a failure</h3>
 <p>The button looks at the computer again and then runs the step that failed, and no other. If the person had started all remaining steps, the button says &quot;Try again and go on with the remaining steps&quot;. The look itself starts and tests no solver. With firmware steps on the screen it only looks. Stop, or closing setup, ends the whole plan: it is looked at before every step.</p>
-<p>An interrupted package install is repaired once and tried once more. An outdated package list is refreshed, checked against the pins again, and tried once more. (After &quot;404 Not Found&quot; and a refreshed list the install is called a second time; the first call installed nothing.) If the repair fails, the failure offers &quot;Remove what setup installed&quot;; setup removes no Linux of an earlier run by itself (Ruling 340).</p>
+<p>An interrupted package install is repaired once and tried once more. An outdated package list is refreshed, checked against the pins again, and tried once more. (After &quot;404 Not Found&quot; and a refreshed list the install is called a second time; the first call installed nothing.) If the repair fails, the failure offers &quot;Remove what setup installed&quot;; setup removes no finished Linux of an earlier run by itself (Ruling 340). An unfinished import of an earlier run is the exception named above.</p>
 <h3>Waiting (the product owner, 2026-12-31)</h3>
 <p>Where a person looks on, no clock ends anything. After five seconds the window says what is awaited and for how long, on every screen, with Stop. What cannot be stopped half-way, the import and the removal of a Linux, says so and shows no Stop. A download without data also shows its size so far and offers &quot;Try again&quot;, which goes on from what is here if the server allows it. It goes on by itself when data comes. The whole file is checked against its pin at the end, the kept part included. If every byte is here already, it is checked and used without asking the server.</p>
 <p>Time limits stay where nobody can see the wait (the look at the start of the app, the console with <code>--json</code>), and on two short calls that no Stop reaches: writing setup&#x27;s id, and reading it before a removal.</p>
