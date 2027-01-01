@@ -71,9 +71,9 @@ internal static class CavitationTests
         PanelResult outerCp = PanelMethod.Solve(outer, 8);
         if (!(outerCp.CpMin < rootCp.CpMin)) throw new InvalidOperationException("fixture has no outer governing peak");
         AnalysisChecks.Equal("η 0.75", wing.GoverningStation, "governing station");
-        if (wing.GoverningDepth is null || Math.Abs(wing.GoverningDepth.Value - 0.25) > 1e-8)
+        if (wing.GoverningDepth is null || !(Math.Abs(wing.GoverningDepth.Value - 0.25) <= 1e-8))
             throw new InvalidOperationException("local depth was not 0.25 m");
-        if (wing.CpMin is null || Math.Abs(wing.CpMin.Value - outerCp.CpMin) > 1e-10)
+        if (wing.CpMin is null || !(Math.Abs(wing.CpMin.Value - outerCp.CpMin) <= 1e-10))
             throw new InvalidOperationException("Cp did not use α_eff");
     }
 
@@ -119,7 +119,7 @@ internal static class CavitationTests
 
     private static void Near(double expected, double? actual, string what)
     {
-        if (actual is null || Math.Abs(expected - actual.Value) > 1e-8)
+        if (actual is null || !(Math.Abs(expected - actual.Value) <= 1e-8))
             throw new InvalidOperationException($"{what}: expected {expected}, actual {actual}");
     }
 }

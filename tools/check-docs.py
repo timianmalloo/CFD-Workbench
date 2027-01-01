@@ -48,6 +48,8 @@ def run_lesson_controls():
     for script, arguments in (
         ("check-artifact-bindings.py", ("--self-test",)),
         ("check-artifact-bindings.py", ()),
+        ("check-nan-helpers.py", ("--self-test",)),  # FR-355: a comparison helper of the tests that lets NaN pass
+        ("check-nan-helpers.py", ()),
         ("check-foildsl-spec-sync.py", ("--self-test",)),
         ("check-foildsl-spec-sync.py", ()),
         ("check-guided-spec-ids.py", ("--self-test",)),  # GUIDED-SPEC-IDS (W4 item 7)

@@ -649,7 +649,7 @@ internal static class Wave6CfdwAndAuditCliTests
                 if (structStl.Bytes.AsSpan().SequenceEqual(fullRounded.Bytes))
                     throw new Exception("Expected rounded BuildWingStl to differ from flat-loft structured reference STL");
                 double expectedHalfSpan = Placement.TipOf(session.Snapshot().Source).HalfSpanMeters;
-                if (Math.Abs(structModel.Bounds.MaxY - expectedHalfSpan) > 1e-4)
+                if (!(Math.Abs(structModel.Bounds.MaxY - expectedHalfSpan) <= 1e-4))
                     throw new Exception($"Expected structured Bounds.MaxY == halfSpan ({expectedHalfSpan}), got {structModel.Bounds.MaxY}");
 
                 byte[] image = session.SaveImage();

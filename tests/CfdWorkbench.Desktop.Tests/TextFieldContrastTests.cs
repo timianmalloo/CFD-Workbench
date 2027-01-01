@@ -37,7 +37,7 @@ public static class TextFieldContrastTests
                     if (!window.TryFindResource(key, theme, out var value)) throw new Exception($"{theme}: {key} is not defined");
                     double ratio = Contrast(border, Solid(value as IBrush, key));
                     Console.WriteLine($"INFO TextBoxBoundary {theme} border {border} vs {key} {ratio:F2}:1");
-                    if (ratio < Minimum) failures.Add($"{theme}: border {border} vs {key} is {ratio:F2}:1, under {Minimum}:1");
+                    if (!(ratio >= Minimum)) failures.Add($"{theme}: border {border} vs {key} is {ratio:F2}:1, under {Minimum}:1");
                 }
             }
             finally { window.Close(); }

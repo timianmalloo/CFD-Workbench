@@ -88,9 +88,9 @@ internal static class GuidedScenarioTests
     private static void Invariants(WingEstimates e, byte[] bytes)
     {
         double ar = e.SpanMeters * e.SpanMeters / e.AreaSquareMeters;
-        if (Math.Abs(ar - e.AspectRatio) > 1e-9 * ar) throw new InvalidOperationException($"AR {e.AspectRatio} is not b²/S {ar}");
+        if (!(Math.Abs(ar - e.AspectRatio) <= 1e-9 * ar)) throw new InvalidOperationException($"AR {e.AspectRatio} is not b²/S {ar}");
         double flat = GuidedEditCompiler.TipFlatEdgeMeters(bytes), min = TipChord.MinimumMeters(e.RootChordMeters);
-        if (flat < min) throw new InvalidOperationException($"flat tip edge {flat} under the minimum {min}");
+        if (!(flat >= min)) throw new InvalidOperationException($"flat tip edge {flat} under the minimum {min}");
     }
 
     private static void Fixture()
@@ -143,7 +143,7 @@ internal static class GuidedScenarioTests
             var preview = Preview(baseline, Dimension(DrivingDimension.AspectRatio, 10, "ratio", hold));
             Equal(true, preview.Succeeded);
             var after = preview.AfterEstimates!;
-            if (Math.Abs(after.AspectRatio - 10) > 1e-3) throw new InvalidOperationException($"{hold}: AR {after.AspectRatio}");
+            if (!(Math.Abs(after.AspectRatio - 10) <= 1e-3)) throw new InvalidOperationException($"{hold}: AR {after.AspectRatio}");
             Invariants(after, preview.CandidateSourceBytes!);
             Equal(corners, CornersClause(preview.CandidateSourceBytes!));
             Equal(3, preview.HoldPolicyOptions.Count);
@@ -162,9 +162,9 @@ internal static class GuidedScenarioTests
             {
                 case ArHoldPolicy.HoldSpan: Equal(before.SpanMeters, after.SpanMeters); break;
                 case ArHoldPolicy.HoldArea:
-                    if (Math.Abs(after.AreaSquareMeters - before.AreaSquareMeters) > 1e-8) throw new InvalidOperationException("area not held"); break;
+                    if (!(Math.Abs(after.AreaSquareMeters - before.AreaSquareMeters) <= 1e-8)) throw new InvalidOperationException("area not held"); break;
                 default:
-                    if (Math.Abs(after.RootChordMeters - before.RootChordMeters) > 1e-12) throw new InvalidOperationException("root chord not held"); break;
+                    if (!(Math.Abs(after.RootChordMeters - before.RootChordMeters) <= 1e-12)) throw new InvalidOperationException("root chord not held"); break;
             }
         }
     }
@@ -247,7 +247,7 @@ internal static class GuidedScenarioTests
         Lit("flat.wingestimates_chord_mm", 98.79, WingEstimates.ChordMeters(baseline, 1) * 1000, 2);
         Lit("flat.flat_mm", 98.79, flat * 1000, 2);
         Lit("flat.corner_chord_mm", 120.00, cornerChord * 1000, 2);
-        if (cornerChord - flat <= 1e-3) throw new InvalidOperationException("the fixture must separate the flat edge from the corner chord by > 1 mm");
+        if (!(cornerChord - flat > 1e-3)) throw new InvalidOperationException("the fixture must separate the flat edge from the corner chord by > 1 mm");
         var preview = Preview(baseline, Dimension(DrivingDimension.AspectRatio, 10, "ratio", ArHoldPolicy.HoldRootChord));
         var option = preview.HoldPolicyOptions.Single(o => o.Policy == ArHoldPolicy.HoldRootChord);
         Lit("flat.option_hold_root_mm", 98.79, option.TipFlatEdgeMeters * 1000, 2);

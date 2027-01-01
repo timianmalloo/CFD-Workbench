@@ -290,7 +290,7 @@ public static class WindowsShellTests
                 Settle(window);
                 var after = controller.Planform!.Trailing.Points[3];
                 string expectedAft = $"aft {after.Ordinate * 1000:F2} mm";
-                if (Math.Abs(after.Ordinate - before.Ordinate) < 0.003)
+                if (!(Math.Abs(after.Ordinate - before.Ordinate) >= 0.003))
                     throw new InvalidOperationException("The drag did not move the point");
                 string name = retained.GetName();
                 if (name == oldName || !name.Contains(expectedAft, StringComparison.Ordinal))
