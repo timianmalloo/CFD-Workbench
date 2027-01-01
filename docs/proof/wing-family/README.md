@@ -120,4 +120,4 @@ the wing, the measure and the change in the message. The witnesses are radius10 
   a shallow clone skips it by name. A Core test holds the last line to the hash of the table in both.
 - A measure that is no finite number, an unknown result and an exception in one wing all count as worse, by name. The other wings of the run are still measured.
 - Four wings run in the normal tests and must equal the table in every measure. A changed mesher therefore comes with a new table.
-- `wing-family.yml` is a proposed workflow for GitHub's free runners. It has not run yet.
+- `.github/workflows/wing-family.yml` runs the family on GitHub's free runners when a person starts it. It has not run yet.
