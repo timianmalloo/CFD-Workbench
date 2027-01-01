@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T15:10:24Z",
+  "generated": "2027-01-01T15:46:15Z",
   "audit": [
     {
       "actor": null,
@@ -61956,6 +61956,34 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "7e2d5720628dacff2c0d760b4669da3c268b14c7",
         "short": "7e2d57206",
+        "branch": "8w/gv-r3k-repeat",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MB8YW9JV9VSW449GPAENQVKR",
+      "shortname": "a1-join-tool-mend2",
+      "datetime": "2027-01-01T15:46:15Z",
+      "session": "a1-join-tool",
+      "prompt": "Track A1 after the fourth read of GV r3k: an interrupted ring is not repeated.",
+      "summary": "The repeat needs exit 1 from the ring and the closing line of its wrapper with all its harness runs. Red first with six rows. No hosted run; main not merged (joint 13 is joining).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A ring that was interrupted is never repeated",
+      "done_when": "Self-tests, check-docs and the gates are green, the index is derived, the tree is clean",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T15:41:42Z",
+      "duration_seconds": 273.0,
+      "git": {
+        "sha": "aa1b2e7e6455a5547262623bb5ff8a7078e21f4c",
+        "short": "aa1b2e7e6",
         "branch": "8w/gv-r3k-repeat",
         "pushed": null
       }
