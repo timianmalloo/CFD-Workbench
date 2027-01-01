@@ -258,7 +258,7 @@ internal static class SectionDraftTests
             Equal(1d, proposal.TargetEta[1]);
             Equal(proposal.TargetThickness[0], proposal.TargetThickness[1]);
             foreach (double residual in proposal.Residuals)
-                if (Math.Abs(residual) > 1e-9) throw new InvalidOperationException("Residual " + residual);
+                if (!(Math.Abs(residual) <= 1e-9)) throw new InvalidOperationException("Residual " + residual);
             Equal(true, 0 <= proposal.AffectedEtaStart && proposal.AffectedEtaStart < proposal.AffectedEtaEnd && proposal.AffectedEtaEnd <= 1);
             Equal(false, CurveText(original, "thickness") == CurveText(view.Bytes, "thickness"));
             var assessment = session.AssessSection(id, view.Generation, CancellationToken.None);
@@ -402,10 +402,10 @@ internal static class SectionDraftTests
             var before = Placement.Sections(view.Bytes, [eta], xs, CancellationToken.None)[0];
             view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.16));
             var after = Placement.Sections(view.Bytes, [eta], xs, CancellationToken.None)[0];
-            Equal(true, before.Camber.Max() > 0.004);
+            Equal(true, before.Camber.Aggregate(Math.Max) > 0.004);
             for (int index = 0; index < xs.Length; index++) Near(before.Camber[index], after.Camber[index], 1e-12);
             Equal(Peak(before.Thickness), Peak(after.Thickness));
-            Equal(true, after.Thickness.Max() > before.Thickness.Max() + 0.03);
+            Equal(true, after.Thickness.Aggregate(Math.Max) > before.Thickness.Aggregate(Math.Max) + 0.03);
         });
         Check("SectionThickness_Target_ChangesOnlyTheThicknessCurve", () =>
         {
@@ -486,7 +486,7 @@ internal static class SectionDraftTests
             // The oracle is the placement rule on the whole foil, not the fit: the t/c is the largest thickness of the placed section.
             double[] etas = Enumerable.Range(0, 1001).Select(index => index / 1000.0).ToArray();
             double[] xs = Enumerable.Range(0, 201).Select(index => (1 - Math.Cos(Math.PI * index / 200)) / 2).ToArray();
-            double[] Placed(byte[] source) => Placement.Sections(source, etas, xs, CancellationToken.None).Select(sample => sample.Thickness.Max()).ToArray();
+            double[] Placed(byte[] source) => Placement.Sections(source, etas, xs, CancellationToken.None).Select(sample => sample.Thickness.Aggregate(Math.Max)).ToArray();
             int accepted = 0, refused = 0;
             foreach (double[] layout in new double[][] { [0.5], [0.33, 0.67], [0.25, 0.5, 0.75], [0.2, 0.4, 0.6, 0.8], [0.5, 0.55], [0.5, 0.6] })
             {
@@ -502,7 +502,7 @@ internal static class SectionDraftTests
                     catch (ContractError error) { Equal(StationThickness.Swing, error.Code); refused++; continue; }
                     accepted++;
                     double[] change = Placed(view.Bytes).Zip(before, (after, was) => after - was).ToArray();
-                    if (change.Min() < -0.5 * 0.005 - 1e-6 || change.Max() > 1.5 * 0.005 + 1e-6)
+                    if (!(change.Min() >= -0.5 * 0.005 - 1e-6) || !(change.Max() <= 1.5 * 0.005 + 1e-6))
                         throw new InvalidOperationException($"[{string.Join(", ", layout)}] station {assignment}: {change.Min() * 100:F3} to {change.Max() * 100:F3} %");
                     // The receipt's figures are the placed surface's. A sampled section reads its t/c up to 1e-4 of it low.
                     Near(change.Min(), view.Last!.StationThickness!.LowestChange, 2e-6);
@@ -564,7 +564,7 @@ internal static class SectionDraftTests
             view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.10));
             double[] etas = Enumerable.Range(0, 1001).Select(index => index / 1000.0).ToArray();
             double[] xs = Enumerable.Range(0, 201).Select(index => (1 - Math.Cos(Math.PI * index / 200)) / 2).ToArray();
-            double[] Placed(byte[] bytes) => Placement.Sections(bytes, etas, xs, CancellationToken.None).Select(sample => sample.Thickness.Max()).ToArray();
+            double[] Placed(byte[] bytes) => Placement.Sections(bytes, etas, xs, CancellationToken.None).Select(sample => sample.Thickness.Aggregate(Math.Max)).ToArray();
             var (before, ratios) = (Placed(view.Bytes), Ratios(view.Bytes));
             view = session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.13, AllStations: true));
             Near(0.13, Ratios(view.Bytes)[3], 1e-12);

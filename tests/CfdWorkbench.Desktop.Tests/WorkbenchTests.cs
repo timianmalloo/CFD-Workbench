@@ -749,7 +749,7 @@ internal static class DesktopHarness
             {
                 if (!loadedStyles.TryGetResource(key, variant, out var value) ||
                     value is not ISolidColorBrush brush || brush.Color != Color.Parse(expected) ||
-                    Math.Abs(brush.Opacity - 1) > 0.000001)
+                    !(Math.Abs(brush.Opacity - 1) <= 0.000001))
                     throw new Exception($"Loaded XAML focus brush {variant.Key}/{key} is missing, translucent, or wrong");
                 Console.WriteLine($"THEME-FOCUS-RESOURCE {variant.Key}/{key}=#{brush.Color.A:X2}{brush.Color.R:X2}{brush.Color.G:X2}{brush.Color.B:X2}");
             }

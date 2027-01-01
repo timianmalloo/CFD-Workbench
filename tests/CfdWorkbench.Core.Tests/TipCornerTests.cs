@@ -236,7 +236,7 @@ internal static class TipCornerTests
             True(junction.Kind is not (StationKind.Corner or StationKind.CurvatureJump), $"{rail} junction reads {junction.Kind}");
             Near(junction.Root.Curvature, junction.Tip.Curvature, 1e-9 * Math.Max(1, Math.Abs(junction.Root.Curvature)), rail + " one-sided curvatures");
             True(Planform.CurvatureAt(view, 1.0, CurveSide.Before).Straight, rail + " zero curvature on the tip line");
-            Near(blend.RadiusMeters, 1 / Planform.Teeth(view, 4096).Max(tooth => Math.Abs(tooth.Curvature)), 1e-3 * blend.RadiusMeters, rail + " comb tightest radius");
+            Near(blend.RadiusMeters, 1 / Planform.Teeth(view, 4096).Select(tooth => Math.Abs(tooth.Curvature)).Aggregate(Math.Max), 1e-3 * blend.RadiusMeters, rail + " comb tightest radius");
             var eta = Planform.ParameterAtEta(view, blend.TangentEta(definition.HalfSpan));
             Near(blend.UT, eta, 1e-9, rail + " parameter at the tangent η");
             Equal(double.PositiveInfinity, Planform.TipRadiusMeters(view));
@@ -364,7 +364,7 @@ internal static class TipCornerTests
 
     private static void Near(double expected, double actual, double tolerance, string label)
     {
-        if (!double.IsFinite(actual) || Math.Abs(expected - actual) > tolerance)
+        if (!double.IsFinite(actual) || !(Math.Abs(expected - actual) <= tolerance))
             throw new InvalidOperationException($"{label}: expected {expected:G12} ± {tolerance:G4}, actual {actual:G12}");
     }
 

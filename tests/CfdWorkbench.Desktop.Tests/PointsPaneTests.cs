@@ -155,8 +155,8 @@ public static class PointsPaneTests
             var points = host.Points;
             var at = points.TranslatePoint(default, window) ?? throw new InvalidOperationException("Points pane not in the window");
             var model = host.ModelView.TranslatePoint(new Point(host.ModelView.Bounds.Width, 0), window)!.Value;
-            if (!host.RightSidebarShown || !points.IsEffectivelyVisible || points.Bounds.Width <= 0 ||
-                host.LayoutFactory.RightToolDock.ActiveDockable != host.LayoutFactory.PointsTool || at.X < model.X - 1 ||
+            if (!host.RightSidebarShown || !points.IsEffectivelyVisible || !(points.Bounds.Width > 0) ||
+                host.LayoutFactory.RightToolDock.ActiveDockable != host.LayoutFactory.PointsTool || !(at.X >= model.X - 1) ||
                 Need<StackPanel>(points, "PointsGroups").Children.Count != 5)
                 throw new InvalidOperationException($"Points at x {at.X} (model right {model.X}), visible {points.IsEffectivelyVisible}, right bar {host.RightSidebarShown}");
             if (!host.Properties.IsEffectivelyVisible) throw new InvalidOperationException("Precision hid Properties (Planform plus Points)");
@@ -228,7 +228,7 @@ public static class PointsPaneTests
             string content = Need<Button>(host.Points, "PointButton_lower_cv-5").Content as string ?? "";
             if (!row.Classes.Contains("on") || !partner.Classes.Contains("pair") || !content.StartsWith('⇄'))
                 throw new InvalidOperationException($"row on {row.Classes.Contains("on")}, partner {partner.Classes.Contains("pair")}, '{content}'");
-            if (!row.IsEffectivelyVisible || row.Bounds.Height < 23.5)
+            if (!row.IsEffectivelyVisible || !(row.Bounds.Height >= 23.5))
                 throw new InvalidOperationException($"selected row not drawn at 24 px: {row.Bounds.Height}");
         });
 
@@ -302,7 +302,7 @@ public static class PointsPaneTests
             var report = controller.Section!.LastReport!;
             string counts = $"({before} → {upper.Points.Count} points each)";
             if (upper.Points.Count != before + 1 || lower.Points.Count != upper.Points.Count || !strip.Contains(counts, StringComparison.Ordinal) ||
-                report.MaxChange > 5e-5 || !strip.EndsWith("Largest change 0.00 % chord.", StringComparison.Ordinal) ||
+                !(report.MaxChange <= 5e-5) || !strip.EndsWith("Largest change 0.00 % chord.", StringComparison.Ordinal) ||
                 !strip.StartsWith("Inserted a point at ", StringComparison.Ordinal))
                 throw new InvalidOperationException($"insert report '{strip}' (max change {report.MaxChange:R}, {before} → {upper.Points.Count})");
         });
@@ -360,7 +360,7 @@ public static class PointsPaneTests
             Settle(window);
             var error = Need<TextBlock>(host.Properties, "ErrorText");
             var failure = ShellEvents.Read().LastOrDefault(item => item is { Name: "shell.pane.render", Outcome: "error" });
-            if (!error.IsEffectivelyVisible || error.Bounds.Height <= 0 || error.Text?.StartsWith("Properties couldn't be shown.", StringComparison.Ordinal) != true ||
+            if (!error.IsEffectivelyVisible || !(error.Bounds.Height > 0) || error.Text?.StartsWith("Properties couldn't be shown.", StringComparison.Ordinal) != true ||
                 failure is not { ExceptionType: nameof(InvalidOperationException) } || failure.ExceptionMessage != why)
                 throw new InvalidOperationException($"failure text visible {error.IsEffectivelyVisible} height {error.Bounds.Height} '{error.Text}'; event {failure}");
         });
@@ -480,7 +480,7 @@ public static class PointsPaneTests
     private static void ExpectRatio(double expected, WorkbenchController controller)
     {
         double actual = EditedFacts(controller).StationThicknessRatio;
-        if (Math.Abs(actual - expected) > 1e-9) throw new InvalidOperationException($"t/c {actual:R}, expected {expected:R}");
+        if (!(Math.Abs(actual - expected) <= 1e-9)) throw new InvalidOperationException($"t/c {actual:R}, expected {expected:R}");
     }
 
     /// <summary>The section mode with the thickness field at This station: the edits that hold every other station.</summary>
@@ -547,7 +547,7 @@ public static class PointsPaneTests
             Pump(host.Properties.Pending);
             WaitAssessed(controller, window);
             double ordinate = controller.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-6").Ordinate;
-            if (Math.Abs(ordinate + 0.001) > 1e-12) throw new InvalidOperationException($"y {ordinate:R}");
+            if (!(Math.Abs(ordinate + 0.001) <= 1e-12)) throw new InvalidOperationException($"y {ordinate:R}");
         });
         OneStation("SectionThickness_EntryGrammar_IsThatOfX", (controller, host, window) =>
         {
@@ -627,11 +627,11 @@ public static class PointsPaneTests
             void Expect(double root, double tip)
             {
                 double[] now = Ratios();
-                if (Math.Abs(now[0] - root) > 1e-9 || Math.Abs(now[1] - tip) > 1e-9) throw new InvalidOperationException($"root {now[0]:R}, tip {now[1]:R}; expected {root:R}, {tip:R}");
+                if (!(Math.Abs(now[0] - root) <= 1e-9) || !(Math.Abs(now[1] - tip) <= 1e-9)) throw new InvalidOperationException($"root {now[0]:R}, tip {now[1]:R}; expected {root:R}, {tip:R}");
             }
             var (one, all) = (Need<ToggleButton>(host.Properties, "ThicknessScopeThis"), Need<ToggleButton>(host.Properties, "ThicknessScopeAll"));
             ExpectText("This station|All stations", $"{one.Content}|{all.Content}");
-            if (all.IsChecked != true || one.IsChecked != false || all.TranslatePoint(default, window)!.Value.X >= one.TranslatePoint(default, window)!.Value.X) throw new InvalidOperationException("the start is not All stations, first");
+            if (all.IsChecked != true || one.IsChecked != false || !(all.TranslatePoint(default, window)!.Value.X < one.TranslatePoint(default, window)!.Value.X)) throw new InvalidOperationException("the start is not All stations, first");
             ExpectText("Thicken all stations by 0.5 % chord", host.PaletteMatches.Single(entry => entry.Id == "section.thicken").Title);
             ThicknessUnit(host, window, "ThicknessScopeThis");
             TypeThickness(controller, host, window, "13");
@@ -746,7 +746,7 @@ public static class PointsPaneTests
             var block = Status(host);
             var drawn = new Avalonia.Media.FormattedText(seen, System.Globalization.CultureInfo.InvariantCulture, Avalonia.Media.FlowDirection.LeftToRight,
                 new Avalonia.Media.Typeface(block.FontFamily, block.FontStyle, block.FontWeight), block.FontSize, null);
-            if (window.Width != 1280 || drawn.Width > block.Bounds.Width) throw new InvalidOperationException($"Max t/c ends at {drawn.Width:F0} of {block.Bounds.Width:F0} px");
+            if (window.Width != 1280 || !(drawn.Width <= block.Bounds.Width)) throw new InvalidOperationException($"Max t/c ends at {drawn.Width:F0} of {block.Bounds.Width:F0} px");
             Pump(controller.UndoSectionStepAsync());
             if (!controller.Section.Draft.Bytes.AsSpan().SequenceEqual(baseBytes)) throw new InvalidOperationException("one Undo did not restore the source");
         });
@@ -767,7 +767,7 @@ public static class PointsPaneTests
             Open([0.5], 0);
             ClickThickness(controller, host, window, "ThicknessThicken");
             var change = controller.Section!.Draft.Last!.StationThickness!;
-            if (change.LowestChange > -0.001) throw new InvalidOperationException($"the case does not tell the two apart: {change.LowestChange}");
+            if (!(change.LowestChange <= -0.001)) throw new InvalidOperationException($"the case does not tell the two apart: {change.LowestChange}");
             const string between = "Between stations the thickness changed by −0.14 to +0.50 %.";
             ExpectText(between, ThicknessMessage(host));
             if (!host.StatusStrip.Text.Contains(" Max t/c 12.5 %. " + between + " ", StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
@@ -842,7 +842,7 @@ public static class PointsPaneTests
                 ExpectText("Thicken 0.5|Thin 0.5", string.Join("|", new[] { "ThicknessThicken", "ThicknessThin" }.Select(step => Need<Button>(host.Properties, step).Content as string)));
                 var control = Need<Button>(host.Properties, name);
                 var right = control.TranslatePoint(new Point(control.Bounds.Width, 0), host.Properties)!.Value.X;
-                if (control.Bounds.Width <= 0 || right > host.Properties.Bounds.Width) throw new InvalidOperationException($"{name} ends at {right:F0} of {host.Properties.Bounds.Width:F0}");
+                if (!(control.Bounds.Width > 0) || !(right <= host.Properties.Bounds.Width)) throw new InvalidOperationException($"{name} ends at {right:F0} of {host.Properties.Bounds.Width:F0}");
             }
         });
         OneStation("SectionView_StationOutline_FollowsTheTarget", (controller, host, window) =>
@@ -853,7 +853,7 @@ public static class PointsPaneTests
             var points = canvas.DrawnCurves.Select(curve => curve.ToArray()).ToArray();
             ClickThickness(controller, host, window, "ThicknessThicken");
             var second = Outline(controller, canvas, window);
-            if (first[0].Zip(second[0]).Max(pair => Math.Abs(pair.First.Y - pair.Second.Y)) < 0.5) throw new InvalidOperationException("Thicken did not move the station outline");
+            if (!(first[0].Zip(second[0]).Select(pair => Math.Abs(pair.First.Y - pair.Second.Y)).Aggregate(Math.Max) >= 0.5)) throw new InvalidOperationException("Thicken did not move the station outline");
             if (!points.Zip(canvas.DrawnCurves).All(pair => pair.First.SequenceEqual(pair.Second))) throw new InvalidOperationException("the own outline moved");
             ExpectText("At Root: 15.50 % t/c", canvas.StationOutlineLabel ?? "");
         });
@@ -922,9 +922,9 @@ public static class PointsPaneTests
         {
             var line = CamberDrawn(host, window);
             double chord = ModeCanvas(host).ModelToScreen(0, 0).Y;
-            if (line.Length < 100 || line.Any(point => Math.Abs(point.Y - chord) > 0.5)) throw new InvalidOperationException($"{line.Length} points");
+            if (line.Length < 100 || line.Any(point => !(Math.Abs(point.Y - chord) <= 0.5))) throw new InvalidOperationException($"{line.Length} points");
             if (ModeCanvas(host).CamberPen is not { Thickness: 1.5 } pen || !ReferenceEquals(pen.Brush, ModeCanvas(host).FoilBrush)) throw new InvalidOperationException("the edited station's camber line is not 1.5 px in the outline's colour");
-            if (CoreSamples(controller, CosineStations(200)).Camber.Any(value => Math.Abs(value) > 1e-9)) throw new InvalidOperationException("the fixture is not symmetric");
+            if (CoreSamples(controller, CosineStations(200)).Camber.Any(value => !(Math.Abs(value) <= 1e-9))) throw new InvalidOperationException("the fixture is not symmetric");
         });
         Section("CamberLine_SectionView_PointsAreCoreSamplesTransformed", (controller, host, window) =>
         {
@@ -937,7 +937,7 @@ public static class PointsPaneTests
                 var sample = CoreSamples(controller, xs);
                 if (line.Length != xs.Length) throw new InvalidOperationException($"{line.Length} points");
                 for (int index = 0; index < xs.Length; index++)
-                    if (Point.Distance(line[index], ModeCanvas(host).ModelToScreen(xs[index], sample.Camber[index])) > 1e-6) throw new InvalidOperationException($"×{(doubled ? 2 : 1)}: point {index}");
+                    if (!(Point.Distance(line[index], ModeCanvas(host).ModelToScreen(xs[index], sample.Camber[index])) <= 1e-6)) throw new InvalidOperationException($"×{(doubled ? 2 : 1)}: point {index}");
             }
             ModeCanvas(host).ThicknessDoubled = false;
         });
@@ -947,7 +947,7 @@ public static class PointsPaneTests
             var before = CamberDrawn(host, window);
             TypeThickness(controller, host, window, "16");
             var after = CamberDrawn(host, window);
-            if (before.Length < 100 || before.Length != after.Length || before.Zip(after).Any(pair => Point.Distance(pair.First, pair.Second) > 1e-9)) throw new InvalidOperationException("the camber line moved");
+            if (before.Length < 100 || before.Length != after.Length || before.Zip(after).Any(pair => !(Point.Distance(pair.First, pair.Second) <= 1e-9))) throw new InvalidOperationException("the camber line moved");
         });
         Section("CamberLine_SectionToggle_KeepsTheLastChoice", (controller, host, window) =>
         {
@@ -999,7 +999,11 @@ public static class PointsPaneTests
                 {
                     double best = -1, place = centre;
                     for (double x = Math.Max(0, centre - reach); x <= Math.Min(1, centre + reach); x += step)
-                        if (Math.Abs(Sections.Probe(draft.Bytes, draft.Assignment, x).Camber) is var height && height > best) (best, place) = (height, x);
+                    {
+                        double height = Math.Abs(Sections.Probe(draft.Bytes, draft.Assignment, x).Camber);
+                        if (double.IsNaN(height)) throw new InvalidOperationException($"NaN camber at {x}");
+                        if (height > best) (best, place) = (height, x);
+                    }
                     (centre, reach) = (place, 2 * step);
                 }
                 return centre;
@@ -1010,19 +1014,19 @@ public static class PointsPaneTests
             {
                 double crestAt = Crest();
                 Console.WriteLine($"MEASURED {name}: shown {shown:F2} % c, crest of the imported line {crestAt * 100:F3} % c, one fine sample {FineSample(crestAt):F3} % c");
-                if (Math.Abs(shown - crestAt * 100) > FineSample(crestAt)) throw new InvalidOperationException($"{name}: shown {shown:F2}, crest {crestAt * 100:F3}");
+                if (!(Math.Abs(shown - crestAt * 100) <= FineSample(crestAt))) throw new InvalidOperationException($"{name}: shown {shown:F2}, crest {crestAt * 100:F3}");
             }
             var (value, at) = Read(Naca24);
             RequireCrest("NACA 24xx", at);
             Console.WriteLine($"MEASURED NACA 24xx after import: Max camber {value:F2} % at {at:F2} % c (analytic 2.00 at 40.00); the analytic line is {(0.02 - Naca24(at / 100)) * 1e6:F1} millionths of chord " +
                 $"under its crest there; fit residual {controller.Section!.LastReport!.Import!.MaxResidual * 1e6:F1} millionths");
-            if (Math.Abs(value - 2) > 0.05 || 0.02 - Naca24(at / 100) > controller.Section.LastReport.Import.MaxResidual) throw new InvalidOperationException(CamberRow(host).Value);
+            if (!(Math.Abs(value - 2) <= 0.05) || !(0.02 - Naca24(at / 100) <= controller.Section.LastReport.Import.MaxResidual)) throw new InvalidOperationException(CamberRow(host).Value);
             // c = 0.25 x (1 − x)(0.7 − x): the forward root of 3x² − 3.4x + 0.7.
             double crest = (3.4 - Math.Sqrt(3.4 * 3.4 - 8.4)) / 6, height = 0.25 * crest * (1 - crest) * (0.7 - crest);
             (value, at) = Read(x => 0.25 * x * (1 - x) * (0.7 - x));
             Console.WriteLine($"MEASURED cubic after import: {value:F2} % at {at:F2} % c (analytic {height * 100:F2} at {crest * 100:F2})");
             RequireCrest("cubic", at);
-            if (Math.Abs(value - height * 100) > 0.05 || Math.Abs(at - crest * 100) > FineSample(crest)) throw new InvalidOperationException(CamberRow(host).Value);
+            if (!(Math.Abs(value - height * 100) <= 0.05) || !(Math.Abs(at - crest * 100) <= FineSample(crest))) throw new InvalidOperationException(CamberRow(host).Value);
         });
         Section("CamberFact_PlaceAndValue_EqualThe4001SampleResult", (controller, host, window) =>
         {
@@ -1031,6 +1035,7 @@ public static class PointsPaneTests
                 ImportSection(controller, host, window, camber);
                 double[] xs = CosineStations(4000);
                 var full = CoreSamples(controller, xs).Camber;
+                if (full.Any(double.IsNaN)) throw new InvalidOperationException($"{name}: NaN camber sample");
                 int peak = 0;
                 for (int index = 1; index < full.Count; index++) if (Math.Abs(full[index]) > Math.Abs(full[peak])) peak = index;
                 string expected = $"{Quantity.Typed(full[peak] * 100)} % at {Quantity.Typed(xs[peak] * 100)}";
@@ -1089,7 +1094,7 @@ public static class PointsPaneTests
                 double y = sample.Camber[index] + (side == 0 ? 0.5 : -0.5) * sample.Thickness[index];
                 // At the nose the surface is vertical, so the abscissa read back from the screen is compared a little further aft.
                 if (xs[index] < 1e-4) continue;
-                if (Point.Distance(canvas.ModelToScreen(xs[index], y), drawn[side][index]) > 1e-3) throw new InvalidOperationException($"side {side} at {xs[index]:R} is not Core's sample");
+                if (!(Point.Distance(canvas.ModelToScreen(xs[index], y), drawn[side][index]) <= 1e-3)) throw new InvalidOperationException($"side {side} at {xs[index]:R} is not Core's sample");
             }
         return drawn;
     }
