@@ -408,7 +408,7 @@ internal static partial class MultiModelRigorCouncilTests
         Require(CouncilDesignReview.Events(result.Report).Any(e => e.Contains("claude-fable-5-2") && e.Contains("was not repeated")), "The result does not name it.");
         Equal(3, result.Report.Facts.Count(f => f is { Kind: "model-answer", Stage: "open" }));
         string measured = CouncilModelTable.MeasuredText(result.Report.Facts)!;
-        Require(measured.Contains("1 without reported usage; they may have cost up to $5."), measured);
+        Require(measured.Contains("1 without a final cost; they may have cost up to $5."), measured);
     }
 
     private static void StopInARecipeCouncil()
@@ -545,7 +545,7 @@ internal static partial class MultiModelRigorCouncilTests
         Require(!tries[1].TryGetProperty("billing", out _), "The good reply is not in doubt.");
         var consent = NativeConsent(fx);
         Require(string.Join(' ', CouncilDesignReview.Disclosures(consent)).Contains("may be billed twice"), "The consent does not say it.");
-        Require(CouncilDesignReview.CostLines(consent with { StopAtDollars = 25 })[2].Contains("without a reported cost counts in full"), "The stop does not say how it counts a silent request.");
+        Require(CouncilDesignReview.CostLines(consent with { StopAtDollars = 25 })[2].Contains("without a final cost counts in full"), "The stop does not say how it counts a silent request.");
     }
 
     private static void AttemptRecordsItsCourse()

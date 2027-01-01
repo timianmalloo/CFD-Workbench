@@ -700,7 +700,7 @@ public static class StudioCopy
     public const string CouncilDegradedBadge = "2-model council (1 seat unavailable)"; // COPY-1790
 
     public static string CouncilFallbackSingleModel(string provider, string model) =>
-        $"Only one evaluated model was available, so {provider} {model} designed alone. The council did not run."; // COPY-1791
+        $"Only one evaluated model was available, so {provider} {model} designed alone. There is no council result."; // COPY-1791
 
     public const string CouncilFallbackOffline =
         "No evaluated model was available, so the offline design rules made these candidates. Nothing more was sent."; // COPY-1792

@@ -330,16 +330,22 @@ public sealed record AssistantSettingsSaveResult(
     string? Code,
     string? Message);
 
+/// <summary>Every row for a sum of money, or why there is no such sum. No rows is an empty list, and never the answer to a fault.</summary>
+/// <param name="SetAside">Where a half-written last line was put; only the first reading after that says it.</param>
+public sealed record AssistantLedgerRows(IReadOnlyList<AssistantAuditEntry> Rows, ContractError? Problem = null, string? SetAside = null)
+{
+    public IReadOnlyList<AssistantAuditEntry> OrRefuse() => Problem == null ? Rows : throw Problem;
+}
+
 public interface IAssistantSettingsStore
 {
     Task<AssistantSettingsLoadResult> LoadSettingsAsync(CancellationToken ct = default);
     Task<AssistantSettingsSaveResult> SaveSettingsAsync(AssistantSettings settings, CancellationToken ct = default);
     Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default);
     Task<IReadOnlyList<AssistantAuditEntry>> ReadAuditEntriesAsync(int maxEntries = 200, CancellationToken ct = default);
-    /// <summary>Every row, for a sum of money; null when one of them could not be read. No rows is an empty list, never null.</summary>
     // Adapter for in-memory harness stores, whose rows can always be read.
-    async Task<IReadOnlyList<AssistantAuditEntry>?> ReadLedgerRowsAsync(CancellationToken ct = default) =>
-        await ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false);
+    async Task<AssistantLedgerRows> ReadLedgerRowsAsync(CancellationToken ct = default) =>
+        new(await ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false));
     Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default);
     Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
         => CountDailyRequestsUtcAsync(utcDate, ct);
@@ -348,7 +354,7 @@ public interface IAssistantSettingsStore
     // Adapter for in-memory harness stores, which hold one run at a time. The durable implementation decides under the lock of the store.
     async Task<CouncilAllowance> TakeAllowanceAsync(string run, decimal? stop, decimal? total, CancellationToken ct = default) =>
         new(total == null ? stop : CouncilLedger.Lesser(stop,
-            total - CouncilLedger.Of(await ReadLedgerRowsAsync(ct).ConfigureAwait(false) ?? throw CouncilLedger.Unread()).Total));
+            total - CouncilLedger.Of((await ReadLedgerRowsAsync(ct).ConfigureAwait(false)).OrRefuse()).Total));
 
     // Adapter for in-memory harness stores. The durable implementation locks, checks and flushes before dispatch.
     async Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default)

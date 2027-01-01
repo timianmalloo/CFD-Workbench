@@ -82,7 +82,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         if (consent.UsesSourceReplies)
             lines.Add($"A draft that fails the local check goes back to its own model, at most {CouncilBatchConsent.MendsPerDraft} times in a round. " +
                 "If the coordinator gives no closing answer, the next model that answered closes.");
-        lines.Add("If the connection breaks, or a provider is busy or reports a fault of its own, the request is sent once more. It may be billed twice. " +
+        lines.Add("If the connection breaks before a reply is whole, or a provider is busy or reports a fault of its own, the request is sent once more. It may be billed twice. " +
             "A reply that was cut for length is asked for once more when the model can write more. Nothing else is tried again: a refusal, a key that does not work, " +
             "or an account without credit ends that request. A repeat that your money stop cannot carry is not sent.");
         lines.Add("No time limit is set. You see how long each model takes, and you can skip one while the others go on.");
@@ -150,7 +150,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
 
     private static string Uncounted(IReadOnlyList<CouncilFact> facts) => facts.Count(f => f.Kind == "attempt" &&
         f.Data.ValueKind == JsonValueKind.Object && Text(f, "costDollars") != null) is var silent and > 0
-            ? string.Create(CultureInfo.InvariantCulture, $", and {silent} {(silent == 1 ? "request" : "requests")} without a reported cost come on top") : "";
+            ? string.Create(CultureInfo.InvariantCulture, $", and {silent} {(silent == 1 ? "request" : "requests")} without a final cost come on top") : "";
 
     private static string Money(CouncilFact fact, string name) => fact.Data.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.Number ? CouncilModelTable.Measured(value.GetDecimal(), name == "measuredDollars" && fact.Data.TryGetProperty("measuredIsAtMost", out _)) : "an amount that is not recorded";

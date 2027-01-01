@@ -61,7 +61,7 @@ internal static partial class StudioSolveTests
         string shown = CardText(card);
         Require(card.PromotePickButton is null && card.PromoteRunnerUpButton is null && !shown.Contains(StudioCopy.CouncilPickLabel, StringComparison.Ordinal) &&
             !shown.Contains(StudioCopy.CouncilRunnerUpLabel, StringComparison.Ordinal) && !shown.Contains("Promote", StringComparison.Ordinal), "the card has no pick row, no runner-up row and no Promote: " + shown);
-        Require(shown.Contains("designed alone. The council did not run.", StringComparison.Ordinal), "the card says what happened: " + shown);
+        Require(shown.Contains("designed alone. There is no council result.", StringComparison.Ordinal), "the card says what happened: " + shown);
 
         var pane = Shown<WingCandidatePane>(studio);
         var list = pane.GetLogicalDescendants().OfType<ListBox>().Single(l => l.Name == "WingCandidates");
@@ -88,7 +88,7 @@ internal static partial class StudioSolveTests
 
         // One ruled-out row does not turn a fallback into "every candidate has a blocking issue", and an eligible row is offered.
         string eligible = CouncilReportProjection.KeyOf(report.Candidates[1]);
-        foreach (var (outcomeName, words) in new[] { ("FellBackToT2", "designed alone. The council did not run."), ("FellBackToT1", StudioCopy.CouncilFallbackOffline) })
+        foreach (var (outcomeName, words) in new[] { ("FellBackToT2", "designed alone. There is no council result."), ("FellBackToT1", StudioCopy.CouncilFallbackOffline) })
         {
             var ruled = report with
             {

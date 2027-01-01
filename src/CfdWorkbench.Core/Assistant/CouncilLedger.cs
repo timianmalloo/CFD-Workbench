@@ -12,13 +12,21 @@ namespace CfdWorkbench.Core.Assistant;
 /// <param name="CutOff">The reservations of requests without an outcome.</param>
 /// <param name="MeasuredIsAtMost">Some of that sum is a bound, because a provider left out an input count.</param>
 /// <param name="Uncounted">Requests without usage and without a reservation: they are older than the reservations.</param>
-public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decimal CutOff, int CutOffRequests, DateTimeOffset? CutOffAt, int Uncounted, bool MeasuredIsAtMost = false)
+/// <param name="SetAside">Where the half-written last line of a crash was put, when that just happened.</param>
+public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decimal CutOff, int CutOffRequests, DateTimeOffset? CutOffAt, int Uncounted, bool MeasuredIsAtMost = false, string? SetAside = null)
 {
     public static readonly CouncilLedger Empty = new(0, 0, 0, 0, null, 0);
 
+    private const string Unreadable = "WING-COUNCIL-LEDGER-UNREADABLE";
+
     /// <summary>Rows that nobody could read are an unknown cost, not none: no preview and no total for all runs stands on them.</summary>
-    public static ContractError Unread() => new("WING-COUNCIL-LEDGER-UNREADABLE",
-        "The record of earlier wing requests could not be read, so what they cost and how many went out today is not known. Nothing was sent. Close other programs that use it, then try again.");
+    public static ContractError Unread(string path) => new(Unreadable,
+        $"The record of earlier wing requests could not be read, so what they cost and how many went out today is not known. Nothing was sent. Close other programs that use {path}, then try again.");
+
+    /// <summary>A line that holds no readable cost. Workbench does not guess it, and only a person may put the record away.</summary>
+    public static ContractError Damaged(string path, int line) => new(Unreadable, string.Create(CultureInfo.InvariantCulture,
+        $"Line {line} of the record of earlier wing requests is damaged, so what they cost is not known. Nothing was sent. The file is {path}. ") +
+        "Repair that line. Or rename the file and keep it: Workbench then starts a new record, and earlier costs and the requests of today no longer count.");
 
     /// <summary>The smaller of two amounts; null is no limit.</summary>
     public static decimal? Lesser(decimal? a, decimal? b) => a is { } x && b is { } y ? Math.Min(x, y) : a ?? b;
@@ -61,12 +69,14 @@ public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decima
         get
         {
             var lines = new List<string>();
+            if (SetAside != null)
+                lines.Add($"The last line of the record of earlier wing requests was written only in part, as after a crash. It is kept in {SetAside}. What its request had set aside counts in full below.");
             if (CutOffRequests > 0)
                 lines.Add(string.Create(CultureInfo.InvariantCulture, $"A council was cut off, or still runs, since {CutOffAt?.ToLocalTime():yyyy-MM-dd HH:mm}: ") +
                     $"{CutOffRequests} {(CutOffRequests == 1 ? "request has" : "requests have")} no outcome. At most {CouncilModelTable.DollarsUp(CutOff)} may have been billed. It counts below.");
             if (Total > 0 || Uncounted > 0)
                 lines.Add($"Earlier wing requests on this computer: {CouncilModelTable.Measured(Measured, MeasuredIsAtMost)} by reported usage" +
-                    (MayBeBilled + CutOff > 0 ? $", and at most {CouncilModelTable.DollarsUp(MayBeBilled + CutOff)} more without a reported cost" : "") +
+                    (MayBeBilled + CutOff > 0 ? $", and at most {CouncilModelTable.DollarsUp(MayBeBilled + CutOff)} more without a final cost" : "") +
                     (Uncounted > 0 ? $". {Uncounted} older {(Uncounted == 1 ? "request has" : "requests have")} no cost on record" : "") + ".");
             return lines;
         }

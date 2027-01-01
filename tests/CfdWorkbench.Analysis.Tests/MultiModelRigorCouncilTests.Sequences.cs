@@ -65,7 +65,7 @@ internal static partial class MultiModelRigorCouncilTests
             var run = fx.Council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = 20 }).GetAwaiter().GetResult();
             Require(run.Report.Facts.Any(f => f.Kind == "model-answer" && f.Stage == "open" && f.Data.GetProperty("seat").GetString() == fx.SeatId(kind)), $"{kind}: Setup: the reply is whole.");
             var attempt = AttemptsOf(run, fx.SeatId(kind), "open").Single();
-            Equal("No usage reported", attempt.GetProperty("costDollars").ToString(), $"{kind}: the count of the first event settled the cost.");
+            Equal(CouncilModelTable.NoUsage, attempt.GetProperty("costDollars").ToString(), $"{kind}: the count of the first event settled the cost.");
             Require(run.Report.Facts.Single(f => f.Kind == "terminal").Data.GetProperty("mayBeBilledDollars").GetDouble() > 1, $"{kind}: the money set aside was given back.");
             // Fable and GPT-6.3 Astra: five dollars stay set aside, and 20 do not carry a second round beside them.
             if (kind is A or O) Require(!fx.Handler.Seen.Any(r => r.Stage == "collaborate"), $"{kind}: a round went out on money that may be spent.");

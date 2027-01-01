@@ -284,7 +284,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
         var loaded = await store.LoadSettingsAsync(ct).ConfigureAwait(false);
         if (loaded.NeverWrite) throw new ContractError(loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS");
-        var earlier = CouncilLedger.Of(await store.ReadLedgerRowsAsync(ct).ConfigureAwait(false) ?? throw CouncilLedger.Unread());
+        var record = await store.ReadLedgerRowsAsync(ct).ConfigureAwait(false);
+        var earlier = CouncilLedger.Of(record.OrRefuse()) with { SetAside = record.SetAside };
         var today = DateOnly.FromDateTime(clock().UtcDateTime);
         var admitted = new List<(CouncilSeatSpec Spec, int Headroom)>();
         var excluded = new List<CouncilSeatExclusion>();
@@ -1077,22 +1078,13 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 Settle(run, call, sent, exec.Settlement);
                 if (exec.Succeeded && exec.Validation is { } validation)
                 {
-                    bool acceptedSeat;
+                    // A whole answer is paid for and counts, also when its model was dropped meanwhile. A dropped model gets no further request.
                     lock (run.Sync)
                     {
-                        acceptedSeat = seat.Available;
-                        if (acceptedSeat)
-                        {
-                            call.Validation = validation;
-                            call.SourceReply = exec.SourceReply;
-                            seat.Answered = true;
-                        }
+                        call.Validation = validation;
+                        call.SourceReply = exec.SourceReply;
+                        seat.Answered = true;
                         call.Finished = true;
-                    }
-                    if (!acceptedSeat)
-                    {
-                        result = "unavailable";
-                        return;
                     }
                     result = "ok";
                     EmitSeatProgress("done", $"{seatLabel} ({seat.Spec.ModelId.Value}) · reply accepted ({sw.Elapsed.TotalSeconds:0.0} s)", force: true);

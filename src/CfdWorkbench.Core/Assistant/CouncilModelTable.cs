@@ -174,7 +174,7 @@ public static class CouncilModelTable
 
     private static decimal LikelyMend(CouncilModelFacts row) => row.Price(LikelyMendInput, row.LongOutputTokens);
 
-    public const string NoPrice = "Price not known", NoUsage = "No usage reported";
+    public const string NoPrice = "Price not known", NoUsage = "No final cost";
 
     /// <summary>The measured cost in the facts of a run, with what it leaves out; null when no fact holds a cost.</summary>
     public static string? MeasuredText(IReadOnlyList<CouncilFact> facts)
@@ -197,7 +197,7 @@ public static class CouncilModelTable
             seen++;
         }
         if (seen == 0) return null;
-        string[] left = [.. new[] { silent == 0 ? "" : $"{silent} without reported usage", unpriced == 0 ? "" : $"{unpriced} of a model whose price is not known" }.Where(s => s.Length > 0)];
+        string[] left = [.. new[] { silent == 0 ? "" : $"{silent} without a final cost", unpriced == 0 ? "" : $"{unpriced} of a model whose price is not known" }.Where(s => s.Length > 0)];
         decimal more = facts.LastOrDefault(f => f.Kind == "terminal") is { Data.ValueKind: JsonValueKind.Object } end && end.Data.TryGetProperty("mayBeBilledDollars", out var rest) &&
             rest.ValueKind == JsonValueKind.Number ? rest.GetDecimal() : 0;
         return $"Measured cost: {Measured(sum, noInput || disagreed)} at list prices." + (noInput ? " A provider left out the size of the input, so the highest possible input is counted." : "") +
@@ -249,7 +249,7 @@ public static class CouncilModelTable
     {
         if (consent.StopAtDollars is not { } stop) return "No money stop is set.";
         if (StopProblem(consent, packetBytes) is { } problem) return problem.Reason;
-        return $"Never more than {Dollars(stop)}, by the list prices: before a request goes out, the most that it can cost is set aside. " +
-            "A request without a reported cost counts in full. When the rest cannot carry a round, the council closes with what it has.";
+        return $"Never more than {DollarsUp(stop)}, by the list prices: before a request goes out, the most that it can cost is set aside. " +
+            "A request without a final cost counts in full. When the rest cannot carry a round, the council closes with what it has.";
     }
 }

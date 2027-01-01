@@ -5291,6 +5291,10 @@ checks every retained size against its log and matches each trace mesh to its wa
   its own value (null), which ends a preview and a start. A paid answer was lost by what came after it: the
   connection, a cancellation, or another run on the same engine. `CouncilSequence_*` in `MultiModelRigorCouncilTests.Faults.cs`
   plays each for every provider.
+- **A fifth read, the same day.** Six more cases of the same two shapes, because each mend had named the case and not the rule. Now two rules
+  stand, each at one place. A cost is final only after an end in order (`LlmTally.EndInOrder`, a call that one place makes); everything
+  else keeps the whole reservation. A reply that is whole by the provider's own end word stays, and the usage plays no part in that
+  (`whole` in `ByokLlmTransport`). The checks go over the ways in which a connection can end, not over the faults that were found.
 
 
 ## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE

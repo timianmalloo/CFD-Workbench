@@ -50,10 +50,12 @@ public sealed class LlmWire
     public bool HasUsage(JsonElement element) => Usage(element) != null;
 
     /// <summary>The usage of a reply that comes as one body: its only event is the closing one.</summary>
-    public ClosingUsage? Close(JsonElement body)
+    /// <param name="endedInOrder">Nothing but the end of the body followed it.</param>
+    public ClosingUsage? Close(JsonElement body, bool endedInOrder)
     {
         var tally = new LlmTally();
         tally.Close(this, body);
+        if (endedInOrder) tally.EndInOrder();
         return tally.Usage;
     }
 
@@ -78,20 +80,25 @@ public sealed class LlmWire
 /// <summary>
 /// The counts of one request, over all events of its reply. A count never goes down: of two events that disagree the higher one
 /// stands, in whichever order they came, because the lower one would free money that may be spent.
+/// This is the one place that says whether a cost is final: only when the connection ended in order after the provider's own last
+/// mark, and with the closing counts complete. In every other case there is no usage, so the reservation stands in full.
 /// </summary>
 public sealed class LlmTally
 {
     private int? input, output, thinking;
-    private bool unpriced, disagreed;
+    private bool unpriced, disagreed, ended;
+    private LlmWire? closedBy;
+    private (int? Input, int? Output, int? Thinking, bool Unpriced)? closing;
 
     /// <summary>The highest counts so far, for the screen.</summary>
     public EarlyCounts Highest => new(input, output, thinking);
 
     /// <summary>
-    /// The usage of a finished request. Null when the last closing event leaves out a count of what was written, or when an event
-    /// names a count that has no price here: then nobody knows the cost, whatever was said before.
+    /// The usage of a finished request. Null before the end in order, when the last closing event leaves out a count of what was
+    /// written, or when an event names a count that has no price here: then nobody knows the cost, whatever was said before.
     /// </summary>
-    public ClosingUsage? Usage { get; private set; }
+    public ClosingUsage? Usage => ended && closedBy is { } wire && closing is { Output: not null } said && (said.Thinking != null || !wire.ThinkingBeside) && !unpriced
+        ? new ClosingUsage(said.Input == null ? null : input, output!.Value, thinking, (long)output.Value + (wire.ThinkingBeside ? thinking!.Value : 0), input ?? 0, disagreed) : null;
 
     /// <summary>Takes the counts of an event that does not close the reply.</summary>
     public void Read(LlmWire wire, JsonElement element) => Raise(wire.Counts(element));
@@ -99,14 +106,15 @@ public sealed class LlmTally
     /// <summary>Takes the counts of a closing event.</summary>
     public void Close(LlmWire wire, JsonElement closingEvent)
     {
-        var counts = wire.Counts(closingEvent);
-        Raise(counts);
-        Usage = counts is { Output: not null } said && (said.Thinking != null || !wire.ThinkingBeside) && !unpriced
-            ? new ClosingUsage(said.Input == null ? null : input, output!.Value, thinking, (long)output.Value + (wire.ThinkingBeside ? thinking!.Value : 0), input ?? 0, disagreed) : null;
+        (closedBy, closing) = (wire, wire.Counts(closingEvent));
+        Raise(closing);
     }
 
     /// <summary>The reply goes on after an event that seemed to close it: its cost is open again.</summary>
-    public void Reopen() => Usage = null;
+    public void Reopen() => closing = null;
+
+    /// <summary>The provider gave its last mark, and then the connection ended as it should. No count can follow.</summary>
+    public void EndInOrder() => ended = true;
 
     private void Raise((int? Input, int? Output, int? Thinking, bool Unpriced)? counts)
     {
