@@ -4,6 +4,7 @@ py -3.15 docs/proof/wing-family/test_table.py
 """
 import hashlib
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -208,6 +209,37 @@ class NewMeasure(unittest.TestCase):
     def test_the_measure_is_not_taken_out_again(self):
         self.assertRaises(SystemExit, table.compare, {("base", "1.40"): BASE}, {("base", "1.40"): without(BASE)})
         self.assertRaises(SystemExit, table.compare, {("base", "1.40"): without(BASE)}, {("base", "1.40"): BASE})
+
+
+class Boundary(unittest.TestCase):
+    """A surface distance that the product would flag (WingShapeRule.Flagged) is not a faithful wing here either."""
+
+    def test_the_surface_counts_as_far_where_the_product_flags_it(self):
+        for value, held in (("0.249", True), ("0.250", False), ("0.270", False), ("0.300", False)):
+            with self.subTest(surface_mm=value):
+                self.assertEqual(held, table.faithful(BASE | {"surface_mm": value}))
+        self.assertTrue(table.faithful(BASE | {"deviation_mm": "0.270"}), "the plan outline and the cap keep 0.3 mm")
+
+    def test_the_boundary_is_made_of_the_products_two_numbers(self):
+        core = HERE.parents[2] / "src" / "CfdWorkbench.Core" / "CfdRun"
+
+        def millimetres(file, name):
+            found = re.search(rf"\b{name} = ([0-9.]+e-[0-9]+)\b", (core / file).read_text(encoding="utf-8"))
+            self.assertIsNotNone(found, f"{name} is not in {file}")
+            return float(found[1]) * 1000
+
+        flag = millimetres("WingShapeRule.cs", "FlagMeters")
+        margin = millimetres("WingShapeDeviation.cs", "SamplingMarginMeters")
+        self.assertAlmostEqual(flag - margin, table.SURFACE_FLAG_MM, places=9)
+
+
+class Head(unittest.TestCase):
+    def test_a_column_that_stands_twice_is_refused(self):
+        head = "\t".join([*BASE, "surface_mm"])
+        row = "\t".join([*(BASE | {"surface_mm": "1.268"}).values(), BASE["surface_mm"]])
+        with self.assertRaises(SystemExit) as caught:
+            table.parse(head + "\n" + row + "\n", "new.tsv")
+        self.assertIn("surface_mm", str(caught.exception))
 
 
 if __name__ == "__main__":

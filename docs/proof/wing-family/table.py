@@ -18,6 +18,9 @@ import subprocess
 import sys
 
 FAITHFUL_MM = 0.3  # Ruling 436: above it a run is flagged; Ruling 439 D5: only meshes within it count.
+# surface_mm is judged where the product judges it: from 0.25 mm up it is flagged, which is WingShapeRule.FlagMeters (0.3 mm) less
+# WingShapeDeviation.SamplingMarginMeters (0.050 mm, what the sampled measure can miss). test_table.py holds this number to those two.
+SURFACE_FLAG_MM = 0.25
 ROOT = Path(__file__).resolve().parents[3]
 PLACE = "docs/proof/wing-family"
 MEASURED = ("pass", "fail")  # The results that come with measures. "refused": the mesher said no. Every other word is a loss.
@@ -38,6 +41,9 @@ def parse(text, name):
     lines = [line.split("\t") for line in text.splitlines() if line.strip()]
     if not lines:
         raise SystemExit(f"{name}: no table")
+    twice = sorted(column for column, count in collections.Counter(lines[0]).items() if count > 1)
+    if twice:
+        raise SystemExit(f"{name}: the head names {', '.join(twice)} twice")
     rows = {}
     for line in lines[1:]:
         if len(line) != len(lines[0]):
@@ -64,7 +70,7 @@ def number(row, column):
 
 
 def off(row):
-    """The distance from the drawing that the 0.3 mm gate uses, in mm.
+    """The largest distance from the drawing, in mm.
 
     A row that carries surface_mm is judged by the larger of that distance, the outline's plan distance and the cap's height.
     A missing one of those is not a measurement. A table without surface_mm keeps the plan distance and the cap only.
@@ -75,8 +81,14 @@ def off(row):
     return None if None in parts else max(parts)
 
 
+def far(row):
+    """Whether a measured distance is over its limit: 0.3 mm for the plan outline and the cap, and for the surface where the product flags it."""
+    surface = number(row, "surface_mm")
+    return off(row) > FAITHFUL_MM or surface is not None and surface >= SURFACE_FLAG_MM
+
+
 def faithful(row):
-    return row["result"] == "pass" and off(row) is not None and off(row) <= FAITHFUL_MM
+    return row["result"] == "pass" and off(row) is not None and not far(row)
 
 
 def rank(row):
@@ -263,7 +275,7 @@ def why(rows):
                      for f in row["failed"].split(",") if f != "-"]
             if off(row) is None and row["result"] in MEASURED:
                 parts.append("its distance from the drawing is no number")
-            elif off(row) is not None and off(row) > FAITHFUL_MM:
+            elif off(row) is not None and far(row):
                 parts.append(f"{off(row):.1f} mm off the drawing" + (" (the cap)" if number(row, "cap_mm") > number(row, "deviation_mm") else ""))
             lines.append(f"{name}\t{row['wing']}\t{row['cell_um']}\t{row['result']}\t" + "; ".join(parts))
     return lines

@@ -91,7 +91,7 @@ Small and large wing areas by name; a bend together with a narrow tip; the produ
 
 - **The verdict** is the product's own gate (`MeshGateEvaluator`) on measures taken in memory. Two of these wings were compared with
   OpenFOAM's `checkMesh` by MS r3: the angles agree within 0.01 degrees.
-- **The distance from the drawing** is `surface_mm`: the meshed wall against the drawn surface, cap included, both ways. The plan distance and the cap height stay beside it. No wing that passes the gate crosses 0.3 mm between the two, so the count is 57 at 1.40 um and 44 at 1.15 um either way. Plan distance is a lower bound on a winglet: at 1.40 um those are 0.090 to 0.206 mm on the surface and 0.000 mm in plan. On the recipe outlines the two agree within 0.053 mm. A closing tip is 8.7 mm in plan and 8.8 mm on the surface, at the nose.
+- **The distance from the drawing** is `surface_mm`: the meshed wall against the drawn surface, cap included, both ways. The plan distance and the cap height stay beside it. A surface distance counts as within 0.3 mm only below 0.25 mm, where the product stops flagging it: the sampled measure can miss 0.050 mm. No wing that passes the gate crosses 0.3 mm between the two, so the count is 57 at 1.40 um and 44 at 1.15 um either way. Plan distance is a lower bound on a winglet: at 1.40 um those are 0.090 to 0.206 mm on the surface and 0.000 mm in plan. On the recipe outlines the two agree within 0.053 mm. A closing tip is 8.7 mm in plan and 8.8 mm on the surface, at the nose.
 - **Numbers that no gate has** are in the table too: growth between layers, the size jump at each seam, the first cell's height by region, the
   tilts, the time. The largest jump at 1.40 um is about 16 to 1 on an adapted tip and up to 20 to 1 on a thick section.
 
@@ -118,5 +118,6 @@ the wing, the measure and the change in the message. The witnesses are radius10 
   required. `table.py check` computes that line again and is red when it is missing or untrue. `tests/test_wing_family.py` runs it at every join;
   a shallow clone skips it by name. A Core test holds the last line to the hash of the table in both. A new table may add `surface_mm` to a parent that has none, once: the line then says that the measure was added and names each wing whose verdict it changed (here none). It is never taken out again.
 - A measure that is no finite number, an unknown result and an exception in one wing all count as worse, by name. The other wings of the run are still measured.
+- `regenerated-ms5.tsv` holds ten rows measured again on Arm64 at commit `e09a67e9e` (`run.sh` with `recipe-Tapered,closing-sheared-ellipse,winglet-45,cap1`, which takes the gull wing by its beginning too). All ten equal the stored rows in every column but `seconds`.
 - Four wings run in the normal tests and must equal the table in every measure. A changed mesher therefore comes with a new table.
 - `wing-family.yml` is a proposed workflow for GitHub's free runners. It has not run yet.
