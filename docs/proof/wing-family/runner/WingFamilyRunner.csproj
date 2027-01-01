@@ -13,6 +13,5 @@
     <ProjectReference Include="../../../../src/CfdWorkbench.Core/CfdWorkbench.Core.csproj" />
     <Compile Include="../../../../tests/CfdWorkbench.Core.Tests/WingFamily.cs" />
     <Compile Include="../../../../tests/CfdWorkbench.Core.Tests/WingFamilyMeasure.cs" />
-    <Compile Include="../../../../tests/CfdWorkbench.Core.Tests/StructuredMeshQualityUntilMsR3.cs" />
   </ItemGroup>
 </Project>

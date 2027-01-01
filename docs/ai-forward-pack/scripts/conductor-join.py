@@ -20,6 +20,8 @@ Steps, in order, stop on the first red (the exit status is the failing step's nu
                                       ref is "not applicable" (S2 has no leader)
  0b. dirty-primary fence              refuses dirt outside .agents/log/ before merging or
                                       resuming with --continue (exit 12); changes stay in place
+ 0c. review fence                     a changed `load_bearing` path (join.json) needs --author-model
+                                      and a different --review-model (exit 15); the audit entry names both
   1. git merge --no-ff <branch>       a conflict stops here with the file list; resolve by hand,
                                       `git add`, `git commit --no-edit`, re-run with --continue
   2. audit marker                     `audit-log.py start --session <s> --skill execute-with-coordination`
@@ -47,6 +49,7 @@ join.json (default docs/coordination/join.json; --join <path> overrides; absent 
     "regenerate": [["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"]],
     "gates":      [["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py"]],
     "build":      [["dotnet", "build", "src/App/App.csproj", "-c", "Release"]],
+    "load_bearing": ["src/Domain/**"],
     "push_remote": "origin",
     "trailer_file": "docs/coordination/commit-trailer.txt" }
   A command whose first word is `python3` or `python` runs under THIS interpreter.
@@ -84,6 +87,8 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
+import re
 import runpy
 import shutil
 import subprocess
@@ -118,6 +123,9 @@ EXIT_DIRTY = 12
 EXIT_MERGE_REFUSED = 13
 # No artifact registry, or an invalid one: refused before the merge (the join stages only declared outputs).
 EXIT_REGISTRY = 14
+# A load-bearing change whose review is missing or came from the author's own model.
+EXIT_REVIEW = 15
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's constant for `no files`
 AUDIT_HUB = "docs/audit/audit-log.md"
 
 
@@ -353,6 +361,75 @@ def _timed_figures(root: Path) -> str:
     return " timed checks: " + " | ".join(line.removeprefix("FIGURES ") for line in lines) + "." if lines else ""
 
 
+def _hand_merge_bases(j: Join) -> list[str]:
+    """Where a hand-finished join started.
+
+    HEAD is the merge: its first parent, and the branch's previous tip, which differs when the merge arrived by
+    fast-forward. Anything else (a commit on top, a plain fast-forward): the upstream and the last merge's
+    first parent, or with no upstream nothing at all. Naming the models once too often is the cheap error."""
+    def commit(name):
+        found = j.git("rev-parse", "--verify", "-q", name + "^{commit}")
+        return found.stdout.strip() if found.returncode == 0 else ""
+    if commit("HEAD^2"):
+        branch = j.git("branch", "--show-current").stdout.strip()
+        return [base for base in dict.fromkeys((commit("HEAD^1"), commit(branch + "@{1}"))) if base]
+    upstream = j.git("merge-base", "HEAD", "@{upstream}").stdout.strip()
+    if not upstream:
+        return [EMPTY_TREE]
+    merge = j.git("rev-list", "--first-parent", "--merges", "-1", "HEAD").stdout.strip()
+    return [upstream] + ([merge + "^1"] if merge else [])
+
+
+def _bearing_rx(glob: str):
+    """A `load_bearing` pattern as a regex: a path, a folder and all under it, `*` and `**` (which may match no folder)."""
+    glob = posixpath.normpath(glob.strip().replace("\\", "/").lstrip("/") or ".")
+    if glob == ".":
+        return re.compile(".*")
+    marks = {"**/": "(?:.*/)?", "**": ".*", "*": ".*", "?": "."}
+    return re.compile("".join(marks.get(part) or re.escape(part) for part in re.split(r"(\*\*/|\*\*|\*|\?)", glob)) + "(?:/.*)?")
+
+
+def review_fence(j: Join, args, contract: dict, log) -> str:
+    """Step 0c - a join that changes a `load_bearing` path (join.json) names who wrote it and who reviewed
+    it, and the two are different models. Returns the text the join's audit entry carries.
+
+    An adversary that inherits the author's model shares its blind spots (drm-0011 p10). The names are what
+    the coordinator typed: the fence makes the omission visible and refuses it, it cannot check the names.
+    """
+    author, reviewer = (" ".join((getattr(args, name, "") or "").split()) for name in ("author_model", "review_model"))
+    note = "author_model={0} review_model={1}".format(author or "not recorded", reviewer or "not recorded")
+    patterns = contract.get("load_bearing") or []
+    if not isinstance(patterns, list) or not all(isinstance(g, str) and g.strip() and not set(g) & set("{[") for g in patterns):
+        log("\nconductor-join: step 0c (review fence) refused - join.json `load_bearing` must be a list of path "
+            "patterns, with no braces or brackets [COORD-JOIN-REVIEW-CONTRACT] (exit {0}).".format(EXIT_REVIEW))
+        raise SystemExit(EXIT_REVIEW)
+    if not patterns:
+        log("   | join.json names no `load_bearing` path - fence not applicable")
+        return note
+    # --no-renames: a file moved OUT of a load-bearing folder still changes it.
+    spans = [[base, "HEAD"] for base in _hand_merge_bases(j)] if args.cont else [["HEAD..." + args.branch]]
+    changed = set().union(*(j.paths("diff", "--name-only", "--no-renames", *span) for span in spans))
+    tracked = j.paths("ls-files")
+    rules = {glob: _bearing_rx(glob) for glob in patterns}
+    idle = [glob for glob, rx in rules.items() if not any(rx.fullmatch(p) for p in tracked | changed)]
+    if idle:
+        log("\nconductor-join: step 0c (review fence) refused - these `load_bearing` patterns match no file, so they hold "
+            "nothing [COORD-JOIN-REVIEW-CONTRACT] (exit {0}): {1}".format(EXIT_REVIEW, ", ".join(idle)))
+        raise SystemExit(EXIT_REVIEW)
+    held = sorted(p for p in changed if any(rx.fullmatch(p) for rx in rules.values()))
+    if not held or (author and reviewer and author.casefold() != reviewer.casefold()):
+        return note
+    log("\nconductor-join: step 0c (review fence) refused - {0} load-bearing path(s) change and {1} "
+        "[COORD-JOIN-SAME-MODEL-REVIEW]; have another model review the branch, then pass --author-model and "
+        "--review-model as vendor/model; nothing was changed (exit {2}):".format(
+            len(held), "the author and the reviewer are the same model" if author and reviewer
+            else "the join does not name both models", EXIT_REVIEW))
+    for path in held:
+        log("   - " + path)
+    log("   compared with " + ", ".join(span[0][:20] for span in spans))
+    raise SystemExit(EXIT_REVIEW)
+
+
 def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> int:
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -368,6 +445,7 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
 
     leader_fence(j, getattr(args, "epoch", None), log)
     dirty_fence(j, args.branch, log)
+    reviewed = review_fence(j, args, contract, log) if args.branch or args.cont else ""
     snapshot = join_outputs(j)  # the registry is read before the merge
     audit_relative = "docs/audit/audit-log.jsonl"
     audit_path = root / audit_relative
@@ -529,8 +607,8 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
              "--shortname", args.audit_shortname, "--session", session,
              "--skill", SKILL, "--kind", "skill", "--tier", "T1", "--fan-out", "0",
              "--prompt", "the join of {0} into {1}".format(args.branch or "the resolved merge", branch_now),
-             "--summary", "{0} recount_seconds={1} (docs_only={2}).".format(
-                 args.audit_summary, recount_seconds, args.docs_only)
+             "--summary", "{0} recount_seconds={1} (docs_only={2}) {3}.".format(
+                 args.audit_summary, recount_seconds, args.docs_only, reviewed)
              # CFD-Workbench, Ruling 433 D4: the hosted run that the join rests on stands in its audit entry.
              + _hosted_run(root)
              # Ruling 433 D5: every figure of the timed checks, as the ring of this join wrote them.
@@ -1318,6 +1396,9 @@ def _parser() -> argparse.ArgumentParser:
                         help="the leader epoch this join's plan carries (`coord leader who`); "
                              "default: the ref's epoch at the join's start. Lower than the "
                              "ref's -> refused at step 0 with exit {0}".format(EXIT_FENCE))
+    parser.add_argument("--author-model", default="", help="vendor/model that wrote the branch")
+    parser.add_argument("--review-model", default="", help="vendor/model that reviewed it; must differ when a "
+                        "join.json `load_bearing` path changes (exit {0})".format(EXIT_REVIEW))
     parser.add_argument("--self-test", action="store_true", help="prove a red step stops the join")
     return parser
 

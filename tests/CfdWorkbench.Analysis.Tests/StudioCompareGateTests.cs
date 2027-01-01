@@ -19,6 +19,7 @@ internal static class StudioCompareGateTests
         check("StudioCompare_MatchedBySpeedWaterAndStatedTrim_DifferentAngleIsAGap_HeldLoadOffItsLoadIsFlagged", CompareByTrim);
         check("StudioCompare_FR179_FreshAndSaltStayApart_DisplayRoundingIsNotTheMatch_DepthIsUnused", CompareWaterIdentity);
         check("StudioCompare_FR178_ConfirmedSetupSuppliesHeldLoad_MissingOrAmbiguousSetupDoesNot", CompareConfirmedSetup);
+        check("StudioCompare_ASquaredTip_IsNotCompared_AndSaysWhy", CompareSquaredTip);
         check("StudioTableTwin_RowsInPlotOrder_ParityCatchesMissingExtraReorderedAndRounding", TwinParity);
         check("StudioGates_P1_MetOnlyWithEveryTensionResolvedOrFlagged", P1Tensions);
         check("StudioGates_P2_MetOnlyAfterSizingOnCertifiedGeometry", P2Sizing);
@@ -52,7 +53,7 @@ internal static class StudioCompareGateTests
     /// <summary>A wing run of <paramref name="hash"/> at <paramref name="knots"/>, ended in <paramref name="end"/>, with these window means.</summary>
     private static StoredCfdRun Run(string hash, double knots, CfdRunState end, double cl = 0.5, double cd = 0.02, bool intact = true,
         double alpha = 2.0, double waterC = 15, bool section = false, string? runKey = null, double? salinityGPerKg = null,
-        double? hRef = 0.5, string acceptedId = "a")
+        double? hRef = 0.5, string acceptedId = "a", CfdShapeDeviation? shape = null)
     {
         var t = DateTimeOffset.UnixEpoch;
         string id = Guid.NewGuid().ToString("D");
@@ -70,11 +71,27 @@ internal static class StudioCompareGateTests
             new RunInputs(acceptedId, hash, [], "e", "rule-a/1"), WaterTable.At(waterC, salinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg),
             OperatingPoints.Custom(knots * DisciplinePresets.KnotsToMps, alpha, hRef), new RunReference(0.00144, 0.012, 0.12, "o", "x"), PassedGate,
             new ResidualSummary(1e-5, cl, cd, 0, 1e-4, 1e-6, 1e-3, 2e-4, 200, 0, false, met), new CfdRunResources(null, 1, 0, null, null), null, events,
-            section ? new CfdSectionSummary("root", 0, 0.12, 0.012, 0, new string('0', 64), CfdCaseModels.SectionRecipe) : null);
+            section ? new CfdSectionSummary("root", 0, 0.12, 0.012, 0, new string('0', 64), CfdCaseModels.SectionRecipe) : null, shape ?? Shape(0.01));
         return new StoredCfdRun(run, intact ? CfdRecordIntegrity.Intact : CfdRecordIntegrity.PayloadFailedCheck);
     }
 
     private static CfdLedger Ledger(params StoredCfdRun[] runs) => new(runs, [], []);
+
+    private static CfdShapeDeviation Shape(double millimetres) =>
+        new(WingShapeDeviation.StructuredMesher, StructuredWingMesh.Revision, true, null, [new CfdShapeRegion(WingShapeDeviation.Nose, millimetres / 1000, 0.1, 1, 0)], WingShapeDeviation.MeasureVersion);
+
+    /// <summary>FR-200, Ruling 436: the pair of a wing solved on a squared tip is flagged with the reason and gives no difference; so is a run whose deviation is not known.</summary>
+    private static void CompareSquaredTip()
+    {
+        StudioComparePoint Point(StoredCfdRun a, StoredCfdRun b, string hashB = HashB) => StudioRevisionCompare.Of(Ledger(a, b), "r1", HashA, "r2", hashB).Points.Single();
+        var close = Point(Run(HashA, 14, CfdRunState.Completed), Run(HashB, 14, CfdRunState.Completed, cd: 0.01, shape: Shape(0.9)));
+        Must(close.Flag is null && close.ComputedDelta > 0, "both within 1 mm are compared: " + close.Flag);
+        var squared = Point(Run(HashA, 14, CfdRunState.Completed), Run(HashB, 14, CfdRunState.Completed, cd: 0.01, shape: Shape(4.6)));
+        Equal("Not compared: r2 was solved on a squared tip, 4.6 mm from the design.", squared.Flag, "the reason names the wing");
+        Equal(0.0, squared.ComputedDelta, "and there is no difference");
+        var old = Run(HashB, 14, CfdRunState.Completed);
+        Equal("Not compared: deviation from the design not recorded.", Point(Run(HashA, 14, CfdRunState.Completed), old with { Run = old.Run with { ShapeDeviation = null } }).Flag, "an unknown deviation");
+    }
 
     // ---------------------------------------------------------------- item 28
 

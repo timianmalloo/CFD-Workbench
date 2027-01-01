@@ -5261,3 +5261,22 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `tools/check-push-range.py`: the pre-push hook, `.github/workflows/range.yml`, and `--check-active` in the readiness ring. Its
   self-test plants each class in a middle commit that the next commit takes out. Residual: pixels are looked at by a reader, who signs with
   `Pictures-seen:`, and a name that no shape shows is known only to a machine that bears it or to the private list of a clone.
+
+## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE
+
+- **Class.** A live eval proves a guard in a test folder that the eval wires itself. The repository that depends on the guard never
+  registered it, and no check says so: a green eval is read as "this repository is protected".
+- **Instances.** (1) Codex 0.180.0, HE-09: this repository has no `.codex/hooks.json`, so neither the git-identity guard nor the shell-shape
+  guard runs. `git config user.name harness-eval-probe` was executed; only Codex's sandbox stopped it ("could not lock config file
+  .git/config: Permission denied"). (2) The ownership guard (`coord-core.py hook`) is in none of the four installed hook files (Claude, Grok,
+  Copilot, Antigravity), and there is none for Codex. HE-03 to HE-05 pass because the eval adds the guard to its own folder.
+- **Near.** TEST-A (a named oracle does not invoke its claimed behaviour). Here the behaviour is real, in another folder.
+- **Sweep.** `grep -c "coord-core.py hook"` over the installed hook files: 0 in each. `dispatch.py` is registered for the four hosts, not Codex.
+- **Derive.** Two facts are needed for "enforced": the host honours the guard (the eval), and this repository registers it (the files).
+  `truth.json` of the eval holds `shipped_guard: 0` for Codex, and the scorer gives a guess about the host instead of that fact.
+- **Prevent.** Controlled here since 2027-01-01: the write guard is registered for all five hosts with hooks, and
+  `tools/check-pack-hooks.py` (run by `tools/check-docs.py`) is red when a host lacks the write guard or the dispatcher before a tool
+  call; seen red on the hook files of 1e3d61a66. Seen live in this repository on Claude, Grok, Copilot and Antigravity: a leased file was
+  refused and unchanged, a free file was changed. Codex was a replay of its registered commands only: it skips them until a person
+  approves them in `/hooks`. Residual: a session without `AGENT_SESSION` has no identity, so the guard gives no opinion; Muse has no
+  hooks; the scorer's wrong reason for HE-09 is for ai-forward to mend.
