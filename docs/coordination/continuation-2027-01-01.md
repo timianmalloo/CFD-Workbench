@@ -10,6 +10,7 @@ links:
   - { to: forensic-review-rev5, rel: relates-to }
   - { to: forensic-review-rev5-backlog, rel: relates-to }
   - { to: proposal-gull-and-polyhedral-height, rel: relates-to }
+  - { to: proposal-mesh-strategy-openfoam-su2, rel: relates-to }
   - { to: coordination-pack-backport-2027-01-01, rel: relates-to }
   - { to: coordination-harness-evals-2027-01-01, rel: relates-to }
 review-by: "2027-01-15"
@@ -31,7 +32,8 @@ review-suggested: []
 - **The account** that ran the work is blocked until **6 January, 05:00**. Its ten agents stopped in the middle of their work.
 - **17 pieces of work are open.** Seven have changes in no commit. For two of them (setup, council) the finished fix lay only in an ignored folder.
 - **A rescue copy of all of it** is in `D:\Projects\CFD-Workbench-handoff\rescue-2027-01-01`: a patch per worktree, the authors' scripts, a bundle of every local branch, the old session's outputs.
-- **Backlog: 224 open rows**, no P0. Today's [review](../reviews/forensic-review-rev5.html) adds 18, five of them P1.
+- **Backlog: 224 open rows**, no P0. Today adds 25: 18 from the [review](../reviews/forensic-review-rev5.html), five of them P1, and seven for wave 9.
+- **New wave 9, mesh strategy.** You accepted the [Grok proposal](../proposals/mesh-strategy-openfoam-su2.html) today. It starts as soon as the meshing work in flight has merged (section 5).
 - **The main advice:** first bring home what is nearly done, then close the gap between a brief and its wing, and only then pay for another council run.
 
 ## 2. Finished, 29 to 31 December
@@ -91,8 +93,9 @@ Also open: the **rider notes proposal** (`rider-store`) is finished and waits fo
 ```text
 Restart ─► evals ─► A. bring home ─► B. brief to wing ─► C. second live council ─► D. big builds
                         │
+                        ├─ M0. finish meshing in flight ─► M1 to M6. wave 9, mesh strategy
+                        ├─ Azure: section run, then wing run ─► campaign, when you set the limit
                         ├─ quiet hours: solves, one at a time
-                        ├─ Azure: section run, then wing run
                         └─ after A: freeze, history rewrite
 ```
 
@@ -126,9 +129,10 @@ After A3 and B. Within the limits you gave: $30 for a run, $50 in all, about $6 
 1. **The `/solve` dialogue.** Your request of 29 December, designed, not built.
 2. **Heights along the span** (FR-369), steps 1 and 2.
 3. **SU2 as a second solver** with its time estimate beside OpenFOAM's. "YES I REALLY want it".
-4. **The closing-tip mesh in the product**, if its first solve holds.
-5. **Edit the camber line. Save outlines.**
-6. **Start from a wing behind a link.**
+4. **Edit the camber line. Save outlines.**
+5. **Start from a wing behind a link.**
+
+The closing-tip mesh moved from this list to wave 9.
 
 ### Quiet hours
 
@@ -138,21 +142,69 @@ One solve at a time, no other heavy work, mains power: work 16 (1b, 2a), then 11
 
 Spread over your subscriptions, as you asked. The earlier split still fits: Claude for product code, Codex as reader and writer, Grok for physics and solvers, Muse only after its evals. Each join has a reader from another model than its author.
 
-## 5. Your decisions
+## 5. Wave 9: mesh strategy
+
+Accepted by you on 1 January. **Classify the foil first, use the mesher that is proven for that kind of foil, and when a mesh fails show a card with the best next step. You choose.** Source: the [Grok proposal](../proposals/mesh-strategy-openfoam-su2.html).
+
+Why it matters: today's mesher keeps 57 of 88 test wings as drawn. **None of our own eight recipe outlines and neither of your two closing tips is among them.**
+
+### M0. First finish what is in flight
+
+Wave 9 starts when each of these has merged. "Merged" means the code or the record is on main. Long solves may still run after it.
+
+| Work | What "finished" means here |
+|---|---|
+| 9: `fr355` | The mesh checks can no longer pass on "not a number". It guards everything after it, so **it goes first** |
+| 12: `ms-r5-surface` | The 88 wings are judged by surface distance. The proposal needs this before it compares two meshers |
+| 11: `ms-r4-closing-tip` | The first solve has run and been judged. The record is joined. The product code comes in M2 |
+| 15: `su2-r1` | The mesh conversion is joined, and SU2 has run its first 50 iterations |
+| 16: `ms-r6` | Its rule is joined. **Its three long solves, about 13 hours, move to M5** |
+| 14: `az-r1` | Both proof runs have passed, and it is joined |
+
+If the first solve of work 11 is worthless, M1, M3 and M4 still go ahead. M2 waits for a repair.
+
+### M1 to M6
+
+| Step | What you get | Backlog | Needs |
+|---|---|---|---|
+| **M1** | **The classifier and the card.** Specified first. Each foil gets a class: plain tip, closing tip, rounded cap, thin or thick, winglet, not a loft. A failed mesh never shows a bare error again | FR-374, FR-375 | M0 |
+| **M2** | **The closing-tip mesher in the product.** Your ellipse and gull mesh as drawn. Edges rounded by 0.04 mm, and the run says so | FR-376 | M1, a usable first solve |
+| **M3** | **One mesh for both solvers.** SU2 gets the mesh that OpenFOAM solves, and no longer Gmsh | FR-377 | M0 |
+| **M4** | **One trial of an unstructured mesher** on a blunt trailing edge. If it passes, it becomes the way for foils that are not lofts: fillets, tubercles, scans | FR-378 | M0 |
+| **M5** | **The campaign on Azure**, both solvers, over the classes, with the `ms-r6` solves in it | FR-379 | **your limit** |
+| **M6** | **A third layout for cut tips.** It serves the eight recipe outlines, which both meshers miss | FR-380 | the first solve, a trial with a stop rule |
+
+M1, M3 and M4 run side by side. Grok is the natural author for M4 and M5, with a reader from another model.
+
+### How it fits with what we had
+
+| Point | Before | Now |
+|---|---|---|
+| **Who picks the mesher** | The design on `ms-r4` switches to the second mesher by itself when the first one misses | **No silent switch.** The class picks. After a failure the card recommends and you choose. That design page has to change before M2 |
+| **Flat tip face** (R-53) | A row of its own | The same work as M6. One row: FR-380 |
+| **Finer spacing near the tip** (FR-083, MS r5 round 2) | The next meshing step | Waits for M1. Loosening one spot made three wings pass and lost one, so it is judged by class |
+| **The SU2 rows** (FR-246, FR-290, FR-304) | Single repairs | Done inside M3 |
+| **Gull and polyhedral** (FR-369) | Not in the proposal | **Added to M1:** a class for a corner in the front view. No mesher has been tried on one |
+| **"Azure today"** | The proposal starts its campaign at once | After M0, as you said, and inside a limit that you set |
+
+**One doubt of mine.** The proposal puts the third layout (M6) near the end. It is the only step that helps our own recipe outlines, and those are what most people will draw first. There is a cheaper way: draw the recipes so that they turn into the tip, which the closing-tip mesher already keeps. I would decide between the two right after the first solve.
+
+## 6. Your decisions
 
 | # | Question | My advice |
 |---|---|---|
 | 1 | Do FR-356 to FR-360 go in front of the second live council run? | **Yes.** Otherwise a paid run again ends in text |
-| 2 | Push our pack fixes and open the pull request? | **Yes**, see the [backport plan](pack-backport-plan-2027-01-01.html) |
-| 3 | Wire the missing write guard, and drop our double heredoc hook? Both change `.claude/settings.json` | **Yes to both**, before many agents run again |
-| 4 | Three questions on the gull: percent or mm, leading edge or quarter chord, the default gull | In the [proposal](../proposals/gull-and-polyhedral-height.html) |
-| 5 | Rider notes: are the words at 1, 5 and 10 right, one real Waterspeed export, the six-step roughness check, Azure now or later, whose data may leave the laptop | Blocks nothing |
-| 6 | Is the old search aid for an empty Properties panel still needed? | Remove it if you no longer see the fault |
-| 7 | Riding depth of 40 cm for the section search | Blocks nothing |
+| 2 | **How much may the mesh campaign (M5) cost?** You allowed $100 in all. I count at least 13 wing solves. At the recorded ceiling of $9.76 each that is up to **$127**, and optimizer loops come on top | Decide after the two proof runs, when the real price of a wing is known. Until then nothing beyond $5 and $10 |
+| 3 | Push our pack fixes and open the pull request? | **Yes**, see the [backport plan](pack-backport-plan-2027-01-01.html) |
+| 4 | Wire the missing write guard, and drop our double heredoc hook? Both change `.claude/settings.json` | **Yes to both**, before many agents run again |
+| 5 | Three questions on the gull: percent or mm, leading edge or quarter chord, the default gull | In the [proposal](../proposals/gull-and-polyhedral-height.html) |
+| 6 | Rider notes: are the words at 1, 5 and 10 right, one real Waterspeed export, the six-step roughness check, Azure now or later, whose data may leave the laptop | Blocks nothing |
+| 7 | Is the old search aid for an empty Properties panel still needed? | Remove it if you no longer see the fault |
+| 8 | Riding depth of 40 cm for the section search | Blocks nothing |
 
 **Already decided, no need to ask again:** two Azure proof runs ($5 and $10), the council budget, the history rewrite with the four old tags. You were promised a word **before** the rewritten history is pushed.
 
-## 6. What you asked for and do not have yet
+## 7. What you asked for and do not have yet
 
 | Your words | Where it stands |
 |---|---|
@@ -161,10 +213,10 @@ Spread over your subscriptions, as you asked. The earlier split still fits: Clau
 | "3 phase foil section … partial to Eppler" | Work 13 |
 | "YES I REALLY want the SU2 impl" | Work 15, then D3 |
 | "when will we get a real azure burst impl?" | Work 14. Then the button in the app |
-| "meshing must be rock solid", faster solves | 31 of 88 test wings do not mesh as drawn. Work 11, 12, 16 |
-| "modify the projected camber line", "save outlines" | D5 |
+| "meshing must be rock solid", faster solves | 31 of 88 test wings do not mesh as drawn. Work 11, 12, 16, then wave 9 |
+| "modify the projected camber line", "save outlines" | D4 |
 | "a given model backend is slow and have the option to cancel that model" | Work 5 |
-| "start with a wing similar to 'x'" | Specified. D6 |
+| "start with a wing similar to 'x'" | Specified. D5 |
 | "setup resilience" | Work 6 |
 | "rewrite the public history" | Work 17 |
 | The pause | Work 8 |
@@ -177,25 +229,26 @@ Spread over your subscriptions, as you asked. The earlier split still fits: Clau
 | A table of models, tasks and tokens | None since 29 December |
 | Use Muse | After its evals |
 
-## 7. First message for the new session
+## 8. First message for the new session
 
 ```text
 Read docs/coordination/continuation-2027-01-01.md and docs/backlog/forensic-review-rev5.md.
-You are the Coordinator. My answers to section 5 are: <your answers>.
+You are the Coordinator. My answers to section 6 are: <your answers>.
 Before anything else, each open track commits its uncommitted work on its own branch
 (unapplied fixes from T are applied first, temporary stubs are not committed).
-Then run part A of section 4. Report after each join, with tool and model per task.
+Then run part A of section 4 and M0 of section 5 side by side. When M0 has merged, start wave 9 at once.
+Report after each join, with tool and model per task.
 ```
 
-## 8. How sure this is
+## 9. How sure this is
 
 The state of each branch was read from git, the logs and the transcripts. Nothing of the open work was built or tested again today. "Done" in section 2 rests on the joins and the green hosted run. The open rows below come from the register, the collected rows and the plan. Rows that are done but still listed are at the end.
 
-## 9. The full backlog
+## 10. The full backlog
 
-224 open rows: P1 46, P2 105, P3 72, one without a priority. No P0. Today's 18 new rows (FR-356 to FR-373) are in the [rev5 backlog](../backlog/forensic-review-rev5.html) and come on top.
+224 open rows: P1 46, P2 105, P3 72, one without a priority. No P0. Today's 25 new rows (FR-356 to FR-380) are in the [rev5 backlog](../backlog/forensic-review-rev5.html) and come on top.
 
-A row named **R-nn** was collected during the run and has no number in the register yet. File them from FR-374 on.
+A row named **R-nn** was collected during the run and has no number in the register yet. File them from FR-381 on. R-53 is now FR-380.
 
 | Area | P1 | P2 | P3 | All |
 |---|---|---|---|---|

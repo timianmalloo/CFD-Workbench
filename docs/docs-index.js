@@ -9176,6 +9176,10 @@ window.DOCS_INDEX = {
           "rel": "relates-to"
         },
         {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "relates-to"
+        },
+        {
           "to": "coordination-pack-backport-2027-01-01",
           "rel": "relates-to"
         },
@@ -9185,7 +9189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e6a712d86ff3dd90df328dffb1c400292a1d7c9e5ce5cdc6549b5138a69c4b5b"
+      "sourceSha256": "8ccab518403d77ccab77869daa6504eda52cef4a2b0c8d03a92c30ab4f75c86e"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -9890,7 +9894,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "Eighteen proposed rows, FR-356 to FR-373. Five P1 on the way from a brief to a wing come first. The next free number is FR-374. The 64 collected rows of the interrupted run still have to be filed from there.",
+      "summary": "Eighteen rows of the review, FR-356 to FR-373, and seven of the accepted mesh strategy, FR-374 to FR-380. Five P1 on the way from a brief to a wing come first. The next free number is FR-381. The 64 collected rows of the interrupted run still have to be filed from there.",
       "tags": [
         "forensic-review",
         "backlog",
@@ -9915,10 +9919,14 @@ window.DOCS_INDEX = {
         {
           "to": "coordination-continuation-2027-01-01",
           "rel": "relates-to"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c330d1974cc3ca4b714b62ae7cf5460a3b7accbe7d2b647e94cddfec4e38b659"
+      "sourceSha256": "cf54999fc605384c0726abd74bfe153024e7dc7c82749cf76ff3ce3093ae89d3"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -12996,6 +13004,50 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1fc08f9c2491d91b6b65450abd8fcebf38a218d2d76715a43d566671af876464"
+    },
+    {
+      "id": "proposal-mesh-strategy-openfoam-su2",
+      "path": "docs/proposals/mesh-strategy-openfoam-su2.md",
+      "title": "Proposal: meshing strategies for OpenFOAM and SU2",
+      "type": "doc",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "proposal, direction accepted 2027-01-01; not yet a specification",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal, updated with review answers. Closing tips are in scope. A mesh may round an edge by 0.04 mm. Classify each foil, apply the strategy with a passing prior, and on a gate failure open a guided recommendation from the application and the models. One unstructured coupon qualifies the import route. Azure burst and the run scenarios are today's work. The next 10 days are simulations and optimizations on SU2 and OpenFOAM in Azure, until both are supported and robust in the application.",
+      "tags": [
+        "proposal",
+        "openfoam",
+        "su2",
+        "meshing",
+        "structured-mesh",
+        "resilience"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f000981d8c9b446b9d0dfde621bdd399689de1a605ae6b9556cdc8fd2d50e187"
     },
     {
       "id": "proposal-multi-model-rigor-foil-design",
@@ -38310,6 +38362,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-m12d-catalog"
     },
     {
+      "id": "surface-proposals-mesh-strategy-openfoam-su2",
+      "path": "docs/proposals/mesh-strategy-openfoam-su2.html",
+      "title": "Mesh Strategy Openfoam Su2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-mesh-strategy-openfoam-su2"
+    },
+    {
       "id": "surface-mockups-tip-corner-fillet",
       "path": "docs/mockups/tip-corner-fillet.html",
       "title": "Mockup — Tip corner + radius (smooth G2 blend)",
@@ -38996,5 +39056,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b40349886867f31c7b69d1a4deb0039db1c1fb7896a4237cc4bd808406c4603f"
+  "graphSha256": "d6951699142aa81350152b332b0e614b327f20352a47b36459f56663f415e90b"
 };

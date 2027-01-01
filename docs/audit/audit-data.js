@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T11:54:31Z",
+  "generated": "2027-01-01T11:55:51Z",
   "audit": [
     {
       "actor": null,
@@ -61624,6 +61624,27 @@ window.AUDIT_DATA = {
       "done_when": "review, backlog, continuation plan and gull proposal written and rendered",
       "tier": "T2",
       "fan_out": 4
+    },
+    {
+      "id": "al-01MB8HPE09624K6D3Z29DZDCRS",
+      "shortname": "wave9-mesh-strategy",
+      "datetime": "2027-01-01T11:55:51Z",
+      "session": "opus-recovery-0101",
+      "prompt": "i am good with the recommendation [of the Grok mesh strategy proposal]; add this to the backlog of waves for work to start ASAP, reconcile with the existing meshing work in flight, which should complete and merge before this is picked up, and use it as a starting point for extending beyond what was in flight on meshing",
+      "summary": "Proposal taken over as accepted; wave 9 (M0 to M6) in the continuation plan, FR-374 to FR-380 in the rev5 backlog. In-flight meshing merges first. Azure campaign waits for a spending limit.",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/continuation-2027-01-01.md",
+        "docs/backlog/forensic-review-rev5.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "The accepted mesh strategy has its place in the plan",
+      "done_when": "plan, backlog and proposal agree on order and limits",
+      "tier": "T1"
     }
   ],
   "changes": [

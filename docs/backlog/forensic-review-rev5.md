@@ -10,10 +10,11 @@ links:
   - { to: forensic-review-rev4-backlog, rel: relates-to }
   - { to: forensic-review-rev3-backlog, rel: relates-to }
   - { to: coordination-continuation-2027-01-01, rel: relates-to }
+  - { to: proposal-mesh-strategy-openfoam-su2, rel: relates-to }
 review-by: "2027-02-01"
 summary: >-
-  Eighteen proposed rows, FR-356 to FR-373. Five P1 on the way from a brief to a wing come first. The next free number is
-  FR-374. The 64 collected rows of the interrupted run still have to be filed from there.
+  Eighteen rows of the review, FR-356 to FR-373, and seven of the accepted mesh strategy, FR-374 to FR-380. Five P1 on the
+  way from a brief to a wing come first. The next free number is FR-381. The 64 collected rows of the interrupted run still have to be filed from there.
 review-suggested: []
 ---
 
@@ -21,7 +22,7 @@ review-suggested: []
 
 [Review](../reviews/forensic-review-rev5.html) · [Continuation plan](../coordination/continuation-2027-01-01.html)
 
-**You triage.** All rows are proposed. The rows of rev3 and rev4 keep their numbers. The next free number is **FR-374**.
+**You triage.** All rows are proposed. The rows of rev3 and rev4 keep their numbers. The next free number is **FR-381**.
 
 | ID | Kind | Priority | What and why it matters | Evidence | Status |
 |---|---|---|---|---|---|
@@ -43,6 +44,20 @@ review-suggested: []
 | FR-371 | issue | P3 | `seed --out` writes a project to a relative or forward-slash path that `inspect` then refuses | run on this build | proposed |
 | FR-372 | todo | P3 | About 120 source pointers in the architecture documents are stale; their check runs only on itself | `tools/check-architecture-docs.py`, `tools/check-docs.py:72` | proposed |
 | FR-373 | todo | P3 | A planted fault has no time limit, steps that waited hours for the display ended without running, and finished fixes lay only in ignored folders | fr006, setup r1, CN r7 on 31 December | proposed |
+
+### Wave 9, mesh strategy
+
+Direction accepted on 1 January 2027. These rows come from the [proposal](../proposals/mesh-strategy-openfoam-su2.html) and not from the review. They start when the meshing work in flight has merged: section 5 of the [continuation plan](../coordination/continuation-2027-01-01.html).
+
+| ID | Kind | Priority | What and why it matters | Done when | Status |
+|---|---|---|---|---|---|
+| FR-374 | todo | P1 | **Classify before meshing.** Each foil gets a class and the mesher proven for it. The run records both. Includes a class for a corner in the front view | Each of the 88 family wings has one class. The 57 good ones keep today's mesh, node for node | accepted, not started |
+| FR-375 | todo | P1 | **A failed mesh shows a card**: what ran, the best next step, a foil edit, what is not proven. The person chooses. No silent switch | For each kind of failure in the family the card names at least one action. A planted bare error turns a check red | accepted, not started |
+| FR-376 | todo | P1 | **The closing-tip mesher in the product**, edges rounded by 0.04 mm and said so | Both closing wings of the family mesh within 0.3 mm. No good wing is lost. Runs of two meshers refuse to be compared | accepted, needs a usable first solve |
+| FR-377 | todo | P1 | **One mesh for both solvers.** SU2 takes the accepted mesh and no longer defaults to Gmsh. Takes in FR-246, FR-290 and FR-304 | The same mesh identity stands in the OpenFOAM and the SU2 record of one wing | accepted, not started |
+| FR-378 | todo | P2 | **One trial of an unstructured mesher** on a blunt trailing edge, first snappyHexMesh, for foils that are not lofts | The unchanged mesh gate passes, or the failure is recorded and the next engine is named | accepted, not started |
+| FR-379 | todo | P2 | **The campaign on Azure**: both solvers over the classes, with the three long solves of MS r6 | Each class has a judged run for each solver, or a named reason | accepted, **waits for a spending limit** |
+| FR-380 | todo | P2 | **A third layout for cut tips.** Serves the eight recipe outlines that both meshers miss. Takes in R-53 | At least one recipe outline meshes within 0.3 mm in a trial with a stop rule | accepted, after the first solve |
 
 ## Phase 1. The brief reaches the wing
 
