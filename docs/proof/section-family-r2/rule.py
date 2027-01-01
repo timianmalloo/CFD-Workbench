@@ -146,6 +146,12 @@ def margins(suction):
     return tuple(min(PLACES[k][0] / max(-v, 1e-9) for k, v in suction.items() if PLACES[k] == kind) for kind in (STEADY, SHORT))
 
 
+def pair(s, key):
+    """(greatest lift, lift one degree later); a list of any other length has neither."""
+    p = s["peaks"].get(key)
+    return p if isinstance(p, (list, tuple)) and len(p) == 2 else (None, None)
+
+
 def used(zone, s, new):
     """(name, where, value) of every value of one side that the rule reads: of today less than of the new shape."""
     if zone != 2:
@@ -154,14 +160,14 @@ def used(zone, s, new):
                 yield f"drag of {m}", f" at {key}", s["points"].get(key, {}).get(m)
     for n in NCRITS:
         for m in METHODS:
-            yield f"greatest lift at Ncrit {n}, {m}", "", (s["peaks"].get((n, m)) or [None])[0]
+            yield f"greatest lift at Ncrit {n}, {m}", "", pair(s, (n, m))[0]
     yield "thickness", "", s.get("tc")
     yield "bending inertia", "", s.get("ixx")
     if not new:
         return
     if zone == 0:
         for n in NCRITS:
-            yield f"lift one degree later at Ncrit {n}", "", (s["peaks"].get((n, "clean")) or [None, None])[1]
+            yield f"lift one degree later at Ncrit {n}", "", pair(s, (n, "clean"))[1]
     yield "confidence", "", s.get("conf")
     yield "fit error", "", s.get("fit")
     for v in s.get("cm") or [None]:
@@ -307,6 +313,20 @@ def selftest():
                 except Exception as e:
                     got = dict(word="raised", reason=type(e).__name__)
                 check(name, got, "cannot tell", f"{word} of {side}")
+    # A list that is not as long as the rule reads it: empty, one element short, one too long.
+    for n in NCRITS:
+        for m in METHODS:
+            for side in ("today", "new"):
+                for label, v in (("empty", []), ("one element", [1.58]), ("three elements", [1.58, 1.56, 6.0])):
+                    pair = {"today": sample(), "new": sample(.93)}
+                    pair[side]["peaks"] = {**pair[side]["peaks"], (n, m): v}
+                    name = f"{label} lift at Ncrit {n}, {m} of {side}"
+                    try:
+                        got = judge(0, pair["today"], pair["new"])
+                    except Exception as e:
+                        got = dict(word="raised", reason=type(e).__name__)
+                    check(name, got, "cannot tell", f"greatest lift at Ncrit {n}, {m} of {side}")
+    check("empty moment", judge(0, today, sample(.93, cm=[])), "cannot tell", "moment of new")
     for name, s, want in (("null at 0", sample(), "null holds"), ("null at 2.1 %", sample(.979), "stop"),
                           ("null with a missing point", one(sample(), key, "trip", None), "missing")):
         got = null_word(today, s)
