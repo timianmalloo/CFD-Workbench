@@ -78,7 +78,7 @@ When it changed, 144 prescribed shapes had been scored in the fast method and no
 
 ### 6.1 What the search can and cannot say (written before any shape was ranked)
 
-**The free search is not shown able to find a gain of the size asked for. Its "no gain" is "cannot tell", not "no".**
+**The free search is not shown able to find a gain of the size asked for. Its "no gain" is "cannot tell", not "no".** The reason is a plant that was badly made, see below.
 
 The plant of section 4 hides a bonus of 7 % in the fast method. It must be found to 6 % (Rulings 446 and 447: the 6 % does not move, and the size is fixed on the plant alone).
 
@@ -88,7 +88,20 @@ The plant of section 4 hides a bonus of 7 % in the fast method. It must be found
 | 5 starts of 2,400 shapes | 3.86 % |
 | 10 starts of 4,800 shapes | 3.86 % |
 
-The two larger sizes were committed (`12cd3b245`) before they ran. Neither finds it, so the free search is not repeated. For a gain of this kind the study ends with: **this search cannot answer it.** The plant is a narrow gain at one place; whether the search finds a broad one was not tested.
+The two larger sizes were committed (`12cd3b245`) before they ran. Neither finds it, so the free search is not repeated.
+
+**Why it stops: the plant could not be reached. This is a fault of the plant, not a measured weakness of the search.** The planted shape can be built, keeps every limit and draws no penalty. But it is a poor shape: without the bonus it has 15.9 % more drag than today in the function that the search makes small, and with the whole 7 % it still has 7.8 % more. So the plant never was a gain, and a search that makes drag small is right to leave it (`plant_wall.py`):
+
+| Shape | Bonus | Value that the search makes small (today without bonus = 1) |
+|---|---|---|
+| the planted shape | 7.00 % | 1.078 |
+| the nearest of the 48,000 tried | 3.86 % | 1.068 |
+| today | 2.00 % | 0.980 |
+| the best of the 48,000 tried | 0.00 % | 0.933 |
+
+On the straight line from today to the planted shape the value rises all the way. Inferred: no point with 6 % of the bonus lies below the best tried, as it would need a drag without bonus near today where the planted shape has 15.9 % more.
+
+**So the search is neither shown weak nor shown able.** No fair plant of a 7 % gain has been run: one would put the planted shape where, with its bonus, it beats today. Until such a plant is found, "no gain" from the free search stays **cannot tell**. The 6 % and the rule are unchanged.
 
 **Read before the sizes were written:** the log of the first free search, with the best shape of each of its nine runs in the fast method (drag ratio, lift, margins), soon after 15:28:56 UTC on 2027-01-01. The sizes were written after that. No shape had been ranked in XFOIL or judged by the rule.
 
