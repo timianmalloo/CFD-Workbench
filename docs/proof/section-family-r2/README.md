@@ -147,3 +147,38 @@ Section 3 sends the best three of each zone to the whole rule. **More were sent,
 | tip (drag not judged) | none | lift: `lift-8-14`, `lift-9-7`, `lift-12-22`; thickness: `thick-12-23` |
 
 **So a gain by thickness or by lift among the added shapes is a candidate from one look among many.** It was chosen on the same numbers that would judge it, and must be confirmed by a check that it was not chosen on.
+
+### 6.5 What the rule said
+
+**No gain.** Of 14 new shapes judged by the whole rule: 0 gain, 0 tie, 8 cannot tell, 6 loss. By calculation, not validated. The picture is [picture.svg](picture.svg) (`picture.py`).
+
+**The three best by drag of each zone, on their own, as section 3 promised.** Savings are against today, least to most over Re, Ncrit and cl; "natural" is both methods with free transition.
+
+| Shape | Word | Weighted ratio | Natural, 10 kn | Natural, 15 kn | Tripped, 10 and 15 kn |
+|---|---|---|---|---|---|
+| root `drag-20-7` | cannot tell | 1.005 | +2.2 to +18.4 % | +0.9 to +5.4 % | -0.2 to -0.1 % |
+| root `drag-21-15` | cannot tell | 1.011 | -1.4 to +7.0 % | +4.0 to +9.4 % | -0.5 to +0.1 % |
+| root `drag-16-18` | cannot tell | 1.002 | -0.0 to +7.5 % | +3.1 to +5.8 % | -0.3 to +0.0 % |
+| mid `drag-24-17` | loss: suction margin in the drop 0.97 | 1.004 | +0.4 to +6.9 % | +4.1 to +6.5 % | -0.1 to +1.4 % |
+| mid `drag-15-1` | cannot tell | 1.016 | -3.0 to +2.4 % | +6.3 to +9.0 % | -0.4 to +0.7 % |
+| mid `drag-22-6` | cannot tell | 1.014 | -2.2 to +3.8 % | +5.0 to +8.6 % | -0.4 to +1.8 % |
+
+What the drag shapes save, they save with free transition only. With the nose tripped they are within 2 % of today. The second search inside XFOIL (216 shapes an aim, root and mid) found at most 0.6 % less tripped drag at its best. So for what this search found, a drag gain by the rule is out of reach.
+
+**Closest to a gain, and why it failed.**
+
+- root `thick-12-14`: 7.3 % thicker, at a drag ratio of 1.027 where the rule allows 1.02. Also cannot tell: one greatest lift is missing.
+- mid `thick-8-10`: 9.1 % thicker, at 1.029.
+- tip `lift-8-14`: 0.40 to 0.43 more greatest lift, refused for reversed flow in the drop. The other three tip shapes are refused too. **Today's tip itself is refused by the rule** (suction margin 0.72 at trim +4.4 degrees), and 12 of its 36 XFOIL drags of the first grid are missing.
+
+**The null refit stops in the root** (2.3 % against 2 %, one clean drag at 10 kn between the two roads to today's own section). So no root shape could have been more than cannot tell (`plant_full_rule.py`). In the mid it holds. In the tip it is missing.
+
+**The three shapes noticed in the plant runs** (own list, no result of the search; `noticed.py`). In the fast method they save 6.7 % by the weighted figure; all sit on the limits (fit 0.00064 to 0.00065 of 0.00065, short margin 1.000 to 1.003 of 1.00, greatest lift 0.05 under today), confidence 0.97. By the whole rule all three are **refused** for the suction margin in the drop (0.979 to 0.990 against 1.00), and with the nose tripped they cost up to 1.8 % more drag.
+
+**Shapes tried:** 144 prescribed and 3,384 of the free search in the fast method, 864 of the second search inside XFOIL. Six prescribed tip shapes have no fast drag ratio (cannot tell). The planted runs are not counted.
+
+## 7. What could decide
+
+- **A Spalart-Allmaras RANS without a transition model cannot.** It is turbulent from the nose, so it can check the tripped drag, the pressure and separation in the drop and roughly the greatest lift. The savings found here exist only with laminar flow, which it does not have. Inferred.
+- **A RANS with a transition model** (for example k-omega SST with the Langtry-Menter model), on a mesh shown fine enough and with the turbulence of the water stated, would be a third opinion on the natural drag. It would not be a measurement. Inferred.
+- **A water tunnel or tow test** of today's root against one of these shapes, at equal finish, is what could decide. A 7 % difference needs an uncertainty under about 3 %; whether a tunnel that can be had reaches that was not looked into.
