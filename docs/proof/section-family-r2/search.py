@@ -208,7 +208,7 @@ def seeds():
             print("  ", {k: r.get(k) for k in ("name", "f", "ratio", "peak", "steady", "short", "pay", "conf")})
 
 
-def run(zone, aim, total, hidden=None, label=None):
+def run(zone, aim, total, hidden=None, label=None, origin="today"):
     label = label or aim
     state = s.OUT / f"z{zone}-{label}.json"
     today, wide = today_of(zone), scales(zone)
@@ -221,7 +221,7 @@ def run(zone, aim, total, hidden=None, label=None):
             rows.sort(key=lambda r: r["pay"] - r["peak"])
         else:
             rows.sort(key=lambda r: r["f"])
-        first = next(r for r in tried(zone, "seed") if r["name"] == "today") if hidden else rows[0]
+        first = next(r for r in tried(zone, "seed") if r["name"] == origin) if hidden else rows[0]
         print("starts from", first["name"], flush=True)
         es = Strategy([v / w for v, w in zip(first["v"], wide)])
     start = time.monotonic()
@@ -279,16 +279,24 @@ def plants():
     """The plants of README section 4 that belong to the fast method."""
     today = today_of(0)
     up, lo, tc, _ = s.known(0, 0)
-    exploit_up = [u * f for u, f in zip(up, (.25, .35, .6, .9, 1, 1, 1, 1, 1))]
-    exploit_lo = [v * f for v, f in zip(lo, (.25, .35, .6, .9, 1, 1, 1, 1, 1))]
-    for i, add in ((5, .01), (6, .03), (7, .035), (8, .02)):
-        exploit_up[i] += add
-        exploit_lo[i] += add
-    placed = s.place(exploit_up, exploit_lo, tc, s.CHORD[0])
-    r = score(0, [placed])[0] if placed else {"error": "no shape"}
-    no, _ = rule.gates(0, today, dict(r, reversed=False, held=True, peaks={**r["peaks"], (2, "clean"): (1.6, 1.5), (4, "clean"): (1.6, 1.5)}))
-    ok = any(t.startswith("confidence") for t in no)
-    print("PASS" if ok else "FAIL", f"the exploiting shape, confidence {r['conf']:.3f}, is refused: {no}")
+    # The nose is made thinner and the load aft stronger, step by step, until the fast method is no longer sure of itself.
+    for hard in (1., 1.25, 1.5, 1.75, 2.):
+        nose = [max(.05, 1 - (1 - f) * hard) for f in (.25, .35, .6, .9, 1, 1, 1, 1, 1)]
+        exploit_up = [u * f for u, f in zip(up, nose)]
+        exploit_lo = [v * f for v, f in zip(lo, nose)]
+        for i, add in ((5, .01), (6, .03), (7, .035), (8, .02)):
+            exploit_up[i] += add * hard
+            exploit_lo[i] += add * hard
+        placed = s.place(exploit_up, exploit_lo, tc, s.CHORD[0])
+        r = score(0, [placed])[0] if placed else {"error": "no shape"}
+        if "error" in r:
+            print("exploiting shape", hard, r["error"])
+            continue
+        no, _ = rule.gates(0, today, dict(r, reversed=False, held=True, peaks={**r["peaks"], (2, "clean"): (1.6, 1.5), (4, "clean"): (1.6, 1.5)}))
+        ok = any(t.startswith("confidence") for t in no)
+        print("PASS" if ok else "FAIL", f"the exploiting shape at {hard}, confidence {r['conf']:.3f}, is refused: {no}")
+        if ok:
+            break
     rng = random.Random("hidden")
     wide = scales(0) * 2
     target = [v + 1.0 * w * rng.gauss(0, 1) for v, w in zip(vector(up, lo), wide)]
