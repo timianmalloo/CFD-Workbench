@@ -95,10 +95,10 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_Water_MixedUnits", async dir =>
         {
             await RefusedWaterAsync("salt water at 68 F and 22 C", "temperatures", "one");
-            await RefusedWaterAsync("fresh water at 272 K", "0 to 50 C");
-            await RefusedWaterAsync("fresh water at 123 °F", "0 to 50 C");
+            await RefusedWaterAsync("fresh water at 272 K", "0 to 50 °C");
+            await RefusedWaterAsync("fresh water at 123 °F", "0 to 50 °C");
             await RefusedWaterAsync("water at 18 or 22 C", "temperatures", "one");
-            await RefusedWaterAsync("water at 21", "temperature", "18 C");
+            await RefusedWaterAsync("water at 21", "temperature", "18 °C");
             await RefusedWaterAsync("fresh water or salt water", "fresh", "salt");
             string repeat = await InvokeAsync(2, null, ["wing", "brief", .. BriefFlags, "--water-temp", "18", "--water-temp", "22"]);
             Require(repeat.Contains("temperatures"), repeat);
@@ -409,7 +409,7 @@ internal static class WingCouncilCliTests
         await CheckPromptAsync("water at 16 C and Glider Pro 128 °F", 16);
         await CheckPromptAsync("water at 16 C in Maui", 16);
         await CheckPromptAsync("water at 16 C today", 16);
-        await RefusedWaterAsync("river 128 °F", "128 °F", "0 to 50 C");
+        await RefusedWaterAsync("river 128 °F", "128 °F", "0 to 50 °C");
         await RefusedWaterAsync("water 17 C, sea 73 F", "17 C", "73 F");
         await RefusedWaterAsync("water at 18 C to 22 C", "18 C to 22 C");
         await RefusedWaterAsync("water at 18 C or 22", "18 C or 22");

@@ -285,7 +285,7 @@ public static class StudioBriefExtractor
         assumedCelsius = null;
 
         static ContractError Invalid(string words) => new("WING-BRIEF-INVALID",
-            $"Unclear or conflicting water temperatures in '{words}'. Write one water temperature from 0 to 50 C, for example 'water at 18 C'.");
+            $"Unclear or conflicting water temperatures in '{words}'. Write one water temperature from 0 to 50 °C, for example 'water at 18 °C'.");
         if (MissingScale.Match(text) is { Success: true } missing) throw Invalid(missing.Value);
 
         // Start with every plausible reading. Only using that exact occurrence clears it.

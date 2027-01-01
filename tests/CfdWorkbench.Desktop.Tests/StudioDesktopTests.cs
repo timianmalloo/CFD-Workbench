@@ -2711,6 +2711,20 @@ public static class StudioDesktopTests
                 if (next != false || stop != true || studio.SweepStopsOnFail is not null)
                     throw new InvalidOperationException($"Solve.StopOnFail failed to perturb the sweep being asked: {next}, {stop}, {studio.SweepStopsOnFail}.");
             },
+            ["Solve.SquaredTipMillimetres"] = () =>
+            {
+                // This wing has no squared tip: a confirm that agrees to one is refused by name, and a plain one gets past that question.
+                controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);   // never this computer's solver
+                string? Confirmed(string command)
+                {
+                    Wait(studio.ExecuteCommandAsync("/solve"));
+                    Wait(studio.ExecuteCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C"));
+                    return Wait(studio.ExecuteCommandAsync(command)).RefusalCode;
+                }
+                string? plain = Confirmed("/solve confirm"), agreed = Confirmed("/solve confirm --squared-tip 4.6");
+                if (plain == CfdWorkbench.Core.CfdRun.WingShapeRule.RefusalCode || agreed != CfdWorkbench.Core.CfdRun.WingShapeRule.RefusalCode)
+                    throw new InvalidOperationException($"Solve.SquaredTipMillimetres failed to perturb the confirm: {plain}, {agreed}.");
+            },
             ["Solve.Points"] = () =>
             {
                 Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg"));

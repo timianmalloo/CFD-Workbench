@@ -90,7 +90,7 @@ internal sealed class StudioSolveConsole
             return Done(string.Join(" ", new[] { ready, echo, assumed, notes }.Where(t => !string.IsNullOrEmpty(t))), assumed);
         }
         if (print && echo is not null) live.WriteLine(echo);
-        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, assumed, live, print, ct).ConfigureAwait(false);
+        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, assumed, live, print, Consent(session, solve), ct).ConfigureAwait(false);
     }
 
     /// <summary>A confirmation can finish the batch's setup with just the water or depth flags. Only a new setup takes defaults.</summary>
@@ -141,7 +141,7 @@ internal sealed class StudioSolveConsole
         return $"Using {water} ({source} from the project)." + (note is null ? "" : " " + note);
     }
 
-    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, string? assumed, TextWriter live, bool print, CancellationToken ct)
+    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, string? assumed, TextWriter live, bool print, SquaredTipConsent? squaredTip, CancellationToken ct)
     {
         StudioSolvePlan plan;
         try { plan = await Task.Run(() => StudioSolvePlan.From(session, doc, experiment), ct).ConfigureAwait(false); }
@@ -166,7 +166,7 @@ internal sealed class StudioSolveConsole
             async (build, progress, token) =>
             {
                 var model = await Task.Run(() => build(session), CancellationToken.None).ConfigureAwait(false);
-                return await CfdCaseRun.ExecuteAsync(session, choice.Substrate!, model, null, progress, token).ConfigureAwait(false);
+                return await CfdCaseRun.ExecuteAsync(session, choice.Substrate!, model, null, progress, token, squaredTip: squaredTip).ConfigureAwait(false);
             },
             lines.Starting, lines.EndedAsync, ct, choice.Substrate!.RunsRoot).ConfigureAwait(false);
 
@@ -218,9 +218,14 @@ internal sealed class StudioSolveConsole
         if (factory.Qualify() is { } notReady)
             return Refuse("STU-SOLVER-UNAVAILABLE", $"This computer's solver is not ready ({notReady}). Run solver-setup first."); // COPY-1156
 
+        // The wing is the same in every case, so it is asked about before the study is written.
+        var consent = Consent(session, solve);
+        var shape = await Task.Run(() => CfdCaseRun.TipShape(session), ct).ConfigureAwait(false);
+        if (WingShapeRule.SolveRefusal(session.Snapshot().SurfaceHash, shape, consent) is { } unasked) return Refuse(WingShapeRule.RefusalCode, unasked);
+
         StudioStudyDefinition study;
         var knots = solve.Points!.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN).ToArray();
-        try { study = await Task.Run(() => StudioSweepQueue.Define(session, step.Document, knots, solve.Experiment, solve.StopOnFail, DateTimeOffset.UtcNow), ct).ConfigureAwait(false); }
+        try { study = await Task.Run(() => StudioSweepQueue.Define(session, step.Document, knots, solve.Experiment, solve.StopOnFail, DateTimeOffset.UtcNow, consent), ct).ConfigureAwait(false); }
         catch (ContractError refusal) { return Refuse(refusal.Code, refusal.Reason ?? refusal.Message); }
 
         var plan = study.Plan();
@@ -231,7 +236,7 @@ internal sealed class StudioSolveConsole
             await live.WriteLineAsync(plan.CheckedOn()).ConfigureAwait(false);
         }
         var lines = new Printer(live, print, plan);
-        var ran = await StudioSweepQueue.StartAsync(Store(), study, session, factory, Runner(session), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
+        var ran = await StudioSweepQueue.StartAsync(Store(), study, session, factory, Runner(session, study.SquaredTip), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
         return await EndedAsync(ran, study, live, print).ConfigureAwait(false);
     }
 
@@ -244,7 +249,7 @@ internal sealed class StudioSolveConsole
         var factory = SubstrateFactory ?? new LocalCfdRunSubstrateFactory();
         if (print) await live.WriteLineAsync(StudioSweepCopy.Resuming(StudioStudyView.Of(newest))).ConfigureAwait(false);
         var lines = new Printer(live, print, study.Plan());
-        var ran = await StudioSweepQueue.ResumeAsync(store, study.StudyId, session, factory, Runner(session), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
+        var ran = await StudioSweepQueue.ResumeAsync(store, study.StudyId, session, factory, Runner(session, study.SquaredTip), Listener(lines), FreeBytes, null, ct).ConfigureAwait(false);
         return await EndedAsync(ran, study, live, print).ConfigureAwait(false);
     }
 
@@ -260,11 +265,15 @@ internal sealed class StudioSolveConsole
     private static StudioSolveStep Status(StudioStudyView view) =>
         new(new StudioCommandOutcome(true, false, "solve", StudioSweepCopy.Status(view), RequestedLens: "Sim"), Report(view, null), true);
 
+    /// <summary>What the command agreed to: the open wing, at the distance that was typed.</summary>
+    private static SquaredTipConsent? Consent(AuthoringSession session, StudioSlashCommand.Solve solve) =>
+        solve.SquaredTipMillimetres is { } mm ? new SquaredTipConsent(session.Snapshot().SurfaceHash, mm / 1000) : null;
+
     /// <summary>Each case runs through the case run every surface uses, carrying the study's id and the case's index into its record.</summary>
-    private static StudioStudyCaseRunner Runner(AuthoringSession session) => async (substrate, build, studyId, caseIndex, progress, token) =>
+    private static StudioStudyCaseRunner Runner(AuthoringSession session, SquaredTipConsent? squaredTip) => async (substrate, build, studyId, caseIndex, progress, token) =>
     {
         var model = await Task.Run(() => build(session), CancellationToken.None).ConfigureAwait(false);
-        return await CfdCaseRun.ExecuteAsync(session, substrate, model, null, progress, token, studyId, caseIndex).ConfigureAwait(false);
+        return await CfdCaseRun.ExecuteAsync(session, substrate, model, null, progress, token, studyId, caseIndex, squaredTip).ConfigureAwait(false);
     };
 
     private static StudioSweepListener Listener(Printer lines) => new(

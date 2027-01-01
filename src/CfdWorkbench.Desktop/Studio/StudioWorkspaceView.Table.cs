@@ -40,7 +40,7 @@ public partial class StudioWorkspaceView
         var trims = StudioStatedTrim.FromStudiesAndConfirmedSetups(
             SweepStore().ReadAll(), session?.SimReqs ?? [], session?.Turns ?? [], ledger.Runs.Select(stored => stored.Run));
         var compare = StudioRevisionCompare.Of(ledger, pair.LabelA, pair.SurfaceHashA, pair.LabelB, pair.SurfaceHashB,
-            trims.TrimsOf, trims.AmbiguousRunIds);
+            trims.TrimsOf, trims.AmbiguousRunIds, controller.Inspection is null ? null : controller.ActiveSession);
         var chart = compare.Chart();
         TableRevisionCompareCard.IsVisible = true;
         TableRevisionCompareTitle.Text = chart.Title;
