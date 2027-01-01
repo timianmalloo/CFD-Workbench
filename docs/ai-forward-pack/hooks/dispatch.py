@@ -25,7 +25,7 @@ The pack never creates the file, so nothing is written unless a caller (the benc
 never into the working tree. `ms` is this process's time from main() to its exit code; the host's
 launch chain (git -> sh -> python start-up) is outside it. A write that fails is skipped.
 
-Usage: dispatch.py --host claude|grok|copilot|agy --event <host event name>
+Usage: dispatch.py --host claude|codex|grok|copilot|agy --event <host event name>
 """
 import argparse
 import contextlib
@@ -46,7 +46,7 @@ HOOK_TIMES = os.path.join("ai-forward", "hook-times.jsonl")  # under the checkou
 _EVENT_HOOKS = ("mail-doorbell.py", "heartbeat.py", "owner-review-gate.py")
 _PLAN = {
     "claude": {
-        "PreToolUse": ("reread-guard.py", "mail-doorbell.py", "git-identity-guard.py"),
+        "PreToolUse": ("reread-guard.py", "mail-doorbell.py", "git-identity-guard.py", "shell-shape-guard.py"),
         "UserPromptSubmit": ("reread-guard.py", "mail-doorbell.py"),
         "SessionStart": ("session-start.py",),
         "SubagentStart": ("session-start.py",),
@@ -55,7 +55,8 @@ _PLAN = {
         "SubagentStop": ("owner-review-gate.py",),
     },
     "grok": {
-        "PreToolUse": ("reread-guard.py", "mail-doorbell.py", "heartbeat.py", "git-identity-guard.py"),
+        "PreToolUse": ("reread-guard.py", "mail-doorbell.py", "heartbeat.py", "git-identity-guard.py",
+                       "shell-shape-guard.py"),
         "UserPromptSubmit": ("reread-guard.py", "mail-doorbell.py"),
         "SessionStart": ("session-start.py",),
         "SubagentStart": ("session-start.py",),
@@ -64,14 +65,17 @@ _PLAN = {
     "copilot": {
         "sessionStart": ("session-start.py",),
         "subagentStart": ("session-start.py",),
-        "preToolUse": ("reread-guard.py", "mail-doorbell.py", "git-identity-guard.py"),
+        "preToolUse": ("reread-guard.py", "mail-doorbell.py", "git-identity-guard.py", "shell-shape-guard.py"),
         "postToolUse": ("heartbeat.py",),
         "userPromptSubmitted": ("reread-guard.py",),
         "agentStop": ("mail-doorbell.py", "heartbeat.py", "owner-review-gate.py"),
         "subagentStop": ("mail-doorbell.py", "heartbeat.py", "owner-review-gate.py"),
     },
+    "codex": {      # its lease guard and Stop gate stay their own commands: each is approved by its definition
+        "PreToolUse": ("git-identity-guard.py", "shell-shape-guard.py"),
+    },
     "agy": {
-        "PreToolUse": ("reread-guard.py",),
+        "PreToolUse": ("reread-guard.py", "git-identity-guard.py", "shell-shape-guard.py"),
         "PreInvocation": ("session-start.py", "mail-doorbell.py"),
         "PostToolUse": ("heartbeat.py",),
         "Stop": ("heartbeat.py", "owner-review-gate.py"),
@@ -87,6 +91,8 @@ def _merge(into, item):
     for key, value in item.items():
         if key not in into or into[key] == value:
             into[key] = value
+        elif key in ("decision", "permissionDecision") and "deny" in (into[key], value):
+            into[key] = "deny"      # joined text ("allow\ndeny") is a decision no host reads
         elif isinstance(into[key], dict) and isinstance(value, dict):
             _merge(into[key], value)
         elif isinstance(into[key], list) and isinstance(value, list):

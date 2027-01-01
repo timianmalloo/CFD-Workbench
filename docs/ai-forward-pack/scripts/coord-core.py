@@ -20,6 +20,7 @@ import hashlib
 import json
 import math
 import os
+import posixpath
 import re
 import stat
 import statistics
@@ -187,10 +188,26 @@ def _norm(p):
     return str(p).replace("\\", "/").replace("**", "*")
 
 
+def _spell(pattern):
+    """One spelling per repo-relative pattern: `./a`, `a//b`, `x/../a` and `a/` name what `a` names.
+
+    Two spellings of one path were two leases, and both sessions were told `granted` (revision 124)."""
+    text = _norm(pattern)
+    if not text:
+        return text
+    text = posixpath.normpath(text)
+    return "*" if text == "." else text
+
+
+def _fold_case(text):
+    """`SRC/` and `src/` are one folder on Windows and macOS. A Linux tree may hold both."""
+    return text.lower() if os.name == "nt" or sys.platform == "darwin" else text
+
+
 def _literal_segments(pattern):
     """The leading path segments of a pattern that contain no wildcard."""
     segs = []
-    for seg in _norm(pattern).split("/"):
+    for seg in _spell(pattern).split("/"):
         if any(ch in seg for ch in "*?["):
             break
         segs.append(seg)
@@ -209,7 +226,7 @@ def overlaps(a, b):
       upgrade trigger: the first refusal a human calls wrong, or Phase 3's artifact-class
       registry introducing nested patterns.
     """
-    na, nb = _norm(a), _norm(b)
+    na, nb = _fold_case(_spell(a)), _fold_case(_spell(b))
     if na == nb:
         return True
     if fnmatch.fnmatch(nb, na) or fnmatch.fnmatch(na, nb):
@@ -219,9 +236,24 @@ def overlaps(a, b):
     return sa[:n] == sb[:n]
 
 
+def _covers_whole(outer, inner):
+    """Is EVERY path `inner` can name inside `outer`? An overlap is not enough to carve a claim out:
+    `src/**` minus `src/a.py` still holds the rest of `src/*`. Unsure answers no, which refuses."""
+    if outer == inner:
+        return True
+    if not any(ch in outer for ch in "*?["):
+        return inner.startswith(outer + "/")
+    if any(ch in outer for ch in "?[") and any(ch in inner for ch in "*?["):
+        return False
+    return fnmatch.fnmatchcase(inner, outer)
+
+
 def excepted(lease, path):
     """Is `path` carved out of this lease by its `except` list (claim --except, class CTX-R)?"""
-    return any(overlaps(e, path) for e in lease.get("except", ()))
+    inner = _fold_case(_spell(path))
+    parts = inner.split("/")
+    whole = ["/".join(parts[:n]) for n in range(len(parts), 0, -1)]      # the path, then each folder above it
+    return any(_covers_whole(_fold_case(_spell(e)), name) for e in lease.get("except", ()) for name in whole)
 
 
 def lease_covers(lease, path):
@@ -232,16 +264,16 @@ def lease_covers(lease, path):
 # --- the record -------------------------------------------------------------
 
 def make_event(kind, session, agent, wi, path, at, ttl=TTL_DEFAULT, seq=None, excepts=None):
-    first = next((seg for seg in _norm(path).split("/") if seg not in (".", "")), "")
+    first = next((seg for seg in _spell(path).split("/") if seg not in (".", "")), "")
     if first == COORD_DIRNAME:
         raise CoordError("COORD-CLAIM-SELF",
                          "a claim over the coordination record itself is refused")
     event = {"kind": kind, "session": session, "agent": agent, "wi": wi,
-             "path": _norm(path), "at": float(at)}
+             "path": _spell(path), "at": float(at)}
     if kind == "claim":
         event["ttl"] = float(ttl)
         if excepts:
-            event["except"] = [_norm(e) for e in excepts]
+            event["except"] = [_spell(e) for e in excepts]
     if seq is not None:
         event["seq"] = int(seq)
     return event
@@ -332,14 +364,17 @@ def read_events(root):
         return events, errors, files
     for logfile in sorted(p for p in logdir.iterdir() if p.match("*.jsonl")):   # CTRL-G: iterdir raises
         files += 1
-        with open(logfile, "r", encoding="utf-8") as fh:
+        with open(logfile, "rb") as fh:
             for lineno, line in enumerate(fh, start=1):
                 if not line.strip():
                     continue
                 try:
-                    events.append(json.loads(line))
-                except json.JSONDecodeError as exc:
-                    errors.append("{}:{}: {}".format(logfile.name, lineno, exc.msg))
+                    row = json.loads(line.decode("utf-8"))
+                    if not isinstance(row, dict):
+                        raise ValueError("not an object")
+                    events.append(row)
+                except ValueError as exc:       # JSONDecodeError and UnicodeDecodeError are both one
+                    errors.append("{}:{}: {}".format(logfile.name, lineno, getattr(exc, "msg", None) or exc))
     events.sort(key=lambda e: (e.get("at", 0.0), e.get("session", ""), e.get("seq", 0)))
     return events, errors, files
 
@@ -356,7 +391,7 @@ def fold(events, now):
         if ident in seen:            # F9: a retried tool call must not take a second lease
             continue
         seen.add(ident)
-        key = (event.get("path"), event.get("session"))
+        key = (_fold_case(_spell(event.get("path") or "")), event.get("session"))
         if event.get("kind") == "claim":
             leases[key] = {"path": event["path"], "session": event["session"],
                            "agent": event.get("agent", event["session"]),
@@ -370,7 +405,9 @@ def fold(events, now):
 
 # --- the decision -----------------------------------------------------------
 
-def check(root, path, me, now, covers=None):
+def check(root, path, me, now, covers=None, excepts=()):
+    """May `me` hold `path`, less the claimant's own `excepts`, now? A peer lease that lies wholly inside an
+    exception is no conflict: the claim leaves it to the peer."""
     if not me:
         return {"decision": "not_checked", "path": path, "files_scanned": 0,
                 "events_scanned": 0, "code": "COORD-NOT-CHECKED-IDENTITY",
@@ -392,7 +429,8 @@ def check(root, path, me, now, covers=None):
                 "reason": "0 files scanned - there is no record here, so nothing was checked"}
 
     for lease in fold(events, now).values():
-        if lease["session"] != me and (covers or lease_covers)(lease, path):
+        if lease["session"] != me and (covers or lease_covers)(lease, path) \
+                and not excepted({"except": excepts}, lease["path"]):
             return {"decision": "deny", "path": path, "files_scanned": files,
                     "events_scanned": len(events), "code": "COORD-REFUSED",
                     "holder": lease["agent"], "session": lease["session"],
@@ -401,6 +439,30 @@ def check(root, path, me, now, covers=None):
 
     return {"decision": "allow", "path": path, "files_scanned": files,
             "events_scanned": len(events), "code": None, "reason": ""}
+
+
+def settle_claim(root, event):
+    """Read the record again after a claim is appended; withdraw it when another live lease overlaps.
+
+    `check` and `append_event` are two steps with no lock between them, so two sessions can both pass the
+    check. Each one appends BEFORE it reads again, so at least one of them sees the other. Both may see
+    each other and both withdraw: that costs a retry, a double grant costs a merge. Ordering the two by
+    `at` would not do, because the earlier claim can be the later append.
+    The withdrawal is a release, so it also ends a lease this session already held on the same path.
+    """
+    decision = check(root, event["path"], event["session"], event["at"], excepts=event.get("except", ()))
+    if decision["decision"] == "allow":
+        return decision
+    append_event(root, make_event("release", event["session"], event["agent"], event["wi"],
+                                  event["path"], event["at"]))
+    if decision["decision"] == "deny":
+        decision.update(code="COORD-CLAIM-RACED",
+                        reason="both sessions claimed at the same moment; your claim was withdrawn and "
+                               "you hold no lease on this pattern",
+                        remedy="wait a few seconds and claim again; the other claim may be withdrawn too")
+    else:
+        decision["reason"] += "; your claim was withdrawn and you hold no lease on this pattern"
+    return decision
 
 
 def _safe(value, limit=200):
@@ -431,8 +493,9 @@ def render(decision):
         return ("REFUSED  {path}\n"
                 "  held by   {holder} - {wi} - expires in {expires_in}s\n"
                 "  because   {reason}\n"
-                "  remedy    wait, claim a disjoint subset, or record a block on {wi}"
-                ).format(**decision)
+                "  remedy    {remedy}"
+                ).format(**dict({"remedy": "wait, claim a disjoint subset, or record a block on "
+                                           + decision["wi"]}, **decision))
     return ("NOT CHECKED  {path}\n"
             "  held by   unknown - this check did not run\n"
             "  because   {reason}\n"
@@ -467,7 +530,8 @@ def append_decision(root, session, agent, path, decision, hook_context=None):
     # never "denied". The store is read by humans in `tail`, and the vocabulary is the
     # same one the refusal itself uses.
     kind = {"allow": "allowed", "deny": "refused",
-            "not_checked": "not_checked"}.get(decision.get("decision"), "unknown")
+            "not_checked": "not_checked",
+            "not_honoured": "refusal-not-honoured"}.get(decision.get("decision"), "unknown")
     record = {"kind": kind,
               "session": session or "anon", "agent": agent or "anon",
               "wi": decision.get("wi", ""), "path": _norm(path),
@@ -491,6 +555,37 @@ def append_decision(root, session, agent, path, decision, hook_context=None):
             os.close(fd)
     except Exception:  # skip-ok: bookkeeping append; a failure must not change the verdict it records
         pass    # never let a bookkeeping failure change a verdict
+
+
+def note_unhonoured_refusals(root, session, agent, files, host=""):
+    """After a write tool FINISHED: a path whose last verdict is `refused` was written anyway.
+
+    The ledger says what this hook answered, not what the host did with it (class HOST-R). The row makes
+    the difference visible. It is written once per refusal, because it becomes the path's last verdict.
+    """
+    wanted = {_norm(path) for path in files}
+    if not wanted:
+        return []
+    try:
+        with open(Path(root) / "decisions" / "{}.jsonl".format(session), "rb") as fh:
+            fh.seek(max(0, os.fstat(fh.fileno()).st_size - 65536))      # the last ~300 verdicts: this call's is newest
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+    last = {}
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        # Only the write hook's own rows: a refused `claim` or `check` is no refused write.
+        if isinstance(row, dict) and row.get("path") in wanted and "hook_host" in row:
+            last[row["path"]] = row.get("kind")
+    ignored = sorted(path for path, kind in last.items() if kind == "refused")
+    for path in ignored:
+        append_decision(root, session, agent, path,
+                        {"decision": "not_honoured", "code": "COORD-REFUSAL-NOT-HONOURED"}, {"hook_host": host})
+    return ignored
 
 
 def read_decisions(root):
@@ -2063,6 +2158,11 @@ _WRITE_TOOLS = {"edit", "create", "write", "apply_patch", "str_replace", "search
                 "notebookedit", "edit_file", "write_file", "write_to_file",
                 "replace_file_content", "multi_replace_file_content"}
 _PATH_KEYS = ("file_path", "path", "filePath", "notebook_path", "target_file", "TargetFile")
+# HOST-V: Antigravity's write tools and the argument that names each one's target. 1.6.5 had renamed them
+# (observed 2026-12-30); the older names stay for older installs. The generated matcher is built from this
+# table, so a tool the parser knows cannot be missing from the matcher.
+_AGY_TARGETS = {"edit_file": "Path", "write_file": "Path", "write_to_file": "TargetFile",
+                "replace_file_content": "TargetFile", "multi_replace_file_content": "TargetFile"}
 
 # CAPABILITY, NOT MEASUREMENT (class CTX-H, proposal P3).
 #
@@ -2096,7 +2196,9 @@ HARNESS_STATUS = {
                "runtime has moved since, so current enforcement requires a fresh version-"
                "bound qualification. RESIDUAL from the historical proof: Copilot fails OPEN "
                "on a 30s hook timeout, so a hung hook allows; the measured historical check "
-               "was 63ms p95 and the commit floor backs it.",
+               "was 63ms p95 and the commit floor backs it. On 1.0.98 (2026-12-30) the nested "
+               "reply was ignored; the reply is now top-level. For the installed version run "
+               "harness-eval.py status.",
     },
 }
 
@@ -2157,6 +2259,17 @@ def _relativise(path, repo, cwd=None):
                 prefix = b.rstrip("/") + "/"
                 if candidate.lower().startswith(prefix.lower()):
                     return candidate[len(prefix):]
+    return text
+
+
+def claim_path(path, repo, cwd):
+    """The repo-relative spelling of a path a person typed for `claim`, `release` or `check`. A relative path
+    is relative to the top of the checkout, from any folder: a lease must not depend on where it was typed."""
+    absolute = str(path or "").startswith(("/", "\\")) or os.path.isabs(str(path or ""))
+    text = _spell((_relativise(path, repo, checkout_top(cwd)) if absolute else path) or "")
+    if not text or text.startswith(("../", "/")) or text == ".." or re.match(r"[A-Za-z]:", text):
+        raise CoordError("COORD-CLAIM-OUTSIDE", "{} is not a path in this repository's checkout, so no lease can "
+                         "cover it; give it relative to the top of the checkout".format(_safe(path, 200)))
     return text
 
 
@@ -2396,13 +2509,15 @@ def parse_hook_request(event, repo, host=None, cwd=None):
         args = call.get("args")
         if not isinstance(args, dict):
             raise ValueError("invalid native arguments")
-        if call.get("name") in ("write_to_file", "replace_file_content", "multi_replace_file_content"):
-            if not isinstance(args.get("TargetFile"), str) or not args["TargetFile"]:
+        name = call.get("name")
+        key = _AGY_TARGETS.get(name) if isinstance(name, str) else None
+        if key:
+            if not isinstance(args.get(key), str) or not args[key]:
                 raise ValueError("native write has no target")   # nothing to judge: no decision
-            if not Path(args["TargetFile"]).is_absolute():
-                raise UnreadableWrite("native TargetFile must be absolute; hook cwd is not the tool resolver")
+            if not Path(args[key]).is_absolute():
+                raise UnreadableWrite("native {} must be absolute; hook cwd is not the tool resolver".format(key))
         # Native tool schemas, not generic aliases, choose the authoritative path.
-        event = {"tool_name": call.get("name"), "tool_input": {"file_path": args.get("TargetFile")}}
+        event = {"tool_name": name, "tool_input": {"file_path": args.get(key) if key else None}}
     if host in ("grok", "agy") and (not isinstance(event.get("tool_name"), str)
             or not event["tool_name"] or not isinstance(event.get("tool_input"), dict)):
         raise ValueError("invalid native tool call")
@@ -2524,6 +2639,8 @@ def detect_harness(event):
     if isinstance(event, dict) and isinstance(event.get("input"), dict) \
             and "toolCalls" in event["input"]:
         return "copilot"
+    if isinstance(event, dict) and "toolName" in event and "toolArgs" in event:
+        return "copilot"
     return "claude"
 
 
@@ -2547,15 +2664,15 @@ def hook_decision_of(response):
 def hook_response_is_valid(response, harness):
     """Does this response match the envelope that harness actually reads?
 
-    Copilot consumes the Claude plugin format, and the recorded corpus does not show the
-    response shape -- so both adapters emit the Claude envelope and this returns True for
-    both. That is a DELIBERATE, RECORDED assumption, not a verified fact: it is exactly
-    what a live Copilot deny would confirm or refute (H13).
+    Copilot reads the decision at the TOP level. The assumption that it also honours the
+    nested Claude envelope (H13) was refuted live on Copilot CLI 1.0.98, 2026-12-30: the
+    nested form alone let the write through (docs/proof/harness-evals/deny-shapes-2026-12-30.md).
     """
     if not isinstance(response, dict):
         return False
-    if harness == "copilot" and not response:
-        return True
+    if harness == "copilot":
+        return not response or (response.get("permissionDecision") in ("allow", "deny", "ask")
+                                and isinstance(response.get("permissionDecisionReason"), str))
     block = response.get("hookSpecificOutput")
     if not isinstance(block, dict):
         return False
@@ -2576,10 +2693,13 @@ def hook_response(decision, reason, host=None):
         return "{}"
     if host in ("grok", "agy"):
         return json.dumps({"decision": decision, "reason": reason})
-    return json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": decision,
-        "permissionDecisionReason": reason}})
+    verdict = {"permissionDecision": decision, "permissionDecisionReason": reason}
+    nested = {"hookSpecificOutput": dict(verdict, hookEventName="PreToolUse")}
+    if host == "copilot":
+        # The top-level pair is the one Copilot CLI honours. The nested one stays for the plugin's
+        # Claude-format events, whose reply shape has not been observed.
+        return json.dumps(dict(verdict, **nested))
+    return json.dumps(nested)
 
 
 def no_decision(host=None):
@@ -2624,10 +2744,14 @@ def cmd_hook(root, session, agent, now, stdin_text, repo=None, host=None, cwd=No
     refused the whole batch is refused. A false refusal costs a message; a false grant costs
     a merge.
     """
+    reply = host        # whose reply shape to use; an entry without --host may still be Copilot's
     try:
         event = json.loads(stdin_text or "")
         if not isinstance(event, dict):
             raise ValueError("payload is not an object")
+        if host is None and detect_harness(event) == "copilot":
+            reply = "copilot"
+            host = "copilot" if "toolArgs" in event else None
         if host == "copilot":
             payload = event.get("input") if isinstance(event.get("input"), dict) else event
             tool_cwd = payload.get("cwd")
@@ -2651,23 +2775,23 @@ def cmd_hook(root, session, agent, now, stdin_text, repo=None, host=None, cwd=No
                              "  because   this session works in a linked worktree and the path is in"
                              " the primary checkout, the Leader's fast-forward target\n"
                              "  remedy    write it in your own tree; the primary receives work by merge"
-                             .format(_safe(str(exc), 300)), host)
+                             .format(_safe(str(exc), 300)), reply)
     except OutsideCheckout as exc:
         reason = "the write target is outside this repository's checkouts ({})".format(_safe(str(exc), 300))
         if exc.via_alias:
-            return _not_checked(reason, host, refuse=True)
+            return _not_checked(reason, reply, refuse=True)
         # WT-E: no lease can cover a path outside every checkout, so this hook has no opinion.
         # `ask` overrode the session's own permission mode on every write to user memory or a
         # scratchpad; `allow` would grant a write anywhere on disk. No decision defers to the
         # mode -- on every host (HOST-P).
-        return no_decision(host)
+        return no_decision(reply)
     except UnreadableWrite as exc:
-        return _not_checked("unreadable patch ({})".format(_safe(str(exc), 300)), host, refuse=True)
+        return _not_checked("unreadable patch ({})".format(_safe(str(exc), 300)), reply, refuse=True)
     except Exception as exc:
-        return _not_checked("unreadable hook payload ({})".format(exc.__class__.__name__), host)
+        return _not_checked("unreadable hook payload ({})".format(exc.__class__.__name__), reply)
 
     if not calls:
-        return _not_checked("the payload matched no known harness envelope", host)
+        return _not_checked("the payload matched no known harness envelope", reply)
 
     # The PARSER normalises the envelope; the POLICY lives here. Reads are parallel and
     # writes serialize, so a `view` of a leased artifact is allowed -- refusing reads would
@@ -2675,8 +2799,9 @@ def cmd_hook(root, session, agent, now, stdin_text, repo=None, host=None, cwd=No
     paths = [p for name, p in calls if p and str(name).lower() in _WRITE_TOOLS]
     if not paths:
         # G2: powershell, view, grep -- 26,210 of the recorded Copilot invocations are
-        # `powershell` alone. A call that carries no path, or only reads one, is allowed.
-        return hook_response("allow", "coordination: no write to a coordinated path", host)
+        # `powershell` alone. A call that carries no path, or only reads one, is not ours to
+        # judge: `allow` would approve a shell command that the user's own mode would ask about.
+        return no_decision(reply)
 
     worst = None
     native = host is not None or any(str(name).lower() == "apply_patch" for name, _ in calls)
@@ -2684,12 +2809,11 @@ def cmd_hook(root, session, agent, now, stdin_text, repo=None, host=None, cwd=No
     for path in paths:
         bad = _reject_path(str(path))                   # B4 tampering
         if bad:
-            return _not_checked(bad, host, refuse=True)
+            return _not_checked(bad, reply, refuse=True)
         # B4 spoofing: identity is the ENVIRONMENT's, never the payload's sessionId.
         decision = check(root, str(path), session, now, covers=covers)
         append_decision(root, session, agent, path, decision,
-                        {"hook_host": host, "hook_cwd": str(Path(cwd or repo or root).resolve())}
-                        if host else None)
+                        {"hook_host": host or "", "hook_cwd": str(Path(cwd or repo or root).resolve())})
         if decision["decision"] == "deny":
             worst = decision
             break                                       # the batch is already refused
@@ -2698,10 +2822,10 @@ def cmd_hook(root, session, agent, now, stdin_text, repo=None, host=None, cwd=No
 
     if worst is None:
         return hook_response("allow", "coordination: {} path(s) free or mine"
-                             .format(len(paths)), host)
+                             .format(len(paths)), reply)
     if worst["decision"] == "not_checked":
-        return _not_checked(render(worst), host)
-    return hook_response("deny", render(worst), host)
+        return _not_checked(render(worst), reply)
+    return hook_response("deny", render(worst), reply)
 
 
 def cmd_precommit(root, repo, session, agent, now):
@@ -3678,7 +3802,9 @@ def cmd_metrics(root, repo, as_json):
     wt4 = wt4_exception_rate(root)
     leader = leader_metrics(read_events(root)[0])
     requests = request_metrics(root, checkout_top(os.getcwd()), time.time())   # WT-A
+    ignored = sum(1 for d in decisions if d.get("kind") == "refusal-not-honoured")
     payload = {"decisions": len(decisions), "allowed": allowed, "refused": refused,
+               "refusals_not_honoured": ignored,
                "not_checked": unchecked, "edits_under_lease_pct": pct,
                "unique_commits": unique, "unique_commits_reason": unique_reason,
                "wt4": wt4,
@@ -3693,6 +3819,7 @@ def cmd_metrics(root, repo, as_json):
     print("decisions        {}".format(payload["decisions"]))
     print("  allowed        {}".format(allowed))
     print("  refused        {}".format(refused))
+    print("  not honoured   {}   (refused, and the host wrote the file anyway: run harness-eval.py)".format(ignored))
     print("  not checked    {}".format(unchecked))
     print("edits under a held lease   {}".format(
         "{}%".format(pct) if pct is not None else "no decisions recorded - nothing to rate"))
@@ -5004,8 +5131,9 @@ def native_hook_config(host):
         command = ("git -c alias.aif-hook=!sh aif-hook docs/ai-forward-pack/hooks/run-hook.sh "
                    "--caller-cwd ../scripts/coord-core.py hook --host " + host)
     matcher = {"codex": "apply_patch", "claude": "Write|Edit|MultiEdit|NotebookEdit",
-               "grok": "Write|Edit|MultiEdit|NotebookEdit|write_file|edit_file|search_replace",
-               "agy": "write_to_file|replace_file_content|multi_replace_file_content"}[host]
+               # HOST-V: Grok 1.0.122 writes a new file with `write` (seen live 2026-12-31); matchers are case-sensitive.
+               "grok": "Write|Edit|MultiEdit|NotebookEdit|write|write_file|edit_file|search_replace",
+               "agy": "|".join(_AGY_TARGETS)}[host]
     entries = [{"matcher": matcher, "hooks": [{"type": "command", "command": command, "timeout": 5}]}]
     if host == "agy":
         return {"ownership-guard": {"enabled": True, "PreToolUse": entries}}
@@ -5191,6 +5319,15 @@ def main(argv=None):
     if args.cmd == "request":
         return cmd_request(root, args.request_action, now, session, agent, args, repo=tree)
 
+    if args.cmd in ("check", "claim", "release"):
+        try:
+            args.path = claim_path(args.path, repo, os.getcwd())
+            if args.cmd == "claim":
+                args.excepts = [claim_path(e, repo, os.getcwd()) for e in args.excepts or ()]
+        except CoordError as exc:
+            print("{}: {}".format(exc.code, exc), file=sys.stderr)
+            return 2
+
     if args.cmd == "check":
         decision = check(root, args.path, session, now)
         append_decision(root, session, agent, args.path, decision)
@@ -5247,7 +5384,7 @@ def main(argv=None):
                   "  a genuinely long edit passes --long-edit <reason>".format(
                       args.ttl, TTL_CAP, TTL_DEFAULT), file=sys.stderr)
             return 3
-        decision = check(root, args.path, session, now)
+        decision = check(root, args.path, session, now, excepts=args.excepts)
         if decision["decision"] == "deny":
             append_decision(root, session, agent, args.path, decision)
             print(render(decision))
@@ -5258,20 +5395,28 @@ def main(argv=None):
             if args.long_edit:
                 event["long_edit"] = args.long_edit
             append_event(root, event)
+            decision = settle_claim(root, event)
         except CoordError as exc:
             print("{}: {}".format(exc.code, exc), file=sys.stderr)
             return 2
+        if decision["decision"] != "allow":
+            append_decision(root, session, agent, args.path, decision)
+            print(render(decision))
+            return EXIT[decision["decision"]]
         print("granted  {}  {}".format(args.path, args.wi))
         return 0
 
     if args.cmd == "release":
+        mine = {k: v for k, v in fold(read_events(root)[0], now).items() if k[1] == session}
+        held = (_fold_case(args.path), session) in mine
         try:
             append_event(root, make_event("release", session, agent, args.wi,
                                           args.path, now))
         except CoordError as exc:
             print("{}: {}".format(exc.code, exc), file=sys.stderr)
             return 2
-        print("released {}".format(args.path))
+        print("released {}".format(args.path) if held else "not held {} - nothing was released; you hold: {}".format(
+            args.path, ", ".join(sorted(_safe(v["path"]) for v in mine.values())) or "no lease"))
         return 0
 
     if args.cmd == "session" and args.action == "heartbeat":

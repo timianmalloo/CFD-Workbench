@@ -1,0 +1,40 @@
+# Every commit of a push to main and of a pull request, and the text of pull requests, comments and reviews (PUSH-RANGE).
+# It speaks after the publication: the pre-push hook (tools/hooks/pre-push) is the control, this run is the proof.
+name: range
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+permissions:
+  contents: read
+jobs:
+  range:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30   # an ordinary push takes seconds; the whole history (a forced push) took 10 minutes on the laptop
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: The object of a pushed tag (the checkout keeps only its commit)
+        if: github.ref_type == 'tag'
+        run: git fetch --force origin "$GITHUB_REF:$GITHUB_REF" main:refs/remotes/origin/main
+      - name: Nothing private and nothing large in any commit
+        env:
+          # The secret CFD_PII_NAMES (accounts and computers, with commas) feeds the variable CFD_PII_HOSTNAMES, the older name that
+          # tools/check-proof-pii.py reads too. The output never prints a name.
+          CFD_PII_HOSTNAMES: ${{ secrets.CFD_PII_NAMES }}
+        run: python3 tools/check-push-range.py --ci

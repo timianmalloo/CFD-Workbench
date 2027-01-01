@@ -28,6 +28,7 @@ public static class RunFromProductTests
         DesktopChecks.Check("RunFromProduct_Qualified_FactoryBuildsSubstrate_SealedSectionRecord", CheckQualified);
         DesktopChecks.Check("RunArea_RetentionNote_StatedWhenTheRunTrimmed_NotRepeated", CheckRetentionNote);
         DesktopChecks.Check("RunFromProduct_WingChoice_StagesTheStructuredWing_RecordHasNoSection", CheckWingChoice);
+        DesktopChecks.Check("RunArea_SquaredTip_TheButtonNamesIt_AndOnlyThatStartsTheSolve", CheckSquaredTip);
         DesktopChecks.Check("RunFromProduct_Running_ProgressLineShows_ThenGoes", CheckProgressLine);
         DesktopChecks.Check("RunFromProduct_LeavingTheFoil_AsksFirst_StopEndsAndRecordsTheRun", CheckLeaveWhileRunning);
         DesktopChecks.Check("RunFromProduct_CloseWindow_StopThenDiscard_Closes_SecondCloseAsksNothing", CheckCloseWhileRunning);
@@ -725,6 +726,53 @@ public static class RunFromProductTests
             controller.Dispose();
         }
     }
+
+    /// <summary>
+    /// FR-200, Ruling 436: the wing whose tip the mesh would square off by 4.6 mm has one start, the button that names it; the 2D section has the
+    /// plain one. Pressed, the run is solved with the consent on its record, and the list says what it was solved on.
+    /// </summary>
+    private static void CheckSquaredTip()
+    {
+        var (controller, _, window, view) = Open();
+        try
+        {
+            Pump(controller.OpenFoilAsync(SquaredTipFoil(), "low sweep"));
+            // One that solves: of a run that ended at its mesh nothing is said that begins with Solved.
+            view.SubstrateFactory = new StubSubstrateFactory(new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(TestTemp.NewDirectory("squared-tip-"), cancelDuringSolve: false, writeValidOutputsOnSolve: true));
+            view.RefreshFromController();
+            Settle(window);
+            var button = Need<Button>(view, "RunButton");
+            Require((string)button.Content! == "Run", "the 2D section has the plain start");
+            Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 1;
+            Require(Need<TextBlock>(view, "RunProgressText") is { IsVisible: true, Text: WingShapeCopy.Measuring }, "the tip is being compared and nothing says so: " + Text(view, "RunProgressText"));
+            WaitFor(window, () => (string)button.Content! == "Solve with a squared tip, 4.6 mm from your design", "the button does not name the squared tip: " + button.Content);
+            Require(!Need<TextBlock>(view, "RunProgressText").IsVisible, "the line goes when the answer is there");
+            Require(Avalonia.Automation.AutomationProperties.GetName(button) == (string)button.Content!, "its spoken name is the same");
+            Require(controller.ReadCfdLedger().Runs.Count == 0, "no run yet");
+            Click(button);
+            DesktopChecks.PumpToCompletion(RunEnds(), "the run of the squared tip", TimeSpan.FromSeconds(30));
+            Settle(window);
+            var run = controller.ReadCfdLedger().Runs[^1].Run;
+            Require(WingShapeRule.Accepted(run) && run.Events[^1].Code != WingShapeRule.RefusalCode, "the person's choice is on the record: " + run.Events[^1].Reason);
+            view.RefreshFromController();
+            view.SelectRun(run.RunId);
+            Settle(window);
+            Require(Need<TextBlock>(view, "ShapeLineText") is { IsVisible: true, Text: "Solved on a squared tip, 4.6 mm from the design." }, "the run says what it was solved on: " + Text(view, "ShapeLineText"));
+        }
+        finally
+        {
+            window.Close();
+            controller.Dispose();
+        }
+
+        async Task RunEnds()
+        {
+            while (controller.CfdRunInProgress || controller.ReadCfdLedger().Runs.Count == 0) await Task.Delay(10);
+        }
+    }
+
+    private static byte[] SquaredTipFoil([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "mesh-wings", "LowSweepHighCamber.foil"));
 
     private static void CheckProgressLine()
     {

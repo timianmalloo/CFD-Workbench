@@ -119,6 +119,8 @@
                 <TextBlock x:Name="ConvergedLabelText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource InkBrush}" />
               </Border>
+              <TextBlock x:Name="ShapeLineText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource InkBrush}" />
             </StackPanel>
           </Border>
 

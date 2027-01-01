@@ -668,6 +668,12 @@ public static class DisciplinePresets
         _ => "Open class"
     };
 
+    // The goal has one provenance triple for both fields. Keep partial defaults distinct even
+    // when an explicit value happens to equal the default. Provenance is outside GoalContentHash.
+    public static readonly FieldProvenance DefaultWater = new("Defaulted", "Verified", "Default salt water at 15 °C");
+    public static readonly FieldProvenance DefaultWaterKind = new("Defaulted", "Verified", "Default salt water, stated temperature");
+    public static readonly FieldProvenance DefaultWaterTemperature = new("Defaulted", "Verified", "Stated water kind, default 15 °C");
+
     /// <summary>Builds a fully hashed immutable <see cref="GoalStateVersion"/> from resolved preset + overrides.</summary>
     public static GoalStateVersion BuildGoalState(
         string goalStateId,
@@ -698,12 +704,12 @@ public static class DisciplinePresets
             : preset.DefaultFrontWingLoadN;
 
         var resolvedWater = water ?? DefaultSaltWater15C;
-        var resolvedWaterProv = waterProvenance ?? new FieldProvenance(
+        var resolvedWaterProv = waterProvenance ?? (water is null ? DefaultWater : new FieldProvenance(
             "Stated",
             "Verified",
             resolvedWater.SalinityGPerKg > 0
                 ? $"User selection (Salt · {resolvedWater.TemperatureC:0.#} °C)"
-                : $"User selection (Fresh · {resolvedWater.TemperatureC:0.#} °C)");
+                : $"User selection (Fresh · {resolvedWater.TemperatureC:0.#} °C)"));
 
         double href = hRefMeters ?? preset.DefaultHRefMeters;
         double depthMin = Math.Min(preset.DefaultDepthMinMeters, href);

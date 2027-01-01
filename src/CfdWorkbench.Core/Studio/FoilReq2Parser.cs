@@ -1140,9 +1140,8 @@ public static class FoilReq2Validator
 
         double pAtm = doc.Water.PAtm is { } pQty && pQty.TryToPa(out double pa) ? pa : DisciplinePresets.StandardAtmospherePa;
         double hRef = doc.Water.DepthRef is { } dQty && dQty.TryToMeters(out double dm) ? dm : 0.45;
-        double pv = string.Equals(doc.Water.Kind, "salt", StringComparison.OrdinalIgnoreCase)
-            ? DisciplinePresets.DefaultSaltWater15C.Pv
-            : DisciplinePresets.DefaultFreshWater15C.Pv;
+        if (!doc.Water.Temp.TryToCelsius(out double temp) || temp is < 0 or > 50) return null;
+        double pv = doc.Water.ToWaterRecord().Pv;
         double q = 0.5 * rho * vMps * vMps;
         return (pAtm + rho * GoalStateVersion.StandardGravity * hRef - pv) / q;
     }

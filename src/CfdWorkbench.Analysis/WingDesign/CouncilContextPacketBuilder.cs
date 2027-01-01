@@ -137,7 +137,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         }).ToList();
 
         var prior = WingfoilOutlineCatalog.ComputeBenchmarkSizingPrior(brief.Discipline,
-            Math.Max(45.0, brief.LoadN / 9.80665 - 8.0), 8.0, brief.OperatingTargets[0].SpeedKn, brief.AspectRatio);
+            Math.Max(45.0, brief.LoadN / 9.80665 - 8.0), 8.0, brief.OperatingTargets[0].SpeedKn, brief.AspectRatio, water: brief.Water);
         var outlines = WingfoilOutlineCatalog.All.Select(p => (object?)new List<object?>
         {
             p.Id, p.Outline.ToString(), p.Arch.ToString(), p.AspectRatioMin, p.AspectRatioMax,
