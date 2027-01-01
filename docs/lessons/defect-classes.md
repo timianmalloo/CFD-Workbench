@@ -5286,6 +5286,11 @@ checks every retained size against its log and matches each trace mesh to its wa
   formula planted. A third read found the money open again (an early output count beside a closing event without one), so a door was not
   enough: the settlement now takes a type that only the closing event can make, and early counts have a type of their own. `CouncilWire_*`
   goes through every provider, every set of counts and every end in one table: a new provider is a new row, not a new door.
+- **Again, 2027-01-01.** A fourth read found five more. Two have one shape: the last word won, where the worst word must win. A later lower count
+  freed money, and a record that could not be read counted as an empty one. So the counts only rise (`LlmTally`), and an unread record has
+  its own value (null), which ends a preview and a start. A paid answer was lost by what came after it: the
+  connection, a cancellation, or another run on the same engine. `CouncilSequence_*` in `MultiModelRigorCouncilTests.Faults.cs`
+  plays each for every provider.
 
 
 ## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE

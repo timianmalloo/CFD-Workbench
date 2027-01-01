@@ -49,22 +49,20 @@ public sealed class LlmWire
 
     public bool HasUsage(JsonElement element) => Usage(element) != null;
 
-    /// <summary>What <paramref name="element"/> reports, over what was known before it.</summary>
-    public EarlyCounts Early(JsonElement element, EarlyCounts before) => Usage(element) is { } usage
-        ? new(Count(usage, input) ?? before.Input, Count(usage, output) ?? before.Output, Count(usage, thinking) ?? before.Thinking) : before;
-
-    /// <summary>
-    /// The usage of a finished request, from the closing event alone. Null when that event leaves out a count of what was
-    /// written, or names a count that has no price here: then nobody knows the cost, whatever was said before it.
-    /// </summary>
-    public ClosingUsage? Close(JsonElement closingEvent)
+    /// <summary>The usage of a reply that comes as one body: its only event is the closing one.</summary>
+    public ClosingUsage? Close(JsonElement body)
     {
-        if (Usage(closingEvent) is not { } usage || Count(usage, output) is not { } written) return null;
-        int? thought = Count(usage, thinking);
-        if (thinkingBeside && thought == null) return null;
-        if (unpriced.Any(name => usage.TryGetProperty(name, out var count) && count.ValueKind != JsonValueKind.Null && Count(usage, name) != 0)) return null;
-        return new ClosingUsage(Count(usage, input), written, thought, (long)written + (thinkingBeside ? thought!.Value : 0));
+        var tally = new LlmTally();
+        tally.Close(this, body);
+        return tally.Usage;
     }
+
+    /// <summary>What <paramref name="element"/> reports; null when it reports nothing.</summary>
+    internal (int? Input, int? Output, int? Thinking, bool Unpriced)? Counts(JsonElement element) => Usage(element) is { } usage
+        ? (Count(usage, input), Count(usage, output), Count(usage, thinking),
+            unpriced.Any(name => usage.TryGetProperty(name, out var count) && count.ValueKind != JsonValueKind.Null && Count(usage, name) != 0)) : null;
+
+    internal bool ThinkingBeside => thinkingBeside;
 
     private JsonElement? Usage(JsonElement element) => element.ValueKind == JsonValueKind.Object &&
         element.TryGetProperty(usageName, out var usage) && usage.ValueKind == JsonValueKind.Object ? usage : null;
@@ -77,11 +75,57 @@ public sealed class LlmWire
     }
 }
 
-/// <summary>What the closing event of one request reported. Only <see cref="LlmWire.Close"/> makes it.</summary>
+/// <summary>
+/// The counts of one request, over all events of its reply. A count never goes down: of two events that disagree the higher one
+/// stands, in whichever order they came, because the lower one would free money that may be spent.
+/// </summary>
+public sealed class LlmTally
+{
+    private int? input, output, thinking;
+    private bool unpriced, disagreed;
+
+    /// <summary>The highest counts so far, for the screen.</summary>
+    public EarlyCounts Highest => new(input, output, thinking);
+
+    /// <summary>
+    /// The usage of a finished request. Null when the last closing event leaves out a count of what was written, or when an event
+    /// names a count that has no price here: then nobody knows the cost, whatever was said before.
+    /// </summary>
+    public ClosingUsage? Usage { get; private set; }
+
+    /// <summary>Takes the counts of an event that does not close the reply.</summary>
+    public void Read(LlmWire wire, JsonElement element) => Raise(wire.Counts(element));
+
+    /// <summary>Takes the counts of a closing event.</summary>
+    public void Close(LlmWire wire, JsonElement closingEvent)
+    {
+        var counts = wire.Counts(closingEvent);
+        Raise(counts);
+        Usage = counts is { Output: not null } said && (said.Thinking != null || !wire.ThinkingBeside) && !unpriced
+            ? new ClosingUsage(said.Input == null ? null : input, output!.Value, thinking, (long)output.Value + (wire.ThinkingBeside ? thinking!.Value : 0), input ?? 0, disagreed) : null;
+    }
+
+    /// <summary>The reply goes on after an event that seemed to close it: its cost is open again.</summary>
+    public void Reopen() => Usage = null;
+
+    private void Raise((int? Input, int? Output, int? Thinking, bool Unpriced)? counts)
+    {
+        if (counts is not { } said) return;
+        unpriced |= said.Unpriced;
+        disagreed |= said.Input < input || said.Output < output || said.Thinking < thinking;
+        input = Higher(input, said.Input);
+        output = Higher(output, said.Output);
+        thinking = Higher(thinking, said.Thinking);
+    }
+
+    private static int? Higher(int? a, int? b) => a is { } x && b is { } y ? Math.Max(x, y) : a ?? b;
+}
+
+/// <summary>What the events of one finished request reported. Only <see cref="LlmTally"/> makes it.</summary>
 public sealed class ClosingUsage
 {
-    internal ClosingUsage(int? input, int output, int? thinking, long billedOutput) =>
-        (Input, Output, Thinking, BilledOutput) = (input, output, thinking, billedOutput);
+    internal ClosingUsage(int? input, int output, int? thinking, long billedOutput, int inputSeen, bool disagreed) =>
+        (Input, Output, Thinking, BilledOutput, InputSeen, Disagreed) = (input, output, thinking, billedOutput, inputSeen, disagreed);
 
     /// <summary>Null when the closing event leaves it out, which the interface of Anthropic allows.</summary>
     public int? Input { get; }
@@ -89,6 +133,10 @@ public sealed class ClosingUsage
     public int? Thinking { get; }
     /// <summary>All that is billed as output, thinking included.</summary>
     public long BilledOutput { get; }
+    /// <summary>The highest input count of any event; 0 when none gave one.</summary>
+    public int InputSeen { get; }
+    /// <summary>A count was lower in a later event than before it. The higher one stands here.</summary>
+    public bool Disagreed { get; }
 }
 
 /// <summary>
@@ -97,15 +145,18 @@ public sealed class ClosingUsage
 /// </summary>
 public sealed class CouncilSettlement
 {
-    private CouncilSettlement(decimal dollars, bool inputIsBound) => (Dollars, InputIsBound) = (dollars, inputIsBound);
+    private CouncilSettlement(decimal dollars, bool inputIsBound, bool disagreed) => (Dollars, InputIsBound, Disagreed) = (dollars, inputIsBound, disagreed);
 
     public decimal Dollars { get; }
     /// <summary>The output is measured, the input is a bound: the cost is "at most" these dollars.</summary>
     public bool InputIsBound { get; }
+    /// <summary>The provider gave two counts for one reply, and the higher one is settled.</summary>
+    public bool Disagreed { get; }
+    public bool IsAtMost => InputIsBound || Disagreed;
 
     /// <summary>Null: the cost is not known, so the reservation stands in full.</summary>
     /// <param name="textBytes">The size of the request text, as the reservation counted it.</param>
     public static CouncilSettlement? Of(string modelId, ClosingUsage? usage, int textBytes) =>
         usage != null && CouncilModelTable.Find(modelId) is { } row
-            ? new(row.Price(usage.Input ?? CouncilModelTable.HighestInput(textBytes), usage.BilledOutput), usage.Input == null) : null;
+            ? new(row.Price(usage.Input ?? Math.Max(CouncilModelTable.HighestInput(textBytes), usage.InputSeen), usage.BilledOutput), usage.Input == null, usage.Disagreed) : null;
 }

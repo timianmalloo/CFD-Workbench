@@ -229,6 +229,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
         /// <summary>Every text of this run passes it on its way to a file or a screen, whoever wrote the text and whichever field holds it.</summary>
         public string Door(string text) => keyForms.Aggregate(text, (t, key) => t.Replace(key, "[REDACTED_SECRET]", StringComparison.Ordinal));
+        /// <summary>Seats that this run lost and has not yet written down. Another run on the same engine has its own.</summary>
+        public ConcurrentQueue<(Seat Seat, string Code)> Lost { get; } = new();
         /// <summary>This run alone, also when two runs have one consent.</summary>
         public string AllowanceId { get; init; } = "";
         public RedactionContext Redaction { get; } = redaction;
@@ -282,6 +284,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
         var loaded = await store.LoadSettingsAsync(ct).ConfigureAwait(false);
         if (loaded.NeverWrite) throw new ContractError(loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS");
+        var earlier = CouncilLedger.Of(await store.ReadLedgerRowsAsync(ct).ConfigureAwait(false) ?? throw CouncilLedger.Unread());
         var today = DateOnly.FromDateTime(clock().UtcDateTime);
         var admitted = new List<(CouncilSeatSpec Spec, int Headroom)>();
         var excluded = new List<CouncilSeatExclusion>();
@@ -332,7 +335,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         var specs = admitted.Select(a => a.Spec).ToArray();
         string consentId = ConsentIdFor(packet, specs, designated.Spec.ProviderKind, templates);
         var consent = new CouncilBatchConsent(consentId, packet, specs, designated.Spec.ProviderKind, templates, mode);
-        consent = consent with { Earlier = CouncilLedger.Of(await store.ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false)) };
+        consent = consent with { Earlier = earlier };
         issued[consentId] = new PreviewState(consent, brief, baseline, baselineMeasured);
         return new CouncilConsentPreview(consent, excluded, admitted.Select(a => a.Headroom).ToArray(), reassignedFrom,
             GoalSeekEvals, GoalSeekWall, specs.Length);
@@ -1070,6 +1073,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 if (sent) call.Attempts[^1]["costDollars"] = exec.Settlement is { } settled ? Num((double)settled.Dollars)
                     : CouncilModelTable.Find(model) == null ? CouncilModelTable.NoPrice : CouncilModelTable.NoUsage;
                 if (exec.Settlement is { InputIsBound: true }) call.Attempts[^1]["costIsAtMost"] = true;
+                if (t?.Usage is { Disagreed: true }) call.Attempts[^1]["usageDisagreed"] = true;
                 Settle(run, call, sent, exec.Settlement);
                 if (exec.Succeeded && exec.Validation is { } validation)
                 {
@@ -1239,8 +1243,6 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             throw new CouncilStop("WING-COUNCIL-CONSENT-MISMATCH", "A request is not covered by the accepted consent.");
     }
 
-    private readonly ConcurrentQueue<(Run Run, Seat Seat, string Code)> lostBuffer = new();
-
     private void MarkUnavailable(Run run, Seat seat, string code, bool buffer = false)
     {
         bool emitImmediate = false;
@@ -1260,7 +1262,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         // Inside a parallel stage the transition is buffered and flushed in roster order with the stage's other facts.
         if (buffer)
         {
-            lostBuffer.Enqueue((run, seat, code));
+            run.Lost.Enqueue((seat, code));
             return false;
         }
         return true;
@@ -1275,8 +1277,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             run.Pending = null;
         }
         var lost = new List<(Seat Seat, string Code)>();
-        while (lostBuffer.TryDequeue(out var item))
-            if (ReferenceEquals(item.Run, run)) lost.Add((item.Seat, item.Code));
+        while (run.Lost.TryDequeue(out var item)) lost.Add(item);
         if (calls == null)
         {
             foreach (var (seat, code) in lost.OrderBy(l => l.Seat.Index))

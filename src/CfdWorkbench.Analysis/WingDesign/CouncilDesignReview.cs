@@ -82,7 +82,9 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         if (consent.UsesSourceReplies)
             lines.Add($"A draft that fails the local check goes back to its own model, at most {CouncilBatchConsent.MendsPerDraft} times in a round. " +
                 "If the coordinator gives no closing answer, the next model that answered closes.");
-        lines.Add("A request that fails or breaks off is sent once more. It may be billed twice.");
+        lines.Add("If the connection breaks, or a provider is busy or reports a fault of its own, the request is sent once more. It may be billed twice. " +
+            "A reply that was cut for length is asked for once more when the model can write more. Nothing else is tried again: a refusal, a key that does not work, " +
+            "or an account without credit ends that request. A repeat that your money stop cannot carry is not sent.");
         lines.Add("No time limit is set. You see how long each model takes, and you can skip one while the others go on.");
         using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
         if (packet.RootElement.TryGetProperty("sessionContext", out _))
@@ -151,7 +153,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             ? string.Create(CultureInfo.InvariantCulture, $", and {silent} {(silent == 1 ? "request" : "requests")} without a reported cost come on top") : "";
 
     private static string Money(CouncilFact fact, string name) => fact.Data.TryGetProperty(name, out var value) &&
-        value.ValueKind == JsonValueKind.Number ? (name == "measuredDollars" && fact.Data.TryGetProperty("measuredIsAtMost", out _) ? "at most " : "") + CouncilModelTable.Dollars(value.GetDecimal()) : "an amount that is not recorded";
+        value.ValueKind == JsonValueKind.Number ? CouncilModelTable.Measured(value.GetDecimal(), name == "measuredDollars" && fact.Data.TryGetProperty("measuredIsAtMost", out _)) : "an amount that is not recorded";
 
     private static string? Text(CouncilFact fact, string name) =>
         fact.Data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

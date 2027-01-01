@@ -14,7 +14,7 @@ public sealed class CouncilPurse(decimal? amount)
     /// <summary>What finished requests cost, and what those without a known cost may have cost.</summary>
     public (decimal Measured, decimal MayBeBilled) Standing { get { lock (gate) return (measured, unknown); } }
 
-    /// <summary>The measured sum holds an input that is a bound, so it is "at most" that sum.</summary>
+    /// <summary>The measured sum holds a bound, so it is "at most" that sum.</summary>
     public bool MeasuredIsAtMost { get { lock (gate) return bound; } }
 
     /// <summary>Reserves all of <paramref name="costs"/> or none of them.</summary>
@@ -39,7 +39,7 @@ public sealed class CouncilPurse(decimal? amount)
             reserved -= reservation;
             if (settlement == null) unknown += reservation;
             else measured += settlement.Dollars;
-            bound |= settlement is { InputIsBound: true };
+            bound |= settlement is { IsAtMost: true };
         }
     }
 

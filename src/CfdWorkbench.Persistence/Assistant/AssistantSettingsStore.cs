@@ -336,7 +336,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
     private async Task<CouncilAllowance> TakeUnderLockAsync(string folder, string run, decimal? stop, decimal? total, CancellationToken ct)
     {
         using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
-        var rows = await ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false);
+        // Read here, under the lock, and not taken from the preview: it may have changed, or be readable no longer.
+        var rows = await ReadLedgerRowsAsync(ct).ConfigureAwait(false);
         decimal held = 0;
         bool unlimited = false;
         decimal? shared = total;
@@ -344,7 +345,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         {
             if (IsLinked(file) || IsAbandoned(file)) continue;
             // The total that a running council was promised holds for this one as well.
-            var (amount, itsTotal) = ReadAllowance(file);
+            var (amount, itsTotal) = await ReadAllowanceAsync(file, ct).ConfigureAwait(false);
             shared = CouncilLedger.Lesser(shared, itsTotal);
             if (amount is not { } other)
             {
@@ -353,7 +354,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             }
             // What that run has used stands in the rows already. The rest of its amount is still its own.
             string id = Path.GetFileNameWithoutExtension(file);
-            held += Math.Max(0, other - CouncilLedger.Of(rows.Where(r => r.CouncilRun == id)).Total);
+            held += Math.Max(0, other - CouncilLedger.Of((rows ?? []).Where(r => r.CouncilRun == id)).Total);
         }
         if (shared is { } set)
         {
@@ -361,8 +362,9 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 throw new ContractError("WING-COUNCIL-RUNNING", "Another council runs without an amount, so a total for all runs cannot be kept. Wait until it ends, or stop it.");
             if (stop == null && total == null)
                 throw new ContractError("WING-COUNCIL-AMOUNT-NEEDED", $"A total of {CouncilModelTable.Dollars(set)} is set for all councils while another one runs, so this one needs an amount.");
+            if (rows == null) throw CouncilLedger.Unread();
         }
-        decimal? mine = CouncilLedger.Lesser(stop, shared - CouncilLedger.Of(rows).Total - held);
+        decimal? mine = CouncilLedger.Lesser(stop, shared - CouncilLedger.Of(rows ?? []).Total - held);
         if (mine <= 0) return new(mine);
         var live = new FileStream(Path.Combine(folder, run + ".run"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1, FileOptions.DeleteOnClose | FileOptions.WriteThrough);
         live.Write(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{mine};{shared}")));
@@ -381,9 +383,10 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    // A null amount: that run has no limit, or its file cannot be read, which says no more.
-    private static (decimal? Amount, decimal? Total) ReadAllowance(string file)
+    // A null amount: that run has no limit. A file that stays unreadable ends this start, because its total may hold for this run too.
+    private static async Task<(decimal? Amount, decimal? Total)> ReadAllowanceAsync(string file, CancellationToken ct)
     {
+        for (int i = 0; ; i++)
         try
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -393,7 +396,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             return (Dollars(0), Dollars(1));
         }
         catch (FileNotFoundException) { return (0, null); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, null); }
+        // Windows refuses a file for a moment while the run that owns it ends.
+        catch (Exception e) when (i < 20 && e is IOException or UnauthorizedAccessException) { await Task.Delay(10, ct).ConfigureAwait(false); }
     }
 
     private async Task<bool> WriteAuditAsync(AssistantAuditEntry entry, int? cap, CancellationToken ct)
@@ -460,9 +464,20 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         if (maxEntries <= 0)
             return [];
 
-        if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath) || !File.Exists(AuditPath))
-            return [];
+        var all = (await ReadRowsAsync(ct).ConfigureAwait(false)).Rows;
+        return all.Count <= maxEntries ? all : all.GetRange(all.Count - maxEntries, maxEntries);
+    }
 
+    public async Task<IReadOnlyList<AssistantAuditEntry>?> ReadLedgerRowsAsync(CancellationToken ct = default) =>
+        await ReadRowsAsync(ct).ConfigureAwait(false) is { Complete: true } read ? read.Rows : null;
+
+    /// <summary>The rows that could be read, and whether these are all: a file that refuses and a damaged line are not "no rows".</summary>
+    private async Task<(List<AssistantAuditEntry> Rows, bool Complete)> ReadRowsAsync(CancellationToken ct)
+    {
+        if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath))
+            return ([], false);
+
+        bool complete = true;
         var all = new List<AssistantAuditEntry>();
         try
         {
@@ -478,21 +493,20 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                     continue;
                 if (TryParseAuditLine(line, out var entry))
                     all.Add(entry!);
+                else complete = false;
             }
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return ([], true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return [];
+            return ([], false);
         }
 
         // Reservation and outcome share one request id. A crash leaves the reservation visible.
         var completed = all.Where(e => e.Verdict != "reserved" && e.ConsentAction == "consented")
             .Select(e => (e.ProviderKind, e.RequestId)).ToHashSet();
         all.RemoveAll(e => e.Verdict == "reserved" && completed.Contains((e.ProviderKind, e.RequestId)));
-        if (all.Count <= maxEntries)
-            return all;
-
-        return all.GetRange(all.Count - maxEntries, maxEntries);
+        return (all, complete);
     }
 
     public Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default) =>

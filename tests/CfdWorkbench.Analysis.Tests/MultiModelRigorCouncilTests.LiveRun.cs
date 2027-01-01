@@ -466,10 +466,10 @@ internal static partial class MultiModelRigorCouncilTests
     private sealed class BrokenContent : HttpContent
     {
         private readonly byte[] first;
-        public BrokenContent(string text)
+        public BrokenContent(string text, string mediaType = "text/event-stream")
         {
             first = Encoding.UTF8.GetBytes(text);
-            Headers.ContentType = new("text/event-stream");
+            Headers.ContentType = new(mediaType);
         }
         protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new Breaking(first));
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new IOException("reset");

@@ -594,6 +594,7 @@ public sealed class AssistantService
             prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
+        // From here on the request is paid for. Its cost and its answer are written down also when the person cancels now.
         var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview));
         if (!transportResponse.Succeeded)
         {
@@ -607,9 +608,9 @@ public sealed class AssistantService
                 usageOut: transportResponse.UsageOutputTokens,
                 durationMs: transportResponse.DurationMs,
                 errorCode: transportResponse.ErrorCode) with
-                { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { InputIsBound: true } };
+                { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { IsAtMost: true } };
 
-            await settingsStore.AppendAuditEntryAsync(errEntry, ct).ConfigureAwait(false);
+            await settingsStore.AppendAuditEntryAsync(errEntry, CancellationToken.None).ConfigureAwait(false);
             EmitTelemetry(errEntry);
 
             return new AssistantExecutionResult(
@@ -655,9 +656,9 @@ public sealed class AssistantService
             usageOut: transportResponse.UsageOutputTokens,
             durationMs: transportResponse.DurationMs,
             errorCode: valErrCode) with
-            { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { InputIsBound: true } };
+            { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { IsAtMost: true } };
 
-        await settingsStore.AppendAuditEntryAsync(entry, ct).ConfigureAwait(false);
+        await settingsStore.AppendAuditEntryAsync(entry, CancellationToken.None).ConfigureAwait(false);
         EmitTelemetry(entry);
 
         return new AssistantExecutionResult(

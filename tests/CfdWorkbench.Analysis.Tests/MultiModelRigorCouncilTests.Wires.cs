@@ -47,29 +47,30 @@ internal static partial class MultiModelRigorCouncilTests
 
     /// <summary>A stream whose first event reports every count, all too small, and whose end carries <paramref name="closing"/>.</summary>
     /// <param name="later">The usage comes in an event of its own after the end, as chat completions do.</param>
-    private static string WireStream(Wire wire, string? reason, JsonObject? closing, bool later = false)
+    /// <param name="early">The counts of the first event.</param>
+    private static string WireStream(Wire wire, string? reason, JsonObject? closing, bool later = false, string text = WireText, int[]? early = null)
     {
-        var early = Counts(wire, 7, [1, 1, 1]);
+        var first = Counts(wire, 7, early ?? [1, 1, 1]);
         JsonObject With(JsonObject frame, JsonObject? usage) { if (usage != null) frame[wire.UsageName] = usage.DeepClone(); return frame; }
         switch (wire.Name)
         {
             case "Anthropic":
-                return Frame(new() { ["type"] = "message_start", ["message"] = With([], early) }) +
-                    Frame(new() { ["type"] = "content_block_delta", ["delta"] = new JsonObject { ["type"] = "text_delta", ["text"] = WireText } }) +
+                return Frame(new() { ["type"] = "message_start", ["message"] = With([], first) }) +
+                    Frame(new() { ["type"] = "content_block_delta", ["delta"] = new JsonObject { ["type"] = "text_delta", ["text"] = text } }) +
                     Frame(With(new() { ["type"] = "message_delta", ["delta"] = new JsonObject { ["stop_reason"] = reason } }, closing)) + Frame(new() { ["type"] = "message_stop" });
             case "OpenAI responses":
             {
                 string kind = reason is "incomplete" or "failed" ? reason : "completed";
-                var body = With(new() { ["output"] = new JsonArray(new JsonObject { ["type"] = "message", ["content"] = new JsonArray(new JsonObject { ["type"] = "output_text", ["text"] = WireText }) }) }, closing);
+                var body = With(new() { ["output"] = new JsonArray(new JsonObject { ["type"] = "message", ["content"] = new JsonArray(new JsonObject { ["type"] = "output_text", ["text"] = text }) }) }, closing);
                 if (reason != null) body["status"] = reason;
-                return Frame(new() { ["type"] = "response.created", ["response"] = With(new() { ["status"] = "in_progress" }, early) }) +
-                    Frame(new() { ["type"] = "response.output_text.delta", ["delta"] = WireText }) + Frame(new() { ["type"] = "response." + kind, ["response"] = body });
+                return Frame(new() { ["type"] = "response.created", ["response"] = With(new() { ["status"] = "in_progress" }, first) }) +
+                    Frame(new() { ["type"] = "response.output_text.delta", ["delta"] = text }) + Frame(new() { ["type"] = "response." + kind, ["response"] = body });
             }
             case "Gemini":
-                return Frame(With(new() { ["candidates"] = new JsonArray(new JsonObject { ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = WireText }) } }) }, early)) +
+                return Frame(With(new() { ["candidates"] = new JsonArray(new JsonObject { ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = text }) } }) }, first)) +
                     Frame(With(new() { ["candidates"] = new JsonArray(new JsonObject { ["finishReason"] = reason }) }, later ? null : closing)) + (later ? Frame(With([], closing)) : "");
             default:
-                return Frame(With(new() { ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject { ["content"] = WireText } }) }, early)) +
+                return Frame(With(new() { ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject { ["content"] = text } }) }, first)) +
                     Frame(With(new() { ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject(), ["finish_reason"] = reason }) }, later ? null : closing)) +
                     (later ? Frame(With(new() { ["choices"] = new JsonArray() }, closing)) : "") + "data: [DONE]\n\n";
         }

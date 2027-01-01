@@ -96,7 +96,7 @@ public static class CouncilModelTable
         if (stop <= 0) return ("WING-COUNCIL-USAGE", "A money stop is more than 0 dollars.");
         if (FirstRound(consent, packetBytes) is not { } needed)
             return ("WING-COUNCIL-STOP-UNPRICED", $"A money stop needs the price of every model. Price not known: {string.Join(", ", Unknown(consent))}. Leave it out, or run without a stop.");
-        return stop >= needed ? null : ("WING-COUNCIL-STOP-TOO-LOW", $"{Dollars(stop)} cannot carry the first round, which can cost up to {Dollars(needed)}. Set at least {Dollars(Math.Ceiling(needed))}, or leave a model out.");
+        return stop >= needed ? null : ("WING-COUNCIL-STOP-TOO-LOW", $"{Dollars(stop)} cannot carry the first round, which can cost up to {DollarsUp(needed)}. Set at least {Dollars(Math.Ceiling(needed))}, or leave a model out.");
     }
 
     /// <summary>What must stay free for the closing answer before a mend may go out.</summary>
@@ -181,14 +181,15 @@ public static class CouncilModelTable
     {
         decimal sum = 0;
         int silent = 0, unpriced = 0, seen = 0;
-        bool bound = false;
+        bool noInput = false, disagreed = false;
         foreach (var fact in facts.Where(f => f.Kind == "attempt" && f.Data.ValueKind == JsonValueKind.Object))
         {
             if (!fact.Data.TryGetProperty("costDollars", out var cost)) continue;
             if (cost.ValueKind == JsonValueKind.Number)
             {
                 sum += cost.GetDecimal();
-                bound |= fact.Data.TryGetProperty("costIsAtMost", out _);
+                noInput |= fact.Data.TryGetProperty("costIsAtMost", out _);
+                disagreed |= fact.Data.TryGetProperty("usageDisagreed", out _);
             }
             else if (cost.ValueKind == JsonValueKind.String && cost.GetString() == NoPrice) unpriced++;
             else if (cost.ValueKind == JsonValueKind.String) silent++;
@@ -199,17 +200,24 @@ public static class CouncilModelTable
         string[] left = [.. new[] { silent == 0 ? "" : $"{silent} without reported usage", unpriced == 0 ? "" : $"{unpriced} of a model whose price is not known" }.Where(s => s.Length > 0)];
         decimal more = facts.LastOrDefault(f => f.Kind == "terminal") is { Data.ValueKind: JsonValueKind.Object } end && end.Data.TryGetProperty("mayBeBilledDollars", out var rest) &&
             rest.ValueKind == JsonValueKind.Number ? rest.GetDecimal() : 0;
-        return $"Measured cost: {(bound ? "at most " : "")}{Dollars(sum)} at list prices." + (bound ? " A provider left out the size of the input, so the highest possible input is counted." : "") + (left.Length == 0 ? "" : $" Not in it: requests, {string.Join(" and ", left)}" +
-            (more > 0 ? $"; they may have cost up to {Dollars(more)}." : "."));
+        return $"Measured cost: {Measured(sum, noInput || disagreed)} at list prices." + (noInput ? " A provider left out the size of the input, so the highest possible input is counted." : "") +
+            (disagreed ? " A provider gave two different counts for one reply, so the higher one is counted." : "") + (left.Length == 0 ? "" : $" Not in it: requests, {string.Join(" and ", left)}" +
+            (more > 0 ? $"; they may have cost up to {DollarsUp(more)}." : "."));
     }
 
     public static string Dollars(decimal value) => value >= 100
         ? "$" + Math.Ceiling(value).ToString("N0", CultureInfo.InvariantCulture)
         : "$" + value.ToString("0.00", CultureInfo.InvariantCulture);
 
+    /// <summary>A figure that the text calls a most: a fraction of a cent makes it the next cent, never less than it is.</summary>
+    public static string DollarsUp(decimal value) => Dollars(Math.Ceiling(value * 100) / 100);
+
+    /// <summary>A measured sum, or the most that it can be when it holds a bound.</summary>
+    public static string Measured(decimal value, bool isAtMost) => isAtMost ? "at most " + DollarsUp(value) : Dollars(value);
+
     /// <summary>The cost of one seat in words.</summary>
     public static string Text(CouncilSeatCost cost) => cost is { LikelyLow: { } low, LikelyHigh: { } high, Highest: { } highest }
-        ? $"likely {Dollars(low)} to {Dollars(high)}, at most {Dollars(highest)}" : "price not known";
+        ? $"likely {Dollars(low)} to {Dollars(high)}, at most {DollarsUp(highest)}" : "price not known";
 
     private static string[] Unknown(CouncilBatchConsent consent) =>
         [.. consent.Seats.Select(s => s.ModelId.Value).Where(id => Find(id) == null)];
@@ -232,7 +240,7 @@ public static class CouncilModelTable
             $"Likely cost: {Dollars(costs.Sum(c => c.LikelyLow ?? 0))} to {Dollars(costs.Sum(c => c.LikelyHigh ?? 0))} for {calls}. Basis: the shortest and the longest reply of each model in the first live run, and {prices}." +
                 (notes.Length == 0 ? "" : $" {string.Join("; ", notes)}.") +
                 (unknown.Length == 0 ? "" : $" Price not known for {names}; its cost comes on top."),
-            $"At most {Dollars(costs.Sum(c => c.Highest ?? 0))} for {bound}: every model fills its longest possible reply each time, and every request is sent twice.",
+            $"At most {DollarsUp(costs.Sum(c => c.Highest ?? 0))} for {bound}: every model fills its longest possible reply each time, and every request is sent twice.",
             StopText(consent, packetBytes)
         ];
     }

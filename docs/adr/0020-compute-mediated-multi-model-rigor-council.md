@@ -115,18 +115,21 @@ nobody closed. The decision above allowed no call to repair either. For a native
   The rule holds in every stage and in both formats. A model that never answered counts as absent at the end.
 - **Whole replies.** A streamed reply counts only when the provider's own closing event says that it is whole. Every other end is a cut or a
   stated failure, however good its text looks. Each provider has its one word for a whole reply, and the word of another one does not count.
-  A reply that is not streamed needs the same word.
+  A reply that is not streamed needs the same word. Once that word and the usage are there, the answer stays: a reset, a connection
+  that never ends, a later error event or a cancellation does not take it away, no repeat is paid for, and its row is written.
+  Workbench waits two seconds for a connection that stays open behind a finished answer. That is no limit on a model.
 - **Keys.** The whole record of a run passes one scrub for every saved key before it is stored or shown, whoever wrote the text.
 - **Money.** The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set an amount in dollars;
   it is off by default. Before a request goes out, the most that it can cost is set aside. What is spent and what is set
   aside never pass the amount together. A request without a reported cost counts in full, and a repeat is judged when it
-  would go out. Only the closing event settles a request, by one object that only the table
+  would go out. A count never goes down: when two events of one reply disagree, the higher count stands and the record says so. Only the closing event settles a request, by one object that only the table
   of the providers can make. It exists when that event holds the output count, and the thinking count where thinking is billed beside the
   output. A missing input count is replaced by the highest input that the reservation assumed, and every sum that holds such a bound is
   shown as "at most". So a settled sum is never below the true cost. Without the object the reservation stands in full. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another
   round, the council closes with what it has. The amount of each request is on disk before the request leaves, so a run
   that was cut off is named at the next start and counts toward a total for all runs. A run takes its whole amount in the store,
   under the lock of the store, before its first request, and gives the rest back when it ends. So two runs at once share one total.
+  It reads the earlier rows at that moment. Rows that cannot be read, or a damaged line, are an unknown cost and not none: no preview is made and no council starts under a total then.
   The total of a running council holds for every council that starts beside it, and one without an amount is refused. The other way
   round, a run with a total does not start beside a run without an amount.
 

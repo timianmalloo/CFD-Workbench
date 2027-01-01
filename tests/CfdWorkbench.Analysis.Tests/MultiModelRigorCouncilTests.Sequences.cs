@@ -33,6 +33,7 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilWire_Money_EverySubsetOfTheCounts", EverySubsetOfTheCounts);
         Check("CouncilWire_Ends_EveryProviderHasItsOwn", EveryEndOfEveryProvider);
         Check("CouncilWire_Keys_TheStoreTakesWhatTheScrubRemoves", AShortKeyIsNeverStored);
+        RunFaults();
         Check("CouncilSequence_Crash_TheAmountIsOnDiskBeforeTheRequestAndCountsAtTheNextStart", CrashBetweenRequestAndReply);
     }
 

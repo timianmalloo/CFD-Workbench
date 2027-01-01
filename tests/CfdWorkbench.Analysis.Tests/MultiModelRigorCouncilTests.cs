@@ -2156,6 +2156,8 @@ internal static partial class MultiModelRigorCouncilTests
         public void Restore(IReadOnlyList<AssistantAuditEntry> rows) { lock (gate) { audit.Clear(); audit.AddRange(rows); } }
         /// <summary>A disk that refuses the row of a finished request.</summary>
         public Func<AssistantAuditEntry, bool>? FailAppend;
+        /// <summary>What happens while the row of a finished request is written.</summary>
+        public Action<AssistantAuditEntry, CancellationToken>? OnAppend;
 
         public Task<AssistantSettingsLoadResult> LoadSettingsAsync(CancellationToken ct = default) =>
             Task.FromResult(new AssistantSettingsLoadResult(settings, "restored", [], false, false));
@@ -2165,6 +2167,7 @@ internal static partial class MultiModelRigorCouncilTests
 
         public Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default)
         {
+            OnAppend?.Invoke(entry, ct);
             if (FailAppend?.Invoke(entry) == true) throw new IOException("There is not enough space on the disk.");
             lock (gate)
             {
