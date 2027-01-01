@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T22:52:11Z",
+  "generated": "2027-01-01T23:09:51Z",
   "audit": [
     {
       "actor": null,
@@ -62718,6 +62718,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-01T21:54:18Z",
       "duration_seconds": 3473.0
+    },
+    {
+      "id": "al-01MB9R8HV7P94WR33WJP5YYJQG",
+      "shortname": "setup-run-button",
+      "datetime": "2027-01-01T23:09:51Z",
+      "session": "a4b-setup",
+      "prompt": "Eighth read, relayed by the Coordinator: the Run button and its press must ask the one rule with the live read; a check presses the real button.",
+      "summary": "The Run factory refuses a Linux other than the tested one; the real button is pressed on the stub, red under the plant.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "DESIGN.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A press starts only in the tested Linux.",
+      "done_when": "Check green, red under the plant, committed.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T22:54:37Z",
+      "duration_seconds": 914.0
     }
   ],
   "changes": [
