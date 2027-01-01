@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T14:37:33Z",
+  "generated": "2027-01-01T14:54:06Z",
   "audit": [
     {
       "actor": null,
@@ -61715,6 +61715,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-01T14:01:04Z",
       "duration_seconds": 2189.0
+    },
+    {
+      "id": "al-01MB8VWSNPKE1Y512M6YVARAZA",
+      "shortname": "ms-r5: Astra's two conditions mended",
+      "datetime": "2027-01-01T14:54:06Z",
+      "session": "ms5-judge",
+      "prompt": "Mend Astra's conditions on 7c60f62f6, red first: the surface boundary of the product in table.py, refuse a duplicate header; add the evidence of the ten regenerated rows; commit, tree clean, give the head.",
+      "summary": "surface_mm is far from 0.25 mm up; doubled column refused; regenerated-ms5.tsv added; 25 wing-family tests pass; recount 57 and 44.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Astra's conditions are met",
+      "done_when": "Red then green, tree clean, head reported",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T14:51:32Z",
+      "duration_seconds": 154.0
     }
   ],
   "changes": [
