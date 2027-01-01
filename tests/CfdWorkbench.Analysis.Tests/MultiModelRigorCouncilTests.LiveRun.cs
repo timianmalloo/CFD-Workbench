@@ -449,12 +449,13 @@ internal static partial class MultiModelRigorCouncilTests
     }
 
     /// <summary>One Anthropic reply as a stream of server-sent events.</summary>
-    private static string Events(string text, int output = 700, int thinking = 500) => string.Concat(new object[]
+    /// <param name="input">The input count of the closing event, which the interface allows to leave out.</param>
+    private static string Events(string text, int output = 700, int thinking = 500, int? input = 1_000) => string.Concat(new object[]
     {
         new { type = "message_start", message = new { usage = new { input_tokens = 1_000, output_tokens = 1 } } },
         new { type = "content_block_start", content_block = new { type = "thinking" } },
         new { type = "content_block_delta", delta = new { type = "text_delta", text } },
-        new { type = "message_delta", delta = new { stop_reason = "end_turn" }, usage = new { output_tokens = output, output_tokens_details = new { thinking_tokens = thinking } } },
+        new { type = "message_delta", delta = new { stop_reason = "end_turn" }, usage = new { input_tokens = input, output_tokens = output, output_tokens_details = new { thinking_tokens = thinking } } },
         new { type = "message_stop" }
     }.Select(e => "data: " + JsonSerializer.Serialize(e) + "\n\n"));
 
@@ -563,6 +564,10 @@ internal static partial class MultiModelRigorCouncilTests
         Equal(700, first.GetProperty("usageOutputTokens").GetInt32());
         // Anthropic counts the thinking inside the output: 1,000 in at 8 dollars and 700 out at 40 dollars a million.
         Equal(0.036, first.GetProperty("costDollars").GetDouble());
+        Equal(false, first.TryGetProperty("costIsAtMost", out _));
+        // Without the input count in the closing event the highest input is counted, and the record says so.
+        var bound = AttemptsOf(StreamedRun((r, p, _) => Stream(Events(Envelope(r, p), input: null)), out _), "seat-1", "open").Single();
+        Require(bound.GetProperty("costDollars").GetDouble() > 0.036 && bound.GetProperty("costIsAtMost").GetBoolean(), "A cost with a bound in it is not marked as one: " + bound);
         Require(first.GetProperty("firstEventSeconds").GetDouble() >= 0 && first.GetProperty("firstTextSeconds").GetDouble() >= first.GetProperty("firstEventSeconds").GetDouble(),
             "The course of the reply is not recorded.");
     }

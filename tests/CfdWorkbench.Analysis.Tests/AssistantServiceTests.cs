@@ -147,7 +147,7 @@ internal static partial class AssistantServiceTests
                 using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
                     capturedBody = await reader.ReadToEndAsync();
 
-                const string respJson = """{"id":"chatcmpl-1","choices":[{"index":0,"message":{"role":"assistant","content":"{\"kind\":\"ok\"}"}}],"usage":{"prompt_tokens":31,"completion_tokens":14}}""";
+                const string respJson = """{"id":"chatcmpl-1","choices":[{"index":0,"message":{"role":"assistant","content":"{\"kind\":\"ok\"}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":31,"completion_tokens":14}}""";
                 await WriteResponseAsync(ctx.Response, 200, respJson);
             });
 

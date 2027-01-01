@@ -481,7 +481,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         // From here on this run holds its amount, and another one that starts now cannot count on it.
         string id = Guid.NewGuid().ToString("N");
         using var allowance = await store.TakeAllowanceAsync(id, accepted.StopAtDollars, accepted.StopAtTotalDollars, ct).ConfigureAwait(false);
-        if (allowance.Dollars <= 0)
+        // An amount of 0 that the person typed is a fault of its own, which StopProblem names.
+        if (allowance.Dollars <= 0 && accepted.StopAtDollars is not <= 0)
             throw new ContractError("WING-COUNCIL-STOP-TOO-LOW", "Earlier and running councils use all of the total. Nothing is left for another.");
         accepted = accepted with { StopAtDollars = allowance.Dollars };
         if (CouncilModelTable.StopProblem(accepted, Encoding.UTF8.GetByteCount(accepted.Packet.CanonicalText)) is { } problem)
