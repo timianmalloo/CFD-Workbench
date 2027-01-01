@@ -236,12 +236,12 @@ public static class SolverSetupViewTests
                         "chk-id", DateTimeOffset.UtcNow.AddSeconds(-6), RouteCatalogue.WinWslOpenFoamId,
                         "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName, idHash, true,
                         BackendCheckKind.Identify, true, "_bd2b6720-20260127", "Disallowing",
-                        null, null, null, true, 500, null));
+                        null, null, null, true, 500, null, "{11111111-1111-1111-1111-111111111111}"));
                     readyService.RecordBackendCheck(new BackendCheckFact(
                         "chk-smoke", DateTimeOffset.UtcNow, RouteCatalogue.WinWslOpenFoamId,
                         "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName, idHash, true,
                         BackendCheckKind.Smoke, true, "_bd2b6720-20260127", "Disallowing",
-                        "courant_mean", 0.222158, 1e-3, true, 4800, null));
+                        "courant_mean", 0.222158, 1e-3, true, 4800, null, "{11111111-1111-1111-1111-111111111111}"));
                     view.BindService(readyService, sessionId: "sess-ready");
                     Settle(window);
                     Require(view.ViewModel.Screen == SetupScreenKind.Ready, $"expected Ready, got {view.ViewModel.Screen}");
@@ -488,11 +488,11 @@ public static class SolverSetupViewTests
             var install = new string('a', 64);
             service.RecordBackendCheck(new BackendCheckFact("resume-identify", DateTimeOffset.UtcNow, route.Id,
                 route.BackendName, route.BackendVersion, "wsl://" + RouteCatalogue.WslDistroName, install, true,
-                BackendCheckKind.Identify, true, route.ExpectedBuildId, "Disallowing", null, null, null, true, 10, null));
+                BackendCheckKind.Identify, true, route.ExpectedBuildId, "Disallowing", null, null, null, true, 10, null, "{11111111-1111-1111-1111-111111111111}"));
             service.RecordBackendCheck(new BackendCheckFact("resume-smoke", DateTimeOffset.UtcNow, route.Id,
                 route.BackendName, route.BackendVersion, "wsl://" + RouteCatalogue.WslDistroName, install, true,
                 BackendCheckKind.Smoke, true, route.ExpectedBuildId, "Disallowing", "courant_mean",
-                route.SmokeScalarReference, route.SmokeRelativeTolerance, true, 10, null));
+                route.SmokeScalarReference, route.SmokeRelativeTolerance, true, 10, null, "{11111111-1111-1111-1111-111111111111}"));
             using var completeController = new WorkbenchController();
             var complete = new ShellHost(completeController);
             complete.BindSolverSetup(service);

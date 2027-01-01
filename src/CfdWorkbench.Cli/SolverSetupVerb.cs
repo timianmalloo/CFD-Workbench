@@ -103,6 +103,7 @@ internal static class SolverSetupVerb
             {
                 var vm = service.Project(selectedRouteId: routeId, hasApiKey: false);
                 var st = vm.StatusSummary;
+                bool testAgain = vm.RouteId is null or RouteCatalogue.WinWslOpenFoamId && service.SolverTestLacksRegistration();
                 var payload = new
                 {
                     schemaVersion = 1,
@@ -117,10 +118,11 @@ internal static class SolverSetupVerb
                     currentStepId = vm.CurrentCard?.StepId,
                     currentStepNumber = st.CurrentStepNumber,
                     totalSteps = st.TotalSteps,
-                    reason = SetupReportBuilder.Redact(st.Reason, Environment.UserName, Environment.MachineName)
+                    reason = testAgain ? SetupRunCopy.TestAgain : SetupReportBuilder.Redact(st.Reason, Environment.UserName, Environment.MachineName)
                 };
                 if (json) await Cli.WriteAsync(output, payload);
                 else await output.WriteLineAsync($"{payload.stripLabel} (route={payload.routeId ?? "none"}, screen={payload.screen})");
+                if (!json && testAgain) await output.WriteLineAsync(SetupRunCopy.TestAgain);
                 return 0;
             }
 

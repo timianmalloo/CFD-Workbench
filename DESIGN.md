@@ -1770,6 +1770,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2772 | This removes the Linux {0} in {1}, with everything in it. Setup looks once more whether it is the one it made, then asks Windows to remove it by its name. Do not replace it in that moment: Windows would remove the new one. — proposed — SETUP r1, 2027-01-01 (Ruling 441 D4: the removal's confirmation; `SetupRunCopy.RemoveNoticeFormat`) |
 | COPY-2773 | Remove it — proposed — SETUP r1, 2027-01-01 (Ruling 441 D4: the confirmation's button; `SolverSetupCopy.RemoveConfirmButton`) |
 | COPY-2774 | Keep it — proposed — SETUP r1, 2027-01-01 (Ruling 441 D4: the confirmation's other button; `SolverSetupCopy.RemoveKeepButton`) |
+| COPY-2775 | The solver has to be tested again: its last test does not say which Linux it ran in. Run: cfd-workbench solver-setup survey — proposed — SETUP r1, 2027-01-01 (Ruling 450: a stored test without WSL's id, command line status; `SetupRunCopy.TestAgain`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

@@ -47,6 +47,7 @@ public static class SetupRunCopy
     public const string NotProvenFormat =
         "Setup cannot prove that it made {0}, so it leaves it as it is. If you do not need it, Technical details shows how to remove it yourself."; // COPY-2766
     public const string HeldFormat = "Waiting for {0}: {1} seconds so far. This cannot be stopped half-way.";                     // COPY-2767
+    public const string TestAgain = "The solver has to be tested again: its last test does not say which Linux it ran in. Run: cfd-workbench solver-setup survey"; // COPY-2775
     public const string NotesDiskFullFormat = "Setup cannot write its notes: drive {0} is full. Setup needs {1} GB free there. Free some space, then try again."; // COPY-2768
     public const string NotesDeniedFormat = "Setup cannot write its notes in its folder on drive {0}. Check that the folder may be written to, then try again."; // COPY-2769
 

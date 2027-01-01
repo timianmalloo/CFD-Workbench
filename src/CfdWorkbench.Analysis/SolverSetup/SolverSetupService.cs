@@ -170,6 +170,9 @@ public sealed class SolverSetupService
     public void RecordBackendCheck(BackendCheckFact checkFact) =>
         store.Append(SetupFactEnvelope.ForCheck(checkFact));
 
+    /// <summary>Whether the stored test counts for nothing because it does not say which Linux it ran in.</summary>
+    public bool SolverTestLacksRegistration() => StepSelector.TestLacksRegistration(store.ReadAll());
+
     public SolverSetupViewModel Project(
         string? selectedRouteId = null,
         string? sessionId = null,

@@ -15,6 +15,7 @@ internal static class SolverSetupCliTests
         int failures = 0;
         failures += await RunOne("Cli_SolverSetup_SurveyStatusReportJson_ZeroPii", SurveyStatusReportAsync);
         failures += await RunOne("Cli_SolverSetup_RunAndRemove_DriveTheExecutor_PrintEachStepsOutcome", RunAndRemoveAsync);
+        failures += await RunOne("Cli_SolverSetup_Status_ChecksWithoutRegistrationId_NotReady_SaysTestAgain", StatusWithoutIdAsync);
         return failures;
     }
 
@@ -30,6 +31,39 @@ internal static class SolverSetupCliTests
         {
             Console.WriteLine($"FAIL {name} {ex.GetType().Name}: {ex.Message}");
             return 1;
+        }
+    }
+
+    private static async Task StatusWithoutIdAsync()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        const string Linux = "cfdw-openfoam2512", Id = "{11111111-1111-1111-1111-111111111111}";
+        foreach (string? id in new[] { Id, null })
+        {
+            string storeDir = TestTemp.NewDirectory("solver-setup-cli-");
+            try
+            {
+                var store = new SetupFactStore(storeDir);
+                foreach (var kind in new[] { BackendCheckKind.Identify, BackendCheckKind.Smoke })
+                    store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
+                        "c" + kind, DateTimeOffset.UtcNow, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId,
+                        "Disallowing", kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, id)));
+                foreach (bool json in new[] { true, false })
+                {
+                    var output = new StringWriter();
+                    string[] args = ["solver-setup", "status", "--store", storeDir, "--route", route.Id];
+                    int exit = await Cli.RunAsync(json ? [.. args, "--json"] : args, output);
+                    string text = output.ToString();
+                    bool saysReady = text.Contains("Solver: Ready", StringComparison.Ordinal);
+                    bool saysAgain = text.Contains("tested again", StringComparison.Ordinal) && text.Contains("solver-setup survey", StringComparison.Ordinal);
+                    if (exit != 0 || saysReady != (id is not null) || saysAgain != (id is null))
+                        throw new Exception($"id {id ?? "(none)"}, json {json}, exit {exit}: {text}");
+                }
+            }
+            finally
+            {
+                Directory.Delete(storeDir, recursive: true);
+            }
         }
     }
 

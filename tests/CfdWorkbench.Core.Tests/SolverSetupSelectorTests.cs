@@ -25,6 +25,7 @@ internal static class SolverSetupSelectorTests
         Check("SolverSetup_Selector_ReadyEndsWhenANewerSurveyListsNoLinux_NotWhenItIsSilent", ReadyNeedsItsLinux);
         Check("SolverSetup_WslReadiness_AChangedBootNumberAlone_NeverPassesAPendingRestart", BootNumberAloneProvesNothing);
         Check("SolverSetup_Selector_AnUnconfirmedLook_IsNeverReady_AndVoidsNothing", UnconfirmedIsNotReady);
+        Check("SolverSetup_Selector_Ready_EveryReader_OneRegistration_TheOneThereNow", OneRegistrationTable);
         Check("SolverSetup_Policy_ControlDictBannerArgvAndCleanEnv", LauncherPolicyRules);
         Check("SolverSetup_CopyLint_RejectsCommandsAndAllowsProse", CopyLintRules);
         Check("SolverSetup_ReportBuilder_StripsPiiAndCredentials", ReportBuilderZeroPii);
@@ -305,6 +306,47 @@ internal static class SolverSetupSelectorTests
         Equal(false, StepSelector.IsReady(route, anew), "a Linux made anew has not been tested");
     }
 
+    /// <summary>Every reader of the stored checks asks one rule: both ran in one and the same registration, the one that is there now.</summary>
+    private static void OneRegistrationTable()
+    {
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        var t0 = DateTimeOffset.Parse("2026-12-31T12:00:00Z");
+        const string Linux = "cfdw-openfoam2512", A = "{11111111-1111-1111-1111-111111111111}", B = "{22222222-2222-2222-2222-222222222222}";
+        HostSurveyFact Lists(string? id) => MakeSurvey(SetupOs.Windows, 26100, SetupArch.Arm64) with { WslDistros = [new WslDistroInfo(Linux, "Stopped", 2, true, id)] };
+        SetupFactEnvelope Chk(BackendCheckKind kind, string? id) => SetupFactEnvelope.ForCheck(new BackendCheckFact(
+            "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
+            kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, id));
+        var wrong = new List<string>();
+        foreach (var (what, started, tested, later, ready) in new (string, string?, string?, HostSurveyFact?, bool)[]
+                 {
+                     ("same id", A, A, null, true),
+                     ("same id, listed now", A, A, Lists(A), true),
+                     ("tested in another", A, B, null, false),
+                     ("another one is there now", A, A, Lists(B), false),
+                     ("no id in either record", null, null, null, false),
+                     ("no id in the test's record", A, null, null, false),
+                     ("no id in the start's record", null, A, null, false),
+                     ("no id, and a later look", null, null, Lists(A), false),
+                     ("id unreadable now", A, A, Lists(null), false),
+                 })
+        {
+            List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(Lists(started ?? A)), Chk(BackendCheckKind.Identify, started), Chk(BackendCheckKind.Smoke, tested)];
+            if (later is not null) facts.Add(SetupFactEnvelope.ForSurvey(later));
+            var survey = later ?? Lists(started ?? A);
+            var session = StepSelector.DeriveSessionState(route, survey, facts, "s1");
+            foreach (var (reader, said) in new[]
+                     {
+                         ("IsReady", StepSelector.IsReady(route, facts)),
+                         ("session", session.Ready),
+                         ("screen", session.Screen == SetupScreenKind.Ready),
+                         ("status", StepSelector.DeriveSolverStatus(route, survey, facts, "s1").Readiness == SolverReadiness.Ready),
+                         ("status without a route", StepSelector.DeriveSolverStatus(null, null, facts).Readiness == SolverReadiness.Ready),
+                     })
+                if (said != ready) wrong.Add($"{what}: {reader} says Ready={said}");
+        }
+        Equal("", string.Join("; ", wrong));
+    }
+
     private static void ExistingInstallDrSec1A()
     {
         var route = RouteCatalogue.GetRoute(RouteCatalogue.WinSu2Id);
@@ -356,14 +398,14 @@ internal static class SolverSetupSelectorTests
         var t0 = DateTimeOffset.Parse("2026-11-23T12:00:00Z");
 
         var identifyPass = new BackendCheckFact("bc-1", t0, route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
-            "hash-ok", true, BackendCheckKind.Identify, true, "_bd2b6720-20260127", "Disallowing", null, null, null, true, 500, null);
+            "hash-ok", true, BackendCheckKind.Identify, true, "_bd2b6720-20260127", "Disallowing", null, null, null, true, 500, null, "{11111111-1111-1111-1111-111111111111}");
 
         // Identify alone -> NOT Ready.
         Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass)]));
 
         // Smoke with Allowing banner -> NOT Ready (M2).
         var smokeAllowing = new BackendCheckFact("bc-2", t0.AddSeconds(5), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
-            "hash-ok", true, BackendCheckKind.Smoke, true, "_bd2b6720-20260127", "Allowing", "courant_mean", 0.222158, 1e-3, true, 4000, null);
+            "hash-ok", true, BackendCheckKind.Smoke, true, "_bd2b6720-20260127", "Allowing", "courant_mean", 0.222158, 1e-3, true, 4000, null, "{11111111-1111-1111-1111-111111111111}");
         Equal(false, StepSelector.IsReady(route, [SetupFactEnvelope.ForCheck(identifyPass), SetupFactEnvelope.ForCheck(smokeAllowing)]));
 
         // Smoke with scalar outside tolerance -> NOT Ready.
@@ -575,7 +617,7 @@ internal static class SolverSetupSelectorTests
         SetupFactEnvelope Chk(BackendCheckKind kind, int minute) => SetupFactEnvelope.ForCheck(new BackendCheckFact(
             "c" + kind + minute, t0.AddMinutes(minute), route.Id, "OpenFOAM", "v2512", "wsl://cfdw-openfoam2512", "id", true, kind, true,
             route.ExpectedBuildId, "Disallowing", kind == BackendCheckKind.Smoke ? "courant_mean" : null,
-            kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null));
+            kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, "{11111111-1111-1111-1111-111111111111}"));
 
         var facts = new List<SetupFactEnvelope>
         {

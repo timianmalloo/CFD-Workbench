@@ -243,7 +243,7 @@ public sealed class SetupExecutor
         var (smRes, testedIn) = await InOneLinuxAsync(qualified, () => Seen(watcher, SetupRunCopy.ForTest,
             actions.SmokeAsync(qualified, RunKey("smoke"), route.ExpectedBuildId, Limit(watcher, SolverLimit), cancellationToken)), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (testedIn is null || testedIn != startedIn) return false;
+        if (!StepSelector.OneRegistration(startedIn, testedIn)) return false;
         double reference = route.SmokeScalarReference!.Value;
         double tolerance = route.SmokeRelativeTolerance!.Value;
         bool withinTolerance = smRes.CourantMean is { } c && double.IsFinite(c) && Math.Abs(c - reference) / Math.Abs(reference) <= tolerance;
@@ -826,9 +826,16 @@ public sealed class SetupExecutor
         if (!r.Succeeded)
             return new Done(StepOutcome.Failed, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Target: options.DistroName);
         // The id right after the import, and in the record before anything is written into the Linux.
-        s.Registration = (await InOurFolderAsync(CancellationToken.None).ConfigureAwait(false))?.Id;
-        s.OpenFact = s.OpenFact! with { Registration = s.Registration, RegistrationReadMs = unread.ElapsedMilliseconds };
-        store.Append(SetupFactEnvelope.ForStep(s.OpenFact));
+        try
+        {
+            s.Registration = (await InOurFolderAsync(CancellationToken.None).ConfigureAwait(false))?.Id;
+        }
+        finally
+        {
+            // How long the id was unread is recorded also when the read of it throws.
+            s.OpenFact = s.OpenFact! with { Registration = s.Registration, RegistrationReadMs = unread.ElapsedMilliseconds };
+            store.Append(SetupFactEnvelope.ForStep(s.OpenFact));
+        }
         if (s.Registration is null) throw new NotOursException();
         if (await WriteMarkAsync(s, mark).ConfigureAwait(false) is { } unmarked) return unmarked;
         ct.ThrowIfCancellationRequested();
@@ -1091,7 +1098,8 @@ public sealed class SetupExecutor
         var (r, linux) = await InOneLinuxAsync(s.SolverDistro, () => Seen(s.Watcher, SetupRunCopy.ForTest, actions.SmokeAsync(s.SolverDistro,
             RunKey("smoke"), s.Route.ExpectedBuildId, Limit(s.Watcher, SolverLimit), ct)), ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        if (linux is null) return NotConfirmed(s);
+        // A test in another registration than the start's is a test of neither: it is not kept.
+        if (!StepSelector.OneRegistration(LatestCheck(s, BackendCheckKind.Identify)?.Registration, linux)) return NotConfirmed(s);
         double reference = s.Route.SmokeScalarReference!.Value, tolerance = s.Route.SmokeRelativeTolerance!.Value;
         bool withinTolerance = r.CourantMean is { } c && double.IsFinite(c) && Math.Abs(c - reference) / Math.Abs(reference) <= tolerance;
         bool passed = r.Succeeded && withinTolerance;

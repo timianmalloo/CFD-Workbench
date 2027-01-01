@@ -88,11 +88,11 @@ internal static class SolverSetupServiceTests
             service.RecordBackendCheck(new BackendCheckFact(
                 "bc-id", t0.AddSeconds(10), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
                 "id-hash-1", true, BackendCheckKind.Identify, true, route.ExpectedBuildId, "Disallowing",
-                null, null, null, true, 300, null));
+                null, null, null, true, 300, null, "{11111111-1111-1111-1111-111111111111}"));
             service.RecordBackendCheck(new BackendCheckFact(
                 "bc-sm", t0.AddSeconds(15), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
                 "id-hash-1", true, BackendCheckKind.Smoke, true, route.ExpectedBuildId, "Disallowing",
-                "courant_mean", 0.222158, 1e-3, true, 4100, null));
+                "courant_mean", 0.222158, 1e-3, true, 4100, null, "{11111111-1111-1111-1111-111111111111}"));
 
             var readyVm = service.Project(route.Id, hasApiKey: false);
             Equal(SetupScreenKind.Ready, readyVm.Screen);

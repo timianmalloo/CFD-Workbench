@@ -43,6 +43,7 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_MarkCannotBeRead_IsItsOwnCause", MarkCannotBeRead);
         Check("SetupExecutor_Stub_EveryImport_RecordsHowLongItsIdWasUnread", ImportRecordsTheUnreadTime);
         Check("SetupExecutor_Stub_LinuxReplacedBetweenTwoLooks_OldTestsDropped_TestedAgain", ReplacedBetweenLooks);
+        Check("SetupExecutor_Stub_RunAll_LinuxReplacedBetweenStartAndTest_IsNotReady", ReplacedBetweenStartAndTest);
         Check("SetupExecutor_Stub_StopIsLookedAtBeforeEveryStep", StopBeforeEveryStep);
         Check("SetupExecutor_Stub_WatchedRemoval_SaysThatItCannotBeStopped", WatchedRemoval);
         Check("SetupExecutor_Stub_IndexNotReached_IsANetworkFault_NotAVersionGone", IndexNotReached);
@@ -677,6 +678,12 @@ internal static class SetupExecutorTests
         Require(steps.Any(s => s.StepId == "wsl.base.import" && s.Outcome == StepOutcome.Started && s.Registration is not null && s.RegistrationReadMs == import.RegistrationReadMs),
             "and holds it as soon as the id is known, also if the run is cut short after it");
         Require(steps.Where(s => s.StepId != "wsl.base.import").All(s => s.RegistrationReadMs is null), "no other step has one");
+
+        using var broken = new Trial(Scratch);
+        broken.World.RegistrationThrows = true;
+        try { broken.Run(); }
+        catch (IOException) { }
+        Require(broken.Store.ReadAll().Any(f => f.Step is { StepId: "wsl.base.import", RegistrationReadMs: not null }), "recorded also when the read throws");
     }
 
     /// <summary>Astra's fourth read: the tests of the Linux that was there say nothing about the one of the same name that is there now.</summary>
@@ -709,6 +716,25 @@ internal static class SetupExecutorTests
         Equal(false, Look(), "an id that cannot be read confirms nothing");
         t.World.RegistrationUnreadable = false;
         Equal(true, Look(), "readable again");
+    }
+
+    /// <summary>Run All and the command line's run: the start in one Linux and the test in its replacement are not a test of either.</summary>
+    private static void ReplacedBetweenStartAndTest()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        using var t = new Trial(RouteCatalogue.WslDistroName, Linux);
+        t.World.PreInstall(Linux);
+        var run = t.Executor().RunAsync("sess-1", s =>
+        {
+            if (s.Id == "smoke.openfoam") t.World.ReplaceByHand(Linux, copy: true);
+            return true;
+        }).GetAwaiter().GetResult();
+        Require(t.World.Calls.Contains("identify " + Linux) && t.World.Calls.Contains("smoke " + Linux), "positive control: both ran");
+        Require(run.Outcome != SetupRunOutcome.Ready, "Run All must not say Ready: " + Lines(run));
+        Equal(StepOutcome.Failed, run.Last!.Outcome, Lines(run));
+        Require(!t.Store.ReadAll().Any(f => f.Check is { Kind: BackendCheckKind.Smoke }), "the test of another registration is not kept");
+        Require(!StepSelector.IsReady(t.Route, t.Store.ReadAll()), "nor is it Ready from the record");
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome, "the next run tests the one that is there");
     }
 
     private static void MarkCannotBeRead()

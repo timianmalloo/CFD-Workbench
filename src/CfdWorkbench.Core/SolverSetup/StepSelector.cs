@@ -132,6 +132,8 @@ public static class StepSelector
         if (!identify.Passed || !smoke.Passed) return false;
         if (!string.Equals(identify.InstallIdentitySha256, smoke.InstallIdentitySha256, StringComparison.Ordinal))
             return false;
+        if (smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal) && !OneRegistration(identify.Registration, smoke.Registration))
+            return false;
         if (!smoke.OutputFilesPresent) return false;
 
         bool hasValidAcceptance = HasMatchingAcceptance(route.Id, smoke.InstallIdentitySha256, facts);
@@ -161,6 +163,27 @@ public static class StepSelector
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The one rule about WSL's registration id: two things are about the very same Linux only when both carry an id and it is the same
+    /// one. An id that is missing or cannot be read proves nothing. Asked for the start against the test (<see cref="IsReady"/>, the
+    /// executor when it keeps a test) and for a stored check against what is there now (<see cref="LatestChecks"/>).
+    /// </summary>
+    public static bool OneRegistration(string? first, string? second) => first is not null && first == second;
+
+    /// <summary>
+    /// The newest test of the WSL solver passed and is still on record, but was stored without WSL's id (by an earlier version): it counts
+    /// for nothing, and the solver has to be tested again.
+    /// </summary>
+    public static bool TestLacksRegistration(IReadOnlyList<SetupFactEnvelope> facts)
+    {
+        const string route = RouteCatalogue.WinWslOpenFoamId;
+        int voidedThrough = LastUndoIndex(route, VoidingUndoStep(route, "smoke.openfoam"), facts);
+        for (int i = facts.Count - 1; i > voidedThrough; i--)
+            if (facts[i] is { Kind: SetupFactEnvelope.KindCheck, Check: { Kind: BackendCheckKind.Smoke, RouteId: route } smoke })
+                return smoke.Passed && smoke.Registration is null && smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal);
+        return false;
     }
 
     public static SetupSessionState DeriveSessionState(
@@ -508,7 +531,7 @@ public static class StepSelector
         for (int i = index + 1; i < facts.Count; i++)
             if (facts[i] is { Kind: SetupFactEnvelope.KindSurvey, Survey: { Os: SetupOs.Windows, WslAvailable: not null } seen } &&
                 !seen.WslDistros.Any(d => d.Version >= 2 && string.Equals(d.Name, linux, StringComparison.OrdinalIgnoreCase) &&
-                                          (byName || (registration is not null && d.Registration == registration))))
+                                          (byName || OneRegistration(registration, d.Registration))))
                 return true;
         return false;
     }

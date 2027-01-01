@@ -197,8 +197,12 @@ internal sealed class SetupStubWorld : ISetupActions
     /// <summary>How long WSL's record takes to be read.</summary>
     public TimeSpan RegistrationReadTakes { get; set; }
 
+    /// <summary>Reading the registration of a Linux that is there fails.</summary>
+    public bool RegistrationThrows { get; set; }
+
     public async Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken)
     {
+        if (RegistrationThrows && distros.ContainsKey(distro)) throw new IOException("stub: the registry cannot be read");
         if (RegistrationReadTakes > TimeSpan.Zero) await Task.Delay(RegistrationReadTakes, CancellationToken.None);
         var now = !RegistrationUnreadable && distros.TryGetValue(distro, out var d) ? new WslRegistration(d.Registration, basePaths.GetValueOrDefault(distro)) : null;
         if (now is not null) Once(ref afterRegistrationRead);
