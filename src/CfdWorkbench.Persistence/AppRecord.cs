@@ -101,6 +101,9 @@ public sealed class AppRecord : IDisposable
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    // Made once: the finalizer thread allocates nothing for it outside the catch in Enqueue.
+    private static readonly AppRecordLine UnobservedLine = new() { Event = "task.unobserved" };
+
     private readonly string folder, path, previous;
     private readonly long maxBytes;
     private readonly Func<string?>? lastEvent;
@@ -212,15 +215,7 @@ public sealed class AppRecord : IDisposable
     /// </summary>
     public void Unobserved(AggregateException exception)
     {
-        try
-        {
-            if (Interlocked.Increment(ref unobserved) <= MaxUnobserved) Enqueue(new AppRecordLine { Event = "task.unobserved" }, exception);
-        }
-        catch (Exception)
-        {
-            // Out of memory for the line itself: a record must not end the app on the finalizer thread.
-            Interlocked.Increment(ref dropped);
-        }
+        if (Interlocked.Increment(ref unobserved) <= MaxUnobserved) Enqueue(UnobservedLine, exception);
     }
 
     /// <summary>Writes what is queued now, on the calling thread.</summary>
