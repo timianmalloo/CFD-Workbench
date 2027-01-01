@@ -9374,7 +9374,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "339e738a4631ae0e99c992e46c5a382effb7fc281ab7d2ed65ab285a2fa801e3"
+      "sourceSha256": "f425f5042ae0cbe1bab64ed04c8c2b0832077b1c4cfbe6e0efa2dbba16e609a3"
     },
     {
       "id": "domain-experts",
@@ -33188,7 +33188,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "62621492c1ad08ae858ce4698ba22b8ebc37cb325ad8fe51fe270488e9df99e2"
+      "sourceSha256": "bee5d4097ce3ff444791f4456d68c20339efe1e564775b11880ab9c8a40d32af"
     },
     {
       "id": "proof-wlk-red-first",
@@ -39221,5 +39221,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "2be9ac321945f3b5458acc68979fa306a3505c14b842ffae7784b818f1f4713f"
+  "graphSha256": "94099b0b767545ac63c2d34dfefe6373cb335016f5792d8dffb0347b716b2a23"
 };
