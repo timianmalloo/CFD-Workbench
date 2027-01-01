@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "38c68e87c03588caf204000aec83680d3a7a8ddc2c4d6beb266ed5b9f340a6d3"
+      "sourceSha256": "63aea83740f98ffee399502ee59ec33e772b9c882c225a5945a31474aab77fdf"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -9374,7 +9374,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0104bdc9eeba842a7c4b5452af176ea72bc079593bfbd579c5e70b29cc02b420"
+      "sourceSha256": "05804fae2b9e41a86b86021ab94e58e9c2250a42da4fe8f8eb39b051a9e85e41"
     },
     {
       "id": "domain-experts",
@@ -39224,5 +39224,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "3f777a58372adf2c7e36463960d702282ad7852079c72ae80a38ef25b87eae09"
+  "graphSha256": "93eef2e8ac0d4c69c176c400b6bd722098fead1bc9310cab8305924ae3c5f017"
 };
