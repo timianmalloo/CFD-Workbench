@@ -51,15 +51,12 @@ public sealed record LlmTransportRequest(
 public sealed record LlmTransportResponse(
     bool Succeeded,
     string? RawText,
-    int? UsageInputTokens,
-    int? UsageOutputTokens,
     long DurationMs,
     int? HttpStatusCode,
     AssistantTransportErrorKind ErrorKind,
     string? ErrorCode,
     string? ErrorMessage,
     int? RetryAfterSeconds = null,
-    int? UsageThoughtsTokens = null,
     string? PayloadSha256 = null,
     string? ProviderErrorCode = null)
 {
@@ -67,8 +64,11 @@ public sealed record LlmTransportResponse(
     public bool Temporary { get; init; }
     /// <summary>The provider's own word for why the reply ended; null when it gave none.</summary>
     public string? StopReason { get; init; }
-    /// <summary>The usage came with the end of the reply. A count that a provider gives earlier is not the cost, and it never leaves the transport.</summary>
-    public bool UsageIsFinal { get; init; }
+    /// <summary>What the closing event reported; null when it did not say enough. An earlier count never leaves the transport.</summary>
+    public ClosingUsage? Usage { get; init; }
+    public int? UsageInputTokens => Usage?.Input;
+    public int? UsageOutputTokens => Usage?.Output;
+    public int? UsageThoughtsTokens => Usage?.Thinking;
     /// <summary>Milliseconds to the first event of a streamed reply and to its first text.</summary>
     public long? FirstEventMs { get; init; }
     public long? FirstTextMs { get; init; }
@@ -303,9 +303,6 @@ public sealed class ByokLlmTransport : IDisposable
         return result with
         {
             PayloadSha256 = hash,
-            UsageInputTokens = result.UsageIsFinal ? result.UsageInputTokens : null,
-            UsageOutputTokens = result.UsageIsFinal ? result.UsageOutputTokens : null,
-            UsageThoughtsTokens = result.UsageIsFinal ? result.UsageThoughtsTokens : null,
             StopReason = result.StopReason is { } reason ? KnownStopReasons.Contains(reason) ? reason : "other" : null,
             ProviderErrorCode = result.ProviderErrorCode is { } code ? ScrubSecrets(code, request.ApiKey) : null,
             ErrorMessage = result.ErrorMessage is { } message ? ScrubSecrets(message, request.ApiKey) : null
@@ -382,7 +379,7 @@ public sealed class ByokLlmTransport : IDisposable
                 ReportStreamProgress(request, LlmStreamPhase.Connected, sw, 0, 0, 0);
                 var course = new StreamCourse();
                 return await ReadAndParseSseAsync(request, response.Content, statusCode, sw, course, timeoutCts.Token).ConfigureAwait(false) with
-                    { UsageIsFinal = course.FinalUsage, StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs };
+                    { Usage = course.Usage, StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs };
             }
 
             if (response.Content.Headers.ContentLength is { } contentLen && contentLen > MaxResponseBytes)
@@ -458,7 +455,7 @@ public sealed class ByokLlmTransport : IDisposable
                 };
             }
 
-            var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw) with { UsageIsFinal = true };
+            var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw);
             if (parsedUnary.Succeeded)
             {
                 ReportStreamProgress(
@@ -468,9 +465,7 @@ public sealed class ByokLlmTransport : IDisposable
                     1,
                     0,
                     parsedUnary.RawText?.Length ?? 0,
-                    parsedUnary.UsageInputTokens,
-                    parsedUnary.UsageOutputTokens,
-                    parsedUnary.UsageThoughtsTokens);
+                    new EarlyCounts(parsedUnary.UsageInputTokens, parsedUnary.UsageOutputTokens, parsedUnary.UsageThoughtsTokens));
             }
             return parsedUnary;
         }
@@ -781,9 +776,7 @@ public sealed class ByokLlmTransport : IDisposable
         int eventsReceived,
         int reasoningChars,
         int outputChars,
-        int? usageIn = null,
-        int? usageOut = null,
-        int? usageThoughts = null)
+        EarlyCounts counts = default)
     {
         if (request.OnStreamProgress is not { } cb)
             return;
@@ -797,9 +790,9 @@ public sealed class ByokLlmTransport : IDisposable
                 EventsReceived: eventsReceived,
                 ReasoningChars: reasoningChars,
                 OutputChars: outputChars,
-                UsageInputTokens: usageIn,
-                UsageOutputTokens: usageOut,
-                UsageThoughtsTokens: usageThoughts));
+                UsageInputTokens: counts.Input,
+                UsageOutputTokens: counts.Output,
+                UsageThoughtsTokens: counts.Thinking));
         }
         catch
         {
@@ -818,7 +811,7 @@ public sealed class ByokLlmTransport : IDisposable
     private sealed class StreamCourse
     {
         public string? StopReason;
-        public bool FinalUsage;
+        public ClosingUsage? Usage;
         public long? FirstEventMs, FirstTextMs;
     }
 
@@ -858,9 +851,8 @@ public sealed class ByokLlmTransport : IDisposable
         int outputUtf8Bytes = 0;
         int eventsReceived = 0;
         int reasoningChars = 0;
-        int? inputTokens = null;
-        int? outputTokens = null;
-        int? thoughtsTokens = null;
+        var wire = LlmWire.For(request.ProviderKind, useOpenAiResponses);
+        EarlyCounts early = default;
         string? stopOrFinishReason = null;
         string? geminiBlockReason = null;
         JsonElement? completedOpenAiResponse = null;
@@ -892,9 +884,7 @@ public sealed class ByokLlmTransport : IDisposable
                     eventsReceived,
                     reasoningChars,
                     outputSb.Length,
-                    inputTokens,
-                    outputTokens,
-                    thoughtsTokens);
+                    early);
             }
         }
 
@@ -937,12 +927,9 @@ public sealed class ByokLlmTransport : IDisposable
             {
                 case AssistantProviderKind.Anthropic:
                 {
-                    if (frameType == "message_start" &&
-                        root.TryGetProperty("message", out var msgEl) && msgEl.ValueKind == JsonValueKind.Object &&
-                        msgEl.TryGetProperty("usage", out var uStart) && uStart.ValueKind == JsonValueKind.Object)
+                    if (frameType == "message_start")
                     {
-                        if (uStart.TryGetProperty("input_tokens", out var inEl) && inEl.TryGetInt32(out int iv)) inputTokens = iv;
-                        if (uStart.TryGetProperty("output_tokens", out var outEl) && outEl.TryGetInt32(out int ov)) outputTokens = ov;
+                        if (root.TryGetProperty("message", out var msgEl)) early = wire.Early(msgEl, early);
                     }
                     else if (frameType == "content_block_start" &&
                              root.TryGetProperty("content_block", out var cb) && cb.ValueKind == JsonValueKind.Object)
@@ -977,29 +964,17 @@ public sealed class ByokLlmTransport : IDisposable
                     else if (frameType == "message_stop") closed = true;
                     else if (frameType == "message_delta")
                     {
-                        if (root.TryGetProperty("delta", out var mDelta) && mDelta.ValueKind == JsonValueKind.Object &&
-                            StringProperty(mDelta, "stop_reason") is { Length: > 0 } sr)
-                        {
-                            stopOrFinishReason = course.StopReason = sr;
-                        }
-                        if (root.TryGetProperty("usage", out var uDelta) && uDelta.ValueKind == JsonValueKind.Object)
-                        {
-                            if (uDelta.TryGetProperty("input_tokens", out var inEl) && inEl.TryGetInt32(out int iv)) inputTokens = iv;
-                            if (uDelta.TryGetProperty("output_tokens", out var outEl) && outEl.TryGetInt32(out int ov)) outputTokens = ov;
-                            thoughtsTokens = ThinkingTokens(uDelta) ?? thoughtsTokens;
-                            course.FinalUsage |= stopOrFinishReason != null && uDelta.TryGetProperty("output_tokens", out _);
-                        }
+                        string? end = root.TryGetProperty("delta", out var mDelta) && mDelta.ValueKind == JsonValueKind.Object ? StringProperty(mDelta, "stop_reason") : null;
+                        if (end is { Length: > 0 }) stopOrFinishReason = course.StopReason = end;
+                        early = wire.Early(root, early);
+                        // Only the event that says why the reply ended closes the count. A later one without the reason opens it again.
+                        course.Usage = end is { Length: > 0 } ? wire.Close(root) : null;
                     }
                     break;
                 }
                 case AssistantProviderKind.GoogleGemini:
                 {
-                    if (root.TryGetProperty("usageMetadata", out var usage) && usage.ValueKind == JsonValueKind.Object)
-                    {
-                        if (usage.TryGetProperty("promptTokenCount", out var pEl) && pEl.TryGetInt32(out int pv) && pv >= 0) inputTokens = pv;
-                        if (usage.TryGetProperty("candidatesTokenCount", out var cEl) && cEl.TryGetInt32(out int cv) && cv >= 0) outputTokens = cv;
-                        if (usage.TryGetProperty("thoughtsTokenCount", out var tEl) && tEl.TryGetInt32(out int tv) && tv >= 0) thoughtsTokens = tv;
-                    }
+                    early = wire.Early(root, early);
                     if (root.TryGetProperty("promptFeedback", out var fb) && fb.ValueKind == JsonValueKind.Object &&
                         StringProperty(fb, "blockReason") is { Length: > 0 } br)
                     {
@@ -1032,7 +1007,7 @@ public sealed class ByokLlmTransport : IDisposable
                             }
                         }
                     }
-                    course.FinalUsage |= closed && root.TryGetProperty("usageMetadata", out _);
+                    if (closed && wire.HasUsage(root)) course.Usage = wire.Close(root);
                     break;
                 }
                 case AssistantProviderKind.OpenAiCompatible when useOpenAiResponses || frameType.StartsWith("response.", StringComparison.Ordinal):
@@ -1067,7 +1042,8 @@ public sealed class ByokLlmTransport : IDisposable
                     {
                         completedOpenAiResponse = respEl.Clone();
                         openAiEnd = frameType["response.".Length..];
-                        course.FinalUsage = respEl.TryGetProperty("usage", out var whole) && whole.ValueKind == JsonValueKind.Object;
+                        early = LlmWire.OpenAiResponses.Early(respEl, early);
+                        course.Usage = LlmWire.OpenAiResponses.Close(respEl);
                         // "incomplete" alone does not say whether a limit or a filter ended the reply.
                         course.StopReason = (StringProperty(respEl, "status") ?? openAiEnd) + (respEl.TryGetProperty("incomplete_details", out var why) &&
                             why.ValueKind == JsonValueKind.Object && StringProperty(why, "reason") is { Length: > 0 } cause ? ": " + cause : "");
@@ -1077,14 +1053,7 @@ public sealed class ByokLlmTransport : IDisposable
                 case AssistantProviderKind.OpenAiCompatible:
                 case AssistantProviderKind.XaiGrok:
                 {
-                    if (root.TryGetProperty("usage", out var uChat) && uChat.ValueKind == JsonValueKind.Object)
-                    {
-                        if (uChat.TryGetProperty("prompt_tokens", out var pEl) && pEl.TryGetInt32(out int pv) && pv >= 0) inputTokens = pv;
-                        if (uChat.TryGetProperty("completion_tokens", out var cEl) && cEl.TryGetInt32(out int cv) && cv >= 0) outputTokens = cv;
-                        if (uChat.TryGetProperty("completion_tokens_details", out var det) && det.ValueKind == JsonValueKind.Object &&
-                            det.TryGetProperty("reasoning_tokens", out var rEl) && rEl.TryGetInt32(out int rv) && rv >= 0)
-                            thoughtsTokens = rv;
-                    }
+                    early = wire.Early(root, early);
                     if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array &&
                         choices.GetArrayLength() > 0 && choices[0].ValueKind == JsonValueKind.Object)
                     {
@@ -1107,7 +1076,7 @@ public sealed class ByokLlmTransport : IDisposable
                         }
                     }
                     // The usage chunk of a chat completion follows the one with the finish reason.
-                    course.FinalUsage |= closed && root.TryGetProperty("usage", out var last) && last.ValueKind == JsonValueKind.Object;
+                    if (closed && wire.HasUsage(root)) course.Usage = wire.Close(root);
                     break;
                 }
                 default:
@@ -1197,31 +1166,16 @@ public sealed class ByokLlmTransport : IDisposable
         if (completedOpenAiResponse is { } oaiFinal)
         {
             // The name of the event says how the reply ended. Its text is an answer only after "completed".
-            var parsedOai = ParseOpenAiResponses(oaiFinal, request.ApiKey, statusCode, sw, openAiEnd == "completed" ? null : openAiEnd);
-            bool isWhole = openAiEnd == "completed" && StringProperty(oaiFinal, "status") is null or "completed";
-            if (!isWhole && (parsedOai.Succeeded || parsedOai.ErrorCode == "ASSISTANT-MALFORMED-RESPONSE")) return Cut(sw, statusCode);
-            if (!parsedOai.Succeeded && parsedOai.ErrorCode == "ASSISTANT-MALFORMED-RESPONSE" && outputSb.Length > 0)
-            {
-                parsedOai = new LlmTransportResponse(
-                    Succeeded: true,
-                    RawText: outputSb.ToString(),
-                    UsageInputTokens: parsedOai.UsageInputTokens,
-                    UsageOutputTokens: parsedOai.UsageOutputTokens,
-                    DurationMs: sw.ElapsedMilliseconds,
-                    HttpStatusCode: statusCode,
-                    ErrorKind: AssistantTransportErrorKind.None,
-                    ErrorCode: null,
-                    ErrorMessage: null,
-                    UsageThoughtsTokens: parsedOai.UsageThoughtsTokens);
-            }
+            var parsedOai = ParseOpenAiResponses(oaiFinal, request.ApiKey, statusCode, sw, openAiEnd);
+            if (parsedOai.ErrorCode == "ASSISTANT-MALFORMED-RESPONSE" && outputSb.Length > 0)
+                parsedOai = Answer(outputSb.ToString(), statusCode, sw);
             if (parsedOai.Succeeded && Encoding.UTF8.GetByteCount(parsedOai.RawText ?? "") > MaxResponseBytes)
             {
                 return Error(sw, statusCode, AssistantTransportErrorKind.ResponseTooLarge, "ASSISTANT-RESPONSE-TOO-LARGE",
                     $"Provider response exceeded the {MaxResponseBytes} byte limit.");
             }
             activePhase = LlmStreamPhase.Completed;
-            ReportStreamProgress(request, LlmStreamPhase.Completed, sw, eventsReceived, reasoningChars, outputSb.Length,
-                parsedOai.UsageInputTokens, parsedOai.UsageOutputTokens, parsedOai.UsageThoughtsTokens);
+            ReportStreamProgress(request, LlmStreamPhase.Completed, sw, eventsReceived, reasoningChars, outputSb.Length, early);
             return parsedOai;
         }
 
@@ -1232,51 +1186,36 @@ public sealed class ByokLlmTransport : IDisposable
         switch (request.ProviderKind)
         {
             case AssistantProviderKind.Anthropic:
-                if (IncompleteReply(stopOrFinishReason, truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } antInc)
-                    return antInc with { UsageThoughtsTokens = thoughtsTokens };
+                if (IncompleteReply(stopOrFinishReason, truncated: "max_tokens", refused: "refusal", sw, statusCode) is { } antInc) return antInc;
                 break;
             case AssistantProviderKind.GoogleGemini:
-                if (!string.IsNullOrEmpty(geminiBlockReason))
-                    return (IncompleteReply(geminiBlockReason, "MAX_TOKENS", geminiBlockReason, sw, statusCode, inputTokens, outputTokens)
-                        ?? Error(sw, statusCode, AssistantTransportErrorKind.IncompleteResponse, "ASSISTANT-MODEL-REFUSED", "The model declined to answer this request. Manual workflow is unaffected."))
-                        with { UsageInputTokens = inputTokens, UsageOutputTokens = outputTokens, UsageThoughtsTokens = thoughtsTokens };
-                if (!string.IsNullOrEmpty(stopOrFinishReason) && !string.Equals(stopOrFinishReason, "STOP", StringComparison.Ordinal))
-                    return (IncompleteReply(stopOrFinishReason, "MAX_TOKENS", stopOrFinishReason, sw, statusCode, inputTokens, outputTokens)
-                        ?? Error(sw, statusCode, AssistantTransportErrorKind.IncompleteResponse, "ASSISTANT-MODEL-REFUSED", "The model declined to answer this request. Manual workflow is unaffected."))
-                        with { UsageInputTokens = inputTokens, UsageOutputTokens = outputTokens, UsageThoughtsTokens = thoughtsTokens };
+                if (!string.IsNullOrEmpty(geminiBlockReason)) return IncompleteReply(geminiBlockReason, "MAX_TOKENS", geminiBlockReason, sw, statusCode)!;
+                if (!wire.IsWhole(stopOrFinishReason)) return IncompleteReply(stopOrFinishReason, "MAX_TOKENS", stopOrFinishReason!, sw, statusCode)!;
                 if (string.IsNullOrWhiteSpace(outputSb.ToString()))
-                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Expected one Gemini text answer.")
-                        with { UsageInputTokens = inputTokens, UsageOutputTokens = outputTokens, UsageThoughtsTokens = thoughtsTokens };
+                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Expected one Gemini text answer.");
                 break;
             case AssistantProviderKind.OpenAiCompatible:
             case AssistantProviderKind.XaiGrok:
-                if (IncompleteReply(stopOrFinishReason, truncated: "length", refused: "content_filter", sw, statusCode, inputTokens, outputTokens) is { } chatInc)
-                    return chatInc with { UsageThoughtsTokens = thoughtsTokens };
-                if (outputSb.Length == 0 && stopOrFinishReason is null)
-                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "SSE stream contained no completion content.");
+                if (IncompleteReply(stopOrFinishReason, truncated: "length", refused: "content_filter", sw, statusCode) is { } chatInc) return chatInc;
                 break;
         }
 
-        // Every other end is no whole reply: a pause, a tool call, a reason that nobody knows, or none.
-        if (stopOrFinishReason is not ("end_turn" or "stop_sequence" or "STOP" or "stop")) return Cut(sw, statusCode);
+        // Every other end is no whole reply: a pause, a tool call, the word of another provider, or none.
+        if (!wire.IsWhole(stopOrFinishReason)) return Cut(sw, statusCode);
 
-        string assembled = outputSb.ToString();
         activePhase = LlmStreamPhase.Completed;
-        ReportStreamProgress(request, LlmStreamPhase.Completed, sw, eventsReceived, reasoningChars, assembled.Length,
-            inputTokens, outputTokens, thoughtsTokens);
-
-        return new LlmTransportResponse(
-            Succeeded: true,
-            RawText: assembled,
-            UsageInputTokens: inputTokens,
-            UsageOutputTokens: outputTokens,
-            DurationMs: sw.ElapsedMilliseconds,
-            HttpStatusCode: statusCode,
-            ErrorKind: AssistantTransportErrorKind.None,
-            ErrorCode: null,
-            ErrorMessage: null,
-            UsageThoughtsTokens: thoughtsTokens);
+        ReportStreamProgress(request, LlmStreamPhase.Completed, sw, eventsReceived, reasoningChars, outputSb.Length, early);
+        return Answer(outputSb.ToString(), statusCode, sw);
     }
+
+    private static LlmTransportResponse Answer(string text, int statusCode, Stopwatch sw) => new(
+        Succeeded: true,
+        RawText: text,
+        DurationMs: sw.ElapsedMilliseconds,
+        HttpStatusCode: statusCode,
+        ErrorKind: AssistantTransportErrorKind.None,
+        ErrorCode: null,
+        ErrorMessage: null);
 
     private static LlmTransportResponse Cut(Stopwatch sw, int statusCode) =>
         Error(sw, statusCode, AssistantTransportErrorKind.NetworkUnavailable, "ASSISTANT-STREAM-CUT", "The reply ended before the provider closed it as whole.");
@@ -1377,114 +1316,17 @@ public sealed class ByokLlmTransport : IDisposable
                 return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Provider response root was not a JSON object.");
             }
 
-            switch (providerKind)
+            bool responses = providerKind == AssistantProviderKind.OpenAiCompatible && !root.TryGetProperty("choices", out _) &&
+                (StringProperty(root, "object") == "response" || root.TryGetProperty("output", out _) || StringProperty(root, "status") is "failed" or "incomplete");
+            var wire = LlmWire.For(providerKind, responses);
+            var parsed = providerKind switch
             {
-                case AssistantProviderKind.GoogleGemini:
-                    return ParseGemini(root, statusCode, sw);
-                case AssistantProviderKind.XaiGrok:
-                    return ParseXaiGrok(root, statusCode, sw);
-                case AssistantProviderKind.Anthropic:
-                {
-                    if (!root.TryGetProperty("content", out var contentEl) || contentEl.ValueKind != JsonValueKind.Array)
-                    {
-                        return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Anthropic response missing content array.");
-                    }
-
-                    var sb = new StringBuilder();
-                    foreach (var block in contentEl.EnumerateArray())
-                    {
-                        if (block.ValueKind == JsonValueKind.Object &&
-                            block.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String &&
-                            string.Equals(typeEl.GetString(), "text", StringComparison.Ordinal) &&
-                            block.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
-                        {
-                            sb.Append(textEl.GetString());
-                        }
-                    }
-
-                    int? inputTokens = null;
-                    int? outputTokens = null;
-                    int? thinkingTokens = null;
-                    if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
-                    {
-                        thinkingTokens = ThinkingTokens(usageEl);
-                        if (usageEl.TryGetProperty("input_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
-                            inputTokens = inVal;
-                        if (usageEl.TryGetProperty("output_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
-                            outputTokens = outVal;
-                    }
-
-                    if (IncompleteReply(StringProperty(root, "stop_reason"), truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } incomplete)
-                        return incomplete with { UsageThoughtsTokens = thinkingTokens };
-
-                    return new LlmTransportResponse(
-                        Succeeded: true,
-                        RawText: sb.ToString(),
-                        UsageInputTokens: inputTokens,
-                        UsageOutputTokens: outputTokens,
-                        DurationMs: sw.ElapsedMilliseconds,
-                        HttpStatusCode: statusCode,
-                        ErrorKind: AssistantTransportErrorKind.None,
-                        ErrorCode: null,
-                        ErrorMessage: null,
-                        UsageThoughtsTokens: thinkingTokens);
-                }
-                case AssistantProviderKind.OpenAiCompatible:
-                {
-                    if (!root.TryGetProperty("choices", out var choicesEl) &&
-                        (StringProperty(root, "object") == "response" || root.TryGetProperty("output", out _) ||
-                         StringProperty(root, "status") is "failed" or "incomplete"))
-                    {
-                        return ParseOpenAiResponses(root, activeApiKey, statusCode, sw);
-                    }
-
-                    if (!root.TryGetProperty("choices", out choicesEl) ||
-                        choicesEl.ValueKind != JsonValueKind.Array ||
-                        choicesEl.GetArrayLength() == 0)
-                    {
-                        return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "OpenAI-compatible response missing choices.");
-                    }
-
-                    var firstChoice = choicesEl[0];
-                    if (firstChoice.ValueKind != JsonValueKind.Object || !firstChoice.TryGetProperty("message", out var msgEl) ||
-                        msgEl.ValueKind != JsonValueKind.Object ||
-                        !msgEl.TryGetProperty("content", out var contentEl) ||
-                        contentEl.ValueKind != JsonValueKind.String)
-                    {
-                        return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "OpenAI-compatible response missing choices[0].message.content.");
-                    }
-
-                    int? promptTokens = null;
-                    int? completionTokens = null;
-                    int? reasoningTokens = null;
-                    if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
-                    {
-                        if (usageEl.TryGetProperty("prompt_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
-                            promptTokens = inVal;
-                        if (usageEl.TryGetProperty("completion_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
-                            completionTokens = outVal;
-                        if (usageEl.TryGetProperty("completion_tokens_details", out var detEl) && detEl.ValueKind == JsonValueKind.Object &&
-                            detEl.TryGetProperty("reasoning_tokens", out var rEl) && rEl.ValueKind == JsonValueKind.Number && rEl.TryGetInt32(out int rVal) && rVal >= 0)
-                            reasoningTokens = rVal;
-                    }
-
-                    if (IncompleteReply(StringProperty(firstChoice, "finish_reason"), truncated: "length", refused: "content_filter", sw, statusCode, promptTokens, completionTokens) is { } incomplete)
-                        return incomplete with { UsageThoughtsTokens = reasoningTokens };
-
-                    return new LlmTransportResponse(
-                        Succeeded: true,
-                        RawText: contentEl.GetString() ?? "",
-                        UsageInputTokens: promptTokens,
-                        UsageOutputTokens: completionTokens,
-                        DurationMs: sw.ElapsedMilliseconds,
-                        HttpStatusCode: statusCode,
-                        ErrorKind: AssistantTransportErrorKind.None,
-                        ErrorCode: null,
-                        ErrorMessage: null,
-                        UsageThoughtsTokens: reasoningTokens);
-                }
-                default: throw new ContractError(AssistantSettings.UnknownProviderCode);
-            }
+                AssistantProviderKind.GoogleGemini => ParseGemini(root, statusCode, sw),
+                AssistantProviderKind.Anthropic => ParseAnthropic(root, statusCode, sw),
+                _ when responses => ParseOpenAiResponses(root, activeApiKey, statusCode, sw),
+                _ => ParseChat(root, wire, providerKind == AssistantProviderKind.XaiGrok ? "xAI Grok" : "OpenAI-compatible", statusCode, sw)
+            };
+            return parsed with { Usage = wire.Close(root) };
         }
         catch (JsonException ex)
         {
@@ -1495,6 +1337,35 @@ public sealed class ByokLlmTransport : IDisposable
                 "ASSISTANT-MALFORMED-RESPONSE",
                 ScrubSecrets(ex.Message, activeApiKey));
         }
+    }
+
+    private static LlmTransportResponse ParseAnthropic(JsonElement root, int statusCode, Stopwatch sw)
+    {
+        if (!root.TryGetProperty("content", out var contentEl) || contentEl.ValueKind != JsonValueKind.Array)
+            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Anthropic response missing content array.");
+
+        var sb = new StringBuilder();
+        foreach (var block in contentEl.EnumerateArray())
+            if (block.ValueKind == JsonValueKind.Object && StringProperty(block, "type") == "text" && StringProperty(block, "text") is { } text)
+                sb.Append(text);
+
+        string? end = StringProperty(root, "stop_reason");
+        return IncompleteReply(end, truncated: "max_tokens", refused: "refusal", sw, statusCode) ??
+            (LlmWire.Anthropic.IsWhole(end) ? Answer(sb.ToString(), statusCode, sw) : Cut(sw, statusCode));
+    }
+
+    private static LlmTransportResponse ParseChat(JsonElement root, LlmWire wire, string name, int statusCode, Stopwatch sw)
+    {
+        LlmTransportResponse Malformed(string what) =>
+            Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", $"{name} response missing {what}.");
+        if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+            return Malformed("choices");
+        if (choices[0].ValueKind != JsonValueKind.Object || !choices[0].TryGetProperty("message", out var message) ||
+            message.ValueKind != JsonValueKind.Object || StringProperty(message, "content") is not { } text)
+            return Malformed("choices[0].message.content");
+        string? end = StringProperty(choices[0], "finish_reason");
+        return IncompleteReply(end, truncated: "length", refused: "content_filter", sw, statusCode) ??
+            (wire.IsWhole(end) ? Answer(text, statusCode, sw) : Cut(sw, statusCode));
     }
 
     private static readonly JsonDocumentOptions StrictResponse = new() { MaxDepth = 16, AllowDuplicateProperties = false };
@@ -1583,30 +1454,10 @@ public sealed class ByokLlmTransport : IDisposable
          msg.Contains("credit balance is too low", StringComparison.OrdinalIgnoreCase) ||
          msg.Contains("out of credits", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The part of Anthropic's output_tokens that went to thinking. It is inside that count, not beside it.</summary>
-    private static int? ThinkingTokens(JsonElement usage) => usage.TryGetProperty("output_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object &&
-        details.TryGetProperty("thinking_tokens", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out int tokens) && tokens >= 0 ? tokens : null;
-
-    /// <param name="end">How the closing event of a stream says that it ended, when that is not "completed".</param>
+    /// <param name="end">How the closing event of a stream says that it ended. A whole body says it in its status alone.</param>
     private static LlmTransportResponse ParseOpenAiResponses(JsonElement root, string activeApiKey, int statusCode, Stopwatch sw, string? end = null)
     {
-        int? inputTokens = null;
-        int? outputTokens = null;
-        int? reasoningTokens = null;
-        if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
-        {
-            if (usageEl.TryGetProperty("input_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal) && inVal >= 0)
-                inputTokens = inVal;
-            if (usageEl.TryGetProperty("output_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal) && outVal >= 0)
-                outputTokens = outVal;
-            if (usageEl.TryGetProperty("output_tokens_details", out var detEl) && detEl.ValueKind == JsonValueKind.Object &&
-                detEl.TryGetProperty("reasoning_tokens", out var rEl) && rEl.ValueKind == JsonValueKind.Number && rEl.TryGetInt32(out int rVal) && rVal >= 0)
-                reasoningTokens = rVal;
-            else if (usageEl.TryGetProperty("reasoning_tokens", out var topREl) && topREl.ValueKind == JsonValueKind.Number && topREl.TryGetInt32(out int topRVal) && topRVal >= 0)
-                reasoningTokens = topRVal;
-        }
-
-        string? status = end ?? StringProperty(root, "status");
+        string? status = LlmWire.OpenAiResponses.IsWhole(end) ? StringProperty(root, "status") ?? end : end ?? StringProperty(root, "status");
         if (string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase) ||
             root.TryGetProperty("error", out var errObj) && errObj.ValueKind == JsonValueKind.Object)
         {
@@ -1616,9 +1467,6 @@ public sealed class ByokLlmTransport : IDisposable
             string safeErrMsg = ScrubAndBoundSnippet(rawErrMsg, activeApiKey);
             return Error(sw, statusCode, AssistantTransportErrorKind.ProviderError, "ASSISTANT-PROVIDER-ERROR", safeErrMsg) with
             {
-                UsageInputTokens = inputTokens,
-                UsageOutputTokens = outputTokens,
-                UsageThoughtsTokens = reasoningTokens,
                 Temporary = root.TryGetProperty("error", out var failure) && IsTemporary(failure)
             };
         }
@@ -1629,10 +1477,7 @@ public sealed class ByokLlmTransport : IDisposable
                 ? StringProperty(inc, "reason") ?? "max_output_tokens"
                 : "max_output_tokens";
             string mapped = string.Equals(reason, "content_filter", StringComparison.OrdinalIgnoreCase) ? "content_filter" : "max_output_tokens";
-            return IncompleteReply(mapped, truncated: "max_output_tokens", refused: "content_filter", sw, statusCode, inputTokens, outputTokens)! with
-            {
-                UsageThoughtsTokens = reasoningTokens
-            };
+            return IncompleteReply(mapped, truncated: "max_output_tokens", refused: "content_filter", sw, statusCode)!;
         }
 
         var sb = new StringBuilder();
@@ -1650,10 +1495,7 @@ public sealed class ByokLlmTransport : IDisposable
                         string? partType = StringProperty(part, "type");
                         if (partType == "refusal")
                         {
-                            return IncompleteReply("refusal", truncated: "max_output_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens)! with
-                            {
-                                UsageThoughtsTokens = reasoningTokens
-                            };
+                            return IncompleteReply("refusal", truncated: "max_output_tokens", refused: "refusal", sw, statusCode)!;
                         }
                         if (partType is "output_text" or "text" && StringProperty(part, "text") is { } partText)
                             sb.Append(partText);
@@ -1665,28 +1507,9 @@ public sealed class ByokLlmTransport : IDisposable
         if (sb.Length == 0 && StringProperty(root, "output_text") is { Length: > 0 } topText)
             sb.Append(topText);
 
-        if (sb.Length == 0)
-        {
-            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse,
-                "ASSISTANT-MALFORMED-RESPONSE", "OpenAI Responses output contained no message text.") with
-            {
-                UsageInputTokens = inputTokens,
-                UsageOutputTokens = outputTokens,
-                UsageThoughtsTokens = reasoningTokens
-            };
-        }
-
-        return new LlmTransportResponse(
-            Succeeded: true,
-            RawText: sb.ToString(),
-            UsageInputTokens: inputTokens,
-            UsageOutputTokens: outputTokens,
-            DurationMs: sw.ElapsedMilliseconds,
-            HttpStatusCode: statusCode,
-            ErrorKind: AssistantTransportErrorKind.None,
-            ErrorCode: null,
-            ErrorMessage: null,
-            UsageThoughtsTokens: reasoningTokens);
+        if (!LlmWire.OpenAiResponses.IsWhole(status)) return Cut(sw, statusCode);
+        return sb.Length > 0 ? Answer(sb.ToString(), statusCode, sw) : Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse,
+            "ASSISTANT-MALFORMED-RESPONSE", "OpenAI Responses output contained no message text.");
     }
 
     private static bool InvalidXaiKey(string text)
@@ -1706,57 +1529,6 @@ public sealed class ByokLlmTransport : IDisposable
         catch (JsonException) { return false; }
     }
 
-    private static LlmTransportResponse ParseXaiGrok(JsonElement root, int statusCode, Stopwatch sw)
-    {
-        if (!root.TryGetProperty("choices", out var choicesEl) ||
-            choicesEl.ValueKind != JsonValueKind.Array ||
-            choicesEl.GetArrayLength() == 0)
-        {
-            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "xAI Grok response missing choices.");
-        }
-
-        var firstChoice = choicesEl[0];
-        if (firstChoice.ValueKind != JsonValueKind.Object || !firstChoice.TryGetProperty("message", out var msgEl) ||
-            msgEl.ValueKind != JsonValueKind.Object ||
-            !msgEl.TryGetProperty("content", out var contentEl) ||
-            contentEl.ValueKind != JsonValueKind.String)
-        {
-            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "xAI Grok response missing choices[0].message.content.");
-        }
-
-        int? promptTokens = null;
-        int? completionTokens = null;
-        int? reasoningTokens = null;
-        if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
-        {
-            if (usageEl.TryGetProperty("prompt_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal) && inVal >= 0)
-                promptTokens = inVal;
-            if (usageEl.TryGetProperty("completion_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal) && outVal >= 0)
-                completionTokens = outVal;
-            if (usageEl.TryGetProperty("completion_tokens_details", out var detailsEl) && detailsEl.ValueKind == JsonValueKind.Object &&
-                detailsEl.TryGetProperty("reasoning_tokens", out var reasonEl) && reasonEl.ValueKind == JsonValueKind.Number &&
-                reasonEl.TryGetInt32(out int rVal) && rVal >= 0)
-            {
-                reasoningTokens = rVal;
-            }
-        }
-
-        if (IncompleteReply(StringProperty(firstChoice, "finish_reason"), truncated: "length", refused: "content_filter", sw, statusCode, promptTokens, completionTokens) is { } incomplete)
-            return incomplete with { UsageThoughtsTokens = reasoningTokens };
-
-        return new LlmTransportResponse(
-            Succeeded: true,
-            RawText: contentEl.GetString() ?? "",
-            UsageInputTokens: promptTokens,
-            UsageOutputTokens: completionTokens,
-            DurationMs: sw.ElapsedMilliseconds,
-            HttpStatusCode: statusCode,
-            ErrorKind: AssistantTransportErrorKind.None,
-            ErrorCode: null,
-            ErrorMessage: null,
-            UsageThoughtsTokens: reasoningTokens);
-    }
-
     private static bool InvalidGoogleKey(string text)
     {
         try
@@ -1773,15 +1545,9 @@ public sealed class ByokLlmTransport : IDisposable
 
     private static LlmTransportResponse ParseGemini(JsonElement root, int status, Stopwatch sw)
     {
-        root.TryGetProperty("usageMetadata", out var usage);
-        int? Count(string name) => usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty(name, out var n) &&
-            n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out int value) && value >= 0 ? value : null;
-        int? input = Count("promptTokenCount"), output = Count("candidatesTokenCount"), thoughts = Count("thoughtsTokenCount");
         LlmTransportResponse Malformed() => Error(sw, status, AssistantTransportErrorKind.MalformedResponse,
-            "ASSISTANT-MALFORMED-RESPONSE", "Expected one Gemini text answer.") with
-            { UsageInputTokens = input, UsageOutputTokens = output, UsageThoughtsTokens = thoughts };
-        LlmTransportResponse Incomplete(string reason) =>
-            IncompleteReply(reason, "MAX_TOKENS", reason, sw, status, input, output)! with { UsageThoughtsTokens = thoughts };
+            "ASSISTANT-MALFORMED-RESPONSE", "Expected one Gemini text answer.");
+        LlmTransportResponse Incomplete(string reason) => IncompleteReply(reason, "MAX_TOKENS", reason, sw, status)!;
 
         if (root.TryGetProperty("promptFeedback", out var feedback) && feedback.ValueKind == JsonValueKind.Object &&
             StringProperty(feedback, "blockReason") is { Length: > 0 } block) return Incomplete(block);
@@ -1789,14 +1555,13 @@ public sealed class ByokLlmTransport : IDisposable
             candidates.GetArrayLength() != 1 || candidates[0].ValueKind != JsonValueKind.Object) return Malformed();
         var candidate = candidates[0];
         if (StringProperty(candidate, "finishReason") is not { Length: > 0 } finish) return Malformed();
-        if (finish != "STOP") return Incomplete(finish);
+        if (!LlmWire.Gemini.IsWhole(finish)) return Incomplete(finish);
         if (!candidate.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Object ||
             !content.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array ||
             parts.GetArrayLength() != 1 || parts[0].ValueKind != JsonValueKind.Object ||
             parts[0].EnumerateObject().Any(p => p.Name is not ("text" or "thoughtSignature")) ||
             StringProperty(parts[0], "text") is not { } text || string.IsNullOrWhiteSpace(text)) return Malformed();
-        return new(true, text, input, output, sw.ElapsedMilliseconds, status, AssistantTransportErrorKind.None,
-            null, null, UsageThoughtsTokens: thoughts);
+        return Answer(text, status, sw);
     }
 
     /// <summary>The provider's <c>retry-after</c> in whole seconds (a delta, or a date less <paramref name="now"/>), or null when absent.</summary>
@@ -1826,8 +1591,6 @@ public sealed class ByokLlmTransport : IDisposable
         string message) => new(
             Succeeded: false,
             RawText: null,
-            UsageInputTokens: null,
-            UsageOutputTokens: null,
             DurationMs: sw.ElapsedMilliseconds,
             HttpStatusCode: statusCode,
             ErrorKind: kind,
@@ -1839,10 +1602,10 @@ public sealed class ByokLlmTransport : IDisposable
 
     /// <summary>
     /// A reply cut off at the token limit or refused by the model is not a reply to validate: it may not match the contract,
-    /// so it becomes a typed error that keeps the usage (the call was billed). Provider-specific reason strings.
+    /// so it becomes a typed error. Provider-specific reason strings.
     /// </summary>
     private static LlmTransportResponse? IncompleteReply(
-        string? reason, string truncated, string refused, Stopwatch sw, int statusCode, int? usageIn, int? usageOut)
+        string? reason, string truncated, string refused, Stopwatch sw, int statusCode)
     {
         (string Code, string Message)? error =
             string.Equals(reason, truncated, StringComparison.Ordinal)
@@ -1854,8 +1617,6 @@ public sealed class ByokLlmTransport : IDisposable
             ? new LlmTransportResponse(
                 Succeeded: false,
                 RawText: null,
-                UsageInputTokens: usageIn,
-                UsageOutputTokens: usageOut,
                 DurationMs: sw.ElapsedMilliseconds,
                 HttpStatusCode: statusCode,
                 ErrorKind: AssistantTransportErrorKind.IncompleteResponse,

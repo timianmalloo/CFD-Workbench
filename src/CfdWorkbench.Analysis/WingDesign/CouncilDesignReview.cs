@@ -151,7 +151,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             ? string.Create(CultureInfo.InvariantCulture, $", and {silent} {(silent == 1 ? "request" : "requests")} without a reported cost come on top") : "";
 
     private static string Money(CouncilFact fact, string name) => fact.Data.TryGetProperty(name, out var value) &&
-        value.ValueKind == JsonValueKind.Number ? CouncilModelTable.Dollars(value.GetDecimal()) : "an amount that is not recorded";
+        value.ValueKind == JsonValueKind.Number ? (name == "measuredDollars" && fact.Data.TryGetProperty("measuredIsAtMost", out _) ? "at most " : "") + CouncilModelTable.Dollars(value.GetDecimal()) : "an amount that is not recorded";
 
     private static string? Text(CouncilFact fact, string name) =>
         fact.Data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

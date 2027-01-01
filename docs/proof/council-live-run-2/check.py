@@ -77,7 +77,8 @@ def judge(report: dict) -> int:
         share = f"{sum(t for t, _ in used) / output:.0%}" if output and any(isinstance(t.get("usageThoughtsTokens"), int) for t in tries) else "not recorded"
         costs = [t["costDollars"] for t in tries if isinstance(t.get("costDollars"), (int, float))]
         silent = sum(isinstance(t.get("costDollars"), str) for t in tries)
-        cost = f"{sum(costs):.2f}" + (f" and {silent} not reported" if silent else "") if costs or silent else "not recorded"
+        at_most = "at most " if any(t.get("costIsAtMost") for t in tries) else ""
+        cost = f"{at_most}{sum(costs):.2f}" + (f" and {silent} not reported" if silent else "") if costs or silent else "not recorded"
         print(f"| {name} | {len(drafts)} | {sum(checks[k] and not mends[k] for k in drafts)} | {sum(checks[k] for k in drafts)} | {len(own)} "
               f"| {sum(len(m.get('otherChanges') or []) for m in own)} | {sum(t.get('code') == 'ASSISTANT-RESPONSE-TRUNCATED' for t in tries)} "
               f"| {max((o for _, o in used), default=0):,} | {share} | {longest(tries, 'waitedSeconds')} | {longest(tries, 'firstTextSeconds')} | {cost} |")

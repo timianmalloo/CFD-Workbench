@@ -92,6 +92,8 @@ public sealed record AssistantExecutionResult(
     string? FallbackText)
 {
     internal CouncilSourceReply? SourceReply { get; init; }
+    /// <summary>What the request cost, for the row in the store and for the purse alike; null when nobody knows.</summary>
+    internal CouncilSettlement? Settlement { get; init; }
 }
 
 public sealed record AssistantStatusSnapshot(
@@ -591,6 +593,7 @@ public sealed class AssistantService
             prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
+        var settlement = CouncilSettlement.Of(prepared.ResolvedModelId, transportResponse.Usage, Encoding.UTF8.GetByteCount(prepared.Payload.CanonicalWirePreview));
         if (!transportResponse.Succeeded)
         {
             string safeErrorMsg = ByokLlmTransport.ScrubSecrets(transportResponse.ErrorMessage, keyResult.Secret);
@@ -602,7 +605,8 @@ public sealed class AssistantService
                 usageIn: transportResponse.UsageInputTokens,
                 usageOut: transportResponse.UsageOutputTokens,
                 durationMs: transportResponse.DurationMs,
-                errorCode: transportResponse.ErrorCode) with { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
+                errorCode: transportResponse.ErrorCode) with
+                { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { InputIsBound: true } };
 
             await settingsStore.AppendAuditEntryAsync(errEntry, ct).ConfigureAwait(false);
             EmitTelemetry(errEntry);
@@ -614,7 +618,7 @@ public sealed class AssistantService
                 AuditEntry: errEntry,
                 ErrorCode: transportResponse.ErrorCode,
                 ErrorMessage: safeErrorMsg,
-                FallbackText: validationInput.FallbackText);
+                FallbackText: validationInput.FallbackText) { Settlement = settlement };
         }
 
         // T0 deterministic validation authority — raw LLM text is never trusted directly.
@@ -649,7 +653,8 @@ public sealed class AssistantService
             usageIn: transportResponse.UsageInputTokens,
             usageOut: transportResponse.UsageOutputTokens,
             durationMs: transportResponse.DurationMs,
-            errorCode: valErrCode) with { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
+            errorCode: valErrCode) with
+            { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens, SettledDollars = settlement?.Dollars, SettledIsAtMost = settlement is { InputIsBound: true } };
 
         await settingsStore.AppendAuditEntryAsync(entry, ct).ConfigureAwait(false);
         EmitTelemetry(entry);
@@ -663,7 +668,7 @@ public sealed class AssistantService
             ErrorMessage: validation.Verdict == AssistantVerdict.Shown
                 ? null
                 : ByokLlmTransport.ScrubSecrets(validation.Message, keyResult.Secret),
-            FallbackText: validationInput.FallbackText) { SourceReply = sourceReply };
+            FallbackText: validationInput.FallbackText) { SourceReply = sourceReply, Settlement = settlement };
     }
 
     // The receipt gate per feature set (Ruling 311 Q8): guided requests need a v3 receipt (GuidedReceiptGate); the v2 proposal

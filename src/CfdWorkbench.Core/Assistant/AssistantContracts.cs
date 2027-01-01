@@ -180,6 +180,8 @@ public sealed record AssistantSettings(
     public const int MaxPerRequestMaxTokens = 32_768;
     // Measured live frontier reasoning + output usage reached 7,550 tokens on grok-4.7 c11 (7,108 reasoning + 442 output; 2x headroom = 16,384).
     public const int DefaultPerRequestMaxTokens = 16_384;
+    /// <summary>One length for both: a shorter key is not stored, and each stored key is taken out of every record.</summary>
+    public const int MinKeyLength = 8;
     public const int MinDailyRequestCap = 1;
     public const int MaxDailyRequestCap = 500;
     public const int DefaultDailyRequestCap = 50;
@@ -285,6 +287,10 @@ public sealed record AssistantAuditEntry(
 {
     /// <summary>The most that this request can cost, written before it goes out. Null for a request outside a council.</summary>
     public decimal? ReservedDollars { get; init; }
+    /// <summary>The cost with which the reservation ended; null when it is not known, so the reservation stands.</summary>
+    public decimal? SettledDollars { get; init; }
+    /// <summary>That cost holds a bound in place of the input count: it is "at most" that sum.</summary>
+    public bool SettledIsAtMost { get; init; }
     /// <summary>The run whose allowance this request is part of.</summary>
     public string? CouncilRun { get; init; }
 }

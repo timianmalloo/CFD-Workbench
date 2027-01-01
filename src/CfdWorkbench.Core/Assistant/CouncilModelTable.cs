@@ -72,10 +72,13 @@ public static class CouncilModelTable
     /// <summary>The most that one request can cost: each byte of its text one token, and the longest reply that it allows.</summary>
     /// <param name="allowance">The output limit that is sent; <see cref="NotSent"/> leaves only the context window.</param>
     public static decimal? HighestRequest(string modelId, int textBytes, int allowance) => Find(modelId) is { } row
-        ? row.Price(textBytes + EnvelopeTokens, allowance == NotSent ? row.HighestOutputTokens : allowance) : null;
+        ? row.Price(HighestInput(textBytes), allowance == NotSent ? row.HighestOutputTokens : allowance) : null;
 
     // The reply schema and the names of the fields around the text of a request.
     private const int EnvelopeTokens = 2_000;
+
+    /// <summary>The most input tokens that a request with this text can have: a token is never less than one byte.</summary>
+    public static int HighestInput(int textBytes) => textBytes + EnvelopeTokens;
 
     /// <summary>The most that the first round can cost; null when a price is not known.</summary>
     public static decimal? FirstRound(CouncilBatchConsent consent, int packetBytes)
@@ -171,13 +174,6 @@ public static class CouncilModelTable
 
     private static decimal LikelyMend(CouncilModelFacts row) => row.Price(LikelyMendInput, row.LongOutputTokens);
 
-    /// <summary>What a finished request cost by the usage that its provider reported; null without a price or without the whole usage.
-    /// Google and xAI report the thinking beside the answer. Anthropic and OpenAI count it in the output.</summary>
-    public static decimal? Measured(AssistantProviderKind kind, string modelId, int? input, int? output, int? thoughts) =>
-        Find(modelId) is { } row && input != null && (output ?? thoughts) != null
-            ? row.Price(input.Value, (output ?? 0) + (kind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ? thoughts ?? 0 : 0))
-            : null;
-
     public const string NoPrice = "Price not known", NoUsage = "No usage reported";
 
     /// <summary>The measured cost in the facts of a run, with what it leaves out; null when no fact holds a cost.</summary>
@@ -185,10 +181,15 @@ public static class CouncilModelTable
     {
         decimal sum = 0;
         int silent = 0, unpriced = 0, seen = 0;
+        bool bound = false;
         foreach (var fact in facts.Where(f => f.Kind == "attempt" && f.Data.ValueKind == JsonValueKind.Object))
         {
             if (!fact.Data.TryGetProperty("costDollars", out var cost)) continue;
-            if (cost.ValueKind == JsonValueKind.Number) sum += cost.GetDecimal();
+            if (cost.ValueKind == JsonValueKind.Number)
+            {
+                sum += cost.GetDecimal();
+                bound |= fact.Data.TryGetProperty("costIsAtMost", out _);
+            }
             else if (cost.ValueKind == JsonValueKind.String && cost.GetString() == NoPrice) unpriced++;
             else if (cost.ValueKind == JsonValueKind.String) silent++;
             else continue;
@@ -198,7 +199,7 @@ public static class CouncilModelTable
         string[] left = [.. new[] { silent == 0 ? "" : $"{silent} without reported usage", unpriced == 0 ? "" : $"{unpriced} of a model whose price is not known" }.Where(s => s.Length > 0)];
         decimal more = facts.LastOrDefault(f => f.Kind == "terminal") is { Data.ValueKind: JsonValueKind.Object } end && end.Data.TryGetProperty("mayBeBilledDollars", out var rest) &&
             rest.ValueKind == JsonValueKind.Number ? rest.GetDecimal() : 0;
-        return $"Measured cost: {Dollars(sum)} at list prices." + (left.Length == 0 ? "" : $" Not in it: requests, {string.Join(" and ", left)}" +
+        return $"Measured cost: {(bound ? "at most " : "")}{Dollars(sum)} at list prices." + (bound ? " A provider left out the size of the input, so the highest possible input is counted." : "") + (left.Length == 0 ? "" : $" Not in it: requests, {string.Join(" and ", left)}" +
             (more > 0 ? $"; they may have cost up to {Dollars(more)}." : "."));
     }
 

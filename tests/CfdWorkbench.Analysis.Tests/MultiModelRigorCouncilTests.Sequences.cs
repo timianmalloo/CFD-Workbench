@@ -30,6 +30,9 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilSequence_Stream_OnlyAPositiveEndIsWhole", OnlyAPositiveEndIsWhole);
         Check("CouncilSequence_OneLeft_IsNoCouncilInAnyStageOrFormat", OneLeftIsNoCouncil);
         Check("CouncilSequence_Money_TwoRunsAtOnceShareOneTotal", TwoRunsAtOnce);
+        Check("CouncilWire_Money_EverySubsetOfTheCounts", EverySubsetOfTheCounts);
+        Check("CouncilWire_Ends_EveryProviderHasItsOwn", EveryEndOfEveryProvider);
+        Check("CouncilWire_Keys_TheStoreTakesWhatTheScrubRemoves", AShortKeyIsNeverStored);
         Check("CouncilSequence_Crash_TheAmountIsOnDiskBeforeTheRequestAndCountsAtTheNextStart", CrashBetweenRequestAndReply);
     }
 
@@ -197,6 +200,17 @@ internal static partial class MultiModelRigorCouncilTests
             // A program that died leaves a file that nobody holds.
             File.WriteAllText(Path.Combine(dir, "assistant", "council-live", "dead.run"), "30");
             using (var after = Take("g", null, total)) Equal(34m, after.Dollars, "A dead run still holds its amount.");
+            // The total of a running council holds for every council that starts beside it, also for one that was not told of it.
+            using (Take("k", 5, total))
+            {
+                string needed = "";
+                try { using var none = Take("l", null, null); }
+                catch (ContractError e) { needed = e.Code + ": " + e.Reason; }
+                Require(needed.StartsWith("WING-COUNCIL-AMOUNT-NEEDED: A total of $", StringComparison.Ordinal), "A run without an amount started beside a total. " + needed);
+                using var own = Take("m", 100, null);
+                Equal(29m, own.Dollars, "An amount of its own passed the total of a running council.");
+            }
+            using (var alone = Take("n", null, null)) Equal((decimal?)null, alone.Dollars, "The total outlived its run.");
             // A run without an amount can use any sum, so no total can be promised beside it.
             using (Take("h", null, null))
             {
@@ -220,7 +234,8 @@ internal static partial class MultiModelRigorCouncilTests
             body[req.Provider == G ? "usageMetadata" : "usage"] = req.Provider switch
             {
                 A => new System.Text.Json.Nodes.JsonObject { ["input_tokens"] = i, ["output_tokens"] = o },
-                G => new System.Text.Json.Nodes.JsonObject { ["promptTokenCount"] = i, ["candidatesTokenCount"] = o },
+                G => new System.Text.Json.Nodes.JsonObject { ["promptTokenCount"] = i, ["candidatesTokenCount"] = o, ["thoughtsTokenCount"] = 0 },
+                X => new System.Text.Json.Nodes.JsonObject { ["prompt_tokens"] = i, ["completion_tokens"] = o, ["completion_tokens_details"] = new System.Text.Json.Nodes.JsonObject { ["reasoning_tokens"] = 0 } },
                 _ => new System.Text.Json.Nodes.JsonObject { ["prompt_tokens"] = i, ["completion_tokens"] = o }
             };
         return new(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };

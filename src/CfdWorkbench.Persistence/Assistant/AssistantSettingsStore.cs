@@ -338,22 +338,34 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
         var rows = await ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false);
         decimal held = 0;
+        bool unlimited = false;
+        decimal? shared = total;
         foreach (string file in Directory.EnumerateFiles(folder, "*.run"))
         {
             if (IsLinked(file) || IsAbandoned(file)) continue;
-            if (ReadAllowance(file) is not { } other)
+            // The total that a running council was promised holds for this one as well.
+            var (amount, itsTotal) = ReadAllowance(file);
+            shared = CouncilLedger.Lesser(shared, itsTotal);
+            if (amount is not { } other)
             {
-                if (total == null) continue;
-                throw new ContractError("WING-COUNCIL-RUNNING", "Another council runs without an amount, so a total for all runs cannot be kept. Wait until it ends, or stop it.");
+                unlimited = true;
+                continue;
             }
             // What that run has used stands in the rows already. The rest of its amount is still its own.
             string id = Path.GetFileNameWithoutExtension(file);
             held += Math.Max(0, other - CouncilLedger.Of(rows.Where(r => r.CouncilRun == id)).Total);
         }
-        decimal? mine = CouncilLedger.Lesser(stop, total - CouncilLedger.Of(rows).Total - held);
+        if (shared is { } set)
+        {
+            if (unlimited)
+                throw new ContractError("WING-COUNCIL-RUNNING", "Another council runs without an amount, so a total for all runs cannot be kept. Wait until it ends, or stop it.");
+            if (stop == null && total == null)
+                throw new ContractError("WING-COUNCIL-AMOUNT-NEEDED", $"A total of {CouncilModelTable.Dollars(set)} is set for all councils while another one runs, so this one needs an amount.");
+        }
+        decimal? mine = CouncilLedger.Lesser(stop, shared - CouncilLedger.Of(rows).Total - held);
         if (mine <= 0) return new(mine);
         var live = new FileStream(Path.Combine(folder, run + ".run"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1, FileOptions.DeleteOnClose | FileOptions.WriteThrough);
-        live.Write(Encoding.UTF8.GetBytes(mine?.ToString(CultureInfo.InvariantCulture) ?? "no limit"));
+        live.Write(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{mine};{shared}")));
         live.Flush(flushToDisk: true);
         return new(mine, live);
     }
@@ -369,17 +381,19 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    // Null: that run has no limit, or its file cannot be read, which says no more.
-    private static decimal? ReadAllowance(string file)
+    // A null amount: that run has no limit, or its file cannot be read, which says no more.
+    private static (decimal? Amount, decimal? Total) ReadAllowance(string file)
     {
         try
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
-            return decimal.TryParse(reader.ReadToEnd(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal dollars) ? dollars : null;
+            string[] parts = reader.ReadToEnd().Split(';');
+            decimal? Dollars(int i) => i < parts.Length && decimal.TryParse(parts[i], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal dollars) ? dollars : null;
+            return (Dollars(0), Dollars(1));
         }
-        catch (FileNotFoundException) { return 0; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        catch (FileNotFoundException) { return (0, null); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, null); }
     }
 
     private async Task<bool> WriteAuditAsync(AssistantAuditEntry entry, int? cap, CancellationToken ct)
@@ -1017,6 +1031,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             else writer.WriteNull("usageOutputTokens");
             if (entry.UsageThoughtsTokens is int thoughts) writer.WriteNumber("usageThoughtsTokens", thoughts);
             if (entry.ReservedDollars is { } reserved) writer.WriteNumber("reservedDollars", reserved);
+            if (entry.SettledDollars is { } settled) writer.WriteNumber("settledDollars", settled);
+            if (entry.SettledIsAtMost) writer.WriteBoolean("settledIsAtMost", true);
             if (entry.CouncilRun is { } run) writer.WriteString("councilRun", run);
             if (entry.DurationMs is { } durMs) writer.WriteNumber("durationMs", durMs);
             else writer.WriteNull("durationMs");
@@ -1087,6 +1103,9 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             {
                 ReservedDollars = root.TryGetProperty("reservedDollars", out var reserved) && reserved.ValueKind == JsonValueKind.Number &&
                     reserved.TryGetDecimal(out decimal dollars) && dollars >= 0 ? dollars : null,
+                SettledDollars = root.TryGetProperty("settledDollars", out var settled) && settled.ValueKind == JsonValueKind.Number &&
+                    settled.TryGetDecimal(out decimal cost) && cost >= 0 ? cost : null,
+                SettledIsAtMost = root.TryGetProperty("settledIsAtMost", out var atMost) && atMost.ValueKind == JsonValueKind.True,
                 CouncilRun = root.TryGetProperty("councilRun", out var run) && run.ValueKind == JsonValueKind.String ? run.GetString() : null
             };
             return true;

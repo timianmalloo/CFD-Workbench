@@ -2127,14 +2127,14 @@ internal static partial class MultiModelRigorCouncilTests
         {
             object body = provider switch
             {
-                A => new { id = "m", type = "message", content = new[] { new { type = "text", text = reply } },
+                A => new { id = "m", type = "message", content = new[] { new { type = "text", text = reply } }, stop_reason = "end_turn",
                     usage = new { input_tokens = 100, output_tokens = 50 } },
                 O => new { choices = new[] { new { message = new { content = reply }, finish_reason = "stop" } },
                     usage = new { prompt_tokens = 100, completion_tokens = 50 } },
                 X => new { choices = new[] { new { message = new { content = reply }, finish_reason = "stop" } },
                     usage = new { prompt_tokens = 100, completion_tokens = 50, completion_tokens_details = new { reasoning_tokens = 12 } } },
                 _ => new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = reply } } } } },
-                    usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50 } }
+                    usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50, thoughtsTokenCount = 10 } }
             };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

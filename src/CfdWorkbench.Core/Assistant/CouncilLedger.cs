@@ -10,8 +10,9 @@ namespace CfdWorkbench.Core.Assistant;
 /// <param name="Measured">Dollars by reported usage.</param>
 /// <param name="MayBeBilled">The reservations of finished requests that reported no usage.</param>
 /// <param name="CutOff">The reservations of requests without an outcome.</param>
+/// <param name="MeasuredIsAtMost">Some of that sum is a bound, because a provider left out an input count.</param>
 /// <param name="Uncounted">Requests without usage and without a reservation: they are older than the reservations.</param>
-public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decimal CutOff, int CutOffRequests, DateTimeOffset? CutOffAt, int Uncounted)
+public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decimal CutOff, int CutOffRequests, DateTimeOffset? CutOffAt, int Uncounted, bool MeasuredIsAtMost = false)
 {
     public static readonly CouncilLedger Empty = new(0, 0, 0, 0, null, 0);
 
@@ -34,12 +35,21 @@ public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decima
                     CutOff = sum.CutOff + (row.ReservedDollars ?? 0), CutOffRequests = sum.CutOffRequests + 1, CutOffAt = row.TimestampUtc,
                     Uncounted = sum.Uncounted + (row.ReservedDollars == null ? 1 : 0)
                 };
-            else if (CouncilModelTable.Measured(row.ProviderKind, row.ModelId, row.UsageInputTokens, row.UsageOutputTokens, row.UsageThoughtsTokens) is { } cost)
-                sum = sum with { Measured = sum.Measured + cost };
-            else sum = sum with { MayBeBilled = sum.MayBeBilled + (row.ReservedDollars ?? 0), Uncounted = sum.Uncounted + (row.ReservedDollars == null ? 1 : 0) };
+            else if (row.SettledDollars is { } cost)
+                sum = sum with { Measured = sum.Measured + cost, MeasuredIsAtMost = sum.MeasuredIsAtMost || row.SettledIsAtMost };
+            else if (row.ReservedDollars is { } reserved) sum = sum with { MayBeBilled = sum.MayBeBilled + reserved };
+            else if (BeforeReservations(row.ProviderKind, row.ModelId, row.UsageInputTokens, row.UsageOutputTokens, row.UsageThoughtsTokens) is { } old)
+                sum = sum with { Measured = sum.Measured + old };
+            else sum = sum with { Uncounted = sum.Uncounted + 1 };
         }
         return sum;
     }
+
+    /// <summary>The cost of a row that is older than the reservations, from the counts it holds. Such a row set nothing aside, so this
+    /// can only add to what was spent and never frees an amount.</summary>
+    internal static decimal? BeforeReservations(AssistantProviderKind kind, string modelId, int? input, int? output, int? thinking) =>
+        CouncilModelTable.Find(modelId) is { } row && input != null && (output ?? thinking) != null
+            ? row.Price(input.Value, (output ?? 0) + (kind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ? thinking ?? 0 : 0)) : null;
 
     /// <summary>What a person must know about earlier runs before the next one; empty when there were none.</summary>
     public IReadOnlyList<string> Lines
@@ -51,7 +61,7 @@ public sealed record CouncilLedger(decimal Measured, decimal MayBeBilled, decima
                 lines.Add(string.Create(CultureInfo.InvariantCulture, $"A council was cut off, or still runs, since {CutOffAt?.ToLocalTime():yyyy-MM-dd HH:mm}: ") +
                     $"{CutOffRequests} {(CutOffRequests == 1 ? "request has" : "requests have")} no outcome. At most {CouncilModelTable.Dollars(CutOff)} may have been billed. It counts below.");
             if (Total > 0 || Uncounted > 0)
-                lines.Add($"Earlier wing requests on this computer: {CouncilModelTable.Dollars(Measured)} by reported usage" +
+                lines.Add($"Earlier wing requests on this computer: {(MeasuredIsAtMost ? "at most " : "")}{CouncilModelTable.Dollars(Measured)} by reported usage" +
                     (MayBeBilled + CutOff > 0 ? $", and at most {CouncilModelTable.Dollars(MayBeBilled + CutOff)} more without a reported cost" : "") +
                     (Uncounted > 0 ? $". {Uncounted} older {(Uncounted == 1 ? "request has" : "requests have")} no cost on record" : "") + ".");
             return lines;

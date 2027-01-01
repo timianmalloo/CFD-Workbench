@@ -5274,5 +5274,7 @@ checks every retained size against its log and matches each trace mesh to its wa
   at which a model can be lost; every start of a run.
 - **Derive.** Name the one point that all paths pass, and keep the rule there: the end of the transport, the seal of the record, one function
   for "is this a council", the lock of the store. A list of forbidden cases is replaced by the one allowed case.
-- **Prevent.** The fifteen `CouncilSequence_*` checks: each plays a whole course for each provider, not one call. The overlap check is red with
-  the old formula planted. Residual: a reply that is not streamed has no closing event; the council always streams from a provider.
+- **Prevent.** The `CouncilSequence_*` checks: each plays a whole course for each provider, not one call. The overlap check is red with the old
+  formula planted. A third read found the money open again (an early output count beside a closing event without one), so a door was not
+  enough: the settlement now takes a type that only the closing event can make, and early counts have a type of their own. `CouncilWire_*`
+  goes through every provider, every set of counts and every end in one table: a new provider is a new row, not a new door.

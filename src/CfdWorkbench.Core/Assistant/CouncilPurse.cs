@@ -9,9 +9,13 @@ public sealed class CouncilPurse(decimal? amount)
 {
     private readonly Lock gate = new();
     private decimal measured, unknown, reserved;
+    private bool bound;
 
-    /// <summary>What finished requests cost, and what those without a reported cost may have cost.</summary>
+    /// <summary>What finished requests cost, and what those without a known cost may have cost.</summary>
     public (decimal Measured, decimal MayBeBilled) Standing { get { lock (gate) return (measured, unknown); } }
+
+    /// <summary>The measured sum holds an input that is a bound, so it is "at most" that sum.</summary>
+    public bool MeasuredIsAtMost { get { lock (gate) return bound; } }
 
     /// <summary>Reserves all of <paramref name="costs"/> or none of them.</summary>
     /// <param name="keep">An amount that must stay free after it, for a request that matters more.</param>
@@ -27,14 +31,21 @@ public sealed class CouncilPurse(decimal? amount)
         }
     }
 
-    /// <summary>Ends one reservation with the cost that the provider reported, or with null when it reported none.</summary>
-    public void Settle(decimal reservation, decimal? cost)
+    /// <summary>Ends the reservation of a request that went out. Without a settlement it stands in full.</summary>
+    public void Settle(decimal reservation, CouncilSettlement? settlement)
     {
         lock (gate)
         {
             reserved -= reservation;
-            if (cost is { } known) measured += known;
-            else unknown += reservation;
+            if (settlement == null) unknown += reservation;
+            else measured += settlement.Dollars;
+            bound |= settlement is { InputIsBound: true };
         }
+    }
+
+    /// <summary>Ends the reservation of a request that never went out.</summary>
+    public void Release(decimal reservation)
+    {
+        lock (gate) reserved -= reservation;
     }
 }

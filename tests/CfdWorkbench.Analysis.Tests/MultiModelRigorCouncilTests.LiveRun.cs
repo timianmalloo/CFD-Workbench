@@ -349,15 +349,15 @@ internal static partial class MultiModelRigorCouncilTests
 
     private static void MeasuresTheFirstRun()
     {
-        // The usage that the providers reported on 2026-12-31. Google and xAI give the thinking beside the answer.
+        // The usage that the providers reported on 2026-12-31, in rows without a reservation. Google and xAI give the thinking beside the answer.
         decimal? Cost(AssistantProviderKind kind, string model, params (int In, int? Out, int? Thoughts)[] calls) =>
-            calls.Sum(c => CouncilModelTable.Measured(kind, model, c.In, c.Out, c.Thoughts));
+            calls.Sum(c => CouncilLedger.BeforeReservations(kind, model, c.In, c.Out, c.Thoughts));
         Equal(3.45m, Math.Round(Cost(A, "claude-fable-5-2", (7307, 16384, null), (19510, 16384, null), (31453, 16384, null), (45840, 16384, null))!.Value, 2));
         Equal(0.76m, Math.Round(Cost(O, "gpt-6.3-astra", (5384, 4509, 313), (13448, 4780, 117), (12692, 3281, 152))!.Value, 2, MidpointRounding.ToPositiveInfinity));
         Equal(0.61m, Math.Round(Cost(G, "gemini-4-carbon", (7084, null, 8192), (15967, null, 8192), (24489, 2177, 2635))!.Value, 2));
         Equal(1.23m, Math.Round(Cost(X, "grok-4.7", (6719, 4115, 75644), (14858, 3818, 78096), (14699, 4202, 26316))!.Value, 2));
-        Equal(null, CouncilModelTable.Measured(A, "claude-fable-9", 7307, 16384, null), "An unknown price has no cost, not zero.");
-        Equal(null, CouncilModelTable.Measured(A, "claude-fable-5-2", null, null, null), "A reply without usage has no cost, not zero.");
+        Equal(null, CouncilLedger.BeforeReservations(A, "claude-fable-9", 7307, 16384, null), "An unknown price has no cost, not zero.");
+        Equal(null, CouncilLedger.BeforeReservations(A, "claude-fable-5-2", null, null, null), "A reply without usage has no cost, not zero.");
     }
 
     private static void StopBeforeTheNextStage()

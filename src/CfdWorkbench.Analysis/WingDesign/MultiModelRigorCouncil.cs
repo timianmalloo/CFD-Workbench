@@ -223,7 +223,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     private sealed class Run(PreviewState state, CouncilBatchConsent consent, Seat[] seats, RedactionContext redaction)
     {
         // Each saved key, longest form first, also as JSON, a link or base64 would write it.
-        private readonly string[] keyForms = [.. (redaction.AdditionalSecrets ?? []).Select(k => k.Trim()).Where(k => k.Length >= 8)
+        private readonly string[] keyForms = [.. (redaction.AdditionalSecrets ?? []).Select(k => k.Trim()).Where(k => k.Length >= AssistantSettings.MinKeyLength)
             .SelectMany(k => new[] { k, JsonEncodedText.Encode(k).ToString(), Uri.EscapeDataString(k), Convert.ToBase64String(Encoding.UTF8.GetBytes(k)) })
             .Distinct().OrderByDescending(k => k.Length)];
 
@@ -481,8 +481,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         // From here on this run holds its amount, and another one that starts now cannot count on it.
         string id = Guid.NewGuid().ToString("N");
         using var allowance = await store.TakeAllowanceAsync(id, accepted.StopAtDollars, accepted.StopAtTotalDollars, ct).ConfigureAwait(false);
-        if (accepted.StopAtTotalDollars is { } all && allowance.Dollars <= 0)
-            throw new ContractError("WING-COUNCIL-STOP-TOO-LOW", $"Earlier and running councils use all of {CouncilModelTable.Dollars(all)}. Nothing is left for another.");
+        if (allowance.Dollars <= 0)
+            throw new ContractError("WING-COUNCIL-STOP-TOO-LOW", "Earlier and running councils use all of the total. Nothing is left for another.");
         accepted = accepted with { StopAtDollars = allowance.Dollars };
         if (CouncilModelTable.StopProblem(accepted, Encoding.UTF8.GetByteCount(accepted.Packet.CanonicalText)) is { } problem)
             throw new ContractError(problem.Code, problem.Reason);
@@ -866,10 +866,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     private static decimal HighestCost(SeatCall call, int allowance) => CouncilModelTable.HighestRequest(call.Seat.Spec.ModelId.Value,
         Encoding.UTF8.GetByteCount(call.Prepared.Payload.CanonicalWirePreview), allowance) ?? 0;
 
-    /// <summary>Ends what is set aside for a call: with its reported cost, in full when it was out and reported none, or as free when it never left.</summary>
-    private static void Settle(Run run, SeatCall call, bool sent, decimal? cost)
+    /// <summary>Ends what is set aside for a call: with its settlement, in full when it was out and has none, or as free when it never left.</summary>
+    private static void Settle(Run run, SeatCall call, bool sent, CouncilSettlement? settlement)
     {
-        run.Purse.Settle(call.Reserved, sent ? cost : 0);
+        if (sent) run.Purse.Settle(call.Reserved, settlement);
+        else run.Purse.Release(call.Reserved);
         call.Reserved = 0;
     }
 
@@ -879,8 +880,15 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         Fact(run, "money-stop", stage, StopFact(run, "stage", null, run.Purse.Standing.Measured));
     }
 
-    private static Dictionary<string, object?> StopFact(Run run, string what, string? seat, decimal measured) => Map(("withheld", what), ("seat", seat),
-        ("limitDollars", Num((double?)run.Consent.StopAtDollars)), ("measuredDollars", Num((double)measured)));
+    private static Dictionary<string, object?> StopFact(Run run, string what, string? seat, decimal measured) => AtMost(run, Map(("withheld", what), ("seat", seat),
+        ("limitDollars", Num((double?)run.Consent.StopAtDollars)), ("measuredDollars", Num((double)measured))));
+
+    /// <summary>Marks a fact whose measured sum holds a bound; a sum that is all measured carries no mark.</summary>
+    private static Dictionary<string, object?> AtMost(Run run, Dictionary<string, object?> fact)
+    {
+        if (run.Purse.MeasuredIsAtMost) fact["measuredIsAtMost"] = true;
+        return fact;
+    }
 
     /// <summary>The exact request of one seat; null when the seat can take none, which the run then records.</summary>
     private async Task<SeatCall?> PrepareCallAsync(Run run, string stage, Seat seat, StagePrompt prompt, string more, CancellationToken ct)
@@ -1058,10 +1066,10 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 }
                 if (call.MendNumber > 0) call.Attempts[^1]["mend"] = call.MendNumber;
                 string model = seat.Spec.ModelId.Value;
-                decimal? cost = CouncilModelTable.Measured(seat.Spec.ProviderKind, model, t?.UsageInputTokens, t?.UsageOutputTokens, t?.UsageThoughtsTokens);
-                if (sent) call.Attempts[^1]["costDollars"] = cost is { } dollars ? Num((double)dollars)
+                if (sent) call.Attempts[^1]["costDollars"] = exec.Settlement is { } settled ? Num((double)settled.Dollars)
                     : CouncilModelTable.Find(model) == null ? CouncilModelTable.NoPrice : CouncilModelTable.NoUsage;
-                Settle(run, call, sent, cost);
+                if (exec.Settlement is { InputIsBound: true }) call.Attempts[^1]["costIsAtMost"] = true;
+                Settle(run, call, sent, exec.Settlement);
                 if (exec.Succeeded && exec.Validation is { } validation)
                 {
                     bool acceptedSeat;
@@ -1739,12 +1747,12 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             _ when degraded => $"{seated}-model council ({lost} {(lost == 1 ? "seat" : "seats")} unavailable)",
             _ => $"{seated}-model council"
         };
-        Fact(run, "terminal", run.Stage, Map(("outcome", outcome.ToString()), ("stage", run.Stage), ("reason", reason),
+        Fact(run, "terminal", run.Stage, AtMost(run, Map(("outcome", outcome.ToString()), ("stage", run.Stage), ("reason", reason),
             ("offlineBaselineSummary", baseline == null ? null : $"{baseline.CandidateSlug} · {baseline.ArchetypeTitle} · feasible locally"),
             ("stopCode", stopCode), ("pick", pick?.Key), ("runnerUp", runnerUp?.Key), ("degradedQuorum", degraded),
             ("badge", badge), ("leanSkippedStage2", run.Lean), ("logicalCalls", run.Logical), ("physicalRequests", run.Physical),
             ("measuredDollars", Num((double)run.Purse.Standing.Measured)), ("mayBeBilledDollars", Num((double)run.Purse.Standing.MayBeBilled)),
-            ("verificationStatus", WingReportModels.Unverified3dRansStatus), ("tier2UnverifiedFor3dRans", true)));
+            ("verificationStatus", WingReportModels.Unverified3dRansStatus), ("tier2UnverifiedFor3dRans", true))));
         var versions = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
             ["packet"] = CouncilContextPacketBuilder.PacketFormat,
