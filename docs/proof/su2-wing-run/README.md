@@ -103,7 +103,7 @@ by [wing.py](../su2-wing-mesh/wing.py): 4,921,918 nodes, 5,036,075 elements,
 SHA-256 `72209c4cd1847f1e6c484f9e12ddb0f513aa62d969df747f8a19a78f155db25e`.
 SU2 8.5.0 of stage 0. Files: [runs/2027-01-01](runs/2027-01-01/ranks-6/run.json).
 
-**The run was made beside the builds of other work, at the lowest priority.
+**The run was made beside the builds of other work, at nice 19 inside Linux only.
 Its times count for nothing and are measured again on a quiet machine.** The
 records say `idle: true`, and that is wrong for the computer: the runner sees
 the Linux system alone and not Windows.
