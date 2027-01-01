@@ -26529,6 +26529,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "e19b4dd1318682245d8c41085e205e10ecc347e471e8c79f9a963384e0de58d7"
     },
     {
+      "id": "proof-ms-r6-cancellation",
+      "path": "docs/proof/ms-r6-cancellation/README.md",
+      "title": "MS r6, experiment 1: does the grid error cancel in the difference of two wings?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, MS r6 (Ruling 439, part D5)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule, written before any solve: what counts as cancelling, what as not, what as cannot tell, and what may be said after each. The example wing's three solves of FR-086 are used again, so three solves of a second wing are left, 13 hours. Two meshes alone could bring the bar to 3.94 % at best, which is no gain. The rule and its judge were corrected on 2027-01-01, before any solve (section 6).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "grid-study",
+        "wing-comparison",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "114072530daf9e0404c3bdc2e34c71e0144a0498094c95e805675805bf241cdf"
+    },
+    {
       "id": "proof-msp-receipt",
       "path": "docs/proof/msp/receipt.md",
       "title": "MSP committed scale prints",
@@ -39186,5 +39221,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5761712945553dd4df5917d74144bf05126189fec512b1a1a44643c53e3b9c7e"
+  "graphSha256": "43167a313327f2f19d6240649e856f0cdf40a73b9ea969728c99131cacdf0244"
 };
