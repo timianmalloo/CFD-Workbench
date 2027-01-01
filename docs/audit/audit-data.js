@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T17:57:03Z",
+  "generated": "2027-01-01T18:06:40Z",
   "audit": [
     {
       "actor": null,
@@ -61383,6 +61383,308 @@ window.AUDIT_DATA = {
     {
       "actor": null,
       "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T00:53:33Z",
+      "done_when": "The design is committed for the reads; no product code",
+      "duration_seconds": 793.0,
+      "goal": "Design of ST r6: the speed, angle and water of the Studio's local verdict",
+      "id": "al-01MB4SD029KDNYHZ6MKBSRGEDT",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6 step 1: design only, per Ruling 424 D1 (2)",
+      "session": "st-r6",
+      "shortname": "st-r6-design",
+      "skill": "implement",
+      "started_at": "2026-12-31T00:40:20Z",
+      "summary": "Design proposed: the stated speed nearest the middle of the cruise band, a named move where it has no drag, the brief's water, 2.5 degrees kept until the hydrodynamics lens rules. Measured on nine seeds and one made wing.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T01:26:47Z",
+      "done_when": "Changes in the text, docs index last, check-docs at 0",
+      "goal": "Bring the ST r6 design to the changes of the hydrodynamics read",
+      "id": "al-01MB4V9V1R2GS5NW0Y8554VSPH",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: the hydrodynamics read is clear with changes; angle B in this round",
+      "session": "st-r6",
+      "shortname": "st-r6-design-2",
+      "skill": "implement",
+      "summary": "The verdict's angle carries the brief's load; no fall-back to 2.5 degrees; L/D holds induced and section drag of the front wing alone; the trim time is not measured yet.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T01:40:54Z",
+      "done_when": "Table and time committed, docs index last, check-docs at 0",
+      "goal": "The lens's decision on the envelope and the measured outcomes in the ST r6 design",
+      "id": "al-01MB4W3PPV5D6E0TD9HXBAM157",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: outside the envelope drag and L/D go; measure ten wings at four speeds and the time of a verdict",
+      "session": "st-r6",
+      "shortname": "st-r6-design-3",
+      "skill": "implement",
+      "summary": "None of 80 cases leaves the envelope: 51 assessed, 25 above the Re range, 4 with no angle for the load. One verdict with the trim takes about 2.2 s.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T01:57:58Z",
+      "done_when": "Span tested on ten wings, text committed, docs index last, check-docs at 0",
+      "goal": "Close the ST r6 design: stated range, span, comparison at one speed, off the UI thread",
+      "id": "al-01MB4X2Z0FK5NHW15CG9JXVD45",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: a stated range, the span with an answer, two verdicts at one speed only, the verdict off the UI thread",
+      "session": "st-r6",
+      "shortname": "st-r6-design-4",
+      "skill": "implement",
+      "summary": "No gap in 164 whole knots inside the spans of ten wings at two temperatures; 38 of 40 ends answer, two low ends need a step of 0.1 kn; worst case about 9 s, calculated.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T02:01:15Z",
+      "done_when": "Texts and reasons in the design, docs index last, check-docs at 0",
+      "goal": "Take the UX read into the ST r6 design",
+      "id": "al-01MB4X8Z5RGYFRD3FD1K66CKK7",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: the UX read is clear with changes; take all of it, list each reason in full, confirm or replace text K",
+      "session": "st-r6",
+      "shortname": "st-r6-design-5",
+      "skill": "implement",
+      "summary": "At most three texts at once, the person's own kg, every reason in words, and text K names two 3D runs, since stating the speed does not reliably lead to a comparison.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T02:02:26Z",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "goal": "Text A says in every state that the front wing alone carries the load",
+      "id": "al-01MB4XB4H6MJ8SYK4SDHBKFV7R",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: the whole load goes into text A, F keeps the drag",
+      "session": "st-r6",
+      "shortname": "st-r6-design-6",
+      "skill": "implement",
+      "summary": "Text A names the load on the front wing alone, also where C, H or I stands.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T02:07:46Z",
+      "done_when": "Section 6 committed with the texts in full, docs index last, check-docs at 0",
+      "goal": "Say in the ST r6 design how a flagged drag stands beside the checked verdict",
+      "id": "al-01MB4XMX127Q2MC2MK9BKJHPB4",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: the flagged drag is being built; add the sentence for beside it",
+      "session": "st-r6",
+      "shortname": "st-r6-design-7",
+      "skill": "implement",
+      "summary": "The checked verdict goes first; a flagged drag stands beside it for the stated top speed and decides nothing. The texts are proposed and unread.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T02:10:16Z",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "goal": "A stated cruise speed above the span gets the flagged line first",
+      "id": "al-01MB4XSF8KWXY7GGDPNWA9YFDJ",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: the flagged line names a stated cruise speed above the span, then the top speed",
+      "session": "st-r6",
+      "shortname": "st-r6-design-8",
+      "skill": "implement",
+      "summary": "One flagged line holds the cruise speed and, in short, the top speed; the verdict keeps its rule.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T02:11:18Z",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "goal": "Take the reads of P1 to P4 into the ST r6 design",
+      "id": "al-01MB4XVBTA2CGTKHJYZA7YP0W5",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: P1 says that the pair is no error band and that verdict and targets do not use it",
+      "session": "st-r6",
+      "shortname": "st-r6-design-9",
+      "skill": "implement",
+      "summary": "P1 cleared by hydrodynamics and UX with two changes; CFD reads the words with the build of CN r3e.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T03:34:47Z",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "goal": "Bring P1 and P4 to the phrases of the built flagged drag",
+      "id": "al-01MB52M78V6488S8XTZJBWXQHJ",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: two phrases changed by the hydrodynamics lens; the reason on the pair closing up was wrong",
+      "session": "st-r6",
+      "shortname": "st-r6-design-10",
+      "skill": "implement",
+      "summary": "P1, the cruise line and P4 hold the phrases as built; the wrong reason is out.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T06:16:13Z",
+      "done_when": "One paragraph for the hydrodynamics lens committed, docs index last, check-docs at 0",
+      "goal": "Say at which point the Studio's cavitation row stands",
+      "id": "al-01MB5BVTQR6MNNS87E3G7YMBG8",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: the fixed point also decides the cavitation verdict; propose the point of that row",
+      "session": "st-r6",
+      "shortname": "st-r6-design-11",
+      "skill": "implement",
+      "summary": "Proposed: the row is screened at the stated top speed at its own angle, in the brief's water and depth, and names them; nobody's 28 kn stops being a target.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T06:18:51Z",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "goal": "Take the hydrodynamics read of the cavitation row into the ST r6 design",
+      "id": "al-01MB5C0MS896EWVXZVC186BAA3",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: the cavitation row is cleared with changes: three stated points, assumed depth named, the exact words",
+      "session": "st-r6",
+      "shortname": "st-r6-design-12",
+      "skill": "implement",
+      "summary": "The worst of up to three stated speeds sets the row; its words are a screen and not a prediction; nobody's 28 kn is no target.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T06:20:30Z",
+      "done_when": "Committed, docs index last, check-docs at 0",
+      "goal": "The cavitation row without a stated speed only informs",
+      "id": "al-01MB5C3N4KJNSYQPPHPM2SXPB3",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "ST r6: no Met, no Gap and no target without a stated speed; use the wing of CN r4 beside the made one",
+      "session": "st-r6",
+      "shortname": "st-r6-design-13",
+      "skill": "implement",
+      "summary": "Without a stated speed the row gives figures and words only; the build's checks run on two wings.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/local-verdict-speed.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T14:14:10Z",
+      "done_when": "Checks red first and green, planted faults red, Core, Analysis and Cli green on both hosted platforms, one whole Desktop run clean, reader of record passes.",
+      "git": {
+        "branch": "8w/st-r6-local-verdict-speed",
+        "pushed": null,
+        "sha": "76a5af545a9745bfffdcb6482ddbb5ba6df977b4",
+        "short": "76a5af545"
+      },
+      "goal": "The local verdict of the Studio is computed at a speed that the brief states, in the water of the brief, at the load-carrying angle, off the UI thread.",
+      "id": "al-01MB676YZVS05ZEZ06M715JNFG",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "Author of round ST r6 (Coordinator): compute the Studio's local verdict at a speed that the brief states, in its water and at the load-carrying angle, with the flagged drag and the pressure screen beside it; then one edit of RevisionGoalScorecard.cs: the one lowest speed, targets that Workbench inferred or set judge nothing, and the area against the stated range.",
+      "session": "st-r6",
+      "shortname": "ST r6 local verdict",
+      "skill": "implement",
+      "summary": "Studio's local verdict at a speed of the brief, in its water and at the angle that carries the load; the drag above the checked range stands beside it, computed and not validated; a pressure screen; one lowest speed for verdict and scorecards; targets that nobody stated judge nothing. Rulings 424, 425, 431, 433 and 438.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
         "docs/proof/xs-r11-tip-strips/README.md"
       ],
       "compiled": false,
@@ -61856,28 +62158,6 @@ window.AUDIT_DATA = {
     },
     {
       "actor": null,
-      "artifacts": [],
-      "compiled": false,
-      "datetime": "2027-01-01T15:48:26Z",
-      "done_when": "Red then green, main merged, head reported",
-      "duration_seconds": 1703.0,
-      "fan_out": 0,
-      "goal": "The three conditions are met",
-      "id": "al-01MB8Z09FK2RH77M5VHV3XB97R",
-      "kind": "skill",
-      "outcome": "success",
-      "prompt": "Mend the Opus reader's conditions on FR-355, red first: run check-nan-helpers from check-docs; LINQ Max drops NaN in judged values; a mesh with a NaN measure is a failed mesh that names it; merge local main, build, check, report the head.",
-      "session": "fr355-mends",
-      "shortname": "FR-355: the reader's three conditions mended",
-      "skill": "implement",
-      "started_at": "2027-01-01T15:20:03Z",
-      "summary": "check-docs runs the checker (about 1.7 s); five reductions mended, two with planted NaN; StructuredMeshQuality.NotNumbers replaces the throw; Core and Analysis checks touched are green.",
-      "tags": [],
-      "tier": "T1",
-      "tool": null
-    },
-    {
-      "actor": null,
       "artifacts": [
         "docs/proof/ms-r6-cancellation/README.md"
       ],
@@ -62028,31 +62308,80 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MB96BT1HZ1N0RW203B6E9T67",
-      "shortname": "joint-14",
-      "datetime": "2027-01-01T17:57:03Z",
-      "session": "opus-coord-0101",
-      "prompt": "the join of 8w/fr355-mends into main",
-      "summary": "FR-355 (M0 of wave 9): about 560 comparisons of the tests now ask if a value is inside its limits, so a value that could not be computed is a failure; a mesh with such a measure fails and names the measure and the cell or face, in place of an exception; five reductions that dropped it in silence are mended; tools/check-nan-helpers.py runs with every docs check, in about 1.7 s. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53168708374. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 34.0 ms of 400; worst gap of the dispatcher during the preview 27.0 ms of 400; worst gap of the dispatcher during the preview 35.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 119.75 median 46.79 max 138.85 (update median 44.88, render median 1.45); held n=89 p95 10.26 median 5.16 max 62.74 (update median 2.16, render median 2.47) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 86.4 ms of 200; Studio mount 49.0 ms of 200; Studio mount 58.5 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.0 ms of 50 (1.0, 1.0, 0.7); warm toggle to Studio 2.8 ms of 50 (3.4, 1.8, 2.8); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 0.8, 1.0); warm toggle to Studio 1.2 ms of 50 (1.6, 1.2, 1.0); warm toggle to Manual Workbench 0.7 ms of 50 (0.6, 0.7, 1.1); warm toggle to Studio 1.3 ms of 50 (1.9, 1.3, 1.1) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1303.6 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1157.5 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1200.0 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 7.5 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.5 ms of 33 (17.3, 15.5, 14.8); 50k-triangle orbit frame build (30 fps) 14.4 ms of 33 (14.4, 14.4, 16.1); 50k-triangle orbit frame build (30 fps) 17.0 ms of 33 (17.0, 16.2, 17.8) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 3.23.",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-01T15:48:26Z",
+      "done_when": "Red then green, main merged, head reported",
+      "duration_seconds": 1703.0,
+      "fan_out": 0,
+      "goal": "The three conditions are met",
+      "id": "al-01MB8Z09FK2RH77M5VHV3XB97R",
       "kind": "skill",
+      "outcome": "success",
+      "prompt": "Mend the Opus reader's conditions on FR-355, red first: run check-nan-helpers from check-docs; LINQ Max drops NaN in judged values; a mesh with a NaN measure is a failed mesh that names it; merge local main, build, check, report the head.",
+      "session": "fr355-mends",
+      "shortname": "FR-355: the reader's three conditions mended",
+      "skill": "implement",
+      "started_at": "2027-01-01T15:20:03Z",
+      "summary": "check-docs runs the checker (about 1.7 s); five reductions mended, two with planted NaN; StructuredMeshQuality.NotNumbers replaces the throw; Core and Analysis checks touched are green.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-01T17:57:03Z",
+      "done_when": "Reader of record: Claude Opus 5.6 (two reads, with plants of its own); authors Codex GPT-6.3 Astra and Claude Sonnet 5.6. The command-line check StudioSweepCli_TwoPoints on ARM64 was red once in the hosted run and green on its one new start.",
+      "duration_seconds": 680.0,
+      "fan_out": 0,
+      "goal": "Rulings 442 D5, 444 and 445. Rows: four more such reductions in files of open branches; no committed test with a large value after the bad one over two chunks; no product code reads the quality measures yet.",
+      "id": "al-01MB96BT1HZ1N0RW203B6E9T67",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/fr355-mends into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-14",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
       "skill": "execute-with-coordination",
+      "started_at": "2027-01-01T17:45:43Z",
+      "summary": "FR-355 (M0 of wave 9): about 560 comparisons of the tests now ask if a value is inside its limits, so a value that could not be computed is a failure; a mesh with such a measure fails and names the measure and the cell or face, in place of an exception; five reductions that dropped it in silence are mended; tools/check-nan-helpers.py runs with every docs check, in about 1.7 s. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53168708374. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 34.0 ms of 400; worst gap of the dispatcher during the preview 27.0 ms of 400; worst gap of the dispatcher during the preview 35.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 119.75 median 46.79 max 138.85 (update median 44.88, render median 1.45); held n=89 p95 10.26 median 5.16 max 62.74 (update median 2.16, render median 2.47) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 86.4 ms of 200; Studio mount 49.0 ms of 200; Studio mount 58.5 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.0 ms of 50 (1.0, 1.0, 0.7); warm toggle to Studio 2.8 ms of 50 (3.4, 1.8, 2.8); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 0.8, 1.0); warm toggle to Studio 1.2 ms of 50 (1.6, 1.2, 1.0); warm toggle to Manual Workbench 0.7 ms of 50 (0.6, 0.7, 1.1); warm toggle to Studio 1.3 ms of 50 (1.9, 1.3, 1.1) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1303.6 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1157.5 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1200.0 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 7.5 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.5 ms of 33 (17.3, 15.5, 14.8); 50k-triangle orbit frame build (30 fps) 14.4 ms of 33 (14.4, 14.4, 16.1); 50k-triangle orbit frame build (30 fps) 17.0 ms of 33 (17.0, 16.2, 17.8) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 3.23.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MB96XDR270S234YQ4MT8182T",
+      "shortname": "a2-verdict-beside-window",
+      "datetime": "2027-01-01T18:06:40Z",
+      "session": "a2-verdict",
+      "prompt": "Track A2, round 22: the app does not freeze while the verdict of a wing is computed, and every figure stays the same. Merge main, run the branch's checks, the slow parts and all of Analysis, mend what is red, take the preview mend of FR-037 in place of a second one, then the head and the receipt without a hosted run.",
+      "summary": "All of Analysis was green with the two speed changes, so no figure moved. The longest wait of a key press fell from 1.2 to 2.1 s at /seed and /edit on main to 0.09 to 0.26 s. /verdict fell too, but stays over 50 ms in some samples; /analyze is slower than on main after other windows were opened in the process (96 to 128 ms against 23 to 54). The reader blocks with six findings: a shown figure is not tied to the whole question it was computed for. A fresh author mends them. The last edit of the window check is built and not run; no hosted run was made.",
+      "kind": "skill",
+      "skill": "implement",
       "tool": null,
       "actor": null,
       "artifacts": [],
       "tags": [],
-      "outcome": "success",
+      "outcome": "partial",
       "compiled": false,
-      "goal": "Rulings 442 D5, 444 and 445. Rows: four more such reductions in files of open branches; no committed test with a large value after the bad one over two chunks; no product code reads the quality measures yet.",
-      "done_when": "Reader of record: Claude Opus 5.6 (two reads, with plants of its own); authors Codex GPT-6.3 Astra and Claude Sonnet 5.6. The command-line check StudioSweepCli_TwoPoints on ARM64 was red once in the hosted run and green on its one new start.",
-      "tier": "T1",
+      "goal": "The app does not freeze while the verdict of a wing is computed, and every figure stays the same.",
+      "done_when": "Analysis whole green, the Studio laptop checks green, no window turn above 50 ms at the named acts, hosted run green.",
+      "tier": "T2",
       "fan_out": 0,
       "signals": {
         "verification_path": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "acceptance_met": false
       },
-      "started_at": "2027-01-01T17:45:43Z",
-      "duration_seconds": 680.0
+      "started_at": "2027-01-01T13:36:23Z",
+      "duration_seconds": 16217.0
     }
   ],
   "changes": [
@@ -68437,6 +68766,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB921KAX7KSBR994RH384J9V",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB96CZ3MXQGSGHWDZENBKQH6",
+      "ts": "2027-01-01T17:57:41Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB96CZ3790HNR54QRK3XAB6Y",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB96D6PN7RNVVXGKADEA54VD",
+      "ts": "2027-01-01T17:57:49Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB96CZ3790HNR54QRK3XAB6Y",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB96D88DQT3E9C45M9JWDY73",
+      "ts": "2027-01-01T17:57:50Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB96D87J4TH9QYA7J4X3KBB3",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB96DAYFBPM45Z4MM8BEY879",
+      "ts": "2027-01-01T17:57:53Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB96D87J4TH9QYA7J4X3KBB3",
       "session": "fable-owner-0101"
     }
   ]

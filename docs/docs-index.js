@@ -6667,6 +6667,45 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ead8948b387530146f2d8e8a522823c8d2213d4ed2228ccd1f361ef41a94c1e"
     },
     {
+      "id": "design-section-family-three-phase",
+      "path": "docs/design/section-family-three-phase.md",
+      "title": "Three sections for wave riding",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - FS r1b",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Keep the surf sections. The fuller root trades lift for drag in the first test. Use local loads, equal edges and a separate test of the drop before changing sections.",
+      "tags": [
+        "section",
+        "wing",
+        "pressure-recovery",
+        "wave",
+        "pitch"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-ai-multi-section-wing-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "23d42f739ff8830a1e9cc015b9ea366c6d923ad7c9969e3fb0db61a50ef47400"
+    },
+    {
       "id": "design-section-reynolds-range",
       "path": "docs/design/section-reynolds-range.md",
       "title": "Design: the range of Reynolds numbers in which a section may be scored",
@@ -9139,6 +9178,92 @@ window.DOCS_INDEX = {
       "sourceSha256": "73f0275875e3df24cedb0c9e7c73bbf47a24c149532ebe454d2d2e3151ccd365"
     },
     {
+      "id": "coordination-continuation-2027-01-01",
+      "path": "docs/coordination/continuation-2027-01-01.md",
+      "title": "Continuation plan: the eight waves after the usage limit of 31 December",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Where the run stood when its account hit the weekly limit at 13:56 on 31 December, what was finished, what was in flight, every open backlog row, and the order in which to go on. Nothing was lost. Work starts after the restart.",
+      "tags": [
+        "continuation",
+        "eight-waves",
+        "backlog",
+        "handover",
+        "recovery"
+      ],
+      "links": [
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-gull-and-polyhedral-height",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-harness-evals-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "86da158f1a41a506c7479641a29a636d3c53130db806c29e95aa4b61f5d6ef4e"
+    },
+    {
+      "id": "coordination-harness-evals-2027-01-01",
+      "path": "docs/coordination/harness-evals-plan-2027-01-01.md",
+      "title": "Plan: run the harness evals in this repository",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Ten live checks on each of six coding tools, to prove that the guards of pack revision 125 really stop a tool here. They were current in the pack's own repository on 31 December and have never run in this one.",
+      "tags": [
+        "harness-evals",
+        "hooks",
+        "conformance",
+        "claude",
+        "codex",
+        "copilot",
+        "grok",
+        "antigravity",
+        "muse"
+      ],
+      "links": [
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5ea8cc0038a7774bc5140f35f6770bfaa39c4fc519dba1204b406b6e97ec1e8d"
+    },
+    {
       "id": "coordination-openfoam-gpu-status-r220",
       "path": "docs/coordination/openfoam-gpu-status-r220.md",
       "title": "OpenFOAM GPU work status at Ruling 220",
@@ -9189,6 +9314,38 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "83ffd78f0f9ac2d54b7a9a493d88682eb99222b50d9d14cdc6bc18f5b2604103"
+    },
+    {
+      "id": "coordination-pack-backport-2027-01-01",
+      "path": "docs/coordination/pack-backport-plan-2027-01-01.md",
+      "title": "Plan: give our pack fixes back to ai-forward",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "The pack here moved from revision 120 to 125 with one conflict, resolved by keeping both sides. Nine fixes of ours are ready on a branch as revision 126, one larger one is not upstream yet, and two small ones can be made general.",
+      "tags": [
+        "ai-forward-pack",
+        "backport",
+        "upstream",
+        "hooks",
+        "rulings",
+        "join"
+      ],
+      "links": [
+        {
+          "to": "coordination-harness-evals-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "619ca30d14ebafa876280edfe42b84424a1c50fa767d364b6fdd2fd484cb9848"
     },
     {
       "id": "defect-classes",
@@ -9254,7 +9411,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4cdb485c22cb88f075efde8eb5b58157222a61c6deffd711122d900d40ed3dcf"
+      "sourceSha256": "339e738a4631ae0e99c992e46c5a382effb7fc281ab7d2ed65ab285a2fa801e3"
     },
     {
       "id": "domain-experts",
@@ -9620,7 +9777,7 @@ window.DOCS_INDEX = {
       "path": "docs/reviews/forensic-review-rev4.md",
       "title": "CFD-Workbench rev4 • what reached main and where the council loses intent",
       "type": "doc",
-      "status": "in-review",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "",
       "reviewBy": "2027-01-29",
@@ -9676,7 +9833,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e2d017d67d4d56870bdb49a9540a04b2148b7d4002cf8805863974e38457642b"
+      "sourceSha256": "4fae813b5f90e0da82478a74507b95b83328c719cd3737dea88dda35e5aea3d3"
     },
     {
       "id": "forensic-review-rev4-backlog",
@@ -9719,6 +9876,94 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "ee73491f43bed8ab6684e3813971d6fcd598afd648b424ac169abd118f4cd474"
+    },
+    {
+      "id": "forensic-review-rev5",
+      "path": "docs/reviews/forensic-review-rev5.md",
+      "title": "Forensic review rev5: the wish is read well and then lost (main 2d4550d20)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Review of main 2d4550d20, 654 commits after rev4. Tests and hosted checks are green and the solver side is much more honest. Five new P1: after the brief is read correctly, every route to a wing drops or hides stated limits, and a council run can be lost on close. Compares the result with the session history of the interrupted run.",
+      "tags": [
+        "forensic-review",
+        "council",
+        "studio",
+        "solver",
+        "governance",
+        "continuation"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev4",
+          "rel": "supersedes"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-entry",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-gull-and-polyhedral-height",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d44df9340dd8d795a9b8355022c15e630d294def17b5c98889878326abc128c9"
+    },
+    {
+      "id": "forensic-review-rev5-backlog",
+      "path": "docs/backlog/forensic-review-rev5.md",
+      "title": "Rev5 backlog: from a read brief to the wing that was asked for",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Eighteen rows of the review, FR-356 to FR-373, and seven of the accepted mesh strategy, FR-374 to FR-380. Five P1 on the way from a brief to a wing come first. The next free number is FR-381. The 64 collected rows of the interrupted run still have to be filed from there.",
+      "tags": [
+        "forensic-review",
+        "backlog",
+        "council",
+        "studio",
+        "solver",
+        "governance"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev4-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3779a365ee4cc5973522ebbd82859a4c9b2849fa81f1edc88625b7422b923114"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -12765,6 +13010,83 @@ window.DOCS_INDEX = {
       "sourceSha256": "19f5463141be2536409ef11559469ec2c875e63f24cc8ffc0e230877a838198d"
     },
     {
+      "id": "proposal-gull-and-polyhedral-height",
+      "path": "docs/proposals/gull-and-polyhedral-height.md",
+      "title": "Gull and polyhedral wings: height by position along the span",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "FoilDSL can already hold a gull or polyhedral wing with several highs and lows at stated positions. What is missing is the check: stated heights cannot be required yet, and no brief reader uses them. Gives the representation, a wording for council prompts, and a three-step proposal.",
+      "tags": [
+        "proposal",
+        "foildsl",
+        "council",
+        "dihedral",
+        "gull",
+        "polyhedral",
+        "intent"
+      ],
+      "links": [
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1fc08f9c2491d91b6b65450abd8fcebf38a218d2d76715a43d566671af876464"
+    },
+    {
+      "id": "proposal-mesh-strategy-openfoam-su2",
+      "path": "docs/proposals/mesh-strategy-openfoam-su2.md",
+      "title": "Proposal: meshing strategies for OpenFOAM and SU2",
+      "type": "doc",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "proposal, direction accepted 2027-01-01; not yet a specification",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal, updated with review answers. Closing tips are in scope. A mesh may round an edge by 0.04 mm. Classify each foil, apply the strategy with a passing prior, and on a gate failure open a guided recommendation from the application and the models. One unstructured coupon qualifies the import route. Azure burst and the run scenarios are today's work. The next 10 days are simulations and optimizations on SU2 and OpenFOAM in Azure, until both are supported and robust in the application.",
+      "tags": [
+        "proposal",
+        "openfoam",
+        "su2",
+        "meshing",
+        "structured-mesh",
+        "resilience"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f000981d8c9b446b9d0dfde621bdd399689de1a605ae6b9556cdc8fd2d50e187"
+    },
+    {
       "id": "proposal-multi-model-rigor-foil-design",
       "path": "docs/proposals/multi-model-rigor-foil-design.md",
       "title": "Proposal: Google Gemini BYOK Integration and Multi-Model Rigor Council for Hybrid AI + Compute Foil Design",
@@ -15361,7 +15683,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b827c6685f8001185b152fed919ab8c10616e7a076d1c823cf46ed643831093c"
+      "sourceSha256": "678da7cccea4fa104f28c434759a4f6184f473fd185d3b07fed4e760b47e4a5a"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -26133,6 +26455,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ea31f885299d0cb449f3d45f253820b41e5fe40d9336490f71c8bcf94554bab"
     },
     {
+      "id": "proof-mesh-fixture-wings",
+      "path": "docs/proof/mesh-fixture-wings/README.md",
+      "title": "The recipe's eight outlines in the mesh gate's limits",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r3",
+      "phase": "Eight waves rev3, MS r3",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Meshes only, no solve. Of the eight outlines that the recipe builds from the human's brief, three pass the gate's mesh limits at the default setup and five are over 70 degrees of non-orthogonality, by 0.7 to 1.2 degrees. All eight have their worst cell at one place: the core beside the nose pole, 15 to 23 mm past the tip. The mesher also squares their tips off by 0.7 to 6.4 mm, which the gate does not see.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "mesh-gate",
+        "fr-083"
+      ],
+      "links": [
+        {
+          "to": "design-adaptive-structured-wing-spacing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ff52a946d12bc964c017ad8f02817860b19212da4d9118adf5bb7bdf347558ef"
+    },
+    {
       "id": "proof-mhy-case-schema",
       "path": "docs/proof/mhy/case-schema.md",
       "title": "MHY: how a case records that no mesh was produced, and the case gate",
@@ -26211,6 +26564,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e19b4dd1318682245d8c41085e205e10ecc347e471e8c79f9a963384e0de58d7"
+    },
+    {
+      "id": "proof-ms-r6-cancellation",
+      "path": "docs/proof/ms-r6-cancellation/README.md",
+      "title": "MS r6, experiment 1: does the grid error cancel in the difference of two wings?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, MS r6 (Ruling 439, part D5)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule, written before any solve: what counts as cancelling, what as not, what as cannot tell, and what may be said after each. The example wing's three solves of FR-086 are used again, so three solves of a second wing are left, 13 hours. Two meshes alone could bring the bar to 3.94 % at best, which is no gain. The rule and its judge were corrected on 2027-01-01, before any solve (section 6).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "grid-study",
+        "wing-comparison",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "114072530daf9e0404c3bdc2e34c71e0144a0498094c95e805675805bf241cdf"
     },
     {
       "id": "proof-msp-receipt",
@@ -28035,6 +28423,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "bc5ed372df03ce01695e7fe6b24179059a2634b2260d69972b5c2c13fc80baa1"
     },
     {
+      "id": "proof-section-family-r1",
+      "path": "docs/proof/section-family-r1/README.md",
+      "title": "Three tests for the wave sections",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "FS r1b",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "The product screen finds no consistent drag saving. The twisted lattice sets the zone loads. The paired XFOIL and product test needs the pinned solver in WSL.",
+      "tags": [
+        "section",
+        "wave",
+        "load",
+        "recovery"
+      ],
+      "links": [
+        {
+          "to": "design-section-family-three-phase",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-xs-r8-measured-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3a94874f1d94b06e531a9c003156823fd1ec4ac08c5015b195b15c12a5c2c89a"
+    },
+    {
       "id": "proof-setup-executor",
       "path": "docs/proof/setup-executor/README.md",
       "title": "The guided setup runs its steps: one executor below the window and the console",
@@ -29200,6 +29618,48 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-section-mesh",
+      "path": "docs/proof/su2-section-mesh/README.md",
+      "title": "SU2 section mesh from the example root C-grid",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r1",
+      "phase": "spike",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "Off-product conversion and ten-iteration start test for SU2 v8.5.0. All five checks passed on the example's root section on 2026-12-31.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "section",
+        "mesh"
+      ],
+      "links": [
+        {
+          "to": "plan-su2-next-sessions",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e1f12b85f25b065f7ae8ef676ae8ce88d00faaaac2bd5ed4a3e5ea540594c8cb"
+    },
+    {
       "id": "proof-su2-stage0",
       "path": "docs/proof/su2-stage0/README.md",
       "title": "SU2 stage 0: do the adjoint tools exist and run? (off-product spike)",
@@ -29230,6 +29690,70 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "d5630d7d4d69b4d614cc3330f836bdf63e4e025038c3cee45cabe75f61d84cb0"
+    },
+    {
+      "id": "proof-su2-wing-mesh",
+      "path": "docs/proof/su2-wing-mesh/README.md",
+      "title": "SU2 half-wing mesh census and conversion",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r2",
+      "phase": "spike",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Tapered product census, warped hanging-cell diagnosis and checked conversion to linear SU2 elements without new points.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "mesh",
+        "3d-wing"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-section-mesh",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "15b008b53e350d0b6f03b580b710dcf2508a70a85d3ec0b65db482bde069d10b"
+    },
+    {
+      "id": "proof-su2-wing-run",
+      "path": "docs/proof/su2-wing-run/README.md",
+      "title": "SU2 half-wing start, 50-iteration timing and force stop rule",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "SU2 r3",
+      "phase": "spike",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D.",
+      "tags": [
+        "su2",
+        "3d-wing",
+        "timing",
+        "convergence"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e572837c44bf05803f142e06d4d42a1023dcd9fd954a5fc401bc5e443a1c7c2c"
     },
     {
       "id": "proof-swp-old-build",
@@ -32670,6 +33194,38 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "a152b863101498e919a0832024fce61fc432ceec1578337983749caf26bd009a"
+    },
+    {
+      "id": "proof-wing-family",
+      "path": "docs/proof/wing-family/README.md",
+      "title": "Which wings mesh today: the wing family and its first table",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r5",
+      "phase": "Eight waves rev3, MS r5",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Meshes only, no solve. Of 88 drawable wings, 70 pass the mesh gate at a first cell of 1.40 um and 57 of them keep the drawn shape within 0.3 mm; at 1.15 um it is 54 and 44. A plain, open tip on a wing of ordinary thickness meshes as drawn. Every wing whose outline turns into the tip is squared off, by 0.7 to 8.7 mm, and no recipe outline is among the 57. Twelve more wings are held back.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "mesh-gate",
+        "fr-083",
+        "fr-200"
+      ],
+      "links": [
+        {
+          "to": "design-adaptive-structured-wing-spacing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "62621492c1ad08ae858ce4698ba22b8ebc37cb325ad8fe51fe270488e9df99e2"
     },
     {
       "id": "proof-wlk-red-first",
@@ -37029,6 +37585,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-section-catalog-expansion"
     },
     {
+      "id": "surface-design-section-family-three-phase",
+      "path": "docs/design/section-family-three-phase.html",
+      "title": "Section Family Three Phase",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-section-family-three-phase"
+    },
+    {
       "id": "surface-design-section-reynolds-range",
       "path": "docs/design/section-reynolds-range.html",
       "title": "Section Reynolds Range",
@@ -37585,6 +38149,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-30-codex"
     },
     {
+      "id": "surface-coordination-continuation-2027-01-01",
+      "path": "docs/coordination/continuation-2027-01-01.html",
+      "title": "Continuation 2027 01 01",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-continuation-2027-01-01"
+    },
+    {
       "id": "surface-coordination-council-412",
       "path": "docs/coordination/council-412.html",
       "title": "Council 412",
@@ -37800,6 +38372,22 @@ window.DOCS_INDEX = {
       "artifactId": "forensic-review-rev4"
     },
     {
+      "id": "surface-backlog-forensic-review-rev5",
+      "path": "docs/backlog/forensic-review-rev5.html",
+      "title": "Forensic Review Rev5",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev5-backlog"
+    },
+    {
+      "id": "surface-reviews-forensic-review-rev5",
+      "path": "docs/reviews/forensic-review-rev5.html",
+      "title": "Forensic Review Rev5",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev5"
+    },
+    {
       "id": "surface-knowledge-modern-wingfoil-benchmarks-front-wing-ai-estimates",
       "path": "docs/knowledge/modern-wingfoil-benchmarks/front-wing-ai-estimates.html",
       "title": "Front Wing Ai Estimates",
@@ -37872,6 +38460,22 @@ window.DOCS_INDEX = {
       "artifactId": "spec-guided-ai-assistant"
     },
     {
+      "id": "surface-proposals-gull-and-polyhedral-height",
+      "path": "docs/proposals/gull-and-polyhedral-height.html",
+      "title": "Gull And Polyhedral Height",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-gull-and-polyhedral-height"
+    },
+    {
+      "id": "surface-coordination-harness-evals-plan-2027-01-01",
+      "path": "docs/coordination/harness-evals-plan-2027-01-01.html",
+      "title": "Harness Evals Plan 2027 01 01",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-harness-evals-2027-01-01"
+    },
+    {
       "id": "surface-investigations-held-drag-frame-cost",
       "path": "docs/investigations/held-drag-frame-cost.html",
       "title": "Held Drag Frame Cost",
@@ -37942,6 +38546,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-m12d-catalog"
+    },
+    {
+      "id": "surface-proposals-mesh-strategy-openfoam-su2",
+      "path": "docs/proposals/mesh-strategy-openfoam-su2.html",
+      "title": "Mesh Strategy Openfoam Su2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-mesh-strategy-openfoam-su2"
     },
     {
       "id": "surface-mockups-tip-corner-fillet",
@@ -38045,6 +38657,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-p2p-solver-offload"
+    },
+    {
+      "id": "surface-coordination-pack-backport-plan-2027-01-01",
+      "path": "docs/coordination/pack-backport-plan-2027-01-01.html",
+      "title": "Pack Backport Plan 2027 01 01",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-pack-backport-2027-01-01"
     },
     {
       "id": "surface-investigations-perf-budget-sweep-2026-12",
@@ -38191,6 +38811,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-live-gpu-screen-anchors"
     },
     {
+      "id": "surface-proof-mesh-fixture-wings-readme",
+      "path": "docs/proof/mesh-fixture-wings/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-mesh-fixture-wings"
+    },
+    {
       "id": "surface-proof-notebook-schema-refusal-readme",
       "path": "docs/proof/notebook-schema-refusal/README.html",
       "title": "Readme",
@@ -38205,6 +38833,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-optimizer-frozen-stiffness"
+    },
+    {
+      "id": "surface-proof-section-family-r1-readme",
+      "path": "docs/proof/section-family-r1/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-section-family-r1"
     },
     {
       "id": "surface-proof-spike-cad-01-readme",
@@ -38231,12 +38867,36 @@ window.DOCS_INDEX = {
       "artifactId": "proof-structured-determinant"
     },
     {
+      "id": "surface-proof-su2-section-mesh-readme",
+      "path": "docs/proof/su2-section-mesh/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-section-mesh"
+    },
+    {
       "id": "surface-proof-su2-stage0-readme",
       "path": "docs/proof/su2-stage0/README.html",
       "title": "Readme",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-su2-stage0"
+    },
+    {
+      "id": "surface-proof-su2-wing-mesh-readme",
+      "path": "docs/proof/su2-wing-mesh/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-wing-mesh"
+    },
+    {
+      "id": "surface-proof-su2-wing-run-readme",
+      "path": "docs/proof/su2-wing-run/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-wing-run"
     },
     {
       "id": "surface-proof-track-aa-section-release-readme",
@@ -38301,6 +38961,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-wing-council-benchmark"
+    },
+    {
+      "id": "surface-proof-wing-family-readme",
+      "path": "docs/proof/wing-family/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-wing-family"
     },
     {
       "id": "surface-proof-wsl-area5-build-readme",
@@ -38598,5 +39266,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "31b289108323887c8beef8b84dfb574058167c942407aa0157d7e2bffc26a6c4"
+  "graphSha256": "ccc6040b551a5bc32fc210b15b3a74ee9194c81beaadc33311b09c3a05b1acb5"
 };
