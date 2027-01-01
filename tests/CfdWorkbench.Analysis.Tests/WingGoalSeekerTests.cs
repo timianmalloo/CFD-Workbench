@@ -234,6 +234,7 @@ internal static class WingGoalSeekerTests
                 id = "msg_wing",
                 type = "message",
                 content = new[] { new { type = "text", text = replyJson } },
+                stop_reason = "end_turn",
                 usage = new { input_tokens = 120, output_tokens = 80 }
             });
             byte[] data = Encoding.UTF8.GetBytes(resp);

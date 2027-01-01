@@ -1,3 +1,4 @@
+using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.SolverSetup;
@@ -1259,7 +1260,7 @@ public sealed class AssistantService
                     var fresh = credentials.ReadKey(settings.ProviderKind);
                     if (!fresh.Succeeded || !string.Equals((fresh.Secret ?? "").Trim(), liveApiKey.Trim(), StringComparison.Ordinal))
                     {
-                        resp = new(false, null, null, null, 0, null, AssistantTransportErrorKind.AuthenticationFailed,
+                        resp = new(false, null, 0, null, AssistantTransportErrorKind.AuthenticationFailed,
                             "ASSISTANT-NO-KEY", "The evaluation key was removed or replaced.");
                         break;
                     }

@@ -32,6 +32,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioWing_CardPick_IsTheEnginesWing", CheckCardPickIsTheEngines);
         DesktopChecks.Check("StudioWing_ProductionReceipts_ProjectTheMeasuredValues", CheckProductionReceipts);
         DesktopChecks.Check("StudioWing_ProductionReceipts_ConfidenceBreaksATie", CheckConfidenceBreaksATie);
+        DesktopChecks.Check("StudioWing_CoordinatorLostAtTheEnd_NamesNoPick", CheckCoordinatorLostAtTheEnd);
     }
 
     private static void CheckQuorumLostInReview() => With((controller, studio, pump, _) =>
@@ -164,9 +165,9 @@ internal static partial class StudioSolveTests
 
     private static void CheckCardPickIsTheEngines() => With((controller, studio, pump, _) =>
     {
-        // The round-1 wings have less drag than either finalist, so a card that ranks by drag names another wing. No seat answers
-        // Stage 4: the local rules name the pick, and the card says so.
-        var seats = new ScriptedSeats { Script = title => new(title switch { "Hybrid North" => 39, "Hybrid South" => 41, _ => 30 }, title == "Hybrid South" ? 25 : 24), Fails = (_, stage) => stage == "converge" };
+        // The round-1 wings have less drag than either finalist, so a card that ranks by drag names another wing. The coordinator
+        // answers Stage 4 in prose. It keeps its seat, so the local rules name the pick, and the card says so.
+        var seats = new ScriptedSeats { Script = FinalistsWithMoreDrag, AnswersInProse = stage => stage == "converge" };
         int before = controller.CurrentRevisionOrdinal;
         RunCouncilLoop(studio, controller, seats);
         var report = studio.ActiveWingCouncil!;
@@ -174,10 +175,28 @@ internal static partial class StudioSolveTests
         var card = Shown<CouncilConvergenceCard>(studio);
         Console.WriteLine($"INFO converged: outcome {Text(terminal, "outcome")}, pick {Text(terminal, "pick")}, runner-up {Text(terminal, "runnerUp")}, dispositions [{Dispositions(report)}]");
         var pick = card.Projection.Pick;
-        Require(pick?.CandidateKey == Text(terminal, "pick") && card.Projection.RunnerUp?.CandidateKey == Text(terminal, "runnerUp"), "the card's pick and runner-up are the engine's: " + pick?.CandidateKey);
-        Require(card.Projection.AllCandidates.Any(c => c.EffectiveDragN < pick!.EffectiveDragN), "and the pick is not the wing of least drag");
+        Require(Text(terminal, "outcome") == "Converged" && pick is not null, "Setup: two seated models give a pick: " + Outcome(report));
+        Require(pick!.CandidateKey == Text(terminal, "pick") && card.Projection.RunnerUp?.CandidateKey == Text(terminal, "runnerUp"), "the card's pick and runner-up are the engine's: " + pick.CandidateKey);
+        Require(card.Projection.AllCandidates.Any(c => c.EffectiveDragN < pick.EffectiveDragN), "and the pick is not the wing of least drag");
         Require(CardText(card).Contains("The coordinator did not adjudicate. Local rules decided the pick.", StringComparison.Ordinal), "the card says that Stage 4 had no answer and who decided: " + CardText(card));
-        Require(controller.CurrentRevisionOrdinal == before + 1 && controller.ActiveSession.Snapshot().SurfaceHash == pick!.Row.SurfaceHash, "the loop promotes that wing");
+        Require(controller.CurrentRevisionOrdinal == before + 1 && controller.ActiveSession.Snapshot().SurfaceHash == pick.Row.SurfaceHash, "the loop promotes that wing");
+    });
+
+    private static Measured FinalistsWithMoreDrag(string title) =>
+        new(title switch { "Hybrid North" => 39, "Hybrid South" => 41, _ => 30 }, title == "Hybrid South" ? 25 : 24);
+
+    /// <summary>Two seats, and the coordinator is lost at Stage 4: one model is no council, so Studio shows no pick and changes no foil.</summary>
+    private static void CheckCoordinatorLostAtTheEnd() => With((controller, studio, pump, _) =>
+    {
+        int before = controller.CurrentRevisionOrdinal;
+        string surface = controller.ActiveSession.Snapshot().SurfaceHash!;
+        RunCouncilLoop(studio, controller, new ScriptedSeats { Script = FinalistsWithMoreDrag, Fails = (_, stage) => stage == "converge" });
+        var report = studio.ActiveWingCouncil!;
+        var terminal = report.Facts.Single(f => f.Kind == "terminal");
+        Require(Text(terminal, "outcome") == "FellBackToT2" && Text(terminal, "stage") == "converge" && Text(terminal, "pick") is null, "one model is no council: " + Outcome(report));
+        var card = Shown<CouncilConvergenceCard>(studio);
+        Require(card.Projection is { Pick: null, RunnerUp: null } && card.PromotePickButton is null && card.PromoteRunnerUpButton is null, "the card offers no wing: " + CardText(card));
+        Require(controller.CurrentRevisionOrdinal == before && controller.ActiveSession.Snapshot().SurfaceHash == surface, "the loop left the foil as it was");
     });
 
     /// <summary>K-23: <see cref="CouncilComputeBarrier.Receipts"/> writes the rows, the engine puts them in its fact, the card reads them back.</summary>
@@ -276,6 +295,8 @@ internal static partial class StudioSolveTests
     private sealed class ScriptedSeats : HttpMessageHandler, ICouncilMeasurer
     {
         public Func<AssistantProviderKind, string, bool> Fails { get; init; } = (_, _) => false;
+        /// <summary>A reply that is whole and holds no valid answer: the seat stays, its contribution is set aside.</summary>
+        public Func<string, bool> AnswersInProse { get; init; } = _ => false;
         public required Func<string, Measured> Script { get; init; }
         public List<string> Asked { get; } = [];
 
@@ -287,7 +308,7 @@ internal static partial class StudioSolveTests
             lock (Asked) Asked.Add(stage);
             if (Fails(kind, stage)) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"error\":\"busy\"}") };
             string packet = Line(user, "packetBlake3 = ");
-            string reply = stage switch
+            string reply = AnswersInProse(stage) ? "I would take the second wing." : stage switch
             {
                 "open" => kind == Claude ? Wing(user, "Gull Glide One", "cfdw-glide-root-115", "cfdw-surf-105", "Elliptical", "Gull", -4.0)
                     : Wing(user, "Taper Glide Two", "cfdw-surf-118", "cfdw-surf-105", "Tapered", "Anhedral", -3.5),
@@ -298,8 +319,8 @@ internal static partial class StudioSolveTests
                     proposedOrder = Ledger(user).Select(c => c.GetProperty("id").GetString()).ToArray() }),
             };
             object body = kind == Claude
-                ? new { id = "m", type = "message", content = new[] { new { type = "text", text = reply } }, usage = new { input_tokens = 100, output_tokens = 50 } }
-                : new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = reply } } } } }, usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50 } };
+                ? new { id = "m", type = "message", content = new[] { new { type = "text", text = reply } }, stop_reason = "end_turn", usage = new { input_tokens = 100, output_tokens = 50 } }
+                : new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = reply } } } } }, usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50, thoughtsTokenCount = 10 } };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
         }
 

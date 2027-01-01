@@ -93,8 +93,8 @@ internal static partial class AssistantServiceTests
                     capturedBody = await reader.ReadToEndAsync();
 
                 string respJson = callIndex == 1
-                    ? """{"id":"msg_1","type":"message","content":[{"type":"text","text":"{\"ok\":true}"}],"usage":{"input_tokens":42,"output_tokens":19}}"""
-                    : """{"id":"msg_2","type":"message","content":[{"type":"text","text":"{\"ok\":true}"}]}""";
+                    ? """{"id":"msg_1","type":"message","content":[{"type":"text","text":"{\"ok\":true}"}],"stop_reason":"end_turn","usage":{"input_tokens":42,"output_tokens":19}}"""
+                    : """{"id":"msg_2","type":"message","content":[{"type":"text","text":"{\"ok\":true}"}],"stop_reason":"end_turn"}""";
                 await WriteResponseAsync(ctx.Response, 200, respJson);
             });
 
@@ -427,7 +427,7 @@ internal static partial class AssistantServiceTests
         {
             const string modelJson = """{"kind":"setup-seed","purpose":"wingfoil-race","softTargets":{"targetAreaCm2":1000,"targetAspectRatio":12.0},"riderMassKg":90.0,"provenance":[{"fieldName":"purpose","tag":"Stated","valueDisplay":"wingfoil-race","reason":"User prompt"}]}""";
             string escaped = JsonSerializer.Serialize(modelJson);
-            string respJson = "{\"id\":\"msg_ok\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + escaped + "}],\"usage\":{\"input_tokens\":120,\"output_tokens\":55}}";
+            string respJson = "{\"id\":\"msg_ok\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + escaped + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":120,\"output_tokens\":55}}";
             await WriteResponseAsync(ctx.Response, 200, respJson);
         };
 
@@ -464,7 +464,7 @@ internal static partial class AssistantServiceTests
             const string modelJson = """{"kind":"case-diff","failedRunId":"cfd-1","targetExperimentId":"exp-1","experimentIsQueued":true,"createNewDraftVersion":true,"changes":[{"field":"maxIterations","value":3000}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"Increase iterations"}]}""";
             string escaped = JsonSerializer.Serialize(modelJson);
             // Omit usage intentionally so usage is null ("Not recorded") and still counts against daily cap!
-            string respJson = "{\"id\":\"msg_inj\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + escaped + "}]}";
+            string respJson = "{\"id\":\"msg_inj\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + escaped + "}],\"stop_reason\":\"end_turn\"}";
             await WriteResponseAsync(ctx.Response, 200, respJson);
         };
 
