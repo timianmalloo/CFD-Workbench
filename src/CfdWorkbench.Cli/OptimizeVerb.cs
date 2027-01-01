@@ -187,10 +187,7 @@ internal static class OptimizeVerb
         }
         try
         {
-            using var session = new AuthoringSession();
-            using var store = new ProjectStore(session);
-            var read = await store.ReadAsync(input, cancellation);
-            session.Reopen(read.Image);
+            using var session = await Cli.OpenAsync(input, cancellation);
             var stored = session.ReadOptimizations();
             await Cli.WriteAsync(output, new
             {

@@ -98,13 +98,10 @@ public static class Cli
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            using var session = new AuthoringSession();
+            using var session = native ? await OpenAsync(input, cancellation) : new AuthoringSession();
             byte[] source;
             if (native)
             {
-                using var store = new ProjectStore(session);
-                var read = await store.ReadAsync(input, cancellation);
-                session.Reopen(read.Image);
                 source = session.Snapshot().Source;
             }
             else
@@ -336,6 +333,18 @@ public static class Cli
         return new { ordinal = label.Ordinal, rail = label.Rail };
     }
 
+    // Resolves a CLI project path against the working directory and normalises separators before handing it to
+    // ProjectStore, which intentionally requires drive-letter backslash paths. Invalid path syntax keeps the
+    // store's DOC-UNSUPPORTED-PERSISTENCE refusal (FR-371).
+    private static string ResolveProjectPath(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        }
+    }
+
     // The accepted revision of a native document, the Example or a .foil (the inspect path's three inputs).
     internal static async Task<AuthoringSession> OpenAsync(string input, CancellationToken cancellation)
     {
@@ -345,7 +354,7 @@ public static class Cli
             if (NativeProject.IsProjectPath(input))
             {
                 using var store = new ProjectStore(session);
-                session.Reopen((await store.ReadAsync(input, cancellation)).Image);
+                session.Reopen((await store.ReadAsync(ResolveProjectPath(input), cancellation)).Image);
             }
             else if (input == "example" || input.EndsWith(".foil", StringComparison.OrdinalIgnoreCase))
             {
