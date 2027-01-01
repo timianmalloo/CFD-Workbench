@@ -10,6 +10,7 @@ Only GO ON allows a next solve; every other outcome, a refusal too, ends the ser
 """
 
 from csv import DictReader, DictWriter
+from hashlib import sha256
 import io
 from datetime import datetime, timezone
 import json
@@ -34,6 +35,7 @@ CASE = {"speed": 7.0, "alpha": 3.0, "temperature": 15.0, "salinity": 35.16504, "
         "first_cell": 1.4e-6, "cl_band": 6e-5, "cd_band": 1.2e-5}  # README, section 2; first_cell before the refinement
 FIELDS = ("wing", "level", "run", "source", *CASE, "cells", "gate", *YPLUS, "iterations", "capped", "state", *POSITIVE, *CREEP)
 OUTCOME = ("wing", "level", "run", "utc", "outcome", "reason")
+OUTSIDE = "(outside)"
 OPEN, GOOD_END = "OPEN", ("CANCELS", "CANNOT TELL", "DOES NOT CANCEL")
 LIMIT = 4000
 SHARE, SAFETY, BAR = 0.5, 3.0, 4.0  # half of the mean step of the two wings; the factor of FR-086; today's bar in per cent of drag
@@ -142,7 +144,7 @@ def none_open(series):
     for s in series:
         if s["outcome"] == OPEN:
             raise Refused("LEVEL-OPEN", f"{s['wing']} {s['level']} was started {s['utc']} in {s['reason']} and is not closed. If no solve runs, close it from its files, "
-                          f"at the top of the checkout: py -3.15 docs/proof/ms-r6-cancellation/judge.py close {s['wing']} {s['level']} {s['reason']}")
+                          f"at the top of the checkout: py -3.15 docs/proof/ms-r6-cancellation/judge.py close {s['wing']} {s['level']} {'<that folder>' if s['reason'].startswith(OUTSIDE) else s['reason']}")
 
 
 def agree(rows, series, wing):
@@ -261,9 +263,9 @@ def line(wing, level, run, outcome, reason):
 
 
 def named(case):
-    """The folder of a solve as the series names it: from the top of the checkout, and by its own name alone when it lies elsewhere."""
+    """The folder of a solve as the series names it: from the top of the checkout; elsewhere its own name and a hash of the whole path, since the table holds no path."""
     case, top = Path(case).resolve(), HERE.parents[2]
-    return case.relative_to(top).as_posix() if case.is_relative_to(top) else f"(outside) {case.name}"
+    return case.relative_to(top).as_posix() if case.is_relative_to(top) else f"{OUTSIDE} {case.name} #{sha256(os.path.normcase(case).encode()).hexdigest()[:12]}"
 
 
 def begin(wing, level, case, table=TABLE, series=SERIES):

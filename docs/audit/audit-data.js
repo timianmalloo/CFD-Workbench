@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T14:36:47Z",
+  "generated": "2027-01-01T14:41:24Z",
   "audit": [
     {
       "actor": null,
@@ -61797,6 +61797,26 @@ window.AUDIT_DATA = {
       "goal": "A finished solve is never solved again after an interruption",
       "done_when": "Interruptions (a) and (b) refuse a second solve in both folders, and the level is closed from its files",
       "tier": "T1"
+    },
+    {
+      "id": "al-01MB8V5H939EF8DXFD4BVDZ8Q2",
+      "shortname": "ms-r6-folder-hash",
+      "datetime": "2027-01-01T14:41:23Z",
+      "session": "s-solver",
+      "prompt": "Store a short hash of an outside folder beside its name, and refuse to close with another folder",
+      "summary": "Two folders of one name are told apart; 147 plants pass, also under -O; red first. Nothing solved.",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Only the folder of the solve can close its line",
+      "done_when": "--stopped against another folder of the same name is refused and the line stays",
+      "tier": "T0"
     }
   ],
   "changes": [

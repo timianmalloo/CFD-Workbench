@@ -193,6 +193,30 @@ def solve(level, case, code, table, lines):
     return judge.close(WING, level, case, False, table, lines)
 
 
+def folders():
+    """Two folders of the same name outside of the checkout: the open line belongs to one of them."""
+    with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+        table, lines = Path(tmp) / "results.csv", Path(tmp) / "series.csv"
+        judge.store(table, judge.FIELDS, EXAMPLE)
+        judge.store(lines, judge.OUTCOME, [])
+        mine, other = (Path(tmp) / part / "wider-root-coarse" for part in ("mine", "other"))
+        for folder in (mine, other):
+            folder.mkdir(parents=True)
+        judge.begin(WING, "coarse", mine, table, lines)
+
+        def ask(folder):
+            try:
+                judge.close(WING, "coarse", folder, True, table, lines)
+                said = "closed"
+            except Refused as e:
+                said = e.args[0]
+            return said, len(judge.read(lines, judge.OUTCOME)), tmp in lines.read_text(encoding="utf-8")
+
+        wrong, right = ask(other), ask(mine)
+    expect("--stopped with another folder of the same name: the line stays, and holds no path", ("OTHER-FOLDER", 1, False), lambda: wrong)
+    expect("--stopped with its own folder", ("closed", 0, False), lambda: right)
+
+
 def series():
     """A bad end is recorded and no later solve may start."""
     def play(*ends):
@@ -264,6 +288,7 @@ if __name__ == "__main__":
     refused()
     series()
     torn()
+    folders()
     programs(sys.argv[1] if len(sys.argv) > 1 else None)
     print("ALL PASS" if not failed else f"{failed} FAILED")
     sys.exit(1 if failed else 0)
