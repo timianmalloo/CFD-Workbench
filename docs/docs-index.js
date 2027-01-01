@@ -9141,6 +9141,88 @@ window.DOCS_INDEX = {
       "sourceSha256": "73f0275875e3df24cedb0c9e7c73bbf47a24c149532ebe454d2d2e3151ccd365"
     },
     {
+      "id": "coordination-continuation-2027-01-01",
+      "path": "docs/coordination/continuation-2027-01-01.md",
+      "title": "Continuation plan: the eight waves after the usage limit of 31 December",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "Where the run stood when its account hit the weekly limit at 13:56 on 31 December, what was finished, what was in flight, every open backlog row, and the order in which to go on. Nothing was lost. Work starts after the restart.",
+      "tags": [
+        "continuation",
+        "eight-waves",
+        "backlog",
+        "handover",
+        "recovery"
+      ],
+      "links": [
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-gull-and-polyhedral-height",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-harness-evals-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e6a712d86ff3dd90df328dffb1c400292a1d7c9e5ce5cdc6549b5138a69c4b5b"
+    },
+    {
+      "id": "coordination-harness-evals-2027-01-01",
+      "path": "docs/coordination/harness-evals-plan-2027-01-01.md",
+      "title": "Plan: run the harness evals in this repository",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Ten live checks on each of six coding tools, to prove that the guards of pack revision 125 really stop a tool here. They were current in the pack's own repository on 31 December and have never run in this one.",
+      "tags": [
+        "harness-evals",
+        "hooks",
+        "conformance",
+        "claude",
+        "codex",
+        "copilot",
+        "grok",
+        "antigravity",
+        "muse"
+      ],
+      "links": [
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5ea8cc0038a7774bc5140f35f6770bfaa39c4fc519dba1204b406b6e97ec1e8d"
+    },
+    {
       "id": "coordination-openfoam-gpu-status-r220",
       "path": "docs/coordination/openfoam-gpu-status-r220.md",
       "title": "OpenFOAM GPU work status at Ruling 220",
@@ -9191,6 +9273,38 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "83ffd78f0f9ac2d54b7a9a493d88682eb99222b50d9d14cdc6bc18f5b2604103"
+    },
+    {
+      "id": "coordination-pack-backport-2027-01-01",
+      "path": "docs/coordination/pack-backport-plan-2027-01-01.md",
+      "title": "Plan: give our pack fixes back to ai-forward",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "The pack here moved from revision 120 to 125 with one conflict, resolved by keeping both sides. Nine fixes of ours are ready on a branch as revision 126, one larger one is not upstream yet, and two small ones can be made general.",
+      "tags": [
+        "ai-forward-pack",
+        "backport",
+        "upstream",
+        "hooks",
+        "rulings",
+        "join"
+      ],
+      "links": [
+        {
+          "to": "coordination-harness-evals-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "70fe59dbc4657f9c43373843e513f0be727734d1911d782431ce3dc7b5948819"
     },
     {
       "id": "defect-classes",
@@ -9622,7 +9736,7 @@ window.DOCS_INDEX = {
       "path": "docs/reviews/forensic-review-rev4.md",
       "title": "CFD-Workbench rev4 • what reached main and where the council loses intent",
       "type": "doc",
-      "status": "in-review",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "",
       "reviewBy": "2027-01-29",
@@ -9678,7 +9792,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e2d017d67d4d56870bdb49a9540a04b2148b7d4002cf8805863974e38457642b"
+      "sourceSha256": "4fae813b5f90e0da82478a74507b95b83328c719cd3737dea88dda35e5aea3d3"
     },
     {
       "id": "forensic-review-rev4-backlog",
@@ -9721,6 +9835,90 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "ee73491f43bed8ab6684e3813971d6fcd598afd648b424ac169abd118f4cd474"
+    },
+    {
+      "id": "forensic-review-rev5",
+      "path": "docs/reviews/forensic-review-rev5.md",
+      "title": "Forensic review rev5: the wish is read well and then lost (main 2d4550d20)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Review of main 2d4550d20, 654 commits after rev4. Tests and hosted checks are green and the solver side is much more honest. Five new P1: after the brief is read correctly, every route to a wing drops or hides stated limits, and a council run can be lost on close. Compares the result with the session history of the interrupted run.",
+      "tags": [
+        "forensic-review",
+        "council",
+        "studio",
+        "solver",
+        "governance",
+        "continuation"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev4",
+          "rel": "supersedes"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-entry",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-gull-and-polyhedral-height",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "59893cc9227d33b6b1d48f7bff0076bf5bd334e2f8ff16a5a23c82ad21441f5b"
+    },
+    {
+      "id": "forensic-review-rev5-backlog",
+      "path": "docs/backlog/forensic-review-rev5.md",
+      "title": "Rev5 backlog: from a read brief to the wing that was asked for",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Eighteen proposed rows, FR-356 to FR-373. Five P1 on the way from a brief to a wing come first. The next free number is FR-374. The 64 collected rows of the interrupted run still have to be filed from there.",
+      "tags": [
+        "forensic-review",
+        "backlog",
+        "council",
+        "studio",
+        "solver",
+        "governance"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev4-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c330d1974cc3ca4b714b62ae7cf5460a3b7accbe7d2b647e94cddfec4e38b659"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -12765,6 +12963,39 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "19f5463141be2536409ef11559469ec2c875e63f24cc8ffc0e230877a838198d"
+    },
+    {
+      "id": "proposal-gull-and-polyhedral-height",
+      "path": "docs/proposals/gull-and-polyhedral-height.md",
+      "title": "Gull and polyhedral wings: height by position along the span",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "FoilDSL can already hold a gull or polyhedral wing with several highs and lows at stated positions. What is missing is the check: stated heights cannot be required yet, and no brief reader uses them. Gives the representation, a wording for council prompts, and a three-step proposal.",
+      "tags": [
+        "proposal",
+        "foildsl",
+        "council",
+        "dihedral",
+        "gull",
+        "polyhedral",
+        "intent"
+      ],
+      "links": [
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1fc08f9c2491d91b6b65450abd8fcebf38a218d2d76715a43d566671af876464"
     },
     {
       "id": "proposal-multi-model-rigor-foil-design",
@@ -37680,6 +37911,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-30-codex"
     },
     {
+      "id": "surface-coordination-continuation-2027-01-01",
+      "path": "docs/coordination/continuation-2027-01-01.html",
+      "title": "Continuation 2027 01 01",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-continuation-2027-01-01"
+    },
+    {
       "id": "surface-coordination-council-412",
       "path": "docs/coordination/council-412.html",
       "title": "Council 412",
@@ -37895,6 +38134,22 @@ window.DOCS_INDEX = {
       "artifactId": "forensic-review-rev4"
     },
     {
+      "id": "surface-backlog-forensic-review-rev5",
+      "path": "docs/backlog/forensic-review-rev5.html",
+      "title": "Forensic Review Rev5",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev5-backlog"
+    },
+    {
+      "id": "surface-reviews-forensic-review-rev5",
+      "path": "docs/reviews/forensic-review-rev5.html",
+      "title": "Forensic Review Rev5",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev5"
+    },
+    {
       "id": "surface-knowledge-modern-wingfoil-benchmarks-front-wing-ai-estimates",
       "path": "docs/knowledge/modern-wingfoil-benchmarks/front-wing-ai-estimates.html",
       "title": "Front Wing Ai Estimates",
@@ -37965,6 +38220,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-guided-ai-assistant"
+    },
+    {
+      "id": "surface-proposals-gull-and-polyhedral-height",
+      "path": "docs/proposals/gull-and-polyhedral-height.html",
+      "title": "Gull And Polyhedral Height",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-gull-and-polyhedral-height"
+    },
+    {
+      "id": "surface-coordination-harness-evals-plan-2027-01-01",
+      "path": "docs/coordination/harness-evals-plan-2027-01-01.html",
+      "title": "Harness Evals Plan 2027 01 01",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-harness-evals-2027-01-01"
     },
     {
       "id": "surface-investigations-held-drag-frame-cost",
@@ -38140,6 +38411,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-p2p-solver-offload"
+    },
+    {
+      "id": "surface-coordination-pack-backport-plan-2027-01-01",
+      "path": "docs/coordination/pack-backport-plan-2027-01-01.html",
+      "title": "Pack Backport Plan 2027 01 01",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-pack-backport-2027-01-01"
     },
     {
       "id": "surface-investigations-perf-budget-sweep-2026-12",
@@ -38717,5 +38996,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d354157dbd979dfdb436ee3622cdf9ad8fcf45dc080be4b14f834a4b589bdfdd"
+  "graphSha256": "b40349886867f31c7b69d1a4deb0039db1c1fb7896a4237cc4bd808406c4603f"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-31T22:02:14Z",
+  "generated": "2027-01-01T11:54:31Z",
   "audit": [
     {
       "actor": null,
@@ -61576,6 +61576,54 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-31T21:49:34Z",
       "duration_seconds": 760.0
+    },
+    {
+      "id": "al-01MB8HKZF9KT5FW7WQT3XRX5MH",
+      "shortname": "updatepack-r125",
+      "datetime": "2027-01-01T11:54:31Z",
+      "session": "opus-recovery-0101",
+      "prompt": "/updatepack we did a bunch of updates to the ai-forward repo that we need to have reflected here, reconcile this with any fixes made locally to this repo; create an html file with a plan for back porting any fixes to ai-forward; give me the plan to run all harness evals",
+      "summary": "Pack 120 to 125: 40 updated, 26 merged with local deviations, 10 added, 1 conflict (conductor-join.py) resolved by keeping both sides. Doctor 0 FAIL, 12 gates, check-docs and 155 Python tests green. Backport plan and harness evals plan written.",
+      "kind": "skill",
+      "skill": "updatepack",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/pack-backport-plan-2027-01-01.md",
+        "docs/coordination/harness-evals-plan-2027-01-01.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The pack of this repository is at revision 125 with the local fixes kept",
+      "done_when": "gates green, plans written, no conflict left",
+      "tier": "T2",
+      "fan_out": 0
+    },
+    {
+      "id": "al-01MB8HKZVGAH660E149ZTX6JZA",
+      "shortname": "forensicreview-rev5",
+      "datetime": "2027-01-01T11:54:31Z",
+      "session": "opus-recovery-0101",
+      "prompt": "review the session history and the latest full backlog and build a continuation plan; do a full /forensicreview to see where we are and how that compares; gull wings: height by span-wise location, does the FoilDSL grammar support it, and how to write it in a council prompt",
+      "summary": "Main 2d4550d20: baseline green (2,468 tests), 18 new rows FR-356 to FR-373, five P1 on the way from a brief to a wing. Architecture documents not regenerated. Continuation plan with 224 open rows; gull and polyhedral proposal proven on the built CLI.",
+      "kind": "skill",
+      "skill": "forensicreview",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/reviews/forensic-review-rev5.md",
+        "docs/backlog/forensic-review-rev5.md",
+        "docs/coordination/continuation-2027-01-01.md",
+        "docs/proposals/gull-and-polyhedral-height.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The state of the interrupted run is recovered and compared with the code",
+      "done_when": "review, backlog, continuation plan and gull proposal written and rendered",
+      "tier": "T2",
+      "fan_out": 4
     }
   ],
   "changes": [
