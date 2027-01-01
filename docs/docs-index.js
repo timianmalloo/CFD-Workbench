@@ -9189,7 +9189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5a1f40d160ab3f7f021b6049c9ae28358bcfdcb15dda6222af10b621819aec3d"
+      "sourceSha256": "86da158f1a41a506c7479641a29a636d3c53130db806c29e95aa4b61f5d6ef4e"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -15646,7 +15646,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a602329236cd744c350fd2e890678f9165259713c46f6dd38fbb22b69b2ea7ce"
+      "sourceSha256": "b55cc155effc7dae6b0ad5bbad7e60e5b93e145f6af7b9c0f621276a92164ec7"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -26527,6 +26527,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e19b4dd1318682245d8c41085e205e10ecc347e471e8c79f9a963384e0de58d7"
+    },
+    {
+      "id": "proof-ms-r6-cancellation",
+      "path": "docs/proof/ms-r6-cancellation/README.md",
+      "title": "MS r6, experiment 1: does the grid error cancel in the difference of two wings?",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "eight waves, MS r6 (Ruling 439, part D5)",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule, written before any solve: what counts as cancelling, what as not, what as cannot tell, and what may be said after each. The example wing's three solves of FR-086 are used again, so three solves of a second wing are left, 13 hours. Two meshes alone could bring the bar to 3.94 % at best, which is no gain. The rule and its judge were corrected on 2027-01-01, before any solve (section 6).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "grid-study",
+        "wing-comparison",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "114072530daf9e0404c3bdc2e34c71e0144a0498094c95e805675805bf241cdf"
     },
     {
       "id": "proof-msp-receipt",
@@ -39186,5 +39221,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5761712945553dd4df5917d74144bf05126189fec512b1a1a44643c53e3b9c7e"
+  "graphSha256": "d4beab5ba1a9690e0473fbacfe70168cda90801ac6d9d57571d44218d197989d"
 };

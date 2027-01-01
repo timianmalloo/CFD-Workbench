@@ -330,6 +330,7 @@ def main():
     check_store_subset()
     check_backlog_kinds()
     check_graph_source_headroom()
+    run(ROOT / "tools" / "check-merge-bindings.py", "--self-test")
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")
     run(ROOT / "tools" / "check-rollup-links.py")
