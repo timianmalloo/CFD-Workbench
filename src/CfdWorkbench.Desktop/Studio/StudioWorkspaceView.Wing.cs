@@ -437,8 +437,9 @@ public partial class StudioWorkspaceView
             try { used = await hub.SettingsStore.CountOrRefuseAsync(kind, DateOnly.FromDateTime(DateTime.UtcNow)); }
             catch (ContractError e)
             {
-                if (!excludedSummaries.Contains(e.Reason)) excludedSummaries.Add(e.Reason);
-                options.Add(new CouncilInSituSeatOption(kind, providerLabel, null, false, e.Reason));
+                string why = e.Reason ?? e.Code;
+                if (!excludedSummaries.Contains(why)) excludedSummaries.Add(why);
+                options.Add(new CouncilInSituSeatOption(kind, providerLabel, null, false, why));
                 continue;
             }
             int minNeed = kind == preferredCoordinator ? 8 : 6;
