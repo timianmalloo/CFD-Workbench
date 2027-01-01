@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T13:17:21Z",
+  "generated": "2027-01-01T13:43:06Z",
   "audit": [
     {
       "actor": null,
@@ -61693,6 +61693,21 @@ window.AUDIT_DATA = {
       "done_when": "A leased file is refused through the repository's own hook files, and main is pushed with its gates green",
       "tier": "T1",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MB8QTSWJWVWR67NASYZY3K2B",
+      "shortname": "answers-section-6-and-round-22",
+      "datetime": "2027-01-01T13:43:06Z",
+      "session": "opus-coord-0101",
+      "prompt": "Read docs/coordination/continuation-2027-01-01.md and docs/backlog/forensic-review-rev5.md\n\nYou are the Coordinator:\n- Use Opus 5.6 as Coordinator\n- Use Fable 5.2 as Owner\n- Use multi-harness/multi-model for both extending token limits AND model diversity\n  - use Grok, Codex, Agy as the harnesses (you choose what can be done based on the harness evals)\n  - use the right models in each harness for the job you delegate\n\nPrioritize offload to Azure for less resource contention locally\n - GitHub machines where appropriate\n - Allow synthetics and validation runs to use the offload to Azure strategies with my azure creds and the CFD-Workbench subscription for meshing, openfoam and su2 runs\n - up my Azure spend limit that you are tracking to $1000 for the month\n\nMy answers to section 6 are:\n - 6.1: yes\n - 6.2: the mesh campaign can use up to $500, further runs on openfoam and su2 can extend to the $1000 limit i listed above. but i am assuming these are not recurring costs from a CI perspective but the investigations for the impl\n - 6.3: yes, no need for PR's this is the sole owner of this repo AND the ai-forward repo... push and commit and you are coordinator across all sessions, delegations and worktrees across both repos until this session is done\n - 6.4: yes to both\n - 6.5: see the responses and prompt info... total limit $1000, i can up as needed\n - 6.6: yes\n\nBefore anything else, each open track commits its uncommitted work on its own branch.\nAlso still outstanding is cleaning up the old or complete worktrees.\n\n(unapplied fixes from T are applied first, temporary stubs are not committed).\nThen run part A of section 4 and M0 of section 5 side by side. When M0 has merged, start wave 9 at once.\nReport after each join, with tool and model per task.",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -68006,6 +68021,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB490RZTX7FCPSEMTX2RS7JQ",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB8QDNAF3EY9CD4MDZFTWS38",
+      "ts": "2027-01-01T13:35:55Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB8QDNA2R6QC0CYT4NBRM3SE",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB8QRZRKHWCAXC7HH9BHNCHW",
+      "ts": "2027-01-01T13:42:06Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB8QDNA2R6QC0CYT4NBRM3SE",
+      "session": "fable-owner-0101"
     }
   ]
 };

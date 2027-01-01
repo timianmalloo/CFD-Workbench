@@ -9189,7 +9189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f9af8a21148452b0175693f754305ab59fedd92eed783c26be76ee28c198a65c"
+      "sourceSha256": "5a1f40d160ab3f7f021b6049c9ae28358bcfdcb15dda6222af10b621819aec3d"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -9374,7 +9374,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "50a875edcb6cc3f4fd5eb5076a3a351a6f4e07e45c865e524ad075c5efbbf796"
+      "sourceSha256": "dd9ffcfaaefcf86277a9963088b68a52e6965de70459b173b94e95577bf1656c"
     },
     {
       "id": "domain-experts",
@@ -15646,7 +15646,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f32041497d76aaca47ab9addb95266d42a14bab7fb917feef795aff545ed2496"
+      "sourceSha256": "9df5882e89699188038c02fd6c4cf433d003edf3c0a48a5a877cf840313e8003"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -39056,5 +39056,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ba618d381c9960a642ec2f0234fee0653d33b60d1ce5595289507736baee2f2c"
+  "graphSha256": "fc1ecf82dfc68ca5e3e512b118e1458e65af61cbfedd5e8aebf2215c01c9ca71"
 };
