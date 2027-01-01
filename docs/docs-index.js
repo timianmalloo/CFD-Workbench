@@ -29555,7 +29555,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "Off-product conversion and ten-iteration smoke test for SU2 v8.5.0. The root run is pending.",
+      "summary": "Off-product conversion and ten-iteration start test for SU2 v8.5.0. All five checks passed on the example's root section on 2026-12-31.",
       "tags": [
         "su2",
         "openfoam",
@@ -29585,7 +29585,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f892216f5860ced4342526fea3d48978db805a3c0af94a2b6313e044249b607f"
+      "sourceSha256": "e1f12b85f25b065f7ae8ef676ae8ce88d00faaaac2bd5ed4a3e5ea540594c8cb"
     },
     {
       "id": "proof-su2-stage0",
@@ -29663,7 +29663,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing.",
+      "summary": "A solver-free rehearsal and a WSL runner for two cold starts on the same converted half wing. Nothing has been solved in 3D.",
       "tags": [
         "su2",
         "3d-wing",
@@ -29681,7 +29681,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4af711f1ed99e9ab96ec06f93d8bf21cc2f4a03d9e836b2f2c68b0aa5ffae004"
+      "sourceSha256": "dee510fe5f02301cdc6236cb69cf76af466a189e5ad1392e4a3ff982074c22a3"
     },
     {
       "id": "proof-swp-old-build",
@@ -39186,5 +39186,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "e8cfb6d73fa67c974d17db09198eb27fa29361c6fa00498b0a902293ea67741e"
+  "graphSha256": "e28213485f2014a08dc06011f35d1173f9ed4f088c546fdb7840a82ea08dfea6"
 };
