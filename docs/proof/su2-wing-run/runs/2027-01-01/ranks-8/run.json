@@ -58,6 +58,8 @@
   "memory_kib": 82193976,
   "idle": true,
   "idle_fraction": 0.9953560371517027,
+  "timing_valid": false,
+  "timing_invalid_reason": "other builds ran on the host during the run",
   "utc": "2027-01-01T19:36:45.177609+00:00",
   "reason": "too short",
   "residuals": "not judged",

@@ -304,7 +304,13 @@ def execute(folder, ranks, record):
             monitor.join()
 
 
-def trial(root, mesh, build, sref, cref, ranks, count, guard, conversion_s=None):
+def timing(idle, host_load):
+    """The runner sees Linux alone, so it can refuse a time and never vouch for one: null is unknown."""
+    reason = host_load or ('the Linux system was not idle at the start' if idle is False else None)
+    return dict(timing_valid=False if reason else None, timing_invalid_reason=reason)
+
+
+def trial(root, mesh, build, sref, cref, ranks, count, guard, conversion_s=None, host_load=None):
     folder = root / f'ranks-{ranks}'
     folder.mkdir()
     (folder/'wing.su2').symlink_to(root/'wing.su2')
@@ -316,6 +322,7 @@ def trial(root, mesh, build, sref, cref, ranks, count, guard, conversion_s=None)
                   wall_s=None, iterations_requested=count, iterations=None, median_iteration_s=None,
                   peak_rss_kib=None, exit_code=None, stop_rule=stop.RULE, result='forces not settled',
                   status='failed', **machine())
+    record.update(timing(record['idle'], host_load))
     guard()
     record['utc'] = datetime.now(timezone.utc).isoformat()
     print(f'Starting {ranks} ranks, {count} iterations', flush=True)
@@ -350,6 +357,7 @@ def main():
     parser.add_argument('--cref', type=float, help='product mean chord in m')
     parser.add_argument('--ranks', type=int)
     parser.add_argument('--window', action='store_true', help='Coordinator allocated the solve window')
+    parser.add_argument('--host-load', metavar='REASON', help='other work runs on the host: no time counts')
     args = parser.parse_args()
     if args.mode == 'inspect':
         print(json.dumps(inspect(args.mesh), indent=2))
@@ -379,7 +387,7 @@ def main():
         if args.example:
             check_example(mesh)
         for ranks, count in runs:
-            if not trial(root, mesh, build, sref, cref, ranks, count, guard, conversion_s):
+            if not trial(root, mesh, build, sref, cref, ranks, count, guard, conversion_s, args.host_load):
                 return 1
     return 0
 

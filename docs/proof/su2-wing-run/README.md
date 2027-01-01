@@ -74,6 +74,10 @@ each start. An unavailable shared directory fails closed. These checks
 cover cooperating jobs and visible WSL processes. Other guests and host
 jobs can evade them. The Coordinator still controls the idle window.
 
+The runner cannot see the host. When other work runs there, add
+`--host-load "what runs"` to measure or solve: the records then say
+`timing_valid: false`.
+
 Read the printed scratch name under `/var/tmp/cfdw-xs-r1`. Each ranks-N
 directory contains wing.cfg and run.json plus any SU2 history.csv and restart.
 Keep large files there. A nonzero runner exit requires inspection. The JSON
@@ -105,8 +109,10 @@ SU2 8.5.0 of stage 0. Files: [runs/2027-01-01](runs/2027-01-01/ranks-6/run.json)
 
 **The run was made beside the builds of other work, at nice 19 inside Linux only.
 Its times count for nothing and are measured again on a quiet machine.** The
-records say `idle: true`, and that is wrong for the computer: the runner sees
-the Linux system alone and not Windows.
+records say `idle: true`, as measured in the Linux system, and
+`timing_valid: false` with the reason: the runner sees the Linux system alone
+and not Windows. The two timing fields were added to the records by hand after
+the run.
 
 | | 6 ranks | 8 ranks |
 |---|---|---|
@@ -114,17 +120,18 @@ the Linux system alone and not Windows.
 | Largest memory seen, all ranks | 31.2 GiB | 31.5 GiB |
 | Residual of the pressure (log10), first and last row | -7.41, -7.91 | -7.41, -7.91 |
 | Residual of the turbulence variable, first and last | -12.70, -14.03 | -12.70, -14.03 |
-| CL, first and last row | 0.117, 0.362 | the same to 1e-8 |
-| CD, first and last row | 0.340, 0.423 | the same to 2e-8 |
+| CL, first and last row | 0.117, 0.362 | 0.117, 0.362 |
+| CD, first and last row | 0.340, 0.423 | 0.340, 0.423 |
 
 **What 50 rows show:** the mesh is read, the start holds, every figure is
-finite, and the number of ranks does not change the answer in the seventh
-digit. The pressure residual fell by half a decade and stands almost still
+finite. Between 6 and 8 ranks, over all 50 rows of the two history.csv, the
+largest paired difference is 1.33e-8 in CL (iterations 36 to 39) and 1.62e-8
+in CD (iterations 46 to 49). The pressure residual fell by half a decade and stands almost still
 from row 40 on; CL still rises. `stop.py` says "forces not settled, too
 short", as it must. **These forces say nothing about the wing:** the product's
 run on this mesh has Cd 0.0133, and this start is at 0.42.
 
-**Seen in the log and open:**
+**Open, for M3, before any force is trusted:**
 
 - SU2's table of mesh quality prints **-nan** for the orthogonality angle, for
   the smallest and the largest. Some control volume or edge gives no number
@@ -132,13 +139,18 @@ run on this mesh has Cd 0.0133, and this start is at 0.42.
 - SU2 adds up 38.318 m³ (6 ranks) and 38.316 (8 ranks) where the mesh has
   38.186, 0.35 % more. It sums absolute part volumes
   ([r2](../su2-wing-mesh/README.md)), so folded parts count twice; that this
-  is the whole reason is Inferred.
+  is the whole reason is Inferred. The excess also depends on the number of
+  ranks, and why is not explained.
+- The published conversion receipt
+  ([r2](../su2-wing-mesh/README.md#full-tapered-result)) covers the Tapered wing
+  and not this example. The example's volume is not established by it.
 - The largest sub-volume ratio is 484,603 and the largest aspect ratio 7,799.
 - SU2 turned the boundary faces round itself (about 172,000). Nothing was asked of us.
 
-**Memory for the plan:** about 6.7 KiB for each node, so a computer with 16 GB
-cannot run this mesh. This is a sampled sum over the ranks, and shared pages
-count once for each.
+**Memory for the plan:** the largest sampled sum of memory over the ranks was
+31.5 GiB (about 6.7 KiB for each node), so a run of this size on a computer with
+16 GB is not expected to fit; it was not tried. Shared pages count once for each
+rank in that sum.
 
 ## Configuration and axes
 
@@ -234,6 +246,7 @@ Unknowns stay null. No per-computer estimate is made here.
 | median_iteration_s, iteration_sum_s | Median and sum of positive Time(sec) samples, including the first. [COutput.cpp](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/output/COutput.cpp) assigns ITER_TIME from consecutive clock reads after the first. Request the individual field because WALL_TIME also emits a running average under the same heading. |
 | peak_rss_kib | Largest sampled sum of VmRSS across all requested SU2_CFD ranks, sampled about every 250 ms. Shared pages count per rank. Short peaks can be missed. |
 | idle | At least 95% guest CPU idle ticks over two seconds before launch. An operational screen, with no host-wide guarantee. |
+| timing_valid, timing_invalid_reason | False, with the reason, when --host-load was given or the guest was not idle. No time of such a record counts. Null means unknown, never valid. |
 | start, status, result | Cold solver state, process and evidence completion, then the force statistic. File cache may be warm for the second launch. |
 
 Fifty iterations characterize startup cost and early iteration rate only.
