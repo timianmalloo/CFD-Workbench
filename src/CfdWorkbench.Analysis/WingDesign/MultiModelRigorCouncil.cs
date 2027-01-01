@@ -1074,6 +1074,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
                 if (sent) call.Attempts[^1]["costDollars"] = exec.Settlement is { } settled ? Num((double)settled.Dollars)
                     : CouncilModelTable.Find(model) == null ? CouncilModelTable.NoPrice : CouncilModelTable.NoUsage;
                 if (exec.Settlement is { InputIsBound: true }) call.Attempts[^1]["costIsAtMost"] = true;
+                if (t is { TextAfterTheEnd: > 0 }) call.Attempts[^1]["textAfterTheEnd"] = t.TextAfterTheEnd;
                 if (t?.Usage is { Disagreed: true }) call.Attempts[^1]["usageDisagreed"] = true;
                 Settle(run, call, sent, exec.Settlement);
                 if (exec.Succeeded && exec.Validation is { } validation)

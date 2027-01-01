@@ -5295,6 +5295,11 @@ checks every retained size against its log and matches each trace mesh to its wa
   stand, each at one place. A cost is final only after an end in order (`LlmTally.EndInOrder`, a call that one place makes); everything
   else keeps the whole reservation. A reply that is whole by the provider's own end word stays, and the usage plays no part in that
   (`whole` in `ByokLlmTransport`). The checks go over the ways in which a connection can end, not over the faults that were found.
+- **A sixth read.** Four paths went round the two rules: the mark of another provider, a text behind the end, a mark that started no clock, and
+  a caller that counted rows before the one place that explains a damaged one. So the last mark is a column of the table (`LlmWire`),
+  each end goes through one function that starts the clock (`Ends`), and who counts first asks `CountOrRefuseAsync`. The check is now
+  a grid: each wire, each place in the stream, each thing that can come there, and a connection that closes or stays open
+  (`CouncilSequence_Grid_*`).
 
 
 ## 2027-01-01 · GUARD-PROVED-IN-A-FIXTURE-AND-NOT-WIRED-HERE

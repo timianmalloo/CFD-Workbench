@@ -19,6 +19,8 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilSequence_Money_CountsNeverGoDown", CountsNeverGoDown);
         Check("CouncilSequence_Money_AnUnreadableLedgerIsNotEmpty", UnreadableLedger);
         Check("CouncilSequence_Stream_AWholeAnswerOutlivesItsConnection", WholeAnswerStays);
+        Check("CouncilSequence_Grid_AnyEventAfterEveryEvent", AnyEventAfterEveryEvent);
+        Check("CouncilSequence_Grid_ALateTextIsNotedAndChangesNothing", LateTextIsNoted);
         Check("CouncilSequence_Money_IsFinalOnlyAfterAnEndInOrder", FinalOnlyAfterAnEndInOrder);
         Check("CouncilSequence_Money_AWholeReplyIsNeverPaidTwice", NeverPaidTwice);
         Check("CouncilSequence_Skip_AWholeAnswerOfADroppedModelCounts", DroppedBehindItsAnswer);
@@ -258,6 +260,7 @@ internal static partial class MultiModelRigorCouncilTests
             private int next;
             public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
             {
+                while (next < parts.Length && parts[next] is { AfterMs: 0, Text: "" }) next++;
                 if (next == parts.Length) return 0;
                 await Task.Delay(parts[next].AfterMs, ct).ConfigureAwait(false);
                 return Encoding.UTF8.GetBytes(parts[next++].Text, buffer.Span);
@@ -285,6 +288,113 @@ internal static partial class MultiModelRigorCouncilTests
             }
         }
         Require(wrong.Count == 0, $"{wrong.Count} wrong:\n" + string.Join("\n", wrong));
+    }
+
+    /// <summary>Parts that come at once, one read each; then the connection closes as it should, or stays open for ever.</summary>
+    private static HttpContent Course(bool closes, params string[] parts) => closes
+        ? new SlowContent([.. parts.Select(p => (0, p))]) : new SlowContent([.. parts.Select(p => (0, p)), (Timeout.Infinite, "")]);
+
+    /// <summary>
+    /// The course of a reply as a grid: each wire, each place in its stream, each thing that can come there, and a connection that closes
+    /// or stays open. Three rules hold in every cell. A reply that has ended never hangs. What was whole by the end word stays as it was.
+    /// A cost that counts as final is never below the true one, and needs the last mark of this very wire and an orderly close.
+    /// </summary>
+    private static void AnyEventAfterEveryEvent()
+    {
+        var cells = new List<(string Name, Wire Wire, Task<LlmTransportResponse?> Reply, bool Whole, bool Ended, decimal True, bool MayBeFinal)>();
+        foreach (var wire in Wires)
+        {
+            string limit = wire.Name switch { "Anthropic" => "max_tokens", "OpenAI responses" => "incomplete", "Gemini" => "MAX_TOKENS", _ => "length" };
+            string[] Frames(string? reason, int[] counts) => [.. WireStream(wire, reason, Counts(wire, 7, counts)).Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(f => f + "\n\n")];
+            string[] frames = Frames(wire.Whole, TrueCounts);
+            // Where the end word stands, and where the last mark of this wire does.
+            int end = wire.Name is "Anthropic" or "OpenAI responses" ? 2 : 1, mark = wire.Name is "Gemini" or "OpenAI responses" ? end : frames.Length - 1;
+            int[] low = [1, 1, 1], high = [1_000, 70_000, 50_000];
+            decimal Cost(int[] c) => CouncilModelTable.Find(wire.Model)!.Price(c[0], c[1] + (wire.Beside ? c[2] : 0));
+            string text = Frames(wire.Whole, low)[wire.Name is "Anthropic" or "OpenAI responses" ? 1 : 0];
+            (string Name, string Frame, decimal True, bool Ends)[] things =
+            [
+                ("nothing", "", Cost(TrueCounts), false),
+                ("an unknown event", "data: {\"type\":\"news\",\"note\":1}\n\n", Cost(TrueCounts), false),
+                ("garbage", "data: {\"type\":\n\n", Cost(TrueCounts), true),
+                ("an error", "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"x\"}}\n\n", Cost(TrueCounts), true),
+                ("a heartbeat", ": ping\n\n", Cost(TrueCounts), false),
+                ("a text", text, Cost(TrueCounts), false),
+                ("the same end with less", Frames(wire.Whole, low)[end], Cost(TrueCounts), true),
+                ("the same end with more", Frames(wire.Whole, high)[end], Cost(high), true),
+                ("another end", Frames(limit, low)[end], Cost(TrueCounts), true),
+                ("[DONE]", "data: [DONE]\n\n", Cost(TrueCounts), true),
+                ("message_stop", "data: {\"type\":\"message_stop\"}\n\n", Cost(TrueCounts), wire.Kind == A),
+                ("[DONE] without its line ends", "data: [DONE]", Cost(TrueCounts), true)
+            ];
+            for (int place = 0; place < frames.Length; place++)
+                foreach (var thing in things)
+                {
+                    string[] before = frames[..(place + 1)], after = frames[(place + 1)..];
+                    bool whole = place >= end;
+                    // Alone: the last byte was this one, and the connection stays open.
+                    if (whole || thing.Ends)
+                        cells.Add(($"{wire.Name}, {thing.Name} after event {place + 1}, then silence", wire, SendContent(wire, Course(false, [.. before, thing.Frame]), true), whole, true, thing.True, false));
+                    if (whole)
+                        cells.Add(($"{wire.Name}, {thing.Name} after event {place + 1}, then a close", wire, SendContent(wire, Course(true, [.. before, thing.Frame]), true), true, true, thing.True,
+                            place >= mark || thing.Name is "[DONE]" or "[DONE] without its line ends" && mark > end && wire.Kind != A || thing.Name == "message_stop" && wire.Kind == A));
+                    if (thing.Name.EndsWith("line ends", StringComparison.Ordinal)) continue;
+                    foreach (bool closes in new[] { true, false })
+                        cells.Add(($"{wire.Name}, {thing.Name} after event {place + 1}, then the rest and {(closes ? "a close" : "silence")}", wire, SendContent(wire, Course(closes, [.. before, thing.Frame, .. after]), true),
+                            whole, true, thing.True, closes));
+                }
+            // The last byte stands in the middle of the line ends, or before them.
+            foreach (int cut in new[] { 1, 2 })
+                cells.Add(($"{wire.Name}, its end without {cut} line ends, then silence", wire, SendContent(wire, Course(false, [.. frames[..end], frames[end][..^cut]]), true), true, true, Cost(TrueCounts), false));
+            // Nobody works behind a refusal or a body that is no JSON.
+            string body = WireBody(wire, wire.Whole, Counts(wire, 7, TrueCounts));
+            foreach (string more in new[] { "junk", "{\"type\":", body, " ", "\n\n" })
+                foreach (bool closes in new[] { true, false })
+                {
+                    var content = Course(closes, body, more);
+                    content.Headers.ContentType = new("application/json");
+                    cells.Add(($"{wire.Name}, a whole body, then '{more[..Math.Min(8, more.Length)].Trim()}' and {(closes ? "a close" : "silence")}", wire, SendContent(wire, content, false), true, true, Cost(TrueCounts), closes && more.Trim().Length == 0));
+                }
+            var page = Course(false, "<html>busy");
+            page.Headers.ContentType = new("text/html");
+            cells.Add(($"{wire.Name}, a page that never ends", wire, SendContent(wire, page, false), false, true, Cost(TrueCounts), false));
+        }
+        var wrong = new List<string>();
+        foreach (var (name, wire, sending, whole, ended, cost, mayBeFinal) in cells)
+        {
+            var reply = sending.GetAwaiter().GetResult();
+            if (reply == null) { if (ended) wrong.Add(name + ": hangs"); continue; }
+            if (whole && (!reply.Succeeded || reply.RawText != WireText)) wrong.Add($"{name}: {(reply.Succeeded ? "the answer became " + reply.RawText : reply.ErrorCode)}");
+            if (Settled(wire, reply, 1_000).Dollars is not { } dollars) continue;
+            if (!mayBeFinal) wrong.Add($"{name}: settled {dollars} without an end in order");
+            else if (dollars < cost) wrong.Add($"{name}: settled {dollars} for {cost}");
+        }
+        // Without a mark of the wire, or with that of another, nothing is final. With its own, the cost is.
+        foreach (var wire in Wires)
+            if (Settled(wire, SendWire(wire, WireStream(wire, wire.Whole, Counts(wire, 7, TrueCounts)), stream: true).Reply, 1_000).Dollars == null) wrong.Add($"{wire.Name}: an end in order settles nothing");
+        Require(wrong.Count == 0, $"{wrong.Count} of {cells.Count} wrong:\n" + string.Join("\n", wrong));
+    }
+
+    private static void LateTextIsNoted()
+    {
+        foreach (var kind in new[] { A, O, G, X })
+        {
+            var fx = new Fixture(FourSettings(), [A, O, G, X]);
+            var consent = NativeConsent(fx);
+            var wire = WireOf(kind);
+            fx.Handler.Respond = (req, _) =>
+            {
+                if (req.Provider != kind) return Task.FromResult(SourceReply(req, consent.Packet.PacketBlake3, "A view.", ""));
+                string[] frames = [.. WireStream(wire, wire.Whole, Counts(wire, 7, [1, 1, 1]), text: Envelope(req, consent.Packet.PacketBlake3)).Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(f => f + "\n\n")];
+                int end = wire.Name is "Anthropic" or "OpenAI responses" ? 2 : 1;
+                string late = WireStream(wire, wire.Whole, null, text: "late").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)[end - 1] + "\n\n";
+                return Task.FromResult(Stream(string.Concat(frames[..(end + 1)]) + late + string.Concat(frames[(end + 1)..])));
+            };
+            var run = fx.Council.RunDetailedAsync(consent with { Accepted = true }).GetAwaiter().GetResult();
+            Equal("SourceComplete", run.Outcome.ToString(), $"{kind}: a text behind the end took the answer away.");
+            Equal(kind == A ? 4 : 3, fx.Handler.Seen.Count(r => r.Provider == kind), $"{kind}: requests");
+            Require(AttemptsOf(run, fx.SeatId(kind), "open").Single().TryGetProperty("textAfterTheEnd", out var noted) && noted.GetInt32() == 4, $"{kind}: the record does not note the late text.");
+        }
     }
 
     private static void NeverPaidTwice()
@@ -447,6 +557,13 @@ internal static partial class MultiModelRigorCouncilTests
         disk.Write(first[..80] + "\n" + other);
         if (disk.Next(preview: true).Refusal?.Code != "WING-COUNCIL-LEDGER-UNREADABLE") wrong.Add("a preview stood on a damaged record");
         Refuses("a half line in the middle", first[..80] + "\n" + other, 1);
+        // The daily count and the record agree on what is damaged, so that each refusal says where.
+        disk.Write(other + "\n" + first);
+        Equal(1, disk.Store.CountDailyRequestsUtcAsync(A, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-9))).GetAwaiter().GetResult() == 0 ? 1 : 0, "An empty line ended the daily count.");
+        byte[] noText = Encoding.UTF8.GetBytes(other + first);
+        noText[noText.AsSpan().IndexOf("claude"u8)] = 0xFF;
+        File.WriteAllBytes(disk.Store.AuditPath, noText);
+        if (disk.Next().Refusal is not { } at || !at.Message.Contains("Line 1 ", StringComparison.Ordinal)) wrong.Add("bytes that are no text are not named");
         Refuses("a damaged last line with its line end", other + first[..80] + "\n", 2);
         foreach (string bad in new[] { "\"5\"", "-1", "true", "1e999", "{}" })
         {

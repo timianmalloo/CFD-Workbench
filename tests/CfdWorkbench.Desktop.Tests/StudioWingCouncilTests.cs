@@ -66,6 +66,7 @@ public static class StudioWingCouncilTests
         DesktopChecks.Check("StudioDesktop_WingCouncil_DesignerTextNeverRunsTheRecipeLoop", CheckDesignerTextNeverRunsRecipeLoop);
         DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredSessionKeepsTheWordsWhole", CheckRestoredSessionKeepsWords);
         DesktopChecks.Check("StudioDesktop_WingCouncil_MoneyStopIsATermOfTheCard", CheckMoneyStopOnTheCard);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_ADamagedRecordSaysWhereAndWhatToDo", CheckDamagedRecord);
         DesktopChecks.Check("StudioDesktop_WingCouncil_NativeConsentNeedsItsOwnApproval", CheckNativeConsentNeedsApproval);
         foreach (string act in new[] { "/wing run --taper 0.3", "/wing --discipline surf --mass-kg 80 --speeds-kn 9,14,19", "/wing council --discipline surf --mass-kg 80" })
             DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
@@ -75,6 +76,26 @@ public static class StudioWingCouncilTests
 
     private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
         "area 1050 cm2.\r\n    Round the leading tip corner.  \r\n";
+
+    /// <summary>Studio counts the requests of today before the preview. A damaged line there must not read as "no model".</summary>
+    private static void CheckDamagedRecord()
+    {
+        string dir = Path.Combine(AppContext.BaseDirectory, "studio-ledger-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new CfdWorkbench.Persistence.Assistant.AssistantSettingsStore(dir);
+            InGreenfieldStudio((controller, studio) =>
+            {
+                SeedThreeEvaluatedProviders(controller.Assistant);
+                File.WriteAllText(store.AuditPath, "{\"requestId\":\"half\n");
+                var run = Wait(studio.ExecuteCommandAsync("/wing council --discipline surf --mass-kg 80"));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                string shown = string.Join("\n", studio.StreamEntries.Select(e => e.Summary)) + "\n" + run.ReceiptLine;
+                Require(!run.Succeeded && shown.Contains("Line 1 of the record", StringComparison.Ordinal) && shown.Contains("rename the file", StringComparison.Ordinal), shown);
+            }, store);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
 
     /// <summary>The person's own limit in dollars is part of what is approved, also after another choice of models.</summary>
     private static void CheckMoneyStopOnTheCard() => InGreenfieldStudio((controller, studio) =>
@@ -298,9 +319,9 @@ public static class StudioWingCouncilTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
-    internal static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check)
+    internal static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check, IAssistantSettingsStore? store = null)
     {
-        using var controller = new WorkbenchController { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
+        using var controller = new WorkbenchController(assistantSettingsStore: store) { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
         var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
         studio.BindController(controller);
         var window = new Window { Content = studio, Width = 1024, Height = 700 };

@@ -433,7 +433,14 @@ public partial class StudioWorkspaceView
                 continue;
             }
 
-            int used = await hub.CountDailyRequestsUtcAsync(kind);
+            int used;
+            try { used = await hub.SettingsStore.CountOrRefuseAsync(kind, DateOnly.FromDateTime(DateTime.UtcNow)); }
+            catch (ContractError e)
+            {
+                if (!excludedSummaries.Contains(e.Reason)) excludedSummaries.Add(e.Reason);
+                options.Add(new CouncilInSituSeatOption(kind, providerLabel, null, false, e.Reason));
+                continue;
+            }
             int minNeed = kind == preferredCoordinator ? 8 : 6;
             if (profile is not null && used + minNeed > profile.DailyRequestCap)
             {

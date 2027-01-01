@@ -73,6 +73,8 @@ public sealed record LlmTransportResponse(
     /// <summary>Milliseconds to the first event of a streamed reply and to its first text.</summary>
     public long? FirstEventMs { get; init; }
     public long? FirstTextMs { get; init; }
+    /// <summary>Characters that came behind the end word of a whole reply. They are not part of it.</summary>
+    public int TextAfterTheEnd { get; init; }
 }
 
 /// <summary>
@@ -380,7 +382,7 @@ public sealed class ByokLlmTransport : IDisposable
                 ReportStreamProgress(request, LlmStreamPhase.Connected, sw, 0, 0, 0);
                 var course = new StreamCourse();
                 return await ReadAndParseSseAsync(request, response.Content, statusCode, sw, course, timeoutCts.Token).ConfigureAwait(false) with
-                    { Usage = course.Tally.Usage, StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs };
+                    { Usage = course.Tally.Usage, StopReason = course.StopReason, FirstEventMs = course.FirstEventMs, FirstTextMs = course.FirstTextMs, TextAfterTheEnd = course.TextAfterTheEnd };
             }
 
             if (response.Content.Headers.ContentLength is { } contentLen && contentLen > MaxResponseBytes)
@@ -393,7 +395,7 @@ public sealed class ByokLlmTransport : IDisposable
                     $"Provider response exceeded the {MaxResponseBytes} byte limit.");
             }
 
-            var (bodyOk, responseText, endedInOrder, broken) = await ReadBoundedUtf8Async(response.Content, MaxResponseBytes, timeoutCts.Token).ConfigureAwait(false);
+            var (bodyOk, responseText, endedInOrder, broken) = await ReadBoundedUtf8Async(response.Content, MaxResponseBytes, refusal: statusCode is < 200 or >= 300, timeoutCts.Token).ConfigureAwait(false);
             // What the connection does behind a whole body does not change what the provider said. A person who cancels keeps a whole answer, and nothing less.
             broken?.Throw();
             if (!endedInOrder && (statusCode is < 200 or >= 300 ||
@@ -815,6 +817,7 @@ public sealed class ByokLlmTransport : IDisposable
     };
 
     // No limit on a model: it has finished. This is for a connection that stays open behind its reply.
+    private static readonly UTF8Encoding Utf8Strict = new(false, true);
     private static readonly TimeSpan AfterTheEnd = TimeSpan.FromSeconds(2);
 
     private sealed class StreamCourse
@@ -822,6 +825,7 @@ public sealed class ByokLlmTransport : IDisposable
         public string? StopReason;
         public readonly LlmTally Tally = new();
         public long? FirstEventMs, FirstTextMs;
+        public int TextAfterTheEnd;
     }
 
     // The error types and codes of the four providers that name their own trouble, not a fault of the request.
@@ -847,13 +851,8 @@ public sealed class ByokLlmTransport : IDisposable
 
         await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var boundedStream = new BoundedReadStream(stream, MaxSseStreamBytes, MaxSseLineBytes);
-        using var reader = new StreamReader(
-            boundedStream,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
-            detectEncodingFromByteOrderMarks: false,
-            bufferSize: 16_384,
-            leaveOpen: false);
-
+        // The line that is not at its end yet.
+        using var partial = new MemoryStream();
         var outputSb = new StringBuilder();
         var dataSb = new StringBuilder();
         string eventName = "";
@@ -869,11 +868,11 @@ public sealed class ByokLlmTransport : IDisposable
         bool sawJsonFrame = false;
         // Set by the provider's own closing event: message_stop, or the finish reason of Gemini and of a chat completion.
         bool closed = false;
-        // The provider's own word for a whole reply is there. From here on nothing takes the answer away, and no later word replaces this one.
+        // The provider's own word for a whole reply is there. From here on nothing takes the answer away, and no later word or text changes it.
         bool whole = false;
-        // The last thing that this provider sends was seen: message_stop, [DONE], or the closing event that holds the counts.
+        // The last thing that this provider sends was seen, by the table of its wire.
         bool lastMark = false;
-        // The provider said how the reply ended, whole or not. What can still come are counts.
+        // The reply has ended, whole or not. What can still come are counts, and the clock for them runs.
         bool ending = false;
         LlmTransportResponse? failure = null;
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -883,9 +882,28 @@ public sealed class ByokLlmTransport : IDisposable
         void AppendOutputText(string chunk)
         {
             if (string.IsNullOrEmpty(chunk)) return;
+            if (whole)
+            {
+                course.TextAfterTheEnd += chunk.Length;
+                return;
+            }
             course.FirstTextMs ??= sw.ElapsedMilliseconds;
             outputSb.Append(chunk);
             outputUtf8Bytes += Encoding.UTF8.GetByteCount(chunk);
+        }
+
+        // Every way in which a reply can end comes here, so that none of them waits for ever on an open connection.
+        void Ends()
+        {
+            if (!ending) reading.CancelAfter(AfterTheEnd);
+            ending = true;
+        }
+
+        void Mark(LlmWire said, string word)
+        {
+            if (!said.IsLastMark(word)) return;
+            lastMark = true;
+            Ends();
         }
 
         void MaybeEmitProgress(bool force = false)
@@ -915,9 +933,11 @@ public sealed class ByokLlmTransport : IDisposable
                 MaybeEmitProgress();
                 return null;
             }
-            if (string.Equals(data, "[DONE]", StringComparison.Ordinal))
+            if (string.Equals(data, LlmWire.DoneMark, StringComparison.Ordinal))
             {
-                lastMark = true;
+                // For a wire that does not know this mark it says nothing about the cost, but nobody writes on behind it.
+                Mark(wire, LlmWire.DoneMark);
+                Ends();
                 MaybeEmitProgress(force: true);
                 return null;
             }
@@ -928,7 +948,6 @@ public sealed class ByokLlmTransport : IDisposable
                 return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "SSE data frame was not a JSON object.");
 
             sawJsonFrame = true;
-            int writtenBefore = outputSb.Length;
             string frameType = StringProperty(root, "type") ?? evt;
 
             if (string.Equals(frameType, "error", StringComparison.OrdinalIgnoreCase) ||
@@ -980,7 +999,7 @@ public sealed class ByokLlmTransport : IDisposable
                             activePhase = LlmStreamPhase.ReceivingJson;
                         }
                     }
-                    else if (frameType == "message_stop") closed = lastMark = true;
+                    else if (wire.IsLastMark(frameType)) closed = true;
                     else if (frameType == "message_delta")
                     {
                         string? end = root.TryGetProperty("delta", out var mDelta) && mDelta.ValueKind == JsonValueKind.Object ? StringProperty(mDelta, "stop_reason") : null;
@@ -990,6 +1009,7 @@ public sealed class ByokLlmTransport : IDisposable
                         if (end is { Length: > 0 }) tally.Close(wire, root);
                         else tally.Reopen();
                     }
+                    Mark(wire, frameType);
                     break;
                 }
                 case AssistantProviderKind.GoogleGemini:
@@ -1027,7 +1047,7 @@ public sealed class ByokLlmTransport : IDisposable
                             }
                         }
                     }
-                    lastMark = closed;
+                    if (closed) Mark(wire, LlmWire.FinishField);
                     if (closed && wire.HasUsage(root)) tally.Close(wire, root);
                     break;
                 }
@@ -1063,7 +1083,7 @@ public sealed class ByokLlmTransport : IDisposable
                              root.TryGetProperty("response", out var respEl) && respEl.ValueKind == JsonValueKind.Object)
                     {
                         tally.Close(LlmWire.OpenAiResponses, respEl);
-                        lastMark = true;
+                        Mark(LlmWire.OpenAiResponses, frameType);
                         if (whole) break;
                         completedOpenAiResponse = respEl.Clone();
                         stopOrFinishReason = StringProperty(respEl, "status") ?? frameType["response.".Length..];
@@ -1072,6 +1092,7 @@ public sealed class ByokLlmTransport : IDisposable
                         course.StopReason = (StringProperty(respEl, "status") ?? openAiEnd) + (respEl.TryGetProperty("incomplete_details", out var why) &&
                             why.ValueKind == JsonValueKind.Object && StringProperty(why, "reason") is { Length: > 0 } cause ? ": " + cause : "");
                     }
+                    Mark(LlmWire.OpenAiResponses, frameType);
                     break;
                 }
                 case AssistantProviderKind.OpenAiCompatible:
@@ -1113,61 +1134,84 @@ public sealed class ByokLlmTransport : IDisposable
                     $"Provider response exceeded the {MaxResponseBytes} byte limit.");
             }
 
-            bool first = !ending;
-            ending |= lastMark || stopOrFinishReason != null;
+            if (stopOrFinishReason != null) Ends();
             whole |= openAiEnd is "" or "completed" && geminiBlockReason == null &&
                 (completedOpenAiResponse != null ? LlmWire.OpenAiResponses : wire).IsWhole(stopOrFinishReason);
-            // Text behind the end word starts the wait again: a provider may put that word on every event.
-            if (ending && (first || outputSb.Length > writtenBefore)) reading.CancelAfter(AfterTheEnd);
             MaybeEmitProgress();
             return null;
         }
 
+        void EndLine()
+        {
+            string line = Utf8Strict.GetString(partial.GetBuffer(), 0, (int)partial.Length);
+            partial.SetLength(0);
+            if (line.Length == 0)
+            {
+                if (dataSb.Length == 0) return;
+                string data = dataSb.ToString(), evt = eventName;
+                dataSb.Clear();
+                eventName = "";
+                failure = ProcessFrame(evt, data);
+            }
+            else if (line[0] == ':')
+            {
+                eventsReceived++;
+                MaybeEmitProgress();
+            }
+            else if (line.StartsWith("event:", StringComparison.Ordinal)) eventName = line["event:".Length..].Trim();
+            else if (Payload(line) is { } payload) AddData(payload);
+        }
+
+        static string? Payload(string line) => !line.StartsWith("data:", StringComparison.Ordinal) ? null :
+            line.StartsWith("data: ", StringComparison.Ordinal) ? line["data: ".Length..] : line["data:".Length..];
+
+        void AddData(string payload)
+        {
+            if (dataSb.Length > 0) dataSb.Append('\n');
+            dataSb.Append(payload);
+        }
+
+        // An event that is all there, but without the line ends that should follow it.
+        void TakeWholeRest()
+        {
+            string rest = Encoding.UTF8.GetString(partial.GetBuffer(), 0, (int)partial.Length);
+            string data = Payload(rest) is { } payload ? dataSb.Length > 0 ? dataSb + "\n" + payload : payload : dataSb.ToString();
+            if (data.Trim() != LlmWire.DoneMark && new JsonEnd().Of(data) == null || failure != null) return;
+            string evt = eventName;
+            dataSb.Clear();
+            partial.SetLength(0);
+            eventName = "";
+            failure = ProcessFrame(evt, data);
+        }
+
         async Task ReadEventsAsync()
         {
-            while (true)
+            byte[] chunk = new byte[16_384];
+            bool afterReturn = false;
+            while (failure == null)
             {
-                string? line = await reader.ReadLineAsync(reading.Token).ConfigureAwait(false);
-                if (line is null)
-                    break;
-
-                if (line.Length == 0)
+                var next = boundedStream.ReadAsync(chunk, reading.Token).AsTask();
+                // The provider may fall silent behind an event whose line end never comes. Then what is there is taken as it is.
+                if (!next.IsCompleted && (dataSb.Length > 0 || partial.Length > 0) && await Task.WhenAny(next, Task.Delay(AfterTheEnd, ct)).ConfigureAwait(false) != next)
                 {
-                    if (dataSb.Length > 0)
-                    {
-                        string frameData = dataSb.ToString();
-                        string frameEvt = eventName;
-                        dataSb.Clear();
-                        eventName = "";
-                        failure = ProcessFrame(frameEvt, frameData);
-                        if (failure != null)
-                            break;
-                    }
-                    continue;
+                    TakeWholeRest();
+                    if (failure != null) return;
                 }
-
-                if (line[0] == ':')
+                int count = await next.ConfigureAwait(false);
+                if (count == 0)
                 {
-                    eventsReceived++;
-                    MaybeEmitProgress();
-                    continue;
+                    if (partial.Length > 0) EndLine();
+                    return;
                 }
-
-                if (line.StartsWith("event:", StringComparison.Ordinal))
+                for (int i = 0; i < count && failure == null; i++)
                 {
-                    eventName = line["event:".Length..].Trim();
-                }
-                else if (line.StartsWith("data:", StringComparison.Ordinal))
-                {
-                    string payloadPart = line["data:".Length..];
-                    if (payloadPart.StartsWith(' '))
-                        payloadPart = payloadPart[1..];
-                    if (dataSb.Length > 0)
-                        dataSb.Append('\n');
-                    dataSb.Append(payloadPart);
+                    byte at = chunk[i];
+                    if (at == '\n' && afterReturn) { afterReturn = false; continue; }
+                    afterReturn = at == '\r';
+                    if (at is (byte)'\r' or (byte)'\n') EndLine();
+                    else partial.WriteByte(at);
                 }
             }
-
         }
 
         try
@@ -1178,17 +1222,18 @@ public sealed class ByokLlmTransport : IDisposable
             {
                 broken = ExceptionDispatchInfo.Capture(e);
             }
-            // The last event may have arrived without the blank line behind it.
-            if (failure == null && dataSb.Length > 0)
+            // The last event may have arrived without the line ends behind it.
+            try
             {
-                try { failure = ProcessFrame(eventName, dataSb.ToString()); }
-                catch (JsonException e) when (broken != null || whole) { broken ??= ExceptionDispatchInfo.Capture(e); }
+                if (broken != null) TakeWholeRest();
+                else if (failure == null && dataSb.Length > 0) failure = ProcessFrame(eventName, dataSb.ToString());
             }
+            catch (JsonException e) when (broken != null || whole) { broken ??= ExceptionDispatchInfo.Capture(e); }
             if (broken == null && failure == null && lastMark) tally.EndInOrder();
             // A reply that has ended is judged by its end, also when the connection did not close behind it.
             bool waitedEnough = ending && broken?.SourceException is OperationCanceledException && !ct.IsCancellationRequested;
             if (!whole && !waitedEnough) broken?.Throw();
-            if (failure != null && (!whole || failure.ErrorKind == AssistantTransportErrorKind.ResponseTooLarge)) return failure;
+            if (failure != null && !whole) return failure;
             closed |= whole;
         }
         catch (SseStreamTooLargeException)
@@ -1322,9 +1367,11 @@ public sealed class ByokLlmTransport : IDisposable
     /// The text of a body. A body that is one whole JSON value is whole whatever the connection does behind it; <c>EndedInOrder</c>
     /// says that nothing but its end came. <c>Broken</c> is what ended the reading before the body was whole.
     /// </summary>
+    /// <param name="refusal">No model works behind this body, so silence is its end, as it is for a body that is no JSON.</param>
     private static async Task<(bool WithinLimit, string Text, bool EndedInOrder, ExceptionDispatchInfo? Broken)> ReadBoundedUtf8Async(
         HttpContent content,
         int maxBytes,
+        bool refusal,
         CancellationToken ct)
     {
         await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -1333,16 +1380,19 @@ public sealed class ByokLlmTransport : IDisposable
         int total = 0;
         var end = new JsonEnd();
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        string Text(int length) => new UTF8Encoding(false, true).GetString(ms.GetBuffer(), 0, length);
+        string Text(int length) => Utf8Strict.GetString(ms.GetBuffer(), 0, length);
 
         while (true)
         {
+            if (end.At == null && (refusal || end.NoJson)) reading.CancelAfter(AfterTheEnd);
             int toRead = Math.Min(chunk.Length, maxBytes - total + 1);
             int read;
             try { read = await stream.ReadAsync(chunk.AsMemory(0, toRead), reading.Token).ConfigureAwait(false); }
             catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException)
             {
-                return end.At is { } whole ? (true, Text(whole), false, null) : (true, "", false, ExceptionDispatchInfo.Capture(e));
+                if (end.At is { } whole) return (true, Text(whole), false, null);
+                return e is OperationCanceledException && !ct.IsCancellationRequested ? (true, Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length), false, null)
+                    : (true, "", false, ExceptionDispatchInfo.Capture(e));
             }
             if (read == 0)
                 break;
@@ -1366,13 +1416,20 @@ public sealed class ByokLlmTransport : IDisposable
     {
         private JsonReaderState state;
         private int read;
-        private bool noJson;
 
         public int? At { get; private set; }
+        public bool NoJson { get; private set; }
+
+        /// <summary>Where the value of a text ends when it is one object and nothing else; otherwise null.</summary>
+        public int? Of(string text)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(text.Trim());
+            return Find(bytes) && At == bytes.Length ? At : null;
+        }
 
         public bool Find(ReadOnlySpan<byte> body)
         {
-            if (noJson) return false;
+            if (NoJson) return false;
             var json = new Utf8JsonReader(body[read..], isFinalBlock: false, state);
             try
             {
@@ -1383,7 +1440,7 @@ public sealed class ByokLlmTransport : IDisposable
                         return true;
                     }
             }
-            catch (JsonException) { noJson = true; }
+            catch (JsonException) { NoJson = true; }
             read += (int)json.BytesConsumed;
             state = json.CurrentState;
             return false;

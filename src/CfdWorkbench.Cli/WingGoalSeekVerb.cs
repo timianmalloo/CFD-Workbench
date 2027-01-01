@@ -565,8 +565,7 @@ internal static class WingGoalSeekVerb
         foreach (var kind in roster)
         {
             if (!credStore.HasKey(kind)) continue;
-            int used = await store.CountDailyRequestsUtcAsync(kind, today, ct);
-            if (used == int.MaxValue) throw new ContractError("ASSISTANT-QUOTA-UNAVAILABLE");
+            int used = await store.CountOrRefuseAsync(kind, today, ct);
             try { seats.Add(CouncilSeatSpec.Resolve(settings, kind, used)); }
             catch (ContractError) { continue; }
         }

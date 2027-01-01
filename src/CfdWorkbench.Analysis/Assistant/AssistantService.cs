@@ -307,8 +307,9 @@ public sealed class AssistantService
             !FrontierModelId.ValidGeminiSegment(request.ModelIdOverride ?? effectiveModelId))
             return Block("ASSISTANT-MODEL-ID-INVALID");
         DateOnly todayUtc = DateOnly.FromDateTime(clock().UtcDateTime);
-        int dailyUsed = await settingsStore.CountDailyRequestsUtcAsync(settings.ProviderKind, todayUtc, ct).ConfigureAwait(false);
-        if (dailyUsed == int.MaxValue) return Block("ASSISTANT-QUOTA-UNAVAILABLE");
+        int dailyUsed;
+        try { dailyUsed = await settingsStore.CountOrRefuseAsync(settings.ProviderKind, todayUtc, ct).ConfigureAwait(false); }
+        catch (ContractError e) { return Block(e.Code) with { Message = e.Reason }; }
         var eligibility = AssistantEvalSuite.CheckModelEligibility(settings, settings.EvalReceipts, effectiveModelId);
 
         var endpointCheck = ByokLlmTransport.ValidateEndpointUri(settings.EndpointUrl);

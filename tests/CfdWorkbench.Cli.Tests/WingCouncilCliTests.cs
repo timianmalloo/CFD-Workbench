@@ -778,6 +778,11 @@ internal static class WingCouncilCliTests
         Require(exit == 0 && text.Contains("A council was cut off") && text.Contains("At most $5.25 may have been billed") && text.Contains("Never more than $24.75"), text);
         (exit, text) = await Preview("--stop-at-total-dollars", "5");
         Require(exit == 2 && text.Contains("Nothing is left"), text);
+        // A damaged line in the middle: this verb counts the requests of today before the preview, and still says where and what to do.
+        string path = new AssistantSettingsStore(dir).AuditPath, row = await File.ReadAllTextAsync(path);
+        await File.WriteAllTextAsync(path, row[..60] + "\n" + row);
+        (exit, text) = await Preview();
+        Require(exit == 2 && text.Contains("WING-COUNCIL-LEDGER-UNREADABLE") && text.Contains("Line 1 ") && text.Contains("rename the file"), text);
     }
 
     private static async Task LiveMoneyStopAsync(string dir)

@@ -7,33 +7,41 @@ public readonly record struct EarlyCounts(int? Input, int? Output, int? Thinking
 
 /// <summary>
 /// One way to talk to a provider: what its counts are called, which of them have a price of their own, and the one word with
-/// which it says that a reply is whole. Everything that settles money or accepts a reply reads this table and nothing else.
+/// which it says that a reply is whole, and the last mark that it sends. Everything that settles money or accepts a reply reads this table and nothing else.
 /// </summary>
 public sealed class LlmWire
 {
     private readonly string usageName, input, output, thinking;
     private readonly bool thinkingBeside;
-    private readonly string[] unpriced;
+    private readonly string[] unpriced, lastMarks;
 
     /// <param name="input">A path into the usage object; a dot goes one level down.</param>
     /// <param name="thinkingBeside">The thinking is billed beside the output. Otherwise it is part of the output count.</param>
+    /// <param name="lastMarks">The last thing that this provider sends; only then can an orderly close make a cost final. The mark of
+    /// another provider is nothing here.</param>
     /// <param name="unpriced">Counts that stand outside the input count and whose price the table does not know.</param>
-    private LlmWire(string wholeEnd, string usageName, string input, string output, string thinking, bool thinkingBeside, params string[] unpriced)
+    private LlmWire(string wholeEnd, string[] lastMarks, string usageName, string input, string output, string thinking, bool thinkingBeside, params string[] unpriced)
     {
         WholeEnd = wholeEnd;
+        this.lastMarks = lastMarks;
         (this.usageName, this.input, this.output, this.thinking) = (usageName, input, output, thinking);
         (this.thinkingBeside, this.unpriced) = (thinkingBeside, unpriced);
     }
 
+    /// <summary>The line without an event that ends a stream of chat completions.</summary>
+    public const string DoneMark = "[DONE]";
+    /// <summary>Gemini has no mark of its own: the event with this field is its last but for counts.</summary>
+    public const string FinishField = "finishReason";
+
     public string WholeEnd { get; }
 
     // Workbench sends no cache mark, so the two cache counts stay 0. If one is not, nobody here knows what it costs.
-    public static LlmWire Anthropic { get; } = new("end_turn", "usage", "input_tokens", "output_tokens", "output_tokens_details.thinking_tokens", false,
+    public static LlmWire Anthropic { get; } = new("end_turn", ["message_stop"], "usage", "input_tokens", "output_tokens", "output_tokens_details.thinking_tokens", false,
         "cache_creation_input_tokens", "cache_read_input_tokens");
-    public static LlmWire OpenAiResponses { get; } = new("completed", "usage", "input_tokens", "output_tokens", "output_tokens_details.reasoning_tokens", false);
-    public static LlmWire ChatCompletions { get; } = new("stop", "usage", "prompt_tokens", "completion_tokens", "completion_tokens_details.reasoning_tokens", false);
-    public static LlmWire Xai { get; } = new("stop", "usage", "prompt_tokens", "completion_tokens", "completion_tokens_details.reasoning_tokens", true);
-    public static LlmWire Gemini { get; } = new("STOP", "usageMetadata", "promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", true, "toolUsePromptTokenCount");
+    public static LlmWire OpenAiResponses { get; } = new("completed", ["response.completed", "response.incomplete", "response.failed"], "usage", "input_tokens", "output_tokens", "output_tokens_details.reasoning_tokens", false);
+    public static LlmWire ChatCompletions { get; } = new("stop", [DoneMark], "usage", "prompt_tokens", "completion_tokens", "completion_tokens_details.reasoning_tokens", false);
+    public static LlmWire Xai { get; } = new("stop", [DoneMark], "usage", "prompt_tokens", "completion_tokens", "completion_tokens_details.reasoning_tokens", true);
+    public static LlmWire Gemini { get; } = new("STOP", [FinishField], "usageMetadata", "promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", true, "toolUsePromptTokenCount");
 
     public static LlmWire For(AssistantProviderKind provider, bool openAiResponses) => provider switch
     {
@@ -46,6 +54,8 @@ public sealed class LlmWire
 
     /// <summary>The only end that makes an answer. A limit, a refusal, a pause, another provider's word and no word at all are not.</summary>
     public bool IsWhole(string? end) => string.Equals(end, WholeEnd, StringComparison.Ordinal);
+
+    public bool IsLastMark(string word) => lastMarks.Contains(word, StringComparer.Ordinal);
 
     public bool HasUsage(JsonElement element) => Usage(element) != null;
 

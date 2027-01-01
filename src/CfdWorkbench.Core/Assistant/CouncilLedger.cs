@@ -2,6 +2,19 @@ using System.Globalization;
 
 namespace CfdWorkbench.Core.Assistant;
 
+public static class AssistantRequestCount
+{
+    /// <summary>The requests of today, or the refusal that says what is wrong with their record. Who counts before a preview asks here.</summary>
+    public static async Task<int> CountOrRefuseAsync(this IAssistantSettingsStore store, AssistantProviderKind provider, DateOnly day, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        int used = await store.CountDailyRequestsUtcAsync(provider, day, ct).ConfigureAwait(false);
+        if (used != int.MaxValue) return used;
+        (await store.ReadLedgerRowsAsync(ct).ConfigureAwait(false)).OrRefuse();
+        throw new ContractError("ASSISTANT-QUOTA-UNAVAILABLE", "How many requests went out today could not be read. Nothing was sent.");
+    }
+}
+
 /// <summary>
 /// What all wing requests of this computer cost before now, from the audit rows alone. The store writes a row with the most that
 /// a request can cost, and flushes it, before the request leaves; a second row with the same id holds the outcome. A first row

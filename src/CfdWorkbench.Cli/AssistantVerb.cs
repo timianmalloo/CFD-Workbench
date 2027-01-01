@@ -681,6 +681,7 @@ public static class AssistantVerb
             store.AppendAuditEntryAsync(entry, ct);
         public Task<IReadOnlyList<AssistantAuditEntry>> ReadAuditEntriesAsync(int maxEntries, CancellationToken ct) =>
             store.ReadAuditEntriesAsync(maxEntries, ct);
+        public Task<AssistantLedgerRows> ReadLedgerRowsAsync(CancellationToken ct) => store.ReadLedgerRowsAsync(ct);
         public Task<int> CountDailyRequestsUtcAsync(DateOnly date, CancellationToken ct) =>
             store.CountDailyRequestsUtcAsync(provider, date, ct);
         public Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind kind, DateOnly date, CancellationToken ct) =>

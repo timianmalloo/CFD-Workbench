@@ -583,7 +583,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 number++;
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
-                if (TryParseAuditLine(line, out var entry, out bool moneyDamaged))
+                // The store writes such a character as an escape, so in a line it stands for bytes that are no text. The daily count stops there too.
+                if (!line.Contains('\uFFFD') && TryParseAuditLine(line, out var entry, out bool moneyDamaged))
                 {
                     all.Add(entry!);
                     if (moneyDamaged) unknown.Add((entry!, number));
@@ -639,6 +640,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             using var reader = new StreamReader(stream, new UTF8Encoding(false, true), false);
             while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
+                if (string.IsNullOrWhiteSpace(line)) continue;
                 if (!TryParseAuditLine(line, out var entry, out _)) return int.MaxValue;
                 if (entry!.ConsentAction != "consented" || provider != null && entry.ProviderKind != provider) continue;
                 if (entry.RequestId == newId) return int.MaxValue;
