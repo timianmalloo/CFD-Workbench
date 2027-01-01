@@ -152,7 +152,7 @@ class Steps:
         lock = self.root / ".tmp-readiness/join-steps.lock"
         lock.parent.mkdir(exist_ok=True)
         try:
-            lock.open("x").close()
+            lock.touch(exist_ok=False)
         except FileExistsError:
             raise Refused(f"{lock.name} exists in {lock.parent.name}: another run of this join has the record now; when none runs, remove the file") from None
         try:
