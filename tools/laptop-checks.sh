@@ -12,7 +12,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 . "$here/join-ring.sh"   # join_ring_figures
 
 laptop_run() {  # repo
-  local root="$1" list="$1/tests/laptop-checks.txt" group project mode names exe log name rows bad=0 passed=0 total start=$SECONDS s
+  local root="$1" list="$1/tests/laptop-checks.txt" group project mode names exe log name rows bad=0 passed=0 total start=$SECONDS s ran=0 planned
   [ -f "$list" ] || { echo "LAPTOP-FAIL no list at $list"; return 1; }
   # project|mode|check|kind, without spaces and comments; the readiness ring runs its own kind
   rows=$(grep -v -e '^#' -e '^[[:space:]]*$' "$list" | tr -d ' \r' | grep -v '|readiness$')
@@ -20,6 +20,7 @@ laptop_run() {  # repo
   [ "$total" -gt 0 ] || { echo "LAPTOP-FAIL the list is empty"; return 1; }
   mkdir -p "$root/.tmp-readiness"; rm -f "$root/.tmp-readiness/laptop-figures.txt"
   unset CFD_HOSTED_RUN CFD_HARNESS_PART CFD_TEST_CHILD_WRAPPER CFDW_JOIN_RUN
+  planned=$(printf '%s\n' "$rows" | cut -d'|' -f1,2 | sort -u | grep -c .)
   for group in $(printf '%s\n' "$rows" | cut -d'|' -f1,2 | sort -u); do
     project="${group%%|*}"; mode="${group#*|}"; s=$SECONDS
     names=$(printf '%s\n' "$rows" | awk -F'|' -v p="$project" -v m="$mode" '$1 == p && $2 == m { print $3 }' | paste -sd, -)
@@ -36,9 +37,9 @@ laptop_run() {  # repo
       if grep -q "^PASS $name\$" "$log" && ! grep -q "^FAIL $name " "$log"; then passed=$((passed + 1))
       else echo "LAPTOP-FAIL $name did not pass"; bad=1; fi
     done
-    echo "LAPTOP-MODE $project $mode $((SECONDS - s)) s"
+    echo "LAPTOP-MODE $project $mode $((SECONDS - s)) s"; ran=$((ran + 1))
   done
-  echo "LAPTOP-CHECKS $passed of $total passed, $((SECONDS - start)) s"
+  echo "LAPTOP-CHECKS $passed of $total passed, $((SECONDS - start)) s, modes=$ran of $planned"
   return "$bad"
 }
 
@@ -60,6 +61,7 @@ laptop_self_test() {
   printf '%s\n' '# a comment' 'Desktop | --a | Slow_One | timed' 'Desktop | --a | Slow_Two | timed' 'Desktop | --readiness | Frame_One | readiness' 'Analysis | - | Gpu_One | gpu' > "$dir/tests/laptop-checks.txt"
   stub Desktop 0 'PASS Slow_One' 'PASS Slow_Two'; stub Analysis 0 'PASS Gpu_One'
   row "each check of the list passes" 0 "LAPTOP-CHECKS 3 of 3 passed"
+  row "the closing line has the modes that ran, of those that were to run" 0 "modes=2 of 2"
   rows=$((rows + 1))
   if grep -q "^ARGS --harness --a ONLY Slow_One,Slow_Two GPU 1$" "$dir/.tmp-readiness/laptop-Desktop--a.log" &&
     grep -q "^ARGS --harness ONLY Gpu_One GPU 1$" "$dir/.tmp-readiness/laptop-Analysis-.log"; then echo "SELFTEST PASS a mode gets its checks, and the GPU is asked for"
@@ -72,7 +74,7 @@ laptop_self_test() {
   stub Desktop 0 'PASS Slow_One' 'PASS Slow_Two'; rm -r "$dir/tests/CfdWorkbench.Analysis.Tests"; row "a harness that is not built is a red" 1 "no Release Analysis test exe"
   echo '# only a comment' > "$dir/tests/laptop-checks.txt"; row "an empty list is a red" 1 "the list is empty"
   rm -rf "$dir"
-  if [ "$rows" -ne 9 ]; then echo "SELFTEST FAIL $rows of 9 rows ran"; fails=$((fails + 1)); fi
+  if [ "$rows" -ne 10 ]; then echo "SELFTEST FAIL $rows of 10 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $rows rows, $fails red"
   [ "$fails" -eq 0 ]
 }

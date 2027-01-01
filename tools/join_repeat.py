@@ -12,6 +12,8 @@ when all of this holds, else it refuses with the reason:
 - each log of the red ring holds the last line of its harness (RESULT, or SPLIT-PARTS for Desktop), and each FAIL line in it is a check
   of tests/laptop-checks.txt (timed, drag, readiness) that failed by its budget. A crash, a timeout, a build error, a failed Python test
   and a line that cannot be read refuse it. So does a red of a whole harness run: no line of its log shows that it ended.
+- the ring ended with exit 1, its own "checks are red", and its wrapper printed its last line (LAPTOP-CHECKS, READINESS-RING) with as
+  many harness runs in it as it was to start.
 The failed ring then runs whole, and its self-test with it. The other shell steps that were green on this tree are not run again; every
 other check is. The audit entry gets each attempt with each exit status and the reds with their figures.
 Any other red is mended, or the merge is backed out; --continue alone runs the whole join again.
@@ -33,6 +35,8 @@ import tempfile
 import time
 
 RINGS = ("tools/join-ring.sh", "tools/readiness-ring.sh")
+# The line that each wrapper prints last, with `modes=K of N`: the harness runs that ended, of those that it was to start.
+CLOSING = dict(zip(RINGS, ("LAPTOP-CHECKS", "READINESS-RING")))
 BY_BUDGET = re.compile(r"^(?:BudgetException|FreeDragOverCeilingException): |Ruling 291 ceilings")
 
 
@@ -45,7 +49,7 @@ def git(root, *words):
     return done.returncode, done.stdout.strip()
 
 
-def reds(root, command, output, began):
+def reds(root, command, code, output, began):
     """({check: its FAIL lines}, [what does not allow a repeat]) of a failed ring. Each log of the run is of one harness run, and it
     ended: its last line of results stands in it. Each FAIL line in it is a wall-clock check that failed by its budget."""
     if command not in RINGS:
@@ -53,6 +57,14 @@ def reds(root, command, output, began):
     logs = sorted((root / ".tmp-tests").glob("*-harness.log")) if command == RINGS[0] else []
     logs += sorted((root / ".tmp-readiness").glob("laptop-*.log" if command == RINGS[0] else "readiness*.log"))
     known, found, odd, red_logs = listed(root), {}, [], set()
+    if code != 1:
+        odd.append(f"the ring ended with exit {code}, and its red checks end it with 1")
+    closing = [line for line in output.splitlines() if line.startswith(CLOSING[command] + " ")]
+    modes = re.search(r"modes=(\d+) of (\d+)$", closing[-1]) if closing else None
+    if not modes:
+        odd.append(f"no {CLOSING[command]} line with its modes: the wrapper did not come to its end")
+    elif modes[1] != modes[2]:
+        odd.append(f"{CLOSING[command]} has {modes[1]} of {modes[2]} modes")
     for log in logs:
         if log.stat().st_mtime < began - 2:
             continue   # of an earlier run
@@ -259,7 +271,7 @@ class Steps:
         return " ".join(command) in self.skipped
 
     def note(self, command, code, output, began):
-        command, (found, odd) = " ".join(command), reds(self.root, " ".join(command), output, began) if code else ({}, [])
+        command, (found, odd) = " ".join(command), reds(self.root, " ".join(command), code, output, began) if code else ({}, [])
         self.append({"event": "step", "command": command, "exit": code, "reds": found, "odd": odd})
         now = self.attempts[-1]
         now["steps"].append((command, code))
@@ -330,6 +342,9 @@ def self_test():
         green = [(["git", "fetch"], 0), (["tools/desktop-daily.sh", "--self-test"], 0), (self_ring, 0)]
         budget = "FAIL Slow BudgetException: 2 of 3 samples\nSPLIT-PARTS x\n"
         summary = "LAPTOP-FAIL Desktop --a exited 1\nLAPTOP-FAIL Slow did not pass\nRING-RED a check of the laptop\n"
+        # the closing line of each wrapper: how many of its harness runs came to their end
+        closed, ring_closed = "LAPTOP-CHECKS 0 of 1 passed, 5 s, modes=2 of 2\n", "READINESS-RING 5 s | Desktop 5 s | modes=6 of 6\n"
+        summary += closed
         laptop_log = ".tmp-readiness/laptop-Desktop--a.log"
 
         contract = root / ".tmp-contract.json"
@@ -340,7 +355,7 @@ def self_test():
         def begin(how="join", contract=contract, checks=("x",), name="a-join"):
             return Steps(root, how, contract, checks, name)
 
-        def fail(log=budget, output=summary, command=ring, where=laptop_log, how="join", also=()):
+        def fail(log=budget, output=summary, command=ring, where=laptop_log, how="join", also=(), code=1):
             for old in [*(root / ".tmp-tests").glob("*"), *(root / ".tmp-readiness").glob("*.log")]:
                 old.unlink()
             if how == "join":
@@ -349,9 +364,9 @@ def self_test():
             for name, text in ((where, log), *also):
                 write(name, text)
             steps = begin(how)
-            for one, code in green:
-                steps.note(one, code, "", began)
-            steps.note(command, 1, output, began)
+            for one, green_code in green:
+                steps.note(one, green_code, "", began)
+            steps.note(command, code, output, began)
 
         def ask(how="repeat", **other):
             try:
@@ -406,16 +421,27 @@ def self_test():
             row(label, ask(), no)
         fail(command=["python3", "tools/check-docs.py"])
         row("a failed step that is no ring", ask(), "NO the failed step is python3 tools/check-docs.py")
-        fail(camera, "READINESS-NEW-FAIL FAIL Frame BudgetException: 6.47 ms\n", ready, ready_log)
+        camera_red = "READINESS-NEW-FAIL FAIL Frame BudgetException: 6.47 ms\n" + ring_closed
+        for label, output, code, wanted in (("a ring that was interrupted", summary, 137, no + "the ring ended with exit 137"),
+                                            ("a wrapper that was killed between two modes", summary.replace(closed, ""), 1, no + "no LAPTOP-CHECKS line"),
+                                            ("a mode that is missing", summary.replace("modes=2 of 2", "modes=1 of 2"), 1, no + "LAPTOP-CHECKS has 1 of 2 modes")):
+            fail(output=output, code=code)
+            row(label, ask(), wanted)
+        for label, output, code, wanted in (("a readiness ring that was interrupted", camera_red, 137, no + "the ring ended with exit 137"),
+                                            ("a readiness ring that was killed before its last line", camera_red.replace(ring_closed, ""), 1, no + "no READINESS-RING line"),
+                                            ("a readiness run that is missing", camera_red.replace("modes=6 of 6", "modes=5 of 6"), 1, no + "READINESS-RING has 5 of 6 modes")):
+            fail(camera, output, ready, ready_log, code=code)
+            row(label, ask(), wanted)
+        fail(camera, camera_red, ready, ready_log)
         row("the camera step of join 39", getattr(ask(), "repeat", "refused"), "tools/readiness-ring.sh")
         fail(camera, "READINESS-FAIL timeout after 420 s\n", ready, ready_log)
         row("a readiness ring that hung", ask(), no)
-        fail(camera, "READINESS-COUNTS pass=9 fail=1 miss=0 skip=0 exit=-1073740940\n", ready, ready_log)
+        fail(camera, "READINESS-COUNTS pass=9 fail=1 miss=0 skip=0 exit=-1073740940\n" + ring_closed, ready, ready_log)
         row("a readiness harness that crashed after its last line", ask(), no + "a readiness harness exited -1073740940")
         analysis = ".tmp-readiness/readiness-Analysis-1.log"
-        fail("FAIL Frame BudgetException: 6.47 ms\nRESULT failures=1\n", "", ready, analysis)
+        fail("FAIL Frame BudgetException: 6.47 ms\nRESULT failures=1\n", ring_closed, ready, analysis)
         row("another harness ends with its RESULT line", getattr(ask(), "repeat", "refused"), "tools/readiness-ring.sh")
-        fail("FAIL Frame BudgetException: 6.47 ms\n", "", ready, analysis)
+        fail("FAIL Frame BudgetException: 6.47 ms\n", ring_closed, ready, analysis)
         row("and without it does not", ask(), no + "readiness-Analysis-1.log has no RESULT line")
 
         lock = root / ".tmp-readiness/join-steps.lock"
@@ -551,7 +577,7 @@ def self_test():
     for label, got, wanted in bad:
         print(f"join-repeat self-test: {label}: wanted {wanted!r}, got {got!r}")
     print(f"join-repeat self-test: {len(rows)} rows, {len(bad)} red")
-    return 1 if bad or len(rows) != 66 else 0
+    return 1 if bad or len(rows) != 72 else 0
 
 
 if __name__ == "__main__":

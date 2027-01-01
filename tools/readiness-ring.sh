@@ -242,7 +242,7 @@ readiness_summary() {
 }
 
 readiness_run() {  # repo
-  local root="$1" exe known log start project dir pids="" pid bad=0 name part parts
+  local root="$1" exe known log start project dir pids="" pid bad=0 name part parts planned=1
   known="$root/tests/readiness-known-failures.txt"
   readiness_known_check "$known" "$root" "$READINESS_KNOWN_PIN" || return 1
   exe="$root/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests.exe"
@@ -264,7 +264,7 @@ readiness_run() {  # repo
     while [ "$part" -le "$parts" ]; do
       name="$dir/readiness-$project-$part"
       readiness_one "$root" "$project" "$(readiness_exe "$root" "$project")" "$known" "$name.log" "$part/$parts" > "$name.verdict" 2>&1 &
-      pids="$pids $!"; part=$((part + 1))
+      pids="$pids $!"; part=$((part + 1)); planned=$((planned + 1))
     done
   done
   for pid in $pids; do wait "$pid" || bad=1; done
@@ -272,7 +272,7 @@ readiness_run() {  # repo
   cat "$dir"/readiness-*.verdict | grep -v '^READINESS-MODE '
   grep '^FIGURES ' "$log" >> "$dir/laptop-figures.txt"   # beside those of tools/join-ring.sh, for the audit entry of the join
   readiness_listed_stale "$known" "$dir"/readiness*.log
-  echo "READINESS-RING $((SECONDS - start)) s$(cat "$dir"/readiness-*.verdict | readiness_summary)"
+  echo "READINESS-RING $((SECONDS - start)) s$(cat "$dir"/readiness-*.verdict | readiness_summary) | modes=$(cat "$dir"/readiness-*.verdict | grep -c '^READINESS-MODE ') of $planned"
   return "$bad"
 }
 
@@ -297,7 +297,7 @@ harness_rows() {
   expect "Core was started with --harness --readiness, each part once" 0 "1/3 2/3 3/3 " readiness_parts_started "$core/started"
   expect "Analysis was started with --harness --readiness, each part once" 0 "1/2 2/2 " readiness_parts_started "$analysis/started"
   expect "the last line has the time and the counts of each harness" 0 "" \
-    readiness_last_line 'READINESS-RING [0-9]+ s \| Analysis [0-9]+ s pass=2 .*\| Core [0-9]+ s pass=3 .*\| Desktop [0-9]+ s pass=1 '
+    readiness_last_line 'READINESS-RING [0-9]+ s \| Analysis [0-9]+ s pass=2 .*\| Core [0-9]+ s pass=3 .*\| Desktop [0-9]+ s pass=1 .*\| modes=6 of 6$'
   printf '%s\n' 'PASS A' 'FAIL Analysis_New E: x' 'RESULT failures=1' > "$analysis/out.txt"; echo 1 > "$analysis/rc.txt"
   expect "a new FAIL of Analysis fails the ring" 1 "READINESS-NEW-FAIL FAIL Analysis_New" readiness_main
   printf '%s\n' 'RESULT failures=0' > "$analysis/out.txt"; echo 0 > "$analysis/rc.txt"
