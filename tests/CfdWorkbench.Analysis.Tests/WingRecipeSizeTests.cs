@@ -52,6 +52,7 @@ internal static class WingRecipeSizeTests
         Check("WingGull_TheSideForceFollowsTheSlope", GullSigns);
         Check("WingEllipse_IsOfferedAndNotOrdered", EllipseOffered);
         Check("WingEllipse_OnlyTipStripsAreLeftUnjudged", TipSwept);
+        Check("WingEllipse_ATipIsAtMostThreePercent", TipBound);
         Check("WingEllipse_ATipBelowTheSectionDataHasNoDragThere", SlowTip);
         Check("WingEllipse_TheRulesOfASlowTip", SlowTipRules);
         Check("WingRecipe_ATightLowestSpeedNamesTheArea", Tight);
@@ -358,10 +359,50 @@ internal static class WingRecipeSizeTests
         foreach (var (half, tip, offered) in new[] { ("iiiiii", 0, true), ("iiiiiT", 0, true), ("iiiiST", 1, true), ("iiiSST", 2, true), ("iiiSSS", 3, true), ("iiSiST", 1, false), ("iiLSST", 2, false), ("iiiSBT", 0, false), ("iiiSLS", 1, false), ("SSSSSS", 6, false), ("iiSTSS", 3, true) })
         {
             var strips = half.SelectMany((c, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * 0.07 * (i + 0.5), side * (i + 0.5) / 6, 0.1, 0.01, 1, 2, 500000, c is 'L' or 'B' ? 1.2 : 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1, c == 'T', c == 'T' ? StripLoad.TipProvisionalReason : null))).ToArray();
-            var read = WingSourceEvaluator.EnvelopeOf(strips, _ => -2, s => half[s.J] is 'S' or 'B' ? 35 : 10);
+            var read = WingSourceEvaluator.EnvelopeOf(strips, _ => -2, s => half[s.J] is 'S' or 'B' ? 35 : 10, s => half[s.J] is 'S' or 'T' ? 0.0001 : 0.07);
             Equal((2 * tip, offered), (read.TipSwept, read.InsideButTip), half);
             Equal(!half.Any(c => c is 'S' or 'L' or 'B'), read.Inside, half + ": every other reader refuses it as before");
         }
+    }
+
+    /// <summary>Strips past 30 degrees are a tip only up to 3 % of the area and of the lift, all unjudged strips together (the hydrodynamics lens). A wing swept over its outer part is outside of the method, on the card and in the verdict.</summary>
+    private static void TipBound()
+    {
+        // From root to tip: inside, swept, and at times a strip that is not judged by rule. Its width is its share of the area.
+        foreach (var (swept, byRule, cl, tip) in new[] { (0.0299, 0.0, 0.4, true), (0.0301, 0.0, 0.4, false), (0.02, 0.0, 0.7, false), (0.02, 0.0, 0.5, true), (0.0299, 0.001, 0.4, false) })
+        {
+            double[] width = [1 - swept - byRule, swept, byRule];
+            StripLoad[] strips = [.. width.SelectMany((_, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * 0.4 * (i + 1), side * 0.3 * (i + 1), 0.1, 0.01, 1, 2, 500000, i == 1 ? cl : 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1, i == 2, i == 2 ? StripLoad.TipProvisionalReason : null)))];
+            var read = WingSourceEvaluator.EnvelopeOf(strips, _ => -2, s => s.J == 1 ? 35 : 10, s => width[s.J]);
+            Equal(tip, read.InsideButTip, $"swept {swept}, by rule {byRule}, lift coefficient {cl}: {read}");
+        }
+        byte[] ellipse = Convert.FromBase64String(string.Concat(new OfflineWingStrategist().Strategize(EllipseBrief("surf", Maui())).Candidates[0].FoilDslBase64Chunks));
+        foreach (var (name, source, assessed) in new[] { ("the ellipse", ellipse, true), ("outer part swept 25 degrees", OuterSwept(25), true), ("outer part swept 40 degrees", OuterSwept(40), false), ("outer part swept 50 degrees", OuterSwept(50), false) })
+        {
+            var local = CfdWorkbench.Analysis.Studio.StudioLocalPoint.Work(new(source, "r1", StudioLocalPointTests.Brief(), new([10, 20], new(10, 20))) { SeedPresetId = "surf" });
+            string? tips = CfdWorkbench.Analysis.Studio.StudioVerdictWords.TipStrips(local.Point!);
+            Console.WriteLine($"INFO tip bound {name}: {local.Point!.SpeedKn} kn {local.Point.Try.Answer}, lowest {local.TakeoffKnots}, {tips}");
+            Equal((assessed, assessed), (local.Point.Try.Answer == CfdWorkbench.Analysis.Studio.StudioPointAnswer.Assessed, WingLowestSpeed.Knots(source, 961, 1024) is not null), name);
+            Equal(name == "the ellipse", tips?.StartsWith("The tips, 0.7 % of the area and 0.6 % of the lift, are swept past 30 degrees and are not judged", StringComparison.Ordinal) == true, name + ": " + tips);
+        }
+    }
+
+    /// <summary>The made wing of the checks, straight to 30 % of the half span and swept back outboard of it.</summary>
+    private static byte[] OuterSwept(double sweepDeg)
+    {
+        const double rootMm = 115, halfSpanMm = 419;
+        const string knots = "knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1]";
+        double[] eta = [0, 1 / 12.0, 0.25, 0.5, 0.75, 11 / 12.0, 1], chord = [rootMm, rootMm, 113, 107, 88, 50, 23];
+        double Back(int i) => Math.Tan(sweepDeg * Math.PI / 180) * halfSpanMm * Math.Max(0, eta[i] - 0.3);
+        string Curve(Func<int, double> value) => "cv { degree 3 " + knots + " points [" +
+            string.Join(", ", eta.Select((e, i) => string.Create(CultureInfo.InvariantCulture, $"({e:0.######}, {value(i):0.######})"))) + "] }";
+        const string section = " cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [";
+        return System.Text.Encoding.UTF8.GetBytes("foildsl \"4.3\"\nfoil \"Outer swept wing\" {\n  units mm\n  half_span 419 mm\n  evaluator \"cfdw-cv\" \"2\"\n  symmetry mirror_y\n  planform {\n"
+            + "    leading " + Curve(i => 0.25 * (rootMm - chord[i]) + Back(i)) + "\n    trailing " + Curve(i => 0.25 * (rootMm - chord[i]) + Back(i) + chord[i]) + "\n  }\n"
+            + "  dihedral " + Curve(_ => 0) + "\n  twist " + Curve(i => i < 2 ? 0 : -eta[i]) + "\n  thickness " + Curve(i => i < 2 ? 0.115 : 0.115 - 0.02 * eta[i]) + "\n"
+            + "  profiles {\n    profile \"made\" {\n      upper" + section + "(0, 0), (0, 0.028), (0.15, 0.070), (0.35, 0.085), (0.55, 0.066), (0.75, 0.040), (0.9, 0.015), (1, 0)] }\n"
+            + "      lower" + section + "(0, 0), (0, -0.018), (0.15, -0.036), (0.35, -0.038), (0.55, -0.028), (0.75, -0.016), (0.9, -0.005), (1, 0)] }\n    }\n  }\n"
+            + "  sections { at root profile \"made\" at tip profile \"made\" }\n}\n");
     }
 
     /// <summary>
@@ -402,10 +443,14 @@ internal static class WingRecipeSizeTests
         foreach (var (half, tip) in new[] { ("iiiiiiiiii", 0), ("iiiiiiiiis", 1), ("iiiiiiiiss", 2), ("iiiiiiisss", 0), ("iiiiiiisis", 0), ("iiiiiiiisi", 0) })
         {
             StripLoad[] strips = [.. half.SelectMany((_, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * 0.05 * (i + 0.5), side * (i + 0.5) / 10, 0.1, 0.01, 1, 2, 500000, 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1)))];
-            var slow = WingSourceEvaluator.SlowTipOf(strips, s => half[s.J] == 's', _ => 0.05, 0.75);
+            var slow = WingSourceEvaluator.SlowTipOf(strips, s => half[s.J] == 's', _ => 0.05, 0.75, _ => false);
             Equal(tip == 0, slow is null, half);
             if (slow is not null) Equal(true, Math.Abs(slow.SpanShare - tip / 10.0) < 1e-12 && Math.Abs(slow.AreaShare - tip / 10.0) < 1e-12 && !slow.LiftStands, half + ": " + slow);
         }
+        // Swept strips beside the slow ones count with them.
+        StripLoad[] two = [.. new[] { 0.5, 0.9, 0.99 }.SelectMany((eta, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * eta, side * eta, 0.1, 0.01, 1, 2, 500000, 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1)))];
+        foreach (bool swept in new[] { false, true })
+            Equal(!swept, WingSourceEvaluator.SlowTipOf(two, s => s.J == 2, s => s.J == 0 ? 0.96 : 0.02, 0.75, s => swept && s.J == 1)!.LiftStands, "2 % slow and 2 % swept, swept " + swept);
         Equal((true, true, false), (new WingSlowTip(0.1, 0.01).LiftStands, new WingSlowTip(0.1, 0.03).LiftStands, new WingSlowTip(0.1, 0.0301).LiftStands), "the lift stands up to 3 % of the area");
     }
 
@@ -524,6 +569,13 @@ internal static class WingRecipeSizeTests
             ("to avoid ventilation use a gull wing", "G"), ("not winglets but a true gull wing", "G"), ("no anhedral but a gull wing", "G"), ("no winglets, a gull wing", "G"), ("I want a polyhedral or gull wing spanwise bend to minimize effects of ventilation during tip breaches", "G"),
             ("gullwing", "G"), ("a gull-wing", "G"), ("a moustache wing", "G"), ("a seagull wing", "G"), ("a gull wing that is not too steep", "G"), ("The gull wing looks goofy. Give me a better gull wing", "G"),
             ("a gull wing is not what I want", ""), ("the gull wing looks goofy", ""), ("the gull wing looks goofy - it looks like it has winglets as opposed to a gull wing", ""), ("gull wing? no thanks", ""), ("anything but a gull wing", ""), ("less gull", ""), ("I do not really want any kind of gull wing", ""),
+            // The sentences of the read of record. Three more are a row: "without a gull wing my tips ventilate, so give me one", a question, and "my friend rides a gull wing".
+            ("I want less drag and a gull wing", "G"), ("I never had a gull wing and I would love one", "G"), ("not too much sweep and a straight trailing edge", "E"), ("I want less weight and a sheared ellipse", "E"),
+            ("I can not wait to ride a gull wing", "G"), ("no more drooped tips for me, a gull wing", "G"), ("please no winglets and a sheared ellipse", "E"), ("a gull wing, I hate winglets", "G"),
+            ("the leading edge curves back to a straight trailing edge", "E"), ("gull", "G"), ("Gull wing!", "G"), ("no. gull wing", "G"),
+            ("skip the gull wing this time", ""), ("I want anything except a gull wing", ""), ("the trailing edge is straight on my old wing and I want it curved now", ""), ("the gull wing was a mistake", ""), ("gull wing: no", ""),
+            ("drop the sheared ellipse", ""), ("a gull wing would be too much", ""), ("forget the gull wing", ""), ("I am done with gull wings", ""), ("a gull wing is out of the question", ""), ("the trailing edge of my board is straight", ""),
+            ("no winglets and no gull wing", ""), ("no winglets or gull wing", ""), ("no swept tips and gull wing", ""),
             ("no gull", ""), ("a flat wing, never a gull", ""), ("I ride at Gullane", ""), ("seagulls fly over my spot", ""), ("my car has gull-wing doors", ""), ("a gull wing door", ""),
             ("a sheared ellipse with a gull wing", "EG"), ("a sheared ellipse, no gull wing", "E")
         })

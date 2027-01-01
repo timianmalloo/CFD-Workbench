@@ -578,7 +578,7 @@ public static class StudioCopy
     public const string WingBriefUpperRadius = "only a least radius is measured"; // COPY-2153
     public const string WingBriefRangeEnd = "only the lower end is measured"; // COPY-2154
     public static string WingBriefOfThing(string thing) => $"it is read as a value of the {thing}"; // COPY-2322
-    public static string WingBriefOutlineUsed(IEnumerable<string> words) => $"Used, in the outline of the wing Sheared Ellipse Carve: {string.Join("; ", words)}. It is a sheared ellipse: the trailing edge is near straight, and the leading edge sweeps back in a curve."; // COPY-2469
+    public static string WingBriefOutlineUsed(IEnumerable<string> words, string replaced) => $"Used, in the outline of the wing Sheared Ellipse Carve: {string.Join("; ", words)}. It is a sheared ellipse: the trailing edge is near straight, and the leading edge sweeps back in a curve. Among three wings it takes the place of the recipe {replaced}."; // COPY-2469
     public static string WingBriefWishes(IEnumerable<string> words) => $"In words, for the council. The recipe does not use them: {string.Join("; ", words)}."; // COPY-2324
     public static string WingBriefGoal(bool met) => met ? " A goal, not a limit." : " A goal, not a limit. The recipe does not meet it."; // COPY-2325
     public const string WingBriefNotation = "its comma, its blank or its fraction can be read in two ways"; // COPY-2327
@@ -636,7 +636,7 @@ public static class StudioCopy
     public const string WingBriefNoEppler = "The sections of the recipes are Workbench's own. None is an Eppler section or made from one."; // COPY-2649
     public const string WingYourWords = "Your words chose this shape."; // COPY-2650
     public const string WingWhyNotRanked = "Not ranked: the drag of its very tip cannot be judged."; // COPY-2651
-    public static string WingRunBeside(string chosen, string first) => $"Your words chose {chosen}, and no order holds it, so nothing is promoted for you. The button on its card takes it; /wing promote {first} takes the first of the order."; // COPY-2652
+    public static string WingRunBeside(string chosen, string first) => $"Your words chose {chosen}, and it is not the first of the order, so nothing is promoted for you. The button on its card takes it; /wing promote {first} takes the first."; // COPY-2652
     public const string WingBriefQuoteOpen = "A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out."; // COPY-2459
     public const string WingBriefSameValue = "it is the same value in another unit"; // COPY-2342
     public const string WingBriefTolerance = "it is a tolerance; only the value before it is read"; // COPY-2343
@@ -697,6 +697,9 @@ public static class StudioCopy
     public const string CouncilRuledOutLabel = "Ruled out"; // COPY-1783
     public const string CouncilNotDecidedLabel = "Not decided"; // COPY-1920
     public const string CouncilNotDecidedReason = "The council did not decide on this wing, so it cannot be promoted."; // COPY-1921
+    private const string WingOwnShape = "/wing strategize --structured-only and then /wing goal-seek give you your shape, without a model.";
+    public static string CouncilLacksShape(string shape) => $"This council answers in a fixed format that cannot hold {shape} yet. Its wings will have another shape. {WingOwnShape}"; // COPY-2656
+    public static string CouncilPickHasAnotherShape(string shape) => $"Nothing is promoted for you: your words ask for {shape}, and this council cannot draw it yet. The button on its card takes the council's pick, which has another shape. {WingOwnShape}"; // COPY-2657
     public const string CouncilNoWingPromoted = "No wing was promoted: the council named no pick."; // COPY-1922
     public const string CouncilNothingOffered = "The council offered no wing to promote. Review the measured gaps, or run it again."; // COPY-1923
     public const string CouncilConsentHeader = "DESIGN COUNCIL \u00B7 BILLED TO YOUR KEYS"; // COPY-1784

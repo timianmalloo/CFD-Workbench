@@ -57,8 +57,8 @@ public enum StudioPointAnswer
 /// <summary>One speed with its own trim. <paramref name="LimitLiftN"/> is the lift at the end of the bracket when no angle carries the load.</summary>
 public sealed record StudioPointTry(double SpeedKn, StudioPointAnswer Answer, double? AlphaDeg, double? LimitLiftN = null, double LimitAlphaDeg = StudioSolvePlan.MaxHoldAlphaDeg)
 {
-    /// <summary>The strips at both tips past the sweep limit: their drag counts, and it is not judged.</summary>
-    public int TipStripsNotJudged { get; init; }
+    /// <summary>The shares of the area and the lift of tips past the sweep limit: their drag counts, and it is not judged. Null without any.</summary>
+    public (double Area, double Lift)? TipsNotJudged { get; init; }
 }
 
 /// <summary>The point of a local verdict: its speed and why, the angle, the load, the water, and what stands when it has no answer.</summary>
@@ -300,7 +300,7 @@ public static class StudioLocalPoint
             return needed > shape.BracketCl ? new(knots, StudioPointAnswer.NoAngle, null, shape.BracketCl * pressureArea)
                 : new(knots, StudioPointAnswer.NoAngle, null, shape.LeastCl * pressureArea, StudioSolvePlan.MinHoldAlphaDeg);
         var reading = shape.Reading(angle, cancellation);
-        return new(knots, reading.InsideButTip ? StudioPointAnswer.Assessed : StudioPointAnswer.OutsideMethod, angle) { TipStripsNotJudged = reading.InsideButTip ? reading.TipSwept : 0 };
+        return new(knots, reading.InsideButTip ? StudioPointAnswer.Assessed : StudioPointAnswer.OutsideMethod, angle) { TipsNotJudged = reading is { InsideButTip: true, TipSwept: > 0 } ? (reading.UnjudgedArea, reading.UnjudgedLift) : null };
     }
 
     internal static StudioLocalEvaluation Estimate(StudioVerdictRequest request, Shape shape, StudioPointTry at, StudioLocalLoad? load, WaterRecord water, CancellationToken cancellation) =>

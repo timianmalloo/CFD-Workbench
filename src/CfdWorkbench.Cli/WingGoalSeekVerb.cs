@@ -525,6 +525,7 @@ internal static class WingGoalSeekVerb
                     break;
             }
         }
+        bool speedsOfPreset = preset != null && flags.SpeedsRaw is null;
         if (preset != null)
         {
             if (briefPath != null || flags.Discipline != null)
@@ -534,6 +535,8 @@ internal static class WingGoalSeekVerb
             flags.SpeedsRaw ??= FormattableString.Invariant($"{defaults.CruiseMinKnots},{defaults.CruiseMaxKnots}");
         }
         var brief = await ResolveBriefAsync(briefPath, flags, ct);
+        // The speeds of a preset are nobody's words, so nothing says "you state" of them.
+        if (speedsOfPreset) brief = brief with { StatedSpeedsKn = [] };
         await flags.WriteTemperatureNoticeAsync(output, json);
         var store = new AssistantSettingsStore(CouncilPath(storeDir ?? AssistantVerb.DefaultStoreDirectory()));
         if (HasReparsePointInPath(store.AssistantDirectory))

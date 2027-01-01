@@ -47,8 +47,12 @@ public sealed record WingEnvelopeReading(int Judged, int Outside, int NotJudged,
     /// <summary>Of the strips outside: those past the sweep limit alone that reach from the tip inward without a gap. They are not judged (Ruling 435 D2).</summary>
     public int TipSwept { get; init; }
 
-    /// <summary>Every strip inboard of such tip strips lies inside. A strip outside anywhere else refuses as before.</summary>
-    public bool InsideButTip => Judged > TipSwept && Outside == TipSwept;
+    /// <summary>Every strip inboard of such tip strips lies inside, and they are a tip and no part of the wing. A strip outside anywhere else refuses as before.</summary>
+    public bool InsideButTip => Judged > TipSwept && Outside == TipSwept && (TipSwept == 0 || Math.Max(UnjudgedArea, UnjudgedLift) <= WingTipStrips.MostShare);
+
+    /// <summary>The shares of the area and of the lift that such tip strips and those not judged by rule hold together.</summary>
+    public double UnjudgedArea { get; init; }
+    public double UnjudgedLift { get; init; }
 }
 
 /// <summary>One speed of a draft. A value that was not computed is null, never a stand-in.</summary>
@@ -234,7 +238,7 @@ public sealed class WingSourceEvaluator
         var solved = method.Solve(shared.Sections, op, brief.Water, cancellation);
         var strips = method.Couple(shared.Source, shared.Sections, solved, op, brief.Water, cancellation);
         shared.NeedZeroLift(strips, cancellation);
-        var envelope = EnvelopeOf(strips, strip => shared.ZeroLift[Math.Abs(strip.Eta)].Value, strip => solved.Strips[strip.J].SweepDeg);
+        var envelope = EnvelopeOf(strips, strip => shared.ZeroLift[Math.Abs(strip.Eta)].Value, strip => solved.Strips[strip.J].SweepDeg, strip => solved.Strips[strip.J].Dy);
         var screen = SectionTier.Evaluate(shared.Source, method.Settings.SectionEtas!, strips, op, brief.Water, cancellation).Cavitation;
         var leftOut = StripsLeftOut(solved, strips, 2 * method.Settings.NSpanPerHalf);
         var (state, causes) = DragStateOf(strips, PolarAt(shared.Source, strips, brief.Water, cancellation));
@@ -303,7 +307,7 @@ public sealed class WingSourceEvaluator
         Freshness.Inputs(new SessionView(shared.SourceBlake3, shared.Parsed.SourceHash, shared.Parsed.SurfaceHash!, shared.Source, null, null, false)),
         water, op, shared.Reference, method.ReconciliationTolerance, strips, 0, new RunPlatform("local", "in-process", "10.0"));
 
-    internal static WingEnvelopeReading EnvelopeOf(IReadOnlyList<StripLoad> strips, Func<StripLoad, double> zeroLift, Func<StripLoad, double> sweep)
+    internal static WingEnvelopeReading EnvelopeOf(IReadOnlyList<StripLoad> strips, Func<StripLoad, double> zeroLift, Func<StripLoad, double> sweep, Func<StripLoad, double> width)
     {
         int judged = 0, outside = 0, notJudged = 0;
         double angle = 0, peak = double.NegativeInfinity, peakEta = 0, most = 0;
@@ -325,7 +329,8 @@ public sealed class WingSourceEvaluator
             if (strip.ClLocal > peak) { peak = strip.ClLocal; peakEta = Math.Abs(strip.Eta); }
         }
         int tipSwept = seen.GroupBy(s => s.Strip.Y >= 0).Sum(half => half.OrderByDescending(s => Math.Abs(s.Strip.Eta)).TakeWhile(s => s.Inside is null || s.SweptOnly).Count(s => s.SweptOnly));
-        return new(judged, outside, notJudged, angle, peak, peakEta, most) { TipSwept = tipSwept };
+        var unjudged = seen.Where(s => s.Inside is null || s.SweptOnly).Select(s => s.Strip).ToArray();
+        return new(judged, outside, notJudged, angle, peak, peakEta, most) { TipSwept = tipSwept, UnjudgedArea = ShareOf(unjudged, strips, s => s.Chord * width(s)), UnjudgedLift = ShareOf(unjudged, strips, s => Math.Abs(s.ClLocal) * s.Chord * width(s)) };
     }
 
     /// <summary>Reads every strip at both Ncrit values. Only an upper Reynolds exceedance alone excuses a missing drag.</summary>
@@ -358,7 +363,9 @@ public sealed class WingSourceEvaluator
     }
 
     internal static WingEnvelopeReading EnvelopeOf(LatticeSolution solved, IReadOnlyList<StripLoad> strips, IReadOnlyDictionary<double, double> zeroLift) =>
-        EnvelopeOf(strips, s => zeroLift[Math.Abs(s.Eta)], s => solved.Strips[s.J].SweepDeg);
+        EnvelopeOf(strips, s => zeroLift[Math.Abs(s.Eta)], s => solved.Strips[s.J].SweepDeg, s => solved.Strips[s.J].Dy);
+
+    private static double ShareOf(IEnumerable<StripLoad> part, IEnumerable<StripLoad> whole, Func<StripLoad, double> of) => part.Sum(of) / whole.Sum(of);
 
     /// <summary>True when a strip of the wing stands at or beyond a limit of the method record: 10 degrees from zero lift, a strip lift coefficient of 1.0, or its sweep.</summary>
     internal static bool IsAtOrBeyondMethod(WingEnvelopeReading reading)
@@ -371,24 +378,25 @@ public sealed class WingSourceEvaluator
     /// The outer part of the wing when its drag is missing for one cause alone: strips below the Reynolds numbers of the section data that reach
     /// from both tips inward without a gap. Null for any other cause, for a gap, and where a station of the pressure screen would lie in them.
     /// </summary>
-    internal static WingSlowTip? SlowTipOf(byte[] source, IReadOnlyList<StripLoad> strips, WaterRecord water, Func<StripLoad, double> width, double outermostScreen, CancellationToken cancellation)
+    internal static WingSlowTip? SlowTipOf(byte[] source, IReadOnlyList<StripLoad> strips, WaterRecord water, Func<StripLoad, double> width, double outermostScreen, Func<StripLoad, bool> swept, CancellationToken cancellation)
     {
         var polar = PolarAt(source, strips, water, cancellation);
         bool Lacks(StripLoad s) => s.CdNcrit2.Value is null || s.CdNcrit4.Value is null;
         bool Slow(StripLoad s) => s.ReLocal < WingBriefCompiler.AdmittedReMin && new[] { (2, s.CdNcrit2), (4, s.CdNcrit4) }.All(c => c.Item2.Value is not null || c.Item2.UnavailableReason == "ANA-POLAR-RE-OUTSIDE" && RefusalBesideReynolds(polar, s, c.Item1) is null);
-        return strips.Where(Lacks).All(Slow) ? SlowTipOf(strips, Lacks, width, outermostScreen) : null;
+        return strips.Where(Lacks).All(Slow) ? SlowTipOf(strips, Lacks, width, outermostScreen, swept) : null;
     }
 
     /// <summary>The outer part that <paramref name="slow"/> marks, or null without one, with a gap in it, or where it holds a station of the pressure screen.</summary>
-    internal static WingSlowTip? SlowTipOf(IReadOnlyList<StripLoad> strips, Func<StripLoad, bool> slow, Func<StripLoad, double> width, double outermostScreen)
+    internal static WingSlowTip? SlowTipOf(IReadOnlyList<StripLoad> strips, Func<StripLoad, bool> slow, Func<StripLoad, double> width, double outermostScreen, Func<StripLoad, bool> swept)
     {
         var outer = strips.Where(slow).ToArray();
         if (outer.Length == 0) return null;
         foreach (var half in strips.GroupBy(s => s.Y >= 0))
             if (half.OrderByDescending(s => Math.Abs(s.Eta)).TakeWhile(slow).Count() != half.Count(slow)) return null;
         if (outer.Min(s => Math.Abs(s.Eta)) <= outermostScreen) return null;
-        double Share(Func<StripLoad, double> of) => outer.Sum(of) / strips.Sum(of);
-        return new(Share(width), Share(s => s.Chord * width(s)));
+        var unjudged = strips.Where(s => slow(s) || s.Provisional || swept(s)).ToArray();
+        double Area(StripLoad s) => s.Chord * width(s);
+        return new(ShareOf(outer, strips, width), ShareOf(outer, strips, Area)) { UnjudgedShare = Math.Max(ShareOf(unjudged, strips, Area), ShareOf(unjudged, strips, s => Math.Abs(s.ClLocal) * Area(s))) };
     }
 
     /// <summary>True when the drag is missing for one cause alone: a Reynolds number above the section data.</summary>

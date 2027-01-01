@@ -153,7 +153,7 @@ public sealed partial class StudioWorkspaceView
             .Concat(read.QuoteOpen ? [StudioCopy.WingBriefQuoteOpen] : [])
             .Concat(read.Wishes.Any(w => w.Contains("eppler", StringComparison.OrdinalIgnoreCase)) ? [StudioCopy.WingBriefNoEppler] : [])
             .Concat(read.Rounding is not null && read.Wishes.Where(w => RoundedTipWish().IsMatch(w)).ToArray() is { Length: > 0 } rounded ? [StudioCopy.WingBriefRoundedUsed(rounded)] : [])
-            .Concat(WingOutlineWords.UsedOf(read.Wishes) is { Count: > 0 } used ? [StudioCopy.WingBriefOutlineUsed(used)] : [])
+            .Concat(WingOutlineWords.UsedOf(read.Wishes) is { Count: > 0 } used ? [StudioCopy.WingBriefOutlineUsed(used, OfflineWingStrategist.PlaceOfTheEllipse(brief))] : [])
             .Concat(WingOutlineWords.GullOf(read.Wishes) is { Count: > 0 } gull ? [StudioCopy.WingBriefGullUsed(gull)] : [])
             .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).Except(WingOutlineWords.GullOf(read.Wishes)).Where(w => read.Rounding is null || !RoundedTipWish().IsMatch(w)).Select(w => WithoutReadParts(w, read)).OfType<string>().ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
 

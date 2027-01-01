@@ -26,6 +26,7 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingGull_AWingThatRisesToItsTipIsNone", DihedralIsNoGull);
         DesktopChecks.Check("WingEllipse_ARunPromotesNothingBesideTheWingOfTheWords", RunBesideTheWords);
         DesktopChecks.Check("WingGull_TheOutlineCatalogNamesNoDroopedTipSo", CatalogNames);
+        DesktopChecks.Check("WingGull_AFirstThatIsNoGullIsNotPromotedForWhoAsksForOne", GullBesideTheFirst);
         DesktopChecks.Check("WingEllipse_AnAddedSpeedIsNotCalledStated", NoStatedSpeed);
         // Two checks: together they took 65 s on a slow hosted runner, more than half of the limit of a suite.
         DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", () => TooLow("90 kg rider, 8 to 22 kn, area 800 cm2, span under 950 mm"));
@@ -82,6 +83,7 @@ internal static class StudioRecipeSizeTests
             Require(receipt.Contains(" are not in it.", StringComparison.Ordinal) && !receipt.Contains(" kn is not in it. ", StringComparison.Ordinal) || !receipt.Contains(" and 15 and ", StringComparison.Ordinal), receipt);
             Require(studio.StreamText.Contains("\"the smaller the better\"", StringComparison.Ordinal) && studio.StreamText.Contains("is not used by the recipe yet", StringComparison.Ordinal), "the wish of the area: " + studio.StreamText);
             Require(receipt.Contains("Your 10 kn is tight: this wing trims there with less than the 15 % allowance. About 870 cm² would meet the allowance in the lift method.", StringComparison.Ordinal), "his lowest speed: " + receipt);
+            Require(studio.StreamText.Contains("Among three wings it takes the place of the recipe Tapered Pocket Cruiser.", StringComparison.Ordinal), "the recipe that gave its place");
             // What the reading says of his wishes, against the wings themselves.
             string read = studio.StreamText;
             string[] sections = [.. studio.ActiveWingGoalSeek!.Candidates[0].Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.ProfileId} ({s.ThicknessRatio * 100:0.0} %)"))];
@@ -184,10 +186,10 @@ internal static class StudioRecipeSizeTests
         string analyzed = Wait(studio.ExecuteCommandAsync("/analyze")).ReceiptLine;
         WaitIdle();
         string shown = analyzed + "\n" + studio.StreamText;
-        Require(shown.Contains(line, StringComparison.Ordinal) && shown.Contains("strips at the tips, swept past 30 degrees, are not judged", StringComparison.Ordinal), $"the card: {line}\nthe verdict: {shown}");
+        Require(shown.Contains(line, StringComparison.Ordinal) && shown.Contains("are swept past 30 degrees and are not judged; their drag counts as computed.", StringComparison.Ordinal), $"the card: {line}\nthe verdict: {shown}");
         Wait(studio.ExecuteCommandAsync("/verdict --offline"));
         WaitIdle();
-        Require(studio.FindControl<TextBlock>("VerdictNotCheckedText") is { Text: { } not } && not.Contains("strips at the tips, swept past 30 degrees, are not judged", StringComparison.Ordinal), "the verdict itself does not say it");
+        Require(studio.FindControl<TextBlock>("VerdictNotCheckedText") is { Text: { } not } && not.Contains("are swept past 30 degrees and are not judged; their drag counts as computed.", StringComparison.Ordinal), "the verdict itself does not say it");
     });
 
     /// <summary>The wings that a search of an earlier build found: none has a place, none is selected, and a person may promote each by hand (Ruling 440).</summary>
@@ -270,8 +272,24 @@ internal static class StudioRecipeSizeTests
                 StudioDesktopTests.WaitIdle(controller, studio);
                 if (!ellipse) { Require(ran.MutatedGeometry, "without such a wing the first of the order is promoted: " + ran.ReceiptLine); return; }
                 Require(!ran.MutatedGeometry, "it promoted for the person: " + ran.ReceiptLine);
-                Require(studio.StreamText.Contains("Your words chose sheared-ellipse-carve, and no order holds it, so nothing is promoted for you. The button on its card takes it; /wing promote surf-droop-carve takes the first of the order.", StringComparison.Ordinal), studio.StreamText);
+                Require(studio.StreamText.Contains("Your words chose sheared-ellipse-carve, and it is not the first of the order, so nothing is promoted for you. The button on its card takes it; /wing promote surf-droop-carve takes the first.", StringComparison.Ordinal), studio.StreamText);
             });
+    }
+
+    /// <summary>A gull asked for alone: a first of the order that is no gull is not promoted for the person.</summary>
+    private static void GullBesideTheFirst()
+    {
+        var wings = new Dictionary<bool, WingGoalSeekReport>();
+        InStudio("surf, 90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm, gull wing", (studio, _) => wings[true] = studio.ActiveWingGoalSeek!);
+        InStudio("surf, 90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm", (studio, _) => wings[false] = studio.ActiveWingGoalSeek!);
+        foreach (bool asked in new[] { true, false })
+        {
+            var report = wings[asked];
+            var gull = report.Candidates.FirstOrDefault(c => c.Feasible && c.ArchFamily == ArchFamily.CrestedGull);
+            Require(gull is not null == asked, "Setup: the gull");
+            foreach (var first in report.Candidates.Where(c => c.Feasible))
+                Require(StudioWorkspaceView.BesideTheWords(report, first, report.Brief) is not null == (asked && first.ArchFamily != ArchFamily.CrestedGull), $"gull asked {asked}, first {first.CandidateSlug} {first.ArchFamily}");
+        }
     }
 
     /// <summary>The catalog of outlines prints no stored name for the arch of the recipes (Ruling 434 D2).</summary>

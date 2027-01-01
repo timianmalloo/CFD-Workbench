@@ -338,6 +338,9 @@ public sealed class OfflineWingStrategist
         return blueprints;
     }
 
+    /// <summary>The recipe that is not offered where the words bring the ellipse: the last of the three of its discipline.</summary>
+    public static string PlaceOfTheEllipse(WingDesignBrief brief) => SelectBlueprints(DisciplinePresets.ResolvePurpose(brief.Discipline).Preset.Id)[2].Title;
+
     /// <summary>The sections of the first wing that a brief gives, from root to tip, with the thickness of the recipe. A brief that states a root thickness changes it, and then it is null.</summary>
     public static (string Root, string Middle, string Tip, (double Root, double Middle, double Tip)? ThicknessPercent) SectionsOfTheFirstWing(WingDesignBrief brief)
     {

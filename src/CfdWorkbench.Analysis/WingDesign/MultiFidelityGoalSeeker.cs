@@ -675,7 +675,7 @@ public sealed class MultiFidelityGoalSeeker
             bool aboveRange = !beyond && request.OfferWithUnmetSpeed && (wd2.Value is null || wd4.Value is null) && WingSourceEvaluator.IsAboveDragRange(patched, strips, brief.Water, cancellation);
             if (aboveRange) notes.Add(new(target.SpeedKn, WingSpeedState.NoDrag));
             var slowTip = beyond || aboveRange || !request.OfferWithUnmetSpeed || wd2.Value is not null && wd4.Value is not null ? null
-                : WingSourceEvaluator.SlowTipOf(patched, strips, brief.Water, s => Loads.StripWidth(vlmRun, s), CavEtas[^1], cancellation);
+                : WingSourceEvaluator.SlowTipOf(patched, strips, brief.Water, s => Loads.StripWidth(vlmRun, s), CavEtas[^1], s => Math.Abs(solvedLattice.Strips[s.J].SweepDeg) > MethodRecord.VlmStrip.Envelope.QuarterChordSweepMaxDeg, cancellation);
             if (slowTip is not null) notes.Add(new(target.SpeedKn, WingSpeedState.NoDragBelowData, SlowTip: slowTip));
             if (beyond || aboveRange || slowTip is not null) { }
             else if (wd2.Value is not double d2 || wd4.Value is not double d4 || !(d2 > 0) || !(d4 > 0))

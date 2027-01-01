@@ -149,8 +149,8 @@ public static class StudioVerdictWords
     }
 
     /// <summary>The word that stands wherever the drag of a wing with such strips does (Ruling 435 D2); null for every other wing.</summary>
-    public static string? TipStrips(StudioVerdictPoint point) => point.Try.TipStripsNotJudged is > 0 and var count
-        ? F($"The {count} strips at the tips, swept past 30 degrees, are not judged; their drag counts as computed.") : null; // COPY-2654
+    public static string? TipStrips(StudioVerdictPoint point) => point.Try.TipsNotJudged is { } tips
+        ? F($"The tips, {100 * tips.Area:0.0} % of the area and {100 * tips.Lift:0.0} % of the lift, are swept past 30 degrees and are not judged; their drag counts as computed.") : null; // COPY-2654
 
     /// <summary>How the lowest speed is rounded; it stands behind Details beside <see cref="LowestSpeed"/>.</summary>
     public const string LowestSpeedDetail = "Lowest speed: the wing stands at the first limit it meets, 10 degrees of wing angle, 10 degrees from zero lift on a strip, or a strip lift coefficient of 1.0. Half a percent is added, and the speed is rounded up to the next 0.1 kn."; // COPY-2449

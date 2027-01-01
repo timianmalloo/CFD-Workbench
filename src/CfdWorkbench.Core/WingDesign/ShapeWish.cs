@@ -6,15 +6,15 @@ namespace CfdWorkbench.Core.WingDesign;
 internal static partial class ShapeWish
 {
     /// <summary>What turns a shape down when it stands before it in the same part of a sentence.</summary>
-    [GeneratedRegex(@"\b(?:anything\s+but|nothing\s+like|(?:do|does|did)(?:\s+not|n['’]?t)\s+(?:\w+\s+)?(?:want|need|like)|no|not|never|without|avoid\w*|less(?:\s+of)?|instead\s+of|rather\s+than|opposed\s+to|hate[ds]?|dislike[ds]?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:anything\s+but|nothing\s+like|(?:do|does|did)(?:\s+not|n['’]?t)\s+(?:\w+\s+)?(?:want|need|like)|no|not(?!\s+wait\b)|never(?!\s+had\b)|without|except|skip|drop|forget|done\s+with|avoid\w*|less(?:\s+of)?|instead\s+of|rather\s+than|opposed\s+to|hate[ds]?|dislike[ds]?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Refusal();
 
-    /// <summary>A new request behind a refusal: "to avoid ventilation use a gull wing", "not winglets but a gull wing".</summary>
-    [GeneratedRegex(@"\b(?:use|want|make|give|draw|take|try|choose|prefer|but)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>What ends a refusal: a new request ("to avoid ventilation use a gull wing") or a new noun ("less drag and a gull wing").</summary>
+    [GeneratedRegex(@"\b(?:use|want|make|give|draw|take|try|choose|prefer|but|(?:and|with)\s+(?:an?|the|my))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Request();
 
     /// <summary>What turns a shape down behind it: "is not what I want", "looks goofy", "? no".</summary>
-    [GeneratedRegex(@"^[^.,;\n]{0,40}?(?:\b(?:is|was|are|were)(?:\s+not|n['’]?t)\s+(?:what|for\s+me|wanted|needed|my)\b|\blooks?\s+(?:\w+\s+)?(?:goofy|bad|wrong|ugly|silly|awful|terrible|stupid)\b|\bhate[ds]?\b|\bdislike[ds]?\b|\bno\s+thanks?\b|\?\s*no\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[^.,;\n]{0,40}?(?:\b(?:is|was|are|were)(?:\s+not|n['’]?t)\s+(?:what|for\s+me|wanted|needed|my)\b|\blooks?\s+(?:\w+\s+)?(?:goofy|bad|wrong|ugly|silly|awful|terrible|stupid)\b|\bhate[ds]?\b|\bdislike[ds]?\b|\bno\s+thanks?\b|[?:]\s*no\b|\bmistake\b|\btoo\s+much\b|\bout\s+of\s+the\s+question\b)|^\s+on\s+my\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RefusalBehind();
 
     /// <summary>True when one of the places that <paramref name="names"/> finds is asked for.</summary>

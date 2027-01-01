@@ -32,6 +32,32 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioWing_CardPick_IsTheEnginesWing", CheckCardPickIsTheEngines);
         DesktopChecks.Check("StudioWing_ProductionReceipts_ProjectTheMeasuredValues", CheckProductionReceipts);
         DesktopChecks.Check("StudioWing_ProductionReceipts_ConfidenceBreaksATie", CheckConfidenceBreaksATie);
+        DesktopChecks.Check("StudioWing_ACouncilWithoutTheShapeOfTheWords_SaysSoFirstAndPromotesNothing", CheckShapeTheCouncilLacks);
+    }
+
+    /// <summary>The words ask for a shape that the fixed reply format does not hold: the person reads it before anything is sent, and no other shape is promoted for them.</summary>
+    private static void CheckShapeTheCouncilLacks()
+    {
+        foreach (var (words, shape) in new[] { ("sheared ellipse", "a sheared ellipse"), ("gull wing", "a gull with its crest inside the half span"), ("", "") })
+            With((controller, studio, pump, _) =>
+            {
+                var seats = new ScriptedSeats { Script = title => title.Contains("One", StringComparison.Ordinal) ? new(39, 25) : new(41, 25) };
+                int before = controller.CurrentRevisionOrdinal;
+                const string brief = "downwind, 96 kg rider, 9.5 to 19.5 kn, area 1060 cm2, span under 1100 mm";
+                if (shape.Length == 0)
+                {
+                    RunCouncilLoop(studio, controller, seats, brief);
+                    Require(studio.StreamText.Length > 0 && controller.CurrentRevisionOrdinal == before + 1, "without such words the pick is promoted: " + studio.StreamText);
+                    return;
+                }
+                var outcome = RunCouncilLoop(studio, controller, seats, brief + ", " + words, () =>
+                {
+                    string card = CardText(Shown<CouncilConsentCard>(studio));
+                    Require(seats.Asked.Count == 0 && card.Contains($"This council answers in a fixed format that cannot hold {shape} yet.", StringComparison.Ordinal), "before anything is sent: " + card);
+                });
+                Require(seats.Asked.Count > 0 && Shown<CouncilConvergenceCard>(studio).Projection.Pick is not null, "the council ran and named a pick: " + outcome.ReceiptLine);
+                Require(controller.CurrentRevisionOrdinal == before && !outcome.MutatedGeometry && outcome.ReceiptLine.Contains($"Nothing is promoted for you: your words ask for {shape}", StringComparison.Ordinal), "promoted another shape, or without a word: " + outcome.ReceiptLine);
+            });
     }
 
     private static void CheckQuorumLostInReview() => With((controller, studio, pump, _) =>
@@ -242,7 +268,7 @@ internal static partial class StudioSolveTests
     }).Where(t => !string.IsNullOrWhiteSpace(t)));
 
     /// <summary>Two evaluated seats, the session's consent given, then <c>/wing run</c>: brief, council, promote.</summary>
-    private static StudioCommandOutcome RunCouncilLoop(StudioWorkspaceView studio, WorkbenchController controller, ScriptedSeats seats)
+    private static StudioCommandOutcome RunCouncilLoop(StudioWorkspaceView studio, WorkbenchController controller, ScriptedSeats seats, string? words = null, Action? beforeSend = null)
     {
         var hub = controller.Assistant;
         hub.SaveKey(Claude, "sk-ant-council-test-key-0001");
@@ -262,8 +288,15 @@ internal static partial class StudioSolveTests
         var service = new AssistantService(hub.Credentials, hub.SettingsStore, transport);
         studio.MultiModelRigorCouncil = new MultiModelRigorCouncil(service, hub.SettingsStore, measurer: seats, options: new CouncilEngineOptions(RetryDelay: (_, _) => Task.CompletedTask));
         studio.IsCouncilSessionAutoApproveEnabled = true;
-        var outcome = Wait(studio.ExecuteCommandAsync(CouncilRun));
+        if (words is not null) Require(Wait(studio.ExecuteCommandAsync("/wing brief " + words)).Succeeded, "the brief");
+        var outcome = Wait(studio.ExecuteCommandAsync(words is null ? CouncilRun : "/wing run --structured-only"));
         StudioDesktopTests.WaitIdle(controller, studio);
+        if (beforeSend is not null)
+        {
+            beforeSend();
+            outcome = Wait(studio.ApproveCouncilConsentAsync());
+            StudioDesktopTests.WaitIdle(controller, studio);
+        }
         Require(studio.ActiveWingCouncil is not null, "the council ran: " + outcome.ReceiptLine);
         return outcome;
     }

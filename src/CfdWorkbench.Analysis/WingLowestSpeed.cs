@@ -26,9 +26,9 @@ public static class WingLowestSpeed
     /// <remarks>At a fixed shape the lift grows with the area and the square of the speed, so the area follows from the two speeds. It is an estimate, to the next 10 cm².</remarks>
     internal static WingLoadSpeed? Read(byte[] foilDslBytes, WingDesignBrief brief, CancellationToken cancellation)
     {
-        if (Knots(foilDslBytes, brief.LoadN, brief.Water.Rho, cancellation) is not { } lowest) return null;
-        double allowed = Knots(foilDslBytes, LoadAllowance * brief.LoadN, brief.Water.Rho, cancellation)!.Value;
-        return new(lowest, brief.LoadN, brief.LowestStatedKn, brief.LowestStatedKn is { } stated && lowest <= stated && allowed > stated ? 10 * Math.Ceiling(1000 * Known[Identity.Blake3(foilDslBytes)].AreaM2 * Math.Pow(allowed / stated, 2)) : null);
+        var (area, most) = Of(foilDslBytes, cancellation);
+        if (Knots(brief.LoadN, brief.Water.Rho, area, most) is not { } lowest || Knots(LoadAllowance * brief.LoadN, brief.Water.Rho, area, most) is not { } allowed) return null;
+        return new(lowest, brief.LoadN, brief.LowestStatedKn, brief.LowestStatedKn is { } stated && lowest <= stated && allowed > stated ? 10 * Math.Ceiling(1000 * area * Math.Pow(allowed / stated, 2)) : null);
     }
 
     /// <summary>The words for a tight lowest speed; null when it is none.</summary>
@@ -47,6 +47,13 @@ public static class WingLowestSpeed
     /// <remarks>The first question about a shape costs about a second, so ask off the UI thread. Another load or water on it costs nothing.</remarks>
     public static double? Knots(byte[] foilDslBytes, double loadNewtons, double waterDensity, CancellationToken cancellation = default)
     {
+        var (area, most) = Of(foilDslBytes, cancellation);
+        return Knots(loadNewtons, waterDensity, area, most);
+    }
+
+    /// <summary>The area and the largest lift coefficient of a wing. Another thread may clear what is known at any time, so a caller asks once and keeps the answer.</summary>
+    private static (double AreaM2, double MostCl) Of(byte[] foilDslBytes, CancellationToken cancellation)
+    {
         ArgumentNullException.ThrowIfNull(foilDslBytes);
         string key = Identity.Blake3(foilDslBytes);
         if (!Known.TryGetValue(key, out var wing))
@@ -57,7 +64,7 @@ public static class WingLowestSpeed
             if (Known.Count >= 64) Known.Clear();
             Known[key] = wing;
         }
-        return Knots(loadNewtons, waterDensity, wing.AreaM2, wing.MostCl);
+        return wing;
     }
 
     /// <summary>

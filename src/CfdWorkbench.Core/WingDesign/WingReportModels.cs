@@ -42,7 +42,14 @@ public sealed record WingGaveWay(WingLimitKind Kind, WingLimitRelation Relation,
 /// The strips at both tips that are swept past the limit of the lift method. They are not judged, their lift and drag stand in the totals, and
 /// the wing takes no part in an order (Rulings 435 and 438). The shares are those of the half span, of the area, and the largest of the profile drag.
 /// </summary>
-public sealed record WingTipStrips(int Count, double SpanShare, double AreaShare, double ProfileDragShare);
+public sealed record WingTipStrips(int Count, double SpanShare, double AreaShare, double ProfileDragShare)
+{
+    /// <summary>
+    /// What a tip may be: the strips that are not judged, for any reason and together, hold at most this share of the area and of the lift.
+    /// Above it the wing is outside of the lift method. The judgement of the hydrodynamics lens: with half of the tip's lift lost, the wing loses under 1.5 %.
+    /// </summary>
+    public const double MostShare = 0.03;
+}
 
 /// <summary>
 /// The lowest speed at which a wing carries its load inside every limit of the lift method (Ruling 438 D1), with that load.
@@ -62,9 +69,9 @@ public sealed record WingSpeedNote(double SpeedKn, WingSpeedState State, double?
 /// <summary>The outer part of a wing whose strips are below the Reynolds numbers of the section data at a speed: its share of the half span and of the area.</summary>
 public sealed record WingSlowTip(double SpanShare, double AreaShare)
 {
-    /// <summary>Up to this share of the area the lift stands. The judgement of the hydrodynamics lens: with half of the tip's lift lost, the wing loses under 1.5 %.</summary>
-    public const double MostAreaShare = 0.03;
-    [JsonIgnore] public bool LiftStands => AreaShare <= MostAreaShare;
+    /// <summary>The larger share, of the area or the lift, of these strips and every other that is not judged. Null in a report of an earlier build.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? UnjudgedShare { get; init; }
+    [JsonIgnore] public bool LiftStands => (UnjudgedShare ?? AreaShare) <= WingTipStrips.MostShare;
 }
 
 public sealed record WingStrategyReport(

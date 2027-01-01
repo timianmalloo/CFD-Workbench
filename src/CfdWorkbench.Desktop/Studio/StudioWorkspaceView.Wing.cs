@@ -538,9 +538,24 @@ public partial class StudioWorkspaceView
     /// The words chose another offered wing than the first of the order, so a run chooses neither for the person. The line names both and how to
     /// take each. Null where the first of the order is the only choice.
     /// </summary>
-    private static string? BesideTheWords(WingGoalSeekReport report, WingGoalSeekCandidateResult winner, WingDesignBrief? brief) =>
-        WingOutlineWords.AsksForShearedEllipse(brief?.RawUserPrompt) && report.Candidates.FirstOrDefault(c => c.Feasible && c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug) is { } chosen && chosen.CandidateSlug != winner.CandidateSlug
+    internal static string? BesideTheWords(WingGoalSeekReport report, WingGoalSeekCandidateResult winner, WingDesignBrief? brief)
+    {
+        Func<WingGoalSeekCandidateResult, bool>? asked = WingOutlineWords.AsksForShearedEllipse(brief?.RawUserPrompt) ? c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug
+            : WingArch.AsksForGull(brief?.RawUserPrompt) ? c => c.ArchFamily == ArchFamily.CrestedGull : null;
+        return asked is not null && !asked(winner) && report.Candidates.FirstOrDefault(c => c.Feasible && asked(c)) is { } chosen
             ? StudioCopy.WingRunBeside(chosen.CandidateSlug, winner.CandidateSlug) : null;
+    }
+
+    /// <summary>The shape that the words ask for and that the fixed reply format of the council does not hold; null when it lacks none. A council that writes the source of a wing can draw every shape.</summary>
+    // simplify: the format names neither the sheared ellipse nor the crested gull. Upgrade: when it does, this goes.
+    private static string? ShapeTheCouncilLacks(WingDesignBrief brief, CouncilBatchConsent consent) => consent.UsesSourceReplies ? null
+        : (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt), WingArch.AsksForGull(brief.RawUserPrompt)) switch
+        {
+            (true, true) => "a sheared ellipse or a gull with its crest inside the half span",
+            (true, false) => "a sheared ellipse",
+            (false, true) => "a gull with its crest inside the half span",
+            _ => null
+        };
 
     private StudioCommandOutcome ExecuteWingHelp(string rawCommand, Stopwatch sw)
     {
@@ -1995,7 +2010,9 @@ public partial class StudioWorkspaceView
             standsOn,
             AutoPromoteWinner: autoPromoteWinner);
 
-        if (!consent.UsesSourceReplies && autoPromoteWinner && IsCouncilSessionAutoApproveEnabled)
+        // A consent for the session does not cover this: nobody pays to learn that their shape is not among the answers.
+        string? lacks = ShapeTheCouncilLacks(brief, consent);
+        if (!consent.UsesSourceReplies && autoPromoteWinner && IsCouncilSessionAutoApproveEnabled && lacks is null)
         {
             AppendStreamEntry("slash-command", rawCommand, StudioCopy.CouncilAutoApproveSessionNotice);
             var autoTask = ApproveCouncilConsentAsync();
@@ -2040,6 +2057,7 @@ public partial class StudioWorkspaceView
             onCancel: DeclineCouncilConsent,
             initialSessionAutoApprove: IsCouncilSessionAutoApproveEnabled,
             originalTurn: brief.RawUserPrompt,
+            beforeYouSend: lacks is null ? null : StudioCopy.CouncilLacksShape(lacks),
             onSessionAutoApproveChanged: enabled => IsCouncilSessionAutoApproveEnabled = enabled,
             inSituSeatOptions: inSituOptions,
             onRebindSeats: RebindCouncilSeatsInSitu,
@@ -2331,10 +2349,11 @@ public partial class StudioWorkspaceView
         if (succeeded && !pending.Consent.UsesSourceReplies && pending.AutoPromoteWinner)
         {
             var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
-            if (winner is not null && BesideTheWords(projectedGoalSeek, winner, pending.Brief) is { } beside)
+            if (winner is not null && ShapeTheCouncilLacks(pending.Brief, pending.Consent) is { } shape)
             {
-                AppendStreamEntry("slash-command", pending.RawCommand, beside);
-                receiptLine += "\n" + beside;
+                string held = StudioCopy.CouncilPickHasAnotherShape(shape);
+                AppendStreamEntry("slash-command", pending.RawCommand, held);
+                receiptLine += "\n" + held;
             }
             else if (winner is not null)
             {

@@ -41,7 +41,7 @@ public static partial class ShearedEllipse
         return new(Math.Max(Rounded(le), leastLeading), Math.Max(Rounded(te), leastTrailing), false);
     }
 
-    [GeneratedRegex(@"\b(?:shear(?:ed)?|sheer(?:ed)?|swept(?:[\s-]+back)?|raked)[\s-]+(?:back\s+)?ellip\w*|\b(?:trailing|back|rear)[\s-]+edge\b[^.,;\n]{0,24}\bstraight(?:er)?\b|\bstraight(?:er)?\s+(?:trailing|back|rear)[\s-]+edge\b|\b(?:leading|front)[\s-]+edge\b[^.,;\n]{0,24}\b(?:more\s+(?:rake|curv\w*|sweep)|curves)\b|\bmore\s+(?:rake|curv\w*|sweep)\s+(?:on|in|at)\s+(?:the\s+)?(?:leading|front)[\s-]+edge\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:shear(?:ed)?|sheer(?:ed)?|swept(?:[\s-]+back)?|raked)[\s-]+(?:back\s+)?ellip\w*|\b(?:trailing|back|rear)[\s-]+edge\b(?!\s+(?:of|on)\s+my\b)[^.,;\n]{0,24}\bstraight(?:er)?\b|\bstraight(?:er)?\s+(?:trailing|back|rear)[\s-]+edge\b|\b(?:leading|front)[\s-]+edge\b[^.,;\n]{0,24}\b(?:more\s+(?:rake|curv\w*|sweep)|curves)\b|\bmore\s+(?:rake|curv\w*|sweep)\s+(?:on|in|at)\s+(?:the\s+)?(?:leading|front)[\s-]+edge\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Names();
 
     /// <summary>True when these words describe this outline and do not refuse it. A quotation is left out by the caller.</summary>
