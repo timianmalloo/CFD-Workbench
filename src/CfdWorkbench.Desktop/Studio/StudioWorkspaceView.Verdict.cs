@@ -67,12 +67,20 @@ public sealed partial class StudioWorkspaceView
     /// <summary>A check puts other words in the place of those that stand.</summary>
     internal void PlantNarrative(StudioAssessmentNarrative text) => narrated = narrated!.Value with { Text = text };
 
+    /// <summary>A check puts words of the assistant beside the question on the screen, as an answer does.</summary>
+    internal void PlantAssistantSummary(string text)
+    {
+        assistantSummary = (QuestionNow!, text);
+        RebuildNarrative();
+        RefreshAllSurfaces();
+    }
+
     // The question is asked for by each reader, so it is built again only when one of its sources is another object.
     private (object? Session, object? Wing, object? Document, object? Brief, object? Request, string? From, string? Words, string? Water, object? Refused) questionFrom;
     private (StudioVerdictQuestion Question, StudioStatedSpeeds Stated)? questionBuilt;
 
     /// <summary>The question on the screen, or null without a wing.</summary>
-    private StudioVerdictQuestion? QuestionNow => LocalQuestion() is not { } local ? null
+    internal StudioVerdictQuestion? QuestionNow => LocalQuestion() is not { } local ? null
         : ActiveFreshFlowBundle() is { } flow ? local.Question with { SolvedPoint = flow.ContentHash } : local.Question;
 
     private (StudioVerdictQuestion Question, StudioStatedSpeeds Stated)? LocalQuestion()
@@ -88,11 +96,11 @@ public sealed partial class StudioWorkspaceView
             string? seeded = controller.ActiveSession.RecipeStatus().PresetId;
             var brief = StandingWingBrief;
             var stated = new StudioStatedSpeeds(StatedSpeedsKn, StatedSpeedRangeKn, StatedCruiseRangeKn);
-            var question = new StudioVerdictQuestion(inspection.Authored.Binding.SourceHash, seeded, BriefDocumentHash(), brief?.BriefBlake3,
+            var question = new StudioVerdictQuestion(inspection.Authored.Binding.SourceHash, seeded, BriefAsTyped is { } asked ? FoilReq2Serializer.ComputeContentHash(asked) : null, brief?.BriefBlake3,
                 string.Join(';', brief?.StatedLimits?.Select(l => l.ToString()) ?? []),
                 string.Join('|', string.Join(',', stated.SpeedsKn.Select(v => v.ToString("R", CultureInfo.InvariantCulture))), Range(stated.Range), Range(stated.Cruise)),
-                TypedLoad() ?? StudioLocalLoad.Of(activeFoilReq), StudioLocalPoint.WaterOf(activeFoilReq),
-                brief is null ? null : (brief.DepthM, activeWingRequest?.DepthM is null ? brief.Discipline : null));   // the cards of this brief show the same one
+                TypedLoad() ?? StudioLocalLoad.Of(BriefAsTyped), StudioLocalPoint.WaterOf(BriefAsTyped),
+                brief is null ? null : (brief.DepthM, activeWingRequest?.DepthM is null && BriefAsTyped?.Water.DepthRefTag?.Kind != "@stated" ? brief.Discipline : null));   // the cards of this brief show the same one
             (questionFrom, questionBuilt) = (from, (question, stated));
             return questionBuilt;
         }
@@ -107,7 +115,7 @@ public sealed partial class StudioWorkspaceView
         {
             var snap = controller!.ActiveSession.Snapshot();
             if (snap.AcceptedId is null || snap.SourceHash != now.Question.WingHash) return null;   // the wing moved on, and its view comes after
-            return new(snap.Source, snap.AcceptedId, activeFoilReq, now.Stated) { SeedPresetId = now.Question.SeedPresetId, Load = TypedLoad(), Depth = now.Question.Depth };
+            return new(snap.Source, snap.AcceptedId, BriefAsTyped, now.Stated) { SeedPresetId = now.Question.SeedPresetId, Load = TypedLoad(), Depth = now.Question.Depth };
         }
         catch (ContractError) { return null; }
     }
@@ -211,9 +219,16 @@ public sealed partial class StudioWorkspaceView
             controller?.RecordAudit("studio", "verdict", "failed", WorkbenchAuditLogStore.ScrubSensitiveText($"{error.GetType().Name}: {error.Message}"));
             if (!ReferenceEquals(verdictRun, run)) return;
             string reason = SanitizeUserText(StudioVerdictWords.Failed((error as ContractError)?.Reason));
-            if (end.Value is null) (end, failed) = (new(null, reason), (run.Question, reason));
+            if (end.Value is { } stands)
+            {
+                // The verdict stands, and only what comes beside it is missing. It is not kept, so that /verdict tries again.
+                reason = SanitizeUserText(StudioVerdictWords.ScreensFailed((error as ContractError)?.Reason));
+                end = new(stands with { ScreensNotComputed = reason });
+                ShowVerdict(run.Question, end.Value!);
+            }
+            else (end, failed) = (new(null, reason), (run.Question, reason));
             EndVerdict(run);
-            SetUxState(StudioUxState.Error, reason);
+            if (end.Value is null) SetUxState(StudioUxState.Error, reason);
             OnStatusReported?.Invoke(new StatusReport(reason, ReportKind.Warning));
             RefreshAllSurfaces();
         }
@@ -317,12 +332,13 @@ public sealed partial class StudioWorkspaceView
         catch (ContractError) { }   // the session cannot be written now; the decision stands without its numbers
     }
 
-    /// <summary>The numbers of a decision. The point comes first: a later reader compares two of these at one speed only.</summary>
+    /// <summary>The numbers of a decision. The point comes first: a later reader compares two of these at one speed, load and water only.</summary>
     private static StudioExplainScalarFact[] LocalNumbers(StudioLocalEvaluation local) =>
     [
         .. new (string Name, double? Value, string Unit)[]
         {
-            ("Speed", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn"), ("Angle", local.AlphaDeg, "°"), ("Water temperature", local.Water?.TemperatureC, "°C"),
+            ("Speed", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn"), ("Angle", local.AlphaDeg, "°"), ("Load", local.Point?.Load?.Newtons, "N"),
+            ("Water temperature", local.Water?.TemperatureC, "°C"), ("Water density", local.Water?.Rho, "kg/m³"),
             ("Lift", local.LiftNewtons, "N"), ("Drag", local.TotalDragNewtons, "N"), ("Lowest speed", local.TakeoffKnots, "kn")
         }.Where(n => n.Value is { } v && double.IsFinite(v)).Select(n => new StudioExplainScalarFact(n.Name, n.Value!.Value, n.Unit, "local"))
     ];

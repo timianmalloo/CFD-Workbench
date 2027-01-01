@@ -317,7 +317,7 @@ internal static class StudioVerdictTests
         string same = Do(studio, "/analyze").ReceiptLine;
         Require(!same.Contains("Not compared", StringComparison.Ordinal), "one speed is compared: " + same);
         var decision = controller.ActiveSession.ReadStudioSession()!.Decisions!.Last();
-        var lines = StudioExplainBuilder.DecisionLines(decision, null, 16);
+        var lines = StudioExplainBuilder.DecisionLines(decision, null, [new("Speed", 16, "kn", "local")]);
         Require(lines.Any(l => l.StartsWith("Not compared: this wing is at 16 kn, the last decision at 13.5 kn. ", StringComparison.Ordinal)) && !lines.Any(l => l.StartsWith("Drag", StringComparison.Ordinal) || l.StartsWith("Lift", StringComparison.Ordinal)), string.Join(" / ", lines));
         var old = decision with { KeyMetrics = [new("Lift", 3000, "N", "local"), new("Drag", 40, "N", "local"), new("Glide", 30, "", "local")] };
         Require(string.Join(" / ", StudioExplainBuilder.DecisionLines(old)) == "Lift 3000 N, speed not recorded. Drag not shown: older drags could leave out a part of the wing.", string.Join(" / ", StudioExplainBuilder.DecisionLines(old)));

@@ -53,29 +53,43 @@ public partial class StudioWorkspaceView
 
     /// <summary>
     /// The compiled brief for a reader that only shows a point: the Live GPU view, the local flow, the offered answers of a solve.
-    /// Without one, or when it is older than the words, the words that stand are compiled for that reader, so no preset stands in for them.
+    /// Without one, or when it is older than the words, the brief that stands is compiled for that reader, so no preset stands in for it:
+    /// the flags of a reopened project with its words, else the words alone.
     /// </summary>
     private WingDesignBrief? StandingWingBrief
     {
         get
         {
-            if (activeWingBrief is { } compiled || string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)) return activeWingBrief;
+            if (activeWingBrief is { } compiled || (activeWingRequest is null && string.IsNullOrWhiteSpace(activeUserRawBriefPrompt))) return activeWingBrief;
             if (OpenWaterQuestion is not null) return null;
-            var key = (activeUserRawBriefPrompt, BriefDocumentHash());
+            var key = (activeUserRawBriefPrompt, BriefDocumentHash(), activeWingRequest);
             if (standingFor != key)
             {
                 standingFor = key;
-                try { standingWingBrief = WingBriefCompiler.Compile(BuildWingBriefRequest(new StudioWingBriefArgs(), StandingBrief(), activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing: true)); }
+                try { standingWingBrief = WingBriefCompiler.Compile(activeWingRequest ?? BuildWingBriefRequest(new StudioWingBriefArgs(), StandingBrief(), activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing: true)); }
                 catch (ContractError) { standingWingBrief = null; }
             }
             return standingWingBrief;
         }
     }
     private WingDesignBrief? standingWingBrief;
-    private (string? Words, string? Document) standingFor;
+    private (string? Words, string? Document, WingBriefRequest? Typed) standingFor;
 
     /// <summary>Why a command of the recipe or the council waits for a brief.</summary>
     private string NoBriefFor(string command, string never) => OpenWaterQuestion ?? (BriefIsOlder ? StudioCopy.WingBriefIsOlder(command) : never);
+
+    /// <summary>The document of the brief with the typed flags over it: what a surface shows and judges by. The words and a new reading start from <see cref="activeFoilReq"/>.</summary>
+    private FoilReq2Document? BriefAsTyped
+    {
+        get
+        {
+            if (activeFoilReq is not { } document || activeWingRequest is not { Typed: { } typed } request) return activeFoilReq;
+            if (typedBrief is not { } known || !ReferenceEquals(known.Of, document) || !ReferenceEquals(known.Request, request))
+                typedBrief = known = (document, request, TypedBrief.Over(document, typed));
+            return known.Brief;
+        }
+    }
+    private (FoilReq2Document Of, WingBriefRequest Request, FoilReq2Document Brief)? typedBrief;
 
     private string? BriefDocumentHash()
     {
@@ -1373,7 +1387,7 @@ public partial class StudioWorkspaceView
             Taper: args.Taper ?? (extracted?.Document.FindConstraint("taper") is { Quantity: { } taper } tip ? taper.Value - (IsStrict(tip) ? 0.001 : 0) : null),
             RawUserPrompt: rawUserPrompt,
             Water: StatedWater(doc?.Water))
-            { StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null,
+            { Typed = args, StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null,
                 // A flag replaces the size that it names, and the aspect ratio that follows from it.
                 StatedLimits = words?.Request?.Limits.Where(l => !(args.MaxSpanM is not null && l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio) &&
                     !(args.TargetAreaM2 is not null && l.Kind is WingLimitKind.Area or WingLimitKind.AspectRatio) && !(args.Taper is not null && l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio)).ToArray() ?? [],

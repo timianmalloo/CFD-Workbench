@@ -11,6 +11,7 @@ using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.Studio;
 
@@ -124,20 +125,20 @@ public partial class StudioWorkspaceView
             Classes = { "toolbar-wrap" },
             Children = { Note("Revisions vs brief goals", true), ExplainAt(this, "scorecard.goal-status") }
         });
-        if (controller?.Inspection == null || activeFoilReq == null)
+        if (controller?.Inspection == null || BriefAsTyped is not { } brief)
         {
             panel.Children.Add(Note("Open or seed a wing to compare revisions."));
             return;
         }
 
-        panel.Children.Add(Note(StudioExplainBuilder.DescribeBriefContext(activeFoilReq)));
+        panel.Children.Add(Note(StudioExplainBuilder.DescribeBriefContext(brief)));
         var session = controller.ActiveSession;
         int count = controller.CurrentRevisionOrdinal;
         var labels = Enumerable.Range(1, count).Select(n => $"r{n}").ToArray();
-        var targets = RevisionGoalTargets.FromFoilReq2(activeFoilReq);
+        var targets = RevisionGoalTargets.FromFoilReq2(brief);
         // The same load and water as the verdict, so that the lowest speed is one number on both (Ruling 438, AW-04).
-        var load = TypedLoad() ?? StudioLocalLoad.Of(activeFoilReq);
-        double density = StudioLocalPoint.WaterOf(activeFoilReq).Rho;
+        var load = TypedLoad() ?? StudioLocalLoad.Of(brief);
+        double density = StudioLocalPoint.WaterOf(brief).Rho;
         targets = targets with { RiderLoadNewtons = load?.Newtons };
         var pickers = new WrapPanel { Classes = { "toolbar-wrap" } };
         var output = new StackPanel();
@@ -179,6 +180,13 @@ public partial class StudioWorkspaceView
                 if (output.Parent == panel) Render();
             }
             catch (ContractError) { if (output.Parent == panel) Render(); }   // the rows say that the geometry has no readings
+            catch (Exception error)
+            {
+                // Nobody waits for this task, and a row that says "working out" would say so for ever.
+                controller?.RecordAudit("studio", "scorecard", "failed", WorkbenchAuditLogStore.ScrubSensitiveText($"{error.GetType().Name}: {error.Message}"));
+                if (cache.TryGetValue(label, out var row)) cache[label] = row with { TakeoffSpeedKnots = null, LowestSpeedNotComputed = WingLowestSpeed.Failed };
+                if (output.Parent == panel) Render();
+            }
             finally { scorecardWork--; }
         }
 
@@ -251,7 +259,7 @@ public partial class StudioWorkspaceView
                     VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
                 foreach (string notice in report.MandatoryNotices) output.Children.Add(Note(notice));
             }
-            catch (ContractError)
+            catch (Exception)
             {
                 output.Children.Add(Note("Geometry readings unavailable for this selection. Choose another revision."));
             }

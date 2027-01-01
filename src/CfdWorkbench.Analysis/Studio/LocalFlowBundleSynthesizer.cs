@@ -69,8 +69,9 @@ public static class LocalFlowBundleSynthesizer
         bool findAngle = true)
     {
         ArgumentNullException.ThrowIfNull(foilDslBytes);
-        double clampedKn = Math.Clamp(double.IsFinite(speedKnots) && speedKnots > 1.0 ? speedKnots : 16.0, 4.0, 45.0);
-        double speedMps = clampedKn * KnotsToMps;
+        // The flow is at the speed that was asked for. Another one in its place would answer a question that nobody asked.
+        if (!(double.IsFinite(speedKnots) && speedKnots > 0)) throw new ContractError("STU-LOCAL-INPUT", "The local flow needs a positive speed.");
+        double speedMps = speedKnots * KnotsToMps;
         double? depthM = depthRefMeters is { } stated && double.IsFinite(stated) ? stated : null;
         var w = water ?? WaterTable.At(18.0, 35.0);
         double q = 0.5 * w.Rho * speedMps * speedMps;
@@ -121,7 +122,7 @@ public static class LocalFlowBundleSynthesizer
         double totalLiftN = lattice.Forces.Sum(f => -f.Fx * Math.Sin(alphaRad) + f.Fz * Math.Cos(alphaRad));
         double clWing = totalLiftN / Math.Max(1.0, q * reference.SRef);
         string? notTrimmed = targetLoadNewtons is { } load && !(Math.Abs(totalLiftN - load) <= 0.01 * Math.Abs(load))
-            ? string.Create(CultureInfo.InvariantCulture, $"Not trimmed to the load: the wing lifts {totalLiftN:0} N at {clampedKn:0.0} kn and {solvedAlphaDeg:+0.0;-0.0;0.0}°, the load is {load:0} N") // COPY-2385
+            ? string.Create(CultureInfo.InvariantCulture, $"Not trimmed to the load: the wing lifts {totalLiftN:0} N at {speedKnots:0.0} kn and {solvedAlphaDeg:+0.0;-0.0;0.0}°, the load is {load:0} N") // COPY-2385
             : null;
 
         double inducedDragN = lattice.Forces.Sum(f => f.Fx * Math.Cos(alphaRad) + f.Fz * Math.Sin(alphaRad));
@@ -290,7 +291,7 @@ public static class LocalFlowBundleSynthesizer
         var spanForces = BuildSpanForceVectorsFromStrips(strips, placedPos, posEtas, q, alphaRad);
         var cavPockets = sigmaRef is { } sigma ? BuildCavitationPockets(surfaceSamples, sigma) : [];
 
-        string idSeed = $"{surfaceHash}:{clampedKn:0.00}:{solvedAlphaDeg:0.00}:{depthM:0.000}";
+        string idSeed = $"{surfaceHash}:{speedKnots:0.00}:{solvedAlphaDeg:0.00}:{depthM:0.000}";
         string contentHash = Identity.Blake3(Encoding.UTF8.GetBytes(idSeed));
         string bundleId = "local-" + contentHash[..16];
 

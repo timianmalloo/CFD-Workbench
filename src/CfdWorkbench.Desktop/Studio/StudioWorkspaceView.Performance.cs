@@ -146,7 +146,7 @@ public sealed partial class StudioWorkspaceView
             if (local.Point is { } at) lines.Add(StudioVerdictWords.Point(at, DisplayUnits));
             lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
             if (local.Screens is { } screens && StudioScreenWords.Flagged(screens, local.Point?.Load, DisplayUnits) is { } flagged) lines.Add(flagged);
-            lines.Add(takeoff + (local.Screens is null ? "" : " " + StudioScreenWords.Pressure(local.Screens, local.Point?.Load, DisplayUnits)));
+            lines.Add(takeoff + (local.Screens is null ? local.ScreensNotComputed is { } missing ? " " + missing : "" : " " + StudioScreenWords.Pressure(local.Screens, local.Point?.Load, DisplayUnits)));
             lines.Add(FormattableString.Invariant($"AR {local.AspectRatio:0.##} · span {local.SpanMeters * 1000:0} mm"));
         }
         else if (controller?.Inspection is not null) lines.Add(end.Value is null ? end.Reason : StudioVerdictWords.Replaced);
@@ -173,7 +173,7 @@ public sealed partial class StudioWorkspaceView
         if (controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault() is { } decision)
         {
             lines.Add($"Last decision · {decision.Outcome} · {decision.SelectedCandidateSlug}");
-            lines.AddRange(StudioExplainBuilder.DecisionLines(decision, FormatDecisionMetric, latestLocalEval is { Point: not null } open ? open.SpeedMps / DisciplinePresets.KnotsToMps : null));
+            lines.AddRange(StudioExplainBuilder.DecisionLines(decision, FormatDecisionMetric, latestLocalEval is { Point: not null } open ? LocalNumbers(open) : null));
         }
         var result = SessionReply(command.RawCommand, "analyze", string.Join("\n", lines), sw);
         if (command.OpenGrill)

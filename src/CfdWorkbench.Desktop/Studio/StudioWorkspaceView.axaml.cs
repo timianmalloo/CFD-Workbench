@@ -2837,7 +2837,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         var report = StudioExplainBuilder.BuildFromBytes(
             snap.Source,
             explain.Topic,
-            activeFoilReq,
+            BriefAsTyped,
             revLabel);
 
         if (!explain.ForceOffline && IsGuidedByokReady())
@@ -2940,7 +2940,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, BriefAsTyped, revLabel, LocalAtFlow(flow), DisplayUnits);
         var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, ShownProof());
         var asked = QuestionNow;
         var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
@@ -3194,7 +3194,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         string revLabel = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow), DisplayUnits);
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, BriefAsTyped, revLabel, LocalAtFlow(flow), DisplayUnits);
         // Beside a 3D result the local side is taken at the point of that run. Until it is there, and when it never comes, the row says so.
         if (flow is not null && input is { LocalGlideLd: null, LocalDragNotAssessed: null })
             input = input with { LocalDragNotAssessed = IsEstimatingAtFlow ? StudioVerdictWords.WorkingOut : "not computed" };
@@ -3222,7 +3222,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             StudioLocalEvaluation? estimate = null;
             try { estimate = StudioOrchestrator.EvaluateAt(source, flow.Provenance); }
-            catch (ContractError) { }   // the verdict then says beside the 3D result that there is no local one
+            catch (Exception) { }   // the verdict then says beside the 3D result that there is no local one; no error may leave it at "working out"
             Dispatcher.UIThread.Post(() =>
             {
                 if (localAtFlow?.FlowHash != flow.ContentHash) return;
@@ -6287,7 +6287,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshTableSurface()
     {
-        TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(activeFoilReq);
+        TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(BriefAsTyped);
         // 1. Active Slice Station Readings (prefer solved 3D OpenFOAM RANS when fresh on active revision; otherwise badge Live GPU preview explicitly per E10)
         TableSliceRows.Children.Clear();
         var freshOpenFoam = ActiveFreshFlowBundle();

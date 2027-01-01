@@ -490,6 +490,12 @@ internal static class StudioAnalysisTests
             var together = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1", beside);
             Equal(beside.GlideLd, together.LocalGlideLd, "the same point is compared");
             Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 11.7 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
+            // The verdict itself stands for a point of the same speed and angle only when its water and its depth are the same too.
+            Equal(beside.GlideLd, StudioOrchestrator.BuildNarrativeInput(beside, flow, FoilReq(), "r1").LocalGlideLd, "its own water and depth are compared");
+            var cold = WaterTable.At(4, 0);
+            foreach (var (name, other) in new[] { ("depth", flow.Provenance with { DepthRefMeters = 1.9 }), ("no depth", flow.Provenance with { DepthRefMeters = null }),
+                ("water", flow.Provenance with { WaterRhoKgPerM3 = cold.Rho, WaterPvPa = cold.Pv }), ("temperature", flow.Provenance with { WaterPvPa = cold.Pv }) })
+                Equal(null, StudioOrchestrator.BuildNarrativeInput(beside, flow with { Provenance = other }, FoilReq(), "r1").LocalGlideLd, "another " + name + " is not compared");
             var fast = flow with { Provenance = flow.Provenance with { SpeedMps = 25 * DisciplinePresets.KnotsToMps } };
             Equal(flow.MinVCritKnots, StudioOrchestrator.BuildNarrativeInput(local, fast, FoilReq(), "r1").CfdVCritKnots, "a run at the ceiling speed answers for it");
         }

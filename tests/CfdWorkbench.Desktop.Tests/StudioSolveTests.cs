@@ -894,6 +894,10 @@ internal static partial class StudioSolveTests
     {
         var curves = Pane<StudioLiveCurvesView>(studio, "LiveCurves");
         var empty = Pane<TextBlock>(studio, "LiveCurvesEmptyText");
+        // The local curve selects its own chart when the verdict arrives: at once when an earlier check of this process left it in the cache. So the pane is looked at after it.
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Pane<ToggleButton>(studio, "SidePaneRunCurvesButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(controller, studio);
         Require(!curves.IsVisible && empty.IsEffectivelyVisible && empty.Text == StudioWorkspaceView.LiveCurvesNoRun, $"before a run the pane says what shows there: '{empty.Text}'");
         double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

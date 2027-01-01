@@ -495,6 +495,9 @@ public static class StudioBriefExtractor
 
         // 5. Speed & cavitation objectives
         var objectives = baseDoc.Objectives.ToList();
+        // What Workbench derived from the speeds of the older words goes with them. A goal that the person stated stays until another one takes its place.
+        if (request.Speeds.Count > 0)
+            objectives.RemoveAll(o => o.Tag is { Kind: "@inferred", Rationale: { } why } && (why.StartsWith(RangeEnd, StringComparison.Ordinal) || why.StartsWith(RangeMiddle, StringComparison.Ordinal)));
         void Aim(string key, string comparator, double knots, string priority, FoilReqTag tag)
         {
             ReplaceOrAdd(objectives, o => o.Key == key, new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag));
@@ -535,7 +538,7 @@ public static class StudioBriefExtractor
         else if (cruises.Length < 2 && (cruises.Length == 1 && cruises[0].ToArray() is [var slow, var fast] ? new(slow.Value, fast.Value) : request.CruiseRange) is { } between && (cruises.Length == 1 || between.LowKn < between.HighKn))
         {
             Aim("cruise_speed", "~", (between.LowKn + between.HighKn) / 2, "high", new FoilReqTag("@inferred",
-                string.Create(CultureInfo.InvariantCulture, $"Middle of {between.LowKn:0.##} to {between.HighKn:0.##} kn")));
+                string.Create(CultureInfo.InvariantCulture, $"{RangeMiddle} {between.LowKn:0.##} to {between.HighKn:0.##} kn")));
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {between.LowKn:0.##} to {between.HighKn:0.##} kn"));
         }
         if (Values(WingBriefField.DropSpeed) is [var drop, ..])
@@ -602,6 +605,7 @@ public static class StudioBriefExtractor
 
     /// <summary>The rationale of a goal that is an end of the stated range of speeds. Nobody stated it as a goal.</summary>
     public const string RangeEnd = "End of the stated range";
+    private const string RangeMiddle = "Middle of";
 
     /// <summary>The rationale of a stated limit that leaves its own value out ("under 930 mm").</summary>
     public const string StrictLimit = "Strict limit";

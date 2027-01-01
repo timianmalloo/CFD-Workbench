@@ -38,6 +38,7 @@ internal static class StudioLocalPointTests
         Check("LocalPoint_DragHoldsInducedAndSection", InducedAndSection);
         Check("LocalPoint_WaterAndDepthAreTheBriefs", WaterAndDepth);
         Check("LocalPoint_EveryReasonHasWords", ReasonsHaveWords);
+        Check("LocalPoint_ATypedFlagReachesEveryReaderOfTheBrief", TypedValuesReachEveryReader);
         Check("LocalPoint_CancellationStopsTheRun", Cancels);
         Check("LocalScreens_FlaggedStandsBesideTheChecked", FlaggedBeside);
         Check("LocalScreens_FlaggedNamesCruiseFirst", FlaggedCruiseFirst);
@@ -482,5 +483,61 @@ internal static class StudioLocalPointTests
         foreach (string text in new[] { clear, gap })
             foreach (string promise in new[] { "no cavitation", "cavitation-free", "cleanly above", "safe" })
                 Equal(false, text.Contains(promise, StringComparison.OrdinalIgnoreCase), promise);
+    }
+
+    // ---- the typed flags, without a window
+
+    private const string OlderWords = "wingfoil race, 91 kg rider, 7 kg kit, 10 to 18 kn, water 22 °C, depth 47 cm, max span 951 mm, area 903 cm2, AR between 9 and 11, tip chord less than 31% of root chord";
+
+    /// <summary>
+    /// Every flag of a wing brief with every reader of its document: the targets of the scorecard, the words of the brief, the design intent, the load, the
+    /// water and the depth. A reader holds the typed value or none, and never the older one. A flag without a row makes this check red.
+    /// </summary>
+    private static void TypedValuesReachEveryReader()
+    {
+        var older = StudioBriefExtractor.ExtractFromPlainText(OlderWords).Document;
+        (string Flag, StudioWingBriefArgs Typed, string[] Old, string[] New)[] rows =
+        [
+            (nameof(StudioWingBriefArgs.Discipline), new(Discipline: "surf"), ["wingfoil-race"], ["surf"]),
+            (nameof(StudioWingBriefArgs.LoadN), new(LoadN: 777), ["91 kg", "load 961"], []),
+            (nameof(StudioWingBriefArgs.MassKg), new(MassKg: 83), ["91 kg", "load 961"], ["83 kg", "load 883"]),
+            (nameof(StudioWingBriefArgs.KitKg), new(KitKg: 12), ["load 961"], ["load 1010"]),
+            (nameof(StudioWingBriefArgs.SpeedsKn), new(SpeedsKn: [16]), ["10 kn", "18 kn"], []),
+            (nameof(StudioWingBriefArgs.DepthM), new(DepthM: 0.63), ["depth 0.47"], ["depth 0.63"]),
+            (nameof(StudioWingBriefArgs.MaxSpanM), new(MaxSpanM: 0.877), ["951", "AR 9", "AR >= 9"], ["span 877", "max span 877 mm"]),
+            (nameof(StudioWingBriefArgs.TargetAreaM2), new(TargetAreaM2: 0.0777), ["903", "AR 9", "AR >= 9"], ["area 777", "area 777 cm2"]),
+            (nameof(StudioWingBriefArgs.Taper), new(Taper: 0.44), ["taper 0.31"], ["taper 0.44"]),
+        ];
+        string[] elsewhere = [nameof(StudioWingBriefArgs.FuselageMm), nameof(StudioWingBriefArgs.TeFloorMm), nameof(StudioWingBriefArgs.AllowThinTeOverride), nameof(StudioWingBriefArgs.ThinTeOverrideReason),
+            nameof(StudioWingBriefArgs.NaturalBriefText), nameof(StudioWingBriefArgs.DefaultWater)];   // floors of the recipe, new words, and the answer to a question
+        Equal("", string.Join(", ", typeof(StudioWingBriefArgs).GetProperties().Select(p => p.Name).Except(rows.Select(r => r.Flag)).Except(elsewhere)), "flags without a row");
+
+        // One estimate for every row: without its point the narrative says what it takes from the brief, and nothing of the estimate.
+        var local = Verdict("made", TenToTwenty, older) with { Point = null };
+        Dictionary<string, string> Read(FoilReq2Document brief)
+        {
+            var t = RevisionGoalTargets.FromFoilReq2(brief);
+            return new()
+            {
+                ["scorecard"] = FormattableString.Invariant($"span {t.MaxSpanMm}; area {t.TargetAreaCm2}; AR {t.MinAspectRatio}; taper {t.Taper?.Quantity?.Value}; takeoff {t.MaxTakeoffKnots} kn; critical {t.MinVCritKnots} kn; load {t.RiderLoadNewtons:0}; depth {t.SubmergenceMeters}"),
+                ["the words of the brief"] = StudioExplainBuilder.DescribeBriefContext(brief),
+                ["the intent, the rows and the summary"] = StudioNarrativeBuilder.BuildNarrative(StudioOrchestrator.BuildNarrativeInput(local, null, brief, "r1")).FullPlainText,
+                ["the load"] = FormattableString.Invariant($"load {StudioLocalLoad.Of(brief)?.Newtons:0}"),
+                ["the depth"] = FormattableString.Invariant($"depth {StudioLocalPoint.DepthOf(new([], "r1", brief, StudioStatedSpeeds.None)).Meters}"),
+            };
+        }
+
+        bool Holds(string text, string token) => System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\d.])" + System.Text.RegularExpressions.Regex.Escape(token) + @"(?![\d.]*\d)");
+        var before = Read(older);
+        var red = new List<string>();
+        foreach (var (flag, typed, old, now) in rows)
+        {
+            foreach (string token in old.Where(t => !t.StartsWith("AR", StringComparison.Ordinal) && !before.Values.Any(text => Holds(text, t)))) red.Add($"{flag}: the older brief shows no {token}, so the row proves nothing");
+            var after = Read(TypedBrief.Over(older, typed));
+            foreach (var (reader, text) in after)
+                foreach (string token in old.Where(t => Holds(text, t))) red.Add($"{flag} x {reader}: the older {token} in \"{text}\"");
+            foreach (string token in now.Where(t => !after.Values.Any(text => Holds(text, t)))) red.Add($"{flag}: nobody shows {token}");
+        }
+        Equal("", string.Join("\n", red), "readers with an older value");
     }
 }

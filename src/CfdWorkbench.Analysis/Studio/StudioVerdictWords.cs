@@ -15,6 +15,8 @@ public static class StudioVerdictWords
     public const string Replaced = "No verdict for this command: the wing or its brief changed, or the wing was closed, before it was worked out. Type /verdict for the one that stands now."; // COPY-2356
     /// <summary>A run that ended without an answer. Without a reason of the program's own, the text names none.</summary>
     public static string Failed(string? reason) => "The local verdict could not be worked out: " + (reason is null ? "the calculation stopped with an error." : reason.Trim().TrimEnd('.') + ".") + " Type /verdict to try again."; // COPY-2357
+    /// <summary>The lift and the drag stand, and the run ended before what stands beside them.</summary>
+    public static string ScreensFailed(string? reason) => "The pressure screen could not be worked out: " + (reason is null ? "the calculation stopped with an error." : reason.Trim().TrimEnd('.') + ".") + " Type /verdict to try again."; // COPY-2357
     public const string RequestIsOlder = "Nothing was sent: the wing, its brief or the shown 3D result changed after this request was prepared. Ask again."; // COPY-2358
     public const string AnswerIsOlder = "The answer of the assistant is not shown: the wing, its brief or the shown 3D result changed after it was asked. Ask again."; // COPY-2358
     public const string NoSpeedAnswers = "No speed with an answer was found for this load in this water."; // COPY-2313
@@ -147,7 +149,7 @@ public static class StudioVerdictWords
             Flagged = flagged,
             NotChecked = assessed || flagged is not null ? SharpEdge + " " + SectionCompared : null,
             Pressure = screens?.Governing is { UsedPercent: { } used } worst ? F($"uses {used:0} % of the pressure available at {Speed(worst.SpeedKn, units)}") : null,
-            PressureNote = screens is null ? ScreensRunning : StudioScreenWords.Pressure(screens, point.Load, units),
+            PressureNote = screens is null ? local.ScreensNotComputed ?? ScreensRunning : StudioScreenWords.Pressure(screens, point.Load, units),
             PressureStatus = screens?.PressureStatus ?? "Pending",
             PressureTarget = screens is null || screens.OnlyInforms || screens.Pressure is not [{ Role: StudioSpeedRole.Cavitation or StudioSpeedRole.RangeTop or StudioSpeedRole.HighestStated } first, ..] ? null : "clear at " + Speed(first.SpeedKn, units),
             Details = details

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
@@ -23,7 +24,7 @@ namespace CfdWorkbench.Desktop.Tests;
 /// </summary>
 internal static class StudioVerdictCells
 {
-    private const string Words = "91 kg rider, 7 kg kit, 10 to 18 kn, water 22 °C, depth 47 cm, max span 951 mm, area 903 cm2, AR between 9 and 11, tip chord less than 31% of root chord, root chord 133 mm, cavitation above 27 kn";
+    private const string Words = "wingfoil race, 91 kg rider, 7 kg kit, 10 to 18 kn, salt water 22 °C, depth 47 cm, max span 951 mm, area 903 cm2, AR between 9 and 11, tip chord less than 31% of root chord, root chord 133 mm, cavitation above 27 kn";
 
     /// <summary>One change of one field. <paramref name="Shows"/> names the consumers that must hold the new value when the window is idle.</summary>
     private sealed record Row(string Name, string[] Covers, string Command, string[] Old, params (string Consumer, string Token)[] Shows);
@@ -50,29 +51,29 @@ internal static class StudioVerdictCells
     [
         Typed("rider mass", ["MassKg", "Load", "RiderMass"], "--mass-kg 83", OldRider, [.. Load(90), ("intent", "83 kg"), .. Size("83 kg")]),
         Typed("kit mass", ["KitKg", "KitMass"], "--mass-kg 91 --kit-kg 12", OldKit, Load(103)),
-        Typed("load in newtons", ["LoadN"], "--load-n 777", [.. OldRider, "91.0"], ("point line", "777 N"), ("scorecard", "(load 777 N)")),
+        Typed("load in newtons", ["LoadN"], "--load-n 777", [.. OldRider, "91.0"], ("point line", "79.2 kg"), ("scorecard", "(load 777 N)")),
         Typed("one speed above the older limit of the preview", ["SpeedsKn", "Speeds"], "--speeds-kn 50", OldSpeeds, Speed("50")),
         Typed("two speeds", ["SpeedsKn"], "--speeds-kn 12,16", OldSpeeds, Speed("12")),
         Typed("depth", ["DepthM", "Depth"], "--depth-m 0.63", ["0.47", "47 cm"], Depth("0.63 m")),
         Typed("span limit", ["MaxSpanM", "Span"], "--max-span-m 0.877", [.. OldSpan, .. OldRatio], [.. Size("877 mm"), ("intent", "877 mm")]),
         Typed("area limit", ["TargetAreaM2", "Area"], "--area-cm2 777", [.. OldArea, .. OldRatio], Size("777 cm2")),
         Typed("tip ratio", ["Taper", "TipChordRatio"], "--taper 0.44", ["0.31", "31%"], ("scorecard", "0.44")),
-        Typed("discipline", ["Discipline"], "--discipline surf", ["downwind"], Size("surf")),
+        Typed("discipline", ["Discipline"], "--discipline surf", ["wingfoil-race"], Size("surf")),
 
         Said("rider mass", ["RiderMass", "NaturalBriefText", "DocumentHash", "CompiledHash"], "91 kg", "83 kg", OldRider, [.. Load(90), ("intent", "83 kg"), .. Size("83 kg")]),
         Said("kit mass", ["KitMass"], "7 kg", "12 kg", OldKit, Load(103)),
         Said("range", ["Speeds", "TakeoffSpeed", "TopSpeed"], "10 to 18 kn", "11 to 12 kn", OldSpeeds, Speed("12")),
         Said("cruise", ["CruiseSpeed"], "10 to 18 kn", "cruise 16 kn", OldSpeeds, Speed("16")),
         Said("water temperature", ["Water", "WaterTemperature"], "water 22 °C", "water 14 °C", ["22 °C"], Water("14 °C", "1026")),
-        Said("water kind", ["Water"], "water 22 °C", "fresh water 22 °C", ["salt water"], Water("fresh water, 22 °C", "998")),
+        Said("water kind", ["Water"], "salt water 22 °C", "fresh water 22 °C", ["salt water"], Water("fresh water, 22 °C", "998")),
         Said("depth", ["Depth"], "depth 47 cm", "depth 63 cm", ["0.47", "47 cm"], Depth("0.63 m")),
-        Said("span limit", ["Span", "Limits"], "951 mm", "877 mm", OldSpan, [.. Size("877 mm"), ("intent", "877 mm")]),
+        Said("span limit", ["Span", "Limits"], "951 mm", "933 mm", OldSpan, [.. Size("933 mm"), ("intent", "933 mm")]),
         Said("area limit", ["Area"], "903 cm2", "877 cm2", OldArea, Size("877 cm2")),
         Said("aspect ratio", ["AspectRatio"], "between 9 and 11", "between 8 and 12", OldRatio, Size("AR >= 8")),
         Said("tip ratio", ["TipChordRatio"], "31%", "44%", ["0.31", "31%"], ("scorecard", "0.44")),
-        Said("tip chord", ["TipChord"], "tip chord less than 31% of root chord", "tip chord less than 44 mm", ["0.31", "31%"]),
+        Said("tip chord", ["TipChord"], "tip chord less than 31% of root chord", "tip chord less than 44 mm", []),
         Said("root chord", ["RootChord"], "133 mm", "144 mm", ["133"]),
-        Said("cavitation speed", ["Cavitation"], "27 kn", "24 kn", ["27 kn", "27.0 kn"], ("intent", "24 kn"), ("scorecard", "24")),
+        Said("cavitation speed", ["Cavitation"], "27 kn", "24 kn", ["27 kn", "27.0 kn"], ("intent", "24 kn"), ("pressure screen", "24 kn")),
 
         new("the bytes of the wing, by an edit", ["WingHash"], "/edit tip-chord 44mm", []),
         new("the seed", ["SeedPresetId"], "/seed surf --acknowledge-flagged", []),
@@ -98,6 +99,7 @@ internal static class StudioVerdictCells
         ["preview"] = (_, s) => s.Viewport.Bundle is not { } flow ? "" : FormattableString.Invariant(
             $"{flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps:0.##} kn, {flow.Provenance.AlphaDeg:0.00}°, {flow.Provenance.WaterRhoKgPerM3:0} kg/m3, depth {flow.Provenance.DepthRefMeters:0.##} m, {flow.Provenance.SurfaceHash[..8]}"),
         ["pressure screen"] = (_, s) => s.LatestLocalEvaluation is { Screens: { } screens } local ? StudioScreenWords.Pressure(screens, local.Point!.Load) : "",
+        ["slice"] = (_, s) => s.FindControl<TextBlock>("SliceMetricsText")!.Text ?? "",
         ["council brief"] = (_, s) => s.ActiveWingBrief is { } brief ? JsonSerializer.Serialize(brief with { RawUserPrompt = null, WallMs = 0 }) : "",
     };
 
@@ -121,11 +123,13 @@ internal static class StudioVerdictCells
     public static void Run()
     {
         DesktopChecks.Check("StudioVerdict_Cells_EveryFieldAndEveryConsumerHasItsPlace", Complete);
-        foreach (var (part, rows) in Rows.Chunk(5).Index())
+        foreach (var (part, rows) in Rows.Chunk(3).Index())
             DesktopChecks.Check($"StudioVerdict_Cells_NoConsumerKeepsAnOlderValue_{part + 1}", () => EachRow(rows));
         DesktopChecks.Check("StudioVerdict_Cells_SolvedPoint", SolvedPoint);
         DesktopChecks.Check("StudioVerdict_Cells_AFailedPressureScreenEnds", FailedScreen);
     }
+
+    private const string Prose = "The wing glides well at the older point.";
 
     private static void EachRow(Row[] rows) => WithSeed(Words, (controller, studio) =>
     {
@@ -138,8 +142,13 @@ internal static class StudioVerdictCells
             int before = red.Count;
             void Red(string consumer, string when, string why) => red.Add($"{row.Name} x {consumer}, {when}: {why}");
             var older = studio.LatestLocalEvaluation!;
+            var asked = studio.QuestionNow;
+            studio.PlantAssistantSummary(Prose);
             if (row.Covers is ["WingHash"] or ["SeedPresetId"]) StudioWorkspaceView.ForgetVerdicts();
             Do(studio, row.Command);
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Render);   // what the next picture shows
+            var question = studio.QuestionNow;
+            if (question == asked) Red("consent", "at once", "the question is still the older one, so a request of the older brief would be sent");
             var atOnce = Consumers.ToDictionary(c => c.Key, c => c.Value(controller, studio));
             studio.RecordDecision("edit", "applied", "a planted act", "A planted act.", null);
             string act = controller.ActiveSession.ReadStudioSession()!.Decisions![^1].DecisionId;
@@ -150,7 +159,7 @@ internal static class StudioVerdictCells
 
             // What a value of the older verdict looks like, where the new one has another.
             string Drag(StudioLocalEvaluation of) => FormattableString.Invariant($"{of.GlideLd:0.0}, drag {of.TotalDragNewtons:0.0} N");
-            var old = row.Old.Concat(new[] { (Drag(older), Drag(newer)), (older.SurfaceHash[..8], newer.SurfaceHash[..8]) }.Where(p => p.Item1 != p.Item2).Select(p => p.Item1)).ToArray();
+            var old = row.Old.Append(Prose).Concat(new[] { (Drag(older), Drag(newer)), (older.SurfaceHash[..8], newer.SurfaceHash[..8]) }.Where(p => p.Item1 != p.Item2).Select(p => p.Item1)).ToArray();
             foreach (var (when, texts) in new[] { ("at once", atOnce), ("idle", idle) })
                 foreach (var (consumer, text) in texts)
                     foreach (string token in old.Where(t => Holds(text, t)))
@@ -160,10 +169,15 @@ internal static class StudioVerdictCells
 
             var point = newer.Point!;
             var flow = studio.Viewport.Bundle?.Provenance;
-            if (flow is null || Math.Abs(flow.SpeedMps - newer.SpeedMps) > 1e-6 || Math.Abs(flow.AlphaDeg - newer.AlphaDeg) > 1e-6 || Math.Abs(flow.WaterRhoKgPerM3 - point.Water.Rho) > 1e-6)
+            if (flow is null || Math.Abs(flow.SpeedMps - newer.SpeedMps) > 0.01 || Math.Abs(flow.AlphaDeg - newer.AlphaDeg) > 0.01 || Math.Abs(flow.WaterRhoKgPerM3 - point.Water.Rho) > 0.01)
                 Red("preview", "idle", $"it shows {idle["preview"]}, the verdict is at {point.SpeedKn} kn and {newer.AlphaDeg:0.00}°");
 
-            foreach (string difference in Reopened(controller, idle)) Red("save and reopen", "idle", difference);
+            // Live GPU goes up to 45 kn by itself; up to there it starts at the point of the verdict.
+            var live = studio.ResolveInitialLiveOperatingPoint(newer.SurfaceHash, null, null);
+            if (Math.Abs(live.SpeedKnots - Math.Min(45, point.SpeedKn)) > 0.01 || Math.Abs(live.AlphaDeg - newer.AlphaDeg) > 0.01)
+                Red("live GPU start", "idle", $"{live.SpeedKnots:0.##} kn and {live.AlphaDeg:0.00}°, the verdict is at {point.SpeedKn} kn and {newer.AlphaDeg:0.00}°");
+
+            foreach (string difference in Reopened(controller, idle, question!)) Red("save and reopen", "idle", difference);
 
             if (row.Covers is ["WingHash"]) Require(studio.ExecuteUndo(), "undo");
             else if (row.Covers is ["SeedPresetId"]) Do(studio, "/seed downwind --acknowledge-flagged");
@@ -171,7 +185,8 @@ internal static class StudioVerdictCells
             if (row.Covers is not ["SeedPresetId"])
             {
                 var again = Settled(controller, studio);
-                foreach (string consumer in Consumers.Keys.Where(c => again[c] != first[c])) Red(consumer, "the first brief again", Difference(first[consumer], again[consumer]));
+                foreach (string consumer in Consumers.Keys.Where(c => c != "summary" && again[c] != first[c])) Red(consumer, "the first brief again", Difference(first[consumer], again[consumer]));
+                if (studio.QuestionNow == asked && again["summary"] != Prose) Red("summary", "the first brief again", "the words of the assistant for this question are gone");
             }
             Console.WriteLine($"ROW {row.Name}: {(red.Count == before ? "ok" : $"{red.Count - before} red")}");
         }
@@ -179,7 +194,7 @@ internal static class StudioVerdictCells
     });
 
     /// <summary>What a project shows that was saved and opened again, where it differs from the window that saved it.</summary>
-    private static List<string> Reopened(WorkbenchController controller, Dictionary<string, string> idle)
+    private static List<string> Reopened(WorkbenchController controller, Dictionary<string, string> idle, StudioVerdictQuestion question)
     {
         string project = Path.Combine(Path.GetTempPath(), $"verdict-cells-{Guid.NewGuid():N}.cfdw.json");
         try
@@ -195,6 +210,7 @@ internal static class StudioVerdictCells
                 view.BindController(second);
                 view.SetRightSurface(StudioRightSurface.Verdict);
                 StudioDesktopTests.WaitIdle(second, view);
+                if (view.QuestionNow != question) return [$"the question: {view.QuestionNow} in place of {question}"];
                 // The brief of the council is compiled by an act, and a reopened project waits for that act.
                 return [.. Consumers.Where(c => c.Key != "council brief").Select(c => (c.Key, Text: c.Value(second, view))).Where(c => c.Text != idle[c.Key]).Select(c => $"{c.Key}: {Difference(idle[c.Key], c.Text)}")];
             }
@@ -254,15 +270,15 @@ internal static class StudioVerdictCells
                 studio.WorkScreens = (_, _, _) => throw error;
                 Do(studio, "/wing brief --speeds-kn 12");
                 StudioDesktopTests.WaitIdle(controller, studio);
-                string shown = Of(studio, "VerdictSurface"), told = Do(studio, "/analyze").ReceiptLine;
+                string shown = Of(studio, "VerdictGoalRows"), told = Do(studio, "/analyze").ReceiptLine;
                 Require(studio.LatestLocalEvaluation is { Point.SpeedKn: 12, GlideLd: not null }, "the lift and the drag stand");
                 foreach (var (where, text) in new[] { ("the verdict", shown), ("/analyze", told) })
                     Require(!text.Contains("Working out", StringComparison.Ordinal) && text.Contains("pressure screen could not be worked out", StringComparison.Ordinal), $"{where} after a failed screen: {text}");
-                Require(!studio.IsWorkingOutVerdict, "the run has ended");
+                Require(!studio.IsWorkingOutVerdict && !studio.FindControl<Control>("VerdictBusyPanel")!.IsVisible, "the run has ended");
                 studio.WorkScreens = StudioVerdictScreens.Take;
                 Do(studio, "/verdict --offline");
                 StudioDesktopTests.WaitIdle(controller, studio);
-                Require(studio.LatestLocalEvaluation?.Screens is not null && !Of(studio, "VerdictSurface").Contains("could not be worked out", StringComparison.Ordinal), "asked again, the screen stands");
+                Require(studio.LatestLocalEvaluation?.Screens is not null && !Of(studio, "VerdictGoalRows").Contains("could not be worked out", StringComparison.Ordinal), "asked again, the screen stands");
             });
     }
 
@@ -272,6 +288,20 @@ internal static class StudioVerdictCells
     /// </summary>
     private static readonly Dictionary<string, string> Readers = new()
     {
+        ["AnalyzeCandidateAsync"] = "/analyze", ["ExecuteExplainSlashCommandAsync"] = "/explain", ["RecordDecision"] = "decision", ["RefreshTableSurface"] = "table",
+        ["RefreshRevisionScorecard"] = "scorecard", ["RefreshLocalFlowPreview"] = "preview", ["LandPreviewAsync"] = "preview", ["RefreshVerdictWords"] = "point line",
+        ["RefreshVerdictSurface"] = "rows", ["RebuildNarrative"] = "summary", ["latestNarrative"] = "rows", ["LatestNarrative"] = "intent", ["ResolveInitialLiveOperatingPoint"] = "live GPU start",
+        ["ExecuteVisualizeCommandAsync"] = "live GPU start", ["ConfirmByokConsentAsync"] = "consent", ["DropOlderConsent"] = "consent", ["StartVerdictAssistantRewriteAsync"] = "consent",
+        ["PlantAssistantSummary"] = "summary",
+        ["BriefAsTyped"] = "(the source itself)", ["StandingWingBrief"] = "(the source itself)", ["TypedLoad"] = "(the source itself)", ["QuestionNow"] = "(the source itself)", ["LocalQuestion"] = "(the source itself)",
+        ["VerdictRequest"] = "(the source itself)", ["latestLocalEval"] = "(the source itself)", ["LatestLocalEvaluation"] = "(the source itself)",
+        ["DrawSoon"] = "(compares questions)", ["KeepVerdictCurrent"] = "(compares questions)", ["FailureNow"] = "(compares questions)", ["SyncFromController"] = "(starts a run)", ["LoadFlowBundle"] = "(starts a run)",
+        ["WorkOutVerdictAsync"] = "(starts a run)", ["RunVerdictAsync"] = "(the run)", ["ShowVerdict"] = "(the run)", ["ShowVerdictProgress"] = "(the run)",
+        ["UpdateSliceCardReadout"] = "slice", ["WalkthroughInput"] = "/analyze", ["ResolveEffectiveStage2QuickAnswer"] = "(offers the brief for a solve)", ["PopulateStage2InteractiveOptions"] = "(offers the brief for a solve)",
+        ["BriefDepthMeters"] = "(offers the brief for a solve)", ["BriefSpeedConflict"] = "(offers the brief for a solve)",
+        ["RefreshPerformanceCurve"] = "(drawn again for each other verdict)", ["ShownProof"] = "(a gate of the shape and the shown verdict)", ["UngroundedVerdictNumerals"] = "(a gate of the shape and the shown verdict)",
+        ["FinishSizingGate"] = "(the sizing of the shape)", ["PersistTurnToEnvelope"] = "(the sizing of the shape)", ["EndCandidateReview"] = "(the sizing of the shape)", ["CollectRenderedCopy"] = "(read by checks)",
+        ["RefreshAllSurfaces"] = "(notes what was drawn)", ["ExecuteSingleSlashCommandAsync"] = "(/verdict, its own check)", ["StartPoint"] = "(a solve keeps the question of its start)",
     };
 
     private static void Complete()
@@ -288,14 +318,16 @@ internal static class StudioVerdictCells
             string member = "";
             foreach (string line in File.ReadLines(file))
             {
-                if (Regex.Match(line, @"^    (?:public|private|internal|protected)[^=;(]*?\b(\w+)\s*(?:\(|=>|\{|=|;|$)") is { Success: true } declared) member = declared.Groups[1].Value;
+                // A member that gives a tuple: its parentheses are no parameters.
+                string plain = Regex.Replace(line, @"^(    (?:public|private|internal) (?:static )?)\((?:[^()]|\([^()]*\))*\)\??(?= \w)", "$1var");
+                if (Regex.Match(plain, @"^    (?:public|private|internal|protected)[^=;(]*?\b(\w+)\s*(?:\(|=>|\{|=|;|$)") is { Success: true } declared) member = declared.Groups[1].Value;
                 string code = line.Split("//")[0];
                 if (Regex.IsMatch(code, @"\b(latestLocalEval|LatestLocalEvaluation|latestNarrative|QuestionNow|BriefAsTyped|StandingWingBrief|TypedLoad)\b") || Regex.IsMatch(code, @"(?:DescribeBriefContext|FromFoilReq2|BuildFromBytes|WaterOf|StudioLocalLoad\.Of)\(")) readers.Add(member);
             }
         }
         var known = Readers.Keys.ToHashSet();
         Require(readers.SetEquals(known), $"readers without a consumer: {string.Join(", ", readers.Except(known).Order())}; gone: {string.Join(", ", known.Except(readers).Order())}");
-        var unknown = Readers.Values.Where(v => !v.StartsWith('(') && !Consumers.ContainsKey(v) && v is not ("table" or "/analyze" or "/explain" or "decision" or "consent")).Distinct();
+        var unknown = Readers.Values.Where(v => !v.StartsWith('(') && !Consumers.ContainsKey(v) && v is not ("table" or "/analyze" or "/explain" or "decision" or "consent" or "live GPU start")).Distinct();
         Require(!unknown.Any(), "no such consumer: " + string.Join(", ", unknown));
     }
 

@@ -132,7 +132,7 @@ public static class InfeasibleParameterGriller
             : reqSpeeds;
         double takeoffKn = reqSpeeds.Length > 0 ? reqSpeeds[0] : (compSpeeds.Length > 0 ? compSpeeds[0] : 10.0);
         double topKn = compSpeeds.Length > 1 ? compSpeeds[^1] : (reqSpeeds.Length > 1 ? reqSpeeds[^1] : Math.Max(takeoffKn + 8.0, 20.0));
-        if (topKn <= takeoffKn + 1.0)
+        if (topKn < takeoffKn + 2.0)   // the cruise lies at least 1 kn inside both
             topKn = Math.Max(takeoffKn + 6.0, reqSpeeds.Length > 1 ? reqSpeeds[^1] : 20.0);
         double cruiseKn = compSpeeds.Length > 2
             ? Math.Clamp(compSpeeds[compSpeeds.Length / 2], takeoffKn, topKn)
@@ -712,7 +712,7 @@ public static class InfeasibleParameterGriller
                     takeoffKn = nextTakeoff;
                     break;
                 case InfeasibleParameterKind.TopSpeedKnots:
-                    double nextTop = Math.Clamp(choice.ChosenValue, takeoffKn + 1.5, 45.0);
+                    double nextTop = Math.Clamp(choice.ChosenValue, takeoffKn + 1.5, Math.Max(45.0, takeoffKn + 1.5));
                     if (Math.Abs(nextTop - topKn) >= 0.1)
                         diffs.Add($"Top speed: {Fmt(topKn, "0.#")} kn → {Fmt(nextTop, "0.#")} kn");
                     topKn = nextTop;
@@ -815,7 +815,7 @@ public static class InfeasibleParameterGriller
                 if (targets.MinVCritKnots is { } customTop && extracted.SummaryParts.Any(s => s.Contains("cavitation", StringComparison.OrdinalIgnoreCase) || s.Contains("top", StringComparison.OrdinalIgnoreCase) || s.StartsWith("speed ", StringComparison.OrdinalIgnoreCase)))
                 {
                     diffs.Add($"Top speed (Other): {Fmt(topKn, "0.#")} kn → {Fmt(customTop, "0.#")} kn");
-                    topKn = Math.Clamp(customTop, takeoffKn + 1.5, 45.0);
+                    topKn = Math.Clamp(customTop, takeoffKn + 1.5, Math.Max(45.0, takeoffKn + 1.5));
                 }
                 if (extracted.Document.Rider.Find("mass") is { Tag.Kind: "@stated", Quantity: { } mQty } && mQty.TryToKg(out double customKg) && Math.Abs(customKg - riderKg) >= 0.5)
                 {
@@ -856,7 +856,7 @@ public static class InfeasibleParameterGriller
             diffs.Add($"Custom criteria: \"{combinedCustomText}\"");
         }
 
-        if (topKn <= takeoffKn + 1.0)
+        if (topKn < takeoffKn + 2.0)   // the cruise lies at least 1 kn inside both
             topKn = takeoffKn + 4.0;
         cruiseKn = Math.Round(Math.Clamp(cruiseKn, takeoffKn + 1.0, topKn - 1.0), 1);
 
