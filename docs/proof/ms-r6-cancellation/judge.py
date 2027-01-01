@@ -9,10 +9,13 @@ Only GO ON allows a next solve; every other outcome, a refusal too, ends the ser
 """
 
 from csv import DictReader, DictWriter
+import io
 from datetime import datetime, timezone
 import json
 import math
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -23,24 +26,37 @@ TABLE, SERIES, MESHES = HERE / "results.csv", HERE / "series.csv", HERE / "meshe
 LEVELS = {"coarse": "1", "medium": "1.15", "fine": "1.3225"}  # the refinement of each, as meshes.tsv writes it
 MESH_NAME = {"example": "example", "wider-root": "wider-root-140"}  # the wing's name in meshes.tsv
 POSITIVE, CREEP, YPLUS = ("cl", "cd"), ("cl_creep", "cd_creep"), {"yplus_p95": 1.0, "yplus_max": 2.0}
-FIELDS = ("wing", "level", "run", "cells", "gate", *YPLUS, "iterations", "capped", "state", *POSITIVE, *CREEP)
+SOURCE = {"example": "373a939f589354724f8b0a58d5c3707562831fe3fc0caf356a0990708c2bda64",  # SHA-256 of the two .foil files
+          "wider-root": "16528ace6565eae3a5c3a3f4bcfc54af9dbec687f8cd388997ba87ed622d1ad9"}
+CASE = {"speed": 7.0, "alpha": 3.0, "temperature": 15.0, "salinity": 35.16504, "mesher": "structured",
+        "scheme": "SpalartAllmaras; bounded Gauss linearUpwind grad(U); bounded Gauss upwind; Gauss linear corrected; corrected",
+        "first_cell": 1.4e-6, "cl_band": 6e-5, "cd_band": 1.2e-5}  # README, section 2; first_cell before the refinement
+FIELDS = ("wing", "level", "run", "source", *CASE, "cells", "gate", *YPLUS, "iterations", "capped", "state", *POSITIVE, *CREEP)
 OUTCOME = ("wing", "level", "run", "utc", "outcome", "reason")
-LIMIT, BANDS = 4000, {"clHalfBandCap": 6e-5, "cdHalfBandCap": 1.2e-5}
+GOOD_END = ("CANCELS", "CANNOT TELL", "DOES NOT CANCEL")
+LIMIT = 4000
 SHARE, SAFETY, BAR = 0.5, 3.0, 4.0  # half of the mean step of the two wings; the factor of FR-086; today's bar in per cent of drag
 
 
 def read(path, fields):
-    with open(path, newline="", encoding="utf-8") as stream:
-        table = DictReader(stream)
-        rows = list(table)
+    whole = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    table = DictReader(io.StringIO(whole[:whole.rfind("\n") + 1], newline=""))  # a last line without its end is a write that broke off: no row
+    rows = list(table)
     if tuple(table.fieldnames or ()) != fields or any(None in r or None in r.values() for r in rows):
         raise Refused("TABLE-SHAPE", f"{path.name} has other columns, or a row that is short or long")
     return rows
 
 
 def append(path, fields, row):
-    with open(path, "a", newline="", encoding="utf-8") as stream:
-        DictWriter(stream, fields, lineterminator="\n").writerow(row)
+    """The whole table with one row more, in a file beside it that then takes its name."""
+    rows, part = read(path, fields), path.with_name(path.name + ".part")
+    with open(part, "w", newline="", encoding="utf-8") as stream:
+        out = DictWriter(stream, fields, lineterminator="\n")
+        out.writeheader()
+        out.writerows([*rows, row])
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(part, path)
 
 
 def mesh_cells():
@@ -58,9 +74,21 @@ def number(row, field):
     return value
 
 
+def same(text, wanted):
+    if isinstance(wanted, str):
+        return text == wanted
+    try:
+        return math.isclose(float(text), wanted, rel_tol=1e-9)
+    except ValueError:
+        return False
+
+
 def usable(row, cells):
     """The figures of one run, or the name of what is wrong with it."""
     who = f"{row['wing']} {row['level']}"
+    for field, wanted in {"source": SOURCE[row["wing"]], **CASE}.items():
+        if not same(row[field], wanted):
+            raise Refused("OTHER-CASE", f"{who}: {field} is '{row[field]}', and the rule has {wanted}")
     if row["gate"] != "passed":
         raise Refused("MESH-REFUSED", f"{who}: the mesh gate says '{row['gate']}'")
     if row["capped"] != "false" or not 0 < number(row, "iterations") < LIMIT:
@@ -109,7 +137,28 @@ def pair(one, two, low, high):
     return e1, e2, abs(e1 - e2), noise, ratio, bars
 
 
-def verdict(rows, wing, say=print):
+def agree(rows, series, wing):
+    """Each run of the wing has its line in the series, and no line is a bad end or an end before the last."""
+    mine = [s for s in series if s["wing"] == wing]
+    for s in mine:
+        if s["outcome"] != "GO ON" and not (s is mine[-1] and s["outcome"] in GOOD_END):
+            raise Refused("ENDED-BADLY", f"{wing} {s['level']} stands in series.csv as {s['outcome']}")
+    if [(s["level"], s["run"]) for s in mine] != [(r["level"], r["run"]) for r in rows if r["wing"] == wing]:
+        raise Refused("TABLES-DISAGREE", f"results.csv and series.csv do not hold the same runs of {wing}")
+    return mine[-1]["outcome"] if mine else None
+
+
+def verdict(rows, series, wing, say=print):
+    """The verdict of the two tables as they stand: a level that ended badly earns none, whatever its figures are."""
+    runs_of(rows, wing)
+    ended = agree(rows, series, wing)
+    outcome, reason = weighed(rows, wing, say)
+    if ended in GOOD_END and ended != outcome:
+        raise Refused("TABLES-DISAGREE", f"series.csv says {ended} and the figures {outcome}")
+    return outcome, reason
+
+
+def weighed(rows, wing, say=print):
     """Takes the rows as they stand in the table, so that nobody can weigh figures that were not checked. Returns (outcome, reason)."""
     one, two = runs_of(rows, "example", whole=True), runs_of(rows, wing)
     if wing == "example":
@@ -153,15 +202,32 @@ def may(rows, series, wing, level):
         raise Refused("ALREADY-SOLVED", f"{wing} {level}")
     if [s["level"] for s in mine] != before:
         raise Refused("LEVEL-BEFORE-MISSING", f"{wing} {level} needs {', '.join(before) or 'nothing'} and has {', '.join(s['level'] for s in mine) or 'nothing'}")
-    solved = [r["level"] for r in rows if r["wing"] == wing]
-    if solved != before:
-        raise Refused("TABLES-DISAGREE", f"results.csv holds {', '.join(solved) or 'nothing'} for {wing}")
+    agree(rows, series, wing)
     if before:
-        outcome, reason = verdict(rows, wing, lambda text: None)
+        outcome, reason = verdict(rows, series, wing, lambda text: None)
         if outcome != "GO ON":
             raise Refused("TABLES-DISAGREE", f"series.csv says GO ON and the judge {outcome}, {reason}")
     else:
         runs_of(rows, "example", whole=True)
+
+
+def case_of(case, run_id, recorded):
+    """What was solved, as the saved project and the case folder of the run state it."""
+    saved = json.loads((case / "case.cfdw.json").read_text(encoding="utf-8"))
+    run = next(r for r in saved["cfd"]["runs"] if r["runId"] == run_id)
+    folder = case / "runs/runs" / run["runKey"]
+    mesh, schemes, model = ((folder / name).read_text(encoding="utf-8") for name in ("system/structuredMeshDict", "system/fvSchemes", "constant/turbulenceProperties"))
+
+    def said(text, pattern):
+        found = re.findall(pattern, text, re.M | re.S)
+        return found[0] if len(found) == 1 else "not recorded"
+
+    scheme = "; ".join((said(model, r"^\s*RASModel\s+(\w+);"), said(schemes, r"^\s*div\(phi,U\)\s+([^;]+);"), said(schemes, r"^\s*div\(phi,nuTilda\)\s+([^;]+);"),
+                        said(schemes, r"laplacianSchemes\s*\{\s*default\s+([^;]+);\s*\}"), said(schemes, r"snGradSchemes\s*\{\s*default\s+([^;]+);\s*\}")))
+    return {"source": next(a["sourceId"] for a in saved["accepted"] if a["id"] == run["inputs"]["acceptedId"]),
+            "speed": run["op"]["speed"], "alpha": run["op"]["alphaDeg"], "temperature": run["water"]["temperatureC"], "salinity": run["water"]["salinityGPerKg"],
+            "mesher": "structured", "scheme": scheme, "first_cell": said(mesh, r"^\s*firstLayerHeight\s+([^;]+);"),
+            "cl_band": recorded.get("clHalfBandCap"), "cd_band": recorded.get("cdHalfBandCap")}
 
 
 def row_of(wing, level, case):
@@ -169,16 +235,12 @@ def row_of(wing, level, case):
     done = subprocess.run([sys.executable, str(HERE.parent / "fr084-angles" / "summary.py"), str(case)], capture_output=True, text=True, encoding="utf-8")
     try:
         s = json.loads(done.stdout)
-        recorded = json.loads((Path(case) / "run.json").read_text(encoding="utf-8")).get("residualSummary") or {}
-    except (OSError, ValueError) as e:
-        raise Refused("NO-RUN-RECORD", f"{wing} {level}: the run left no readable record") from e
-    if not s["runId"]:
-        raise Refused("NO-RUN-RECORD", f"{wing} {level}: the record has no run id")
-    for name, band in BANDS.items():
-        if recorded.get(name) not in (None, band):
-            raise Refused("OTHER-BANDS", f"{wing} {level}: {name} is {recorded[name]}, not {band}")
+        record = json.loads((Path(case) / "run.json").read_text(encoding="utf-8"))
+        about = case_of(Path(case), record["runId"], record.get("residualSummary") or {})
+    except (OSError, ValueError, KeyError, TypeError, StopIteration) as e:
+        raise Refused("NO-RUN-RECORD", f"{wing} {level}: the run left no readable record of itself and its case") from e
     word = {True: "true", False: "false"}
-    row = {"wing": wing, "level": level, "run": s["runId"], "cells": s["cells"], "gate": {True: "passed", False: "failed"}.get(s["gatePassed"]),
+    row = {"wing": wing, "level": level, "run": s["runId"], **about, "cells": s["cells"], "gate": {True: "passed", False: "failed"}.get(s["gatePassed"]),
            "yplus_p95": s["yPlusP95"], "yplus_max": s["yPlusMax"], "iterations": s["stopIteration"], "capped": word.get(s["ranToLimit"]),
            "state": (s["label"] or "no label").split(":")[0], "cl": s["cl"], "cd": s["cd"], "cl_creep": s["clDriftToCome"], "cd_creep": s["cdDriftToCome"]}
     return {k: "not recorded" if v is None else str(v) for k, v in row.items()}
@@ -186,21 +248,29 @@ def row_of(wing, level, case):
 
 def close(wing, level, case, code, table=TABLE, series=SERIES):
     """Every ended solve gets one line of series.csv, also one that left nothing. Returns the outcome."""
-    row = {}
+    row, ill = {"run": "none"}, None
     try:
-        may(read(table, FIELDS), read(series, OUTCOME), wing, level)
+        row = row_of(wing, level, case)
+    except Refused as e:
+        ill = e
+    try:
+        rows, lines = read(table, FIELDS), read(series, OUTCOME)
+        known = row in rows and not any(s["run"] == row["run"] for s in lines)  # the run was written, and its line of the series broke off
+        may([r for r in rows if not (known and r == row)], lines, wing, level)
     except Refused as e:
         print(f"REFUSED {e}; nothing was recorded")
         return None
     try:
-        row = row_of(wing, level, case)
-        append(table, FIELDS, row)
+        if ill:
+            raise ill
+        if not known:
+            append(table, FIELDS, row)
         if code != "0":
             raise Refused("SOLVE-FAILED", f"{wing} {level}: the command line ended with {code}; gate {row['gate']}, label '{row['state']}'")
-        outcome, reason = verdict(read(table, FIELDS), wing)
+        outcome, reason = weighed(read(table, FIELDS), wing)
     except Refused as e:
         outcome, reason = f"REFUSED {e.args[0]}", e.args[1]
-    append(series, OUTCOME, {"wing": wing, "level": level, "run": row.get("run", "none"), "utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "outcome": outcome, "reason": reason})
+    append(series, OUTCOME, {"wing": wing, "level": level, "run": row["run"], "utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "outcome": outcome, "reason": reason})
     print(f"{wing} {level}: {outcome} ({reason})")
     return outcome
 
@@ -211,9 +281,9 @@ def main(words):
             may(read(TABLE, FIELDS), read(SERIES, OUTCOME), *words[1:])
             print(f"{words[1]} {words[2]} may be solved")
         elif words[:1] == ["close"] and len(words) == 5:
-            return 0 if close(*words[1:]) in ("GO ON", "CANCELS", "CANNOT TELL", "DOES NOT CANCEL") else 3
+            return 0 if close(*words[1:]) in ("GO ON", *GOOD_END) else 3
         elif len(words) == 1:
-            outcome, reason = verdict(read(TABLE, FIELDS), words[0])
+            outcome, reason = verdict(read(TABLE, FIELDS), read(SERIES, OUTCOME), words[0])
             print(f"VERDICT: {outcome} ({reason})")
         else:
             print(__doc__)

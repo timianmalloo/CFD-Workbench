@@ -37,7 +37,7 @@ The bar is 3 × (step of the difference + creep) / (ratio^p - 1), with the safet
 Both wings at 7 m/s and 3 degrees, salt water of 15 °C, refinement 1, 1.15 and 1.3225, the bands and the limit of 4000 iterations of FR-086, Spalart-Allmaras, fully turbulent. The code is that of FR-086, 7b8f4d62, for the second wing too. The first cell centre is 1.40 um on the coarse mesh only: the mesher divides it by the refinement (`StructuredWingMesh.cs:238` of that code), so it is 1.400, 1.217 and 1.059 um.
 
 **A solve is usable** when the mesh gate passes, y+ is at most 1 (p95) and 2 (max), and the run is Converged without reaching the limit. If one is not, the study stops and says so.
-**A verdict exists only for a complete, ordered and unique set of finite figures of usable runs,** the example's three and the second wing's first two or all three, each on the mesh of section 4. Anything else is a refusal with a name (`judge.py`), and never one of the outcomes below. What the record of a run leaves out is refused too. No solve is repeated with wider bands or another limit.
+**A verdict exists only for a complete, ordered and unique set of finite figures of usable runs,** the example's three and the second wing's first two or all three, each on the mesh of section 4. Anything else is a refusal with a name (`judge.py`), and never one of the outcomes below. What the record of a run leaves out is refused too. **The case is checked as well as the figures:** the SHA-256 of the wing's file, the speed, the angle, the water, the mesher, the schemes, the first cell and the two bands of each run must be those of this section. For the example they are taken from the note of FR-086 and its code, since its run folders are gone. No solve is repeated with wider bands or another limit.
 
 **The quantities,** between a coarser mesh and a finer one:
 
@@ -106,8 +106,9 @@ Skewness and the other limits of the gate are judged by the pipeline before each
 
 `run.sh <out> wider-root <level>` runs one. It holds `SOLVER-BUSY` while it runs and starts at once or not at all.
 
-- **It refuses a program that was not built from 7b8f4d62.** A clean tree does not show that, since an older program can lie in it. `program.py` asks each of the four product assemblies: the commit in its build stamp, and the SHA-256 of every source file in its symbol file, against the tree as it stands. Not covered: the packages of others, and the OpenFOAM installation.
-- **Any bad end is the end of the series.** Each ended solve gets one line in `series.csv`: a refused mesh, a capped run, a solve that left nothing, and each verdict. Only "go on" lets the next level start. To open an ended series again takes a dated note here.
+- **It refuses a program that was not built from 7b8f4d62.** A clean tree does not show that, since an older program can lie in it. `program.py` asks each of the four product assemblies: the commit in its build stamp, and the SHA-256 of every source file in its symbol file, against the tree as it stands. It finds a stale build and not a forgery. Not covered: the packages of others, and the OpenFOAM installation.
+- **Any bad end is the end of the series.** Each ended solve gets one line in `series.csv`: a refused mesh, a capped run, a solve that left nothing, and each verdict. Only "go on" lets the next level start. To open an ended series again takes a dated note here. A level that ended badly earns no verdict later, whatever its figures are: the judge reads both tables each time.
+- **A write that breaks off counts as not written.** The tables and `run.json` are written beside their place and then renamed. After taking the lock the runner asks again if the level is still to be solved.
 - **`--dry` meets every refusal of a real start,** with the same exit, and then prints the command and what it leaves to the program's own defaults.
 
 | Piece | Expected | At most, at 4000 iterations | Then |
@@ -128,6 +129,7 @@ A reader of another model (GPT, "Astra") blocked the judge of 142951510. No solv
 | Under `python -O` a capped run and a doubled level gave CANCELS too: the checks were assertions | No check is an assertion |
 | After a refused mesh, a capped run or "does not cancel" the next solve could start | `series.csv`, and the judge is asked before each start |
 | The program was known only by its source tree | `program.py` |
+| *Second read, of 6215a7418:* a record of another wing, speed or mesher with the right number of cells was taken; a fine run that had failed could still earn CANCELS when the judge was asked again; a line cut short after "GO ON" let the next solve start; two callers could solve one level twice | The case is compared field by field; both tables are read; renamed files; a second look under the lock |
 | The bar had no stated denominator, and the text said "never under 4 %" where the table gives 3.94 % | Section 2 and section 1. The sentence of section 3 that may be said also spoke of a share of the difference; it now speaks of a share of drag |
 
 The plants were run on the old judge first. Without `-O` three of the six gave CANCELS, one fell over and two were stopped by an assertion. With `-O` five gave CANCELS and one fell over. A stale program passed the old `run.sh --dry`.

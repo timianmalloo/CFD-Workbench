@@ -41,11 +41,16 @@ def second(steps=(1, 1), creep=1.0):
     top = float(EXAMPLE[2]["cd"])
     share = {"fine": 0, "medium": steps[0], "coarse": steps[1]}
     return [{**r, "wing": WING, "run": "feed000" + str(i), "cells": str(CELLS["wider-root-140", judge.LEVELS[r["level"]]]),
-             "cd": repr(top + 5e-4 + share[r["level"]] * (float(r["cd"]) - top)), "cd_creep": repr(creep * float(r["cd_creep"]))} for i, r in enumerate(EXAMPLE)]
+             "source": judge.SOURCE[WING], "cd": repr(top + 5e-4 + share[r["level"]] * (float(r["cd"]) - top)), "cd_creep": repr(creep * float(r["cd_creep"]))} for i, r in enumerate(EXAMPLE)]
 
 
 def of(two, one=EXAMPLE, said=lambda text: None):
-    return judge.verdict(one + two, WING, said)[0]
+    return judge.verdict(one + two, good(two), WING, said)[0]
+
+
+def good(two, last="GO ON"):
+    """The lines of series.csv that belong to these runs."""
+    return [dict(wing=WING, level=r["level"], run=r["run"], utc="", outcome="GO ON" if r is not two[-1] else last, reason="") for r in two]
 
 
 def put(at, **change):
@@ -61,7 +66,7 @@ def judged():
             ("no error, seen at the medium level already", second((0, 0))[:2], "DOES NOT CANCEL"),
             ("the same error, two levels", second()[:2], "GO ON"), ("one level", second()[:1], "GO ON")):
         expect(name, wanted, lambda: of(two))
-    grows = judge.verdict(EXAMPLE + second((2, 1.343), 0.1), WING, lambda text: None)
+    grows = judge.verdict(EXAMPLE + second((2, 1.343), 0.1), good(second()), WING, lambda text: None)
     expect("the difference moves on the finer step only", "the difference moves more on the finer step than on the coarser one", lambda: grows[1])
 
 
@@ -84,13 +89,29 @@ def refused():
     expect("one run at two levels", "DUPLICATE-RUN", lambda: of(put("medium", run="feed0000")))
     expect("a run of the example as the second wing's", "DUPLICATE-RUN", lambda: of(put("medium", run=EXAMPLE[1]["run"])))
     expect("a level of another name", "UNKNOWN-LEVEL", lambda: of(put("fine", level="finest")))
-    expect("another wing", "UNKNOWN-WING", lambda: judge.verdict(EXAMPLE, "tapered", lambda text: None))
+    expect("another wing", "UNKNOWN-WING", lambda: judge.verdict(EXAMPLE, [], "tapered", lambda text: None))
     for bad in ("true", "True", "", "not recorded"):
         expect(f"capped '{bad}' at the medium level", "RUN-CAPPED", lambda: of(put("medium", capped=bad)))
     expect("4,000 iterations and no cap stated", "RUN-CAPPED", lambda: of(put("medium", iterations="4000")))
     expect("a refused mesh", "MESH-REFUSED", lambda: of(put("coarse", gate="failed")[:1]))
     expect("another label", "RUN-NOT-USABLE", lambda: of(put("medium", state="Completed")))
     expect("y+ over its limit", "Y-PLUS", lambda: of(put("fine", yplus_max="2.01")))
+    for field, other in (("source", judge.SOURCE["example"]), ("speed", "7.5"), ("alpha", "2"), ("temperature", "20"), ("salinity", "0"), ("mesher", "gmsh"),
+                         ("scheme", judge.CASE["scheme"].replace("corrected", "limited corrected 0.5", 1)), ("first_cell", "1.15e-06"), ("cl_band", "0.001"), ("cd_band", "0.0002")):
+        expect(f"another {field}", "OTHER-CASE", lambda: of(put("medium", **{field: other})))
+        for none in ("", "not recorded", "nan"):
+            expect(f"{field} '{none}'", "OTHER-CASE", lambda: of(put("medium", **{field: none})))
+    expect("the example at another speed", "OTHER-CASE", lambda: of(second(), [EXAMPLE[0], {**EXAMPLE[1], "speed": "8"}, EXAMPLE[2]]))
+    three = second()
+    ask = lambda lines: judge.verdict(EXAMPLE + three, lines, WING, lambda text: None)[0]
+    expect("a verdict asked again", "CANCELS", lambda: ask(good(three, "CANCELS")))
+    expect("a fine run that the series refused", "ENDED-BADLY", lambda: ask(good(three, "REFUSED SOLVE-FAILED")))
+    expect("a medium run that the series refused", "ENDED-BADLY", lambda: ask([{**s, "outcome": "REFUSED RUN-CAPPED"} if s["level"] == "medium" else s for s in good(three)]))
+    expect("a word that is no outcome", "ENDED-BADLY", lambda: ask(good(three, "CANCEL")))
+    expect("a medium level where the series had ended", "ENDED-BADLY", lambda: ask([{**s, "outcome": "DOES NOT CANCEL"} if s["level"] == "medium" else s for s in good(three)]))
+    expect("three runs and no line", "TABLES-DISAGREE", lambda: ask([]))
+    expect("a line of another run", "TABLES-DISAGREE", lambda: ask([{**s, "run": "feed0009"} for s in good(three)]))
+    expect("another end than the figures give", "TABLES-DISAGREE", lambda: ask(good(three, "CANNOT TELL")))
     expect("another mesh", "OTHER-MESH", lambda: of(put("fine", cells="11679804")))
 
 
@@ -105,8 +126,58 @@ def record(folder, level, **change):
         "runId": r["run"], "state": "Completed", "convergedLabel": r["state"] + ": planted", "resources": {"cells": int(r["cells"])},
         "meshGate": {"passed": r["gate"] == "passed", "yPlusP95": float(r["yplus_p95"]), "yPlusMax": float(r["yplus_max"])},
         "residualSummary": {"clWindowMean": float(r["cl"]), "cdWindowMean": float(r["cd"]), "clDriftToCome": float(r["cl_creep"]), "cdDriftToCome": float(r["cd_creep"]),
-                            "ranToIterationLimit": r["capped"] == "true", "clHalfBandCap": r.get("band", 6e-5), "cdHalfBandCap": 1.2e-5}}))
+                            "ranToIterationLimit": r["capped"] == "true", "clHalfBandCap": float(r["cl_band"]), "cdHalfBandCap": float(r["cd_band"])}}))
+    (case / "case.cfdw.json").write_text(json.dumps({"accepted": [{"id": "a", "sourceId": r["source"]}], "cfd": {"runs": [{
+        "runId": r["run"], "runKey": "key", "inputs": {"acceptedId": "a"}, "water": {"temperatureC": float(r["temperature"]), "salinityGPerKg": float(r["salinity"])},
+        "op": {"speed": float(r["speed"]), "alphaDeg": float(r["alpha"])}}]}}))
+    for name, text in {"system/structuredMeshDict": f"firstLayerHeight {r['first_cell']};\n", "constant/turbulenceProperties": "RASModel SpalartAllmaras;\n", "system/fvSchemes": SCHEMES}.items():
+        path = case / "runs/runs/key" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
     return case
+
+
+SCHEMES = """divSchemes
+{
+    div(phi,U)          bounded Gauss linearUpwind grad(U);
+    div(phi,nuTilda)    bounded Gauss upwind;
+}
+laplacianSchemes
+{
+    default             Gauss linear corrected;
+}
+snGradSchemes
+{
+    default             corrected;
+}
+"""
+
+
+def torn():
+    """A write that broke off counts as no row, and the step can be closed again."""
+    with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+        table, lines = Path(tmp) / "results.csv", Path(tmp) / "series.csv"
+        table.write_text(",".join(judge.FIELDS) + "\n")
+        for r in EXAMPLE:
+            judge.append(table, judge.FIELDS, r)
+        lines.write_text(",".join(judge.OUTCOME) + "\n")
+        case = record(tmp, "coarse")
+        judge.close(WING, "coarse", case, "0", table, lines)
+        whole, rows = lines.read_bytes(), table.read_bytes()
+        head = len(",".join(judge.OUTCOME)) + 1
+        seen = set()
+        for cut in range(head, len(whole)):
+            lines.write_bytes(whole[:cut])
+            try:
+                judge.may(judge.read(table, judge.FIELDS), judge.read(lines, judge.OUTCOME), WING, "medium")
+                seen.add("medium may start")
+            except Refused as e:
+                seen.add(e.args[0])
+        again = judge.close(WING, "coarse", case, "0", table, lines)
+        kept = table.read_bytes() == rows and len(judge.read(lines, judge.OUTCOME)) == 1
+        left = sorted(p.name for p in Path(tmp).glob("*.part"))
+    expect("a series line cut at every byte", {"LEVEL-BEFORE-MISSING"}, lambda: seen)
+    expect("closed again after a torn line: one line, no second run", ("GO ON", True, []), lambda: (again, kept, left))
 
 
 def series():
@@ -139,7 +210,7 @@ def series():
     expect("a capped medium run", "GO ON / REFUSED RUN-CAPPED / SERIES-ENDED", lambda: play(("coarse", {}, "0"), ("medium", {"capped": "true", "iterations": "4000"}, "0")))
     expect("NaN drag in the record", "GO ON / REFUSED NOT-FINITE / SERIES-ENDED", lambda: play(("coarse", {}, "0"), ("medium", {"cd": "nan"}, "0")))
     expect("does not cancel at the medium level", "GO ON / DOES NOT CANCEL / SERIES-ENDED", lambda: play(("coarse", flat["coarse"], "0"), ("medium", flat["medium"], "0")))
-    expect("the default bands", "REFUSED OTHER-BANDS / SERIES-ENDED", lambda: play(("coarse", {"band": 1e-3}, "0")))
+    expect("the default bands", "REFUSED OTHER-CASE / SERIES-ENDED", lambda: play(("coarse", {"cl_band": "0.001"}, "0")))
     header = [dict(wing=WING, level="coarse", run="feed0000", utc="", outcome="GO ON", reason="")]
     expect("medium before coarse", "LEVEL-BEFORE-MISSING", lambda: judge.may(EXAMPLE, [], WING, "medium"))
     expect("coarse a second time", "ALREADY-SOLVED", lambda: judge.may(EXAMPLE + second()[:1], header, WING, "coarse"))
@@ -181,6 +252,7 @@ if __name__ == "__main__":
     judged()
     refused()
     series()
+    torn()
     programs(sys.argv[1] if len(sys.argv) > 1 else None)
     print("ALL PASS" if not failed else f"{failed} FAILED")
     sys.exit(1 if failed else 0)

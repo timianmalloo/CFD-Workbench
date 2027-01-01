@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T14:08:14Z",
+  "generated": "2027-01-01T14:21:09Z",
   "audit": [
     {
       "actor": null,
@@ -61757,6 +61757,26 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2027-01-01T14:01:00Z",
       "duration_seconds": 434.0
+    },
+    {
+      "id": "al-01MB8T0FG5EF1MW9XF1QQ5A7ZX",
+      "shortname": "ms-r6-judge-round-2",
+      "datetime": "2027-01-01T14:21:09Z",
+      "session": "s-solver",
+      "prompt": "Mend the second read of MS r6: run identity, one truth over both tables, torn writes, a second look under the lock",
+      "summary": "144 plants pass, also under -O; the four faults were seen on the judge and runner of 6215a7418 first. A real run record of the product is read field by field. No limit moved, nothing solved.",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "No wrong verdict from real runs",
+      "done_when": "Each of the four is red first and then refused by name",
+      "tier": "T1"
     }
   ],
   "changes": [

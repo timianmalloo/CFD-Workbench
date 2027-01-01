@@ -18,10 +18,12 @@ foil="$PWD/$here/$wing.foil"
 cli="$root/src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe"
 [ -f "$foil" ] && [ -x "$cli" ] && [ -d "$locks" ] || { echo "no wing, no command line or no folder of the locks"; exit 2; }
 py -3.15 -B "$here/program.py" "$root" "$pin"
-py -3.15 -B "$here/judge.py" may "$wing" "$level"
 mkdir -p "$out"; out="$(cd "$out" && pwd)"; dir="$out/$wing-$level"
-if [ -s "$dir/run.json" ] && grep -q '"runId"' "$dir/run.json"; then
-  echo "$wing $level ended and was not judged: py -3.15 $here/judge.py close $wing $level <its folder> <its exit>"; exit 4; fi
+still_to_solve() {
+  py -3.15 -B "$here/judge.py" may "$wing" "$level" || exit $?
+  [ ! -e "$dir/run.json" ] || { echo "$wing $level ended and was not judged: py -3.15 $here/judge.py close $wing $level <its folder> $(cat "$dir/exit")"; exit 4; }
+}
+still_to_solve
 command=("$cli" cfd-run run "$(cygpath -w "$foil")" --out "$(cygpath -w "$dir/case.cfdw.json")" --runs "$(cygpath -w "$dir/runs")" --mesher structured
   --speed 7.0 --alpha 3 --water salt --water-temp 15 --refine "$refine" --cl-band 6e-5 --cd-band 1.2e-5 --max-iterations 4000 --json)
 free="$(df -k --output=avail "$out" | tail -1)"; [ "$free" -gt 31457280 ] || { echo "less than 30 GB free"; exit 2; }
@@ -34,10 +36,12 @@ mine="ms-r6 $wing-$level $(date -Is)"
 (set -o noclobber; echo "$mine" > "$locks/SOLVER-BUSY") 2>/dev/null || { echo "another solve was faster"; exit 75; }
 trap '[ "$(head -1 "$locks/SOLVER-BUSY" 2>/dev/null)" != "$mine" ] || rm -f "$locks/SOLVER-BUSY"' EXIT
 for lock in JOIN-HOLD JOIN-PENDING; do [ ! -e "$locks/$lock" ] || { echo "$lock came first"; exit 75; }; done
+still_to_solve  # again: another call may have solved it between the first look and the lock
 [ ! -e "$dir" ] || mv "$dir" "$dir.dead-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$dir/runs"
 echo "$wing $level: start $(date -Is)"
-status=0; "${command[@]}" > "$dir/run.json" || status=$?
+status=0; "${command[@]}" > "$dir/run.json.part" || status=$?
+echo "$status" > "$dir/exit"; mv "$dir/run.json.part" "$dir/run.json"
 echo "$wing $level: end $(date -Is), exit $status"
 py -3.15 docs/proof/fr077-speed-range/y-plus.py "$(cygpath -w "$dir")" || echo "no y+ sample"
 py -3.15 -B "$here/judge.py" close "$wing" "$level" "$(cygpath -w "$dir")" "$status"
