@@ -436,7 +436,8 @@ public static class SolverSetupViewTests
         {
             var survey = MakeWindowsSurvey(wslAvailable: false, wslVersion: null);
             var probe = new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2));
-            var service = new SolverSetupService(dir, probe, setupActions: new NoRealSetupActions());
+            var service = new SolverSetupService(dir, probe, setupActions: new NoRealSetupActions(),
+                registrationNow: _ => new RegistrationNow(true, "{11111111-1111-1111-1111-111111111111}"));
             service.Store.Append(SetupFactEnvelope.ForSurvey(survey));
             var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
             var step = route.Steps.Single(s => s.Id == "wsl.enable");
