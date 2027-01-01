@@ -1,4 +1,4 @@
-wing,level,run,cells,cl,cd,cl_creep,cd_creep,state
-example,coarse,dce87dfa,4826688,0.191118,0.0133582,2.4e-5,6.4e-6,Converged
-example,medium,50d53208,7545598,0.191110,0.0132696,2.7e-5,7.6e-6,Converged
-example,fine,72db79ae,11586863,0.191107,0.0132233,3.6e-5,1.0e-5,Converged
+wing,level,run,cells,gate,yplus_p95,yplus_max,iterations,capped,state,cl,cd,cl_creep,cd_creep
+example,coarse,dce87dfa,4826688,passed,0.513,1.130,1951,false,Converged,0.191118,0.0133582,2.4e-5,6.4e-6
+example,medium,50d53208,7545598,passed,0.447,1.055,2349,false,Converged,0.191110,0.0132696,2.7e-5,7.6e-6
+example,fine,72db79ae,11586863,passed,0.388,0.992,2875,false,Converged,0.191107,0.0132233,3.6e-5,1.0e-5
