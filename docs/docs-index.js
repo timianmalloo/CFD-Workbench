@@ -9189,7 +9189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "86da158f1a41a506c7479641a29a636d3c53130db806c29e95aa4b61f5d6ef4e"
+      "sourceSha256": "caa1ac67b83d3c3bf6128a0812f844672229a5956339ef34e3107f829e9d6c94"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -9374,7 +9374,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f425f5042ae0cbe1bab64ed04c8c2b0832077b1c4cfbe6e0efa2dbba16e609a3"
+      "sourceSha256": "9f606fecc8229ace4d0e79e80f27511614b78154a69c3e69846fd04d3267a786"
     },
     {
       "id": "domain-experts",
@@ -39221,5 +39221,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "2a11d1abed7cbae0ea4e0aa773a83a6845e51c43e45f9213c9fc962b5e238a58"
+  "graphSha256": "e80b3a6f86ad52bb875402ea9cb6e13dc1335ba0294cc20fddb7f71a90796132"
 };
