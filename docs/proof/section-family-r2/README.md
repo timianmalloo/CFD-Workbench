@@ -120,8 +120,8 @@ The rule (`rule.py`, lines 171 and 172) calls a drag gain only when the record s
 | Zone | Chord | Re at 10 kn | at 15 kn | at 20 kn |
 |---|---|---|---|---|
 | root | 115 mm | 590,000 | 885,000 | 1,180,000 |
-| mid | 92.3 mm | 473,000 | 710,000 | 946,000 |
-| tip | 20 mm | 103,000 | 154,000 | 206,000 |
+| mid | 92.3 mm | 473,000 | 710,000 | 947,000 |
+| tip | 20 mm | 103,000 | 154,000 | 205,000 |
 
 The grid takes each Re times 0.8, 1 and 1.2. What "checked" means has two answers, and neither is a check of these shapes:
 
