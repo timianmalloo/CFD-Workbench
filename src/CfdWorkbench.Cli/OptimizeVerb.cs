@@ -180,14 +180,14 @@ internal static class OptimizeVerb
 
     internal static async Task<int> InspectOptimizationsAsync(string input, TextWriter output, CancellationToken cancellation)
     {
-        if (!NativeProject.IsProjectPath(input))
-        {
-            await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
-            return 2;
-        }
         try
         {
             cancellation.ThrowIfCancellationRequested();
+            if (!NativeProject.IsProjectPath(input))
+            {
+                await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
+                return 2;
+            }
             using var session = await Cli.OpenAsync(input, cancellation);
             var stored = session.ReadOptimizations();
             await Cli.WriteAsync(output, new
