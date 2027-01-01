@@ -111,7 +111,7 @@ Before reporting success:
 - Confirm `FOUNDATION.md` was deployed but NOT wrapped as a Copilot instruction.
 - Confirm `.grok/skills/`, `.grok/agents/`, `.grok/hooks/ai-forward.json`, and `.grok/rules/grok-surface.md` landed; confirm `.grok/rules/` contains no knowledge docs.
 - Confirm `.agents/skills/`, `.agents/rules/agy-surface.md`, `.agents/hooks.json`, and `.agents/skills.json` landed; confirm `.agents/rules/` contains no knowledge docs.
-- Confirm the six hook adapters are under `docs/ai-forward-pack/hooks/` — `reread-guard.py`, `session-start.py`, `mail-doorbell.py`, `heartbeat.py`, `owner-review-gate.py`, `git-identity-guard.py` (the program copies all six) — with their entries merged per host, and that `pack-doctor.py`'s `doorbells` line names each harness `verified · observed-only · unsupported`; existing ledgers are made portable with `coord log portable <files>`.
+- Confirm the seven hook adapters are under `docs/ai-forward-pack/hooks/` — `reread-guard.py`, `session-start.py`, `mail-doorbell.py`, `heartbeat.py`, `owner-review-gate.py`, `git-identity-guard.py`, `shell-shape-guard.py` (the program copies all seven) — with their entries merged per host, and that `pack-doctor.py`'s `doorbells` line names each harness `verified · observed-only · unsupported`; existing ledgers are made portable with `coord log portable <files>`.
 - The Release Engineer vetos any ❌ action from being included in the summary as "done."
 
 **Stage 5 — CONVERGE (summary + docs pointers + commit offer).**

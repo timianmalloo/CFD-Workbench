@@ -2,7 +2,7 @@
   "ai-forward": {
     "PreToolUse": [
       {
-        "matcher": "view_file",
+        "matcher": "read_file|view_file|run_command",
         "hooks": [
           {
             "type": "command",

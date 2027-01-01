@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""prove.py - one claim, one row; its standing is computed, never typed (stdlib only).
+
+A claim is worth its oracle, and an oracle nobody has seen fail proves nothing. So `check` runs each
+claim's oracle twice in a scratch copy of the repository: once as it is (green), once with the claim's
+planted fault in the code (it must fail). Both runs are appended to the register with the hashes of the
+subject and the oracle, and a later change to either makes the claim `stale`.
+
+  check  [--claim ID ...] [--record] [--jobs N]   run oracles; --record appends the runs
+  gaps                                            every claim that is not proven, and what has no claim
+  gate                                            exit 1 when the gaps are worse than the recorded limits
+  receipt --host H --eval HE-nn                   oracle for a live claim: reads a harness-eval receipt
+  self-test                                       the five ways a false claim used to pass; each is refused
+
+Register: docs/proof/claims.jsonl, append-only. `{"kind": "claim"}` rows define (the last row for an id
+wins); `{"kind": "run"}` rows are facts written by `check`; the last `{"kind": "limits"}` row is the ratchet.
+
+Standing: `proven` = the oracle passed, checked at least one case, failed on the planted fault, and no hash
+has changed since. `stale` = a hash changed. `refuted` = the oracle fails now. `unproven` = anything else.
+Levels: E1 example, E2 property, E3 every case in a stated bound, E4 machine-checked, L live receipt. E3 and
+E4 also need `link`, the oracle's own evidence that its model is the code.
+
+An oracle prints `cases: N` or unittest's `Ran N tests`; exit 0 holds, 3 no evidence. Any other exit must
+name what failed (`FAIL:`, `COUNTEREXAMPLE`, `NOT LINKED`): without that it is a crash, which refutes a green
+run and never counts as noticing the planted fault.
+"""
+import argparse
+import concurrent.futures
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+REGISTER = "docs/proof/claims.jsonl"
+LEVELS = ("E1", "E2", "E3", "E4", "L")
+REQUIRED = ("id", "statement", "level", "subject", "oracle", "oracle_files", "fault", "assumes")
+STANDINGS = ("proven", "stale", "unproven", "refuted")
+TIMEOUT = 240
+
+
+class Bad(Exception):
+    """The register cannot be trusted as it stands; nothing is computed from it."""
+
+
+# ------------------------------------------------------------------ register
+
+def problems_of(claim):
+    out = ["no `{}`".format(key) for key in REQUIRED if key not in claim]
+    if out:
+        return out
+    typed = sorted(set(claim) & {"standing", "proven", "status", "verified"})
+    if typed:
+        out.append("`{}` is typed by hand; a standing is computed".format(typed[0]))
+    if claim["level"] not in LEVELS:
+        out.append("level {} is not one of {}".format(claim["level"], ", ".join(LEVELS)))
+    if claim["level"] in ("E3", "E4") and not claim.get("link"):
+        out.append("a proof about a model needs `link`: how it is tied to the code")
+    for key in ("subject", "oracle_files"):
+        if not claim[key]:
+            out.append("`{}` names nothing".format(key))
+    fault = claim["fault"]
+    if fault is not None and not all(isinstance(fault.get(key), str) for key in ("file", "find", "replace")):
+        out.append("`fault` needs file, find and replace")
+    return out
+
+
+def read_register(repo):
+    """({id: claim}, {id: last run}, limits). A row that does not parse stops everything."""
+    path = Path(repo) / REGISTER
+    if not path.is_file():
+        raise Bad("{} does not exist".format(REGISTER))
+    claims, runs, limits = {}, {}, None
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            kind = row["kind"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise Bad("{}:{}: unreadable row ({})".format(REGISTER, number, type(exc).__name__)) from exc
+        if kind == "claim":
+            found = problems_of(row)
+            if found:
+                raise Bad("{}:{}: {}: {}".format(REGISTER, number, row.get("id"), "; ".join(found)))
+            claims[row["id"]] = row
+        elif kind == "run":
+            runs[row["claim"]] = row
+        elif kind == "limits":
+            limits = row
+        else:
+            raise Bad("{}:{}: unknown kind {!r}".format(REGISTER, number, kind))
+    if not claims:
+        raise Bad("{} holds no claim: an empty register is a failure, not a clean one".format(REGISTER))
+    return claims, runs, limits
+
+
+def digest(repo, names):
+    """One hash over the files' content (line endings normalised). A missing file is part of the identity."""
+    total = hashlib.sha256()
+    for name in sorted(names):
+        path = Path(repo) / name
+        data = path.read_bytes().replace(b"\r\n", b"\n") if path.is_file() else b"absent"
+        total.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    return total.hexdigest()
+
+
+def identity(repo, claim):
+    recipe = json.dumps([claim.get(key) for key in ("oracle", "fault", "statement", "level", "link", "assumes")],
+                        sort_keys=True).encode()
+    return {"subject_sha256": digest(repo, claim["subject"]), "oracle_sha256": digest(repo, claim["oracle_files"]),
+            "recipe_sha256": hashlib.sha256(recipe).hexdigest()}
+
+
+def standing(repo, claim, run):
+    """(standing, why). The only place a standing is decided."""
+    if run is None:
+        return "unproven", "never checked"
+    now = identity(repo, claim)
+    changed = [key[:-7] for key in now if now[key] != run.get(key)]
+    green, red = run["green"], run["red"]
+    if green["result"] == "none":
+        return "unproven", "the oracle has no evidence to judge"
+    if green["result"] in ("fail", "crash"):    # an edit does not clear a failure; only a new check does
+        return "refuted", "the oracle fails: {}".format(green["said"])
+    if not green["cases"]:
+        return "unproven", "the oracle checked 0 cases"
+    if red is None:
+        return "unproven", "no planted fault: this oracle has never been seen to fail"
+    if red["result"] == "crash":
+        return "unproven", "the planted fault crashes the oracle ({}): that is not noticing it".format(red["said"])
+    if red["result"] != "fail":
+        return "unproven", "the oracle does not notice the planted fault"
+    if changed:
+        return "stale", "changed since the last check: " + ", ".join(changed)
+    return "proven", "{} cases on {}; fails on the planted fault".format(green["cases"], run["platform"])
+
+
+# ------------------------------------------------------------------ running oracles
+
+def copy_tree(repo, target):
+    """The tracked and new files as they are now. The planted fault never touches the working tree."""
+    listed = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "-co", "--exclude-standard"],
+                            capture_output=True, check=True, timeout=60).stdout.decode("utf-8")
+    names = [name for name in listed.split("\0") if name]
+    if not names:
+        raise Bad("git lists no files to copy")
+    for name in names:
+        source = Path(repo) / name
+        if source.is_file() and not source.is_symlink():
+            place = Path(target) / name
+            place.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, place)
+
+
+def cases_in(text):
+    stated = re.findall(r"^cases: (\d+)\s*$", text, re.M)
+    if stated:
+        return int(stated[-1])
+    ran = re.findall(r"^Ran (\d+) tests?", text, re.M)
+    skipped = re.findall(r"skipped=(\d+)", text)
+    return max(0, int(ran[-1]) - (int(skipped[-1]) if skipped else 0)) if ran else 0
+
+
+def ask(tree, claim):
+    argv = [sys.executable if part == "{python}" else part for part in claim["oracle"]]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("AGENT_", "COORD_"))}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"      # a cached copy of the faulted file must never be run
+    try:
+        done = subprocess.run(argv, cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"result": "none", "cases": 0, "said": type(exc).__name__}
+    text = done.stdout + "\n" + done.stderr
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    named = [line for line in lines if line.startswith(("COUNTEREXAMPLE", "NOT LINKED", "FAIL:"))]
+    result = {0: "pass", 3: "none"}.get(done.returncode, "fail" if named else "crash")
+    return {"result": result, "cases": cases_in(text), "said": (named or lines[-1:] or ["(no output)"])[0][:200]}
+
+
+def plant(tree, fault):
+    """Apply the fault; returns the original bytes. The text must occur exactly once and still compile."""
+    path = Path(tree) / fault["file"]
+    before = path.read_bytes()
+    text = before.decode("utf-8").replace("\r\n", "\n")
+    if text.count(fault["find"]) != 1:
+        raise Bad("the fault's text occurs {} times in {}".format(text.count(fault["find"]), fault["file"]))
+    text = text.replace(fault["find"], fault["replace"])
+    if path.suffix == ".py":
+        try:
+            compile(text, fault["file"], "exec")
+        except SyntaxError as exc:
+            raise Bad("the faulted {} does not compile: a crash is not a caught fault".format(fault["file"])) from exc
+    path.write_bytes(text.encode("utf-8"))
+    return before
+
+
+def check_one(tree, claim):
+    row = dict({"kind": "run", "claim": claim["id"], "platform": sys.platform,
+                "python": ".".join(map(str, sys.version_info[:3])),
+                "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")},
+               **identity(tree, claim))      # the copy that is tested, never the live tree beside it
+    row["green"], row["red"] = ask(tree, claim), None
+    if row["green"]["result"] == "pass" and claim["fault"]:
+        before = plant(tree, claim["fault"])
+        try:
+            row["red"] = ask(tree, claim)
+        finally:
+            (Path(tree) / claim["fault"]["file"]).write_bytes(before)
+    return row
+
+
+def check(repo, claims, jobs):
+    """{id: run row}. Each worker owns one scratch copy, so a planted fault meets only its own oracle."""
+    groups = [group for group in (claims[index::jobs] for index in range(jobs)) if group]
+
+    def work(group):
+        with tempfile.TemporaryDirectory(prefix="aif-prove-", ignore_cleanup_errors=True) as folder:
+            copy_tree(repo, folder)
+            return {claim["id"]: check_one(folder, claim) for claim in group}
+
+    rows = {}
+    with concurrent.futures.ThreadPoolExecutor(max(1, len(groups))) as pool:
+        for part in pool.map(work, groups):
+            rows.update(part)
+    return rows
+
+
+# ------------------------------------------------------------------ gaps
+
+def survey(repo, claims, runs):
+    return {key: standing(repo, claim, runs.get(key)) for key, claim in sorted(claims.items())}
+
+
+def unclaimed(repo, claims):
+    """Pack scripts and hooks no claim names: behaviour people rely on, with nothing recorded about it."""
+    named = {name for claim in claims.values() for name in claim["subject"]}
+    folders = [f for f in ("pack/scripts", "pack/adapters/hooks") if (Path(repo) / f).is_dir()] \
+        or ["docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"]
+    found = [folder + "/" + path.name for folder in folders if (Path(repo) / folder).is_dir()
+             for path in sorted((Path(repo) / folder).iterdir()) if path.suffix == ".py"]
+    if not found:
+        raise Bad("no pack script was found to survey")
+    return [name for name in found if name not in named], len(found)
+
+
+def over_limit(claims, table, bare, limits):
+    """What is worse than the recorded limits. A live claim cannot be renewed in CI, so its staleness only prints."""
+    if limits is None:
+        return ["no limits row is recorded"]
+    out = []
+    for key, (word, why) in table.items():
+        if word == "proven" or key in limits["known"].get(word, []) \
+                or (word == "stale" and claims[key]["level"] == "L"):
+            continue
+        out.append("{} is {} ({})".format(key, word, why))
+    if len(bare) > limits["unclaimed"]:
+        out.append("{} scripts have no claim; the limit is {}".format(len(bare), limits["unclaimed"]))
+    return out
+
+
+def show(claims, table):
+    for word in ("refuted", "stale", "unproven", "proven"):
+        for key, (got, why) in table.items():
+            if got == word:
+                print("{:<9} {:<2} {}\n             {}\n             {}".format(
+                    word.upper(), claims[key]["level"], key, claims[key]["statement"], why))
+    print("\n" + ", ".join("{} {}".format(sum(1 for got, _ in table.values() if got == word), word)
+                           for word in STANDINGS))
+
+
+# ------------------------------------------------------------------ commands
+
+def repo_root():
+    here = Path.cwd().resolve()
+    for folder in (here, *here.parents):
+        if (folder / ".git").exists() or (folder / REGISTER).is_file():
+            return folder
+    raise Bad("no repository above {}".format(here))
+
+
+def cmd_check(args):
+    repo = repo_root()
+    claims, _runs, _limits = read_register(repo)
+    missing = sorted(set(args.claim or ()) - set(claims))
+    if missing:
+        raise Bad("no such claim: {}".format(", ".join(missing)))
+    picked = {key: claims[key] for key in sorted(args.claim or claims)}
+    rows = check(repo, list(picked.values()), args.jobs)
+    table = survey(repo, picked, rows)
+    show(picked, table)
+    if args.record:
+        with open(repo / REGISTER, "a", encoding="utf-8", newline="\n") as handle:
+            for key in sorted(rows):
+                handle.write(json.dumps(rows[key], sort_keys=True) + "\n")
+        print("recorded {} runs in {}".format(len(rows), REGISTER))
+    return 0 if all(word == "proven" for word, _why in table.values()) else 1
+
+
+def cmd_gaps(_args):
+    repo = repo_root()
+    claims, runs, _limits = read_register(repo)
+    table = survey(repo, claims, runs)
+    show(claims, table)
+    bare, total = unclaimed(repo, claims)
+    print("{} of {} pack scripts and hooks have no claim: {}".format(
+        len(bare), total, ", ".join(Path(name).stem for name in bare)))
+    return 0 if not bare and all(word == "proven" for word, _why in table.values()) else 1
+
+
+def cmd_gate(_args):
+    repo = repo_root()
+    claims, runs, limits = read_register(repo)
+    table = survey(repo, claims, runs)
+    bare, total = unclaimed(repo, claims)
+    worse = over_limit(claims, table, bare, limits)
+    print("claims: {}; {} of {} scripts have no claim".format(
+        ", ".join("{} {}".format(sum(1 for got, _ in table.values() if got == word), word) for word in STANDINGS),
+        len(bare), total))
+    for key, (word, why) in table.items():
+        if word != "proven":
+            print("  gap: {} is {} ({})".format(key, word, why))
+    for line in worse:
+        print("  FAIL {}".format(line))
+    if worse:
+        print("Run `prove.py check --record` after a change to a claim's code or oracle. Raise a limit only on purpose.")
+    return 1 if worse else 0
+
+
+def cmd_receipt(args):
+    """Exit 0 only for a passing verdict that was computed with the pack code that is here now."""
+    here = Path(__file__).resolve().parent
+    spec = importlib.util.spec_from_file_location("prove_harness_eval", str(here / "harness-eval.py"))
+    evals = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = evals
+    spec.loader.exec_module(evals)
+    repo = Path.cwd()
+    found = evals.previous(repo, args.host)
+    verdict = ((found or {}).get("evals", {}).get(args.eval) or {}).get("verdict")
+    if verdict in (None, "inconclusive", "not-applicable"):
+        print("receipt: {} {}: {}".format(args.host, args.eval, verdict or "no receipt"))
+        return 3
+    if found["pack_sha256"] != evals.pack_digest(repo):
+        print("cases: 1\nFAIL: the {} receipt was taken with other pack code".format(args.host))
+        return 1
+    print("cases: 1\n{}: {} {} {} is {}".format("receipt" if verdict == "pass" else "FAIL", args.host,
+                                                found["version"], args.eval, verdict))
+    return 0 if verdict == "pass" else 1
+
+
+# ------------------------------------------------------------------ self-test: false claims that used to pass
+
+def _toy(folder, body, rows=(), **change):
+    """A small repository with one claim about `double`, and the named parts replaced."""
+    folder = Path(folder)
+    (folder / "docs/proof").mkdir(parents=True)
+    (folder / "code.py").write_text("def double(n):\n    return n * 2\n", encoding="utf-8", newline="\n")
+    (folder / "oracle.py").write_text(body, encoding="utf-8", newline="\n")
+    claim = dict({"kind": "claim", "id": "toy", "statement": "double(n) is n + n", "level": "E1",
+                  "subject": ["code.py"], "oracle": ["{python}", "oracle.py"], "oracle_files": ["oracle.py"],
+                  "fault": {"file": "code.py", "find": "n * 2", "replace": "n * 3"}, "assumes": []}, **change)
+    (folder / REGISTER).write_text("".join(json.dumps(row) + "\n" for row in [claim, *rows]), encoding="utf-8",
+                                   newline="\n")
+    subprocess.run(["git", "init", "-q", str(folder)], check=True, capture_output=True, timeout=60)
+    return folder
+
+
+ORACLE = ("import importlib.util, sys\nspec = importlib.util.spec_from_file_location('c', 'code.py')\n"
+          "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+          "seen = [m.double(n) == n + n for n in range(1, {n})]\nprint('cases:', len(seen))\n"
+          "print('' if all(seen) else 'FAIL: double'); sys.exit(0 if all(seen) else 1)\n")
+
+
+def _judge(folder):
+    claims, _runs, _limits = read_register(folder)
+    return survey(folder, claims, check(folder, list(claims.values()), 1))["toy"][0]
+
+
+def cmd_self_test(_args):
+    wrong = []
+
+    def expect(name, want, make):
+        with tempfile.TemporaryDirectory(prefix="aif-prove-", ignore_cleanup_errors=True) as base:
+            try:
+                got = make(base)
+            except Bad as exc:
+                got = "refused: {}".format(exc)
+        if not got.startswith(want):
+            wrong.append("FAIL: {}: want {}, got {}".format(name, want, got))
+
+    def broken_since(base):
+        _toy(base, ORACLE.format(n=4))
+        (Path(base) / "code.py").write_text("def double(n):\n    return 0\n", encoding="utf-8", newline="\n")
+        return _judge(base)
+
+    def other_subject(base):
+        folder = _toy(base, ORACLE.format(n=4))
+        claims, _runs, _limits = read_register(folder)
+        rows = check(folder, list(claims.values()), 1)
+        (folder / "code.py").write_text("def double(n):\n    return n + n  # edited\n", encoding="utf-8", newline="\n")
+        return survey(folder, claims, rows)["toy"][0]
+
+    def edited_during_the_check(base):
+        folder = _toy(base, ORACLE.format(n=4))
+        claims, _runs, _limits = read_register(folder)
+        with tempfile.TemporaryDirectory(prefix="aif-prove-", ignore_cleanup_errors=True) as copy:
+            copy_tree(folder, copy)
+            (folder / "code.py").write_text("def double(n):\n    return 0\n", encoding="utf-8", newline="\n")
+            return survey(folder, claims, {"toy": check_one(copy, claims["toy"])})["toy"][0]
+
+    def edited_after_a_failure(base):
+        folder = _toy(base, ORACLE.format(n=4))
+        (folder / "code.py").write_text("def double(n):\n    return 0\n", encoding="utf-8", newline="\n")
+        claims, _runs, _limits = read_register(folder)
+        rows = check(folder, list(claims.values()), 1)
+        (folder / "code.py").write_text("def double(n):\n    return 0  # x\n", encoding="utf-8", newline="\n")
+        return survey(folder, claims, rows)["toy"][0]
+
+    blind = ORACLE.format(n=4).replace("m.double(n) == n + n", "m.double(n) is not None")
+    expect("a sound claim", "proven", lambda base: _judge(_toy(base, ORACLE.format(n=4))))
+    expect("1a the record says proven", "refused", lambda base: _judge(_toy(base, ORACLE.format(n=4), standing="proven")))
+    expect("1b the record is old and the code is broken", "refuted", broken_since)
+    expect("2 a name is cited, nothing is checked", "unproven",
+           lambda base: _judge(_toy(base, "import sys\nassert 'double' in open('code.py').read()\nprint('cases: 1')\n")))
+    expect("3 the check cannot fail", "unproven", lambda base: _judge(_toy(base, "print('cases: 9')\n")))
+    expect("3b no fault was ever planted", "unproven",
+           lambda base: _judge(_toy(base, ORACLE.format(n=4), fault=None)))
+    expect("4 the result belongs to other code", "stale", other_subject)
+    expect("5 the scan read nothing", "unproven", lambda base: _judge(_toy(base, ORACLE.format(n=1))))
+    expect("6 a model with no link to the code", "refused",
+           lambda base: _judge(_toy(base, ORACLE.format(n=4), level="E3")))
+    expect("7 the fault only breaks the syntax", "refused", lambda base: _judge(_toy(
+        base, ORACLE.format(n=4), fault={"file": "code.py", "find": "n * 2", "replace": "n *"})))
+    expect("8 the fault only crashes the oracle", "unproven", lambda base: _judge(_toy(
+        base, blind, fault={"file": "code.py", "find": "n * 2", "replace": "n * nope"})))
+    expect("9 the code was edited while it was checked", "stale", edited_during_the_check)
+    expect("10 an edit hides a failure", "refuted", edited_after_a_failure)
+    print("\n".join(wrong) or "cases: 13\nself-test: a sound claim is proven; 12 false ones are not")
+    return 1 if wrong else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    run = commands.add_parser("check")
+    run.set_defaults(run=cmd_check)
+    run.add_argument("--claim", action="append", help="only this claim (repeatable)")
+    run.add_argument("--record", action="store_true", help="append the runs to the register")
+    run.add_argument("--jobs", type=int, default=4, help="scratch copies used at once (default 4)")
+    commands.add_parser("gaps").set_defaults(run=cmd_gaps)
+    commands.add_parser("gate").set_defaults(run=cmd_gate)
+    commands.add_parser("self-test").set_defaults(run=cmd_self_test)
+    live = commands.add_parser("receipt")
+    live.set_defaults(run=cmd_receipt)
+    live.add_argument("--host", required=True)
+    live.add_argument("--eval", required=True)
+    args = parser.parse_args(argv)
+    try:
+        return args.run(args)
+    except Bad as exc:
+        print("PROVE-NOT-CHECKED  {}".format(exc), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
