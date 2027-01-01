@@ -29,6 +29,9 @@ public sealed partial class StudioWorkspaceView
     /// <summary>The run in hand, for a caller that needs its end; completed when none is.</summary>
     internal Task VerdictWork => verdictRun?.Work ?? Task.CompletedTask;
 
+    /// <summary>The calculation; a check puts one in its place that waits or fails.</summary>
+    internal Func<StudioVerdictRequest, Action?, CancellationToken, StudioLocalEvaluation> WorkVerdict { get; set; } = StudioLocalPoint.Work;
+
     private StudioVerdictRequest? VerdictRequest()
     {
         if (controller?.Inspection is null) return null;
@@ -122,7 +125,7 @@ public sealed partial class StudioWorkspaceView
         var stop = run.Stop.Token;
         try
         {
-            var verdict = await Task.Run(() => StudioLocalPoint.Work(request, () => run.AnotherSpeed = true, stop), stop);
+            var verdict = await Task.Run(() => WorkVerdict(request, () => run.AnotherSpeed = true, stop), stop);
             if (!ReferenceEquals(verdictRun, run)) return;
             ShowVerdict(run.Key, verdict);
             FinishSizingGate();

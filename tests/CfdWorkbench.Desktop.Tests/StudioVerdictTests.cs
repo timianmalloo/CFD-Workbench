@@ -30,17 +30,18 @@ internal static class StudioVerdictTests
         DesktopChecks.Check("StudioVerdict_BeforeItStands_NothingIsLostAndNothingIsInvented", BeforeItStands);
         DesktopChecks.Check("StudioVerdict_TwoSpeedsAreNotCompared", NotCompared);
         DesktopChecks.Check("StudioVerdict_OneUnitThatOfTheSetting", OneUnit);
+        StudioVerdictQuestionTests.Run();
     }
 
     private static string HumansPrompt([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
         File.ReadAllText(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "wing-brief", "human-prompt-2026-12-30.txt")).ReplaceLineEndings(" ");
 
-    private static void Require(bool condition, string message)
+    internal static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private static StudioCommandOutcome Do(StudioWorkspaceView studio, string command)
+    internal static StudioCommandOutcome Do(StudioWorkspaceView studio, string command)
     {
         var outcome = Wait(studio.ExecuteCommandAsync(command));
         Require(outcome.Succeeded, $"{command}: {outcome.ReceiptLine}");
@@ -48,7 +49,7 @@ internal static class StudioVerdictTests
     }
 
     /// <summary>A seeded downwind wing with a brief of its own speeds.</summary>
-    private static void WithSeed(string brief, Action<WorkbenchController, StudioWorkspaceView> check, string preset = "downwind") => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    internal static void WithSeed(string brief, Action<WorkbenchController, StudioWorkspaceView> check, string preset = "downwind") => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
     {
         Do(studio, $"/seed {preset} --acknowledge-flagged");
         if (brief.Length > 0) Do(studio, "/wing brief " + brief);
@@ -57,7 +58,7 @@ internal static class StudioVerdictTests
         check(controller, studio);
     });
 
-    private static string[] Texts(StudioWorkspaceView studio, string name) =>
+    internal static string[] Texts(StudioWorkspaceView studio, string name) =>
         [.. studio.FindControl<Control>(name)!.GetSelfAndLogicalDescendants().OfType<TextBlock>().Where(t => t.IsVisible && !string.IsNullOrWhiteSpace(t.Text)).Select(t => t.Text!)];
 
     /// <summary>A picture for the reader when <c>CFD_SHOT_DIR</c> names a folder; the check does not read it.</summary>
