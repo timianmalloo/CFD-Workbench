@@ -208,7 +208,13 @@ def seeds():
             print("  ", {k: r.get(k) for k in ("name", "f", "ratio", "peak", "steady", "short", "pay", "conf")})
 
 
-def run(zone, aim, total, hidden=None, label=None, origin="today"):
+def ranked(zone, aim):
+    """The seeds of a zone in the order from which an aim starts."""
+    rows = [r for r in tried(zone, "seed") if "ratio" in r]
+    return sorted(rows, key=(lambda r: r["pay"] - r["peak"]) if aim == "lift" else (lambda r: r["f"]))
+
+
+def run(zone, aim, total, hidden=None, label=None, origin=None):
     label = label or aim
     state = s.OUT / f"z{zone}-{label}.json"
     today, wide = today_of(zone), scales(zone)
@@ -216,12 +222,9 @@ def run(zone, aim, total, hidden=None, label=None, origin="today"):
     if state.exists():
         es = Strategy.load(state)
     else:
-        rows = [r for r in tried(zone, "seed") if "ratio" in r]
-        if aim == "lift":
-            rows.sort(key=lambda r: r["pay"] - r["peak"])
-        else:
-            rows.sort(key=lambda r: r["f"])
-        first = next(r for r in tried(zone, "seed") if r["name"] == origin) if hidden else rows[0]
+        rows = ranked(zone, aim)
+        named = origin or ("today" if hidden else None)
+        first = next(r for r in tried(zone, "seed") if r["name"] == named) if named else rows[0]
         print("starts from", first["name"], flush=True)
         es = Strategy([v / w for v, w in zip(first["v"], wide)])
     start = time.monotonic()
