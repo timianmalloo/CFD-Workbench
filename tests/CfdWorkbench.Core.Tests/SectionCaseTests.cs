@@ -77,7 +77,7 @@ internal static class SectionCaseTests
         Near(0.12, g.MaxX, 1e-9, "box max x at the trailing edge");
         Near(0.0, g.MinY, 1e-12, "box min y");
         Near(s.DepthMeters, g.MaxY, 1e-9, "box max y = depth");
-        Near(dat.Upper.Max(p => p.Y) * 0.12, g.MaxZ, 1e-9, "box max z = the upper crest");
+        Near(dat.Upper.Select(p => p.Y).Aggregate(Math.Max) * 0.12, g.MaxZ, 1e-9, "box max z = the upper crest");
 
         // A blunt trailing edge has no single C-grid vertex: refused, typed.
         var lower = dat.Lower.ToArray();

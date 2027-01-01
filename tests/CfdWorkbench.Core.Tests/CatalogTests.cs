@@ -224,6 +224,7 @@ internal static class CatalogTests
                 double x = i / 200.0;
                 double yu = Interp(u, x), yl = Interp(l, x);
                 double t = yu - yl, c = 0.5 * (yu + yl);
+                if (double.IsNaN(t) || double.IsNaN(c)) throw new InvalidOperationException($"x={x}: thickness {t}, camber {c}");
                 if (t > maxT) { maxT = t; xMaxT = x; }
                 if (Math.Abs(c) > Math.Abs(maxC)) maxC = c;
                 symErr = Math.Max(symErr, Math.Abs(yu + yl));
@@ -301,7 +302,7 @@ internal static class CatalogTests
             if (preview.RefusalCode is not null)
                 throw new InvalidOperationException($"Catalog entry {entry.Id} refused SectionReplace: {preview.RefusalCode} ({preview.RefusalReason})");
             double residualMeters = preview.FitResidual * preview.AcceptanceChord;
-            if (residualMeters > 10e-6)
+            if (!(residualMeters <= 10e-6))
                 throw new InvalidOperationException($"Catalog entry {entry.Id} residual {residualMeters * 1e6:F2} um > 10 um");
         }
     }
@@ -490,7 +491,7 @@ internal static class CatalogTests
 
     private static void Near(double expected, double actual)
     {
-        if (Math.Abs(expected - actual) > 1e-12)
+        if (!(Math.Abs(expected - actual) <= 1e-12))
             throw new InvalidOperationException("Expected " + expected.ToString("G17", CultureInfo.InvariantCulture) +
                 "; actual " + actual.ToString("G17", CultureInfo.InvariantCulture));
     }

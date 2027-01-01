@@ -246,7 +246,7 @@ public static class TipCornerDesktopTests
             if (!source.StartsWith("foildsl \"4.3\"", StringComparison.Ordinal) || !source.Contains("corners", StringComparison.Ordinal))
                 throw new InvalidOperationException("The typed radius did not write a corners clause:\n" + source[..Math.Min(400, source.Length)]);
             var after = controller.Planform!.Leading;
-            if (after.Corner is not { } corner || Math.Abs(corner.RadiusMeters - radius) > 1e-9)
+            if (after.Corner is not { } corner || !(Math.Abs(corner.RadiusMeters - radius) <= 1e-9))
                 throw new InvalidOperationException($"LE corner not rounded at {radius}: {after.Corner?.RadiusMeters}");
             if (after.Samples.SequenceEqual(before)) throw new InvalidOperationException("The plan outline did not change");
             var rounded = Ready(controller, window);
@@ -278,23 +278,23 @@ public static class TipCornerDesktopTests
             var sharp = Ready(controller, window);
             Type(host, window, Need<TextBox>(host.Properties, "TipLeCornerInput"), Mm(Grid(Math.Min(0.004, sharp.LeadingMaxRadiusMeters / 2))));
             var state = Ready(controller, window);
-            if (state.FlatTipEdgeMeters is not { } flat || state.CornerChordMeters - flat < 1e-4)
+            if (state.FlatTipEdgeMeters is not { } flat || !(state.CornerChordMeters - flat >= 1e-4))
                 throw new InvalidOperationException($"fixture: the radius must shorten the flat edge: corner {state.CornerChordMeters}, flat {state.FlatTipEdgeMeters}");
             if (WingRow(host, "w:tip") is not { Kind: RowKind.Input } tipRow || tipRow.Value != Mm(flat))
                 throw new InvalidOperationException($"Tip chord row must read the flat edge {Mm(flat)}, got '{WingRow(host, "w:tip")?.Value}'");
             double probe = Planform.Probe(controller.Planform!, 1).ChordMeters;
-            if (Math.Abs(probe - flat) > 1e-9) throw new InvalidOperationException($"Plan probe at the tip {probe} must be the flat edge {flat}");
+            if (!(Math.Abs(probe - flat) <= 1e-9)) throw new InvalidOperationException($"Plan probe at the tip {probe} must be the flat edge {flat}");
 
             double target = Grid(flat + 0.002);
             Type(host, window, Need<TextBox>(host.Properties, "TipChordInput"), Mm(target));
             var typed = Ready(controller, window);
-            if (typed.FlatTipEdgeMeters is not { } reached || Math.Abs(reached - target) > 1e-7)
+            if (typed.FlatTipEdgeMeters is not { } reached || !(Math.Abs(reached - target) <= 1e-7))
                 throw new InvalidOperationException($"Typed tip chord {target} must set the flat edge, got {typed.FlatTipEdgeMeters} (corner {typed.CornerChordMeters})");
 
             if (Row(host, "tip:corner-chord") is not { Kind: RowKind.Input }) throw new InvalidOperationException("Corner chord must be a typed input");
             double corner = Grid(typed.CornerChordMeters + 0.003);
             Type(host, window, Need<TextBox>(host.Properties, "TipCornerChordInput"), Mm(corner));
-            if (Math.Abs(Ready(controller, window).CornerChordMeters - corner) > 1e-9)
+            if (!(Math.Abs(Ready(controller, window).CornerChordMeters - corner) <= 1e-9))
                 throw new InvalidOperationException($"Typed corner chord {corner} must set the corner span, got {controller.TipCorners?.CornerChordMeters}");
 
             var shape = Need<ComboBox>(host.Properties, "TipCornerShapeControl");
@@ -330,7 +330,7 @@ public static class TipCornerDesktopTests
             use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, use));
             DesktopChecks.PumpToCompletion(host.Properties.Pending, "use max", TimeSpan.FromSeconds(30));
             var used = Ready(controller, window);
-            if (used.LeadingRadiusMeters is not { } committed || Math.Abs(committed - state.LeadingMaxRadiusMeters) > 1e-12)
+            if (used.LeadingRadiusMeters is not { } committed || !(Math.Abs(committed - state.LeadingMaxRadiusMeters) <= 1e-12))
                 throw new InvalidOperationException($"Use max must commit exactly {state.LeadingMaxRadiusMeters}, got {used.LeadingRadiusMeters}");
 
             // Round tip through the pane's picker: the radius rows turn read-only with "Set by Round tip".
@@ -392,7 +392,7 @@ public static class TipCornerDesktopTests
                 le.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Source = le, Key = Key.Up });
                 DesktopChecks.PumpToCompletion(host.Properties.Pending, "nudge commit", TimeSpan.FromSeconds(30));
                 double? nudged = Ready(controller, window).LeadingRadiusMeters;
-                if (nudged is null || Math.Abs(nudged.Value - (radius + 0.0003)) > 1e-12)
+                if (nudged is null || !(Math.Abs(nudged.Value - (radius + 0.0003)) <= 1e-12))
                     throw new InvalidOperationException($"Three plain Up presses add 0.3 mm in one commit, got {nudged}");
                 controller.Undo();
                 WaitIdle(controller, window);
@@ -454,7 +454,7 @@ public static class TipCornerDesktopTests
             canvas.SelectPoint(new PointRef("trailing", trailingEnd.Id), false, false);
             Settle(window);
             if (canvas.RadiusHandles.SingleOrDefault() is not { Rail: "trailing" } sharpHandle ||
-                Point.Distance(sharpHandle.Center, canvas.ScreenPoint(trailingEnd)) > 0.5)
+                !(Point.Distance(sharpHandle.Center, canvas.ScreenPoint(trailingEnd)) <= 0.5))
                 throw new InvalidOperationException("A selected sharp corner shows its radius handle on the corner square");
 
             double radius = Grid(Math.Min(0.003, state.LeadingMaxRadiusMeters / 2));
@@ -464,18 +464,18 @@ public static class TipCornerDesktopTests
             Settle(window);
             var handle = canvas.RadiusHandles.SingleOrDefault(item => item.Rail == "leading");
             var corner = controller.Planform!.Leading.Corner!;
-            if (handle.Rail is null || Point.Distance(handle.Center, canvas.OutlineScreenPoint(corner.Handle)) > 0.5)
+            if (handle.Rail is null || !(Point.Distance(handle.Center, canvas.OutlineScreenPoint(corner.Handle)) <= 0.5))
                 throw new InvalidOperationException("The LE radius handle sits where the blend meets the tip line");
             if (canvas.RadiusHandles.Any(item => item.Rail == "trailing")) throw new InvalidOperationException("No TE handle while TE is sharp and unselected");
             if (canvas.DottedSharpOutline.Count == 0) throw new InvalidOperationException("The sharp outline is drawn dotted when a radius is set");
-            if (canvas.BlendStartTicks.Count != 1 || Point.Distance(canvas.BlendStartTicks[0], canvas.OutlineScreenPoint(corner.Tangent)) > 0.5)
+            if (canvas.BlendStartTicks.Count != 1 || !(Point.Distance(canvas.BlendStartTicks[0], canvas.OutlineScreenPoint(corner.Tangent)) <= 0.5))
                 throw new InvalidOperationException("One tick marks where the LE blend starts");
             // The comb runs on the rounded outline: it measures the rounded edge (which runs on along the tip line to the blend's end), not the authored rail.
             var leadingRail = controller.Planform!.Leading;
             double combLength = RailComb.Build(controller.Planform!, RailComb.DefaultDensity).LeadingPieces.ArcLengthMeters;
             double outlineLength = Planform.ArcLength(leadingRail.Outline ?? throw new InvalidOperationException("A rounded LE carries its outline"));
             double authoredLength = Planform.ArcLength(leadingRail);
-            if (Math.Abs(combLength - outlineLength) > 1e-9 || Math.Abs(outlineLength - authoredLength) < 1e-6)
+            if (!(Math.Abs(combLength - outlineLength) <= 1e-9) || !(Math.Abs(outlineLength - authoredLength) >= 1e-6))
                 throw new InvalidOperationException($"The LE comb measures {combLength} m; rounded outline {outlineLength} m, authored rail {authoredLength} m");
 
             // Pixel evidence: the round handle is filled with the station brush.
@@ -517,7 +517,7 @@ public static class TipCornerDesktopTests
             DesktopChecks.PumpToCompletion(canvas.PendingCommit, "nudge commit", TimeSpan.FromSeconds(30));
             Settle(window);
             double? nudged = Ready(controller, window).LeadingRadiusMeters;
-            if (nudged is null || Math.Abs(nudged.Value - (radius + 0.0003)) > 1e-12)
+            if (nudged is null || !(Math.Abs(nudged.Value - (radius + 0.0003)) <= 1e-12))
                 throw new InvalidOperationException($"Three plain Up presses add 0.3 mm in one commit, got {nudged}");
             controller.Undo();
             WaitIdle(controller, window);
@@ -566,7 +566,7 @@ public static class TipCornerDesktopTests
             Release(canvas, pointer, start + new Vector(0, 12));
             DesktopChecks.PumpToCompletion(canvas.PendingCommit, "drag commit", TimeSpan.FromSeconds(30));
             var dragged = Ready(controller, window);
-            if (dragged.LeadingRadiusMeters is not { } shown || !pill.StartsWith($"R = {Mm(shown)} mm", StringComparison.Ordinal) || shown <= radius)
+            if (dragged.LeadingRadiusMeters is not { } shown || !pill.StartsWith($"R = {Mm(shown)} mm", StringComparison.Ordinal) || !(shown > radius))
                 throw new InvalidOperationException($"The release commits the pill's radius: pill '{pill}', committed {dragged.LeadingRadiusMeters}");
             controller.Undo();
             WaitIdle(controller, window);
@@ -612,7 +612,7 @@ public static class TipCornerDesktopTests
                 Pump(controller.ApplyTipCornerRadiusAsync("trailing", 0.030)) is not CommitOutcome.Committed)
                 throw new InvalidOperationException("fixture: LE 18 mm, TE 30 mm");
             var state = Ready(controller, window);
-            if (state.FlatTipEdgeMeters is not { } flat0 || flat0 < 0.010) throw new InvalidOperationException("fixture: a flat over 10 mm, got " + state.FlatTipEdgeMeters);
+            if (state.FlatTipEdgeMeters is not { } flat0 || !(flat0 >= 0.010)) throw new InvalidOperationException("fixture: a flat over 10 mm, got " + state.FlatTipEdgeMeters);
             string before = controller.AcceptedSource;
 
             var canvas = host.GetVisualDescendants().OfType<PlanCanvas>().First();
@@ -639,7 +639,7 @@ public static class TipCornerDesktopTests
             var held = Ready(controller, window);
             if (controller.AcceptedSource == before || controller.GestureLimit is not null)
                 throw new InvalidOperationException("The release commits the held place and clears the hold: " + controller.Status);
-            if (held.FlatTipEdgeMeters is not { } flat || flat < 0.005 - 1e-9 || flat > 0.005 + 2e-5)
+            if (held.FlatTipEdgeMeters is not { } flat || !(flat >= 0.005 - 1e-9) || !(flat <= 0.005 + 2e-5))
                 throw new InvalidOperationException($"The committed flat is the minimum: {held.FlatTipEdgeMeters}");
             controller.Undo();
             WaitIdle(controller, window);
@@ -844,11 +844,11 @@ public static class TipCornerDesktopTests
             const double HeldP95Ceiling = 14.2, FreeP95Ceiling = 138.1;
             double heldP95 = Percentile(held.Select(f => f.Total).Order().ToArray(), 0.95);
             double freeP95 = Percentile(free.Select(f => f.Total).Order().ToArray(), 0.95);
-            if (heldP95 > HeldP95Ceiling || freeP95 > FreeP95Ceiling)
+            if (!(heldP95 <= HeldP95Ceiling) || !(freeP95 <= FreeP95Ceiling))
             {
                 string over = FormattableString.Invariant(
                     $"Ruling 291 ceilings: held p95 {heldP95:F2} ms (ceiling {HeldP95Ceiling}), free p95 {freeP95:F2} ms (ceiling {FreeP95Ceiling})");
-                throw heldP95 > HeldP95Ceiling ? new InvalidOperationException(over) : new FreeDragOverCeilingException(over);
+                throw !(heldP95 <= HeldP95Ceiling) ? new InvalidOperationException(over) : new FreeDragOverCeilingException(over);
             }
         }
         finally { window.Close(); }
@@ -1371,7 +1371,7 @@ public static class TipCornerDesktopTests
             Release(canvas, pointer, end);
             WaitIdle(controller, window);
             double committed = controller.Planform!.Leading.Points[^2].Ordinate;
-            if (Math.Abs(committed - releaseHeld) > 1e-6)
+            if (!(Math.Abs(committed - releaseHeld) <= 1e-6))
                 throw new InvalidOperationException($"the release committed {committed * 1e3:F4} mm, the hold sat at {releaseHeld * 1e3:F4} mm");
         });
     }
@@ -1430,7 +1430,7 @@ public static class TipCornerDesktopTests
             if (!named.Success) throw new InvalidOperationException($"no station and chord in the readout after release: '{released}'");
             var plan = controller.Planform!;
             double chord = Planform.Probe(plan, Number(1) / 1000 / plan.HalfSpanMeters).ChordMeters * 1000;
-            if (Math.Abs(chord - Number(2)) > 0.02)
+            if (!(Math.Abs(chord - Number(2)) <= 0.02))
                 throw new InvalidOperationException($"the readout after release names chord {Number(2)} mm at {Number(1)} mm, the committed plan has {chord:F3} mm");
         });
     }
@@ -1451,7 +1451,7 @@ public static class TipCornerDesktopTests
         if (fanout is null) throw new InvalidOperationException("gesture.end carries no fan-out counts");
         if (fanout.HeldFrames != steadyHeldFrames)
             throw new InvalidOperationException($"gesture.end counted {fanout.HeldFrames} steady held frames, expected {steadyHeldFrames}");
-        if (fanout.Notifies.Max > 0 != fanout.NotifyP95Ms > 0)
+        if (double.IsNaN(fanout.NotifyP95Ms) || fanout.Notifies.Max > 0 != fanout.NotifyP95Ms > 0)
             throw new InvalidOperationException($"gesture.end Notify fan-out time {fanout.NotifyP95Ms} ms for {fanout.Notifies} Notify per frame");
         var wrong = HeldFrameFanout.Where(row => row.Read(fanout) != new FrameCount(row.Expected, row.Expected))
             .Select(row => $"{row.What} {row.Read(fanout)} (expected {row.Expected})").ToArray();

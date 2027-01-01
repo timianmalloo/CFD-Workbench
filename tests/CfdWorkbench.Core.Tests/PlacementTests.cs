@@ -524,9 +524,7 @@ internal static class PlacementTests
 
     private static double Outside(double lower, double upper, double value)
     {
-        if (value < lower) return lower - value;
-        if (value > upper) return value - upper;
-        return 0;
+        return Math.Max(0, Math.Max(lower - value, value - upper));
     }
 
     private static double[] Cosine(int count)

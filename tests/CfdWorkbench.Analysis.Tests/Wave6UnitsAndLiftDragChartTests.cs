@@ -219,7 +219,7 @@ internal static class Wave6UnitsAndLiftDragChartTests
 
     private static void Near(double expected, double actual, double tol, string what)
     {
-        if (Math.Abs(expected - actual) > tol)
+        if (!(Math.Abs(expected - actual) <= tol))
             throw new InvalidOperationException($"{what}: expected {expected}, actual {actual}");
     }
 

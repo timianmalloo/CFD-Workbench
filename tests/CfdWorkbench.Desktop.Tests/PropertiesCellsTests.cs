@@ -107,7 +107,7 @@ public static class PropertiesCellsTests
                     var measured = MeasureCue(window, Need<TextBox>(host.Properties, "PointAftInput"), scale);
                     Console.WriteLine(FormattableString.Invariant(
                         $"MEASURE underline {name} {scale}x: dashes {measured.On}/{measured.Length} px at {measured.Contrast:0.00}:1, gaps {measured.Gaps}"));
-                    if (measured.Contrast < 3 || measured.On < measured.Length / 3 || measured.Gaps < measured.Length / 3)
+                    if (!(measured.Contrast >= 3) || measured.On < measured.Length / 3 || measured.Gaps < measured.Length / 3)
                         failures.Add(FormattableString.Invariant($"{name} {scale}x: {measured.On} dashes, {measured.Gaps} gaps of {measured.Length} px, {measured.Contrast:0.00}:1"));
                 }
             }
@@ -191,7 +191,7 @@ public static class PropertiesCellsTests
                 {
                     double ratio = Contrast(colour, surface);
                     Console.WriteLine(FormattableString.Invariant($"MEASURE contrast {name} {what} {ratio:0.00}:1"));
-                    if (ratio < floor) failures.Add(FormattableString.Invariant($"{name} {what} {ratio:0.00}:1"));
+                    if (!(ratio >= floor)) failures.Add(FormattableString.Invariant($"{name} {what} {ratio:0.00}:1"));
                 }
             }
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
@@ -282,7 +282,7 @@ public static class PropertiesCellsTests
                 aft.Focus(method);
                 Settle(window);
                 Console.WriteLine(FormattableString.Invariant($"MEASURE focus box ({method}) {box.Bounds.Width:0.#} × {box.Bounds.Height:0.#}, band {aft.Bounds.Height:0.#}"));
-                if (Paint(box.BorderBrush) != primary || box.BorderThickness != new Thickness(1) || Math.Abs(box.Bounds.Height - 20) > 0.5 ||
+                if (Paint(box.BorderBrush) != primary || box.BorderThickness != new Thickness(1) || !(Math.Abs(box.Bounds.Height - 20) <= 0.5) ||
                     cue.IsVisible || Paint(Presenter(aft).Foreground) != ink)
                     failures.Add($"{method}: box {Paint(box.BorderBrush)} {box.BorderThickness} h {box.Bounds.Height}, underline {cue.IsVisible}");
             }
@@ -291,7 +291,7 @@ public static class PropertiesCellsTests
             if (Paint(typeBox.BorderBrush).A != 0) failures.Add("the Type box is drawn at rest");
             type.Focus(NavigationMethod.Tab);
             Settle(window);
-            if (Paint(typeBox.BorderBrush) != primary || Math.Abs(typeBox.Bounds.Height - 20) > 0.5)
+            if (Paint(typeBox.BorderBrush) != primary || !(Math.Abs(typeBox.Bounds.Height - 20) <= 0.5))
                 failures.Add($"Type focused: {Paint(typeBox.BorderBrush)} h {typeBox.Bounds.Height}");
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
         });
@@ -401,7 +401,7 @@ public static class PropertiesCellsTests
             {
                 double height = Need<Border>(host.Properties, name).Bounds.Height;
                 Console.WriteLine(FormattableString.Invariant($"MEASURE row {name} {height:0.##} px"));
-                if (Math.Abs(height - want) > 0.5) failures.Add(FormattableString.Invariant($"{name} {height:0.##} ≠ {want}"));
+                if (!(Math.Abs(height - want) <= 0.5)) failures.Add(FormattableString.Invariant($"{name} {height:0.##} ≠ {want}"));
             }
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
         });
@@ -417,10 +417,10 @@ public static class PropertiesCellsTests
                 var chevron = Need<Avalonia.Controls.Shapes.Path>(host.Properties, "GroupChevron_" + id);
                 var title = Need<TextBlock>(host.Properties, "GroupTitle_" + id);
                 Console.WriteLine(FormattableString.Invariant($"MEASURE header {id} {header.Bounds.Height:0.##} px"));
-                if (Math.Abs(header.Bounds.Height - 24) > 0.5) failures.Add($"{id} header {header.Bounds.Height}");
+                if (!(Math.Abs(header.Bounds.Height - 24) <= 0.5)) failures.Add($"{id} header {header.Bounds.Height}");
                 if (Paint(Part<Border>(header, "ToggleButtonBackground").Background).A != 0) failures.Add(id + " header has a band");
                 if (Part<Border>(header, "ExpandCollapseChevronBorder").IsVisible) failures.Add(id + " keeps Fluent's chevron button");
-                if (chevron.Bounds.Width != 10 || chevron.TranslatePoint(default, header)!.Value.X >= title.TranslatePoint(default, header)!.Value.X ||
+                if (chevron.Bounds.Width != 10 || !(chevron.TranslatePoint(default, header)!.Value.X < title.TranslatePoint(default, header)!.Value.X) ||
                     Paint(chevron.Stroke) != Resolved(window, "MutedBrush"))
                     failures.Add($"{id} chevron {chevron.Bounds.Width} px, {Paint(chevron.Stroke)}");
             }
@@ -447,7 +447,7 @@ public static class PropertiesCellsTests
             // DPI-A: layout places the ring on a whole device pixel, so "1 DIP outside" holds to one device pixel.
             double pixel = DevicePixel.Tolerance(aft, 0.01);
             if (!aft.IsFocused || Paint(box.BorderBrush) != primary || !ring.IsVisible || Paint(ring.BorderBrush) != danger ||
-                Math.Abs(boxRect.X - ringRect.X - 1) > pixel || Math.Abs(ringRect.Bottom - boxRect.Bottom - 1) > pixel)
+                !(Math.Abs(boxRect.X - ringRect.X - 1) <= pixel) || !(Math.Abs(ringRect.Bottom - boxRect.Bottom - 1) <= pixel))
                 failures.Add($"focused: box {Paint(box.BorderBrush)} ring {ring.IsVisible} {Paint(ring.BorderBrush)} {ringRect} around {boxRect}");
             Need<TextBox>(host.Properties, "PointSpanInput").Focus();
             Settle(window);
@@ -520,17 +520,17 @@ public static class PropertiesCellsTests
                 if (at < -0.5 || at + row.Bounds.Height > scroll.Viewport.Height + 0.5) break;
             }
             double awayTop = row.TranslatePoint(default, scroll)!.Value.Y;
-            if (awayTop >= -0.5 && awayTop + row.Bounds.Height <= scroll.Viewport.Height + 0.5)
+            if (!(awayTop < -0.5 || awayTop + row.Bounds.Height > scroll.Viewport.Height + 0.5))
                 throw new InvalidOperationException(FormattableString.Invariant($"precondition: kind row {awayTop:0.#} is still fully in a {scroll.Viewport.Height:0.#} px viewport (extent {scroll.Extent.Height:0.#})"));
             double awayOffset = scroll.Offset.Y;
             kind.Focus();
             Settle(window);
-            if (Math.Abs(scroll.Offset.Y - awayOffset) < 0.5)
+            if (!(Math.Abs(scroll.Offset.Y - awayOffset) >= 0.5))
                 throw new InvalidOperationException("BringIntoView did not move the scroll offset");
             var top = row.TranslatePoint(default, scroll)!.Value.Y;
             var bottom = help.TranslatePoint(new Point(0, help.Bounds.Height), scroll)!.Value.Y;
             Console.WriteLine(FormattableString.Invariant($"MEASURE CL-5 kind row {top:0.#}..{bottom:0.#} in a {scroll.Viewport.Height:0.#} px viewport, offset {scroll.Offset.Y:0.#}"));
-            if (!help.IsEffectivelyVisible || top < -0.5 || bottom > scroll.Viewport.Height + 0.5)
+            if (!help.IsEffectivelyVisible || !(top >= -0.5) || !(bottom <= scroll.Viewport.Height + 0.5))
                 throw new InvalidOperationException(FormattableString.Invariant($"row {top:0.#}..{bottom:0.#} outside 0..{scroll.Viewport.Height:0.#}"));
         });
 
@@ -559,7 +559,7 @@ public static class PropertiesCellsTests
                 foreach (var text in host.Properties.GetVisualDescendants().Where(item => item.IsEffectivelyVisible))
                 {
                     double? size = text switch { TextBlock block => block.FontSize, TextPresenter presenter => presenter.FontSize, _ => null };
-                    if (size < 11) small.Add($"{(text as Control)?.Name ?? text.GetType().Name} {size}");
+                    if (size is not null && !(size >= 11)) small.Add($"{(text as Control)?.Name ?? text.GetType().Name} {size}");
                 }
             }
             if (small.Count > 0) throw new InvalidOperationException("below 11: " + string.Join(", ", small.Distinct()));
@@ -582,7 +582,7 @@ public static class PropertiesCellsTests
             double factLabelLine = Baseline(factLabel, factLabel.Padding.Top + factLabel.TextLayout.Baseline);
             Console.WriteLine(FormattableString.Invariant($"MEASURE baselines input {input:0.##} unit {unitLine:0.##} label {labelLine:0.##}; fact {factLine:0.##} label {factLabelLine:0.##}"));
             double tolerance = DevicePixelTolerance(window.RenderScaling);
-            if (Math.Abs(input - unitLine) > tolerance || Math.Abs(input - labelLine) > tolerance || Math.Abs(factLine - factLabelLine) > tolerance)
+            if (!(Math.Abs(input - unitLine) <= tolerance) || !(Math.Abs(input - labelLine) <= tolerance) || !(Math.Abs(factLine - factLabelLine) <= tolerance))
                 throw new InvalidOperationException(FormattableString.Invariant($"input {input:0.##} unit {unitLine:0.##} label {labelLine:0.##}; fact {factLine:0.##}/{factLabelLine:0.##}; tolerance {tolerance:0.###} at scale {window.RenderScaling:R}"));
         });
 
@@ -595,7 +595,7 @@ public static class PropertiesCellsTests
             void Inside(string state, Visual text, double height, Visual frame)
             {
                 var top = text.TranslatePoint(default, frame)!.Value.Y;
-                if (top < -0.01 || top + height > frame.Bounds.Height + 0.01) failures.Add(FormattableString.Invariant($"{state}: text {top:0.##}+{height:0.##} in {frame.Bounds.Height:0.##}"));
+                if (!(top >= -0.01) || !(top + height <= frame.Bounds.Height + 0.01)) failures.Add(FormattableString.Invariant($"{state}: text {top:0.##}+{height:0.##} in {frame.Bounds.Height:0.##}"));
             }
             aft.Focus();
             Settle(window);
@@ -657,7 +657,7 @@ public static class PropertiesCellsTests
                 var viewer = Part<ScrollViewer>(box, "PART_ScrollViewer");
                 var labelBlock = Need<TextBlock>(host.Properties, label);
                 Console.WriteLine(FormattableString.Invariant($"MEASURE DC-1 {where} '{text}': text {viewer.Extent.Width:0.#} in {viewer.Viewport.Width:0.#}, label {labelBlock.Bounds.Width:0.#}"));
-                if (viewer.Extent.Width > viewer.Viewport.Width + 0.5 || labelBlock.Bounds.Width < 1 || Need<TextBlock>(host.Properties, unit).IsVisible)
+                if (!(viewer.Extent.Width <= viewer.Viewport.Width + 0.5) || !(labelBlock.Bounds.Width >= 1) || Need<TextBlock>(host.Properties, unit).IsVisible)
                     failures.Add(FormattableString.Invariant($"{where} '{text}': {viewer.Extent.Width:0.#}/{viewer.Viewport.Width:0.#}, label {labelBlock.Bounds.Width:0.#}"));
                 Key(box, Avalonia.Input.Key.Escape);
                 Settle(window);
@@ -690,11 +690,11 @@ public static class PropertiesCellsTests
                 var probe = new TextBlock { Text = text, FontFamily = aft.FontFamily, FontSize = aft.FontSize, FontFeatures = aft.FontFeatures };
                 probe.Measure(Size.Infinity);
                 Console.WriteLine(FormattableString.Invariant($"MEASURE DC-2 '{text}' {probe.DesiredSize.Width:0.#} of {room:0.#} px"));
-                if (probe.DesiredSize.Width > room + 0.01) failures.Add(FormattableString.Invariant($"'{text}' {probe.DesiredSize.Width:0.#} > {room:0.#}"));
+                if (!(probe.DesiredSize.Width <= room + 0.01)) failures.Add(FormattableString.Invariant($"'{text}' {probe.DesiredSize.Width:0.#} > {room:0.#}"));
             }
             var area = Need<TextBlock>(host.Properties, "AreaEstimateText");
             Console.WriteLine(FormattableString.Invariant($"MEASURE DC-2 area '{area.Text}' {area.Bounds.Width:0.#}×{area.Bounds.Height:0.#}"));
-            if (area.Text != "≈ 38125" || area.Bounds.Height > 14.5 || area.DesiredSize.Width > area.Bounds.Width + 0.01)
+            if (area.Text != "≈ 38125" || !(area.Bounds.Height <= 14.5) || !(area.DesiredSize.Width <= area.Bounds.Width + 0.01))
                 failures.Add($"area '{area.Text}' {area.Bounds}");
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
         });
@@ -723,7 +723,7 @@ public static class PropertiesCellsTests
             // left of the input (217.33 against 218.33; docs/proof/fr137-dpi150/README.md). What remains is the glyph advance, bound to one device pixel.
             double tolerance = DevicePixelTolerance(scale);
             Console.WriteLine(FormattableString.Invariant($"MEASURE DC-3 input digits end {input:0.##}, fact digits end {facts:0.##} ({input * scale:0.##} / {facts * scale:0.##} device px), tolerance {tolerance:0.###} at scale {scale:R}"));
-            if (Math.Abs(input - facts) > tolerance) throw new InvalidOperationException(FormattableString.Invariant($"input ends {input:0.##}, fact {facts:0.##}, tolerance {tolerance:0.###}"));
+            if (!(Math.Abs(input - facts) <= tolerance)) throw new InvalidOperationException(FormattableString.Invariant($"input ends {input:0.##}, fact {facts:0.##}, tolerance {tolerance:0.###}"));
         });
 
         Pane("PropertiesPane_Density_ValuesUseTabularFigures", (controller, host, window) =>
@@ -741,7 +741,7 @@ public static class PropertiesCellsTests
                 probe.Measure(Size.Infinity);
                 return probe.DesiredSize.Width;
             }
-            if (Math.Abs(Width("1111.11") - Width("0000.00")) > 0.01) failures.Add($"1111.11 is {Width("1111.11")}, 0000.00 is {Width("0000.00")}");
+            if (!(Math.Abs(Width("1111.11") - Width("0000.00")) <= 0.01)) failures.Add($"1111.11 is {Width("1111.11")}, 0000.00 is {Width("0000.00")}");
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
         });
 
@@ -776,7 +776,7 @@ public static class PropertiesCellsTests
                 Select(controller, window, point);
                 foreach (var target in host.Properties.GetVisualDescendants().OfType<InputElement>()
                              .Where(item => item.Focusable && item.IsEffectivelyVisible && item.IsEffectivelyEnabled && item is not ScrollViewer))
-                    if (target.Bounds.Height < 23.5) small.Add($"{target.Name ?? target.GetType().Name} {target.Bounds.Height:0.#}");
+                    if (!(target.Bounds.Height >= 23.5)) small.Add($"{target.Name ?? target.GetType().Name} {target.Bounds.Height:0.#}");
             }
             if (small.Count > 0) throw new InvalidOperationException("under 24 px: " + string.Join(", ", small.Distinct()));
         });
@@ -797,7 +797,7 @@ public static class PropertiesCellsTests
                              .Where(item => item is TextBox or ComboBox && item.IsEffectivelyVisible && item.IsEffectivelyEnabled))
                 {
                     seen++;
-                    if (input.MinHeight < 24) low.Add($"{input.Name ?? input.GetType().Name} MinHeight {input.MinHeight:0.#}");
+                    if (!(input.MinHeight >= 24)) low.Add($"{input.Name ?? input.GetType().Name} MinHeight {input.MinHeight:0.#}");
                 }
             }
             if (seen == 0) throw new InvalidOperationException("no inputs found");
@@ -812,7 +812,7 @@ public static class PropertiesCellsTests
             var text = link.GetVisualDescendants().OfType<TextBlock>().Single();
             var underline = text.TextDecorations?.SingleOrDefault();
             if (text.Text != "Estimates · definitions" || !link.Classes.Contains("prop-link") || underline?.Location != TextDecorationLocation.Underline ||
-                underline.StrokeDashArray is { Count: > 0 } || Paint(text.Foreground) != Resolved(window, "PrimaryBrush") || link.Bounds.Height < 23.5)
+                underline.StrokeDashArray is { Count: > 0 } || Paint(text.Foreground) != Resolved(window, "PrimaryBrush") || !(link.Bounds.Height >= 23.5))
                 throw new InvalidOperationException($"'{text.Text}' underline {underline?.Location} dashed {underline?.StrokeDashArray?.Count} h {link.Bounds.Height}");
             var toggle = ControlAutomationPeer.CreatePeerForElement(link).GetProvider<IToggleProvider>() ?? throw new InvalidOperationException("no toggle pattern");
             link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: the definitions link expands a section of the pane
@@ -835,6 +835,7 @@ public static class PropertiesCellsTests
                 var row = Need<Border>(host.Properties, "Row_p_aft");
                 double labelBottom = label.TranslatePoint(new Point(0, label.Bounds.Height), row)!.Value.Y;
                 double valueTop = aft.TranslatePoint(default, row)!.Value.Y;
+                if (double.IsNaN(valueTop) || double.IsNaN(labelBottom)) failures.Add($"label bottom {labelBottom}, value top {valueTop}");
                 bool stacked = valueTop >= labelBottom - 0.5;
                 Console.WriteLine(FormattableString.Invariant($"MEASURE stacked {scale:0.##}: label bottom {labelBottom:0.#}, value top {valueTop:0.#}, row {row.Bounds.Height:0.#}"));
                 if (stacked != scale >= 1.5 || host.Properties.Classes.Contains("prop-stacked") != scale >= 1.5)
@@ -860,19 +861,19 @@ public static class PropertiesCellsTests
             scroll.MaxHeight = Math.Ceiling(tip.TranslatePoint(new Point(0, tip.Bounds.Height), scroll)!.Value.Y) + 1;   // the viewport ends just under the field
             Settle(window);
             double parkedBottom = tip.TranslatePoint(new Point(0, tip.Bounds.Height), scroll)!.Value.Y;
-            if (parkedBottom > scroll.Viewport.Height + 0.5 || parkedBottom < scroll.Viewport.Height - 4)
+            if (!(parkedBottom <= scroll.Viewport.Height + 0.5) || !(parkedBottom >= scroll.Viewport.Height - 4))
                 throw new InvalidOperationException(FormattableString.Invariant($"precondition: tip bottom {parkedBottom:0.#} is not at the {scroll.Viewport.Height:0.#} px viewport edge (offset {scroll.Offset.Y:0.#}, extent {scroll.Extent.Height:0.#})"));
             double awayOffset = scroll.Offset.Y;
             tip.Text = "abc";
             Key(tip, Avalonia.Input.Key.Enter);   // settle-only: "abc" does not parse, so Enter refuses on the UI thread and starts no commit
             Settle(window);
-            if (scroll.Offset.Y <= awayOffset + 0.5)
+            if (!(scroll.Offset.Y > awayOffset + 0.5))
                 throw new InvalidOperationException("BringIntoView did not move the Wing's scroll offset");
             var message = Need<TextBlock>(host.Properties, "Message_w_tip");
             double top = tip.TranslatePoint(default, scroll)!.Value.Y;
             double bottom = message.TranslatePoint(new Point(0, message.Bounds.Height), scroll)!.Value.Y;
             Console.WriteLine(FormattableString.Invariant($"MEASURE Wing at 200 %: tip {top:0.#}..{bottom:0.#} in {scroll.Viewport.Height:0.#} (extent {scroll.Extent.Height:0.#})"));
-            if (!message.IsEffectivelyVisible || top < -0.5 || bottom > scroll.Viewport.Height + 0.5)
+            if (!message.IsEffectivelyVisible || !(top >= -0.5) || !(bottom <= scroll.Viewport.Height + 0.5))
                 throw new InvalidOperationException(FormattableString.Invariant($"tip {top:0.#}..{bottom:0.#} outside 0..{scroll.Viewport.Height:0.#}"));
         });
 
@@ -890,11 +891,11 @@ public static class PropertiesCellsTests
                 foreach (var key in PropertiesPane.ScaledTokens)
                 {
                     double base_ = Application.Current!.TryFindResource(key, out var value) && value is double number ? number : double.NaN;
-                    if (!host.Properties.TryFindResource(key, out var scaled) || scaled is not double got || Math.Abs(got - base_ * scale) > 1e-9)
+                    if (!host.Properties.TryFindResource(key, out var scaled) || scaled is not double got || !(Math.Abs(got - base_ * scale) <= 1e-9))
                         failures.Add($"{scale}/{key}");
                 }
-                if (Math.Abs(Need<TextBlock>(host.Properties, "Label_p_aft").FontSize - 11 * scale) > 1e-9 ||
-                    Math.Abs(Need<Border>(host.Properties, "Row_p_eta").Bounds.Height - 20 * scale) > 0.5 && scale < 1.5)
+                if (!(Math.Abs(Need<TextBlock>(host.Properties, "Label_p_aft").FontSize - 11 * scale) <= 1e-9) ||
+                    !(Math.Abs(Need<Border>(host.Properties, "Row_p_eta").Bounds.Height - 20 * scale) <= 0.5) && scale < 1.5)
                     failures.Add($"{scale}: label {Need<TextBlock>(host.Properties, "Label_p_aft").FontSize}, η row {Need<Border>(host.Properties, "Row_p_eta").Bounds.Height}");
             }
             if (failures.Count > 0) throw new InvalidOperationException("not scaled: " + string.Join(", ", failures));
@@ -924,7 +925,7 @@ public static class PropertiesCellsTests
             canvas.Focus();
             double zoom = controller.PlanCamera.PixelsPerMeter;
             host.RunCommand("view.zoom-in").GetAwaiter().GetResult();
-            if (controller.PlanCamera.PixelsPerMeter <= zoom || host.TextScale != 1)
+            if (!(controller.PlanCamera.PixelsPerMeter > zoom) || host.TextScale != 1)
                 throw new InvalidOperationException($"in the Plan view: zoom {controller.PlanCamera.PixelsPerMeter}, text {host.TextScale}");
             Select(controller, window, PropertiesViewTests.Control(controller, "trailing"));
             Need<TextBox>(host.Properties, "PointAftInput").Focus();
@@ -963,7 +964,7 @@ public static class PropertiesCellsTests
             }
             var set = Restart(host => host.SetTextScale(1.5));
             var restarted = Restart(null);
-            if (set.Scale != 1.5 || restarted.Scale != 1.5 || Math.Abs(restarted.Token - 1.5) > 1e-9)
+            if (set.Scale != 1.5 || restarted.Scale != 1.5 || !(Math.Abs(restarted.Token - 1.5) <= 1e-9))
                 throw new InvalidOperationException($"set {set.Scale}; after restart {restarted.Scale}, {key} at {restarted.Token}x");
             var events = ShellEvents.Read().Where(item => item.Name.StartsWith("display.", StringComparison.Ordinal)).ToList();
             string got = string.Join(", ", events.Select(item => $"{item.Name}:{item.Outcome}"));

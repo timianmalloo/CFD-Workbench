@@ -157,7 +157,7 @@ public static class UiW7AnalysisTests
             var twinTexts = twinHost.GetLogicalDescendants().OfType<TextBlock>().ToArray();
             if (twinTexts.Any(t => t.Text?.Contains('→') == true))
                 throw new InvalidOperationException("SectionTabView table twin still dumps raw x→y strings");
-            if (twinTexts.Any(t => t.FontSize < 11.0))
+            if (twinTexts.Any(t => !(t.FontSize >= 11.0)))
                 throw new InvalidOperationException($"SectionTabView table twin contains TextBlock with FontSize < 11: {twinTexts.Min(t => t.FontSize)}");
             var headerTexts = twinGrids[0].Children.OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
             if (!headerTexts.Any(h => h.Contains("x/c", StringComparison.Ordinal)) ||
@@ -213,7 +213,7 @@ public static class UiW7AnalysisTests
             {
                 if (!ctrl.IsEffectivelyVisible) continue;
                 var right = ctrl.TranslatePoint(new Point(ctrl.Bounds.Width, 0), compare)?.X ?? double.NaN;
-                if (right > compare.Bounds.Width + 1.0)
+                if (!(right <= compare.Bounds.Width + 1.0))
                     throw new InvalidOperationException($"ComparePane control '{ctrl.Name}' clips at 1024 px: right={right:F1} > width={compare.Bounds.Width:F1}");
             }
         }
@@ -293,7 +293,7 @@ public static class UiW7AnalysisTests
             rtb.Render(chart);
             foreach (var rect in chart.DrawnLabelBounds)
             {
-                if (rect.Left < -0.5 || rect.Right > chart.Bounds.Width + 0.5 || rect.Top < -0.5 || rect.Bottom > chart.Bounds.Height + 0.5)
+                if (!(rect.Left >= -0.5) || !(rect.Right <= chart.Bounds.Width + 0.5) || !(rect.Top >= -0.5) || !(rect.Bottom <= chart.Bounds.Height + 0.5))
                     throw new InvalidOperationException($"SectionChartView label escaped bounds {chart.Bounds}: {rect}");
             }
             if (chart.DrawnLabelBounds.Count < 2)
@@ -332,7 +332,7 @@ public static class UiW7AnalysisTests
                 throw new InvalidOperationException("FindAlphaDialog did not display speed in kn under Imperial: " + string.Join(" | ", texts));
             if (dialog.ResultRows.FindAncestorOfType<ScrollViewer>() is null)
                 throw new InvalidOperationException("FindAlphaDialog ResultRows is not wrapped in a ScrollViewer");
-            if (double.IsInfinity(dialog.MaxHeight) || dialog.MaxHeight > 700)
+            if (!double.IsFinite(dialog.MaxHeight) || !(dialog.MaxHeight <= 700))
                 throw new InvalidOperationException($"FindAlphaDialog MaxHeight is not bounded: {dialog.MaxHeight}");
 
             // Run FindAsync and confirm row.Unit is rendered when present (e.g. Bracket has unit "°").

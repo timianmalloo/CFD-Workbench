@@ -220,7 +220,7 @@ internal static class Wave6GrillerAndProjectExtTests
                 if (!suggestedOpt.OptionId.EndsWith("-keep", StringComparison.Ordinal))
                 {
                     var keepOpt = q.Options.FirstOrDefault(o => o.OptionId.EndsWith("-keep", StringComparison.Ordinal));
-                    if (keepOpt is not null && Math.Abs(suggestedOpt.NumericValue - keepOpt.NumericValue) < 1e-4)
+                    if (keepOpt is not null && !(Math.Abs(suggestedOpt.NumericValue - keepOpt.NumericValue) >= 1e-4))
                         throw new InvalidOperationException($"Question {q.QuestionId} emitted self-contradictory Suggested == Current ({suggestedOpt.NumericValue}).");
                 }
             }
