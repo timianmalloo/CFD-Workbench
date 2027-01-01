@@ -229,6 +229,13 @@ internal sealed class SetupStubWorld : ISetupActions
     /// Someone removes setup's distro by hand and makes another of the same name, elsewhere or in the very folder setup used. A copy is
     /// setup's own, exported before and imported again: everything in it comes along, setup's mark too, and WSL gives it a new id.
     /// </summary>
+    /// <summary>The person removes the Linux.</summary>
+    public void RemoveByHand(string name)
+    {
+        distros.Remove(name);
+        basePaths.Remove(name);
+    }
+
     public void ReplaceByHand(string name, bool sameFolder = false, bool copy = false)
     {
         string? folder = sameFolder ? basePaths[name] : null;

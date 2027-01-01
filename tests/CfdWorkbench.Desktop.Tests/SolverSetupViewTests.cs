@@ -1,3 +1,6 @@
+using CfdWorkbench.Desktop.CfdRun;
+using CfdWorkbench.Persistence;
+using CfdWorkbench.Core;
 using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -42,6 +45,8 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_NotesCannotBeWritten_SaysSoAndWhatToDo", CheckNotesCannotBeWritten);
         DesktopChecks.Check("SolverSetup_DiskFullAtTheEndOfAStep_StartButtonsWorkAgain", CheckEndNotWritten);
         DesktopChecks.Check("SolverSetup_LinuxReplacedByABrokenOne_NotReady_AndStartIsOffered", CheckReplacedIsNotReady);
+        DesktopChecks.Check("SolverSetup_WindowStart_CachedReady_LooksAgainWhenAnotherOrNoLinuxIsThere", CheckWindowStartReads);
+        DesktopChecks.Check("SolverSetup_RunArea_CachedReady_NotReadyWhenTheLinuxChanged", CheckRunAreaReads);
         DesktopChecks.Check("SolverSetup_RemoveRefused_SaysWhy_AndShowsHowToDoItYourself", CheckRemoveRefused);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
@@ -252,17 +257,6 @@ public static class SolverSetupViewTests
                         $"expected header '{SolverSetupCopy.HeaderReady}', got '{NeedText(view, "HeaderStatusText")}'");
                     Require(NeedText(view, "ReadySummaryText").Contains("OpenFOAM v2512", StringComparison.Ordinal),
                         $"unexpected Ready summary: '{NeedText(view, "ReadySummaryText")}'");
-
-                    // The window's start and the start buttons ask this, each time: the record alone is not enough.
-                    var host = new ShellHost(new WorkbenchController());
-                    host.BindSolverSetup(readyService, RouteCatalogue.WinWslOpenFoamId, "sess-ready", false);
-                    Require(host.IsSolverReady, "positive control: the tested Linux is there");
-                    foreach (var other in new RegistrationNow[]
-                                 { new(true, "{22222222-2222-2222-2222-222222222222}"), new(true, null), new(false, null) })
-                    {
-                        there = other;
-                        Require(!host.IsSolverReady, $"not Ready since ({other.CanTell}, {other.Id}), though the view still shows it");
-                    }
                 }
                 finally { DeleteDir(readyDir); }
             }
@@ -1125,6 +1119,78 @@ public static class SolverSetupViewTests
             Require(NeedText(view, "ReportReceiptText") == SetupRunCopy.NotProven(name) && world.Unregistered.Count == 0, "and it says what to do: " + NeedText(view, "ReportReceiptText"));
         });
     }
+
+    /// <summary>A record that says Ready, for a tested Linux in the stub; the window is then opened on it.</summary>
+    private static void CachedReadyWindow(Action<CfdWorkbench.Tests.Shared.SetupStubWorld, string, SolverSetupService, Func<MainWindow>> open)
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        string dir = NewScratchDir("slv-start");
+        try
+        {
+            var world = new CfdWorkbench.Tests.Shared.SetupStubWorld();
+            world.PreInstall(Linux);
+            var service = new SolverSetupService(dir, new WorldProbe(world), setupActions: world,
+                executorOptions: new SetupExecutorOptions(dir, RouteCatalogue.WslDistroName));
+            Pump(service.RunSurveyAsync());
+            Require(service.Project().StatusSummary.Readiness == SolverReadiness.Ready, "positive control: the record says Ready");
+            using var controller = new WorkbenchController();
+            MainWindow? window = null;
+            try
+            {
+                open(world, Linux, service, () =>
+                {
+                    window = new MainWindow(new PreferenceStore(NewScratchDir("slv-start-prefs"), () => new ProjectStore()), controller,
+                        solverSetup: service) { Width = 1280, Height = 800 };
+                    window.Show();
+                    Settle(window);
+                    return window;
+                });
+            }
+            finally { window?.Close(); }
+        }
+        finally { DeleteDir(dir); }
+    }
+
+    private static int Looks(SolverSetupService service) => service.Store.ReadAll().Count(f => f.Survey is not null);
+
+    private static void CheckWindowStartReads()
+    {
+        foreach (string what in new[] { "same", "another", "gone" })
+            CachedReadyWindow((world, linux, service, start) =>
+            {
+                if (what == "another") world.ReplaceByHand(linux);
+                if (what == "gone") world.RemoveByHand(linux);
+                int before = Looks(service);
+                start();
+                var waited = System.Diagnostics.Stopwatch.StartNew();
+                while (what != "same" && Looks(service) == before && waited.Elapsed < TimeSpan.FromSeconds(20))
+                {
+                    Thread.Sleep(20);
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                }
+                Require(what == "same" ? Looks(service) == before : Looks(service) > before,
+                    $"{what}: looks at the computer at the window's start: {Looks(service) - before}");
+                if (what == "gone")
+                    Require(service.Project().CurrentCard?.StepId == "wsl.base.download", "gone: the install is offered, not another test: " + service.Project().CurrentCard?.StepId);
+            });
+    }
+
+    /// <summary>The Run area's line beside its Run button, in the real window, with the record still saying Ready.</summary>
+    private static void CheckRunAreaReads() => CachedReadyWindow((world, linux, _, start) =>
+    {
+        var window = start();
+        var host = (ShellHost)window.Content!;
+        string Line()
+        {
+            host.Controller.EnterArea(WorkbenchArea.Cad);
+            host.Controller.EnterArea(WorkbenchArea.Run);
+            Settle(window);
+            return NeedText(host.ModelView.FindControl<Control>("RunWorkspace")!, "SolverReadinessText");
+        }
+        Require(Line() == RunCopy.SolverReadyBadge, "positive control: " + Line());
+        world.ReplaceByHand(linux);
+        Require(Line() != RunCopy.SolverReadyBadge, "another Linux is there, and the Run area still says " + Line());
+    });
 
     private static void CheckRemoveRefused()
     {

@@ -317,6 +317,9 @@ internal static class SolverSetupSelectorTests
             "c" + kind, t0, route.Id, "OpenFOAM", "v2512", "wsl://" + Linux, "id", true, kind, true, route.ExpectedBuildId, "Disallowing",
             kind == BackendCheckKind.Smoke ? "courant_mean" : null, kind == BackendCheckKind.Smoke ? 0.222158 : null, 1e-3, true, 100, null, id));
         var wrong = new List<string>();
+        var damaged = Chk(BackendCheckKind.Smoke, A);
+        damaged = damaged with { Check = damaged.Check! with { InstallRoot = @"D:\elsewhere" } };
+        if (StepSelector.IsReady(route, [Chk(BackendCheckKind.Identify, A), damaged], Now)) wrong.Add("a test that names no Linux: Ready");
         // Nothing was looked at since the checks: only the read at this moment can tell.
         foreach (var (what, there) in new (string, RegistrationNow)[]
                      { ("another one since", new(true, B)), ("gone since", new(true, null)), ("unreadable since", new(false, null)) })
@@ -324,7 +327,8 @@ internal static class SolverSetupSelectorTests
             List<SetupFactEnvelope> facts = [SetupFactEnvelope.ForSurvey(Lists(A)), Chk(BackendCheckKind.Identify, A), Chk(BackendCheckKind.Smoke, A)];
             if (StepSelector.IsReady(route, facts, _ => there)) wrong.Add(what + ": Ready");
             var judged = StepSelector.JudgeStoredTest(facts, _ => there);
-            if (judged != (there.CanTell ? StoredTest.HasToRunAgain : StoredTest.CannotTell)) wrong.Add(what + ": " + judged);
+            var expected = !there.CanTell ? StoredTest.CannotTell : there.Id is null ? StoredTest.LinuxGone : StoredTest.HasToRunAgain;
+            if (judged != expected) wrong.Add(what + ": " + judged);
         }
         foreach (var (what, started, tested, later, ready) in new (string, string?, string?, HostSurveyFact?, bool)[]
                  {

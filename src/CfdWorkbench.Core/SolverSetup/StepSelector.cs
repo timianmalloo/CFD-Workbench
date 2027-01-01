@@ -8,7 +8,7 @@ public readonly record struct RegistrationNow(bool CanTell, string? Id);
 public delegate RegistrationNow ReadRegistration(string linux);
 
 /// <summary>See <see cref="StepSelector.JudgeStoredTest"/>.</summary>
-public enum StoredTest { Stands, HasToRunAgain, CannotTell }
+public enum StoredTest { Stands, HasToRunAgain, LinuxGone, CannotTell }
 
 /// <summary>
 /// Pure zero-I/O step selector and state derivation (docs/design/guided-solver-setup.md §2 &amp; §5).
@@ -144,6 +144,8 @@ public static class StepSelector
             return false;
         if (smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal) && !OneRegistration(identify.Registration, smoke.Registration))
             return false;
+        // A test of the WSL solver that names no Linux is a damaged record.
+        if (route.Id == RouteCatalogue.WinWslOpenFoamId && !smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal)) return false;
         if (!smoke.OutputFilesPresent) return false;
 
         bool hasValidAcceptance = HasMatchingAcceptance(route.Id, smoke.InstallIdentitySha256, facts);
@@ -202,9 +204,9 @@ public static class StepSelector
         {
             if (facts[i] is not { Kind: SetupFactEnvelope.KindCheck, Check: { Kind: BackendCheckKind.Smoke, RouteId: route } smoke }) continue;
             if (!smoke.Passed || !smoke.InstallRoot.StartsWith(LinuxRoot, StringComparison.Ordinal)) break;
-            if (smoke.Registration is null) return StoredTest.HasToRunAgain;
             var there = now(smoke.InstallRoot[LinuxRoot.Length..]);
             if (!there.CanTell) return StoredTest.CannotTell;
+            if (there.Id is null) return StoredTest.LinuxGone;
             return OneRegistration(smoke.Registration, there.Id) ? StoredTest.Stands : StoredTest.HasToRunAgain;
         }
         return StoredTest.Stands;

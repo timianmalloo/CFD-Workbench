@@ -50,6 +50,8 @@ public static class SetupRunCopy
     public const string TestAgain = "The solver has to be tested again: its last test was not in the Linux that is there now, or does not say which it ran in. Run: cfd-workbench solver-setup survey"; // COPY-2775
     public const string CannotTell = "Cannot tell whether the Linux the solver was tested in is still there: Windows' list of Linuxes cannot be read. Try again."; // COPY-2776
     public const string StoreReadOnly = "This store can only be read, so the solver cannot be tested again in it. To test on this computer, run without --store: cfd-workbench solver-setup survey"; // COPY-2777
+    public const string Gone = "The Linux the solver was tested in is no longer there. To install it again run: cfd-workbench solver-setup run"; // COPY-2778
+    public const string StoreReadOnlyGone = "This store can only be read, and the Linux the solver was tested in is no longer there. To install on this computer, run without --store: cfd-workbench solver-setup run"; // COPY-2779
     public const string NotesDiskFullFormat = "Setup cannot write its notes: drive {0} is full. Setup needs {1} GB free there. Free some space, then try again."; // COPY-2768
     public const string NotesDeniedFormat = "Setup cannot write its notes in its folder on drive {0}. Check that the folder may be written to, then try again."; // COPY-2769
 

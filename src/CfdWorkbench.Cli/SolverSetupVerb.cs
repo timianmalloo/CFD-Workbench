@@ -110,6 +110,7 @@ internal static class SolverSetupVerb
                     {
                         StoredTest.CannotTell => SetupRunCopy.CannotTell,
                         StoredTest.HasToRunAgain => storeDir is null ? SetupRunCopy.TestAgain : SetupRunCopy.StoreReadOnly,
+                        StoredTest.LinuxGone => storeDir is null ? SetupRunCopy.Gone : SetupRunCopy.StoreReadOnlyGone,
                         _ => null
                     }
                     : null;
