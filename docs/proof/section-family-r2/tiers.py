@@ -112,6 +112,20 @@ def rank(zone):
               " | lift " + " ".join("-" if v is None else f"{v:+.2f}" for v in rises))
 
 
+def speeds(zone, today, r):
+    """The drag at each speed by itself: Reynolds numbers and the saving against today, least to most, in each method."""
+    for kn in rule.SPEEDS:
+        low, high = (s.reynolds(zone, kn, f) for f in (rule.FACTORS[0], rule.FACTORS[-1]))
+        parts = []
+        for m in rule.METHODS:
+            g = [v for k, v in rule.gains(today, r, (m,)).items() if k[0] == kn]
+            got = [v for v in g if v is not None]
+            parts.append(f"{m} {min(got):+.1%} to {max(got):+.1%} ({len(got)}/{len(g)})" if got else f"{m} no point")
+        print(f"    {kn} kn, Re {low:,.0f} to {high:,.0f}: saves " + "; ".join(parts))
+    w = rule.worst_ratio(today, r)
+    print("    weighted drag ratio over the whole grid:", "-" if w is None else f"{w:.3f}")
+
+
 def full(zone, names):
     rows = {r["name"]: r for r in map(json.loads, (s.OUT / f"twenty-{zone}.jsonl").read_text().splitlines())}
     items = base_items(zone)
@@ -134,6 +148,7 @@ def judge(zone):
         for k, v in j["parts"].items():
             print(f"    {k}: {v[0]} ({v[1]})")
         print("    refused:", j["refused"], "open:", j["open"])
+        speeds(zone, today, r)
     (s.OUT / f"judged-{zone}.json").write_text(json.dumps(out, indent=1))
 
 

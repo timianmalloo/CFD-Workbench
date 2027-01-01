@@ -59,9 +59,7 @@ def judge():
         for k, v in j["parts"].items():
             print(f"    {k}: {v[0]} ({v[1]})")
         print("    refused:", j["refused"], "open:", j["open"])
-        for m in rule.METHODS:
-            g = [v for k, v in rule.gains(today, r, (m,)).items() if v is not None]
-            print(f"    {m}: {len(g)} of {len(rule.GRID)} points, saves {min(g):+.1%} to {max(g):+.1%}" if g else f"    {m}: no point")
+        tiers.speeds(0, today, r)
     (s.OUT / "judged-noticed.json").write_text(json.dumps(out, indent=1))
 
 

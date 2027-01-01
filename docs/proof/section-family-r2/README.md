@@ -112,3 +112,26 @@ On the straight line from today to the planted shape the value rises all the way
 **The run that crashed.** `rejudge()` stopped at a tip shape without two fast drag values. It now says "cannot tell" for such a shape (mend by Grok 4.7, checked and cut down by Claude Sonnet 5.6; `test_rejudge.py`). On the 153 recorded shapes, 147 have every answer and give the same records and values as the code before.
 
 **The floor of the suction margin (section 5).** Passing by the changed rule only: 26 of 51 shapes for the root, 26 of 51 for the mid, none for the tip (6 cannot tell). No prescribed shape saved 6 % drag or gained 0.10 lift in the fast method.
+
+### 6.2 A limit of the whole study: no drag gain that leans on 20 kn can be more than "cannot tell"
+
+The rule (`rule.py`, lines 171 and 172) calls a drag gain only when the record says that 20 kn lies inside the range that is held. **Nothing in the study sets that, because nobody has the evidence.** So every gain in drag ends as "cannot tell" today. Gains in greatest lift and in thickness are not touched. The rule stays.
+
+| Zone | Chord | Re at 10 kn | at 15 kn | at 20 kn |
+|---|---|---|---|---|
+| root | 115 mm | 590,000 | 885,000 | 1,180,000 |
+| mid | 92.3 mm | 473,000 | 710,000 | 946,000 |
+| tip | 20 mm | 103,000 | 154,000 | 206,000 |
+
+The grid takes each Re times 0.8, 1 and 1.2. What "checked" means has two answers, and neither is a check of these shapes:
+
+- **Against XFOIL:** the product calls 50,000 to 1,000,000 checked (`src/CfdWorkbench.Core/WingDesign/WingBriefCompiler.cs` lines 13 and 14), an agreement with XFOIL on NACA 0012 (`docs/design/section-reynolds-range.md` line 247). Root and mid at 10 kn and mid at 15 kn lie inside with their factors; root at 15 kn lies inside except with the factor 1.2 (1,060,000).
+- **Against measurements:** drag could be judged only at Re 200,000, one section (Eppler 387) in air, and there the estimate was outside the uncertainty, 8 % under both tunnels, with XFOIL the same (`docs/proof/xs-r8-measured-sections/README.md` lines 15, 91 and 139); no verdict at Re 300,000 (line 139); nothing near 1,000,000 was judged (line 157). XS r9 and r10 are about lift. **So no Reynolds number of the root or the mid lies in a range where our drag is confirmed by measurement.** A person may read the 10 and 15 kn figures as agreement of two computations, no more.
+
+### 6.3 The fair plant, before it runs (Ruling 449)
+
+The first planted shape was never a gain (6.1). One fair plant follows: its target must be a gain by the **full** rule with its bonus on it, with `held` set **for the plant alone**, before it is planted. It is run once, 5 starts of 2,400 shapes. Not found to 6 %: the study says that it cannot answer.
+
+**A caution, written before the run:** a target that is no worse than today without the bonus has about 0.930 with it, and the search already finds shapes at 0.933 without any bonus. A miss can then mean that little pulls the search to the target, and not only that the search is weak.
+
+**The three shapes noticed in the plant runs** are judged in their own list (`noticed.py`). They are no result of the search.
