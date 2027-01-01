@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T19:41:30Z",
+  "generated": "2027-01-01T19:48:57Z",
   "audit": [
     {
       "actor": null,
@@ -62303,6 +62303,30 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2027-01-01T19:30:43Z",
       "duration_seconds": 647.0
+    },
+    {
+      "id": "al-01MB9CRPSXB7VHCKNS5F2Y9GFS",
+      "shortname": "su2-50-mend",
+      "datetime": "2027-01-01T19:48:57Z",
+      "session": "su2-mend",
+      "prompt": "Mend the two blocks of findings/su2-50-astra.md in docs/proof/su2-wing-run/ and add the M3 open rows",
+      "summary": "Largest 6 vs 8 rank differences stated as measured (CL 1.33e-8, CD 1.62e-8); 16 GB claim narrowed; both run.json marked timing_valid false; --host-load added to the runner, test seen red then green; M3 rows added.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "started_at": "2027-01-01T19:47:30Z",
+      "duration_seconds": 87.0,
+      "git": {
+        "sha": "4242648267e1380c534a58902506d9bd410c1214",
+        "short": "424264826",
+        "branch": "8w/su2-r1-section-mesh",
+        "pushed": null
+      }
     }
   ],
   "changes": [
