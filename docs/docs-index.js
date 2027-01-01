@@ -4252,7 +4252,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "22bf1f041a84314bd866095a373d88edd655dfab08df073a00a61ffd89362d4b"
+      "sourceSha256": "f517f7dffdbcb264901184e4cbea4d37eb35f09e7fec411825546b08eb8a69b2"
     },
     {
       "id": "design-application-contracts",
@@ -5437,6 +5437,49 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
+    },
+    {
+      "id": "design-local-app-record",
+      "path": "docs/design/local-app-record.md",
+      "title": "Design: the local app record (FR-006)",
+      "type": "design",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design, revision 3 - slice 1 built and mended after the Privacy lens and GPT-6.3 Astra (on ae4de6e8d); third round after two reads of c37f8c0ad (Astra: block; Privacy lens: pass with conditions); not read again yet",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One small JSONL file on the person's own computer says how the app started, ended, crashed and paused, how long drags took, and what each 3D run cost. It holds codes and numbers only, is written off the UI thread, has a size cap and can be turned off. No new dependency and no minidump.",
+      "tags": [
+        "desktop",
+        "observability",
+        "telemetry",
+        "privacy",
+        "crash"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-cfd-run-start-record",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-guided-solver-setup",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-track-u-stall-wait",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-desktop-native-crash",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b53f6cbd441f85d489e1b7b2400a37fbb7862d3a565db0ee1c84b454b381417d"
     },
     {
       "id": "design-local-optimization",
@@ -21139,10 +21182,14 @@ window.DOCS_INDEX = {
         {
           "to": "design-council-native-design",
           "rel": "documents"
+        },
+        {
+          "to": "design-local-app-record",
+          "rel": "documents"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1ef2f41a8c5c95d7e0f66219c6a9fb9a189eeffa6ccfb5213fd33eff18690691"
+      "sourceSha256": "943495bd29791ef9a76ad3e5c3233a41609d940cc95da349ae6abe71e97fca96"
     },
     {
       "id": "a3a-vlm3-red-first",
@@ -25966,6 +26013,33 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1d69414718ecdad5409ec94cc0653ea23e51df04b4d880b1a7d14e85d07f5e57"
+    },
+    {
+      "id": "proof-local-app-record",
+      "path": "docs/proof/local-app-record/README.md",
+      "title": "Proof: the local app record, slice 1 (FR-006)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A planted crash, a crash in the dispatcher, a killed app and two writers at once, each in real child processes; each planted fault with the check that finds it; and what the record costs the UI thread.",
+      "tags": [
+        "desktop",
+        "observability",
+        "privacy",
+        "crash",
+        "proof"
+      ],
+      "links": [
+        {
+          "to": "design-local-app-record",
+          "rel": "documents"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "29f2f847439c059016a4c82392742def7289552aefe86ba57839a7094fa9c612"
     },
     {
       "id": "proof-m12b-b0-red-runs",
@@ -37405,7 +37479,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "17cd00ad9280ae38170ee9369164ec5838b31c3e639c04fa1e773e1abab241a9"
+      "sourceSha256": "e61af84de36f812bd2ff5169aa1902a62ee0b216f7616dba937e70e4a1c0671d"
     }
   ],
   "surfaces": [
@@ -37503,6 +37577,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-export-step-3dm"
+    },
+    {
+      "id": "surface-design-local-app-record",
+      "path": "docs/design/local-app-record.html",
+      "title": "Local App Record",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-local-app-record"
     },
     {
       "id": "surface-design-local-optimization",
@@ -38811,6 +38893,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-live-gpu-screen-anchors"
     },
     {
+      "id": "surface-proof-local-app-record-readme",
+      "path": "docs/proof/local-app-record/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-local-app-record"
+    },
+    {
       "id": "surface-proof-mesh-fixture-wings-readme",
       "path": "docs/proof/mesh-fixture-wings/README.html",
       "title": "Readme",
@@ -39266,5 +39356,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "73477aba6d508c702d7cf19b558d7c24106aef8427bd2a2dd18c355fb10feb6f"
+  "graphSha256": "9a7f773b338c94bb88304a343e3178fc186908e5051c7477fa15af3a655d3224"
 };
