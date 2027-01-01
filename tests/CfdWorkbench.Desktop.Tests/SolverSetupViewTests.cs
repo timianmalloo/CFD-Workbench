@@ -1,3 +1,4 @@
+using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Desktop.CfdRun;
 using CfdWorkbench.Persistence;
 using CfdWorkbench.Core;
@@ -47,6 +48,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_LinuxReplacedByABrokenOne_NotReady_AndStartIsOffered", CheckReplacedIsNotReady);
         DesktopChecks.Check("SolverSetup_WindowStart_CachedReady_LooksAgainWhenAnotherOrNoLinuxIsThere", CheckWindowStartReads);
         DesktopChecks.Check("SolverSetup_RunArea_CachedReady_NotReadyWhenTheLinuxChanged", CheckRunAreaReads);
+        DesktopChecks.Check("SolverSetup_RunButton_PressStartsOnlyInTheTestedLinux", CheckRunButtonReads);
         DesktopChecks.Check("SolverSetup_RemoveRefused_SaysWhy_AndShowsHowToDoItYourself", CheckRemoveRefused);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
@@ -1191,6 +1193,61 @@ public static class SolverSetupViewTests
         world.ReplaceByHand(linux);
         Require(Line() != RunCopy.SolverReadyBadge, "another Linux is there, and the Run area still says " + Line());
     });
+
+    /// <summary>The Run button itself, pressed in the real window, with the product's factory reading the stub.</summary>
+    private static void CheckRunButtonReads() => CachedReadyWindow((world, linux, service, start) =>
+    {
+        var window = start();
+        var host = (ShellHost)window.Content!;
+        Pump(host.Controller.OpenExampleAsync());
+        host.Controller.EnterRun();
+        Settle(window);
+        var view = host.ModelView.RunView;
+        string runs = NewScratchDir("slv-runs");
+        var factory = new QualifiedStartCounter(new LocalCfdRunSubstrateFactory(service.Store, runs,
+            registration: SetupExecutor.ReadingFrom(world)));
+        view.SubstrateFactory = factory;
+        view.RefreshFromController();
+        Settle(window);
+        void Press()
+        {
+            int before = factory.Asked;
+            var button = Need<Button>(view, "RunButton");
+            Require(button.IsEffectivelyEnabled, "the Run button is offered");
+            var reached = factory.NextAsk();
+            Click(button);
+            Pump(reached);
+            Settle(window);
+            Require(factory.Asked == before + 1, "the press reached the factory");
+        }
+        Press();
+        Require(factory.Started == 1, "positive control: in the tested Linux the press starts: " + NeedText(view, "RunRefusalText"));
+        world.ReplaceByHand(linux);
+        Press();
+        Require(factory.Started == 1, "another Linux is there, and the press still starts a run");
+        Require(NeedText(view, "RunRefusalText") == RunCopy.Refusal(CfdSubstrateRefusal.NotAsTested), "and says why: " + NeedText(view, "RunRefusalText"));
+        DeleteDir(runs);
+    });
+
+    /// <summary>The product's factory decides; a start it allows is counted and stops here, so no solver is ever launched.</summary>
+    private sealed class QualifiedStartCounter(ICfdRunSubstrateFactory product) : ICfdRunSubstrateFactory
+    {
+        public int Asked { get; private set; }
+        public int Started { get; private set; }
+        private TaskCompletionSource asked = new();
+        public Task NextAsk() => (asked = new()).Task;
+        public CfdSubstrateRefusal? Qualify() => product.Qualify();
+
+        public CfdSubstrateChoice Create()
+        {
+            Asked++;
+            asked.TrySetResult();
+            var choice = product.Create();
+            if (!choice.Qualified) return choice;
+            Started++;
+            return new CfdSubstrateChoice(null, choice.Distro, CfdSubstrateRefusal.NotSurveyed);
+        }
+    }
 
     private static void CheckRemoveRefused()
     {
