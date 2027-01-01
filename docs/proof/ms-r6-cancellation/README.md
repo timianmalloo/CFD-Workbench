@@ -107,8 +107,9 @@ Skewness and the other limits of the gate are judged by the pipeline before each
 `run.sh <out> wider-root <level>` runs one. It holds `SOLVER-BUSY` while it runs and starts at once or not at all.
 
 - **It refuses a program that was not built from 7b8f4d62.** A clean tree does not show that, since an older program can lie in it. `program.py` asks each of the four product assemblies: the commit in its build stamp, and the SHA-256 of every source file in its symbol file, against the tree as it stands. It finds a stale build and not a forgery. Not covered: the packages of others, and the OpenFOAM installation.
-- **Any bad end is the end of the series.** Each ended solve gets one line in `series.csv`: a refused mesh, a capped run, a solve that left nothing, and each verdict. Only "go on" lets the next level start. To open an ended series again takes a dated note here. A level that ended badly earns no verdict later, whatever its figures are: the judge reads both tables each time.
-- **A write that breaks off counts as not written.** The tables and `run.json` are written beside their place and then renamed. After taking the lock the runner asks again if the level is still to be solved.
+- **Any bad end is the end of the series.** Each ended solve gets one line in `series.csv`: a refused mesh, a capped run, a solve that left nothing, and each verdict. Only "go on" lets the next level start. The line is opened before the program starts and names the folder. While it is open no start is possible, in this folder or another, and the refusal says how to close it from the finished files. To open an ended series again takes a dated note here. A level that ended badly earns no verdict later, whatever its figures are: the judge reads both tables each time.
+- **A write that breaks off counts as not written.** The tables are written beside their place and then renamed. After taking the lock the runner asks again if the level is still to be solved. `test_run.sh` breaks the runner off after the program has ended, and before the judge, and starts it again in the same and in another folder.
+- **The series lives in one checkout.** `series.csv` of another worktree knows nothing of it.
 - **`--dry` meets every refusal of a real start,** with the same exit, and then prints the command and what it leaves to the program's own defaults.
 
 | Piece | Expected | At most, at 4000 iterations | Then |
@@ -117,7 +118,7 @@ Skewness and the other limits of the gate are judged by the pipeline before each
 | 2. Medium | 3 h 50 min | 7 h | the judge says "does not cancel", or "go on" |
 | 3. Fine, only after "go on" | 7 h 15 min | 10 h 30 min | the verdict |
 
-Expected times are those of FR-086; the cells differ by less than 1 % (Inferred). **A finished solve is saved and never run again. A solve that is stopped is lost:** OpenFOAM writes its fields every 1000 iterations, but the command line has no way to go on from them. Each needs the machine for itself, and about 4 to 12 GB of disk.
+Expected times are those of FR-086; the cells differ by less than 1 % (Inferred). **A finished solve is saved and never run again. A solve that is stopped is lost,** and is closed with `--stopped` before the next try: OpenFOAM writes its fields every 1000 iterations, but the command line has no way to go on from them. Each needs the machine for itself, and about 4 to 12 GB of disk.
 
 ## 6. Corrected before any solve (2027-01-01)
 
@@ -130,6 +131,7 @@ A reader of another model (GPT, "Astra") blocked the judge of 142951510. No solv
 | After a refused mesh, a capped run or "does not cancel" the next solve could start | `series.csv`, and the judge is asked before each start |
 | The program was known only by its source tree | `program.py` |
 | *Second read, of 6215a7418:* a record of another wing, speed or mesher with the right number of cells was taken; a fine run that had failed could still earn CANCELS when the judge was asked again; a line cut short after "GO ON" let the next solve start; two callers could solve one level twice | The case is compared field by field; both tables are read; renamed files; a second look under the lock |
+| *Third read, of f932bcc6e:* a solve that had ended could be run again when the runner was broken off before the judge | The open line of `series.csv` |
 | The bar had no stated denominator, and the text said "never under 4 %" where the table gives 3.94 % | Section 2 and section 1. The sentence of section 3 that may be said also spoke of a share of the difference; it now speaks of a share of drag |
 
 The plants were run on the old judge first. Without `-O` three of the six gave CANCELS, one fell over and two were stopped by an assertion. With `-O` five gave CANCELS and one fell over. A stale program passed the old `run.sh --dry`.

@@ -157,12 +157,10 @@ def torn():
     """A write that broke off counts as no row, and the step can be closed again."""
     with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
         table, lines = Path(tmp) / "results.csv", Path(tmp) / "series.csv"
-        table.write_text(",".join(judge.FIELDS) + "\n")
-        for r in EXAMPLE:
-            judge.append(table, judge.FIELDS, r)
+        judge.store(table, judge.FIELDS, EXAMPLE)
         lines.write_text(",".join(judge.OUTCOME) + "\n")
         case = record(tmp, "coarse")
-        judge.close(WING, "coarse", case, "0", table, lines)
+        solve("coarse", case, "0", table, lines)
         whole, rows = lines.read_bytes(), table.read_bytes()
         head = len(",".join(judge.OUTCOME)) + 1
         seen = set()
@@ -173,11 +171,26 @@ def torn():
                 seen.add("medium may start")
             except Refused as e:
                 seen.add(e.args[0])
-        again = judge.close(WING, "coarse", case, "0", table, lines)
+        judge.store(lines, judge.OUTCOME, [judge.line(WING, "coarse", "none", judge.OPEN, judge.named(case))])
+        try:
+            judge.verdict(judge.read(table, judge.FIELDS), judge.read(lines, judge.OUTCOME), WING)
+            opened = "a verdict"
+        except Refused as e:
+            opened = e.args[0]
+        again = judge.close(WING, "coarse", case, False, table, lines)
         kept = table.read_bytes() == rows and len(judge.read(lines, judge.OUTCOME)) == 1
         left = sorted(p.name for p in Path(tmp).glob("*.part"))
     expect("a series line cut at every byte", {"LEVEL-BEFORE-MISSING"}, lambda: seen)
-    expect("closed again after a torn line: one line, no second run", ("GO ON", True, []), lambda: (again, kept, left))
+    expect("a verdict while a level is open", "LEVEL-OPEN", lambda: opened)
+    expect("broken off between the two tables and closed again: one line, no second run", ("GO ON", True, []), lambda: (again, kept, left))
+
+
+def solve(level, case, code, table, lines):
+    """What run.sh does round a solve: the open line, the exit, the close."""
+    judge.begin(WING, level, case, table, lines)
+    case.mkdir(exist_ok=True)
+    (case / "exit").write_text(code)
+    return judge.close(WING, level, case, False, table, lines)
 
 
 def series():
@@ -185,13 +198,11 @@ def series():
     def play(*ends):
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
             table, lines = Path(tmp) / "results.csv", Path(tmp) / "series.csv"
-            table.write_text(",".join(judge.FIELDS) + "\n")
-            for r in EXAMPLE:
-                judge.append(table, judge.FIELDS, r)
+            judge.store(table, judge.FIELDS, EXAMPLE)
             lines.write_text(",".join(judge.OUTCOME) + "\n")
             for level, change, code in ends:
                 case = Path(tmp) / "nothing" if change is None else record(tmp, level, **change)
-                judge.close(WING, level, case, code, table, lines)
+                solve(level, case, code, table, lines)
             seen = [s["outcome"] for s in judge.read(lines, judge.OUTCOME)]
             after = list(judge.LEVELS)[len(ends)] if len(ends) < 3 else "fine"
             try:

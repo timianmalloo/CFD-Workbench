@@ -1,7 +1,8 @@
 """The rule of README, section 2 (stdlib only). Its plants: test_judge.py.
 
     py -3.15 judge.py may <wing> <level>                         may this solve start? exit 0: yes; exit 3: refused, with a name
-    py -3.15 judge.py close <wing> <level> <case dir> <exit>     records one ended solve of run.sh in results.csv and its outcome in series.csv
+    py -3.15 judge.py begin <wing> <level> <case dir>            the same, and writes the open line of series.csv; run.sh does it under its lock
+    py -3.15 judge.py close <wing> <level> <case dir> [--stopped]  closes that line from the files of the solve, and adds the run to results.csv
     py -3.15 judge.py <wing>                                     the verdict against the example, for the levels that are there
 
 A verdict exists only for a complete, ordered, unique set of finite figures of usable runs. Anything else is a Refused with a name.
@@ -33,7 +34,7 @@ CASE = {"speed": 7.0, "alpha": 3.0, "temperature": 15.0, "salinity": 35.16504, "
         "first_cell": 1.4e-6, "cl_band": 6e-5, "cd_band": 1.2e-5}  # README, section 2; first_cell before the refinement
 FIELDS = ("wing", "level", "run", "source", *CASE, "cells", "gate", *YPLUS, "iterations", "capped", "state", *POSITIVE, *CREEP)
 OUTCOME = ("wing", "level", "run", "utc", "outcome", "reason")
-GOOD_END = ("CANCELS", "CANNOT TELL", "DOES NOT CANCEL")
+OPEN, GOOD_END = "OPEN", ("CANCELS", "CANNOT TELL", "DOES NOT CANCEL")
 LIMIT = 4000
 SHARE, SAFETY, BAR = 0.5, 3.0, 4.0  # half of the mean step of the two wings; the factor of FR-086; today's bar in per cent of drag
 
@@ -47,13 +48,13 @@ def read(path, fields):
     return rows
 
 
-def append(path, fields, row):
-    """The whole table with one row more, in a file beside it that then takes its name."""
-    rows, part = read(path, fields), path.with_name(path.name + ".part")
+def store(path, fields, rows):
+    """The whole table in a file beside it, which then takes its name."""
+    part = path.with_name(path.name + ".part")
     with open(part, "w", newline="", encoding="utf-8") as stream:
         out = DictWriter(stream, fields, lineterminator="\n")
         out.writeheader()
-        out.writerows([*rows, row])
+        out.writerows(rows)
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(part, path)
@@ -137,8 +138,16 @@ def pair(one, two, low, high):
     return e1, e2, abs(e1 - e2), noise, ratio, bars
 
 
+def none_open(series):
+    for s in series:
+        if s["outcome"] == OPEN:
+            raise Refused("LEVEL-OPEN", f"{s['wing']} {s['level']} was started {s['utc']} in {s['reason']} and is not closed. If no solve runs, close it from its files, "
+                          f"at the top of the checkout: py -3.15 docs/proof/ms-r6-cancellation/judge.py close {s['wing']} {s['level']} {s['reason']}")
+
+
 def agree(rows, series, wing):
-    """Each run of the wing has its line in the series, and no line is a bad end or an end before the last."""
+    """Each run of the wing has its line in the series, and no line is open, a bad end, or an end before the last."""
+    none_open(series)
     mine = [s for s in series if s["wing"] == wing]
     for s in mine:
         if s["outcome"] != "GO ON" and not (s is mine[-1] and s["outcome"] in GOOD_END):
@@ -194,6 +203,7 @@ def may(rows, series, wing, level):
         raise Refused("UNKNOWN-LEVEL", level)
     order = list(LEVELS)
     before = order[:order.index(level)]
+    none_open(series)
     mine = [s for s in series if s["wing"] == wing]
     for s in mine:
         if s["outcome"] != "GO ON":
@@ -246,31 +256,66 @@ def row_of(wing, level, case):
     return {k: "not recorded" if v is None else str(v) for k, v in row.items()}
 
 
-def close(wing, level, case, code, table=TABLE, series=SERIES):
-    """Every ended solve gets one line of series.csv, also one that left nothing. Returns the outcome."""
-    row, ill = {"run": "none"}, None
+def line(wing, level, run, outcome, reason):
+    return {"wing": wing, "level": level, "run": run, "utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "outcome": outcome, "reason": reason}
+
+
+def named(case):
+    """The folder of a solve as the series names it: from the top of the checkout, and by its own name alone when it lies elsewhere."""
+    case, top = Path(case).resolve(), HERE.parents[2]
+    return case.relative_to(top).as_posix() if case.is_relative_to(top) else f"(outside) {case.name}"
+
+
+def begin(wing, level, case, table=TABLE, series=SERIES):
+    """Written before the program starts: from here on no folder can start this series again until the level is closed."""
+    lines = read(series, OUTCOME)
+    may(read(table, FIELDS), lines, wing, level)
+    store(series, OUTCOME, [*lines, line(wing, level, "none", OPEN, named(case))])
+
+
+def ended_with(case, stopped):
+    """The exit of the program from the files that it and run.sh left; None when it was stopped and left nothing."""
+    try:
+        state = json.loads((case / "run.json").read_text(encoding="utf-8")).get("state")
+    except (OSError, ValueError):
+        state = None
+    code = (case / "exit").read_text().strip() if (case / "exit").exists() else None
+    if code is None and state is None and not (case / "case.cfdw.json").exists():
+        if not stopped:
+            raise Refused("NOTHING-FINISHED", "no exit, no record and no saved project in that folder. If the program no longer runs, say so with --stopped; the level can then be solved again")
+        return None
+    if stopped:
+        raise Refused("FINISHED", "the program left its end in that folder: close it without --stopped")
+    return code or ("0" if state == "Completed" else "no exit written")
+
+
+def close(wing, level, case, stopped=False, table=TABLE, series=SERIES):
+    """The open line of a level becomes its end, from the files of the solve. Returns the outcome, or None for a solve that was stopped."""
+    case, lines = Path(case), read(series, OUTCOME)
+    others = [s for s in lines if s["outcome"] != OPEN]
+    if [(s["wing"], s["level"]) for s in lines if s["outcome"] == OPEN] != [(wing, level)]:
+        raise Refused("NOT-OPEN", f"{wing} {level} is not open in series.csv")
+    if lines[-1]["reason"] != named(case):
+        raise Refused("OTHER-FOLDER", f"{wing} {level} was started in {lines[-1]['reason']}")
+    code = ended_with(case, stopped)
+    if code is None:
+        store(series, OUTCOME, others)
+        print(f"{wing} {level}: stopped, and not solved")
+        return None
+    row = {"run": "none"}
     try:
         row = row_of(wing, level, case)
-    except Refused as e:
-        ill = e
-    try:
-        rows, lines = read(table, FIELDS), read(series, OUTCOME)
-        known = row in rows and not any(s["run"] == row["run"] for s in lines)  # the run was written, and its line of the series broke off
-        may([r for r in rows if not (known and r == row)], lines, wing, level)
-    except Refused as e:
-        print(f"REFUSED {e}; nothing was recorded")
-        return None
-    try:
-        if ill:
-            raise ill
+        rows = read(table, FIELDS)
+        known = row in rows  # an earlier close wrote the run and broke off before the series
+        may([r for r in rows if r != row], others, wing, level)
         if not known:
-            append(table, FIELDS, row)
+            store(table, FIELDS, [*rows, row])
         if code != "0":
             raise Refused("SOLVE-FAILED", f"{wing} {level}: the command line ended with {code}; gate {row['gate']}, label '{row['state']}'")
         outcome, reason = weighed(read(table, FIELDS), wing)
     except Refused as e:
         outcome, reason = f"REFUSED {e.args[0]}", e.args[1]
-    append(series, OUTCOME, {"wing": wing, "level": level, "run": row["run"], "utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "outcome": outcome, "reason": reason})
+    store(series, OUTCOME, [*others, line(wing, level, row["run"], outcome, reason)])
     print(f"{wing} {level}: {outcome} ({reason})")
     return outcome
 
@@ -280,8 +325,10 @@ def main(words):
         if words[:1] == ["may"] and len(words) == 3:
             may(read(TABLE, FIELDS), read(SERIES, OUTCOME), *words[1:])
             print(f"{words[1]} {words[2]} may be solved")
-        elif words[:1] == ["close"] and len(words) == 5:
-            return 0 if close(*words[1:]) in ("GO ON", *GOOD_END) else 3
+        elif words[:1] == ["begin"] and len(words) == 4:
+            begin(*words[1:])
+        elif words[:1] == ["close"] and (len(words) == 4 or words[4:] == ["--stopped"]):
+            return 0 if close(*words[1:4], stopped=len(words) == 5) in (None, "GO ON", *GOOD_END) else 3
         elif len(words) == 1:
             outcome, reason = verdict(read(TABLE, FIELDS), read(SERIES, OUTCOME), words[0])
             print(f"VERDICT: {outcome} ({reason})")

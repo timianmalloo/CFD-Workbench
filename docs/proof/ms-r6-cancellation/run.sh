@@ -4,7 +4,8 @@
 # One call is one piece of work and holds SOLVER-BUSY for as long as it runs. It starts at once or not at all: with JOIN-HOLD,
 # JOIN-PENDING or another SOLVER-BUSY it exits 75 and changes nothing, so the Runner chooses the window.
 # The judge decides if this solve may start (exit 3: refused, with a name) and writes the outcome of every ended solve into series.csv;
-# only GO ON lets the next one start. A solve that is stopped is lost: the command line has no resume, and it leaves no line.
+# only GO ON lets the next one start. The line is opened before the program starts, so a solve that was broken off, or ended and was not
+# judged, refuses every later start, in any folder; the refusal says how to close it. The command line has no resume.
 # --dry meets every refusal of a real start, with the same exit, and then prints the settings and the command.
 # CFDW_CLI_ROOT: a Release build of 7b8f4d62; CFDW_LOCKS: the folder of the locks.
 set -euo pipefail
@@ -19,11 +20,7 @@ cli="$root/src/CfdWorkbench.Cli/bin/Release/net10.0/CfdWorkbench.Cli.exe"
 [ -f "$foil" ] && [ -x "$cli" ] && [ -d "$locks" ] || { echo "no wing, no command line or no folder of the locks"; exit 2; }
 py -3.15 -B "$here/program.py" "$root" "$pin"
 mkdir -p "$out"; out="$(cd "$out" && pwd)"; dir="$out/$wing-$level"
-still_to_solve() {
-  py -3.15 -B "$here/judge.py" may "$wing" "$level" || exit $?
-  [ ! -e "$dir/run.json" ] || { echo "$wing $level ended and was not judged: py -3.15 $here/judge.py close $wing $level <its folder> $(cat "$dir/exit")"; exit 4; }
-}
-still_to_solve
+py -3.15 -B "$here/judge.py" may "$wing" "$level"
 command=("$cli" cfd-run run "$(cygpath -w "$foil")" --out "$(cygpath -w "$dir/case.cfdw.json")" --runs "$(cygpath -w "$dir/runs")" --mesher structured
   --speed 7.0 --alpha 3 --water salt --water-temp 15 --refine "$refine" --cl-band 6e-5 --cd-band 1.2e-5 --max-iterations 4000 --json)
 free="$(df -k --output=avail "$out" | tail -1)"; [ "$free" -gt 31457280 ] || { echo "less than 30 GB free"; exit 2; }
@@ -36,12 +33,12 @@ mine="ms-r6 $wing-$level $(date -Is)"
 (set -o noclobber; echo "$mine" > "$locks/SOLVER-BUSY") 2>/dev/null || { echo "another solve was faster"; exit 75; }
 trap '[ "$(head -1 "$locks/SOLVER-BUSY" 2>/dev/null)" != "$mine" ] || rm -f "$locks/SOLVER-BUSY"' EXIT
 for lock in JOIN-HOLD JOIN-PENDING; do [ ! -e "$locks/$lock" ] || { echo "$lock came first"; exit 75; }; done
-still_to_solve  # again: another call may have solved it between the first look and the lock
 [ ! -e "$dir" ] || mv "$dir" "$dir.dead-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$dir/runs"
+py -3.15 -B "$here/judge.py" begin "$wing" "$level" "$(cygpath -w "$dir")"  # looks again, now under the lock, and opens the line
 echo "$wing $level: start $(date -Is)"
-status=0; "${command[@]}" > "$dir/run.json.part" || status=$?
-echo "$status" > "$dir/exit"; mv "$dir/run.json.part" "$dir/run.json"
+status=0; "${command[@]}" > "$dir/run.json" || status=$?
+echo "$status" > "$dir/exit"
 echo "$wing $level: end $(date -Is), exit $status"
 py -3.15 docs/proof/fr077-speed-range/y-plus.py "$(cygpath -w "$dir")" || echo "no y+ sample"
-py -3.15 -B "$here/judge.py" close "$wing" "$level" "$(cygpath -w "$dir")" "$status"
+py -3.15 -B "$here/judge.py" close "$wing" "$level" "$(cygpath -w "$dir")"

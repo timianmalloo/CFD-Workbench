@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T14:21:09Z",
+  "generated": "2027-01-01T14:36:47Z",
   "audit": [
     {
       "actor": null,
@@ -61776,6 +61776,26 @@ window.AUDIT_DATA = {
       "outcome": "success",
       "goal": "No wrong verdict from real runs",
       "done_when": "Each of the four is red first and then refused by name",
+      "tier": "T1"
+    },
+    {
+      "id": "al-01MB8TX2XZQT0KWPN186HKH48V",
+      "shortname": "ms-r6-open-line",
+      "datetime": "2027-01-01T14:36:46Z",
+      "session": "s-solver",
+      "prompt": "Mend the third read of MS r6: one durable record for the series, written before the program starts and closed at its end",
+      "summary": "series.csv gets an open line before the program starts; while it is open no start is possible in any folder. 145 plants pass, also under -O; test_run.sh breaks the runner off at three places with the same and another folder, red on f932bcc6e first. Nothing solved.",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "A finished solve is never solved again after an interruption",
+      "done_when": "Interruptions (a) and (b) refuse a second solve in both folders, and the level is closed from its files",
       "tier": "T1"
     }
   ],
