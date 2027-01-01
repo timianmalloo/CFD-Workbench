@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T19:21:47Z",
+  "generated": "2027-01-01T20:28:32Z",
   "audit": [
     {
       "actor": null,
@@ -62397,6 +62397,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-01T18:21:49Z",
       "duration_seconds": 3598.0
+    },
+    {
+      "id": "al-01MB9F15J16Z41RP65VDWV3MGB",
+      "shortname": "setup-one-registration",
+      "datetime": "2027-01-01T20:28:32Z",
+      "session": "a4b-setup",
+      "prompt": "Reader block on ced870ef9, relayed by the Coordinator: Ready must rest on checks of one and the same WSL registration, the one there now (Run All, run, status); one rule, a table over every reader; record the unread time also when the read throws.",
+      "summary": "One rule StepSelector.OneRegistration; Run All drops a test made in another Linux than the start; command line status says to test again for a stored test without an id; each check red first. No real WSL was touched.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/setup-resilience.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Ready is said only when the checks belong to the registration that is there now.",
+      "done_when": "Table over every reader green, focused setup checks green, committed.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T19:27:06Z",
+      "duration_seconds": 3686.0
     }
   ],
   "changes": [

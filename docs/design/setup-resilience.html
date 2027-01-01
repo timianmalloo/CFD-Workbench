@@ -157,7 +157,9 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 <ol><li><strong>Setup&#x27;s mark.</strong> A random number that setup writes inside the Linux (<code>/etc/cfd-workbench-setup-id</code>) and keeps in its record. Alone it</li></ol>
 <p>proves nothing, for an exported and imported copy carries it along.</p>
 <p>WSL must also keep the disk in setup&#x27;s folder. If one of these does not hold, nothing is removed and nothing is written; the window says so, and Technical details shows how the person removes it. A folder is deleted only when it is empty. An old record and a path are no proof.</p>
-<ul><li>The id is read again right before each write into the Linux and, as the last thing, right before the removal.</li><li><strong>Two moments stay open</strong> (Ruling 450). In both, someone would have to remove setup&#x27;s Linux and make another of the same name in setup&#x27;s own</li></ul>
+<ul><li>The id is read again right before each write into the Linux and, as the last thing, right before the removal.</li><li>The solver counts as Ready only when its start and its test ran in one registration, the one the newest survey lists. A test stored without</li></ul>
+<p>an id counts for nothing; <code>solver-setup status</code> then says to test again with <code>solver-setup survey</code>.</p>
+<ul><li><strong>Two moments stay open</strong> (Ruling 450). In both, someone would have to remove setup&#x27;s Linux and make another of the same name in setup&#x27;s own</li></ul>
 <p>folder within that moment.</p>
 <ol><li>Between the end of the import and the first read of the id: setup would take the other Linux for its own, mark it, and could later remove</li></ol>
 <p>it. How long this moment is stands in the record of every import (<code>registrationReadMs</code>, in milliseconds). Closing it is a backlog row.</p>
