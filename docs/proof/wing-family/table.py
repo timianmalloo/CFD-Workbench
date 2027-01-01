@@ -29,7 +29,7 @@ MEASURES = [
     ("growth_p95", -1, "0.002"), ("growth_max", -1, "0.05"),
     ("ratio_layers", -1, "5%"), ("ratio_core_seam", -1, "5%"), ("ratio_tip_plane", -1, "5%"), ("ratio_span", -1, "5%"), ("ratio_other", -1, "5%"),
     ("h_nose_um", -1, "3%"), ("h_trailing_um", -1, "3%"), ("h_surface_um", -1, "3%"), ("h_tip_um", -1, "3%"), ("h_cap_um", -1, "3%"),
-    ("h_max_um", -1, "3%"), ("tilt_outer_deg", -1, "1"), ("tilt_corner_deg", -1, "1"), ("deviation_mm", -1, "0.02"), ("cap_mm", -1, "0.02"), ("cells", -1, "5%"),
+    ("h_max_um", -1, "3%"), ("tilt_outer_deg", -1, "1"), ("tilt_corner_deg", -1, "1"), ("deviation_mm", -1, "0.02"), ("surface_mm", -1, "0.02"), ("cap_mm", -1, "0.02"), ("cells", -1, "5%"),
 ]
 
 
@@ -63,8 +63,14 @@ def number(row, column):
 
 
 def off(row):
-    """The larger of the outline's distance and the height of a cap that the mesh leaves out, in mm; None when one was not measured."""
+    """The distance from the drawing that the 0.3 mm gate uses, in mm.
+
+    A row that carries surface_mm is judged by the larger of that distance, the outline's plan distance and the cap's height.
+    A missing one of those is not a measurement. A table without surface_mm keeps the plan distance and the cap only.
+    """
     parts = [number(row, "deviation_mm"), number(row, "cap_mm")]
+    if "surface_mm" in row:
+        parts.append(number(row, "surface_mm"))
     return None if None in parts else max(parts)
 
 
@@ -116,6 +122,8 @@ def compare(before, after):
             worse += bool(down)
             continue
         old, new = before[key], after[key]
+        if ("surface_mm" in old) != ("surface_mm" in new):
+            raise SystemExit(f"{name}: only one of the two tables has the distance of the surface; measure both alike")
         if old["deviation_kind"] != new["deviation_kind"] and old["result"] in MEASURED and new["result"] in MEASURED:
             raise SystemExit(f"{name}: the deviation is '{old['deviation_kind']}' in one table and '{new['deviation_kind']}' in the other; measure both alike")
         down, up = changes(old, new)

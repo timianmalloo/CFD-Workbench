@@ -56,10 +56,10 @@ the worst angle by 0.1 degrees or less at 1.40 um: the worst cell sits past the 
 
 | Kind of wing | What happens | Where |
 |---|---|---|
-| The outline turns into the tip: rounded corners, the recipe's outlines, a closing tip (18 wings) | Every one is squared off, by 0.7 to 8.7 mm. Ten of the 18 pass the gate at 1.40 um all the same | At the tip. The mesher straightens any outline steeper than 0.55 near the tip |
+| The outline turns into the tip: rounded corners, the recipe's outlines, a closing tip (18 wings) | Every one is squared off, by 0.7 to 8.7 mm in plan and up to 8.8 mm on the surface. Ten of the 18 pass the gate at 1.40 um all the same | At the tip. The mesher straightens any outline steeper than 0.55 near the tip |
 | A rounded cap (3 wings) | The mesh leaves the cap out: 1.1, 4.3 and 8.6 mm at ratios 0.25, 1 and 2. The gate passes all three | The tip's face |
 | Five of the eight recipe outlines, at 1.40 um | 70.7 to 71.2 degrees, limit 70. At 1.15 um all eight fail | The core beside the nose pole, 17 to 23 mm past the tip |
-| The sheared ellipse, with and without the gull of 5 % | 71.7 degrees at 1.40 um and 74.2 at 1.15 um, the same for both, and 8.7 mm off | The leading-edge corner of the tip, not the crest |
+| The sheared ellipse, with and without the gull of 5 % | 71.7 degrees at 1.40 um and 74.2 at 1.15 um, the same for both, and 8.7 mm off in plan, 8.8 mm on the surface | The leading-edge corner of the tip, not the crest |
 | Thin sections: 7 % | 73.4 degrees, and faces without ten layers | The trailing edge at the tip |
 | Thick sections: 18 % (and 15 % at 1.15 um) | The size jump beside the trailing edge: weight 0.048, limit 0.050 | The trailing edge, up to 0.4 mm past the tip |
 | A tip of 30 mm, and one of 47.9 mm at 9 % thickness | 9 to 12 faces that OpenFOAM cannot split; all angles pass | Not located |
@@ -72,8 +72,7 @@ Several passes are also thin: section 9 % passes at 69.87 degrees and MoustacheS
 
 ## What the family does not hold yet (round 2)
 
-Small and large wing areas by name; a bend together with a narrow tip; the product's first cell of 1.25 um; a trailing edge of real thickness (FoilDSL 4.4). A tip that is moved up or down
-shows only in the box limit until the surface measure of FR-200 is in the table.
+Small and large wing areas by name; a bend together with a narrow tip; the product's first cell of 1.25 um; a trailing edge of real thickness (FoilDSL 4.4). A tip moved up or down is in the table as surface_mm. On the gull that is 8.812 mm against 8.781 mm for the plain closing tip, so the bend is 0.03 mm beside a nose already 8.8 mm off, and a smaller height error there does not move the number.
 
 ## The groups, and why each is there
 
@@ -92,22 +91,22 @@ shows only in the box limit until the surface measure of FR-200 is in the table.
 
 - **The verdict** is the product's own gate (`MeshGateEvaluator`) on measures taken in memory. Two of these wings were compared with
   OpenFOAM's `checkMesh` by MS r3: the angles agree within 0.01 degrees.
-- **The distance from the drawing is measured in plan only,** plus the height of a cap. A tip moved up or down does not show, so for the gull and
-  the winglets it is a lower bound. On the recipe outlines it agrees with MS r3's surface measure within about 0.1 mm. The surface measure takes its place when it is on main.
+- **The distance from the drawing** is `surface_mm`: the meshed wall against the drawn surface, cap included, both ways. The plan distance and the cap height stay beside it. No wing that passes the gate crosses 0.3 mm between the two, so the count is 57 at 1.40 um and 44 at 1.15 um either way. Plan distance is a lower bound on a winglet: at 1.40 um those are 0.090 to 0.206 mm on the surface and 0.000 mm in plan. On the recipe outlines the two agree within 0.053 mm. A closing tip is 8.7 mm in plan and 8.8 mm on the surface, at the nose.
 - **Numbers that no gate has** are in the table too: growth between layers, the size jump at each seam, the first cell's height by region, the
   tilts, the time. The largest jump at 1.40 um is about 16 to 1 on an adapted tip and up to 20 to 1 on a thick section.
 
 ## Planted faults
 
 `plant.sh` puts one fault into a copy of the mesher. The copy's wings are compared with the table, and the compact set of the normal tests runs on the copy: its witness must fail there, with
-the wing, the measure and the change in the message. The witnesses are radius10 for the tip, base for the nose pole and the trailing edge, and hard-r37 for the bend.
+the wing, the measure and the change in the message. The witnesses are radius10 for the tip, base for the nose pole and the trailing edge, hard-r37 for the bend, and winglet-45 for a section shifted inboard on a bent tip.
 
 | Regime | The fault | What the family says |
 |---|---|---|
 | Tip | A turned outline is held to a slope of 0.02 in place of 0.14 | Found: 8.7 mm off becomes 10.3, 3.3 becomes 4.1 |
 | Nose pole | The last lines come into the pole over 11 degrees in place of 16 | Found: skewness 3.34 becomes 3.95 on the plain wing, and 3.63 becomes 4.44 on Tapered |
 | Trailing edge | The first piece beside the sharp edge is three times as long | Found: the plain wing no longer passes, weight 0.065 becomes 0.034 |
-| Bend | The height of a bent tip may be off by 2.1 mm in place of 0.21 | Found by the box limit alone: r37 no longer passes. The plan distance does not see it and the tilts even get better. The surface distance of FR-200 was tried on it and does not see it either: r37's tip is squared off by 4.3 mm, and that largest value hides the rest |
+| Bend | The height of a bent tip may be off by 2.1 mm in place of 0.21 | Found by the box limit alone: r37 no longer passes. The plan distance does not see it and the tilts even get better. The surface distance does not see it either: r37's tip is squared off by 4.3 mm, and that largest value hides the rest. The stored surface even moves from 4.265 mm to 4.243 mm |
+| Bend, plain tip | Each section is taken 0.2 % of the half span inboard. On a winglet the height is then wrong, and the tip itself is plain | Found by the surface distance: winglet-45 goes from 0.090 mm to 1.268 mm, and winglet45 from 0.091 mm to 1.276 mm. Both then fail the box limit |
 
 ## Again
 
