@@ -19,6 +19,7 @@ PROJECTS = ("Core", "Analysis", "Cli", "Desktop")
 # does not need it.
 HOSTED = "generous budget of a cancel, a wait or a search; judged on both hosted machines and in the whole ring"
 EXEMPT = {
+    "LaptopChecks_NaNTimeFailsEvenWithTwoFastSamples": "its times are made up; it measures nothing",
     "RunLog_AShortForeignHold_IsWaitedFor_AtEveryOpen": HOSTED,
     "CfdSubstrate_MeshStep_Structured_CancelWhileBuilding_IsACancelledStep": HOSTED,
     "MultiModelRigorCouncil_Cancel_MidStageWithinTwoSecondsKeepsFacts": HOSTED,

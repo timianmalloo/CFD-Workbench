@@ -105,7 +105,7 @@ internal static class SectionEstimatorTests
 
     private static void Near(double expected, double actual, double tolerance, string what)
     {
-        if (!double.IsFinite(actual) || Math.Abs(expected - actual) > tolerance)
+        if (!double.IsFinite(actual) || !(Math.Abs(expected - actual) <= tolerance))
             throw new InvalidOperationException($"{what}: expected {expected}, actual {actual}");
     }
 }

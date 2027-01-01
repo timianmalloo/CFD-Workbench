@@ -222,8 +222,8 @@ public static class RoundedTipDesktopTests
             var guides = canvas.VerticalTipGuides;
             if (guides.Count < 1) throw new InvalidOperationException("Expected at least 1 vertical tip guide on PlanCanvas");
             double tipX = canvas.ScreenPoint(tipEnd).X;
-            if (Math.Abs(guides[0].Start.X - tipX) > 1.0 || Math.Abs(guides[0].End.X - tipX) > 1.0 ||
-                Math.Abs(guides[0].End.Y - guides[0].Start.Y) < 10.0)
+            if (!(Math.Abs(guides[0].Start.X - tipX) <= 1.0) || !(Math.Abs(guides[0].End.X - tipX) <= 1.0) ||
+                !(Math.Abs(guides[0].End.Y - guides[0].Start.Y) >= 10.0))
                 throw new InvalidOperationException($"Vertical guide not aligned on y = half_span: start={guides[0].Start}, end={guides[0].End}, tipX={tipX:F2}");
 
             // Focus TipHandle and verify live R = <mm> tracing readout.
@@ -250,9 +250,9 @@ public static class RoundedTipDesktopTests
             WaitIdle(controller, window);
 
             var afterHandle = controller.Planform!.Leading.Points[^2];
-            if (Math.Abs(afterHandle.SpanMeters - beforeSpan) > 1e-9 || Math.Abs(afterHandle.Eta - 1.0) > 1e-12)
+            if (!(Math.Abs(afterHandle.SpanMeters - beforeSpan) <= 1e-9) || !(Math.Abs(afterHandle.Eta - 1.0) <= 1e-12))
                 throw new InvalidOperationException($"Vertical TipHandle drifted off y = half_span: eta={afterHandle.Eta}, span={afterHandle.SpanMeters}");
-            if (Math.Abs(afterHandle.Ordinate - beforeOrd) < 1e-4)
+            if (!(Math.Abs(afterHandle.Ordinate - beforeOrd) >= 1e-4))
                 throw new InvalidOperationException($"Vertical TipHandle did not move along x-axis: before={beforeOrd}, after={afterHandle.Ordinate}");
         });
     }

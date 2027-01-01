@@ -258,7 +258,7 @@ internal static class StudioCliTests
                 if (!root.GetProperty("m4LintPassed").GetBoolean() || root.GetProperty("cases").GetArrayLength() != 1)
                     throw new Exception($"unexpected compile-simreq payload: {outCompile}");
                 double alpha = root.GetProperty("cases")[0].GetProperty("alphaDeg").GetDouble();
-                if (alpha is < -4 or > 10) throw new Exception($"the angle that holds the load is out of range: {outCompile}");
+                if (alpha is not (>= -4 and <= 10)) throw new Exception($"the angle that holds the load is out of range: {outCompile}");
             }
 
             string turbulence = await File.ReadAllTextAsync(Path.Combine(emitDir, "drop_25kn", "constant", "turbulenceProperties"));

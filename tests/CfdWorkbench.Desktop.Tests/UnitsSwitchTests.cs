@@ -70,7 +70,7 @@ public static class UnitsSwitchTests
                     double.TryParse(p.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double now))
                 {
                     double expected = was * lbPerKg;
-                    if (Math.Abs(expected - now) > 0.011 + Math.Abs(expected) * 1e-3) throw new Exception($"{m.Label}: {m.Value} {m.Unit} -> {p.Value} {p.Unit}");
+                    if (!(Math.Abs(expected - now) <= 0.011 + Math.Abs(expected) * 1e-3)) throw new Exception($"{m.Label}: {m.Value} {m.Unit} -> {p.Value} {p.Unit}");
                 }
                 converted++;
                 continue;
@@ -111,7 +111,7 @@ public static class UnitsSwitchTests
             {
                 bool metricIsNewtons = m.Unit == "N";
                 double expected = metricIsNewtons ? was / factor : was * factor;
-                if (Math.Abs(expected - now) > 0.011 + Math.Abs(expected) * 1e-3) throw new Exception($"{m.Label}: {m.Value} {m.Unit} -> {p.Value} {p.Unit}");
+                if (!(Math.Abs(expected - now) <= 0.011 + Math.Abs(expected) * 1e-3)) throw new Exception($"{m.Label}: {m.Value} {m.Unit} -> {p.Value} {p.Unit}");
             }
             converted++;
         }
@@ -140,7 +140,7 @@ public static class UnitsSwitchTests
             Pump(host.TextSizeSaved);
             Pump(host.RunCommand(Imperial));
             Pump(host.UnitsSaved);
-            if (controller.AnalysisUnits != Units.Imperial || Math.Abs(host.TextScale - 1.5) > 1e-9)
+            if (controller.AnalysisUnits != Units.Imperial || !(Math.Abs(host.TextScale - 1.5) <= 1e-9))
                 throw new Exception($"the session did not keep its own choice: {controller.AnalysisUnits}, text {host.TextScale}");
         }, store);
         if (Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length != 0) throw new Exception("a file was written without a store");
@@ -148,7 +148,7 @@ public static class UnitsSwitchTests
         {
             Pump(host.UnitsLoaded);
             Pump(host.TextSizeLoaded);
-            if (controller.AnalysisUnits != Units.Metric || Math.Abs(host.TextScale - 1.0) > 1e-9)
+            if (controller.AnalysisUnits != Units.Metric || !(Math.Abs(host.TextScale - 1.0) <= 1e-9))
                 throw new Exception($"a restart kept a setting that could not be saved: {controller.AnalysisUnits}, text {host.TextScale}");
         }, store);
         string other = Root();
@@ -158,7 +158,7 @@ public static class UnitsSwitchTests
         {
             Pump(host.UnitsLoaded);
             Pump(host.TextSizeLoaded);
-            if (controller.AnalysisUnits != Units.Metric || Math.Abs(host.TextScale - 1.0) > 1e-9)
+            if (controller.AnalysisUnits != Units.Metric || !(Math.Abs(host.TextScale - 1.0) <= 1e-9))
                 throw new Exception("a file the store cannot read was applied");
             Pump(host.RunCommand(Metric));
             Pump(host.UnitsSaved);
@@ -188,7 +188,7 @@ public static class UnitsSwitchTests
                 Pump(host.TextSizeLoaded);
                 if (controller.AnalysisUnits != Units.Imperial || (string?)Need<Button>(host.StatusStrip, "UnitsButton").Content != "Imperial")
                     throw new Exception($"after a restart: {controller.AnalysisUnits}");
-                if (Math.Abs(host.TextScale - 1.5) > 1e-9) throw new Exception("units save lost the Text size: " + host.TextScale);
+                if (!(Math.Abs(host.TextScale - 1.5) <= 1e-9)) throw new Exception("units save lost the Text size: " + host.TextScale);
                 Pump(host.RunCommand(Metric));
                 Pump(host.UnitsSaved);
             });
@@ -207,7 +207,7 @@ public static class UnitsSwitchTests
             {
                 Pump(host.UnitsLoaded);
                 Pump(host.TextSizeLoaded);
-                if (controller.AnalysisUnits != Units.Metric || Math.Abs(host.TextScale - 1.25) > 1e-9)
+                if (controller.AnalysisUnits != Units.Metric || !(Math.Abs(host.TextScale - 1.25) <= 1e-9))
                     throw new Exception($"{controller.AnalysisUnits}, text {host.TextScale}");
             });
         });

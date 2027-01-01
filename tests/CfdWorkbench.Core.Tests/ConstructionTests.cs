@@ -228,7 +228,7 @@ internal static class ConstructionTests
         {
             double x = sample / 2000d;
             double delta = Math.Abs(Ordinate(before, beforeKnots, degree, x) - Ordinate(after, afterKnots, afterDegree, x));
-            if (delta > worst) worst = delta;
+            worst = Math.Max(worst, delta);
         }
         return worst;
     }

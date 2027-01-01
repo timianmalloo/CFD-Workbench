@@ -75,19 +75,19 @@ internal static class WingFamilyMeasure
             ("box", 1 - geometry.MaxAxisDeviationMeters / MeshGateEvaluator.MaxWingBoxAxisDeviationMeters)
         };
         // The layer growth is 1.19 of 1.2 by design on every wing: as long as it holds, it would hide the margin that moves.
-        var worst = limits.Where(l => l.Name != "growth" || l.Margin < 0).MinBy(l => l.Margin);
-        int checkMesh = new[] { q.NonPositiveVolumes > 0, q.FaceTetFailures > 0, q.MaxAspectRatio > StructuredMeshQuality.MaxAspectRatioLimit, q.MaxNonOrthogonality > 70, q.MaxSkewness > 4 }.Count(b => b);
+        var worst = limits.Where(l => l.Name != "growth" || !(l.Margin >= 0)).MinBy(l => l.Margin);
+        int checkMesh = new[] { q.NonPositiveVolumes > 0, q.FaceTetFailures > 0, !(q.MaxAspectRatio <= StructuredMeshQuality.MaxAspectRatioLimit), !(q.MaxNonOrthogonality <= 70), !(q.MaxSkewness <= 4) }.Count(b => b);
         // The product's own gate gives the verdict, on the metrics that its harvest would hand it.
         var gate = MeshGateEvaluator.EvaluateMeshGate(new MeshMetrics(
             MinCellVolume: q.MinCellVolume, InvalidFaces: q.FaceTetFailures, ZeroAreaFaces: 0, OpenCells: 0, FailedCheckMeshCount: checkMesh,
             MaxNonOrthogonalityDeg: q.MaxNonOrthogonality, MaxInternalSkewness: q.MaxSkewness, MaxBoundarySkewness: q.MaxSkewness,
             MinCellDeterminantLayer: double.NaN, MinCellDeterminantCore: double.NaN, MinStructuredDeterminant: null, MeanStructuredDeterminant: null,
-            UpstreamChords: (Extent(mesh, wing.Start, wing.Count).Min - mesh.X.Min()) / root, DownstreamChords: (mesh.X.Max() - Extent(mesh, wing.Start, wing.Count).Max) / root,
+            UpstreamChords: (Extent(mesh, wing.Start, wing.Count).Min - mesh.X.Min()) / root, DownstreamChords: (mesh.X.Aggregate(Math.Max) - Extent(mesh, wing.Start, wing.Count).Max) / root,
             LayerExpansionRatio: layers.ExpansionRatioP95, LayerCoverage20PlusFraction: layers.AtLeast20Fraction, LayerCoverage10PlusFraction: layers.AtLeast10Fraction,
             RegionCoverage: layers.Regions, YPlusMin: null, YPlusP95: null, YPlusMax: null, WallFunctionLayerPoints: null, MinFaceWeight: q.MinWeight,
             FailedCheckNames: checkMesh == 0 ? [] : ["checkMesh"], DeterminantSplitComputed: false, Geometry: geometry),
             new MeshGateOptions(WallTreatmentKind.WallResolved, FieldIsStationary: false));
-        var failed = limits.Where(l => l.Margin < 0).Select(l => l.Name).ToList();
+        var failed = limits.Where(l => !(l.Margin >= 0)).Select(l => l.Name).ToList();
         if (q.NonPositiveVolumes > 0) failed.Add("volumes");
         if (q.FaceTetFailures > 0) failed.Add("faces");
         // A limit that has no margin of its own (layer coverage, the domain) keeps the gate's name for it.
@@ -181,7 +181,7 @@ internal static class WingFamilyMeasure
                 foreach (var (axis, v) in new[] { (0, mesh.X[p]), (1, mesh.Y[p]), (2, mesh.Z[p]) }) { low[axis] = Math.Min(low[axis], v); high[axis] = Math.Max(high[axis], v); }
             }
         }
-        double box = new[] { low[0] - stl.MinX, low[1] - stl.MinY, low[2] - stl.MinZ, high[0] - stl.MaxX, high[1] - stl.MaxY, high[2] - stl.MaxZ }.Max(Math.Abs);
+        double box = new[] { low[0] - stl.MinX, low[1] - stl.MinY, low[2] - stl.MinZ, high[0] - stl.MaxX, high[1] - stl.MaxY, high[2] - stl.MaxZ }.Select(Math.Abs).Aggregate(Math.Max);
         return new WingGeometryDeviation(area, stl.HalfWettedAreaSquareMeters, area / stl.HalfWettedAreaSquareMeters - 1, box);
     }
 

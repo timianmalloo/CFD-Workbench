@@ -139,8 +139,8 @@ internal static class WingFamily
         double[] etas = [0.90, 0.93, 0.955, 0.975, 0.985, 0.992, 0.996, 0.9985, 1.0];
         double half = Placement.TipOf(source).HalfSpanMeters;
         var s = Placement.PlacedSections(source, etas, [0.0, 1.0]);
-        return Enumerable.Range(1, etas.Length - 1).Max(i => Math.Max(Math.Abs(s[i].Upper[0].X - s[i - 1].Upper[0].X), Math.Abs(s[i].Upper[^1].X - s[i - 1].Upper[^1].X))
-            / ((etas[i] - etas[i - 1]) * half));
+        return Enumerable.Range(1, etas.Length - 1).Select(i => Math.Max(Math.Abs(s[i].Upper[0].X - s[i - 1].Upper[0].X), Math.Abs(s[i].Upper[^1].X - s[i - 1].Upper[^1].X))
+            / ((etas[i] - etas[i - 1]) * half)).Aggregate(Math.Max);
     }
 
     private static string Name(string what, double value) => what + value.ToString("0.###", CultureInfo.InvariantCulture);

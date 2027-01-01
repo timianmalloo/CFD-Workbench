@@ -70,7 +70,7 @@ internal static class CorePartition
             var totals = new double[3];
             foreach (var (name, ms) in table) totals[placed[name]] += ms;
             double largest = totals.Max();
-            if (largest - totals.Min() >= 0.15 * largest)
+            if (!(largest - totals.Min() < 0.15 * largest))
                 throw new InvalidOperationException($"Parts {string.Join('/', totals.Select(t => (long)t))} ms differ by 15 % or more of the largest");
         });
         IdentityTests.Check("CorePartition_UnlistedCheck_FallsBackToRegistrationIndex_OnePartOwnsIt", () =>

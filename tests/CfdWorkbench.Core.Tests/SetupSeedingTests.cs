@@ -134,12 +134,12 @@ internal static class SetupSeedingTests
                 {
                     double c = cLo + (0.50 - cLo) * ic / nC;
                     double j1 = RawJ1(b, c, lam, bMax, wb, cMax, wc, area, wS, ar, wAr);
-                    if (j1 < bestGrid) bestGrid = j1;
+                    bestGrid = Math.Min(bestGrid, j1);
                 }
                 // Also sample exact S = S* hyperbola at this b.
                 double cOnS = Math.Clamp(area / (b * k), cLo, RecipeSeeder.MaxRootChordMeters);
                 double jS = RawJ1(b, cOnS, lam, bMax, wb, cMax, wc, area, wS, ar, wAr);
-                if (jS < bestGrid) bestGrid = jS;
+                bestGrid = Math.Min(bestGrid, jS);
             }
             // Also sample along fixed b = bMax for interior fixed-b stationary points.
             double bClamped = Math.Clamp(bMax, RecipeSeeder.MinSpanMeters, RecipeSeeder.MaxSpanMeters);
@@ -147,10 +147,10 @@ internal static class SetupSeedingTests
             {
                 double c = cLo + (0.60 - cLo) * ic / 200.0;
                 double j1 = RawJ1(bClamped, c, lam, bMax, wb, cMax, wc, area, wS, ar, wAr);
-                if (j1 < bestGrid) bestGrid = j1;
+                bestGrid = Math.Min(bestGrid, j1);
             }
 
-            if (j1Solved > bestGrid + 1e-9)
+            if (!(j1Solved <= bestGrid + 1e-9))
                 throw new InvalidOperationException($"Trial {trial}: solver J1={j1Solved:G17} exceeded grid oracle J1={bestGrid:G17}");
 
             // Every 25th trial, emit FoilDSL and verify exact WingEstimates identity to 1e-12 relative.
@@ -481,14 +481,14 @@ internal static class SetupSeedingTests
 
     private static void Near(double expected, double actual, double absTol, string label)
     {
-        if (!double.IsFinite(actual) || Math.Abs(actual - expected) > absTol)
+        if (!double.IsFinite(actual) || !(Math.Abs(actual - expected) <= absTol))
             throw new InvalidOperationException($"{label}: expected {expected:G17}, actual {actual:G17} (tol {absTol:G4})");
     }
 
     private static void NearRel(double expected, double actual, double relTol, string label)
     {
         double tol = relTol * Math.Max(1.0, Math.Abs(expected));
-        if (!double.IsFinite(actual) || Math.Abs(actual - expected) > tol)
+        if (!double.IsFinite(actual) || !(Math.Abs(actual - expected) <= tol))
             throw new InvalidOperationException($"{label}: expected {expected:G17}, actual {actual:G17} (relTol {relTol:G4})");
     }
 

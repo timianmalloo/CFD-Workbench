@@ -63,6 +63,7 @@ internal static class RoundedTipAnalysisTests
         var inBlend = new List<StripLoad>();
         foreach (var strip in run.Strips)
         {
+            Equal(true, double.IsFinite(strip.Y) && double.IsFinite(strip.Eta), $"strip {strip.J}: y={strip.Y}, η={strip.Eta}");
             if (Math.Abs(Math.Abs(strip.Y) - outermost) <= 1e-12)
                 Equal(StripLoad.TipProvisionalReason, strip.ProvisionalReason, "Ruling 78: the outermost strip stays the tip strip");
             else if (Math.Abs(strip.Eta) > start)

@@ -272,14 +272,14 @@ internal static class PointModelTests
 
     private static void Near(double expected, double actual, double absolute)
     {
-        if (Math.Abs(actual - expected) > absolute)
+        if (!(Math.Abs(actual - expected) <= absolute))
             throw new InvalidOperationException("Expected " + expected.ToString("G17", CultureInfo.InvariantCulture) + "; actual " + actual.ToString("G17", CultureInfo.InvariantCulture));
     }
 
     private static void Rel(double expected, double actual)
     {
         double scale = Math.Max(1, Math.Abs(expected));
-        if (Math.Abs(actual - expected) / scale > 1e-12)
+        if (!(Math.Abs(actual - expected) / scale <= 1e-12))
             throw new InvalidOperationException("Expected " + expected.ToString("G17", CultureInfo.InvariantCulture) + "; actual " + actual.ToString("G17", CultureInfo.InvariantCulture));
     }
 }

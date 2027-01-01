@@ -400,7 +400,7 @@ public static class ControllerViewTests
                 var edge = fixture.NearestTo(renderer, surface.Sections[row].Upper[0], foil, 1);
                 var face = fixture.RgbAt(renderer, UpperFace(surface, row, 30));
                 if (Distance(edge, foil) > 30) throw new Exception($"Leading edge at row {row} is {edge}, not foil {foil}");
-                if (Contrast(edge, face) < 3) throw new Exception($"Leading edge {edge} on face {face}: {Contrast(edge, face):F2}:1");
+                if (!(Contrast(edge, face) >= 3)) throw new Exception($"Leading edge {edge} on face {face}: {Contrast(edge, face):F2}:1");
             }
         });
 
@@ -514,7 +514,7 @@ public static class ControllerViewTests
                 Pump(() => controller.Surface is not null && !controller.SurfaceUpdating, "the new foil's first mesh");
                 Settle(window);
                 var renderer = host.ModelView.ThreeDRenderer;
-                if (!renderer.IsEffectivelyVisible || renderer.Bounds.Width < 200 || renderer.Bounds.Height < 200)
+                if (!renderer.IsEffectivelyVisible || !(renderer.Bounds.Width >= 200) || !(renderer.Bounds.Height >= 200))
                     throw new Exception("The 3D view is not realized in the window: " + renderer.Bounds);
                 using var shot = Shot.Of(window);
                 var foil = ResourceRgb(window, "PlanFoilBrush");
@@ -525,7 +525,7 @@ public static class ControllerViewTests
                     var at = renderer.TranslatePoint(renderer.Camera!.Value.Project(surface.Sections[row].Upper[0], renderer.Bounds.Size), window)
                         ?? throw new Exception("No window coordinate");
                     var nearest = shot.Nearest(at, foil, 1);
-                    if (Distance(nearest, foil) > 30 || Contrast(nearest, background) < 3)
+                    if (Distance(nearest, foil) > 30 || !(Contrast(nearest, background) >= 3))
                         throw new Exception($"Row {row} leading edge at {at} shows {nearest}, not the foil outline");
                 }
             }
@@ -559,7 +559,7 @@ public static class ControllerViewTests
             foreach (var (renderer, title) in new[] { (area.SideRenderer, "Side"), (area.FrontRenderer, "Front") })
             {
                 var edge = fixture.NearestTo(renderer, fixture.Controller.Surface!.Sections[^1].Upper[0], fixture.Brush("PlanFoilBrush"), 3);
-                if (Contrast(edge, fixture.Background()) < 3) throw new Exception(title + " draws no foil outline");
+                if (!(Contrast(edge, fixture.Background()) >= 3)) throw new Exception(title + " draws no foil outline");
             }
             Equal("Side · from starboard", area.SideLabel.Content?.ToString(), "Side label");
             Equal("Front · looking aft", area.FrontLabel.Content?.ToString(), "Front label");
@@ -574,7 +574,7 @@ public static class ControllerViewTests
             // Ruling 182 (instrumentation over inference): the P3 clause's inputs, printed on pass as well as fail.
             Console.WriteLine(FormattableString.Invariant($"P3 layout={fixture.Controller.Layout} PlanVisible={area.PlanSlot.IsEffectivelyVisible} ThreeDVisible={area.ThreeDSlot.IsEffectivelyVisible} ThreeDWidth={area.ThreeDSlot.Bounds.Width:R} PlanContentWidth={area.PlanContent.Bounds.Width:R} RoundedFrame={DevicePixel.Rounded(area.ThreeDSlot, 1):R} WindowBounds={fixture.Window.Bounds} ClientSize={fixture.Window.ClientSize} RenderScaling={fixture.Window.RenderScaling:R}"));
             if (fixture.Controller.Layout != ViewLayout.One(SingleView.ThreeD) || area.PlanSlot.IsEffectivelyVisible ||
-                !area.ThreeDSlot.IsEffectivelyVisible || area.ThreeDSlot.Bounds.Width < area.PlanContent.Bounds.Width - 2 * DevicePixel.Rounded(area.ThreeDSlot, 1 /* ModelArea.FrameThickness (private) */))
+                !area.ThreeDSlot.IsEffectivelyVisible || !(area.ThreeDSlot.Bounds.Width >= area.PlanContent.Bounds.Width - 2 * DevicePixel.Rounded(area.ThreeDSlot, 1 /* ModelArea.FrameThickness (private) */)))
                 throw new Exception("Double-click on the 3D label did not show 3D alone");
             area.ThreeDLabel.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
             fixture.Settle();
@@ -652,7 +652,7 @@ public static class ControllerViewTests
                 var visible = new Control[] { area.PlanSlot, area.ThreeDSlot, area.SideSlot, area.FrontSlot }.Where(slot => slot.IsEffectivelyVisible).ToArray();
                 // DPI-A: the 1 px frame renders as a whole device pixel (1.333 DIP at 150 %), so the inside may fall one device pixel short.
                 double pixel = DevicePixel.Tolerance(area, 0);
-                if (four && (visible.Length != 4 || visible.Any(slot => slot.Bounds.Width < 320 - pixel - 1e-6 || slot.Bounds.Height < 240 - pixel - 1e-6)))
+                if (four && (visible.Length != 4 || visible.Any(slot => !(slot.Bounds.Width >= 320 - pixel - 1e-6) || !(slot.Bounds.Height >= 240 - pixel - 1e-6))))
                     throw new Exception($"{label}: Four views with a view under 320 × 240: {string.Join(", ", visible.Select(slot => slot.Bounds.Size))}");
                 if (!four && visible.Length != 1) throw new Exception($"{label}: {visible.Length} views below the Four-view minimum");
             }
@@ -739,7 +739,7 @@ public static class ControllerViewTests
             fixture.Shoot();
             if (area.ThreeDDrawing.IsEffectivelyVisible) throw new Exception("Drawing… outlived the first mesh");
             var edge = fixture.NearestTo(renderer, fixture.Controller.Surface!.Sections[20].Upper[0], fixture.Brush("PlanFoilBrush"), 1);
-            if (Contrast(edge, fixture.Background()) < 3) throw new Exception("The first mesh did not draw");
+            if (!(Contrast(edge, fixture.Background()) >= 3)) throw new Exception("The first mesh did not draw");
         });
 
         DesktopChecks.Check("View_RenderThrows_CopyTryAgainAndEvent", () =>
@@ -786,8 +786,8 @@ public static class ControllerViewTests
                 var inSlot = label.TranslatePoint(new Point(0, 0), slot) ?? throw new Exception("No slot point");
                 Near(6, inSlot.X, 0, $"{view} plate left inset");
                 Near(6, inSlot.Y, 0, $"{view} plate top inset");
-                if (label.Bounds.Width < 24 || label.Bounds.Height < 24) throw new Exception($"{view} label is under 24 × 24: {label.Bounds.Size}");
-                if (label.Bounds.Width > slot.Bounds.Width / 2)
+                if (!(label.Bounds.Width >= 24) || !(label.Bounds.Height >= 24)) throw new Exception($"{view} label is under 24 × 24: {label.Bounds.Size}");
+                if (!(label.Bounds.Width <= slot.Bounds.Width / 2))
                     throw new Exception($"{view} label is a strip: {label.Bounds.Width} of the view's {slot.Bounds.Width}");
                 var drawn = drawing.TranslatePoint(new Point(0, 0), slot) ?? throw new Exception("No slot point");
                 Near(0, drawn.Y, 0, $"{view} drawing starts at the slot's top");
@@ -885,7 +885,7 @@ public static class ControllerViewTests
                     if (captionBox.Intersects(navbarBox)) throw new Exception($"{where}: the caption {captionBox} runs under the navbar {navbarBox}");
                     var inSlot = caption.TranslatePoint(default, area.ThreeDSlot) ?? throw new Exception("No slot point");
                     Near(View3d.CaptionMargin.Left, inSlot.X, 0.5, $"{where}: the caption starts right of the triad");
-                    if (inSlot.X + caption.Bounds.Width > area.ThreeDSlot.Bounds.Width + 0.5 || inSlot.Y < 0)
+                    if (!(inSlot.X + caption.Bounds.Width <= area.ThreeDSlot.Bounds.Width + 0.5) || !(inSlot.Y >= 0))
                         throw new Exception($"{where}: the caption leaves its view");
                 }
             area.PlanContent.Width = double.NaN;
@@ -1217,7 +1217,7 @@ public static class ControllerViewTests
             Equal("Fit", area.NavFitButton.Content as string, "Fit");
             Equal("Fit Selection", area.NavFitSelectionButton.Content as string, "Fit Selection");
             foreach (var button in new[] { area.NavViewsButton, area.NavDisplayButton, area.NavFitButton, area.NavFitSelectionButton })
-                if (button.Bounds.Height < 24 || button.Bounds.Width < 24) throw new Exception($"{button.Content} is under 24 × 24");
+                if (!(button.Bounds.Height >= 24) || !(button.Bounds.Width >= 24)) throw new Exception($"{button.Content} is under 24 × 24");
             // The radio items are the menu rows (CommandTable, Views and Display), checked as the menu checks them.
             foreach (var (button, menu) in new[] { (area.NavViewsButton, ViewCommands.ViewsMenu), (area.NavDisplayButton, ViewCommands.DisplayMenu) })
             {
@@ -1489,7 +1489,7 @@ public static class ControllerViewTests
             var at = renderer.TranslatePoint(renderer.Camera.Value.Project(surface.Sections[10].Upper[0], renderer.Bounds.Size), window)
                 ?? throw new Exception("No window point");
             var nearest = shot.Nearest(at, foil, 3);
-            if (Contrast(nearest, background) < 3) throw new Exception($"{label}: {renderer.Pane} shows no foil pixels near {at}");
+            if (!(Contrast(nearest, background) >= 3)) throw new Exception($"{label}: {renderer.Pane} shows no foil pixels near {at}");
         }
     }
 

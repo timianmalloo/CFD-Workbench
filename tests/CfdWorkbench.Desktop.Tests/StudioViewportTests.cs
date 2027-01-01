@@ -202,7 +202,7 @@ public static class StudioViewportTests
                     throw new Exception("Residual curves are [" + string.Join(", ", names) + "], expected U (its components as one), p and nuTilda.");
                 var u = series.Residuals[0];
                 double expectedU = 2 * Math.Pow(10, -7.0 * u.Iterations[^1] / 300.0);
-                if (Math.Abs(u.Values[^1] - expectedU) > 1e-12 * Math.Max(1, expectedU) || u.Iterations[^1] != step)
+                if (!(Math.Abs(u.Values[^1] - expectedU) <= 1e-12 * Math.Max(1, expectedU)) || u.Iterations[^1] != step)
                     throw new Exception($"The U residual is not the largest component at iteration {step}: {u.Values[^1]} vs {expectedU}.");
                 if (series.Cl.Iterations.Count > FlowRunSeries.MaxPoints + 1) throw new Exception("The Cl curve is not thinned.");
 
@@ -214,7 +214,7 @@ public static class StudioViewportTests
                     throw new Exception("A live chart drew nothing: " + string.Join(", ", view.Charts.Select(c => $"{c.Name} {c.Drawn}")));
             }
             // Residuals are now 1e-7 relative, far below any criterion: still live, because the gate has not been read.
-            if (view.Series.Residuals.Any(l => l.Values[^1] > 1e-5)) throw new Exception("The stub did not reach small residuals.");
+            if (view.Series.Residuals.Any(l => !(l.Values[^1] <= 1e-5))) throw new Exception("The stub did not reach small residuals.");
 
             view.Complete(null);
             if (view.StatusText != StudioFlowCharts.EndedLabel) throw new Exception($"A run that ended unconverged reads '{view.StatusText}'.");
@@ -260,11 +260,11 @@ public static class StudioViewportTests
             double fwdLen = Length(cam.Forward);
             double rightLen = Length(cam.Right);
             double upLen = Length(cam.Up);
-            if (Math.Abs(fwdLen - 1.0) > 1e-6)
+            if (!(Math.Abs(fwdLen - 1.0) <= 1e-6))
                 throw new Exception($"Preset {preset} Forward length {fwdLen:F6} is not unit.");
-            if (Math.Abs(rightLen - 1.0) > 1e-6 || Math.Abs(upLen - 1.0) > 1e-6)
+            if (!(Math.Abs(rightLen - 1.0) <= 1e-6) || !(Math.Abs(upLen - 1.0) <= 1e-6))
                 throw new Exception($"Preset {preset} basis lengths right={rightLen:F6} up={upLen:F6} not unit.");
-            if (Math.Abs(Dot(cam.Right, cam.Up)) > 1e-6 || Math.Abs(Dot(cam.Right, cam.Forward)) > 1e-6 || Math.Abs(Dot(cam.Up, cam.Forward)) > 1e-6)
+            if (!(Math.Abs(Dot(cam.Right, cam.Up)) <= 1e-6) || !(Math.Abs(Dot(cam.Right, cam.Forward)) <= 1e-6) || !(Math.Abs(Dot(cam.Up, cam.Forward)) <= 1e-6))
                 throw new Exception($"Preset {preset} camera basis is not orthogonal.");
 
             forwards.Add((preset, cam.Forward));
@@ -278,7 +278,7 @@ public static class StudioViewportTests
             for (int j = i + 1; j < forwards.Count; j++)
             {
                 double alignment = Dot(forwards[i].Forward, forwards[j].Forward);
-                if (alignment > 0.98)
+                if (!(alignment <= 0.98))
                     throw new Exception($"Presets {forwards[i].Preset} and {forwards[j].Preset} are not distinct (dot={alignment:F4}).");
             }
         }
@@ -294,24 +294,24 @@ public static class StudioViewportTests
         var orbited = cam.Orbit(240.0, 20.0);
         if (!orbited.IsFreeOrbit)
             throw new Exception("Orbit must set IsFreeOrbit=true.");
-        if (orbited.YawDeg <= -180.0 || orbited.YawDeg > 180.0)
+        if (!(orbited.YawDeg > -180.0) || !(orbited.YawDeg <= 180.0))
             throw new Exception($"Orbit yaw {orbited.YawDeg} was not wrapped into (-180, 180].");
-        if (Math.Abs(orbited.PitchDeg - (pitch0 + 20.0)) > 1e-6)
+        if (!(Math.Abs(orbited.PitchDeg - (pitch0 + 20.0)) <= 1e-6))
             throw new Exception($"Orbit pitch expected {pitch0 + 20.0}, got {orbited.PitchDeg}.");
 
         var clampedHigh = cam.Orbit(0.0, 500.0);
         var clampedLow = cam.Orbit(0.0, -500.0);
-        if (clampedHigh.PitchDeg > 89.0 || clampedHigh.PitchDeg < 80.0)
+        if (!(clampedHigh.PitchDeg <= 89.0) || !(clampedHigh.PitchDeg >= 80.0))
             throw new Exception($"High pitch clamp unexpected: {clampedHigh.PitchDeg}.");
-        if (clampedLow.PitchDeg < -85.0 || clampedLow.PitchDeg > -75.0)
+        if (!(clampedLow.PitchDeg >= -85.0) || !(clampedLow.PitchDeg <= -75.0))
             throw new Exception($"Low pitch clamp unexpected: {clampedLow.PitchDeg}.");
 
         // Zoom bounds
         var zoomedIn = cam.ZoomByFactor(100.0);
         var zoomedOut = cam.ZoomByFactor(0.001);
-        if (zoomedIn.Zoom <= cam.Zoom || zoomedIn.Zoom > 4.0 + 1e-9)
+        if (!(zoomedIn.Zoom > cam.Zoom) || !(zoomedIn.Zoom <= 4.0 + 1e-9))
             throw new Exception($"Zoom upper bound violated: {zoomedIn.Zoom}.");
-        if (zoomedOut.Zoom >= cam.Zoom || zoomedOut.Zoom < 0.45 - 1e-9)
+        if (!(zoomedOut.Zoom < cam.Zoom) || !(zoomedOut.Zoom >= 0.45 - 1e-9))
             throw new Exception($"Zoom lower bound violated: {zoomedOut.Zoom}.");
 
         // Pan shifts target deterministically
@@ -320,14 +320,14 @@ public static class StudioViewportTests
             panned.Target.X - cam.Target.X,
             panned.Target.Y - cam.Target.Y,
             panned.Target.Z - cam.Target.Z));
-        if (targetDelta < 1e-4)
+        if (!(targetDelta >= 1e-4))
             throw new Exception("PanByPointerDelta did not move camera target.");
 
         // Reset restores Iso
         var reset = panned.Orbit(15.0, -10.0).ZoomByFactor(1.5).Reset();
         if (reset.Preset != StudioCameraPreset.Iso || reset.IsFreeOrbit)
             throw new Exception($"Reset did not restore Iso preset (Preset={reset.Preset}, IsFreeOrbit={reset.IsFreeOrbit}).");
-        if (Math.Abs(reset.YawDeg - yaw0) > 1e-6 || Math.Abs(reset.PitchDeg - pitch0) > 1e-6)
+        if (!(Math.Abs(reset.YawDeg - yaw0) <= 1e-6) || !(Math.Abs(reset.PitchDeg - pitch0) <= 1e-6))
             throw new Exception($"Reset angles ({reset.YawDeg}, {reset.PitchDeg}) did not match Iso ({yaw0}, {pitch0}).");
     }
 
@@ -357,9 +357,9 @@ public static class StudioViewportTests
                 double worldY = eta * halfSpan;
                 var proj = cam.Project(anchorX, worldY, anchorZ, width, height);
                 double recovered = cam.ScreenToSpanEta(proj.ScreenX, proj.ScreenY, width, height, halfSpan, anchorX, anchorZ);
-                if (Math.Abs(recovered - eta) > 0.02)
+                if (!(Math.Abs(recovered - eta) <= 0.02))
                     throw new Exception($"ScreenToSpanEta round-trip error {Math.Abs(recovered - eta):F4} > 0.02 at preset={cam.Preset} orbit={cam.IsFreeOrbit} eta={eta:F2} recovered={recovered:F4}.");
-                if (recovered < prev - 1e-6)
+                if (!(recovered >= prev - 1e-6))
                     throw new Exception($"ScreenToSpanEta was not monotonic at preset={cam.Preset}: {recovered:F4} < {prev:F4}.");
                 prev = recovered;
             }
@@ -367,7 +367,7 @@ public static class StudioViewportTests
             // Off-screen clamp bounds
             double farLeft = cam.ScreenToSpanEta(-5000.0, height * 0.5, width, height, halfSpan, anchorX, anchorZ);
             double farRight = cam.ScreenToSpanEta(5000.0, height * 0.5, width, height, halfSpan, anchorX, anchorZ);
-            if (farLeft < -0.96 - 1e-9 || farLeft > 0.96 + 1e-9 || farRight < -0.96 - 1e-9 || farRight > 0.96 + 1e-9)
+            if (!(farLeft >= -0.96 - 1e-9) || !(farLeft <= 0.96 + 1e-9) || !(farRight >= -0.96 - 1e-9) || !(farRight <= 0.96 + 1e-9))
                 throw new Exception($"ScreenToSpanEta exceeded [-0.96, +0.96] clamp: left={farLeft:F3} right={farRight:F3}.");
         }
     }
@@ -416,9 +416,9 @@ public static class StudioViewportTests
         {
             Point targetScreen = viewport.GetProjectedSliceAnchor(targetEta, new Size(800, 520));
             viewport.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, viewport, pointer, viewport, targetScreen, 2, heldProps, KeyModifiers.None));
-            if (Math.Abs(viewport.SliceEta - targetEta) > 0.02)
+            if (!(Math.Abs(viewport.SliceEta - targetEta) <= 0.02))
                 throw new Exception($"Direct slice drag missed target eta={targetEta:F2}: actual={viewport.SliceEta:F4}.");
-            if (viewport.SliceEta < prevEta - 1e-6)
+            if (!(viewport.SliceEta >= prevEta - 1e-6))
                 throw new Exception($"Direct slice drag was not monotonic: {viewport.SliceEta:F4} < {prevEta:F4}.");
             prevEta = viewport.SliceEta;
         }
@@ -428,8 +428,8 @@ public static class StudioViewportTests
 
         if (observedEtas.Count < dragTargets.Length)
             throw new Exception($"OnSliceEtaChanged fired {observedEtas.Count} times, expected >= {dragTargets.Length}.");
-        if (Math.Abs(viewport.Camera.YawDeg - yawBefore) > 1e-9 ||
-            Math.Abs(viewport.Camera.PitchDeg - pitchBefore) > 1e-9 ||
+        if (!(Math.Abs(viewport.Camera.YawDeg - yawBefore) <= 1e-9) ||
+            !(Math.Abs(viewport.Camera.PitchDeg - pitchBefore) <= 1e-9) ||
             viewport.CameraPreset != presetBefore)
             throw new Exception("Dragging the 3D slice plane rotated the camera.");
 
@@ -445,7 +445,7 @@ public static class StudioViewportTests
             throw new Exception($"']' did not nudge SliceEta toward starboard: before={afterOpen:F3}, after={viewport.SliceEta:F3}.");
 
         SendKey(viewport, Key.D0);
-        if (Math.Abs(viewport.SliceEta) > 1e-6)
+        if (!(Math.Abs(viewport.SliceEta) <= 1e-6))
             throw new Exception($"'0' did not reset SliceEta to 0.00 (Root): actual={viewport.SliceEta:F4}.");
     }
 
@@ -482,8 +482,8 @@ public static class StudioViewportTests
         SendKey(viewport, Key.Left);
         SendKey(viewport, Key.Up);
         if (!viewport.Camera.IsFreeOrbit ||
-            Math.Abs(viewport.Camera.YawDeg - yaw0) < 1.0 ||
-            Math.Abs(viewport.Camera.PitchDeg - pitch0) < 1.0)
+            !(Math.Abs(viewport.Camera.YawDeg - yaw0) >= 1.0) ||
+            !(Math.Abs(viewport.Camera.PitchDeg - pitch0) >= 1.0))
             throw new Exception("Arrow keys did not orbit the camera.");
 
         SendKey(viewport, Key.R);
@@ -1718,7 +1718,7 @@ public static class StudioViewportTests
                 throw new Exception($"Results Streamlines & Slices failed: panelVisible={slicePanel.IsVisible}, slice={canvas.RenderedSlicePlane}, streamlines={canvas.RenderedStreamlineCount}.");
             sliceSlider.Value = -0.44;
             PropertiesViewTests.WaitIdle(controller, window);
-            if (Math.Abs(canvas.SliceEta - (-0.44)) > 1e-3)
+            if (!(Math.Abs(canvas.SliceEta - (-0.44)) <= 1e-3))
                 throw new Exception($"ResultsSliceEtaSlider did not update FieldCanvas.SliceEta (got {canvas.SliceEta}).");
 
             ClickAndSettle(btnVortices);

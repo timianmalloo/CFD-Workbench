@@ -569,7 +569,7 @@ public static class ControllerSectionTests
             if (mode.Draft.Cursor != 1 || mode.Draft.StepCount != 2 || !mode.CanFinish)
                 throw new Exception($"Queued steps landed as cursor {mode.Draft.Cursor} of {mode.Draft.StepCount}, CanFinish {mode.CanFinish}");
             var start = Sections.View(mode.BaseBytes, 0, SurfaceSide.Upper, "entry", 0).Points.Single(item => item.Id == "cv-3");
-            if (Math.Abs(cv3.Ordinate - start.Ordinate - .01) > 1e-9)
+            if (!(Math.Abs(cv3.Ordinate - start.Ordinate - .01) <= 1e-9))
                 throw new Exception($"The undo did not land on the first step: cv-3 moved {cv3.Ordinate - start.Ordinate:G6}");
         });
 
@@ -641,10 +641,10 @@ public static class ControllerSectionTests
             var import = mode.LastReport?.Import ?? throw new InvalidOperationException("no replace report");
             if (import.Stations is not { Count: 2 })
                 throw new InvalidOperationException("replace stations: " + (import.Stations?.Count.ToString() ?? "none"));
-            double chord = import.Stations.Max(index =>
-                Placement.Frame(mode.Draft.Bytes, controller.Inspection!.Authored.Assignments[index].Eta).ChordMeters);
+            double chord = import.Stations.Select(index =>
+                Placement.Frame(mode.Draft.Bytes, controller.Inspection!.Authored.Assignments[index].Eta).ChordMeters).Aggregate(Math.Max);
             double microns = import.MaxResidual * chord * 1e6;
-            if (microns > 10)
+            if (!(microns <= 10))
                 throw new InvalidOperationException($"fit {microns.ToString("0.00", Inv)} µm was over the 10 µm limit");
             string fit = microns.ToString("0.00", Inv);
             string undo = "Ctrl+Z";
