@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "docs/proof/wing-family"))
 import table  # noqa: E402
-from test_table import Compare, Replacement  # noqa: E402,F401  (unittest finds them here)
+from test_table import Boundary, Compare, Head, NewMeasure, Replacement  # noqa: E402,F401  (unittest finds them here)
 
 
 def check(root, branch="origin/main"):
