@@ -17,10 +17,7 @@ daily_lock() {  # lock-dir, pid
   local lock="$1" pid="$2" owner
   if mkdir "$lock" 2>/dev/null; then printf '%s\n' "$pid" > "$lock/pid"; return 0; fi
   owner=$(cat "$lock/pid" 2>/dev/null || true)
-  case "$owner" in ''|*[!0-9]*) ;; *)
-    if ! kill -0 "$owner" 2>/dev/null && rm -rf "$lock" && mkdir "$lock" 2>/dev/null; then printf '%s\n' "$pid" > "$lock/pid"; return 0; fi;;
-  esac
-  echo "DAILY-FAIL another daily run holds $lock (pid ${owner:-unknown})"; return 1
+  echo "DAILY-FAIL lock folder $lock stands (pid ${owner:-unknown}); remove the folder when no daily run is alive"; return 1
 }
 
 daily_cleanup() {
@@ -39,9 +36,10 @@ daily_run() {  # repo
   mkdir -p "$primary/.tmp-readiness"
   pid="${BASHPID:-$$}"; lock="$primary/.tmp-readiness/desktop-daily.lock"; wt="$primary/.tmp-readiness/daily-${head:0:12}-$pid"
   daily_lock "$lock" "$pid" || return 1
-  DAILY_CLEAN_PRIMARY="$primary" DAILY_CLEAN_WT="$wt" DAILY_CLEAN_LOCK="$lock" DAILY_CLEAN_PID="$pid"
+  DAILY_CLEAN_PRIMARY="$primary" DAILY_CLEAN_WT="" DAILY_CLEAN_LOCK="$lock" DAILY_CLEAN_PID="$pid"
   trap daily_cleanup EXIT RETURN; trap 'daily_cleanup; exit 130' INT; trap 'daily_cleanup; exit 143' TERM
   git -C "$primary" worktree add -q --detach "$wt" "$head" || { echo "DAILY-FAIL git could not create worktree for ${head:0:12}"; return 1; }
+  DAILY_CLEAN_WT="$wt"
   daily_build "$wt" || { echo "DAILY-FAIL Release build of Desktop tests failed"; return 1; }
   exe="$wt/tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests"
   [ -f "$exe.exe" ] && exe="$exe.exe"
@@ -142,17 +140,35 @@ daily_self_test() {
   p1=$!; i=0; while [ ! -f "$hold_ready" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
   out2=$(call_daily "$repo" "$dir/build2.log" "$dir/started2" 2>&1); rc2=$?; touch "$hold_go"; wait "$p1"; rc1=$?
   [ "$rc2" -ne 0 ] && [ "$rc1" -eq 0 ] && [ ! -f "$dir/build2.log" ] && [ ! -f "$dir/started2" ] && no_leftovers "$repo" &&
-    printf '%s\n' "$out2" | grep -qF "DAILY-FAIL another daily run holds"
+    printf '%s\n' "$out2" | grep -qF "DAILY-FAIL lock folder $lock stands (pid $p1)" &&
+    printf '%s\n' "$out2" | grep -qF "remove the folder when no daily run is alive"
   check "a second daily run while one is live is refused in words" $? "rc1=$rc1 rc2=$rc2 out2=$(printf '%s' "$out2" | tr '\n' ' ')"
 
   local dead; ( : ) & dead=$!; wait "$dead"
   rm -f "$tsv" "$build_log" "$started_file"; mkdir -p "$lock"; echo "$dead" > "$lock/pid"
   plant_exe 'echo "PASS A"'; out=$(call_daily "$repo" 2>&1); rc=$?
-  [ "$rc" -eq 0 ] && no_leftovers "$repo" && grep -qF "daily-${head_now:0:12}-" "$build_log" && tsv_has 1
-  check "a lock left by a dead process is taken over" $? "rc=$rc out=$(printf '%s' "$out" | tr '\n' ' ')"
+  [ "$rc" -ne 0 ] && [ ! -f "$build_log" ] && [ ! -f "$started_file" ] && [ ! -f "$tsv" ] && [ -d "$lock" ] &&
+    printf '%s\n' "$out" | grep -qF "DAILY-FAIL lock folder $lock stands (pid $dead)" &&
+    printf '%s\n' "$out" | grep -qF "remove the folder when no daily run is alive"
+  check "a lock left by a dead process is refused in words" $? "rc=$rc out=$(printf '%s' "$out" | tr '\n' ' ')"
+  rm -rf "$lock"
+
+  local occ
+  rm -f "$tsv" "$build_log" "$started_file" "$dir/occ-path"
+  out=$(occ="$repo/.tmp-readiness/daily-${head_now:0:12}-${BASHPID:-$$}"; echo "$occ" > "$dir/occ-path"; mkdir -p "$occ"; echo keep > "$occ/keep"; call_daily "$repo" 2>&1); rc=$?
+  occ=$(cat "$dir/occ-path")
+  [ "$rc" -ne 0 ] && [ ! -f "$build_log" ] && [ ! -f "$started_file" ] && [ ! -f "$tsv" ] && [ ! -e "$lock" ] &&
+    [ -f "$occ/keep" ] && [ "$(cat "$occ/keep")" = keep ] && printf '%s\n' "$out" | grep -qF "DAILY-FAIL git could not create worktree"
+  check "an occupied worktree path is refused and keeps its content" $? "rc=$rc keep=$(cat "$occ/keep" 2>/dev/null || echo GONE) out=$(printf '%s' "$out" | tr '\n' ' ')"
+  rm -rf "$occ"
+
+  local broken="$dir/broken" blob
+  cp -r "$repo" "$broken"; rm -rf "$broken/.tmp-readiness"
+  blob=$(git -C "$broken" rev-parse HEAD:src/A.cs); rm -f "$broken/.git/objects/${blob:0:2}/${blob:2}"
+  TARGET_REPO="$broken" run_refused "failed git worktree add leaves no half-made folder" "DAILY-FAIL git could not create worktree" no no
 
   rm -rf "$dir"
-  if [ "$rows" -ne 15 ]; then echo "SELFTEST FAIL $rows of 15 rows ran"; fails=$((fails + 1)); fi
+  if [ "$rows" -ne 17 ]; then echo "SELFTEST FAIL $rows of 17 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $rows rows, $fails red"
   [ "$fails" -eq 0 ]
 }
