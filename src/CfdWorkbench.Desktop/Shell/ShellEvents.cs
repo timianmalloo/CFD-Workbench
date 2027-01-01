@@ -42,6 +42,10 @@ public static class ShellEvents
     private static readonly object sync = new();
     private static readonly Queue<ShellEvent> ring = new(256);
     private static long sequence;
+    private static string? lastName;
+
+    /// <summary>The newest event's name, read without the lock: a crash can come from a thread that holds it.</summary>
+    public static string? LastName => Volatile.Read(ref lastName);
 
     public static void Record(ShellEvent ev)
     {
@@ -49,6 +53,7 @@ public static class ShellEvents
         {
             if (ring.Count >= 256) ring.Dequeue();
             ring.Enqueue(ev);
+            Volatile.Write(ref lastName, ev.Name);
         }
     }
 
