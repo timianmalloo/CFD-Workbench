@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T15:05:37Z",
+  "generated": "2027-01-01T15:48:26Z",
   "audit": [
     {
       "actor": null,
@@ -61853,6 +61853,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-01T14:47:13Z",
       "duration_seconds": 1104.0
+    },
+    {
+      "id": "al-01MB8Z09FK2RH77M5VHV3XB97R",
+      "shortname": "FR-355: the reader's three conditions mended",
+      "datetime": "2027-01-01T15:48:26Z",
+      "session": "fr355-mends",
+      "prompt": "Mend the Opus reader's conditions on FR-355, red first: run check-nan-helpers from check-docs; LINQ Max drops NaN in judged values; a mesh with a NaN measure is a failed mesh that names it; merge local main, build, check, report the head.",
+      "summary": "check-docs runs the checker (about 1.7 s); five reductions mended, two with planted NaN; StructuredMeshQuality.NotNumbers replaces the throw; Core and Analysis checks touched are green.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The three conditions are met",
+      "done_when": "Red then green, main merged, head reported",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-01T15:20:03Z",
+      "duration_seconds": 1703.0
     }
   ],
   "changes": [
