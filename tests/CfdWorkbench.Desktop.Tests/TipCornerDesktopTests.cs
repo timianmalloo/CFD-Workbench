@@ -860,8 +860,9 @@ public static class TipCornerDesktopTests
     /// plan canvas), but the drag stays inside the limit, so every sampled frame is free. A frame is the same as that check's:
     /// the move, the dispatcher jobs, the gesture flush and one layout pass. Every local-value Avalonia property change in the
     /// window is recorded; a write whose value at the frame's end equals its value at the frame's start (an equal new
-    /// instance included) rewrote an unchanged value, and must be 0. Positive control: each frame changes at least one value
-    /// (the dragged point's read-outs). With <c>CFD_PANE_CAPTURE=&lt;file&gt;</c> it also writes every text in the window after
+    /// instance included) rewrote an unchanged value, and must be 0. Positive control: each frame whose draft differs from the
+    /// frame before it changes a value of the Properties pane. Two moves less than a pixel apart can make the same draft, and
+    /// such a frame has nothing to write. With <c>CFD_PANE_CAPTURE=&lt;file&gt;</c> it also writes every text in the window after
     /// each frame and after the release, with no extra settle, and the estimate doubles as bits: the byte-identical
     /// comparison against main.
     /// </summary>
@@ -902,7 +903,9 @@ public static class TipCornerDesktopTests
             {
                 held.LetGo();
                 var wait = System.Diagnostics.Stopwatch.StartNew();
-                while (controller.SurfaceBehind)
+                // SurfaceUpdating, not SurfaceBehind: "behind" is false for the first 250 ms, so that wait ended at once and the
+                // build landed inside or outside the next frame by chance (VIEW-READ-AFTER-A-FIXED-PUMP).
+                while (controller.SurfaceUpdating)
                 {
                     if (wait.Elapsed > TimeSpan.FromSeconds(30)) throw new InvalidOperationException("a held surface build did not land within 30 s");
                     Dispatcher.UIThread.RunJobs();
@@ -918,6 +921,9 @@ public static class TipCornerDesktopTests
             var afterWrite = new List<string>();
             int sampled = 0, leastChanged = int.MaxValue;
             var changedByFrame = new List<string>();
+            var silent = new List<int>();
+            int differed = 0;
+            byte[] Shown() => controller.Draft?.Bytes ?? Encoding.UTF8.GetBytes(controller.AcceptedSource);
             long Sequence() => controller.LocalEvents.LastOrDefault()?.Sequence ?? 0;
             for (int step = 1; step <= Steps; step++)
             {
@@ -925,6 +931,7 @@ public static class TipCornerDesktopTests
                 long mark = Sequence();
                 recorder.Begin();
                 long panesBefore = host.PaneRefreshes;
+                byte[] before = Shown();
                 Move(canvas, pointer, start + (end - start) * (step / (double)Steps));
                 Dispatcher.UIThread.RunJobs();
                 controller.FlushGestureFrame();
@@ -935,6 +942,11 @@ public static class TipCornerDesktopTests
                 LandHeldSurfaces();
                 if (controller.Gesture != GestureState.Dragging || controller.GestureLimit is not null) continue;
                 sampled++;
+                if (!Shown().AsSpan().SequenceEqual(before))
+                {
+                    differed++;
+                    if (recorder.PaneChanged == 0) silent.Add(step);
+                }
                 leastChanged = Math.Min(leastChanged, changed);
                 changedByFrame.Add($"{step}:{changed}@gen{controller.Draft?.Generation}/panes+{host.PaneRefreshes - panesBefore}");
                 unchanged.AddRange(same.Select(item => $"frame {step}: {item}"));
@@ -966,13 +978,13 @@ public static class TipCornerDesktopTests
             Console.WriteLine($"MEASURE moving-drag writes: {sampled} free frames, unchanged-value writes {unchanged.Count} " +
                               $"({(sampled == 0 ? 0 : unchanged.Count / (double)sampled):F1} a frame), least changed-value writes in a frame {leastChanged}, [{string.Join(" ", changedByFrame)}]; top: {top}; " +
                               $"session events in free frames {reads.Count} [{string.Join(",", reads.Select(item => item[(item.IndexOf(':') + 2)..]).GroupBy(op => op).Select(group => $"{group.Key}={group.Count()}"))}], after the release {releaseEvents}");
-            Console.WriteLine($"MARGIN T_TC_PaneRefresh changed={changedByFrame.Count(f => f[(f.IndexOf(':') + 1)..f.IndexOf('@')] != "0")} free={sampled} limit=every-free-frame-changes-a-value(Ruling-335)");
+            Console.WriteLine($"MARGIN T_TC_PaneRefresh changed={differed - silent.Count} differed={differed} free={sampled} limit=every-differing-free-frame-changes-a-pane-value");
             if (sampled < Steps / 2) throw new InvalidOperationException($"Only {sampled} of {Steps} frames were free drag frames");
             var failures = new List<string>();
-            // Positive control (FR-087, restored by Ruling 335): the recorder saw a changed value in every free frame. Measured under
-            // 24 busy loops: every frame refreshed the panes once (panes+1 in the counts below), so the panes do not batch; a frame
-            // that changes nothing is a refresh that found nothing new to write, and its cause is open (returned to the Owner).
-            if (leastChanged < 1) failures.Add($"positive control: a free drag frame changed no value (changed-value writes by frame: {string.Join(" ", changedByFrame)})");
+            // Positive control (FR-087, Ruling 335): the recorder saw the panes follow the drag. A pane value, because the Tracing
+            // strip is written by the canvas's own pointer move, with or without a pane refresh.
+            if (differed < Steps / 4) failures.Add($"positive control: only {differed} of {sampled} free drag frames changed the draft");
+            if (silent.Count > 0) failures.Add($"positive control: a free drag frame changed the draft and no pane value (frames {string.Join(",", silent)}; changed-value writes by frame: {string.Join(" ", changedByFrame)})");
             if (releaseSetupReads < 1) failures.Add("positive control: the release recorded no Setup read");
             // Every pane, the status strip included (track Q), rewrites nothing unchanged.
             if (unchanged.Count > 0) failures.Add($"{unchanged.Count} unchanged-value writes in {sampled} free frames: {top}");
@@ -1197,6 +1209,9 @@ public static class TipCornerDesktopTests
         /// <summary>FR-087: for each unchanged-value write of the last frame, its name and the stack of its first write, so a chance failure names its cause.</summary>
         public List<string> UnchangedDetail { get; } = [];
 
+        /// <summary>The last frame's changed values that belong to the Properties pane.</summary>
+        public int PaneChanged { get; private set; }
+
         public void Watch(Window window)
         {
             foreach (var item in window.GetSelfAndVisualDescendants().Cast<AvaloniaObject>()
@@ -1215,6 +1230,8 @@ public static class TipCornerDesktopTests
         {
             open = false;
             var unchanged = frame.Where(entry => SameValue(entry.Value.Before, entry.Value.After)).ToList();
+            PaneChanged = frame.Count(entry => !SameValue(entry.Value.Before, entry.Value.After) &&
+                Describe(entry.Key.Owner, entry.Key.Property).StartsWith("PropertiesPane/", StringComparison.Ordinal));
             UnchangedDetail.Clear();
             UnchangedDetail.AddRange(unchanged.Select(entry => Describe(entry.Key.Owner, entry.Key.Property) + "\n" + firstWrite.GetValueOrDefault(entry.Key, "")));
             return (unchanged.Select(entry => Describe(entry.Key.Owner, entry.Key.Property)).ToList(), frame.Count - unchanged.Count);
