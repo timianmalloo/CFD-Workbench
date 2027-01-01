@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T19:41:47Z",
+  "generated": "2027-01-01T20:22:33Z",
   "audit": [
     {
       "actor": null,
@@ -62430,6 +62430,33 @@ window.AUDIT_DATA = {
         "branch": "8w/fr006-run-telemetry",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MB9EP71GVMJX1Q74PJ00SA8R",
+      "shortname": "joint-16",
+      "datetime": "2027-01-01T20:22:33Z",
+      "session": "opus-coord-0101",
+      "prompt": "the join of 8w/fr006-run-telemetry into main",
+      "summary": "FR-006: each start, end and crash is one line in a file on this computer, with codes of the product alone; a crash is written within half a second; nothing is sent. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53190051650. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 32.0 ms of 400; worst gap of the dispatcher during the preview 31.0 ms of 400; worst gap of the dispatcher during the preview 38.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 129.49 median 52.12 max 133.42 (update median 50.24, render median 1.77); held n=89 p95 9.03 median 6.45 max 66.21 (update median 2.57, render median 3.19) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 86.7 ms of 200; Studio mount 50.5 ms of 200; Studio mount 49.9 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.7 ms of 50 (1.7, 1.5, 1.8); warm toggle to Studio 2.1 ms of 50 (2.6, 1.7, 2.1); warm toggle to Manual Workbench 1.2 ms of 50 (1.0, 14.5, 1.2); warm toggle to Studio 1.1 ms of 50 (1.4, 1.1, 0.9); warm toggle to Manual Workbench 0.4 ms of 50 (0.7, 0.4, 0.4); warm toggle to Studio 1.0 ms of 50 (1.3, 0.9, 1.0) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1190.8 ms of 50 (KNOWN MISS, measured 1.1 to 2.1 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1126.5 ms of 50 (KNOWN MISS, measured 1.1 to 2.1 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1217.8 ms of 50 (KNOWN MISS, measured 1.1 to 2.1 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 6.8 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 16.8 ms of 33 (16.3, 17.7, 16.8); 50k-triangle orbit frame build (30 fps) 14.3 ms of 33 (13.5, 14.3, 14.4); 50k-triangle orbit frame build (30 fps) 15.1 ms of 33 (17.8, 14.9, 15.1) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.03 ms of 3 at load 0.38; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rows: control in the app before any release, an age limit, uninstall, a cap for the audit log of the app.",
+      "done_when": "Reader of record: Codex GPT-6.3 Astra (four reads, the last PASS) and a privacy lens of Claude; author Claude Sonnet 5.6. The one later change is in a test and was read by Claude Opus 5.6.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2027-01-01T20:09:27Z",
+      "duration_seconds": 786.0
     }
   ],
   "changes": [
