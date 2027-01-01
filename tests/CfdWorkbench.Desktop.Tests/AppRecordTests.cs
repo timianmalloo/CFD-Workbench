@@ -17,26 +17,37 @@ internal static class AppRecordTests
     private const string Hold = "=hold", OnDispatcher = "=dispatcher", Task_ = "=unobserved", Many = "=many", Cost = "=cost", Fault = "=fault";
     private const int ManyLines = 300;
 
+    // A check that hangs is a red, not a wait: a writer that never returns once held a run for 12 hours. The limit is under
+    // the harness's own 120 s for a child process, so that the check is named.
+    private static readonly TimeSpan CheckLimit = TimeSpan.FromSeconds(60);
+
+    private static void Check(string name, Action body) => DesktopChecks.Check(name, () =>
+    {
+        var run = Task.Factory.StartNew(body, TaskCreationOptions.LongRunning);
+        if (Task.WaitAny([run], CheckLimit) < 0) throw new TimeoutException($"hung: not done within {CheckLimit.TotalSeconds:0} s");
+        run.GetAwaiter().GetResult();
+    });
+
     internal static void Run()
     {
-        DesktopChecks.Check("AppRecord_PlantedCrash_LeavesOneLineWithTypeAndFrames", PlantedCrash);
-        DesktopChecks.Check("AppRecord_CrashOfTheProductEntry_LeavesOneLine", ProductCrash);
-        DesktopChecks.Check("AppRecord_DispatcherCrash_LeavesOneLineOnTheUiThread", DispatcherCrash);
-        DesktopChecks.Check("AppRecord_UnobservedTask_LeavesALineAndTheAppEndsNormally", UnobservedTask);
-        DesktopChecks.Check("AppRecord_KilledApp_IsSaidOnceAtTheNextStart", KilledApp);
-        DesktopChecks.Check("AppRecord_TwoProcesses_LoseNoLine", TwoProcesses);
-        DesktopChecks.Check("AppRecord_Cap_KeepsTwoSmallFilesAndTheNewestLine", Cap);
-        DesktopChecks.Check("AppRecord_LockedOlderFile_KeepsTheBudgetWithTwoWriters", LockedOlderFile);
-        DesktopChecks.Check("AppRecord_LargeBatchAndForeignFiles_KeepTheBudget", LargeBatch);
-        DesktopChecks.Check("AppRecord_FailingAnywhere_LeavesTheAppAsWithoutIt", FailingAnywhere);
-        DesktopChecks.Check("AppRecord_SwitchThatCannotBeRead_WritesNothing", UnreadableSwitch);
-        DesktopChecks.Check("AppRecord_SessionThatCannotBeJudged_IsNotCalledLost", UnknownSession);
-        DesktopChecks.Check("AppRecord_CodeFamilies_AreThoseOfTheSource", () => FamiliesOfTheSource());
-        DesktopChecks.Check("AppRecord_NamesMadeAtRunTime_AreNotKept", RunTimeNames);
-        DesktopChecks.Check("AppRecord_OffFile_StopsTheWriting", Off);
-        DesktopChecks.Check("AppRecord_TextValues_AreCodesOnly", CodesOnly);
-        DesktopChecks.Check("AppRecord_AFoilNameAsCodeOrLastEvent_IsNotKept", FoilNameIsNotKept);
-        DesktopChecks.Check("AppRecord_ReviewAndSmokeStarts_KeepNone", ReviewKeepsNone);
+        Check("AppRecord_PlantedCrash_LeavesOneLineWithTypeAndFrames", PlantedCrash);
+        Check("AppRecord_CrashOfTheProductEntry_LeavesOneLine", ProductCrash);
+        Check("AppRecord_DispatcherCrash_LeavesOneLineOnTheUiThread", DispatcherCrash);
+        Check("AppRecord_UnobservedTask_LeavesALineAndTheAppEndsNormally", UnobservedTask);
+        Check("AppRecord_KilledApp_IsSaidOnceAtTheNextStart", KilledApp);
+        Check("AppRecord_TwoProcesses_LoseNoLine", TwoProcesses);
+        Check("AppRecord_Cap_KeepsTwoSmallFilesAndTheNewestLine", Cap);
+        Check("AppRecord_LockedOlderFile_KeepsTheBudgetWithTwoWriters", LockedOlderFile);
+        Check("AppRecord_LargeBatchAndForeignFiles_KeepTheBudget", LargeBatch);
+        Check("AppRecord_FailingAnywhere_LeavesTheAppAsWithoutIt", FailingAnywhere);
+        Check("AppRecord_SwitchThatCannotBeRead_WritesNothing", UnreadableSwitch);
+        Check("AppRecord_SessionThatCannotBeJudged_IsNotCalledLost", UnknownSession);
+        Check("AppRecord_CodeFamilies_AreThoseOfTheSource", () => FamiliesOfTheSource());
+        Check("AppRecord_NamesMadeAtRunTime_AreNotKept", RunTimeNames);
+        Check("AppRecord_OffFile_StopsTheWriting", Off);
+        Check("AppRecord_TextValues_AreCodesOnly", CodesOnly);
+        Check("AppRecord_AFoilNameAsCodeOrLastEvent_IsNotKept", FoilNameIsNotKept);
+        Check("AppRecord_ReviewAndSmokeStarts_KeepNone", ReviewKeepsNone);
     }
 
     // ---- the child's side ----
@@ -314,6 +325,7 @@ internal static class AppRecordTests
             for (int i = 0; i < 400; i++) record.Write(new AppRecordLine { Event = "probe.batch" });
             record.Flush();
             WithinBudget(folder, cap, "after one batch of 400 lines");
+            True(Read(folder).Any(line => line.Event == "probe.batch"), "the batch is written, in parts");
         }
         WithinBudget(folder, cap, "at the end");
         foreach (string name in new[] { AppRecord.FileName, AppRecord.PreviousFileName })

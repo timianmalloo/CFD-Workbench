@@ -212,7 +212,15 @@ public sealed class AppRecord : IDisposable
     /// </summary>
     public void Unobserved(AggregateException exception)
     {
-        if (Interlocked.Increment(ref unobserved) <= MaxUnobserved) Enqueue(new AppRecordLine { Event = "task.unobserved" }, exception);
+        try
+        {
+            if (Interlocked.Increment(ref unobserved) <= MaxUnobserved) Enqueue(new AppRecordLine { Event = "task.unobserved" }, exception);
+        }
+        catch (Exception)
+        {
+            // Out of memory for the line itself: a record must not end the app on the finalizer thread.
+            Interlocked.Increment(ref dropped);
+        }
     }
 
     /// <summary>Writes what is queued now, on the calling thread.</summary>
@@ -306,10 +314,11 @@ public sealed class AppRecord : IDisposable
     /// <summary>Writes the queue and <paramref name="last"/>. Nothing leaves this method: a line that was not written is counted.</summary>
     private void WriteBatch(Entry? last, bool toDisk)
     {
-        var lines = new List<AppRecordLine>();
+        List<AppRecordLine>? lines = null;
         int done = 0;
         try
         {
+            lines = [];
             lock (writeGate)
             {
                 while (queue.Reader.TryRead(out var entry)) lines.Add(Described(entry));
@@ -323,7 +332,7 @@ public sealed class AppRecord : IDisposable
         }
         catch (Exception)
         {
-            Interlocked.Add(ref failed, lines.Count - done);
+            Interlocked.Add(ref failed, (lines?.Count ?? 0) - done);
         }
     }
 
@@ -431,7 +440,9 @@ public sealed class AppRecord : IDisposable
                 return torn;
             }
             // The handle stays open over the rename, so another process cannot write to the file in between. It may write to the new one
-            // before this process opens it, so the room is judged again.
+            // before this process opens it, so the room is judged again. An empty file that cannot take the part never will:
+            // without this the loop renames for ever.
+            if (file.Length == 0) throw new IOException("The lines do not fit in one file of the app record.");
             File.Move(path, previous, overwrite: true);
             file.Dispose();
             file = OpenForWriting();
