@@ -185,6 +185,8 @@ If the first solve of work 11 is worthless, M1, M3 and M4 still go ahead. M2 wai
 | **M5** | **The campaign on Azure**, both solvers, over the classes, with the `ms-r6` solves in it | FR-379 | M0 with both Azure proof runs passed. Limit: $500 (Ruling 444) |
 | **M6** | **A third layout for cut tips.** It serves the eight recipe outlines, which both meshers miss | FR-380 | the first solve, a trial with a stop rule |
 
+**Ruling 447, 1 January 2027:** M1, M3 and M4 start when the rows 9, 11, 12, 15 and 16 of M0 are met. Row 14, the Azure proof runs, binds M5 alone, since a new Batch account has no cores yet and the human has to ask Microsoft for them.
+
 M1, M3 and M4 run side by side. Grok is the natural author for M4 and M5, with a reader from another model.
 
 ### How it fits with what we had
