@@ -198,10 +198,11 @@ a scaling law or a grid error. For eligible comparisons use only these forms.
 - “second opinion on the same nodes, with N cells split; grid uncertainty not quantified”
 - “difference between two solvers on the same nodes, with N cells split: x %; not an error of either”
 
-The two solvers do not have the same mesh. The nodes are the same; the cells
-with hanging sides are split for SU2, and SU2 puts its unknowns at the nodes
+The two solvers do not have the same mesh. The nodes are the same; the
+irregular cells and some of their neighbours are split for SU2, and SU2 puts its unknowns at the nodes
 where OpenFOAM has them in the cells. N is stated each time. For Tapered,
-OpenFOAM has 5,855,376 cells and SU2 6,202,868 elements, with N = 72,683.
+OpenFOAM has 5,855,376 cells and SU2 6,202,868 elements, with N = 72,683:
+33,875 irregular cells and the neighbours that are split with them.
 
 
 State the coefficient and denominator with x. For a nonzero product reference

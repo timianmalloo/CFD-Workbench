@@ -333,7 +333,7 @@ cap on those two WSL inputs remain unmeasured.
 ## Local evidence and limits
 
 Verified with `py -3.15 -B docs/proof/su2-wing-mesh/selftest.py` on Python
-3.15.3. All 16 [solver-free tests](selftest.py) passed, including both paths to the
+3.15.3. All 19 [solver-free tests](selftest.py) passed, including both paths to the
 warped face. The old converter rejected both fixtures at cell 0 with
 type 10 nodes `9 6 2 0`. A separate positive sliver checks the threshold
 counter and the longest edge calculation. The mixed fixture

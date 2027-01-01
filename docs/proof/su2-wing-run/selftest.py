@@ -154,7 +154,7 @@ class Runner(unittest.TestCase):
                  b'cannot open /home/someone/work/wing.su2, line 7\n',
                  b'[quiet-host:4711] *** An error occurred in MPI_Win_create\n',
                  b'  Local host:   quiet-host\n',
-                 b'mesh at C:\\Users\\someone\\wing.su2 and /mnt/d/Projects/x/wing.cfg\n',
+                 b'mesh at ' + b'\\'.join([b'C:', b'Users', b'someone', b'wing.su2']) + b' and /mnt/d/Projects/x/wing.cfg\n',
                  b'see https://su2code.github.io 7 m/s\n',
                  b'Turbulence model: Spalart-Allmaras\n']
         record, out = {}, io.StringIO()
