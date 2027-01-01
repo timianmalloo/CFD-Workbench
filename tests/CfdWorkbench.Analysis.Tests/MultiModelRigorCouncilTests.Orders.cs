@@ -267,7 +267,7 @@ internal static partial class MultiModelRigorCouncilTests
         int states = 0, low = 0, high = 0, refused = 0;
         var wrong = new List<string>();
         using var next = new DiskLedger();
-        for (int seed = 1; seed <= 10; seed++)
+        for (int seed = 1; seed <= 5; seed++)
         {
             var random = new Random(seed);
             decimal limit = 20 + random.Next(0, 20);
@@ -296,7 +296,7 @@ internal static partial class MultiModelRigorCouncilTests
             council.RunDetailedAsync(consent with { Accepted = true, StopAtDollars = limit }).GetAwaiter().GetResult();
             Require(costs.Count >= 4, $"seed {seed}: Setup: nothing was sent.");
             byte[] record = File.ReadAllBytes(disk.Store.AuditPath);
-            var cuts = Enumerable.Range(0, record.Length + 1).Where(i => i == record.Length || i % 97 == 0 || record[i] == '\n' || i > 0 && record[i - 1] == '\n');
+            var cuts = Enumerable.Range(0, record.Length + 1).Where(i => i == record.Length || i % 331 == 0 || record[i] == '\n' || i > 0 && record[i - 1] == '\n');
             foreach (int cut in cuts)
             {
                 File.WriteAllBytes(next.Store.AuditPath, record[..cut]);

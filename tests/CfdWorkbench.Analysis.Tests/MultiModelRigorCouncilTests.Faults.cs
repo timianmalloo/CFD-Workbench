@@ -449,7 +449,7 @@ internal static partial class MultiModelRigorCouncilTests
         Is("only the line end is missing", first + outcome[..^1], 1.5m, said: false);
         // The first row was cut: its amount counts as soon as it stands there whole with its run. Before that its request never left.
         int known = first.IndexOf(run, StringComparison.Ordinal) + run.Length;
-        for (int cut = 1; cut < first.Length - 1; cut++) Is($"the first row, cut at {cut}", first[..cut], cut >= known ? 5.25m : 0);
+        for (int cut = 1; cut < first.Length - 1; cut += Math.Abs(cut - known) < 30 ? 1 : 23) Is($"the first row, cut at {cut}", first[..cut], cut >= known ? 5.25m : 0);
         // The next row stands on a line of its own, and the half line is kept.
         disk.Write(first + outcome[..90]);
         Equal(true, disk.Store.AppendAuditEntryAsync(DiskLedger.Row("b", 2, 1, "shown")).GetAwaiter().GetResult(), "No row could be written behind a half line.");

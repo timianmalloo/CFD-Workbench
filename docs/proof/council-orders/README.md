@@ -45,7 +45,8 @@ up to three of 14 events, and each row that is one or two changes away from the 
 | A wait ends, or the person can drop it | 1,055 courses | 0 | 0 |
 | Every model of three runs on one engine can be dropped | 8 models | 4, and both runs never ended | 0 |
 
-The number of kills follows the length of the record: fewer requests fit into the amount when more of them count in full. The first run of the check for waits reported 16 courses
+The number of kills follows the length of the record: fewer requests fit into the amount when more of them count in full. Both numbers are of ten councils with a kill at
+every 97th byte; the check in the suite keeps five councils and every 331st byte, for its time. The first run of the check for waits reported 16 courses
 of xAI. That was a fault of the check: it took a foreign event for an end.
 
 ## Repeat it

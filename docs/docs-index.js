@@ -24022,7 +24022,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "34b5b2a552b88ec652bb4e49c6f91de4deef1d349a26a18007ffa2482126c21e"
+      "sourceSha256": "44fdb641fdd2477c136b2a654c7a39e31c3168d0f1b65fc6e04938450a0ecdb6"
     },
     {
       "id": "proof-cpv-captures",
@@ -38872,6 +38872,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-council-native-design"
     },
     {
+      "id": "surface-proof-council-orders-readme",
+      "path": "docs/proof/council-orders/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-orders"
+    },
+    {
       "id": "surface-proof-foildsl-expressiveness-readme",
       "path": "docs/proof/foildsl-expressiveness/README.html",
       "title": "Readme",
@@ -39375,5 +39383,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "09aaf6bb736d2f3ae9d889bb08305764904ce106ef8903cd386aa7cc0397c6b2"
+  "graphSha256": "d88121edc2f7ee1794693450ca4bebde721c18f0d23a5eadb78254c38d9c9d79"
 };
