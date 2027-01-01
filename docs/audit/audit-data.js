@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T15:17:21Z",
+  "generated": "2027-01-01T18:14:27Z",
   "audit": [
     {
       "actor": null,
@@ -61901,12 +61901,236 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MB8X7B7WX9JKV7WA723YC5VM",
-      "shortname": "setup-heals-itself-r22",
+      "actor": null,
+      "artifacts": [
+        "docs/design/setup-resilience.md"
+      ],
+      "compiled": false,
       "datetime": "2027-01-01T15:17:20Z",
-      "session": "a4-setup",
+      "done_when": "Each of the reader's six sequences has a check seen red and green, a hand-made Linux of the same name survives, the hosted run is green.",
+      "duration_seconds": 6050.0,
+      "fan_out": 0,
+      "goal": "Solver setup heals itself and removes only the Linux it can prove to have made.",
+      "id": "al-01MB8X7B7WX9JKV7WA723YC5VM",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "Track A4 of round 22 (FR-370): setup repairs itself, names true causes, and never removes a Linux that the person made. Show the red window run with the old window files in a throw-away copy, run all four suites, merge main.",
+      "session": "a4-setup",
+      "shortname": "setup-heals-itself-r22",
+      "skill": "implement",
+      "started_at": "2027-01-01T13:36:30Z",
       "summary": "The fix was built for the first time. Three window checks red with the old window files and green with the fix; the four suites' setup checks green; planted faults of the removal guards found. No real WSL was touched.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-01T15:48:26Z",
+      "done_when": "Red then green, main merged, head reported",
+      "duration_seconds": 1703.0,
+      "fan_out": 0,
+      "goal": "The three conditions are met",
+      "id": "al-01MB8Z09FK2RH77M5VHV3XB97R",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Mend the Opus reader's conditions on FR-355, red first: run check-nan-helpers from check-docs; LINQ Max drops NaN in judged values; a mesh with a NaN measure is a failed mesh that names it; merge local main, build, check, report the head.",
+      "session": "fr355-mends",
+      "shortname": "FR-355: the reader's three conditions mended",
+      "skill": "implement",
+      "started_at": "2027-01-01T15:20:03Z",
+      "summary": "check-docs runs the checker (about 1.7 s); five reductions mended, two with planted NaN; StructuredMeshQuality.NotNumbers replaces the throw; Core and Analysis checks touched are green.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T14:17:14Z",
+      "done_when": "The rule stands before any solve, the scripts are ready, each solve is one piece with its length",
+      "goal": "Prepare the experiment on the cancellation of the grid error in the difference of two wings",
+      "id": "al-01MB67CKAD3CT4TP5SS9AKSTTD",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "MS r6, experiment 1 (Ruling 439): the rule with its failure first, two wings alike in topology and outer cells, the solves with their lengths, what may be said afterwards, and the scripts",
+      "session": "ms-r6",
+      "shortname": "ms-r6-cancellation-rule",
+      "skill": "implement",
+      "summary": "Coarse and medium alone cannot bring the bar under 4 %. The example's three solves of FR-086 are used again, so three solves of a light taper are left: about 2 h 20, 4 h and 7 h 35. Meshes of 7b8f4d62 and of main are the same bit for bit. Nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-31T14:34:58Z",
+      "done_when": "The tip rows are 16, 19 and 23 on the three meshes and the rule names the wing",
+      "goal": "Give the cancellation experiment a second wing whose tip is meshed like the example's",
+      "id": "al-01MB68D1S7TVXX37QD9KNWG1YQ",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "CFD lens: clear with changes; probe a second wing with the example's own tip chord, meshes only",
+      "session": "ms-r6",
+      "shortname": "ms-r6-second-wing",
+      "skill": "implement",
+      "summary": "wider-root.foil: chord 140 to 120 mm. Rows 16, 19, 23 as the example; stations, nodes and layers equal; outer cells lean up to 0.6 degrees more. Nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:08:14Z",
+      "done_when": "Each plant is red at its named refusal; README states the correction and the open Azure condition",
+      "duration_seconds": 434.0,
+      "goal": "No invalid figure can earn CANCELS, and no solve follows a bad end",
+      "id": "al-01MB8S8TNND0S5708H56PYQMA5",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Mend the BLOCK on MS r6 as a class: a verdict only for a complete, finite, ordered, unique set of uncapped runs; a bad end ends the series; program identity; denominator; Azure as an open condition",
+      "session": "s-solver",
+      "shortname": "ms-r6-judge-class",
+      "skill": "implement",
+      "started_at": "2027-01-01T14:01:00Z",
+      "summary": "Judge, series record and program check rewritten before any solve; 93 plants pass, also under -O; the six named plants were seen on the old judge first. README sections 1 to 3 and 5 corrected, 6 and 7 new. No limit moved, nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:21:09Z",
+      "done_when": "Each of the four is red first and then refused by name",
+      "goal": "No wrong verdict from real runs",
+      "id": "al-01MB8T0FG5EF1MW9XF1QQ5A7ZX",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Mend the second read of MS r6: run identity, one truth over both tables, torn writes, a second look under the lock",
+      "session": "s-solver",
+      "shortname": "ms-r6-judge-round-2",
+      "skill": "implement",
+      "summary": "144 plants pass, also under -O; the four faults were seen on the judge and runner of 6215a7418 first. A real run record of the product is read field by field. No limit moved, nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:36:46Z",
+      "done_when": "Interruptions (a) and (b) refuse a second solve in both folders, and the level is closed from its files",
+      "goal": "A finished solve is never solved again after an interruption",
+      "id": "al-01MB8TX2XZQT0KWPN186HKH48V",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Mend the third read of MS r6: one durable record for the series, written before the program starts and closed at its end",
+      "session": "s-solver",
+      "shortname": "ms-r6-open-line",
+      "skill": "implement",
+      "summary": "series.csv gets an open line before the program starts; while it is open no start is possible in any folder. 145 plants pass, also under -O; test_run.sh breaks the runner off at three places with the same and another folder, red on f932bcc6e first. Nothing solved.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/ms-r6-cancellation/"
+      ],
+      "datetime": "2027-01-01T14:41:23Z",
+      "done_when": "--stopped against another folder of the same name is refused and the line stays",
+      "goal": "Only the folder of the solve can close its line",
+      "id": "al-01MB8V5H939EF8DXFD4BVDZ8Q2",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Store a short hash of an outside folder beside its name, and refuse to close with another folder",
+      "session": "s-solver",
+      "shortname": "ms-r6-folder-hash",
+      "skill": "implement",
+      "summary": "Two folders of one name are told apart; 147 plants pass, also under -O; red first. Nothing solved.",
+      "tags": [],
+      "tier": "T0",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-01T16:40:14Z",
+      "done_when": "Readers of record: Codex GPT-6.3 Astra (four reads) and GPT-6.2 Sol for MS r6, the Coordinator Claude Opus 5.6 for the docs check; authors Claude Opus 5.6 and Claude Sonnet 5.6.",
+      "duration_seconds": 820.0,
+      "fan_out": 0,
+      "goal": "Wave 9 M0 and Rulings 444 and 445 (D4). Nothing is solved and no product code changes. Row: an open line written before the folder hash existed could not be closed; there is none.",
+      "id": "al-01MB91Z56ZR1C4DRRHWYE3ZYRP",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-13 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-13",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-01T16:26:34Z",
+      "summary": "MS r6 (M0 of wave 9): the rule is written before any solve; a verdict exists only for a complete, finite, unique set of uncapped runs of the fixed case and the pinned program; only GO ON starts a next level; one open line for each level stops a second solve after an interruption. Its three solves, about 13 hours, run later in Azure (M5), after an equivalence between the computers is shown. tools/check-merge-bindings.py reads all bound logs through one git process: 70 s before, 4 s after. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53157463042. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 38.0 ms of 400; worst gap of the dispatcher during the preview 34.0 ms of 400; worst gap of the dispatcher during the preview 29.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 132.88 median 51.69 max 148.82 (update median 50.15, render median 1.42); held n=89 p95 7.61 median 4.83 max 68.73 (update median 1.92, render median 2.33) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 100.2 ms of 200; Studio mount 49.6 ms of 200; Studio mount 54.8 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.9 ms of 50 (1.9, 1.6, 2.1); warm toggle to Studio 1.9 ms of 50 (2.2, 1.9, 1.8); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 0.9, 0.6); warm toggle to Studio 1.4 ms of 50 (1.6, 1.1, 1.4); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 12.0, 0.8); warm toggle to Studio 1.1 ms of 50 (1.3, 1.1, 0.9) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1357.2 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1492.0 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1163.2 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 6.9 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.3 ms of 33 (14.3, 15.9, 15.3); 50k-triangle orbit frame build (30 fps) 16.3 ms of 33 (14.3, 16.3, 16.9); 50k-triangle orbit frame build (30 fps) 16.1 ms of 33 (16.1, 14.4, 17.1) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 1.99; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 2.41; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.77.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-01T17:57:03Z",
+      "done_when": "Reader of record: Claude Opus 5.6 (two reads, with plants of its own); authors Codex GPT-6.3 Astra and Claude Sonnet 5.6. The command-line check StudioSweepCli_TwoPoints on ARM64 was red once in the hosted run and green on its one new start.",
+      "duration_seconds": 680.0,
+      "fan_out": 0,
+      "goal": "Rulings 442 D5, 444 and 445. Rows: four more such reductions in files of open branches; no committed test with a large value after the bad one over two chunks; no product code reads the quality measures yet.",
+      "id": "al-01MB96BT1HZ1N0RW203B6E9T67",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/fr355-mends into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-14",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-01T17:45:43Z",
+      "summary": "FR-355 (M0 of wave 9): about 560 comparisons of the tests now ask if a value is inside its limits, so a value that could not be computed is a failure; a mesh with such a measure fails and names the measure and the cell or face, in place of an exception; five reductions that dropped it in silence are mended; tools/check-nan-helpers.py runs with every docs check, in about 1.7 s. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53168708374. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 34.0 ms of 400; worst gap of the dispatcher during the preview 27.0 ms of 400; worst gap of the dispatcher during the preview 35.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 119.75 median 46.79 max 138.85 (update median 44.88, render median 1.45); held n=89 p95 10.26 median 5.16 max 62.74 (update median 2.16, render median 2.47) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 86.4 ms of 200; Studio mount 49.0 ms of 200; Studio mount 58.5 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.0 ms of 50 (1.0, 1.0, 0.7); warm toggle to Studio 2.8 ms of 50 (3.4, 1.8, 2.8); warm toggle to Manual Workbench 0.8 ms of 50 (0.8, 0.8, 1.0); warm toggle to Studio 1.2 ms of 50 (1.6, 1.2, 1.0); warm toggle to Manual Workbench 0.7 ms of 50 (0.6, 0.7, 1.1); warm toggle to Studio 1.3 ms of 50 (1.9, 1.3, 1.1) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1303.6 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1157.5 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1200.0 ms of 50 (KNOWN MISS, measured 1.1 to 1.9 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 7.5 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.5 ms of 33 (17.3, 15.5, 14.8); 50k-triangle orbit frame build (30 fps) 14.4 ms of 33 (14.4, 14.4, 16.1); 50k-triangle orbit frame build (30 fps) 17.0 ms of 33 (17.0, 16.2, 17.8) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 3.23.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MB97BNH3YSFHDM2F8PJYB2DP",
+      "shortname": "setup-ownership-r22",
+      "datetime": "2027-01-01T18:14:27Z",
+      "session": "a4-setup",
+      "prompt": "Third read of 303f959a0 (BLOCK), relayed by the Coordinator: own a Linux only with WSL registration id and mark; write nothing into old imports; look again before each write and the removal; free the start buttons after a full disk; an unreadable mark is its own cause. Red first.",
+      "summary": "Registration id recorded at the import and read before each write and the removal; older Linux used read-only; removal asks first. New checks red against the old behaviour, green with the change; two single plants found. No real WSL was changed.",
       "kind": "skill",
       "skill": "implement",
       "tool": null,
@@ -61920,9 +62144,7 @@ window.AUDIT_DATA = {
       "goal": "Solver setup heals itself and removes only the Linux it can prove to have made.",
       "done_when": "Each of the reader's six sequences has a check seen red and green, a hand-made Linux of the same name survives, the hosted run is green.",
       "tier": "T1",
-      "fan_out": 0,
-      "started_at": "2027-01-01T13:36:30Z",
-      "duration_seconds": 6050.0
+      "fan_out": 0
     }
   ],
   "changes": [
@@ -68271,6 +68493,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB8TX5SKN91MZ7J0EKVM1PRW",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB921EG647ZVYT1STW6QSERV",
+      "ts": "2027-01-01T16:41:29Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB921EFR6S2521FV3H697FQV",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB921HQP9N1XV7D6J3KX94TR",
+      "ts": "2027-01-01T16:41:33Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB921EFR6S2521FV3H697FQV",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB921KBHQG5RA2HRZJZWXVF7",
+      "ts": "2027-01-01T16:41:34Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB921KAX7KSBR994RH384J9V",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB921Q5VPEGN5S4W8FFFB4PX",
+      "ts": "2027-01-01T16:41:38Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB921KAX7KSBR994RH384J9V",
       "session": "fable-owner-0101"
     }
   ]
