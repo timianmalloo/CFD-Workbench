@@ -327,15 +327,23 @@ internal static class AppRecordTests
         using var second = new AppRecord(folder, "0.1.0", null, cap);
         Fill(first, 60);
         True(File.Exists(older), "there is an older file to lock");
-        byte[] kept;
-        using (var held = new FileStream(older, FileMode.Open, FileAccess.Read, FileShare.None))
+        // A program that lets nobody read the older file, and one that only refuses its replacement, as a scanner does.
+        foreach (var share in new[] { FileShare.None, FileShare.Read })
         {
-            kept = new byte[held.Length];
-            held.ReadExactly(kept);
-            Task.WaitAll(Task.Run(() => Fill(first, 150)), Task.Run(() => Fill(second, 150)));
-            WithinBudget(folder, cap, "while the older file is locked");
+            byte[] kept = File.ReadAllBytes(older);
+            using (new FileStream(older, FileMode.Open, FileAccess.Read, share))
+            {
+                Task.WaitAll(Task.Run(() => Fill(first, 150)), Task.Run(() => Fill(second, 150)));
+                WithinBudget(folder, cap, "while the older file is held, sharing " + share);
+                // One at a time too: the next write empties a file over the cap, so a look at the end would not see it.
+                for (int i = 0; i < 40; i++)
+                {
+                    Fill(first, 1);
+                    WithinBudget(folder, cap, "line by line while the older file is held, sharing " + share);
+                }
+            }
+            True(File.ReadAllBytes(older).SequenceEqual(kept), "the held file is as it was, sharing " + share);
         }
-        True(File.ReadAllBytes(older).SequenceEqual(kept), "the locked file is as it was");
         Task.WaitAll(Task.Run(() => Fill(first, 150)), Task.Run(() => Fill(second, 150)));
         WithinBudget(folder, cap, "after the lock");
         first.Dispose();

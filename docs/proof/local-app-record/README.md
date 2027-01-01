@@ -20,29 +20,38 @@ Observed on 2027-01-01 on the Windows ARM64 laptop.
 
 ## Checks
 
-Eighteen checks, `AppRecord_*` in `tests/CfdWorkbench.Desktop.Tests/AppRecordTests.cs`, in the suite `--shell-window` (Debug, `CFD_TEST_ONLY=AppRecord_,Unhandled_Exception_`).
-With no plant: exit 0, all pass. Each plant below gave a non-zero exit. Each check has a limit of 60 s, so a fault that never returns is a red.
+Twenty checks, `AppRecord_*` in `tests/CfdWorkbench.Desktop.Tests/AppRecordTests.cs`, in the suite `--shell-window` (Debug, `CFD_TEST_ONLY=AppRecord_,Unhandled_Exception_`).
+With no plant: exit 0, all pass. Each plant below gave exit 1. Each check has a limit of 60 s, so a fault that never returns is a red.
 
 | Plant | Fails | First words of the failure |
 |---|---|---|
 | the write to the file is taken out | every check that reads a line | `0 lines of app.crash, expected 1` |
 | one exception may give two lines | `DispatcherCrash` | `2 lines of app.crash, expected 1` |
 | a text value is not checked | `TextValues_AreCodesOnly` | `no text value got through` |
-| a code is not held to the product's shape and list | `AFoilNameAsCodeOrLastEvent` | `the foil's name is not in the record` |
-| a code of any first part is kept | `AFoilNameAsCodeOrLastEvent` | `BELL-200 as the code` |
-| one first part is missing from the list | `CodeFamilies_AreThoseOfTheSource` | `codes that the record would lose` |
+| any text of the code shape is a code | `AFoilNameAsCodeOrLastEvent` | `the foil's name is not in the record` |
+| any `DOC-` text is a code | `AFoilNameAsCodeOrLastEvent` | `DOC-ORCA as the code` |
+| one code is missing from the list | `ProductCodes_AreThoseOfTheSource` | `codes to add to AppRecordCodes.cs` |
 | the last event is not held to its list | `AFoilNameAsCodeOrLastEvent` | `the foil's name is not in the record` |
 | a name made at run time is kept | `NamesMadeAtRunTime` | `OrcaMethod` |
-| two writers may open the file at once | `TwoProcesses_LoseNoLine` | `JsonException` on a damaged line |
-| a refused rename is passed over | `LockedOlderFile` | `the lines that were not written are counted` |
+| a type of any assembly is kept | `NamesMadeAtRunTime` | `a type of another assembly` |
+| a caller's type name is kept | `NamesMadeAtRunTime`, `TextValues` | `a caller's names` |
+| two writers may open the file at once | `TwoProcesses_LoseNoLine` | `lines of one writer: expected 300, got 285` |
+| a refused rename is passed over | `LockedOlderFile` | `line by line while the older file is held` |
 | a batch is not split into parts | `LargeBatch` | `the batch is written, in parts` |
 | the same, and the rotation loop has no end | `LargeBatch` | `hung: not done within 60 s` |
+| a live session's start is not carried over a rotation | `LiveSessionsStart` | `the live session's start is still in the record` |
+| a clean end leaves its marker | `CleanEndThatCannotBeWritten` | `0 lines of session.unknown` |
+| a session with no marker is called lost | `SessionThatCannotBeJudged`, `CleanEndThatCannotBeWritten` | `2 lines of session.lost, expected 1` |
 | a switch that cannot be read counts as not there | `SwitchThatCannotBeRead` | `files in the folder: expected 0, got 1` |
-| a session that cannot be judged is called lost | `SessionThatCannotBeJudged` | `3 lines of session.lost, expected 1` |
+| a session that cannot be judged is taken as gone | `SessionThatCannotBeJudged` | `3 lines of session.unknown, expected 1` |
 | the queue does not contain a failure | `FailingAnywhere` | `queue/throw/task: exit 70, expected 0` |
 | the start does not contain a failure | `FailingAnywhere` | `create/throw/end: exit 70, expected 0` |
-| the close does not contain a failure | `FailingAnywhere` | `thread/throw/end: exit 70, expected 0` |
-| the writer does not contain a failure | `FailingAnywhere` and `LockedOlderFile`; the harness itself ends with exit 70 | `append/throw/end: exit 70, expected 0` |
+| the dispatcher subscription does not contain a failure | `FailingAnywhere` | `watch/throw: exit 70, expected 0` |
+| the close does not contain a failure | `FailingAnywhere` | `close/throw/end: exit 70, expected 0` |
+| the end thread does not contain a failure | `FailingAnywhere` | `thread/throw/crash: exit 70` |
+| the writer does not contain a failure | `LockedOlderFile` | `The process cannot access the file` |
+| the last event is read before the bounded wait | `FailingAnywhere` | `event/stall/crash: the app's end took 5.0 s` |
+| work that can stall is before the bounded wait | `FailingAnywhere` | `thread/stall/crash: the app's end took 5.5 s` |
 
 The second row also shows that Avalonia raises the dispatcher's event and the app-domain's for one exception.
 
