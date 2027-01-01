@@ -21,7 +21,7 @@ review-suggested: []
 
 ## Result first
 
-| | |
+| What | State |
 |---|---|
 | **Update here** | Revision 120 to 125. 395 files unchanged, 40 updated, 26 with our local changes carried over, 10 new, 1 conflict. The pack's health check shows 0 failures |
 | **Ready to give back** | Nine fixes on the branch `cfd-workbench/tool-improvements`, numbered revision 126. Not pushed |
@@ -35,7 +35,7 @@ review-suggested: []
 - **New skill:** `/harness-evals`, live checks that each coding tool still obeys the pack's guards.
 - **New guard:** `shell-shape-guard.py` refuses heredocs and a pipe in front of a commit, on every tool. It was taken from our own `tools/hooks/no-heredoc.py`.
 - **Two sessions can no longer both hold one lease.** Every checkout that shares the coordination record must be on the same version, so old worktrees should go or be refreshed.
-- **`AGENTS.md` is a third shorter:** 21,358 bytes. The limit is 22,000, because Antigravity cuts the file at about 23,600. **Only 642 bytes are free** for our own text.
+- `AGENTS.md` **is a third shorter:** 21,358 bytes. The limit is 22,000, because Antigravity cuts the file at about 23,600. **Only 642 bytes are free** for our own text.
 - **Optional:** a join can demand that author and reviewer are different models for named paths (`load_bearing` in `join.json`). Not switched on.
 
 **The conflict.** Both sides had added to `conductor-join.py` at the same two places. Both are kept: our record of the hosted run and the timed checks, and the pack's model check. The script's own self-test passes.
@@ -94,7 +94,7 @@ Steps 1 to 4 can run beside the product work. They touch no file of this reposit
 
 ## Small follow-ups here
 
-1. **Remove `tools/hooks/no-heredoc.py`** and its entry in `.claude/settings.json`. The new pack guard does the same on every tool, so Claude Code now runs both. This changes settings, so it needs your word. `tools/check-docs.py` names the file and must change with it.
+1. **Remove our own hook** `tools/hooks/no-heredoc.py` and its entry in `.claude/settings.json`. The new pack guard does the same on every tool, so Claude Code now runs both. This changes settings, so it needs your word. `tools/check-docs.py` names the file and must change with it.
 2. **The write guard is missing** in `.claude/settings.json`: the pack has a hook that refuses a write to a file another session holds. Also your decision.
-3. **`AGENTS.md` has 642 bytes left.** The next addition to our own part needs a shorter text first.
+3. `AGENTS.md` **has 642 bytes left.** The next addition to our own part needs a shorter text first.
 4. **One unfinished branch changes a pack file:** `8w/gv-r3k-repeat` changes `conductor-join.py`, which this update changed too. Merge main into it before its next test run.

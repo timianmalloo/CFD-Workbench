@@ -65,8 +65,8 @@ review-suggested: []
 | 2 | **Merge driver** (`D:\Projects\CFD-Workbench-merge-driver`) | Done, not read | Read `8ebd8790e`, put it in the next join |
 | 3 | **Verdict beside the window** (`st-r6-joint-mends`): the app no longer freezes | 19 files uncommitted. Two speed changes have **never met the Analysis tests** | `bash T/go.sh mine slow`, then all of Analysis |
 | 4 | **Your ellipse and the 5 % gull** (`cn-r4c-ellipse`) | 19 files uncommitted. One red check: the card says 0.5 %, the check expects 0.6 % | Compare `WingRecipeSizeTests.cs:379-387` with `T/shares.out`. **Needs 3 first** |
-| 5 | **Every council model finishes** (`cn-r7`): none is cut, you can drop a slow one, money is never counted too low | Red tests in the tree, **the fix only in `T`**. A crash in one Desktop check on both platforms that nobody has looked at | Put `T/LlmWire.cs` in place, apply `T/p80` to `p83` in that order, then find the crash in `StudioWing_CardPick_IsTheEnginesWing` |
-| 6 | **Solver setup heals itself** (`setup-r1`) | Red tests and a temporary stub in the tree, **the fix only in `T/green6*.py`**. Do not commit as it is | `bash T/round.sh red6 Desktop`, then `bash T/chain7.sh` |
+| 5 | **Every council model finishes** (`cn-r7`): none is cut, you can drop a slow one, money is never counted too low | Red tests in the tree, **the fix only in** `T`. A crash in one Desktop check on both platforms that nobody has looked at | Put `T/LlmWire.cs` in place, apply `T/p80` to `p83` in that order, then find the crash in `StudioWing_CardPick_IsTheEnginesWing` |
+| 6 | **Solver setup heals itself** (`setup-r1`) | Red tests and a temporary stub in the tree, **the fix only in** `T/green6*.py`. Do not commit as it is | `bash T/round.sh red6 Desktop`, then `bash T/chain7.sh` |
 | 7 | **Record of starts and crashes** (`fr006`) | 6 files uncommitted, green. Its last test batch hung for 12.6 hours on a planted fault. I ended that one process, the rest finished, and the source is clean | Give `AppRecord_LargeBatch` a time limit, commit, two readers |
 | 8 | **The pause when switching views** (`fr037-switch`): 204 to 15 ms | Committed, on an old base. Two checks to mend | After 3, a new base with only the preview file |
 | 9 | **Tests that miss "not a number"** (`fr355`) | Done by Codex, conflicts with main in one file | New branch from main, carry the protection into `StructuredMeshQuality.cs` |
@@ -87,6 +87,17 @@ Also open: the **rider notes proposal** (`rider-store`) is finished and waits fo
 - Never copy from `st-r6-plants`. It still holds a planted fault.
 - Keep the folder `ms-r6-pin`. Work 16 needs it.
 - The two branches `xs-r2-azure-and-foil-import-specs` and `fr037-pause` (second commit) must never be pushed or joined.
+
+### Worktrees after today's cleanup
+
+144 before, **47 now**. 97 were removed: each was clean and its commit is in a branch. No branch was deleted. The small scratch files of the merged tracks are in the rescue copy.
+
+| Kept | Folders (`CFD-Workbench-…`) | When they can go |
+|---|---|---|
+| Open work of the table above (21) | `8w-az-r1-burst`, `cn-r4c-ellipse`, `cn-r7`, `fr006`, `fr037`, `fr037-switch`, `fr355`, `fs-r2`, `gv-r3k`, `ms-r4-closing-tip`, `ms-r5-surface`, `ms-r6`, `ms-r6-pin`, `rider-store`, `setup-r1`, `st-r6-joint-mends`, `su2-r1`, `tv-r3-studio`, `xs-r12`, `merge-driver`, `grok-mesh-strategy` | After each join. The Grok one when its session is closed |
+| Used by a script of open work (4) | `range-gate`, `8w-cn-r4c-tip`, `8w-read-cn-r4c-record`, `8w-ms-r5-wing-family` | With work 17, 4 and 12 |
+| Superseded, but with commits that are not on main (7) | `8w-joint-8`, `joint-9`, `joint-xs`, `gv-r3j`, `gv-r3j-repairs`, `st-r6-local-verdict-speed`, `xs-r2-azure-and-foil-import-specs` | Right after the verdict work (3) has its commit |
+| Only throw-away test probes, uncommitted (14) | eleven `8w-perf-…`, `read-cn-full-grammar`, `score-brief-styles`, `st-r6-plants` | Any time: patches are in the rescue copy. I left them because the cleanup rule never removes uncommitted files without your word |
 
 ## 4. The order
 
@@ -126,7 +137,7 @@ After A3 and B. Within the limits you gave: $30 for a run, $50 in all, about $6 
 
 ### D. Big builds, in this order
 
-1. **The `/solve` dialogue.** Your request of 29 December, designed, not built.
+1. **The setup dialogue** of `/solve`. Your request of 29 December, designed, not built.
 2. **Heights along the span** (FR-369), steps 1 and 2.
 3. **SU2 as a second solver** with its time estimate beside OpenFOAM's. "YES I REALLY want it".
 4. **Edit the camber line. Save outlines.**

@@ -47,7 +47,7 @@ The brief reader is strong. It uses each number or says why not. **The loss come
 | `--structured-only`, two keys | Recipe wings | A wing that misses a stated limit can be applied without a word (FR-358) |
 | Command line with `--prompt` | Recipe wings | Every stated number except the water, in silence (FR-361) |
 
-This explains the report of 29 December: "I have continuously asked for a tapered wing and rounded tip, yet I don't get either". The ellipse branch improves **which** recipe is offered. It does **not** close the gaps above: I checked `cn-r4c-ellipse`, `cn-r7-on-joint10` and `st-r6-joint-mends`, and none changes these lines.
+This explains why, by the user's report of 29 December, repeated requests for a tapered wing with a rounded tip gave neither. The ellipse branch improves **which** recipe is offered. It does **not** close the gaps above: I checked `cn-r4c-ellipse`, `cn-r7-on-joint10` and `st-r6-joint-mends`, and none changes these lines.
 
 The part that would close most of it already exists. `WingSourceEvaluator` compares a wing with the stated limits, and would call 20.0 % a miss for "less than 20 %". **Nothing in the product calls it.**
 

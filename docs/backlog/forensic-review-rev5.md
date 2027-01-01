@@ -63,27 +63,27 @@ Direction accepted on 1 January 2027. These rows come from the [proposal](../pro
 
 Do these as **one round** with one owner. They share `StudioWorkspaceView.Wing.cs`, which the ellipse branch also changes, so start after that branch has joined. FR-359 is independent and can start now.
 
-**FR-356 · Council and Studio · `/implement` from the accepted design r4.** With a stored reply that holds a certified, tapered, rounded wing, Studio shows each stated limit as met or missed, previews the draft, and applies it as one Undo step. A wing at 20.0 % for "less than 20 %" shows as missed and cannot be applied. *Check:* one test from typed brief to drawn wing; also closes FR-320.
+**FR-356 · Council and Studio** · `/implement` from the accepted design r4. With a stored reply that holds a certified, tapered, rounded wing, Studio shows each stated limit as met or missed, previews the draft, and applies it as one Undo step. A wing at 20.0 % for "less than 20 %" shows as missed and cannot be applied. *Check:* one test from typed brief to drawn wing; also closes FR-320.
 
-**FR-357 · Studio · `/implement`.** A reply that misses the area, the aspect ratio, the tip share or the rounding, one at a time, is refused or applied with that miss named in the receipt. Use the same comparison as FR-356.
+**FR-357 · Studio** · `/implement`. A reply that misses the area, the aspect ratio, the tip share or the rounding, one at a time, is refused or applied with that miss named in the receipt. Use the same comparison as FR-356.
 
-**FR-358 · Studio · `/implement`.** A council pick that misses a stated hard limit is not applied, by button, command or on its own. The card names the limit and the built value.
+**FR-358 · Studio** · `/implement`. A council pick that misses a stated hard limit is not applied, by button, command or on its own. The card names the limit and the built value.
 
-**FR-360 · Studio · `/implement`.** For "span at most 900 mm, 900 cm2, aspect ratio above 8.5, tip under 20 %, rounded", the offered button gives a wing inside all of them, or the reply names each value that the button will not use.
+**FR-360 · Studio** · `/implement`. For "span at most 900 mm, 900 cm2, aspect ratio above 8.5, tip under 20 %, rounded", the offered button gives a wing inside all of them, or the reply names each value that the button will not use.
 
-**FR-359 · Studio and storage · `/design-slice`, then `/implement`.** After a finished council run with no wing, closing asks. Saving and opening again shows every answer and draft unchanged. Closing during a run says that sent requests may be billed.
+**FR-359 · Studio and storage** · `/design-slice`, then `/implement`. After a finished council run with no wing, closing asks. Saving and opening again shows every answer and draft unchanged. Closing during a run says that sent requests may be billed.
 
 ## Phase 2. Say the same thing everywhere
 
-**FR-365 · Analysis and Run · `/implement`.** Open a project whose brief states fresh water at 22 °C. The Run area, Analysis and the sweep form hold that water, equal to what `cfd-run emit` prints. Without a stated water they say "default".
+**FR-365 · Analysis and Run** · `/implement`. Open a project whose brief states fresh water at 22 °C. The Run area, Analysis and the sweep form hold that water, equal to what `cfd-run emit` prints. Without a stated water they say "default".
 
-**FR-361, FR-362, FR-363, FR-368 · Council and Notebook · `/implement`.** Each stated value is used or named as not used. "Tapered with rounded tips and a straight trailing edge" rounds both corners. "Cruise 14, top 22" is measured at 14 and 22 knots. A water that nobody stated is stored as a default.
+**FR-361, FR-362, FR-363, FR-368 · Council and Notebook** · `/implement`. Each stated value is used or named as not used. "Tapered with rounded tips and a straight trailing edge" rounds both corners. "Cruise 14, top 22" is measured at 14 and 22 knots. A water that nobody stated is stored as a default.
 
-**FR-369 · Geometry · `/implement` after triage.** See the [proposal](../proposals/gull-and-polyhedral-height.html). A true height statement certifies, a false one is refused with both numbers.
+**FR-369 · Geometry** · `/implement` after triage. See the [proposal](../proposals/gull-and-polyhedral-height.html). A true height statement certifies, a false one is refused with both numbers.
 
 ## Phase 3. The window stays free
 
-**FR-364, FR-366 · Studio and Run · `/implement`.** Measure first. Six drafts and seven old runs each leave the window free within the product's 50 ms limit. Raise either to P1 if it is over one second.
+**FR-364, FR-366 · Studio and Run** · `/implement`. Measure first. Six drafts and seven old runs each leave the window free within the product's 50 ms limit. Raise either to P1 if it is over one second.
 
 ## Phase 4. Tools and records
 

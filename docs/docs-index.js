@@ -9189,7 +9189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8ccab518403d77ccab77869daa6504eda52cef4a2b0c8d03a92c30ab4f75c86e"
+      "sourceSha256": "f9af8a21148452b0175693f754305ab59fedd92eed783c26be76ee28c198a65c"
     },
     {
       "id": "coordination-harness-evals-2027-01-01",
@@ -9308,7 +9308,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "70fe59dbc4657f9c43373843e513f0be727734d1911d782431ce3dc7b5948819"
+      "sourceSha256": "619ca30d14ebafa876280edfe42b84424a1c50fa767d364b6fdd2fd484cb9848"
     },
     {
       "id": "defect-classes",
@@ -9882,7 +9882,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "59893cc9227d33b6b1d48f7bff0076bf5bd334e2f8ff16a5a23c82ad21441f5b"
+      "sourceSha256": "d44df9340dd8d795a9b8355022c15e630d294def17b5c98889878326abc128c9"
     },
     {
       "id": "forensic-review-rev5-backlog",
@@ -9926,7 +9926,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cf54999fc605384c0726abd74bfe153024e7dc7c82749cf76ff3ce3093ae89d3"
+      "sourceSha256": "3779a365ee4cc5973522ebbd82859a4c9b2849fa81f1edc88625b7422b923114"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -39056,5 +39056,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d6951699142aa81350152b332b0e614b327f20352a47b36459f56663f415e90b"
+  "graphSha256": "ba618d381c9960a642ec2f0234fee0653d33b60d1ce5595289507736baee2f2c"
 };
