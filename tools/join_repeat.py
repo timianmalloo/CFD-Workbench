@@ -51,7 +51,7 @@ def reds(root, command, output, began):
         return {}, [f"{command} is no ring of checks"]
     logs = sorted((root / ".tmp-tests").glob("*-harness.log")) if command == RINGS[0] else []
     logs += sorted((root / ".tmp-readiness").glob("laptop-*.log" if command == RINGS[0] else "readiness*.log"))
-    found, odd, tokens = {}, [], {}
+    found, odd, tokens, checks = {}, [], {}, {}   # checks: the named checks that failed, for each log
     for log in logs:
         if log.stat().st_mtime < began - 2:
             continue   # of an earlier run
@@ -72,6 +72,7 @@ def reds(root, command, output, began):
                 odd.append(line[:160])
             else:
                 named += 1
+                checks.setdefault(log.name, set()).add(name.rstrip(":"))
                 found[name.rstrip(":")] = f"{name.rstrip(':')} {detail}"[:300]
     for line in output.splitlines():
         failed = re.match(r"== CfdWorkbench\.(\w+)\.Tests: \d+ passed, \d+ skipped, (\d+) failed", line)
@@ -80,11 +81,16 @@ def reds(root, command, output, began):
             wanted = len(tokens.get(f"{failed[1]}-harness.log", ())) + 1
             if int(failed[2]) != wanted or wanted == 1:
                 odd.append(f"{failed[1]} has {failed[2]} failed tests, and its harness explains {wanted}")
+        elif (red := re.match(r"FAILED: CfdWorkbench\.(\w+)\.Tests \(exit 2\)$", line)) and f"{red[1]}-harness.log" not in checks:
+            odd.append(line[:160])
+        elif (counted := re.match(r"READINESS-COUNTS .* exit=(\S+)", line)) and counted[1] not in ("0", "1"):
+            odd.append(f"a readiness harness exited {counted[1]}")
         elif re.match(r"FAILED: (?!CfdWorkbench\.\w+\.Tests \(exit 2\)$)|TESTS-RED build|READINESS-FAIL |RING-REFUSED|RUN-REFUSED|RING-RED (?!a check of the laptop$)", line):
             odd.append(line[:160])
-        elif line.startswith("LAPTOP-FAIL ") and not re.fullmatch(r"LAPTOP-FAIL \w+ \S+ exited 1", line):
+        elif line.startswith("LAPTOP-FAIL "):
             left_out = re.fullmatch(r"LAPTOP-FAIL (\w+) did not pass", line)
-            if not left_out or left_out[1] not in found:
+            mode = re.fullmatch(r"LAPTOP-FAIL (\w+) (\S+) exited 1", line)
+            if not (left_out and left_out[1] in found or mode and f"laptop-{mode[1]}{mode[2]}.log" in checks):
                 odd.append(line[:160])
     return found, odd
 
@@ -112,40 +118,81 @@ def flake(root, text):
     return name, f"flake, mend on {branch} {head[:9]}: {cause}"
 
 
-def strangers(root, base, head="HEAD", own=()):
-    """The commits from base to head that change more than session logs and `own`. Such a commit was not checked by the join."""
+def strangers(root, base, head):
+    """The commits from base to head that change more than session logs. Such a commit was not checked by the join."""
     if git(root, "merge-base", "--is-ancestor", base, head)[0]:
-        return [f"{head} does not hold {base[:9]}"]
+        return [f"{head[:9]} does not hold {base[:9]}"]
     found = []
     for commit in git(root, "rev-list", f"{base}..{head}")[1].split():
-        paths = [path for path in git(root, "diff", "--name-only", "--no-renames", f"{commit}^1", commit)[1].splitlines() if not path.startswith(".agents/log/") and path not in own]
+        paths = [path for path in git(root, "diff", "--name-only", "--no-renames", f"{commit}^1", commit)[1].splitlines() if not path.startswith(".agents/log/")]
         if paths:
             found.append(f"{commit[:9]} changes {', '.join(paths[:3])}")
     return found
 
 
-def held(root):
-    """The join's hold is a file of the primary checkout (tools/join-ring.sh)."""
+def hold_problem(root, name, merge):
+    """Why the hold of the machine (a file of the primary checkout, tools/join-ring.sh) is not the one of this join, or None. Its first
+    line names the session and the join; the start of a join adds the merge, so that a hold from before a reboot shows."""
     code, common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return code == 0 and (Path(common).parent / ".tmp-cfd/JOIN-HOLD").is_file()
+    path = Path(common).parent / ".tmp-cfd/JOIN-HOLD"
+    if code or not path.is_file():
+        return "no JOIN-HOLD: this record is not of a join that goes on"
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() or [""]
+    if name not in lines[0].split():
+        return f"the hold is {lines[0][:80]!r}, and this join is {name}"
+    of = [line.removeprefix("merge ") for line in lines[1:] if line.startswith("merge ")]
+    if of and of[-1] != merge:
+        return f"the hold is of the merge {of[-1][:9]}, and this join is of {merge[:9]}"
+    if not of:
+        with path.open("a", encoding="utf-8", newline="\n") as hold:
+            hold.write(f"merge {merge}\n")
+    return None
+
+
+def unfinished(root, attempts):
+    """The last attempt when its join stands in HEAD, not pushed and not at its end; else None. A merge that was backed out is not in HEAD."""
+    if not attempts or git(root, "merge-base", "--is-ancestor", attempts[-1]["commit"], "HEAD")[0]:
+        return None
+    for remote in ("@{upstream}", "refs/remotes/origin/main"):
+        if git(root, "rev-parse", "--verify", "-q", remote)[0] == 0:
+            return None if git(root, "merge-base", "--is-ancestor", attempts[-1]["commit"], remote)[0] == 0 else attempts[-1]
+    return attempts[-1]
+
+
+def refuse_a_new_join(root):
+    """conductor-join.py asks this before it merges anything."""
+    steps = Steps.__new__(Steps)
+    steps.root, steps.path, steps.broken = Path(root), Path(root) / ".tmp-readiness/join-steps.jsonl", None
+    last = unfinished(root, steps.read())
+    if last:
+        raise Refused(f"the join {last['name']} stands here at {last['commit'][:9]}, not pushed and not at its end ({Steps.state(last)}). Go on with the same command and "
+                      "--continue in place of the branch, or back that merge out; a new start would drop its attempts")
 
 
 class Steps:
     """The record of the check steps of one join. A line of it is exactly one event: a start, a step, or the end of the join."""
 
-    def __init__(self, root, how="join", flakes=(), contract=None, checks=()):
+    def __init__(self, root, how="join", flakes=(), contract=None, checks=(), name="join"):
         self.root, self.path = Path(root), Path(root) / ".tmp-readiness/join-steps.jsonl"
         self.commit, self.tree = git(root, "rev-parse", "HEAD")[1], git(root, "rev-parse", "HEAD^{tree}")[1]
         self.repeat, self.skipped, self.broken = None, set(), None
+        self.name, self.merge = name, git(root, "rev-list", "--first-parent", "--merges", "-n", "1", "HEAD")[1] or self.commit
         self.attempts = self.read()
         if not checks:
             raise Refused("the contract of the join has no checks")
         if how == "join":
+            if unfinished(root, self.attempts):
+                raise Refused("a join that is not at its end stands here")
             self.attempts = []
+        if self.attempts:
+            first = self.attempts[0]   # a mend may be merged on top; the join stays the one of its first merge
+            if first["name"] != name or git(root, "merge-base", "--is-ancestor", first["merge"], "HEAD")[0]:
+                raise Refused(f"the last attempt was of the join {first['name']}, merge {first['merge'][:9]}, and this is {name} at {self.commit[:9]}")
+            self.merge = first["merge"]
         contract = [str(Path(contract).resolve()), hashlib.sha256(Path(contract).read_bytes()).hexdigest()] if contract else None
         if self.attempts and self.attempts[-1]["contract"] != contract:
             raise Refused(f"the contract is not the one of the last attempt: {contract}, and it was {self.attempts[-1]['contract']}")
-        start = {"event": "start", "how": how, "commit": self.commit, "tree": self.tree, "contract": contract}
+        start = {"event": "start", "how": how, "name": name, "merge": self.merge, "commit": self.commit, "tree": self.tree, "contract": contract}
         if how == "repeat":
             last, start["reds"] = self.allowed(flakes)
             self.repeat = start["repeat"] = last["failed"]
@@ -154,8 +201,21 @@ class Steps:
             start["skipped"] = sorted(self.skipped)
         elif flakes:
             raise Refused("--flake belongs to --repeat-failed")
+        else:
+            hold_problem(root, name, self.merge)   # adds the merge to the hold of this join; the ring judges a hold that is another's
         self.append(start)
-        self.attempts.append(start | {"steps": [], "failed": None, "odd": [], "reds": start.get("reds", {})})
+        self.attempts.append(self.begun(start))
+
+    @staticmethod
+    def begun(start):
+        return start | {"steps": [], "failed": None, "odd": [], "reds": start.get("reds", {}), "ended": False}
+
+    @staticmethod
+    def state(attempt):
+        """An attempt is green only when its end was written. A process that was killed wrote none."""
+        if attempt["failed"]:
+            return "stopped at " + attempt["failed"]
+        return "all steps green" if attempt["ended"] and attempt["steps"] else "CUT OFF" + (f" after {attempt['steps'][-1][0]}" if attempt["steps"] else " before its first step ended")
 
     def read(self):
         """The attempts of the join that is not at its end, oldest first."""
@@ -167,11 +227,13 @@ class Steps:
                     raise ValueError
                 before = hashlib.sha256(line.encode()).hexdigest()
                 if event["event"] == "start":
-                    attempts = ([] if event["how"] == "join" else attempts) + [event | {"steps": [], "failed": None, "odd": [], "reds": event.get("reds", {})}]
+                    attempts = ([] if event["how"] == "join" else attempts) + [self.begun(event)]
                 elif event["event"] == "step":
                     attempts[-1]["steps"].append((event["command"], event["exit"]))
                     if event["exit"]:
                         attempts[-1].update(failed=event["command"], odd=event["odd"], reds=attempts[-1]["reds"] | event["reds"])
+                elif event["event"] == "checked":
+                    attempts[-1]["ended"] = True
                 else:
                     attempts = []
             except (ValueError, KeyError, IndexError, TypeError):
@@ -192,8 +254,9 @@ class Steps:
             raise Refused(self.broken)
         if not self.attempts:
             raise Refused("no record of a run of this join")
-        if not held(self.root):
-            raise Refused("no JOIN-HOLD: this record is not of a join that goes on")
+        problem = hold_problem(self.root, self.name, self.merge)
+        if problem:
+            raise Refused(problem)
         last = self.attempts[-1]
         if last["tree"] != self.tree:
             raise Refused(f"the last attempt was on tree {last['tree'][:12]}, and HEAD has {self.tree[:12]}")
@@ -201,7 +264,7 @@ class Steps:
             if one.get("repeat") and one["tree"] == self.tree:
                 raise Refused(f"{one['repeat']} had its one repeat on this tree")
         if not last["failed"]:
-            raise Refused("the last attempt has no failed step")
+            raise Refused(f"the last attempt has no failed step: {self.state(last)}")
         if last["failed"] not in RINGS:
             raise Refused(f"the failed step is {last['failed']}, no ring of checks")
         if last["odd"] or not last["reds"]:
@@ -231,6 +294,11 @@ class Steps:
         if code:
             now.update(failed=command, odd=odd, reds=now["reds"] | found)
 
+    def checked(self):
+        """Every step of this attempt ran, or was green before, and none is red."""
+        self.append({"event": "checked"})
+        self.attempts[-1]["ended"] = True
+
     def joined(self, commit):
         """The end of the join: `commit` is what it made last. The next --continue begins a history of its own."""
         self.append({"event": "joined", "commit": commit})
@@ -243,7 +311,7 @@ class Steps:
         for number, one in enumerate(self.attempts, 1):
             how = {"join": "the join", "continue": "--continue", "repeat": f"ONE REPEAT (Ruling 442 D1) of {one.get('repeat')}"}[one["how"]]
             exits = ", ".join(f"{command} {code}" for command, code in one["steps"])
-            told.append(f"{number}: {how}, commit {one['commit'][:9]}, tree {one['tree']}, {'stopped at ' + one['failed'] if one['failed'] else 'green'}; exit of each step: {exits or 'none ran'}"
+            told.append(f"{number}: {how}, commit {one['commit'][:9]}, tree {one['tree']}, {self.state(one)}; exit of each step: {exits or 'none ran'}"
                         + (f"; green before and not run again: {', '.join(one['skipped'])}" if one.get("skipped") else "")
                         + (f"; reds: {'; '.join([*one['reds'].values(), *one['odd']])}" if one["reds"] or one["odd"] else ""))
         return f" ATTEMPTS {len(told)}: " + " | ".join(told) + "." + (f" THE RECORD IS BROKEN: {self.broken}." if self.broken else "")
@@ -257,10 +325,11 @@ def pushable(root):
             raise Refused("the last join did not come to its end")
     except (OSError, ValueError, IndexError, KeyError):
         raise Refused("no record of a join") from None
-    unchecked = strangers(root, last["commit"])
+    head = git(root, "rev-parse", "HEAD")[1]   # once: what is judged is what is printed, also when somebody commits meanwhile
+    unchecked = strangers(root, last["commit"], head)
     if unchecked:
         raise Refused("commits after the join that it did not check: " + "; ".join(unchecked))
-    return git(root, "rev-parse", "HEAD")[1]
+    return head
 
 
 def self_test():
@@ -296,15 +365,18 @@ def self_test():
 
         contract = root / ".tmp-contract.json"
         contract.write_text('{"checks": [["x"]]}', encoding="utf-8", newline="\n")
-        write(".tmp-cfd/JOIN-HOLD", "me\n")
+        write(".tmp-cfd/JOIN-HOLD", "me a-join now\n")
         record = root / ".tmp-readiness/join-steps.jsonl"
 
-        def begin(how="join", flakes=(), contract=contract, checks=("x",)):
-            return Steps(root, how, flakes, contract, checks)
+        def begin(how="join", flakes=(), contract=contract, checks=("x",), name="a-join"):
+            return Steps(root, how, flakes, contract, checks, name)
 
         def fail(log=budget, output=summary, command=ring, where=".tmp-tests/Desktop-harness.log", how="join"):
             for old in [*(root / ".tmp-tests").glob("*"), *(root / ".tmp-readiness").glob("*.log")]:
                 old.unlink()
+            if how == "join":
+                record.unlink(missing_ok=True)
+                write(".tmp-cfd/JOIN-HOLD", "me a-join now\n")   # join.sh writes a new one for each join
             write(where, log)
             steps = begin(how)
             for one, code in green:
@@ -327,6 +399,7 @@ def self_test():
         row("the self-test of the failed ring is", steps.green_before(self_ring), "False")
         row("and so is what asks the world outside", steps.green_before(["git", "fetch"]), "False")
         steps.note(ring, 0, "", began)
+        steps.checked()
         told = steps.summary()
         row("the audit entry has both attempts", told, f" ATTEMPTS 2: 1: the join, commit {steps.commit[:9]}, tree {steps.tree}, stopped at tools/join-ring.sh; exit of each step: git fetch 0,")
         row("the repeat, its reds and what was not run again", "| 2: ONE REPEAT (Ruling 442 D1) of tools/join-ring.sh" in told and "tools/join-ring.sh 0; green before and not run again: tools/desktop-daily.sh --self-test; reds: Slow BudgetException" in told, "True")
@@ -367,6 +440,16 @@ def self_test():
         row("the camera step of join 39", getattr(ask(), "repeat", "refused"), "tools/readiness-ring.sh")
         fail("FAIL Frame BudgetException: 6.47 ms\n", "READINESS-FAIL timeout after 420 s\n", ["tools/readiness-ring.sh"], ".tmp-readiness/readiness.log")
         row("a readiness ring that hung", ask(), "NO the red is not explained")
+        laptop = "LAPTOP-FAIL Desktop --a exited 1\nLAPTOP-FAIL Slow did not pass\n"
+        slow = "FAIL Slow BudgetException: 2 of 3 samples\n"
+        fail(slow, laptop, ring, ".tmp-readiness/laptop-Desktop--a.log")
+        row("a timed check of the laptop's list", getattr(ask(), "repeat", "refused"), "tools/join-ring.sh")
+        fail(slow, laptop + "LAPTOP-FAIL Desktop --b exited 1\n", ring, ".tmp-readiness/laptop-Desktop--a.log")
+        row("and another mode that ended red after its passes", ask(), "NO the red is not explained by a check: LAPTOP-FAIL Desktop --b exited 1")
+        fail(output=summary + "== CfdWorkbench.Core.Tests: 9 passed, 1 skipped, 0 failed, exit 2\nFAILED: CfdWorkbench.Core.Tests (exit 2)\n")
+        row("a project that ended red with no failed test", ask(), "NO the red is not explained by a check: FAILED: CfdWorkbench.Core.Tests")
+        fail("FAIL Frame BudgetException: 6.47 ms\n", "READINESS-COUNTS pass=9 fail=1 miss=0 skip=0 exit=-1073740940\n", ["tools/readiness-ring.sh"], ".tmp-readiness/readiness.log")
+        row("a readiness harness that crashed after the red", ask(), "NO the red is not explained by a check: a readiness harness exited -1073740940")
         fail(reader + "SUITE --b exit 1\nFAIL --b exited 1\n")
         row("a flake beside a suite that ended red without a check", ask("Reader|mend|x"), "NO the red is not explained by a check: FAIL --b exited 1")
         fail(reader + "SPAWN-START --b\nSUITE --b exit 1\nFAIL --b exited 1\n")
@@ -377,12 +460,45 @@ def self_test():
         fail(how="continue", command=self_ring)
         steps = begin("continue")
         steps.note(ring, 0, "", began)
+        steps.checked()
         told = steps.summary()
         row("three attempts, two of them red, all told", told.startswith(" ATTEMPTS 3: 1: the join") and "stopped at python3 tools/check-docs.py" in told
             and "| 2: --continue" in told and "stopped at tools/join-ring.sh --self-test" in told and "| 3: --continue" in told, "True")
         steps.joined(steps.commit)
-        begin()
         row("the next join tells nothing of them", begin("join").summary() == "", "True")
+
+        def new_join():
+            try:
+                return str(refuse_a_new_join(root))
+            except Refused as reason:
+                return "NO " + str(reason)
+
+        fail()
+        row("the first command again after a red", new_join(), "NO the join a-join stands here at ")
+        row("and past that question", ask(how="join"), "NO a join that is not at its end stands here")
+        git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        row("a join that was pushed by hand is at its end", new_join(), "None")
+        git(root, "update-ref", "-d", "refs/remotes/origin/main")
+        write("tests/C.cs", "x\n")
+        commit("a merge")
+        fail()
+        git(root, "reset", "-q", "--hard", "HEAD^")
+        row("a merge that was backed out", new_join(), "None")
+        fail()
+        row("another join goes on with it", ask(how="continue", name="other"), "NO the last attempt was of the join a-join")
+        record.unlink()
+        begin()
+        told = begin("continue").summary()
+        row("an attempt that was killed at once", "| 2: " in told and "CUT OFF before its first step ended; exit of each step: none ran" in told and "green" not in told, "True")
+        row("and it is not repeated", ask(), "NO the last attempt has no failed step: CUT OFF")
+        record.unlink()
+        begin().note(self_ring, 0, "", began)
+        row("one that was killed later", "CUT OFF after tools/join-ring.sh --self-test" in begin("continue").summary(), "True")
+        fail()
+        write("tests/D.cs", "x\n")
+        commit("a mend, made by hand")
+        fail(how="continue")
+        row("a mend on top is the same join", begin("continue").summary(), " ATTEMPTS 3: 1: the join")
         fail()
         fail(how="continue")
         row("a red after the whole ring ran again may be repeated", getattr(ask(), "repeat", "refused"), "tools/join-ring.sh")
@@ -407,9 +523,15 @@ def self_test():
         row("and the next audit entry says it", "THE RECORD IS BROKEN" in begin("continue").summary(), "True")
         record.unlink()
         fail()
-        (root / ".tmp-cfd/JOIN-HOLD").unlink()
+        hold = root / ".tmp-cfd/JOIN-HOLD"
+        row("the start of a join adds its merge to the hold", hold.read_text(encoding="utf-8").splitlines()[-1], "merge ")
+        write(".tmp-cfd/JOIN-HOLD", "me a-join now\nmerge " + "0" * 40 + "\n")
+        row("a hold of another merge", ask(), "NO the hold is of the merge 000000000")
+        write(".tmp-cfd/JOIN-HOLD", "me b-join now\n")
+        row("a hold of another join", ask(), "NO the hold is 'me b-join now', and this join is a-join")
+        hold.unlink()
         row("a record without the hold", ask(), "NO no JOIN-HOLD")
-        write(".tmp-cfd/JOIN-HOLD", "me\n")
+        write(".tmp-cfd/JOIN-HOLD", "me a-join now\n")
 
         def may_push():
             try:
@@ -432,7 +554,7 @@ def self_test():
         row("a source change after the join", may_push(), "NO commits after the join that it did not check: ")
         begin("continue").joined(git(root, "rev-parse", "HEAD")[1])
         git(root, "checkout", "-q", "other")
-        row("another history", may_push(), "NO commits after the join that it did not check: HEAD does not hold")
+        row("another history", may_push(), f"NO commits after the join that it did not check: {git(root, 'rev-parse', 'other')[1][:9]} does not hold")
         git(root, "checkout", "-q", "main")
         record.unlink()
         row("no record", ask(), "NO no record")
@@ -440,7 +562,7 @@ def self_test():
     for label, got, wanted in bad:
         print(f"join-repeat self-test: {label}: wanted {wanted!r}, got {got!r}")
     print(f"join-repeat self-test: {len(rows)} rows, {len(bad)} red")
-    return 1 if bad or len(rows) != 51 else 0
+    return 1 if bad or len(rows) != 67 else 0
 
 
 if __name__ == "__main__":

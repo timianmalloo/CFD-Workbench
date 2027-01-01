@@ -14,7 +14,7 @@ Yes needs all of this:
   a step that is skipped leaves its job green;
 - each job is of this run; of an earlier attempt of it when only the failed jobs were started again;
 - the branch does not change what proves it (PROOF), unless CFDW_HOSTED_PROOF_READ names who read that change and the commit that was
-  read ("<who>, <commit>"): what the branch changes there must be the same at that commit.
+  read ("<who>, <commit>"): what it changes there must be in the merge as it was at that commit, so a conflict that was resolved counts.
 """
 import argparse
 from collections import Counter
@@ -126,9 +126,9 @@ def judge(run_id, merge, git, api, show, reader=""):
         read = re.findall(r"\b[0-9a-f]{7,40}\b", reader)
         if len(read) != 1 or not re.sub(r"[0-9a-f]{7,40}|\W", "", reader):
             raise No(f"CFDW_HOSTED_PROOF_READ is {reader!r}. {how}")
-        since = git("diff", "--name-only", read[0], parents[1], "--", *changed)
+        since = git("diff", "--name-only", read[0], merge, "--", *changed)
         if since:
-            raise No(f"{', '.join(since)} changed after {read[0]}, the commit that was read. {how}")
+            raise No(f"{', '.join(since)} is not in the merge as it was at {read[0]}, the commit that was read. {how}")
     attempt = run.get("run_attempt", 1)
     return (f"HOSTED-RUN {run_id} attempt {attempt} of {ran[:12]}, tree {git('rev-parse', merge + '^{tree}')[0][:12]}, {len(listed)} jobs green"
             + (f"; its proof was read by {reader.strip()}" if changed else ""))
@@ -157,7 +157,9 @@ def self_test():
                 return [w["trees"][words[1].removesuffix("^{tree}")]]
             if words[0] == "rev-list":
                 return [words[-1], *w["parents"][words[-1]]]
-            return w["since"] if words[2] != main_tip else w["changed"]
+            if words[2] == main_tip:
+                return w["changed"]
+            return w["since"] if words[3] == merge else []
 
         def fake_api(path):
             if w["run"] is None:
@@ -211,7 +213,7 @@ def self_test():
         ("such a branch, read", ask(put("changed", value=[WORKFLOW]), reader="A. Reader, abcdef123"), "HOSTED-RUN 1234567"),
         ("a reader without the commit that was read", ask(put("changed", value=[WORKFLOW]), reader="A. Reader"), "NO CFDW_HOSTED_PROOF_READ is 'A. Reader'"),
         ("a commit without a reader", ask(put("changed", value=[WORKFLOW]), reader="abcdef123"), "NO CFDW_HOSTED_PROOF_READ is 'abcdef123'"),
-        ("a proof that changed after it was read", ask(lambda w: w.update(changed=[WORKFLOW], since=[WORKFLOW]), reader="A. Reader, abcdef123"), "NO .github/workflows/tests.yml changed after abcdef123"),
+        ("a proof that the merge holds otherwise than it was read", ask(lambda w: w.update(changed=[WORKFLOW], since=[WORKFLOW]), reader="A. Reader, abcdef123"), "NO .github/workflows/tests.yml is not in the merge as it was at abcdef123"),
     ]
     red = [(label, got, wanted) for label, got, wanted in rows if not got.startswith(wanted)]
     for label, got, wanted in red:

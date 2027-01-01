@@ -398,6 +398,14 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
         if not args.branch:
             log("conductor-join: a branch is required unless --continue")
             return 2
+        if (root / "tools/join_repeat.py").is_file():
+            # CFD-Workbench: after a red, the first command again would merge nothing and drop the attempts of the join that stands.
+            rule = runpy.run_path(str(root / "tools/join_repeat.py"))
+            try:
+                rule["refuse_a_new_join"](root)
+            except rule["Refused"] as reason:
+                log("\nconductor-join: no new join [COORD-JOIN-NOT-AT-ITS-END]: {0} (exit 4); nothing was merged.".format(reason))
+                return 4
         log("\n== step 1: merge --no-ff {0} into {1}".format(args.branch, branch_now))
         merge = j.git("merge", "--no-ff", args.branch, "-m", args.title + trailer)
         for line in (merge.stdout + merge.stderr).strip().splitlines()[-6:]:
@@ -463,7 +471,7 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
     # this branch during or after the checks was not checked.
     checked = j.git("rev-parse", "HEAD").stdout.strip()
 
-    def unchecked(base, head="HEAD"):
+    def unchecked(base, head):
         found = []
         if j.git("merge-base", "--is-ancestor", base, head).returncode:
             found.append("{0} does not hold {1}".format(head, base[:9]))
@@ -484,7 +492,7 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
         rule = runpy.run_path(str(root / "tools/join_repeat.py"))
         try:
             steps = rule["Steps"](root, "repeat" if args.repeat_failed else "continue" if args.cont else "join", args.flake,
-                                  contract_path, contract.get("checks") or [])
+                                  contract_path, contract.get("checks") or [], args.audit_shortname)
         except rule["Refused"] as reason:
             log("\nconductor-join: the join does not go on [COORD-JOIN-NO-REPEAT]: {0}. Run the whole join again with "
                 "--continue alone and the same contract, or back the merge out.".format(reason))
@@ -502,6 +510,8 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
         finally:
             if steps:
                 steps.note(command, j.last.returncode, j.last.stdout + j.last.stderr, began)
+    if steps:
+        steps.checked()
     recount_started = time.monotonic()
     recount = contract.get("recount") or []
     if args.docs_only:
@@ -512,7 +522,7 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
         for command in recount:
             run_output(4, "recount", _interp(command))
     recount_seconds = int(time.monotonic() - recount_started)
-    if unchecked(checked):
+    if unchecked(checked, j.git("rev-parse", "HEAD").stdout.strip()):
         return 7
 
     audit = [PY, _sibling("audit-log.py"), "append",
@@ -614,9 +624,9 @@ def join(args, root: Path, contract: dict, log=print, *, _after_fence=None) -> i
     for command in gates:
         j.run(8, "every verify gate", _interp(command))
 
-    if unchecked(own_commit):
+    push_commit = j.git("rev-parse", "HEAD").stdout.strip()   # once: the commit that is judged is the commit that is pushed
+    if unchecked(own_commit, push_commit):
         return 7
-    push_commit = j.git("rev-parse", "HEAD").stdout.strip()
     if args.no_push:
         log("\n== step 9: push skipped (--no-push); the commit to push is {0}".format(push_commit))
     else:
@@ -1145,8 +1155,12 @@ def self_test() -> int:
         git(root, "add", "-A")
         git(root, "commit", "-qm", "rings")
         (root / ".tmp-cfd").mkdir()
-        (root / ".tmp-cfd/JOIN-HOLD").write_text("me\n", encoding="utf-8", newline="\n")
+        (root / ".tmp-cfd/JOIN-HOLD").write_text("me r2 now\n", encoding="utf-8", newline="\n")
         first = run(checks=[["tools/join-ring.sh"], ["tools/readiness-ring.sh"]])
+        head = git(root, "rev-parse", "HEAD").strip()
+        again = run()   # the first command once more, without --continue
+        if again != 4 or git(root, "rev-parse", "HEAD").strip() != head or not any("COORD-JOIN-NOT-AT-ITS-END" in l for l in lines):
+            return False
         args.cont = args.repeat_failed = True
         (root / ".tmp-green").write_text("x", encoding="utf-8", newline="\n")
         second = run()
@@ -1199,6 +1213,34 @@ def self_test() -> int:
             return status == 7 and pushed != git(root, "rev-parse", "HEAD").strip() and any("COORD-JOIN-UNCHECKED-COMMIT" in l for l in lines)
         return probe
 
+    def commit_at_the_push(root, args, lines, run):
+        """Somebody commits a source file between the last judgement and the push: it stays behind."""
+        remote = root / ".tmp-remote.git"
+        git(root, "init", "-q", "--bare", str(remote))
+        git(root, "remote", "add", "origin", str(remote))
+        (root / ".gitignore").write_text(".tmp-*\n", encoding="utf-8", newline="\n")
+        git(root, "add", ".gitignore")
+        git(root, "commit", "-qm", "ignore")
+        args.no_push, args.no_build = False, True
+        judged = []
+        real = Join.git
+
+        def racing(self, *words):
+            result = real(self, *words)
+            # The last question of the last judgement is the list of the commits after the join's own one.
+            if words[0] == "rev-list" and real(self, "log", "-1", "--format=%s", words[1].split("..")[0]).stdout.startswith("chore(join)") and not judged:
+                judged.append(real(self, "rev-parse", "HEAD").stdout.strip())
+                commit_in(root, "foreign", "src/x.cs")
+            return result
+
+        Join.git = racing
+        try:
+            status = join(args, root, {"checks": [], "gates": [], "regenerate": []}, log=lines.append)
+        finally:
+            Join.git = real
+        pushed = git(remote, "rev-parse", "refs/heads/main").strip()
+        return status == 0 and judged == [pushed] and pushed != git(root, "rev-parse", "HEAD").strip()
+
     def merged_contract(root, args, lines, run):
         # The branch brings the contract: its steps run, and not those of the file before the merge.
         git(root, "checkout", "-q", "feature")
@@ -1222,6 +1264,7 @@ def self_test() -> int:
     for when in ("checks", "gates"):
         r2_case("a foreign source commit in the {0} is not pushed, exit 7".format(when), commit_during("src/x.cs", False, when))
         r2_case("a commit of session logs in the {0} is pushed, by its hash".format(when), commit_during(".agents/log/x.jsonl", True, when))
+    r2_case("a foreign commit between the last judgement and the push stays behind", commit_at_the_push)
     r2_case("CFD-Workbench: the contract of the merged tree is the one that runs", merged_contract)
     r2_case("CFD-Workbench: a repeat without a recorded run is refused, exit 4", no_repeat)
     r2_case("CFD-Workbench: only a judged hosted run stands in the audit entry", hosted_run_in_audit)
