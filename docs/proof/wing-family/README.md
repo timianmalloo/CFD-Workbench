@@ -118,6 +118,6 @@ the wing, the measure and the change in the message. The witnesses are radius10 
   required. `table.py check` computes that line again and is red when it is missing or untrue. `tests/test_wing_family.py` runs it at every join;
   a shallow clone skips it by name. A Core test holds the last line to the hash of the table in both. A new table may add `surface_mm` to a parent that has none, once: the line then says that the measure was added and names each wing whose verdict it changed (here none). It is never taken out again.
 - A measure that is no finite number, an unknown result and an exception in one wing all count as worse, by name. The other wings of the run are still measured.
-- `regenerated-ms5.tsv` holds ten rows measured again on Arm64 at commit `e09a67e9e` (`run.sh` with `recipe-Tapered,closing-sheared-ellipse,winglet-45,cap1`, which takes the gull wing by its beginning too). All ten equal the stored rows in every column but `seconds`.
+- `regenerated-ms5.tsv` holds ten rows measured again on Arm64 with the C# of commit `e09a67e9e` (`run.sh` with `recipe-Tapered,closing-sheared-ellipse,winglet-45,cap1`, which takes the gull wing by its beginning too). All ten equal the stored rows in every column but `seconds`.
 - Four wings run in the normal tests and must equal the table in every measure. A changed mesher therefore comes with a new table.
 - `wing-family.yml` is a proposed workflow for GitHub's free runners. It has not run yet.
