@@ -105,10 +105,16 @@ internal static class AppRecordTests
         }
         if (mode == Many)
         {
+            // Both writers wait for each other and then write in turns, or a late start on a loaded machine shares nothing.
+            string folder = Environment.GetEnvironmentVariable(AppRecord.FolderVariable)!;
+            File.WriteAllText(Path.Combine(folder, "ready-" + Environment.ProcessId), "");
+            if (!SpinWait.SpinUntil(() => Directory.GetFiles(folder, "ready-*").Length == 2, 30_000)) throw new TimeoutException("one writer");
             for (int i = 0; i < ManyLines; i++)
             {
                 record.Write(new AppRecordLine { Event = "probe.many" });
-                if (i % 5 == 4) record.Flush();
+                if (i % 5 != 4) continue;
+                record.Flush();
+                Thread.Sleep(1);
             }
             record.Dispose();
             Environment.Exit(0);

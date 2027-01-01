@@ -4,7 +4,7 @@ title: "Design: the local app record (FR-006)"
 type: design
 status: active
 owner: "@timianmalloo"
-phase: "design, revision 3 - slice 1 built and mended after the Privacy lens and GPT-6.3 Astra (on ae4de6e8d); the mend is not read yet"
+phase: "design, revision 3 - slice 1 built and mended after the Privacy lens and GPT-6.3 Astra (on ae4de6e8d); the second round is built and run; not read yet"
 tags: [desktop, observability, telemetry, privacy, crash]
 links:
   - { to: rulings, rel: depends-on }
@@ -75,6 +75,8 @@ So the row is right for crashes, pauses and launches; a failed setup step is alr
 - **Known limit:** a name such as `WING-2` or `LAB-1` has the shape and a real first part. It could get in only if the app's own code passed a name where a code belongs.
 - **About says** (the Privacy lens, slice 4): what is kept (starts, crashes, error types and codes, times, app and Windows version); "no name, file, design or text of yours; nothing is sent"; where the file is and its size limit; how to turn it off and delete it; that it stays after uninstall; that sending it later is your own act.
 - The switch does not cover the audit log, which holds prompts and has no cap: a finding for its own row. The threat model's crash rule (type and code only) gains "frames without paths, on local disk".
+
+- **Known limits of `session.lost`:** an `off` file that is made by hand while the app runs leaves no end line, so that session is called lost when the record is turned on again (slice 4: the tick box writes the end line first). A process number that is used again within 2 s of the same start time, or a process that may not be read, is not called lost. Sleep and clock changes have no rule of their own.
 
 ## 5. Cost on the UI thread
 
