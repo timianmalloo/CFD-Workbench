@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Make the file set of an SU2 release. Publishes nothing.
 
-  python release.py gate
-  python release.py make --archives DIR --source SU2_CHECKOUT --out DIR
+  python release.py gate [--variant omp]
+  python release.py make --archives DIR --source SU2_CHECKOUT --out DIR [--variant omp --hashes SHA256_LIST]
+
+--variant omp reads pins-omp.json: the build without MPI. A part with "not_in" that names the variant is left
+out of the notices; source_exclude of the pins is left out of the source archive, with a note in the set.
+--hashes gives the archive hashes only where pins hold none (a trial build).
 
 DIR of --archives holds exactly the two archives of pins.json. --out must not exist or be empty.
 A component marked "blocked" in components.json stops both commands, unless the written approval of its
@@ -141,6 +145,20 @@ def licences(components, files, blobs, root):
     return b"".join(out)
 
 
+def in_variant(components, variant):
+    return [p for p in components if variant not in p.get("not_in", [])]
+
+
+def filled(pins, hashes):
+    """A pin that is there always holds; a list of hashes only fills empty ones."""
+    given = dict(line.split()[::-1] for line in hashes.splitlines() if line.strip())
+    archives = {name: digest or given.get(name) for name, digest in pins["archives"].items()}
+    missing = sorted(name for name, digest in archives.items() if not digest)
+    if missing:
+        raise Refusal(f"no SHA-256 for {missing}")
+    return {**pins, "archives": archives}
+
+
 def gate(components, approval):
     """True when a blocked component passes on its written approval. Raises when it may not pass."""
     blocked = [f"{p['name']}: {p['blocked']}" for p in components if "blocked" in p]
@@ -170,6 +188,12 @@ def make(archives, source, out, pins, components, root=ROOT, template=HERE / "RE
     blobs = Blobs()
     try:
         files = {path: (mode, repo, oid) for path, mode, repo, oid in walk(source, pins["commit"])}
+        for prefix in pins.get("source_exclude", []):
+            dropped = [p for p in files if p.startswith(prefix + "/")]
+            if not dropped:
+                raise Refusal(f"nothing to leave out at {prefix}")
+            for path in dropped:
+                del files[path]
         if "COPYING" not in files:
             raise Refusal("licence missing: COPYING is not in the source")
         _, repo, oid = files["COPYING"]
@@ -180,6 +204,9 @@ def make(archives, source, out, pins, components, root=ROOT, template=HERE / "RE
             "packages.txt": "".join(f"{p}\n" for p in packages.group(1).decode().split()).encode(),
             "RELEASE.md": text_bytes(template),
         }
+        if pins.get("source_exclude"):
+            made["SOURCE-LEFT-OUT.txt"] = ("These folders of the SU2 source tree are not in the source archive. Nothing of them is compiled into the programs.\n"
+                                           + "".join(f"{p}\n" for p in pins["source_exclude"])).encode()
         if needs_approval:
             made["parmetis-approval.txt"] = text_bytes(approval)
         out.mkdir(parents=True, exist_ok=True)
@@ -205,9 +232,12 @@ def main(argv=None):
     parser.add_argument("--archives", type=Path)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--variant", choices=["omp"])
+    parser.add_argument("--hashes", type=Path)
     args = parser.parse_args(argv)
-    pins = json.loads((HERE / "pins.json").read_text(encoding="utf-8"))
-    components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
+    suffix = f"-{args.variant}" if args.variant else ""
+    pins = json.loads((HERE / f"pins{suffix}.json").read_text(encoding="utf-8"))
+    components = in_variant(json.loads((HERE / "components.json").read_text(encoding="utf-8")), args.variant)
     approval = HERE / "parmetis-approval.txt"
     try:
         if args.command == "gate":
@@ -216,7 +246,9 @@ def main(argv=None):
         else:
             if not (args.archives and args.source and args.out):
                 parser.error("make needs --archives, --source and --out")
-            for name in make(args.archives, args.source, args.out, pins, components, approval=approval):
+            pins = filled(pins, args.hashes.read_text() if args.hashes else "")
+            for name in make(args.archives, args.source, args.out, pins, components,
+                             template=HERE / f"RELEASE{suffix}.md", approval=approval):
                 print(name)
     except (Refusal, OSError) as error:
         print(f"REFUSED: {error}", file=sys.stderr)

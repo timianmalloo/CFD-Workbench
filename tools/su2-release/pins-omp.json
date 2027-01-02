@@ -1,0 +1,17 @@
+{
+  "version": "8.5.0",
+  "commit": "12eb826f049ef7f67df974dfcb44cf36ee07c0f8",
+  "proven_run": null,
+  "build_script": "docs/proof/su2-build-omp/build.sh",
+  "build_script_sha256": "7d8ceb2a8e87926b9175f3f8f8a2da83bb45a1387520ed91e63eba888549d181",
+  "archives": {
+    "su2-8.5.0-omp-x86_64.tar.gz": null,
+    "su2-8.5.0-omp-aarch64.tar.gz": null
+  },
+  "source_exclude": [
+    "externals/metis",
+    "externals/parmetis",
+    "externals/tecio",
+    "subprojects/CoolProp/externals/multicomplex"
+  ]
+}

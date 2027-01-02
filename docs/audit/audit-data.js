@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:23:17Z",
+  "generated": "2027-01-02T12:37:17Z",
   "audit": [
     {
       "actor": null,
@@ -64283,6 +64283,29 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2027-01-02T11:46:08Z",
       "duration_seconds": 2229.0
+    },
+    {
+      "id": "al-01MBB6F09PB2892Z2097FHBSB9",
+      "shortname": "su2-omp-trial",
+      "datetime": "2027-01-02T12:37:17Z",
+      "session": "su2-release",
+      "prompt": "Coordinator: prepare the SU2 trial without MPI (threads), absence proof, thread smoke, workflow, product change list and release set variant.",
+      "summary": "Recipe, absence check, thread smoke, workflow su2-build-omp on rehearsal/su2-omp*, omp variant of the release set and Amendment 3 input. 18 tests; set dry run on the real source gives the same bytes. The build and workflow have not run.",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-build-omp/README.md",
+        ".github/workflows/su2-build-omp.yml"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "goal": "Trial recipe, checks, workflow and set variant, ready to push",
+      "done_when": "Tests and check-docs green, tree clean, nothing pushed",
+      "tier": "T1",
+      "started_at": "2027-01-02T12:25:36Z",
+      "duration_seconds": 701.0
     }
   ],
   "changes": [

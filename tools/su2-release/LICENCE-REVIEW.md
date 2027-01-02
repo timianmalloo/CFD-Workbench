@@ -75,3 +75,7 @@ It holds every submodule, as ordered, also those not built. Their licence files 
 - ParMETIS (above). It also bears on the computers of users who build or run SU2 themselves: outside what we publish, not judged here.
 - The proven archives were not kept by run 53244405770. They must be built again and match the pinned hashes; whether the pinned Ubuntu packages are still served was not checked.
 - The list of compiled-in code comes from the build set-up and the obvious third-party folders; it was not proven complete file by file.
+
+## The threaded variant (chosen after this review)
+
+`release.py --variant omp` leaves ParMETIS, METIS, GKlib and TecIO out of the notices, and `externals/metis`, `externals/parmetis`, `externals/tecio` and `CoolProp/externals/multicomplex` out of the source archive (`SOURCE-LEFT-OUT.txt` says so). Is the corresponding source still whole under the LGPL? By the text ("all the source code for all modules it contains", LGPL 2.1 section 6), yes: none of these is compiled into these programs, and the proof run checks the compiled files and headers for them. SU2 built with CoolProp enabled would need `multicomplex` from its own project. Nobody has yet built from this source archive.

@@ -15,6 +15,44 @@ release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 
+def proof(name):
+    path = HERE.parents[1] / "docs" / "proof" / "su2-build-omp" / f"{name}.py"
+    loaded = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(loaded)
+    loaded.loader.exec_module(module)
+    return module
+
+
+class Su2OmpProof(unittest.TestCase):
+    def test_symbols_and_libraries(self):
+        check = proof("check_absent")
+        clean = "0 T main\n0 T _ZN15CBaseMPIWrapper4InitEv\n U GOMP_parallel\n"
+        self.assertEqual([], check.bad_symbols(clean))
+        self.assertEqual(["ParMETIS_V3_PartKway"], check.bad_symbols(clean + "0 T ParMETIS_V3_PartKway\n"))
+        self.assertTrue(check.bad_symbols(""))
+        self.assertEqual([], check.bad_libraries("libgomp.so.1 => /x\n"))
+        self.assertTrue(check.bad_libraries("libgomp.so.1\nlibmpi.so.40 => /x\n"))
+        self.assertTrue(check.bad_libraries(""))
+
+    def test_link_lines_and_paths(self):
+        check = proof("check_absent")
+        links = "".join(f"g++ -o SU2_{n}/src/SU2_{n} a.o\n" for n in ("CFD", "DEF", "DOT", "GEO", "SOL"))
+        self.assertEqual([], check.bad_links(links)[1])
+        self.assertTrue(check.bad_links(links.replace("a.o", "a.o externals/metis/libmetis.a"))[1])
+        self.assertTrue(check.bad_links("")[1])
+        self.assertEqual(["externals/tecio/"], check.bad_paths("../source/externals/tecio/a.h"))
+
+    def test_history_and_case(self):
+        smoke = proof("smoke")
+        rows = '"Inner_Iter", "CL"\n' + "".join(f"{i}, {i / 100}\n" for i in range(21))
+        self.assertEqual(0.2, smoke.last_lift(rows))
+        with self.assertRaises(ValueError):
+            smoke.last_lift(rows.replace("20, 0.2\n", ""))
+        config = smoke.case_config("ITER= 999\nMACH_NUMBER= 0.8\n")
+        self.assertNotIn("999", config)
+        self.assertIn("MACH_NUMBER= 0.8", config)
+
+
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t.invalid",
                            "-c", "protocol.file.allow=always", "-c", "core.autocrlf=false",
@@ -117,6 +155,33 @@ class Su2Release(unittest.TestCase):
         approval = self.top / "approval.txt"
         approval.write_bytes(b"granted\n")
         self.assertIn("parmetis-approval.txt", self.make(approval=approval))
+
+    def test_source_exclude_leaves_the_folder_out_and_says_so(self):
+        self.parts[0]["texts"] = [{"source": "a.c", "comment_with": "BSD"}]
+        self.pins["source_exclude"] = ["ext"]
+        self.assertIn("SOURCE-LEFT-OUT.txt", self.make())
+        with tarfile.open(self.top / "out" / "su2-1-source.tar.gz") as tar:
+            self.assertNotIn("su2-1-source/ext/LICENSE", tar.getnames())
+
+    def test_source_exclude_that_matches_nothing(self):
+        self.pins["source_exclude"] = ["ex"]
+        self.refused("nothing to leave out")
+
+    def test_hashes_fill_empty_pins_and_never_replace_one(self):
+        pins = {"archives": {"a": None, "b": "1"}}
+        self.assertEqual({"a": "2", "b": "1"}, release.filled(pins, "2  a\n3  b\n")["archives"])
+        with self.assertRaisesRegex(release.Refusal, "no SHA-256"):
+            release.filled(pins, "")
+
+    def test_the_omp_variant_passes_and_pins_its_build_script(self):
+        components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
+        kept = release.in_variant(components, "omp")
+        self.assertFalse(release.gate(kept, None))
+        self.assertFalse([p["name"] for p in kept if "METIS" in p["name"] or "TecIO" in p["name"]])
+        pins = json.loads((HERE / "pins-omp.json").read_text(encoding="utf-8"))
+        recipe = release.text_bytes(HERE.parents[1] / pins["build_script"])
+        self.assertEqual(pins["build_script_sha256"], hashlib.sha256(recipe).hexdigest())
+        self.assertNotIn(b"-Dwith-mpi=enabled", recipe)
 
     def test_the_committed_list_blocks_parmetis_and_has_its_texts(self):
         components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))

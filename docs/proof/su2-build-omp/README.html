@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>SU2 8.5.0 without MPI (trial, not yet run)</h1>
+<p>ParMETIS may not be passed on (<a href="../../../tools/su2-release/LICENCE-REVIEW.md">licence review</a>). This recipe leaves it out.</p>
+<ul><li><code>build.sh</code>: the <a href="../su2-build/build.sh">proven recipe</a> with <code>-Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false</code>, no Open MPI packages, a verbose log and another archive name. Same SU2 commit, compiler and package pins. Processor levels are those of the proven build, never <code>native</code>: <code>x86-64</code> (every x64 processor) and <code>armv8-a</code>. No product case asks for a Tecplot file: <code>Su2CaseEmitter.cs:79</code> asks for <code>RESTART</code>, line 74 for CSV tables.</li><li><code>check_absent.py</code>: <code>ldd</code> and the symbol table of all five programs, their link lines, the built libraries, the compiled files and headers.</li><li><code>smoke.py</code>: the same NACA0012 case with 1, 2, 4 and 8 threads (<code>-t</code>), each against the proven MPI lift 0.2997009949 within 0.01, with wall and processor seconds, peak memory and peak thread count.</li></ul>
+<p>The workflow <code>.github/workflows/su2-build-omp.yml</code> runs on a push to <code>rehearsal/su2-omp*</code>. It builds twice, compares the bytes, keeps an archive only after <code>check_absent.py</code> passed, and makes a trial release set. None of this has run.</p>
+<h2>Input for Amendment 3: what says MPI or ranks</h2>
+<p>No <code>osc pt2pt</code> setting appears in these documents or in <code>src</code>.</p>
+<table><thead><tr><th>Where</th><th>What it says now</th><th>With threads</th></tr></thead><tbody><tr><td>ADR-0014 line 222 (Amendment 2)</td><td>separate Linux MPI builds; one eight-rank smoke solve</td><td>threaded builds; a smoke with a named thread count</td></tr><tr><td>ADR-0014 line 223</td><td>forbid <code>--allow-run-as-root</code></td><td>an MPI launcher option; the rule &quot;never root&quot; stays, the option goes</td></tr><tr><td>ADR-0014 line 205</td><td>rank checks before a solve on a conversion</td><td>mesh checks, not the build: the CFD lens decides what replaces MPI-rank evidence</td></tr><tr><td>m3-one-mesh-slices.md 36</td><td>OpenFOAM MPI permissions</td><td>OpenFOAM only; stays</td></tr><tr><td>m3-one-mesh-slices.md 69</td><td>pin Open MPI; <code>-Dwith-mpi=enabled</code></td><td>the three options above; no Open MPI</td></tr><tr><td>lines 72, 99</td><td>no arbitrary MPI options; smoke under the launch contract</td><td>thread count is the one typed number; <code>OMP_*</code> environment fixed or empty</td></tr><tr><td>line 74</td><td>one summary with <code>Cores</code> equal to 8; eight PIDs prove nothing</td><td><code>Cores</code> is the MPI size and reads 1. Evidence must be the thread count of the process</td></tr><tr><td>line 75</td><td>qualification bound to MPI; remove after ranks exit</td><td>drop MPI from the identity; after the process exits</td></tr><tr><td>line 91</td><td>planted <code>.openmpi/mca-params.conf</code> affects no rank</td><td>no Open MPI: the red test goes or is replaced by a planted-environment test; the private HOME stays</td></tr><tr><td>line 93</td><td>reap every rank; orphan scan</td><td>one process and its threads</td></tr><tr><td>line 97</td><td><code>/usr/bin/mpirun -n 8 .../SU2_CFD wing.cfg</code></td><td><code>.../SU2_CFD -t &lt;n&gt; wing.cfg</code></td></tr><tr><td>line 101</td><td>retest MPI, stop, cleanup</td><td>retest stop and cleanup</td></tr><tr><td>lines 105, 107</td><td>hashes after all ranks exit; record ranks</td><td>after the process exits; record threads</td></tr><tr><td>m3-one-mesh.md 41, 43</td><td>explain rank differences; eight-rank memory peak</td><td>measure again with threads</td></tr><tr><td>m3-one-mesh.md 47</td><td>pin Linux MPI hashes; eight-rank smoke</td><td>threaded pins and smoke</td></tr><tr><td><code>SolverLauncher.cs</code>, <code>SolverLauncherPolicy.cs</code> (46, 369–375), <code>ICfdRunSubstrate.cs:425</code></td><td><code>mpirun</code>, master-rank banner, rank count</td><td>OpenFOAM only; stays. SU2 needs its own typed target without <code>mpirun</code></td></tr><tr><td><code>Su2CaseEmitter.cs</code></td><td>no MPI or rank setting</td><td>unchanged</td></tr></tbody></table></main></body></html>

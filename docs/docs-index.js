@@ -30116,6 +30116,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "23a769cb4f93a9bb54da041a0d80d787fd8aa3bc46427858115ff45075af706e"
     },
     {
+      "id": "proof-su2-build-omp",
+      "path": "docs/proof/su2-build-omp/README.md",
+      "title": "SU2 8.5.0 without MPI: trial recipe and what the product would have to change",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "experiment",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, because ParMETIS may not be redistributed. Not yet run.",
+      "tags": [
+        "su2",
+        "linux",
+        "x64",
+        "arm64",
+        "openmp",
+        "licence"
+      ],
+      "links": [
+        {
+          "to": "design-m3-one-mesh-slices",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-su2-build",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5608faca4659804a83247e4c6f93c47b82408c672aadcbc2975b1a172b6d7d7c"
+    },
+    {
       "id": "proof-su2-section-mesh",
       "path": "docs/proof/su2-section-mesh/README.md",
       "title": "SU2 section mesh from the example root C-grid",
@@ -39524,6 +39556,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-structured-determinant"
     },
     {
+      "id": "surface-proof-su2-build-omp-readme",
+      "path": "docs/proof/su2-build-omp/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-build-omp"
+    },
+    {
       "id": "surface-proof-su2-build-readme",
       "path": "docs/proof/su2-build/README.html",
       "title": "Readme",
@@ -39947,5 +39987,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "80f92979acda4fee4d463f925c9cde1dc16ac5fb40b4d5e14cdf3c6afc70fd78"
+  "graphSha256": "1a6d5d9fdd0041b6f43f712076ece9398c0b9cec5f1126c880113196b1c9c040"
 };
