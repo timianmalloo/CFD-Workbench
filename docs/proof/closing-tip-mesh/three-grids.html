@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Three Grids</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from three-grids.md</div><h1>The grid error of the closing-tip mesh</h1>
+<p><strong>Nothing here is solved but the medium grid.</strong> This page is the rule. The numbers come after it, in a page of their own. Ruling 463, part D2, allows the coarse grid outside the gate, made by the proof program alone. It stands in no list of runs, and no figure of grid error goes into a label without the word of the CFD lens.</p>
+<h2>The three grids</h2>
+<p>The same wing, 7 m/s, 3 degrees, salt water at 15 C.</p>
+<table><thead><tr><th></th><th>Coarse</th><th>Medium</th><th>Fine</th></tr></thead><tbody><tr><td>Spacing against the medium grid</td><td>1.5 times</td><td>1</td><td>1 / 1.5</td></tr><tr><td>Cells</td><td>about 2.0 M</td><td><strong>6,692,612</strong></td><td>about 22.6 M</td></tr><tr><td>First cell centre</td><td>2.10 um</td><td>1.40 um</td><td>0.933 um</td></tr><tr><td>Growth a layer in the stack</td><td>1.282</td><td>1.18</td><td>1.117</td></tr><tr><td>Growth in the block outside</td><td>1.315</td><td>1.2</td><td>1.129</td></tr><tr><td>Cells across the rim; of them in the slab of the wake</td><td>68; 12</td><td>102; 18</td><td>152; 26</td></tr><tr><td>Turn of the wall a cell, at most</td><td>11.25 degrees</td><td>7.5</td><td>5</td></tr><tr><td>y+, p95 by area</td><td>about 0.82</td><td><strong>0.549</strong></td><td>about 0.37</td></tr><tr><td>y+, largest</td><td>about 2.7</td><td><strong>1.81</strong></td><td>about 1.2</td></tr><tr><td>Memory of the mesher</td><td>about 1 to 2 GB</td><td><strong>3.2 GB</strong></td><td>about 11 to 17 GB</td></tr><tr><td>Memory of the solver</td><td>not known</td><td><strong>not recorded</strong></td><td>not known: 3.4 times that of the medium grid</td></tr><tr><td>State</td><td>not made</td><td>solved once</td><td>not made</td></tr></tbody></table>
+<p>Bold: measured. &quot;About&quot;: <strong>Inferred</strong>. Cells go with the third power of 1.5, y+ with the first cell, memory with the cells. The true count, memory and y+ are read from each grid and replace these.</p>
+<ul><li><strong>The rule for a grid</strong> is the one of the earlier study (<a href="../fr057-structured-wing/README.md">FR-074</a>): every spacing and the first cell times the ratio, every count</li></ul>
+<p>divided by it, every growth to its power. Spacings that grow with the distance take the ratio in their slope too. The proof program gets one number for it.</p>
+<ul><li><strong>It is not exactly 1.5 everywhere.</strong> In the wall layers the cells differ by 1.50 at the wall and by 1.54 to 1.57 at 3 mm. Whole numbers round: 152 cells across the rim</li></ul>
+<p>are 1.49 times, and 26 in the slab are 1.44 times. The formula below takes the ratio from the counts of cells.</p>
+<ul><li><strong>The solver&#x27;s memory has to be measured on the coarse grid first.</strong> Times 11.4 it says what the fine one needs, and so which computer.</li></ul>
+<h2>Kept the same</h2>
+<ul><li>The wing file, by its SHA-256, and the edge radius of 0.04 mm. Each grid&#x27;s wall is measured against the drawing; the largest distance must stay within</li></ul>
+<p>0.005 mm of the medium grid&#x27;s 0.0386 mm, or the grids do not show one shape.</p>
+<ul><li>The stack of wall layers, 3 mm. The far field. The wake at 3 degrees. The shape of the blocks: where the lines of the core meet the rim, slopes, lengths of turn.</li><li>Every solver setting, the schemes, the water, the turbulence model and its inlet, and the reference area and chord.</li><li>The stop rule: the half bands over 200 iterations at most 3e-6 in Cl and 6e-7 in Cd, and at most 4000 iterations, as in the earlier study. <strong>The medium solve stopped sooner</strong>, at bands of 2.5e-5 and more.</li></ul>
+<h2>How the error is computed</h2>
+<p>By the three-grid procedure of Celik and others (2008), with the cap and the safety factors of <code>gci.py</code> in the <a href="../fr057-structured-wing/gci.py">earlier study</a>, unchanged. Fine is 1, medium 2, coarse 3; f is Cl or Cd, the mean of the last 200 iterations.</p>
+<ol><li>h = (1 / cells)^(1/3); r21 = h2 / h1; r32 = h3 / h2; e21 = f2 - f1; e32 = f3 - f2.</li><li>The observed order p solves p ln(r21) = | ln |e32 / e21| + ln((r21^p - 1) / (r32^p - 1)) |.</li><li>From 0.5 to 2.1: error of the fine grid = 1.25 |e21 / f1| / (r21^p - 1). Above 2.1: order 2 with a factor of 3, and the value at order 1 beside it.</li></ol>
+<p>Under 0.5: three times the spread of the three values.</p>
+<ol><li><strong>The product meshes the medium grid.</strong> Its error is 1.25, or 3, times |e32 / f2| / (r32^p - 1). Only this one may ever be asked for as a label.</li></ol>
+<p><strong>It is not given, and the page says &quot;not quantified&quot;</strong>, when one of these holds:</p>
+<ul><li>e21 / e32 is 1 or more (it does not converge) or negative (it swings).</li><li>The iteration error of any grid is over a tenth of |e21|. It is the larger of the half band and the drift still to come.</li><li>A grid fails a line of the mesh gate other than the three named here.</li></ul>
+<p><strong>The three lines that the coarse grid is known to fail:</strong> layer growth (1.28 against 1.2), 20 layers on 95 % of the wall (it has about 13) and, if it comes so, the largest y+ (2). Its record shows the gate&#x27;s refusals beside its numbers. Its p95 of y+ must stay under 1: over it the wall is not resolved, and the grids would not solve one problem. <code>gci.py</code> as it stands takes no grid that the gate refuses. The study&#x27;s script calls its functions and holds this list of three; the file itself stays.</p>
+<h2>The medium solve may have to go on</h2>
+<p>Checked on its history with the functions of <code>gci.py</code>: the half band of Cl is 3.1e-5 and the drift still to come 2.3e-5; for Cd they are 3.1e-7 and less. The product&#x27;s own harvester is more careful and expects 3.2e-4 in Cl and 2.3e-5 in Cd. By the rule of a tenth this solve serves only if the fine grid moves Cl by more than 3.2e-3 and Cd by more than 2.3e-4. <strong>So it is to be solved on from its last iteration to the tighter bands</strong>, before the error is computed.</p>
+<h2>Order of the solves</h2>
+<table><thead><tr><th>#</th><th>Solve</th><th>Cost, Inferred from the medium one</th></tr></thead><tbody><tr><td>1</td><td>Coarse, with its memory measured</td><td>about 1.5 to 4 h on 16 cores</td></tr><tr><td>2</td><td>Medium, from iteration 1057 to the tighter bands</td><td>5 to 8 h</td></tr><tr><td>3</td><td>Fine, on a computer that the measured memory names</td><td>17 h for as many iterations as the medium one, up to 2 days for the tighter bands</td></tr></tbody></table>
+<p>After 1 and 2 the page gives the difference of two grids, called a difference and never an error.</p>
+<h2>What it will not show</h2>
+<p>The error covers the grid alone: not the turbulence model, the rounded edges, the far field, another angle or another wing. It is no comparison with an experiment.</p></main></body></html>
