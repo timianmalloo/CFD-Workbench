@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T17:42:17Z",
+  "generated": "2027-01-02T19:51:58Z",
   "audit": [
     {
       "actor": null,
@@ -64805,6 +64805,33 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T2",
       "tool": null
+    },
+    {
+      "id": "al-01MBBZAWS5PNS4WRASFFYHS19X",
+      "shortname": "joint-29",
+      "datetime": "2027-01-02T19:51:56Z",
+      "session": "opus-coord-0101",
+      "prompt": "the join of 8w/joint-29 into main",
+      "summary": "Gates of the human's Gemini session (agy/forensic-dream-plan, 1c5b2d55f): `docs/proof/claims.jsonl` holds claims with their proof, `prove.py` runs them and refuses a dropped claim or a relaxed limit; join.json names load-bearing paths, whose join needs an author's and a reader's model; the architecture citations, the hook wiring and the size of AGENTS.md are checked. A red comes only from what the branch itself did against its merge base with origin/main; what it inherited is a warning; without a base: NOT CHECKED. No join writes a receipt. recount_seconds=0 (docs_only=False) author_model=gemini-4-neon review_model=gpt-6.2-sol. hosted_run=53335976551. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 36.0 ms of 400; worst gap of the dispatcher during the preview 30.0 ms of 400; worst gap of the dispatcher during the preview 31.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 130.49 median 43.12 max 136.93 (update median 41.75, render median 1.61); held n=89 p95 8.33 median 5.74 max 60.04 (update median 1.98, render median 2.94) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 88.3 ms of 200; Studio mount 46.7 ms of 200; Studio mount 48.3 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 2.8 ms of 50 (11.6, 2.8, 1.7); warm toggle to Studio 2.8 ms of 50 (2.8, 2.3, 7.6); warm toggle to Manual Workbench 2.1 ms of 50 (2.0, 2.2, 2.1); warm toggle to Studio 3.0 ms of 50 (2.1, 3.0, 4.3); warm toggle to Manual Workbench 0.9 ms of 50 (1.0, 0.9, 0.5); warm toggle to Studio 2.0 ms of 50 (6.7, 2.0, 1.6) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 8.4 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.0 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 13.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 73.3 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 35.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 35.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 147.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 68.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 88.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 73.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 63.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 26.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 129.6 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 36.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 90.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 83.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 80.6 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 25.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 127.2 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 35.2 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.7 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 117.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 79.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 24.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 140.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 55.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 89.7 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 7.5 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.5 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.4 ms of 33 (15.4, 15.5, 15.0); 50k-triangle orbit frame build (30 fps) 14.8 ms of 33 (15.2, 14.6, 14.8); 50k-triangle orbit frame build (30 fps) 14.6 ms of 33 (14.9, 14.6, 14.3) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 6.97; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 2.79; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 3.21.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Ruling 486: two findings of the last read are rows P2 for the author's next change (a limits row that is missing on main already; a timeout of git at the base). When one of them stops a sound join, that join goes on with the proof in its audit entry, and the row becomes P1.",
+      "done_when": "Documents alone: wave 9 M4 closes (Ruling 478: snappyHexMesh failed, cfMesh failed, Gmsh incomplete; no mesher is qualified for foils that are not lofts) with its two trial workflows; the checks of SU2 meshes (M3); the design of the third tip layout (M6); the design of a ranking by models (M1), which rests by the human's word.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2027-01-02T19:27:07Z",
+      "duration_seconds": 1489.0
     }
   ],
   "changes": [
