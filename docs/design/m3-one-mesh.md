@@ -21,7 +21,7 @@ summary: "OpenFOAM stays the default. SU2 requires a qualified Linux build, an u
 
 # One wing mesh for both solvers
 
-**FR-377.** OpenFOAM stays the default. Ruling 456 requires the same wing entries and guards. Hide SU2 and refuse requests wherever one is missing. [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) remains proposed.
+**FR-377.** OpenFOAM stays the default. Ruling 456 requires the same wing entries and guards. Hide SU2 and refuse requests wherever one is missing. [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) was accepted by Ruling 461.
 
 **Verified at 53944df01.** [SU2 is blocked](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L321-L328). Fresh wing solves share MeshGate, stop and sealed records. None checks RAM. Only sweeps check disk.
 

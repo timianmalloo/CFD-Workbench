@@ -831,7 +831,7 @@ window.DOCS_INDEX = {
       "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-03-08",
       "reviewSuggested": [],
-      "summary": "OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing). Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings. Proposed Amendment 2 adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6. Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts. Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.",
+      "summary": "OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing). Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings. Amendment 2, accepted by Ruling 461, adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6. Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts. Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.",
       "tags": [
         "adr",
         "backend",
@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c2f512cbd255d969198f4bf0139d9887613a8cf5253188ca0a240050472cce4f"
+      "sourceSha256": "8600294508e9c07d2f61f35aef079ebd5d06afd9708e29127e74ffc79b7f821f"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -6157,7 +6157,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b82774115d19d8f4961bf27a8d37439d722f3d3931d071bdf567e8024ac1be40"
+      "sourceSha256": "dae8f6c0b2779966808b9a62509288871c65cf4827aa6bf7af08dbae4fe2a81e"
     },
     {
       "id": "design-m3-one-mesh-slices",
@@ -6208,7 +6208,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ecf63da4eec9f31b3e594eccaa792499c9b81ce7d5ef40769f175fadbccb1a1b"
+      "sourceSha256": "564f2d48ae7efcf35ad3f9d2fa48b89d610e9a09ea296f8b7a4a9ca554ce4b71"
     },
     {
       "id": "design-next-cad-increment",
@@ -15864,7 +15864,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "85c7001c224082b3b8902471ae5a931ee8d4eee87f1accca1e2f995a9d57ced9"
+      "sourceSha256": "9f239b740b10d76c3a848787d6fe50e3a33c2d0e5d8015966bd2f9f1f8c647ed"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -39552,5 +39552,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "26158cc0cc68bd9fde23dc17249e50599f1c9f55bf35b7bf51b71eb967a0c736"
+  "graphSha256": "5a0fd22d4bd20947e157be30aa483813728e4d83612515eddffa6bc9a0a5989b"
 };

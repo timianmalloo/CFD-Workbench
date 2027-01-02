@@ -16,7 +16,7 @@ review-by: "2027-03-08"
 summary: >-
   OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing).
   Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings.
-  Proposed Amendment 2 adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6.
+  Amendment 2, accepted by Ruling 461, adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6.
   Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts.
   Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.
 ---
@@ -189,9 +189,9 @@ was installed by hand on the developer laptop.
 | The neutral name, the legacy name and their order are defined in `RouteCatalogue` | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:36` (`WslDistroCandidates`) | Verified |
 | `LocalCfdRunSubstrate` takes its default from `RouteCatalogue` | `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:145` (`RouteCatalogue.WslDistroName`) | Verified |
 
-## Amendment 2 — starting SU2 wing runs (proposed, 2027-01-01)
+## Amendment 2 — starting SU2 wing runs (accepted by Ruling 461, 2027-01-01)
 
-**Status:** proposed. The decision text above is unchanged. Point 5 remains in force until the Owner accepts this amendment.
+**Status:** accepted by Ruling 461. This amendment replaces point 5.
 
 **Authority:** Ruling 456 D1 records the human's words, “yes the app can start SU2 runs just as it can start openfoam runs”,
 and the human's choice of OpenFOAM as the default. D2 sets the conditions.
