@@ -156,7 +156,28 @@ public static class CfdOutputHarvester
         return new HarvestResult(summary, yP95 ?? yMax, yMax, yMin, hasWallShearStress, evidence, finalTimeDir, filesParsed, yP95Basis, logReadTo);
     }
 
-    /// <summary>Harvests SU2 history.csv (and optional surface_flow.csv), failing closed on unknown column layout.</summary>
+    private const int Su2HistoryLimit = 16 * 1024 * 1024;
+
+    // Count the bytes actually delivered, including a BOM. Length alone misses a concurrent append.
+    // The same snapshot supplies both the CSV and its evidence digest.
+    internal static byte[] ReadSu2History(Stream stream)
+    {
+        static ContractError TooLarge() => new("CFD-HARVEST-SIZE", "SU2 history.csv exceeds 16 MiB."); // COPY-2082
+        long length = stream.Length;
+        if (length > Su2HistoryLimit) throw TooLarge();
+        using var data = new MemoryStream((int)length);
+        byte[] buffer = new byte[64 * 1024];
+        while (true)
+        {
+            int remaining = Su2HistoryLimit - (int)data.Length;
+            int count = stream.Read(buffer, 0, Math.Min(buffer.Length, remaining + 1));
+            if (count == 0) return data.ToArray();
+            if (count > remaining) throw TooLarge();
+            data.Write(buffer, 0, count);
+        }
+    }
+
+    /// <summary>Read wing forces and diagnostics. No SU2 convergence rule has been approved.</summary>
     public static HarvestResult HarvestSu2(
         string caseDir,
         string runId,
@@ -165,32 +186,29 @@ public static class CfdOutputHarvester
         string? solverLog = null)
     {
         ArgumentNullException.ThrowIfNull(model);
+        Su2CaseEmitter.RequireWing(model);
         NativeProject.Uuid(runId);
 
         string historyPath = Path.Combine(caseDir, "history.csv");
         if (!File.Exists(historyPath))
             throw new ContractError("CFD-NO-OUTPUTS", "Missing SU2 history.csv.");
 
-        var lines = ReadAllTextShared(historyPath)
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0)
-            .ToArray();
-        if (lines.Length < 2)
-            throw new ContractError("CFD-HARVEST-COLUMNS", "history.csv has no data rows.");
-
-        string[] headers = SplitCsvLine(lines[0]);
+        byte[] history;
+        using (var file = new FileStream(historyPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            history = ReadSu2History(file);
+        using var reader = new StreamReader(new MemoryStream(history, writable: false), Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
+        string[] headers = SplitCsvLine(reader.ReadLine() ?? "");
         var col = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < headers.Length; i++)
-            col[headers[i]] = i;
+            if (!col.TryAdd(headers[i], i))
+                throw new ContractError("CFD-HARVEST-COLUMNS", "SU2 history.csv repeats a column."); // COPY-2083
 
-        bool hasIter = col.ContainsKey("Inner_Iter") || col.ContainsKey("Time_Iter");
-        if (!hasIter)
+        if (!col.ContainsKey("Inner_Iter") && !col.ContainsKey("Time_Iter"))
             throw new ContractError("CFD-HARVEST-COLUMNS", "history.csv missing required column 'Inner_Iter' or 'Time_Iter'.");
-        int rmsPIdx = RequireColumn(col, "rms[P]", "history.csv");
+        RequireColumn(col, "rms[P]", "history.csv");
         int clIdx = RequireColumn(col, "CL", "history.csv");
         int cdIdx = RequireColumn(col, "CD", "history.csv");
-        int cmIdx = RequireColumn(col, "CMz", "history.csv");
+        int cmIdx = RequireColumn(col, "CMy", "history.csv");
 
         var rmsCols = col.Where(kv => kv.Key.StartsWith("rms[", StringComparison.Ordinal) && kv.Key.EndsWith(']')).ToArray();
         var firstRms = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -198,43 +216,41 @@ public static class CfdOutputHarvester
         var clList = new List<double>();
         var cdList = new List<double>();
         var cmList = new List<double>();
+        var values = new double[headers.Length];
 
-        for (int r = 1; r < lines.Length; r++)
+        while (reader.ReadLine() is { } line)
         {
-            string[] parts = SplitCsvLine(lines[r]);
-            if (parts.Length != headers.Length) throw new ContractError("CFD-HARVEST-COLUMNS", string.Create(CultureInfo.InvariantCulture, $"history.csv: data row {r} is cut short."));
-            double cl = ParseDouble(parts[clIdx], "history.csv", "CL");
-            double cd = ParseDouble(parts[cdIdx], "history.csv", "CD");
-            double cm = ParseDouble(parts[cmIdx], "history.csv", "CMz");
-            clList.Add(cl);
-            cdList.Add(cd);
-            cmList.Add(cm);
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            string[] parts = SplitCsvLine(line);
+            if (parts.Length != headers.Length)
+                throw new ContractError("CFD-HARVEST-COLUMNS", string.Create(CultureInfo.InvariantCulture, $"history.csv: data row {clList.Count + 1} is cut short."));
+            for (int i = 0; i < parts.Length; i++)
+                values[i] = ParseDouble(parts[i], "history.csv", headers[i]);
+            clList.Add(values[clIdx]);
+            cdList.Add(values[cdIdx]);
+            cmList.Add(values[cmIdx]);
 
             foreach (var (name, idx) in rmsCols)
             {
-                double val = ParseDouble(parts[idx], "history.csv", name);
-                if (!firstRms.ContainsKey(name)) firstRms[name] = val;
-                finalRms[name] = val;
+                firstRms.TryAdd(name, values[idx]);
+                finalRms[name] = values[idx];
             }
         }
-        _ = rmsPIdx;
 
         if (clList.Count == 0)
-            throw new ContractError("CFD-NO-OUTPUTS", "history.csv contained zero valid rows.");
+            throw new ContractError("CFD-HARVEST-COLUMNS", "history.csv has no data rows.");
 
+        // SU2 records log10(rms). The difference is the log of the ratio, even for positive logs.
         var eqResiduals = new Dictionary<string, (double First, double Final)>(StringComparer.Ordinal);
         foreach (var (name, firstVal) in firstRms)
         {
-            double finalVal = finalRms[name];
-            // SU2 logs log10(rms) (<= 0); convert to linear residual equivalents so DR-F2-1 ratio final/first is exact.
-            if (firstVal <= 0.0 && finalVal <= 0.0)
-                eqResiduals[name] = (1.0, Math.Pow(10.0, finalVal - firstVal));
-            else
-                eqResiduals[name] = (firstVal, finalVal);
+            double change = finalRms[name] - firstVal;
+            if (!double.IsFinite(change))
+                throw new ContractError("CFD-RESIDUAL-INVALID", "The change in residuals is not finite."); // COPY-2085
+            eqResiduals[name] = (1.0, Math.Pow(10.0, change));
         }
 
-        // An SU2 log has no "Time = N" lines, so it counts as not read, as a missing one does: SU2 has no run route (ADR-0014).
-        var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, clList.Count);
+        // OpenFOAM log lines cannot establish a clean SU2 solve. Keep the numbers for inspection only.
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
             ClSeries: clList,
@@ -244,10 +260,10 @@ public static class CfdOutputHarvester
             ResidualDropTarget: model.ResidualDropTarget,
             ClHalfBandCap: model.ClHalfBandCap,
             CdHalfBandCap: model.CdHalfBandCap,
-            TurbulenceBoundingCountInWindow: boundingCount,
-            RanToIterationLimit: clList.Count >= model.MaxIterations));
+            TurbulenceBoundingCountInWindow: null,
+            RanToIterationLimit: clList.Count >= model.MaxIterations)) with { Su2Unjudged = true, CriterionMet = false };
 
-        string histHash = ComputeFileBlake3(historyPath);
+        string histHash = Identity.Blake3(history);
         var histEvidence = CfdRunRecords.Seal(new FieldEvidenceRecord(
             EvidenceId: Guid.NewGuid().ToString("D"),
             RunId: runId,
@@ -256,23 +272,24 @@ public static class CfdOutputHarvester
             RelativePath: "history.csv",
             ArtifactHash: histHash,
             MeshHash: meshHash,
-            Fields: ["CL", "CD", "CMz"],
+            Fields: ["CL", "CD", "CMy"],
             Association: "strip",
             Ranges:
             [
                 new FieldRangeRecord("CL", "dimensionless", clList.Min(), clList.Max(), "sample-range"),
-                new FieldRangeRecord("CD", "dimensionless", cdList.Min(), cdList.Max(), "sample-range")
+                new FieldRangeRecord("CD", "dimensionless", cdList.Min(), cdList.Max(), "sample-range"),
+                new FieldRangeRecord("CMy", "dimensionless", cmList.Min(), cmList.Max(), "sample-range")
             ],
             ColormapPolicyVersion: "crameri-8.0",
             ReductionTool: "cfdw-harvester",
             ReductionToolVersion: "1.0.0",
             HasWallShearStress: false,
             SeparationCriterion: null,
-            HasTurbulentKineticEnergy: model.TurbulenceModel == TurbulenceModelKind.KOmegaSst,
+            HasTurbulentKineticEnergy: false,
             IsTransient: false,
             Timesteps: []));
 
-        return new HarvestResult(summary, null, null, null, false, [histEvidence], clList.Count.ToString(CultureInfo.InvariantCulture), 1, SolverLogReadTo: logReadTo);
+        return new HarvestResult(summary, null, null, null, false, [histEvidence], clList.Count.ToString(CultureInfo.InvariantCulture), 1);
     }
 
     /// <summary>
@@ -294,9 +311,9 @@ public static class CfdOutputHarvester
 
         if (backend == CfdBackendKind.Su2)
         {
-            string restartPath = Path.Combine(caseDir, "restart_flow.dat");
+            string restartPath = Path.Combine(caseDir, Su2CaseEmitter.RestartFileName);
             if (!File.Exists(restartPath) || new FileInfo(restartPath).Length == 0)
-                return Invalid("SU2 restart_flow.dat is missing or empty.");
+                return Invalid($"SU2 {Su2CaseEmitter.RestartFileName} is missing or empty.");
             return new CheckpointValidationResult(true, "restart", observedHash, null, null);
         }
 

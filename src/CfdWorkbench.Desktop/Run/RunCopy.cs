@@ -111,6 +111,7 @@ public static class RunCopy
         if (run.Section is not { } section) return new CaseReadout(WingCaseLabel, null, null);
         string label = SectionCaseLabel(section.Station, section.TwistDegrees);
         if (!intact || run.ResidualSummary is null) return new CaseReadout(label, null, null);
+        if (run.IsSu2) return new CaseReadout(label, CfdRunStateMachine.Su2ResultLimits, null);
         var comparison = CfdSectionReferences.Compare(run);
         if (comparison is null)
             return new CaseReadout(label, CfdSectionReferences.IsComparable(run) ? NoSectionReference : NotComparedWithReference, null);

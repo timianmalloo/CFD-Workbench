@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T03:05:52Z",
+  "generated": "2027-01-02T03:47:41Z",
   "audit": [
     {
       "actor": null,
@@ -63405,6 +63405,145 @@ window.AUDIT_DATA = {
         "branch": "w9/m3-one-mesh",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MBA6WQ480BDHD6V0E3VXJ31Q",
+      "shortname": "m3-slice3",
+      "datetime": "2027-01-02T03:25:32Z",
+      "session": "m3-slice3",
+      "prompt": "# Wave 9 M3, slice 3: a valid SU2 case and honest labels (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only, on branch `w9/m3-slice3`. Read `AGENTS.md`, docs/design/m3-one-mesh.md and slice 3 of docs/design/m3-one-mesh-slices.md: that text is your order, do slice 3 alone. The Security lens cleared it; both refusals to start SU2 stay (CfdCasePipelineService.cs:323, ICfdRunSubstrate.cs:195).\nEach point with its red test first; say which command was red and why:\n1. The configuration against docs/proof/su2-wing-run/wing.cfg.in: inflow in the x-z plane, the full planform area halved once, SA with FREESTREAM_NU_FACTOR, no YPLUS, the tested numerical schemes, wing.su2 named, no early Cauchy stop. SU2 sections are refused with words.\n2. Harvest: CMy is the wing's pitch; history.csv up to 16 MiB is read, one byte more is refused on every path, counted before decoding, also for one long line and a file that grows.\n3. Labels: a history that passes today's product test and fails docs/proof/su2-wing-run/stop.py is not converged; a passing one is \"not judged\" until a rule is approved; every SU2 result says \"forces compared with nothing\" and \"mesh not proven\". Old records open unchanged and keep their words.\n4. Nonfinite numbers make a failure, never a value (FR-355).\nScreen words short and plain, with a COPY number in DESIGN.md as the neighbours have.\nSlice 1 is written beside you by another author in `CfdRunVerb.cs`, `StudioSolvePlan.cs`, `CfdCaseModels.cs`: do not touch these.\nBuild and run single checks (`CFD_TEST_ONLY`) through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh m3-slice3 <command>`; a solve runs beside you, so one step at a time and waits can be long; if the script cannot write its lock from your sandbox, say so and run nothing heavy. No whole suites. No commit, no push, no network, no WSL, no sub-agents.\nReport in under 300 words: files, each red and green with command and exit, what did not run.",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MBA6WVXCD75CPKRNH5V3V4BV",
+      "shortname": "optimize-graph-m3-slice3",
+      "datetime": "2027-01-02T03:25:37Z",
+      "session": "m3-slice3-graph",
+      "prompt": "# Wave 9 M3, slice 3: a valid SU2 case and honest labels (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only, on branch `w9/m3-slice3`. Read `AGENTS.md`, docs/design/m3-one-mesh.md and slice 3 of docs/design/m3-one-mesh-slices.md: that text is your order, do slice 3 alone. The Security lens cleared it; both refusals to start SU2 stay (CfdCasePipelineService.cs:323, ICfdRunSubstrate.cs:195).\nEach point with its red test first; say which command was red and why:\n1. The configuration against docs/proof/su2-wing-run/wing.cfg.in: inflow in the x-z plane, the full planform area halved once, SA with FREESTREAM_NU_FACTOR, no YPLUS, the tested numerical schemes, wing.su2 named, no early Cauchy stop. SU2 sections are refused with words.\n2. Harvest: CMy is the wing's pitch; history.csv up to 16 MiB is read, one byte more is refused on every path, counted before decoding, also for one long line and a file that grows.\n3. Labels: a history that passes today's product test and fails docs/proof/su2-wing-run/stop.py is not converged; a passing one is \"not judged\" until a rule is approved; every SU2 result says \"forces compared with nothing\" and \"mesh not proven\". Old records open unchanged and keep their words.\n4. Nonfinite numbers make a failure, never a value (FR-355).\nScreen words short and plain, with a COPY number in DESIGN.md as the neighbours have.\nSlice 1 is written beside you by another author in `CfdRunVerb.cs`, `StudioSolvePlan.cs`, `CfdCaseModels.cs`: do not touch these.\nBuild and run single checks (`CFD_TEST_ONLY`) through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh m3-slice3 <command>`; a solve runs beside you, so one step at a time and waits can be long; if the script cannot write its lock from your sandbox, say so and run nothing heavy. No whole suites. No commit, no push, no network, no WSL, no sub-agents.\nReport in under 300 words: files, each red and green with command and exit, what did not run.",
+      "summary": "One serial path beside the solve. The four changes share tests and readers. Front-load the lock probe, then check the template, history and hash, projections and numerical limits. All four source checks completed. Git Bash exit 256 before the slot prevented builds and runtime red and green. Independent review pending.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Deliver offline slice 3 on the assigned branch",
+      "done_when": "Four test-first changes and focused evidence with both SU2 refusals intact",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T03:13:41Z",
+      "duration_seconds": 716.0
+    },
+    {
+      "id": "al-01MBA6XHQ6CK2WEWGD8332VBDS",
+      "shortname": "implement-m3-slice3",
+      "datetime": "2027-01-02T03:25:59Z",
+      "session": "m3-slice3",
+      "prompt": "# Wave 9 M3, slice 3: a valid SU2 case and honest labels (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only, on branch `w9/m3-slice3`. Read `AGENTS.md`, docs/design/m3-one-mesh.md and slice 3 of docs/design/m3-one-mesh-slices.md: that text is your order, do slice 3 alone. The Security lens cleared it; both refusals to start SU2 stay (CfdCasePipelineService.cs:323, ICfdRunSubstrate.cs:195).\nEach point with its red test first; say which command was red and why:\n1. The configuration against docs/proof/su2-wing-run/wing.cfg.in: inflow in the x-z plane, the full planform area halved once, SA with FREESTREAM_NU_FACTOR, no YPLUS, the tested numerical schemes, wing.su2 named, no early Cauchy stop. SU2 sections are refused with words.\n2. Harvest: CMy is the wing's pitch; history.csv up to 16 MiB is read, one byte more is refused on every path, counted before decoding, also for one long line and a file that grows.\n3. Labels: a history that passes today's product test and fails docs/proof/su2-wing-run/stop.py is not converged; a passing one is \"not judged\" until a rule is approved; every SU2 result says \"forces compared with nothing\" and \"mesh not proven\". Old records open unchanged and keep their words.\n4. Nonfinite numbers make a failure, never a value (FR-355).\nScreen words short and plain, with a COPY number in DESIGN.md as the neighbours have.\nSlice 1 is written beside you by another author in `CfdRunVerb.cs`, `StudioSolvePlan.cs`, `CfdCaseModels.cs`: do not touch these.\nBuild and run single checks (`CFD_TEST_ONLY`) through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh m3-slice3 <command>`; a solve runs beside you, so one step at a time and waits can be long; if the script cannot write its lock from your sandbox, say so and run nothing heavy. No whole suites. No commit, no push, no network, no WSL, no sub-agents.\nReport in under 300 words: files, each red and green with command and exit, what did not run.",
+      "summary": "Source and regression tests written. Git Bash failed with CreateFileMapping access denied, exit 256, before heavy.sh could lock. No build or harness. Python source assertions for the template keys, CMy and bounded read, labels and finite guards each exited 1 then 0. The area already used a single half. Offline stop.py analyze on 800 rows rejected alternating lift and accepted flat lift. Runtime, reopen and rendered proof pending.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "DESIGN.md",
+        "src/CfdWorkbench.Core/CfdRun/Su2CaseEmitter.cs",
+        "src/CfdWorkbench.Core/CfdRun/CfdRunStateMachine.cs",
+        "src/CfdWorkbench.Analysis/CfdRun/CfdOutputHarvester.cs",
+        "src/CfdWorkbench.Core/CfdRun/CfdRunRecords.cs",
+        "src/CfdWorkbench.Analysis/CfdRun/CfdRunProjection.cs",
+        "src/CfdWorkbench.Analysis/Results/ResultsService.cs",
+        "tests/CfdWorkbench.Core.Tests/CfdRunModelTests.cs",
+        "tests/CfdWorkbench.Analysis.Tests/CfdHarvesterTests.cs",
+        "tests/CfdWorkbench.Cli.Tests/CfdRunCliTests.cs"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Emit the tested SU2 wing settings and harvest bounded history with honest evidence labels.",
+      "done_when": "Single checks prove the configuration, byte limit, pitch, labels, old records and nonfinite failures while the launch refusals remain.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T03:13:52Z",
+      "duration_seconds": 727.0,
+      "change": "cl-01MBA6X5CF71YVR3867HBQ6BKX",
+      "git": {
+        "sha": "f6036a2a882660a7dda520cb1ff72765d1951d03",
+        "short": "f6036a2a8",
+        "branch": "w9/m3-slice3",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MBA84QDK859STYRF1ACDF00K",
+      "shortname": "m3-slice3-reader",
+      "datetime": "2027-01-02T03:47:23Z",
+      "session": "m3s3fix",
+      "prompt": "# M3 slice 3, after its reader (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only (branch w9/m3-slice3, your uncommitted change stands here; keep it). The reader (Claude Opus 5.6 as the CFD lens) says PASS WITH CONDITIONS; configuration and harvest are right. Mend, each with a test that is red on today's code by its own logic (say what it would print); the Coordinator builds and runs them, since Git Bash does not start in your sandbox. Do not run anything heavy.\nBlocks, all by an OLD SU2 record that says CriterionMet = true (add a reopened one as fixture):\n1. CfdSectionReferences.cs:62 ignores the backend: an old SU2 section record can read \"inside the band\" (RunCopy.cs:113-124).\n2. ResultsPerformanceChartBuilder.cs:197, 284, 295 draws SU2 and OpenFOAM points as one curve, the newer in place of the other, without the limits: SU2 stays out of that curve, and the place where a person would look for it says so in words.\n3. CfdRunVerb.cs:346-348 lists an old SU2 record with criterionMet true and meshGatePassed true. (This file belongs to slice 1's author too: change these lines alone.)\nRows, take them now:\n4. RESTART_FILENAME was dropped: SU2 then writes restart.dat while CfdOutputHarvester.cs:314 and CfdRunVerb.cs:270 expect restart_flow.dat; the fixture hides it (CfdHarvesterTests.cs:584). One name in one place, used by emitter and readers.\n5. The SST branch is neither proven nor tested for SU2: refuse it with words.\n6. CandidateLadder.cs:256 accepts an old Completed SU2 run as \"verified\"; RunWorkspaceView.axaml.cs:530 and 810 and GuidedAssistantSidebar.axaml.cs:789 go past StateDisplay: one function gives the words for a state, everywhere.\n7. The tests let these wrong emitters pass: MARKER_MONITORING with symmetry, MARKER_FAR and MARKER_SYM swapped, MU_CONSTANT set to nu, moment origin x = 0.03, another INC_NONDIM: compare the WHOLE key set with docs/proof/su2-wing-run/wing.cfg.in, with the three keys that may differ (ITER, CONV_STARTITER, OUTPUT_WRT_FREQ) named.\nBoth refusals to start SU2 stay. No commit, no push, no network, no WSL, no sub-agents. Report in under 200 words with file and line of each.",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MBA84QW5BZA50Q4658YB4K24",
+      "shortname": "graph-m3-slice3-reader",
+      "datetime": "2027-01-02T03:47:23Z",
+      "session": "m3s3fix-graph",
+      "prompt": "# M3 slice 3, after its reader (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only (branch w9/m3-slice3, your uncommitted change stands here; keep it). The reader (Claude Opus 5.6 as the CFD lens) says PASS WITH CONDITIONS; configuration and harvest are right. Mend, each with a test that is red on today's code by its own logic (say what it would print); the Coordinator builds and runs them, since Git Bash does not start in your sandbox. Do not run anything heavy.\nBlocks, all by an OLD SU2 record that says CriterionMet = true (add a reopened one as fixture):\n1. CfdSectionReferences.cs:62 ignores the backend: an old SU2 section record can read \"inside the band\" (RunCopy.cs:113-124).\n2. ResultsPerformanceChartBuilder.cs:197, 284, 295 draws SU2 and OpenFOAM points as one curve, the newer in place of the other, without the limits: SU2 stays out of that curve, and the place where a person would look for it says so in words.\n3. CfdRunVerb.cs:346-348 lists an old SU2 record with criterionMet true and meshGatePassed true. (This file belongs to slice 1's author too: change these lines alone.)\nRows, take them now:\n4. RESTART_FILENAME was dropped: SU2 then writes restart.dat while CfdOutputHarvester.cs:314 and CfdRunVerb.cs:270 expect restart_flow.dat; the fixture hides it (CfdHarvesterTests.cs:584). One name in one place, used by emitter and readers.\n5. The SST branch is neither proven nor tested for SU2: refuse it with words.\n6. CandidateLadder.cs:256 accepts an old Completed SU2 run as \"verified\"; RunWorkspaceView.axaml.cs:530 and 810 and GuidedAssistantSidebar.axaml.cs:789 go past StateDisplay: one function gives the words for a state, everywhere.\n7. The tests let these wrong emitters pass: MARKER_MONITORING with symmetry, MARKER_FAR and MARKER_SYM swapped, MU_CONSTANT set to nu, moment origin x = 0.03, another INC_NONDIM: compare the WHOLE key set with docs/proof/su2-wing-run/wing.cfg.in, with the three keys that may differ (ITER, CONV_STARTITER, OUTPUT_WRT_FREQ) named.\nBoth refusals to start SU2 stay. No commit, no push, no network, no WSL, no sub-agents. Report in under 200 words with file and line of each.",
+      "summary": "T1. Planned seven counterexamples in one checkout, width one. Reused a sealed record across analysis, status and UI fixtures. Traced the proof and checkpoint before changing emission. One source and whitespace review, no builds or agent fan-out.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Mend the seven M3 slice 3 review findings within the assigned checkout.",
+      "done_when": "Supply the changes and counterexamples with predicted failures. Leave both start refusals in place and execution to the Coordinator.",
+      "started_at": "2027-01-02T03:35:02Z",
+      "duration_seconds": 741.0
+    },
+    {
+      "id": "al-01MBA8591TJW4DCZAMBB309ZY6",
+      "shortname": "implement-m3-slice3-reader",
+      "datetime": "2027-01-02T03:47:41Z",
+      "session": "m3s3fix",
+      "prompt": "# M3 slice 3, after its reader (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only (branch w9/m3-slice3, your uncommitted change stands here; keep it). The reader (Claude Opus 5.6 as the CFD lens) says PASS WITH CONDITIONS; configuration and harvest are right. Mend, each with a test that is red on today's code by its own logic (say what it would print); the Coordinator builds and runs them, since Git Bash does not start in your sandbox. Do not run anything heavy.\nBlocks, all by an OLD SU2 record that says CriterionMet = true (add a reopened one as fixture):\n1. CfdSectionReferences.cs:62 ignores the backend: an old SU2 section record can read \"inside the band\" (RunCopy.cs:113-124).\n2. ResultsPerformanceChartBuilder.cs:197, 284, 295 draws SU2 and OpenFOAM points as one curve, the newer in place of the other, without the limits: SU2 stays out of that curve, and the place where a person would look for it says so in words.\n3. CfdRunVerb.cs:346-348 lists an old SU2 record with criterionMet true and meshGatePassed true. (This file belongs to slice 1's author too: change these lines alone.)\nRows, take them now:\n4. RESTART_FILENAME was dropped: SU2 then writes restart.dat while CfdOutputHarvester.cs:314 and CfdRunVerb.cs:270 expect restart_flow.dat; the fixture hides it (CfdHarvesterTests.cs:584). One name in one place, used by emitter and readers.\n5. The SST branch is neither proven nor tested for SU2: refuse it with words.\n6. CandidateLadder.cs:256 accepts an old Completed SU2 run as \"verified\"; RunWorkspaceView.axaml.cs:530 and 810 and GuidedAssistantSidebar.axaml.cs:789 go past StateDisplay: one function gives the words for a state, everywhere.\n7. The tests let these wrong emitters pass: MARKER_MONITORING with symmetry, MARKER_FAR and MARKER_SYM swapped, MU_CONSTANT set to nu, moment origin x = 0.03, another INC_NONDIM: compare the WHOLE key set with docs/proof/su2-wing-run/wing.cfg.in, with the three keys that may differ (ITER, CONV_STARTITER, OUTPUT_WRT_FREQ) named.\nBoth refusals to start SU2 stay. No commit, no push, no network, no WSL, no sub-agents. Report in under 200 words with file and line of each.",
+      "summary": "FR-304 and FR-377 review amendments. Static comparison found all 49 proof keys plus the required RESTART_FILENAME and no literal mismatches. Reopen tests cover historic passes, chart collision and exclusions, status, promotion and state wording. Expected failures only. Coordinator owns build, test execution and rendered checks. Both start guards untouched. No commit.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tests/CfdWorkbench.Analysis.Tests/CfdHarvesterTests.cs",
+        "tests/CfdWorkbench.Core.Tests/CfdRunModelTests.cs",
+        "tests/CfdWorkbench.Core.Tests/CandidateLadderTests.cs",
+        "tests/CfdWorkbench.Cli.Tests/CfdRunCliTests.cs",
+        "tests/CfdWorkbench.Desktop.Tests/RunFromProductTests.cs",
+        "tests/Shared/FakeCfdRunSubstrate.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Mend the seven M3 slice 3 review findings within the assigned checkout.",
+      "done_when": "Supply the changes and counterexamples with predicted failures. Leave both start refusals in place and execution to the Coordinator.",
+      "started_at": "2027-01-02T03:35:02Z",
+      "duration_seconds": 759.0
     }
   ],
   "changes": [
@@ -64887,6 +65026,52 @@ window.AUDIT_DATA = {
         "before": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
         "after": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
         "branch": "w9/m3-one-mesh",
+        "pushed": null,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MBA6X5CF71YVR3867HBQ6BKX",
+      "datetime": "2027-01-02T03:25:46Z",
+      "session": "m3-slice3",
+      "kind": "design",
+      "skill": "implement",
+      "title": "Use the same bounded SU2 history for forces and evidence",
+      "prompt": "# Wave 9 M3, slice 3: a valid SU2 case and honest labels (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only, on branch `w9/m3-slice3`. Read `AGENTS.md`, docs/design/m3-one-mesh.md and slice 3 of docs/design/m3-one-mesh-slices.md: that text is your order, do slice 3 alone. The Security lens cleared it; both refusals to start SU2 stay (CfdCasePipelineService.cs:323, ICfdRunSubstrate.cs:195).\nEach point with its red test first; say which command was red and why:\n1. The configuration against docs/proof/su2-wing-run/wing.cfg.in: inflow in the x-z plane, the full planform area halved once, SA with FREESTREAM_NU_FACTOR, no YPLUS, the tested numerical schemes, wing.su2 named, no early Cauchy stop. SU2 sections are refused with words.\n2. Harvest: CMy is the wing's pitch; history.csv up to 16 MiB is read, one byte more is refused on every path, counted before decoding, also for one long line and a file that grows.\n3. Labels: a history that passes today's product test and fails docs/proof/su2-wing-run/stop.py is not converged; a passing one is \"not judged\" until a rule is approved; every SU2 result says \"forces compared with nothing\" and \"mesh not proven\". Old records open unchanged and keep their words.\n4. Nonfinite numbers make a failure, never a value (FR-355).\nScreen words short and plain, with a COPY number in DESIGN.md as the neighbours have.\nSlice 1 is written beside you by another author in `CfdRunVerb.cs`, `StudioSolvePlan.cs`, `CfdCaseModels.cs`: do not touch these.\nBuild and run single checks (`CFD_TEST_ONLY`) through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh m3-slice3 <command>`; a solve runs beside you, so one step at a time and waits can be long; if the script cannot write its lock from your sandbox, say so and run nothing heavy. No whole suites. No commit, no push, no network, no WSL, no sub-agents.\nReport in under 300 words: files, each red and green with command and exit, what did not run.",
+      "summary": "Read up to 16 MiB before decoding and hash those bytes. Mark detached SU2 summaries as unjudged outside JSON. Use the saved backend when reopening.",
+      "rationale": "A second open could hash a larger or different file. Keep old record seals and avoid a new stored verdict.",
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/CfdRun/CfdOutputHarvester.cs",
+        "src/CfdWorkbench.Core/CfdRun/CfdRunRecords.cs"
+      ],
+      "tags": [],
+      "git": {
+        "before": "f6036a2a882660a7dda520cb1ff72765d1951d03",
+        "after": "f6036a2a882660a7dda520cb1ff72765d1951d03",
+        "branch": "w9/m3-slice3",
+        "pushed": null,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MBA8588PGBGK2YP7VDXEPGFV",
+      "datetime": "2027-01-02T03:47:40Z",
+      "session": "m3s3fix",
+      "kind": "decision",
+      "skill": "implement",
+      "title": "Read the saved solver before using its evidence",
+      "prompt": "# M3 slice 3, after its reader (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only (branch w9/m3-slice3, your uncommitted change stands here; keep it). The reader (Claude Opus 5.6 as the CFD lens) says PASS WITH CONDITIONS; configuration and harvest are right. Mend, each with a test that is red on today's code by its own logic (say what it would print); the Coordinator builds and runs them, since Git Bash does not start in your sandbox. Do not run anything heavy.\nBlocks, all by an OLD SU2 record that says CriterionMet = true (add a reopened one as fixture):\n1. CfdSectionReferences.cs:62 ignores the backend: an old SU2 section record can read \"inside the band\" (RunCopy.cs:113-124).\n2. ResultsPerformanceChartBuilder.cs:197, 284, 295 draws SU2 and OpenFOAM points as one curve, the newer in place of the other, without the limits: SU2 stays out of that curve, and the place where a person would look for it says so in words.\n3. CfdRunVerb.cs:346-348 lists an old SU2 record with criterionMet true and meshGatePassed true. (This file belongs to slice 1's author too: change these lines alone.)\nRows, take them now:\n4. RESTART_FILENAME was dropped: SU2 then writes restart.dat while CfdOutputHarvester.cs:314 and CfdRunVerb.cs:270 expect restart_flow.dat; the fixture hides it (CfdHarvesterTests.cs:584). One name in one place, used by emitter and readers.\n5. The SST branch is neither proven nor tested for SU2: refuse it with words.\n6. CandidateLadder.cs:256 accepts an old Completed SU2 run as \"verified\"; RunWorkspaceView.axaml.cs:530 and 810 and GuidedAssistantSidebar.axaml.cs:789 go past StateDisplay: one function gives the words for a state, everywhere.\n7. The tests let these wrong emitters pass: MARKER_MONITORING with symmetry, MARKER_FAR and MARKER_SYM swapped, MU_CONSTANT set to nu, moment origin x = 0.03, another INC_NONDIM: compare the WHOLE key set with docs/proof/su2-wing-run/wing.cfg.in, with the three keys that may differ (ITER, CONV_STARTITER, OUTPUT_WRT_FREQ) named.\nBoth refusals to start SU2 stay. No commit, no push, no network, no WSL, no sub-agents. Report in under 200 words with file and line of each.",
+      "summary": "Use the saved backend at comparison, promotion and projection. Keep the original pass flags sealed. Exclude SU2 before chart grouping. Restore the explicit checkpoint name and refuse SST.",
+      "rationale": "The sealed flags predate current evidence limits. The proof leaves the checkpoint name implicit. CfdRunVerb.cs line 270 is outside the edit grant, so a CLI test binds its guard to the emitted name.",
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/CfdRun/CfdRunProjection.cs",
+        "src/CfdWorkbench.Core/CfdRun/Su2CaseEmitter.cs"
+      ],
+      "tags": [],
+      "git": {
+        "before": "f6036a2a882660a7dda520cb1ff72765d1951d03",
+        "after": "f6036a2a882660a7dda520cb1ff72765d1951d03",
+        "branch": "w9/m3-slice3",
         "pushed": null,
         "commits": []
       }

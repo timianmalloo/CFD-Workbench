@@ -5316,3 +5316,15 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** The Coordinator records rulings with one script that refuses while `.tmp-cfd/JOIN-HOLD` stands, and when main and origin/main
   differ; seen to refuse under this very hold (exit 21). It lies outside the repository, so it binds one seat. Open row: `tools/hooks/pre-push`
   refuses a push of main under a join's hold, except from the join itself.
+
+## 2027-01-01 · Solver evidence used outside its scope
+
+- **Class.** A saved pass outlives the rule that produced it. A consumer that checks only
+  completion or the saved flag can certify an unsupported solver or replace a point on another solver's curve.
+- **Sweep.** Section comparisons, chart inputs, candidate promotion, status JSON, Run and the guided check
+  all read saved evidence. A fixture that supplies a checkpoint by hand can also hide a missing solver setting.
+- **Derive.** Preserve the sealed record. Derive current verdicts from its backend before comparing or grouping.
+  Bind test inputs to the independent proof and read the checkpoint name from the emitted case.
+- **Prevent.** The M3 tests reopen passing SU2 and OpenFOAM records, give both solvers the same speed and angle,
+  and check both the curve and the omitted solver's notice. `Su2WingScheme` compares every setting.
+  `Su2RestartFromConfig` exercises the writer's default when the name is absent.
