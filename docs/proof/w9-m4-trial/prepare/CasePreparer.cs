@@ -326,12 +326,11 @@ internal static class CasePreparer
     };
     private static readonly HashSet<string> AllowedBoxObjectRefinementKeys = new(StringComparer.Ordinal)
     {
-        "type", "cellSize", "additionalRefinementLevels", "refinementThickness",
+        "type", "cellSize", "additionalRefinementLevels",
         "centre", "lengthX", "lengthY", "lengthZ"
     };
     private static readonly HashSet<string> AllowedBoundaryLayersKeys = new(StringComparer.Ordinal)
     {
-        "nLayers", "thicknessRatio", "maxFirstLayerThickness", "excludedPatches",
         "patchBoundaryLayers", "optimiseLayer", "untangleLayers", "optimisationParameters"
     };
     private static readonly HashSet<string> AllowedPatchBoundaryLayerKeys = new(StringComparer.Ordinal)
@@ -339,14 +338,15 @@ internal static class CasePreparer
         "nLayers", "thicknessRatio", "maxFirstLayerThickness", "allowDiscontinuity"
     };
     // boundaryLayerOptimisation.C:198 reads "recalculateNormals" (lowercase c), not "reCalculateNormals".
+    // Only keywords listed in cfmesh-protocol.md and read by v2512 source are admitted (no unlisted relFlatnessTol).
     private static readonly HashSet<string> AllowedOptimisationParameterKeys = new(StringComparer.Ordinal)
     {
         "recalculateNormals", "nSmoothNormals", "featureSizeFactor",
-        "relThicknessTol", "maxNumIterations", "relFlatnessTol"
+        "relThicknessTol", "maxNumIterations"
     };
     private static readonly HashSet<string> AllowedRenameBoundaryKeys = new(StringComparer.Ordinal)
     {
-        "newPatchNames", "defaultName", "defaultType"
+        "newPatchNames"
     };
     private static readonly HashSet<string> AllowedRenamePatchKeys = new(StringComparer.Ordinal)
     {
@@ -665,7 +665,10 @@ internal static class CasePreparer
         return (totalTris, signedVolumeM3);
     }
 
-    internal static void ValidateCfMeshDictKeywords(string meshDict, string label)
+    internal static void ValidateCfMeshDictKeywords(string meshDict, string label) =>
+        _ = ValidateAndParseCfMeshDict(meshDict, label);
+
+    private static Dictionary<string, FoamDictEntry> ValidateAndParseCfMeshDict(string meshDict, string label)
     {
         var tokens = TokenizeFoamDict(meshDict);
         int pos = 0;
@@ -688,10 +691,15 @@ internal static class CasePreparer
             var localDict = RequireDict(localRef, "localRefinement", label);
             foreach (var (patchName, patchEntry) in localDict)
             {
-                var pDict = RequireDict(patchEntry, $"localRefinement.{patchName}", label);
-                CheckAllowedKeys(pDict, AllowedLocalRefinementPatchKeys, $"localRefinement.{patchName}", label);
-                if (!pDict.ContainsKey("cellSize") && !pDict.ContainsKey("additionalRefinementLevels"))
-                    throw new InvalidOperationException($"{label}: localRefinement.{patchName} must set cellSize or additionalRefinementLevels.");
+                string path = $"localRefinement.{patchName}";
+                var pDict = RequireDict(patchEntry, path, label);
+                CheckAllowedKeys(pDict, AllowedLocalRefinementPatchKeys, path, label);
+                bool hasCellSize = pDict.ContainsKey("cellSize");
+                bool hasLevels = pDict.ContainsKey("additionalRefinementLevels");
+                if (hasCellSize && hasLevels)
+                    throw new InvalidOperationException($"{label}: {path} sets both cellSize and additionalRefinementLevels (additionalRefinementLevels silently overrides cellSize).");
+                if (!hasCellSize && !hasLevels)
+                    throw new InvalidOperationException($"{label}: {path} must set cellSize or additionalRefinementLevels.");
             }
         }
 
@@ -711,7 +719,11 @@ internal static class CasePreparer
                     if (!oDict.ContainsKey(req))
                         throw new InvalidOperationException($"{label}: {path} missing required boxRefinement keyword '{req}'.");
                 }
-                if (!oDict.ContainsKey("cellSize") && !oDict.ContainsKey("additionalRefinementLevels"))
+                bool hasCellSize = oDict.ContainsKey("cellSize");
+                bool hasLevels = oDict.ContainsKey("additionalRefinementLevels");
+                if (hasCellSize && hasLevels)
+                    throw new InvalidOperationException($"{label}: {path} sets both cellSize and additionalRefinementLevels (cellSize silently overrides additionalRefinementLevels in objectRefinement.C:68-80).");
+                if (!hasCellSize && !hasLevels)
                     throw new InvalidOperationException($"{label}: {path} must set cellSize or additionalRefinementLevels.");
             }
         }
@@ -752,6 +764,8 @@ internal static class CasePreparer
                 }
             }
         }
+
+        return root;
 
         static void ValidateSubDictKeys(
             Dictionary<string, FoamDictEntry> parent, string name, HashSet<string> allowed, string lbl, bool required)
@@ -919,32 +933,8 @@ internal static class CasePreparer
             throw new InvalidOperationException($"Domain box chords ({upstreamChords:0.##}, {downstreamChords:0.##}) below gate floor (10, 20).");
 
         string meshDict = files[OpenFoamCaseEmitter.CfMeshDictPath];
-        ValidateCfMeshDictKeywords(meshDict, "C1 system/meshDict");
-        string[] requiredLines =
-        [
-            $"surfaceFile \"{OpenFoamCaseEmitter.CfMeshFeatureSurfacePath}\";",
-            "nLayers 20;",
-            "allowDiscontinuity 0;",
-            "untangleLayers 1;",
-            "optimiseLayer 1;",
-            "nSmoothNormals 5;",
-            "maxNumIterations 10;",
-            "featureSizeFactor 0.3;",
-            "recalculateNormals 1;",
-            "relThicknessTol 0.1;",
-            "newName wing;",
-            "newName symmetry;",
-            "newName farfield;"
-        ];
-        foreach (string expected in requiredLines)
-        {
-            if (!meshDict.Contains(expected, StringComparison.Ordinal))
-                throw new InvalidOperationException($"C1 system/meshDict missing protocol line '{expected}'.");
-        }
-        VerifyDictDouble(meshDict, "maxCellSize", 0.05, 1e-12, "C1 system/meshDict");
-        VerifyLocalWingCellSize(meshDict, 0.05 / 32.0, "C1 system/meshDict");
-        VerifyDictDouble(meshDict, "thicknessRatio", 1.18, 1e-12, "C1 system/meshDict");
-        VerifyDictDouble(meshDict, "maxFirstLayerThickness", 5.0e-6, 1e-15, "C1 system/meshDict");
+        var root = ValidateAndParseCfMeshDict(meshDict, "C1 system/meshDict");
+        VerifyCfMeshRowStructure(root, isC2: false, "C1 system/meshDict");
     }
 
     internal static List<TeBoxSpec> BuildTrailingEdgeBoxes(IReadOnlyList<Tri3D> baseTris)
@@ -1058,76 +1048,147 @@ internal static class CasePreparer
 
         string d1 = c1[OpenFoamCaseEmitter.CfMeshDictPath];
         string d2 = c2[OpenFoamCaseEmitter.CfMeshDictPath];
-        ValidateCfMeshDictKeywords(d1, "C1 system/meshDict");
-        ValidateCfMeshDictKeywords(d2, "C2 system/meshDict");
+        var r1 = ValidateAndParseCfMeshDict(d1, "C1 system/meshDict");
+        var r2 = ValidateAndParseCfMeshDict(d2, "C2 system/meshDict");
 
-        string[] sharedMustStay =
-        [
-            $"surfaceFile \"{OpenFoamCaseEmitter.CfMeshFeatureSurfacePath}\";",
-            "nLayers 20;",
-            "untangleLayers 1;",
-            "optimiseLayer 1;",
-            "nSmoothNormals 5;",
-            "recalculateNormals 1;",
-            "newName wing;",
-            "newName symmetry;",
-            "newName farfield;"
-        ];
-        foreach (string line in sharedMustStay)
+        VerifyCfMeshRowStructure(r1, isC2: false, "C1 system/meshDict");
+        VerifyCfMeshRowStructure(r2, isC2: true, "C2 system/meshDict");
+
+        // Verify wake box is identical between C1 and C2.
+        var wake1 = GetRequiredSubDict(GetRequiredSubDict(r1, "objectRefinements", "C1 system/meshDict"), "wake", "C1 system/meshDict");
+        var wake2 = GetRequiredSubDict(GetRequiredSubDict(r2, "objectRefinements", "C2 system/meshDict"), "wake", "C2 system/meshDict");
+        foreach (string key in new[] { "type", "cellSize", "centre", "lengthX", "lengthY", "lengthZ" })
         {
-            if (!d1.Contains(line, StringComparison.Ordinal))
-                throw new InvalidOperationException($"C1 system/meshDict missing shared line '{line}'.");
-            if (!d2.Contains(line, StringComparison.Ordinal))
-                throw new InvalidOperationException($"C2 system/meshDict unexpectedly altered or dropped '{line}'.");
+            if (!wake1[key].ValueTokens!.SequenceEqual(wake2[key].ValueTokens!, StringComparer.Ordinal))
+                throw new InvalidOperationException($"C2 system/meshDict unexpectedly altered objectRefinements.wake.{key}.");
         }
-        VerifyDictDouble(d1, "maxCellSize", 0.05, 1e-12, "C1 system/meshDict");
-        VerifyDictDouble(d2, "maxCellSize", 0.05, 1e-12, "C2 system/meshDict");
-        VerifyDictDouble(d1, "thicknessRatio", 1.18, 1e-12, "C1 system/meshDict");
-        VerifyDictDouble(d2, "thicknessRatio", 1.18, 1e-12, "C2 system/meshDict");
-        VerifyDictDouble(d1, "maxFirstLayerThickness", 5.0e-6, 1e-15, "C1 system/meshDict");
-        VerifyDictDouble(d2, "maxFirstLayerThickness", 5.0e-6, 1e-15, "C2 system/meshDict");
-
-        VerifyLocalWingCellSize(d1, 0.05 / 32.0, "C1 system/meshDict");
-        string[] c1MustHave = ["allowDiscontinuity 0;", "maxNumIterations 10;", "featureSizeFactor 0.3;", "relThicknessTol 0.1;"];
-        foreach (string line in c1MustHave)
-        {
-            if (!d1.Contains(line, StringComparison.Ordinal))
-                throw new InvalidOperationException($"C1 system/meshDict missing expected baseline line '{line}'.");
-        }
-
-        VerifyLocalWingCellSize(d2, CfMeshC2WingCellSizeMeters, "C2 system/meshDict");
-        VerifyDictDouble(d2, "refinementThickness", CfMeshC2RefinementThicknessMeters, 1e-12, "C2 system/meshDict");
-        string teLevelToken = $"additionalRefinementLevels {CfMeshTeBoxAdditionalRefinementLevels.ToString(CultureInfo.InvariantCulture)};";
-        string[] c2MustHave =
-        [
-            "te_0", "te_1", "te_2", "te_3", "te_4",
-            teLevelToken,
-            "allowDiscontinuity 1;",
-            "maxNumIterations 15;",
-            "featureSizeFactor 0.8;",
-            "relThicknessTol 0.25;"
-        ];
-        foreach (string line in c2MustHave)
-        {
-            if (!d2.Contains(line, StringComparison.Ordinal))
-                throw new InvalidOperationException($"C2 system/meshDict missing expected setting '{line}'.");
-        }
-
-        if (d1.Contains("te_0", StringComparison.Ordinal) || d1.Contains("allowDiscontinuity 1;", StringComparison.Ordinal))
-            throw new InvalidOperationException("C1 system/meshDict unexpectedly contains C2 settings.");
 
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(c1);
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(c2);
         return diff.ReportLines;
     }
 
-    private static void VerifyLocalWingCellSize(string meshDict, double expected, string label)
+    private static void VerifyCfMeshRowStructure(Dictionary<string, FoamDictEntry> root, bool isC2, string label)
     {
-        var m = Regex.Match(meshDict, @"localRefinement\s*\{\s*wing\s*\{[^}]*\bcellSize\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*;", RegexOptions.CultureInvariant);
-        if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double actual) || !double.IsFinite(actual))
-            throw new InvalidOperationException($"{label} missing localRefinement.wing.cellSize.");
-        if (Math.Abs(actual - expected) > 1e-12)
-            throw new InvalidOperationException($"{label} localRefinement.wing.cellSize is {actual:G17}, expected {expected:G17}.");
+        RequireExactKeys(root, ["FoamFile", "surfaceFile", "maxCellSize", "localRefinement", "objectRefinements", "boundaryLayers", "renameBoundary"], label);
+        RequireExactToken(root, "surfaceFile", $"\"{OpenFoamCaseEmitter.CfMeshFeatureSurfacePath}\"", label);
+        RequireExactDouble(root, "maxCellSize", 0.05, 1e-12, label);
+
+        var local = GetRequiredSubDict(root, "localRefinement", label);
+        RequireExactKeys(local, ["wing"], $"{label}.localRefinement");
+        var localWing = GetRequiredSubDict(local, "wing", $"{label}.localRefinement");
+        if (isC2)
+        {
+            RequireExactKeys(localWing, ["cellSize", "refinementThickness"], $"{label}.localRefinement.wing");
+            RequireExactDouble(localWing, "cellSize", CfMeshC2WingCellSizeMeters, 1e-12, $"{label}.localRefinement.wing");
+            RequireExactDouble(localWing, "refinementThickness", CfMeshC2RefinementThicknessMeters, 1e-12, $"{label}.localRefinement.wing");
+        }
+        else
+        {
+            RequireExactKeys(localWing, ["cellSize"], $"{label}.localRefinement.wing");
+            RequireExactDouble(localWing, "cellSize", 0.05 / 32.0, 1e-12, $"{label}.localRefinement.wing");
+        }
+
+        var objRef = GetRequiredSubDict(root, "objectRefinements", label);
+        string[] expectedObjs = isC2 ? ["wake", "te_0", "te_1", "te_2", "te_3", "te_4"] : ["wake"];
+        RequireExactKeys(objRef, expectedObjs, $"{label}.objectRefinements");
+
+        var wake = GetRequiredSubDict(objRef, "wake", $"{label}.objectRefinements");
+        RequireExactKeys(wake, ["type", "cellSize", "centre", "lengthX", "lengthY", "lengthZ"], $"{label}.objectRefinements.wake");
+        RequireExactToken(wake, "type", "box", $"{label}.objectRefinements.wake");
+        RequireExactDouble(wake, "cellSize", 0.0125, 1e-12, $"{label}.objectRefinements.wake");
+
+        if (isC2)
+        {
+            for (int k = 0; k < CfMeshTeBoxCount; k++)
+            {
+                string teName = $"te_{k}";
+                string tePath = $"{label}.objectRefinements.{teName}";
+                var te = GetRequiredSubDict(objRef, teName, $"{label}.objectRefinements");
+                RequireExactKeys(te, ["type", "additionalRefinementLevels", "centre", "lengthX", "lengthY", "lengthZ"], tePath);
+                RequireExactToken(te, "type", "box", tePath);
+                RequireExactDouble(te, "additionalRefinementLevels", CfMeshTeBoxAdditionalRefinementLevels, 1e-12, tePath);
+            }
+        }
+
+        var bl = GetRequiredSubDict(root, "boundaryLayers", label);
+        RequireExactKeys(bl, ["patchBoundaryLayers", "untangleLayers", "optimiseLayer", "optimisationParameters"], $"{label}.boundaryLayers");
+        RequireExactDouble(bl, "untangleLayers", 1.0, 1e-12, $"{label}.boundaryLayers");
+        RequireExactDouble(bl, "optimiseLayer", 1.0, 1e-12, $"{label}.boundaryLayers");
+
+        var pbl = GetRequiredSubDict(bl, "patchBoundaryLayers", $"{label}.boundaryLayers");
+        RequireExactKeys(pbl, ["wing"], $"{label}.boundaryLayers.patchBoundaryLayers");
+        var pblWing = GetRequiredSubDict(pbl, "wing", $"{label}.boundaryLayers.patchBoundaryLayers");
+        RequireExactKeys(pblWing, ["nLayers", "thicknessRatio", "maxFirstLayerThickness", "allowDiscontinuity"], $"{label}.boundaryLayers.patchBoundaryLayers.wing");
+        RequireExactDouble(pblWing, "nLayers", 20.0, 1e-12, $"{label}.boundaryLayers.patchBoundaryLayers.wing");
+        RequireExactDouble(pblWing, "thicknessRatio", 1.18, 1e-12, $"{label}.boundaryLayers.patchBoundaryLayers.wing");
+        RequireExactDouble(pblWing, "maxFirstLayerThickness", 5.0e-6, 1e-15, $"{label}.boundaryLayers.patchBoundaryLayers.wing");
+        RequireExactDouble(pblWing, "allowDiscontinuity", isC2 ? 1.0 : 0.0, 1e-12, $"{label}.boundaryLayers.patchBoundaryLayers.wing");
+
+        var opt = GetRequiredSubDict(bl, "optimisationParameters", $"{label}.boundaryLayers");
+        RequireExactKeys(opt, ["nSmoothNormals", "maxNumIterations", "featureSizeFactor", "recalculateNormals", "relThicknessTol"], $"{label}.boundaryLayers.optimisationParameters");
+        RequireExactDouble(opt, "nSmoothNormals", 5.0, 1e-12, $"{label}.boundaryLayers.optimisationParameters");
+        RequireExactDouble(opt, "maxNumIterations", isC2 ? 15.0 : 10.0, 1e-12, $"{label}.boundaryLayers.optimisationParameters");
+        RequireExactDouble(opt, "featureSizeFactor", isC2 ? 0.8 : 0.3, 1e-12, $"{label}.boundaryLayers.optimisationParameters");
+        RequireExactDouble(opt, "recalculateNormals", 1.0, 1e-12, $"{label}.boundaryLayers.optimisationParameters");
+        RequireExactDouble(opt, "relThicknessTol", isC2 ? 0.25 : 0.1, 1e-12, $"{label}.boundaryLayers.optimisationParameters");
+
+        var rb = GetRequiredSubDict(root, "renameBoundary", label);
+        RequireExactKeys(rb, ["newPatchNames"], $"{label}.renameBoundary");
+        var npn = GetRequiredSubDict(rb, "newPatchNames", $"{label}.renameBoundary");
+        RequireExactKeys(npn, ["wing", "symmetry", "farfield"], $"{label}.renameBoundary.newPatchNames");
+        foreach (var (patch, patchType) in new[] { ("wing", "wall"), ("symmetry", "symmetry"), ("farfield", "patch") })
+        {
+            var pDict = GetRequiredSubDict(npn, patch, $"{label}.renameBoundary.newPatchNames");
+            RequireExactKeys(pDict, ["newName", "type"], $"{label}.renameBoundary.newPatchNames.{patch}");
+            RequireExactToken(pDict, "newName", patch, $"{label}.renameBoundary.newPatchNames.{patch}");
+            RequireExactToken(pDict, "type", patchType, $"{label}.renameBoundary.newPatchNames.{patch}");
+        }
+    }
+
+    private static Dictionary<string, FoamDictEntry> GetRequiredSubDict(
+        Dictionary<string, FoamDictEntry> parent, string key, string label)
+    {
+        if (!parent.TryGetValue(key, out var e) || e.SubDict is null)
+            throw new InvalidOperationException($"{label} missing required sub-dictionary '{key}'.");
+        return e.SubDict;
+    }
+
+    private static void RequireExactKeys(Dictionary<string, FoamDictEntry> dict, string[] expectedKeys, string label)
+    {
+        var expectedSet = new HashSet<string>(expectedKeys, StringComparer.Ordinal);
+        foreach (string k in expectedKeys)
+        {
+            if (!dict.ContainsKey(k))
+                throw new InvalidOperationException($"{label} missing required key '{k}'.");
+        }
+        foreach (string k in dict.Keys)
+        {
+            if (!expectedSet.Contains(k))
+                throw new InvalidOperationException($"{label} contains unexpected key '{k}'.");
+        }
+    }
+
+    private static void RequireExactToken(Dictionary<string, FoamDictEntry> dict, string key, string expected, string label)
+    {
+        if (!dict.TryGetValue(key, out var e) || e.SubDict is not null || e.ValueTokens is not { Count: 1 } ||
+            !string.Equals(e.ValueTokens[0], expected, StringComparison.Ordinal))
+        {
+            string actual = e?.ValueTokens is { } v ? string.Join(' ', v) : "<missing>";
+            throw new InvalidOperationException($"{label} '{key}' is '{actual}', expected '{expected}'.");
+        }
+    }
+
+    private static void RequireExactDouble(Dictionary<string, FoamDictEntry> dict, string key, double expected, double tol, string label)
+    {
+        if (!dict.TryGetValue(key, out var e) || e.SubDict is not null || e.ValueTokens is not { Count: 1 } ||
+            !double.TryParse(e.ValueTokens[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double actual) ||
+            !double.IsFinite(actual))
+        {
+            throw new InvalidOperationException($"{label} missing numeric entry '{key}'.");
+        }
+        if (Math.Abs(actual - expected) > tol)
+            throw new InvalidOperationException($"{label} '{key}' is {actual:G17}, expected {expected:G17}.");
     }
 
     private static string ReplaceExactlyOnce(string text, string from, string to, string label)
@@ -1136,15 +1197,6 @@ internal static class CasePreparer
         if (count != 1)
             throw new InvalidOperationException($"Expected exactly one '{label}' match, found {count}.");
         return text.Replace(from, to, StringComparison.Ordinal);
-    }
-
-    private static void VerifyDictDouble(string text, string key, double expected, double tol, string label)
-    {
-        var m = Regex.Match(text, @"\b" + Regex.Escape(key) + @"\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*;", RegexOptions.CultureInvariant);
-        if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double actual) || !double.IsFinite(actual))
-            throw new InvalidOperationException($"{label} missing numeric entry '{key}'.");
-        if (Math.Abs(actual - expected) > tol)
-            throw new InvalidOperationException($"{label} '{key}' is {actual:G17}, expected {expected:G17}.");
     }
 
     private static void VerifyProtocolBaseCase(

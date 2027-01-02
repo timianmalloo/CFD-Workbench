@@ -179,10 +179,65 @@ internal static class CfMeshSelfTests
         };
         AssertThrows("extra file difference", () => CasePreparer.VerifyAndCollectC1C2Diff(c1Text, badExtraFile));
 
+        // Fixed-table verification: compare every emitted key AND value of C1 and C2 system/meshDict against the protocol table.
+        VerifyEmittedMeshDictMatchesFixedTable(c1Text["system/meshDict"], c2Text["system/meshDict"], metaPath);
+
         // Block 3 red-first: mistyped box length keyword in objectRefinements must be refused.
         var badBoxLength = new SortedDictionary<string, string>(c2Text, StringComparer.Ordinal);
         badBoxLength["system/meshDict"] = ReplaceFirst(badBoxLength["system/meshDict"], "lengthX ", "lenghX ");
         AssertThrows("mistyped box length (lenghX)", () => CasePreparer.VerifyAndCollectC1C2Diff(c1Text, badBoxLength));
+
+        // Block 3 red-first (Astra-2): unlisted relFlatnessTol in optimisationParameters must be refused.
+        string badRelFlatness = c1Text["system/meshDict"].Replace(
+            "relThicknessTol 0.1;",
+            "relThicknessTol 0.1;\n        relFlatnessTol 0.1;",
+            StringComparison.Ordinal);
+        AssertThrows("unlisted relFlatnessTol in optimisationParameters", () => CasePreparer.ValidateCfMeshDictKeywords(badRelFlatness, "badRelFlatness"));
+        var badRelFlatnessC2 = new SortedDictionary<string, string>(c2Text, StringComparer.Ordinal);
+        badRelFlatnessC2["system/meshDict"] = badRelFlatnessC2["system/meshDict"].Replace(
+            "relThicknessTol 0.25;",
+            "relThicknessTol 0.25;\n        relFlatnessTol 0.1;",
+            StringComparison.Ordinal);
+        AssertThrows("unlisted relFlatnessTol in C2 diff guard", () => CasePreparer.VerifyAndCollectC1C2Diff(c1Text, badRelFlatnessC2));
+
+        // Block 3 red-first (Astra-2): setting BOTH additionalRefinementLevels and cellSize must be refused for boxes, wing, and other patches.
+        var badTeBoxBoth = new SortedDictionary<string, string>(c2Text, StringComparer.Ordinal);
+        badTeBoxBoth["system/meshDict"] = ReplaceFirst(
+            badTeBoxBoth["system/meshDict"],
+            "additionalRefinementLevels 8;",
+            "additionalRefinementLevels 8;\n        cellSize 0.0001953125;");
+        AssertThrows("TE box with both additionalRefinementLevels and cellSize (keyword guard)", () => CasePreparer.ValidateCfMeshDictKeywords(badTeBoxBoth["system/meshDict"], "badTeBoxBoth"));
+        AssertThrows("TE box with both additionalRefinementLevels and cellSize (diff guard)", () => CasePreparer.VerifyAndCollectC1C2Diff(c1Text, badTeBoxBoth));
+
+        var badWakeBoxBoth = new SortedDictionary<string, string>(c1Text, StringComparer.Ordinal);
+        badWakeBoxBoth["system/meshDict"] = ReplaceFirst(
+            badWakeBoxBoth["system/meshDict"],
+            "        type box;\n",
+            "        type box;\n        additionalRefinementLevels 3;\n");
+        AssertThrows("wake box with both cellSize and additionalRefinementLevels (keyword guard)", () => CasePreparer.ValidateCfMeshDictKeywords(badWakeBoxBoth["system/meshDict"], "badWakeBoxBoth"));
+        AssertThrows("wake box with both cellSize and additionalRefinementLevels (diff guard)", () => CasePreparer.VerifyAndCollectC1C2Diff(badWakeBoxBoth, c2Text));
+
+        var badWingBothC2 = new SortedDictionary<string, string>(c2Text, StringComparer.Ordinal);
+        badWingBothC2["system/meshDict"] = ReplaceFirst(
+            badWingBothC2["system/meshDict"],
+            "refinementThickness 0.002;",
+            "refinementThickness 0.002;\n        additionalRefinementLevels 6;");
+        AssertThrows("localRefinement.wing with both cellSize and additionalRefinementLevels (keyword guard)", () => CasePreparer.ValidateCfMeshDictKeywords(badWingBothC2["system/meshDict"], "badWingBothC2"));
+        AssertThrows("localRefinement.wing with both cellSize and additionalRefinementLevels (diff guard)", () => CasePreparer.VerifyAndCollectC1C2Diff(c1Text, badWingBothC2));
+
+        string badOtherPatchBoth = c1Text["system/meshDict"].Replace(
+            "localRefinement\n{\n",
+            "localRefinement\n{\n    symmetry\n    {\n        cellSize 0.01;\n        additionalRefinementLevels 2;\n    }\n",
+            StringComparison.Ordinal);
+        AssertThrows("localRefinement patch with both cellSize and additionalRefinementLevels", () => CasePreparer.ValidateCfMeshDictKeywords(badOtherPatchBoth, "badOtherPatchBoth"));
+
+        // Block 3 (Astra-2): every TE box (not just te_0) must hold exact additionalRefinementLevels 8 (no drift on later boxes).
+        var badTe3Level = new SortedDictionary<string, string>(c2Text, StringComparer.Ordinal);
+        badTe3Level["system/meshDict"] = badTe3Level["system/meshDict"].Replace(
+            "    te_3\n    {\n        type box;\n        additionalRefinementLevels 8;",
+            "    te_3\n    {\n        type box;\n        additionalRefinementLevels 7;",
+            StringComparison.Ordinal);
+        AssertThrows("te_3 drifted additionalRefinementLevels (diff guard)", () => CasePreparer.VerifyAndCollectC1C2Diff(c1Text, badTe3Level));
 
         // Block 3: unconsumed capital-C reCalculateNormals (boundaryLayerOptimisation.C:198 reads lowercase recalculateNormals) must be refused.
         string badRecalcCase = c1Text["system/meshDict"].Replace("recalculateNormals 1;", "reCalculateNormals 1;", StringComparison.Ordinal);
@@ -420,6 +475,234 @@ internal static class CfMeshSelfTests
             "    wing                 1        4      ok (non-closed singly connected)  (0 0 0.1) (0.1 0.1 0.1)\n" +
             " ***Mesh non-orthogonality > 70 found\n" +
             "Failed 1 mesh checks.\n");
+    }
+
+    private sealed record ExpectedDictEntry(string? ExactToken, double? NumericValue, double[]? VectorValue, double Tolerance = 1e-12);
+
+    /// <summary>
+    /// Compares every leaf key AND value of the emitted C1 and C2 system/meshDict against a fixed table
+    /// matching cfmesh-protocol.md (zero extra keys, zero missing keys, every value exact).
+    /// </summary>
+    private static void VerifyEmittedMeshDictMatchesFixedTable(string c1MeshDict, string c2MeshDict, string metaPath)
+    {
+        double wakeCx, wakeCy, wakeCz, wakeLx, wakeLy, wakeLz;
+        var teBoxExpected = new List<(string Name, double[] Centre, double Lx, double Ly, double Lz)>();
+        using (var doc = JsonDocument.Parse(BluntSurface.ReadAllTextShared(metaPath)))
+        {
+            var root = doc.RootElement;
+            double cRef = root.GetProperty("rootChordMeters").GetDouble();
+            var sc = root.GetProperty("surfaceCheckMm");
+            double minX = sc.GetProperty("minXMm").GetDouble() / 1000.0;
+            double maxX = sc.GetProperty("maxXMm").GetDouble() / 1000.0;
+            double maxY = sc.GetProperty("maxYMm").GetDouble() / 1000.0;
+            double minZ = sc.GetProperty("minZMm").GetDouble() / 1000.0;
+            double maxZ = sc.GetProperty("maxZMm").GetDouble() / 1000.0;
+
+            double rMinX = minX - 1.5 * cRef;
+            double rMaxX = maxX + 4.0 * cRef;
+            double rMaxY = Math.Max(maxY, 0.450) + 1.0 * cRef;
+            double rMinZ = minZ - 1.5 * cRef;
+            double rMaxZ = maxZ + 1.5 * cRef;
+            wakeCx = 0.5 * (rMinX + rMaxX);
+            wakeCy = 0.5 * rMaxY;
+            wakeCz = 0.5 * (rMinZ + rMaxZ);
+            wakeLx = rMaxX - rMinX;
+            wakeLy = rMaxY;
+            wakeLz = rMaxZ - rMinZ;
+
+            foreach (var tb in root.GetProperty("teBoxes").EnumerateArray())
+            {
+                string name = tb.GetProperty("name").GetString()!;
+                var cArr = tb.GetProperty("centre");
+                double[] centre = [cArr[0].GetDouble(), cArr[1].GetDouble(), cArr[2].GetDouble()];
+                teBoxExpected.Add((
+                    name,
+                    centre,
+                    tb.GetProperty("lengthX").GetDouble(),
+                    tb.GetProperty("lengthY").GetDouble(),
+                    tb.GetProperty("lengthZ").GetDouble()));
+            }
+        }
+
+        static ExpectedDictEntry Str(string s) => new(s, null, null);
+        static ExpectedDictEntry Num(double v, double tol = 1e-12) => new(null, v, null, tol);
+        static ExpectedDictEntry Vec(double x, double y, double z, double tol = 1e-12) => new(null, null, [x, y, z], tol);
+
+        var c1Expected = new Dictionary<string, ExpectedDictEntry>(StringComparer.Ordinal)
+        {
+            ["FoamFile.version"] = Str("2.0"),
+            ["FoamFile.format"] = Str("ascii"),
+            ["FoamFile.class"] = Str("dictionary"),
+            ["FoamFile.object"] = Str("meshDict"),
+            ["surfaceFile"] = Str("\"constant/triSurface/domain.fms\""),
+            ["maxCellSize"] = Num(0.05),
+            ["localRefinement.wing.cellSize"] = Num(0.0015625),
+            ["objectRefinements.wake.type"] = Str("box"),
+            ["objectRefinements.wake.cellSize"] = Num(0.0125),
+            ["objectRefinements.wake.centre"] = Vec(wakeCx, wakeCy, wakeCz),
+            ["objectRefinements.wake.lengthX"] = Num(wakeLx),
+            ["objectRefinements.wake.lengthY"] = Num(wakeLy),
+            ["objectRefinements.wake.lengthZ"] = Num(wakeLz),
+            ["boundaryLayers.patchBoundaryLayers.wing.nLayers"] = Num(20),
+            ["boundaryLayers.patchBoundaryLayers.wing.thicknessRatio"] = Num(1.18),
+            ["boundaryLayers.patchBoundaryLayers.wing.maxFirstLayerThickness"] = Num(5.0e-6, 1e-15),
+            ["boundaryLayers.patchBoundaryLayers.wing.allowDiscontinuity"] = Num(0),
+            ["boundaryLayers.untangleLayers"] = Num(1),
+            ["boundaryLayers.optimiseLayer"] = Num(1),
+            ["boundaryLayers.optimisationParameters.nSmoothNormals"] = Num(5),
+            ["boundaryLayers.optimisationParameters.maxNumIterations"] = Num(10),
+            ["boundaryLayers.optimisationParameters.featureSizeFactor"] = Num(0.3),
+            ["boundaryLayers.optimisationParameters.recalculateNormals"] = Num(1),
+            ["boundaryLayers.optimisationParameters.relThicknessTol"] = Num(0.1),
+            ["renameBoundary.newPatchNames.wing.newName"] = Str("wing"),
+            ["renameBoundary.newPatchNames.wing.type"] = Str("wall"),
+            ["renameBoundary.newPatchNames.symmetry.newName"] = Str("symmetry"),
+            ["renameBoundary.newPatchNames.symmetry.type"] = Str("symmetry"),
+            ["renameBoundary.newPatchNames.farfield.newName"] = Str("farfield"),
+            ["renameBoundary.newPatchNames.farfield.type"] = Str("patch")
+        };
+
+        var c2Expected = new Dictionary<string, ExpectedDictEntry>(c1Expected, StringComparer.Ordinal)
+        {
+            ["localRefinement.wing.cellSize"] = Num(0.00078125),
+            ["localRefinement.wing.refinementThickness"] = Num(0.002),
+            ["boundaryLayers.patchBoundaryLayers.wing.allowDiscontinuity"] = Num(1),
+            ["boundaryLayers.optimisationParameters.maxNumIterations"] = Num(15),
+            ["boundaryLayers.optimisationParameters.featureSizeFactor"] = Num(0.8),
+            ["boundaryLayers.optimisationParameters.relThicknessTol"] = Num(0.25)
+        };
+
+        if (teBoxExpected.Count != 5)
+            throw new InvalidOperationException($"Expected 5 TE boxes in fixed-table check, got {teBoxExpected.Count}.");
+        for (int k = 0; k < 5; k++)
+        {
+            var tb = teBoxExpected[k];
+            AssertEq($"teBoxes[{k}].name", $"te_{k}", tb.Name);
+            if (!(tb.Lx > 0.0 && tb.Ly > 0.0 && tb.Lz > 0.0) || tb.Centre[1] - 0.5 * tb.Ly < -1e-12)
+                throw new InvalidOperationException($"TE box {tb.Name} has invalid positive/fluid bounds.");
+            string p = $"objectRefinements.{tb.Name}";
+            c2Expected[$"{p}.type"] = Str("box");
+            c2Expected[$"{p}.additionalRefinementLevels"] = Num(8);
+            c2Expected[$"{p}.centre"] = Vec(tb.Centre[0], tb.Centre[1], tb.Centre[2]);
+            c2Expected[$"{p}.lengthX"] = Num(tb.Lx);
+            c2Expected[$"{p}.lengthY"] = Num(tb.Ly);
+            c2Expected[$"{p}.lengthZ"] = Num(tb.Lz);
+        }
+
+        AssertDictMatchesFixedTable("C1 system/meshDict", c1MeshDict, c1Expected);
+        AssertDictMatchesFixedTable("C2 system/meshDict", c2MeshDict, c2Expected);
+    }
+
+    private static void AssertDictMatchesFixedTable(
+        string label,
+        string meshDictText,
+        IReadOnlyDictionary<string, ExpectedDictEntry> expected)
+    {
+        var actual = FlattenFoamDict(meshDictText, label);
+        var missing = expected.Keys.Where(k => !actual.ContainsKey(k)).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        var extra = actual.Keys.Where(k => !expected.ContainsKey(k)).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        if (missing.Length > 0 || extra.Length > 0)
+            throw new InvalidOperationException(
+                $"{label} key set differs from protocol fixed table (missing=[{string.Join(", ", missing)}], extra=[{string.Join(", ", extra)}]).");
+
+        foreach (var (path, exp) in expected)
+        {
+            var toks = actual[path];
+            if (exp.ExactToken is not null)
+            {
+                if (toks.Count != 1 || !string.Equals(toks[0], exp.ExactToken, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"{label} '{path}': expected '{exp.ExactToken}', got '{string.Join(' ', toks)}'.");
+            }
+            else if (exp.NumericValue is double expNum)
+            {
+                if (toks.Count != 1 || !double.TryParse(toks[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double actNum) || !double.IsFinite(actNum))
+                    throw new InvalidOperationException($"{label} '{path}': expected numeric {expNum:G17}, got '{string.Join(' ', toks)}'.");
+                if (Math.Abs(actNum - expNum) > exp.Tolerance)
+                    throw new InvalidOperationException($"{label} '{path}': expected {expNum:G17}, got {actNum:G17}.");
+            }
+            else if (exp.VectorValue is double[] expVec)
+            {
+                if (toks.Count != 5 || toks[0] != "(" || toks[4] != ")")
+                    throw new InvalidOperationException($"{label} '{path}': expected 3-vector '(x y z)', got '{string.Join(' ', toks)}'.");
+                for (int i = 0; i < 3; i++)
+                {
+                    if (!double.TryParse(toks[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double actC) || !double.IsFinite(actC) || Math.Abs(actC - expVec[i]) > exp.Tolerance)
+                        throw new InvalidOperationException($"{label} '{path}'[{i}]: expected {expVec[i]:G17}, got '{toks[i + 1]}'.");
+                }
+            }
+        }
+    }
+
+    private static Dictionary<string, List<string>> FlattenFoamDict(string text, string label)
+    {
+        var tokens = new List<string>();
+        int i = 0, n = text.Length;
+        while (i < n)
+        {
+            char c = text[i];
+            if (char.IsWhiteSpace(c)) { i++; continue; }
+            if (c == '/' && i + 1 < n && text[i + 1] == '/') { while (i < n && text[i] != '\n') i++; continue; }
+            if (c == '/' && i + 1 < n && text[i + 1] == '*') { i += 2; while (i + 1 < n && !(text[i] == '*' && text[i + 1] == '/')) i++; i = Math.Min(n, i + 2); continue; }
+            if (c is '{' or '}' or ';' or '(' or ')') { tokens.Add(c.ToString()); i++; continue; }
+            if (c == '"')
+            {
+                int s = i++;
+                while (i < n && text[i] != '"') i += (text[i] == '\\' && i + 1 < n) ? 2 : 1;
+                if (i >= n) throw new InvalidOperationException($"{label}: unterminated string literal.");
+                tokens.Add(text[s..++i]);
+                continue;
+            }
+            int st = i;
+            while (i < n && !char.IsWhiteSpace(text[i]) && text[i] is not ('{' or '}' or ';' or '(' or ')' or '"'))
+            {
+                if (text[i] == '/' && i + 1 < n && (text[i + 1] == '/' || text[i + 1] == '*')) break;
+                i++;
+            }
+            tokens.Add(text[st..i]);
+        }
+
+        var flat = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        int pos = 0;
+        void Walk(string prefix, bool isRoot)
+        {
+            while (pos < tokens.Count)
+            {
+                string tok = tokens[pos];
+                if (tok == "}")
+                {
+                    if (isRoot) throw new InvalidOperationException($"{label}: unexpected '}}' at root.");
+                    pos++;
+                    return;
+                }
+                string key = tok;
+                string fullKey = prefix.Length == 0 ? key : $"{prefix}.{key}";
+                pos++;
+                if (pos >= tokens.Count) throw new InvalidOperationException($"{label}: EOF after '{fullKey}'.");
+                if (tokens[pos] == "{")
+                {
+                    pos++;
+                    Walk(fullKey, isRoot: false);
+                }
+                else
+                {
+                    var vals = new List<string>();
+                    int depth = 0;
+                    while (pos < tokens.Count)
+                    {
+                        string v = tokens[pos++];
+                        if (v == "(") depth++;
+                        else if (v == ")") depth--;
+                        else if (v == ";" && depth == 0) break;
+                        vals.Add(v);
+                    }
+                    if (depth != 0 || vals.Count == 0 || !flat.TryAdd(fullKey, vals))
+                        throw new InvalidOperationException($"{label}: malformed or duplicate key '{fullKey}'.");
+                }
+            }
+            if (!isRoot) throw new InvalidOperationException($"{label}: unclosed '{{' in '{prefix}'.");
+        }
+        Walk("", isRoot: true);
+        return flat;
     }
 
     private static SortedDictionary<string, string> ReadCaseTextFiles(string dir)
