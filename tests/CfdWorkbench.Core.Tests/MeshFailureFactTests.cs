@@ -70,7 +70,7 @@ public class MeshFailureFactTests
     public void ThePlaceOfAFailure_IsTheOneOfTheFamilysTable()
     {
         var stop = TestContext.Current.CancellationToken;
-        string[][] table = [.. File.ReadLines(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "wing-family", "table.tsv")).Select(l => l.Split('\t'))];
+        string[][] table = [.. File.ReadAllText(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "wing-family", "table.tsv")).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t'))];
         string[] row = table.Single(l => l[1] == "recipe-Tapered" && l[2] == "1.40");
         string Cell(string column) => row[Array.IndexOf(table[0], column)];
         byte[] source = WingFamily.All().Single(w => w.Name == "recipe-Tapered").Source();

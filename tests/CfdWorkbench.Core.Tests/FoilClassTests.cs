@@ -17,7 +17,7 @@ public class FoilClassTests
 
     private static Dictionary<string, string[]> Table()
     {
-        string[][] lines = [.. File.ReadAllLines(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "foil-classes", "classes.tsv")).Select(l => l.Split('\t'))];
+        string[][] lines = [.. File.ReadAllText(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "foil-classes", "classes.tsv")).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t'))];
         Assert.Equal(["set", "wing", "class", "also", "recommended", "today", "slope", "face_share", "tightest_turn_mm", "tc_min", "tc_max", "tip_chord_mm", "front_angle_deg", "front_corner_deg"], lines[0]);
         return lines.Skip(1).ToDictionary(l => l[1], StringComparer.Ordinal);
     }
