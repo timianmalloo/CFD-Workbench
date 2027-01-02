@@ -9651,7 +9651,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ef8bde923d35f29297467c73209ed8cb8f89c5f31be0d02ed2ed189e0fa28b43"
+      "sourceSha256": "05351238476ee2d6eb4f01c91762926c99174ec5319d2375bca243b2ae1771d5"
     },
     {
       "id": "examples-foildsl",
@@ -9687,6 +9687,55 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "790d1260faea480f213a19882fd77808c8803c32c917d9b265077592b50e2111"
+    },
+    {
+      "id": "forensic-catchup-2027-01-02",
+      "path": "docs/reviews/forensic-catchup-2027-01-02.md",
+      "title": "Overnight Forensic Catch-Up & Dream Consolidation (main bb19885b2, 2027-01-02)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-02-02",
+      "reviewSuggested": [],
+      "summary": "Read-only forensic catch-up of overnight CFD-Workbench progress (a0a1b5559..bb19885b2, 88 local worktrees, Rulings 455–466, 30 live AGY runs), dream consolidation (drm-0002), and audit of local ai-forward (origin/main already at revision 126). Updates the Dec 30 / Jan 1 AGY reliability assessment and feeds the unified ai-forward (rev 127) + CFD-Workbench remediation plan.",
+      "tags": [
+        "forensic-review",
+        "dream",
+        "antigravity",
+        "gemini",
+        "ai-forward",
+        "coordination",
+        "wave-9"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8232ef151bb7a3049b15be728732a5730f5464cc02af9dbba8fbecc51c55a327"
     },
     {
       "id": "forensic-review-rev1",
@@ -21011,6 +21060,58 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "73bfd7eb3a114361788e9de515998177157f32f80265d63157faea07b40a3ea3"
+    },
+    {
+      "id": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02",
+      "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md",
+      "title": "Unified Remediation Plan: AI-Forward (Rev 127) & CFD-Workbench — Closing the Antigravity/Gemini Orchestrator Parity Gap",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "planning",
+      "reviewBy": "2027-02-02",
+      "reviewSuggested": [],
+      "summary": "Complete, phased remediation plan to bring Antigravity (AGY) + Gemini to operational parity with Claude Code as Orchestrator and Coordinator. Integrates the Dec 30 forensic audit, live AGY 1.6.7 hook introspection, overnight 2027-01-01/02 CFD-Workbench evidence (88 worktrees, 30 AGY runs, Rulings 455–466), and accepted drm-0002 dream recommendations. Phase 1 fixes ai-forward (rev 127 from origin/main rev 126); Phase 2 updates and enables mechanical gates in CFD-Workbench; Phase 3 defines the falsifiable switch-back graduation gate.",
+      "tags": [
+        "ai-forward",
+        "antigravity",
+        "gemini",
+        "coordination",
+        "hooks",
+        "dream",
+        "harness-evals",
+        "cfd-workbench"
+      ],
+      "links": [
+        {
+          "to": "forensic-catchup-2027-01-02",
+          "rel": "depends-on"
+        },
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "8. Execution Graph & Cost/Span Summary",
+          "mermaid": "flowchart TD\n    S0[\"Step 0: Branch ai-forward off origin/main (72e3488, rev 126)\"]\n    W1[\"W1: AGY Hooks + agy.v1.md/grok.v1.md<br/>(T2, Reasoning + Mechanics)\"]\n    W2[\"W2: AGY Telemetry, Void-Run & Context Breaker<br/>(T2, Reasoning + Mechanics)\"]\n    W3[\"W3: Cross-Vendor Dispatch, Precommit & Citation Gate<br/>(T2, Reasoning + Mechanics)\"]\n    W4[\"W4: Dream Loop, Docs-Graph Headroom & Per-Host Eval<br/>(T2, Reasoning + Mechanics)\"]\n    W5[\"W5: sync-pack, Rev 127 Bump, verify-bundle + Live Evals<br/>(T0/T1, Gate + Cross-Vendor Review)\"]\n    C1[\"C1: CFD-Workbench /updatepack (125 -> 127)<br/>(T1, Mechanics)\"]\n    C2[\"C2: Enable join.json load_bearing, check-docs, arch-docs, prove.py<br/>(T1, Reasoning + Mechanics)\"]\n    C3[\"C3: Live /harness-evals Receipts in CFD-Workbench<br/>(T0, Live Gate)\"]\n    C4[\"C4: Overnight Worktree Hygiene & Active-Wave Handoff<br/>(T1, Mechanics)\"]\n    G3[\"Phase 3: 2-Track AGY Coordinator Graduation Wave<br/>(T2, Cross-Vendor Pilot)\"]\n\n    S0 --> W1\n    S0 --> W2\n    S0 --> W3\n    S0 --> W4\n    W1 --> W5\n    W2 --> W5\n    W3 --> W5\n    W4 --> W5\n    W5 --> C1\n    C1 --> C2\n    C2 --> C3\n    C1 --> C4\n    C3 --> G3\n    C4 --> G3"
+        }
+      ],
+      "sourceSha256": "b7e72aa3e02967a644211759b66eaf97f9f7c53762623b761cbc64f7a4187a02"
     },
     {
       "id": "plan-f1-rescope-r237",
@@ -38861,6 +38962,13 @@ window.DOCS_INDEX = {
       "description": "Open an interactive knowledge artifact."
     },
     {
+      "id": "surface-dreams-drm-0002-index",
+      "path": "docs/dreams/drm-0002/index.html",
+      "title": "Dream Review",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact."
+    },
+    {
       "id": "surface-dreams-dreams",
       "path": "docs/dreams/DREAMS.html",
       "title": "Dreams",
@@ -39883,6 +39991,14 @@ window.DOCS_INDEX = {
       "artifactId": "ui-review-studio-solve-and-shell"
     },
     {
+      "id": "surface-plans-ai-forward-and-cfd-workbench-remediation-plan-2027-01-02",
+      "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html",
+      "title": "Unified Remediation Plan: AI-Forward (Rev 127) & CFD-Workbench (2027-01-02)",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02"
+    },
+    {
       "id": "surface-proof-closing-tip-mesh-volume",
       "path": "docs/proof/closing-tip-mesh/volume.html",
       "title": "Volume",
@@ -39947,5 +40063,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "80f92979acda4fee4d463f925c9cde1dc16ac5fb40b4d5e14cdf3c6afc70fd78"
+  "graphSha256": "d3f75ca7ed9342c2546b02068ca97cc5e9993ac4c0a07301a60faacbfa8d16cb"
 };

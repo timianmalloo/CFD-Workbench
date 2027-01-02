@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T10:47:47Z",
+  "generated": "2027-01-02T11:35:35Z",
   "audit": [
     {
       "actor": null,
@@ -64259,6 +64259,47 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T10:31:52Z",
       "duration_seconds": 955.0
+    },
+    {
+      "id": "al-01MBB2486KZ8XYDYQKG9DV9J62",
+      "shortname": "dream-run",
+      "datetime": "2027-01-02T11:21:30Z",
+      "session": "dream-job",
+      "prompt": "dream.py dream-run",
+      "summary": "Dream drm-0002: 9 proposals over last 30 days · 659 audit · 22 change · 5 mitigations · 79 markers",
+      "kind": "script",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/dreams/drm-0002/index.html"
+      ],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MBB2Y16Z1AZD83BEVH0EHCR2",
+      "shortname": "forensic-dream-plan-rev127",
+      "datetime": "2027-01-02T11:35:35Z",
+      "session": "agy-forensic-dream-20270102",
+      "prompt": "Forensic review and dream session of overnight CFD-Workbench + local worktrees, fold Codex Edge Crashpad finding, and produce full plan (MD + HTML opened in Chrome) for ai-forward and CFD-Workbench",
+      "summary": "Completed overnight forensic catch-up (a0a1b5559..bb19885b2, 88 worktrees, 30 AGY runs, Rulings 455-466), ai-forward rev-126 audit, drm-0002 Light+REM (rem-1..rem-9 + p8 accepted), and unified rev-127 + CFD-Workbench remediation plan (MD + HTML).",
+      "kind": "skill",
+      "skill": "forensicreview",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/reviews/forensic-catchup-2027-01-02.md",
+        "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md",
+        "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Forensic overnight catch-up, drm-0002 dream consolidation, and unified ai-forward rev-127 + CFD-Workbench remediation plan in isolated worktree",
+      "done_when": "Catch-up review, REM-enriched drm-0002 + accepted decisions, canonical MD + interactive HTML plan verified green (docs-graph + PII) and opened in Chrome; zero code edits",
+      "tier": "T2",
+      "fan_out": 2
     }
   ],
   "changes": [
