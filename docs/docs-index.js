@@ -13267,7 +13267,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "01133bdd89fe86b4f459869d0254b2b1978d518e7970ddb2ba34017c4768b34f"
+      "sourceSha256": "e8a675a052b759a78f00aac20b14db42e6a1abe07b49e016309dfc699d48fb8b"
     },
     {
       "id": "proposal-mesh-strategy-openfoam-su2",
@@ -40039,5 +40039,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5decd81b16ae2edddecc411ad2b0d2ae3b1533ea86e61b7b9d8427e8e396c142"
+  "graphSha256": "fabefa53634eb5102d24e84ac6afb291b7f5666674865e22b5e76a50d70312e2"
 };

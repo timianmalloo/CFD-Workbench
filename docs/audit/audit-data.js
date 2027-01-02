@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:45:38Z",
+  "generated": "2027-01-02T13:56:38Z",
   "audit": [
     {
       "actor": null,
@@ -64545,6 +64545,38 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "e7345f1035421c37a2f80efdb71242fa176bfef9",
         "short": "e7345f103",
+        "branch": "8w/fr369-heights",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MBBB07EJA6S0B14CM8DAD6F3",
+      "shortname": "FR-369 mended after its reading",
+      "datetime": "2027-01-02T13:56:35Z",
+      "session": "fr369b",
+      "prompt": "Take over FR-369 after the BLOCK of its reader of record: no sentence may give a wrong wing in silence; the check, the steepest slope, /edit height on any wing, the seams to the council, percent first, and tests that see a dropped point.",
+      "summary": "FR-369 mended after the reading of record. Seen red first on the old code: 9 of 14 height facts, 38 sentences among them. The reader takes signs with a blank, typographic and in words, refused curve words, tables and fractions; a contradiction, a range, two gulls or a number that is not understood is asked for instead of a built-in value. The check keeps each close place, judges straight panels by slope, and refuses a named crest it cannot check. The slope limit is exact on the parabola of each piece. /edit height keeps the locks and asks for the one of the root. WingHeightCheck.Misses holds back a repair and a promotion of a council; those two were not seen red on the old code.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/gull-and-polyhedral-height.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Every stated height is built, or the person is told or asked.",
+      "done_when": "The seven points of the order are mended, red first, and the single checks are green.",
+      "tier": "T1",
+      "signals": {
+        "verification_executed": true
+      },
+      "started_at": "2027-01-02T12:59:30Z",
+      "duration_seconds": 3425.0,
+      "git": {
+        "sha": "b3fb1a407fd77006944ef78ee0252053b0fd7b23",
+        "short": "b3fb1a407",
         "branch": "8w/fr369-heights",
         "pushed": null
       }
