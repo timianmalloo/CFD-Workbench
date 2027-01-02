@@ -11,6 +11,7 @@ internal static class SectionsTests
     {
         Check(nameof(Sections_PlaceEqualsSurfaceMidline_Bitwise), Sections_PlaceEqualsSurfaceMidline_Bitwise);
         Check(nameof(Placement_Counters_ExactUnderConcurrentSections), Placement_Counters_ExactUnderConcurrentSections);
+        Check(nameof(Placement_APlacerKeepsWhatBelongsToTheProfile), Placement_APlacerKeepsWhatBelongsToTheProfile);
     }
 
     // FM-2. PlacedCamber is PlacementRule.Place of the Section/Blend camber, so it matches the drawn
@@ -88,6 +89,29 @@ internal static class SectionsTests
             + " expected_channel=" + expectedChannel + " expected_profile=" + expectedProfile);
         Equal(expectedChannel, Placement.ChannelEvaluations);
         Equal(expectedProfile, Placement.ProfileEvaluations);
+    }
+
+    // The measure of a meshed tip asks for some thousand small grids of one foil. Asked of one placer, each has the bits of a call of its own, and
+    // a later one solves the profiles at its own abscissae only: not their thickest place, nor the grid that a blend reads.
+    private static void Placement_APlacerKeepsWhatBelongsToTheProfile()
+    {
+        byte[] source = File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "Fixtures", "m12b2", "blended-peaks.foil"));
+        var placer = new Placement.SectionPlacer(source);
+        var (own, kept) = (0, 0);
+        for (int call = 0; call < 4; call++)
+        {
+            double[] etas = [0.11 * call, 0.5 + 0.1 * call, 1], xs = [0.05 * call, 0.3, 0.9];
+            Placement.ResetEvaluatorCounts();
+            var alone = Placement.PlacedSections(source, etas, xs);
+            own = Placement.ProfileEvaluations;
+            Placement.ResetEvaluatorCounts();
+            var again = placer.PlacedSections(etas, xs, CancellationToken.None);
+            kept = Placement.ProfileEvaluations;
+            for (int s = 0; s < etas.Length; s++)
+                Equal(true, alone[s].Upper.SequenceEqual(again[s].Upper) && alone[s].Lower.SequenceEqual(again[s].Lower) && alone[s].Eta == again[s].Eta && alone[s].Assignment == again[s].Assignment);
+        }
+        Console.WriteLine($"MEASURE placer own={own} kept={kept}");
+        Equal(true, kept > 0 && kept < own / 2);
     }
 
     private static void SameMidline(string path, int stations, int chordSamples)

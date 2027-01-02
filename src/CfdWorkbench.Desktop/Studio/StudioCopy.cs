@@ -84,7 +84,7 @@ public static class StudioCopy
     public const string SlicePresetRoot = "Root";
     public const string SlicePresetPeak = "Peak";
     public const string SlicePresetTip = "Tip";
-    public const string SliceHandlePrefix = "\u21C4 Slice \u03B7";
+    public const string SliceHandlePrefix = "\u2194 Slice \u03B7";
     public const string SliceScrubberLabel = "Slice \u03B7";
 
     // Mandatory preliminary sizing and inferred bend-twist coupling disclosures (Ruling 329 D1)
@@ -534,6 +534,9 @@ public static class StudioCopy
 
     public const string WingPromoteNoController =
         "No active workbench session is available for promotion."; // COPY-1592
+
+    /// <summary>COPY-2661: the wing table's state line while the open wing is one that was taken from it.</summary>
+    public static string WingTableTaken(string slug) => $"{slug} is your open wing now. Rerun screening before you promote another.";
 
     public static string WingPromoteAlreadyActive(string slug) =>
         $"Candidate '{slug}' matches the active wing geometry; no new revision was needed."; // COPY-1593

@@ -235,6 +235,11 @@ public partial class StudioWorkspaceView
         source.BriefBlake3 == activeWingBrief?.BriefBlake3 && source.BriefBlake3 == report.BriefBlake3 &&
         source.BriefBlake3 == report.Brief.BriefBlake3 && source.Seed == report.Seed;
 
+    /// <summary>The wing of the table that is the open wing, for the brief that the table answers; null for any other wing or brief.</summary>
+    private string? TakenFromTable() =>
+        activeWingGoalSeek is { } report && report.BriefBlake3 == activeWingBrief?.BriefBlake3 && controller?.Inspection?.Authored.Binding.SurfaceHash is { } open
+            ? report.Candidates.FirstOrDefault(c => c.Feasible && c.SurfaceHash == open)?.CandidateSlug : null;
+
     private void SetWingReport(WingGoalSeekReport? report, WingSource? source, CouncilConvergenceCard? card = null)
     {
         if (wingPane is { } old)
@@ -264,7 +269,7 @@ public partial class StudioWorkspaceView
         };
         pane.Rerun.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(source.Command);
         BindWingActions(report, source, pane, card);
-        WatchWingRevision(pane, () => pane.SetCurrent(ReferenceEquals(wingPane, pane) && WingIsCurrent()));
+        WatchWingRevision(pane, () => pane.SetCurrent(ReferenceEquals(wingPane, pane) && WingIsCurrent(), ReferenceEquals(wingPane, pane) ? TakenFromTable() : null));
         if (StreamItemsPanel.Children.LastOrDefault() is StackPanel receipt) receipt.Children.Add(pane);
         else CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, pane);
     }

@@ -341,6 +341,8 @@ internal static class StudioRecipeSizeTests
         WaitIdle();
         studio.OnCommandExecuted = null;
         Require(promoted.MutatedGeometry && controller.ActiveSession.Snapshot().Source.AsSpan().SequenceEqual(source), "the open wing is another one: " + promoted.ReceiptLine);
+        string table = Texts(pane);
+        Require(table.Contains(wing!.CandidateSlug + " is your open wing now. Rerun screening before you promote another.", StringComparison.Ordinal) && !table.Contains("Out of date", StringComparison.Ordinal), table);
 
         Require(Wait(studio.ExecuteCommandAsync("/verdict --offline")).Succeeded, "the verdict");
         WaitIdle();
@@ -355,14 +357,18 @@ internal static class StudioRecipeSizeTests
         Picture(studio, name + "-3d");
 
         // Before a person starts a solve: no mesher of the app keeps the closing tip of the ellipse, and the setup and its button say how far off it would be.
-        // The gull alone keeps its cut tip; its comparison takes minutes (a row), and the setup says meanwhile that it is comparing.
+        // The gull alone keeps its cut tip, and the setup stands as it was once the comparison has ended.
         Wait(studio.ExecuteCommandAsync("/solve"));
         Wait(studio.ExecuteCommandAsync("15 kn, at 3 degrees, 45 cm deep, salt water at 15 C"));
-        if (ellipse)
+        Require(studio.FindControl<TextBlock>("Stage2QuestionText")!.Text == CfdWorkbench.Core.CfdRun.WingShapeCopy.Measuring, "nothing says that the tip is being compared: " + studio.FindControl<TextBlock>("Stage2QuestionText")!.Text);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        DesktopChecks.PumpToCompletion(controller.MeasureTipAsync(), "the measure of the meshed tip", TimeSpan.FromSeconds(90));
+        Console.WriteLine($"INFO words {name} the tip was compared in {clock.Elapsed.TotalSeconds:0.0} s");
+        WaitIdle();
+        string setup = studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!, start = (string)studio.FindControl<Button>("Stage2ConfirmRunButton")!.Content!;
+        if (!ellipse) Require(controller.TipShape is not null && controller.SquaredTip is null && setup.StartsWith("Simulation setup is complete. Click Confirm", StringComparison.Ordinal) && start == "Confirm & start solve", setup + " | " + start);
+        else
         {
-            DesktopChecks.PumpToCompletion(controller.MeasureTipAsync(), "the measure of the meshed tip", TimeSpan.FromSeconds(90));
-            WaitIdle();
-            string setup = studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!, start = (string)studio.FindControl<Button>("Stage2ConfirmRunButton")!.Content!;
             Require(setup.Contains("The mesh would square off this tip, 8.7 mm from your design, so the result is for another shape.", StringComparison.Ordinal) && start == "Solve with a squared tip, 8.7 mm from your design", setup + " | " + start);
         }
 

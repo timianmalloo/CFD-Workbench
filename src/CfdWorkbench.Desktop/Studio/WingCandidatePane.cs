@@ -31,7 +31,7 @@ internal sealed class WingCandidatePane : StackPanel
     private readonly StackPanel evidence = new();
     private readonly Button inspect = ActionButton("Preview");
     private CancellationTokenSource? pending;
-    private bool? current;
+    private (bool Current, string? Taken)? current;
     private bool sorted;
     private UnitPreferences units;
     private readonly StudioLocalLoad? load;
@@ -100,13 +100,15 @@ internal sealed class WingCandidatePane : StackPanel
 
     internal void RevealResults() => candidates.BringIntoView();
 
-    internal void SetCurrent(bool value)
+    /// <param name="taken">The wing of this table that is open now, when that alone is why the table is out of date.</param>
+    internal void SetCurrent(bool value, string? taken = null)
     {
-        if (current == value) return;
-        current = value;
+        if (current == (value, taken)) return;
+        current = (value, taken);
         if (NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary"))
             primary.IsEnabled = value;
-        state.Text = !value ? "Out of date — wing or brief changed. Rerun before promoting."
+        state.Text = !value && taken is not null ? StudioCopy.WingTableTaken(taken)
+            : !value ? "Out of date — wing or brief changed. Rerun before promoting."
             : report.Candidates.Any(c => c.Feasible) ? "Up / Down to select · Enter to preview"
             : report.Candidates.Any(IsNotDecided) ? StudioCopy.CouncilNothingOffered
             : "No feasible wings. Review the guards and revise the brief.";
@@ -202,12 +204,12 @@ internal sealed class WingCandidatePane : StackPanel
         evidence.Children.Clear();
         delta.Text = "";
         detail.Text = "";
-        inspect.IsEnabled = current == true && Selected is { Feasible: true };
+        inspect.IsEnabled = current is { Current: true } && Selected is { Feasible: true };
         if (Selected is not { } c) return;
         // A wing that misses a stated speed is promoted by a button that names it, and one outside a constraint by none (Rulings 426 and 428).
         double[] unmet = UnmetSpeeds(c);
         Promote.Content = unmet.Length > 0 && c.Misses < 2 ? StudioCopy.WingPromoteAlthough(string.Join(" and ", unmet.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture))) + " kn") + (c.TipStrips is null ? "" : " and " + StudioCopy.WingTipNotJudged) : c.TipStrips is not null && c.Misses < 2 ? StudioCopy.WingPromoteTip : "Promote";
-        if (c.Feasible && NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary")) primary.IsEnabled = current == true && unmet.Length == 0 && c.Misses < 2 && c.TipStrips is null;
+        if (c.Feasible && NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary")) primary.IsEnabled = current is { Current: true } && unmet.Length == 0 && c.Misses < 2 && c.TipStrips is null;
         string warnings = string.Join(" ", c.GuardVerdict.Warnings.Where(w => !w.StartsWith("Suction-peak air-dam", StringComparison.Ordinal)).Select(w => WingUserText(w, "Screening warning.")));
         string rules = string.Join(" · ", c.RuleCitations.Select(r => r.Title));
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +

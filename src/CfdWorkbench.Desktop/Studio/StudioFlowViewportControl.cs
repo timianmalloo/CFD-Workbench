@@ -62,7 +62,7 @@ public sealed record StudioViewportRenderStats(
 /// Renders <see cref="FlowArtifactBundle"/> surface fields on Crameri <c>vik</c> / <c>batlow</c> ramps,
 /// steady/animated 3D streamlines, helical tip-vortex ribbons, the <c>2g</c> deflected beam ghost overlay
 /// with mandatory Ruling 329 D1 disclosures, clickable causality <see cref="FlowHotspotPin"/> callouts,
-/// and a directly draggable 3D spanwise cutting plane (<c>⇄ Slice η</c>).
+/// and a directly draggable 3D spanwise cutting plane (<c>↔ Slice η</c>).
 /// Declares zero C# <c>event</c> members; all notifications use <c>Action&lt;...&gt;?</c> callbacks.
 /// </summary>
 public sealed class StudioFlowViewportControl : Control
@@ -412,6 +412,18 @@ public sealed class StudioFlowViewportControl : Control
 
     /// <summary>The captions, callouts and legend of the last frame, for a check of what it says.</summary>
     internal IReadOnlyList<string> LastDrawnText => Volatile.Read(ref lastDrawnText);
+
+    /// <summary>A caption broken at its spaces into lines of at most the width; a word that is wider stands alone.</summary>
+    internal static List<string> CaptionLines(string text, float width, SKPaint paint)
+    {
+        var lines = new List<string>();
+        foreach (string word in text.Split(' '))
+        {
+            if (lines.Count > 0 && paint.MeasureText(lines[^1] + " " + word) <= width) lines[^1] += " " + word;
+            else lines.Add(word);
+        }
+        return lines;
+    }
 
     private static string[] DrawnText(ViewportFrameDrawData d) =>
         new[] { d.ProvenanceTierBadge, d.PresetHudSummary, d.FlowFieldCaption, d.ColorbarCaption, d.StreamlineCaption, d.DeflectionCaption, d.StatusBanner, d.SlicePillLabel }
@@ -1357,7 +1369,7 @@ public sealed class StudioFlowViewportControl : Control
                 stiff.TwoG.TipTwistDeg);
         }
 
-        // 6. Interactive 3D spanwise cutting plane (⇄ Slice η) + grip handle
+        // 6. Interactive 3D spanwise cutting plane (↔ Slice η) + grip handle
         SliceHitGeometry? sliceHit = null;
         SKPoint[]? sliceQuad = null;
         SKPoint[]? sliceRailSegments = null;
@@ -4189,7 +4201,7 @@ public sealed class StudioFlowViewportControl : Control
                 canvas.DrawPoints(SKPointMode.Lines, d.DeflectionGhostSegments, ghostPaint);
             }
 
-            // 7. Translucent 3D spanwise cutting plane (⇄ Slice η) + grip handle pill
+            // 7. Translucent 3D spanwise cutting plane (↔ Slice η) + grip handle pill
             if (d.SliceQuad is { Length: 4 } quad && pal.Station is { } stCol)
             {
                 using var quadPath = new SKPath();
@@ -4438,15 +4450,24 @@ public sealed class StudioFlowViewportControl : Control
             {
                 using var tfNote = SKTypeface.FromFamilyName(d.PropFontName, SKFontStyle.Normal);
                 using var notePaint = new SKPaint { IsAntialias = true, Color = noteCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfNote };
-                canvas.DrawText(d.FlowFieldCaption, 14f, bottomCursorY, notePaint);
-                bottomCursorY -= Math.Max(18f, d.FontSize + 7f);
+                DrawCaption(d.FlowFieldCaption, notePaint);
             }
             if (d.DeflectionCaption is not null && pal.Mute is { } capCol)
             {
                 using var tfCap = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
                 using var capPaint = new SKPaint { IsAntialias = true, Color = capCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfCap };
-                canvas.DrawText(d.DeflectionCaption, 14f, bottomCursorY, capPaint);
-                bottomCursorY -= Math.Max(18f, d.FontSize + 7f);
+                DrawCaption(d.DeflectionCaption, capPaint);
+            }
+
+            // A caption that is wider than the view goes on in a line below; the last line stands at the cursor.
+            void DrawCaption(string text, SKPaint paint)
+            {
+                var lines = CaptionLines(text, (float)rect.Width - 28f, paint);
+                for (int i = lines.Count - 1; i >= 0; i--)
+                {
+                    canvas.DrawText(lines[i], 14f, bottomCursorY, paint);
+                    bottomCursorY -= Math.Max(18f, d.FontSize + 7f);
+                }
             }
 
             if (d.ColorbarCaption is not null && pal.Mute is { } barTxtCol)

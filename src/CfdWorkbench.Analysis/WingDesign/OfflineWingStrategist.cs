@@ -351,6 +351,7 @@ public sealed class OfflineWingStrategist
     /// <summary>The name of the wing that the words for a sheared ellipse bring.</summary>
     public const string ShearedEllipseSlug = "sheared-ellipse-carve";
 
+    // The arch angle of -4.6 degrees puts the tips 8 % of the half span below the root. The human chose it as the default (2027-01-01).
     private static readonly ArchetypeBlueprint ShearedEllipseWing = new(
         "Sheared Ellipse Carve",
         "Elliptical chords on a near-straight trailing edge, so that the leading edge alone sweeps back in a curve, with a small rounded tip and drooped tips.",
