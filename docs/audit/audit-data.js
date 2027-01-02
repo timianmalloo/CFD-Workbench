@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T03:05:52Z",
+  "generated": "2027-01-02T05:11:04Z",
   "audit": [
     {
       "actor": null,
@@ -63405,6 +63405,33 @@ window.AUDIT_DATA = {
         "branch": "w9/m3-one-mesh",
         "pushed": null
       }
+    },
+    {
+      "id": "al-01MBACXYS73FB55MNR2AKBWBVK",
+      "shortname": "w9-m3-design",
+      "datetime": "2027-01-02T05:11:04Z",
+      "session": "opus-coord-0101",
+      "prompt": "the join of w9/m3-one-mesh into main",
+      "summary": "The page of M3, its six slices, each with a red test first, and Amendment 2 of ADR-0014 as a PROPOSED text: the product starts SU2 behind the same guards as OpenFOAM, which stays the default. No product code; both refusals to start SU2 stand. recount_seconds=0 (docs_only=True) author_model=not recorded review_model=not recorded.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 456 and 458: the Owner accepts the amendment by the procedure of Ruling 387 once this text is on main.",
+      "done_when": "Author Codex GPT-6.3 Astra; read by Claude Opus 5.6 as the CFD lens (GO WITH CONDITIONS, taken in) and as the Security lens (design veto cleared at f6036a2a8 with conditions that stand in the text); text of the amendment as the Owner asked for it.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2027-01-02T04:47:36Z",
+      "duration_seconds": 1408.0
     }
   ],
   "changes": [
@@ -70021,6 +70048,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBA3713ZPKGJ2VWAE4MN0173",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA7JT9N83GNTDPV46GTGV9Q",
+      "ts": "2027-01-02T03:37:36Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA7JT7TRG3DW39SHCQSWPRR",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA7K0RP8CNHA9JWT7XEEFCX",
+      "ts": "2027-01-02T03:37:42Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA7JT7TRG3DW39SHCQSWPRR",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA7K2GMDH6N6ZPA7NWC6FB8",
+      "ts": "2027-01-02T03:37:44Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA7K2F83YM3ED0RV7821FMJ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA7KB55Y3VYWT709MM5PS2Q",
+      "ts": "2027-01-02T03:37:53Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA7K2F83YM3ED0RV7821FMJ",
       "session": "fable-owner-0101"
     }
   ]
