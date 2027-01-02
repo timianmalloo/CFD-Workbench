@@ -20,7 +20,7 @@ summary: "Security cleared Amendment 2 and slices 2–6 for coding with conditio
 
 # M3 implementation plan
 
-**Proposed.** Ruling 456 ends the band-first order. The Coordinator logs both directions before code relies on them. The Owner decides [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) after its final text reaches main. Under Ruling 387 D1, prepare a separate docs-only status, view and index change then. Check the ruling text with the ADR status gate. Check the combined result with check-docs before the ruling and change reach main together.
+**Accepted by Ruling 461.** Ruling 456 ends the band-first order. The Coordinator logs both directions before code relies on them. The Owner accepted [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) under Ruling 387 D1.
 
 **Security verdict** at `f6036a2a8` — **PASS WITH CONDITIONS**. Security cleared its design veto for Amendment 2 and slices 2–6. This authorises coding only. Keep both the pipeline and local substrate refusals through slices 2–4. During those slices the product may start SU2 only for slice 4's fixed smoke test.
 

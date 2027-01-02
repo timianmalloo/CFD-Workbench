@@ -38,7 +38,12 @@ public sealed class SetupFactStore
     /// <summary>The one write to the disk; a check puts a full disk here.</summary>
     public Action<string, byte[]> Write { get; set; } = static (path, bytes) =>
     {
-        using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete);
+        if (fs.Length > 0)
+        {
+            fs.Seek(-1, SeekOrigin.End);
+            if (fs.ReadByte() != '\n') fs.WriteByte((byte)'\n');
+        }
         fs.Write(bytes, 0, bytes.Length);
         fs.Flush(flushToDisk: true);
     };
@@ -67,7 +72,7 @@ public sealed class SetupFactStore
         if (!File.Exists(filePath)) return [];
 
         var list = new List<SetupFactEnvelope>();
-        using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var fs = OpenRead();
         using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         string? line;
         while ((line = reader.ReadLine()) is not null)
@@ -85,6 +90,8 @@ public sealed class SetupFactStore
         }
         return list;
     }
+
+    internal FileStream OpenRead() => new(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>
     /// On relaunch: closes any open <see cref="StepOutcome.Started"/> attempt as <see cref="StepOutcome.Interrupted"/>
