@@ -455,7 +455,9 @@ internal static class CfdHarvesterTests
         File.WriteAllText(path, "Inner_Iter,rms[P],CL,CD,CMy,CMy\n" + HistoryRow);
         AssertContractErrorContains("CFD-HARVEST-COLUMNS", "history.csv", () => Harvest(dir, model));
         var section = model with { Mesh = model.EffectiveMesh with { Mesher = MeshGenerator.SectionCGrid } };
-        AssertContractErrorContains("CFD-BACKEND-UNSUPPORTED", "section", () => Harvest(dir, section));
+        // Use the wing's hash. Hashing the mesher-only section would reject it before the harvester sees it.
+        AssertContractErrorContains("CFD-BACKEND-UNSUPPORTED", "section", () =>
+            CfdOutputHarvester.HarvestSu2(dir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), section));
     });
 
     private const int HistoryLimit = 16 * 1024 * 1024;

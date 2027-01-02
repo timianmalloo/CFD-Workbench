@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T03:47:41Z",
+  "generated": "2027-01-02T04:25:39Z",
   "audit": [
     {
       "actor": null,
@@ -63544,6 +63544,28 @@ window.AUDIT_DATA = {
       "done_when": "Supply the changes and counterexamples with predicted failures. Leave both start refusals in place and execution to the Coordinator.",
       "started_at": "2027-01-02T03:35:02Z",
       "duration_seconds": 759.0
+    },
+    {
+      "id": "al-01MBAAASG6EJ6NQ0MKHQTJB0ZM",
+      "shortname": "optimize-graph-m3-s3-fixes",
+      "datetime": "2027-01-02T04:25:39Z",
+      "session": "m3-s3-fixes",
+      "prompt": "# M3 slice 3: two faults that the whole test run found (author: Codex CLI, GPT-6.3 Astra)\n\nYou work in this checkout only (branch w9/m3-slice3, clean). All else was green on x64 and ARM64.\n1. An Analysis check fails: \"expected CFD-BACKEND-UNSUPPORTED; actual CFD-CASE-SECTION\": a request to RUN an SU2 section now meets the emitter's new refusal before the refusal to start SU2. The refusal to start SU2 must come first and unchanged (Ruling 456, the Security lens); find the place in CfdCasePipelineService.cs where the case is emitted before the backend is judged, and judge the backend first. Do not change what the check expects.\n2. `AppRecord_ProductCodes_AreThoseOfTheSource`: add CFD-HARVEST-SIZE, and any other code that your change added, to src/CfdWorkbench.Persistence/AppRecordCodes.cs in its order.\nLook once whether any other path emits an SU2 case before the backend is judged. No commit, no push, nothing heavy, no sub-agents. Answer in under 80 words with file and line.",
+      "summary": "Planned and completed one serial pass through reproduction, correction and focused verification. The pipeline already refuses SU2 before emission. The fixture hashed an incomplete section before calling the harvester. Pass the existing wing hash so the harvester checks the section. Added only CFD-HARVEST-SIZE. Both failures reproduced and both checks plus the no-launch check passed on ARM64. No full run requested.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Preserve the SU2 launch refusal and register missing product codes.",
+      "done_when": "Both failing checks pass with unchanged expectations and emission paths have been reviewed once.",
+      "tier": "T0",
+      "fan_out": 1,
+      "started_at": "2027-01-02T04:22:30Z",
+      "duration_seconds": 189.0
     }
   ],
   "changes": [
