@@ -5300,6 +5300,60 @@ window.DOCS_INDEX = {
       "sourceSha256": "5a50dff048ce9b40fc3e1557e99026d4ed9e73d2e9c837f94da76dc8e524f757"
     },
     {
+      "id": "design-failure-card-ranking",
+      "path": "docs/design/failure-card-ranking.md",
+      "title": "Ranking the actions on a failed-mesh card",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M1",
+      "phase": "Wave 9 · step M1, last part (rev 2)",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Opt-in single BYOK call ordering a failed-mesh card's offered action IDs with one closed per-action reason ID rendered locally from allow-listed typed facts, unpriced-model refusal, and baseline-gated evaluation.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "mesh-gate",
+        "resilience",
+        "assistant",
+        "byok",
+        "fr-374",
+        "fr-375"
+      ],
+      "links": [
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "design-foil-classes",
+          "rel": "refines"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-foil-classes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1b5dc875a34c0dba641bb5c0459cf1644d89c8506a68d061a2e1da12af2d409d"
+    },
+    {
       "id": "design-foil-classes",
       "path": "docs/design/foil-classes.md",
       "title": "The class of a foil, and the card after a failed mesh",
@@ -7299,6 +7353,50 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e2491382beeca18aba92f0b7f5838cd32200d988bd83daa674843ffb18f2707f"
+    },
+    {
+      "id": "design-third-tip-layout",
+      "path": "docs/design/third-tip-layout.md",
+      "title": "A third block layout for cut tips and rounded caps",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m6-third",
+      "phase": "Wave 9, M6, mesh strategy step 6",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Try a ring around the cut face inside the closing-tip blocks. Three frozen drawings test the corner, the original Bell and the cap. A plain wing must keep every node.",
+      "tags": [
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "mesh-gate",
+        "openfoam",
+        "su2"
+      ],
+      "links": [
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-m3-one-mesh",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "6df7631bb752841279ac6f1fe4e66165edfc07a3029b22a5f39a2a13925a7181"
     },
     {
       "id": "design-tip-corner-fillet",
@@ -9799,7 +9897,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ef8bde923d35f29297467c73209ed8cb8f89c5f31be0d02ed2ed189e0fa28b43"
+      "sourceSha256": "05351238476ee2d6eb4f01c91762926c99174ec5319d2375bca243b2ae1771d5"
     },
     {
       "id": "examples-foildsl",
@@ -9835,6 +9933,55 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "790d1260faea480f213a19882fd77808c8803c32c917d9b265077592b50e2111"
+    },
+    {
+      "id": "forensic-catchup-2027-01-02",
+      "path": "docs/reviews/forensic-catchup-2027-01-02.md",
+      "title": "Overnight Forensic Catch-Up & Dream Consolidation (main bb19885b2, 2027-01-02)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-02-02",
+      "reviewSuggested": [],
+      "summary": "Read-only forensic catch-up of overnight CFD-Workbench progress (a0a1b5559..bb19885b2, 88 local worktrees, Rulings 455–466, 30 live AGY runs), dream consolidation (drm-0002), and audit of local ai-forward (origin/main already at revision 126). Updates the Dec 30 / Jan 1 AGY reliability assessment and feeds the unified ai-forward (rev 127) + CFD-Workbench remediation plan.",
+      "tags": [
+        "forensic-review",
+        "dream",
+        "antigravity",
+        "gemini",
+        "ai-forward",
+        "coordination",
+        "wave-9"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8232ef151bb7a3049b15be728732a5730f5464cc02af9dbba8fbecc51c55a327"
     },
     {
       "id": "forensic-review-rev1",
@@ -16012,7 +16159,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cb2b4ffdfc34fdef5a94680cb3f2ded7b9b6fb84c6f516d70f9fdc56efcf0501"
+      "sourceSha256": "3cfc2884c786ad9e7f0f7f9e8c6bb9e04fd4547b805f398cb7485a72279a5df0"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -21159,6 +21306,58 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "73bfd7eb3a114361788e9de515998177157f32f80265d63157faea07b40a3ea3"
+    },
+    {
+      "id": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02",
+      "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md",
+      "title": "Unified Remediation Plan: AI-Forward (Rev 127) & CFD-Workbench — Closing the Antigravity/Gemini Orchestrator Parity Gap",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "planning",
+      "reviewBy": "2027-02-02",
+      "reviewSuggested": [],
+      "summary": "Complete, phased remediation plan to bring Antigravity (AGY) + Gemini to operational parity with Claude Code as Orchestrator and Coordinator. Integrates the Dec 30 forensic audit, live AGY 1.6.7 hook introspection, overnight 2027-01-01/02 CFD-Workbench evidence (88 worktrees, 30 AGY runs, Rulings 455–466), and accepted drm-0002 dream recommendations. Phase 1 fixes ai-forward (rev 127 from origin/main rev 126); Phase 2 updates and enables mechanical gates in CFD-Workbench; Phase 3 defines the falsifiable switch-back graduation gate.",
+      "tags": [
+        "ai-forward",
+        "antigravity",
+        "gemini",
+        "coordination",
+        "hooks",
+        "dream",
+        "harness-evals",
+        "cfd-workbench"
+      ],
+      "links": [
+        {
+          "to": "forensic-catchup-2027-01-02",
+          "rel": "depends-on"
+        },
+        {
+          "to": "forensic-review-rev5",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-pack-backport-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "8. Execution Graph & Cost/Span Summary",
+          "mermaid": "flowchart TD\n    S0[\"Step 0: Branch ai-forward off origin/main (72e3488, rev 126)\"]\n    W1[\"W1: AGY Hooks + agy.v1.md/grok.v1.md<br/>(T2, Reasoning + Mechanics)\"]\n    W2[\"W2: AGY Telemetry, Void-Run & Context Breaker<br/>(T2, Reasoning + Mechanics)\"]\n    W3[\"W3: Cross-Vendor Dispatch, Precommit & Citation Gate<br/>(T2, Reasoning + Mechanics)\"]\n    W4[\"W4: Dream Loop, Docs-Graph Headroom & Per-Host Eval<br/>(T2, Reasoning + Mechanics)\"]\n    W5[\"W5: sync-pack, Rev 127 Bump, verify-bundle + Live Evals<br/>(T0/T1, Gate + Cross-Vendor Review)\"]\n    C1[\"C1: CFD-Workbench /updatepack (125 -> 127)<br/>(T1, Mechanics)\"]\n    C2[\"C2: Enable join.json load_bearing, check-docs, arch-docs, prove.py<br/>(T1, Reasoning + Mechanics)\"]\n    C3[\"C3: Live /harness-evals Receipts in CFD-Workbench<br/>(T0, Live Gate)\"]\n    C4[\"C4: Overnight Worktree Hygiene & Active-Wave Handoff<br/>(T1, Mechanics)\"]\n    G3[\"Phase 3: 2-Track AGY Coordinator Graduation Wave<br/>(T2, Cross-Vendor Pilot)\"]\n\n    S0 --> W1\n    S0 --> W2\n    S0 --> W3\n    S0 --> W4\n    W1 --> W5\n    W2 --> W5\n    W3 --> W5\n    W4 --> W5\n    W5 --> C1\n    C1 --> C2\n    C2 --> C3\n    C1 --> C4\n    C3 --> G3\n    C4 --> G3"
+        }
+      ],
+      "sourceSha256": "9c2a554dc475a2349dd1c831dff1669217bc3ba10d1626abf5bdb5ce62f62ba5"
     },
     {
       "id": "plan-f1-rescope-r237",
@@ -26487,7 +26686,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3f327b4b714e9ca9f583892b486b5dcbfebcdca9b071b80c3a2af084d43bd3fb"
+      "sourceSha256": "a3348648ae98ecda86e937728aa00431abcd3296524543223fbc13f95b9d628f"
     },
     {
       "id": "proof-legacy-gate-retarget",
@@ -30356,6 +30555,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "23a769cb4f93a9bb54da041a0d80d787fd8aa3bc46427858115ff45075af706e"
     },
     {
+      "id": "proof-su2-mesh-signs",
+      "path": "docs/proof/su2-mesh-signs/README.md",
+      "title": "Two signs of SU2 on the converted wing mesh: -nan and too much volume",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "M3 checks",
+      "phase": "Wave 9",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "No conversion fault found. The mesh has no folded sub-volume: the extra 0.35 % is SU2 counting shared elements once for each rank. The -nan fits a cosine 4e-16 above 1. SU2 itself was not run for this; that confirmation is open.",
+      "tags": [
+        "su2",
+        "mesh",
+        "3d-wing",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "084a5dfe87e92f43701114898665ebc1f77e2a68cb88b435b811669a8f5940e5"
+    },
+    {
       "id": "proof-su2-section-mesh",
       "path": "docs/proof/su2-section-mesh/README.md",
       "title": "SU2 section mesh from the example root C-grid",
@@ -32274,6 +32503,201 @@ window.DOCS_INDEX = {
       "sourceSha256": "4b109119655421dff4c57bcbf7911048ad7f08bf9e5b7b308f405bf6749ee642"
     },
     {
+      "id": "proof-w9-m4-cfmesh-protocol",
+      "path": "docs/proof/w9-m4-trial/cfmesh-protocol.md",
+      "title": "M4 trial protocol — cfMesh on a blunt trailing edge (FR-378)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-cfmesh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any cfMesh run: the same 0.40 mm blunt piece, the same unchanged gate and judge, every C1/C2 meshDict keyword verified against the shipped OpenFOAM v2512 cfMesh source (with source contradictions corrected pre-run and enforced by a preparer keyword allow-list), split per-row CI jobs with 12.0 GiB RSS watch on every step and one joint verdict job.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "cfmesh",
+        "cartesianmesh",
+        "mesh-gate",
+        "blunt-trailing-edge"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-win-cfmesh-r153",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "23a4e91a983b19a7f37fb5ec45a0fb452ff93f4e75b9cab2778935dbef6bfb14"
+    },
+    {
+      "id": "proof-w9-m4-cfmesh-result",
+      "path": "docs/proof/w9-m4-trial/cfmesh-result.md",
+      "title": "M4 cfMesh trial result — both rows failed",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-cfmesh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Run 2 of the cfMesh trial (run 53306213300) is failed: C1 failed, C2 failed. C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under 10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and confined all 193 pyramid errors (on 175 different tip and trailing-edge faces, 18 counted twice) and 59 skew faces to a 0.5 mm box at the trailing-edge tip corner (the 0.5 mm box leaves out some of the 68 low-weight faces, which span 1.43 × 0.69 × 0.87 mm near that corner), while expansion ratio p95 stayed 6.051 (excluding columns with fewer than two layers). Gmsh is the next engine.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "cfmesh",
+        "cartesianmesh",
+        "mesh-gate"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-cfmesh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f7c3ed15d437444991fb4f43d3c02052a361dea219134ee9996c72d4feaa5376"
+    },
+    {
+      "id": "proof-w9-m4-gmsh-protocol",
+      "path": "docs/proof/w9-m4-trial/gmsh-protocol.md",
+      "title": "M4 trial protocol — Gmsh on a blunt trailing edge (FR-378, Ruling 470)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any Gmsh run (Ruling 470): the same 0.40 mm blunt piece, the same unchanged gate and judge, pinned Gmsh 4.12.1+ds1-1.1build2 (GPL-2+ with Gmsh exception, executed as an external program, nothing shipped), every .geo keyword and option verified against the shipped 4.12.1 manual and binary, two settings (G1, G2), split CI jobs with 12.0 GiB RSS watch on every step, tokenized OpenFOAM boundary parser (never an indent regex), boundary/checkMesh/worst-places kept in every case, and a miniature dry replay on the same writer before the real run.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "gmsh",
+        "mesh-gate",
+        "blunt-trailing-edge",
+        "ruling-470"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-03-tip-coupon",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-spike-03-tip-bl-route",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9239f95eef3d137145353fc21c993b3695fd81a7b59b918fd123c90f03d547e5"
+    },
+    {
+      "id": "proof-w9-m4-gmsh-result",
+      "path": "docs/proof/w9-m4-trial/gmsh-result.md",
+      "title": "M4 Gmsh trial result — both rows crashed, trial incomplete",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "The Gmsh trial (run 53316092333) is incomplete: G1 crashed (18 s, 0.63 GB) and G2 crashed (60 s, 1.11 GB), both at exit 1 inside Gmsh's HXT core mesher with PLC Error segment-facet intersection (#33 vs #53) near mid-span and \"No elements in volume 114\". Both rows wrote a partial .msh file with volume 114 empty. Dry replay passed on both runners, checking the miniature pipeline only; it does not show why G1 and G2 stopped.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "gmsh",
+        "hxt",
+        "mesh-gate",
+        "ruling-470"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-gmsh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8ce9b7930964cd17c1c952ccc52747b0e25714fdbcafb2f4f94392bdb59cc47c"
+    },
+    {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
       "title": "M4 trial result — both trials failed",
@@ -32303,6 +32727,49 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "78792e96975a3f372761d8e784137d9c80d5a8768b72054a121d5b290826518d"
+    },
+    {
+      "id": "proof-w9-m4-summary",
+      "path": "docs/proof/w9-m4-trial/summary.md",
+      "title": "W9 M4 summary — three unstructured engines on the 0.40 mm blunt edge",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Side-by-side record of snappyHexMesh (failed), cfMesh (failed), and Gmsh (incomplete) on the 0.40 mm blunt edge, Owner Ruling 478 closing M4 under choice (a), and the card wording.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "mesh-gate",
+        "snappyhexmesh",
+        "cfmesh",
+        "gmsh",
+        "ruling-470",
+        "ruling-478"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-gmsh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "da3032fc446d737c935e2de3a2bebc45689b9413d7f03af98281e76e9c343a57"
     },
     {
       "id": "proof-w9-m4-trial",
@@ -38346,6 +38813,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-export-step-3dm"
     },
     {
+      "id": "surface-design-failure-card-ranking",
+      "path": "docs/design/failure-card-ranking.html",
+      "title": "Failure Card Ranking",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-failure-card-ranking"
+    },
+    {
       "id": "surface-design-foil-classes",
       "path": "docs/design/foil-classes.html",
       "title": "Foil Classes",
@@ -38647,6 +39122,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-add-station"
+    },
+    {
+      "id": "surface-plans-ai-forward-and-cfd-workbench-remediation-plan-2027-01-02",
+      "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html",
+      "title": "Ai Forward And Cfd Workbench Remediation Plan 2027 01 02",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-ai-forward-and-cfd-workbench-remediation-2027-01-02"
     },
     {
       "id": "surface-specs-ai-guided-design-notebook",
@@ -39128,6 +39611,13 @@ window.DOCS_INDEX = {
     {
       "id": "surface-dreams-drm-0001-index",
       "path": "docs/dreams/drm-0001/index.html",
+      "title": "Dream Review",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact."
+    },
+    {
+      "id": "surface-dreams-drm-0002-index",
+      "path": "docs/dreams/drm-0002/index.html",
       "title": "Dream Review",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact."
@@ -39812,6 +40302,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-su2-build"
     },
     {
+      "id": "surface-proof-su2-mesh-signs-readme",
+      "path": "docs/proof/su2-mesh-signs/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-mesh-signs"
+    },
+    {
       "id": "surface-proof-su2-section-mesh-readme",
       "path": "docs/proof/su2-section-mesh/README.html",
       "title": "Readme",
@@ -40235,5 +40733,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "426b18d3aee448f63090a4d37537d839fb3417668853c50062cac6a8e295d3e2"
+  "graphSha256": "77d870a86a0015618d4815b21dd60a8bf02e48e86fd5e7b6295d7fdf6c6c23e0"
 };
