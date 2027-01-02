@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T17:46:09Z",
+  "generated": "2027-01-02T18:00:16Z",
   "audit": [
     {
       "actor": null,
@@ -64750,6 +64750,28 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "An answer of focus.py that is green is true",
       "done_when": "The three points are red first and then closed; docs and tests green; clean tree",
+      "tier": "T1",
+      "fan_out": 0
+    },
+    {
+      "id": "al-01MBBRYD6SK4888FSP2D9XRCK3",
+      "shortname": "focus-mend-third",
+      "datetime": "2027-01-02T18:00:16Z",
+      "session": "focus-mend",
+      "prompt": "Mend the two ends of the third read of tools/focus.py, red first: a compiler error is red whatever follows; tidy needs no local commit object",
+      "summary": "Both ends closed, each red first; tests and docs green",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/remote-heavy.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "An answer of focus.py that is green is true",
+      "done_when": "Both ends red first and then closed; docs and tests green; clean tree",
       "tier": "T1",
       "fan_out": 0
     }

@@ -83,7 +83,7 @@ class WhenAnItemIsGreen(unittest.TestCase):
                 # a build and a Python suite: their own closing words decide, and no word FAIL or error before them
                 ("build", "", 0, "red"), ("build", "FAIL x\n", 0, "red"), ("build", built, 0, "green"), ("build", "FAIL planted\n" + built, 0, "green"), ("build", built, 1, "red"),
                 ("build", built + "and more\n", 0, "red"), ("build", built.replace("0 Error", "2 Error"), 0, "red"), ("build", built.replace("0 Error", "10 Error"), 0, "red"),
-                ("build", "x.cs(1,2): error CS1002: ; expected\n", 1, "red"),
+                ("build", "x.cs(1,2): error CS1002: ; expected\n", 1, "red"), ("build", "x.cs(1,2): error CS1002: ; expected\n" + built, 0, "red"),
                 ("py:test_x", "FAIL planted\nRan 3 tests in 1s\n\nOK\n", 0, "green"), ("py:test_x", "Ran 3 tests in 1s\n\nOK\nFAIL x\n", 0, "red"),
                 ("py:test_x", "Ran 3 tests in 1s\n\nOK but\n", 0, "red"),
                 ("py:test_x", "Ran 3 tests in 1s\n\nOK\n", 0, "green"), ("py:test_x", "Ran 0 tests in 0s\n\nOK\n", 0, "red"), ("py:test_x", "Ran 3 tests in 1s\n\nFAILED (errors=1)\n", 1, "red"),
@@ -447,6 +447,23 @@ class WhatIsPublished(unittest.TestCase):
             self.assertIn(branch, said.getvalue())
             self.assertIn(branch, self.standing())
             record.unlink()
+
+    def test_a_pruned_commit_does_not_keep_its_branch(self):
+        elsewhere = Path(self.folder.name).resolve() / "elsewhere"   # a commit that this repository does not hold
+        git("clone", "-q", str(self.github), str(elsewhere))
+        gone = git("-C", str(elsewhere), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit-tree", self.base + "^{tree}", "-p", self.base, "-m", "x")
+        mark = "20270101T000000-" + "a" * 16
+        names = [f"rehearsal/focus-{machine}-{mark}" for machine in ("x64", "arm64")]
+        git("-C", str(elsewhere), "push", "-q", "origin", f"{gone}:refs/heads/{names[0]}", f"{self.base}:refs/heads/{names[1]}")
+        self.assertNotEqual(subprocess.run(["git", "cat-file", "-e", gone], capture_output=True).returncode, 0)
+        (self.primary / ".tmp-cfd/focus-open").mkdir(parents=True)
+        (self.primary / f".tmp-cfd/focus-open/{mark}.json").write_text(json.dumps({"branches": names, "commit": gone}))
+        real = self.focus.tell
+        with mock.patch.object(self.focus, "tell", lambda *words, **options: '{"workflow_runs": []}' if words[0] == "gh" else real(*words, **options)), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertTrue(self.focus.tidy("some/thing"), said.getvalue())
+        self.assertEqual(self.standing(), [names[1]])   # the one at another commit is not ours
+        self.assertEqual(self.records(), [])
 
     def test_the_tool_that_is_published_is_a_committed_one(self):
         for name in (focus.TOOL, focus.WORKFLOW):

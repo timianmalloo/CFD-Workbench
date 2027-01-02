@@ -88,10 +88,10 @@ def judge(item: str, text: str, code: int) -> tuple[str, list[str]]:
     skipped: list[str] = []
     if item == "build":
         ended = re.search(r"^\s*(\d+) Error\(s\)\s+Time Elapsed [\d:.]+\s*\Z", text, re.M)   # the closing words of dotnet build
-        if code == 0 and ended and int(ended[1]) == 0:
+        errors = sorted({line.strip()[:400] for line in text.splitlines() if re.search(r"\berror [A-Z]{2,}\d+", line)})
+        if code == 0 and ended and int(ended[1]) == 0 and not errors:   # a line of the compiler is red, whatever follows
             lines = ["PASS build"]
         else:
-            errors = sorted({line.strip()[:400] for line in text.splitlines() if re.search(r"\berror [A-Z]{2,}\d+", line)})
             lines = [f"FAIL build exit={code} errors={ended[1] if ended else 'no closing count'}", *errors[:40]]
     elif item.startswith("py:"):
         ended = re.search(r"^Ran (\d+) tests? in .*\n\s*\nOK(?: \((.*)\))?\s*\Z", text, re.M)   # the closing words of unittest, and nothing after them
@@ -501,9 +501,13 @@ def take_down(repo: str, branches: list[str], commit: str, finished: list[str]) 
 
 
 def one_call(mark: str, branches: list[str], commit: str) -> bool:
-    """Whether a record is whole: each name carries the mark, and the commit holds it in its request."""
+    """Whether a record is whole: each name carries the mark, and so does the request in the commit, as long as git still has it here.
+
+    A commit that git has pruned proves nothing more here; take_down() compares its id with the one that the remote names, as for every record."""
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or not all(BRANCH.fullmatch(one) and one.split("-", 2)[2] == mark for one in branches):
         return False
+    if subprocess.run(["git", "cat-file", "-e", commit], capture_output=True, check=False).returncode:
+        return True
     try:
         return json.loads(tell("git", "show", f"{commit}:{REQUEST}"))["mark"] == mark
     except (RuntimeError, ValueError, KeyError, TypeError):
