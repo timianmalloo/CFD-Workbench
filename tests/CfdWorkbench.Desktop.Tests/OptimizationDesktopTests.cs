@@ -144,9 +144,10 @@ public static class OptimizationDesktopTests
 
             optView.SetPanelMode(OptimizePanelMode.Results);
             optView.Refresh();
-            Flush();
 
             var paretoPlot = optView.FindControl<ParetoChart>("ParetoPlot")!;
+            WaitForRender(window, () => paretoPlot.RenderedPointCount >= 1 && paretoPlot.RenderedFrontierCount >= 1);
+
             Require(paretoPlot.RenderedPointCount >= 1 && paretoPlot.RenderedFrontierCount >= 1,
                 $"ParetoChart rendered points={paretoPlot.RenderedPointCount}, frontier={paretoPlot.RenderedFrontierCount}");
 
@@ -156,12 +157,9 @@ public static class OptimizationDesktopTests
             var twinBtn = optView.FindControl<ToggleButton>("OptTableTwinButton")!;
             twinBtn.IsChecked = true;
             twinBtn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));   // settle-only: an Optimization chart toggle, outside the direct-command surfaces (entrypoints.py)
-            window.UpdateLayout();
-            Flush();
-            Thread.Sleep(80);
-            Flush();
 
             var parallelPlot = optView.FindControl<ParallelCoordsChart>("ParallelPlot")!;
+            WaitForRender(window, () => parallelPlot.IsVisible && parallelPlot.RenderedAxisCount >= 4 && parallelPlot.RenderedRowCount >= 1);
             Require(parallelPlot.IsVisible && parallelPlot.RenderedAxisCount >= 4 && parallelPlot.RenderedRowCount >= 1,
                 $"ParallelCoordsChart rendered vis={parallelPlot.IsVisible} axes={parallelPlot.RenderedAxisCount} rows={parallelPlot.RenderedRowCount}");
             Require(optView.FindControl<Border>("OptTableTwinPanel")!.IsVisible, "Table Twin visible");
@@ -604,6 +602,19 @@ public static class OptimizationDesktopTests
         if (!task.IsCompleted) throw new TimeoutException($"Async task timed out after {timeoutSeconds}s");
         Flush();
         return task.GetAwaiter().GetResult();
+    }
+
+    private static void WaitForRender(Window window, Func<bool> ready, int timeoutSeconds = 10)
+    {
+        window.UpdateLayout();
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        while (!ready() && deadline.Elapsed < TimeSpan.FromSeconds(timeoutSeconds))
+        {
+            Flush();
+            if (ready()) break;
+            Thread.Sleep(10);
+        }
+        Flush();
     }
 
     private static void Flush() => Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
