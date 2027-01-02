@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The product's half of a proof run in Azure (docs/architecture/azure-cloud-burst.md): it writes the case and the request for the job to a folder, and takes a
+       returned run from a folder. It opens no connection. tools/azure/burst_run.py moves the files. No package ships it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../../src/CfdWorkbench.Azure/CfdWorkbench.Azure.csproj" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="CfdWorkbench.Analysis.Tests" /></ItemGroup>
+</Project>

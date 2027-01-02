@@ -1,0 +1,461 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "A burst setup beside its Batch account (account.json), all in one group, so that it can be removed whole. It holds no key and no other secret."
+  },
+  "parameters": {
+    "batchAccount": {
+      "type": "string"
+    },
+    "storageAccount": {
+      "type": "string"
+    },
+    "accountGroup": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().name]",
+      "metadata": {
+        "description": "The group of the Batch account: this one, or the one of an account that stays (lasting.json), where the person has the right already."
+      }
+    },
+    "person": {
+      "type": "string",
+      "metadata": {
+        "description": "The object id of the person who signs in."
+      }
+    },
+    "alertAddress": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Where the budget alert goes. A secure string is not kept in the history of deployments."
+      }
+    },
+    "budget": {
+      "type": "int"
+    },
+    "budgetStart": {
+      "type": "string",
+      "metadata": {
+        "description": "The first day of this month."
+      }
+    }
+  },
+  "variables": {
+    "network": "cfdw-net",
+    "blobReader": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+    "blobContributor": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')]",
+    "jobSubmitter": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '48e5e92e-a480-4e71-aa9c-2778f4c13781')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "cfdw-node",
+      "location": "[resourceGroup().location]"
+    },
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2024-05-01",
+      "name": "cfdw-nodes",
+      "location": "[resourceGroup().location]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "to-the-private-endpoints",
+            "properties": {
+              "priority": 100,
+              "direction": "Outbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "10.77.0.0/26",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "10.77.0.64/27",
+              "destinationPortRange": "443"
+            }
+          },
+          {
+            "name": "nothing-else-out",
+            "properties": {
+              "priority": 200,
+              "direction": "Outbound",
+              "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "*"
+            }
+          },
+          {
+            "name": "nothing-in",
+            "properties": {
+              "priority": 200,
+              "direction": "Inbound",
+              "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "*"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('network')]",
+      "location": "[resourceGroup().location]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', 'cfdw-nodes')]"
+      ],
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.77.0.0/24"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "nodes",
+            "properties": {
+              "addressPrefix": "10.77.0.0/26",
+              "defaultOutboundAccess": false,
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', 'cfdw-nodes')]"
+              }
+            }
+          },
+          {
+            "name": "endpoints",
+            "properties": {
+              "addressPrefix": "10.77.0.64/27",
+              "defaultOutboundAccess": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[parameters('storageAccount')]",
+      "location": "[resourceGroup().location]",
+      "kind": "StorageV2",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "properties": {
+        "allowSharedKeyAccess": false,
+        "allowBlobPublicAccess": false,
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true,
+        "defaultToOAuthAuthentication": true,
+        "allowCrossTenantReplication": false
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices",
+      "apiVersion": "2023-05-01",
+      "name": "[concat(parameters('storageAccount'), '/default')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccount'))]"
+      ],
+      "properties": {
+        "deleteRetentionPolicy": {
+          "enabled": false
+        },
+        "containerDeleteRetentionPolicy": {
+          "enabled": false
+        },
+        "isVersioningEnabled": false
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "copy": {
+        "name": "containers",
+        "count": 3
+      },
+      "name": "[concat(parameters('storageAccount'), '/default/', createArray('image', 'case', 'out')[copyIndex()])]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', parameters('storageAccount'), 'default')]"
+      ],
+      "properties": {
+        "publicAccess": "None"
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/managementPolicies",
+      "apiVersion": "2023-05-01",
+      "name": "[concat(parameters('storageAccount'), '/default')]",
+      "dependsOn": [
+        "containers"
+      ],
+      "properties": {
+        "policy": {
+          "rules": [
+            {
+              "name": "seven-days",
+              "enabled": true,
+              "type": "Lifecycle",
+              "definition": {
+                "filters": {
+                  "blobTypes": [
+                    "blockBlob"
+                  ],
+                  "prefixMatch": [
+                    "case/",
+                    "out/"
+                  ]
+                },
+                "actions": {
+                  "baseBlob": {
+                    "delete": {
+                      "daysAfterModificationGreaterThan": 7
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Network/privateDnsZones",
+      "apiVersion": "2020-06-01",
+      "copy": {
+        "name": "zones",
+        "count": 2
+      },
+      "name": "[createArray('privatelink.blob.core.windows.net', 'privatelink.batch.azure.com')[copyIndex()]]",
+      "location": "global"
+    },
+    {
+      "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+      "apiVersion": "2020-06-01",
+      "copy": {
+        "name": "links",
+        "count": 2
+      },
+      "name": "[concat(createArray('privatelink.blob.core.windows.net', 'privatelink.batch.azure.com')[copyIndex()], '/cfdw')]",
+      "location": "global",
+      "dependsOn": [
+        "zones",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('network'))]"
+      ],
+      "properties": {
+        "registrationEnabled": false,
+        "virtualNetwork": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', variables('network'))]"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Network/privateEndpoints",
+      "apiVersion": "2024-05-01",
+      "name": "cfdw-blob",
+      "location": "[resourceGroup().location]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('network'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccount'))]"
+      ],
+      "properties": {
+        "subnet": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('network'), 'endpoints')]"
+        },
+        "privateLinkServiceConnections": [
+          {
+            "name": "blob",
+            "properties": {
+              "privateLinkServiceId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccount'))]",
+              "groupIds": [
+                "blob"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/privateEndpoints",
+      "apiVersion": "2024-05-01",
+      "name": "cfdw-batch",
+      "location": "[resourceGroup().location]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('network'))]"
+      ],
+      "properties": {
+        "subnet": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('network'), 'endpoints')]"
+        },
+        "privateLinkServiceConnections": [
+          {
+            "name": "batch",
+            "properties": {
+              "privateLinkServiceId": "[resourceId(parameters('accountGroup'), 'Microsoft.Batch/batchAccounts', parameters('batchAccount'))]",
+              "groupIds": [
+                "nodeManagement"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+      "apiVersion": "2024-05-01",
+      "name": "cfdw-blob/default",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/privateEndpoints', 'cfdw-blob')]",
+        "links"
+      ],
+      "properties": {
+        "privateDnsZoneConfigs": [
+          {
+            "name": "blob",
+            "properties": {
+              "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.blob.core.windows.net')]"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+      "apiVersion": "2024-05-01",
+      "name": "cfdw-batch/default",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/privateEndpoints', 'cfdw-batch')]",
+        "links"
+      ],
+      "properties": {
+        "privateDnsZoneConfigs": [
+          {
+            "name": "batch",
+            "properties": {
+              "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.batch.azure.com')]"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, 'node', 'image')]",
+      "scope": "[format('Microsoft.Storage/storageAccounts/{0}/blobServices/default/containers/image', parameters('storageAccount'))]",
+      "dependsOn": [
+        "containers",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node')]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[variables('blobReader')]",
+        "principalType": "ServicePrincipal",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node'), '2023-01-31').principalId]"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, 'node', 'case')]",
+      "scope": "[format('Microsoft.Storage/storageAccounts/{0}/blobServices/default/containers/case', parameters('storageAccount'))]",
+      "dependsOn": [
+        "containers",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node')]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[variables('blobReader')]",
+        "principalType": "ServicePrincipal",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node'), '2023-01-31').principalId]"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, 'node', 'out')]",
+      "scope": "[format('Microsoft.Storage/storageAccounts/{0}/blobServices/default/containers/out', parameters('storageAccount'))]",
+      "dependsOn": [
+        "containers",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node')]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[variables('blobContributor')]",
+        "principalType": "ServicePrincipal",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node'), '2023-01-31').principalId]"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, 'person', 'blobs')]",
+      "scope": "[format('Microsoft.Storage/storageAccounts/{0}', parameters('storageAccount'))]",
+      "dependsOn": [
+        "containers"
+      ],
+      "properties": {
+        "roleDefinitionId": "[variables('blobContributor')]",
+        "principalType": "User",
+        "principalId": "[parameters('person')]"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "condition": "[equals(parameters('accountGroup'), resourceGroup().name)]",
+      "name": "[guid(resourceGroup().id, 'person', 'jobs')]",
+      "scope": "[format('Microsoft.Batch/batchAccounts/{0}', parameters('batchAccount'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('jobSubmitter')]",
+        "principalType": "User",
+        "principalId": "[parameters('person')]"
+      }
+    },
+    {
+      "type": "Microsoft.Consumption/budgets",
+      "apiVersion": "2023-11-01",
+      "name": "cfdw-burst",
+      "properties": {
+        "category": "Cost",
+        "amount": "[parameters('budget')]",
+        "timeGrain": "Monthly",
+        "timePeriod": {
+          "startDate": "[parameters('budgetStart')]"
+        },
+        "notifications": {
+          "half": {
+            "enabled": true,
+            "operator": "GreaterThanOrEqualTo",
+            "threshold": 50,
+            "thresholdType": "Actual",
+            "contactEmails": [
+              "[parameters('alertAddress')]"
+            ]
+          },
+          "most": {
+            "enabled": true,
+            "operator": "GreaterThanOrEqualTo",
+            "threshold": 80,
+            "thresholdType": "Actual",
+            "contactEmails": [
+              "[parameters('alertAddress')]"
+            ]
+          },
+          "all": {
+            "enabled": true,
+            "operator": "GreaterThanOrEqualTo",
+            "threshold": 100,
+            "thresholdType": "Actual",
+            "contactEmails": [
+              "[parameters('alertAddress')]"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {}
+}

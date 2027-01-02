@@ -1,0 +1,174 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "The one machine of a run, its card and its address for the way out, made last by one request. They go together: disk, card and address are deleted with the machine."
+  },
+  "parameters": {
+    "machine": {
+      "type": "string"
+    },
+    "size": {
+      "type": "string"
+    },
+    "image": {
+      "type": "string",
+      "metadata": {
+        "description": "The exact version of the image, never `latest`."
+      }
+    },
+    "text": {
+      "type": "string",
+      "metadata": {
+        "description": "machine.py with the values of the run, in base64. It holds no secret."
+      }
+    },
+    "mark": {
+      "type": "string",
+      "metadata": {
+        "description": "The mark of the run. The machine carries it too, and is deleted alone only with it."
+      }
+    },
+    "loginKey": {
+      "type": "string",
+      "metadata": {
+        "description": "A public key. Its private half was never kept, and nothing listens: Azure asks for one when there is no password."
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2024-05-01",
+      "name": "[concat(parameters('machine'), '-ip')]",
+      "location": "[resourceGroup().location]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "publicIPAddressVersion": "IPv4"
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2024-05-01",
+      "name": "[concat(parameters('machine'), '-nic')]",
+      "location": "[resourceGroup().location]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('machine'), '-ip'))]"
+      ],
+      "properties": {
+        "enableIPForwarding": false,
+        "networkSecurityGroup": {
+          "id": "[resourceId('Microsoft.Network/networkSecurityGroups', 'cfdw-nodes')]"
+        },
+        "ipConfigurations": [
+          {
+            "name": "one",
+            "properties": {
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', 'cfdw-net', 'nodes')]"
+              },
+              "privateIPAllocationMethod": "Dynamic",
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(parameters('machine'), '-ip'))]",
+                "properties": {
+                  "deleteOption": "Delete"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-07-01",
+      "name": "[parameters('machine')]",
+      "location": "[resourceGroup().location]",
+      "tags": {
+        "run": "[parameters('mark')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', concat(parameters('machine'), '-nic'))]"
+      ],
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node')]": {}
+        }
+      },
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('size')]"
+        },
+        "priority": "Regular",
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": {
+            "secureBootEnabled": true,
+            "vTpmEnabled": true
+          }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "[parameters('image')]"
+          },
+          "osDisk": {
+            "name": "[concat(parameters('machine'), '-os')]",
+            "createOption": "FromImage",
+            "diskSizeGB": 128,
+            "managedDisk": {
+              "storageAccountType": "Premium_LRS"
+            },
+            "deleteOption": "Delete"
+          },
+          "dataDisks": []
+        },
+        "osProfile": {
+          "computerName": "cfdw",
+          "adminUsername": "nobodylogsin",
+          "customData": "[parameters('text')]",
+          "allowExtensionOperations": false,
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "provisionVMAgent": true,
+            "patchSettings": {
+              "patchMode": "ImageDefault",
+              "assessmentMode": "ImageDefault"
+            },
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "/home/nobodylogsin/.ssh/authorized_keys",
+                  "keyData": "[parameters('loginKey')]"
+                }
+              ]
+            }
+          }
+        },
+        "diagnosticsProfile": {
+          "bootDiagnostics": {
+            "enabled": false
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat(parameters('machine'), '-nic'))]",
+              "properties": {
+                "primary": true,
+                "deleteOption": "Delete"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputs": {}
+}

@@ -1,0 +1,21 @@
+# The program of the one machine of a burst run (tools/azure/machine.py), tried on a hosted x64 Ubuntu 24.04: its services, its firewall, its clock, and an upload over a real connection.
+# It reaches no Azure and holds no secret: the addresses of Azure are addresses of the runner itself (tools/azure/machine_trial.py). It runs on a push of this one branch and at no other time.
+name: azure-machine-trial
+on:
+  push:
+    branches: [rehearsal/az-machine-trial]
+permissions:
+  contents: read
+concurrency:
+  group: azure-machine-trial
+  cancel-in-progress: false
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Show the isolation and the clock of the machine on this computer
+        run: sudo --preserve-env=GITHUB_ACTIONS python3 tools/azure/machine_trial.py
