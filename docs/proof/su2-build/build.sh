@@ -12,7 +12,7 @@ PACKAGES=(
   libgcc-13-dev=13.3.0-6ubuntu2~24.04.2 libstdc++-13-dev=13.3.0-6ubuntu2~24.04.2
   libgcc-s1=14.2.0-4ubuntu2~24.04.2 libstdc++6=14.2.0-4ubuntu2~24.04.2 libgomp1=14.2.0-4ubuntu2~24.04.2
   libopenmpi-dev=4.1.6-7ubuntu2 openmpi-bin=4.1.6-7ubuntu2 libopenmpi3t64=4.1.6-7ubuntu2
-  python3=3.12.3-0ubuntu2.1 git=1:2.43.0-1ubuntu7.5 ca-certificates=20261130ubuntu0.24.04.1
+  python3=3.12.3-0ubuntu2.1 git=1:2.43.0-1ubuntu7.5 git-man=1:2.43.0-1ubuntu7.5 ca-certificates=20261130ubuntu0.24.04.1
   pkg-config=1.8.1-2build1 make=4.3-4.1build2 tar=1.35+dfsg-3ubuntu0.5 gzip=1.12-1ubuntu3.2
   coreutils=9.4-3ubuntu6.3 zlib1g-dev=1:1.3.dfsg-3.1ubuntu2.3 zlib1g=1:1.3.dfsg-3.1ubuntu2.3
 )
