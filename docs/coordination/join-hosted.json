@@ -11,7 +11,7 @@
     {"command": ["python3", "docs/ai-forward-pack/scripts/conductor-join.py", "--self-test"], "step": "Join tool self-test",
      "programs": ["docs/ai-forward-pack/scripts", "tools/join_repeat.py"]},
     {"command": ["tools/join-ring.sh", "--self-test"], "step": "Join-ring step self-test",
-     "programs": ["tools/*.sh"]},
+     "programs": ["tools/*.sh", "tools/join_hosted.py", "tools/check-hosted-run.py", "tools/ci_whole_run.py", "tools/ci_desktop.py"]},
     {"command": ["tools/laptop-checks.sh", "--self-test"], "step": "Laptop checks self-test",
      "programs": ["tools/*.sh"]},
     {"command": ["tools/desktop-daily.sh", "--self-test"], "step": "Daily run self-test",

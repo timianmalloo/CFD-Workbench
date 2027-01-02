@@ -48,7 +48,7 @@ A join tool that ignores a red `.sh` on Windows alone is **green** on Linux (the
 laptop. So a hosted green is not enough when such code changes. Three things bring a row back to the laptop:
 
 1. **One of its programs changed** since it last ran here (`programs` in `join-hosted.json`; three files count for all). The command
-   `named` above shows that a list is complete: it found two lists that were not (`xmsg.py` for the gates; `check-push-range.py` and `gate_files.py` for the readiness ring; runs 53339761361 and 53340390632).
+   `named` above shows that a list is complete: it found two lists that were not (`xmsg.py` for the gates; `check-push-range.py` and `gate_files.py` for the readiness ring; runs 53339761361 and 53340390632), and later a third, when the self-test of the join ring began to start `join_hosted.py` (run 53352883008).
 2. **The part that Windows has for itself** runs here in every join. Of the ten, two have one: a `.sh` that fails stops the join
    (`conductor-join.py`), and a hung harness is ended with the programs that it started (`readiness-ring.sh --kill-part`, which is red
    without its `taskkill`). The process list and the load counter of Windows (`join-ring.sh`) are stubs in the self-test on both systems;
