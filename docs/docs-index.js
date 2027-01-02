@@ -28490,6 +28490,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "3a94874f1d94b06e531a9c003156823fd1ec4ac08c5015b195b15c12a5c2c89a"
     },
     {
+      "id": "proof-section-family-r2",
+      "path": "docs/proof/section-family-r2/README.md",
+      "title": "A search for a pressure-recovery section that beats today's",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "FS r2",
+      "reviewBy": "2027-06-30",
+      "reviewSuggested": [],
+      "summary": "The rule, the shapes and the size of a search for root, mid and tip sections with a designed pressure recovery, written and committed before the first shape was tried.",
+      "tags": [
+        "section",
+        "wave",
+        "recovery",
+        "search"
+      ],
+      "links": [
+        {
+          "to": "design-section-family-three-phase",
+          "rel": "documents"
+        },
+        {
+          "to": "proof-section-family-r1",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-xs-r7-cambered-sections",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "a87c32d1e2195a8f2cf36c986f0e9b332edb813d4fc1168c8fa7d9f33d8332eb"
+    },
+    {
       "id": "proof-setup-executor",
       "path": "docs/proof/setup-executor/README.md",
       "title": "The guided setup runs its steps: one executor below the window and the console",
@@ -39311,5 +39345,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "8fa5e995765228a8cbe28adfd50ad0cbb337e88dee4e57746125a5d0ba3e9fac"
+  "graphSha256": "9e5e80c02e52b5b5ff4f74a403f4c7549c815cb1aae8b8729a06f2b5ae21841b"
 };
