@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:20:33Z",
+  "generated": "2027-01-02T12:45:38Z",
   "audit": [
     {
       "actor": null,
@@ -64517,6 +64517,37 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T12:04:14Z",
       "duration_seconds": 976.0
+    },
+    {
+      "id": "al-01MBB6Y8XXB9TGHJ0WAVJ3W59Z",
+      "shortname": "FR-369 heights in words",
+      "datetime": "2027-01-02T12:45:37Z",
+      "session": "fr369",
+      "prompt": "You are the author of FR-369 as session fr369: a person describes in a prompt where along the half span a gull has its crests and troughs and how high they are, and gets exactly that wing, or is told what was missed. Reader of heights in words, the built curve, the check, Studio and command line, /edit height, and the FoilDSL locks only if small.",
+      "summary": "FR-369, steps 1 (the check, in words) and 2 of docs/proposals/gull-and-polyhedral-height.md. One reader takes crests, troughs and the tip from the short form, the list and plain sentences; the recipes, the command line, the Studio cards and /edit height build and measure exactly those heights. Words on a tip or a crest of which no height was read are named. FoilSource.Print wrote a station between root and tip as a length; mended. The FoilDSL locks and constraints stay open, with what was found in the proposal.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/WingDesign/WingHeightWords.cs",
+        "src/CfdWorkbench.Core/WingDesign/WingHeights.cs",
+        "src/CfdWorkbench.Core/Studio/StudioHeightEdit.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Stated heights along the half span give exactly that wing, or a sentence says what was missed",
+      "done_when": "A table of at least 25 sentences is read, built and measured; Studio, command line and /edit height do the same; a planted wrong wing is a miss",
+      "tier": "T1",
+      "started_at": "2027-01-02T11:26:47Z",
+      "duration_seconds": 4730.0,
+      "git": {
+        "sha": "e7345f1035421c37a2f80efdb71242fa176bfef9",
+        "short": "e7345f103",
+        "branch": "8w/fr369-heights",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -71359,6 +71390,123 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBAS1VVVGRGCSDRQ80TFE5X0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M5ZQ0H045S1EZY295D2D",
+      "ts": "2027-01-02T12:22:38Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5M93WF9SJ0E8YKVSJP574",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M9HT651S07Q48PJE6B15",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M9H7VYMH0XV7BK8ARJMP",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PQN7C65THBW1MK23Q3SQ",
+      "ts": "2027-01-02T12:24:01Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PTYGYSBDYPFYJ1CZP4R9",
+      "ts": "2027-01-02T12:24:05Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5PVMMXMCZJ9NDGWF3FFWX",
+      "ts": "2027-01-02T12:24:06Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PYTNSAX1ZHTRQF45NGT0",
+      "ts": "2027-01-02T12:24:09Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5Q09DFRJZ1MX68GGHN2NJ",
+      "ts": "2027-01-02T12:24:10Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5Q9ZBY5E0T46QP5MJNTQ8",
+      "ts": "2027-01-02T12:24:20Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QACY26E15BAA6CTPS4TE",
+      "ts": "2027-01-02T12:24:21Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QD8NTRDTXHEYQJWG61RF",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QE3SJHCZ0P7PQQ3YN4TQ",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QH3YAPHZD45QFGCKEJZD",
+      "ts": "2027-01-02T12:24:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
       "session": "fable-owner-0102"
     }
   ]
