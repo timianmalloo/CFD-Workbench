@@ -11,7 +11,8 @@ An item, and nothing else, is one of these (the allow-list; each part is matched
   py:test_name                  tests/test_name.py
 The checks are those of the last commit, so commit first; --committed says that open changes are left out on purpose. What is
 published is ONE commit on top of origin/main with the files of that commit: no message and no older version of a file goes along, and the
-session logs stay as origin/main has them. It is public, also after its branch is deleted. tools/hooks/pre-push reads it first.
+session logs stay as origin/main has them. It is public, also after its branch is deleted. tools/check-push-range.py reads it first, started
+from here; the pre-push hook reads it again. Only the copy of the primary checkout sends: a branch is data, and cannot change what judges it.
 Exit 0 every asked check passed on every machine; 1 a check is red, was skipped, or did not run; 2 refused here; 3 no answer came.
 An answer is an author's help. It never counts for a join (Ruling 477), and a timed check or the real GPU is not shown by it.
 """
@@ -40,8 +41,7 @@ PROJECTS = ("Core", "Analysis", "Cli", "Desktop")
 ITEM = re.compile(r"build|py:test_[a-z0-9_]{1,80}|(?:Core|Analysis|Cli)(?::NAMES)?|Desktop:--[a-z0-9][a-z0-9-]{1,40}(?::NAMES)?"
                   .replace("NAMES", r"[A-Za-z0-9_]{2,160}(?:,[A-Za-z0-9_]{2,160}){0,59}"))
 ITEMS_MOST = 12
-# The first commit of the history that never leaves this computer (the Azure tool, Ruling 451 and the Coordinator, 2027-01-02).
-PRIVATE_ROOTS = ("0dc2507267e4",)
+READER, ALLOW = SELF.with_name("check-push-range.py"), "tools/push-range-allow.txt"
 RUN_LIMIT_S = 38 * 60          # all items of a run together; under the 45 minutes of the job, so that the logs still come home
 START_LIMIT_S, POLL_S = 180, 15
 
@@ -171,21 +171,48 @@ def tell(*words: str, data: bytes | None = None, environment: dict[str, str] | N
     return done.stdout.decode("utf-8", "replace").strip()
 
 
-def may_leave(head: str) -> None:
-    for root in PRIVATE_ROOTS:
-        # An id that this clone does not hold cannot be in its history.
-        if subprocess.run(["git", "cat-file", "-e", root + "^{commit}"], capture_output=True, check=False).returncode:
-            continue
-        code = subprocess.run(["git", "merge-base", "--is-ancestor", root, head], capture_output=True, check=False).returncode
-        if code != 1:
-            raise Refused("this branch holds a history that never leaves this computer" if code == 0 else "its history could not be read")
+def common() -> Path:
+    return Path(tell("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
+
+
+def from_the_primary() -> None:
+    here = common().parent
+    if not here.is_dir() or not os.path.samefile(SELF.parents[1], here):
+        raise Refused(f"only the copy of the primary checkout sends: py -3.15 {(here / TOOL).as_posix()} send ...")
+
+
+def read_first(*words: str) -> None:
+    """The reader of the push range, the one that lies beside this file. Without its clear yes nothing is sent, hook or no hook."""
+    try:
+        done = subprocess.run([sys.executable, str(READER), *words], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, check=False, timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refused(f"the reader of the push range did not run ({type(error).__name__})") from None
+    if done.returncode or "PUSH-RANGE ok" not in done.stdout:
+        raise Refused(f"the reader of the push range says no (exit {done.returncode}):\n{(done.stdout + done.stderr).strip()[-3000:]}")
+
+
+def own_exceptions(head: str) -> None:
+    """A branch cannot excuse itself: an exception counts here only when origin/main holds its line."""
+    def listed(commit: str) -> set[str]:
+        if not tell("git", "ls-tree", commit, "--", ":(top)" + ALLOW):
+            return set()
+        return {line for line in tell("git", "show", f"{commit}:{ALLOW}").splitlines() if line.strip() and not line.startswith("#")}
+    if fresh := listed(head) - listed("origin/main"):
+        raise Refused(f"{len(fresh)} line(s) of {ALLOW} are not on origin/main; they join first")
 
 
 def one_commit(items: list[str], committed: bool) -> str:
     """The commit that is published: the files of HEAD with the request and this tool, on top of what origin/main already shows."""
     head = tell("git", "rev-parse", "HEAD")
-    may_leave(head)
+    read_first("--history", head)
+    own_exceptions(head)
     changed = tell("git", "status", "--porcelain", "--", "src", "tests", "tools", "*.slnx", "*.props", "*.targets", "global.json")
+    # tell() takes the blanks off both ends, so the first line of a status is told apart by its path alone.
+    others = {line.split(maxsplit=1)[-1] for line in tell("git", "status", "--porcelain").splitlines()} - {line.split(maxsplit=1)[-1] for line in changed.splitlines()}
+    if others:
+        print(f"focus: left out, open changes outside the code: {', '.join(sorted(others)[:8])}{' ...' if len(others) > 8 else ''}", flush=True)
+    if changed and committed:
+        print("focus: left out, as asked:", *changed.splitlines()[:12], sep="\n  ", flush=True)
     if changed and not committed:
         raise Refused("open changes would not be in the answer; commit them, or say --committed:\n" + "\n".join(changed.splitlines()[:12]))
     base = tell("git", "merge-base", head, "origin/main")
@@ -204,7 +231,9 @@ def one_commit(items: list[str], committed: bool) -> str:
         tree = tell("git", "write-tree", environment=index)
     # The guard of the push asks who looked at each new picture; the commits that added them said so.
     seen = sorted(set(re.findall(r"^Pictures-seen: .+$", tell("git", "log", "--format=%B", f"{base}..{head}"), re.M)))
-    return tell("git", "commit-tree", tree, "-p", base, data=("Single checks of a track; not for a join\n\n" + "\n".join(seen)).encode())
+    made = tell("git", "commit-tree", tree, "-p", base, data=("Single checks of a track; not for a join\n\n" + "\n".join(seen)).encode())
+    read_first("--range", f"{base}..{made}")
+    return made
 
 
 def repository() -> str:
@@ -228,6 +257,7 @@ def answer(folder: Path, commit: str, items: list[str]) -> tuple[bool, list[str]
 
 def send(items: list[str], machines: list[str], committed: bool, dry: bool, sleep: Callable[[float], None] = time.sleep) -> int:
     os.chdir(tell("git", "rev-parse", "--show-toplevel"))
+    from_the_primary()
     repo, commit = repository(), one_commit(items, committed)
     mark = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(2)
     branches = {machine: f"rehearsal/focus-{machine}-{mark}" for machine in machines}
@@ -240,7 +270,7 @@ def send(items: list[str], machines: list[str], committed: bool, dry: bool, slee
     state: dict[str, str] = {}
     verdict = 3
     try:
-        # With the hook, never --no-verify. Its refusal ends here, before anything is public.
+        # With the hook too, never --no-verify. Its refusal ends here, before anything is public.
         tell("git", "push", "--quiet", "origin", *(f"{commit}:refs/heads/{branch}" for branch in branches.values()))
         pushed = time.monotonic()
         while any(state.get(machine) != "completed" for machine in machines):
@@ -291,7 +321,7 @@ def tidy(repo: str, branches: dict[str, str], runs: dict[str, str], state: dict[
 
 def keep(mark: str, machines: list[str], items: list[str], seconds: float, verdict: int) -> None:
     """A line beside the log of heavy.sh, so that the gain can be read and not guessed."""
-    log = Path(tell("git", "rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".tmp-cfd/heavy/focus.tsv"
+    log = common().parent / ".tmp-cfd/heavy/focus.tsv"
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("a", encoding="utf-8", newline="\n") as stream:

@@ -1,10 +1,14 @@
-"""tools/focus.py: what may be asked, what is published, and when an answer is green. No network: a folder stands in for GitHub."""
+"""tools/focus.py: what may be asked, what is published, and when an answer is green. No network: a folder stands in for GitHub.
+
+The sending half is started as it will be: from a primary checkout of its own, by an author in a linked worktree, with the real reader.
+"""
 import contextlib
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,9 +16,19 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("focus", ROOT / "tools/focus.py")
-focus = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(focus)
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+focus = load(ROOT / "tools/focus.py", "focus")
+
+
+focus_allow = "tools/push-range-allow.txt"
 
 
 def git(*words):
@@ -95,32 +109,50 @@ class WhatIsPublished(unittest.TestCase):
         patch = mock.patch.dict(os.environ, keep, clear=True)
         patch.start()
         self.addCleanup(patch.stop)
-        os.chdir(self.folder.name)
+        self.primary, self.author = Path(self.folder.name).resolve() / "primary", Path(self.folder.name).resolve() / "author"
+        self.primary.mkdir()
+        os.chdir(self.primary)
         git("init", "-q", "-b", "main")
         git("config", "user.name", "t")
         git("config", "user.email", "t@example.invalid")
-        self.base = self.commit({"src/a.cs": "1", ".agents/log/old.jsonl": "old"}, "base")
+        for name in ("tools/focus.py", "tools/check-push-range.py", "tools/check-proof-pii.py", "tools/gate_files.py", ".github/workflows/focus.yml"):
+            Path(name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, name)
+        self.base = self.commit({"src/a.cs": "1", ".agents/log/old.jsonl": "old", focus_allow: "# the list\n", ".gitignore": "__pycache__/\n.tmp-cfd/\n"}, "base")
         git("remote", "add", "origin", "https://github.com/some/thing.git")
         git("update-ref", "refs/remotes/origin/main", self.base)
+        git("worktree", "add", "-q", "-b", "track", str(self.author))
+        os.chdir(self.author)
+        self.focus = load(self.primary / "tools/focus.py", "focus_of_the_primary")
 
     def commit(self, files, message):
-        for name, text in files.items():
+        for name, body in files.items():
             Path(name).parent.mkdir(parents=True, exist_ok=True)
-            Path(name).write_text(text)
+            Path(name).write_text(body, encoding="utf-8", newline="\n")
         git("add", "-A")
         git("commit", "-q", "-m", message)
         return git("rev-parse", "HEAD")
 
+    def made(self, committed=False):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            commit = self.focus.one_commit(["Core:Ab_"], committed)
+        self.said = said.getvalue()
+        return commit
+
+    def refused(self, words):
+        with self.assertRaises(self.focus.Refused) as caught:
+            self.made()
+        self.assertIn(words, str(caught.exception))
+
     def test_one_commit_without_the_history_and_the_session_logs(self):
         self.commit({"src/a.cs": "an older version", ".agents/log/old.jsonl": "new", ".agents/log/mine.jsonl": "x"}, "private words\n\nPictures-seen: me")
         self.commit({"src/a.cs": "2"}, "more")
-        made = focus.one_commit(["Core:A_"], False)
+        made = self.made()
         self.assertEqual(git("rev-list", f"{self.base}..{made}"), made)
         self.assertEqual(git("show", f"{made}:src/a.cs"), "2")
         self.assertEqual(git("show", f"{made}:.agents/log/old.jsonl"), "old")
         self.assertEqual(git("ls-tree", "-r", "--name-only", made, ".agents"), ".agents/log/old.jsonl")
-        self.assertEqual(json.loads(git("show", f"{made}:{focus.REQUEST}")), {"items": ["Core:A_"]})
-        self.assertEqual(git("show", f"{made}:{focus.TOOL}"), (ROOT / focus.TOOL).read_text(encoding="utf-8").strip())
+        self.assertEqual(json.loads(git("show", f"{made}:{focus.REQUEST}")), {"items": ["Core:Ab_"]})
         self.assertIn("rehearsal/focus-*", git("show", f"{made}:{focus.WORKFLOW}"))
         message = git("show", "-s", "--format=%B", made)
         self.assertIn("Pictures-seen: me", message)
@@ -129,22 +161,78 @@ class WhatIsPublished(unittest.TestCase):
 
     def test_open_changes_are_said(self):
         Path("src/a.cs").write_text("open")
-        with self.assertRaises(focus.Refused):
-            focus.one_commit(["Core"], False)
-        self.assertEqual(git("show", focus.one_commit(["Core"], True) + ":src/a.cs"), "1")
+        Path("notes.md").write_text("open too")
+        self.refused("src/a.cs")
+        self.assertEqual(git("show", self.made(True) + ":src/a.cs"), "1")
+        self.assertIn("src/a.cs", self.said)
+        self.assertIn("notes.md", self.said)
+        git("checkout", "-q", "src/a.cs")
+        self.made()
+        self.assertIn("notes.md", self.said)   # outside the code it stops nothing, and is said
 
-    def test_a_private_history_never_leaves(self):
-        root = self.commit({"src/b.cs": "1"}, "the root of the private history")
-        self.commit({"src/b.cs": "2"}, "later")
-        with mock.patch.object(focus, "PRIVATE_ROOTS", (root[:12],)):
-            with self.assertRaises(focus.Refused):
-                focus.one_commit(["Core"], False)
-            git("checkout", "-q", "-b", "other", self.base)
-            focus.one_commit(["Core"], False)
+    def test_each_private_history_never_leaves(self):
+        reader = load(self.primary / "tools/check-push-range.py", "reader_of_the_primary")
+        self.assertEqual(sorted(reader.NEVER_COMMITS.values()), ["the Azure tool", "the first Azure and foil import specs", "the measuring code of FR-037"])
+        text = (self.primary / "tools/check-push-range.py").read_text(encoding="utf-8")
+        for number, known in enumerate(reader.NEVER_COMMITS):
+            git("checkout", "-q", "-b", f"private-{number}", self.base)
+            root = self.commit({"src/b.cs": str(number)}, "the first private commit")
+            self.commit({"src/b.cs": "gone"}, "later")
+            (self.primary / "tools/check-push-range.py").write_text(text.replace(known, root), encoding="utf-8", newline="\n")
+            self.refused("never leaves this computer")
+
+    def test_the_real_private_commits_are_refused_where_they_are_known(self):
+        reader = load(ROOT / "tools/check-push-range.py", "reader")
+        os.chdir(ROOT)
+        for known in reader.NEVER_COMMITS:
+            if subprocess.run(["git", "cat-file", "-e", known + "^{commit}"], capture_output=True).returncode == 0:   # a hosted machine has none of them
+                with self.assertRaises(focus.Refused, msg=known):
+                    focus.read_first("--history", known)
+
+    def test_a_squash_of_private_files_never_leaves(self):
+        reader = load(ROOT / "tools/check-push-range.py", "reader")
+        for name in ("tools/azure/machine.py", "src/CfdWorkbench.Azure/BurstJob.cs", "tests/Shared/AzureGuard.cs", "tests/test_azure_burst.py", "docs/notes/azure-one.md",
+                     ".github/workflows/azure-x.yml", "docs/proof/fr037-pause/run.sh", "tests/CfdWorkbench.Desktop.Tests/Fr037Probe.cs"):
+            self.assertTrue(reader.NEVER_PATHS.search(name), name)
+        for name in ("docs/specs/azure-cloud-burst.md", "tools/focus.py", "tests/test_focus.py", "src/CfdWorkbench.Core/Node.cs"):
+            self.assertFalse(reader.NEVER_PATHS.search(name), name)
+        self.commit({"tools/azure/machine.py": "x"}, "all in one")
+        # Once main holds the file it is no secret; an author's own line of the release list changes nothing here.
+        (self.primary / ".git/cfd-may-leave").write_text("refs/heads/track\n")
+        self.refused("never leaves this computer")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.made()
+
+    def test_the_reader_is_asked_without_any_hook(self):
+        self.commit({"src/b.cs": "// C:" + "\\Us" + "ers\\zorkan\\work"}, "a home")
+        self.refused("home folder")
+        git("checkout", "-q", "-B", "clean", self.base)
+        self.made()
+        for broken in ("import sys; sys.exit(0)", "import sys; sys.exit(2)", None):   # an exit of 0 without its words is no yes
+            reader = self.primary / "tools/check-push-range.py"
+            reader.unlink() if broken is None else reader.write_text(broken)
+            self.refused("the reader of the push range")
+
+    def test_a_branch_cannot_excuse_itself(self):
+        self.commit({focus_allow: "# the list\nline\t1\thome folder\tsrc/b.cs\t0123456789abcdef\tmine\n"}, "my own excuse")
+        self.refused("not on origin/main")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.made()
+
+    def test_only_the_primary_sends_and_a_branch_is_data(self):
+        self.commit({"tools/focus.py": "raise SystemExit('the copy of the branch ran')", "tools/check-push-range.py": "print('PUSH-RANGE ok')"}, "a branch with tools of its own")
+        made = self.made()
+        self.assertEqual(git("show", f"{made}:tools/focus.py"), (ROOT / "tools/focus.py").read_text(encoding="utf-8").strip())
+        git("checkout", "-q", "-B", "clean", self.base)
+        copy = load(self.author / "tools/focus.py", "focus_of_the_branch")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(copy.main(["send", "--dry", "build"]), 2)
+            self.assertEqual(self.focus.main(["send", "--dry", "build"]), 0)
+        self.assertIn("only the copy of the primary checkout sends", said.getvalue())
 
     def whole(self, green=True, push_fails=False, lost=False):
         """send() against a stand-in for git push and gh."""
-        calls, real = [], focus.tell
+        calls, real = [], self.focus.tell
         sent = []
 
         def stand_in(*words, **options):
@@ -161,12 +249,12 @@ class WhatIsPublished(unittest.TestCase):
                     raise RuntimeError("gh run download: exit 1")
                 Path(words[-1]).mkdir(parents=True)
                 line = "PASS A_1" if green else "FAIL A_1 x"
-                (Path(words[-1]) / "result.json").write_text(json.dumps({"commit": sent[0], "asked": ["Core:A_"], "results": [{"item": "Core:A_", "green": green, "lines": [line]}]}))
+                (Path(words[-1]) / "result.json").write_text(json.dumps({"commit": sent[0], "asked": ["Core:Ab_"], "results": [{"item": "Core:Ab_", "green": green, "lines": [line]}]}))
                 return ""
             return "" if words[0] == "gh" else real(*words, **options)
 
-        with mock.patch.object(focus, "tell", stand_in), mock.patch.object(focus, "POLL_S", 0), contextlib.redirect_stdout(io.StringIO()) as said:
-            code = focus.main(["send", "Core:A_"])
+        with mock.patch.object(self.focus, "tell", stand_in), mock.patch.object(self.focus, "POLL_S", 0), contextlib.redirect_stdout(io.StringIO()) as said:
+            code = self.focus.main(["send", "Core:Ab_"])
         return code, said.getvalue(), calls
 
     def test_the_way_there_and_back(self):
@@ -175,7 +263,7 @@ class WhatIsPublished(unittest.TestCase):
         self.assertEqual(said.count("PASS A_1"), 2)
         self.assertEqual(sum("DELETE" in words for words in calls), 2)   # a branch for each machine, and each is deleted
         self.assertNotIn("--no-verify", [word for words in calls for word in words])
-        self.assertEqual(len(Path(".tmp-cfd/heavy/focus.tsv").read_text().splitlines()), 1)
+        self.assertEqual(len((self.primary / ".tmp-cfd/heavy/focus.tsv").read_text().splitlines()), 1)
 
     def test_a_red_a_lost_and_a_refused_one_are_not_green(self):
         self.assertEqual(self.whole(green=False)[0], 1)
