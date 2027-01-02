@@ -148,6 +148,13 @@ spacing:
   station-strip-inset: 4px
   station-thumb-w: 170px
   studio-side-pane: 300px
+  conditions-band-speed-w: 48px
+  conditions-band-water-temp-w: 40px
+  conditions-band-depth-w: 54px
+  conditions-band-alpha-w: 48px
+  conditions-band-input-min-w: 0px
+  conditions-band-input-pad: "4px 4px"
+  conditions-band-water-picker-pad: "4px 2px 4px 6px"
 elevation: { flat: "none", popover: "0 8px 24px rgba(0,0,0,0.16)" }
 motion: { fast: 120ms, base: 200ms, toast-hold: 8000ms, easing: "cubic-bezier(0.2,0,0,1)" }
 review-suggested:
@@ -1625,7 +1632,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1788 | Stage \<k\> of 4 · \<stage\> · \<provider\> \<done\|running\|unavailable\> … — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 council stage progress line; `StudioCopy.CouncilStageProgressLine`) |
 | COPY-1789 | RUNNING DESIGN COUNCIL — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 council busy card header; `StudioCopy.CouncilBusyHeader`) |
 | COPY-1790 | 2-model council (1 seat unavailable) — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 degraded quorum badge; `StudioCopy.CouncilDegradedBadge`) |
-| COPY-1791 | Only one evaluated model was available, so \<provider\> \<model\> designed alone. The council did not run. — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 fallback to single model; `StudioCopy.CouncilFallbackSingleModel`) |
+| COPY-1791 | Only one evaluated model was available, so \<provider\> \<model\> designed alone. There is no council result. — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 fallback to single model; `StudioCopy.CouncilFallbackSingleModel`) |
 | COPY-1792 | No evaluated model was available, so the offline design rules made these candidates. Nothing more was sent. — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 fallback to offline rules; `StudioCopy.CouncilFallbackOffline`) |
 | COPY-1793 | Unevaluated on this model — run its evaluation to add it to the council — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 excluded seat reason; `AssistantCopy.UnevaluatedCouncilReason`) |
 | COPY-1794 | \<model\> is set as a fast model, so it cannot design a foil. Choose the provider's frontier model. — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 non-frontier model refusal; `AssistantCopy.NonFrontierModelRefusal`) |
@@ -1789,7 +1796,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2120 | Draft failed the local geometry check (`<code>`). No performance assessment. — proposed — Council source review, Ruling 412, 2026-12-30 (`CouncilDesignReview.AssessmentText`; the earlier word is a LAB-01 forbidden claim) |
 | COPY-2121 | Geometry passed the local check. Root `<mm>`. Corner chord `<mm and % of root>`. Flat tip edge `<mm and % of root>`. Leading radius `<mm>`. Trailing radius `<mm>`. Rounded outline sampled on both surfaces. Performance unassessed. No independent clearance. — proposed — Council source review, Ruling 412, 2026-12-30 (`CouncilDesignReview.AssessmentText`; without a sampled outline the sixth sentence reads: Rounded outline projection unverified.) |
 | COPY-2122 | council · incomplete — proposed — Council source review, Ruling 412, 2026-12-30 (the tag of a receipt whose design review is partial; a failed review keeps the tag council · stopped) |
-| COPY-2123 | Design review failed. Fewer than two models remained. No design was applied. — proposed — Council source review, Ruling 413 D7, 2026-12-30 |
+| COPY-2123 | This is not a council: only `<provider>` was left. What it wrote is one model's opinion. Nobody challenged it, and there was no vote and no agreement. No design was applied. / This is not a council: no model was left. No design was applied. — proposed — Council source review, Ruling 413 D7, 2026-12-30 |
 | COPY-2124 | Mode: your written request, with full FoilDSL answers — proposed — Council source review, Ruling 413 D7, 2026-12-30 (`CouncilDesignReview.ModeText`: consent card, result card, CLI) |
 | COPY-2125 | Mode: structured numbers only — proposed — Council source review, Ruling 413 D7, 2026-12-30 (`CouncilDesignReview.ModeText`; the consent card of a brief with text adds: Your written request is not sent.) |
 | COPY-2126 | Mode: not recorded — proposed — Council source review, Ruling 413 D7, 2026-12-30 (a report stored before the mode was, whose template does not prove one) |
@@ -1847,6 +1854,49 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2339 | Next step: no wing flies at every speed that you state. Read the lines above, then change a speed, the area or the load. — proposed — CN r4 step 0, 2026-12-30 (the last line of `/wing goal-seek`; `StudioCopy.WingAllUnmet`) |
 | COPY-2344 | Gave way: the rounded tip. The edges of this outline leave no room for it. — proposed — CN r4 step 0, 2026-12-30 (a wing of `/wing strategize` and `/wing goal-seek`; `StudioCopy.WingTipStaysSharp`) |
 | COPY-2345 | Mean drag `<low>` or `<high>` over `<speeds>`. `<speed>` is (are) not in it. Compare wings over the same speeds only. — proposed — CN r4 step 0, 2026-12-30 (a wing of `/wing goal-seek` when a measured speed has no drag; the hydrodynamics lens reads it; `StudioCopy.WingDragOver`) |
+| COPY-2720 | A station needs % or a length: write `at 55 %`. — proposed — CN r7, 2026-12-31 (`FoilSource`: the parser's words for a station without a unit; the number is the one that was typed) |
+| COPY-2721 | `<word>` is expected here. / A number is expected here. / A name in quotation marks is expected here. / The document is complete here; nothing may follow it. — proposed — CN r7, 2026-12-31 (`FoilSource`: the parser's words for a syntax fault) |
+| COPY-2722 | Likely cost: `<dollars>` to `<dollars>` for `<n>` calls. Basis: the shortest and the longest reply of each model in the first live run, and list prices read on `<date>`. `<model>` was cut off there at `<n>` tokens, so `<n>` is assumed for its longest reply. Price not known for `<models>`; its cost comes on top. — proposed — CN r7, 2026-12-31 (`CouncilModelTable.CostLines`: first line of the council preview, card and command line) |
+| COPY-2723 | At most `<dollars>` for `<n>` calls (`<m>` requests): every model fills its longest possible reply each time, and every request is sent twice. — proposed — CN r7, 2026-12-31 (`CouncilModelTable.CostLines`: small, below the likely figure) |
+| COPY-2724 | No money stop is set. — proposed — CN r7, 2026-12-31 (`CouncilModelTable.CostLines`) |
+| COPY-2725 | Never more than `<dollars>`, by the list prices: before a request goes out, the most that it can cost is set aside. A request without a final cost counts in full. When the rest cannot carry a round, the council closes with what it has. — proposed — CN r7, 2026-12-31 (`CouncilModelTable.CostLines`: the person's own limit) |
+| COPY-2726 | `<dollars>` cannot carry the first round, which can cost up to `<dollars>`. Set at least `<dollars>`, or leave a model out. / A money stop needs the price of every model. Price not known: `<models>`. Leave it out, or run without a stop. — proposed — CN r7, 2026-12-31 (`CouncilModelTable.StopProblem`: nothing is sent) |
+| COPY-2727 | likely `<dollars>` to `<dollars>`, at most `<dollars>` / price not known — proposed — CN r7, 2026-12-31 (`CouncilModelTable.Text`: the cost of one model) |
+| COPY-2728 | No time limit is set. You see how long each model takes, and you can skip one while the others go on. — proposed — CN r7, 2026-12-31 (`CouncilDesignReview.Disclosures`) |
+| COPY-2729 | A draft that fails the local check goes back to its own model, at most 2 times in a round. If the coordinator gives no closing answer, the next model that answered closes. — proposed — CN r7, 2026-12-31 (`CouncilDesignReview.Disclosures`) |
+| COPY-2730 | Draft failed the local geometry check (`<code>`) at line `<n>`, column `<m>`: `<words>` No performance assessment. — proposed — CN r7, 2026-12-31 (`CouncilDesignReview.AssessmentText`) |
+| COPY-2731 | `<provider>` closed the review in place of `<provider>` (`<reason>`). — proposed — CN r7, 2026-12-31 (`CouncilDesignReview.Closing`: end of the status line) |
+| COPY-2732 | Stopped at your limit of `<dollars>`: the rest could not carry another round. The finished calls cost `<dollars>`, and `<n>` requests without a final cost come on top. What they gave is kept. — proposed — CN r7, 2026-12-31 (`CouncilDesignReview.Stopped`: end of the status line) |
+| COPY-2733 | `<model>` · `<stage>`: the reply was cut off at `<n>` output tokens, thinking included (for a model whose limit leaves the thinking out: thinking not counted), the most that this model can write. / Workbench could not write the cost of this request to the disk, so all that was set aside for it counts. / stopped by you. The request may still be billed. / draft returned, mend `<k>` of 2 (`<code>`, line `<n>`): `<words>` / no further mend was sent. Your limit is near, and the closing answer goes first. / the failed request was not repeated. Your limit is reached. — proposed — CN r7, 2026-12-31 (`CouncilDesignReview.Events`: what happened to a reply that did not simply arrive) |
+| COPY-2734 | Measured cost: `<dollars>` at list prices. Not in it: requests, `<n>` without a final cost. Their cost is not known, so the reserved amount is counted: up to `<dollars>`. — proposed — CN r7, 2027-01-01 (`CouncilModelTable.MeasuredText`) |
+| COPY-2735 | To set a money stop, preview again with --stop-at-dollars `<n>`. — proposed — CN r7, 2026-12-31 (`WingGoalSeekVerb.WriteConsentAsync`: command line, below COPY-2724) |
+| COPY-2736 | Stop at this many US dollars (empty: no stop) — proposed — CN r7, 2026-12-31 (`CouncilConsentCard.StopLabel`) |
+| COPY-2737 | Type an amount above 0, such as 25, or leave the field empty. — proposed — CN r7, 2026-12-31 (`CouncilConsentCard.StopInvalid`; the run cannot be sent while it shows) |
+| COPY-2738 | Your own limit for this run. It is never passed. — proposed — CN r7, 2026-12-31 (`CouncilConsentCard`: tooltip of the field) |
+| COPY-2739 | Waiting for `<number>` `<model>`: `<state>`, `<m:ss>` · … (needed) — proposed — CN r7, 2026-12-31 (`CouncilConsole.Tick`: command line, every 15 seconds) |
+| COPY-2740 | No time limit is set. To drop one model, type skip and its number, then Enter: `<list>`. Ctrl+C stops the whole council. — proposed — CN r7, 2026-12-31 (`CouncilConsole`) |
+| COPY-2741 | `<model>` is skipped. The others go on. / `<model>` was not skipped: it is not working now, or it is one of the last two models. / No model `<name>` in this council. / Type skip and the number of a model. — proposed — CN r7, 2026-12-31 (`CouncilConsole.Command`) |
+| COPY-2742 | Stage `<stage>` ended. Its answers and facts are in `<path>` / The facts of stage `<stage>` could not be written to `<path>`. The council goes on. — proposed — CN r7, 2026-12-31 (`CouncilConsole.Save`) |
+| COPY-2743 | `<provider>` · `<model>` / connecting, thinking or writing / `<m:ss>` — proposed — CN r7, 2026-12-31 (`CouncilWaitList`: one row for each model that the council waits for; the time goes on every second) |
+| COPY-2744 | Drop — proposed — CN r7, 2026-12-31 (`CouncilWaitList`: the button of a row; accessible name "Drop `<provider>` · `<model>`") |
+| COPY-2745 | Go on without `<provider>` · `<model>`. Its request may still be billed. — proposed — CN r7, 2026-12-31 (`CouncilWaitList`: tooltip of the button) |
+| COPY-2746 | A council was cut off, or still runs, since `<time>`: `<n>` requests have no outcome. At most `<dollars>` may have been billed. It counts below. — proposed — CN r7, 2026-12-31 (`CouncilLedger.Lines`: before the next council, card and command line) |
+| COPY-2747 | Earlier wing requests on this computer: `<dollars>` by reported usage, and at most `<dollars>` more without a final cost. `<n>` older requests have no cost on record. — proposed — CN r7, 2026-12-31 (`CouncilLedger.Lines`) |
+| COPY-2748 | Earlier runs used `<dollars>` of `<dollars>`. Nothing is left for another. — proposed — CN r7, 2026-12-31 (`WingGoalSeekVerb`, `--stop-at-total-dollars`) |
+| COPY-2749 | list prices read on `<date>`, `<n>` days ago: check them before you rely on these figures — proposed — CN r7, 2026-12-31 (`CouncilModelTable.PriceDate`: from 31 days on) |
+| COPY-2750 | reply broke off before the provider closed it — proposed — CN r7, 2026-12-31 (`MultiModelRigorCouncil.PlainReasonForCode`) |
+| COPY-2751 | Not a council: fewer than two models answered — proposed — CN r7, 2026-12-31 (badge of a failed review) |
+| COPY-2752 | Earlier and running councils use all of the total. Nothing is left for another. — proposed — CN r7, 2026-12-31 (`WING-COUNCIL-STOP-TOO-LOW`) |
+| COPY-2753 | Another council runs without an amount, so a total for all runs cannot be kept. Wait until it ends, or stop it. — proposed — CN r7, 2026-12-31 (`WING-COUNCIL-RUNNING`) |
+| COPY-2754 | The amount of this council could not be reserved. Nothing was sent. — proposed — CN r7, 2026-12-31 (`ASSISTANT-IO`) |
+| COPY-2755 | A total of `<amount>` is set for all councils while another one runs, so this one needs an amount. — proposed — CN r7, 2026-12-31 (`WING-COUNCIL-AMOUNT-NEEDED`) |
+| COPY-2756 | An API key has at least `<n>` characters. — proposed — CN r7, 2026-12-31 (`CRED-TOO-SHORT`) |
+| COPY-2757 | Measured cost: at most `<dollars>` at list prices. A provider left out the size of the input, so the highest possible input is counted. — proposed — CN r7, 2026-12-31 (`CouncilModelTable.MeasuredText`; "at most" also stands in COPY-2747 and in the stop sentence) |
+| COPY-2759 | The record of earlier wing requests could not be read, so what they cost and how many went out today is not known. Nothing was sent. Close other programs that use `<path>`, then try again. — proposed — CN r7, 2027-01-01 (`WING-COUNCIL-LEDGER-UNREADABLE`) |
+| COPY-2790 | If the connection breaks before a reply is whole, or a provider is busy or reports a fault of its own, the request is sent once more. It may be billed twice. A reply that was cut for length is asked for once more when the model can write more. Nothing else is tried again: a refusal, a key that does not work, or an account without credit ends that request. A repeat that your money stop cannot carry is not sent. — proposed — CN r7, 2027-01-01 (`CouncilDesignReview.Disclosures`) |
+| COPY-2791 | Line `<n>` of the record of earlier wing requests is damaged, so what they cost is not known. Nothing was sent. The file is `<path>`. Repair that line. Or rename the file and keep it: Workbench then starts a new record, and earlier costs and the requests of today no longer count. — proposed — CN r7, 2027-01-01 (`WING-COUNCIL-LEDGER-UNREADABLE`, `CouncilLedger.Damaged`) |
+| COPY-2792 | The last line of the record of earlier wing requests was written only in part, as after a crash. It is kept in `<path>`. What its request had set aside counts in full below. — proposed — CN r7, 2027-01-01 (`CouncilLedger.Lines`: once, before the next council) |
+| COPY-2793 | How many requests went out today could not be read. Nothing was sent. — proposed — CN r7, 2027-01-01 (`ASSISTANT-QUOTA-UNAVAILABLE`, `AssistantRequestCount`) |
 | COPY-2346 | Outside your constraints: `<size and value>`, you asked for `<stated>`. No size of this outline holds every value that you state. — proposed — CN r4 step 0, 2026-12-30 (a wing of `/wing strategize` and `/wing goal-seek`; COPY-2337 is for a wish; `StudioCopy.WingOutside`) |
 | COPY-2347 | Pressure screen at `<speed>`: margin `<number>` at `<station>`, with the wing at 10 degrees, beyond the lift method. A screen, not a prediction. — proposed — CN r4 step 0, 2026-12-30 (words of the hydrodynamics lens; shown when the screen at the added lowest speed is not passed; `StudioCopy.WingPressureScreen`) |
 | COPY-2348 | It is shown for review and is not promoted. — proposed — CN r4 step 0, 2026-12-30 (behind COPY-2346, `/wing promote` of a wing outside a constraint, Ruling 428 D2; `StudioCopy.WingPromoteOutside`) |
@@ -1985,6 +2035,17 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2074 | Every point converged on the meshed shape, not the design. The mesh passed its checks. — proposed — ms-r3, 2026-12-31 (FR-200, Ruling 436: the Studio's solve gate over 0.3 mm) |
 | COPY-2075 | Comparing the meshed tip with your design… — proposed — ms-r3, 2026-12-31 (FR-200: the Run area's progress line and the Studio's setup card for the few seconds of the measure) |
 | COPY-2076 | The project no longer holds the wing this case was made for, so it was not solved. Choose Run again. — proposed — ms-r3, 2026-12-31 (FR-200: a run solves the revision its case was made of, and that revision is gone) |
+| COPY-2080 | convergence not judged · forces compared with nothing · mesh not proven — proposed — m3-slice3, 2027-01-01 (SU2 harvest, Run and Results) |
+| COPY-2081 | SU2 has no 2D section case here. Use OpenFOAM for a section. — proposed — m3-slice3, 2027-01-01 (SU2 emit and harvest) |
+| COPY-2082 | SU2 history.csv exceeds 16 MiB. — proposed — m3-slice3, 2027-01-01 (history size) |
+| COPY-2083 | SU2 history.csv repeats a column. — proposed — m3-slice3, 2027-01-01 (ambiguous history) |
+| COPY-2084 | Force statistics are not finite. — proposed — m3-slice3, 2027-01-01 (force window overflow) |
+| COPY-2085 | The change in residuals is not finite. — proposed — m3-slice3, 2027-01-01 (residual overflow) |
+| COPY-2086 | SST has not been tested here with SU2. Use Spalart-Allmaras. — proposed — m3-slice3, 2027-01-01 (SU2 emit and harvest) |
+| COPY-2087 | Convergence not judged — proposed — m3-slice3, 2027-01-01 (Run badge) |
+| COPY-2088 | Mesh not proven — proposed — m3-slice3, 2027-01-01 (Run and guided check) |
+| COPY-2089 | SU2 excluded — proposed — m3-slice3, 2027-01-01 (OpenFOAM chart badge) |
+| COPY-2090 | SU2 excluded from the OpenFOAM curve. — proposed — m3-slice3, 2027-01-01 (empty chart, with COPY-2080) |
 | COPY-1980 | Thickness at `<station>` — proposed — st-r2b, 2026-12-30 (Ruling 390: the edited station's thickness field; `SectionThickness.Label`) |
 | COPY-1981 | % chord · mm; All stations · This station (All stations at the start) — proposed — st-r2b, 2026-12-30 (the field's unit switch, and the choice of Ruling 420; `SectionThickness.Unit`, `SectionThickness.Scope`) |
 | COPY-1982 | Thicken 0.5 (button) · Thicken by 0.5 % chord · Thicken by 0.5 mm · Thicken all stations by 0.5 % chord · Thicken all stations by 0.5 mm at `<station>` (its tooltip, Section ▾, the Section menu, the palette) — proposed — st-r2b, 2026-12-30 (`SectionThickness.StepTitle`) |

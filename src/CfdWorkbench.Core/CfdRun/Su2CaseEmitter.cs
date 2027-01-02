@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace CfdWorkbench.Core.CfdRun;
 
@@ -10,9 +9,11 @@ namespace CfdWorkbench.Core.CfdRun;
 /// </summary>
 public static class Su2CaseEmitter
 {
+    public const string RestartFileName = "restart_flow.dat";
+
     public static IReadOnlyDictionary<string, string> EmitConfigFiles(TypedCaseModel model, bool restartSol = false)
     {
-        ArgumentNullException.ThrowIfNull(model);
+        RequireWing(model);
         model.ValidateInputs();
 
         var cap = model.CheckCapability(BackendCapability.Su2V850);
@@ -23,58 +24,78 @@ public static class Su2CaseEmitter
 
         var uInf = model.InflowVelocity();
         double mu = model.Water.Rho * model.Water.Nu;
-        string turbModel = model.TurbulenceModel == TurbulenceModelKind.KOmegaSst ? "SST" : "SA";
+        Guard.Require(double.IsFinite(mu) && mu > 0 && model.ForceReferenceArea > 0, "CFD-CASE-NONFINITE");
 
-        var sb = new StringBuilder();
-        sb.Append("SOLVER= INC_RANS\n");
-        sb.Append($"KIND_TURB_MODEL= {turbModel}\n");
-        sb.Append("MATH_PROBLEM= DIRECT\n");
-        sb.Append($"RESTART_SOL= {(restartSol ? "YES" : "NO")}\n");
-        sb.Append("INC_DENSITY_MODEL= CONSTANT\n");
-        sb.Append($"INC_DENSITY_INIT= {F(model.Water.Rho)}\n");
-        sb.Append($"INC_VELOCITY_INIT= ( {F(uInf.X)}, {F(uInf.Y)}, {F(uInf.Z)} )\n");
-        sb.Append("VISCOSITY_MODEL= CONSTANT_VISCOSITY\n");
-        sb.Append($"MU_CONSTANT= {F(mu)}\n");
-        sb.Append($"FREESTREAM_TURBULENCEINTENSITY= {F(model.TurbulenceIntensity)}\n");
-        sb.Append($"FREESTREAM_TURB2LAMVISCRATIO= {F(model.ViscosityRatio)}\n");
-        sb.Append($"AOA= {F(model.Op.AlphaDeg)}\n");
-        sb.Append($"REF_AREA= {F(model.Reference.SRef * 0.5)}\n");
-        sb.Append($"REF_LENGTH= {F(model.Reference.CRef)}\n");
-        sb.Append("REF_ORIGIN_MOMENT_X= 0.0\n");
-        sb.Append("REF_ORIGIN_MOMENT_Y= 0.0\n");
-        sb.Append("REF_ORIGIN_MOMENT_Z= 0.0\n");
-        sb.Append("MARKER_HEATFLUX= ( wing, 0.0 )\n");
-        sb.Append("MARKER_FAR= ( farfield )\n");
-        sb.Append("MARKER_SYM= ( symmetry )\n");
-        sb.Append("MARKER_PLOTTING= ( wing )\n");
-        sb.Append("MARKER_MONITORING= ( wing )\n");
-        sb.Append($"ITER= {model.MaxIterations.ToString(CultureInfo.InvariantCulture)}\n");
-        // FR-067: residual floor and a Cauchy stop on lift and drag. SU2 has one epsilon, so it is the tighter force tolerance.
-        sb.Append("CONV_FIELD= (RMS_PRESSURE, LIFT, DRAG)\n");
-        sb.Append($"CONV_CAUCHY_ELEMS= {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)}\n");
-        sb.Append($"CONV_CAUCHY_EPS= {F(CauchyForceEps(model))}\n");
-        sb.Append("CONV_RESIDUAL_MINVAL= -8\n");
-        sb.Append("HISTORY_OUTPUT= (ITER, RMS_RES, AERO_COEFF, YPLUS)\n");
-        sb.Append("CONV_FILENAME= history\n");
-        sb.Append("SURFACE_FILENAME= surface_flow\n");
-        sb.Append("VOLUME_FILENAME= flow\n");
-        sb.Append("RESTART_FILENAME= restart_flow.dat\n");
-        sb.Append("OUTPUT_FILES= (RESTART, SURFACE_CSV, PARAVIEW_MULTIBLOCK)\n");
-        sb.Append("SCREEN_OUTPUT= (INNER_ITER, RMS_PRESSURE, RMS_VELOCITY-X, LIFT, DRAG)\n");
+        // docs/proof/su2-wing-run/wing.cfg.in. Take the whole sample before any convergence check.
+        string cfg = string.Create(CultureInfo.InvariantCulture, $"""
+            SOLVER= INC_RANS
+            MATH_PROBLEM= DIRECT
+            RESTART_SOL= {(restartSol ? "YES" : "NO")}
+            RESTART_FILENAME= {RestartFileName}
+            TIME_DOMAIN= NO
+            KIND_TURB_MODEL= SA
+            SA_OPTIONS= NONE
+            KIND_TRANS_MODEL= NONE
+            FREESTREAM_NU_FACTOR= {F(model.ViscosityRatio)}
+            INC_DENSITY_MODEL= CONSTANT
+            INC_ENERGY_EQUATION= NO
+            INC_DENSITY_INIT= {F(model.Water.Rho)}
+            INC_VELOCITY_INIT= ( {F(uInf.X)}, {F(uInf.Y)}, {F(uInf.Z)} )
+            INC_NONDIM= INITIAL_VALUES
+            VISCOSITY_MODEL= CONSTANT_VISCOSITY
+            MU_CONSTANT= {F(mu)}
+            REF_ORIGIN_MOMENT_X= 0
+            REF_ORIGIN_MOMENT_Y= 0
+            REF_ORIGIN_MOMENT_Z= 0
+            REF_LENGTH= {F(model.Reference.CRef)}
+            REF_AREA= {F(model.ForceReferenceArea)}
+            MESH_FILENAME= wing.su2
+            MESH_FORMAT= SU2
+            MARKER_HEATFLUX= ( wing, 0.0 )
+            MARKER_FAR= ( farfield )
+            MARKER_SYM= ( symmetry )
+            MARKER_MONITORING= ( wing )
+            NUM_METHOD_GRAD= WEIGHTED_LEAST_SQUARES
+            CONV_NUM_METHOD_FLOW= FDS
+            MUSCL_FLOW= YES
+            SLOPE_LIMITER_FLOW= VENKATAKRISHNAN
+            TIME_DISCRE_FLOW= EULER_IMPLICIT
+            CONV_NUM_METHOD_TURB= SCALAR_UPWIND
+            MUSCL_TURB= NO
+            TIME_DISCRE_TURB= EULER_IMPLICIT
+            LINEAR_SOLVER= FGMRES
+            LINEAR_SOLVER_PREC= ILU
+            MGLEVEL= 0
+            CFL_NUMBER= 1.0
+            CFL_ADAPT= NO
+            ITER= {model.MaxIterations}
+            CONV_STARTITER= {model.MaxIterations + 1L}
+            CONV_FILENAME= history
+            TABULAR_FORMAT= CSV
+            HISTORY_OUTPUT= ( ITER, RMS_RES, AERO_COEFF, ITER_TIME )
+            HISTORY_WRT_FREQ_INNER= 1
+            SCREEN_OUTPUT= ( INNER_ITER, RMS_PRESSURE )
+            WRT_PERFORMANCE= YES
+            OUTPUT_FILES= ( RESTART )
+            OUTPUT_WRT_FREQ= {model.MaxIterations}
+
+            """);
 
         return new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["case.cfg"] = sb.ToString(),
+            ["case.cfg"] = cfg.ReplaceLineEndings("\n"),
             ["cfdw-manifest.json"] = "[\n  \"case.cfg\"\n]\n"
         };
     }
 
-    /// <summary>
-    /// SU2 applies one Cauchy epsilon to every field in <c>CONV_FIELD</c>. The model's stop (FR-075) is
-    /// <see cref="OpenFoamCaseEmitter.StopToleranceShare"/> of each half-band cap; the tighter cap binds both forces.
-    /// </summary>
-    private static double CauchyForceEps(TypedCaseModel model) =>
-        OpenFoamCaseEmitter.StopToleranceShare * Math.Min(model.ClHalfBandCap, model.CdHalfBandCap);
+    public static void RequireWing(TypedCaseModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (model.Section is not null || model.EffectiveMesh.Mesher == MeshGenerator.SectionCGrid)
+            throw new ContractError("CFD-BACKEND-UNSUPPORTED", "SU2 has no 2D section case here. Use OpenFOAM for a section."); // COPY-2081
+        if (model.TurbulenceModel != TurbulenceModelKind.SpalartAllmaras)
+            throw new ContractError("CFD-BACKEND-UNSUPPORTED", "SST has not been tested here with SU2. Use Spalart-Allmaras."); // COPY-2086
+    }
 
     private static string F(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
 }

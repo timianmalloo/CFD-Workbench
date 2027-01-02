@@ -33,7 +33,25 @@ internal static class CfdRunModelTests
         Check("TypedCaseModel_NonFiniteOrLocaleComma_RefusedBeforeEmit", NonFiniteOrLocaleComma_RefusedBeforeEmit);
         Check("OpenFoamEmitter_DeterministicAndStrictTypesAllowed", OpenFoamEmitter_DeterministicAndStrictTypesAllowed);
         Check("Su2Emitter_FreeSurfaceOrCavitation_UnsupportedBeforeLeavingPending", Su2Emitter_CapabilityGateAndEmit);
-        Check("Su2Emitter_CauchyLiftDragStop_FromWindowAndCaps", Su2Emitter_CauchyLiftDragStop);
+        Check("Su2Emitter_InflowXZ", Su2Inflow);
+        Check("Su2Emitter_HalfPlanformOnce", Su2Area);
+        Check("Su2Emitter_SaNuFactor", Su2Sa);
+        Check("Su2Emitter_HistoryWithoutYPlus", Su2History);
+        Check("Su2Emitter_WingSchemeFullSample", Su2WingScheme);
+        Check("Su2Emitter_RefusesSst", Su2Sst);
+        Check("Su2Emitter_RefusesSection", Su2Section);
+        Check("StateMachine_RefusesOverflowInResidualsAndDrift", () =>
+        {
+            var ratios = new Dictionary<string, (double, double)> { ["p"] = (double.Epsilon, 1) };
+            Refuses("CFD-RESIDUAL-INVALID", () => CfdRunStateMachine.EvaluateResiduals(
+                new ResidualWindowInput(ratios, [1], [1], [1], 1)));
+            Refuses("CFD-RESIDUAL-INVALID", () => CfdRunStateMachine.DriftToCome([0, 0, 0, 1e308], 1, 1e-3));
+        });
+        Check("Su2Emitter_RefusesViscosityOverflow", () =>
+        {
+            var model = SampleCase(CfdBackendKind.Su2);
+            Refuses("CFD-CASE-NONFINITE", () => Su2CaseEmitter.EmitConfigFiles(model with { Water = model.Water with { Nu = double.MaxValue } }));
+        });
         Check("DisciplinePreset_CRe_AdmittedPolarBounds", DisciplinePreset_CRe_AdmittedPolarBounds);
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("MeshGate_YPlusP95Basis_CarriedToTheRecord_AbsentWhenUnknown", MeshGate_YPlusP95Basis);
@@ -197,39 +215,123 @@ internal static class CfdRunModelTests
         Equal(false, f1["case.cfg"].Contains('#'));
     }
 
-    /// <summary>
-    /// FR-067: the SU2 stop is the residual floor and a Cauchy rule on lift and drag. The window is the case model's
-    /// averaging window. The epsilon is the tightest force tolerance, the model's stop share of the smaller half-band cap.
-    /// Su2CaseEmitter has no revision field and CaseRevision_EmittedText_PinnedToItsRevision does not hash case.cfg (FR-076).
-    /// </summary>
-    private static void Su2Emitter_CauchyLiftDragStop()
+    // FR-304. Independent values from docs/proof/su2-wing-run/wing.cfg.in and run.py (7 m/s at 3 degrees).
+    private static Dictionary<string, string> Su2Settings(TypedCaseModel model) =>
+        Su2CaseEmitter.EmitConfigFiles(model)["case.cfg"].Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('=', 2, StringSplitOptions.TrimEntries))
+            .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
+
+    private static void Su2Inflow()
     {
-        var model = SampleCase(backend: CfdBackendKind.Su2);
-        string cfg = Su2CaseEmitter.EmitConfigFiles(model)["case.cfg"];
-        AssertCauchy(cfg, model);
-        Equal(false, cfg.Contains('#'));
-        Equal(false, cfg.Contains('\r'));
+        var cfg = Su2Settings(SampleCase(CfdBackendKind.Su2));
+        var u = cfg["INC_VELOCITY_INIT"].Trim('(', ')').Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+        Equal(3, u.Length);
+        Equal(true, Math.Abs(u[0] - 6.9904067432820165) <= 1e-14);
+        Equal(0.0, u[1]);
+        Equal(true, Math.Abs(u[2] - 0.3663516937006068) <= 1e-14);
+        Equal(false, cfg.ContainsKey("AOA"));
+    }
+
+    private static void Su2Area()
+    {
+        var model = SampleCase(CfdBackendKind.Su2);
+        foreach (var (full, half) in new[] { (0.108, 0.054), (0.25, 0.125) })
+        {
+            var cfg = Su2Settings(model with { Reference = model.Reference with { SRef = full } });
+            Equal(half, double.Parse(cfg["REF_AREA"], CultureInfo.InvariantCulture));
+            Equal(0.12, double.Parse(cfg["REF_LENGTH"], CultureInfo.InvariantCulture));
+        }
+    }
+
+    private static void Su2Sa()
+    {
+        var model = SampleCase(CfdBackendKind.Su2);
+        var cfg = Su2Settings(model);
+        Equal("SA", cfg["KIND_TURB_MODEL"]);
+        Equal("3", cfg["FREESTREAM_NU_FACTOR"]);
+        Equal("5", Su2Settings(model with { ViscosityRatio = 5 })["FREESTREAM_NU_FACTOR"]);
+        Equal(false, cfg.ContainsKey("FREESTREAM_TURB2LAMVISCRATIO"));
+        Equal("NONE", cfg["SA_OPTIONS"]);
+        Equal("NONE", cfg["KIND_TRANS_MODEL"]);
+    }
+
+    private static void Su2History()
+    {
+        var cfg = Su2Settings(SampleCase(CfdBackendKind.Su2));
+        Equal(false, cfg.Values.Any(value => value.Contains("YPLUS", StringComparison.Ordinal)));
+        Equal("( ITER, RMS_RES, AERO_COEFF, ITER_TIME )", cfg["HISTORY_OUTPUT"]);
+        Equal("1", cfg["HISTORY_WRT_FREQ_INNER"]);
+        Equal("CSV", cfg["TABULAR_FORMAT"]);
+    }
+
+    private static void Su2WingScheme()
+    {
+        // The proof's seawater has nu = 1.1892e-6. Bind the geometry slots just as run.py does.
+        var sample = SampleCase(CfdBackendKind.Su2);
+        var model = sample with { Water = sample.Water with { Nu = 1.1892e-6 }, MaxIterations = 4000 };
+        var cfg = Su2Settings(model);
+        string path = Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "su2-wing-run", "wing.cfg.in");
+        var expected = File.ReadAllText(path).Split('\n').Select(line => line.Split('%')[0].Trim()).Where(line => line.Length > 0)
+            .Select(line => line.Split('=', 2, StringSplitOptions.TrimEntries))
+            .ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal);
+        // The proof leaves the checkpoint name implicit. The product must name it for its readers.
+        expected.Add("RESTART_FILENAME", "restart_flow.dat");
+        Equal("", string.Join(", ", expected.Keys.Except(cfg.Keys)), "missing SU2 keys");
+        Equal("", string.Join(", ", cfg.Keys.Except(expected.Keys)), "unexpected SU2 keys");
+        foreach (var (key, template) in expected)
+        {
+            // Only these three settings may vary with the iteration budget.
+            string value = key switch
+            {
+                "ITER" or "OUTPUT_WRT_FREQ" => "4000",
+                "CONV_STARTITER" => "4001",
+                _ => template.Replace("@CHORD@", "0.12", StringComparison.Ordinal).Replace("@AREA@", "0.054", StringComparison.Ordinal)
+            };
+            if (key == "INC_VELOCITY_INIT")
+            {
+                static double[] Vector(string text) => text.Trim('(', ')').Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+                var wanted = Vector(value);
+                var actual = Vector(cfg[key]);
+                Equal(wanted.Length, actual.Length, key);
+                for (int i = 0; i < wanted.Length; i++) Equal(true, Math.Abs(wanted[i] - actual[i]) <= 1e-14, key);
+            }
+            else if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
+            {
+                double actual = double.Parse(cfg[key], CultureInfo.InvariantCulture);
+                Equal(true, Math.Abs(number - actual) <= Math.Abs(number) * 1e-14, $"{key} expected {value}, got {cfg[key]}");
+            }
+            else Equal(value, cfg[key], key);
+        }
+        Equal(false, Su2CaseEmitter.EmitConfigFiles(model)["case.cfg"].Contains('\r'));
         Refuses("CFD-UNSUPPORTED-BC", () => Su2CaseEmitter.EmitConfigFiles(model with { WallTreatment = WallTreatmentKind.SpaldingAllYPlus }));
-
-        var tighter = model with { AveragingWindowIterations = 80, ClHalfBandCap = 1e-5, CdHalfBandCap = 2e-4 };
-        string changed = Su2CaseEmitter.EmitConfigFiles(tighter)["case.cfg"];
-        AssertCauchy(changed, tighter);
-        Equal(false, changed.Contains($"CONV_CAUCHY_ELEMS= {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
-        double loose = CauchyEps(model), tight = CauchyEps(tighter);
-        Equal(true, tight < loose);
-        Equal(false, changed.Contains($"CONV_CAUCHY_EPS= {loose.ToString("G17", CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
     }
 
-    private static void AssertCauchy(string cfg, TypedCaseModel model)
+    private static void Su2Sst()
     {
-        Equal(true, cfg.Contains("CONV_RESIDUAL_MINVAL= -8\n", StringComparison.Ordinal));
-        Equal(true, cfg.Contains("CONV_FIELD= (RMS_PRESSURE, LIFT, DRAG)\n", StringComparison.Ordinal));
-        Equal(true, cfg.Contains($"CONV_CAUCHY_ELEMS= {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
-        Equal(true, cfg.Contains($"CONV_CAUCHY_EPS= {CauchyEps(model).ToString("G17", CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
+        var model = SampleCase(CfdBackendKind.Su2) with { TurbulenceModel = TurbulenceModelKind.KOmegaSst };
+        try { Su2CaseEmitter.EmitConfigFiles(model); }
+        catch (ContractError ex)
+        {
+            Equal("CFD-BACKEND-UNSUPPORTED", ex.Code);
+            Equal(true, ex.Reason?.Contains("SST", StringComparison.Ordinal) == true &&
+                ex.Reason.Contains("Spalart", StringComparison.Ordinal));
+            return;
+        }
+        throw new InvalidOperationException("SU2 emitted SST.");
     }
 
-    private static double CauchyEps(TypedCaseModel model) =>
-        OpenFoamCaseEmitter.StopToleranceShare * Math.Min(model.ClHalfBandCap, model.CdHalfBandCap);
+    private static void Su2Section()
+    {
+        var section = SectionCaseTests.SectionModel() with { BackendPin = SampleCase(CfdBackendKind.Su2).BackendPin };
+        try { Su2CaseEmitter.EmitConfigFiles(section); }
+        catch (ContractError ex)
+        {
+            Equal("CFD-BACKEND-UNSUPPORTED", ex.Code);
+            Equal(true, ex.Reason?.Contains("section", StringComparison.Ordinal) == true);
+            return;
+        }
+        throw new InvalidOperationException("SU2 emitted a wing case for a section.");
+    }
 
     /// <summary>FR-109: the c-re preset shows the admitted polar envelope, Re 5e4 to 1e6 (Ruling 334, Ruling 338 10a).</summary>
     private static void DisciplinePreset_CRe_AdmittedPolarBounds()

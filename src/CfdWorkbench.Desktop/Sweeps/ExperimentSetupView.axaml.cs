@@ -39,13 +39,13 @@ public partial class ExperimentSetupView : UserControl
         QueueButton.Click += (_, _) => { PushInputs(); controller?.Queue(); };
         OpenInRunButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.LocalRun);
 
-        SweepNameBox.TextChanged += (_, _) => OnInputEdited();
-        SpeedsBox.TextChanged += (_, _) => OnInputEdited();
-        AnglesBox.TextChanged += (_, _) => OnInputEdited();
-        WaterTempBox.TextChanged += (_, _) => OnInputEdited();
-        DepthBox.TextChanged += (_, _) => OnInputEdited();
+        SweepNameBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        SpeedsBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        AnglesBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        WaterTempBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
+        DepthBox.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) OnInputEdited(); };
         SpeedUnitBox.SelectionChanged += (_, _) => OnInputEdited();
-        SaltWaterCheck.IsCheckedChanged += (_, _) => OnInputEdited();
+        SaltWaterCheck.IsCheckedChanged += (_, _) => OnInputEdited(saltWaterEdited: true);
         DepthSetCheck.IsCheckedChanged += (_, _) => { DepthBox.IsEnabled = DepthSetCheck.IsChecked == true; OnInputEdited(); };
         SourceCartesianRadio.IsCheckedChanged += (_, _) => OnInputEdited();
         SourceGoalRadio.IsCheckedChanged += (_, _) => OnInputEdited();
@@ -213,7 +213,8 @@ public partial class ExperimentSetupView : UserControl
             if (WaterTempBox.Text != controller.WaterTempText) WaterTempBox.Text = controller.WaterTempText;
             if (DepthBox.Text != controller.DepthText) DepthBox.Text = controller.DepthText;
             SpeedUnitBox.SelectedIndex = controller.SpeedUnit == SweepSpeedUnit.Knots ? 0 : 1;
-            SaltWaterCheck.IsChecked = controller.SaltWater;
+            SaltWaterCheck.IsChecked = controller.WaterSelection.IsIntermediateSalinity ? null : controller.SaltWater;
+            WaterSourceNote.Text = controller.WaterSourceText;
             DepthSetCheck.IsChecked = controller.DepthSet;
             DepthBox.IsEnabled = controller.DepthSet;
             SourceCartesianRadio.IsChecked = controller.SourceKind == SweepRecords.SourceCartesian;
@@ -238,14 +239,14 @@ public partial class ExperimentSetupView : UserControl
         finally { syncing = false; }
     }
 
-    private void OnInputEdited()
+    private void OnInputEdited(bool saltWaterEdited = false)
     {
         if (syncing || controller is null || !controller.HasDraft) return;
-        PushInputs();
+        PushInputs(saltWaterEdited);
         controller.RefreshPreview();
     }
 
-    private void PushInputs()
+    private void PushInputs(bool saltWaterEdited = false)
     {
         if (controller is null) return;
         controller.SweepName = SweepNameBox.Text ?? "";
@@ -254,7 +255,8 @@ public partial class ExperimentSetupView : UserControl
         controller.WaterTempText = WaterTempBox.Text ?? "";
         controller.DepthText = DepthBox.Text ?? "";
         controller.SpeedUnit = SpeedUnitBox.SelectedIndex == 0 ? SweepSpeedUnit.Knots : SweepSpeedUnit.MetersPerSecond;
-        controller.SaltWater = SaltWaterCheck.IsChecked == true;
+        if (saltWaterEdited && SaltWaterCheck.IsChecked is bool salt)
+            controller.SaltWater = salt;
         controller.DepthSet = DepthSetCheck.IsChecked == true;
         controller.SourceKind = SourceGoalRadio.IsChecked == true ? SweepRecords.SourceGoalState : SweepRecords.SourceCartesian;
         controller.Tier = TierEstimatorRadio.IsChecked == true ? SweepRecords.TierEstimator : SweepRecords.TierVlmStrip;

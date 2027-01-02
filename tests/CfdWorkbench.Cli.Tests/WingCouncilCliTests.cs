@@ -139,6 +139,12 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_AmbiguousPreview", AmbiguousAsync);
         await Check("WingCouncilCli_BoundsAndReparse", BoundsAsync);
         await Check("WingCouncilCli_DefaultComposition", CompositionAsync);
+        await Check("WingCouncilCli_Live_CostAndNoTimeLimitInThePreview", LivePreviewAsync);
+        await Check("WingCouncilCli_Live_ProgressSkipAndStageFiles", LiveProgressAsync);
+        await Check("WingCouncilCli_Water_NoticeOnTheCouncil", CouncilNoticeAsync);
+        await Check("WingCouncilCli_Live_MoneyStopIsATermOfTheConsent", LiveMoneyStopAsync);
+        await Check("WingCouncilCli_Live_ACutOffCouncilIsSaidAndCountsTowardTheTotal", LiveCutOffAsync);
+        await Check("WingCouncilCli_Live_AnUnwritableStageFileDoesNotEndTheRun", LiveUnwritableAsync);
         if (ran == 0) throw new InvalidOperationException("No matching council CLI tests.");
         return failures;
     }
@@ -666,6 +672,144 @@ internal static class WingCouncilCliTests
         return Task.CompletedTask;
     }
 
+    private static async Task LivePreviewAsync(string dir)
+    {
+        await SeedAsync(dir);
+        string text = await CouncilAsync(dir, new Replay(), 0);
+        Require(!text.Contains("timeout", StringComparison.OrdinalIgnoreCase) && text.Contains("No time limit is set"), "The preview promises a time limit: " + text);
+        Require(text.StartsWith("Likely cost: $") && text.ReplaceLineEndings("\n").Split('\n')[1].StartsWith("At most $"), "The likely figure is not the first line: " + text);
+        foreach (string needed in new[] { "No money stop is set.", "--stop-at-dollars <n>", "up to 128,000 output tokens a reply, thinking included", "up to 65,536 output tokens", "likely $", "at most $", CouncilModelTable.ReadOn })
+            Require(text.Contains(needed), $"The preview does not say {needed}: {text}");
+        string json = await CouncilAsync(dir, new Replay(), 0, "--json");
+        var seat = JsonSerializer.Deserialize<JsonElement>(json).GetProperty("seats")[0];
+        Require(!json.Contains("timeout", StringComparison.OrdinalIgnoreCase) && seat.GetProperty("outputTokensPerReply").GetInt32() == 128_000 &&
+            seat.GetProperty("cost").GetProperty("highest").GetDecimal() > seat.GetProperty("cost").GetProperty("likelyHigh").GetDecimal(), json);
+    }
+
+    /// <summary>One slow stage: the engine waits until its first seat is dropped, and looks for the stage file before it goes on.</summary>
+    private sealed class LiveEngine(string stageFile, bool expectFile = true) : ISkippableRigorCouncil
+    {
+        private readonly Replay inner = new();
+        private readonly TaskCompletionSource skipped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public AssistantProviderKind? Skipped;
+
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) => inner.PreviewAsync(brief, seats, coordinator, seed, mode, ct);
+        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders(string consentId) => [];
+        public bool TrySkipSeat(string consentId, AssistantProviderKind provider) { Skipped = provider; skipped.TrySetResult(); return true; }
+
+        public async Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default)
+        {
+            CouncilProgressUpdate Update(string state, string line) => new("open", "Seat", [], null, line)
+            {
+                Seats = [.. accepted.Seats.Select(s => new CouncilSeatProgress(s.ProviderKind, s.ModelId.Value, state, 5, true))]
+            };
+            progress!.Report(Update("connecting", "Anthropic · connecting…"));
+            progress.Report(Update("thinking (10 chars)", "Anthropic · thinking (10 chars)"));
+            progress.Report(Update("thinking (20 chars)", "Anthropic · thinking (20 chars)"));
+            await skipped.Task.WaitAsync(TimeSpan.FromSeconds(20), ct);
+            var fact = new CouncilFact("f1", "model-answer", "open", JsonSerializer.SerializeToElement(new { answer = "Paid for." }));
+            progress.Report(Update("done", "") with { StageFacts = [fact] });
+            Require(!expectFile || File.Exists(stageFile) && File.ReadAllText(stageFile).Contains("Paid for."), "The next stage began before the facts were on disk.");
+            return await inner.RunAsync(accepted, progress, ct);
+        }
+    }
+
+    private static async Task<(string Output, string Progress)> LiveAsync(string dir, LiveEngine engine, string outFile)
+    {
+        await SeedAsync(dir);
+        string[] call = ["wing", "council", "--preset", "downwind", "--seed", "42", "--store", dir, "--json"];
+        await WingGoalSeekVerb.RunAsync(call, TextWriter.Null, council: engine, credentials: new Credentials());
+        StringWriter output = new(), progress = new();
+        int exit = await WingGoalSeekVerb.RunAsync([.. call, "--confirm-packet-blake3", Hash, "--out", outFile], output, council: engine,
+            credentials: new Credentials(), progress: progress, commands: new StringReader("skip 9\nskip 2\n"));
+        Require(exit == 0, output.ToString() + progress);
+        return (output.ToString(), progress.ToString());
+    }
+
+    private static async Task LiveProgressAsync(string dir)
+    {
+        string stage = Path.Combine(dir, "council.stage-1-open.json");
+        var engine = new LiveEngine(stage);
+        var (output, progress) = await LiveAsync(dir, engine, Path.Combine(dir, "council.json"));
+        Require(engine.Skipped == AssistantProviderKind.GoogleGemini, "Number 2 is the second model of the list.");
+        foreach (string needed in new[] { "No time limit is set", "2 gemini-4-carbon", "connecting", "thinking", "No model 9 in this council", "gemini-4-carbon is skipped. The others go on.", stage })
+            Require(progress.Contains(needed), $"The progress does not say {needed}: {progress}");
+        Require(progress.Split("· thinking").Length == 2, "A line for every token count: " + progress);
+        Require(JsonSerializer.Deserialize<JsonElement>(output).GetProperty("artifactKind").GetString() == "wing-council", "Progress went into the report.");
+
+        var console = new StringWriter();
+        var seats = new[] { new CouncilSeatProgress(AssistantProviderKind.Anthropic, "claude-fable-5-2", "thinking", 75, true), new CouncilSeatProgress(AssistantProviderKind.GoogleGemini, "gemini-4-carbon", "done", null, false) };
+        var consent = await engine.PreviewAsync(null!, [], AssistantProviderKind.Anthropic, 42, CouncilMode.StructuredOnly, default);
+        var live = new CouncilConsole(console, engine, consent, name => name);
+        live.Report(new CouncilProgressUpdate("open", "Seat", []) { Seats = seats });
+        live.Tick();
+        Require(console.ToString().Contains("Waiting for 1 claude-fable-5-2: thinking, 1:15") && !console.ToString().Contains("gemini-4-carbon: done"), console.ToString());
+    }
+
+    /// <summary>The words about a temperature that was not used, or that was taken as Celsius, stand on `wing council` as on `wing brief`.</summary>
+    private static async Task CouncilNoticeAsync(string dir)
+    {
+        await SeedAsync(dir);
+        string unused = await CouncilAsync(dir, new Replay(), 0, "--prompt", "water 16 C and front wing 20 C");
+        Require(unused.Contains("Possible temperature not used for water: '20 C'.") && unused.Contains("Write 'water at 18 C' to state it."), unused);
+        string assumed = await CouncilAsync(dir, new Replay(), 0, "--prompt", "water at 22 degrees");
+        Require(assumed.Contains("' as Celsius because no scale was given."), assumed);
+        string stated = await CouncilAsync(dir, new Replay(), 0, "--prompt", "water at 22 C");
+        Require(!stated.Contains("Possible temperature") && !stated.Contains("as Celsius because"), stated);
+    }
+
+    /// <summary>The real store and the real engine: one process reserved and died, the next one reads what it left on disk.</summary>
+    private static async Task LiveCutOffAsync(string dir)
+    {
+        await SeedAsync(dir);
+        var profile = (await new AssistantSettingsStore(dir).LoadSettingsAsync()).Settings.Providers.Single(p => p.ProviderKind == AssistantProviderKind.Anthropic);
+        var out1 = new AssistantAuditEntry("request-1", DateTimeOffset.UtcNow, AssistantArea.Setup, AssistantProposalKind.WingStrategy, AssistantProviderKind.Anthropic,
+            AssistantEvalSuite.CanonicalizeEndpointOrigin(profile.EndpointUrl), profile.FrontierModelId, new string('b', 64), 9_000, "consented", "reserved", null, null, null, null) { ReservedDollars = 5.25m, CouncilRun = "r1" };
+        Require(await new AssistantSettingsStore(dir).ReserveRequestCreditAsync(out1, 50), "Setup: the row was not written.");
+        // No stand-in engine: the preview comes from the engine that a person gets.
+        async Task<(int Exit, string Text)> Preview(params string[] more)
+        {
+            var writer = new StringWriter();
+            int exit = await WingGoalSeekVerb.RunAsync(["wing", "council", "--preset", "downwind", "--seed", "42", "--store", dir, .. more], writer, credentials: new Credentials());
+            return (exit, writer.ToString());
+        }
+        var (exit, text) = await Preview("--stop-at-total-dollars", "30");
+        Require(exit == 0 && text.Contains("A council was cut off") && text.Contains("At most $5.25 may have been billed") && text.Contains("Never more than $24.75"), text);
+        (exit, text) = await Preview("--stop-at-total-dollars", "5");
+        Require(exit == 2 && text.Contains("Nothing is left"), text);
+        // A damaged line in the middle: this verb counts the requests of today before the preview, and still says where and what to do.
+        string path = new AssistantSettingsStore(dir).AuditPath, row = await File.ReadAllTextAsync(path);
+        await File.WriteAllTextAsync(path, row[..60] + "\n" + row);
+        (exit, text) = await Preview();
+        Require(exit == 2 && text.Contains("WING-COUNCIL-LEDGER-UNREADABLE") && text.Contains("Line 1 ") && text.Contains("rename the file"), text);
+    }
+
+    private static async Task LiveMoneyStopAsync(string dir)
+    {
+        await SeedAsync(dir);
+        var engine = new Replay();
+        foreach (string bad in new[] { "0", "-5", "many", "1e3", "NaN" })
+            Require((await CouncilAsync(dir, engine, 2, "--stop-at-dollars", bad)).Contains("WING-COUNCIL-USAGE"), bad);
+        string text = await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");
+        Require(text.Contains("Never more than $25.00") && text.Contains($"--confirm-packet-blake3 {Hash} --stop-at-dollars 25"), text);
+        Require((await CouncilAsync(dir, engine, 2, "--stop-at-dollars", "2")).Contains("WING-COUNCIL-STOP-TOO-LOW") && engine.Calls == 0, "Two dollars cannot carry a round.");
+        await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");
+        // A confirmation without the stop is another agreement than the one that was shown.
+        Require((await CouncilAsync(dir, engine, 2, "--confirm-packet-blake3", Hash)).Contains("WING-COUNCIL-CONSENT-MISMATCH") && engine.Calls == 0, "The stop was dropped.");
+        await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25");
+        await CouncilAsync(dir, engine, 0, "--stop-at-dollars", "25", "--confirm-packet-blake3", Hash);
+        Require(engine.Calls == 1 && engine.StopAt == 25, "The engine did not get the stop.");
+    }
+
+    private static async Task LiveUnwritableAsync(string dir)
+    {
+        // A folder stands where the stage file belongs.
+        Directory.CreateDirectory(Path.Combine(dir, "council.stage-1-open.json"));
+        var (_, progress) = await LiveAsync(dir, new LiveEngine("", expectFile: false), Path.Combine(dir, "council.json"));
+        Require(progress.Contains("could not be written") && File.Exists(Path.Combine(dir, "council.json")), progress);
+    }
+
     private static async Task ConsentAsync(string dir)
     {
         await SeedAsync(dir);
@@ -693,7 +837,7 @@ internal static class WingCouncilCliTests
         var preview0 = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed,
             "--store", Path.Combine(dir, "shown-json"), "--json"));
         Require(preview0.GetProperty("outgoingWords").GetString() == "  Round the tip.\r\n  Path [REDACTED_PATH] · η" &&
-            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 5, "The JSON preview hides the words.");
+            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 8, "The JSON preview hides the words.");
         string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
         Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
         // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.
@@ -860,6 +1004,7 @@ internal static class WingCouncilCliTests
         public int Calls;
         public bool Cancel;
         public string? Source;
+        public decimal? StopAt;
         public CouncilMode? Mode;
         public WingDesignBrief? Brief;
 
@@ -875,6 +1020,7 @@ internal static class WingCouncilCliTests
         {
             Require(accepted.Accepted && accepted.Packet.Seed == 42, "Wrong acceptance");
             Calls++;
+            StopAt = accepted.StopAtDollars;
             var seats = accepted.Seats.Select((s, i) => new CouncilSeatSnapshot($"seat-{i}", s.ProviderKind.ToString(),
                 s.EndpointOrigin, s.ModelId.Value, s.ReceiptId, s.EvaluatedAtUtc, s.ProviderKind == accepted.CoordinatorProvider,
                 s.DailyRequestCap, s.DailyUsedUtc)).ToArray();

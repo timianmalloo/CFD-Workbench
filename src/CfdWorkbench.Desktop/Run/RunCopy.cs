@@ -111,6 +111,7 @@ public static class RunCopy
         if (run.Section is not { } section) return new CaseReadout(WingCaseLabel, null, null);
         string label = SectionCaseLabel(section.Station, section.TwistDegrees);
         if (!intact || run.ResidualSummary is null) return new CaseReadout(label, null, null);
+        if (run.IsSu2) return new CaseReadout(label, CfdRunStateMachine.Su2ResultLimits, null);
         var comparison = CfdSectionReferences.Compare(run);
         if (comparison is null)
             return new CaseReadout(label, CfdSectionReferences.IsComparable(run) ? NoSectionReference : NotComparedWithReference, null);
@@ -122,6 +123,13 @@ public static class RunCopy
                 comparison.ClDeviation, reference.ClBandFraction, comparison.ClInBand),
             ReferenceLine("Cd", comparison.Cd.ToString("0.0000000", invariant), reference.Cd.ToString("G4", invariant), reference.Source,
                 comparison.CdDeviation, reference.CdBandFraction, comparison.CdInBand));
+    }
+
+    /// <summary>Shown in Run when the water temperature typed in Analysis cannot be read as a valid ITTC temperature (FR-365).</summary>
+    public static string UnreadableWaterTemperature(string typedText)
+    {
+        string shown = string.IsNullOrWhiteSpace(typedText) ? "(blank)" : $"\"{typedText}\"";
+        return $"The water temperature typed in Analysis ({shown}) cannot be read. Enter a valid temperature (0 to 50 °C) in Analysis before starting a run.";
     }
 
     /// <summary>Why Run cannot start the solver, and what to do, in plain words.</summary>

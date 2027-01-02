@@ -1,6 +1,8 @@
 using System.Globalization;
 using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis;
 
@@ -127,8 +129,54 @@ public static class Labels
 
     public static string ConditionsSummary(double speedMetersPerSecond, WaterRecord water, UnitPreferences prefs) =>
         Number(Speed(speedMetersPerSecond, prefs), "0.##") +
-        " " + SpeedUnit(prefs) + " · " + (water.SalinityGPerKg > 0 ? "salt" : "fresh") + " " +
+        " " + SpeedUnit(prefs) + " · " +
+        (OperatingPoints.IsIntermediateSalinity(water.SalinityGPerKg)
+            ? string.Create(CultureInfo.InvariantCulture, $"{water.SalinityGPerKg:0.#####} g/kg")
+            : water.SalinityGPerKg > 0 ? "salt" : "fresh") + " " +
         Number(water.TemperatureC, "0.#") + " °C · as the band";
+
+    /// <summary>Formats a water temperature number in decimal notation without exponent, matching COPY-1940.</summary>
+    public static string WaterTemperatureNumber(double temperatureC)
+    {
+        string withUnit = WaterTemperatureText.Of(new FoilReqQty(temperatureC, "C"));
+        return withUnit.EndsWith(" °C", StringComparison.Ordinal) ? withUnit[..^3] : withUnit;
+    }
+
+    /// <summary>Three-state water field origin label: typed, from project, or default.</summary>
+    public static string WaterFieldSourceLabel(WaterFieldSource source) => source switch
+    {
+        WaterFieldSource.Typed => "typed",
+        WaterFieldSource.Project => "from project",
+        _ => "default"
+    };
+
+    /// <summary>Water kind wording: Fresh water, Salt water, or the stated intermediate salinity in g/kg.</summary>
+    public static string WaterKindLabel(double salinityGPerKg)
+    {
+        if (salinityGPerKg <= 1e-9) return "Fresh water";
+        if (!OperatingPoints.IsIntermediateSalinity(salinityGPerKg)) return "Salt water";
+        return string.Create(CultureInfo.InvariantCulture, $"Salinity {salinityGPerKg:0.#####} g/kg");
+    }
+
+    /// <summary>Full water source wording for Run, Sweep and tooltips, distinguishing typed, from project, and default.</summary>
+    public static string WaterSource(WaterSelection selection)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{WaterKindLabel(selection.Water.SalinityGPerKg)} ({WaterFieldSourceLabel(selection.SalinitySource)}), {WaterTemperatureText.Of(new FoilReqQty(selection.Water.TemperatureC, "C"))} ({WaterFieldSourceLabel(selection.TemperatureSource)})");
+    }
+
+    /// <summary>Compact inline note for the Analysis conditions band: shows stated intermediate salinity and origin (typed / from project / default).</summary>
+    public static string WaterBandNote(WaterSelection selection)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        string source = selection.SalinitySource == selection.TemperatureSource
+            ? WaterFieldSourceLabel(selection.SalinitySource)
+            : $"kind {WaterFieldSourceLabel(selection.SalinitySource)}, temp {WaterFieldSourceLabel(selection.TemperatureSource)}";
+        return selection.IsIntermediateSalinity
+            ? string.Create(CultureInfo.InvariantCulture, $"{selection.Water.SalinityGPerKg:0.#####} g/kg · {source}")
+            : source;
+    }
 
     public const double KnotsPerMeterSecond = 1.9438444924406;
     public const double StandardGravity = 9.80665;

@@ -1951,6 +1951,7 @@ public static class Wave11AiUiTests
                 writer.WriteString("text", next.Text);
                 writer.WriteEndObject();
                 writer.WriteEndArray();
+                writer.WriteString("stop_reason", "end_turn");
                 if (next.InTok is not null || next.OutTok is not null)
                 {
                     writer.WriteStartObject("usage");

@@ -5,7 +5,7 @@
              FontSize="{DynamicResource PropFontSize}">
   <UserControl.Styles>
     <Style Selector="TextBlock.cond-derived"><Setter Property="Foreground" Value="{DynamicResource InkBrush}" /><Setter Property="FontFeatures" Value="+tnum,+lnum" /></Style>
-    <Style Selector="TextBox.cond-input"><Setter Property="FontFeatures" Value="+tnum,+lnum" /><Setter Property="FontSize" Value="{DynamicResource PropFontSize}" /></Style>
+    <Style Selector="TextBox.cond-input"><Setter Property="FontFeatures" Value="+tnum,+lnum" /><Setter Property="FontSize" Value="{DynamicResource PropFontSize}" /><Setter Property="MinWidth" Value="{StaticResource ConditionsBandInputMinWidth}" /><Setter Property="Padding" Value="{StaticResource ConditionsBandInputPadding}" /></Style>
     <Style Selector="TextBlock.cond-error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /><Setter Property="FontSize" Value="{DynamicResource PropFontSize}" /><Setter Property="FontFeatures" Value="+tnum,+lnum" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
   </UserControl.Styles>
   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
@@ -13,22 +13,26 @@
     <StackPanel Spacing="0">
       <StackPanel x:Name="BandRow" Orientation="Horizontal" Spacing="{StaticResource NavbarGap}" VerticalAlignment="Center">
         <TextBlock Text="Speed" VerticalAlignment="Center" />
-        <TextBox x:Name="SpeedInput" ToolTip.Tip="Enter the foil speed in the displayed unit" Classes="cond-input" Text="5.14" Width="{StaticResource PropValueMinWidth}"
+        <TextBox x:Name="SpeedInput" ToolTip.Tip="Enter the foil speed in the displayed unit" Classes="cond-input" Text="5.14" Width="{StaticResource ConditionsBandSpeedWidth}"
                  AutomationProperties.Name="Speed in metres per second" />
         <TextBlock x:Name="SpeedUnit" Text="m/s" VerticalAlignment="Center" />
         <TextBlock x:Name="TargetLoad" Classes="cond-derived" IsVisible="False" VerticalAlignment="Center" />
-        <ComboBox x:Name="WaterInput" ToolTip.Tip="Choose fresh or salt water at the displayed temperature" SelectedIndex="0" MinWidth="{StaticResource PropValueMinWidth}"
+        <ComboBox x:Name="WaterInput" ToolTip.Tip="Choose fresh or salt water" SelectedIndex="0" MinWidth="{StaticResource ConditionsBandInputMinWidth}" Padding="{StaticResource ConditionsBandWaterPickerPadding}"
                   FontSize="{DynamicResource PropFontSize}"
-                  AutomationProperties.Name="Water record">
-          <ComboBoxItem Content="Salt · 15 °C" />
-          <ComboBoxItem Content="Fresh · 15 °C" />
+                  AutomationProperties.Name="Water kind">
+          <ComboBoxItem Content="Salt" />
+          <ComboBoxItem Content="Fresh" />
         </ComboBox>
+        <TextBox x:Name="WaterTempInput" ToolTip.Tip="Enter water temperature in degrees Celsius (0 to 50)" Classes="cond-input" Text="15" Width="{StaticResource ConditionsBandWaterTempWidth}"
+                 AutomationProperties.Name="Water temperature in degrees Celsius" />
+        <TextBlock x:Name="WaterTempUnit" Text="°C" VerticalAlignment="Center" />
+        <TextBlock x:Name="WaterDefaultNote" Foreground="{DynamicResource MutedBrush}" IsVisible="True" VerticalAlignment="Center" Text="default" />
         <TextBlock Text="Depth h_ref" VerticalAlignment="Center" />
-        <TextBox x:Name="DepthInput" ToolTip.Tip="Enter submergence in metres or leave blank for unknown depth" Classes="cond-input" Watermark="Not set" Width="{StaticResource PropValueMinWidth}"
+        <TextBox x:Name="DepthInput" ToolTip.Tip="Enter submergence in metres or leave blank for unknown depth" Classes="cond-input" Watermark="Not set" Width="{StaticResource ConditionsBandDepthWidth}"
                  AutomationProperties.Name="Reference depth in metres, not set when empty" />
         <TextBlock Text="m" VerticalAlignment="Center" />
         <TextBlock Text="α" VerticalAlignment="Center" />
-        <TextBox x:Name="AlphaInput" ToolTip.Tip="Enter the angle of attack in degrees" Classes="cond-input" Text="2.00" Width="{StaticResource PropValueMinWidth}"
+        <TextBox x:Name="AlphaInput" ToolTip.Tip="Enter the angle of attack in degrees" Classes="cond-input" Text="2.00" Width="{StaticResource ConditionsBandAlphaWidth}"
                  AutomationProperties.Name="Incidence alpha in degrees" />
         <TextBlock Text="°" VerticalAlignment="Center" />
         <Button x:Name="EvaluateButton" ToolTip.Tip="Evaluate the current foil at these conditions" Classes="modebar primary" Content="Evaluate" AutomationProperties.Name="Evaluate" />
@@ -36,7 +40,7 @@
         <Button x:Name="FindAlphaButton" ToolTip.Tip="Find the angle of attack for a target lift coefficient" Content="Find α…" VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                 FontSize="{DynamicResource PropFontSize}" MinHeight="{StaticResource CompactTargetSize}"
                 Padding="{StaticResource NavbarButtonPadding}" AutomationProperties.Name="Find operating alpha" />
-        <Border Height="{StaticResource CompactTargetSize}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineLeft}" Margin="{StaticResource NavbarButtonPadding}" />
+        <Border Height="{StaticResource CompactTargetSize}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineLeft}" Margin="{StaticResource NavbarSeparatorMargin}" />
         <TextBlock x:Name="DerivedQ" Classes="cond-derived" VerticalAlignment="Center" Text="q —" />
         <StackPanel x:Name="WideDerived" Orientation="Horizontal" Spacing="{StaticResource NavbarGap}">
           <TextBlock x:Name="DerivedRe" Classes="cond-derived" VerticalAlignment="Center" Text="Re_ref —" />

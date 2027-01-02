@@ -851,7 +851,7 @@ Rules: no "recommended", "best", "optimized", "certified", "validated", "cavitat
 | COPY-1788 | Stage \<k\> of 4 · \<stage\> · \<provider\> \<done\|running\|unavailable\> … | Progress line; \<stage\> ∈ Proposing designs, Combining designs, Cross-checking designs, Deciding |
 | COPY-1789 | RUNNING DESIGN COUNCIL | Busy card header |
 | COPY-1790 | 2-model council (1 seat unavailable) | Badge |
-| COPY-1791 | Only one evaluated model was available, so \<provider\> \<model\> designed alone. The council did not run. | Fallback to single model |
+| COPY-1791 | Only one evaluated model was available, so \<provider\> \<model\> designed alone. There is no council result. | Fallback to single model |
 | COPY-1792 | No evaluated model was available, so the offline design rules made these candidates. Nothing more was sent. | Fallback to offline |
 | COPY-1793 | Unevaluated on this model — run its evaluation to add it to the council | Excluded seat |
 | COPY-1794 | \<model\> is set as a fast model, so it cannot design a foil. Choose the provider's frontier model. | Non-frontier refusal |

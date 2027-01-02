@@ -145,7 +145,7 @@ internal static class NotebookOrchestratorTests
                 await Task.Delay(delayMs);
 
             string escaped = JsonSerializer.Serialize(nextModelText);
-            string resp = "{\"id\":\"msg_nb\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + escaped + "}],\"usage\":{\"input_tokens\":100,\"output_tokens\":60}}";
+            string resp = "{\"id\":\"msg_nb\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + escaped + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":100,\"output_tokens\":60}}";
             byte[] bytes = Encoding.UTF8.GetBytes(resp);
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "application/json";

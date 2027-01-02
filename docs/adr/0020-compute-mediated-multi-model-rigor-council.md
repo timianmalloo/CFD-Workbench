@@ -93,3 +93,53 @@ it from the engine, and [Ruling 399](../notes/rulings.md) confirms the removal.
 - The consent names no byte bound. It shows the measured UTF-8 bytes of the packet, and it says that later stages send more.
 - Under *Consequences*, a full ledger no longer stops a run by its size. A provider can still refuse a request that is above
   the context window of its model.
+
+## Amendment 2 (2026-12-31, proposed): the call bound of a native review is 8n, and the person can set a money stop
+
+The first live run of a native review (2026-12-31, four seats, 13 calls, about 6 dollars at list prices) gave no design. Three
+of four drafts failed on one missing `%`, and the coordinator was cut off by our own output limit in all four stages, so
+nobody closed. The decision above allowed no call to repair either. For a native review (`native-source`) this changes:
+
+- **Bound.** `3n + 1` stage calls, `4n` mends (at most two for each draft in each of the two draft stages) and `n - 1` further
+  closing calls: `8n` logical calls, `16n` HTTP requests. Four seats: 32 and 64. A council from numbers only keeps `3n + 1`.
+- **Retry.** Each call may be sent once more after a rate limit, a server fault or a lost connection. A reply that was cut is asked
+  for once more only when its model can write more than it was allowed. No answer is continued or joined from parts: an
+  answer is one reply, and its digest covers the whole of it.
+- **Mend.** Workbench never changes a draft. A draft that fails the local check goes back to its own model with the fault: code, line, token and expected form.
+  A mend that fails costs neither the seat nor the draft. After two mends the draft stands as failed and its fault is named.
+- **Closing.** The sentence "Never open another final slot" no longer applies. If a seat gives no closing answer, the next one
+  that answered takes the role, while at least two seats are left. The result names both.
+- **Output allowance.** It is the documented maximum of the model, not the value in the settings. The consent shows it.
+- **Time.** A council sets no time limit. The person sees the wait for each model and can drop any of them, the last but one
+  too. With one model left there is no council: the result is shown as one model's opinion, without a vote or an agreement.
+  The rule holds in every stage and in both formats. A model that never answered counts as absent at the end.
+- **Whole replies.** A streamed reply counts only when the provider's own closing event says that it is whole. Every other end is a cut or a
+  stated failure, however good its text looks. Each provider has its one word for a whole reply, and the word of another one does not count.
+  A reply that is not streamed needs the same word. Once that word is there, with or without the usage, the answer stays: a reset, a connection
+  that never ends, a later error event, a cancellation or a dropped model does not take it away, no repeat is paid for, and its row is written.
+  Workbench waits two seconds for a connection that stays open behind a finished reply, streamed or as one body. That is no limit on a model.
+- **Keys.** The whole record of a run passes one scrub for every saved key before it is stored or shown, whoever wrote the text.
+- **Money.** The consent shows a likely cost with its basis, and the highest possible cost, or says that a price is not known. The person can set an amount in dollars;
+  it is off by default. Before a request goes out, the most that it can cost is set aside. What is spent and what is set
+  aside never pass the amount together. A request without a reported cost counts in full, and a repeat is judged when it
+  would go out. A cost is known only when the reply was, from its first event to the end of the connection,
+  the one order of events that is written down for its provider (`LlmWire`): which event may follow which, which one holds the end word, and
+  which one the closing counts, once and complete. Everything else, known or unknown, keeps the whole reservation: the cost is not known, and
+  the reserved amount is counted. So does a count that goes down, comes again, stands in a second place with another value, is no count, or makes a cost above the
+  reservation. The format is the one of the request, whatever the reply looks like. A cost counts only after its row is on the disk, with
+  the counts that give it by the list price: if the disk refuses that row, the whole reservation stands in the run and in the record, and the
+  person is told. What is set aside is the output limit, and the most reasoning on top of it where the provider does not say clearly that
+  the limit counts the reasoning. That is so for xAI. A provider whose real order is not in the table costs the person a count that is too high, never one that is too low. The
+  closing counts hold the output, and the thinking where it is billed beside the
+  output. A missing input count is replaced by the highest input that the reservation assumed, and every sum that holds such a bound is
+  shown as "at most". So a settled sum is never below the true cost. An amount that cannot carry the first round is refused before the start. When the rest cannot carry another
+  round, the council closes with what it has. The amount of each request is on disk before the request leaves, so a run
+  that was cut off is named at the next start and counts toward a total for all runs. A run takes its whole amount in the store,
+  under the lock of the store, before its first request, and gives the rest back when it ends. So two runs at once share one total.
+  It reads the earlier rows at that moment. A line of the record has every field, each of its type and in its range, and no other field, or it is damaged. Rows that cannot be read, a damaged line, or an amount that is not a number are an unknown cost and not none: no preview is made and no council starts under a total then, and the message names the file and the line. Only a last line without its line end, which a crash leaves, is set aside in a file of its own: its request counts with all that it had set aside, unless the cut came before the amount was whole, when the request had not left. The next preview says so once.
+  The total of a running council holds for every council that starts beside it, and one without an amount is refused. The other way
+  round, a run with a total does not start beside a run without an amount.
+
+The consent still binds every request: packet, seats, templates and both bounds. [Ruling 442](../notes/rulings.md) (part D3) sets
+the bound of 8n and its conditions, in place of the 3n + 1 of Ruling 370. CN r7 builds under that part. This amendment stays
+proposed until its own review, by the procedure of Ruling 387.

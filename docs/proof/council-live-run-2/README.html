@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Second live council run: the pass rule</h1>
+<p>Written on 2026-12-31, before the run. The Coordinator makes the run, with the brief of the first run. No result stands here yet.</p>
+<h2>The terms of the run</h2>
+<table><thead><tr><th>Term</th><th>Value</th></tr></thead><tbody><tr><td>Models</td><td>claude-fable-5-2 (coordinator), gpt-6.3-astra, gemini-4-carbon, grok-4.7</td></tr><tr><td>Mode</td><td>the written request, with full FoilDSL answers (<code>native-source</code>)</td></tr><tr><td>Money stop for this run</td><td>30 dollars (<code>--stop-at-dollars 30</code>). It is never passed, by the list prices. When the rest cannot carry another round, the council closes with what it has; this rule is then not passed.</td></tr><tr><td>Money stop for all runs together</td><td>40 dollars (<code>--stop-at-total-dollars 40</code>), so that a mistake cannot use up the rest. The smaller of the two holds.</td></tr><tr><td>Allowed for all live councils together</td><td>50 dollars, by the word of the human (Ruling 442, part D4). The first run cost about 6.</td></tr><tr><td>Build</td><td>the commit on main: not known yet; the Coordinator names it before the run</td></tr></tbody></table>
+<h2>What it is expected to cost</h2>
+<p>Dollars at the list prices read on 2026-12-31, with the largest request of each round in the first run. Before a round goes out, the most that all its requests can cost is set aside. When the closing event of a reply reports its usage, that sum is free again and only the real cost stays. So a round needs what is spent before it plus the sum that it sets aside.</p>
+<table><thead><tr><th>Round</th><th>Set aside</th><th>Likely cost</th><th>Spent before it, likely</th><th>Needed for it</th></tr></thead><tbody><tr><td>Open</td><td>14.89</td><td>1.20 to 3.55</td><td>0</td><td>14.89</td></tr><tr><td>Collaborate</td><td>15.55</td><td>1.50 to 3.84</td><td>1.79 to 5.31</td><td>17.34 to 20.86</td></tr><tr><td>Cross-check</td><td>16.21</td><td>1.79 to 4.14</td><td>3.87 to 10.91</td><td>20.09 to 27.12</td></tr><tr><td>Closing</td><td>6.04</td><td>1.06 to 2.81</td><td>5.67 to 15.05</td><td>11.71 to 21.08</td></tr></tbody></table>
+<p>One mend for each model is in these figures (0.59 to 1.76 after each of the first two rounds). The whole run is likely to cost 6.73 to 17.85. The low end uses the shortest replies of the first run. The high end assumes 60,000 tokens for each reply of Claude Fable 5.2 and 16,384 for Gemini 4 Carbon, which our own limit had cut.</p>
+<p>30 dollars carry the cross-check over this whole range. They may not carry it when a run at the expensive end also has a request of Claude Fable 5.2 or of GPT-6.3 Astra that ends without a reported cost: it counts in full, about 5.70.</p>
+<h2>The rule</h2>
+<p>The run counts only when it is a run of its own, a native review, and a council of the four models above. It passes when all three hold:</p>
+<ol><li>Every model answers in each of the three rounds: open, collaborate, disconfirm.</li><li>At least one draft is certified by the local geometry check.</li><li>There is one closing answer, from the coordinator or from the model that took the role.</li></ol>
+<p>A person may drop a slow model. That is no error of the run, and the program says so with the name of the model. It is still not a full council, so this rule is not passed (exit 2). A run that ends at the money stop before all three rounds, or before the closing answer, does not pass either.</p>
+<p>The rule says nothing about how good a wing is. A certified draft is valid geometry. Its performance is not assessed here.</p>
+<h2>What is counted for each model</h2>
+<ul><li>Certified drafts before a mend and after, and how many mends that took. This shows whether the new instruction works,</li></ul>
+<p>or only the repair.</p>
+<ul><li>Changes that a mend made outside its fault, each by name.</li><li>Cut replies, the longest reply in tokens (thinking included), the share of thinking, the longest wait, the longest wait</li></ul>
+<p>for the first text, and the cost by the reported usage. The lengths replace the assumed ones in <code>CouncilModelTable</code> (60,000 for Claude Fable 5.2, 16,384 for Gemini 4 Carbon).</p>
+<h2>Apply it</h2>
+<pre><code>py -3.15 docs/proof/council-live-run-2/check.py &lt;council.json&gt;
+py -3.15 docs/proof/council-live-run-2/check.py --self-test</code></pre>
+<p>Exit 0 is a pass, exit 1 is not, exit 2 is not a pass only because the person dropped a model. The self-test holds the made records that an earlier form of this rule let through: a council of two models, one from numbers only, and the first run itself. The report of the run stays out of the repository, because it holds the words of the brief.</p>
+<h2>The first run under this rule</h2>
+<p>It fails, as it should. Claude Fable 5.2 answered in no round and Gemini 4 Carbon only in the third, because our own limit cut their replies. One of four drafts was certified. Nobody closed.</p>
+<table><thead><tr><th>Model</th><th>Drafts</th><th>Certified before a mend</th><th>Cut replies</th><th>Longest reply (tokens)</th></tr></thead><tbody><tr><td>claude-fable-5-2</td><td>0</td><td>0</td><td>4</td><td>16,384</td></tr><tr><td>gpt-6.3-astra</td><td>2</td><td>1</td><td>0</td><td>4,780</td></tr><tr><td>gemini-4-carbon</td><td>0</td><td>0</td><td>2</td><td>8,192</td></tr><tr><td>grok-4.7</td><td>2</td><td>0</td><td>0</td><td>81,914</td></tr></tbody></table>
+<p>The three failed drafts are fixtures of the check <code>CouncilLens_TheThreeFailedDraftsReplay</code>: each fault is named, and a mend by the three rules of the instruction certifies each of them.</p></main></body></html>

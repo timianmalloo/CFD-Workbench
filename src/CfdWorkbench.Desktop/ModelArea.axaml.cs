@@ -676,6 +676,7 @@ public partial class ModelArea : UserControl
         AnalysisConditionsBand.IsVisible = foilOpen && controller.IsAnalysis;
         AnalysisConditionsBand.ReferenceChordMeters = controller.Estimates?.MeanChordMeters;
         AnalysisConditionsBand.Units = controller.AnalysisUnits;
+        AnalysisConditionsBand.SyncWater(controller);
         AnalysisConditionsBand.ShowRunState(controller.AnalysisState);
         AnalysisConditionsBand.RefreshDerived();
         var analysis = controller.AnalysisView;
@@ -685,13 +686,16 @@ public partial class ModelArea : UserControl
         PreviewHiddenBanner.IsVisible = foilOpen && controller.IsAnalysis && controller.Draft is not null;
         showHost?.StatusStrip.ShowAnalysisState(controller.AnalysisState);
         controller.Sweeps.SetDisplayUnits(controller.AnalysisUnits);
-        controller.Sweeps.CheckPreviewFreshness();
         bool showSweepItem = foilOpen && (controller.IsSweeps || controller.Sweeps.IsRunning || controller.Sweeps.Experiments.Count > 0);
         showHost?.StatusStrip.ShowSweepState(controller.Sweeps.StatusStripText, showSweepItem, controller.Sweeps.IsRunning, controller.Sweeps.CancelRun);
         // A pointer drag frame changes only the draft. The Setup state is read from the accepted revision through the session
         // (envelope, snapshot and its estimates, setup record, recipe status: ~9.3 ms a moving frame, track M), and a drag
         // changes none of it; the release's refresh, after the gesture ends, reads it again.
-        if (controller.Gesture != GestureState.Dragging) controller.Setup.RefreshFromSession(notify: false);
+        if (controller.Gesture != GestureState.Dragging)
+        {
+            controller.Sweeps.CheckPreviewFreshness();   // it reads the water of the project from the same records
+            controller.Setup.RefreshFromSession(notify: false);
+        }
         bool showSetupItem = controller.IsSetup || controller.Setup.HasSetupOrActive;
         showHost?.StatusStrip.ShowSetupState(controller.Setup.StatusStripText, showSetupItem);
         Mode = controller.IsSetup || controller.IsAnalysis || controller.IsSweeps || controller.IsRun || controller.IsResults || controller.IsNotebook || controller.Section is null ? ModelAreaMode.Views : ModelAreaMode.Section;

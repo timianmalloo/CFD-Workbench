@@ -62,7 +62,7 @@ public static class CfdSectionReferences
     public static bool IsComparable(CfdRunRecord run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        return run.Section is not null &&
+        return !run.IsSu2 && run.Section is not null &&
                run.CurrentState == CfdRunState.Completed &&
                run.ResidualSummary is { CriterionMet: true, RanToIterationLimit: false } &&
                run.MeshGate is { Passed: true, IsScreenOnly: false };

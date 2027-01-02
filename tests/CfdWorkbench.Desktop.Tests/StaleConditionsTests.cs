@@ -104,6 +104,7 @@ public static class StaleConditionsTests
             }
             finally { window.Close(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
         });
+        ProjectWaterTests.RunAnalysis();
     }
 
     /// <summary>The strip, the Properties chip, the model-area banner and the projection agree on one state.</summary>
