@@ -61,6 +61,7 @@ class WhenAnItemIsGreen(unittest.TestCase):
             return f"{body}{end}SUBSET CFD_TEST_ONLY={names} ran={ran} skipped=9\n"
 
         desktop = "SPLIT-PARTS process_start_ms=1 avalonia_ms=1 fixture_ms=1 checks_ms=1\n"
+        built = "Build succeeded.\n    0 Warning(s)\n    0 Error(s)\n\nTime Elapsed 00:00:38.69\n"
         suite = "test_a (m.T.test_a) ... ok\ntest_b (m.T.test_b)\nIts words. ... skipped 'why'\n"
         rows = (("Core:A_", core("PASS A_1\n"), 0, "green"), ("Core:A_", core("PASS A_1\n"), 1, "red"), ("Core:A_", core("PASS A_1\nFAIL A_2 x\n", ran=2), 0, "red"),
                 ("Core:A_,B_", core("PASS A_1\n", "A_,B_"), 0, "red"),
@@ -79,7 +80,12 @@ class WhenAnItemIsGreen(unittest.TestCase):
                 ("Desktop:--x-y:A_", "PASS A_1\n", 0, "red"), ("Desktop:--x-y:A_", "PASS A_1\n" + desktop, 0, "green"),
                 ("Desktop:--x-y", "PASS SettleWait_SourceScan_Input--x-y\n" + desktop, 0, "red"),
                 ("Core", "", 0, "red"), ("Core", "PASS A\nSKIP B x\n" + end, 0, "skipped"), ("Core", "PASS A\n" + end, 124, "red"),
-                ("build", "", 0, "green"), ("build", "x.cs(1,2): error CS1002: ; expected", 1, "red"), ("build", "x.cs(1,2): error CS1002: ; expected", 0, "red"),
+                # a build and a Python suite: their own closing words decide, and no word FAIL or error before them
+                ("build", "", 0, "red"), ("build", "FAIL x\n", 0, "red"), ("build", built, 0, "green"), ("build", "FAIL planted\n" + built, 0, "green"), ("build", built, 1, "red"),
+                ("build", built + "and more\n", 0, "red"), ("build", built.replace("0 Error", "2 Error"), 0, "red"), ("build", built.replace("0 Error", "10 Error"), 0, "red"),
+                ("build", "x.cs(1,2): error CS1002: ; expected\n", 1, "red"),
+                ("py:test_x", "FAIL planted\nRan 3 tests in 1s\n\nOK\n", 0, "green"), ("py:test_x", "Ran 3 tests in 1s\n\nOK\nFAIL x\n", 0, "red"),
+                ("py:test_x", "Ran 3 tests in 1s\n\nOK but\n", 0, "red"),
                 ("py:test_x", "Ran 3 tests in 1s\n\nOK\n", 0, "green"), ("py:test_x", "Ran 0 tests in 0s\n\nOK\n", 0, "red"), ("py:test_x", "Ran 3 tests in 1s\n\nFAILED (errors=1)\n", 1, "red"),
                 ("py:test_x", "Ran 3 tests in 1s\n", 0, "red"), ("py:test_x", "test_a (m.T.test_a) ... ok\n", 0, "red"),
                 ("py:test_x", "Ran 3 tests in 1s\n\nOK (skipped=3)\n", 0, "red"), ("py:test_x", suite + "Ran 2 tests in 1s\n\nOK (skipped=1)\n", 0, "skipped"))
@@ -424,9 +430,38 @@ class WhatIsPublished(unittest.TestCase):
     def test_a_record_that_names_another_branch_deletes_nothing(self):
         git("push", "-q", str(self.github), f"{self.base}:refs/heads/theirs")
         (self.primary / ".tmp-cfd/focus-open").mkdir(parents=True)
-        (self.primary / ".tmp-cfd/focus-open/x.json").write_text(json.dumps({"branches": ["theirs"], "commit": self.base}))
-        self.focus.tidy("some/thing")
-        self.assertEqual(self.standing(), ["theirs"])
+        mark, other = "20270101T000000-" + "a" * 16, "20270101T000000-" + "b" * 16
+        ours = self.focus.one_commit(["Core:Ab_"], True, mark)
+        rows = ((mark, "theirs", ours), (mark, "rehearsal/focus-x64-" + other, ours), (other, "rehearsal/focus-x64-" + other, ours), (mark, "rehearsal/focus-x64-" + mark, self.base))
+        for name, branch, commit in rows:   # a foreign name, the name of another call, another call's commit, a commit that is no call's
+            git("push", "-q", "-f", str(self.github), f"{commit}:refs/heads/{branch}")
+            record, asked, real = self.primary / f".tmp-cfd/focus-open/{name}.json", [], self.focus.tell
+            record.write_text(json.dumps({"branches": [branch], "commit": commit}))
+
+            def stand_in(*words, **options):
+                asked.extend([words] if words[0] == "gh" or {"push", "ls-remote"} & set(words) else [])
+                return "{}" if words[0] == "gh" else real(*words, **options)
+            with mock.patch.object(self.focus, "tell", stand_in), contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertFalse(self.focus.tidy("some/thing"))
+            self.assertEqual(asked, [], branch)   # nothing is asked of GitHub
+            self.assertIn(branch, said.getvalue())
+            self.assertIn(branch, self.standing())
+            record.unlink()
+
+    def test_the_tool_that_is_published_is_a_committed_one(self):
+        for name in (focus.TOOL, focus.WORKFLOW):
+            at = self.primary / name
+            text = at.read_bytes()
+            at.write_bytes(text + b"# open\n")
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(self.focus.Refused) as caught:
+                self.focus.one_commit(["Core:Ab_"], True, "m")
+            self.assertIn(name, str(caught.exception))
+            at.write_bytes(text)
+        os.chdir(self.primary)
+        git("rm", "-q", "--cached", focus.TOOL)
+        git("commit", "-q", "-m", "without it")
+        os.chdir(self.author)
+        self.refused(focus.TOOL)   # a copy that was only laid there
 
     def test_linux_says_what_it_shows_less(self):
         with contextlib.redirect_stdout(io.StringIO()) as said:

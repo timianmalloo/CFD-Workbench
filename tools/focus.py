@@ -87,13 +87,17 @@ def judge(item: str, text: str, code: int) -> tuple[str, list[str]]:
     lines: list[str] = []
     skipped: list[str] = []
     if item == "build":
-        errors = sorted({line.strip()[:400] for line in text.splitlines() if re.search(r"\berror [A-Z]{2,}\d+", line)})
-        lines = [f"FAIL build exit={code}", *errors[:40]] if code or errors else ["PASS build"]
+        ended = re.search(r"^\s*(\d+) Error\(s\)\s+Time Elapsed [\d:.]+\s*\Z", text, re.M)   # the closing words of dotnet build
+        if code == 0 and ended and int(ended[1]) == 0:
+            lines = ["PASS build"]
+        else:
+            errors = sorted({line.strip()[:400] for line in text.splitlines() if re.search(r"\berror [A-Z]{2,}\d+", line)})
+            lines = [f"FAIL build exit={code} errors={ended[1] if ended else 'no closing count'}", *errors[:40]]
     elif item.startswith("py:"):
-        ended = re.findall(r"^Ran (\d+) tests? in .*\n\s*\nOK(.*)$", text, re.M)   # the closing words of unittest
-        left = {word: int(number) for word, number in re.findall(r"(skipped|expected failures)=(\d+)", ended[-1][1] if ended else "")}
-        passed = int(ended[-1][0]) - sum(left.values()) if ended else 0
-        lines = [f"{'PASS' if code == 0 and passed > 0 else 'FAIL'} {item} passed={max(0, passed)} skipped={left.get('skipped', 0)} exit={code}"]
+        ended = re.search(r"^Ran (\d+) tests? in .*\n\s*\nOK(?: \((.*)\))?\s*\Z", text, re.M)   # the closing words of unittest, and nothing after them
+        left = {word: int(number) for word, number in re.findall(r"(skipped|expected failures)=(\d+)", (ended[2] or "") if ended else "")}
+        passed = int(ended[1]) - sum(left.values()) if ended else 0
+        lines = [f"{'PASS' if code == 0 and passed > 0 else 'FAIL'} {item} passed={max(0, passed)} skipped={left.get('skipped', 0)} exit={code}{'' if ended else ' and its last line is no OK'}"]
         if left.get("skipped"):
             name = ""
             for line in text.splitlines():
@@ -167,7 +171,7 @@ def run(out: Path, root: Path) -> int:
     scratch = root / ".tmp-tests/tmp"   # as tools/run-tests.sh: the store tests refuse a temp root behind a link
     scratch.mkdir(parents=True, exist_ok=True)
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("CFD_", "CFDW_"))}
-    clean |= {"TMP": str(scratch), "TEMP": str(scratch), "TMPDIR": str(scratch), "DOTNET_TieredPGO": "0"}
+    clean |= {"TMP": str(scratch), "TEMP": str(scratch), "TMPDIR": str(scratch), "DOTNET_TieredPGO": "0", "DOTNET_CLI_UI_LANGUAGE": "en"}
     began, results = time.monotonic(), []
     print(f"MACHINE {platform.system()} {platform.machine()}, {os.cpu_count()} processors, {shutil.disk_usage(root).free >> 30} GB of disk free", flush=True)
 
@@ -187,15 +191,15 @@ def run(out: Path, root: Path) -> int:
     built: dict[str, bool] = {}
     for item in (one for one in asked if one != "build"):
         if item.startswith("py:"):
-            note(item, *step(item, [sys.executable, "-m", "unittest", "-v", f"tests/{item[3:]}.py"], clean))
+            note(item, *step(item, [sys.executable, "-u", "-m", "unittest", "-v", f"tests/{item[3:]}.py"], clean))
             continue
         project, mode, names = parts(item)
         folder = root / f"tests/CfdWorkbench.{project}.Tests"
         if project not in built:
             code, log, seconds = step("build " + project, ["dotnet", "build", str(folder), "-c", "Release", "-nologo", "-v", "q"], clean)
-            built[project] = code == 0
+            built[project] = judge("build", log.read_text(encoding="utf-8", errors="replace"), code)[0] == "green"
             print(f"build {project}: exit {code}, {seconds} s", flush=True)
-            if code:
+            if not built[project]:
                 note("build", code, log, seconds)
             if project == "Desktop" and os.name == "nt":
                 import ci_desktop
@@ -262,6 +266,18 @@ def own_exceptions(head: str) -> None:
         raise Refused(f"{len(fresh)} line(s) of {ALLOW} are not on origin/main; they join first")
 
 
+def committed_blob(path: str) -> str:
+    """This file as the primary's HEAD holds it. An open change there, or a copy that was only laid there, is never published."""
+    primary = SELF.parents[1]
+    try:
+        held = tell("git", "-C", str(primary), "rev-parse", "--verify", "--quiet", f"HEAD:{path}")
+    except RuntimeError:
+        raise Refused(f"the commit of the primary checkout does not hold {path}; it joins first") from None
+    if tell("git", "-C", str(primary), "hash-object", "--path", path, str(primary / path)) != held:
+        raise Refused(f"{path} in the primary checkout differs from its commit; only a committed one is published")
+    return held
+
+
 def one_commit(items: list[str], committed: bool, mark: str) -> str:
     """The commit that is published: the files of HEAD with the request and this tool, on top of what origin/main already shows."""
     head = tell("git", "rev-parse", "HEAD")
@@ -280,8 +296,8 @@ def one_commit(items: list[str], committed: bool, mark: str) -> str:
     if behind := int(tell("git", "rev-list", "--count", f"{head}..{base}")):
         print(f"focus: this branch is {behind} commit(s) behind origin/main. Its own files are checked as they are, without what main has since then; "
               "merge main first when the answer has to hold beside it.", flush=True)
-    files = {WORKFLOW: (SELF.parents[1] / WORKFLOW).read_bytes(), TOOL: SELF.read_bytes(),
-             REQUEST: json.dumps({"items": items, "mark": mark}).encode() + b"\n"}
+    request = json.dumps({"items": items, "mark": mark}).encode() + b"\n"
+    blobs = {WORKFLOW: committed_blob(WORKFLOW), TOOL: committed_blob(TOOL), REQUEST: tell("git", "hash-object", "-w", "--stdin", data=request)}
     with tempfile.TemporaryDirectory() as folder:
         index = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
         tell("git", "read-tree", head, environment=index)
@@ -289,8 +305,7 @@ def one_commit(items: list[str], committed: bool, mark: str) -> str:
         tell("git", "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ":(top).agents/log", environment=index)
         if tell("git", "ls-tree", base, "--", ":(top).agents/log"):
             tell("git", "read-tree", "--prefix=.agents/log/", f"{base}:.agents/log", environment=index)
-        for path, data in files.items():
-            blob = tell("git", "hash-object", "-w", "--stdin", data=data.replace(b"\r\n", b"\n"))
+        for path, blob in blobs.items():
             tell("git", "update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", environment=index)
         tree = tell("git", "write-tree", environment=index)
     # The guard of the push asks who looked at each new picture; the commits that added them said so.
@@ -485,6 +500,16 @@ def take_down(repo: str, branches: list[str], commit: str, finished: list[str]) 
     return gone
 
 
+def one_call(mark: str, branches: list[str], commit: str) -> bool:
+    """Whether a record is whole: each name carries the mark, and the commit holds it in its request."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or not all(BRANCH.fullmatch(one) and one.split("-", 2)[2] == mark for one in branches):
+        return False
+    try:
+        return json.loads(tell("git", "show", f"{commit}:{REQUEST}"))["mark"] == mark
+    except (RuntimeError, ValueError, KeyError, TypeError):
+        return False
+
+
 def tidy(repo: str) -> bool:
     """Takes down what killed calls from this computer left. True when nothing of them stands."""
     clean = True
@@ -498,13 +523,16 @@ def tidy(repo: str) -> bool:
             continue   # its call lives
         try:
             said = json.loads(stream.read())
-            branches, commit = said["branches"], said["commit"]
-            if not re.fullmatch(r"[0-9a-f]{40}", commit) or not all(BRANCH.fullmatch(one) for one in branches):
-                raise ValueError
+            branches, commit = [str(one) for one in said["branches"]], str(said["commit"])
         except (ValueError, KeyError, TypeError):
             # Killed before the record was whole, so before the push; or a call that is about to write it.
             old = time.time() - path.stat().st_mtime > 3600
             drop_record(stream) if old else stream.close()
+            continue
+        if not one_call(path.stem, branches, commit):   # before anything is asked of GitHub
+            print(f"focus: LEFT ALONE, the mark, the names and the commit of the record {path} are not of one call: {', '.join(branches)}", flush=True)
+            stream.close()
+            clean = False
             continue
         print(f"focus: a call was killed and left its record {path.stem}; its branches go now", flush=True)
         if take_down(repo, branches, commit, []):
