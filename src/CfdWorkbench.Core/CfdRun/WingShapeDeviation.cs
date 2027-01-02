@@ -146,7 +146,7 @@ public static class WingShapeDeviation
         {
             var found = new List<CfdShapeRegion>?[some.Length];
             bool[] asked = [.. some.Select(p => Matters(p.Peak, p.First))];
-            Parallel.For(0, some.Length, new ParallelOptions { CancellationToken = cancellation }, n => found[n] = asked[n] ? Search(some[n].Peak) : null);
+            Parallel.For(0, some.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / MaxParallelismDivisor) }, n => found[n] = asked[n] ? Search(some[n].Peak) : null);
             for (int n = 0; n < some.Length; n++)
                 if (found[n] is { } regions && Matters(some[n].Peak, some[n].First))
                     foreach (var region in regions)

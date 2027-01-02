@@ -1,0 +1,16 @@
+{"agent": "agy-parity-20270102", "at": 1798891432.2208292, "kind": "session-start", "path": "-", "seq": 1, "session": "agy-parity-20270102", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-agy-forensic-plan"}
+{"agent": "agy-parity-20270102", "at": 1798891477.27342, "kind": "claim", "path": "docs/coordination/join.json", "seq": 2, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891477.5979369, "kind": "claim", "path": "tools/check-docs.py", "seq": 3, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891477.982065, "kind": "claim", "path": "tools/check-architecture-docs.py", "seq": 4, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891478.3091831, "kind": "claim", "path": "docs/proof/claims.jsonl", "seq": 5, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891531.6744187, "kind": "claim", "path": "tools/check-repo-claims.py", "seq": 6, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891857.885823, "kind": "claim", "path": "docs/coordination/join.json", "seq": 7, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891858.4449167, "kind": "claim", "path": "tools/check-docs.py", "seq": 8, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891858.7605672, "kind": "claim", "path": "tools/check-architecture-docs.py", "seq": 9, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891859.0950305, "kind": "claim", "path": "docs/proof/claims.jsonl", "seq": 10, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891859.4475782, "kind": "claim", "path": "tools/check-repo-claims.py", "seq": 11, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-PARITY-C2"}
+{"agent": "agy-parity-20270102", "at": 1798891860.8888624, "kind": "release", "path": "docs/coordination/join.json", "seq": 12, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798891861.152006, "kind": "release", "path": "tools/check-docs.py", "seq": 13, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798891861.5145588, "kind": "release", "path": "tools/check-architecture-docs.py", "seq": 14, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798891861.7766051, "kind": "release", "path": "docs/proof/claims.jsonl", "seq": 15, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798891862.0369377, "kind": "release", "path": "tools/check-repo-claims.py", "seq": 16, "session": "agy-parity-20270102", "wi": "WI-0"}
