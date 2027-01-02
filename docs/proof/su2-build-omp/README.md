@@ -116,7 +116,15 @@ A run that does not settle is no evidence, for or against.
   ours gives 0.30682 with 2 threads.
 - **Not covered:** several threads with multigrid at the settled state; 3D; a viscous flow; whether 0.33577 is right for
   the flow (one mesh). The product's SU2 cases have multigrid off (`Su2CaseEmitter.cs:68`), as here.
-- **Open:** with multigrid the lift stood still to 10 decimals from step 300 to step 4000, and was 1.4e-4 higher at the last step.
-  The log does not show at which step it moved. A lift that stands still is not proof that a run has settled; the residual showed it.
+
+**Numerics lens, 2 January 2027:** condition 1 is met, also with multigrid off. The 2.5 % was an unsettled run and no fault of the build. Yes to the amendment for building and publishing only.
+
+Its row:
+
+> With multigrid, one thread: not settled, residual stalled at -4.95. Lift was flat from step 300 to 4000, then 1.4e-4 higher at step 4999. Cause and step unknown.
+> This is 14 times our 1e-5 limit. Multigrid stays off in product cases until explained.
+> A flat lift alone never counts as settled; the residual must pass too.
+
+No new pins: the recipe, the release set and the binaries did not change; the run built the pinned archives again.
 
 To repeat: `python3 settled.py WORKDIR MPI_WORKDIR` after both builds (`settled.py`).

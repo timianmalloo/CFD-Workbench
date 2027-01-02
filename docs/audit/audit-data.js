@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T18:54:45Z",
+  "generated": "2027-01-02T19:00:30Z",
   "audit": [
     {
       "actor": null,
@@ -64422,6 +64422,24 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2027-01-02T17:47:01Z",
       "duration_seconds": 4064.0
+    },
+    {
+      "id": "al-01MBBWCQ0AR5WHDNF9QV1M3ZMK",
+      "shortname": "su2-numerics-verdict",
+      "datetime": "2027-01-02T19:00:30Z",
+      "session": "su2-release3",
+      "prompt": "Coordinator: put the numerics lens's row and verdict into the proof page and Amendment 3, word for word; say whether pins change.",
+      "summary": "Row and verdict added to both; no new pins, recipe and release set unchanged.",
+      "kind": "manual",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Record the numerics verdict",
+      "done_when": "Both pages carry it, check-docs green, committed",
+      "tier": "T0"
     }
   ],
   "changes": [

@@ -322,8 +322,15 @@ Enough for building and smoke tests, not for SU2's forces.
 1. Converge the smoke case with 1 and with 8 threads, and with the proven MPI build on eight ranks. The lifts must
    be equal within 1e-5 (the lens's limit); else it is a fault. **Shown by run [53340633159](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53340633159):** the same within 1e-5, lift
    0.335769160965 for 1, 2, 4 and 8 threads and eight ranks on both processors. Multigrid was off, as in the product's
-   SU2 cases; with it the case stalls at residual -4.95 ([proof page](../proof/su2-build-omp/README.md)). The lens has
-   not yet confirmed it.
+   SU2 cases; with it the case stalls at residual -4.95 ([proof page](../proof/su2-build-omp/README.md)).
+
+   **Numerics lens, 2 January 2027:** condition 1 is met, also with multigrid off. The 2.5 % was an unsettled run and no fault of the build. Yes to the amendment for building and publishing only.
+
+   > With multigrid, one thread: not settled, residual stalled at -4.95. Lift was flat from step 300 to 4000, then 1.4e-4 higher at step 4999. Cause and step unknown.
+   > This is 14 times our 1e-5 limit. Multigrid stays off in product cases until explained.
+   > A flat lift alone never counts as settled; the residual must pass too.
+
+   No new pins: the recipe, the release set and the binaries did not change.
 2. Before any solve of the product, SU2 itself must print the mesh volume 38.186 (today it is our own sum outside
    SU2), and the `-nan` must be traced there. A row for the M3 code.
 3. Two checks are enough, orthogonality and volume: one process has no copies at rank borders.

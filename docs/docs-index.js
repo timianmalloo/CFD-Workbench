@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0fd3ca5cf5f3b5b773beedcfc7194c1b5fa2b85185472fe41dab136edb07e33d"
+      "sourceSha256": "ebc792f81dd363a7cdf46cfd94957b4016d76c4601b6b96abb0af32c418c1700"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -30171,7 +30171,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c4312d99dcdd4d27d4506324e883401cfa55a33da0a32a79a1faa6e354adc2c9"
+      "sourceSha256": "a9409088259c632d75b3d55858b6c60e968f9836f5a65d60a062770d1801ab46"
     },
     {
       "id": "proof-su2-section-mesh",
@@ -40021,5 +40021,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "4f658379500ad7d90369cdfbd9d68c1435d0583453923a96ab22b71f8b5c4dfd"
+  "graphSha256": "630b7e0a8cf401a733c98c33b48a1f5e41b74328f83c85bf50a91362ed857c73"
 };

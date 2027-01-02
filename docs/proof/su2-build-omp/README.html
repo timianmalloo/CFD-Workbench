@@ -54,6 +54,10 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 <p>SU2 splits its LU-SGS and ILU preconditioners by thread (<code>CSysMatrix.cpp</code>, <code>omp_partitions</code>), and its <code>config_template.cfg</code> says that level scheduling &quot;keeps the effectiveness of the preconditioner independent of the number of threads&quot;, which the default does not. SU2&#x27;s own regression list for threads expects 0.306821 at step 20 (<code>hybrid_regression.py</code>); ours gives 0.30682 with 2 threads.</p>
 <ul><li><strong>Not covered:</strong> several threads with multigrid at the settled state; 3D; a viscous flow; whether 0.33577 is right for</li></ul>
 <p>the flow (one mesh). The product&#x27;s SU2 cases have multigrid off (<code>Su2CaseEmitter.cs:68</code>), as here.</p>
-<ul><li><strong>Open:</strong> with multigrid the lift stood still to 10 decimals from step 300 to step 4000, and was 1.4e-4 higher at the last step.</li></ul>
-<p>The log does not show at which step it moved. A lift that stands still is not proof that a run has settled; the residual showed it.</p>
+<p><strong>Numerics lens, 2 January 2027:</strong> condition 1 is met, also with multigrid off. The 2.5 % was an unsettled run and no fault of the build. Yes to the amendment for building and publishing only.</p>
+<p>Its row:</p>
+<blockquote>With multigrid, one thread: not settled, residual stalled at -4.95. Lift was flat from step 300 to 4000, then 1.4e-4 higher at step 4999. Cause and step unknown.</blockquote>
+<blockquote>This is 14 times our 1e-5 limit. Multigrid stays off in product cases until explained.</blockquote>
+<blockquote>A flat lift alone never counts as settled; the residual must pass too.</blockquote>
+<p>No new pins: the recipe, the release set and the binaries did not change; the run built the pinned archives again.</p>
 <p>To repeat: <code>python3 settled.py WORKDIR MPI_WORKDIR</code> after both builds (<code>settled.py</code>).</p></main></body></html>
