@@ -73,7 +73,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         {
             lines.Add("Workbench sends your words separately from the shared packet and instructions. Later rounds share " +
                 "blind answers, drafts and local checks. Each model can explain its reasoning and propose a complete " +
-                "FoilDSL design. The review applies no design and starts no solve. After it, Studio measures each draft against your brief on this computer, as an estimate, and you choose whether to apply one.");
+                "FoilDSL design. The review applies no design and starts no solve. In Studio, each draft is then measured against your brief on this computer, as an estimate, and you choose whether to apply one. The command line does not measure them.");
             lines.Add("The answer and the draft of each model go to the other providers in this council. " +
                 "The terms of each provider govern what it keeps.");
             lines.Add("Names of people, e-mail addresses and phone numbers that you type are not removed.");

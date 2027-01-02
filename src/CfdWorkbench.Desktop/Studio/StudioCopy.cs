@@ -846,6 +846,7 @@ public static class StudioCopy
     public const string DraftLabel = "Draft"; // COPY-2951
     public const string DraftIsAnEstimate = "A draft of a model, measured by Workbench on this computer. Every value is an estimate."; // COPY-2952
     public static string DraftMargin(double margin, string speedKn) => $"Smallest margin of the pressure screen: {margin.ToString("0.00", CultureInfo.InvariantCulture)} at {speedKn} kn."; // COPY-2953
+    public const string DraftDragOverFewer = "Its drag is the mean over the other speeds. Do not compare it with that of a draft that has a drag at every speed."; // COPY-2976
     public const string DraftsInTheTable = "Workbench measured the drafts against your brief. Compare them in the table below."; // COPY-2954
     public const string DraftsBusyHeader = "Measuring the drafts against your brief"; // COPY-2955
     public const string DraftsBusyLine = "On this computer. Nothing is sent. Cancel keeps every draft."; // COPY-2956

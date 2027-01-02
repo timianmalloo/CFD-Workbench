@@ -129,6 +129,7 @@ internal static partial class StudioSolveTests
         string second = Select(1);
         Require(second.Contains("Outside your constraints: span ", StringComparison.Ordinal) && second.Contains("you asked for under 900 mm", StringComparison.Ordinal) && !pane.Promote.IsEnabled, "what the second draft misses: " + second);
         Equal(FoilSource.Parse(Encoding.UTF8.GetBytes(outside)).SourceHash, drawn.CandidateSurface?.SourceHash, "it is drawn too");
+        Require(second.Contains(StudioCopy.DraftDragOverFewer, StringComparison.Ordinal) && !first.Contains(StudioCopy.DraftDragOverFewer, StringComparison.Ordinal), "a mean over fewer speeds says so: " + second);
         string third = Select(2);
         Require(third.Contains("cannot be built: line ", StringComparison.Ordinal) && !pane.Promote.IsEnabled, "why the third is no wing: " + third);
         Equal(false, FoilSource.Parse(Encoding.UTF8.GetBytes(outside)).SourceHash == drawn.CandidateSurface?.SourceHash, "nothing stands in for a draft that cannot be drawn");

@@ -1740,6 +1740,7 @@ public partial class StudioWorkspaceView
         if (wing.TipStrips is { } tips) yield return StudioCopy.WingTipLine(tips);
         if (wing.NoDragAtLowestStatedKn is { } lowest) yield return StudioCopy.WingNoPlace($"{N(lowest)} kn");
         // The screen at the added lowest speed has a row of its own.
+        if (wing is { CouncilDraft: true, WeightedDragN: > 0, NoDragSpeedsKn.Count: > 0 }) yield return StudioCopy.DraftDragOverFewer;
         if (wing.DraftMargin is { } edge) yield return StudioCopy.DraftMargin(edge.Margin, N(edge.SpeedKn));
         if (wing.SmallestMargin is { } least && least.SpeedKn != wing.LowestSteadyScreen?.SpeedKn) yield return MarginLine(least);
         if (wing.LowestSteadyScreen is { } screen) yield return StudioCopy.WingPressureScreen($"{N(screen.SpeedKn)} kn", screen.Margin ?? double.NaN, screen.Station ?? "the wing");
