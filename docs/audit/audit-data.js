@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T07:43:39Z",
+  "generated": "2027-01-02T07:54:11Z",
   "audit": [
     {
       "actor": null,
@@ -63599,6 +63599,31 @@ window.AUDIT_DATA = {
       "done_when": "Design, consumers and slices committed; first slice rests on nothing open",
       "tier": "T1",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MBAP8MADKM0QTRFEBNT9KN6X",
+      "shortname": "m2-plan-round2",
+      "datetime": "2027-01-02T07:54:11Z",
+      "session": "m2b-closing",
+      "prompt": "M2 round 2, part 1: take in the points of the cross-vendor reader (three pictures, charts, who chose, the Swept edit, the first cell before a start, the gate limit, one switch until slice 6), correct the sentence about the pauses, and name the three grids before the coarse solve (Rulings 462 and 463).",
+      "summary": "The plan holds one switch until slice 6, one mark on a sample for the pin and three pictures, charts that never mix meshers, the choice told by who made it, and asked and least first cell before a start. Three grids named: 2.0 M, 6.69 M, 22.6 M. Found: the medium solve stopped too early for the error of the fine grid; it must be solved on.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/closing-tip-mesh/three-grids.md",
+        "docs/design/closing-tip-mesher-slices.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The blocking points of the reader are in the plan, each with its place in the code",
+      "done_when": "Design, consumers, slices, the three grids and the sentence on the pauses committed",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T07:49:36Z",
+      "duration_seconds": 275.0
     }
   ],
   "changes": [

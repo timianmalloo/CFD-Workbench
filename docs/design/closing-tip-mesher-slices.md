@@ -10,29 +10,31 @@ links:
   - { to: design-closing-tip-mesher, rel: implements }
 review-by: "2027-03-31"
 summary: >-
-  Six slices from the mesher in Core to the choice at every entry. The first rests on nothing that is open. Nothing is picked by class before the
-  fifth, and nothing is offered in a window before the sixth.
+  Six slices from the mesher in Core to the choice at every entry. The first rests on nothing that is open. One switch keeps the mesher out of every
+  person's reach until the sixth is whole.
 ---
 
 # The closing-tip mesher: six slices
 
-Each slice starts with its red test and leaves the product whole. In every slice the pins and hashes of today's mesher stay as they are, and each planted fault is seen red.
+**Until the end of slice 6 one switch is off** ([design](closing-tip-mesher.md)): slices 3 to 5 join, and no person meets the mesher. Each slice starts with its red test and leaves the product whole. In every slice the pins and hashes of today's mesher stay as they are, and each planted fault is seen red.
 
 | # | Needs | After it |
 |---|---|---|
 | 1 | Nothing open | The mesher is in Core. Nothing calls it |
 | 2 | 1 | Its distance from the drawing is measured and recorded |
-| 3 | 2, M3 slice 1 joined (same files) | `cfd-run run --mesher closing-tip`, by name only |
-| 4 | 3 | Pictures, time, disk, retry and resume are right for such a run |
-| 5 | 4, M1 joined, the Owner's answer 1 | The class picks it, the card offers it |
-| 6 | 5 | Window, Studio, console and sweep offer the same |
+| 3 | 2, M3 slice 1 joined (same files) | The switch. `cfd-run run --mesher closing-tip`, behind `--experiment` only |
+| 4 | 3 | Pictures, charts, exports, time, disk, retry and resume are right for such a run |
+| 5 | 4, M1 joined | With the switch on in the tests, the class picks it and the card offers it. In the product still off |
+| 6 | 5 | Window, Studio, console and sweep offer the same. Its last commit takes the switch out (Ruling 463) |
 
 ## 1. The mesher in Core
 
 - **Red first**, `ClosingTipMeshTests.cs`: `ClosingTip_IsTheMeshThatWasSolved`. The sheared ellipse at 1.40 um and 3 degrees gives 6,692,612 cells, and its five files have the SHA-256 of the
   [solved mesh](../proof/closing-tip-mesh/first-solve/sha256.txt). Red: there is no such class.
-- On x64 the last digits may differ, as they do for today's mesher, so there the counts and the coordinates within 1e-12 m are held. `assume:` the five hashes repeat on ARM64 from product code;
-  the first run of the test shows it. If they do not, the same tolerance holds there.
+- **The input:** the solved file and the wing in the repository differ in one line, the wing's name. The test writes the solved name into the tracked wing, holds the SHA-256 of the solved
+  input (`6ee42e64...`), and meshes that. So no second wing is needed.
+- **x64:** the last digits may differ, as they do for today's mesher. There the connectivity is held exactly (faces, owner, neighbour, boundary: their SHA-256), and the coordinates against a
+  reference in the repository: for each run of 4,096 points, their sums of x, y and z. `assume:` they agree within the tolerance; the first run on x64 shows it, and the reference is never made there.
 - Also red first: the outline of Bell ends in `CFD-MESH-TIP`, never in a mesh with inverted cells; a cancel ends it within seconds.
 - Plants: one node moved by 0.01 mm; two layers exchanged.
 - Cost: half a minute and 3 to 6 GB. One whole mesh in the suite, in a part of its own; the rest on the surface alone.
@@ -46,7 +48,8 @@ Each slice starts with its red test and leaves the product whole. In every slice
 
 ## 3. A case of its own, started by name
 
-- **Red first**, `MeshHashInvarianceTests.cs`: two angles on this mesher give two mesh hashes, and on today's mesher one. Red: both share one.
+- **Red first**, the switch: with it off, every entry is asked for this mesher and none names or takes it, and `--mesher closing-tip` without `--experiment` ends in `CFD-MESHER-EXPERIMENT`.
+- Also red first, `MeshHashInvarianceTests.cs`: two angles on this mesher give two mesh hashes, and on today's mesher one. Red: both share one.
 - `CaseRevisionTests.cs`: wakes at -2, 0 and 3 degrees survive the dictionary; the schemes say `corrected`. Red: 0 and -2 are refused, the schemes are capped.
 - `CfdRunPipelineTests.cs` on the fake substrate: foil staged, distance recorded, core count checked, wall law as for today's mesher, `CFD-MESH-TIP` carried to the end.
 - One test for "the product's own wing mesher" replaces the six comparisons with `Structured`, in one place.
@@ -57,15 +60,25 @@ Each slice starts with its red test and leaves the product whole. In every slice
 
 - **Red first**, `TruthfulValuesTests.cs`: samples within 0.4 mm of a rounded edge that run forward give no pin; the same 5 mm ahead of it do. Red: the pin appears along the whole span. The band is
   ten radii of the recorded edge, and without a recorded radius nothing changes.
+- **One mark for all readers:** the extractor marks each sample that lies in the band, and the mark goes with the sample into the bundle, the slice and its glyphs. The pin and the three
+  pictures skip a marked sample; none works out the band itself. Red, each on the solved case's samples: `ResultsFieldCanvas`, `StudioFlowViewportControl` and `StudioSlice2DViewportControl` mark the trailing edge.
+- **Saved and opened again:** the same four answers from the reopened bundle, and the picture's export shows what the window shows.
+- **Charts:** two runs of one wing, angle and speed by two meshers give two lines, each with its mesher's name, or one line and the sentence that says which runs it leaves out. Never one
+  line through both. Checked in the chart, after a reopen, and in its export. Red: the later run replaces the earlier one.
 - Retry and resume of such a run keep its mesher; another wake angle is refused. Red: `CFD-RETRY-CHANGED`.
 - Time, disk and the tip question come from the run's mesher. Red: 2 hours, 3.8 GB, 8.8 mm.
-- **Files:** `FlowArtifactExtractor.cs`, `StudioOrchestrator.cs`, `LiveSlice2DSynthesizer.cs`, `CfdCaseRun.cs`, `SolveTimeEstimate.cs`, `StudioStudy.cs`, `DifferenceFlood.cs` (words).
+- **Files:** `StudioContracts.cs` (the mark), `FlowArtifactExtractor.cs`, `StudioOrchestrator.cs`, `LiveSlice2DSynthesizer.cs`, `ResultsFieldCanvas.cs`, `StudioFlowViewportControl.cs`,
+  `StudioSlice2DViewportControl.cs`, `ResultsPerformanceChartBuilder.cs`, `CfdCaseRun.cs`, `SolveTimeEstimate.cs`, `StudioStudy.cs`, `DifferenceFlood.cs` (words).
 
 ## 5. The class picks, the card offers
 
 - **Red first**, `FoilClassTests.cs` and `MeshCardTests.cs`: the ellipse, the gull and the edited Swept take this mesher before anything is meshed, and the edited Swept only at 1.25 um or more; the other 86 family wings keep theirs. Red: no mesher.
 - **No silent switch, in the pipeline:** with either mesher failing at each of its stages, exactly one mesher is called and one run is written. Plant: a second call after the failure.
 - The card's choice gives a new run with `priorRunId` and `chosenBy: person`. A covered tip after today's failure offers this mesher; a tip with the share of one shown wing and the turn of another does not.
+- **Who chose:** each entry hands its word over; the pipeline writes it down and works nothing out. Red: a person names today's mesher on a plain tip and the record says "class". Four
+  more: the class picks; nobody does; a retry keeps the first word; the card says "person".
+- **The edit for Swept:** a cornered tip gets the edit "tip chord 10 mm and Round tip", and an edit counts when it leads to any mesher that is offered. Red: today it has to lead to the structured one.
+- **The gate's limit, unchanged:** growth of 1.1994 and 1.2000 passes, 1.2001 is refused by the same line and words, for both meshers.
 - **Seam with M1:** its list of shown wings gets one more column, the least first cell, and with it a new `RuleVersion`.
 - **Files:** `FoilClassRule.cs`, `MeshCard.cs`, `CfdRunClass.cs`, `CfdCasePipelineService.cs`, `DESIGN.md`.
 
@@ -73,6 +86,9 @@ Each slice starts with its red test and leaves the product whole. In every slice
 
 - **Red first**, `StudioSolvePlanTests.cs`, `StudioSolveCliTests.cs`, `RunFromProductTests.cs`: Run area, `/solve confirm`, `/solve sweep`, `/solve resume` and `cfd-run` name the same mesher, rounding, time
   and disk for one wing. Red: the Studio setup refuses every mesher but `structured`.
+- **The first cell before a start**, in all five: asked and least side by side, from speed, viscosity and angle, and the sentence that growth can still fail. A sweep shows it for every
+  point. Red: a sweep with one warm-water point at 6 degrees that asks for 1.15 um on the edited Swept starts without a word.
+- **Last commit:** the switch goes, and the check of slice 3 turns round: every entry names the mesher.
 - A sweep writes its mesher once and keeps it over pause and resume, also when the class rules change meanwhile.
 - A run of each mesher on one wing refuses the comparison. A result shows the edges and "grid error not quantified" in the window, on the command line and in an export.
 - **Files:** `SimReqParser.cs`, `StudioSolvePlan.cs`, `StudioSweepQueue.cs`, `StudioStudy.cs`, `StudioSolveConsole.cs`, `WorkbenchController.cs`, `RunWorkspaceView.axaml.cs`, `StudioWorkspaceView*.cs`, `RunCopy.cs`,

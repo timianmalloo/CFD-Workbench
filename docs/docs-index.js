@@ -4861,6 +4861,10 @@ window.DOCS_INDEX = {
           "rel": "depends-on"
         },
         {
+          "to": "proof-closing-tip-three-grids",
+          "rel": "relates-to"
+        },
+        {
           "to": "design-m3-one-mesh",
           "rel": "relates-to"
         },
@@ -4874,7 +4878,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8f998a2d4837f1d6353eaa3668ce7349407cf8f550fe039aa7c5c5415536420c"
+      "sourceSha256": "3861ed0b63c5724c1c5cfd56024d3ed987cc1948207f5497a90f9e5f1cbd9b03"
     },
     {
       "id": "design-closing-tip-mesher-consumers",
@@ -4901,7 +4905,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "220f00c2328e2ce55810bd5086217f11cccdb46c7b7988d1f2a4d0dee0a40422"
+      "sourceSha256": "da5c2e4e537532c99668f4cffc794a1c850b31b51487156185243725aa820807"
     },
     {
       "id": "design-closing-tip-mesher-slices",
@@ -4913,7 +4917,7 @@ window.DOCS_INDEX = {
       "phase": "Wave 9, step M2, round 1: the slice plan",
       "reviewBy": "2027-03-31",
       "reviewSuggested": [],
-      "summary": "Six slices from the mesher in Core to the choice at every entry. The first rests on nothing that is open. Nothing is picked by class before the fifth, and nothing is offered in a window before the sixth.",
+      "summary": "Six slices from the mesher in Core to the choice at every entry. The first rests on nothing that is open. One switch keeps the mesher out of every person's reach until the sixth is whole.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -4928,7 +4932,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "02e5d7c884d7b94cfcd0520052e57195b7aa1ada63239d6aa2fa011995735f0f"
+      "sourceSha256": "bec8789c7315d4515e038d33404807ac54d9379caebf3672abaa58df4e283736"
     },
     {
       "id": "design-compatible-fit",
@@ -24094,7 +24098,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b71ade8c0218f793e465ca975e61ef7368f40a8531fb90f890d2060d9386e067"
+      "sourceSha256": "7ed9727d7413bc1744adcab36566ccb81c03dbe44e764211c6daa2de00822b5b"
     },
     {
       "id": "proof-closing-tip-mesh-first-slice",
@@ -24224,6 +24228,42 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "fa1e2ded4e1b5256ef25462ff0bc0c7324f57c4fdfa537ef2ca5fb3334037a41"
+    },
+    {
+      "id": "proof-closing-tip-three-grids",
+      "path": "docs/proof/closing-tip-mesh/three-grids.md",
+      "title": "The grid error of the closing-tip mesh: the three grids, named before the next solve",
+      "type": "proof-pack",
+      "status": "proposed",
+      "owner": "@m2b-closing",
+      "phase": "Wave 9, step M2: the plan of the grid study (Ruling 463, D2)",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Three grids of the drawn sheared ellipse at a ratio of 1.5, what is kept the same between them, how the error is computed and when it may not be given. Written before the coarse and the fine grid exist. The coarse grid is a proof case outside the mesh gate and never a product run.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "wing-tip",
+        "structured-mesh",
+        "grid-study",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-first-solve",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-closing-tip-mesher",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "92d9df3faad75c788dd30585760e01df6d9ce964c28836eb88090184e29e8e80"
     },
     {
       "id": "proof-clx-red-first",
@@ -39730,6 +39770,14 @@ window.DOCS_INDEX = {
       "artifactId": "threat-model"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-three-grids",
+      "path": "docs/proof/closing-tip-mesh/three-grids.html",
+      "title": "Three Grids",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-three-grids"
+    },
+    {
       "id": "surface-mockups-tip-corner-fillet-notes",
       "path": "docs/mockups/tip-corner-fillet-notes.html",
       "title": "Tip Corner Fillet Notes",
@@ -39874,5 +39922,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "4f8ed0e070b88ce06ccde69f6e37bb9e5b99bdc987980517ab1f4715ba26b64c"
+  "graphSha256": "237b73c857d8dcb886f84215d9251e6867815cc43060de4361285144e9dd452e"
 };

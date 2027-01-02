@@ -9,6 +9,7 @@ tags: [openfoam, 3d-wing, structured-mesh, wing-tip, mesh-gate, fr-376]
 links:
   - { to: proof-closing-tip-mesh-volume, rel: depends-on }
   - { to: proof-closing-tip-first-solve, rel: depends-on }
+  - { to: proof-closing-tip-three-grids, rel: relates-to }
   - { to: design-m3-one-mesh, rel: relates-to }
   - { to: design-cfd-run-pipeline, rel: relates-to }
   - { to: coordination-continuation-2027-01-01, rel: implements }
@@ -23,12 +24,25 @@ summary: >-
 **Outcome.** The sheared ellipse, plain and with its gull, is meshed as drawn. Edges are rounded by 0.04 mm in the mesh and the run says so. The foil is never changed.
 **This replaces the rule in [first-slice.md](../proof/closing-tip-mesh/first-slice.md)**, which changed the mesher by itself when the first one missed.
 
+## One switch, off until the last slice
+
+**Nobody reaches this mesher before slice 6 is whole.** One place in Core says whether it is offered, `FoilClassRule.ClosingTipOffered`, and it says no.
+
+- While it says no, `ProvenMesher` answers as if the mesher did not exist. So no class picks it, no card offers it, and setup, sweep, resume and the window do not name it.
+- The command line takes `--mesher closing-tip` only behind `--experiment`, by the guard that M3 slice 1 brings for the other meshers (`CFD-MESHER-EXPERIMENT`).
+- One check goes through every entry with the switch off and looks for the mesher: class, card, setup, sweep, resume, window, command line. A new entry that forgets the switch is red there.
+- The last commit of slice 6 takes the switch out. It is no setting, and no option stays behind.
+
 ## Who picks
 
 - **The class picks, before meshing** (M1, `FoilClassRule.ProvenMesher`): a closing tip that one shown wing covers in every measure takes this mesher. The line before the run names it.
 - **No other class takes it by itself, and no failure changes the mesher.** A closing tip that no shown wing covers gets no recommendation.
 - **After a failure the card recommends and the person presses.** That starts a new run with `priorRunId` and `chosenBy: person`. If today's mesher failed on a covered tip, the card offers
   this one. If this one failed, the next step is one section in 2D. The squared tip stays "also possible", with its consent in mm.
+- **Who chose is told by the one who chose, never worked out.** Today's M1 code says "person" whenever the class has no proven mesher, and "class" whenever it has one
+  (`CfdCasePipelineService.cs:63` on `w9/m1-classes`). So a person who names today's mesher on a plain tip is
+  recorded as the class. Each entry now hands the choice over with the run: `person` when somebody named a mesher (a flag, the card, the setup), `class` when the class picked it, and
+  `default` when neither did. Whether it was proven for the class stays a fact beside it. A retry, a resume and a sweep's later points keep the first one's word.
 - **New: a shown wing counts only down to the first cell it was made at.** M1's list has no first cell, and the edited Swept fails at the two thin ones. So the class picks by foil *and*
   first cell. Above those speeds Swept gets no recommendation. The product's gate refuses such a mesh in any case.
 
@@ -65,7 +79,8 @@ The unchanged gate (evaluator 5) **passes the solved case, before and after the 
 | y+ p95, largest | 0.549, 1.81 | 1, 2 |
 | Small determinant | 1,584,084 cells: shown, not judged | none |
 
-**The growth margin is thin.** The stack grows by 1.18; the gate also counts the step into the block above. A wing may fail on that line alone. It is then refused, with a card.
+**The growth margin is thin.** The stack grows by 1.18; the gate also counts the step into the block above. A wing may fail on that line alone. It is then refused, with a card. The
+limit stays where it is: 1.1994 and 1.2000 pass, 1.2001 is refused ([MeshGateEvaluator.cs:155](../../src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs#L155)).
 **The cells lean past both warnings** (40 and 52 degrees; 35 and 30). M1's line says so beside each result.
 
 ## The record
@@ -74,7 +89,7 @@ The unchanged gate (evaluator 5) **passes the solved case, before and after the 
 |---|---|
 | Mesher, revision, distance by region | `CfdShapeDeviation`, filled from this wall: `closing-tip`, 1 |
 | Rounding | New and optional there: `EdgeRadiusMeters`. Words: "edges rounded 0.04 mm, influence not measured" |
-| Class, who chose, lean | M1's fields |
+| Class, who chose, lean | M1's fields; who chose gets the third word `default` |
 | Wake angle | In the case dictionary **and in the mesh hash, for this mesher only** |
 
 - **The wake angle needs care.** This mesh turns its wake to the flow. Today's does not, and the mesh hash leaves the angle out on purpose
@@ -84,21 +99,30 @@ The unchanged gate (evaluator 5) **passes the solved case, before and after the 
 
 ## Told before the start
 
+**The first cell, asked and least.** The cell follows speed, viscosity and angle ([StructuredWingMesh.cs:112](../../src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs#L112)). The line before a start holds both:
+"This point asks for a first cell of 1.15 um. This mesher was shown on a tip like this down to 1.25 um." A point under the least gets no recommendation.
+
+- **A sweep says it for every point**, as a table: speed, angle, water, asked, least. The water and the angle can ask for a thinner cell at one speed, so the speed alone is not enough.
+  One point under the least, and the class picks the mesher for none: a sweep keeps one mesher.
+- **And one sentence always:** "Layer growth came within 0.001 to 0.02 of its limit on the shown wings. The mesh of this wing may still be refused."
+
 | | Closing tip | Source |
 |---|---|---|
 | Time | "about 5 hours or more on 16 cores; measured once, beside other work" | First solve: 5.0 h of process time, 10 h 24 min by the clock with pauses. Alone: not measured |
 | Mesh | half a minute, 3 to 6 GB of memory | The meshes above, this computer |
 | Solver memory | "not recorded" | The start did not measure it. The next solve must |
 | Disk | 5.1 GB a run | The folder. Today's sweep check allows 3.8 or 4.8 |
+| First cell, growth | as above | The 16 meshes |
 
 ## Who assumes today's mesh
 
-Every consumer, with file and line: [the table](closing-tip-mesher-consumers.md). Nine must change:
+Every consumer, with file and line: [the table](closing-tip-mesher-consumers.md). These must change:
 
 - **Case:** the dictionary reader (refuses a wake at 0 or below), the solver schemes, the tests for `Structured` in the pipeline, the distance measure.
 - **Choice:** retry and the tip question, Studio's plan and sweep, M3's guard.
-- **Result:** the time told, and Studio's pin "Wall-shear reversal". On the solved case that pin reports a separation along the whole span and suggests washout. All of it lies within
-  0.4 mm of the rounded edge.
+- **Result:** the time told, and everything that reads a separation from the sign of the wall shear: Studio's pin "Wall-shear reversal", and **three pictures that work it out for
+  themselves**. On the solved case the pin reports a separation along the whole span and suggests washout. All of it lies within 0.4 mm of the rounded edge.
+- **Charts:** lift and drag over speed keep the latest run of each angle and speed, whatever mesher made it. One line would mix the two.
 
 Patch names, gate, harvest, section view, resume and SU2's conversion take this mesh as it is.
 
@@ -113,7 +137,7 @@ On Azure when it is cleared, each with its price first. From the CFD lens.
 
 | # | Solve | Shows |
 |---|---|---|
-| 1 | Three grids. First the same point with every spacing 1.5 times larger, about 2 M cells | Grid error |
+| 1 | [Three grids](../proof/closing-tip-mesh/three-grids.md) at a ratio of 1.5: about 2.0 M, the solved 6.69 M, about 22.6 M | Grid error |
 | 2 | Edge radius 0.03 and 0.04 mm | Influence of the rounding |
 | 3 | A second angle; the gull | That it is no single lucky case |
 | 4 | SU2 on this very mesh (M3) | The solver's setup. Both share the mesh's error, so agreement validates nothing |
@@ -122,10 +146,10 @@ On Azure when it is cleared, each with its price first. From the CFD lens.
 **Trouble seen ahead:** 1.5 times larger spacings grow by 1.18^1.5 = 1.28 a layer and leave about 13 layers. The gate refuses both (1.2; 20 layers). So this grid is solved as a proof case
 outside the product and can never become a product run.
 
-## Questions for the Owner
+## Ruled (Ruling 463)
 
-1. **When may the class start to pick it?** Recommended: after the last slice, with "grid error not quantified" beside each result. The three grids change that sentence, not the choice. The
-   other way is to wait for them, and the human's two wings stay without a mesh until then. Reversible: one line in `ProvenMesher`.
-2. **May the coarse grid be solved outside the gate?** Recommended: yes, as a proof case only. The other way is two finer grids, about 23 M cells for the first.
+1. **The class may pick it after slice 6**, with "iterations settled, grid error not quantified", the rounding and the lean beside each result. Never a bare "Converged". The CFD lens
+   holds the veto on these strings.
+2. **The coarse grid may be solved outside the gate**, by the proof program alone. The grids, their ratio and the way to the error are [written down before it](../proof/closing-tip-mesh/three-grids.md).
 
 The steps: [six slices](closing-tip-mesher-slices.md).
