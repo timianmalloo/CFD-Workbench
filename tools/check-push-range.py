@@ -16,7 +16,11 @@ What it refuses (it prints the class and the place, NEVER the text: a CI log is 
   * a key of a known provider, a private-key block, an address at a mail provider for persons, a private network address;
   * a blob over 1 MiB at a new path, outside LARGE_OK and tools/proof-size-allowlist.txt;
   * a new or changed picture without a `Pictures-seen: <who>` line in the message of its commit: no tool here reads pixels;
-  * a range that holds a commit of REPLACED_ROOTS (history that a rewrite replaced); a tag on a file or a folder.
+  * a range that holds a commit of REPLACED_ROOTS (history that a rewrite replaced); a tag on a file or a folder;
+  * a range that holds a commit of NEVER_COMMITS, or a file at one of NEVER_PATHS that origin/main does not hold: a squash or a cherry-pick
+    hides the history, and not the path. A file may go out once it is decided: its path leaves the list by a join, or the full name of the
+    ref stands on a line of <git common dir>/cfd-may-leave (it cannot enter git; only the paths are let go by it, never a commit). Each
+    push that uses such a line is written to cfd-may-leave.log beside it, before it goes; when that cannot be written, nothing goes.
 
 A false red (an account name that is a common word) and a decided case get an entry in tools/push-range-allow.txt of the pushed tip.
 Six columns with a tab between: kind, uses, class, place, id, reason. An entry holds for one class at one place and no other:
@@ -29,6 +33,7 @@ A binary file is noise: a name of two or three letters counts there only when it
 
 usage: check-push-range.py --hook <remote> <url>  lines of git's pre-push on stdin
        check-push-range.py --range <base>..<tip>  an empty base means: all of tip
+       check-push-range.py --history <commit>     exit 1 when its history holds a commit that never leaves (tools/focus.py)
        check-push-range.py --ci                   the event of GitHub Actions (push, tag, pull request, comment, review)
        check-push-range.py --check-active         exit 1 unless this clone runs tools/hooks/pre-push before a push
        check-push-range.py --new-exceptions       the entries of HEAD that origin/main does not have
@@ -44,6 +49,7 @@ from __future__ import annotations
 
 import bz2
 import collections
+import datetime
 import getpass
 import gzip
 import hashlib
@@ -91,6 +97,15 @@ DEPTH = 4
 ZERO = re.compile(r"^0+$")
 # The first commit of a history that was rewritten. Filled by the repair commit of that rewrite; a range that holds one is refused.
 REPLACED_ROOTS: tuple[str, ...] = ()
+# Histories that never leave this computer, each by its first commit that must not (the plan of 2027-01-01; Ruling 480 D2; Security, 2027-01-02).
+NEVER_COMMITS = {
+    "0dc2507267e4375b3c0be1157451c41e993ccdd4": "the Azure tool",
+    "5c0606e31ee5334e38ffa91a5797ae4e61520495": "the first Azure and foil import specs",
+    "21245cf907210457f6e69967fa70dc7e2c0281c5": "the measuring code of FR-037",
+}
+NEVER_PATHS = re.compile(r"""(?x)(?:^|/)(?:tools/azure/ | src/CfdWorkbench\.(?:Azure|Node)/ | (?:src|tests)/(?:.*/)?[^/]*[Aa]zure[^/]*$ |
+    docs/notes/azure- | \.github/workflows/azure- | docs/proof/fr037-pause/ | tests/(?:.*/)?Fr037Probe\.cs$)""")
+MAY_LEAVE = "cfd-may-leave"
 # Product data, and the append-only records and derived views that are over the limit today.
 LARGE_OK = frozenset({
     "src/CfdWorkbench.Analysis/NeuralFoil/weights.bin", "docs/audit/audit-log.jsonl", "docs/audit/audit-data.js",
@@ -410,6 +425,7 @@ class Judge:
     def __init__(self, names, hosts):
         self.own, self.hosts, self.seen, self.refusals = name_patterns(names), name_patterns(hosts), set(), []
         self.identities = {}   # class -> the commits: one address stands on many, and one line says so
+        self.released = False   # may_leave() of the pushed ref
         self.uses, self.fresh_entries = {}, []   # (kind, place, class, id) -> how often in one version
         Out.patterns, Out.words = [*self.own, *self.hosts], [n.lower() for n in (*names, *hosts)]
 
@@ -503,7 +519,36 @@ def allow_list(repo, commit: str) -> str:
     return git(repo, "show", f"{commit}:{ALLOW}", check=False).decode("utf-8", "replace")
 
 
-def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACED_ROOTS) -> int:
+def may_leave(repo, ref: str) -> bool:
+    """Was it decided that this ref may publish files at NEVER_PATHS? The decision is a line on this computer, and never one in the pushed tree."""
+    listed = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").decode("utf-8").strip()) / MAY_LEAVE
+    return listed.is_file() and ref in listed.read_text(encoding="utf-8").splitlines()
+
+
+def log_release(repo, ref: str, sha: str) -> None:
+    """One line for each use of the release: when, which ref, which commit. Without its trace there is no release."""
+    log = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").decode("utf-8").strip()) / (MAY_LEAVE + ".log")
+    try:
+        with log.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(f"{datetime.datetime.now(datetime.UTC):%Y-%m-%dT%H:%M:%SZ}\t{ref}\t{sha}\n")
+    except OSError as error:
+        raise NotChecked(f"the use of {MAY_LEAVE} cannot be logged ({type(error).__name__})") from None
+
+
+def history(repo, tip: str, never=None) -> int:
+    """For a tool that publishes the files of `tip` without its history: the history is looked at all the same."""
+    if git(repo, "rev-parse", "--is-shallow-repository").strip() != b"false":
+        raise NotChecked("this clone is shallow, so the history is not known")
+    tip = git(repo, "rev-parse", "--verify", tip + "^{commit}").decode("ascii").strip()
+    for root, what in (NEVER_COMMITS if never is None else never).items():
+        if holds(repo, root, tip):
+            say(f"PUSH-RANGE FAIL: commit {root[:9]} ({what}) is in this history, and that never leaves this computer")
+            return 1
+    say("PUSH-RANGE ok: no history that never leaves")
+    return 0
+
+
+def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACED_ROOTS, never=tuple(NEVER_COMMITS)) -> int:
     """Judge every commit that `tip` holds and no base holds. Returns the number of commits."""
     shallow, common = git(repo, "rev-parse", "--path-format=absolute", "--is-shallow-repository", "--git-common-dir").decode("utf-8").splitlines()
     if shallow != "false":
@@ -516,6 +561,10 @@ def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACE
     for root in replaced:
         if root in commits or holds(repo, root, tip):
             judge.refusals.append(f"commit {root[:9]}: this range holds the history that was replaced; never push it, never merge it")
+            return len(commits)
+    for root in never:
+        if root in commits or holds(repo, root, tip):
+            judge.refusals.append(f"commit {root[:9]}: this history never leaves this computer")
             return len(commits)
     if not commits:
         return 0
@@ -548,6 +597,7 @@ def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACE
             blobs.append((commit, blob, path))
     new = {line.split(" ")[0] for line in git(repo, "rev-list", "--objects", *span).decode("utf-8", "replace").split("\n")}
     done, paths, placed, unseen = set(), set(), set(), collections.Counter()
+    on_main = None
     # The size of every blob at every path that is new there, an old blob at a new path too.
     asked = sorted({blob for _, blob, _ in blobs})
     sizes = dict(line.split() for line in git(repo, "cat-file", "--batch-check=%(objectname) %(objectsize)",
@@ -572,6 +622,11 @@ def check_range(repo, bases: list[str], tip: str, judge: Judge, replaced=REPLACE
             if path not in paths:
                 paths.add(path)
                 shown = judge.place(path)
+                if not judge.released and NEVER_PATHS.search(path):
+                    if on_main is None:
+                        on_main = set(git(repo, "ls-tree", "-r", "-z", "--name-only", "refs/remotes/origin/main", check=False).decode("utf-8", "surrogateescape").split("\0"))
+                    if path not in on_main:
+                        judge.refusals.append(f"commit {commit[:9]}, {shown}: a path that never leaves this computer (NEVER_PATHS), and origin/main does not hold it")
                 if shown != path:
                     judge.refusals.append(f"commit {commit[:9]}: {shown}")
             if (blob, path) not in placed:
@@ -671,6 +726,10 @@ def hook(repo, url: str, lines: list[str], judge_for=None) -> int:
         judge = (judge_for or new_judge)(repo)   # one for each ref: what one tip allows, another tip does not
         judges.append(judge)
         judge.text("ref name", "the name of a pushed ref", name)
+        judge.released = may_leave(repo, name)
+        if judge.released:
+            log_release(repo, name, local)
+            say(f"PUSH-RANGE: the paths that never leave were let go for this ref by a line of {MAY_LEAVE}")
         total += pushed(repo, judge, local, there | ({old} if exists(repo, old) else set()))
     return finish(judges, total, "this push")
 
@@ -763,6 +822,9 @@ def self_test(light: bool = False) -> int:
 
     seen = "\n\nPictures-seen: self-test\n"
     cases = [  # label, path, content, message, class that must be named
+        ("the Azure tool", "tools/azure/a.py", b"x", "m", "never leaves"),
+        ("a test of it", "tests/X.Tests/AzureAbcTests.cs", b"x", "m", "never leaves"),
+        ("the measuring code of FR-037", "docs/proof/fr037-pause/run.sh", b"x", "m", "never leaves"),
         ("a home with a drive", "a.txt", home_win.encode(), "m", "home folder"),
         ("a home without a drive", "a.txt", home_mac.encode(), "m", "home folder"),
         ("a Linux home", "a.txt", f"/ho" f"me/{who}/x".encode(), "m", "home folder"),
@@ -805,6 +867,7 @@ def self_test(light: bool = False) -> int:
         ("an address at another provider", "a.txt", ("zork.an@" "fastmail.com").encode(), "m", "personal mail address"),
     ]
     clean = [
+        ("a public page about it", "docs/specs/azure-cloud-burst.md", b"x", "m"),
         ("placeholders", "a.txt", f"/Us" f"ers/<name>/x C:{bs}Us" f"ers{bs}Public{bs}x /ho" f"me/runner/x {{user}}".encode(), "m"),
         ("a name inside of a word", "a.txt", f"pre{who}post".encode(), "m"),
         ("a planted key", "a.txt", ("sk-ant-" "test-canary-" + "a1" * 40).encode(), "m"),
@@ -876,6 +939,28 @@ def self_test(light: bool = False) -> int:
                 say(f"SELF-TEST FAIL: a published line and a new one: expected refused={red}")
                 bad += 1
             run("checkout", "-q", "--detach", base)
+        for label, bases in (("the private root in the range", []), ("the private root behind the base", [base])):
+            tip, judge = commit("x.txt", label.encode(), "x"), Judge(own, [])
+            check_range(repo, bases, tip, judge, never=(base,))
+            if not any("never leaves" in r for r in judge.refusals):
+                say(f"SELF-TEST FAIL: {label}")
+                bad += 1
+            run("checkout", "-q", "--detach", base)
+        # A squash of private files: refused, let go by the line for that ref alone, and no news once main holds them.
+        tip = commit("tools/azure/x.py", b"x", "one commit of all")
+        for label, listed, ref, main_at, red in (("no line", "", "refs/heads/x", base, True), ("the line of another ref", "refs/heads/y\n", "refs/heads/x", base, True),
+                                                 ("its line", "refs/heads/x\n", "refs/heads/x", base, False), ("main holds it", "", "refs/heads/x", tip, False)):
+            (repo / ".git" / MAY_LEAVE).write_text(listed, encoding="utf-8", newline="\n")
+            run("update-ref", "refs/remotes/origin/main", main_at)
+            judge = Judge(own, [])
+            judge.released = may_leave(repo, ref)
+            check_range(repo, [base], tip, judge)
+            if bool(judge.refusals) != red:
+                say(f"SELF-TEST FAIL: a private path, {label}: expected refused={red}")
+                bad += 1
+        (repo / ".git" / MAY_LEAVE).unlink()
+        run("update-ref", "-d", "refs/remotes/origin/main")
+        run("checkout", "-q", "--detach", base)
         for label, bases in (("the replaced root in the range", []), ("the replaced root behind the base", [base])):
             tip = commit("x.txt", b"x", "x")
             judge = Judge(own, [])
@@ -1068,6 +1153,8 @@ def main(argv: list[str]) -> int:
             return self_test(light="--light" in argv)
         if argv == ["--check-active"]:
             return check_active(repo)
+        if len(argv) == 2 and argv[0] == "--history":
+            return history(repo, argv[1])
         if argv == ["--new-exceptions"]:
             return new_exceptions(repo)
         if argv == ["--ci"]:
