@@ -1,3 +1,4 @@
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -10,6 +11,11 @@ public partial class StudioWorkspaceView
 
     /// <summary>The stated heights against those of the open wing, behind a receipt. Empty when the words state none.</summary>
     private string HeightsOfTheOpenWing(string? words) => controller?.ActiveSession.Snapshot().Source is { } source && WingHeightCheck.Line(words, source) is { } line ? " " + line : "";
+
+    /// <summary>Why the pick of a council is not applied for the person: it has another shape than the words ask for, or misses a stated height. Null when nothing holds it back.</summary>
+    internal static string? PickHeldBack(WingDesignBrief brief, CouncilMode mode, WingGoalSeekCandidateResult pick) =>
+        CouncilDesignReview.ShapeNotHeld(brief, mode) is { } shape ? StudioCopy.CouncilPickHasAnotherShape(shape)
+        : WingHeightCheck.Misses(brief.RawUserPrompt, WingReportModels.DecodeChunks(pick.FoilDslBase64Chunks)) is { Count: > 0 } missed ? StudioCopy.CouncilPickMissesHeights(pick.CandidateSlug, missed) : null;
 
     /// <summary>The stated heights against those of an offered wing, whatever made it.</summary>
     private static IEnumerable<string> HeightLines(IReadOnlyList<string> chunks, string? words)

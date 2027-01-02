@@ -33,8 +33,10 @@ public sealed record WingHeightRequest
     public const double HeightTolerance = 0.002, PlaceTolerance = 0.02;
     /// <summary>A curve has at most 16 control points: two for each place of a smooth one, three for each corner.</summary>
     public const int MostSmoothPlaces = 6, MostCorners = 4;
-    /// <summary>Two places closer than this are one place.</summary>
-    private const double SamePlace = 0.005;
+    /// <summary>Two places closer than this are one place of the curve. Each keeps its own requirement (<see cref="WingHeightCheck"/>).</summary>
+    internal const double SamePlace = 0.005;
+    /// <summary>A crest that stands out less than this is not told from the curve beside it: the tolerance and what rounding needs.</summary>
+    private const double LeastCrest = HeightTolerance + 1e-5;
     /// <summary>The steepest slope that is drawn. Ours: the foil classes know no mesher above it.</summary>
     public const double SteepestDeg = FoilClassRule.MaxWingletAngleDeg;
 
@@ -60,7 +62,7 @@ public sealed record WingHeightRequest
 
     /// <summary>What was read, shown before a wing is built.</summary>
     public string Reading => Points.Count == 0 && Problem is null ? Unread.TrimStart() : Problem is not null ? "Heights not used: " + Problem // COPY-2990
-        : $"Heights read: root 0, {string.Join(", ", Points.Select(p => p.Words))}. {(Straight ? "Straight panels with a corner at each place" : "A smooth curve, level at the root")}. They are heights of the leading edge over the root{(Points.All(p => p.Height.Mm && (p.Kind == WingHeightKind.Tip || p.Place.Mm)) ? "" : ", and % is of the half span")}.{string.Concat(Notes.Select(n => " " + n))}{Unread}"; // COPY-2991
+        : $"Heights read: root 0, {string.Join(", ", Points.Select(p => p.Words))}. {(Straight ? "Straight panels with a corner at each place" : "A smooth curve, level at the root")}. They are heights of the leading edge over the root{(Points.All(p => p.Height.Mm && (p.Kind == WingHeightKind.Tip || p.Place.Mm)) ? "" : ", and % is of the half span")}.{(Points.Any(p => p.Height.Mm || p.Place.Mm && p.Kind != WingHeightKind.Tip) ? " Each wing names your mm as % of its own half span." : "")}{string.Concat(Notes.Select(n => " " + n))}{Unread}"; // COPY-2991
 
     private string Unread => NotRead.Count == 0 ? "" : $" Not read as a height: {string.Join("; ", NotRead.Select(w => $"\"{w}\""))}. State it as a number, for example: tip 0, or crest +3 % at 40 %."; // COPY-3018
 
@@ -79,6 +81,7 @@ public sealed record WingHeightRequest
             if (eta - all[^1].Eta < SamePlace)
             {
                 if (Math.Abs(share - all[^1].Share) > 1e-9) throw No($"Two heights stand at one place: {(all[^1].Of?.Height.Signed is { } first ? first : "the root, which is always 0,")} and {p.Height.Signed} {p.PlaceWords}. State one of them."); // COPY-2994
+                if (p.Kind is WingHeightKind.Crest or WingHeightKind.Trough && all.Count > 1) all[^1] = all[^1] with { Of = p };
                 continue;
             }
             all.Add((eta, share, p));
@@ -88,22 +91,40 @@ public sealed record WingHeightRequest
         for (int i = 1; i < all.Count - 1; i++)
         {
             bool over = all[i].Share > all[i - 1].Share && all[i].Share > all[i + 1].Share, under = all[i].Share < all[i - 1].Share && all[i].Share < all[i + 1].Share;
-            if (all[i].Of is { Kind: WingHeightKind.Crest } crest && !over || all[i].Of is { Kind: WingHeightKind.Trough } && !under)
-                throw No($"You call {all[i].Of!.PlaceWords[3..]} a {(all[i].Of!.Kind == WingHeightKind.Crest ? "crest" : "trough")} of {all[i].Of!.Height.Signed}, but a stated height beside it is not {(all[i].Of!.Kind == WingHeightKind.Crest ? "lower" : "higher")}. Change one of the heights."); // COPY-2996
+            if (all[i].Of is not { Kind: WingHeightKind.Crest or WingHeightKind.Trough } of) continue;
+            bool crest = of.Kind == WingHeightKind.Crest;
+            if (crest ? !over : !under)
+                throw No($"You call {of.PlaceWords[3..]} a {(crest ? "crest" : "trough")} of {of.Height.Signed}, but a stated height beside it is not {(crest ? "lower" : "higher")}. Change one of the heights."); // COPY-2996
+            if (Out(all, i) is var stands && stands < LeastCrest)
+                throw No(string.Create(CultureInfo.InvariantCulture, $"The {(crest ? "crest" : "trough")} of {of.Height.Signed} {of.PlaceWords} stands only {100 * stands:0.##} % out of the heights beside it. Workbench cannot check less than {100 * HeightTolerance:0.#} %, which is our limit. State a larger one, or write the height without the word {(crest ? "crest" : "trough")}.")); // COPY-3059
         }
         var slopes = Slopes(all);
         for (int i = 1; i < all.Count; i++)
         {
             double run = all[i].Eta - all[i - 1].Eta, mean = (all[i].Share - all[i - 1].Share) / run;
-            // A cubic between two places: its slope is greatest at an end or half-way.
-            double most = Straight ? Math.Abs(mean) : Enumerable.Range(0, 21).Max(k => Math.Abs(SlopeAt(mean, slopes[i - 1], slopes[i], k / 20.0)));
+            double most = Straight ? Math.Abs(mean) : Steepest(mean, slopes[i - 1], slopes[i]);
             double angle = Math.Atan(most) / PlacementRule.RadiansPerDegree;
             if (angle > SteepestDeg + 1e-9)
-                throw No(string.Create(CultureInfo.InvariantCulture, $"From {Place(all[i - 1])} to {Place(all[i])} the wing would stand at {angle:0} degrees. Workbench draws at most {SteepestDeg:0}, which is our limit. Move the places apart or state smaller heights.")); // COPY-2997
+                throw No(string.Create(CultureInfo.InvariantCulture, $"From {Place(all[i - 1])} to {Place(all[i])} the wing would stand at {Math.Ceiling(10 * angle - 1e-6) / 10:0.#} degrees. Workbench draws at most {SteepestDeg:0}, which is our limit. Move the places apart or state smaller heights.")); // COPY-2997
         }
         return all;
 
         static string Place((double Eta, double Share, WingHeightPoint? Of) p) => p.Of is null ? "the root" : p.Of.Kind == WingHeightKind.Tip ? "the tip" : p.Of.PlaceWords[3..];
+    }
+
+    /// <summary>How far a crest or a trough stands out of the heights beside it, up to the next one that is as high or as deep: the smaller of both sides.</summary>
+    internal static double Out(IReadOnlyList<(double Eta, double Share, WingHeightPoint? Of)> all, int i)
+    {
+        double sign = all[i].Share > all[i - 1].Share ? 1 : -1;
+        double Side(IEnumerable<int> way) => way.TakeWhile(k => sign * all[k].Share < sign * all[i].Share).Select(k => sign * (all[i].Share - all[k].Share)).DefaultIfEmpty(0).Max();
+        return Math.Min(Side(Enumerable.Range(1, i).Select(k => i - k)), Side(Enumerable.Range(i + 1, all.Count - i - 1)));
+    }
+
+    /// <summary>The steepest slope of a cubic between two places. The slope is a parabola, so it is greatest at an end or at its vertex: nothing is sampled.</summary>
+    private static double Steepest(double mean, double from, double to)
+    {
+        double bend = 3 * (from + to - 2 * mean), vertex = bend == 0 ? 0 : (2 * from + to - 3 * mean) / bend, most = Math.Max(Math.Abs(from), Math.Abs(to));
+        return vertex is > 0 and < 1 ? Math.Max(most, Math.Abs(SlopeAt(mean, from, to, vertex))) : most;
     }
 
     private static double SlopeAt(double mean, double from, double to, double t) => 6 * t * (1 - t) * mean + (1 - t) * (1 - 3 * t) * from + t * (3 * t - 2) * to;
@@ -156,77 +177,130 @@ public sealed record WingHeightFound(WingHeightPoint Asked, double AskedShare, d
 /// <summary>The heights of a wing against the stated ones, measured on its bytes, whatever made them: a recipe, a council or a person.</summary>
 public sealed record WingHeightCheck(IReadOnlyList<WingHeightFound> Points, IReadOnlyList<(double Eta, double Share)> NotAskedFor, double HalfSpanMm)
 {
-    public bool Met => NotAskedFor.Count == 0 && Points.All(p => p.Met);
+    /// <summary>The stretches that were to be straight panels and are none.</summary>
+    public IReadOnlyList<(double From, double To)> Bent { get; init; } = [];
+    /// <summary>The corners of a wing that was to be a smooth curve.</summary>
+    public IReadOnlyList<double> Corners { get; init; } = [];
+    public bool Met => NotAskedFor.Count == 0 && Bent.Count == 0 && Corners.Count == 0 && Points.All(p => p.Met);
 
     public static WingHeightCheck Of(WingHeightRequest asked, byte[] source)
     {
         var wing = FoilSource.Parse(source).Definition is { Kind: "foil" } drawn ? drawn : throw new ContractError("DSL-PATCH");
-        const int Steps = 1000;
-        double[] heights = [.. Enumerable.Range(0, Steps + 1).Select(i => WingEstimates.OrdinateAt(wing.Curves["dihedral"], i / (double)Steps) / wing.HalfSpan)];
-        for (int i = Steps; i >= 0; i--) heights[i] -= heights[0];
-        var turns = Turns(heights).Select(t => (Eta: t.Index / (double)Steps, Share: heights[t.Index], t.Crest)).ToList();
-        var points = new List<WingHeightFound>();
+        var curve = wing.Curves["dihedral"];
+        double root = WingEstimates.OrdinateAt(curve, 0);
+        double Height(double eta) => WingEstimates.OrdinateAt(curve, eta) / wing.HalfSpan - root / wing.HalfSpan;
         var all = asked.At(wing.HalfSpan);
-        for (int i = 1; i < all.Count; i++)
+        var stated = asked.Points.Select(p => (Of: p, Eta: p.Eta(wing.HalfSpan))).OrderBy(p => p.Eta).ToList();
+        // A corner can stand between two steps of a grid, so the knots and the stated places are looked at too.
+        double[] etas = [.. Enumerable.Range(0, 1001).Select(i => i / 1000.0).Concat(stated.Select(p => p.Eta)).Concat(curve.Knots).Where(e => e is >= 0 and <= 1).Distinct().Order()], heights = [.. etas.Select(Height)];
+        var turns = Turns(etas, heights);
+        var points = new List<WingHeightFound>();
+        var turnOf = new Dictionary<int, (double Eta, double Share)?>();
+        foreach (var (of, eta) in stated)
         {
-            var (eta, share, of) = all[i];
-            bool inside = i < all.Count - 1, crest = inside && share > all[i - 1].Share && share > all[i + 1].Share, trough = inside && share < all[i - 1].Share && share < all[i + 1].Share;
-            double there = heights[(int)Math.Round(eta * Steps)];
-            if (!crest && !trough) { points.Add(new(of!, share, eta, there, eta)); continue; }
-            int nearest = Enumerable.Range(0, turns.Count).Where(k => turns[k].Crest == crest).OrderBy(k => Math.Abs(turns[k].Eta - eta)).FirstOrDefault(-1);
-            points.Add(nearest < 0 ? new(of!, share, eta, there, eta, crest ? "crest" : "trough") : new(of!, share, eta, turns[nearest].Share, turns[nearest].Eta));
-            if (nearest >= 0) turns.RemoveAt(nearest);
+            int i = Enumerable.Range(1, all.Count - 1).MinBy(k => Math.Abs(all[k].Eta - eta));
+            double share = of.Height.Share(wing.HalfSpan), there = Height(eta);
+            bool inside = i < all.Count - 1, over = inside && all[i].Share > all[i - 1].Share && all[i].Share > all[i + 1].Share, under = inside && all[i].Share < all[i - 1].Share && all[i].Share < all[i + 1].Share;
+            // A wave smaller than the tolerance is no crest that could be found: its height is measured where it was stated.
+            if (!over && !under || WingHeightRequest.Out(all, i) <= WingHeightRequest.HeightTolerance + 1e-5) { points.Add(new(of, share, eta, there, eta)); continue; }
+            if (!turnOf.TryGetValue(i, out var turn))
+            {
+                int nearest = Enumerable.Range(0, turns.Count).Where(k => turns[k].Crest == over).OrderBy(k => Math.Abs(turns[k].Eta - all[i].Eta)).FirstOrDefault(-1);
+                turnOf[i] = turn = nearest < 0 ? null : (turns[nearest].Eta, turns[nearest].Share);
+                if (nearest >= 0) turns.RemoveAt(nearest);
+            }
+            points.Add(turn is { } got ? new(of, share, eta, got.Share, got.Eta) : new(of, share, eta, there, eta, over ? "crest" : "trough"));
         }
         // A level stretch between two stated places is no crest beside them.
-        bool Joined((double Eta, double Share, bool Crest) turn) => points.Any(p => Enumerable.Range(0, Steps + 1).Where(i => i >= Steps * Math.Min(p.GotEta, turn.Eta) - 1e-6 && i <= Steps * Math.Max(p.GotEta, turn.Eta) + 1e-6)
+        bool Joined((double Eta, double Share, bool Crest) turn) => points.Any(p => Enumerable.Range(0, etas.Length).Where(i => etas[i] >= Math.Min(p.GotEta, turn.Eta) - 1e-9 && etas[i] <= Math.Max(p.GotEta, turn.Eta) + 1e-9)
             .All(i => Math.Abs(heights[i] - turn.Share) <= WingHeightRequest.HeightTolerance / 2));
-        return new(points, [.. turns.Where(t => !Joined(t)).Select(t => (t.Eta, t.Share))], 1000 * wing.HalfSpan);
+        return new(points, [.. turns.Where(t => !Joined(t)).Select(t => (t.Eta, t.Share))], 1000 * wing.HalfSpan)
+        {
+            Bent = asked.Straight ? BentOf(all, Height) : [],
+            Corners = asked.Straight ? [] : CornersOf(curve, Height)
+        };
     }
 
-    /// <summary>The crests and troughs inside the half span. One that stands less than the tolerance out of its neighbours is none.</summary>
-    private static List<(int Index, bool Crest)> Turns(double[] heights)
+    /// <summary>
+    /// The stretches between two stated places that are no straight line. Their slope is looked at, since a smooth curve between low heights never
+    /// stands a tolerance beside the line. It may change by a tenth of the steepest panel, which is our limit; next to a corner nothing is asked.
+    /// </summary>
+    private static (double From, double To)[] BentOf(IReadOnlyList<(double Eta, double Share, WingHeightPoint? Of)> all, Func<double, double> height)
     {
-        var turns = new List<(int Index, bool Crest)>();
+        const int Parts = 20;
+        double steepest = Enumerable.Range(1, all.Count - 1).Max(i => Math.Abs((all[i].Share - all[i - 1].Share) / (all[i].Eta - all[i - 1].Eta))), most = steepest > 0 ? 0.1 * steepest : WingHeightRequest.HeightTolerance;
+        return [.. Enumerable.Range(1, all.Count - 1).Where(i =>
+        {
+            double run = all[i].Eta - all[i - 1].Eta, beside = Math.Min(WingHeightRequest.PlaceTolerance, run / 4), from = all[i - 1].Eta + beside, part = (run - 2 * beside) / Parts;
+            double mean = (height(from + Parts * part) - height(from)) / (Parts * part);
+            return Enumerable.Range(0, Parts).Any(k => Math.Abs((height(from + (k + 1) * part) - height(from + k * part)) / part - mean) > most);
+        }).Select(i => (all[i - 1].Eta, all[i].Eta))];
+    }
+
+    /// <summary>The corners of a curve: a knot that stands as often as the degree, with another slope on each side.</summary>
+    private static double[] CornersOf(Curve curve, Func<double, double> height) => [.. curve.Knots.Where(k => k is > 0 and < 1).GroupBy(k => k).Where(g => g.Count() >= curve.Degree).Select(g => g.Key)
+        .Where(at => Math.Abs((height(Math.Min(1, at + 1e-5)) - 2 * height(at) + height(Math.Max(0, at - 1e-5))) / 1e-5) > 0.01)];
+
+    /// <summary>The crests and troughs inside the half span. One that stands less than the tolerance out of its neighbours is none.</summary>
+    private static List<(double Eta, double Share, bool Crest)> Turns(double[] etas, double[] heights)
+    {
+        var turns = new List<(double Eta, double Share, bool Crest)>();
         int high = 0, low = 0;
         bool? rising = null;
+        void Turn(int at, bool crest) { if (at > 0) turns.Add((Middle(etas, heights, at), heights[at], crest)); }
         for (int i = 1; i < heights.Length; i++)
         {
             if (heights[i] > heights[high]) high = i;
             if (heights[i] < heights[low]) low = i;
-            if (rising != false && heights[i] < heights[high] - WingHeightRequest.HeightTolerance) { if (high > 0) turns.Add((Middle(heights, high), true)); (rising, low) = (false, i); }
-            else if (rising != true && heights[i] > heights[low] + WingHeightRequest.HeightTolerance) { if (low > 0) turns.Add((Middle(heights, low), false)); (rising, high) = (true, i); }
+            if (rising != false && heights[i] < heights[high] - WingHeightRequest.HeightTolerance) { Turn(high, true); (rising, low) = (false, i); }
+            else if (rising != true && heights[i] > heights[low] + WingHeightRequest.HeightTolerance) { Turn(low, false); (rising, high) = (true, i); }
         }
         return turns;
     }
 
     /// <summary>The middle of a stretch of one height: a level crest stands at its middle.</summary>
-    private static int Middle(double[] heights, int first)
+    private static double Middle(double[] etas, double[] heights, int first)
     {
         int last = first;
         while (last + 1 < heights.Length && Math.Abs(heights[last + 1] - heights[first]) < 1e-9) last++;
-        return first == 0 ? 0 : (first + last) / 2;
+        return (etas[first] + etas[last]) / 2;
+    }
+
+    private string Percent(double share) => string.Create(CultureInfo.InvariantCulture, $"{100 * share:+0.0#;-0.0#;0.0} %");
+    private string Mm(double share) => string.Create(CultureInfo.InvariantCulture, $"{share * HalfSpanMm:+0.0;-0.0;0.0} mm");
+    /// <summary>Percent of the half span first and the millimetres beside it, whatever unit the person wrote (Ruling 444 D4).</summary>
+    private string High(double share) => $"{Percent(share)} ({Mm(share)})";
+    private string Where(double eta) => string.Create(CultureInfo.InvariantCulture, $" at {100 * eta:0.#} % ({eta * HalfSpanMm:0} mm)");
+
+    private string One(WingHeightFound p) => (p.Asked.Kind == WingHeightKind.Tip ? $"asked {High(p.AskedShare)} at the tip, got {High(p.GotShare)}" : $"asked {High(p.AskedShare)}{Where(p.AskedEta)}, got {High(p.GotShare)}{Where(p.GotEta)}")
+        + (p.Lacks is null ? "" : $", and it has no {p.Lacks}");
+
+    /// <summary>What the wing has beside the stated heights, each in one sentence.</summary>
+    private IEnumerable<string> Extras()
+    {
+        static string Places(IEnumerable<double> etas) => string.Join(" and ", etas.Select(e => string.Create(CultureInfo.InvariantCulture, $"{100 * e:0.#} %")));
+        if (NotAskedFor.Count > 0) yield return $"It also turns at {string.Join(" and ", NotAskedFor.Select(t => string.Create(CultureInfo.InvariantCulture, $"{100 * t.Eta:0.#} % ({Percent(t.Share)}, {Mm(t.Share)})")))}, which you did not ask for.";
+        foreach (var (from, to) in Bent) yield return $"It is no straight panel from {Places([from])} to {Places([to])}."; // COPY-3060
+        if (Corners.Count > 0) yield return $"It has a corner at {Places(Corners)}, and a smooth curve was read."; // COPY-3061
     }
 
     /// <summary>One sentence for each wing: what was asked for and what it has.</summary>
-    public string Words
+    public string Words => $"Your heights are {(Met ? "met" : "missed")}: {string.Join("; ", Points.Select(p => One(p) + (p.Met ? "" : ": missed")))}.{string.Concat(Extras().Select(e => " " + e))} A miss is more than 0.2 % in height or 2 % in place, which is our limit."; // COPY-2998
+
+    /// <summary>
+    /// The stated heights that this wing misses, each in words; empty when it holds them all or the words state none. The one answer for everything
+    /// that offers, repairs or applies a wing for a person: stated heights are a stated limit like a size.
+    /// </summary>
+    public static IReadOnlyList<string> Misses(string? words, byte[] source)
     {
-        get
-        {
-            string Percent(double share) => string.Create(CultureInfo.InvariantCulture, $"{100 * share:+0.0;-0.0;0.0} %");
-            string One(WingHeightFound p)
-            {
-                bool tip = p.Asked.Kind == WingHeightKind.Tip;
-                // In the unit of the person, and a length has its percent behind it.
-                string High(double share) => p.Asked.Height.Mm ? string.Create(CultureInfo.InvariantCulture, $"{share * HalfSpanMm:+0.0;-0.0;0.0} mm") : Percent(share);
-                string Where(double eta) => string.Create(CultureInfo.InvariantCulture, $" at {(p.Asked.Place.Mm ? eta * HalfSpanMm : 100 * eta):0.#} {(p.Asked.Place.Mm ? "mm" : "%")}");
-                string asked = tip ? $"asked {High(p.AskedShare)} at the tip, got {High(p.GotShare)}" : $"asked {High(p.AskedShare)}{Where(p.AskedEta)}, got {High(p.GotShare)}{Where(p.GotEta)}";
-                string percent = p.Asked.Height.Mm || p.Asked.Place.Mm ? string.Create(CultureInfo.InvariantCulture, $" ({Percent(p.GotShare)}{(tip ? "" : $" at {100 * p.GotEta:0.#} %")})") : "";
-                return asked + percent + (p.Lacks is null ? "" : $", and it has no {p.Lacks}") + (p.Met ? "" : ": missed");
-            }
-            string extra = NotAskedFor.Count == 0 ? "" : $" It also turns at {string.Join(" and ", NotAskedFor.Select(t => string.Create(CultureInfo.InvariantCulture, $"{100 * t.Eta:0.#} % ({Percent(t.Share)})")))}, which you did not ask for.";
-            return $"Your heights are {(Met ? "met" : "missed")}: {string.Join("; ", Points.Select(One))}.{extra} A miss is more than 0.2 % in height or 2 % in place, which is our limit."; // COPY-2998
-        }
+        if (WingHeightRequest.In(words) is not { } asked) return [];
+        if (asked.Problem is not null) return [asked.Reading];
+        if (FoilSource.Parse(source).Definition is not { Kind: "foil" }) return [];
+        try { var check = Of(asked, source); return [.. check.Points.Where(p => !p.Met).Select(check.One), .. check.Extras()]; }
+        catch (ContractError error) when (error.Code == WingHeightRequest.RefusalCode) { return [CannotStand(error)]; }
     }
+
+    private static string CannotStand(ContractError error) => $"Your heights cannot stand on this wing. {error.Reason}"; // COPY-2999
 
     /// <summary>What a card or a command line says of this wing. Null when the words state no height, and for bytes that are no wing: the geometry check names their fault.</summary>
     public static string? Line(string? words, byte[] source)
@@ -235,6 +309,6 @@ public sealed record WingHeightCheck(IReadOnlyList<WingHeightFound> Points, IRea
         if (asked.Problem is not null) return asked.Reading;
         if (FoilSource.Parse(source).Definition is not { Kind: "foil" }) return null;
         try { return Of(asked, source).Words; }
-        catch (ContractError error) when (error.Code == WingHeightRequest.RefusalCode) { return $"Your heights cannot stand on this wing. {error.Reason}"; } // COPY-2999
+        catch (ContractError error) when (error.Code == WingHeightRequest.RefusalCode) { return CannotStand(error); }
     }
 }

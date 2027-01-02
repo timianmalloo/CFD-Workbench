@@ -302,7 +302,13 @@ public static class CouncilComputeBarrier
                     : eta <= 0.775 ? parameters with { MidProfileId = id } : parameters with { TipProfileId = id });
             }
             case CouncilRepairKind.ChannelDelta:
-                return PatchChannel(parent, repair);
+            {
+                var patched = PatchChannel(parent, repair);
+                // Stated heights are a stated limit: no repair may move the wing off them (FR-369).
+                if (repair.Channel is "elevation" or "dihedral" && WingHeightCheck.Misses(brief.RawUserPrompt, WingReportModels.DecodeChunks(patched.FoilDslBase64Chunks)) is { Count: > 0 } missed)
+                    throw new ContractError(WingHeightRequest.RefusalCode, $"The repair moves a height that the person stated: {string.Join("; ", missed)}"); // COPY-3067
+                return patched;
+            }
             default:
                 throw new ContractError("WING-COUNCIL-REPAIR-INVALID");
         }

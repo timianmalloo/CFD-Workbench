@@ -424,7 +424,9 @@ public static class FoilSource
             text.Append("  tip rounded ").Append(ExactDecimal(definition.TipCapRatio)).Append('\n');
         else
             text.Append("  tip ").Append(definition.Tip).Append('\n');
-        if (definition.Locks.Length > 0)
+        // No block means the five locks of the root. A foil without locks says so.
+        if (definition.Locks.Length == 0) text.Append("  locks { }\n");
+        else
         {
             text.Append("  locks {\n");
             foreach (var item in definition.Locks)

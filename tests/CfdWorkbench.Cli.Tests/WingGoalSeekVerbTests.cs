@@ -348,7 +348,7 @@ internal static class WingGoalSeekVerbTests
                 if (unclear.Exit != 2 || !unclear.Said.Contains("You gave no height for the trough at 75 %.", StringComparison.Ordinal) || Directory.GetFiles(dir).Length != 0) throw new Exception("Unclear heights: " + unclear);
                 var (exit, said) = await Say("Gull with its crest 20 mm high at 180 mm from the root and the tips 4 % below the root.");
                 int read = said.IndexOf("Heights read: root 0, crest +20 mm at 180 mm, tip -4 %. A smooth curve, level at the root.", StringComparison.Ordinal), rank = said.IndexOf("Rank |", StringComparison.Ordinal);
-                const string met = "  Your heights are met: asked +20.0 mm at 180 mm, got +20.0 mm at 180 mm (+4.5 % at 40.5 %); asked -4.0 % at the tip, got -4.0 %.";
+                const string met = "  Your heights are met: asked +4.5 % (+20.0 mm) at 40.5 % (180 mm), got +4.5 % (+20.0 mm) at 40.5 % (180 mm); asked -4.0 % (-17.8 mm) at the tip, got -4.0 % (-17.8 mm).";
                 if (exit != 0 || read < 0 || read > rank || said.Split(met).Length != 4) throw new Exception($"Heights ({exit}): {said}");
                 foreach (string file in Directory.GetFiles(dir, "*.foil"))
                     if (Math.Abs(WingArch.Of(await File.ReadAllBytesAsync(file)).TipShare + 0.04) > 1e-6) throw new Exception("Not the heights: " + file);

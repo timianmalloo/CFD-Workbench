@@ -709,6 +709,7 @@ public static class StudioCopy
     private const string WingOwnShape = "/wing strategize --structured-only and then /wing goal-seek give you your shape, without a model.";
     public static string CouncilLacksShape(string shape) => $"{CouncilDesignReview.ShapeNotHeldLine(shape)} {WingOwnShape}"; // COPY-2656
     public static string CouncilPickHasAnotherShape(string shape) => $"Nothing is promoted for you: your words ask for {shape}, and this council cannot draw it yet. The button on its card takes the council's pick, which has another shape. {WingOwnShape}"; // COPY-2657
+    public static string CouncilPickMissesHeights(string slug, IReadOnlyList<string> missed) => $"Nothing is promoted for you: {slug} misses heights that you state: {string.Join("; ", missed).TrimEnd('.')}. The button on its card takes it as it is."; // COPY-3068
     public const string CouncilNoWingPromoted = "No wing was promoted: the council named no pick."; // COPY-1922
     public const string CouncilNothingOffered = "The council offered no wing to promote. Review the measured gaps, or run it again."; // COPY-1923
     public const string CouncilConsentHeader = "DESIGN COUNCIL \u00B7 BILLED TO YOUR KEYS"; // COPY-1784

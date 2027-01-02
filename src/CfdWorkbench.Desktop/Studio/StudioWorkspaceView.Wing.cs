@@ -2395,9 +2395,8 @@ public partial class StudioWorkspaceView
         if (succeeded && !pending.Consent.UsesSourceReplies && pending.AutoPromoteWinner)
         {
             var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
-            if (winner is not null && CouncilDesignReview.ShapeNotHeld(pending.Brief, pending.Consent.Mode) is { } shape)
+            if (winner is not null && PickHeldBack(pending.Brief, pending.Consent.Mode, winner) is { } held)
             {
-                string held = StudioCopy.CouncilPickHasAnotherShape(shape);
                 AppendStreamEntry("slash-command", pending.RawCommand, held);
                 receiptLine += "\n" + held;
             }

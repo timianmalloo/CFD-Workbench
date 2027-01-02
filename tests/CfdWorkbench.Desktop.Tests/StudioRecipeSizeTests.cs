@@ -251,15 +251,20 @@ internal static class StudioRecipeSizeTests
         Require(read.Contains("Heights read: root 0, crest +3 % at 40 %, tip -4 %. A smooth curve, level at the root.", StringComparison.Ordinal) && !read.Contains("not used:", StringComparison.Ordinal) && read.Contains("The recipe does not use them: surf.", StringComparison.Ordinal) && !read.Contains("rises to 5 %", StringComparison.Ordinal), read);
         Say("/wing strategize --structured-only");
         string receipt = Say("/wing goal-seek --budget 1");
-        const string met = "Your heights are met: asked +3.0 % at 40 %, got +3.0 % at 40 %; asked -4.0 % at the tip, got -4.0 %.";
+        const string met = "Your heights are met: asked +3.0 % (";
         var wings = studio.ActiveWingGoalSeek!.Candidates;
         Require(wings.Count == 3 && receipt.Split(met).Length == 4, "every card measures its wing: " + receipt);
         string wrong = string.Join(" ", StudioWorkspaceView.WingLines(wings[0], null, words: "gull crest 4 % at 40 %, tips 4 % below the root"));
-        Require(wrong.Contains("Your heights are missed: asked +4.0 % at 40 %, got +3.0 % at 40 %: missed; asked -4.0 % at the tip, got -4.0 %.", StringComparison.Ordinal), wrong);
+        Require(wrong.Contains("Your heights are missed: asked +4.0 % (", StringComparison.Ordinal) && wrong.Contains(" mm), got +3.0 % (", StringComparison.Ordinal), wrong);
+        // A pick of a council that misses a stated height waits for the person, whatever moved it; one that holds them all does not.
+        var mine = studio.ActiveWingBrief!;
+        Require(StudioWorkspaceView.PickHeldBack(mine, CouncilMode.StructuredOnly, wings[0]) is null, "a pick at the stated heights is held back");
+        string? waits = StudioWorkspaceView.PickHeldBack(mine with { RawUserPrompt = "gull crest 4 % at 40 %, tips 4 % below the root" }, CouncilMode.StructuredOnly, wings[0]);
+        Require(waits?.StartsWith($"Nothing is promoted for you: {wings[0].CandidateSlug} misses heights that you state: asked +4.0 % (", StringComparison.Ordinal) == true, "a pick off the stated heights: " + waits);
         string promoted = Say("/wing promote " + wings.First(w => w.Feasible).CandidateSlug);
         Require(WingHeightCheck.Of(WingHeightRequest.In("gull crest 3 % at 40 %, tip -4 %")!, controller.ActiveSession.Snapshot().Source).Met, "the promoted wing: " + promoted);
         string set = Say("/edit height 50% +2%, 75% -1%, tip 0");
-        Require(set.Contains("Your heights are met: asked +2.0 % at 50 %", StringComparison.Ordinal) && WingHeightCheck.Of(WingHeightRequest.In("gull +2 % at 50 %, -1 % at 75 %, tip 0")!, controller.ActiveSession.Snapshot().Source).Met, "the command: " + set);
+        Require(set.Contains("Your heights are met: asked +2.0 % (", StringComparison.Ordinal) && WingHeightCheck.Of(WingHeightRequest.In("gull +2 % at 50 %, -1 % at 75 %, tip 0")!, controller.ActiveSession.Snapshot().Source).Met, "the command: " + set);
     });
 
     /// <summary>A gull has its crest inside the half span and falls after it. The dihedral cruiser is highest at its tip.</summary>

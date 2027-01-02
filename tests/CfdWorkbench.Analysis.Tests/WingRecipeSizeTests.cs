@@ -612,10 +612,19 @@ internal static class WingRecipeSizeTests
         var stated = EllipseBrief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm\nan ellipse and a gull wing with its crest 2 % high at 50 %, a trough of -1 % at 75 %, tip 0");
         var drawnAs = new OfflineWingStrategist().Strategize(stated).Candidates;
         if (drawnAs[0].PlanformOutline != PlanformOutline.ShearedEllipse || CouncilDesignReview.ShapeNotHeld(stated, CouncilMode.StructuredOnly) != "a sheared ellipse") wrong.Add("the ellipse with stated heights");
+        // A repair of the council that lifts the middle moves a stated height, so it is refused; the same one is made where no height is stated.
+        var lift = new CouncilRepairAction(CouncilRepairKind.ChannelDelta, 0.01, "elevation", 0.5);
+        string Lifted(WingDesignBrief b)
+        {
+            try { CouncilComputeBarrier.ApplyRepair(new OfflineWingStrategist(), b, null!, drawnAs[^1], lift, 7, CancellationToken.None); return "made"; }
+            catch (ContractError refused) { return refused.Code + " " + refused.Reason; }
+        }
+        if (!Lifted(stated).StartsWith("WING-HEIGHTS The repair moves a height that the person stated: asked +2.0 % (", StringComparison.Ordinal)) wrong.Add("a repair off the stated heights: " + Lifted(stated));
+        if (Lifted(stated with { RawUserPrompt = "a wing" }) != "made") wrong.Add("a repair without stated heights: " + Lifted(stated with { RawUserPrompt = "a wing" }));
         foreach (var wing in drawnAs)
         {
             byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
-            if (wing.ArchFamily != ArchFamily.StatedHeights || WingHeightCheck.Line(stated.RawUserPrompt, source)?.StartsWith("Your heights are met: asked +2.0 % at 50 %", StringComparison.Ordinal) != true ||
+            if (wing.ArchFamily != ArchFamily.StatedHeights || WingHeightCheck.Line(stated.RawUserPrompt, source)?.StartsWith("Your heights are met: asked +2.0 % (", StringComparison.Ordinal) != true ||
                 Math.Abs(WingEstimates.From(source, "check", 0).AreaSquareMeters - 0.08) > 1e-5) wrong.Add($"{wing.CandidateSlug}: {WingHeightCheck.Line(stated.RawUserPrompt, source)}");
         }
         if (wrong.Count > 0) throw new InvalidOperationException($"{wrong.Count} texts are read in another way:\n  " + string.Join("\n  ", wrong));
