@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:53:46Z",
+  "generated": "2027-01-02T04:44:55Z",
   "audit": [
     {
       "actor": null,
@@ -63212,6 +63212,26 @@ window.AUDIT_DATA = {
       "done_when": "The same answers on the 88 family wings before and after; the changed checks are green; the tree is clean.",
       "started_at": "2027-01-02T01:43:49Z",
       "duration_seconds": 4197.0
+    },
+    {
+      "id": "al-01MBABE2ZRJ271ZMWYKM1Y7A55",
+      "shortname": "cn-r4c-ellipse-read-mended",
+      "datetime": "2027-01-02T04:44:55Z",
+      "session": "c4b-ellipse",
+      "prompt": "Mend the five blocking findings of the reader on the ellipse and the gull: the plain word ellipse, a stored brief's sizes, the council's preview on the command line, two old sentences, and the reason that applied; the scorecard's taper if small.",
+      "summary": "All five mended. 88 family wings keep the same tip comparison to the bit; the gull takes 38 to 42 s beside a solve against 169 s before. Pictures at 200 percent are right. Open: whole suites on GitHub, the laptop checks, wing strategize reads no shape from --prompt, and the council card's words after its own wing is promoted.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A person who writes ellipse gets one on every way, with the sizes that they stated, and reads before a send what a council cannot hold.",
+      "done_when": "The focused checks are green on the new code, and red on the old code where a check can show it; the tree is clean.",
+      "started_at": "2027-01-02T03:08:34Z",
+      "duration_seconds": 5781.0
     }
   ],
   "changes": [
