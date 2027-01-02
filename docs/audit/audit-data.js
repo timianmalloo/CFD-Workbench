@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T03:05:18Z",
+  "generated": "2027-01-02T03:48:43Z",
   "audit": [
     {
       "actor": null,
@@ -63172,14 +63172,112 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MBA3CYS2QDVY7VVM6D6RWA1Y",
-      "shortname": "foil classes and the failure card, round 1",
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md",
+        "docs/proof/foil-classes/README.md"
+      ],
+      "compiled": false,
       "datetime": "2027-01-02T02:24:29Z",
-      "session": "m1-classes",
-      "prompt": "Wave 9 step M1, round 1 alone: the specification docs/design/foil-classes.md, the small script over the 88 family wings, the cards written out. Then stop for a reader and the Owner.",
-      "summary": "Ten classes, limits read off measured wings or the mesher's constants. 88 classified, 57 of 57 kept. No tried edit moves a recipe outline into a proven class. No product code.",
+      "done_when": "All 88 wings have one class, the 57 kept ones keep today's mesher, and the eight recipe outlines and both closing tips have a card written out",
+      "duration_seconds": 2689.0,
+      "fan_out": 0,
+      "goal": "Each foil gets exactly one class from its own geometry before meshing, and a failed mesh shows a card (FR-374, FR-375)",
+      "id": "al-01MBA3CYS2QDVY7VVM6D6RWA1Y",
       "kind": "skill",
+      "main_budget": 70,
+      "main_calls": 55,
+      "main_over_budget": false,
+      "outcome": "success",
+      "prompt": "Wave 9 step M1, round 1 alone: the specification docs/design/foil-classes.md, the small script over the 88 family wings, the cards written out. Then stop for a reader and the Owner.",
+      "session": "m1-classes",
+      "shortname": "foil classes and the failure card, round 1",
       "skill": "specify",
+      "started_at": "2027-01-02T01:39:40Z",
+      "summary": "Ten classes, limits read off measured wings or the mesher's constants. 88 classified, 57 of 57 kept. No tried edit moves a recipe outline into a proven class. No product code.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T03:05:17Z",
+      "done_when": "The four points and the five answers stand in the page, and the script proves the exact limits, the cover rule and the distinct classes",
+      "duration_seconds": 1546.0,
+      "fan_out": 0,
+      "goal": "The page passes the reader and carries the Owner's five answers",
+      "id": "al-01MBA5QN7VC9JF1Q3RE29PMDAF",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Mend the four blocking points of the reader on docs/design/foil-classes.md, prepare three closing-tip meshes without running them, and take in Ruling 457.",
+      "session": "m1-classes",
+      "shortname": "foil classes, the reader's block and Ruling 457",
+      "skill": "specify",
+      "started_at": "2027-01-02T02:39:31Z",
+      "summary": "Exact limits, cover rule, cards by how far the attempt came, 27 gate reasons worded, winglet hold as a stop, pass rule for three trials written before any mesh. Nothing meshed.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T02:02:59Z",
+      "done_when": "Readers of record: Codex GPT-6.3 Astra (verdict five reads, setup nine) and GPT-6.2 Sol (FR-367); authors Claude Opus 5.6, Claude Sonnet 5.6 and Gemini 4 Neon. Hosted run: one check of a live region on ARM64 was red once and green on its one new start.",
+      "duration_seconds": 906.0,
+      "fan_out": 0,
+      "goal": "Rows: the walk-through loses washout and root thickness at reopen, as before; three older ways start a solve without the live rule; Live GPU water; PartDeal.cs belongs into the list of files that prove a hosted run; the moment after the import (Ruling 450).",
+      "id": "al-01MBA25JEQ9EPP5Y7HB6R9HS5R",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-22 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-22",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-02T01:47:53Z",
+      "summary": "ST r6: an edit holds the window for about 0.1 s in place of 1.7 s or more; every figure that is shown, stored or sent belongs to the question on the screen (wing, brief, load with kit, water, depth, point), checked by a table of every field with every consumer. SETUP r1: a full disk, a cut-short install, a replaced, copied or deleted Linux are told apart and said; Ready and every start button ask the registration that is there now. FR-367: the daily run builds and tests its commit in a folder of its own. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53222911774. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 31.0 ms of 400; worst gap of the dispatcher during the preview 32.0 ms of 400; worst gap of the dispatcher during the preview 40.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 117.85 median 41.38 max 122.37 (update median 39.95, render median 1.40); held n=89 p95 6.98 median 5.07 max 47.28 (update median 3.45, render median 1.88) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 89.3 ms of 200; Studio mount 44.9 ms of 200; Studio mount 52.6 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 2.6 ms of 50 (2.9, 2.5, 2.6); warm toggle to Studio 2.6 ms of 50 (3.0, 2.4, 2.6); warm toggle to Manual Workbench 1.6 ms of 50 (2.1, 1.5, 1.6); warm toggle to Studio 1.9 ms of 50 (2.0, 1.9, 1.9); warm toggle to Manual Workbench 1.9 ms of 50 (2.1, 1.9, 1.5); warm toggle to Studio 1.6 ms of 50 (1.8, 1.6, 1.4) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 8.3 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.0 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.1 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 52.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 33.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 21.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 135.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 49.9 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 90.7 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 98.5 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 115.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 26.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 135.2 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 86.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 91.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 113.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 68.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 28.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 134.6 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 67.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 91.5 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 54.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 66.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 16.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 113.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 21.9 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 96.0 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 6.7 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 14.3 ms of 33 (14.3, 15.0, 13.9); 50k-triangle orbit frame build (30 fps) 13.8 ms of 33 (13.8, 13.7, 13.8); 50k-triangle orbit frame build (30 fps) 15.7 ms of 33 (16.1, 15.4, 15.7) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.79; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 2.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.01 ms of 3 at load 1.94.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "datetime": "2027-01-02T02:21:13Z",
+      "done_when": "Ruling 456 records it; wave 9 M3 builds under it",
+      "fan_out": 0,
+      "goal": "The product starts SU2 wing runs in the same places and behind the same guards as OpenFOAM; OpenFOAM is the default",
+      "id": "al-01MBA36Z8210P4VCRAG405CN6S",
+      "kind": "prompt",
+      "outcome": "success",
+      "prompt": "yes the app can start SU2 runs just as it can start openfoam runs / opewnfoam is the default",
+      "session": "opus-coord-0101",
+      "shortname": "human-su2-runs",
+      "skill": null,
+      "summary": "The human's two words of 2027-01-01, about 18:20 and 18:25 PST, on wave 9 M3. Other words of the day: wave 9 starts now; prices of Azure are read once a day; the drooped tips of the ellipse stay; only the CFD-Workbench subscription; long solves after the first closing-tip solve go to Azure.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MBA8755Y9AGMKZFH1JZBF4VF",
+      "shortname": "m1-classes-trials",
+      "datetime": "2027-01-02T03:48:42Z",
+      "session": "m1b-classes",
+      "prompt": "Wave 9 M1, part 1: old zeros are not known; one mesh at one angle for both steps, exit status in a file, the distance unrounded by WingShapeRule, a rule for a timeout; a trial admits its own combination and no limit; an empty choice of cells stops a winglet; commit, then run the trials by the rule.",
+      "summary": "Third version of docs/design/foil-classes.md. Swept with a tip chord of 10 mm and Round tip holds (0.0386 mm, checkMesh with the small-determinant count alone); FOIL1 fails by one bad face, Bell by 89 inverted cells. The judge was seen red on six planted runs. Ruling 458 is in the page. No product code.",
+      "kind": "skill",
+      "skill": "implement",
       "tool": null,
       "actor": null,
       "artifacts": [
@@ -63189,39 +63287,17 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Each foil gets exactly one class from its own geometry before meshing, and a failed mesh shows a card (FR-374, FR-375)",
-      "done_when": "All 88 wings have one class, the 57 kept ones keep today's mesher, and the eight recipe outlines and both closing tips have a card written out",
-      "tier": "T1",
-      "main_calls": 55,
-      "main_budget": 70,
-      "main_over_budget": false,
-      "fan_out": 0,
-      "started_at": "2027-01-02T01:39:40Z",
-      "duration_seconds": 2689.0
-    },
-    {
-      "id": "al-01MBA5QN7VC9JF1Q3RE29PMDAF",
-      "shortname": "foil classes, the reader's block and Ruling 457",
-      "datetime": "2027-01-02T03:05:17Z",
-      "session": "m1-classes",
-      "prompt": "Mend the four blocking points of the reader on docs/design/foil-classes.md, prepare three closing-tip meshes without running them, and take in Ruling 457.",
-      "summary": "Exact limits, cover rule, cards by how far the attempt came, 27 gate reasons worded, winglet hold as a stop, pass rule for three trials written before any mesh. Nothing meshed.",
-      "kind": "skill",
-      "skill": "specify",
-      "tool": null,
-      "actor": null,
-      "artifacts": [
-        "docs/design/foil-classes.md"
-      ],
-      "tags": [],
-      "outcome": "success",
-      "compiled": false,
-      "goal": "The page passes the reader and carries the Owner's five answers",
-      "done_when": "The four points and the five answers stand in the page, and the script proves the exact limits, the cover rule and the distinct classes",
+      "goal": "The page of the foil classes answers the second read, and the three trial meshes are judged by a rule that was committed first",
+      "done_when": "Page committed with the three blocks answered; trials judged from files; gates green",
       "tier": "T1",
       "fan_out": 0,
-      "started_at": "2027-01-02T02:39:31Z",
-      "duration_seconds": 1546.0
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2027-01-02T03:13:23Z",
+      "duration_seconds": 2119.0
     }
   ],
   "changes": [
@@ -69714,6 +69790,96 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB9WCMT1R6NKPY5AZHNWXMN3",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA28Z8HSS8AC6KR1QDHKZZH",
+      "ts": "2027-01-02T02:04:50Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA292KF8YV8QSCCQF8ZSV9F",
+      "ts": "2027-01-02T02:04:54Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA31946DWTHB3XVXCPMH8XD",
+      "ts": "2027-01-02T02:18:07Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA3193SQ3K4EQTW3RS5TKH6",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA31DKX96D3VZP9ZY2967X7",
+      "ts": "2027-01-02T02:18:11Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA3193SQ3K4EQTW3RS5TKH6",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA3714CARD9PJESQABE12FT",
+      "ts": "2027-01-02T02:21:15Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA3713ZPKGJ2VWAE4MN0173",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA373SPCW24WMXVJXRSMFB7",
+      "ts": "2027-01-02T02:21:18Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA3713ZPKGJ2VWAE4MN0173",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA7JT9N83GNTDPV46GTGV9Q",
+      "ts": "2027-01-02T03:37:36Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA7JT7TRG3DW39SHCQSWPRR",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA7K0RP8CNHA9JWT7XEEFCX",
+      "ts": "2027-01-02T03:37:42Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA7JT7TRG3DW39SHCQSWPRR",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA7K2GMDH6N6ZPA7NWC6FB8",
+      "ts": "2027-01-02T03:37:44Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA7K2F83YM3ED0RV7821FMJ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA7KB55Y3VYWT709MM5PS2Q",
+      "ts": "2027-01-02T03:37:53Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA7K2F83YM3ED0RV7821FMJ",
       "session": "fable-owner-0101"
     }
   ]
