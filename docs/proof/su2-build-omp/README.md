@@ -74,3 +74,23 @@ No `osc pt2pt` setting appears in these documents or in `src`.
 | m3-one-mesh.md 47 | pin Linux MPI hashes; eight-rank smoke | threaded pins and smoke |
 | `SolverLauncher.cs`, `SolverLauncherPolicy.cs` (46, 369–375), `ICfdRunSubstrate.cs:425` | `mpirun`, master-rank banner, rank count | OpenFOAM only; stays. SU2 needs its own typed target without `mpirun` |
 | `Su2CaseEmitter.cs` | no MPI or rank setting | unchanged |
+
+## The settled comparison: the rule, written before any comparison was run
+
+The question of the numerics lens: is the settled lift of the smoke case the same within 1e-5 for 1, 2, 4 and 8 threads and eight MPI ranks?
+
+**Settled** means both, at the end of a fixed number of steps (never a clock):
+
+- the density residual is at or below -8, the value of `CONV_RESIDUAL_MINVAL` in the `config_template.cfg` of SU2 8.5.0;
+- over the last 1000 steps the highest and the lowest lift are no more than 1e-7 apart, a hundredth of the limit of the lens. This is stricter than the mean change per step that SU2 itself watches (`CONV_CAUCHY_EPS`), because a slow drift passes that one.
+
+**Settings** are chosen with one thread only. The first of this list that settles is used for every run:
+
+1. the case as SU2 ships it;
+2. the same equations, another way to the solution: `MGLEVEL= 0`, then also `CFL_NUMBER= 10`. The settled flow is the same as in 1;
+3. `VENKAT_LIMITER_COEFF= 0.05`, the default of SU2, in place of 0.01: SU2 writes that too small a value "will slow the convergence and add extra diffusion" ([slope limiters](https://su2code.github.io/docs_v7/Slope-Limiters-and-Shock-Resolution/));
+4. `SLOPE_LIMITER_FLOW= NONE`.
+
+Freezing the limiter (`LIMITER_ITER`) is not used: the frozen limiter depends on the way there, so two right runs could differ.
+
+A run that does not settle is no evidence, for or against.
