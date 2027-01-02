@@ -25,6 +25,8 @@ public class ClosingTipMeshTests
 
     private static string Reference => Path.Combine(PlacementTests.RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "Fixtures", "closing-tip-solved-sums.tsv");
 
+    private static string[] Lines(string path) => File.ReadAllText(path).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
     private static byte[] Wing(string name) => File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "WingFamily", name + ".foil"));
 
     private static StructuredWingMeshData Build(byte[] source, CancellationToken cancellation) =>
@@ -44,7 +46,7 @@ public class ClosingTipMeshTests
         var mesh = Build(source, TestContext.Current.CancellationToken);
 
         Assert.Equal((6_692_612, 6_822_816, 20_207_734), (mesh.Cells, mesh.Points, mesh.Faces));
-        var solved = File.ReadAllLines(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "closing-tip-mesh", "first-solve", "sha256.txt"))
+        var solved = Lines(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "closing-tip-mesh", "first-solve", "sha256.txt"))
             .Select(l => l.Split("  ")).Where(l => l[1].StartsWith("constant/polyMesh/", StringComparison.Ordinal)).ToDictionary(l => l[1].Split('/')[^1], l => l[0]);
         var made = Hashes(mesh);
         Assert.Equal(["boundary", "faces", "neighbour", "owner", "points"], solved.Keys.Order(StringComparer.Ordinal));
@@ -144,7 +146,7 @@ public class ClosingTipMeshTests
     /// <summary>The block that is farthest from the reference, or nothing when all are within the tolerance. A sum that is no number is the farthest.</summary>
     private static string WorstSum(double[][] now, double tolerance)
     {
-        double[][] held = [.. File.ReadLines(Reference).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray())];
+        double[][] held = [.. Lines(Reference).Where(l => l[0] != '#').Select(l => l.Split('\t').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray())];
         if (held.Length != now.Length) return FormattableString.Invariant($"{now.Length} blocks, {held.Length} in the reference");
         var (block, off) = now.Select((sums, b) => (Block: b, Off: sums.Zip(held[b], (x, y) => Math.Abs(x - y)).Aggregate(0.0, (most, d) => double.IsNaN(d) ? double.PositiveInfinity : Math.Max(most, d)))).MaxBy(b => b.Off);
         return off <= tolerance ? "" : FormattableString.Invariant($"block {block} is off by {off:0.0e0} m in the sum of {Block} nodes");
