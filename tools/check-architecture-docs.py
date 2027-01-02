@@ -48,6 +48,12 @@ HEADING_RE = re.compile(r"^(##)\s+(.*?)\s*$")
 SEP_CELL_RE = re.compile(r"^:?-{1,}:?$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SPLIT_PIPE_RE = re.compile(r"(?<!\\)\|")
+COMMENT_LINE_RE = re.compile(r"^\s*(?:///|//|/\*|\*(?:\s|$)|#|<!--)")
+DECL_LINE_RE = re.compile(
+    r"^\s*(?:\[[^\]]*\]\s*)*"
+    r"(?:(?:public|internal|protected|private|static|sealed|abstract|partial|readonly|ref|file|unsafe|new|extern)\s+)*"
+    r"(?:class|record(?:\s+(?:class|struct))?|interface|struct|enum|delegate|namespace)\b"
+)
 
 
 def frontmatter(text: str) -> str:
@@ -197,9 +203,20 @@ def check_table_lines(
                     )
                     all_ok = False
                     continue
-                if symbol not in src_lines[cline - 1]:
+                target_line = src_lines[cline - 1]
+                if symbol not in target_line:
                     errors.append(
                         f"ARCH-D {rel}:{rline}: symbol {symbol!r} not found at {cpath}:{cline}"
+                    )
+                    all_ok = False
+                elif COMMENT_LINE_RE.match(target_line):
+                    errors.append(
+                        f"ARCH-D {rel}:{rline}: comment-only line cannot support Verified claim: {cpath}:{cline}"
+                    )
+                    all_ok = False
+                elif DECL_LINE_RE.match(target_line):
+                    errors.append(
+                        f"ARCH-D {rel}:{rline}: declaration-only line cannot support Verified claim: {cpath}:{cline}"
                     )
                     all_ok = False
             if all_ok:
@@ -282,11 +299,11 @@ def _git(cwd: Path, *args: str) -> None:
 
 def _base_entry_doc(overrides: dict[str, str] | None = None) -> str:
     sections = {
-        "OpenFOAM": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:1` (`Alpha`) | Verified |",
-        "WSL": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:1` (`Alpha`) | Verified |",
-        "Studio": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:1` (`Alpha`) | Verified |",
-        "Council": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:1` (`Alpha`) | Verified |",
-        "Live GPU tier": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:1` (`Alpha`) | Verified |",
+        "OpenFOAM": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:3` (`ComputeAlpha`) | Verified |",
+        "WSL": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:3` (`ComputeAlpha`) | Verified |",
+        "Studio": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:3` (`ComputeAlpha`) | Verified |",
+        "Council": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:3` (`ComputeAlpha`) | Verified |",
+        "Live GPU tier": "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:3` (`ComputeAlpha`) | Verified |",
     }
     if overrides:
         sections.update(overrides)
@@ -300,7 +317,7 @@ def _base_entry_doc(overrides: dict[str, str] | None = None) -> str:
 
 
 def _accepted_doc(doc_id: str, review_by: str = "none while accepted", with_as_built: bool = True, as_built_body: str = "") -> str:
-    body = as_built_body or "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:1` (`Alpha`) | Verified |"
+    body = as_built_body or "| Claim | Citation | Confidence |\n|---|---|---|\n| Ok | `src/a.cs:3` (`ComputeAlpha`) | Verified |"
     sec = f"\n## As built\n\n{body}\n" if with_as_built else "\n## Overview\n\nNo section.\n"
     return f"---\nid: {doc_id}\ntype: architecture\nstatus: accepted\nreview-by: {review_by}\n---\n\n# {doc_id}\n{sec}"
 
@@ -316,7 +333,15 @@ def self_test() -> int:
         _git(repo, "config", "core.autocrlf", "false")
         _git(repo, "config", "user.email", "test@example.invalid")
         _git(repo, "config", "user.name", "Test")
-        (repo / "src" / "a.cs").write_text("public class Alpha {}\n", encoding="utf-8", newline="\n")
+        (repo / "src" / "a.cs").write_text(
+            "/// <summary>Alpha doc comment</summary>\n"
+            "public sealed class Alpha {\n"
+            "    public int Run() => ComputeAlpha(42);\n"
+            "}\n"
+            "public interface IAlpha {}\n"
+            "public sealed record AlphaRec(int X);\n",
+            encoding="utf-8", newline="\n",
+        )
         (repo / "docs" / "architecture.md").write_text(_base_entry_doc(), encoding="utf-8", newline="\n")
         (repo / "docs" / "architecture" / "application.md").write_text(_accepted_doc("app"), encoding="utf-8", newline="\n")
         (repo / "docs" / "architecture" / "cfd-studio.md").write_text(_accepted_doc("studio"), encoding="utf-8", newline="\n")
@@ -364,7 +389,7 @@ def self_test() -> int:
 
         # C: two confidence labels in one cell
         (repo / "docs" / "architecture.md").write_text(
-            _base_entry_doc({"Studio": "| Claim | Citation | Confidence |\n|---|---|---|\n| Bad | `src/a.cs:1` (`Alpha`) | Verified Inferred |"}),
+            _base_entry_doc({"Studio": "| Claim | Citation | Confidence |\n|---|---|---|\n| Bad | `src/a.cs:3` (`ComputeAlpha`) | Verified Inferred |"}),
             encoding="utf-8", newline="\n",
         )
         rc, msgs = check_repo(repo, today=today)
@@ -387,11 +412,25 @@ def self_test() -> int:
 
         # D: wrong symbol at line
         (repo / "docs" / "architecture.md").write_text(
-            _base_entry_doc({"OpenFOAM": "| Claim | Citation | Confidence |\n|---|---|---|\n| Bad | `src/a.cs:1` (`Beta`) | Verified |"}),
+            _base_entry_doc({"OpenFOAM": "| Claim | Citation | Confidence |\n|---|---|---|\n| Bad | `src/a.cs:3` (`Beta`) | Verified |"}),
             encoding="utf-8", newline="\n",
         )
         rc, msgs = check_repo(repo, today=today)
         assert rc == 1 and any("ARCH-D" in m and "Beta" in m for m in msgs), msgs
+
+        # D: declaration-only & comment-only citations rejected (GV r2 / A7 anti-gaming)
+        for bad_line, bad_sym, why in (
+            (1, "Alpha", "comment-only"),
+            (2, "Alpha", "declaration-only"),
+            (5, "IAlpha", "declaration-only"),
+            (6, "AlphaRec", "declaration-only"),
+        ):
+            (repo / "docs" / "architecture.md").write_text(
+                _base_entry_doc({"OpenFOAM": f"| Claim | Citation | Confidence |\n|---|---|---|\n| Bad | `src/a.cs:{bad_line}` (`{bad_sym}`) | Verified |"}),
+                encoding="utf-8", newline="\n",
+            )
+            rc, msgs = check_repo(repo, today=today)
+            assert rc == 1 and any("ARCH-D" in m and why in m for m in msgs), (bad_line, bad_sym, rc, msgs)
 
         # D: untracked file
         (repo / "src" / "untracked.cs").write_text("public class Gamma {}\n", encoding="utf-8", newline="\n")
