@@ -3,6 +3,8 @@
   plants.py              in a clean checkout: plants each fault alone, runs the row's command, puts the file back. Exit 0 when each
                          row was red by the words that belong to its fault, and when the last plant did what its line says.
   plants.py <n>...       these alone
+  plants.py named        runs each row while every program that the row does not name in `programs` only says so and fails: exit 0 when
+                         each row is green, so no row starts a program that it does not name
   plants.py apply <n>    leaves fault <n> in the checkout, for a hosted run that the join must refuse
 
 The last plant is a join tool that is broken on Windows alone: its row is green on Linux, and red on Windows.
@@ -19,7 +21,7 @@ JOIN_TOOL = "docs/ai-forward-pack/scripts/conductor-join.py"
 # word of the row's command, file, old text ("" = added at the end), new text, words of the red
 PLANTS = [
     ("check-docs.py", "docs/backlog/forensic-review-rev5.md", "", "| FR-9999 | done today | P1 | planted | x |\n", "BACKLOG-KIND-STATUS FAIL"),
-    ("run-verify-gates.py", "docs/notes/planted-conflict.md", "", "<" * 7 + " ours\na\n" + "=" * 7 + "\nb\n" + ">" * 7 + " theirs\n", "FAIL   verify-no-conflict-markers.py"),
+    ("run-verify-gates.py", "docs/backlog/forensic-review-rev5.md", "", "<" * 7 + " ours\na\n" + "=" * 7 + "\nb\n" + ">" * 7 + " theirs\n", "FAIL   verify-no-conflict-markers.py"),
     ("readiness-ring.sh", "tools/readiness-ring.sh", 'else echo "READINESS-NEW-FAIL $line"; bad=1', 'else echo "READINESS-NEW-FAIL $line"', "SELFTEST FAIL"),
     ("conductor-join.py", JOIN_TOOL, "        if completed.returncode not in allow:\n            self.log(\"\\nconductor-join: step {0} ({1}) exited {2} - the join stops here.", "        if False:\n            self.log(\"\\nconductor-join: step {0} ({1}) exited {2} - the join stops here.", "a nonzero command was allowed through the join runner"),
     ("join-ring.sh", "tools/join-ring.sh", 'does not stand for this merge"; return 1; fi', 'does not stand for this merge"; fi', "SELFTEST FAIL a refused hosted run is a red, and nothing runs"),
@@ -44,12 +46,38 @@ def git(*words):
     return subprocess.run(["git", "-C", str(ROOT), *words], capture_output=True, encoding="utf-8", check=True).stdout
 
 
+def named(rows):
+    sys.path.insert(0, str(ROOT / "tools"))
+    import join_hosted
+    files, wrong = git("ls-files", "-z", "--", "*.py", "*.sh", "tools/hooks").split(chr(0))[:-1], 0
+    for row in rows:
+        mine, began = set(join_hosted.programs_in(row, files)), time.monotonic()
+        for name in files:
+            if name not in mine and not name.startswith("docs/proof/"):
+                said = f"a program that is not named was started: {name}"
+                shell = name.endswith(".sh") or "python" not in (ROOT / name).read_text(encoding="utf-8").partition(chr(10))[0] and not name.endswith(".py")
+                (ROOT / name).write_text(f"#!/usr/bin/env bash{chr(10)}echo {said!r}; exit 99{chr(10)}" if shell else f"#!/usr/bin/env python3{chr(10)}raise SystemExit({said!r}){chr(10)}", encoding="utf-8", newline=chr(10))
+        command = [sys.executable if part == "python3" else part for part in row["command"]]
+        try:
+            done = subprocess.run(["bash", *command] if command[0].endswith(".sh") else command, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", check=False)
+        finally:
+            git("checkout", "-q", "--", ".")
+        text = (done.stdout + done.stderr).splitlines()
+        lines = [line for line in text if "not named" in line] or [line for line in text if "FAIL" in line or "Error" in line] or text[-1:]
+        wrong += done.returncode != 0
+        print(f"{'GREEN' if done.returncode == 0 else 'RED  '} exit {done.returncode} {time.monotonic() - began:4.0f} s | {len(mine)} programs named | {' '.join(row['command'])[:70]} | {lines[0].strip()[:400]}", flush=True)
+    print(f"NAMED {len(rows)} rows, {wrong} red")
+    return 1 if wrong else 0
+
+
 def main(words):
     if words[:1] == ["apply"]:
         apply(PLANTS[int(words[1]) - 1])
         return 0
     assert not git("status", "--porcelain", "--", "src", "tools", "docs"), "the checkout has changes"
     rows, wrong = json.loads((ROOT / "docs/coordination/join-hosted.json").read_text(encoding="utf-8"))["rows"], 0
+    if words == ["named"]:
+        return named(rows)
     chosen = [int(word) for word in words] or range(1, len(PLANTS) + 1)
     for number in chosen:
         plant = PLANTS[number - 1]

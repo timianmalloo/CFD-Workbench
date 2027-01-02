@@ -1231,8 +1231,9 @@ def self_test() -> int:
                                        "printf 'FAIL Frame BudgetException: 6.47 ms\\nSPLIT-PARTS x\\n' > .tmp-readiness/readiness.log; echo 'READINESS-RING 1 s | modes=1 of 1'; exit 1\n",
         }.items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
-            (root / name).write_text(text, encoding="utf-8", newline="\n")
-            (root / name).chmod(0o755)   # outside Windows a .sh step is started by its name
+            # Outside Windows a .sh step is started by its name: it needs its first line and the right to run.
+            (root / name).write_text("#!/usr/bin/env bash\n" * name.endswith(".sh") + text, encoding="utf-8", newline="\n")
+            (root / name).chmod(0o755)
         git(root, "add", "-A")
         git(root, "commit", "-qm", "rings")
         (root / ".tmp-cfd").mkdir()
@@ -1253,8 +1254,8 @@ def self_test() -> int:
         # Join 41: red, --continue red, --continue green. The entry tells all three, not the last one alone.
         shutil.copytree(Path(__file__).resolve().parents[3] / "tools", root / "tools", ignore=lambda _, names: [n for n in names if n != "join_repeat.py"])
         (root / ".gitignore").write_text(".tmp-*\n", encoding="utf-8", newline="\n")
-        (root / "tools/a.sh").write_text("[ -f .tmp-a ]\n", encoding="utf-8", newline="\n")
-        (root / "tools/b.sh").write_text("[ -f .tmp-b ]\n", encoding="utf-8", newline="\n")
+        (root / "tools/a.sh").write_text("#!/usr/bin/env bash\n[ -f .tmp-a ]\n", encoding="utf-8", newline="\n")
+        (root / "tools/b.sh").write_text("#!/usr/bin/env bash\n[ -f .tmp-b ]\n", encoding="utf-8", newline="\n")
         for name in ("a", "b"):
             (root / f"tools/{name}.sh").chmod(0o755)
         git(root, "add", "-A")
