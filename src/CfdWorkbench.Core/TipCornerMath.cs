@@ -78,6 +78,8 @@ internal static class TipCornerMath
     private static readonly double Golden = (Math.Sqrt(5.0) - 1.0) / 2.0;
     private static readonly ConditionalWeakTable<Definition, EffectivePlanform> Cache = new();
     private static readonly ConditionalWeakTable<Definition, Dictionary<string, PlanEdge>> Edges = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> Rounds = new();
+    private const int MostRounds = 256;
 
     /// <summary>The edge a compute reader uses: effective for leading/trailing, authored for every other channel.</summary>
     internal static Curve Edge(this Definition definition, string path) =>
@@ -170,6 +172,17 @@ internal static class TipCornerMath
 
     /// <summary>Round tip: the common radius whose flat tip edge is the minimum tip chord (or the largest that fits).</summary>
     internal static double RoundRadiusMeters(Definition definition)
+    {
+        // The search takes tens of milliseconds, and one wing is parsed many times while it is measured: the radius is remembered by the two edges that it depends on.
+        string edges = string.Join(',', new[] { "leading", "trailing" }.Select(name => definition.Curves[name]).SelectMany(c => c.Knots.Append(c.Degree).Concat(c.Points.SelectMany(p => p)))
+            .Append(definition.HalfSpan).Select(v => BitConverter.DoubleToInt64Bits(v).ToString("x", System.Globalization.CultureInfo.InvariantCulture)));
+        if (Rounds.TryGetValue(edges, out double known)) return known;
+        double radius = SearchRoundRadius(definition);
+        if (Rounds.Count >= MostRounds) Rounds.Clear();
+        return Rounds[edges] = radius;
+    }
+
+    private static double SearchRoundRadius(Definition definition)
     {
         if (!Fits(definition, 0, 0)) throw new ContractError("DSL-TIP-CHORD-MIN");
         double cap = double.PositiveInfinity;

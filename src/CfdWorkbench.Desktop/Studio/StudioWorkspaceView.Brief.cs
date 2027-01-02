@@ -224,7 +224,7 @@ public sealed partial class StudioWorkspaceView
     private static (string Name, string Unit) NameOf(WingLimitKind kind) => kind switch
     {
         WingLimitKind.Span => ("span", " mm"), WingLimitKind.Area => ("area", " cm²"), WingLimitKind.AspectRatio => ("aspect ratio", ""), WingLimitKind.TipChordRatio => ("tip chord", " % of the root chord"),
-        WingLimitKind.TipChord => ("tip chord", " mm"), _ => ("root chord", " mm")
+        WingLimitKind.TipChord => ("tip chord", " mm"), WingLimitKind.TipRadius => ("tip radius", " mm"), _ => ("root chord", " mm")
     };
 
     private static string Used(WingRequestReading r, StudioWingBriefArgs args, WingBriefRequest request, WingDesignBrief brief)

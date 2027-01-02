@@ -502,6 +502,16 @@ public static class WingfoilOutlineCatalog
         }
 
         var spec = CreateWingSpec(preset, areaM2, spanM);
-        return MultiSectionRecipeSeeder.EmitFoilDsl(spec);
+        // The turned tip takes up to a hundredth of the area, or three where the drawn tip is wide. All chords grow by that share, so the area stays.
+        double area = MultiSectionRecipeSeeder.EmitFoilDsl(spec).AreaSquareMeters;
+        spec = spec with { TurnsTip = true };
+        var wing = MultiSectionRecipeSeeder.EmitFoilDsl(spec);
+        for (int pass = 0; pass < 3 && Math.Abs(area / wing.AreaSquareMeters - 1) > 1e-5; pass++)
+        {
+            double share = area / wing.AreaSquareMeters;
+            spec = spec with { RootChordMeters = share * spec.RootChordMeters, TipChordMeters = share * spec.TipChordMeters };
+            wing = MultiSectionRecipeSeeder.EmitFoilDsl(spec);
+        }
+        return wing;
     }
 }

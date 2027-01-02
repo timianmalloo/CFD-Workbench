@@ -189,7 +189,13 @@ public sealed class OfflineWingStrategist
         bool ownTip = planformOutline == PlanformOutline.ShearedEllipse;
         if (ownTip) (taper, tipChord) = (ShearedEllipse.TipShare, ShearedEllipse.TipShare * rootChord);
 
+        // Each of the other outlines turns into the tip too, in every new wing. A replayed council has no stated limits, not even an empty list, and keeps its wings.
+        bool turns = brief.StatedLimits is not null && !ownTip, turning = false;
+        // Round tip sets both corners alike, so it serves every brief that does not name one edge alone. Its radius is the largest that fits, so a stated least one that it misses fits no other way.
+        bool bothCorners = brief.StatedRounding is null or { Leading: true, Trailing: true };
+
         string slug = WingReportModels.SanitizeSlug(title);
+        double cornersMm = 1000 * ((brief.StatedRounding?.LeadingMinMm ?? 0) + (brief.StatedRounding?.TrailingMinMm ?? 0)) / 1000;
         MultiSectionWingSpec Spec() => new(
             WingName: title,
             SpanMeters: span,
@@ -204,11 +210,14 @@ public sealed class OfflineWingStrategist
             TeThicknessMm: brief.TeFloorMm,
             AllowThinTeOverride: brief.AllowThinTeOverride,
             ThinTeOverrideReason: brief.ThinTeOverrideReason,
-            CornerLeMeters: Corner(brief.StatedRounding?.Leading, brief.StatedRounding?.LeadingMinMm),
-            CornerTeMeters: Corner(brief.StatedRounding?.Trailing, brief.StatedRounding?.TrailingMinMm));
+            CornerLeMeters: turning && bothCorners ? null : Corner(brief.StatedRounding?.Leading, brief.StatedRounding?.LeadingMinMm),
+            CornerTeMeters: turning && bothCorners ? null : Corner(brief.StatedRounding?.Trailing, brief.StatedRounding?.TrailingMinMm))
+        { TurnsTip = turning, LeastTipChordMeters = LeastTip() };
         // A corner without a stated radius takes 30 % of the tip chord, or less where the rails of the outline leave no room for it. A stated one is the least.
         double cornerShare = 0.3;
-        double? Corner(bool? asked, double? leastMm) => ownTip ? leastMm / 1000 : asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * tipChord, (leastMm ?? 0) / 1000), 0.48 * tipChord) : null;
+        double? Corner(bool? asked, double? leastMm) => ownTip ? leastMm / 1000 : asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * EndChord(), (leastMm ?? 0) / 1000), 0.48 * EndChord()) : null;
+        double? LeastTip() => turning ? Math.Max(LeastStatedTip(brief.StatedLimits, rootChord), bothCorners ? 0 : cornersMm / 1000 / 0.96) : null;
+        double EndChord() => LeastTip() is { } least ? TipTurn.ChordMeters(planformOutline, rootChord, tipChord, least) : tipChord;
         MultiSectionSeedResult Emit()
         {
             while (true)
@@ -226,18 +235,44 @@ public sealed class OfflineWingStrategist
         // The area is that of the built wing: each outline fills another share of span times root chord, and a rounded tip takes a
         // little off. The share is measured on the first wing, and the second is built to the size that holds the stated ranges.
         var seeded = Emit();
-        double cornersMm = 1000 * ((brief.StatedRounding?.LeadingMinMm ?? 0) + (brief.StatedRounding?.TrailingMinMm ?? 0)) / 1000;
         // simplify: only a brief of the Studio or of the command line is sized so. A replayed council keeps the size and the hashes that it had.
-        for (int pass = 0; brief.StatedLimits is not null && pass < 3; pass++)
+        SizeIt();
+        if (turns)
         {
-            double fill = seeded.AreaSquareMeters / (span * rootChord);
-            var fit = RecipeSize.Of(brief, fill, taper);
-            if (pass > 0 && Math.Abs(fit.RootMeters - rootChord) < 2e-6 && Math.Abs(fit.SpanMeters - span) < 2e-6) break;
-            (span, rootChord) = (fit.SpanMeters, fit.RootMeters);
-            tipChord = ownTip ? taper * rootChord : Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
+            // The size is that of the drawn outline. The turn takes up to a hundredth of its area, or three where the tip is wide, and all chords grow by that share:
+            // area and span stay. Where a stated size leaves no room for it, the turned wing is sized by itself.
+            var drawn = (Span: span, Root: rootChord, Tip: tipChord, seeded.AreaSquareMeters, Missed: RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0)));
+            (turning, cornerShare) = (true, 0.3);
             seeded = Emit();
+            for (int pass = 0; pass < 3 && Math.Abs(drawn.AreaSquareMeters / seeded.AreaSquareMeters - 1) > 1e-5; pass++)
+            {
+                double share = drawn.AreaSquareMeters / seeded.AreaSquareMeters;
+                (rootChord, tipChord) = (share * rootChord, share * tipChord);
+                seeded = Emit();
+            }
+            if (RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0)).Any(m => m.Relation != WingLimitRelation.About && !drawn.Missed.Any(k => k.Kind == m.Kind)))
+            {
+                (span, rootChord, tipChord) = (drawn.Span, drawn.Root, drawn.Tip);
+                seeded = Emit();
+                SizeIt();
+            }
+            tipChord = BuiltTip(seeded);
         }
-        var gaveWay = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0));
+        void SizeIt()
+        {
+            for (int pass = 0; brief.StatedLimits is not null && pass < 3; pass++)
+            {
+                double fill = seeded.AreaSquareMeters / (span * rootChord);
+                var fit = RecipeSize.Of(brief, fill, taper);
+                if (pass > 0 && Math.Abs(fit.RootMeters - rootChord) < 2e-6 && Math.Abs(fit.SpanMeters - span) < 2e-6) break;
+                (span, rootChord) = (fit.SpanMeters, fit.RootMeters);
+                tipChord = ownTip ? taper * rootChord : Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
+                seeded = Emit();
+            }
+        }
+        IReadOnlyList<WingGaveWay> gaveWay = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0));
+        bool sharp = TipCornerState.Of(seeded.FoilDslBytes) is not { Shape: not "sharp" };
+        if (!sharp && MissedRadius(brief.StatedRounding, TipCornerState.Of(seeded.FoilDslBytes)!) is { } radius) gaveWay = [.. gaveWay, radius];
         var chunks = WingReportModels.ChunkBytes(seeded.FoilDslBytes);
         string candidateId = Identity.Blake3(Encoding.UTF8.GetBytes($"{slug}:{seeded.SourceBlake3}"))[..16];
 
@@ -264,8 +299,21 @@ public sealed class OfflineWingStrategist
             SourceBlake3: seeded.SourceBlake3,
             SurfaceHash: seeded.SurfaceHash,
             FoilDslBase64Chunks: chunks,
-            GeometryCertified: true) { GaveWay = gaveWay.Count > 0 ? gaveWay : null, TipStaysSharp = brief.StatedRounding is not null && cornerShare == 0 };
+            GeometryCertified: true) { GaveWay = gaveWay.Count > 0 ? gaveWay : null, TipStaysSharp = brief.StatedRounding is not null && sharp };
     }
+
+    /// <summary>A stated least corner radius that the built tip does not reach. Like a tip that stays sharp, it is named and blocks no wing.</summary>
+    private static WingGaveWay? MissedRadius(WingRoundingRequest? asked, TipCornerState built) =>
+        new[] { (Least: asked?.LeadingMinMm, Built: 1000 * (built.LeadingRadiusMeters ?? 0)), (Least: asked?.TrailingMinMm, Built: 1000 * (built.TrailingRadiusMeters ?? 0)) }
+            .Where(edge => edge.Least > edge.Built + 1e-3).OrderBy(edge => edge.Built - edge.Least).Select(edge => new WingGaveWay(WingLimitKind.TipRadius, WingLimitRelation.AtLeast, edge.Least!.Value, Math.Round(edge.Built, 1), Wish: true)).FirstOrDefault();
+
+    private static double BuiltTip(MultiSectionSeedResult wing) => WingEstimates.From(wing.FoilDslBytes, "recipe", 0).TipChordBeforeRoundingMeters;
+
+    /// <summary>The tip chord under which the turn of the tip does not go: the largest that a person states as a least one or as "about".</summary>
+    private static double LeastStatedTip(IReadOnlyList<WingLimit>? limits, double rootChord) => (limits ?? [])
+        .Where(l => l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio && l.Relation is not (WingLimitRelation.Below or WingLimitRelation.AtMost))
+        .Select(l => l.Kind == WingLimitKind.TipChord ? (l.Value + (l.Relation == WingLimitRelation.About ? 0 : 0.3)) / 1000 : (l.Value / 100 + (l.Relation == WingLimitRelation.About ? 0 : 0.001)) * rootChord)
+        .DefaultIfEmpty(0).Max();
 
     internal static string ComputeStrategyHash(
         string briefBlake3,

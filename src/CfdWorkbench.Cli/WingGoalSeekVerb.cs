@@ -1309,7 +1309,8 @@ internal static class WingGoalSeekVerb
 
     private static IEnumerable<string> ShapeLines(WingGoalSeekCandidateResult c)
     {
-        if (c.PlanformOutline == PlanformOutline.ShearedEllipse || c.ArchFamily == ArchFamily.CrestedGull) yield return "Your words chose this shape." + (c.TipStrips is null ? "" : " Not ranked: the drag of its very tip cannot be judged.");
+        if (c.PlanformOutline == PlanformOutline.ShearedEllipse || c.ArchFamily == ArchFamily.CrestedGull) yield return "Your words chose this shape.";
+        if (c.TipStrips is not null) yield return "Not ranked: the drag of its very tip cannot be judged.";
         byte[] source = Convert.FromBase64String(string.Concat(c.FoilDslBase64Chunks));
         var size = WingEstimates.From(source, "recipe", 0);
         yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm2, span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm ({100 * size.TipChordBeforeRoundingMeters / size.RootChordMeters:0.0} %)");
@@ -1320,7 +1321,7 @@ internal static class WingGoalSeekVerb
         {
             string relation = way.Relation switch { WingLimitRelation.Below => "under ", WingLimitRelation.AtMost => "at most ", WingLimitRelation.Above => "above ", WingLimitRelation.AtLeast => "at least ", _ => "about " };
             var (name, unit) = way.Kind switch { WingLimitKind.Span => ("span", " mm"), WingLimitKind.Area => ("area", " cm2"), WingLimitKind.RootChord => ("root chord", " mm"), WingLimitKind.TipChord => ("tip chord", " mm"),
-                WingLimitKind.TipChordRatio => ("tip chord over root chord", " %"), _ => ("aspect ratio", "") };
+                WingLimitKind.TipChordRatio => ("tip chord over root chord", " %"), WingLimitKind.TipRadius => ("tip radius", " mm"), _ => ("aspect ratio", "") };
             yield return string.Create(CultureInfo.InvariantCulture, $"{(way.Relation == WingLimitRelation.About || way.Wish ? "Gave way" : "Outside your constraints")}: {name} {way.Actual:0.##}{unit}, you asked for {relation}{way.Stated:0.##}{unit}.");
         }
     }

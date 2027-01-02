@@ -168,6 +168,9 @@ internal static class StudioRecipeSizeTests
         Require(wing is { Feasible: true, CandidateSlug: "sheared-ellipse-carve", ParetoRank: null, TipStrips: not null }, "it is offered first: " + receipt);
         Require(receipt.Contains("Not ranked [sheared-ellipse-carve]", StringComparison.Ordinal) && receipt.Contains("    Your words chose this shape.", StringComparison.Ordinal) && receipt.Contains("Not ranked: the drag of its very tip cannot be judged.", StringComparison.Ordinal) && receipt.Contains("Drag computed, tip strips not judged: ", StringComparison.Ordinal) && receipt.Contains("A difference smaller than their drag decides nothing.", StringComparison.Ordinal), receipt);
         Require(!receipt.Contains("/wing promote sheared-ellipse-carve", StringComparison.Ordinal), "it is recommended to the person: " + receipt);
+        // Since the recipes turn into their tips, one of them can leave the order too. It says why, and it does not say that the words chose it.
+        string[] recipe = [.. StudioWorkspaceView.WingLines(wing with { PlanformOutline = PlanformOutline.Tapered, ArchFamily = ArchFamily.Flat }, null)];
+        Require(recipe.Contains(StudioCopy.WingWhyNotRanked) && !recipe.Contains(StudioCopy.WingYourWords), string.Join(" | ", recipe));
         var refused = Wait(studio.ExecuteCommandAsync("/wing promote sheared-ellipse-carve"));
         Require(refused.RefusalCode == "WING-TIP-NOT-JUDGED" && !refused.MutatedGeometry, $"{refused.RefusalCode}: {refused.ReceiptLine}");
         var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();

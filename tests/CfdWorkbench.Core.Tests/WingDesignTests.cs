@@ -20,10 +20,60 @@ internal static class WingDesignTests
         Check("WingDesign_MultiSectionSeeder_ArchAndOutlineVariantsCertify", ArchAndOutlineVariantsCertify);
         Check("WingDesign_MultiSectionSeeder_RefusesLinkMissingStationSubMinTipAndThinTe", MultiSectionSeederRefusesViolations);
         Check("WingDesign_MultiSectionSeeder_ExplicitThinTeOverrideRecordsFlaggedProvenance", ExplicitThinTeOverrideRecordsFlagged);
+        Check("WingRecipe_TheTurnedTipsAreTheAgreedOnes", TurnedTipsAreTheAgreedOnes);
+        Check("WingRecipe_ACatalogueOutlineTurnsIntoItsTip", CatalogueTurnsIntoTheTip);
         Check("WingRecipe_DeclaredEdgeIsNoPass", DeclaredEdgeIsNoPass);
         Check("WingDesign_ReportModels_DataEChunkRoundTripAndTamperRejection", DataEChunkRoundTripAndTamperRejection);
         Check("WingDesign_ReportModels_LexDSlugSanitizer", LexDSlugSanitizer);
         Check("WingDesign_AssistantWingStrategy_ValidatesGenOnlyLab01Ai03AndForbiddenFields", AssistantWingStrategyValidation);
+    }
+
+    /// <summary>The outlines that the human agreed to on 2027-01-02, read off the files of the sheet (mm inboard of the tip, leading edge, trailing edge), on the wings that the sheet shows.</summary>
+    private static void TurnedTipsAreTheAgreedOnes()
+    {
+        var agreed = new Dictionary<PlanformOutline, (double Inboard, double Leading, double Trailing)[]>
+        {
+            [PlanformOutline.Tapered] = [(0.0000, 49.9028, 62.3600), (1.0316, 45.8600, 66.4096), (3.9853, 42.5361, 69.9281), (15.1134, 40.7916, 72.4065), (29.8514, 39.0305, 75.1396), (59.9100, 35.4388, 80.7140)],
+            [PlanformOutline.Elliptical] = [(0.0000, 58.0372, 63.4075), (1.0129, 54.7973, 66.6011), (4.0516, 52.2498, 70.6276), (15.1080, 45.3730, 82.8320), (30.0667, 39.2714, 93.1018), (59.8937, 32.9739, 101.8781)],
+            [PlanformOutline.Bell] = [(0.0000, 65.8651, 75.0584), (0.9674, 62.0029, 78.8577), (4.0088, 57.9564, 82.4631), (14.9298, 56.2455, 82.8089), (30.0274, 54.4295, 83.0262), (60.2634, 50.4211, 84.5755)],
+            [PlanformOutline.ReflexHighAspect] = [(0.0000, 50.0389, 64.5770), (1.0316, 46.2389, 68.7237), (3.9853, 43.4068, 73.7808), (15.1134, 40.2115, 80.1517), (29.8514, 36.9797, 86.0199), (59.9100, 31.8003, 93.7529)],
+            [PlanformOutline.LowSweepHighCamber] = [(0.0000, 43.4165, 53.1158), (1.0316, 40.3544, 56.1372), (3.9853, 38.1799, 60.1781), (15.1134, 32.2945, 72.7787), (29.8514, 27.3656, 82.8545), (59.9100, 22.7603, 90.7384)],
+            [PlanformOutline.SweptInflectedSurf] = [(0.0000, 65.2742, 75.2120), (1.0316, 61.1249, 79.3637), (3.9853, 57.9125, 83.0495), (15.1134, 55.2588, 87.3371), (29.8514, 52.2477, 91.9929), (59.9100, 46.2599, 99.8640)],
+            [PlanformOutline.StraightMedian] = [(0.0000, 35.4720, 49.7749), (1.0316, 31.3640, 54.0647), (3.9853, 28.2343, 58.8572), (15.1134, 25.4451, 64.5465), (29.8514, 22.9022, 69.9503), (59.9100, 19.2335, 77.7463)],
+            [PlanformOutline.MoustacheSurf] = [(0.0000, 65.1527, 76.2933), (1.0316, 62.6174, 78.8256), (3.9853, 61.2100, 80.2644), (15.1134, 57.6269, 84.0052), (29.8514, 54.2944, 87.4452), (59.9100, 49.9490, 91.7692)]
+        };
+        foreach (var (outline, points) in agreed)
+        {
+            byte[] drawn = File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "WingFamily", $"recipe-{outline}.foil"));
+            var curves = FoilSource.Parse(drawn).Definition!.Curves;
+            double[] Values(string rail) => [.. curves[rail].Points.Select(p => p[1])];
+            var (lead, trail) = TipTurn.Edges(outline, [.. curves["leading"].Points.Select(p => p[0])], Values("leading"), Values("trailing"), Placement.TipOf(drawn).HalfSpanMeters, 0).First();
+            byte[] turned = FoilSource.PatchCorners(FoilSource.PatchControlValues(drawn,
+                [.. lead.Select((v, i) => ("leading", curves["leading"].Ids[i], v)), .. trail.Select((v, i) => ("trailing", curves["trailing"].Ids[i], v))]), new TipCorners(0, 0, true));
+            double half = Placement.TipOf(turned).HalfSpanMeters * 1000;
+            var placed = Placement.PlacedSections(turned, [.. points.Select(p => 1 - p.Inboard / half)], [0.0, 1.0]);
+            for (int i = 0; i < points.Length; i++)
+            {
+                double off = Math.Max(Math.Abs(placed[i].Upper[0].X * 1000 - points[i].Leading), Math.Abs(placed[i].Upper[^1].X * 1000 - points[i].Trailing));
+                // Elliptical stands half a millimetre aft of the sheet, under the width of its line (0.68 mm), so that its mesh holds.
+                Equal(true, off < (outline == PlanformOutline.Elliptical ? 0.6 : 0.005), FormattableString.Invariant($"{outline}, {points[i].Inboard} mm inboard: {off:0.0000} mm from the agreed outline"));
+            }
+        }
+    }
+
+    /// <summary>An outline of the catalogue turns into its tip, and the turn takes nothing off its area. The same specification without the turn is the wing of an earlier build.</summary>
+    private static void CatalogueTurnsIntoTheTip()
+    {
+        foreach (var preset in WingfoilOutlineCatalog.All)
+        {
+            var spec = WingfoilOutlineCatalog.CreateWingSpec(preset);
+            byte[] before = MultiSectionRecipeSeeder.EmitFoilDsl(spec).FoilDslBytes, now = WingfoilOutlineCatalog.SeedFromPreset(preset).FoilDslBytes;
+            var (old, wing) = (WingEstimates.From(before, "before", 0), WingEstimates.From(now, "now", 0));
+            Equal(false, Encoding.UTF8.GetString(before).Contains("corner", StringComparison.Ordinal), preset.Id);
+            Equal("round", TipCornerState.Of(now)!.Shape, preset.Id);
+            Equal(true, wing.TipChordMeters / wing.RootChordMeters < 0.15 && wing.TipChordMeters < 0.6 * old.TipChordMeters, FormattableString.Invariant($"{preset.Id}: flat end {1000 * wing.TipChordMeters:0.0} mm"));
+            Equal(FormattableString.Invariant($"{old.AreaSquareMeters * 1e4:0.0} {old.SpanMeters * 1000:0.0}"), FormattableString.Invariant($"{wing.AreaSquareMeters * 1e4:0.0} {wing.SpanMeters * 1000:0.0}"), preset.Id);
+        }
     }
 
     private static void RulebookHasAll20RulesAndRefusesUnknown()

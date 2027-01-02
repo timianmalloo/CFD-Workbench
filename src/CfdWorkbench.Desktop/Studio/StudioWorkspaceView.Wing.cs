@@ -1647,7 +1647,7 @@ public partial class StudioWorkspaceView
 
     /// <summary>The size of a wing as it is built, and each stated value that this outline cannot hold.</summary>
     /// <summary>All that a wing says of itself beside its drag: its built size, what it misses, and its speeds.</summary>
-    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load = null, UnitPreferences? units = null) => ((string[])(wing.PlanformOutline == PlanformOutline.ShearedEllipse || wing.ArchFamily == ArchFamily.CrestedGull ? [StudioCopy.WingYourWords, .. wing.TipStrips is null ? Array.Empty<string>() : [StudioCopy.WingWhyNotRanked]] : [])).Concat(SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits)).Concat(SpeedLines(wing, limits, load, units));
+    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load = null, UnitPreferences? units = null) => ((string[])[.. wing.PlanformOutline == PlanformOutline.ShearedEllipse || wing.ArchFamily == ArchFamily.CrestedGull ? [StudioCopy.WingYourWords] : Array.Empty<string>(), .. wing.TipStrips is null ? Array.Empty<string>() : [StudioCopy.WingWhyNotRanked]]).Concat(SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits)).Concat(SpeedLines(wing, limits, load, units));
 
     /// <summary>The sizes of the bytes of a wing. Bytes that are no wing have no sizes; the preview names their fault.</summary>
     private static WingEstimates? SizeOf(IReadOnlyList<string> chunks)

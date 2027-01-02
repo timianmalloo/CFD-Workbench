@@ -14,7 +14,7 @@ public sealed record WingRequestSpeed(double SpeedKn, bool Stated, string? Quote
     public bool Required { get; init; }
 }
 
-public enum WingLimitKind { Span, AspectRatio, Area, TipChordRatio, TipChord, RootChord }
+public enum WingLimitKind { Span, AspectRatio, Area, TipChordRatio, TipChord, RootChord, TipRadius }
 
 /// <summary><see cref="About"/> is shown beside the measured value and never judged.</summary>
 public enum WingLimitRelation { Below, AtMost, Above, AtLeast, About }
@@ -123,7 +123,7 @@ public static class WingRequestReader
     private static readonly Regex Adding = new(@"\b(?:also|too|as\s+well|plus|add)\b", Options);
 
     // assume: corner radii of 0.1 to 100 mm. The product admits one from 0.01 mm (TipCornerMath). If wrong, a real request is refused with its line.
-    private static readonly WingValueRange RadiusRange = new(null, "A tip radius", "mm", 0.1, 100, "assumed");
+    private static readonly WingValueRange RadiusRange = new(WingLimitKind.TipRadius, "A tip radius", "mm", 0.1, 100, "assumed");
     // A stated 1 kn is measured as typed: no wing carries its load there, so it can only block.
     private static readonly WingValueRange SpeedRange = new(null, "A speed", "kn", 1, 60, "the top speed that a brief admits");
     private static readonly WingValueRange MassRange = new(null, "A mass", "kg", 0.5, 200, "FoilReqValidator, the mass of a rider or of the gear");

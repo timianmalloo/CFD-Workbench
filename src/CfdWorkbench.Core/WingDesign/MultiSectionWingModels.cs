@@ -48,7 +48,17 @@ public sealed record MultiSectionWingSpec(
     string TipStyle = "open",
     double? TipCapRatio = null,
     double? CornerLeMeters = null,
-    double? CornerTeMeters = null);
+    double? CornerTeMeters = null)
+{
+    /// <summary>
+    /// The outline turns into the tip (<see cref="TipTurn"/>). Every road that makes a new wing sets it. Without it the wing is the one of an earlier
+    /// build, byte for byte: a stored council that is played again needs that.
+    /// </summary>
+    public bool TurnsTip { get; init; }
+
+    /// <summary>The least tip chord before the corners are rounded, where a person states one and <see cref="TurnsTip"/> is set.</summary>
+    public double? LeastTipChordMeters { get; init; }
+}
 
 public sealed record ManufacturingFloorCheck(
     double MinTeThicknessMm,

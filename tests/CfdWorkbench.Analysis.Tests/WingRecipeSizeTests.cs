@@ -23,6 +23,60 @@ internal static class WingRecipeSizeTests
                     Equal(null, wing.GaveWay, wing.CandidateSlug);
                 }
         });
+        Check("WingRecipe_EveryOutlineTurnsIntoItsTip", () =>
+        {
+            foreach (string text in new[] { "area 800 cm2, 12 to 18 kn", "area 450 cm2, span under 700 mm, 14 to 20 kn", "area 800 cm2, 12 to 18 kn, rounded tips, tip chord under 20 % of the root chord" })
+                foreach (string discipline in new[] { "surf", "wingfoil-freeride", "downwind", "wingfoil-race", "pump" })
+                    foreach (var wing in new OfflineWingStrategist().Strategize(Brief(discipline, text), candidateCount: 4).Candidates)
+                    {
+                        var size = Built(wing);
+                        string line = $"{discipline}, {text}: {Line(wing)}";
+                        Equal("round", TipCornerState.Of(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)))!.Shape, line);
+                        // The flat end of the eight agreed outlines is at most 0.13 of the root chord. A wide drawn tip closes less far, so that its edges stay inside the lift method.
+                        Equal(true, size.TipChordMeters / size.RootChordMeters < (text.Contains("20 %", StringComparison.Ordinal) ? 0.14 : 0.23), line);
+                        Equal(text.Contains("800", StringComparison.Ordinal) ? "800" : "450", (size.AreaSquareMeters * 1e4).ToString("0", CultureInfo.InvariantCulture), line);
+                        Equal(size.TipChordBeforeRoundingMeters, wing.TipChordMeters, line);
+                    }
+        });
+        Check("WingRecipe_TheTurnKeepsAreaAndSpan", () =>
+        {
+            // A brief of ranges, in which the size is a compromise: these are the sizes of the build before the tips turned (1bb8f6185).
+            string text = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "wing-brief", "human-prompt-2026-12-30.txt")).ReplaceLineEndings(" ");
+            foreach (var (discipline, sizes) in new[] { ("surf", "800 883.2, 800 883.2, 800 883.2, 815 867.2"), ("wingfoil-freeride", "800 883.2, 800 883.2, 718 888.4, 800 883.2"), ("downwind", "800 883.2, 800 883.2, 800 883.2, 800 883.2") })
+                Equal(sizes, string.Join(", ", new OfflineWingStrategist().Strategize(Brief(discipline, text), candidateCount: 4).Candidates.Select(Built).Select(s => FormattableString.Invariant($"{s.AreaSquareMeters * 1e4:0} {s.SpanMeters * 1000:0.0}"))), discipline);
+        });
+        Check("WingRecipe_AStatedLeastTipChordIsHeld", () =>
+        {
+            foreach (var wing in new OfflineWingStrategist().Strategize(Brief("surf", "area 800 cm2, tip chord at least 30 mm, 12 to 18 kn"), candidateCount: 4).Candidates)
+            {
+                Equal(null, wing.GaveWay, Line(wing));
+                Equal(true, wing.TipChordMeters is >= 0.030 and < 0.031, Line(wing));
+            }
+        });
+        Check("WingRecipe_AStatedTipRadiusIsHeld", () =>
+        {
+            foreach (var wing in new OfflineWingStrategist().Strategize(Brief("surf", "area 800 cm2, 12 to 18 kn, rounded tip with a radius of 4 mm"), candidateCount: 4).Candidates)
+            {
+                var corners = TipCornerState.Of(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)))!;
+                Equal(true, corners.LeadingRadiusMeters >= 0.004 && corners.TrailingRadiusMeters >= 0.004 && !wing.TipStaysSharp, $"{corners.LeadingRadiusMeters} {corners.TrailingRadiusMeters} {Line(wing)}");
+            }
+        });
+        Check("WingRecipe_AStatedTipRadiusThatDoesNotFitIsNamed", () =>
+        {
+            foreach (var wing in new OfflineWingStrategist().Strategize(Brief("surf", "area 800 cm2, 12 to 18 kn, rounded tip with a radius of 9 mm"), candidateCount: 4).Candidates)
+            {
+                double built = TipCornerState.Of(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)))!.LeadingRadiusMeters!.Value * 1000;
+                Equal(new WingGaveWay(WingLimitKind.TipRadius, WingLimitRelation.AtLeast, 9, Math.Round(built, 1), Wish: true), wing.GaveWay?.Single(), Line(wing));
+                Equal(true, built is > 4 and < 9 && !wing.TipStaysSharp, Line(wing));
+            }
+        });
+        Check("WingRecipe_AStoredCouncilKeepsItsWings", () =>
+        {
+            // A brief that is read back has no stated limits. The digest is that of the build before the tips turned (1bb8f6185).
+            string all = string.Join("\n", new[] { "surf", "wingfoil-freeride", "downwind" }.SelectMany(d => new OfflineWingStrategist()
+                .Strategize(Brief(d, "area 800 cm2, 12 to 18 kn") with { StatedLimits = null }, candidateCount: 4).Candidates).Select(c => c.SourceBlake3));
+            Equal("94e82103aba6e8dab34a74155e62a208115200f8f2fd3a05aa14ee87fc15903e", Identity.Sha256(System.Text.Encoding.UTF8.GetBytes(all)), "the twelve wings of a stored council");
+        });
         Check("WingRecipe_OnlyOneSizeHoldsAllRanges", () =>
         {
             foreach (var wing in new OfflineWingStrategist().Strategize(Brief("surf", "area 650 to 800 cm2, span under 950 mm, AR 10 to 12, tip chord under 20 % of the root chord, 12 to 18 kn"), candidateCount: 4).Candidates)
@@ -169,7 +223,7 @@ internal static class WingRecipeSizeTests
     private static readonly Dictionary<string, string> Expected = new()
     {
         ["SweptInflectedSurf Maui prompt"] = "10 10.9 12.8 15 20R", ["Tapered Maui prompt"] = "10 10.9 12.8 15R 20R", ["MoustacheSurf Maui prompt"] = "10M 10.9 12.8 15R 20R",
-        ["Bell brief 2"] = "8S 10.2M 12.7 15 22R", ["Tapered brief 2"] = "8S 9.6M 12.7 15 22R", ["LowSweepHighCamber brief 2"] = "8S 9.4M 12.7 15 22"
+        ["Bell brief 2"] = "8S 10.1M 13.2 15 22R", ["Tapered brief 2"] = "8S 9.6M 13.2 15 22R", ["LowSweepHighCamber brief 2"] = "8S 9.4M 13.2 15 22"
     };
 
     /// <summary>
@@ -475,7 +529,8 @@ internal static class WingRecipeSizeTests
         Console.WriteLine($"INFO no lowest speed: offered {wing.Feasible} {wing.RefusalReason} rank {wing.ParetoRank} tips {wing.TipStrips} lowest {wing.NoDragAtLowestStatedKn}, notes {string.Join(", ", (wing.SpeedNotes ?? []).Select(n => $"{n.State} {n.SpeedKn}"))}");
         Equal((true, true, (double?)12.0), (wing.Feasible, wing.TipStrips is null, wing.NoDragAtLowestStatedKn), "the case: only the lowest speed is missing");
         Equal(((int?)null, false), (wing.ParetoRank, wing.TakesPartInTheOrder), "it has no place");
-        Equal(1, report.Candidates.Count(c => c.ParetoRank == 1), "the others keep theirs");
+        // Since the recipes turn into their tips, the others can lose their place for the same reason in water this cold. Each says why, and one that has none has a first place among them.
+        Equal(report.Candidates.Any(c => c.Feasible && c.TakesPartInTheOrder) ? 1 : 0, report.Candidates.Count(c => c.ParetoRank == 1), "the others keep theirs");
         // Alone it would be the first of any order that took it.
         var strategy = new OfflineWingStrategist().Strategize(brief);
         var alone = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy with { Candidates = [strategy.Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug)] }, 8, 300, 42) { OfferWithUnmetSpeed = true });
@@ -642,7 +697,8 @@ internal static class WingRecipeSizeTests
 
     /// <summary>
     /// A stored run may lean on a mean chord, so a value that stood before the second rule keeps its bits: the example files, and the recipes of
-    /// every discipline with sharp and with rounded tips. The digest was taken on the state before (589c0db6).
+    /// every discipline with sharp and with rounded tips. The digest was taken on the state before (589c0db6),
+    /// and again when the recipes turned into their tips: the rules of the mean chord did not change then, the wings did.
     /// </summary>
     private static void MeanChordBits()
     {
@@ -666,8 +722,8 @@ internal static class WingRecipeSizeTests
                 Add(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)));
         string digest = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", lines)));
         Console.WriteLine($"INFO mean chord bits: {lines.Count} wings, {digest}");
-        Equal(true, lines.Count == 360, "wings with a value: " + lines.Count);
-        Equal("672481b164c8111eac801e2102c49998e4e6646f45f9f7704105360affc1e977", digest, "the bits of the mean chords that stood");
+        Equal(true, lines.Count == 343, "wings with a value: " + lines.Count);
+        Equal("b6715efde9df73581ed8f63a96e154f6646f64c0939bf0f3de7aef1f36e8e834", digest, "the bits of the mean chords that stood");
     }
 
     /// <summary>The mean aerodynamic chord of a wing with rounded corners, over many sizes, against a plain sum over the outline that this check makes itself.</summary>

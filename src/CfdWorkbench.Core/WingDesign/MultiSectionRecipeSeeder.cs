@@ -142,6 +142,20 @@ public static class MultiSectionRecipeSeeder
             "}\n";
 
         if (shearedEllipse && FoilSource.Parse(FoilSource.Utf8.GetBytes(Text(TipCorners.None))) is { Definition: { } sharp }) corners = ShearedEllipse.CornersOf(sharp, spec.RootChordMeters, corners.Leading, corners.Trailing);
+        if (spec.TurnsTip && !shearedEllipse)
+        {
+            bool ownRadii = !corners.IsSharp;
+            var (drawnLead, drawnTrail) = (lead, trail);
+            foreach (var edges in TipTurn.Edges(spec.PlanformOutline, railX, drawnLead, drawnTrail, halfSpan, spec.LeastTipChordMeters ?? 0))
+            {
+                (lead, trail) = edges;
+                // Radii that a person states are theirs; what does not fit is refused below, by name.
+                if (ownRadii) break;
+                corners = new(0, 0, true);
+                if (FoilSource.Parse(FoilSource.Utf8.GetBytes(Text(TipCorners.None))).Definition is { } open && TipCornerMath.TryEffective(open with { Corners = corners }) is not null) break;
+                corners = TipCorners.None;
+            }
+        }
         byte[] bytes = FoilSource.Utf8.GetBytes(Text(corners));
         var parsed = FoilSource.Parse(bytes);
         if (!parsed.IsParsed)
