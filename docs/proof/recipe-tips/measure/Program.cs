@@ -14,7 +14,7 @@ namespace CfdWorkbench.Analysis.Tests;
 /// usage: wings  [prompt.txt] [out folder]   one .foil for each brief, discipline and recipe, and each outline of the catalogue; sizes in sizes.tsv
 ///        stored  [prompt.txt]                the digest of the twelve wings of a stored council, which no build may change
 ///        order   [prompt.txt] [out.tsv]     how many recipe wings keep a place in the order of the cards, brief by brief
-///        strips  [prompt.txt] [out.tsv]     what the strips of each tip that are not judged hold, speed by speed, for order.py
+///        strips  [prompt.txt] [out.tsv] [stop|exact] [brief ...]   (the angle of the product, or that of the exact load) what the strips of each tip that are not judged hold, speed by speed, for order.py
 ///        trim    [prompt.txt] [out.tsv] [wing.foil ...]   the drag where the product stops its search for the angle, and at the exact load
 ///        points  [folder before] [folder after] [points.tsv] [wing ...]   the edges of the eight outlines, or of the named wings, for pictures.py
 ///        numbers [prompt.txt] [out.tsv]     drag, roll and the load at the tip of the recipes of three disciplines, without a search
@@ -34,7 +34,7 @@ internal static class Program
         else if (args[0] == "stored") Stored();
         else if (args[0] == "order") Order(prompt, args[2]);
         else if (args[0] == "trim") Trim(prompt, args[2], args[3..]);
-        else if (args[0] == "strips") Strips(prompt, args[2]);
+        else if (args[0] == "strips") Strips(prompt, args[2], args[3] == "exact", args[4..]);
         else Numbers(prompt, args[2]);
         return 0;
     }
@@ -158,7 +158,7 @@ internal static class Program
     }
 
     /// <summary>What the strips at the very tip that are not judged hold, wing by wing and speed by speed: the numbers behind a choice about the order of the cards.</summary>
-    private static void Strips(string prompt, string path)
+    private static void Strips(string prompt, string path, bool exact, string[] only)
     {
         var lines = new List<string> { "brief\tdiscipline\tslug\toutline\toffered\tin_order\trank\tmisses\tvcrit_kn\ttrim_N\tspeed_kn\tdrag_note\td2_N\td4_N\tinduced_N\tqS_N\tarea_cm2"
             + "\talready_n\talready_area\talready_lift\talready_d2_N\tswept_n\tswept_area\tswept_span\tswept_lift\tswept_deg\tswept_d2_N\tswept_d4_N\tslow_n\tslow_area\tslow_span\tslow_lift\tslow_re\tslow_d2_N\tslow_d4_N\tall_n\tall_area\tall_lift\tall_moment\tall_d2_N\tall_d4_N\tworse_d2_N\tworse_d4_N" };
@@ -166,6 +166,7 @@ internal static class Program
         foreach (var (name, text, own) in Briefs(prompt).Select(b => (b.Name, b.Text, false)).Append(("human, own words", prompt, true)))
             foreach (string discipline in own ? ["surf"] : new[] { "surf", "wingfoil-freeride", "downwind", "wingfoil-race", "pump" })
             {
+                if (only.Length > 0 && !only.Contains(name)) continue;
                 WingDesignBrief brief;
                 IReadOnlyList<WingGoalSeekCandidateResult> wings;
                 try
@@ -188,7 +189,8 @@ internal static class Program
                         string head = string.Join("\t", [name, discipline, wing.CandidateSlug, wing.PlanformOutline.ToString(), wing.Feasible ? "1" : "0", wing.TakesPartInTheOrder ? "1" : "0", wing.ParetoRank?.ToString(C) ?? "-", wing.Misses.ToString(C),
                             E(wing.CriticalCavitationSpeedKn ?? 0), E(wing.EffectiveDragWithTrimN - wing.WeightedDragN), E(target.SpeedKn)]);
                         if (point.AlphaDeg is not { } alpha) { lines.Add(head + "\tno trim"); continue; }
-                        var op = new OperatingPoint(target.SpeedMps, DisciplinePresets.StandardAtmospherePa, brief.DepthM, DisciplinePresets.RootLeadingEdgeDatum, alpha, brief.LoadN);
+                        if (exact) alpha = AngleFor(method, sections, target, brief, 1e-6);
+                        var op = At(target, brief, alpha);
                         var solved = method.Solve(sections, op, brief.Water, default);
                         var strips = method.Couple(source, sections, solved, op, brief.Water, default);
                         var polars = RunPolarResolver.SectionsAt(source, [.. strips.Select(s => Math.Abs(s.Eta)).Distinct()], default);
@@ -227,6 +229,25 @@ internal static class Program
         static string E(double v) => double.IsFinite(v) ? v.ToString("0.######", C) : "-";
     }
 
+    private static OperatingPoint At(WingOperatingTarget target, WingDesignBrief brief, double alpha) =>
+        new(target.SpeedMps, DisciplinePresets.StandardAtmospherePa, brief.DepthM, DisciplinePresets.RootLeadingEdgeDatum, alpha, brief.LoadN);
+
+    private static double LiftAt(IWingMethod method, IReadOnlyList<SectionSample> sections, WingOperatingTarget target, WingDesignBrief brief, double alpha) =>
+        method.Solve(sections, At(target, brief, alpha), brief.Water, default).Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, alpha));
+
+    /// <summary>The bisection of OperatingSearch.FindAlpha, which ends where the lift is within <paramref name="within"/> of the load. The product takes 1 %.</summary>
+    private static double AngleFor(IWingMethod method, IReadOnlyList<SectionSample> sections, WingOperatingTarget target, WingDesignBrief brief, double within)
+    {
+        double low = StudioSolvePlan.MinHoldAlphaDeg, high = StudioSolvePlan.MaxHoldAlphaDeg;
+        for (int i = 0; i < 60; i++)
+        {
+            double middle = (low + high) / 2, off = LiftAt(method, sections, target, brief, middle) / brief.LoadN - 1;
+            if (Math.Abs(off) <= within) return middle;
+            if (off < 0) low = middle; else high = middle;
+        }
+        return double.NaN;
+    }
+
     /// <summary>The drag of a wing where the product stops its search for the angle (within 1 % of the load), and where the lift is the load to a part in a million.</summary>
     private static void Trim(string prompt, string path, string[] files)
     {
@@ -241,30 +262,17 @@ internal static class Program
             double area = WingEstimates.From(source, "size", 0).AreaSquareMeters;
             foreach (var target in at.OperatingTargets)
             {
-                OperatingPoint Op(double alpha) => new(target.SpeedMps, DisciplinePresets.StandardAtmospherePa, brief.DepthM, DisciplinePresets.RootLeadingEdgeDatum, alpha, brief.LoadN);
-                double Lift(double alpha) { var s = method.Solve(sections, Op(alpha), brief.Water, default); return s.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, alpha)); }
-                double Search(double within)
-                {
-                    double low = StudioSolvePlan.MinHoldAlphaDeg, high = StudioSolvePlan.MaxHoldAlphaDeg;
-                    for (int i = 0; i < 60; i++)
-                    {
-                        double middle = (low + high) / 2, off = Lift(middle) / brief.LoadN - 1;
-                        if (Math.Abs(off) <= within) return middle;
-                        if (off < 0) low = middle; else high = middle;
-                    }
-                    return double.NaN;
-                }
                 (double, double) Drag(double alpha)
                 {
-                    var solved = method.Solve(sections, Op(alpha), brief.Water, default);
-                    var strips = method.Couple(source, sections, solved, Op(alpha), brief.Water, default);
+                    var solved = method.Solve(sections, At(target, brief, alpha), brief.Water, default);
+                    var strips = method.Couple(source, sections, solved, At(target, brief, alpha), brief.Water, default);
                     double Of(int ncrit) => (Loads.InducedDrag(strips, brief.Water.Rho, s => solved.Strips[s.J].Dy).Value + Loads.ProfileDrag(strips, brief.Water.Rho, target.SpeedMps, s => solved.Strips[s.J].Dy, ncrit).Value) ?? double.NaN;
                     return (Of(2), Of(4));
                 }
-                double stop = Search(0.01), exact = Search(1e-6);
+                double stop = AngleFor(method, sections, target, brief, 0.01), exact = AngleFor(method, sections, target, brief, 1e-6);
                 var (a, b) = Drag(stop);
                 var (c, d) = Drag(exact);
-                lines.Add(string.Join("\t", [Path.GetFileName(Path.GetDirectoryName(file)) + "/" + Path.GetFileNameWithoutExtension(file), target.SpeedKn.ToString(C), N(stop, "0.0000"), N(Lift(stop) / brief.LoadN, "0.00000"), N(a, "0.000"), N(b, "0.000"), N(exact, "0.0000"), N(c, "0.000"), N(d, "0.000")]));
+                lines.Add(string.Join("\t", [Path.GetFileName(Path.GetDirectoryName(file)) + "/" + Path.GetFileNameWithoutExtension(file), target.SpeedKn.ToString(C), N(stop, "0.0000"), N(LiftAt(method, sections, target, brief, stop) / brief.LoadN, "0.00000"), N(a, "0.000"), N(b, "0.000"), N(exact, "0.0000"), N(c, "0.000"), N(d, "0.000")]));
             }
         }
         File.WriteAllText(path, string.Join("\n", lines) + "\n");

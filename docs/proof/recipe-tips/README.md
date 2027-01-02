@@ -42,6 +42,7 @@ Before is `1bb8f6185`. Area and span are equal before and after to the printed d
 - **The tip chord goes with the root chord.** The sheet shows tips that were drawn at a fifth of the root chord. Where a recipe draws a wider one (downwind, up to two thirds), the edges close no
   steeper than Elliptical on the sheet, so a flat end of up to a fifth of the root chord stays. The first try closed them as far as the others: then no wing of three downwind briefs had a place in the
   order of the cards, and one had a step that the lattice does not resolve.
+- **The wide tips have a picture of their own:** [four downwind wings at one scale](wide-downwind.svg). The human has not seen them yet.
 - **What a person states stays theirs:** a least or an "about" tip chord is held, and one corner that is named alone is rounded alone. A stated least radius that the
   turned tip cannot reach is named as given way, with the radius that is built: a wing that is asked for 9 mm gets 5.3 to 7.5 mm and says so.
 - **The ellipse has its own turn** (`ShearedEllipse.CornersOf`): 90 % of the largest corners, with 28 % of the tip chord for the trailing one. The sheet was drawn with Round tip, so the recipes use that.
@@ -50,22 +51,22 @@ Before is `1bb8f6185`. Area and span are equal before and after to the printed d
 
 **Computed with the lift method of the cards, not validated.** The human's brief (98 kg, 22 degrees C), both builds, the same three speeds. These speeds are ours, chosen so that most wings have a drag.
 
-Drag in N at Ncrit 2:
+Drag in N at Ncrit 2, at the exact load (`measure trim`):
 
 | Discipline | Recipe | 11 kn | 12 kn | 14 kn |
 |---|---|---|---|---|
-| surf | Swept | 36.92 to 36.93 (+0.03 %) | 33.70 to 33.71 (+0.03 %) | 31.75 to 31.75 (+0.03 %) |
-| surf | Moustache | 39.53 to 39.61 (+0.21 %) | 36.40 to 36.49 (+0.25 %) | no drag data |
-| surf | Tapered | 37.65 to 37.66 (+0.03 %) | 33.16 to 33.17 (+0.03 %) | 30.99 to 30.99 (+0.02 %) |
-| surf | Elliptical | 39.76 to 39.01 (-1.88 %) | 36.03 to 36.05 (+0.04 %) | 30.45 to 30.43 (-0.04 %) |
-| freeride | Low sweep | 37.45 to 36.84 (-1.61 %) | 32.59 to 32.79 (+0.61 %) | 30.52 to 30.65 (+0.43 %) |
-| freeride | Tapered | 38.37 to 38.39 (+0.04 %) | 35.50 to 35.51 (+0.03 %) | 32.51 to 32.52 (+0.03 %) |
-| freeride | Bell | 40.78 to 40.79 (+0.03 %) | 36.74 to 36.76 (+0.03 %) | 30.76 to 30.76 (+0.02 %) |
-| freeride | Elliptical | 38.92 to 38.32 (-1.54 %) | 35.83 to 35.94 (+0.32 %) | 31.64 to 31.72 (+0.24 %) |
-| downwind | Elliptical | 37.03 to 37.11 (+0.22 %) | 33.00 to 33.11 (+0.34 %) | 30.72 to 30.80 (+0.26 %) |
-| downwind | Reflex | 36.86 to 36.87 (+0.01 %) | 32.89 to 32.90 (+0.02 %) | 31.63 to 31.64 (+0.01 %) |
-| downwind | Bell | 39.03 to 39.05 (+0.05 %) | 34.47 to 34.48 (+0.04 %) | no drag data |
-| downwind | Elliptical | 38.19 to 38.25 (+0.16 %) | 35.08 to 35.15 (+0.19 %) | 30.36 to 30.39 (+0.09 %) |
+| surf | Swept | 36.78 to 36.78 (+0.00 %) | 33.30 to 33.30 (+0.00 %) | 31.90 to 31.90 (+0.01 %) |
+| surf | Moustache | 39.07 to 39.08 (+0.04 %) | 36.22 to 36.24 (+0.06 %) | no drag data |
+| surf | Tapered | 37.60 to 37.60 (-0.01 %) | 33.61 to 33.60 (-0.01 %) | 31.24 to 31.24 (-0.01 %) |
+| surf | Elliptical | 39.60 to 39.55 (-0.14 %) | 36.37 to 36.32 (-0.14 %) | 30.75 to 30.68 (-0.22 %) |
+| freeride | Low sweep | 37.47 to 37.39 (-0.21 %) | 33.10 to 33.06 (-0.13 %) | 30.70 to 30.71 (+0.03 %) |
+| freeride | Tapered | 38.50 to 38.50 (-0.00 %) | 35.35 to 35.35 (-0.01 %) | 32.29 to 32.29 (+0.00 %) |
+| freeride | Bell | 40.23 to 40.22 (-0.02 %) | 36.39 to 36.39 (-0.01 %) | 31.16 to 31.16 (-0.03 %) |
+| freeride | Elliptical | 38.44 to 38.43 (-0.03 %) | 35.81 to 35.82 (+0.04 %) | 31.52 to 31.50 (-0.06 %) |
+| downwind | Elliptical | 37.45 to 37.42 (-0.09 %) | 33.11 to 33.11 (-0.02 %) | 30.67 to 30.69 (+0.06 %) |
+| downwind | Reflex | 36.51 to 36.51 (-0.00 %) | 33.01 to 33.01 (+0.00 %) | 31.65 to 31.65 (+0.00 %) |
+| downwind | Bell | 39.18 to 39.18 (+0.00 %) | 34.92 to 34.92 (-0.01 %) | no drag data |
+| downwind | Elliptical | 37.86 to 37.83 (-0.08 %) | 35.21 to 35.19 (-0.07 %) | 30.34 to 30.32 (-0.07 %) |
 
 Roll is the damping coefficient and the coefficient for sideslip. The load is at 12 kn: the share of the lift on the outer tenth, and the highest local lift coefficient outside 70 %.
 
@@ -84,8 +85,11 @@ Roll is the damping coefficient and the coefficient for sideslip. The load is at
 | downwind | Bell | -0.6474 to -0.6462 (-0.2 %) | 0.091 to 0.091 | 3.06 to 3.06 | 0.701 to 0.701 |
 | downwind | Elliptical | -0.8504 to -0.8366 (-1.6 %) | 0.084 to 0.081 | 4.41 to 4.21 | 0.615 to 0.612 |
 
-- **Tapered, Bell, Swept and Reflex change by 0.05 % in drag or less.** Straight is a race recipe and was not measured here. Moustache, Low sweep and Elliptical go from 1.9 % less to 0.6 % more, by speed.
-- **The three falls at 11 kn (1.5 to 1.9 %) stand alone:** the same wings rise or stay at 12 and 14 kn. The cause was not looked for, so they are no gain to count on.
+- **No drag changes by more than 0.22 %**, and nine of the twelve wings stay within 0.1 % at every speed. Straight is a race recipe and was not measured here.
+- **The first table here had falls of 1.5 to 1.9 % at 11 kn. They were a fault of the estimate, not of the wings.** The search for the angle (`OperatingSearch.FindAlpha`) halves its range and stops
+  where the lift is within 1 % of the load. For those three wings it stopped one step of 0.109 degrees lower after the turn: the lift of Elliptical for surf went from 1.0026 to 0.9910 of the load, and so
+  its drag from 39.76 to 39.01 N. At the exact load it goes from 39.60 to 39.55 N.
+- **Every drag of a card carries this error still:** up to 1.7 % over 261 drags of the six briefs, and over 1 % in 35 of them. At the exact load two first places of 29 change. The rule of 1 % was not changed here.
 - **Roll damping falls** by 1.5 % (Moustache), 1.6 % (Elliptical) and 2.4 % (Low sweep), and by 0.2 % or less on the others. What a rider feels of it is not known.
 - **The lowest steady speed is the same** to 0.1 kn on all twelve.
 
@@ -105,6 +109,8 @@ The same count for six briefs and five disciplines (`measure order`). In each of
 | 8 to 14 kn, 1400 cm2, 15 C | 15 to 11 of 15 | freeride: Bell slow tip; downwind: Bell swept tip; race: Bell slow tip; pump: Bell slow tip |
 
 A wing whose very tip is swept past the limit is promoted only on purpose: the card asks once more, as it does for the sheared ellipse. That rule was not changed here.
+
+The shares of the strips that the method does not judge, and the order with and without them, come from `measure strips` and `order.py`.
 
 ## 3. Elliptical, and the meshes of the eight
 
@@ -149,5 +155,7 @@ dotnet build docs/proof/recipe-tips/measure/RecipeTips.csproj -c Release
 E=docs/proof/recipe-tips/measure/bin/Release/net10.0/CfdWorkbench.Analysis.Tests.exe
 H=tests/fixtures/wing-brief/human-prompt-2026-12-30.txt
 $E wings $H <folder>; $E numbers $H <out.tsv>        # on both builds
+$E trim $H <out.tsv> <wing.foil ...>                     # the same drags at the exact load
+$E strips $H <strips.tsv> stop; py -3.15 docs/proof/recipe-tips/order.py <strips.tsv>
 $E points <wings before> <wings after> <points.tsv>; py -3.15 docs/proof/recipe-tips/pictures.py <points.tsv> docs/proof/recipe-tips/eight.svg
 ```
