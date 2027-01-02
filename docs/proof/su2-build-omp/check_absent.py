@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Proof that MPI, METIS, ParMETIS and TecIO are not in the programs. Usage: python3 check_absent.py WORKDIR
+"""Proof that MPI, METIS, ParMETIS, TecIO, CGNS and HDF5 are not in the programs. Usage: python3 check_absent.py WORKDIR
 
 WORKDIR is that of build.sh. Reads the programs (ldd, symbol table), the link lines of link.log, the libraries
 in the build folder and the files the compiler read. Exit 1 on any finding, and when a check saw nothing to read.
@@ -12,10 +12,10 @@ import subprocess
 import sys
 
 PROGRAMS = ("SU2_CFD", "SU2_DEF", "SU2_DOT", "SU2_GEO", "SU2_SOL")
-NOT_BUILT = ("externals/parmetis/", "externals/metis/", "externals/tecio/",
-             "subprojects/CoolProp/externals/multicomplex/")
-LIBRARY = re.compile(r"lib(mpi\w*|open-pal|open-rte|pmix|metis|parmetis|tecio\w*)\.(so|a)", re.I)
-SYMBOL = re.compile(r"^(P?MPI_|ompi_|opal_|METIS_|ParMETIS_|libmetis__|libparmetis__|tecini|TECINI|tecFile|tecZone)")
+NOT_BUILT = ("externals/parmetis/", "externals/metis/", "externals/tecio/", "externals/cgns/",
+             "externals/codi/", "externals/medi/", "externals/opdi/", "subprojects/")
+LIBRARY = re.compile(r"lib(mpi\w*|open-pal|open-rte|pmix|metis|parmetis|tecio\w*|cgns|\w*hdf5)\.(so|a)", re.I)
+SYMBOL = re.compile(r"^(P?MPI_|ompi_|opal_|METIS_|ParMETIS_|libmetis__|libparmetis__|cg_open|cg_close|H5Fopen|H5open|tecini|TECINI|tecFile|tecZone)")
 
 
 def bad_symbols(nm_output):
@@ -69,7 +69,7 @@ def main(work):
     for item in findings:
         print("FOUND:", item)
     if not findings:
-        print("ABSENT: no MPI, METIS, ParMETIS or TecIO in", ", ".join(PROGRAMS))
+        print("ABSENT: no MPI, METIS, ParMETIS, TecIO, CGNS or HDF5 in", ", ".join(PROGRAMS))
     return 1 if findings else 0
 
 

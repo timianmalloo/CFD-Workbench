@@ -76,6 +76,24 @@ It holds every submodule, as ordered, also those not built. Their licence files 
 - The proven archives were not kept by run 53244405770. They must be built again and match the pinned hashes; whether the pinned Ubuntu packages are still served was not checked.
 - The list of compiled-in code comes from the build set-up and the obvious third-party folders; it was not proven complete file by file.
 
+## CGNS and HDF5: known flaws, and why the threaded build leaves both out
+
+Looked up 2027-01-02. The HDF5 inside SU2's CGNS is 1.12.1 (`externals/cgns/hdf5/H5public.h`). NVD lists 64 CVE
+records that match that version (9 critical, 24 high, 21 medium, 10 low):
+<https://services.nvd.nist.gov/rest/json/cves/2.0?virtualMatchString=cpe:2.3:a:hdfgroup:hdf5:1.12.1>.
+The HDF Group's own list is <https://github.com/HDFGroup/cve_hdf5> (not read here).
+
+- **Reading CGNS:** a CGNS file in this build is an HDF5 file (or ADF), read by this library. Many of the records
+  are in its file decoding (for example CVE-2016-4330 to 4333, CVE-2025-2308, 2309, 2310), so a crafted CGNS
+  mesh can reach them. Records for tools such as `gif2h5` are not linked in. The 64 were not judged one by one.
+- **Our cases:** the product's SU2 case sets `MESH_FORMAT= SU2` and writes `RESTART` and CSV
+  (`Su2CaseEmitter.cs`). It never reads a CGNS file.
+- **Done:** one SU2 option, `-Denable-cgns=false`, takes CGNS and HDF5 out of the programs. The recipe uses it,
+  and the source archive leaves out `externals/cgns`. `MESH_FORMAT= CGNS` is then not available.
+- **Not proven yet:** no build with this option has run. The hashes of the earlier trial (with CGNS) no longer apply.
+
+The older MPI build (`pins.json`) still holds HDF5 1.12.1. It is not released.
+
 ## The threaded variant (chosen after this review)
 
-`release.py --variant omp` leaves ParMETIS, METIS, GKlib and TecIO out of the notices, and `externals/metis`, `externals/parmetis`, `externals/tecio` and `CoolProp/externals/multicomplex` out of the source archive (`SOURCE-LEFT-OUT.txt` says so). Is the corresponding source still whole under the LGPL? By the text ("all the source code for all modules it contains", LGPL 2.1 section 6), yes: none of these is compiled into these programs, and the proof run checks the compiled files and headers for them. SU2 built with CoolProp enabled would need `multicomplex` from its own project. Nobody has yet built from this source archive.
+`release.py --variant omp` leaves ParMETIS, METIS, GKlib, TecIO, CGNS and HDF5 out of the notices. The source archive leaves out `externals/metis`, `parmetis`, `tecio`, `cgns`, `codi`, `medi`, `opdi` and all of `subprojects/CoolProp`, `Mutationpp` and `MLPCpp`, none of which these programs compile (`SOURCE-LEFT-OUT.txt` says so; `source_exclude` in `pins-omp.json`). Is the corresponding source still whole under the LGPL? By the text ("all the source code for all modules it contains", LGPL 2.1 section 6), yes: none of these is compiled into these programs, and the proof run checks the compiled files and headers for them. SU2 built with CoolProp or another left-out part would need it from its own project. The release workflow builds from this archive with the network cut; that has not run yet.

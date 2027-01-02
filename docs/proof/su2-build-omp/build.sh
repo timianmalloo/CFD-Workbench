@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Off-product SU2 8.5.0 build without MPI (OpenMP threads) and without TecIO. Usage: bash build.sh /absolute/workdir
-# The proven MPI recipe is ../su2-build/build.sh. Differences: three meson options, no Open MPI packages,
-# a verbose build log (link.log) and the archive name.
+# SU2 8.5.0 for Linux with OpenMP threads, without MPI, TecIO and CGNS (so without HDF5). Ubuntu 24.04.
+#   bash build.sh packages                           install the pinned Ubuntu packages (needs the network)
+#   bash build.sh /absolute/workdir                  build from the SU2 project's repositories
+#   bash build.sh /absolute/workdir /absolute/su2-8.5.0-source.tar.gz
+# The third form builds from the released source archive and needs no network once the packages are installed.
 set -Eeuo pipefail
 umask 022
 export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=946684800
@@ -10,6 +12,7 @@ SU2_COMMIT=12eb826f049ef7f67df974dfcb44cf36ee07c0f8
 CASES_COMMIT=790c80ec5b543487b5f8ecf8bb0f0e4d2cc67f3f
 PREFIX=/opt/cfdw/su2-8.5.0
 PACKAGES=(
+  binutils=2.42-4ubuntu2.12 libc6-dev=2.39-0ubuntu8.14
   build-essential=12.10ubuntu1 gcc-13=13.3.0-6ubuntu2~24.04.2 g++-13=13.3.0-6ubuntu2~24.04.2
   libgcc-13-dev=13.3.0-6ubuntu2~24.04.2 libstdc++-13-dev=13.3.0-6ubuntu2~24.04.2
   libgcc-s1=14.2.0-4ubuntu2~24.04.2 libstdc++6=14.2.0-4ubuntu2~24.04.2 libgomp1=14.2.0-4ubuntu2~24.04.2
@@ -28,8 +31,11 @@ step() {
 json_string() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
 sha() { sha256sum "$1" | awk '{print $1}'; }
 
-if (( $# != 1 )) || [[ $1 != /* ]]; then fail 'usage: bash build.sh /absolute/workdir'; exit 2; fi
+usage='usage: bash build.sh packages | bash build.sh /absolute/workdir [/absolute/source.tar.gz]'
+if (( $# < 1 || $# > 2 )) || [[ $1 != packages && $1 != /* ]]; then fail "$usage"; exit 2; fi
 work=$1
+source_archive=${2:-}
+if [[ -n $source_archive && ( $source_archive != /* || ! -f $source_archive ) ]]; then fail "$usage"; exit 2; fi
 processor=$(uname -m)
 case $processor in x86_64) cpu=x86-64 ;; aarch64) cpu=armv8-a ;; *) fail "unsupported processor: $processor"; exit 2 ;; esac
 if [[ ! -f /etc/os-release ]]; then fail 'Ubuntu 24.04 is required'; exit 2; fi
@@ -39,7 +45,15 @@ if [[ $ID != ubuntu || $VERSION_ID != 24.04 ]]; then fail "Ubuntu 24.04 is requi
 if [[ ! ${JOBS:-4} =~ ^[0-9]+$ ]] || (( ${JOBS:-4} < 1 || ${JOBS:-4} > 32 )); then fail 'JOBS must be 1..32'; exit 2; fi
 
 as_root() { if (( EUID == 0 )); then "$@"; else sudo -n "$@"; fi; }
+installed() {
+  local package name version
+  for package in "${PACKAGES[@]}"; do
+    name=${package%%=*}; version=${package#*=}
+    [[ $(dpkg-query -W -f='${Version}' "$name" 2>/dev/null) == "$version" ]] || return 1
+  done
+}
 packages() {
+  if installed; then printf 'PACKAGES: every pinned version is installed\n'; return 0; fi
   as_root env DEBIAN_FRONTEND=noninteractive apt-get update || return $?
   as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --allow-downgrades "${PACKAGES[@]}" || return $?
   local package name version
@@ -84,12 +98,16 @@ verify_submodules() {
   fi
   printf '%s\n' "$status"
 }
+unpack() {
+  mkdir "$work/source" || return $?
+  tar -xzf "$source_archive" -C "$work/source" --strip-components=1 || return $?
+}
 setup() {
   export CC=/usr/bin/gcc-13 CXX=/usr/bin/g++-13
   export CFLAGS="-ffile-prefix-map=$work=. -fdebug-prefix-map=$work=. -fmacro-prefix-map=$work=."
   export CXXFLAGS="$CFLAGS"
-  (cd "$work/source" && ./meson.py setup "$work/build" -Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false -Dcpu-arch="$cpu" --prefix="$PREFIX") || return $?
-  python3 -c 'import json,sys; o={x["name"]: x["value"] for x in json.load(open(sys.argv[1]))}; want={"with-mpi": "disabled", "with-omp": True, "enable-tecio": False, "cpu-arch": sys.argv[2]}; got={k: o[k] for k in want}; print("OPTIONS:", got); sys.exit(got != want)' "$work/build/meson-info/intro-buildoptions.json" "$cpu" || return $?
+  (cd "$work/source" && ./meson.py setup "$work/build" -Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false -Denable-cgns=false -Dcpu-arch="$cpu" --prefix="$PREFIX") || return $?
+  python3 -c 'import json,sys; o={x["name"]: x["value"] for x in json.load(open(sys.argv[1]))}; want={"with-mpi": "disabled", "with-omp": True, "enable-tecio": False, "enable-cgns": False, "cpu-arch": sys.argv[2]}; got={k: o[k] for k in want}; print("OPTIONS:", got); sys.exit(got != want)' "$work/build/meson-info/intro-buildoptions.json" "$cpu" || return $?
 }
 install() {
   mkdir -p "$work/stage" || return $?
@@ -97,6 +115,9 @@ install() {
   if [[ ! -x $work/stage$PREFIX/bin/SU2_CFD || -L $work/stage$PREFIX/bin/SU2_CFD ]]; then
     fail 'SU2_CFD missing, not executable or a link'; return 1
   fi
+  # what only a git checkout or only the source archive has: both give the same archive
+  find "$work/stage" -type f -name .git -delete || return $?
+  find "$work/stage" -type f -empty -regextype posix-extended -path '*/bin/FADO/*' -regex '.*/[0-9a-f]{40}' -delete || return $?
   local links
   links=$(find "$work/stage" -type l -print) || return $?
   if [[ -n $links ]]; then fail "stage contains links: $links"; return 1; fi
@@ -114,6 +135,7 @@ package_json() {
   printf '}'
 }
 submodule_json() {
+  if [[ -n $source_archive ]]; then printf '{}'; return 0; fi
   local h p rest sep=; printf '{'
   while read -r h p rest; do
     h=${h#[+-]}; printf '%s%s:%s' "$sep" "$(json_string "$p")" "$(json_string "$h")"; sep=,
@@ -127,13 +149,18 @@ record() {
   archive_hash=$(sha "$work/$archive") || return $?
   binary_hash=$(sha "$work/stage$PREFIX/bin/SU2_CFD") || return $?
   size=$(stat -c %s "$work/$archive") || return $?
-  printf '{\n  "processor":%s,\n  "compiler":%s,\n  "c_compiler":%s,\n  "package_versions":%s,\n  "su2_commit":%s,\n  "testcases_commit":%s,\n  "submodules":%s,\n  "archive":%s,\n  "archive_sha256":%s,\n  "su2_cfd_sha256":%s,\n  "seconds":%s,\n  "size":%s\n}\n' \
+  printf '{\n  "processor":%s,\n  "compiler":%s,\n  "c_compiler":%s,\n  "package_versions":%s,\n  "su2_commit":%s,\n  "testcases_commit":%s,\n  "submodules":%s,\n  "archive":%s,\n  "archive_sha256":%s,\n  "su2_cfd_sha256":%s,\n  "seconds":%s,\n  "size":%s,\n  "runner_image":%s\n}\n' \
     "$(json_string "$processor")" "$(json_string "$cxx")" "$(json_string "$cc")" \
     "$(package_json)" "$(json_string "$SU2_COMMIT")" "$(json_string "$CASES_COMMIT")" "$(submodule_json)" \
-    "$(json_string "$archive")" "$(json_string "$archive_hash")" "$(json_string "$binary_hash")" "$SECONDS" "$size" > "$work/build.json.part" || return $?
+    "$(json_string "$archive")" "$(json_string "$archive_hash")" "$(json_string "$binary_hash")" "$SECONDS" "$size" \
+    "$(json_string "${ImageOS:-not recorded} ${ImageVersion:-not recorded}")" > "$work/build.json.part" || return $?
   mv "$work/build.json.part" "$work/build.json" || return $?
 }
 
+if [[ $work == packages ]]; then
+  step 'Ubuntu package pins' packages
+  exit 0
+fi
 step 'create work directory' mkdir -p "$work"
 for entry in source testcases build stage link.log build.json smoke.json; do
   if [[ -e $work/$entry || -L $work/$entry ]]; then fail "refusing existing $work/$entry; use a fresh workdir"; exit 2; fi
@@ -141,9 +168,13 @@ done
 archive=su2-8.5.0-omp-$processor.tar.gz
 if [[ -e $work/$archive || -L $work/$archive ]]; then fail "refusing existing $work/$archive"; exit 2; fi
 step 'Ubuntu package pins' packages
-step 'fetch and check SU2 and recursive submodules' fetch https://github.com/su2code/SU2.git "$SU2_COMMIT" "$work/source"
-step 'fetch and check pinned SU2 TestCases' fetch https://github.com/su2code/TestCases.git "$CASES_COMMIT" "$work/testcases"
-step 'configure SU2 with OpenMP and without MPI or TecIO' setup
+if [[ -n $source_archive ]]; then
+  step 'unpack the source archive' unpack
+else
+  step 'fetch and check SU2 and recursive submodules' fetch https://github.com/su2code/SU2.git "$SU2_COMMIT" "$work/source"
+  step 'fetch and check pinned SU2 TestCases' fetch https://github.com/su2code/TestCases.git "$CASES_COMMIT" "$work/testcases"
+fi
+step 'configure SU2 with OpenMP and without MPI, TecIO or CGNS' setup
 step 'install SU2 into DESTDIR' install
 step 'pack sorted names, fixed time and owner 0' pack
 step 'record build metadata' record

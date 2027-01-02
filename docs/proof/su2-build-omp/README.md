@@ -17,11 +17,13 @@ summary: "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, becau
 
 ParMETIS may not be passed on ([licence review](../../../tools/su2-release/LICENCE-REVIEW.md)). This recipe leaves it out.
 
-- `build.sh`: the [proven recipe](../su2-build/build.sh) with `-Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false`, no Open MPI packages, a verbose log and another archive name. Same SU2 commit, compiler and package pins. Processor levels are those of the proven build, never `native`: `x86-64` (every x64 processor) and `armv8-a`. No product case asks for a Tecplot file: `Su2CaseEmitter.cs:79` asks for `RESTART`, line 74 for CSV tables.
+- `build.sh`: the [proven recipe](../su2-build/build.sh) with `-Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false -Denable-cgns=false`, no Open MPI packages, a verbose log and another archive name. Same SU2 commit, compiler and package pins. Processor levels are those of the proven build, never `native`: `x86-64` (every x64 processor) and `armv8-a`. No product case asks for a Tecplot file: `Su2CaseEmitter.cs:79` asks for `RESTART`, line 74 for CSV tables.
 - `check_absent.py`: `ldd` and the symbol table of all five programs, their link lines, the built libraries, the compiled files and headers.
 - `smoke.py`: the same NACA0012 case with 1, 2, 4 and 8 threads (`-t`), each against the proven MPI lift 0.2997009949 within 0.01, with wall and processor seconds, peak memory and peak thread count.
 
-The workflow `.github/workflows/su2-build-omp.yml` runs on a push to `rehearsal/su2-omp*`. It builds twice, compares the bytes, keeps an archive only after `check_absent.py` passed, and makes a trial release set. None of this has run.
+The workflow `.github/workflows/su2-release.yml` is started by hand. It writes and scans the source archive, builds from the SU2 repositories, checks, builds again from the source archive with the network cut, compares the bytes, and writes a draft release once the hashes are pinned ([checks before publishing](before-publishing.md)).
+
+Run 53298703084 built the recipe **with CGNS** on both processors, twice each with equal bytes (x86_64 archive `211c6f0702eee70766b5793ebee8008f276d52ce58e21be6704e891179ef51bc`, aarch64 `22137d1e66549d0bd34b7d87e6b8088847b64511037ddaa31522b7aa26e9cad2`). The recipe has changed since, so these hashes are history and not pins. The changed recipe has not run.
 
 ## Input for Amendment 3: what says MPI or ranks
 

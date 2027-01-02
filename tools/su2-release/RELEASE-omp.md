@@ -4,7 +4,7 @@
 
 ## What it is
 
-SU2 is a flow solver. These are our builds of its source at commit `12eb826f049ef7f67df974dfcb44cf36ee07c0f8`. We changed nothing in that source. This build runs one process with several threads (`SU2_CFD -t 8 case.cfg`); it has no MPI and writes no Tecplot files. The builds are for the setup step of CFD-Workbench; others may use them under the licences below.
+SU2 is a flow solver. These are our builds of its source at commit `12eb826f049ef7f67df974dfcb44cf36ee07c0f8`. We changed nothing in that source. This build runs one process with several threads (`SU2_CFD -t 8 case.cfg`); it has no MPI, writes no Tecplot files and neither reads nor writes CGNS files (`MESH_FORMAT= SU2` only). The builds are for the setup step of CFD-Workbench; others may use them under the licences below.
 
 ## For which computers
 
@@ -25,6 +25,15 @@ Every line must say `OK`.
 
 SU2 is free software under the GNU Lesser General Public License, version 2.1 or later: `LICENSE-SU2.txt`. Other software is built into the programs; `THIRD-PARTY-LICENSES.txt` lists it with its terms.
 
-The source of these programs, with its submodules except the folders named in `SOURCE-LEFT-OUT.txt`, is `su2-8.5.0-source.tar.gz`. `build.sh` is the script that built the archives; `packages.txt` lists the Ubuntu packages that it pins.
+The source of these programs, with its submodules except the folders named in `SOURCE-LEFT-OUT.txt`, is `su2-8.5.0-source.tar.gz`. We changed no source file in it; each submodule folder also holds an empty file named after its commit, which tells SU2's own scripts not to download it. `build.sh` is the script that built the archives; `packages.txt` lists the Ubuntu packages that it pins.
+
+## Build it again
+
+On Ubuntu 24.04, with `build.sh` and the source archive in one folder:
+
+    bash build.sh packages
+    bash build.sh "$PWD/work" "$PWD/su2-8.5.0-source.tar.gz"
+
+The first line needs the network, the second does not. The archive appears in `work`; its SHA-256 is the one in `SHA256SUMS`.
 
 There is no warranty.

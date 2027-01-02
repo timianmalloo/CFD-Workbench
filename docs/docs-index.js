@@ -30080,6 +30080,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-before-publishing",
+      "path": "docs/proof/su2-build-omp/before-publishing.md",
+      "title": "SU2 release: the eight checks for the minute before publishing",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@timianmalloo",
+      "phase": "implementation",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "The eight things the Security lens wants seen before the SU2 draft release is published, each with its command. None has been run on a draft yet.",
+      "tags": [
+        "su2",
+        "release",
+        "licence",
+        "supply-chain"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-build-omp",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4dab8d272768eff3ac3af4e89df4612c6dce8d679cbad478b92a7570d091229d"
+    },
+    {
       "id": "proof-su2-build",
       "path": "docs/proof/su2-build/README.md",
       "title": "SU2 8.5.0: clean Linux build experiment on both processors",
@@ -30145,7 +30171,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5608faca4659804a83247e4c6f93c47b82408c672aadcbc2975b1a172b6d7d7c"
+      "sourceSha256": "8e48a9a003dbdfbb017b5e66a4fef4ef1ac9215b282278bc3396737bda2e5f5a"
     },
     {
       "id": "proof-su2-section-mesh",
@@ -39987,5 +40013,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "6bfd33b8f32871ad20777b90c23b5457f17906465ac4f0379de459f42f9c4c4c"
+  "graphSha256": "a59a88089bf6652f570fcded664479c5285ffd790fe325f7c3feb1e6f5bb8831"
 };

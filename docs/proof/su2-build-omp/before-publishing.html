@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Before Publishing</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from before-publishing.md</div><h1>Before publishing the SU2 draft release</h1>
+<p>The workflow <code>.github/workflows/su2-release.yml</code> writes a <strong>draft</strong> and publishes nothing. Publishing is a hand step, after all eight below. <code>TAG</code> is the draft&#x27;s tag (<code>su2-8.5.0-omp-&lt;run id&gt;</code>), <code>RUN</code> the run id, <code>LIST</code> the file of private words outside the repository. Run in the repository, in Git bash. <strong>No draft exists yet; none of these commands has been run on one.</strong></p>
+<h2>Before the draft can exist</h2>
+<ul><li>The repository secret <code>SU2_PRIVATE_WORDS</code> holds the list (a person with admin rights sets it).</li><li>The workflow file is on main: GitHub starts a <code>workflow_dispatch</code> workflow only from there.</li><li><strong>First run (trial):</strong> <code>gh workflow run su2-release.yml --ref main</code>. The pins are empty, so it builds, proves</li></ul>
+<p>the offline build and writes no set. Put <code>archive_sha256</code> and <code>su2_cfd_sha256</code> of both <code>build.json</code> prints into <code>tools/su2-release/pins-omp.json</code>, set <code>proven_run</code>, and join that change.</p>
+<ul><li><strong>Second run:</strong> the same command writes the draft.</li></ul>
+<h2>The eight</h2>
+<ol><li><strong>Amendment 3 is on main with the Security verdict.</strong></li></ol>
+<p><code>git fetch origin &amp;&amp; git show origin/main:docs/adr/0014-openfoam-wsl2-windows-nvidia.md | grep -n &quot;Amendment 3&quot;</code></p>
+<ol><li><strong>The archives and programs equal the pinned hashes.</strong></li></ol>
+<p><code>gh release download TAG -D .tmp-draft &amp;&amp; (cd .tmp-draft &amp;&amp; sha256sum *omp*.tar.gz) &amp;&amp; grep -A6 -E &#x27;&quot;(archives|su2_cfd_sha256)&quot;&#x27; tools/su2-release/pins-omp.json</code></p>
+<ol><li><strong>The offline source build is green on both processors, and what the source archive leaves out is named.</strong></li></ol>
+<p><code>gh run view RUN --log | grep &quot;OFFLINE:&quot;</code> (two lines), then <code>cat .tmp-draft/SOURCE-LEFT-OUT.txt</code></p>
+<ol><li><strong>The scan is green on every draft file.</strong></li></ol>
+<p><code>py -3.15 -I tools/su2-release/release.py scan --out .tmp-draft --private-words LIST</code></p>
+<ol><li><strong>The downloaded draft matches `SHA256SUMS`, with no extra file.</strong></li></ol>
+<p><code>(cd .tmp-draft &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; diff &lt;(ls | grep -v &#x27;^SHA256SUMS$&#x27;) &lt;(awk &#x27;{print $2}&#x27; SHA256SUMS | sort) &amp;&amp; echo NO-EXTRA-FILE)</code></p>
+<ol><li><strong>HDF5 is recorded and is not in the programs</strong> (<a href="../../../tools/su2-release/LICENCE-REVIEW.md">licence review</a>, &quot;CGNS and HDF5&quot;).</li></ol>
+<p><code>gh run view RUN --log | grep &quot;ABSENT: no MPI, METIS, ParMETIS, TecIO, CGNS or HDF5&quot;</code> (two lines)</p>
+<ol><li><strong>Immutable releases are on and the tag is new.</strong></li></ol>
+<p><code>gh api repos/{owner}/{repo}/immutable-releases</code> (must say enabled), then <code>git ls-remote --tags origin TAG</code> (must print nothing)</p>
+<ol><li><strong>Security has cleared this draft</strong>, by its tag and its <code>SHA256SUMS</code>.</li></ol>
+<p><code>gh release view TAG --json isDraft,tagName,assets</code> and <code>cat .tmp-draft/SHA256SUMS</code>; the written verdict names both.</p>
+<h2>What the scan does not do</h2>
+<p>It reads bytes and UTF-8 text. It does not read UTF-16 text, pictures, or text packed in a format other than tar, zip, gzip, xz and bzip2. A mail address or home path that the SU2 source itself holds is not a finding; a word of <code>LIST</code> always is, unless an <code>allow:</code> line covers it.</p>
+<p><strong>Residual risk</strong> (Security): whoever holds the maintainer&#x27;s account can change pin and release together.</p></main></body></html>

@@ -1,13 +1,16 @@
 """tools/su2-release/release.py on small made-up inputs."""
 
 import hashlib
+import gzip
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
 import unittest
+import zipfile
 
 HERE = Path(__file__).resolve().parents[1] / "tools" / "su2-release"
 spec = importlib.util.spec_from_file_location("su2_release", HERE / "release.py")
@@ -53,6 +56,24 @@ class Su2OmpProof(unittest.TestCase):
         self.assertIn("MACH_NUMBER= 0.8", config)
 
 
+def tar_gz(files):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return gzip.compress(out.getvalue(), mtime=0)
+
+
+def zipped(files):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as pack:
+        for name, data in files.items():
+            pack.writestr(name, data)
+    return out.getvalue()
+
+
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t.invalid",
                            "-c", "protocol.file.allow=always", "-c", "core.autocrlf=false",
@@ -81,20 +102,28 @@ class Su2Release(unittest.TestCase):
         git(self.source, "commit", "-qm", "sub")
         self.archives = top / "archives"
         self.archives.mkdir()
-        (self.archives / "one.tar.gz").write_bytes(b"archive")
+        self.archive = tar_gz({"./opt/x/bin/SU2_CFD": b"program"})
+        (self.archives / "one.tar.gz").write_bytes(self.archive)
         (top / "root").mkdir()
         script = b"PACKAGES=(\n  a=1 b=2\n)\n"
         (top / "root" / "build.sh").write_bytes(script)
         (top / "RELEASE.md").write_bytes(b"page\n")
         self.pins = {"version": "1", "commit": git(self.source, "rev-parse", "HEAD"),
-                     "archives": {"one.tar.gz": hashlib.sha256(b"archive").hexdigest()},
+                     "archives": {"one.tar.gz": hashlib.sha256(self.archive).hexdigest()},
+                     "su2_cfd_sha256": {"one.tar.gz": hashlib.sha256(b"program").hexdigest()},
                      "build_script": "build.sh", "build_script_sha256": hashlib.sha256(script).hexdigest()}
         self.parts = [{"name": "sub", "how": "static", "licence": "x",
                        "texts": [{"source": "ext/LICENSE"}, {"source": "a.c", "comment_with": "BSD"}]}]
 
-    def make(self, out="out", approval=None):
+    def words(self, text="zzprivatezz\n"):
+        path = self.top / "words.txt"
+        path.write_text(text, encoding="utf-8")
+        return release.private_words(path)
+
+    def make(self, out="out", approval=None, words=None):
         return release.make(self.archives, self.source, self.top / out, self.pins, self.parts,
-                            root=self.top / "root", template=self.top / "RELEASE.md", approval=approval)
+                            root=self.top / "root", template=self.top / "RELEASE.md", approval=approval,
+                            words=words or self.words())
 
     def refused(self, message, **kwargs):
         with self.assertRaisesRegex(release.Refusal, message):
@@ -167,11 +196,78 @@ class Su2Release(unittest.TestCase):
         self.pins["source_exclude"] = ["ex"]
         self.refused("nothing to leave out")
 
-    def test_hashes_fill_empty_pins_and_never_replace_one(self):
-        pins = {"archives": {"a": None, "b": "1"}}
-        self.assertEqual({"a": "2", "b": "1"}, release.filled(pins, "2  a\n3  b\n")["archives"])
-        with self.assertRaisesRegex(release.Refusal, "no SHA-256"):
-            release.filled(pins, "")
+    def test_a_missing_pin_writes_no_release_set(self):
+        for key in ("archives", "su2_cfd_sha256"):
+            kept = self.pins[key]
+            self.pins[key] = {"one.tar.gz": None}
+            self.refused("not pinned")
+            self.pins[key] = kept
+
+    def test_wrong_program_hash(self):
+        self.pins["su2_cfd_sha256"] = {"one.tar.gz": "0" * 64}
+        self.refused("SHA-256 differs: SU2_CFD")
+
+    def test_source_holds_the_markers_that_su2_reads_offline(self):
+        self.make()
+        oid = git(self.source / "ext", "rev-parse", "HEAD")
+        with tarfile.open(self.top / "out" / "su2-1-source.tar.gz") as tar:
+            self.assertIn(f"su2-1-source/ext/{oid}", tar.getnames())
+        self.pins["source_exclude"] = ["ext"]
+        self.parts[0]["texts"] = [{"source": "a.c", "comment_with": "BSD"}]
+        self.make("left")
+        with tarfile.open(self.top / "left" / "su2-1-source.tar.gz") as tar:
+            self.assertEqual([f"su2-1-source/ext/{oid}"], [n for n in tar.getnames() if "/ext/" in n])
+
+    def planted(self, files):
+        """The findings of a folder that holds these files, with one made-up private word."""
+        folder = self.top / "planted"
+        folder.mkdir(exist_ok=True)
+        for old in folder.iterdir():
+            old.unlink()
+        for name, data in files.items():
+            (folder / name).write_bytes(data)
+        return release.scan(folder, self.words("# ours\nzzprivatezz\n"))
+
+    def test_the_scan_finds_a_planted_word_in_each_container(self):
+        word = b"by ZZPrivateZZ here"
+        inner = zipped({"a/run.log": word})
+        for files in ({"page.md": word},
+                      {"b.tar.gz": tar_gz({"bin/SU2_CFD": b"\0" + word + b"\0"})},
+                      {"x-source.tar.gz": tar_gz({"ext/FADO/data.zip": inner})},
+                      {"b.tar.gz": tar_gz({"bin/FADO/data.zip": inner})},
+                      {"b.tar.gz": tar_gz({"zzprivatezz/empty": b""})},
+                      {"zzprivatezz.txt": b""}):
+            found = self.planted(files)
+            self.assertTrue(found, list(files))
+            self.assertNotIn("zzprivatezz", " ".join(found).lower())
+        self.assertFalse(self.planted({"page.md": b"nothing here, azzprivatezzb"}))
+
+    def test_the_scan_finds_mail_and_home_paths_that_the_source_does_not_hold(self):
+        mail, home = b"a.person@host.example", b"/home/somebody/x"
+        for text in (mail, home, b"C:" + b"\\Users" + b"\\somebody"):
+            self.assertTrue(self.planted({"b.tar.gz": tar_gz({"f": zipped({"g": text})})}), text)
+        upstream = tar_gz({"AUTHORS": mail + b" " + home})
+        self.assertFalse(self.planted({"x-source.tar.gz": upstream, "b.tar.gz": tar_gz({"f": mail + b"\n" + home})}))
+
+    def test_a_container_that_cannot_be_opened_is_a_finding_unless_the_source_holds_it(self):
+        broken = b"PK\x03\x04broken"
+        self.assertTrue(self.planted({"b.tar.gz": tar_gz({"d.zip": broken})}))
+        self.assertFalse(self.planted({"x-source.tar.gz": tar_gz({"d.zip": broken}), "b.tar.gz": tar_gz({"d.zip": broken})}))
+
+    def test_an_allowed_text_and_an_unusable_list(self):
+        words = self.words("ours\nallow: theirs and ours\n")
+        folder = self.top / "allowed"
+        folder.mkdir()
+        (folder / "f").write_bytes(b"theirs and ours")
+        self.assertFalse(release.scan(folder, words))
+        for text in ("", "# only a note\n", "ab\n"):
+            with self.assertRaises(release.Refusal):
+                self.words(text)
+        with self.assertRaisesRegex(release.Refusal, "outside the repository"):
+            release.private_words(HERE / "RELEASE.md")
+
+    def test_a_private_word_stops_make(self):
+        self.refused("private", words=self.words("sub terms\n"))
 
     def test_the_omp_variant_passes_and_pins_its_build_script(self):
         components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
@@ -182,6 +278,12 @@ class Su2Release(unittest.TestCase):
         recipe = release.text_bytes(HERE.parents[1] / pins["build_script"])
         self.assertEqual(pins["build_script_sha256"], hashlib.sha256(recipe).hexdigest())
         self.assertNotIn(b"-Dwith-mpi=enabled", recipe)
+        self.assertIn(b"-Denable-cgns=false", recipe)
+        self.assertFalse([p["name"] for p in kept if "CGNS" in p["name"]])
+        self.assertEqual(set(pins["archives"]), set(pins["su2_cfd_sha256"]))
+        check = proof("check_absent")
+        for folder in pins["source_exclude"]:
+            self.assertTrue(check.bad_paths(f"../source/{folder}/a.h"), folder)
 
     def test_the_committed_list_blocks_parmetis_and_has_its_texts(self):
         components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
