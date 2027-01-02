@@ -20,15 +20,16 @@ summary: >-
 
 # A third block layout for cut tips and rounded caps
 
-**Proposal.** Try A, a ring inside the tip end of M2. Keep the drawing. The recipes now turn into the tip,
-but a drawn wing or an import that fits a loft can still need the full cut face.
-[Strategy §2 and step 6](../proposals/mesh-strategy-openfoam-su2.md) is in scope again. Rulings 462 D2
-and 465 D1 bounded the earlier work to diagnosis and two mends. This proposal changes no verdict or default.
+**Read by Grok 4.7 on 2 January 2027.** Pass with conditions.<br>
+**Revised** the local inset limits, hollow stop, separate fault scores, cap node IDs and scope of each verdict.
+
+**Proposal.** Try ring A inside M2. Recipes now turn into the tip, but a drawn wing or an import that fits
+a loft can need the full cut face. Reopen [strategy §2 and step 6](../proposals/mesh-strategy-openfoam-su2.md) after
+Rulings 462 D2 and 465 D1 limited work to diagnosis and two mends. No verdict, default or drawing changes.
 
 ## Which drawings
 
-**Computed** from the 88 `family` rows of `docs/proof/foil-classes/classes.tsv` on `8w/joint-27`,
-using the first matching class in `docs/design/foil-classes.md` §§2–4 on that branch.
+**Computed** on `8w/joint-27` from 88 `family` rows in `docs/proof/foil-classes/classes.tsv` by first match in `docs/design/foil-classes.md` §§2–4.
 
 | Class | Frozen family | Pass today's gate / also within 0.3 mm at 1.40 µm |
 |---|---:|---:|
@@ -36,7 +37,7 @@ using the first matching class in `docs/design/foil-classes.md` §§2–4 on tha
 | 5, rounded cap after the earlier rules | 3 cap ratios | 3 / 0 |
 | Candidates | **19 of 88** | **13 / 0** |
 
-The count includes sharp corners and combined faults. It measures demand. A pass on one drawing cannot admit 19.
+The count includes sharp corners and combined faults. It measures demand. Each pass covers only the drawing tested.
 
 **Read.** [StructuredWingMesh.cs](../../src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs#L435-L448)
 relaxes steep rails. Lines 357–366 flatten the reference cap and 522–553 merge the forward seam into one pole.
@@ -46,9 +47,10 @@ front turn ([volume §§4, 12–13](../proof/closing-tip-mesh/volume.md)). Retun
 
 **Read, different drawings.** In `w9/m6-look:docs/proof/closing-tip-mesh/cut-tips-look.md` §§2–4,
 FOIL1 with Round tip bent one upper front quad 1.62 µm against a 1.40 µm first centre. Shorter cells cured it.
-On Bell at 14 mm with Round tip, lower lines crossed near the **aft** end at front 31. Stopping the stack
-early removed 89 inversions. The separate 16° wall corner 9 mm inboard still gave 73.1° non-orthogonality.
-Shortening the transition made it worse. Keep mend A and the layer part of B only, per Ruling 465.
+**Simpler control.** On Bell at 14 mm with Round tip, lower lines crossed at the aft hollow near front 31.
+Stopping the march (31 of 32 layers kept) cleared all 89 inversions. The 16° wall corner 9 mm inboard still
+gave 73.1° non-orthogonality, 8.1° over the trial limit. Shortening the transition made it worse. This control
+leaves the original Bell untested. Keep mend A and only the layer stop from mend B, per Ruling 465.
 
 ## Two layouts, looking in from the tip
 
@@ -59,10 +61,15 @@ three-cell lines Y from the skin core corners through S and T to the far field, 
 along the outside of S from root to root. No nose pole. Match every common edge by count and node ID.
 
 In plan, end straight rail cuts at the tangencies. Between them fan the cuts around the drawn corner.
-Turn the skin rows into Y before inward normals meet. For a 2 mm circular turn, stop the normal offsets
-at 1 mm, where the inner arc still has half the outer length. Beyond that, interpolate to the core.
-**Computed** for 12 equal cuts over 90°, the step is 7.5° and the chord misses by
-`2(1 − cos 3.75°) = 0.0043 mm`. This estimates plan error alone. Check both ends and both skins.
+**Computed.** Limit every skin and ring inset to half the local radius R. At d = R/2 the inner arc retains
+half its length. For front, rear and edge radii of 2, 1 and 0.040 mm, stop at 1, 0.5 and 0.020 mm respectively.
+At the [aft minimum](../proof/closing-tip-mesh/volume.md) 0.021/2 = 0.0105 mm. Use 0.009 mm to stay below 0.010 mm.
+Turn skin rows into Y and interpolate to the core. Twelve 7.5° cuts over the front quadrant miss by
+`2(1 − cos 3.75°) = 0.00428 mm` in plan alone. Check both ends and both skins.
+
+**Outward march.** Nominal depth `0.0028(1.18ⁿ − 1)/0.18` mm gives 2.215, 2.616 and 3.090 mm at fronts 30–32.
+If normals meet at 2.6 mm, front 31 would cross in this model. Test each actual front for crossing and mend B’s
+lean limit. End S everywhere at the preceding safe front. Reject inherited folds or insufficient layer coverage.
 
 ### A. Give the face its own ring
 
@@ -117,16 +124,15 @@ and A adds 109,056. At c = 240 (about 69 mm) B costs 13.68 M and A adds 290,816.
 change both counts. An extra chord cut propagates to the root and costs B another 39,250 cells.
 
 **Choose A.** It keeps the [whole lens border](../proof/closing-tip-mesh/first-slice.md) for a small local increment.
-For a cap, map the ring onto the join and the centre onto the actual semi-ellipse with
-[TipCapMath](../../src/CfdWorkbench.Core/TipCapMath.cs#L36-L55). Cross the ends with patches instead of
-coincident angular samples. A fails its premise if the ring cannot fit, its lines cross in the hollow,
-the inboard Y still leans too far, or the slab merely carries the fold outboard.
+Map the cap ring to the join and its centre to the [semi-ellipse](../../src/CfdWorkbench.Core/TipCapMath.cs#L36-L55).
+Bridge nose and aft ends with quad patches. On each front k reuse the adjoining `ring[i,k]` and `centre[j,k]`
+node IDs along patch borders. Share one ID per corner. Each shared face uses the same four distinct IDs in
+reverse order through S and B for SU2. Reject a collapsed fan, coincident copies or a ring that cannot fit.
 
 ## Trial fixed before meshing
-**Proposed stop.** Three working days from start or four mesh attempts total, whichever comes first.
-One pass in table order, one build per row including refusals, no tuning, retries, solver runs or switch to B.
-Stop immediately on a failed or changed control. Otherwise record each failure and continue within budget. Missing rows
-admit nothing. All three targets must hold to claim both classes were demonstrated.
+**Stop** at three working days or four attempts, whichever comes first. Build once per row in order. Refusals
+count. No tuning, retries, solves or switch to B. Stop on a failed or changed base. Otherwise log failures and
+continue within budget. Missing rows admit nothing. Passes cover only the tested drawings and settings.
 
 | [Frozen row](../proof/wing-family/table.tsv) | Question | Read at 1.40 µm, today's angle / surface error |
 |---|---|---|
@@ -134,6 +140,12 @@ admit nothing. All three targets must hold to claim both classes were demonstrat
 | `radius2`, class 4 | Does the face keep the 2 mm front and 1 mm rear corners? | 63.53° / 0.664 mm |
 | `recipe-Bell`, class 4, also thin | Does the original 21.14 mm flat face survive both turns? | 71.20° / 0.661 mm |
 | `cap1`, class 5 | Is the 4.32 mm bulge present? | 64.52° / 4.320 mm |
+
+**Score four sites separately per target.** Any gate miss fails the row. Blame the ring only if the fault starts there.
+- **Aft hollow** — first unsafe front, layers kept, inversions and any folds carried into outer blocks.
+- **Nose** — peak non-orthogonality and location. Original Bell reached 71.20° beside the C-grid pole, 17.39 mm outboard.
+- **Inboard Y** — least wall angle and peak non-orthogonality. Modified Bell gave 16° and 73.1°.
+- **Ring** — fit, shared IDs, first folded face and peak non-orthogonality through S and B.
 
 **Hold rule** from M1 §13 and Rulings 457 D3–4 and 465 D1. Pin inputs, parent control and revision first.
 Use a 1.40 µm first centre and 3° wake. Require exit 0 and GREEN for A, no folded cell, bad face tet or open seam, non-orthogonality
