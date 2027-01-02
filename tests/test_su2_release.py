@@ -266,6 +266,47 @@ class Su2Release(unittest.TestCase):
         with self.assertRaisesRegex(release.Refusal, "outside the repository"):
             release.private_words(HERE / "RELEASE.md")
 
+    def test_without_a_list_the_general_patterns_alone(self):
+        folder = self.top / "general"
+        folder.mkdir()
+        (folder / "f").write_bytes(b"zzprivatezz a.person@host.example /home/somebody/x")
+        found = release.scan(folder, release.private_words(None), machine=("nobodyhere", "nohost"))
+        self.assertEqual(2, len(found), found)
+        (folder / "f").write_bytes(b"built by zzuser on ZZHOST")
+        found = release.scan(folder, release.private_words(None), machine=("zzuser", "zzhost.example"))
+        self.assertEqual(2, len(found), found)
+        self.assertNotIn("zzuser", " ".join(found))
+        (folder / "x-source.tar.gz").write_bytes(tar_gz({"a": b"zzuser zzhost"}))
+        self.assertFalse(release.scan(folder, release.private_words(None), machine=("zzuser", "zzhost")))
+
+    def test_a_receipt_only_after_a_clean_scan_with_words(self):
+        folder, note = self.top / "draft", self.top / "receipt.txt"
+        folder.mkdir()
+        (folder / "f").write_bytes(b"clean")
+        with self.assertRaisesRegex(release.Refusal, "needs the list"):
+            release.receipt(folder, note, release.private_words(None))
+        with self.assertRaisesRegex(release.Refusal, "outside the draft"):
+            release.receipt(folder, folder / "r", self.words())
+        release.receipt(folder, note, self.words())
+        lines = note.read_text().splitlines()
+        self.assertIn(f"{hashlib.sha256(b'clean').hexdigest()}  f", lines)
+        self.assertIn("# findings: 0", lines)
+        self.assertTrue([x for x in lines if x.startswith("# date: 2")])
+        note.unlink()
+        (folder / "f").write_bytes(b"zzprivatezz")
+        with self.assertRaisesRegex(release.Refusal, "private"):
+            release.receipt(folder, note, self.words())
+        self.assertFalse(note.exists())
+
+    def test_source_writes_the_set_without_archives_and_sums(self):
+        names = release.source_only(self.source, self.top / "src", self.pins, self.parts, release.private_words(None),
+                                    root=self.top / "root", template=self.top / "RELEASE.md")
+        self.assertEqual(sorted(names), sorted(p.name for p in (self.top / "src").iterdir()))
+        self.assertIn("su2-1-source.tar.gz", names)
+        self.assertIn("THIRD-PARTY-LICENSES.txt", names)
+        self.assertNotIn("one.tar.gz", names)
+        self.assertNotIn("SHA256SUMS", names)
+
     def test_a_private_word_stops_make(self):
         self.refused("private", words=self.words("sub terms\n"))
 

@@ -2,22 +2,26 @@
 """Make the file set of an SU2 release. Publishes nothing.
 
   python release.py gate [--variant omp]
-  python release.py source --source SU2_CHECKOUT --out DIR --private-words LIST [--variant omp]
-  python release.py make --archives DIR --source SU2_CHECKOUT --out DIR --private-words LIST [--variant omp]
-  python release.py scan --out DIR --private-words LIST
+  python release.py source --source SU2_CHECKOUT --out DIR [--words LIST] [--variant omp]
+  python release.py make --archives DIR --source SU2_CHECKOUT --out DIR [--words LIST] [--variant omp]
+  python release.py scan --out DIR [--words LIST [--receipt FILE]]
 
 --variant omp reads pins-omp.json: the build without MPI and CGNS. A part with "not_in" that names the variant
 is left out of the notices; source_exclude of the pins is left out of the source archive, with a note in the set.
 make refuses while a hash of an archive or of its SU2_CFD is not pinned: the hashes never come from the files
-that it judges. source writes the source archive alone and scans it.
+that it judges. source writes the set without the binary archives and SHA256SUMS, and scans it.
 
 The source archive holds, in each submodule folder, an empty file with the name of the commit. SU2's own
 preconfigure (meson_scripts/init.py) takes that as "already here" and downloads nothing.
 
-LIST is a file outside the repository: one private word on each line (3 characters or more, matched as a whole
+Every file is scanned, also inside tar, zip and compressed members, for mail addresses, home paths and the user
+and host name of the machine that runs the scan; these are findings unless the source archive of the same folder
+holds the same text (then it is the SU2 project's, not ours).
+
+The person's own words never leave their computer. --words LIST adds them; LIST is a file outside the repository: one private word on each line (3 characters or more, matched as a whole
 word, case ignored), "# " notes, and "allow: TEXT" for a text that may hold a word. No word is ever printed.
-Every file is scanned, also inside tar, zip and compressed members. Mail addresses and home paths are findings
-too, unless the source archive of the same folder holds the same text: then it is the SU2 project's, not ours.
+--receipt FILE writes, after a scan with words and no finding, the date and the hash list of the scanned folder.
+No release is published without it (docs/proof/su2-build-omp/before-publishing.md).
 
 DIR of --archives holds exactly the two archives of the pins. --out must not exist or be empty.
 A component marked "blocked" in components.json stops gate and make, unless the written approval of its
@@ -27,6 +31,8 @@ The same input gives the same bytes on the same Python and zlib.
 
 import argparse
 import bz2
+import datetime
+import getpass
 import gzip
 import hashlib
 import io
@@ -35,6 +41,7 @@ import lzma
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -178,8 +185,14 @@ def in_variant(components, variant):
     return [p for p in components if variant not in p.get("not_in", [])]
 
 
+def whole_word(word):
+    return re.compile(rb"(?<![A-Za-z0-9])" + re.escape(word.encode()) + rb"(?![A-Za-z0-9])", re.I)
+
+
 def private_words(path):
-    """(patterns of the words, allowed texts) of a list that lies outside the repository."""
+    """(patterns of the words, allowed texts) of a list that lies outside the repository; none without a list."""
+    if path is None:
+        return [], []
     path = Path(path).resolve()
     if path.is_relative_to(ROOT):
         raise Refusal("the list of private words must lie outside the repository")
@@ -191,7 +204,7 @@ def private_words(path):
         elif line and not line.startswith("#"):
             if len(line) < 3:
                 raise Refusal("a private word has fewer than 3 characters")
-            words.append(re.compile(rb"(?<![A-Za-z0-9])" + re.escape(line.encode()) + rb"(?![A-Za-z0-9])", re.I))
+            words.append(whole_word(line))
     if not words:
         raise Refusal("the list of private words holds no word")
     return words, [x for x in allowed if x]
@@ -229,14 +242,17 @@ def contents(label, data, depth=0):
     yield label, data, True
 
 
-def scan(folder, private):
+def scan(folder, private, machine=None):
     """Findings in every file of the folder, without the words themselves."""
     words, allowed = private
     upstream, found = set(), []
+    machine = machine or (getpass.getuser(), socket.gethostname())
+    own = [(kind, whole_word(name)) for kind, name in zip(("user name", "host name"),
+                                                           (machine[0], machine[1].split(".")[0])) if len(name) >= 3]
 
     def shown(label):
         raw = label.encode(errors="replace")
-        for word in words:
+        for word in [*words, *(pattern for _, pattern in own)]:
             raw = word.sub(b"***", raw)
         return raw.decode(errors="replace")
 
@@ -251,6 +267,7 @@ def scan(folder, private):
                       for n, word in enumerate(words, 1) if word.search(checked) or word.search(label.encode())]
             general = [("mail address", m) for m in (MAIL.findall(data) if b"@" in data else [])]
             general += [("home path", m) for m in HOME.findall(data)]
+            general += [(kind, m.lower()) for kind, pattern in own for m in pattern.findall(data)]
             if not opened:
                 general.append(("container that cannot be opened", hashlib.sha256(data).digest()))
             if source:
@@ -258,6 +275,19 @@ def scan(folder, private):
             else:
                 found += sorted({f"{kind} in {shown(label)}" for kind, m in general if m not in upstream})
     return found
+
+
+def receipt(folder, target, private):
+    """The note that the publication needs: written only after a scan with the person's words and no finding."""
+    if not private[0]:
+        raise Refusal("a receipt needs the list of private words")
+    if Path(target).resolve().is_relative_to(Path(folder).resolve()):
+        raise Refusal("the receipt must lie outside the draft folder")
+    Path(target).unlink(missing_ok=True)
+    require_clean(folder, private)
+    lines = ["# SU2 draft: scan with the private words", f"# date: {datetime.date.today().isoformat()}", "# findings: 0",
+             *(f"{sha256(p)}  {p.name}" for p in sorted(Path(folder).iterdir()))]
+    Path(target).write_bytes("".join(line + "\n" for line in lines).encode())
 
 
 def require_clean(folder, private):
@@ -308,6 +338,22 @@ def make(archives, source, out, pins, components, words, root=ROOT, template=HER
             raise Refusal(f"SHA-256 differs: {name}")
         if program_sha256(archives / name) != pins["su2_cfd_sha256"][name]:
             raise Refusal(f"SHA-256 differs: SU2_CFD in {name}")
+    top = f"su2-{pins['version']}-source"
+    made = write_set(source, out, pins, components, root, template, approval if needs_approval else None)
+    for name in pins["archives"]:
+        shutil.copyfile(archives / name, out / name)
+
+    named = sorted([*made, *pins["archives"]])
+    found = sorted(p.name for p in out.iterdir())
+    if found != named:
+        raise Refusal(f"files that nobody named: {sorted(set(found) ^ set(named))}")
+    require_clean(out, words)
+    (out / "SHA256SUMS").write_bytes("".join(f"{sha256(out / n)}  {n}\n" for n in named).encode())
+    return [*named, "SHA256SUMS"]
+
+
+def write_set(source, out, pins, components, root, template, approval):
+    """Write the texts and the source archive; return their names."""
     script = text_bytes(root / pins["build_script"])
     if hashlib.sha256(script).hexdigest() != pins["build_script_sha256"]:
         raise Refusal("SHA-256 differs: the build script is not the one of the proven run")
@@ -335,7 +381,7 @@ def make(archives, source, out, pins, components, words, root=ROOT, template=HER
             made["SOURCE-LEFT-OUT.txt"] = ("These folders of the SU2 source tree are not in the source archive (a submodule folder holds only the empty "
                                            "file named after its commit). Nothing of them is compiled into the programs.\n"
                                            + "".join(f"{p}\n" for p in pins["source_exclude"])).encode()
-        if needs_approval:
+        if approval:
             made["parmetis-approval.txt"] = text_bytes(approval)
         out.mkdir(parents=True, exist_ok=True)
         for name, data in made.items():
@@ -343,31 +389,14 @@ def make(archives, source, out, pins, components, words, root=ROOT, template=HER
         write_source(out / f"{top}.tar.gz", files, blobs, top, markers)
     finally:
         blobs.close()
-    for name in pins["archives"]:
-        shutil.copyfile(archives / name, out / name)
+    return [*made, f"{top}.tar.gz"]
 
-    named = sorted([*made, f"{top}.tar.gz", *pins["archives"]])
-    found = sorted(p.name for p in out.iterdir())
-    if found != named:
-        raise Refusal(f"files that nobody named: {sorted(set(found) ^ set(named))}")
+
+def source_only(source, out, pins, components, words, root=ROOT, template=HERE / "RELEASE.md", approval=None):
+    needs_approval = gate(components, approval)
+    names = write_set(source, out, pins, components, root, template, approval if needs_approval else None)
     require_clean(out, words)
-    (out / "SHA256SUMS").write_bytes("".join(f"{sha256(out / n)}  {n}\n" for n in named).encode())
-    return [*named, "SHA256SUMS"]
-
-
-def source_only(source, out, pins, words):
-    if out.exists() and any(out.iterdir()):
-        raise Refusal("the output folder is not empty")
-    blobs = Blobs()
-    try:
-        files, markers = source_files(source, pins)
-        out.mkdir(parents=True, exist_ok=True)
-        top = f"su2-{pins['version']}-source"
-        write_source(out / f"{top}.tar.gz", files, blobs, top, markers)
-    finally:
-        blobs.close()
-    require_clean(out, words)
-    return [f"{top}.tar.gz"]
+    return names
 
 
 def main(argv=None):
@@ -377,14 +406,14 @@ def main(argv=None):
     parser.add_argument("--source", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--variant", choices=["omp"])
-    parser.add_argument("--private-words", type=Path)
+    parser.add_argument("--words", type=Path)
+    parser.add_argument("--receipt", type=Path)
     args = parser.parse_args(argv)
     suffix = f"-{args.variant}" if args.variant else ""
     pins = json.loads((HERE / f"pins{suffix}.json").read_text(encoding="utf-8"))
     components = in_variant(json.loads((HERE / "components.json").read_text(encoding="utf-8")), args.variant)
     approval = HERE / "parmetis-approval.txt"
-    needed = {"gate": [], "source": ["source", "out", "private_words"],
-              "make": ["archives", "source", "out", "private_words"], "scan": ["out", "private_words"]}[args.command]
+    needed = {"gate": [], "source": ["source", "out"], "make": ["archives", "source", "out"], "scan": ["out"]}[args.command]
     if not all(getattr(args, name) for name in needed):
         parser.error(f"{args.command} needs " + ", ".join("--" + n.replace("_", "-") for n in needed))
     try:
@@ -392,12 +421,16 @@ def main(argv=None):
             gate(components, approval)
             print("gate: passed")
             return 0
-        words = private_words(args.private_words)
+        words = private_words(args.words)
         if args.command == "scan":
-            require_clean(args.out, words)
-            print("scan: no finding")
+            if args.receipt:
+                receipt(args.out, args.receipt, words)
+            else:
+                require_clean(args.out, words)
+            print("scan: no finding" + ("" if words[0] else " (general patterns only, not the private words)"))
         elif args.command == "source":
-            print(*source_only(args.source, args.out, pins, words), sep="\n")
+            print(*source_only(args.source, args.out, pins, components, words,
+                               template=HERE / f"RELEASE{suffix}.md", approval=approval), sep="\n")
         else:
             print(*make(args.archives, args.source, args.out, pins, components, words,
                         template=HERE / f"RELEASE{suffix}.md", approval=approval), sep="\n")

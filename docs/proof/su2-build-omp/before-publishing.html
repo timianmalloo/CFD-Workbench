@@ -23,9 +23,9 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 .source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
 @media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
 </style></head><body><main><div class="source">Rendered from before-publishing.md</div><h1>Before publishing the SU2 draft release</h1>
-<p>The workflow <code>.github/workflows/su2-release.yml</code> writes a <strong>draft</strong> and publishes nothing. Publishing is a hand step, after all eight below. <code>TAG</code> is the draft&#x27;s tag (<code>su2-8.5.0-omp-&lt;run id&gt;</code>), <code>RUN</code> the run id, <code>LIST</code> the file of private words outside the repository. Run in the repository, in Git bash. <strong>No draft exists yet; none of these commands has been run on one.</strong></p>
+<p>The workflow <code>.github/workflows/su2-release.yml</code> writes a <strong>draft</strong> and publishes nothing. Publishing is a hand step, after all eight below. <code>TAG</code> is the draft&#x27;s tag (<code>su2-8.5.0-omp-&lt;run id&gt;</code>), <code>RUN</code> the run id, <code>LIST</code> the file of private words outside the repository (one word of 3 characters or more on each line; it stays on this computer and is never put on GitHub), <code>RECEIPT</code> a file outside the repository and outside <code>.tmp-draft</code>. Run in the repository, in Git bash. <strong>No draft exists yet; none of these commands has been run on one.</strong></p>
 <h2>Before the draft can exist</h2>
-<ul><li>The repository secret <code>SU2_PRIVATE_WORDS</code> holds the list (a person with admin rights sets it).</li><li>The workflow file is on main: GitHub starts a <code>workflow_dispatch</code> workflow only from there.</li><li><strong>First run (trial):</strong> <code>gh workflow run su2-release.yml --ref main</code>. The pins are empty, so it builds, proves</li></ul>
+<ul><li>The workflow file is on main: GitHub starts a <code>workflow_dispatch</code> workflow only from there.</li><li><strong>First run (trial):</strong> <code>gh workflow run su2-release.yml --ref main</code>. The pins are empty, so it builds, proves</li></ul>
 <p>the offline build and writes no set. Put <code>archive_sha256</code> and <code>su2_cfd_sha256</code> of both <code>build.json</code> prints into <code>tools/su2-release/pins-omp.json</code>, set <code>proven_run</code>, and join that change.</p>
 <ul><li><strong>Second run:</strong> the same command writes the draft.</li></ul>
 <h2>The eight</h2>
@@ -35,8 +35,8 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 <p><code>gh release download TAG -D .tmp-draft &amp;&amp; (cd .tmp-draft &amp;&amp; sha256sum *omp*.tar.gz) &amp;&amp; grep -A6 -E &#x27;&quot;(archives|su2_cfd_sha256)&quot;&#x27; tools/su2-release/pins-omp.json</code></p>
 <ol><li><strong>The offline source build is green on both processors, and what the source archive leaves out is named.</strong></li></ol>
 <p><code>gh run view RUN --log | grep &quot;OFFLINE:&quot;</code> (two lines), then <code>cat .tmp-draft/SOURCE-LEFT-OUT.txt</code></p>
-<ol><li><strong>The scan is green on every draft file.</strong></li></ol>
-<p><code>py -3.15 -I tools/su2-release/release.py scan --out .tmp-draft --private-words LIST</code></p>
+<ol><li><strong>The scan with the private words is green on every file of the downloaded draft.</strong> The workflow scanned with</li></ol>
+<p>general patterns only. <code>py -3.15 -I tools/su2-release/release.py scan --out .tmp-draft --words LIST --receipt RECEIPT</code> <strong>Do not publish while `RECEIPT` is missing.</strong> It holds the hash list of the draft, the date and <code>findings: 0</code>, and counts for these files only: <code>diff &lt;(grep -v &#x27;^#&#x27; RECEIPT) &lt;(cd .tmp-draft &amp;&amp; sha256sum * | sed &#x27;s/ \*/  /&#x27;) &amp;&amp; grep &#x27;findings: 0&#x27; RECEIPT</code></p>
 <ol><li><strong>The downloaded draft matches `SHA256SUMS`, with no extra file.</strong></li></ol>
 <p><code>(cd .tmp-draft &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; diff &lt;(ls | grep -v &#x27;^SHA256SUMS$&#x27;) &lt;(awk &#x27;{print $2}&#x27; SHA256SUMS | sort) &amp;&amp; echo NO-EXTRA-FILE)</code></p>
 <ol><li><strong>HDF5 is recorded and is not in the programs</strong> (<a href="../../../tools/su2-release/LICENCE-REVIEW.md">licence review</a>, &quot;CGNS and HDF5&quot;).</li></ol>
@@ -46,5 +46,5 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 <ol><li><strong>Security has cleared this draft</strong>, by its tag and its <code>SHA256SUMS</code>.</li></ol>
 <p><code>gh release view TAG --json isDraft,tagName,assets</code> and <code>cat .tmp-draft/SHA256SUMS</code>; the written verdict names both.</p>
 <h2>What the scan does not do</h2>
-<p>It reads bytes and UTF-8 text. It does not read UTF-16 text, pictures, or text packed in a format other than tar, zip, gzip, xz and bzip2. A mail address or home path that the SU2 source itself holds is not a finding; a word of <code>LIST</code> always is, unless an <code>allow:</code> line covers it.</p>
+<p>It finds the words of <code>LIST</code>, mail addresses, home paths, and the user and host name of the computer that scans. It reads bytes and UTF-8 text. It does not read UTF-16 text, pictures, or text packed in a format other than tar, zip, gzip, xz and bzip2. A mail address, home path, user or host name that the SU2 source itself holds is not a finding; a word of <code>LIST</code> always is, unless an <code>allow:</code> line covers it.</p>
 <p><strong>Residual risk</strong> (Security): whoever holds the maintainer&#x27;s account can change pin and release together.</p></main></body></html>

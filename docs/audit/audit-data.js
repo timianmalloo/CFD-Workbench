@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T14:02:40Z",
+  "generated": "2027-01-02T14:18:47Z",
   "audit": [
     {
       "actor": null,
@@ -64325,6 +64325,25 @@ window.AUDIT_DATA = {
       "done_when": "tests and check-docs green, committed, nothing published",
       "started_at": "2027-01-02T13:29:32Z",
       "duration_seconds": 1987.0
+    },
+    {
+      "id": "al-01MBBC8VS8NP331VXSPMP04SR2",
+      "shortname": "su2-release-words-local",
+      "datetime": "2027-01-02T14:18:47Z",
+      "session": "su2-release2",
+      "prompt": "Coordinator: the private words stay on the laptop; the workflow scans with general patterns only; publication needs a scan receipt; write an uncommitted trial workflow; parse the YAML.",
+      "summary": "release.py --words optional, receipt after a clean scan, workflow without the secret, trial workflow in .tmp-cfd",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Private words never reach GitHub and the trial can run before main",
+      "done_when": "tests green, YAML parsed, committed",
+      "started_at": "2027-01-02T14:03:35Z",
+      "duration_seconds": 912.0
     }
   ],
   "changes": [
