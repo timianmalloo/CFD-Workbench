@@ -25,6 +25,30 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_HandInstalledDistro_UsedReadOnly_NeverChanged", HandInstalledUsedReadOnly);
         Check("SetupExecutor_Stub_LowDisk_RefusedBeforeTheDownload", LowDiskRefused);
         Check("SetupExecutor_Stub_WslNotEnabled_OneElevatedStep_RestartThenResume", WslNotEnabledPlan);
+        Check("SetupExecutor_Stub_WslDefaultVersionOneOrUnknown_NoPrompt_Ready_OnlyWithAVersion2Linux", DefaultVersionDoesNotCount);
+        Check("SetupExecutor_Stub_StatusSaysOnBeforeTheRestart_NothingDownloaded_UntilWindowsRestarted", NotReadyBeforeTheRestart);
+        Check("SetupExecutor_Stub_RestartedAndWslStillOff_StepOneAgain_NotAnotherRestart", RestartedAndStillOff);
+        Check("SetupExecutor_Stub_VirtualMachineServiceAbsent_TurnedOnBeforeTheDownload", VirtualMachineServiceAbsent);
+        Check("SetupExecutor_Stub_WslBlockedByTheOrganisation_SaysSoBeforeThePrompt_AndNamesNoOtherSolver", BlockedByOrganisation);
+        Check("SetupExecutor_Stub_WslDoesNotAnswer_NoPrompt_SaysSo_AndReadyIsKept", SilentWsl);
+        Check("SetupExecutor_Stub_InterruptedPackages_RepairedOnce_LockedAndBrokenNamed", InstallHeals);
+        Check("SetupExecutor_Stub_WatchedRun_NoClockEndsAWait_LockIsSaid_StopEndsIt", WatchedWaits);
+        Check("SetupExecutor_Stub_LinuxReplacedInTheSameFolder_NeverRemovedNorUsed", ReplacedInTheSameFolder);
+        Check("SetupExecutor_Stub_Removal_LeavesAFolderThatHoldsAnythingElse", ForeignFilesStay);
+        Check("SetupExecutor_Stub_StoppedAfterTheMark_IsProvenAndMadeAgain", StoppedAfterTheMark);
+        Check("SetupExecutor_Stub_LinuxOfAnOlderApp_IsUsedButNeverWrittenNorRemoved", OlderLinuxWithoutMark);
+        Check("SetupExecutor_Stub_OldImportReplacedByHand_NothingIsWrittenIntoIt", OldImportReplacedByHand);
+        Check("SetupExecutor_Stub_CopyOfSetupsLinux_IsNeverSetups", CopyIsNeverSetups);
+        Check("SetupExecutor_Stub_ReplacedBetweenTwoCommands_IsNeitherMarkedNorWrittenNorRemoved", ReplacedBetweenCommands);
+        Check("SetupExecutor_Stub_MarkCannotBeRead_IsItsOwnCause", MarkCannotBeRead);
+        Check("SetupExecutor_Stub_EveryImport_RecordsHowLongItsIdWasUnread", ImportRecordsTheUnreadTime);
+        Check("SetupExecutor_Stub_LinuxReplacedBetweenTwoLooks_OldTestsDropped_TestedAgain", ReplacedBetweenLooks);
+        Check("SetupExecutor_Stub_RunAll_LinuxReplacedBetweenStartAndTest_IsNotReady", ReplacedBetweenStartAndTest);
+        Check("SetupExecutor_Stub_EveryReaderOfTheRecord_FourRegistrations", EveryReaderFourRegistrations);
+        Check("SetupExecutor_Stub_StopIsLookedAtBeforeEveryStep", StopBeforeEveryStep);
+        Check("SetupExecutor_Stub_WatchedRemoval_SaysThatItCannotBeStopped", WatchedRemoval);
+        Check("SetupExecutor_Stub_IndexNotReached_IsANetworkFault_NotAVersionGone", IndexNotReached);
+        Check("SetupExecutor_Stub_KeptImageAndLittleDisk_RefusedBeforeTheImport", KeptImageLittleDisk);
         Check("SetupExecutor_EveryCatalogueStep_HasAnExecutorPath_AndEveryAdapterACaller", EveryStepHasAnExecutorPath);
         Check("SetupExecutor_TypedCommands_ShownEqualsRun_SigningKeyFingerprint", TypedCommandsAndKey);
         Check("SetupExecutor_ServiceForACheck_HasNoRealActions", ServiceForACheckHasNoRealActions);
@@ -36,7 +60,10 @@ internal static class SetupExecutorTests
         Check("SetupExecutor_Stub_FactsAndReports_HoldNoLocalPath", NoLocalPathInFacts);
         Check("SetupExecutor_Stub_PackageCheck_ReadOnly_MatchesThePinsOrSaysWhich", PackageCheckReadOnly);
         if (OperatingSystem.IsWindows())
+        {
             Check("SetupExecutor_RealActions_OtherDistro_OnlyReadOnlyRootCommands", OtherDistroReadOnly);
+            Check("SetupExecutor_RealActions_RemovalOfAnUnprovenRegistration_StartsNothing", RealRemovalNeedsTheRegistration);
+        }
         SetupExecutorLiveProof.Run();
     }
 
@@ -65,8 +92,8 @@ internal static class SetupExecutorTests
                 $"{id}: terminal fact with time and message ({terminal.Outcome}, {terminal.DurationMs}, '{terminal.Message}')");
         }
         Equal(0, StepSelector.FindOpenAttempts(t.Store.ReadAll()).Count, "no attempt left open");
-        Require(StepSelector.IsReady(t.Route, t.Store.ReadAll()), "Ready derives from the executor's checks");
-        Equal(SetupScreenKind.Ready, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+        Require(StepSelector.IsReady(t.Route, t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World)), "Ready derives from the executor's checks");
+        Equal(SetupScreenKind.Ready, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").Screen);
         Equal(Scratch, string.Join(",", t.World.DistroNames()), "the one distro made is the target");
         Equal(false, File.Exists(t.CachedImage), "the cached image goes once setup is complete");
         Equal(0, t.World.ElevationCalls, "nothing elevated when WSL is on");
@@ -99,6 +126,14 @@ internal static class SetupExecutorTests
 
             t.World.StopAfter = null;
             var resumed = new SetupExecutor(store, t.World, t.Options).RunAsync("sess-2", _ => true).GetAwaiter().GetResult();
+            if (stop == "wsl.base.import")
+            {
+                // Killed inside WSL's own import, before setup's mark: nobody can prove whose that Linux is, so it stays and the person is told.
+                Equal("wsl.not-proven", resumed.Last!.CauseCode, Lines(resumed));
+                Equal(SetupRunCopy.NotProven(Scratch), resumed.Last.Message);
+                Equal(0, t.World.Unregistered.Count, "nothing is removed without its proof");
+                continue;
+            }
             Equal(SetupRunOutcome.Ready, resumed.Outcome, stop + ": " + Lines(resumed));
             Require(store.ReadAll().Any(f => f.Step is { Outcome: StepOutcome.Interrupted } s && s.StepId == stop), $"{stop}: closed as Interrupted on resume");
 
@@ -116,7 +151,7 @@ internal static class SetupExecutorTests
             Equal(want, again.Outcome, $"{stop}: {again.Message}");
             Equal(1, t.World.Calls.Count(c => c.StartsWith("download ", StringComparison.Ordinal)), $"{stop}: downloaded once");
             Require(t.World.Unregistered.All(n => n == Scratch), $"{stop}: only the target was ever removed: {string.Join(",", t.World.Unregistered)}");
-            Equal(stop == "wsl.base.import" ? 1 : 0, t.World.Unregistered.Count, $"{stop}: a half-made import is removed and made again");
+            Equal(0, t.World.Unregistered.Count, $"{stop}: nothing was removed");
             Equal(Scratch, string.Join(",", t.World.DistroNames()), $"{stop}: one distro at the end");
         }
     }
@@ -141,7 +176,7 @@ internal static class SetupExecutorTests
             Require(File.Exists(t.CachedImage), "the checked download stays for the next try");
             var lastStepFact = t.Store.ReadAll().Last(f => f.Step is not null).Step!;
             Equal("of.install", lastStepFact.StepId, "the failure is the last fact the window reads");
-            Equal(SetupScreenKind.FailedKnown, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+            Equal(SetupScreenKind.FailedKnown, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").Screen);
         }
 
         // (b) the distro came from an earlier run; this run fails at of.repo and made nothing, so it removes nothing.
@@ -250,7 +285,7 @@ internal static class SetupExecutorTests
         Equal(SetupRunCopy.WslTurnedOn, enable.Message);
         Require(t.Store.ReadAll().Any(f => f.Step is { StepId: "wsl.enable", Outcome: StepOutcome.NeedsRestart, ElevationUsed: true }), "the fact says elevation was used");
         Require(!t.World.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal)), "nothing downloaded before the restart");
-        Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), "sess-1").Screen);
+        Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").Screen);
 
         // Before the restart: Windows is never asked twice, and the restart step stops the run. Setup never restarts Windows.
         t.World.RebootPending = true;
@@ -264,6 +299,7 @@ internal static class SetupExecutorTests
         // After the restart (the user's act): WSL 2 is on, and setup resumes from the download.
         t.World.WslOn = true;
         t.World.RebootPending = false;
+        t.World.RestartWindows();
         var resumed = t.Run("sess-3");
         Equal(SetupRunOutcome.Ready, resumed.Outcome, Lines(resumed));
         Equal(1, t.World.ElevationCalls);
@@ -277,6 +313,598 @@ internal static class SetupExecutorTests
         Equal(StepOutcome.Declined, declined.Last!.Outcome);
         Equal("win.uac-declined", declined.Last.CauseCode);
         Equal(1, no.World.Calls.Count, "only the prompt: " + string.Join(",", no.World.Calls));
+    }
+
+    /// <summary>
+    /// Setup imports with <c>--version 2</c>, so WSL's default version does not count (SETUP r1, S2 and S19). What counts is the Linux
+    /// that was made: the survey after the import must list it as version 2, else the step fails and the Linux is removed.
+    /// </summary>
+    private static void DefaultVersionDoesNotCount()
+    {
+        foreach (int? version in new int?[] { 1, null })
+        {
+            using var t = new Trial(RouteCatalogue.WslDistroName);
+            t.World.DefaultVersion = version;
+            var result = t.Run();
+            Equal(SetupRunOutcome.Ready, result.Outcome, $"default version {version?.ToString() ?? "unknown"}: {Lines(result)}");
+            Equal(0, t.World.ElevationCalls, "WSL works, so Windows is not asked");
+        }
+
+        using var one = new Trial(Scratch);
+        one.World.DefaultVersion = 1;
+        one.World.ImportedVersion = 1;
+        var refused = one.Run();
+        Equal("wsl.base.import", refused.Last!.StepId, "a Linux made as version 1 goes no further: " + Lines(refused));
+        Equal(StepOutcome.Failed, refused.Last.Outcome);
+        Equal("wsl.import-failed", refused.Last.CauseCode);
+        Equal(0, one.World.DistroNames().Count, "and it is removed");
+    }
+
+    private static void NotReadyBeforeTheRestart()
+    {
+        // The hardest case: the installed WSL answers, its service is there and Windows reports no pending restart.
+        foreach (bool pending in new[] { false, true })
+        {
+            using var t = new Trial(Scratch);
+            t.World.WslOn = false;
+            Equal(SetupRunOutcome.NeedsRestart, t.Run().Outcome);
+            t.World.WslOn = true;
+            t.World.RebootPending = pending;
+            for (int i = 0; i < 3; i++)
+            {
+                var early = t.Run("sess-early-" + i);
+                Equal(SetupRunOutcome.NeedsRestart, early.Outcome, $"look {i}, pending {pending}: {Lines(early)}");
+                Equal(SetupScreenKind.NeedsRestart, SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-early-" + i).Screen);
+            }
+            Equal(1, t.World.Calls.Count, "only the one prompt, nothing downloaded: " + string.Join(",", t.World.Calls));
+            t.World.RestartWindows();
+            // Another update can keep the pending sign set for ever; one restart since the note is enough.
+            Equal(SetupRunOutcome.Ready, t.Run("sess-after").Outcome);
+            Equal(1, t.World.ElevationCalls);
+        }
+
+        // WSL turned on by hand and not restarted: no note of setup's, but Windows says that a restart is pending and no Linux exists.
+        using var hand = new Trial(Scratch);
+        hand.World.RebootPending = true;
+        var first = hand.Run();
+        Equal(SetupRunOutcome.NeedsRestart, first.Outcome, Lines(first));
+        Equal(0, hand.World.Calls.Count, string.Join(",", hand.World.Calls));
+        hand.World.RestartWindows();
+        Equal(SetupRunOutcome.Ready, hand.Run("sess-2").Outcome, "the pending sign alone never asks for a second restart");
+    }
+
+    private static void RestartedAndStillOff()
+    {
+        using var t = new Trial(Scratch);
+        t.World.WslOn = false;
+        t.Run();
+        t.World.RestartWindows();
+        var survey = t.World.Survey();
+        Equal("wsl.enable", SolverSetupProjection.Build(t.Route, survey, t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-2").CurrentCard?.StepId, "the window offers step 1 again");
+        var again = t.Run("sess-2");
+        Equal("wsl.enable", again.Last!.StepId, Lines(again));
+        Equal(2, t.World.ElevationCalls);
+    }
+
+    /// <summary>
+    /// Ruling 441 D4: where an organisation turns WSL off, setup stops before Windows' prompt and says plainly that the 3D solve needs WSL
+    /// and what works without it. No cause sends a person to a solver the app cannot set up.
+    /// </summary>
+    private static void BlockedByOrganisation()
+    {
+        using var t = new Trial(Scratch);
+        t.World.WslOn = false;
+        t.World.WslBlockedByPolicy = true;
+        var result = t.Run();
+        Equal(StepOutcome.Refused, result.Last!.Outcome, Lines(result));
+        Equal("win.policy-blocked", result.Last.CauseCode);
+        Equal(0, t.World.Calls.Count, "Windows is not asked: " + string.Join(",", t.World.Calls));
+        string next = SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-1").NextStepText ?? "";
+        Require(next.Contains("3D solve needs WSL", StringComparison.Ordinal) && next.Contains("work without it", StringComparison.Ordinal), next);
+        foreach (var cause in RouteCatalogue.AllCauses)
+            Require(!cause.NextStep.Contains("SU2", StringComparison.Ordinal), $"{cause.Code} names a solver the app does not set up: {cause.NextStep}");
+    }
+
+    private static void SilentWsl()
+    {
+        using var t = new Trial(Scratch);
+        t.World.Silent = true;
+        var early = SolverSetupProjection.Build(t.Route, t.World.Survey(), [SetupFactEnvelope.ForSurvey(t.World.Survey())], SetupExecutor.ReadingFrom(t.World), "sess-0");
+        Equal("wsl.no-answer", early.CauseCode, "the window says so before anything is started");
+        var silent = t.Run();
+        Equal(StepOutcome.Refused, silent.Last!.Outcome, Lines(silent));
+        Equal("wsl.no-answer", silent.Last.CauseCode);
+        Equal(0, t.World.Calls.Count, "no prompt, no download: " + string.Join(",", t.World.Calls));
+        t.World.Silent = false;
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome, "and it goes on when WSL answers");
+
+        t.World.Silent = true;
+        int before = t.World.Calls.Count;
+        Equal("wsl.no-answer", t.Run("sess-3").Last!.CauseCode);
+        Equal("wsl.no-answer", SolverSetupProjection.Build(t.Route, t.World.Survey(), t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World), "sess-3").CauseCode, "not confirmed is not Ready");
+        var removal = t.Executor().RemoveAsync("sess-3").GetAwaiter().GetResult();
+        Equal(SetupRunOutcome.Stopped, removal.Outcome, "setup cannot say that there is nothing to remove");
+        Equal("wsl.no-answer", removal.Last!.CauseCode);
+        Equal(before, t.World.Calls.Count, "nothing was asked or removed");
+        Equal(Scratch, string.Join(",", t.World.DistroNames()));
+        t.World.Silent = false;
+        int tests = t.World.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal));
+        Equal(SetupRunOutcome.Ready, t.Run("sess-4").Outcome);
+        Equal(tests, t.World.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal)), "WSL answers again, and nothing has to be tested again");
+    }
+
+    private static void InstallHeals()
+    {
+        const string Interrupted = "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem.";
+        static int Count(Trial t, IReadOnlyList<string> argv) => t.World.Calls.Count(c => c.EndsWith(" " + string.Join(' ', argv), StringComparison.Ordinal));
+        // A Linux of an earlier run whose install was cut short: finished, and installed once more, in the same run.
+        Trial Earlier()
+        {
+            var t = new Trial(Scratch);
+            Equal(SetupRunOutcome.Paused, t.Executor().RunAsync("sess-1", step => step.Id != "of.install").GetAwaiter().GetResult().Outcome);
+            return t;
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue(Interrupted);
+            var result = t.Run("sess-2");
+            Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+            Equal(1, Count(t, SetupCommands.RepairPackages));
+            Equal(2, Count(t, SetupCommands.AptGetInstall));
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrorAlways = Interrupted;
+            var result = t.Run("sess-2");
+            Equal("apt.broken", result.Last!.CauseCode, Lines(result));
+            Equal(1, Count(t, SetupCommands.RepairPackages), "one repair, no loop");
+            Equal(Scratch, string.Join(",", t.World.DistroNames()), "this run did not make it, so only the person removes it");
+            Require(RouteCatalogue.GetCause("apt.broken").NextStep.Contains("Remove what setup installed", StringComparison.Ordinal), "and the text says how");
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue("E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 312 (unattended-upgr)");
+            var locked = t.Run("sess-2");
+            Equal(SetupRunOutcome.Ready, locked.Outcome, "setup waits for the lock and goes on: " + Lines(locked));
+            Equal(0, Count(t, SetupCommands.RepairPackages), "a repair would only meet the same lock");
+        }
+
+        // Days between two runs: the index names packages Ubuntu has replaced. It is refreshed, the pin is checked again, then one more try.
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue("E: Failed to fetch http://ports.ubuntu.com/pool/main/o/openmpi/x.deb  404  Not Found");
+            int updates = Count(t, SetupCommands.AptGetUpdate);
+            var result = t.Run("sess-2");
+            Equal(SetupRunOutcome.Ready, result.Outcome, Lines(result));
+            Equal(updates + 1, Count(t, SetupCommands.AptGetUpdate));
+        }
+
+        using (var t = Earlier())
+        {
+            t.World.InstallErrors.Enqueue("E: Failed to fetch http://ports.ubuntu.com/pool/main/o/openmpi/x.deb  404  Not Found");
+            t.World.OnUpdate = () => t.World.CommonSha = new string('0', 64);
+            var result = t.Run("sess-2");
+            Equal("download.hash-mismatch", result.Last!.CauseCode, "a refreshed index is checked against the pins before anything of it is installed: " + Lines(result));
+            Equal(1, Count(t, SetupCommands.AptGetInstall));
+        }
+    }
+
+    private static void WatchedWaits()
+    {
+        using (var unseen = new Trial(Scratch))
+        {
+            Equal(SetupRunOutcome.Ready, unseen.Run().Outcome);
+            Require(unseen.World.Limits.Count > 0 && unseen.World.Limits.All(l => l > TimeSpan.Zero), "where nobody watches, every call has a limit");
+        }
+
+        using var t = new Trial(Scratch);
+        t.World.InstallErrorAlways = "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 312 (unattended-upgr)";
+        using var stop = new CancellationTokenSource();
+        var said = new List<string>();
+        var progress = new InlineProgress<SetupProgress>(p =>
+        {
+            if (p.Wait is not { } wait) return;
+            said.Add(p.StepId + ": " + wait.Text);
+            if (said.Count(w => w.Contains(SetupRunCopy.ForLock, StringComparison.Ordinal)) == 5) stop.Cancel();
+        });
+        var result = t.Executor().RunAsync("sess-1", _ => true, progress, stop.Token).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        Equal(SetupRunOutcome.Cancelled, result.Outcome, Lines(result));
+        Require(said.Any(w => w.StartsWith("of.install: " + SetupRunCopy.Waiting(SetupRunCopy.ForLock, 0)[..12], StringComparison.Ordinal)), string.Join("; ", said));
+        // The two short calls that no Stop reaches keep theirs: writing setup's mark, and reading it before the removal at the end.
+        Require(t.World.Limits.Count(l => l != Timeout.InfiniteTimeSpan) == 2, "where a person looks on, no other call has a limit: " + string.Join(",", t.World.Limits.Distinct()));
+    }
+
+    /// <summary>
+    /// The loss Astra found: a person removes setup's Linux and makes their own, with the same name and in the same folder. An old record and
+    /// the path prove nothing about what is there now, so setup neither removes it nor installs anything in it.
+    /// </summary>
+    private static void ReplacedInTheSameFolder()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        t.World.ReplaceByHand(Scratch, sameFolder: true);
+        string theirs = Path.Combine(t.Options.ImportFolder, "theirs.txt");
+        Directory.CreateDirectory(t.Options.ImportFolder);
+        File.WriteAllText(theirs, "work");
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        Equal(0, t.World.Unregistered.Count, "their Linux is not unregistered: " + Lines(removal));
+        Equal(true, File.Exists(theirs), "and nothing in its folder is deleted");
+        Equal(StepOutcome.Refused, removal.Steps[0].Outcome);
+        int calls = t.World.Calls.Count;
+        var run = t.Run("sess-3");
+        Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
+        Require(t.World.Calls.Skip(calls).All(c => !c.Contains(" install ", StringComparison.Ordinal) && !c.Contains("/usr/bin/install ", StringComparison.Ordinal)),
+            "nothing is installed in it: " + string.Join("; ", t.World.Calls.Skip(calls)));
+        Equal(0, t.World.Unregistered.Count);
+    }
+
+    private static void StoppedAfterTheMark()
+    {
+        using var t = new Trial(Scratch);
+        t.World.StopAfter = "mark";
+        var hung = t.Executor().RunAsync("sess-1", _ => true);
+        Require(t.World.Stopped.Task.Wait(TimeSpan.FromSeconds(20)), "the stub reached its stop");
+        Require(!hung.IsCompleted, "a killed process");
+        string copy = Path.Combine(t.Root, "store-after-stop");
+        Directory.CreateDirectory(copy);
+        File.Copy(Path.Combine(t.Store.DirectoryPath, "setup-facts.jsonl"), Path.Combine(copy, "setup-facts.jsonl"));
+        t.World.StopAfter = null;
+        var resumed = new SetupExecutor(new SetupFactStore(copy), t.World, t.Options).RunAsync("sess-2", _ => true).GetAwaiter().GetResult();
+        Equal(SetupRunOutcome.Ready, resumed.Outcome, Lines(resumed));
+        Equal(1, t.World.Unregistered.Count, "the record held the mark before the import began, so the half-made Linux is setup's");
+        var removal = new SetupExecutor(new SetupFactStore(copy), t.World, t.Options).RemoveAsync("sess-3").GetAwaiter().GetResult();
+        Equal(StepOutcome.Succeeded, removal.Steps[0].Outcome, "and so is the one made after it: " + Lines(removal));
+    }
+
+    private static void OlderLinuxWithoutMark()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        AsAnOlderAppLeftIt(t);
+        int calls = t.World.Calls.Count;
+        var again = t.Run("sess-2");
+        Equal(SetupRunOutcome.Ready, again.Outcome, "it is used as before: " + Lines(again));
+        Equal(SetupRunCopy.OlderLinux(Scratch), again.Steps.Single(s => s.StepId == "of.install").Message, "the person is told");
+        NothingWritten(t, calls);
+        var removal = t.Executor().RemoveAsync("sess-3").GetAwaiter().GetResult();
+        Equal(StepOutcome.Refused, removal.Steps[0].Outcome);
+        Equal(SetupRunCopy.OlderLinux(Scratch), removal.Steps[0].Message);
+        Equal(0, t.World.Unregistered.Count);
+    }
+
+    /// <summary>No proof in the record and none in the Linux, as an older app left both.</summary>
+    private static void AsAnOlderAppLeftIt(Trial t, string linux = Scratch)
+    {
+        string facts = t.Store.FilePath, text = File.ReadAllText(facts);
+        string older = System.Text.RegularExpressions.Regex.Replace(text, "\"(mark|registration)\":\"[^\"]+\"", "\"$1\":null", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Require(older != text, "positive control: the record held a proof");
+        File.WriteAllText(facts, older);
+        t.World.ForgetMark(linux);
+    }
+
+    private static void NothingWritten(Trial t, int since)
+    {
+        string[] reads = [.. SetupCommands.ReadOnlyRootCommands.Append(SetupCommands.ReadMark).Append(SetupCommands.ReadSourceList).Select(argv => " " + string.Join(' ', argv))];
+        var written = t.World.Calls.Skip(since).Where(c => c.StartsWith("root ", StringComparison.Ordinal) && !reads.Any(r => c.EndsWith(r, StringComparison.Ordinal))).ToList();
+        Require(written.Count == 0, "nothing is written into it: " + string.Join("; ", written));
+        Equal(0, t.World.Unregistered.Count, "and it is not removed");
+    }
+
+    /// <summary>Astra's legacy case: an old successful import, and since then a person's own Linux in its place.</summary>
+    private static void OldImportReplacedByHand()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        AsAnOlderAppLeftIt(t);
+        t.World.ReplaceByHand(Scratch, sameFolder: true);
+        int calls = t.World.Calls.Count;
+        var run = t.Run("sess-2");
+        NothingWritten(t, calls);
+        Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
+        Equal(SetupRunCopy.OlderLinux(Scratch), run.Last.Message);
+    }
+
+    /// <summary>Exported, removed by hand and imported again under the same name in the same folder: the mark came along, WSL's id did not.</summary>
+    private static void CopyIsNeverSetups()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        string? mark = t.World.MarkOf(Scratch);
+        t.World.ReplaceByHand(Scratch, sameFolder: true, copy: true);
+        Require(mark is not null && t.World.MarkOf(Scratch) == mark, "positive control: the copy holds setup's mark");
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        Equal(0, t.World.Unregistered.Count, "a copy is the person's: " + Lines(removal));
+        Equal("wsl.not-proven", removal.Steps[0].CauseCode);
+        int calls = t.World.Calls.Count;
+        var run = t.Run("sess-3");
+        Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
+        NothingWritten(t, calls);
+    }
+
+    private static void ReplacedBetweenCommands()
+    {
+        // After the mark was read and before the removal: the last look is at WSL's id.
+        using (var t = new Trial(Scratch))
+        {
+            Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+            // The first read of the mark finds out whether it is setup's; the second is the one right before the removal.
+            t.World.AfterMarkRead = () => t.World.AfterMarkRead = () => t.World.ReplaceByHand(Scratch, sameFolder: true, copy: true);
+            var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+            Equal(0, t.World.Unregistered.Count, "replaced before the removal: " + Lines(removal));
+            Equal("wsl.not-proven", removal.Steps[0].CauseCode);
+        }
+
+        // After the import and the look at its id, before the mark is written.
+        using (var t = new Trial(Scratch))
+        {
+            t.World.AfterRegistrationRead = () => t.World.ReplaceByHand(Scratch, sameFolder: true);
+            var run = t.Run();
+            Equal((string?)null, t.World.MarkOf(Scratch), "the replacement gets no mark of setup's");
+            Equal("wsl.not-proven", run.Last!.CauseCode, Lines(run));
+            Equal(0, t.World.Unregistered.Count, "nor is it removed after the failure");
+        }
+
+        // Before each later write.
+        foreach (string step in new[] { "of.repo", "of.install" })
+        {
+            using var t = new Trial(Scratch);
+            int calls = -1;
+            var run = t.Executor().RunAsync("sess-1", s =>
+            {
+                if (s.Id == step)
+                {
+                    t.World.ReplaceByHand(Scratch, sameFolder: true, copy: true);
+                    calls = t.World.Calls.Count;
+                }
+                return true;
+            }).GetAwaiter().GetResult();
+            NothingWritten(t, calls);
+            Equal("wsl.not-proven", run.Last!.CauseCode, step + ": " + Lines(run));
+        }
+    }
+
+    /// <summary>Ruling 450: between the end of the import and the first read of the id a replacement is not seen, so its length is recorded.</summary>
+    private static void ImportRecordsTheUnreadTime()
+    {
+        using var t = new Trial(Scratch);
+        t.World.RegistrationReadTakes = TimeSpan.FromMilliseconds(80);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        var steps = t.Store.ReadAll().Where(f => f.Step is not null).Select(f => f.Step!).ToList();
+        var import = steps.Single(s => s.StepId == "wsl.base.import" && s.Outcome == StepOutcome.Succeeded);
+        // A timer may end a little early; the upper end only tells it from the time of the whole step or run.
+        Require(import.RegistrationReadMs is >= 60 && import.RegistrationReadMs <= import.DurationMs, $"the import's record holds the time: {import.RegistrationReadMs} of {import.DurationMs} ms");
+        Require(steps.Any(s => s.StepId == "wsl.base.import" && s.Outcome == StepOutcome.Started && s.Registration is not null && s.RegistrationReadMs == import.RegistrationReadMs),
+            "and holds it as soon as the id is known, also if the run is cut short after it");
+        Require(steps.Where(s => s.StepId != "wsl.base.import").All(s => s.RegistrationReadMs is null), "no other step has one");
+
+        using var broken = new Trial(Scratch);
+        broken.World.RegistrationThrows = true;
+        try { broken.Run(); }
+        catch (IOException) { }
+        Require(broken.Store.ReadAll().Any(f => f.Step is { StepId: "wsl.base.import", RegistrationReadMs: not null }), "recorded also when the read throws");
+    }
+
+    /// <summary>Astra's fourth read: the tests of the Linux that was there say nothing about the one of the same name that is there now.</summary>
+    private static void ReplacedBetweenLooks()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        using var t = new Trial(RouteCatalogue.WslDistroName, Linux);
+        t.World.PreInstall(Linux);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        int Tests() => t.World.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal));
+        var service = new SolverSetupService(t.Store.DirectoryPath, new StubProbe(t.World), setupActions: t.World, executorOptions: t.Options);
+        bool Look()
+        {
+            service.RunSurveyAsync().GetAwaiter().GetResult();
+            return service.Project(t.Route.Id, "sess-2").Screen == SetupScreenKind.Ready;
+        }
+        Equal(true, Look(), "positive control: the same Linux");
+        Equal(1, Tests(), "and it is not tested again");
+
+        t.World.ReplaceByHand(Linux, copy: true);
+        Equal(true, Look(), "another one that works is Ready");
+        Equal(2, Tests(), "after a test of its own");
+
+        t.World.ReplaceByHand(Linux);
+        Equal(false, Look(), "a broken one is not Ready on the test of the one before it");
+
+        t.World.PreInstall(Linux);
+        Equal(true, Look());
+        t.World.RegistrationUnreadable = true;
+        Equal(false, Look(), "an id that cannot be read confirms nothing");
+        t.World.RegistrationUnreadable = false;
+        Equal(true, Look(), "readable again");
+    }
+
+    /// <summary>Run All and the command line's run: the start in one Linux and the test in its replacement are not a test of either.</summary>
+    private static void ReplacedBetweenStartAndTest()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        using var t = new Trial(RouteCatalogue.WslDistroName, Linux);
+        t.World.PreInstall(Linux);
+        var run = t.Executor().RunAsync("sess-1", s =>
+        {
+            if (s.Id == "smoke.openfoam") t.World.ReplaceByHand(Linux, copy: true);
+            return true;
+        }).GetAwaiter().GetResult();
+        Require(t.World.Calls.Contains("identify " + Linux) && t.World.Calls.Contains("smoke " + Linux), "positive control: both ran");
+        Require(run.Outcome != SetupRunOutcome.Ready, "Run All must not say Ready: " + Lines(run));
+        Equal(StepOutcome.Failed, run.Last!.Outcome, Lines(run));
+        Require(!t.Store.ReadAll().Any(f => f.Check is { Kind: BackendCheckKind.Smoke }), "the test of another registration is not kept");
+        Require(!StepSelector.IsReady(t.Route, t.Store.ReadAll(), SetupExecutor.ReadingFrom(t.World)), "nor is it Ready from the record");
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome, "the next run tests the one that is there");
+    }
+
+    /// <summary>The window's look, its survey and Run All on the same record, with what is there now in each of four states.</summary>
+    private static void EveryReaderFourRegistrations()
+    {
+        const string Linux = RouteCatalogue.LegacyArm64WslDistroName;
+        Trial Tested(string what)
+        {
+            var t = new Trial(RouteCatalogue.WslDistroName, Linux);
+            t.World.PreInstall(Linux);
+            Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+            if (what == "another") t.World.ReplaceByHand(Linux, copy: true);
+            if (what == "no id in the record") AsAnOlderAppLeftIt(t, Linux);
+            if (what == "unreadable") t.World.RegistrationUnreadable = t.World.RegistrationThrows = true;
+            return t;
+        }
+        int Tests(Trial t) => t.World.Calls.Count(c => c.StartsWith("smoke ", StringComparison.Ordinal));
+        SolverSetupService Service(Trial t) => new(t.Store.DirectoryPath, new StubProbe(t.World), setupActions: t.World, executorOptions: t.Options);
+        bool Ready(Trial t) => Service(t).Project(t.Route.Id, "sess-2").StatusSummary.Readiness == SolverReadiness.Ready;
+        foreach (string what in new[] { "same", "another", "no id in the record", "unreadable" })
+        {
+            using (var t = Tested(what))
+                Equal(what == "same", Ready(t), what + ": at the window's start and on its start buttons");
+            using (var t = Tested(what))
+            {
+                int before = Tests(t);
+                Service(t).RunSurveyAsync().GetAwaiter().GetResult();
+                Equal(what is "another" or "no id in the record" ? before + 1 : before, Tests(t), what + ": the survey tests only what has to be");
+                Equal(what != "unreadable", Ready(t), what + ": after the survey");
+            }
+            using (var t = Tested(what))
+            {
+                if (what == "unreadable") t.World.RegistrationThrows = false;
+                int before = Tests(t);
+                var outcome = t.Run("sess-3").Outcome;
+                Equal(what != "unreadable", outcome == SetupRunOutcome.Ready, what + ": Run All says " + outcome);
+                Require(what == "same" ? Tests(t) == before : what == "unreadable" || Tests(t) == before + 1, what + ": tests in Run All " + (Tests(t) - before));
+            }
+        }
+    }
+
+    private static void MarkCannotBeRead()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        t.World.MarkUnreadable = true;
+        int calls = t.World.Calls.Count;
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        Equal("wsl.mark-unreadable", removal.Steps[0].CauseCode, Lines(removal));
+        Equal(SetupRunCopy.MarkUnreadable(Scratch), removal.Steps[0].Message);
+        var run = t.Run("sess-3");
+        Equal("wsl.mark-unreadable", run.Last!.CauseCode, Lines(run));
+        Require(!RouteCatalogue.GetCause("wsl.mark-unreadable").Summary.Contains("did not make", StringComparison.Ordinal), "it does not claim that setup did not make it");
+        NothingWritten(t, calls);
+        t.World.MarkUnreadable = false;
+        Equal(StepOutcome.Succeeded, t.Executor().RemoveAsync("sess-4").GetAwaiter().GetResult().Steps[0].Outcome, "readable again, and it is setup's");
+    }
+
+    /// <summary>The real actions, over a scripted runner and with a name that no Linux on this computer has: nothing starts.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void RealRemovalNeedsTheRegistration()
+    {
+        string dir = NewRoot(), name = SetupExecutorOptions.ScratchPrefix + Guid.NewGuid().ToString("N");
+        try
+        {
+            int started = 0;
+            var runner = new ScriptedRunner(_ => { started++; return new ProcessRunResult(0, "", "", false, false, 0); });
+            var actions = new WindowsSetupActions(new SetupExecutorOptions(dir, name), new StubProbe(new SetupStubWorld()), runner);
+            var read = System.Diagnostics.Stopwatch.StartNew();
+            var found = actions.RegistrationAsync(name, CancellationToken.None).GetAwaiter().GetResult();
+            Console.WriteLine($"MEASURE registration read {read.Elapsed.TotalMilliseconds:F2} ms");
+            Require(found is null, "no Linux has this name");
+            var removal = actions.UnregisterAsync(name, Guid.NewGuid().ToString("B"), TimeSpan.FromSeconds(5), CancellationToken.None).GetAwaiter().GetResult();
+            Equal("wsl.not-proven", removal.CauseCode);
+            Equal(0, started, "no removal is started");
+        }
+        finally { TryDelete(dir); }
+    }
+
+    private static void ForeignFilesStay()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        string other = Path.Combine(t.Options.ImportFolder, "notes", "mine.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        File.WriteAllText(other, "work");
+        var removal = t.Executor().RemoveAsync("sess-2").GetAwaiter().GetResult();
+        Equal(StepOutcome.Succeeded, removal.Steps[0].Outcome, Lines(removal));
+        Equal(1, t.World.Unregistered.Count, "setup's own Linux goes");
+        Equal(true, File.Exists(other), "a file that setup did not make stays");
+    }
+
+    private static void StopBeforeEveryStep()
+    {
+        foreach (string next in new[] { "wsl.base.download", "wsl.base.import", "of.repo", "of.install", "of.identify", "smoke.openfoam" })
+        {
+            using var t = new Trial(Scratch);
+            using var stop = new CancellationTokenSource();
+            int before = -1;
+            var result = t.Executor().RunAsync("sess-1", step =>
+            {
+                if (step.Id == next)
+                {
+                    before = t.World.Calls.Count;
+                    stop.Cancel();
+                }
+                return true;
+            }, cancellationToken: stop.Token).GetAwaiter().GetResult();
+            Equal(SetupRunOutcome.Cancelled, result.Outcome, next + ": " + Lines(result));
+            // What follows is only the removal of what this run made.
+            Require(t.World.Calls.Skip(before).All(c => c.StartsWith("unregister ", StringComparison.Ordinal) || c.Contains("/usr/bin/cat ", StringComparison.Ordinal)),
+                $"{next} was stopped before it began: {string.Join("; ", t.World.Calls.Skip(before))}");
+        }
+    }
+
+    private static void WatchedRemoval()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Ready, t.Run().Outcome);
+        t.World.UnregisterGate = new TaskCompletionSource();
+        var said = new List<string>();
+        var progress = new InlineProgress<SetupProgress>(p =>
+        {
+            if (p.Wait is not { } wait) return;
+            said.Add(wait.Text);
+            Equal(false, wait.CanStop, "no Stop that would do nothing");
+            if (said.Count == 3) t.World.UnregisterGate.TrySetResult();
+        });
+        var removal = t.Executor().RemoveAsync("sess-2", progress).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        Equal(SetupRunOutcome.Removed, removal.Outcome, Lines(removal));
+        Equal(Timeout.InfiniteTimeSpan, t.World.Limits[^1], "no clock ends it while a person looks on");
+        Require(said.Count >= 3 && said.All(w => w.Contains("cannot be stopped", StringComparison.Ordinal) && !w.Contains("Stop ends it", StringComparison.Ordinal)), string.Join("; ", said));
+    }
+
+    private static void IndexNotReached()
+    {
+        using var t = new Trial(Scratch);
+        t.World.UpdateOnlyWarns = true;
+        var result = t.Run();
+        Equal("of.repo", result.Last!.StepId, Lines(result));
+        Equal("apt.unreachable", result.Last.CauseCode);
+        t.World.UpdateOnlyWarns = false;
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome);
+    }
+
+    private static void KeptImageLittleDisk()
+    {
+        using var t = new Trial(Scratch);
+        Equal(SetupRunOutcome.Paused, t.Executor().RunAsync("sess-1", step => step.Id != "wsl.base.import").GetAwaiter().GetResult().Outcome);
+        // What the image already takes is not asked for again.
+        t.World.Free = t.Route.RequiredDiskBytes - t.ImagePin.SizeBytes - 1;
+        var result = t.Run("sess-2");
+        Equal("disk.low", result.Last!.CauseCode, Lines(result));
+        Equal("wsl.base.import", result.Last.StepId);
+        Equal(0, t.World.DistroNames().Count);
+        t.World.Free = t.Route.RequiredDiskBytes - t.ImagePin.SizeBytes;
+        Equal(SetupRunOutcome.Ready, t.Run("sess-3").Outcome);
+    }
+
+    private static void VirtualMachineServiceAbsent()
+    {
+        using var t = new Trial(Scratch);
+        t.World.VirtualMachineService = false;
+        var first = t.Run();
+        Equal("wsl.enable", first.Last!.StepId, Lines(first));
+        Equal(1, t.World.Calls.Count, "only the prompt: " + string.Join(",", t.World.Calls));
+        t.World.VirtualMachineService = true;
+        t.World.RestartWindows();
+        Equal(SetupRunOutcome.Ready, t.Run("sess-2").Outcome);
     }
 
     /// <summary>
@@ -584,7 +1212,10 @@ internal static class SetupExecutorTests
         public Trial(string target, params string[] existing)
         {
             Root = NewRoot();
-            Options = new SetupExecutorOptions(Root, target);
+            Options = new SetupExecutorOptions(Root, target)
+            {
+                Pace = new SetupPace(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(5), TimeSpan.FromSeconds(5))
+            };
             Store = new SetupFactStore(Path.Combine(Root, "solver-setup"));
             World = new SetupStubWorld();
             foreach (string name in existing) World.AddDistro(name);
@@ -609,6 +1240,6 @@ internal static class SetupExecutorTests
 
     private sealed class StubProbe(SetupStubWorld world) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(world.Survey());
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(world.Survey());
     }
 }

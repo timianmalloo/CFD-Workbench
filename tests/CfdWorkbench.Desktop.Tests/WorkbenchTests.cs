@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using CfdWorkbench.Desktop;
 using CfdWorkbench.Core;
 using CfdWorkbench.Persistence;
@@ -26,16 +27,23 @@ internal static class DesktopHarness
     internal static readonly string[] SuiteModes =
     [
         "--wave11-ai --part=1/4", "--wave11-ai --part=2/4", "--wave11-ai --part=3/4", "--wave11-ai --part=4/4",
-        "--studio-desktop --part=1/16", "--studio-desktop --part=2/16", "--studio-desktop --part=3/16", "--studio-desktop --part=4/16", "--studio-desktop --part=5/16", "--studio-desktop --part=6/16", "--studio-desktop --part=7/16", "--studio-desktop --part=8/16", "--studio-desktop --part=9/16", "--studio-desktop --part=10/16", "--studio-desktop --part=11/16", "--studio-desktop --part=12/16", "--studio-desktop --part=13/16", "--studio-desktop --part=14/16", "--studio-desktop --part=15/16", "--studio-desktop --part=16/16",
-        "--wave6-ux --part=1/3", "--wave6-ux --part=2/3", "--wave6-ux --part=3/3",
+        "--studio-desktop --part=1/48", "--studio-desktop --part=2/48", "--studio-desktop --part=3/48", "--studio-desktop --part=4/48", "--studio-desktop --part=5/48", "--studio-desktop --part=6/48",
+        "--studio-desktop --part=7/48", "--studio-desktop --part=8/48", "--studio-desktop --part=9/48", "--studio-desktop --part=10/48", "--studio-desktop --part=11/48", "--studio-desktop --part=12/48",
+        "--studio-desktop --part=13/48", "--studio-desktop --part=14/48", "--studio-desktop --part=15/48", "--studio-desktop --part=16/48", "--studio-desktop --part=17/48", "--studio-desktop --part=18/48",
+        "--studio-desktop --part=19/48", "--studio-desktop --part=20/48", "--studio-desktop --part=21/48", "--studio-desktop --part=22/48", "--studio-desktop --part=23/48", "--studio-desktop --part=24/48",
+        "--studio-desktop --part=25/48", "--studio-desktop --part=26/48", "--studio-desktop --part=27/48", "--studio-desktop --part=28/48", "--studio-desktop --part=29/48", "--studio-desktop --part=30/48",
+        "--studio-desktop --part=31/48", "--studio-desktop --part=32/48", "--studio-desktop --part=33/48", "--studio-desktop --part=34/48", "--studio-desktop --part=35/48", "--studio-desktop --part=36/48",
+        "--studio-desktop --part=37/48", "--studio-desktop --part=38/48", "--studio-desktop --part=39/48", "--studio-desktop --part=40/48", "--studio-desktop --part=41/48", "--studio-desktop --part=42/48",
+        "--studio-desktop --part=43/48", "--studio-desktop --part=44/48", "--studio-desktop --part=45/48", "--studio-desktop --part=46/48", "--studio-desktop --part=47/48", "--studio-desktop --part=48/48",
+        "--wave6-long --part=1/3", "--wave6-long --part=2/3", "--wave6-long --part=3/3", "--wave6-ux --part=1/2", "--wave6-ux --part=2/2",
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
         "--properties-view --part=1/4", "--properties-view --part=2/4", "--properties-view --part=3/4", "--properties-view --part=4/4", "--analysis", "--notebook",
-        "--section-editor --part=1/3", "--section-editor --part=2/3", "--section-editor --part=3/3",
-        "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
-        "--properties-cells --part=2/2", "--ui-w7-cad", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
+        "--section-editor --part=1/6", "--section-editor --part=2/6", "--section-editor --part=3/6", "--section-editor --part=4/6", "--section-editor --part=5/6", "--section-editor --part=6/6",
+        "--views --part=2/2", "--views --part=1/2", "--rounded-tips --part=1/2", "--rounded-tips --part=2/2", "--ui-p0", "--ui-w7-analysis",
+        "--properties-cells --part=2/2", "--ui-w7-cad", "--wave10-ui --part=1/2", "--wave10-ui --part=2/2", "--sweeps", "--properties-cells --part=1/2",
         "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
-        "--status-strip --part=3/3", "--export-cad", "--shell-model", "--studio-viewport",
+        "--status-strip --part=3/3", "--export-cad", "--shell-model", "--studio-viewport --part=1/2", "--studio-viewport --part=2/2",
         "--wave5-ux --part=1/2", "--wave5-ux --part=2/2",
     ];
 
@@ -71,6 +79,8 @@ internal static class DesktopHarness
             WorkbenchAuditLogStore.TestDefaultPathOverride = Path.Combine(CfdWorkbench.Desktop.Tests.TestTemp.NewDirectory("cfdw-harness-audit-"), "workbench-audit.jsonl");
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
+        if (failureProbe is not null && CfdWorkbench.Desktop.Tests.AppRecordTests.IsProbe)
+            CfdWorkbench.Desktop.Tests.AppRecordTests.Probe(failureProbe[CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe.Length..]);
         StartupFailure.Install(detail: failureProbe is null);
         // A stage name before it runs: the last STAGE or SUITE line in a crashed log names where it died.
         static void Stage(string name) => CfdWorkbench.Desktop.Tests.DesktopChecks.Stage(name, Console.Out);
@@ -110,6 +120,16 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             int rc = InvokeOptionalRunner("VignetteDirectorRunner", "RunCli", [args]);
             Environment.Exit(rc);
+        }
+
+        // Three checks of wave 6 that are one long scenario each (up to 79 s on a hosted runner, of the 120 s of a suite): one a part, nothing beside it.
+        if (args.Contains("--wave6-long", StringComparer.Ordinal))
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("wave6-long");
+            CfdWorkbench.Desktop.Tests.StudioWave6GrillingAndChartsTests.RunLong();
+            CfdWorkbench.Desktop.Tests.Wave6SweepsAndAnalysisChartsTests.RunLong();
+            Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 
         if (args.Contains("--wave6-ux", StringComparer.Ordinal))
@@ -249,6 +269,7 @@ internal static class DesktopHarness
             CfdWorkbench.Desktop.Tests.ControllerSectionTests.Run();
             CfdWorkbench.Desktop.Tests.SectionEditorTests.Run();
             CfdWorkbench.Desktop.Tests.CatalogDialogTests.Run();
+            CfdWorkbench.Desktop.Tests.SourceTextTests.Run();
             CfdWorkbench.Desktop.Tests.FolderRefusalDialogTests.Run();
             CfdWorkbench.Desktop.Tests.FolderRefusalDialogTests.RunWindowsStore();
             CfdWorkbench.Desktop.Tests.SaveBlockedDialogTests.Run();
@@ -733,7 +754,7 @@ internal static class DesktopHarness
             {
                 if (!loadedStyles.TryGetResource(key, variant, out var value) ||
                     value is not ISolidColorBrush brush || brush.Color != Color.Parse(expected) ||
-                    Math.Abs(brush.Opacity - 1) > 0.000001)
+                    !(Math.Abs(brush.Opacity - 1) <= 0.000001))
                     throw new Exception($"Loaded XAML focus brush {variant.Key}/{key} is missing, translucent, or wrong");
                 Console.WriteLine($"THEME-FOCUS-RESOURCE {variant.Key}/{key}=#{brush.Color.A:X2}{brush.Color.R:X2}{brush.Color.G:X2}{brush.Color.B:X2}");
             }
@@ -877,6 +898,7 @@ namespace CfdWorkbench.Desktop.Tests
         /// </summary>
         public static void PumpToCompletion(Task task, string what, TimeSpan deadline)
         {
+            deadline = LaptopChecks.HangBound(deadline, LaptopChecks.Hosted);
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
             while (!task.IsCompleted && System.Diagnostics.Stopwatch.GetElapsedTime(began) < deadline)
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -1002,7 +1024,7 @@ namespace CfdWorkbench.Desktop.Tests
 
         /// <summary>Spawned modes that open Avalonia windows, so each must print the scale line (controller-shell and shell-model open none).</summary>
         private static readonly string[] ScaleModes =
-            ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize", "--studio-viewport", "--wave5-ux", "--wave6-ux"];
+            ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize", "--studio-viewport", "--wave5-ux", "--wave6-ux", "--wave6-long"];
 
         /// <summary>
         /// Pure verdict: over the limit is Fail at a recorded load below a ruled gate (or at it, when <paramref name="failsAtGate"/>),
@@ -1076,7 +1098,7 @@ namespace CfdWorkbench.Desktop.Tests
         public static string GateText(double? gate) =>
             gate is { } g ? g.ToString(System.Globalization.CultureInfo.InvariantCulture) : "not-ruled";
 
-        private sealed class ReadinessMissException(string line) : Exception(line);
+        private sealed class ReadinessMissException(string line) : LoadMissException(line);
 
         /// <summary>
         /// Applies the Ruling 81 verdict to a measured value with the load read across the check since <paramref name="mark"/>,
@@ -1087,6 +1109,7 @@ namespace CfdWorkbench.Desktop.Tests
             double? load = LoadSince(mark);
             Console.WriteLine(FormattableString.Invariant(
                 $"READINESS-LOAD {name} load={LoadText(load)} gate={GateText(ReadinessGateHere)} source={(OperatingSystem.IsWindows() ? "other-busy-cpus" : "loadavg-1m")}"));
+            LaptopChecks.Note(FormattableString.Invariant($"{name} {valueMs:F2} ms of {limitMs:F0} at load {LoadText(load)}"));
             RequireFrameBudget(name, valueMs, limitMs, load, ReadinessGateHere, ReadinessGateFailsAtValue);
         }
 
@@ -1096,7 +1119,7 @@ namespace CfdWorkbench.Desktop.Tests
             switch (FrameBudgetVerdict(valueMs, limitMs, load, gate, failsAtGate))
             {
                 case FrameVerdict.Fail:
-                    throw new Exception(FormattableString.Invariant($"{name} {valueMs:F2} ms is over {limitMs:F0} ms at load {LoadText(load)} (gate {GateText(gate)})"));
+                    throw new BudgetException(FormattableString.Invariant($"{name} {valueMs:F2} ms is over {limitMs:F0} ms at load {LoadText(load)} (gate {GateText(gate)})"));
                 case FrameVerdict.Miss:
                     throw new ReadinessMissException(FormattableString.Invariant(
                         $"READINESS-MISS {name} value_ms={valueMs:F2} target_ms={limitMs:F0} load={LoadText(load)} gate={GateText(gate)}"));
@@ -1129,6 +1152,7 @@ namespace CfdWorkbench.Desktop.Tests
         // same registrations, so the parts together run each check exactly once; Spawn proves that from PARTITION lines.
         private static readonly (int Index, int Count)? part = ParsePart(Environment.GetCommandLineArgs());
         private static int registered, ran;
+        private static PartDeal? deal;
 
         /// <summary>True in a whole suite or its part 1: a line printed outside Check (a SKIP) is printed once across the parts
         /// (track E8: eight --uia-probe parts printed the cold rows' SKIP eight times, and HarnessTests failed a name printed twice).</summary>
@@ -1203,8 +1227,16 @@ namespace CfdWorkbench.Desktop.Tests
                 matched.Add(prefix);
             }
             // After the selector, so a prefix counts as matched in every part and a subset run splits like a full one.
-            if (part is { } p && registered++ % p.Count != p.Index - 1) return;
+            registered++;
+            if (part is { } p && (deal ??= new(Environment.GetCommandLineArgs().First(a => a.StartsWith("--", StringComparison.Ordinal) && a != "--harness"), p.Count)).Of(name) != p.Index) return;
             ran++;
+            if (LaptopChecks.LeftToTheLaptop(name))
+            {
+                Console.WriteLine("SKIP " + name + " laptop-only");
+                return;
+            }
+            Action body = assertion;
+            if (LaptopChecks.MedianJudged(name)) assertion = () => LaptopChecks.MedianOfThree(name, body);
             if (firstCheck == 0) firstCheck = System.Diagnostics.Stopwatch.GetTimestamp();
             RecordInFlight(name);
             // Test-runner boundary: report unexpected exceptions as failures and continue. The STACK line keeps a one-off

@@ -152,7 +152,7 @@ internal static class WingEstimatorTests
 
     private static void Near(double expected, double actual, string what)
     {
-        if (Math.Abs(expected - actual) > Tolerance)
+        if (!(Math.Abs(expected - actual) <= Tolerance))
             throw new InvalidOperationException($"{what} expected {expected:F10}; actual {actual:F10}");
     }
 

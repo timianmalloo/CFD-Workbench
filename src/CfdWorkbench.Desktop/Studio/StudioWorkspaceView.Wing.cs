@@ -53,29 +53,43 @@ public partial class StudioWorkspaceView
 
     /// <summary>
     /// The compiled brief for a reader that only shows a point: the Live GPU view, the local flow, the offered answers of a solve.
-    /// Without one, or when it is older than the words, the words that stand are compiled for that reader, so no preset stands in for them.
+    /// Without one, or when it is older than the words, the brief that stands is compiled for that reader, so no preset stands in for it:
+    /// the flags of a reopened project with its words, else the words alone.
     /// </summary>
     private WingDesignBrief? StandingWingBrief
     {
         get
         {
-            if (activeWingBrief is { } compiled || string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)) return activeWingBrief;
+            if (activeWingBrief is { } compiled || (activeWingRequest is null && string.IsNullOrWhiteSpace(activeUserRawBriefPrompt))) return activeWingBrief;
             if (OpenWaterQuestion is not null) return null;
-            var key = (activeUserRawBriefPrompt, BriefDocumentHash());
+            var key = (activeUserRawBriefPrompt, BriefDocumentHash(), activeWingRequest);
             if (standingFor != key)
             {
                 standingFor = key;
-                try { standingWingBrief = WingBriefCompiler.Compile(BuildWingBriefRequest(new StudioWingBriefArgs(), StandingBrief(), activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing: true)); }
+                try { standingWingBrief = WingBriefCompiler.Compile(activeWingRequest ?? BuildWingBriefRequest(new StudioWingBriefArgs(), StandingBrief(), activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing: true)); }
                 catch (ContractError) { standingWingBrief = null; }
             }
             return standingWingBrief;
         }
     }
     private WingDesignBrief? standingWingBrief;
-    private (string? Words, string? Document) standingFor;
+    private (string? Words, string? Document, WingBriefRequest? Typed) standingFor;
 
     /// <summary>Why a command of the recipe or the council waits for a brief.</summary>
     private string NoBriefFor(string command, string never) => OpenWaterQuestion ?? (BriefIsOlder ? StudioCopy.WingBriefIsOlder(command) : never);
+
+    /// <summary>The document of the brief with the typed flags over it: what a surface shows and judges by. The words and a new reading start from <see cref="activeFoilReq"/>.</summary>
+    private FoilReq2Document? BriefAsTyped
+    {
+        get
+        {
+            if (activeFoilReq is not { } document || activeWingRequest is not { Typed: { } typed } request) return activeFoilReq;
+            if (typedBrief is not { } known || !ReferenceEquals(known.Of, document) || !ReferenceEquals(known.Request, request))
+                typedBrief = known = (document, request, TypedBrief.Over(document, typed));
+            return known.Brief;
+        }
+    }
+    private (FoilReq2Document Of, WingBriefRequest Request, FoilReq2Document Brief)? typedBrief;
 
     private string? BriefDocumentHash()
     {
@@ -231,6 +245,7 @@ public partial class StudioWorkspaceView
             if (old.Parent is Panel panel) panel.Children.Remove(old);
             wingPane = null;
         }
+        if (report != null) report = WingShapeSteps.Judged(report);
         activeWingGoalSeek = report;
         wingSource = source;
         if (report == null || source == null) return;
@@ -499,7 +514,7 @@ public partial class StudioWorkspaceView
         string rawCommand,
         Stopwatch sw)
     {
-        var briefOutcome = ExecuteWingBrief(wing, rawCommand, sw, applyDefaultMassWhenMissing: true);
+        var briefOutcome = ExecuteWingBrief(wing, rawCommand, sw);
         if (!briefOutcome.Succeeded)
             return briefOutcome;
 
@@ -516,8 +531,8 @@ public partial class StudioWorkspaceView
         if (!gsOutcome.Succeeded || activeWingGoalSeek is not { } gsReport)
             return gsOutcome;
 
-        var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1)
-            ?? gsReport.Candidates.FirstOrDefault(c => c.Feasible);
+        // Without a first place nothing is chosen for the person.
+        var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
         if (winner is null)
             return gsOutcome;
 
@@ -551,11 +566,18 @@ public partial class StudioWorkspaceView
         return outcome;
     }
 
+    /// <summary>A run needs a rider and assumes one where the brief names none; `/wing brief` takes the load of the discipline.</summary>
+    private static bool AssumesRider(StudioSlashCommand.Wing wing) => wing.Subcommand == "run";
+
+    /// <summary>The request of a typed command: the one way for the command as it runs and for the same command in a reopened project.</summary>
+    /// <param name="read">The words that it stands on, as they are read: its own, or the standing ones.</param>
+    private WingBriefRequest RequestOf(StudioSlashCommand.Wing wing, StudioBriefExtractionResult? read) =>
+        BuildWingBriefRequest(wing.Brief ?? new(), read, read?.Document ?? activeFoilReq, activeUserRawBriefPrompt, AssumesRider(wing));
+
     private StudioCommandOutcome ExecuteWingBrief(
         StudioSlashCommand.Wing wing,
         string rawCommand,
-        Stopwatch sw,
-        bool applyDefaultMassWhenMissing = false)
+        Stopwatch sw)
     {
         var args = wing.Brief ?? new StudioWingBriefArgs();
         WingBriefRequest request;
@@ -581,7 +603,7 @@ public partial class StudioWorkspaceView
             }
             if (WaterRefusal(null, read?.Document.Water ?? activeFoilReq?.Water) is { } stored)
                 throw new ContractError("WING-BRIEF-INVALID", stored);
-            request = BuildWingBriefRequest(args, read, read?.Document ?? activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing);
+            request = RequestOf(wing, read);
             if (applyingInfeasibleGrillAdjustment)
                 request = request with { TargetWashoutDeg = pendingGrillWashoutDeg, TargetRootThicknessPercent = pendingGrillRootTcPercent };
             compiled = WingBriefCompiler.Compile(request);
@@ -600,7 +622,7 @@ public partial class StudioWorkspaceView
         else CloseCouncilConsent(StudioCopy.CouncilConsentClosedReceipt);
         if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
         string[] stated = read?.Request is { } numbers ? [.. StatedLines(numbers, args, request, compiled, request.RawUserPrompt), .. AssumedDiscipline(request.RawUserPrompt, args, compiled), .. KeptFromDocument(numbers, args, read.Document),
-            .. applyDefaultMassWhenMissing && WeightIsAssumed(args) ? new[] { StudioCopy.WingBriefAssumed("weight", WeightText(compiled)) } : []] : [];
+            .. AssumesRider(wing) && WeightIsAssumed(args) ? new[] { StudioCopy.WingBriefAssumed("weight", WeightText(compiled)) } : []] : [];
         if (OpenWaterQuestion is { } question)
         {
             // The rest stands and is read back. Nothing is computed before the person answers (Ruling 426 D2).
@@ -612,6 +634,7 @@ public partial class StudioWorkspaceView
         }
         activeWingRequest = request;
         activeWingBrief = compiled;
+        _ = WorkOutVerdictAsync();
         activeWingStrategy = null;
         activeWingCouncil = null;
         SetWingReport(null, null);
@@ -738,7 +761,7 @@ public partial class StudioWorkspaceView
         int targetStations = wing.Stations ?? (strategy.Candidates.Count > 0 ? strategy.Candidates[0].Stations.Count : 3);
         string laminateId = wing.LaminateId ?? "ud-sm-carbon-135";
         var source = CaptureWingSource(brief, seed, rawCommand);
-        int budget = targetCandidates * maxEvals;
+        int budget = targetCandidates;   // each recipe is measured once (Ruling 440)
         var completed = new List<WingTrial>();
 
         using var busyCts = new CancellationTokenSource();
@@ -749,7 +772,7 @@ public partial class StudioWorkspaceView
         AutomationProperties.SetName(StudioBusyCancelButton, "Stop local screening");
         StartStudioBusy(
             StudioCopy.WingBusyGoalSeekHeader,
-            $"{LocalScreening}\nPreparing · 0 / {budget} evaluations. {StudioCopy.WingBusyGoalSeekPhase(targetCandidates, maxEvals)}",
+            $"{LocalScreening}\nPreparing · 0 / {budget} evaluations. {StudioCopy.WingBusyGoalSeekPhase(targetCandidates)}",
             modelId: null,
             timeoutSeconds: null,
             isNetworkCall: false,
@@ -1059,7 +1082,7 @@ public partial class StudioWorkspaceView
 
             committedId = controller.Inspection.Authored.Binding.AcceptedId;
             if (activeFoilReq != null) PersistFoilReqVersion(activeFoilReq);
-            EvaluateCurrentWingLocally();
+            _ = WorkOutVerdictAsync();
             SetUxState(StudioUxState.Candidate);
         }
         else
@@ -1371,7 +1394,7 @@ public partial class StudioWorkspaceView
             Taper: args.Taper ?? (extracted?.Document.FindConstraint("taper") is { Quantity: { } taper } tip ? taper.Value - (IsStrict(tip) ? 0.001 : 0) : null),
             RawUserPrompt: rawUserPrompt,
             Water: StatedWater(doc?.Water))
-            { StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null,
+            { Typed = args, StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null,
                 // A flag replaces the size that it names, and the aspect ratio that follows from it.
                 StatedLimits = words?.Request?.Limits.Where(l => !(args.MaxSpanM is not null && l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio) &&
                     !(args.TargetAreaM2 is not null && l.Kind is WingLimitKind.Area or WingLimitKind.AspectRatio) && !(args.Taper is not null && l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio)).ToArray() ?? [],
@@ -1567,9 +1590,11 @@ public partial class StudioWorkspaceView
             }
         }
 
+        sb.AppendLine(StudioCopy.WingRecipesMeasured);
+        if (report.FeasibleCount > 0) sb.AppendLine(StudioCopy.WingGridUncertainty);
         if (report.Candidates.Any(c => c.SmallestMargin is not null)) sb.AppendLine(StudioCopy.WingScreenScope(N(report.Brief.DepthM)));
         if (report.FeasibleCount > 1) sb.AppendLine(StudioCopy.WingOrder);
-        var leader = report.Candidates.FirstOrDefault(c => c.Feasible && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
+        var leader = report.Candidates.FirstOrDefault(c => c is { Feasible: true, RankedByEarlierRule: false } && c.Misses < 2 && UnmetSpeeds(c).Length == 0);
         sb.AppendLine(leader is not null ? StudioCopy.WingPromoteNextHint(leader.CandidateSlug) : report.Candidates.Any(c => c.Feasible) ? StudioCopy.WingAllUnmet : StudioCopy.WingGoalSeekNoFeasible);
         sb.Append(StudioCopy.WingTier2Disclosure);
         return sb.ToString();
@@ -1651,7 +1676,7 @@ public partial class StudioWorkspaceView
     internal static string WingRank(WingGoalSeekCandidateResult candidate) =>
         IsNotDecided(candidate) ? StudioCopy.CouncilNotDecidedLabel
         : candidate.RefusalCode == CouncilRuledOutCode ? StudioCopy.CouncilRuledOutLabel
-        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : "Dominated";
+        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : candidate.RankedByEarlierRule ? StudioCopy.WingEarlierOrder : "Dominated";
 
     internal static string WingGuardReason(WingGoalSeekCandidateResult candidate)
     {

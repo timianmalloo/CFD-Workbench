@@ -1,3 +1,4 @@
+using CfdWorkbench.Tests;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using CfdWorkbench.Core;
@@ -44,6 +45,11 @@ public static class ShellModelTests
                 throw new Exception("a slow frame at load 90 did not end in READINESS-MISS: " + loaded);
             if (DesktopChecks.Outcome("X", () => DesktopChecks.RequireFrameBudget("X", 20, 33, 90, unix)) != "PASS X")
                 throw new Exception("a fast frame did not pass");
+            // Three samples of 4 ms at loads 1, 2 and 3 against 3 ms: two failures decide, and the miss of the third does not take them away.
+            double[] loads = [1, 2, 3];
+            int sample = 0;
+            string judged = DesktopChecks.Outcome("X", () => LaptopChecks.MedianOfThree("X", () => DesktopChecks.RequireFrameBudget("X", 4, 3, loads[sample++], 3.0, failsAtGate: false)));
+            if (!judged.StartsWith("FAIL X 2 of 3", StringComparison.Ordinal)) throw new Exception("two failures and a miss gave: " + judged);
         });
         // Track N2 (C2), red-first: a planted frame that spins every processor for 60 ms. The load is recorded on every OS, and
         // on Windows it leaves out the harness's own CPU (own_cpus shows the spin), so at a quiet load the frame FAILs rather
@@ -181,27 +187,27 @@ public static class ShellModelTests
         DesktopChecks.Check("ProportionFor_Bounds", () =>
         {
             double p1 = WorkspacePresets.ProportionFor(260, 1040);
-            if (Math.Abs(p1 - 0.25) > 1e-6) throw new Exception($"Expected 0.25, got {p1}");
+            if (!(Math.Abs(p1 - 0.25) <= 1e-6)) throw new Exception($"Expected 0.25, got {p1}");
 
             double pZero = WorkspacePresets.ProportionFor(0, 1000);
-            if (Math.Abs(pZero - 0.0) > 1e-6) throw new Exception($"Expected 0.0 for px=0, got {pZero}");
+            if (!(Math.Abs(pZero - 0.0) <= 1e-6)) throw new Exception($"Expected 0.0 for px=0, got {pZero}");
             double pNeg = WorkspacePresets.ProportionFor(-50, 1000);
-            if (Math.Abs(pNeg - 0.0) > 1e-6) throw new Exception($"Expected 0.0 for px=-50, got {pNeg}");
+            if (!(Math.Abs(pNeg - 0.0) <= 1e-6)) throw new Exception($"Expected 0.0 for px=-50, got {pNeg}");
 
             double pMax = WorkspacePresets.ProportionFor(1000, 1000);
-            if (Math.Abs(pMax - 1.0) > 1e-6) throw new Exception($"Expected 1.0 for px=1000, got {pMax}");
+            if (!(Math.Abs(pMax - 1.0) <= 1e-6)) throw new Exception($"Expected 1.0 for px=1000, got {pMax}");
             double pOver = WorkspacePresets.ProportionFor(1500, 1000);
-            if (Math.Abs(pOver - 1.0) > 1e-6) throw new Exception($"Expected 1.0 for px=1500, got {pOver}");
+            if (!(Math.Abs(pOver - 1.0) <= 1e-6)) throw new Exception($"Expected 1.0 for px=1500, got {pOver}");
 
             double pZeroExt = WorkspacePresets.ProportionFor(260, 0);
-            if (Math.Abs(pZeroExt - 0.0) > 1e-6) throw new Exception($"Expected 0.0 for hostExtent=0, got {pZeroExt}");
+            if (!(Math.Abs(pZeroExt - 0.0) <= 1e-6)) throw new Exception($"Expected 0.0 for hostExtent=0, got {pZeroExt}");
             double pNegExt = WorkspacePresets.ProportionFor(260, -500);
-            if (Math.Abs(pNegExt - 0.0) > 1e-6) throw new Exception($"Expected 0.0 for negative extent, got {pNegExt}");
+            if (!(Math.Abs(pNegExt - 0.0) <= 1e-6)) throw new Exception($"Expected 0.0 for negative extent, got {pNegExt}");
 
             double pNan = WorkspacePresets.ProportionFor(double.NaN, 1000);
-            if (Math.Abs(pNan - 0.0) > 1e-6) throw new Exception($"Expected 0.0 for NaN px, got {pNan}");
+            if (!(Math.Abs(pNan - 0.0) <= 1e-6)) throw new Exception($"Expected 0.0 for NaN px, got {pNan}");
             double pInf = WorkspacePresets.ProportionFor(260, double.PositiveInfinity);
-            if (Math.Abs(pInf - 0.0) > 1e-6) throw new Exception($"Expected 0.0 for inf extent, got {pInf}");
+            if (!(Math.Abs(pInf - 0.0) <= 1e-6)) throw new Exception($"Expected 0.0 for inf extent, got {pInf}");
         });
 
         DesktopChecks.Check("FloatFrame_Scaling1_15_2_Exact", () =>
@@ -237,9 +243,9 @@ public static class ShellModelTests
                     currentH = FloatFrame.ToDipHeight(frame.Height, scaling);
                 }
 
-                if (Math.Abs(currentW - origW) > 1e-6)
+                if (!(Math.Abs(currentW - origW) <= 1e-6))
                     throw new Exception($"Scaling {scaling}: width drifted from {origW} to {currentW}");
-                if (Math.Abs(currentH - origH) > 1e-6)
+                if (!(Math.Abs(currentH - origH) <= 1e-6))
                     throw new Exception($"Scaling {scaling}: height drifted from {origH} to {currentH}");
             }
         });
@@ -662,14 +668,14 @@ public static class ShellModelTests
                 Click(pans.Single(item => Equals(item.Header, title)), window);
                 var moved = controller.Camera3d!.Value.Project(before.Target, size);
                 double wantX = size.Width / 2 + dx * size.Width * 0.1, wantY = size.Height / 2 + dy * size.Height * 0.1;
-                if (Math.Abs(moved.X - wantX) > 0.5 || Math.Abs(moved.Y - wantY) > 0.5)
+                if (!(Math.Abs(moved.X - wantX) <= 0.5) || !(Math.Abs(moved.Y - wantY) <= 0.5))
                     failures.Add($"{title}: the centre moved to {moved}, want ({wantX:0.#}, {wantY:0.#})");
             }
             controller.TargetView = SingleView.Plan;
             var plan = controller.PlanCamera;
             Click(pans.Single(item => Equals(item.Header, "Pan left")), window);   // settle-only: a native View menu item (layout, display, camera, pan, fit) runs on the UI thread
             double wantSpan = plan.PanSpanPixels - host.ViewSize(SingleView.Plan).Width * 0.1;
-            if (Math.Abs(controller.PlanCamera.PanSpanPixels - wantSpan) > 1e-9 || controller.PlanCamera.PanAftPixels != plan.PanAftPixels)
+            if (!(Math.Abs(controller.PlanCamera.PanSpanPixels - wantSpan) <= 1e-9) || controller.PlanCamera.PanAftPixels != plan.PanAftPixels)
                 failures.Add($"Plan: {controller.PlanCamera}, want span pan {wantSpan}");
             if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
         });
@@ -697,7 +703,7 @@ public static class ShellModelTests
             if (camera != disturbed.Fit(minimum, maximum, size)) failures.Add($"camera {camera}, want the station fit");
             var projected = new[] { minimum, maximum }.Select(point => camera.Project(point, size)).ToArray();
             double spread = Math.Max(Math.Abs(projected[0].X - projected[1].X), Math.Abs(projected[0].Y - projected[1].Y));
-            if (spread < size.Width * 0.25 || projected.Any(point => point.X < 0 || point.Y < 0 || point.X > size.Width || point.Y > size.Height))
+            if (!(spread >= size.Width * 0.25) || projected.Any(point => !(point.X >= 0) || !(point.Y >= 0) || !(point.X <= size.Width) || !(point.Y <= size.Height)))
                 failures.Add($"the station spans {spread:0} px of {size.Width:0} ({string.Join(" ", projected)})");
             controller.Select(new Selection.Foil());
             var stationFit = controller.Camera3d!.Value;

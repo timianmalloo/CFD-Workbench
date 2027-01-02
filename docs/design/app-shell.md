@@ -961,7 +961,7 @@ the commit and its run log are recorded in the proof pack.
 | Layout / recent files | D: huge file slows launch | mitigate | store cap and 64 KiB cap before parse | 65 KiB file → presets, never written if newer |
 | Layout / recent files | S, R | accept | single-user OS-principal files (P11); preferences need no audit; residual: another process of the same user can rewrite them, as any user file | — |
 | Recent file | T: an entry points to a hostile file | mitigate | opened only on explicit choice; full path in the accessible description; FoilDSL/native limits (SRC-09) apply | relative / over-long / wrong-extension entries dropped |
-| Crash output | I: exception text with paths to stderr / crash reports | mitigate | handlers write type + code only | `Unhandled_Exception_StderrHasNoMarkerPath` |
+| Crash output | I: exception text with paths to stderr / crash reports | mitigate | stderr: type + code only; local app record: also method names and IL offsets, never a message or a path ([design-local-app-record](local-app-record.md)) | `Unhandled_Exception_StderrHasNoMarkerPath`, `AppRecord_PlantedCrash_LeavesOneLineWithTypeAndFrames` |
 | Dock dependency | T: a changed transitive package | mitigate | exact pins + `packages.lock.json` in locked mode; licence register (A8.5) | restore with a modified lock entry fails |
 | Command routing | E: a document verb runs while typing | mitigate | Edit-verb router; text-owned chords; single keys inert in fields | ⌘Z / ⌥← in fields never change the document or a float |
 

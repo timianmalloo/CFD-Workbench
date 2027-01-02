@@ -430,11 +430,11 @@ internal static class Proof
             if (digits.Count == 0) digits.Add((0, e.Words));
             numbers.AddRange(digits.Select(m => new Seen(at + m.Index, m.Value, e.Role != "named-not-used" && e.Quantity != "thicknessPositionPct", "planted")));
         }
-        string? craft = b.Labels.First(l => l.Id.StartsWith("discipline", StringComparison.Ordinal)).Id.Split('=')[1] switch { "kite-race" => "kitefoil", "prone-surf" => "surffoil", var d => d };
+        string? craft = b.Labels.FirstOrDefault(l => l.Id.StartsWith("discipline", StringComparison.Ordinal))?.Id.Split('=')[1] switch { "kite-race" => "kitefoil", "prone-surf" => "surffoil", var d => d };
         return new()
         {
             Used = [.. b.Readings.Where(e => e.Role != "named-not-used" && e.Quantity != "thicknessPositionPct").Select(e => new Held(e.Quantity, e.Min, e.Max, e.MinStrict, e.MaxStrict, e.Words))],
-            Numbers = numbers, Goals = [.. b.Wishes.Select(w => w.Id)], Discipline = craft, Water = b.Labels.First(l => l.Id.StartsWith("water", StringComparison.Ordinal)).Id.Split('=')[1],
+            Numbers = numbers, Goals = [.. b.Wishes.Select(w => w.Id)], Discipline = craft, Water = b.Labels.FirstOrDefault(l => l.Id.StartsWith("water", StringComparison.Ordinal))?.Id.Split('=')[1],
             Lines = [.. b.Impossible ? ["Span 1 and area 1 give an aspect ratio of 1, not 2. Which of the three may give way?"] : Array.Empty<string>(), "planted: quoted, not used as a wish", .. b.Readings.Select(e => $"Stated \"{e.Words}\": not used: planted.")]
         };
     }

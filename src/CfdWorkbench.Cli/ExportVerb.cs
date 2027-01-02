@@ -56,7 +56,7 @@ internal static class ExportVerb
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            using var session = await OpenAsync(options.Input, cancellation);
+            using var session = await Cli.OpenAsync(options.Input, cancellation);
             try { return await ExportAsync(session, options, output, cancellation); }
             finally { observe?.Invoke(session.ReadLocalEvents()); }
         }
@@ -129,28 +129,6 @@ internal static class ExportVerb
         foreach (var (word, value) in words)
             if (text == word) return value;
         throw new UsageError($"{name} {text} is not one of {string.Join(", ", words.Select(w => w.Word))}.");
-    }
-
-    private static async Task<AuthoringSession> OpenAsync(string input, CancellationToken cancellation)
-    {
-        var session = new AuthoringSession();
-        try
-        {
-            if (NativeProject.IsProjectPath(input))
-            {
-                using var store = new CfdWorkbench.Persistence.ProjectStore(session);
-                session.Reopen((await store.ReadAsync(input, cancellation)).Image);
-            }
-            else if (input == "example" || input.EndsWith(".foil", StringComparison.OrdinalIgnoreCase))
-                session.Open(input == "example" ? Cli.ExampleBytes() : await Cli.ReadFoilBoundedAsync(input, cancellation), Guid.NewGuid().ToString("D"), true);
-            else throw new ContractError("DOC-TYPE");
-            return session;
-        }
-        catch
-        {
-            session.Dispose();
-            throw;
-        }
     }
 
     // The same source the dialog reads (WorkbenchController.ExportSnapshot): the accepted revision, its stations, their names.

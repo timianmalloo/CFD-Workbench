@@ -16,8 +16,8 @@ internal static class SweepVerb
         IReadOnlyList<double> SpeedsMetersPerSecond,
         IReadOnlyList<double> AnglesDeg,
         double? HRef,
-        double TemperatureC,
-        double SalinityGPerKg,
+        double? TemperatureC,
+        double? SalinityGPerKg,
         string Tier);
 
     internal static async Task<int> RunSweepAsync(string[] args, TextWriter output, AnalysisHost? analysis, CancellationToken cancellation)
@@ -55,9 +55,8 @@ internal static class SweepVerb
             cancellation.ThrowIfCancellationRequested();
             if (analysis is null) throw new ContractError("ANA-METHOD-UNAVAILABLE", "no wing method is installed in this build");
             var grid = ParseGrid(gridJson);
-            var water = analysis.Water(grid.TemperatureC, grid.SalinityGPerKg);
-
             using var session = await Cli.OpenAsync(input, cancellation);
+            var water = analysis.ResolveWater(session, grid.TemperatureC, grid.SalinityGPerKg);
             var preview = SweepSchedule.BuildCartesian(
                 session, analysis.Method, grid.Tier, grid.SpeedsMetersPerSecond, grid.AnglesDeg, water, grid.HRef);
 
@@ -220,8 +219,7 @@ internal static class SweepVerb
             double? hRef = root.TryGetProperty("hRef", out var hEl) && hEl.ValueKind != JsonValueKind.Null
                 ? Number(hEl, "hRef") : null;
 
-            double temperatureC = OperatingPoints.DefaultTemperatureC;
-            double salinity = OperatingPoints.SaltSalinityGPerKg;
+            double? temperatureC = null, salinity = null;
             if (root.TryGetProperty("water", out var waterEl) && waterEl.ValueKind != JsonValueKind.Null)
             {
                 if (waterEl.ValueKind != JsonValueKind.Object ||

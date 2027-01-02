@@ -1,3 +1,5 @@
+using CfdWorkbench.Tests;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -200,7 +202,7 @@ public static class StudioViewportTests
                     throw new Exception("Residual curves are [" + string.Join(", ", names) + "], expected U (its components as one), p and nuTilda.");
                 var u = series.Residuals[0];
                 double expectedU = 2 * Math.Pow(10, -7.0 * u.Iterations[^1] / 300.0);
-                if (Math.Abs(u.Values[^1] - expectedU) > 1e-12 * Math.Max(1, expectedU) || u.Iterations[^1] != step)
+                if (!(Math.Abs(u.Values[^1] - expectedU) <= 1e-12 * Math.Max(1, expectedU)) || u.Iterations[^1] != step)
                     throw new Exception($"The U residual is not the largest component at iteration {step}: {u.Values[^1]} vs {expectedU}.");
                 if (series.Cl.Iterations.Count > FlowRunSeries.MaxPoints + 1) throw new Exception("The Cl curve is not thinned.");
 
@@ -212,7 +214,7 @@ public static class StudioViewportTests
                     throw new Exception("A live chart drew nothing: " + string.Join(", ", view.Charts.Select(c => $"{c.Name} {c.Drawn}")));
             }
             // Residuals are now 1e-7 relative, far below any criterion: still live, because the gate has not been read.
-            if (view.Series.Residuals.Any(l => l.Values[^1] > 1e-5)) throw new Exception("The stub did not reach small residuals.");
+            if (view.Series.Residuals.Any(l => !(l.Values[^1] <= 1e-5))) throw new Exception("The stub did not reach small residuals.");
 
             view.Complete(null);
             if (view.StatusText != StudioFlowCharts.EndedLabel) throw new Exception($"A run that ended unconverged reads '{view.StatusText}'.");
@@ -258,11 +260,11 @@ public static class StudioViewportTests
             double fwdLen = Length(cam.Forward);
             double rightLen = Length(cam.Right);
             double upLen = Length(cam.Up);
-            if (Math.Abs(fwdLen - 1.0) > 1e-6)
+            if (!(Math.Abs(fwdLen - 1.0) <= 1e-6))
                 throw new Exception($"Preset {preset} Forward length {fwdLen:F6} is not unit.");
-            if (Math.Abs(rightLen - 1.0) > 1e-6 || Math.Abs(upLen - 1.0) > 1e-6)
+            if (!(Math.Abs(rightLen - 1.0) <= 1e-6) || !(Math.Abs(upLen - 1.0) <= 1e-6))
                 throw new Exception($"Preset {preset} basis lengths right={rightLen:F6} up={upLen:F6} not unit.");
-            if (Math.Abs(Dot(cam.Right, cam.Up)) > 1e-6 || Math.Abs(Dot(cam.Right, cam.Forward)) > 1e-6 || Math.Abs(Dot(cam.Up, cam.Forward)) > 1e-6)
+            if (!(Math.Abs(Dot(cam.Right, cam.Up)) <= 1e-6) || !(Math.Abs(Dot(cam.Right, cam.Forward)) <= 1e-6) || !(Math.Abs(Dot(cam.Up, cam.Forward)) <= 1e-6))
                 throw new Exception($"Preset {preset} camera basis is not orthogonal.");
 
             forwards.Add((preset, cam.Forward));
@@ -276,7 +278,7 @@ public static class StudioViewportTests
             for (int j = i + 1; j < forwards.Count; j++)
             {
                 double alignment = Dot(forwards[i].Forward, forwards[j].Forward);
-                if (alignment > 0.98)
+                if (!(alignment <= 0.98))
                     throw new Exception($"Presets {forwards[i].Preset} and {forwards[j].Preset} are not distinct (dot={alignment:F4}).");
             }
         }
@@ -292,24 +294,24 @@ public static class StudioViewportTests
         var orbited = cam.Orbit(240.0, 20.0);
         if (!orbited.IsFreeOrbit)
             throw new Exception("Orbit must set IsFreeOrbit=true.");
-        if (orbited.YawDeg <= -180.0 || orbited.YawDeg > 180.0)
+        if (!(orbited.YawDeg > -180.0) || !(orbited.YawDeg <= 180.0))
             throw new Exception($"Orbit yaw {orbited.YawDeg} was not wrapped into (-180, 180].");
-        if (Math.Abs(orbited.PitchDeg - (pitch0 + 20.0)) > 1e-6)
+        if (!(Math.Abs(orbited.PitchDeg - (pitch0 + 20.0)) <= 1e-6))
             throw new Exception($"Orbit pitch expected {pitch0 + 20.0}, got {orbited.PitchDeg}.");
 
         var clampedHigh = cam.Orbit(0.0, 500.0);
         var clampedLow = cam.Orbit(0.0, -500.0);
-        if (clampedHigh.PitchDeg > 89.0 || clampedHigh.PitchDeg < 80.0)
+        if (!(clampedHigh.PitchDeg <= 89.0) || !(clampedHigh.PitchDeg >= 80.0))
             throw new Exception($"High pitch clamp unexpected: {clampedHigh.PitchDeg}.");
-        if (clampedLow.PitchDeg < -85.0 || clampedLow.PitchDeg > -75.0)
+        if (!(clampedLow.PitchDeg >= -85.0) || !(clampedLow.PitchDeg <= -75.0))
             throw new Exception($"Low pitch clamp unexpected: {clampedLow.PitchDeg}.");
 
         // Zoom bounds
         var zoomedIn = cam.ZoomByFactor(100.0);
         var zoomedOut = cam.ZoomByFactor(0.001);
-        if (zoomedIn.Zoom <= cam.Zoom || zoomedIn.Zoom > 4.0 + 1e-9)
+        if (!(zoomedIn.Zoom > cam.Zoom) || !(zoomedIn.Zoom <= 4.0 + 1e-9))
             throw new Exception($"Zoom upper bound violated: {zoomedIn.Zoom}.");
-        if (zoomedOut.Zoom >= cam.Zoom || zoomedOut.Zoom < 0.45 - 1e-9)
+        if (!(zoomedOut.Zoom < cam.Zoom) || !(zoomedOut.Zoom >= 0.45 - 1e-9))
             throw new Exception($"Zoom lower bound violated: {zoomedOut.Zoom}.");
 
         // Pan shifts target deterministically
@@ -318,14 +320,14 @@ public static class StudioViewportTests
             panned.Target.X - cam.Target.X,
             panned.Target.Y - cam.Target.Y,
             panned.Target.Z - cam.Target.Z));
-        if (targetDelta < 1e-4)
+        if (!(targetDelta >= 1e-4))
             throw new Exception("PanByPointerDelta did not move camera target.");
 
         // Reset restores Iso
         var reset = panned.Orbit(15.0, -10.0).ZoomByFactor(1.5).Reset();
         if (reset.Preset != StudioCameraPreset.Iso || reset.IsFreeOrbit)
             throw new Exception($"Reset did not restore Iso preset (Preset={reset.Preset}, IsFreeOrbit={reset.IsFreeOrbit}).");
-        if (Math.Abs(reset.YawDeg - yaw0) > 1e-6 || Math.Abs(reset.PitchDeg - pitch0) > 1e-6)
+        if (!(Math.Abs(reset.YawDeg - yaw0) <= 1e-6) || !(Math.Abs(reset.PitchDeg - pitch0) <= 1e-6))
             throw new Exception($"Reset angles ({reset.YawDeg}, {reset.PitchDeg}) did not match Iso ({yaw0}, {pitch0}).");
     }
 
@@ -355,9 +357,9 @@ public static class StudioViewportTests
                 double worldY = eta * halfSpan;
                 var proj = cam.Project(anchorX, worldY, anchorZ, width, height);
                 double recovered = cam.ScreenToSpanEta(proj.ScreenX, proj.ScreenY, width, height, halfSpan, anchorX, anchorZ);
-                if (Math.Abs(recovered - eta) > 0.02)
+                if (!(Math.Abs(recovered - eta) <= 0.02))
                     throw new Exception($"ScreenToSpanEta round-trip error {Math.Abs(recovered - eta):F4} > 0.02 at preset={cam.Preset} orbit={cam.IsFreeOrbit} eta={eta:F2} recovered={recovered:F4}.");
-                if (recovered < prev - 1e-6)
+                if (!(recovered >= prev - 1e-6))
                     throw new Exception($"ScreenToSpanEta was not monotonic at preset={cam.Preset}: {recovered:F4} < {prev:F4}.");
                 prev = recovered;
             }
@@ -365,7 +367,7 @@ public static class StudioViewportTests
             // Off-screen clamp bounds
             double farLeft = cam.ScreenToSpanEta(-5000.0, height * 0.5, width, height, halfSpan, anchorX, anchorZ);
             double farRight = cam.ScreenToSpanEta(5000.0, height * 0.5, width, height, halfSpan, anchorX, anchorZ);
-            if (farLeft < -0.96 - 1e-9 || farLeft > 0.96 + 1e-9 || farRight < -0.96 - 1e-9 || farRight > 0.96 + 1e-9)
+            if (!(farLeft >= -0.96 - 1e-9) || !(farLeft <= 0.96 + 1e-9) || !(farRight >= -0.96 - 1e-9) || !(farRight <= 0.96 + 1e-9))
                 throw new Exception($"ScreenToSpanEta exceeded [-0.96, +0.96] clamp: left={farLeft:F3} right={farRight:F3}.");
         }
     }
@@ -414,9 +416,9 @@ public static class StudioViewportTests
         {
             Point targetScreen = viewport.GetProjectedSliceAnchor(targetEta, new Size(800, 520));
             viewport.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, viewport, pointer, viewport, targetScreen, 2, heldProps, KeyModifiers.None));
-            if (Math.Abs(viewport.SliceEta - targetEta) > 0.02)
+            if (!(Math.Abs(viewport.SliceEta - targetEta) <= 0.02))
                 throw new Exception($"Direct slice drag missed target eta={targetEta:F2}: actual={viewport.SliceEta:F4}.");
-            if (viewport.SliceEta < prevEta - 1e-6)
+            if (!(viewport.SliceEta >= prevEta - 1e-6))
                 throw new Exception($"Direct slice drag was not monotonic: {viewport.SliceEta:F4} < {prevEta:F4}.");
             prevEta = viewport.SliceEta;
         }
@@ -426,8 +428,8 @@ public static class StudioViewportTests
 
         if (observedEtas.Count < dragTargets.Length)
             throw new Exception($"OnSliceEtaChanged fired {observedEtas.Count} times, expected >= {dragTargets.Length}.");
-        if (Math.Abs(viewport.Camera.YawDeg - yawBefore) > 1e-9 ||
-            Math.Abs(viewport.Camera.PitchDeg - pitchBefore) > 1e-9 ||
+        if (!(Math.Abs(viewport.Camera.YawDeg - yawBefore) <= 1e-9) ||
+            !(Math.Abs(viewport.Camera.PitchDeg - pitchBefore) <= 1e-9) ||
             viewport.CameraPreset != presetBefore)
             throw new Exception("Dragging the 3D slice plane rotated the camera.");
 
@@ -443,7 +445,7 @@ public static class StudioViewportTests
             throw new Exception($"']' did not nudge SliceEta toward starboard: before={afterOpen:F3}, after={viewport.SliceEta:F3}.");
 
         SendKey(viewport, Key.D0);
-        if (Math.Abs(viewport.SliceEta) > 1e-6)
+        if (!(Math.Abs(viewport.SliceEta) <= 1e-6))
             throw new Exception($"'0' did not reset SliceEta to 0.00 (Root): actual={viewport.SliceEta:F4}.");
     }
 
@@ -480,8 +482,8 @@ public static class StudioViewportTests
         SendKey(viewport, Key.Left);
         SendKey(viewport, Key.Up);
         if (!viewport.Camera.IsFreeOrbit ||
-            Math.Abs(viewport.Camera.YawDeg - yaw0) < 1.0 ||
-            Math.Abs(viewport.Camera.PitchDeg - pitch0) < 1.0)
+            !(Math.Abs(viewport.Camera.YawDeg - yaw0) >= 1.0) ||
+            !(Math.Abs(viewport.Camera.PitchDeg - pitch0) >= 1.0))
             throw new Exception("Arrow keys did not orbit the camera.");
 
         SendKey(viewport, Key.R);
@@ -554,8 +556,7 @@ public static class StudioViewportTests
             throw new Exception($"Expected 2 hotspot pins, got {frameStats.HotspotPinCount}.");
         if (!frameStats.SlicePlaneRendered || !frameStats.HasSliceHandleHitTarget)
             throw new Exception("Slice plane was not rendered in full frame.");
-        if (frameStats.BuildDurationMs > 250.0)
-            throw new Exception($"Viewport frame build took {frameStats.BuildDurationMs:F2} ms (> 250 ms budget).");
+        LaptopChecks.Budget("viewport frame build", frameStats.BuildDurationMs, 250);
         if (string.IsNullOrWhiteSpace(frameStats.DeflectionDisclosureCaption) ||
             !frameStats.DeflectionDisclosureCaption.Contains("inferred", StringComparison.OrdinalIgnoreCase) ||
             !frameStats.DeflectionDisclosureCaption.Contains("sizing", StringComparison.OrdinalIgnoreCase))
@@ -863,7 +864,7 @@ public static class StudioViewportTests
                     _ = prime;
 
                 using var cts = new CancellationTokenSource();
-                long pollCount = 0;
+                int drawing = 0, polledWhileDrawing = 0;
                 int tearCount = 0;
                 string? firstTear = null;
 
@@ -871,6 +872,7 @@ public static class StudioViewportTests
                 {
                     while (!cts.IsCancellationRequested)
                     {
+                        bool began = Volatile.Read(ref drawing) == 1;
                         var snap = viewport.LastLegendSnapshot;
                         var swatches = snap.Swatches;
                         var thresholds = snap.Thresholds;
@@ -897,16 +899,34 @@ public static class StudioViewportTests
                                 $"torn fills count={fills.Length} under {theme}",
                                 null);
                         }
-                        Interlocked.Increment(ref pollCount);
+                        if (began && Volatile.Read(ref drawing) == 1) Interlocked.Increment(ref polledWhileDrawing);
                     }
                 });
+                RenderTargetBitmap DrawPolled()
+                {
+                    Volatile.Write(ref drawing, 1);
+                    try { return Draw(viewport); }
+                    finally { Volatile.Write(ref drawing, 0); }
+                }
+                // A tear can only be seen by a poll during a drawing. On a busy machine the reader may not run for a while, so a phase goes
+                // on until it had such a poll; a reader that failed ends it, and after 30 s the check is red.
+                var phase = Stopwatch.StartNew();
+                void Begin() { Interlocked.Exchange(ref polledWhileDrawing, 0); phase.Restart(); }
+                bool Unpolled()
+                {
+                    if (Volatile.Read(ref polledWhileDrawing) > 0 || reader.IsCompleted) return false;
+                    if (phase.Elapsed <= TimeSpan.FromSeconds(30)) return true;
+                    cts.Cancel();   // else the reader would go on beside the next checks
+                    throw new Exception($"The concurrent reader did not poll during a drawing in 30 s under {theme}.");
+                }
 
                 // Phase 1: Steady y+ mode while hammering both compositor invalidations and synchronous Draw(viewport).
-                for (int iter = 0; iter < 12; iter++)
+                Begin();
+                for (int iter = 0; iter < 12 || Unpolled(); iter++)
                 {
                     viewport.InvalidateVisual();
                     Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
-                    using var bmp = Draw(viewport);
+                    using var bmp = DrawPolled();
                     _ = bmp;
                     var swatches = viewport.LastLegendSwatches;
                     if (viewport.LastLegendMode != "yplus" || swatches.Length != 5)
@@ -916,14 +936,15 @@ public static class StudioViewportTests
                 }
 
                 // Phase 2: Alternating WallShear <-> YPlusWall under live composition churn.
-                for (int iter = 0; iter < 12; iter++)
+                Begin();
+                for (int iter = 0; iter < 12 || Unpolled(); iter++)
                 {
                     bool useYPlus = (iter & 1) == 0;
                     viewport.FieldMode = useYPlus ? StudioFlowFieldMode.YPlusWall : StudioFlowFieldMode.WallShear;
                     viewport.Bundle = useYPlus ? yPlusBundle : cfBundle;
                     viewport.InvalidateVisual();
                     Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
-                    using var bmp = Draw(viewport);
+                    using var bmp = DrawPolled();
                     _ = bmp;
                     var snap = viewport.LastLegendSnapshot;
                     string expectedMode = useYPlus ? "yplus" : "vik";
@@ -935,8 +956,6 @@ public static class StudioViewportTests
                 cts.Cancel();
                 reader.GetAwaiter().GetResult();
 
-                if (pollCount == 0)
-                    throw new Exception($"Concurrent reader recorded zero polls under {theme}.");
                 if (tearCount > 0)
                     throw new Exception($"Observed {tearCount} torn render snapshots under {theme}: {firstTear}");
             }
@@ -1085,7 +1104,7 @@ public static class StudioViewportTests
         // Warm up one-time cached topology + JIT
         viewport.BuildRenderStats(new Size(960, 640));
 
-        // Sample three distinct views so one scheduler or GC pause cannot fail the frame budget.
+        // Three distinct views; their median is judged, so one scheduler or GC pause cannot fail the frame budget.
         var frames = new StudioViewportRenderStats[3];
         for (int i = 0; i < frames.Length; i++)
         {
@@ -1097,10 +1116,8 @@ public static class StudioViewportTests
             if (frame.MeshTriangleCount < 48_000)
                 throw new Exception($"Expected >= 48,000 triangles in 50k stress mesh, got {frame.MeshTriangleCount}.");
         }
-        var stats = frames.MinBy(frame => frame.BuildDurationMs)!;
-        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={stats.MeshTriangleCount} build_ms={stats.BuildDurationMs:F2} samples_ms={string.Join(",", frames.Select(f => f.BuildDurationMs.ToString("F2")))}");
-        if (stats.BuildDurationMs > 33.0)
-            throw new Exception($"50k-triangle orbit frame build took {stats.BuildDurationMs:F2} ms (> 33.0 ms 30-fps budget).");
+        Console.WriteLine($"MEASURE StudioViewport_50kTriangles triangles={frames[0].MeshTriangleCount} samples_ms={string.Join(",", frames.Select(f => f.BuildDurationMs.ToString("F2")))}");
+        LaptopChecks.MedianBudget("50k-triangle orbit frame build (30 fps)", [.. frames.Select(frame => frame.BuildDurationMs)], 33);
     }
 
     private static unsafe (byte R, byte G, byte B) SampleRgb(RenderTargetBitmap bitmap, int x, int y)
@@ -1429,7 +1446,7 @@ public static class StudioViewportTests
         byte[] foilBytes = File.ReadAllBytes(examplePath);
         string surfaceHash = Identity.Blake3(foilBytes);
 
-        // 1. Local synthesized bundle at elevated AoA (8.5 deg so separation onset Cf,x <= 0 is present alongside suction pockets)
+        // 1. Local synthesized bundle at elevated AoA: suction pockets, and no wall shear, because the local preview computes none
         var localBundle = LocalFlowBundleSynthesizer.Synthesize(
             foilDslBytes: foilBytes,
             acceptedId: "rev-w7-local",
@@ -1438,6 +1455,28 @@ public static class StudioViewportTests
             alphaDeg: 8.5);
         if (!localBundle.IsLocalSynthesis)
             throw new Exception("Synthesized bundle must mark IsLocalSynthesis=true.");
+
+        // The 2D slice of the same preview says so too, inside and outside the angles of the Live GPU screen.
+        foreach (double alpha in new[] { 3.5, 8.5 })
+        {
+            var cut = LocalFlowBundleSynthesizer.Synthesize(foilBytes, "rev-w7-local", surfaceHash, 18.0, alpha);
+            var slice = new StudioSlice2DViewportControl { Width = 720, Height = 420, Snapshot = CfdWorkbench.Analysis.LiveGpu.LiveSlice2DSynthesizer.Build(foilBytes, 0.38, cut) };
+            slice.Measure(new Size(720, 420));
+            slice.Arrange(new Rect(0, 0, 720, 420));
+            using var frame = new RenderTargetBitmap(new PixelSize(720, 420), new Vector(96, 96));
+            frame.Render(slice);
+            string sliceSaid = string.Join(" | ", slice.LastDrawnText);
+            if (!sliceSaid.Contains("separation not assessed: the local preview computes no wall shear", StringComparison.Ordinal) || sliceSaid.Contains("pressure recovery flagged", StringComparison.Ordinal))
+                throw new Exception($"the slice of the local preview at {alpha}° says: {sliceSaid}");
+        }
+
+        // The recovery field of the Live GPU tier is a screen and no wall shear.
+        var live = new StudioFlowViewportControl { Width = 720, Height = 480, Bundle = localBundle with { IsLocalSynthesis = false, IsLiveGpuSimulation = true }, FieldMode = StudioFlowFieldMode.WallShear, ShowSurfaceField = true };
+        live.Measure(new Size(720, 480));
+        live.Arrange(new Rect(0, 0, 720, 480));
+        using (var liveFrame = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96))) liveFrame.Render(live);
+        if (!live.LastDrawnText.Contains("pressure recovery screen: colours only, no scale"))
+            throw new Exception("the recovery field of the Live GPU tier is captioned: " + string.Join(" | ", live.LastDrawnText));
 
         // 2. OpenFOAM RANS bundle (un-enriched on input; StudioFlowViewportControl enriches in memory without altering ContentHash)
         var openFoamBundle = BuildSampleFlowBundle();
@@ -1484,6 +1523,20 @@ public static class StudioViewportTests
                 throw new Exception($"{label}: VelocityVectorsAndForces did not activate or fire callback.");
             if (sVel.VelocityVectorCount < 10 || sVel.ForceVectorCount < 8)
                 throw new Exception($"{label}: VelocityVectorsAndForces counts too low: vel={sVel.VelocityVectorCount}, force={sVel.ForceVectorCount}.");
+            if (viewport.Bundle is { IsLocalSynthesis: true, Cd: not null } && !viewport.LastDrawnText.Any(t => t.EndsWith("(local preview, Ncrit 4)", StringComparison.Ordinal)))
+                throw new Exception($"{label}: the drag of the local preview does not name its Ncrit: {string.Join(" | ", viewport.LastDrawnText)}");
+
+            if (viewport.Bundle is { IsLocalSynthesis: true } shown)
+            {
+                const string forward = "Some strips show a forward force: the wake's upwash tilts their lift forward. Only the sum over the wing is a drag.";
+                bool Says() => viewport.LastDrawnText.Any(t => t.Contains(forward, StringComparison.Ordinal));
+                bool before = Says();
+                viewport.Bundle = shown with { SpanForceVectors = [.. shown.SpanForceVectors!.Select((f, i) => i == 2 ? f with { DragPerMeterN = -4.0, DragFx = -4.0 } : f)] };
+                RenderPreset(FlowVisualizationPreset.VelocityVectorsAndForces, viaProperty: false);
+                if (before != shown.SpanForceVectors!.Any(f => f.DragPerMeterN < 0) || !Says())
+                    throw new Exception($"{label}: an arrow against the flow is not named: {string.Join(" | ", viewport.LastDrawnText)}");
+                viewport.Bundle = shown;
+            }
 
             // Preset 2: SurfacePressureAndSeparation (via VisualizationPreset property setter to test T4 binding seam)
             var sSep = RenderPreset(FlowVisualizationPreset.SurfacePressureAndSeparation, viaProperty: true);
@@ -1492,7 +1545,19 @@ public static class StudioViewportTests
                 !viewport.ShowSurfaceField ||
                 !viewport.ShowHotspots)
                 throw new Exception($"{label}: SurfacePressureAndSeparation did not configure SurfaceCp + Hotspots.");
-            if (sSep.SeparationSegmentCount < 2)
+            if (viewport.Bundle is { IsLocalSynthesis: true })
+            {
+                string said = string.Join(" | ", viewport.LastDrawnText);
+                if (sSep.SeparationSegmentCount != 0 || said.Contains("Cf,x", StringComparison.Ordinal) ||
+                    !said.Contains("separation not assessed: the local preview computes no wall shear", StringComparison.Ordinal))
+                    throw new Exception($"{label}: the local preview draws {sSep.SeparationSegmentCount} separation segments and says: {said}");
+                viewport.FieldMode = StudioFlowFieldMode.WallShear;
+                using var shearFrame = new RenderTargetBitmap(new PixelSize(800, 520), new Vector(96, 96));
+                shearFrame.Render(viewport);
+                if (!viewport.LastDrawnText.Contains("Wall shear not assessed: the local preview computes none"))
+                    throw new Exception($"{label}: the wall shear view of the local preview says: {string.Join(" | ", viewport.LastDrawnText)}");
+            }
+            else if (sSep.SeparationSegmentCount < 2)
                 throw new Exception($"{label}: SurfacePressureAndSeparation expected SeparationSegmentCount >= 2, got {sSep.SeparationSegmentCount}.");
 
             // Preset 3: StreamlinesAndSpanwiseSlices
@@ -1568,6 +1633,7 @@ public static class StudioViewportTests
             PropertiesViewTests.Pump(controller.OpenExampleAsync());
             PropertiesViewTests.WaitIdle(controller, window);
 
+            controller.SetAnalysisConditions(controller.AnalysisOperatingPoint with { HRef = 0.45 }, controller.AnalysisWater); // the cavitation view needs a depth
             controller.EnterResults();
             PropertiesViewTests.WaitIdle(controller, window);
 
@@ -1639,13 +1705,20 @@ public static class StudioViewportTests
             if (slicePanel.IsVisible)
                 throw new Exception("ResultsSliceEtaPanel must stay hidden when Streamlines & Slices is not active.");
 
+            ClickAndSettle(btnPressure);
+            RenderCanvas();
+            string pressureSaid = resultsView.FindControl<TextBlock>("ProvVariableText")!.Text + " | " + resultsView.FindControl<TextBlock>("ProvRangeText")!.Text + " | " + canvas.LastPresetHeader;
+            if (canvas.RenderedSeparationSegmentCount != 0 || pressureSaid.Contains("Cf,x", StringComparison.Ordinal) || pressureSaid.Contains("attached", StringComparison.Ordinal) ||
+                pressureSaid.Split("separation not assessed: the local preview computes no wall shear").Length != 3)
+                throw new Exception($"Results, local preview: a wall shear that nothing computed: {pressureSaid}");
+
             ClickAndSettle(btnStreamlines);
             RenderCanvas();
             if (!slicePanel.IsVisible || !canvas.RenderedSlicePlane || canvas.RenderedStreamlineCount < 4)
                 throw new Exception($"Results Streamlines & Slices failed: panelVisible={slicePanel.IsVisible}, slice={canvas.RenderedSlicePlane}, streamlines={canvas.RenderedStreamlineCount}.");
             sliceSlider.Value = -0.44;
             PropertiesViewTests.WaitIdle(controller, window);
-            if (Math.Abs(canvas.SliceEta - (-0.44)) > 1e-3)
+            if (!(Math.Abs(canvas.SliceEta - (-0.44)) <= 1e-3))
                 throw new Exception($"ResultsSliceEtaSlider did not update FieldCanvas.SliceEta (got {canvas.SliceEta}).");
 
             ClickAndSettle(btnVortices);

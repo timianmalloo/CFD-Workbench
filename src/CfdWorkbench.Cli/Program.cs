@@ -98,13 +98,10 @@ public static class Cli
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            using var session = new AuthoringSession();
+            using var session = native ? await OpenAsync(input, cancellation) : new AuthoringSession();
             byte[] source;
             if (native)
             {
-                using var store = new ProjectStore(session);
-                var read = await store.ReadAsync(input, cancellation);
-                session.Reopen(read.Image);
                 source = session.Snapshot().Source;
             }
             else
@@ -243,7 +240,7 @@ public static class Cli
             if (analysis is null) throw new ContractError("ANA-METHOD-UNAVAILABLE", "no wing method is installed in this build");
             using var session = await OpenAsync(input, cancellation);
             var service = new AnalysisService(session, analysis.Method);
-            var run = await service.EvaluateAsync(point, analysis.Water(temperatureC, salinity), Tier.VlmStrip, new Scope.Wing(), cancellation);
+            var run = await service.EvaluateAsync(point, analysis.ResolveWater(session, temperatureC, salinity), Tier.VlmStrip, new Scope.Wing(), cancellation);
             await WriteAsync(output, new { schemaVersion = 1, run });
             return run.Outcome is RunOutcome.Failed failed ? ExitForCode(failed.Code) : 0;
         }
@@ -336,16 +333,55 @@ public static class Cli
         return new { ordinal = label.Ordinal, rail = label.Rail };
     }
 
+    // Validates typed path parts with the store's own component rule before Path.GetFullPath can strip trailing
+    // dots/spaces or collapse traversal segments, then normalises to the drive-letter backslash form ProjectStore expects (FR-371).
+    private static string ResolveProjectPath(string path)
+    {
+        if (string.IsNullOrEmpty(path) || path.Length > 32767)
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        try { _ = new System.Text.UTF8Encoding(false, true).GetBytes(path); }
+        catch (System.Text.EncoderFallbackException) { throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE"); }
+
+        // Only drive-letter absolute (X:\... or X:/...) or relative paths; any leading separator (UNC, device, rooted) is refused.
+        string rest;
+        if (path.Length >= 4 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/')
+            rest = path[3..];
+        else if (path[0] is '\\' or '/')
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        else
+            rest = path;
+
+        string[] parts = rest.Split('\\', '/');
+        if (parts.Length is < 1 or > 256)
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i];
+            if (i < parts.Length - 1 && part is "." or "..") continue;
+            if (!ProjectStore.IsValidPathComponent(part))
+                throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        }
+        if (parts[^1].StartsWith(".cfd-", StringComparison.OrdinalIgnoreCase))
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+
+        try { return Path.GetFullPath(path); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new ContractError("DOC-UNSUPPORTED-PERSISTENCE");
+        }
+    }
+
     // The accepted revision of a native document, the Example or a .foil (the inspect path's three inputs).
     internal static async Task<AuthoringSession> OpenAsync(string input, CancellationToken cancellation)
     {
+        cancellation.ThrowIfCancellationRequested();
         var session = new AuthoringSession();
         try
         {
             if (NativeProject.IsProjectPath(input))
             {
                 using var store = new ProjectStore(session);
-                session.Reopen((await store.ReadAsync(input, cancellation)).Image);
+                session.Reopen((await store.ReadAsync(ResolveProjectPath(input), cancellation)).Image);
             }
             else if (input == "example" || input.EndsWith(".foil", StringComparison.OrdinalIgnoreCase))
             {
@@ -362,7 +398,7 @@ public static class Cli
         }
     }
 
-    private static (OperatingPoint Op, double TemperatureC, double Salinity) ParseOp(string json)
+    private static (OperatingPoint Op, double? TemperatureC, double? Salinity) ParseOp(string json)
     {
         try
         {
@@ -373,7 +409,7 @@ public static class Cli
             if (root.EnumerateObject().Any(member => !allowed.Contains(member.Name, StringComparer.Ordinal)))
                 throw Malformed("the operating point has an unknown member");
             double? hRef = root.TryGetProperty("hRef", out var depth) && depth.ValueKind != JsonValueKind.Null ? Number(depth) : null;
-            double temperatureC = OperatingPoints.DefaultTemperatureC, salinity = OperatingPoints.SaltSalinityGPerKg;
+            double? temperatureC = null, salinity = null;
             if (root.TryGetProperty("water", out var water))
             {
                 if (water.ValueKind != JsonValueKind.Object ||
@@ -400,7 +436,15 @@ public static class Cli
 /// What <c>analyse</c> runs: the wing method and the water-table lookup (temperature °C, salinity g/kg). The composition
 /// root passes it; a check passes its own method (design §18.2: in process via <see cref="Cli.RunAsync"/>).
 /// </summary>
-public sealed record AnalysisHost(IWingMethod Method, Func<double, double, WaterRecord> Water);
+public sealed record AnalysisHost(IWingMethod Method, Func<double, double, WaterRecord> Water)
+{
+    internal WaterRecord ResolveWater(AuthoringSession session, double? temperatureC, double? salinity)
+    {
+        var project = OperatingPoints.ProjectWater(session);
+        return Water(temperatureC ?? project.TemperatureC ?? OperatingPoints.DefaultTemperatureC,
+            salinity ?? project.SalinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg);
+    }
+}
 
 internal static class Program
 {

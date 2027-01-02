@@ -94,7 +94,7 @@ internal static class Wave6UnitsAndLiftDragChartTests
             var water = WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg);
             var prov = ProvenanceStrip.BuildProvenance("Cp", "dimensionless", "[-1, 1]", "OpenFOAM v2512", "run 1", "h_ref = 0.50 m", "Converged", ProvenanceStrip.VikCrameri, "face · steady RANS", 1);
             var twin = ProvenanceStrip.BuildTableTwin("Cp", "dimensionless", [("face 0", -0.5, null, "OK")]);
-            var manifest = FieldEvidenceManifest.BuildLocalVlmManifest("r1", true, true, true);
+            var manifest = FieldEvidenceManifest.BuildLocalVlmManifest("r1", true, true);
 
             UnifiedResultSample MakeSample(string id, string kind, double alpha, double speedMps, double cl, double cd) =>
                 new(id, id, kind == "cfd" ? "cfd" : "vlm-strip", kind, kind == "cfd" ? "OpenFOAM v2512" : Labels.VlmChip,
@@ -219,7 +219,7 @@ internal static class Wave6UnitsAndLiftDragChartTests
 
     private static void Near(double expected, double actual, double tol, string what)
     {
-        if (Math.Abs(expected - actual) > tol)
+        if (!(Math.Abs(expected - actual) <= tol))
             throw new InvalidOperationException($"{what}: expected {expected}, actual {actual}");
     }
 

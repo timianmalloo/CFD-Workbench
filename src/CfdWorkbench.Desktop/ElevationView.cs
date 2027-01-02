@@ -1377,7 +1377,11 @@ public sealed class ElevationView : Control
                 {
                     var top = camera.Project(new Point3(camera.Target.X, side * placed.Upper[0].Y, maximum.Z), band.Size);
                     var bottom = camera.Project(new Point3(camera.Target.X, side * placed.Upper[0].Y, minimum.Z), band.Size);
-                    context.DrawLine(new Pen(brushes.Station, 3), top - new Vector(0, 6), bottom + new Vector(0, 6));
+                    // Its left edge on a pixel of the window: between two pixels it is two full and two pale ones at 100 % scale.
+                    var window = TopLevel.GetTopLevel(this);
+                    double scale = window?.RenderScaling ?? 1, origin = window is null ? 0 : this.TranslatePoint(default, window)?.X ?? 0;
+                    double x = Math.Round((origin + top.X - 1.5) * scale) / scale + 1.5 - origin;
+                    context.DrawLine(new Pen(brushes.Station, 3), new Point(x, top.Y - 6), new Point(x, bottom.Y + 6));
                 }
             }
             layer.DrawPoints(context, dihedral, brushes, controller.Selection, controller.IsAnalysis);

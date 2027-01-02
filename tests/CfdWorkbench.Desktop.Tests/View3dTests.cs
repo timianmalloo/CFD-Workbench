@@ -70,7 +70,7 @@ public static class View3dTests
             }
             // The axis triad bottom-left: a viewport-soft plate with three ink axes.
             var plate = view.TriadBounds;
-            if (plate.X > 16 || plate.Bottom < view.Bounds.Height - 100) throw new Exception("Triad is not bottom-left: " + plate);
+            if (!(plate.X <= 16) || !(plate.Bottom >= view.Bounds.Height - 100)) throw new Exception("Triad is not bottom-left: " + plate);
             Equal(soft, fixture.RgbAtView(plate.TopLeft + new Point(2, 2)), "triad plate");
             int inkPixels = 0;
             for (int y = (int)plate.Y; y < (int)plate.Bottom; y++)
@@ -139,9 +139,9 @@ public static class View3dTests
             double width = view.Bounds.Width, margin = ViewCamera.FitMarginPixels;
             // The fit holds the bounding box's corners inside the margin; the wing reaches those corners at its tips to
             // within the tips' few-millimetre thickness, so allow 4 px.
-            if (right - left < width - 2 * margin - 4)
+            if (!(right - left >= width - 2 * margin - 4))
                 throw new Exception($"The fitted wing spans {right - left:F1} px of a {width:F0} px view (margin {margin} px)");
-            if (left < margin - 1e-6 || right > width - margin + 1e-6) throw new Exception($"The wing leaves the margin: {left:F1} … {right:F1}");
+            if (!(left >= margin - 1e-6) || !(right <= width - margin + 1e-6)) throw new Exception($"The wing leaves the margin: {left:F1} … {right:F1}");
             fixture.Shoot();
             var foil = fixture.Brush("PlanFoilBrush");
             var starboardTip = surface.Sections[^1].Upper[0];
@@ -418,6 +418,23 @@ public static class View3dTests
             Equal("3D view: Front.", fixture.Host.StatusStrip.Text, "announced");
         });
 
+        // FR-034: a hit test reads the last frame that was rendered, and not the layout. Here the last frame has the F button
+        // where the S button now is.
+        DesktopChecks.Check("View3d_CubeFaceClick_RightAfterACameraChange_ReachesTheFaceShownNow", () =>
+        {
+            var fixture = Fixture.Shared();
+            var iso = fixture.Camera;
+            for (int turn = 0; turn < 20; turn++)
+            {
+                fixture.Reset(iso.Orbit(-90, 0));
+                fixture.Rendered();
+                fixture.Reset(iso);
+                var side = fixture.View.Faces.Single(face => face.Camera == NamedCamera.Side);
+                fixture.ClickView(Lerp(side.Centre, side.Corners[2], 0.6));
+                Equal<NamedCamera?>(NamedCamera.Side, fixture.Camera.Name, $"turn {turn}");
+            }
+        });
+
         DesktopChecks.Check("View3d_CubeChevron_Orbits90", () =>
         {
             var fixture = Fixture.Shared();
@@ -429,7 +446,7 @@ public static class View3dTests
                 (button, row) => (button, row.Item1, row.Item2, row.Item3)))
             {
                 Equal(name, AutomationProperties.GetName(button), "chevron name");
-                if (button.Bounds.Width < 24 || button.Bounds.Height < 24) throw new Exception(name + " is smaller than 24 px: " + button.Bounds);
+                if (!(button.Bounds.Width >= 24) || !(button.Bounds.Height >= 24)) throw new Exception(name + " is smaller than 24 px: " + button.Bounds);
                 fixture.Reset(start);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // settle-only: a 3D camera control sets the camera on the UI thread
                 fixture.Settle();
@@ -452,7 +469,7 @@ public static class View3dTests
                 if (button is not null && target)
                 {
                     var box = button.Bounds;
-                    if (box.Width < 24 || box.Height < 24 || Math.Abs(box.Center.X - face.Centre.X) > 0.5 || Math.Abs(box.Center.Y - face.Centre.Y) > 0.5)
+                    if (!(box.Width >= 24) || !(box.Height >= 24) || !(Math.Abs(box.Center.X - face.Centre.X) <= 0.5) || !(Math.Abs(box.Center.Y - face.Centre.Y) <= 0.5))
                         throw new Exception($"{face.Letter} button {box} is not a 24 px target on its face");
                 }
             }
@@ -515,12 +532,12 @@ public static class View3dTests
             var home = view.Children.OfType<Button>().SingleOrDefault(button => AutomationProperties.GetName(button) == "Home (Iso)")
                 ?? throw new Exception("The 3D view has no Home (Iso) button");
             Equal("Home (Iso)", ToolTip.GetTip(home) as string, "Home tooltip");
-            if (!home.IsEffectivelyVisible || home.Bounds.Width < 24 || home.Bounds.Height < 24)
+            if (!home.IsEffectivelyVisible || !(home.Bounds.Width >= 24) || !(home.Bounds.Height >= 24))
                 throw new Exception($"Home is not a visible 24 px target at Iso: {home.Bounds}");
             double cubeLeft = view.Faces.SelectMany(face => face.Corners).Min(point => point.X);
             double cubeTop = view.Faces.SelectMany(face => face.Corners).Min(point => point.Y);
             double cubeBottom = view.Faces.SelectMany(face => face.Corners).Max(point => point.Y);
-            if (home.Bounds.Right > cubeLeft || cubeLeft - home.Bounds.Right > 16 || home.Bounds.Center.Y < cubeTop || home.Bounds.Center.Y > cubeBottom)
+            if (!(home.Bounds.Right <= cubeLeft) || !(cubeLeft - home.Bounds.Right <= 16) || !(home.Bounds.Center.Y >= cubeTop) || !(home.Bounds.Center.Y <= cubeBottom))
                 throw new Exception($"Home {home.Bounds} is not beside the cube (left {cubeLeft:F1}, rows {cubeTop:F1}–{cubeBottom:F1})");
             if (view.ChevronsShown) throw new Exception("The arrows show at Iso without hover or focus");
 
@@ -603,7 +620,7 @@ public static class View3dTests
             var inner = fixture.RgbAtView(c + new Point(r - 2, 0));
             if (Distance(onRing, ring) > 20) throw new Exception($"Ring pixel {onRing}, not focus-ring-viewport {ring}");
             if (Distance(outer, gap) > 40 || Distance(inner, gap) > 40) throw new Exception($"Gap pixels {inner} / {outer}, not viewport {gap}");
-            if (Contrast(onRing, outer) < 3 || Contrast(outer, station) < 3) throw new Exception($"Ring/gap {Contrast(onRing, outer):F2}:1, gap/face {Contrast(outer, station):F2}:1");
+            if (!(Contrast(onRing, outer) >= 3) || !(Contrast(outer, station) >= 3)) throw new Exception($"Ring/gap {Contrast(onRing, outer):F2}:1, gap/face {Contrast(outer, station):F2}:1");
             // Unfocused, the ring is gone.
             view.Focus();
             fixture.Shoot();
@@ -658,7 +675,7 @@ public static class View3dTests
             Equal("Tip", fixture.View.ChipText, "chip names the station");
             fixture.ShootAtDeviceResolution();
             var chip = fixture.View.ChipBounds ?? throw new Exception("No chip");
-            if (chip.X < 0 || chip.Right > fixture.View.Bounds.Width || chip.Y < 0 || chip.Bottom > fixture.View.Bounds.Height)
+            if (!(chip.X >= 0) || !(chip.Right <= fixture.View.Bounds.Width) || !(chip.Y >= 0) || !(chip.Bottom <= fixture.View.Bounds.Height))
                 throw new Exception("Chip outside the view: " + chip);
             Equal(fixture.Brush("PlanSoftBrush"), fixture.RgbAtView(new Point(chip.Right - 2.5, chip.Center.Y)), "chip plate");
             if (Distance(fixture.NearestAtDevice(new Point(chip.Center.X, chip.Y + 0.5), station, 2), station) > 30) throw new Exception("Chip border is not station");
@@ -880,7 +897,7 @@ public static class View3dTests
                     Console.WriteLine(FormattableString.Invariant(
                         $"DIAG-STEPS step={name} step_ms={string.Join(",", steps.Select(v => v.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} window_pass_ms={string.Join(",", jobs.Select(v => v.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} draw_ms={string.Join(",", draws.Select(v => v.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}"));
                 if (refreshes != 0) failures.Add(FormattableString.Invariant($"{name}: {refreshes} pane refreshes for {steps.Count} camera steps"));
-                if (p95 > 8) over.Add((name, p95));
+                if (!(p95 <= 8)) over.Add((name, p95));
             }
         });
     }
@@ -1163,11 +1180,20 @@ public static class View3dTests
             EndDrag(local + steps[^1], modifiers);
         }
 
+        /// <summary>Waits until the renderer has drawn the layout of now.</summary>
+        public void Rendered()
+        {
+            var drawn = Avalonia.Rendering.Composition.ElementComposition.GetElementVisual(Window)!.Compositor.RequestCompositionBatchCommitAsync().Rendered;
+            Pump(() => drawn.IsCompleted, "a rendered frame");
+        }
+
         public void ClickView(Point local)
         {
             using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
             var at = ToWindow(local);
-            // Hit-test as the window would, so a press on a cube button reaches the button, not the view.
+            // Hit-test as the window would, so a press on a cube button reaches the button, not the view. A person presses on
+            // what is drawn, so the frame comes first.
+            Rendered();
             var target = (Window.InputHitTest(at) as Interactive) ?? View;
             target.RaiseEvent(new PointerPressedEventArgs(target, pointer, Window, at, 1,
                 new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None));

@@ -277,7 +277,7 @@ public static class CfdRunStateMachine
     /// A screen-only gate has not judged y+ (a resumed run whose residual criterion is not met, or a wall-function resume, stays
     /// screen-only), so it earns no label. A resumed wall-resolved run whose criterion is met is judged on its own y+ (FR-071).
     /// </summary>
-    public static string? FormatConvergedLabel(ResidualSummary? summary, bool outputsComplete, MeshGateResult? meshGate)
+    public static string? FormatConvergedLabel(ResidualSummary? summary, bool outputsComplete, MeshGateResult? meshGate, CfdShapeDeviation? shape = null)
     {
         if (meshGate is not { Passed: true, IsScreenOnly: false }) return null;
         if (!outputsComplete || summary is null || !summary.CriterionMet || summary.RanToIterationLimit || summary.TurbulenceBoundingCountInWindow is null) return null;
@@ -286,7 +286,7 @@ public static class CfdRunStateMachine
         string drift = summary.ClDriftToCome is null || summary.CdDriftToCome is null ? DriftNotCheckedClause + " · " : "";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Converged: residuals <= {summary.MaxInitialResidualRatio:0.0e+00} · outputs complete · {drift}{SingleMeshUncertaintyClause}");
+            $"{(WingShapeRule.Flagged(shape) ? WingShapeCopy.ConvergedOnMeshedShape : "Converged: ")}residuals <= {summary.MaxInitialResidualRatio:0.0e+00} · outputs complete · {drift}{SingleMeshUncertaintyClause}");
     }
 
     /// <summary>The mean and half-band of one window of the series, counted back from its end (0 is the last window).</summary>

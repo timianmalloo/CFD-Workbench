@@ -33,6 +33,7 @@ internal static class ResultsServiceTests
         Check("ResultsService_UnifiesLocalVlmAndCfd_NoCrossTierAveraging", ResultsService_UnifiesLocalVlmAndCfd_NoCrossTierAveraging);
         Check("ResultsService_TryReadSurfaceRaw_RejectsTraversalRootedAndSymlinkPaths", ResultsService_TryReadSurfaceRaw_RejectsTraversalRootedAndSymlinkPaths);
         Check("ParaViewHandoff_HonestAbsence_And_InjectedProcessOnlyLaunch", ParaViewHandoff_HonestAbsence_And_InjectedProcessOnlyLaunch);
+        TruthfulValuesTests.Run();
     }
 
     private static void ResultsService_UnifiesLocalVlmAndCfd_NoCrossTierAveraging()
@@ -137,7 +138,7 @@ internal static class ResultsServiceTests
 
         // CL values stay strictly per-tier (never averaged together!).
         Equal(0.512, cfdSample.Cl!.Value);
-        if (vlmSample.Cl is null || Math.Abs(vlmSample.Cl.Value - cfdSample.Cl.Value) < 1e-6)
+        if (vlmSample.Cl is null || !(Math.Abs(vlmSample.Cl.Value - cfdSample.Cl.Value) >= 1e-6))
             throw new InvalidOperationException($"Expected distinct per-tier CL values; VLM={vlmSample.Cl}, CFD={cfdSample.Cl}.");
 
         // All 9 ProvenanceStrip fields populated on both samples.
@@ -150,7 +151,11 @@ internal static class ResultsServiceTests
             throw new InvalidOperationException("Surface field projection over Placement.Surface must produce placed nodes.");
         Equal(snap.SurfaceHash, surfaceProj.SurfaceHash);
         Equal(true, ProvenanceStrip.HasAllNineFields(surfaceProj.Provenance));
-        Equal(surfaceProj.Nodes.Count, surfaceProj.TableTwin.Rows.Count);
+        // The record holds a range and no position: no point of the wing gets a value, and the table holds the two ends of the range.
+        Equal(0, surfaceProj.Nodes.Count(n => n.Value is not null), "points of the wing with a value made from the recorded range");
+        Equal("min = -1.84; max = 1", string.Join("; ", surfaceProj.TableTwin.Rows.Select(r => $"{r.Location} = {r.Value}")), "the table of a range");
+        Equal("-1.84, 1", $"{surfaceProj.MinValue}, {surfaceProj.MaxValue}", "the range stays");
+        Equal("Unavailable — spanwise loading not recorded", cfdSample.Manifest.ResolveLayer(FieldLayerKind.SpanwiseLoading).UnavailableReason, "a run without strip loads has no spanwise loading");
 
         // Offline AI-10 AskAboutResult strictly refuses separation when tau_w is absent.
         var ask = ResultsService.AskAboutResult(cfdSample, "Does this wing show flow separation?");
@@ -181,7 +186,7 @@ internal static class ResultsServiceTests
         }));
         var gatedRows = ResultsService.ProjectWorkspace(session, paraViewLocator: new FakeParaViewLocator(null))
             .Samples.Single(s => s.RunId == gatedId).TableTwin.Rows;
-        Equal("Converged: residuals <= 3.2e-04 · outputs complete · remaining drift not checked · grid uncertainty not quantified (single mesh)",
+        Equal("Converged; the tip was not compared with the design: residuals <= 3.2e-04 · outputs complete · remaining drift not checked · grid uncertainty not quantified (single mesh)",
             gatedRows[0].StatusFlag, "the coefficient rows' label");
     }
 
@@ -239,8 +244,11 @@ internal static class ResultsServiceTests
                     [new FieldRangeRecord("Cp", "dimensionless", -1.5, 1.0, "sample-range")],
                     "crameri-8.0", "cfdw-harvester", "1.0.0", false, null, false, false, [])));
 
-                return ResultsService.ProjectWorkspace(session, caseRootDirectory: caseRoot, paraViewLocator: new FakeParaViewLocator(null))
+                var sample = ResultsService.ProjectWorkspace(session, caseRootDirectory: caseRoot, paraViewLocator: new FakeParaViewLocator(null))
                     .Samples.Single();
+                if (sample.SurfaceCpData!.Values.Any(double.IsNaN))
+                    throw new InvalidOperationException($"NaN surface Cp for {relPath}");
+                return sample;
             }
 
             // 1. Positive control: valid in-root relative path IS read from disk (-1.25, 0.75).

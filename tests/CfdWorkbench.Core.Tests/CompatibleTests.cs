@@ -1257,7 +1257,7 @@ internal static class CompatibleTests
             Math.Max(Outside(box.Y.Lower, box.Y.Upper, point.Y), Outside(box.Z.Lower, box.Z.Upper, point.Z)));
 
     private static double Outside(double lower, double upper, double value) =>
-        value < lower ? lower - value : value > upper ? value - upper : 0d;
+        Math.Max(0, Math.Max(lower - value, value - upper));
 
     private static void True(bool condition, string message)
     {

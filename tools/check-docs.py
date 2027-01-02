@@ -42,26 +42,32 @@ def run(script, *arguments, capture=False):
 
 def run_lesson_controls():
     """The controls that remain after Ruling 247: each self-test is red on its planted shape. DERIVED-UNBOUND,
-    BRIEF-FIXTURE-AGAINST-SPEC, the AGENT-HEREDOC hook, WINDOWS-TEXT-MODE-HASH, PROOF-PII (and the GitHub posters),
+    BRIEF-FIXTURE-AGAINST-SPEC, WINDOWS-TEXT-MODE-HASH, PROOF-PII (and the GitHub posters),
     READER-SHARE, the register merge and dispatch gates, and CASE-SCHEMA-UNGATED (cases/tools/validate-cases.py,
     which needs uv or fails by name when it is missing)."""
     for script, arguments in (
         ("check-artifact-bindings.py", ("--self-test",)),
         ("check-artifact-bindings.py", ()),
+        ("check-nan-helpers.py", ("--self-test",)),  # FR-355: a comparison helper of the tests that lets NaN pass
+        ("check-nan-helpers.py", ()),
         ("check-foildsl-spec-sync.py", ("--self-test",)),
         ("check-foildsl-spec-sync.py", ()),
         ("check-guided-spec-ids.py", ("--self-test",)),  # GUIDED-SPEC-IDS (W4 item 7)
         ("check-guided-spec-ids.py", ()),
         ("trace-brief.py", ("--self-test",)),
         ("check-main-ci.py", ("--self-test",)),  # Ruling 364: a live query would block CI on itself.
+        ("ci_whole_run.py", ("--self-test",)),
+        ("ci_desktop.py", ("--self-test",)),
+        ("check-hosted-run.py", ("--self-test",)),
+        ("ci_whole_run.py", ("workflow",)),  # The job that proves the whole run is itself not in the harness matrix.
         ("check-windows-only.py", ("--self-test",)),
         ("verify-xmsg-register.py", ("--self-test",)),
         ("verify-xmsg-register.py", ()),  # Includes xmsg.check on the local register.
-        ("hooks/no-heredoc.py", ("--self-test",)),
         ("check-text-mode-hash.py", ("--self-test",)),
         ("check-text-mode-hash.py", ()),
         ("check-proof-pii.py", ("--self-test",)),
         ("check-proof-pii.py", ()),
+        ("check-push-range.py", ("--self-test", "--light")),  # PUSH-RANGE: each class once; the whole self-test is a row of the readiness ring's
         ("check-proof-size.py", ("--self-test",)),
         ("check-proof-size.py", ()),
         ("check-architecture-docs.py", ("--self-test",)),  # FR-229: live check stays out of joins (line numbers move).
@@ -323,9 +329,12 @@ def main():
     check_store_subset()
     check_backlog_kinds()
     check_graph_source_headroom()
+    run(ROOT / "tools" / "check-merge-bindings.py", "--self-test")
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")
     run(ROOT / "tools" / "check-rollup-links.py")
+    # RULINGS-VOLUMES, RULINGS-SEAL (FR-291): one planted tree for each refusal of the register.
+    run(SCRIPTS / "coord_rulings.py", "--self-test")
     # FR-028: an ADR's status matches the ruling that accepted it (superseded passes when a successor names it).
     run(ROOT / "tools" / "check-adr-status.py", "--self-test")
     run(ROOT / "tools" / "check-adr-status.py")

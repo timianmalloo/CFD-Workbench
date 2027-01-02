@@ -71,7 +71,7 @@ public static class StudioWave5SeamlessUxTests
             studio.SetRightSurface(StudioRightSurface.Table);
             True(studio.FindControl<TextBlock>("TableBriefGoals")!.Text!.Contains("700 cm2"), "Table lost brief targets");
             studio.SetRightSurface(StudioRightSurface.Verdict);
-            PropertiesViewTests.WaitIdle(controller, window);
+            StudioDesktopTests.WaitIdle(controller, studio);   // the rows are worked out beside the window
             var panel = studio.FindControl<StackPanel>("RevisionScorecardPanel")!;
             var pickers = panel.GetLogicalDescendants().OfType<ComboBox>().ToArray();
             True(pickers.Select(b => b.SelectedItem).SequenceEqual(new[] { "r1", "r2", "r3" }), "Expected three accepted revisions");

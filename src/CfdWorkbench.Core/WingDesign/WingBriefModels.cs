@@ -21,6 +21,8 @@ public sealed record WingBriefRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WaterRecord? Water = null)
 {
+    /// <summary>The flags that the person typed, which take the place of the values of the document (<see cref="Studio.TypedBrief"/>). Not written.</summary>
+    [JsonIgnore] public Studio.StudioWingBriefArgs? Typed { get; init; }
     /// <inheritdoc cref="WingDesignBrief.StatedSpeedsKn"/>
     [JsonIgnore] public IReadOnlyList<double>? StatedSpeedsKn { get; init; }
     /// <inheritdoc cref="WingDesignBrief.StatedSpeedRangeKn"/>
@@ -80,6 +82,10 @@ public sealed record WingDesignBrief(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetWashoutDeg = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null)
 {
+    // A missing flag in an earlier artifact gives no evidence of what the person stated.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? WaterKindDefaulted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? WaterTemperatureDefaulted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WaterTemperatureConvertedFrom { get; init; }
     /// <summary>
     /// The speeds that the person stated. The others of <see cref="OperatingTargets"/> were added by Workbench. Null when the caller
     /// did not say. It is not written, so that a stored brief keeps its form.

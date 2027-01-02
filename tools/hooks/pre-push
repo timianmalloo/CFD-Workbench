@@ -1,52 +1,38 @@
-#!/usr/bin/env python3
-"""pre-push: refuse a push to main without a green readiness receipt for the pushed commit (class MAIN-PUSH-UNGATED).
-
-AGENTS.md: "a merge to main needs `python3 tools/run-readiness.py --check` green for that HEAD". The receipt lives in
-the worktree where the ring ran (`.tmp-tests/readiness.json`), so this hook looks in every worktree of the repository
-for a receipt that names the pushed commit and is green. Install: `cp tools/hooks/pre-push "$(git rev-parse
---git-common-dir)/hooks/pre-push"` (the hooks directory is shared by every worktree).
-"""
-import json
-import subprocess
-import sys
-from pathlib import Path
-
-
-def worktrees():
-    out = subprocess.run(["git", "worktree", "list", "--porcelain"], capture_output=True, text=True,
-                         encoding="utf-8", check=True).stdout
-    return [Path(line[len("worktree "):]) for line in out.splitlines() if line.startswith("worktree ")]
-
-
-def green_receipt_for(sha):
-    for tree in worktrees():
-        receipt = tree / ".tmp-tests" / "readiness.json"
-        try:
-            data = json.loads(receipt.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if data.get("head") == sha and data.get("green") is True:
-            return receipt
-    return None
-
-
-def main():
-    refused = False
-    for line in sys.stdin.read().splitlines():
-        parts = line.split()
-        if len(parts) != 4 or parts[2] != "refs/heads/main" or set(parts[1]) == {"0"}:
-            continue
-        receipt = green_receipt_for(parts[1])
-        if receipt is None:
-            print("pre-push MAIN-PUSH-UNGATED: no green readiness receipt for {0} in any worktree".format(parts[1][:9]),
-                  file=sys.stderr)
-            print("  remedy: run `python3 tools/run-readiness.py` on a clean tree at that commit, then push again",
-                  file=sys.stderr)
-            refused = True
-        else:
-            print("pre-push: green readiness receipt for {0} ({1})".format(parts[1][:9], receipt), file=sys.stderr)
-    return 1 if refused else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+#!/usr/bin/env bash
+# git runs this before each push (core.hooksPath, set by tools/setup-clone.sh). It refuses a push that updates
+# refs/heads/main while the primary checkout holds .tmp-cfd/JOIN-HOLD (PUBLISHED-PAST-A-STOPPED-JOIN), except from the
+# join itself (CFDW_JOIN_RUN=1 in the primary checkout, join_ring_may_start in tools/join-ring.sh), and then judges every
+# commit that the push would publish: tools/check-push-range.py. No pinned Python, or a range or hold that cannot be read,
+# stops the push. Bash 3.2-safe.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+if ! lines=$(cat); then
+  echo "PUSH-REFUSED join-hold-unreadable: cannot read the pushed refs from stdin" >&2
+  exit 1
+fi
+pushes_main=0
+if [ -n "$lines" ]; then
+  while IFS=' ' read -r _ _ remote_ref _; do
+    if [ "$remote_ref" = "refs/heads/main" ]; then pushes_main=1; break; fi
+  done <<< "$lines"
+fi
+if [ "$pushes_main" -eq 1 ]; then
+  if [ ! -r "$here/join-ring.sh" ]; then
+    echo "PUSH-REFUSED join-hold-unreadable: $here/join-ring.sh is missing or unreadable" >&2
+    exit 1
+  fi
+  . "$here/join-ring.sh"
+  if ! checkout=$(git rev-parse --show-toplevel 2>/dev/null) || [ -z "$checkout" ] || [ ! -d "$checkout" ]; then
+    echo "PUSH-REFUSED join-hold-unreadable: git cannot name this checkout, so a join hold cannot be ruled out" >&2
+    exit 1
+  fi
+  if ! join_ring_may_start "$checkout" >&2; then
+    echo "PUSH-REFUSED refs/heads/main cannot be pushed while a join holds the repository" >&2
+    exit 1
+  fi
+fi
+. "$here/py-resolve.sh"
+if [ -n "$lines" ]; then
+  PY_RESOLVE_MODE=--check py "$here/check-push-range.py" --hook "$1" "$2" <<< "$lines"
+else
+  PY_RESOLVE_MODE=--check py "$here/check-push-range.py" --hook "$1" "$2" < /dev/null
+fi

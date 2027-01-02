@@ -1,6 +1,5 @@
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Notebook;
-using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Cli;
 
@@ -53,10 +52,7 @@ public static class NotebookVerb
         try
         {
             cancellation.ThrowIfCancellationRequested();
-            using var session = new AuthoringSession();
-            using var store = new ProjectStore(session);
-            var read = await store.ReadAsync(path, cancellation).ConfigureAwait(false);
-            session.Reopen(read.Image);
+            using var session = await Cli.OpenAsync(path, cancellation).ConfigureAwait(false);
 
             var nb = session.ReadNotebookSession();
             if (nb is null)

@@ -143,9 +143,10 @@ public static class OptimizationValidator
         BuildDefaultOperatingPoints(AuthoringSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        GoalStateSweepSnapshot? snap = null;
-        try { snap = session.CurrentGoalSweepSnapshot(); }
-        catch (ContractError) { snap = null; }
+        var snap = session.CurrentGoalSweepSnapshot();
+        var project = OperatingPoints.ProjectWater(session);
+        var water = WaterTable.At(project.TemperatureC ?? OperatingPoints.DefaultTemperatureC,
+            project.SalinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg);
 
         if (snap is not null && snap.OperatingPoints.Count >= 2)
         {
@@ -157,10 +158,9 @@ public static class OptimizationValidator
                 Datum: op.Datum,
                 PAtm: op.PAtmPa,
                 RequiredLoadN: op.RequiredLoadN)).ToArray();
-            return (pts, new SweepGoalStateRef(snap.GoalStateId, snap.ContentHash), snap.Water);
+            return (pts, new SweepGoalStateRef(snap.GoalStateId, snap.ContentHash), water);
         }
 
-        var water = WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg);
         var fallback = new[]
         {
             new OptimizationOperatingPoint("P1", "Take-off (12.6 kn)", 6.5, 0.5, "root LE", 101325.0, 882.9),

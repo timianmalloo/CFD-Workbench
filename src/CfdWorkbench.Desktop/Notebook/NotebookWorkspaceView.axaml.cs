@@ -706,8 +706,8 @@ public partial class NotebookWorkspaceView : UserControl
                 depth_ref: 0.45 m @defaulted("reference submergence");
               }
               envelope {
-                max_span: <= {{maxSpanMm.ToString("0.0", Inv)}} mm hard @stated;
-                target_ar: ~ {{targetAr.ToString("0.00", Inv)}} soft(0.85) @stated;
+                max_span: <= {{maxSpanMm.ToString("0.0", Inv)}} mm hard @defaulted("live wing");
+                target_ar: ~ {{targetAr.ToString("0.00", Inv)}} soft(0.85) @defaulted("live wing");
               }
               objectives {
                 takeoff_speed: <= 11.0 kn high @defaulted("takeoff screen");
@@ -1518,8 +1518,10 @@ public partial class NotebookWorkspaceView : UserControl
             var d = cand.Delta;
             var gl = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.FirstOrDefault();
             var dr = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
-            string ld = gl?.WingOnlyLd is { } v ? string.Create(Inv, $" · Wing-only L/D {v:0.0}") : "";
-            string vc = dr is { DepthUnset: false, VCritKn: { } k } ? string.Create(Inv, $" · V_crit {k:0.0} kn") : "";
+            var brief = currentDoc is null ? null : FoilReqValidator.Validate(currentDoc);
+            string Mark(CandidateOperatingPointSummary op) => RequirementScorecard.NotTrimmed(brief, d.AreaSquareMeters, op) is { } mark ? $" ({mark})" : "";
+            string ld = gl?.WingOnlyLd is { } v ? string.Create(Inv, $" · Wing-only L/D {v:0.0}{Mark(gl)}") : "";
+            string vc = dr is { DepthUnset: false, VCritKn: { } k } ? string.Create(Inv, $" · V_crit {k:0.0} kn{Mark(dr)}") : "";
             return string.Create(Inv, $"{cand.CandidateId}: Span {d.SpanMeters * 1000:0} mm · Area {d.AreaSquareMeters * 1e4:0} cm² · AR {d.AspectRatio:0.00}{ld}{vc}");
         }
         if (currentDoc is not null)
@@ -1899,7 +1901,7 @@ public partial class NotebookWorkspaceView : UserControl
 
         foreach (var turn in sessionSnapshot.Turns)
         {
-            string body = NotebookRecords.JoinChunks(turn.BodyLines);
+            string body = NotebookRecords.ShownBody(sessionSnapshot, turn);
             if (string.IsNullOrWhiteSpace(body)) continue;
 
             string roleLabel = turn.Kind switch
@@ -2194,13 +2196,14 @@ public partial class NotebookWorkspaceView : UserControl
         var list = new List<RevisionSnapshotInput>();
         var seenHashes = new HashSet<string>(StringComparer.Ordinal);
         var seenLabels = new HashSet<string>(StringComparer.Ordinal);
+        var brief = currentDoc is null ? null : FoilReqValidator.Validate(currentDoc);
 
         foreach (var cand in EffectiveCandidates())
         {
             if (!IsCertified(cand)) continue;
             if (!seenLabels.Add(cand.CandidateId)) continue;
             seenHashes.Add(cand.SurfaceHash);
-            list.Add(SnapshotFromCandidate(cand));
+            list.Add(SnapshotFromCandidate(cand, brief));
         }
 
         // Also include accepted document revisions (r1, r2, r3...) from AuthoringSession when bound, cached by accepted ID.
@@ -2225,11 +2228,7 @@ public partial class NotebookWorkspaceView : UserControl
                         {
                             if (!sourceById.TryGetValue(acc.SourceId, out var src)) continue;
                             byte[] bytes = Convert.FromBase64String(string.Concat(src.Utf8Base64Chunks));
-                            snap = RevisionSnapshotInput.FromFoilBytes(
-                                bytes,
-                                revLabel,
-                                provenanceNote: $"Accepted revision {revLabel}",
-                                riderLoadNewtons: targets?.RiderLoadNewtons);
+                            snap = RevisionSnapshotInput.FromFoilBytes(bytes, revLabel, provenanceNote: $"Accepted revision {revLabel}") with { LowestSpeedNotComputed = NoLowestSpeedHere };
                             acceptedRevisionSnapshotCache[acc.Id] = snap;
                         }
                         list.Add(snap);
@@ -2244,14 +2243,20 @@ public partial class NotebookWorkspaceView : UserControl
         return list;
     }
 
-    private static RevisionSnapshotInput SnapshotFromCandidate(CandidateIterationRecord cand)
+    // simplify: the estimate from the area alone is gone, and the one lowest speed is not asked for here yet. TV r3 does that (Ruling 438, AW-04).
+    private const string NoLowestSpeedHere = "Not computed in the notebook"; // COPY-2401
+
+    internal static RevisionSnapshotInput SnapshotFromCandidate(CandidateIterationRecord cand, FoilReqValidationResult? brief)
     {
         var d = cand.Delta;
-        var toOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "takeoff");
-        var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.ElementAtOrDefault(1) ?? toOp;
+        var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.ElementAtOrDefault(1) ?? cand.OperatingPoints.FirstOrDefault();
         var drOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
 
         double archMm = 0.5 * d.SpanMeters * 1000.0 * Math.Abs(double.SinPi(d.AnhedralDeg / 180.0));
+        // A reading at another load than the brief's is shown with that word, and it neither meets a goal nor ranks.
+        string? glideMark = glOp?.WingOnlyLd is null ? null : RequirementScorecard.NotTrimmed(brief, d.AreaSquareMeters, glOp);
+        double? critical = drOp is { DepthUnset: false } ? drOp.VCritKn : null;
+        string? criticalMark = critical is null ? null : RequirementScorecard.NotTrimmed(brief, d.AreaSquareMeters, drOp!);
         return new RevisionSnapshotInput(
             RevisionLabel: cand.CandidateId,
             ProvenanceNote: $"Notebook {cand.CandidateId} ({d.RootProfileId} -> {d.TipProfileId})",
@@ -2263,12 +2268,16 @@ public partial class NotebookWorkspaceView : UserControl
             RootThicknessPercent: d.RootThicknessRatio * 100.0,
             AnhedralOrArchMm: archMm,
             WashoutDeg: d.WashoutDeg,
-            CruiseGlideLd: glOp?.WingOnlyLd,
+            CruiseGlideLd: glideMark is null ? glOp?.WingOnlyLd : null,
             CruiseSpeedKnots: glOp?.SpeedKn,
-            TakeoffSpeedKnots: toOp?.SpeedKn,
             MinCp: drOp?.CpMin,
-            CavitationVCritKnots: drOp is { DepthUnset: false } ? drOp.VCritKn : null,
-            CavitationMargin: drOp is { DepthUnset: false } ? drOp.CavMargin : null);
+            CavitationVCritKnots: criticalMark is null ? critical : null,
+            CavitationMargin: criticalMark is null && drOp is { DepthUnset: false } ? drOp.CavMargin : null)
+        {
+            LowestSpeedNotComputed = NoLowestSpeedHere,
+            CruiseGlideNotAssessed = glideMark is null ? glOp?.DragReason : string.Create(Inv, $"{glOp!.WingOnlyLd:0.0}; {glideMark}"),
+            VCritNotAssessed = criticalMark is null ? null : string.Create(Inv, $"{critical:0.0} kn; {criticalMark}")
+        };
     }
 
     private enum ProjectionKind { Surface, Panel }
@@ -2399,12 +2408,16 @@ public partial class NotebookWorkspaceView : UserControl
         MetricTakeoffText.Text = TakeoffCell(cand.OperatingPoints, prefs);
 
         var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.ElementAtOrDefault(1) ?? toOp;
-        MetricLdText.Text = glOp?.WingOnlyLd is { } ld ? string.Create(Inv, $"{ld:0.0}") : "Unavailable";
+        string? glideMark = glOp is null ? null : scorecard.NotTrimmed.GetValueOrDefault(glOp.OpId);
+        (MetricLdText.Text, string? glideTip) = glOp?.WingOnlyLd is not { } ld ? (glOp?.DragReason is null ? "Unavailable" : "Not assessed", glOp?.DragReason)
+            : glideMark is null ? (string.Create(Inv, $"{ld:0.0}"), null) : ("Not assessed", string.Create(Inv, $"{ld:0.0}; {glideMark}"));
+        ToolTip.SetTip(MetricLdText, glideTip);
 
         var drOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
-        MetricVCritText.Text = drOp is { DepthUnset: false, VCritKn: { } vc }
-            ? SpeedCell(vc, prefs)
-            : "Depth unset";
+        string? dropMark = drOp is null ? null : scorecard.NotTrimmed.GetValueOrDefault(drOp.OpId);
+        (MetricVCritText.Text, string? dropTip) = drOp is not { DepthUnset: false, VCritKn: { } vc } ? (drOp?.UnavailableReason is null ? "Depth unset" : "Not assessed", drOp?.UnavailableReason)
+            : dropMark is null ? (SpeedCell(vc, prefs), null) : ("Not assessed", $"{SpeedCell(vc, prefs)}; {dropMark}");
+        ToolTip.SetTip(MetricVCritText, dropTip);
     }
 
     /// <summary>
@@ -2447,6 +2460,10 @@ public partial class NotebookWorkspaceView : UserControl
         {
             ProvenanceA51Text.Text = "";
         }
+        else if (drOp.UnavailableReason is { } notSolved)
+        {
+            ProvenanceA51Text.Text = notSolved;
+        }
         else if (drOp.DepthUnset || doc.Water.IsDepthUnset)
         {
             ProvenanceA51Text.Text = RequirementScorecard.DepthUnsetNotice;
@@ -2471,7 +2488,7 @@ public partial class NotebookWorkspaceView : UserControl
         bool depthUnset = doc.Water.IsDepthUnset || (drOp?.DepthUnset == true) || drOp?.Sigma is null;
 
         SectionPlateTitleText.Text = $"{cand.CandidateId} · {cand.Delta.RootProfileId} → {cand.Delta.TipProfileId} (−Cp upward)";
-        SectionGoverningText.Text = depthUnset
+        SectionGoverningText.Text = drOp?.UnavailableReason is { } notSolved ? notSolved : depthUnset
             ? string.Create(Inv, $"Governing station η = {eta:0.00} · Depth unset (ANA-19)")
             : string.Create(Inv, $"Governing η = {eta:0.00} · depth {doc.Water.DepthRef?.Format() ?? "unset"} · σ = {sigma:0.000}");
 
@@ -2503,7 +2520,7 @@ public partial class NotebookWorkspaceView : UserControl
         string cavLine = depthUnset
             ? "Cavitation screen: Unavailable — depth not set (ANA-19)"
             : drOp?.VCritKn is { } vc && reportedMargin is { } margin
-                ? string.Create(Inv, $"σ = {sigma:0.000} · −Cp_min = {-reportedCpMin:0.00} · margin {margin:0.00} · V_crit {SpeedCell(vc, prefs)}")
+                ? string.Create(Inv, $"σ = {sigma:0.000} · −Cp_min = {-reportedCpMin:0.00} · margin {margin:0.00} · V_crit {SpeedCell(vc, prefs)}") + (RequirementScorecard.NotTrimmed(FoilReqValidator.Validate(doc), cand.Delta.AreaSquareMeters, drOp) is { } mark ? "; " + mark : "")
                 : string.Create(Inv, $"σ = {sigma:0.000} · −Cp_min = {-reportedCpMin:0.00}");
 
         NotebookSectionProfileView.Model = new SectionProfile(
@@ -2609,10 +2626,10 @@ public partial class NotebookWorkspaceView : UserControl
             Metric: SweepCurveMetric.LdWing,
             XAxis: SweepXAxis.Speed,
             Title: NotebookCopy.WingOnlyLdLabel,
-            Subtitle: "Local VLM + Strip · Ncrit 2–4 band",
+            Subtitle: seriesList.Any(s => s.BandUpperSegments.Count > 0) ? "Local VLM + Strip · Ncrit 2–4 band" : "Local VLM + Strip",
             XAxisLabel: $"Speed ({speedUnit})",
             YAxisLabel: NotebookCopy.WingOnlyLdLabel,
-            UnavailableReason: seriesList.Count == 0 ? "No operating points computed." : null,
+            UnavailableReason: seriesList.Count == 0 ? cand.OperatingPoints.Select(o => o.DragReason).FirstOrDefault(r => r is not null) ?? "No operating points computed." : null,
             Series: seriesList,
             TableRows: tableRows,
             GoalBandNote: RequirementScorecard.WingOnlyNotice);
@@ -2628,19 +2645,25 @@ public partial class NotebookWorkspaceView : UserControl
         {
             double rho = doc is not null && string.Equals(doc.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase) ? 999.1 : 1025.0;
             double areaM2 = Math.Max(1e-5, cand.Delta.AreaSquareMeters);
+            var brief = doc is null ? null : FoilReqValidator.Validate(doc);
             var sb = new StringBuilder();
             sb.AppendLine($"Op          Speed({speedUnit,-3})  Alpha(deg)    CL      Lift({forceUnit,-3})   Drag({forceUnit,-3})   Wing-only L/D   Re_MAC       CavMargin");
             foreach (var op in cand.OperatingPoints)
             {
                 double vMs = op.SpeedKn * DisciplinePresets.KnotsToMps;
                 double vShown = Labels.Speed(vMs, prefs);
+                if (op.UnavailableReason is { } notSolved)
+                {
+                    sb.AppendLine(string.Create(Inv, $"{op.OpId,-10}  {vShown,9:0.0}   {notSolved}"));
+                    continue;
+                }
                 double qS = 0.5 * rho * vMs * vMs * areaM2;
                 double liftShown = Labels.Force(op.Cl * qS, prefs);
                 string dragShown = op.Cd > 0 ? Labels.Force(op.Cd * qS, prefs).ToString("0.##", Inv) : "Unavail";
                 string ld = op.WingOnlyLd is { } v ? v.ToString("0.0", Inv) : "Unavail";
                 string cm = !op.DepthUnset && op.CavMargin is { } m ? m.ToString("0.00", Inv) : "Depth unset";
                 sb.AppendLine(string.Create(Inv,
-                    $"{op.OpId,-10}  {vShown,9:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {liftShown,9:0.#}   {dragShown,9}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}"));
+                    $"{op.OpId,-10}  {vShown,9:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {liftShown,9:0.#}   {dragShown,9}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}") + (RequirementScorecard.NotTrimmed(brief, areaM2, op) is { } mark ? "   " + mark : ""));
             }
             PolarsTableTwinText.Text = sb.ToString().TrimEnd();
         }
@@ -2742,7 +2765,7 @@ public partial class NotebookWorkspaceView : UserControl
         {
             byte[] dsl = liveBytes ?? NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
             var samples = PanelMethod.SampleSections(dsl, [eta], PanelMethod.DefaultPanelCount, ct);
-            return PanelMethod.Solve(samples[0], op?.AlphaDeg ?? 2.0, ct);
+            return op?.UnavailableReason is not null ? null : PanelMethod.Solve(samples[0], op?.AlphaDeg ?? 2.0, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -2815,7 +2838,7 @@ public partial class NotebookWorkspaceView : UserControl
             var settings = wingMethod.Settings;
             var etas = settings.SectionEtas;
             var xs = settings.SectionXs;
-            if (etas is null || xs is null) return [];
+            if (etas is null || xs is null || glOp?.UnavailableReason is not null) return [];
 
             var sections = Placement.Sections(dsl, etas, xs, CancellationToken.None);
             var reference = wingMethod.Reference(dsl);
@@ -2832,9 +2855,9 @@ public partial class NotebookWorkspaceView : UserControl
                 : null;
             double speedMps = (glOp?.SpeedKn ?? 16.0) * DisciplinePresets.KnotsToMps;
             double alphaDeg = glOp?.AlphaDeg ?? 2.0;
-            double targetLoadN = doc is not null ? FoilReqValidator.Validate(doc).ImpliedLoadNewtons ?? 1050.0 : 1050.0;
+            double? statedLoadN = doc is not null ? FoilReqValidator.Validate(doc).ImpliedLoadNewtons : null;
 
-            var op = new OperatingPoint(speedMps, pAtm, hRef, DisciplinePresets.RootLeadingEdgeDatum, alphaDeg, targetLoadN);
+            var op = new OperatingPoint(speedMps, pAtm, hRef, DisciplinePresets.RootLeadingEdgeDatum, alphaDeg, statedLoadN);
             var solution = wingMethod.Solve(sections, op, water, CancellationToken.None);
             var strips = wingMethod.Couple(dsl, sections, solution, op, water, CancellationToken.None);
 
@@ -2875,7 +2898,7 @@ public partial class NotebookWorkspaceView : UserControl
             BindThreeWayGoalComparison(verLabel);
     }
 
-    private static void AddCandidatePolarSeries(
+    internal static void AddCandidatePolarSeries(
         CandidateIterationRecord cand,
         int strokeIdx,
         UnitPreferences prefs,
@@ -2889,11 +2912,10 @@ public partial class NotebookWorkspaceView : UserControl
         {
             if (op.WingOnlyLd is not { } ld) continue;
             int idx = baseIdx + pts.Count;
-            double lo = op.Ncrit2Ld ?? (ld * 0.95);
-            double hi = op.Ncrit4Ld ?? (ld * 1.03);
+            double? hi = op.Ncrit2Ld is null ? null : op.Ncrit4Ld;   // an older record can hold one side only: then there is no band
             double xVal = Labels.Speed(op.SpeedKn * DisciplinePresets.KnotsToMps, prefs);
             pts.Add(new SweepPlotPoint(idx, xVal, ld, hi, $"{cand.CandidateId} {op.OpId}"));
-            upperPts.Add(new SweepPlotPoint(idx, xVal, hi, null, $"{cand.CandidateId} Ncrit4"));
+            if (hi is { } upper) upperPts.Add(new SweepPlotPoint(idx, xVal, upper, null, $"{cand.CandidateId} Ncrit4"));
 
             DerivedReason? depthReason = op.DepthUnset ? DerivedReason.DepthNotSet : null;
             var dummyCond = new DerivedConditions(
@@ -2908,9 +2930,9 @@ public partial class NotebookWorkspaceView : UserControl
                 CaseKey: $"{cand.CandidateId}:{op.OpId}",
                 Label: $"{cand.CandidateId} {op.OpId}",
                 SpeedMetersPerSecond: op.SpeedKn * DisciplinePresets.KnotsToMps,
-                HRefMeters: op.DepthUnset ? null : 0.45,
+                HRefMeters: null,
                 AlphaDeg: op.AlphaDeg,
-                TargetLoadN: 1050.0,
+                TargetLoadN: null,
                 State: SweepAttemptState.Completed,
                 AttemptCount: 1,
                 RunId: null,
@@ -2919,14 +2941,14 @@ public partial class NotebookWorkspaceView : UserControl
                 FailureReason: null,
                 IsGap: false,
                 Freshness: SweepCaseFreshness.Current,
-                FreshnessText: "Current",
+                FreshnessText: "",
                 Conditions: dummyCond,
                 Cl: op.Cl,
-                Cdi: op.Cd * 0.5,
-                CdWingNcrit2: op.Cd,
-                CdWingNcrit4: op.Cd * 0.94,
-                LdWingNcrit2: lo,
-                LdWingNcrit4: hi,
+                Cdi: null,
+                CdWingNcrit2: null,
+                CdWingNcrit4: null,
+                LdWingNcrit2: op.Ncrit2Ld,
+                LdWingNcrit4: op.Ncrit4Ld,
                 Cm: null,
                 CmUnavailableReason: null,
                 DragUnavailableReason: null,
@@ -2935,7 +2957,7 @@ public partial class NotebookWorkspaceView : UserControl
                 InducedDragN: null,
                 WingDragNcrit2N: null,
                 WingDragNcrit4N: null,
-                EnvelopeVerdict: "In envelope"));
+                EnvelopeVerdict: ""));
         }
 
         if (pts.Count > 0)
@@ -2947,7 +2969,7 @@ public partial class NotebookWorkspaceView : UserControl
                 HeldUnit: "mm",
                 StrokePatternIndex: strokeIdx,
                 PrimarySegments: [new SweepSeriesSegment(pts)],
-                BandUpperSegments: [new SweepSeriesSegment(upperPts)],
+                BandUpperSegments: upperPts.Count == pts.Count ? [new SweepSeriesSegment(upperPts)] : [],
                 SecondarySegments: [],
                 Gaps: []));
         }
@@ -3104,9 +3126,9 @@ public partial class NotebookWorkspaceView : UserControl
 
             CandidateOperatingPointSummary[] ops =
             [
-                new("takeoff", Math.Round(10.5 + 0.3 * frac, 1), 5.6, 0.82, 0.044, 18.6, 17.8, 19.2, 4.31e5, -1.42, 6.95, 4.89, vCrit, 0.0, hcRoot, 2.57, false, "ProductWingMethod/1+PanelMethod200p", null, 510),
-                new("glide", 15.0, 2.4, 0.41, 0.016, glideLd, glideLd - 1.2, glideLd + 0.7, 6.15e5, -1.06, 3.41, 3.21, vCrit, 0.0, hcRoot, 3.68, false, "ProductWingMethod/1+PanelMethod200p", null, 580),
-                new("steep_drop", 24.0, 0.4, 0.16, 0.011, 14.5, 13.8, 15.1, 9.85e5, -negCpDrop, 1.332, Math.Round(1.332 / negCpDrop, 2), vCrit, 0.0, hcRoot, 5.88, false, "ProductWingMethod/1+PanelMethod200p", null, 610)
+                new("takeoff", Math.Round(10.5 + 0.3 * frac, 1), 5.6, 0.82, 0.044, 18.6, 17.8, 19.2, 4.31e5, -1.42, 6.95, 4.89, vCrit, 0.0, hcRoot, 2.57, false, "ProductWingMethod/1+PanelMethod200p" + CandidateOperatingPointSummary.TrefftzDragMark, null, 510),
+                new("glide", 15.0, 2.4, 0.41, 0.016, glideLd, glideLd - 1.2, glideLd + 0.7, 6.15e5, -1.06, 3.41, 3.21, vCrit, 0.0, hcRoot, 3.68, false, "ProductWingMethod/1+PanelMethod200p" + CandidateOperatingPointSummary.TrefftzDragMark, null, 580),
+                new("steep_drop", 24.0, 0.4, 0.16, 0.011, 14.5, 13.8, 15.1, 9.85e5, -negCpDrop, 1.332, Math.Round(1.332 / negCpDrop, 2), vCrit, 0.0, hcRoot, 5.88, false, "ProductWingMethod/1+PanelMethod200p" + CandidateOperatingPointSummary.TrefftzDragMark, null, 610)
             ];
 
             var cand = NotebookRecords.CreateCandidateRecord(i, reqVer.ReqVersionId, delta, hash, nameof(GeometryStatus.Certified), null, ops, 0, $"v{i}", now);

@@ -19,6 +19,9 @@ internal static class FlaggedDragTests
     private static readonly WaterRecord Salt22 = WaterTable.At(22, OperatingPoints.SaltSalinityGPerKg);
     private static readonly Lazy<byte[]> Made = new(() => Accepted(OwnersKindOfWing()));
     private static byte[] Wing => Made.Value;
+    /// <summary>The made wing of the human's kind, for the checks of the local verdict (ST r6).</summary>
+    internal static byte[] MadeWing => Made.Value;
+    internal static byte[] MadeWingWithRoot(double rootMm) => Accepted(OwnersKindOfWing(rootMm));
     private static readonly Dictionary<double, AnalysisRun?> Runs = [];
 
     internal static void Run()
@@ -225,7 +228,7 @@ internal static class FlaggedDragTests
             .Where(t => t.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Any(p => p.PropertyType == type || typeof(WingSpeedDrag).IsAssignableFrom(p.PropertyType)))
             .Select(t => t.Name).ToArray();
-        Equal("", string.Join(", ", stored), "no record, row or view model stores it");
+        Equal("StudioFlaggedSpeed", string.Join(", ", stored), "no record, row or view model stores it; the flagged line beside the local verdict holds it while it is shown");
     }
 
     /// <summary>The human's wing at 20 kn through the readers of a wing drag in the Analysis project. The optimizer and the goal seeker have their own checks for a point without section drag.</summary>
@@ -257,11 +260,15 @@ internal static class FlaggedDragTests
         Equal(true, rows[1] is { WingDragNcrit2N: null, WingDragNcrit4N: null, CdWingNcrit2: null, CdWingNcrit4: null, LdWingNcrit2: null, LdWingNcrit4: null }, "and none at 20 kn");
     }
 
-    // A file that is not here must not name the type. Part 1b adds the Studio's local verdict and the Analysis pane.
+    // The local app record's list of the product's codes: it holds the code as a text and gives no value.
+    private const string CodeList = "CfdWorkbench.Persistence/AppRecordCodes.cs";
+
+    // A file that is not here must not name the type. The Studio's local verdict shows it beside the checked one (ST r6).
     private static readonly string[] MayHoldIt =
     [
         "CfdWorkbench.Analysis/FlaggedSectionDrag.cs", "CfdWorkbench.Analysis/IPolarSource.cs", "CfdWorkbench.Analysis/Labels.cs", "CfdWorkbench.Analysis/StripCoupler.cs", "CfdWorkbench.Cli/FlaggedDragOutput.cs",
-        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs"
+        "CfdWorkbench.Cli/ResultsVerb.cs", "CfdWorkbench.Cli/SweepVerb.cs", "CfdWorkbench.Analysis/Studio/StudioVerdictScreens.cs", "CfdWorkbench.Analysis/Studio/StudioOrchestrator.cs",
+        CodeList
     ];
 
     // The type, its codes, and each member that gives its value under another name.
@@ -276,6 +283,9 @@ internal static class FlaggedDragTests
             .Where(path => File.ReadAllText(path) is var text && Names.Any(name => text.Contains(name, StringComparison.Ordinal)))
             .Select(path => Path.GetRelativePath(src, path).Replace(Path.DirectorySeparatorChar, '/')).Order(StringComparer.Ordinal).ToArray();
         Equal(string.Join("\n", MayHoldIt.Order(StringComparer.Ordinal)), string.Join("\n", holders), "the files that name the flagged drag");
+        // A whole quoted code that begins with the flagged code is a text of the list, like the code itself.
+        string list = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(Path.Combine(src, CodeList)), "\"ANA-POLAR-RE-ABOVE(-[A-Z]+)*\"", "");
+        Equal("", string.Join(", ", Names.Where(name => list.Contains(name, StringComparison.Ordinal))), "the code list names only the code's text");
     }
 
     private static readonly StripValue Outside = new(null, "ANA-POLAR-RE-OUTSIDE");

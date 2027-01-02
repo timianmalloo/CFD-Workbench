@@ -186,7 +186,7 @@ internal static class SectionForceTests
         Near(100.0, SectionForceModel.RoundUp125(100), "an exact power of ten stays (floor(log10) must not flip)", 1e-9 * 100.0);
         AnalysisRun run = ProjectionTests.Data(s => s with { Fz = 10 * (1 + s.J) }).Run;   // strips 0..3 carry 10, 20, 30, 40 N
         (double scale, int multiple) = SectionForceModel.RunScale(run, Units.Metric);
-        double top = run.Strips.Max(s => (-s.Fx * Math.Sin(3 * Math.PI / 180) + s.Fz * Math.Cos(3 * Math.PI / 180)) / Loads.StripWidth(run, s));
+        double top = run.Strips.Select(s => (-s.Fx * Math.Sin(3 * Math.PI / 180) + s.Fz * Math.Cos(3 * Math.PI / 180)) / Loads.StripWidth(run, s)).Aggregate(Math.Max);
         Near(SectionForceModel.RoundUp125(top / SectionForceModel.LiftArrowChords), scale, "the scale reads the largest strip", 1e-9);
         Equal(true, scale >= top / SectionForceModel.LiftArrowChords, "the largest lift arrow is at most 0.3 chord");
         Equal(true, new[] { 10, 5, 2, 1 }.Contains(multiple), "the multiple is one of 10, 5, 2, 1");

@@ -315,6 +315,11 @@ internal static class SweepTests
         Equal(2, alpha4Series.BandUpperSegments.Count, "Ncrit 4 band also split at gap");
         Equal(2, alpha4Series.SecondarySegments.Count, "CDi Trefftz also split at gap");
 
+        // A point without the Ncrit 4 value ends a piece of that band; it does not wipe the pieces before it.
+        var oneSided = proj with { Cases = [.. proj.Cases.Select(c => c.CaseIndex == 1 ? c with { LdWingNcrit4 = null } : c)] };
+        var band = oneSided.Chart(SweepCurveMetric.LdWing, SweepXAxis.AlphaDeg, Units.Imperial).Series[0].BandUpperSegments;
+        Equal("0 | 2,3", string.Join(" | ", band.Select(s => string.Join(",", s.Points.Select(p => p.CaseIndex)))), "the Ncrit 4 band on both sides of the missing point");
+
         // Cm chart has exact subtitle.
         var cmChart = proj.Chart(SweepCurveMetric.Cm, SweepXAxis.AlphaDeg);
         Equal(Labels.SweepCmSubtitle, cmChart.Subtitle, "Cm subtitle");
@@ -463,7 +468,7 @@ internal static class SweepTests
     private static void NearRel(double expected, double actual, double relTol, string label)
     {
         double scale = Math.Max(1.0, Math.Abs(expected));
-        if (Math.Abs(expected - actual) > relTol * scale)
+        if (!(Math.Abs(expected - actual) <= relTol * scale))
             throw new InvalidOperationException($"{label}: expected {expected:R}, actual {actual:R}");
     }
 

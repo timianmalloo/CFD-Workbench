@@ -1,0 +1,11 @@
+#!/bin/bash
+# The stand-in of test_run.sh for the product's command line: a planted record of a usable coarse run, and no solve.
+echo ran >> "$RUN_LOG"
+[ "$PLACE" != stopped ] || { kill -9 $PPID; exit 1; }
+while [ $# -gt 0 ]; do case "$1" in --out) out="$2"; shift ;; esac; shift; done
+made="$(mktemp -d)"; folder="$(dirname "$(cygpath -u "$out")")"
+"$REAL_PY" -3.15 -c "import sys; sys.path.insert(0, sys.argv[1]); import test_judge; test_judge.record(sys.argv[2], 'coarse')" "$(cygpath -w "$STUDY")" "$(cygpath -w "$made")" >&2
+cat "$made/coarse/run.json"
+cp -r "$made/coarse/runs" "$made/coarse/case.cfdw.json" "$folder/"
+rm -rf "$made"
+[ "$PLACE" != ended ] || kill -9 $PPID

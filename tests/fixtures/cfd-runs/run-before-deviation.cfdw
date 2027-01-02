@@ -1,0 +1,280 @@
+{
+  "format": "cfdw-project-2",
+  "projectId": "155154a1-abd3-4647-9a1b-818b2a6b71ac",
+  "sources": [
+    {
+      "id": "373a939f589354724f8b0a58d5c3707562831fe3fc0caf356a0990708c2bda64",
+      "utf8Base64Chunks": [
+        "Zm9pbGRzbCAiNC4wIgojIExhbmd1YWdlIGNvbmZvcm1hbmNlIGZpeHR1cmU6IGEgbWFudWZhY3R1cmVkIHNlY3Rpb24sIG5vdCBhIGNhdGFsb2cgTkFDQSBmb2lsLgpmb2lsICJCYXNpYyBmb2lsIiB7CiAgdW5pdHMgbW0KICBoYWxmX3NwYW4gNDUwIG1tCiAgZXZhbHVhdG9yICJjZmR3LWN2IiAiMiIKICBzeW1tZXRyeSBtaXJyb3JfeQogIHBsYW5mb3JtIHsKICAgIGxlYWRpbmcgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4yNSwgMC41LCAwLjc1LCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAuMSwgMCksICgwLjMsIDApLCAoMC41LCAwKSwgKDAuNywgMCksICgwLjksIDApLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiXSB9CiAgICB0cmFpbGluZyBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDEyMCksICgwLjEsIDEyMCksICgwLjMsIDEyMCksICgwLjUsIDEyMCksICgwLjcsIDEyMCksICgwLjksIDEyMCksICgxLCAxMjApXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02Il0gfQogIH0KICBkaWhlZHJhbCBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMC4xLCAwKSwgKDAuMywgMCksICgwLjUsIDApLCAoMC43LCAwKSwgKDAuOSwgMCksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiJdIH0KICB0d2lzdCBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMC4xLCAwKSwgKDAuMywgLTAuMjUpLCAoMC41LCAtMC41KSwgKDAuNywgLTEpLCAoMC45LCAtMS41KSwgKDEsIC0yKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiJdIH0KICB0aGlja25lc3MgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4yNSwgMC41LCAwLjc1LCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwLjEyKSwgKDAuMSwgMC4xMiksICgwLjMsIDAuMTIpLCAoMC41LCAwLjEyKSwgKDAuNywgMC4xMiksICgwLjksIDAuMTIpLCAoMSwgMC4xMildIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiXSB9CiAgcHJvZmlsZXMgewogICAgcHJvZmlsZSAic2VjdGlvbi1hIiB7CiAgICAgIHVwcGVyIGN2IHsgZGVncmVlIDUga25vdHMgWzAsIDAsIDAsIDAsIDAsIDAsIDAuMzMzMzMzMzMzMzMzMzMzMywgMC42NjY2NjY2NjY2NjY2NjY2LCAxLCAxLCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAsIDAuMDI1KSwgKDAuMTUsIDAuMDU1KSwgKDAuMzUsIDAuMDY1KSwgKDAuNTUsIDAuMDUpLCAoMC43NSwgMC4wMyksICgwLjksIDAuMDEpLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyJdIH0KICAgICAgbG93ZXIgY3YgeyBkZWdyZWUgNSBrbm90cyBbMCwgMCwgMCwgMCwgMCwgMCwgMC4zMzMzMzMzMzMzMzMzMzMzLCAwLjY2NjY2NjY2NjY2NjY2NjYsIDEsIDEsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMCwgLTAuMDI1KSwgKDAuMTUsIC0wLjA1NSksICgwLjM1LCAtMC4wNjUpLCAoMC41NSwgLTAuMDUpLCAoMC43NSwgLTAuMDMpLCAoMC45LCAtMC4wMSksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03Il0gfQogICAgfQogIH0KICBzZWN0aW9ucyB7IGF0IHJvb3QgcHJvZmlsZSAic2VjdGlvbi1hIiBhdCB0aXAgcHJvZmlsZSAic2VjdGlvbi1hIiB9Cn0K"
+      ]
+    }
+  ],
+  "designs": [
+    {
+      "id": "b180c99c-b72e-441e-bef5-04d089343d60",
+      "parent": null,
+      "surfaceHash": "f4181fe578502e1ad24c4a6d7935adc7a46710535f761b112157dddb2aaaf9ae",
+      "evaluator": "cfdw-cv/2"
+    }
+  ],
+  "accepted": [
+    {
+      "id": "752a2a2c-f497-49cf-a509-623d6de7f3b0",
+      "parent": null,
+      "sourceId": "373a939f589354724f8b0a58d5c3707562831fe3fc0caf356a0990708c2bda64",
+      "designId": "b180c99c-b72e-441e-bef5-04d089343d60",
+      "operationId": "13ede10f-8d8b-463f-9d10-ee4f0b125354",
+      "edit": null
+    }
+  ],
+  "cursors": [
+    {
+      "sequence": 0,
+      "target": "752a2a2c-f497-49cf-a509-623d6de7f3b0",
+      "reason": "open",
+      "operationId": "13ede10f-8d8b-463f-9d10-ee4f0b125354"
+    }
+  ],
+  "recovery": null,
+  "cfd": {
+    "runs": [
+      {
+        "runId": "6eb7ae19-91c1-429c-afd8-0dbf37210e70",
+        "priorRunId": null,
+        "experimentId": null,
+        "caseIndex": 0,
+        "runKey": "77d118d6ee8becdeb233bea349a0dcc065a7afec2338390047e1dae25fd9927b",
+        "contentHash": "b3185048f27737f24c0b0c001ad74d6e77b76824c2bf8b27bbd67a8e495e44b1",
+        "caseModelHash": "b43eba043714e4b6d2b6c893dfea0e398bd7511f763e8bd4b25da126a5b0826e",
+        "meshHash": "f1075aa92a281574e98bf8b6bb89efe2cba414c52aac91b1543eec4271db35bd",
+        "backendPin": {
+          "backend": "openfoam-esi",
+          "version": "v2512",
+          "substrate": "wsl2",
+          "buildId": "_bd2b6720-20260127",
+          "pinDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+          "verifiedInstall": true
+        },
+        "inputs": {
+          "acceptedId": "752a2a2c-f497-49cf-a509-623d6de7f3b0",
+          "surfaceHash": "f4181fe578502e1ad24c4a6d7935adc7a46710535f761b112157dddb2aaaf9ae",
+          "profileHashes": [
+            "c2b6ace58272ca8488357e98be0b8ab5b7dfe247aa4d0dd43b3e00d531d84f04",
+            "c2b6ace58272ca8488357e98be0b8ab5b7dfe247aa4d0dd43b3e00d531d84f04"
+          ],
+          "evaluator": "cfdw-cv/2",
+          "placementRule": "rule-a/1"
+        },
+        "water": {
+          "temperatureC": 15,
+          "salinityGPerKg": 35.16504,
+          "rho": 1026.021,
+          "nu": 1.1892E-06,
+          "pv": 1670.9,
+          "source": "ITTC 7.5-02-01-03 Rev 03",
+          "tableHash": "fca86591cf575f50c0c17ca6de8dac6372d0c2baaa40f7711d184c2b6e154480"
+        },
+        "op": {
+          "speed": 7,
+          "pAtm": 101325,
+          "hRef": 0.5,
+          "datum": "root LE",
+          "alphaDeg": 3,
+          "load": null
+        },
+        "reference": {
+          "sRef": 0.1079999999999997,
+          "bRef": 0.9,
+          "cRef": 0.11999999999999966,
+          "momentDatum": "frame origin",
+          "axes": "body; wind for lift and drag"
+        },
+        "meshGate": {
+          "passed": true,
+          "branch": "wall-resolved",
+          "maxNonOrthogonalityDeg": 42.3,
+          "maxInternalSkewness": 1.8,
+          "maxBoundarySkewness": 3.4,
+          "minCellVolume": 1.2E-11,
+          "minCellDeterminantLayer": 0.042,
+          "minCellDeterminantCore": 0.68,
+          "layerCoverage20PlusFraction": 0.985,
+          "layerCoverage10PlusFraction": 1,
+          "regionCoverage": [
+            {
+              "region": "leading-edge",
+              "minLayers": 20,
+              "fractionAtLeast20": 0.99,
+              "fractionAtLeast10": 1,
+              "faces": 1200
+            },
+            {
+              "region": "trailing-edge",
+              "minLayers": 16,
+              "fractionAtLeast20": 0.95,
+              "fractionAtLeast10": 1,
+              "faces": 1100
+            },
+            {
+              "region": "tip",
+              "minLayers": 15,
+              "fractionAtLeast20": 0.96,
+              "fractionAtLeast10": 1,
+              "faces": 600
+            },
+            {
+              "region": "root",
+              "minLayers": 20,
+              "fractionAtLeast20": 0.99,
+              "fractionAtLeast10": 1,
+              "faces": 500
+            }
+          ],
+          "yPlusP95": 0.95,
+          "yPlusMax": 0.95,
+          "isScreenOnly": false,
+          "failures": [],
+          "minFaceWeight": 0.2,
+          "determinantSplitComputed": true,
+          "failedCheckNames": null,
+          "geometry": {
+            "patchAreaSquareMeters": 0.1109,
+            "expectedAreaSquareMeters": 0.111,
+            "areaDeviationFraction": -0.0009,
+            "maxAxisDeviationMeters": 0.0001
+          },
+          "yPlusP95Basis": "max",
+          "evaluatorVersion": 5
+        },
+        "residualSummary": {
+          "maxInitialResidualRatio": 0.0004,
+          "clWindowMean": 0.4120000000000006,
+          "cdWindowMean": 0.018400000000000007,
+          "cmWindowMean": -0.04100000000000017,
+          "clHalfBandUi": 9.999999999998899E-05,
+          "cdHalfBandUi": 1.9999999999999185E-05,
+          "clHalfBandCap": 0.001,
+          "cdHalfBandCap": 0.0002,
+          "averagingWindowIterations": 200,
+          "turbulenceBoundingCountInWindow": 0,
+          "ranToIterationLimit": false,
+          "criterionMet": true,
+          "clDriftToCome": 0,
+          "cdDriftToCome": 0
+        },
+        "resources": {
+          "cells": null,
+          "ranks": 4,
+          "wallMs": 10.9575,
+          "cpuSeconds": 0.45,
+          "peakRssBytes": 512000000
+        },
+        "checkpoint": {
+          "timeDirectory": "500",
+          "manifestHash": "e99c5df2cb6b4efada81bc88d6e62a520d87bcbda53c6cb5cc691ae9efb92e79",
+          "harvesterValidated": true
+        },
+        "events": [
+          {
+            "sequence": 0,
+            "state": "pending",
+            "atUtc": "2026-12-31T11:21:06.7254739+00:00",
+            "code": null,
+            "reason": null
+          },
+          {
+            "sequence": 1,
+            "state": "readiness",
+            "atUtc": "2026-12-31T11:21:06.7257554+00:00",
+            "code": null,
+            "reason": null
+          },
+          {
+            "sequence": 2,
+            "state": "meshing",
+            "atUtc": "2026-12-31T11:21:06.9249274+00:00",
+            "code": null,
+            "reason": null
+          },
+          {
+            "sequence": 3,
+            "state": "mesh-gate",
+            "atUtc": "2026-12-31T11:21:06.9266755+00:00",
+            "code": null,
+            "reason": null
+          },
+          {
+            "sequence": 4,
+            "state": "solving",
+            "atUtc": "2026-12-31T11:21:06.9329971+00:00",
+            "code": null,
+            "reason": null
+          },
+          {
+            "sequence": 5,
+            "state": "harvesting",
+            "atUtc": "2026-12-31T11:21:06.9443183+00:00",
+            "code": null,
+            "reason": null
+          },
+          {
+            "sequence": 6,
+            "state": "completed",
+            "atUtc": "2026-12-31T11:21:06.9839515+00:00",
+            "code": null,
+            "reason": null
+          }
+        ]
+      }
+    ],
+    "fieldEvidence": [
+      {
+        "evidenceId": "b7859ed9-8db7-41f8-a485-2f7f4f31ee32",
+        "runId": "6eb7ae19-91c1-429c-afd8-0dbf37210e70",
+        "contentHash": "12c736ce92f3eab9d85d5a411be65816be2fceb51535dcd4887d688eaadfa089",
+        "kind": "surface",
+        "relativePath": "postProcessing/wingSurface/500/wing.raw",
+        "artifactHash": "320d8bbfc9c2a0ce05226d58bb446635b605c49c968bca5794451e6bb55db818",
+        "meshHash": "f1075aa92a281574e98bf8b6bb89efe2cba414c52aac91b1543eec4271db35bd",
+        "fields": [
+          "p",
+          "Cp",
+          "wallShearStress"
+        ],
+        "association": "face",
+        "ranges": [
+          {
+            "variable": "p",
+            "unit": "Pa",
+            "min": -1200,
+            "max": 650,
+            "basis": "sample-range"
+          },
+          {
+            "variable": "Cp",
+            "unit": "dimensionless",
+            "min": -1.84,
+            "max": 1,
+            "basis": "sample-range"
+          },
+          {
+            "variable": "wallShearStress",
+            "unit": "Pa",
+            "min": 8.5,
+            "max": 14.2,
+            "basis": "sample-range"
+          }
+        ],
+        "colormapPolicyVersion": "crameri-8.0",
+        "reductionTool": "cfdw-harvester",
+        "reductionToolVersion": "1.0.0",
+        "hasWallShearStress": true,
+        "separationCriterion": "skin-friction-line convergence",
+        "hasTurbulentKineticEnergy": false,
+        "isTransient": false,
+        "timesteps": []
+      }
+    ],
+    "candidates": []
+  }
+}

@@ -248,7 +248,7 @@ internal static class SectionPointTests
 
     internal static void Near(double expected, double actual, double tolerance)
     {
-        if (Math.Abs(expected - actual) > tolerance)
+        if (!(Math.Abs(expected - actual) <= tolerance))
             throw new InvalidOperationException($"Expected {expected}; actual {actual}; tolerance {tolerance}");
     }
 

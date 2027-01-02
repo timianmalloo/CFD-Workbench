@@ -20,6 +20,7 @@ links:
   - {to: design-ai-guided-design-notebook, rel: documents}
   - {to: design-local-optimization, rel: documents}
   - {to: design-council-native-design, rel: documents}
+  - {to: design-local-app-record, rel: documents}
 review-by: 2027-03-23
 summary: >-
   Captures identifying source comments, names, local paths and retained recovery/history for the offline slice.
@@ -49,8 +50,9 @@ identify a person; “offline” does not mean no personal data.
 B0 fixes the retention contract: full accepted history persists until user deletion, never silently pruned;
 recovery persists until explicit disposition or complete admitted replacement. *(Superseded 2026-09-27 by the
 [app shell](../design/app-shell.md) §4.5: M1.2a keeps a durable recent-file list of at most 10 paths with a Clear
-path; the earlier sentence said M1 had none.)* Metadata events are a local 256-event session ring discarded at close, with no source/path/vertex/name
-or content-hash identifiers and no exporter. These are product obligations; executable session tests prove
+path; the earlier sentence said M1 had none.)* Shell and session events are a local 256-event ring discarded at close, with no source/path/vertex/name
+or content-hash identifiers and no exporter. Since FR-006 one part of them outlives the run: the [local app record](../design/local-app-record.md)
+keeps times of starts, ends and crashes, error types and codes and the name of the last shell event in a capped file on this computer. These are product obligations; executable session tests prove
 recovery isolation/ownership, not runtime sink minimization. The [contract proof](../proof/application-contracts.md)
 retains that distinction.
 
@@ -83,6 +85,13 @@ retains that distinction.
 | [design-council-native-design](../design/council-native-design.md) | Report file of the CLI (`--out`, `--json`) and the copy in the memory of Studio | D / L: answers and drafts in a file; answers can quote the request | mitigate | Written only where the person names a path. It holds the packet's hash and not the packet. Studio writes no report file today | The person deletes the file. The copy in Studio ends with the session |
 | [design-council-native-design](../design/council-native-design.md) | Assistant audit file and telemetry of a council run | D: words in logs | mitigate | Hash, sizes, token counts, model id, duration and codes. No prompt, answer or draft text | The private application folder of the user; telemetry ends with the process |
 | [design-council-native-design](../design/council-native-design.md) | Pending preview: words and packet in memory, two digests in `council-preview.sha256` | D: a declined request stays in memory | accept | Nothing is sent. The file holds digests only | Memory ends with the process; the next preview replaces the file |
+| [design-local-app-record](../design/local-app-record.md) | Local app record: times of each start, end and crash | L / I: they show when and how long a person works | mitigate | on this computer only; private folder; off switch by a file named `off`; no name of a person, computer or file | 2 MiB over two files, oldest dropped; **residual:** no age limit |
+| [design-local-app-record](../design/local-app-record.md) | Local app record: session id, process id, app, Windows and runtime versions | L: lines of one run can be joined; versions are a weak device trait | accept | the id is random at each start and names nobody | as above |
+| [design-local-app-record](../design/local-app-record.md) | Local app record: exception type, error code, frames, last event | D: a file, foil or person's name could ride in a text value | mitigate | only names of loaded types of the product, .NET and the UI toolkit, codes from the product's list and events from a list; anything else is `unlisted`; no message, path or file name has a field | as above |
+| [design-local-app-record](../design/local-app-record.md) | Markers `open-<session id>` | L: one empty file for each session that has not ended | accept | empty; named by the random id; removed at the end of the session or when the next start judges it | removed with the folder |
+| [design-local-app-record](../design/local-app-record.md) | The record as a whole | U: the person does not know that it is kept | mitigate, **open** | the About page is slice 4: it says what is kept, switches it off, opens the folder and deletes the record. It blocks a release | delete the folder by hand until then |
+| [design-local-app-record](../design/local-app-record.md) | The record as a whole | N: retention without a limit of age, and a file that stays after uninstall | **open** | rows: a 30 day age limit; uninstall removes the folder or says that it stays | as above |
+| [design-local-app-record](../design/local-app-record.md) | A request to send the file | D / N: a new flow with a new purpose | not built | no code sends it. Before anybody is asked to send it: a stated purpose and receiver, a preview of the exact lines, the person's own act each time, and a retention period at the receiver | none |
 | [design-local-optimization](../design/local-optimization.md) | `OptimizationExperiment` & `OptimizationTelemetry` | PII / hostname / local path leakage into project file or CLI output | Mitigate: purely numeric/geometric identifiers (`UUID`, `SurfaceHash`, `FoilDSL`), zero user/host/path fields, verified by `PROOF-PII`. |
 | [design-m12b-points](../design/m12b-points.md) | gesture and apply events (local ring) | D: disclosure through logs | mitigate | no ids, names or positions | in-memory ring of 256; gone at exit |
 | [design-m12b2-3d-elevations](../design/m12b2-3d-elevations.md) | view and gesture events (local ring) | D: disclosure through logs | mitigate | no ids, names or positions | in-memory ring of 256; gone at exit |
@@ -92,7 +101,7 @@ retains that distinction.
 | [design-rounded-wing-tips](../design/rounded-wing-tips.md) | `.foil` / `.cfdw.json` geometry source | **L / I / U / N:** No new personal data introduced beyond existing local geometry files | **transfer** | Governed identically by `docs/security/privacy-review.md` (local OS-user ACL, user-controlled file deletion, zero egress) | Local file under user control |
 | [design-solver-time](../design/solver-time.md) | Device profile and timings | Linkability by hardware combination, disclosure of identity in logs | minimize | Model and version only, no hostname, serial, account, paths or design bytes. No upload by the CLI. | Local files under operator control. Only the redacted proof is published. |
 
-<!-- rolled up from 11 artifact(s) by docs-graph.py rollup on 2026-12-16 -->
+<!-- rolled up from 13 artifact(s) by docs-graph.py rollup on 2027-01-01 -->
 
 
 ## Open decision before the first live council run

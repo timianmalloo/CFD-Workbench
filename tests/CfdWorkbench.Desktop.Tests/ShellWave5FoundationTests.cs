@@ -91,7 +91,7 @@ public static class ShellWave5FoundationTests
 
                 window.Width = 800;
                 Settle(window);
-                if (host.StatusStrip.Bounds.Height > 24.5)
+                if (!(host.StatusStrip.Bounds.Height <= 24.5))
                     throw new InvalidOperationException($"StatusStrip wrapped above 24px at 800px width: {host.StatusStrip.Bounds.Height}");
             }
             finally

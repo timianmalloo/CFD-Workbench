@@ -139,7 +139,7 @@ internal static class StlExportTests
 
     private static void Near(double expected, double actual, double tolerance, string what)
     {
-        if (Math.Abs(expected - actual) > tolerance) throw new InvalidOperationException($"{what}: expected {expected}; actual {actual}");
+        if (!(Math.Abs(expected - actual) <= tolerance)) throw new InvalidOperationException($"{what}: expected {expected}; actual {actual}");
     }
 
     // An independent re-weld of the bytes by float32 bit pattern. It does not call StlExport.Check, so the two can disagree.

@@ -1,0 +1,71 @@
+% Source key in README. T = pinned 8.5.0 template, S = stage 1 section.cfg.
+% T19,52,61,150. Steady incompressible direct RANS, independent cold start.
+SOLVER= INC_RANS
+MATH_PROBLEM= DIRECT
+RESTART_SOL= NO
+TIME_DOMAIN= NO
+% T22,28,31. Product O87,92,142 and M84-88. Fully turbulent SA without ft2.
+KIND_TURB_MODEL= SA
+SA_OPTIONS= NONE
+KIND_TRANS_MODEL= NONE
+% CConfig.cpp:1448, CTurbSASolver.cpp:114-115. Match nuTilda/nu, not nut/nu.
+FREESTREAM_NU_FACTOR= 3
+% T293,296,303,306,316,514,517. W75-82, M145-147. Isothermal seawater, SI.
+INC_DENSITY_MODEL= CONSTANT
+INC_ENERGY_EQUATION= NO
+INC_DENSITY_INIT= 1026.021
+INC_VELOCITY_INIT= ( 6.9904067432820165, 0, 0.3663516937006068 )
+INC_NONDIM= INITIAL_VALUES
+VISCOSITY_MODEL= CONSTANT_VISCOSITY
+MU_CONSTANT= 0.0012201441732
+% T403-408,418. O371-377 and M105. Pitch about +y at origin, half planform once.
+REF_ORIGIN_MOMENT_X= 0
+REF_ORIGIN_MOMENT_Y= 0
+REF_ORIGIN_MOMENT_Z= 0
+REF_LENGTH= @CHORD@
+REF_AREA= @AREA@
+
+% T2508,2511. Read the r2 nodes and elements as written (wing.py:470-494).
+MESH_FILENAME= wing.su2
+MESH_FORMAT= SU2
+% T1087,1108,1112,1447. O368,682-696. Adiabatic no-slip wing alone carries
+% forces. External boundary at infinity, root at y=0 mirrored.
+MARKER_HEATFLUX= ( wing, 0.0 )
+MARKER_FAR= ( farfield )
+MARKER_SYM= ( symmetry )
+MARKER_MONITORING= ( wing )
+
+% S24-28, T1474,1716,1527,1551,1762. Incompressible flux splitting,
+% second-order limited flow reconstruction, implicit steps on stretched layers.
+NUM_METHOD_GRAD= WEIGHTED_LEAST_SQUARES
+CONV_NUM_METHOD_FLOW= FDS
+MUSCL_FLOW= YES
+SLOPE_LIMITER_FLOW= VENKATAKRISHNAN
+TIME_DISCRE_FLOW= EULER_IMPLICIT
+% S29-31, T1980,1555,1983. First-order implicit SA for boundedness (O502).
+CONV_NUM_METHOD_TURB= SCALAR_UPWIND
+MUSCL_TURB= NO
+TIME_DISCRE_TURB= EULER_IMPLICIT
+% S32-36, T1624,1639,1665,1482,1485. Precondition the linear solves.
+% One grid, fixed conservative CFL to keep both rank trials comparable.
+LINEAR_SOLVER= FGMRES
+LINEAR_SOLVER_PREC= ILU
+MGLEVEL= 0
+CFL_NUMBER= 1.0
+CFL_ADAPT= NO
+
+% T92,110 and FR-086:46. Complete the sample. Disable early internal success.
+ITER= @COUNT@
+CONV_STARTITER= @AFTER@
+% T2548,2532,2449,2465. One CSV row per iteration for stop.py.
+% CFlowOutput.cpp AddHistoryOutput and COutput.cpp ITER_TIME (README).
+CONV_FILENAME= history
+TABULAR_FORMAT= CSV
+HISTORY_OUTPUT= ( ITER, RMS_RES, AERO_COEFF, ITER_TIME )
+HISTORY_WRT_FREQ_INNER= 1
+% T2446,2475. Pressure progress and separate phase diagnostics for timing.
+SCREEN_OUTPUT= ( INNER_ITER, RMS_PRESSURE )
+WRT_PERFORMANCE= YES
+% T2545,2472 and S45-46. Only a final checkpoint to limit disk traffic.
+OUTPUT_FILES= ( RESTART )
+OUTPUT_WRT_FREQ= @COUNT@

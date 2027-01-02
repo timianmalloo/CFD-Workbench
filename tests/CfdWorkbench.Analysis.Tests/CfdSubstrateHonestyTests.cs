@@ -180,7 +180,7 @@ internal static class CfdSubstrateHonestyTests
         static double RootIsLargest(byte[] source)
         {
             double root = StructuredWingMesh.RootChordMeters(source);
-            double largest = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0]).Max(s => s.Upper[^1].X - s.Upper[0].X);
+            double largest = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0]).Select(s => s.Upper[^1].X - s.Upper[0].X).Aggregate(Math.Max);
             Equal(true, largest <= root * (1 + 1e-9), $"the largest chord {largest:R} is the root's {root:R}");
             return root;
         }
@@ -288,7 +288,7 @@ internal static class CfdSubstrateHonestyTests
     private static byte[] WidestOffTheRoot(double ratio)
     {
         static byte[] Bulged(double millimetres) => Wing(120, 120, 0, 0, 0.12, e => 120 + (e is > 0.2 and < 0.8 ? millimetres : 0));   // level at the root, as FoilDSL asks
-        static double Largest(byte[] source) => 1000 * Placement.PlacedSections(source, [.. Enumerable.Range(0, 4001).Select(i => i / 4000.0)], [0.0, 1.0]).Max(s => s.Upper[^1].X - s.Upper[0].X);
+        static double Largest(byte[] source) => 1000 * Placement.PlacedSections(source, [.. Enumerable.Range(0, 4001).Select(i => i / 4000.0)], [0.0, 1.0]).Select(s => s.Upper[^1].X - s.Upper[0].X).Aggregate(Math.Max);
         double low = 0, high = 200;   // the largest chord grows with the bulge
         for (int i = 0; i < 40; i++)
         {

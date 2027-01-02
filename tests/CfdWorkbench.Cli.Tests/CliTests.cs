@@ -14,6 +14,8 @@ internal static class CliHarness
         if (only is { Length: > 0 } && only.Any(p => p.StartsWith("WingCouncilCli", StringComparison.Ordinal) ||
             p.StartsWith("AssistantMultiProvider", StringComparison.Ordinal)))
             return await WingCouncilCliTests.RunAsync(only) == 0 ? 0 : 1;
+        if (only is { Length: > 0 } && only.All(p => p.StartsWith("ProjectPathCli", StringComparison.Ordinal)))
+            return await ProjectPathCliTests.RunAsync(only) == 0 ? 0 : 1;
 
         var output = new StringWriter();
         int cliFailures = 0;
@@ -448,6 +450,7 @@ internal static class CliHarness
 
         cliFailures += await SweepCliTests.RunAsync();
         cliFailures += await SetupCliTests.RunAsync();
+        cliFailures += await ProjectPathCliTests.RunAsync();
         cliFailures += await SolverSetupCliTests.RunAsync();
         cliFailures += await SolverTimeCliTests.RunAsync();
         cliFailures += await CfdRunCliTests.RunAsync();

@@ -131,6 +131,14 @@ public sealed class ProjectStore : IProjectStore, IDisposable
     /// <summary>The platform admission used by the store, before any per-path safety checks.</summary>
     public static bool PlatformAdmitted() => OperatingSystem.IsWindows() && WindowsProjectStore.PlatformAdmitted();
 
+    private static readonly Regex ReservedDevice = new(@"\A(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The store's path-component rule (design section 4): 1-255 chars, not . or .., no trailing dot/space, no forbidden/control chars, no DOS device names.</summary>
+    public static bool IsValidPathComponent(string name) =>
+        name.Length is >= 1 and <= 255 && name is not "." and not ".." && name[^1] is not ('.' or ' ') &&
+        name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|', '\0']) < 0 && name.All(c => c >= ' ') && !ReservedDevice.IsMatch(name);
+
     internal static void Supported(bool? admission = null) => Require(admission ?? PlatformAdmitted(), "DOC-UNSUPPORTED-PLATFORM");
     private static void Require(bool condition, string code) { if (!condition) throw new ContractError(code); }
 }

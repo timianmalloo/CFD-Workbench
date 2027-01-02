@@ -21,6 +21,7 @@ internal static class SectionRangeTests
         AnalysisChecks.Check("NeuralFoil_Fr110_XfoilBuildAndR7DeckMatchSpikeAna1", XfoilBuildAndR7DeckMatchSpike);
         AnalysisChecks.Check("NeuralFoil_Fr091_AdmittedRangeIsTheSection4Rule_Ncrit249", AdmittedRangeIsTheRule);
         FlaggedDragTests.Run();
+        StudioLocalPointTests.Run();
         ResultsDragTests.Run();
     }
 
@@ -49,7 +50,7 @@ internal static class SectionRangeTests
                     var s = spike[alpha];
                     var off = new[] { ("CL", b.Cl - s.Cl, 1e-4), ("CD", b.Cd - s.Cd, 1e-5), ("CM", b.Cm - s.Cm, 1e-4),
                                       ("Top_Xtr", b.TopXtr - s.TopXtr, 1e-3), ("Bot_Xtr", b.BotXtr - s.BotXtr, 1e-3) }
-                        .Where(d => Math.Abs(d.Item2) > d.Item3 + PrintedRounding).ToArray();
+                        .Where(d => !(Math.Abs(d.Item2) <= d.Item3 + PrintedRounding)).ToArray();
                     if (off.Length > 0)
                         throw new Exception($"Re {re}, Ncrit {ncrit}, alpha {alpha}: " + string.Join(", ", off.Select(d => $"d{d.Item1} {d.Item2:+0.00000;-0.00000}")));
                 }
@@ -168,8 +169,8 @@ internal static class SectionRangeTests
             if (!reference.TryGetValue(alpha, out var r)) { failures.Add($"alpha {alpha}: no reference point"); continue; }
             if (!candidate.TryGetValue(alpha, out var c)) { failures.Add($"alpha {alpha}: no compared point"); continue; }
             double dCl = c.Cl - r.Cl, dLn = Math.Log(c.Cd / r.Cd);
-            if (Math.Abs(dCl) > ClTolerance || Math.Abs(dLn) > LnCdTolerance)
-                failures.Add($"alpha {alpha}: dCl {dCl:+0.0000;-0.0000}, d ln Cd {dLn:+0.0000;-0.0000}");
+            if (!(Math.Abs(dCl) <= ClTolerance) || !(Math.Abs(dLn) <= LnCdTolerance))
+                failures.Add($"alpha {alpha}: Cl {c.Cl:R} vs {r.Cl:R}, Cd {c.Cd:R} vs {r.Cd:R}, dCl {dCl:+0.0000;-0.0000}, d ln Cd {dLn:+0.0000;-0.0000}");
         }
         return failures;
     }

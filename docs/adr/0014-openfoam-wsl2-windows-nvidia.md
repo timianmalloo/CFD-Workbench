@@ -14,11 +14,11 @@ links:
   - { to: spec-cfd-workbench-v1, rel: implements }
 review-by: "2027-03-08"
 summary: >-
-  The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro
-  (named by RouteCatalogue, Amendment 1), launched argv-only through wsl.exe with an app-owned HOME
-  controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA);
-  native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a
-  typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded. Amendment 1: the structured C-grid is the 3D wing's mesh route of record.
+  OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing).
+  Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings.
+  Amendment 2, accepted by Ruling 461, adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6.
+  Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts.
+  Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.
 ---
 
 # ADR-0014: OpenFOAM ESI v2512 in WSL2 on Windows, NVIDIA GPU through petsc4Foam
@@ -188,3 +188,53 @@ was installed by hand on the developer laptop.
 | Ruling 339 sets the order of the names and one place for them | `docs/notes/rulings.md:2483` (`when both distros exist, the neutral name is tried first and the first that qualifies is used; the name lives in one place in the code`) | Verified |
 | The neutral name, the legacy name and their order are defined in `RouteCatalogue` | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:36` (`WslDistroCandidates`) | Verified |
 | `LocalCfdRunSubstrate` takes its default from `RouteCatalogue` | `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:145` (`RouteCatalogue.WslDistroName`) | Verified |
+
+## Amendment 2 — starting SU2 wing runs (accepted by Ruling 461, 2027-01-01)
+
+**Status:** accepted by Ruling 461. This amendment replaces point 5.
+
+**Authority:** Ruling 456 D1 records the human's words, “yes the app can start SU2 runs just as it can start openfoam runs”,
+and the human's choice of OpenFOAM as the default. D2 sets the conditions.
+
+### Replacement for point 5
+
+**5. SU2.** OpenFOAM ESI v2512 is the default. For a 3D wing the product also lets a person choose SU2 and starts it in the same places and behind the same guards as OpenFOAM. A place missing any applicable guard does not offer SU2. An explicit SU2 request that cannot run gets a typed refusal. Never silently change solvers. Keep sections on OpenFOAM.
+
+**Limits of the decision.**
+
+- Use Amendment 1's structured wing mesh. Gate the undecomposed mesh before conversion. No SU2 solve on a conversion until the orthogonality, volume and rank checks all pass. The launcher hashes wing.su2 before and after the same attempt and checks both against the approved conversion. Reject mismatches. Equal snapshots cannot exclude an intervening swap or establish what the solver read. Stock SU2_CFD provides no such attestation. Label every result **mesh not proven** until the reading process proves the approved mesh hash.
+- Apply live setup qualification, memory and disk checks, speed limits, squared-tip consent and reporting, stop, resume and the run record as specified in the [M3 design](../design/m3-one-mesh.md). Keep the solver and mesh identities across retries and resumes.
+- Until M5 compares forces, every SU2 result says **forces compared with nothing**. No difference between solvers is called agreement. Convergence reads **not judged** until the CFD lens approves a rule under its veto.
+
+### Security conditions for changing the launch allow-list
+
+**PASS WITH CONDITIONS** at `f6036a2a8`. The Security lens cleared its design veto for this amendment and
+[slices 2–6](../design/m3-one-mesh-slices.md). This permits writing code. It grants no permission to start SU2.
+
+- **Slices 2–4.** Keep both SU2 refusals in the pipeline and the local substrate. During these slices the product may start SU2 only for slice 4's fixed setup smoke test.
+- **Slice 4.** Before qualifying each architecture, review its nonzero archive and executable pins, check the locked dependencies for known vulnerabilities, provide the licence text and corresponding source, and collect live smoke and undo receipts from that architecture.
+- **Slice 5.** Before lifting either refusal, require Owner acceptance and store the trusted record in app data, never in the project file. First write a failing test for each input. The SU2 user must be unable to write or replace `wing.cfg`, `wing.su2` or the input restart. Every red test in the slice 5 table must pass. Security must review the code and the live receipts from each architecture.
+- **Slice 6.** Offer SU2 only on architectures that passed slice 5.
+
+Extend point 2 only for the fixed SU2 smoke test and the guarded wing solve. Keep the OpenFOAM wrapper,
+dictionary and banner checks for OpenFOAM stages.
+
+- Qualify separate Linux MPI builds of SU2 8.5.0 on x64 and ARM64. Pin archive and executable SHA-256 per architecture. Only root may write the installation. Require a live registration match and one eight-rank smoke solve. Undo revokes qualification without removing OpenFOAM.
+- Run the typed SU2 target and its process controls as an explicit unprivileged user from first use. Forbid --allow-run-as-root. Budget account setup, staging and stop tests on both machines. Track OpenFOAM's existing default-user launch and root controls separately.
+- Give each start a new private HOME outside the case. Retain the generated OpenFOAM controlDict. Never accept imported receipts as proof or launch a foreign case folder.
+- Regenerate wing.cfg from the trusted local record on every start. Require matching recorded mesh and, on resume, restart hashes. Limit the absolute configuration path to 399 UTF-8 bytes and history.csv reads to 16 MiB.
+
+### Licence and packaging
+
+SU2 is licensed under the [LGPL 2.1 or later](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/SU2_CFD.cpp#L13-L16). The app ships no SU2 source or binaries today.
+
+### Consequences
+
+**Residual risk for both solvers.** Even without root privileges, Linux processes running OpenFOAM or SU2
+can still reach mounted Windows files.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| The human authorised starts and chose the default. The Owner set the guards and vetoes. | Ruling 456 D1 and D2 | Verified |
+| Both the pipeline and the local substrate currently refuse SU2. | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:323` (`capability.Backend != CfdBackendKind.OpenFoamEsi`), `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:195` (`request.Backend != CfdBackendKind.OpenFoamEsi`) | Verified |
+| Acceptance requires final text on main and the status change together with the ruling. | Ruling 387 D1 | Verified |

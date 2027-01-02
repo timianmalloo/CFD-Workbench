@@ -105,9 +105,9 @@ public static class VignetteDirectorTests
 
             if (clip.UsedSpeechFallback)
                 throw new InvalidOperationException("Expected real Windows SAPI speech synthesis on this host, but fallback audio was used.");
-            if (clip.AudioRms <= 0.005)
+            if (!(clip.AudioRms > 0.005))
                 throw new InvalidOperationException($"Synthesized SAPI speech PCM appears silent (rms={clip.AudioRms:0.0000}).");
-            if (clip.DurationSeconds <= 0.5 || clip.DurationSeconds >= VignetteDirectorRunner.HardDurationCapSeconds)
+            if (!(clip.DurationSeconds > 0.5) || !(clip.DurationSeconds < VignetteDirectorRunner.HardDurationCapSeconds))
                 throw new InvalidOperationException($"Unexpected mini clip duration: {clip.DurationSeconds:0.2} s.");
 
             if (!File.Exists(mp4Path))

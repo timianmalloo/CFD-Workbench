@@ -100,6 +100,8 @@ public sealed record FoilReqPriority(string Kind, double? Weight = null)
 
 public sealed record FoilReqTag(string Kind, string? Rationale = null)
 {
+    public const string Defaulted = "@defaulted";
+
     public string Format() => Rationale is null
         ? Kind
         : $"{Kind}({FoilReqSerializer.QuoteString(Rationale)})";
@@ -127,6 +129,10 @@ public sealed record FoilReqWater(
     FoilReqTag? PAtmTag = null)
 {
     public bool IsDepthUnset => DepthExplicitUnknown || DepthRef is null;
+
+    public WaterRecord ToWaterRecord() => Temp.TryToCelsius(out double celsius)
+        ? IttcWater.At(celsius, Kind.Equals("salt", StringComparison.OrdinalIgnoreCase) ? SetupStore.SaltSalinityGPerKg : 0)
+        : throw new ContractError("ANA-INPUT-WATER", IttcWater.OutsideReason);
 }
 
 public sealed record FoilReqConstraint(

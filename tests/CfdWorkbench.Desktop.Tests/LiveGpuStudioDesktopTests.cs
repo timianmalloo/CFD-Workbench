@@ -110,7 +110,7 @@ public static partial class LiveGpuStudioDesktopTests
 
             if (toggleChip.IsChecked != true || !controlStrip.IsVisible)
                 throw new InvalidOperationException($"Expected LiveGpuFlowToggleChip checked and LiveGpuControlStrip visible (checked={toggleChip.IsChecked}, strip={controlStrip.IsVisible}).");
-            if (Math.Abs(studio.LiveGpuSpeedKnots - 18.0) > 1e-6 || Math.Abs(studio.LiveGpuAlphaDeg - 4.0) > 1e-6)
+            if (!(Math.Abs(studio.LiveGpuSpeedKnots - 18.0) <= 1e-6) || !(Math.Abs(studio.LiveGpuAlphaDeg - 4.0) <= 1e-6))
                 throw new InvalidOperationException($"Expected operating point (18.0 kn, +4.0 deg), got ({studio.LiveGpuSpeedKnots}, {studio.LiveGpuAlphaDeg}).");
 
             var stats = RenderViewport(studio.Viewport);
@@ -411,7 +411,7 @@ public static partial class LiveGpuStudioDesktopTests
 
             var speedSlider = studio.FindControl<Slider>("LiveGpuSpeedSlider")!;
             var alphaSlider = studio.FindControl<Slider>("LiveGpuAlphaSlider")!;
-            if (Math.Abs(speedSlider.Value - 38.0) > 1e-6 || Math.Abs(alphaSlider.Value - 15.0) > 1e-6)
+            if (!(Math.Abs(speedSlider.Value - 38.0) <= 1e-6) || !(Math.Abs(alphaSlider.Value - 15.0) <= 1e-6))
                 throw new InvalidOperationException($"Slider values desynced from /visualize 38kn 15deg ({speedSlider.Value}, {alphaSlider.Value}).");
 
             studio.SetRightSurface(StudioRightSurface.Table);
@@ -543,7 +543,7 @@ public static partial class LiveGpuStudioDesktopTests
             WaitIdle(controller, window);
             var tipStats = RenderSlice2D(studio.Slice2DCanvas);
 
-            if (rootStats.LiftPerMeterN <= tipStats.LiftPerMeterN)
+            if (!(rootStats.LiftPerMeterN > tipStats.LiftPerMeterN))
             {
                 throw new InvalidOperationException(
                     $"Expected inboard 2D slice Lift/m ({rootStats.LiftPerMeterN:0.0} N/m) > near-tip 2D slice Lift/m ({tipStats.LiftPerMeterN:0.0} N/m).");
@@ -567,13 +567,13 @@ public static partial class LiveGpuStudioDesktopTests
                 throw new InvalidOperationException("PumpLiveGpuFrameOnceAsync returned null after attitude scrub.");
             if (attFrame.Telemetry.TotalSteps <= stepsBeforeAttitude)
                 throw new InvalidOperationException("Speed/AoA/Pitch/Yaw hot-swap must preserve evolving GPU wake steps.");
-            if (Math.Abs(attFrame.Telemetry.PitchDeg - 2.5) > 1e-4 || Math.Abs(attFrame.Telemetry.YawDeg - (-9.0)) > 1e-4)
+            if (!(Math.Abs(attFrame.Telemetry.PitchDeg - 2.5) <= 1e-4) || !(Math.Abs(attFrame.Telemetry.YawDeg - (-9.0)) <= 1e-4))
                 throw new InvalidOperationException($"3D GPU telemetry did not receive Pitch/Yaw ({attFrame.Telemetry.PitchDeg}, {attFrame.Telemetry.YawDeg}).");
 
             var afterAttStats = RenderSlice2D(studio.Slice2DCanvas);
             if (afterAttStats.ForceVectorCount != 0 || !double.IsNaN(afterAttStats.LiftPerMeterN) ||
-                Math.Abs(afterAttStats.PitchDeg - 2.5) > 1e-4 ||
-                Math.Abs(afterAttStats.YawDeg - (-9.0)) > 1e-4)
+                !(Math.Abs(afterAttStats.PitchDeg - 2.5) <= 1e-4) ||
+                !(Math.Abs(afterAttStats.YawDeg - (-9.0)) <= 1e-4))
             {
                 throw new InvalidOperationException(
                     $"2D slice at 7.5 deg and -9 deg yaw must show pitch and yaw and no lift (forces={afterAttStats.ForceVectorCount}, lift={afterAttStats.LiftPerMeterN:0.0}, pitch={afterAttStats.PitchDeg}, yaw={afterAttStats.YawDeg}).");
@@ -587,7 +587,7 @@ public static partial class LiveGpuStudioDesktopTests
 
             zeroAttBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, zeroAttBtn));
             WaitIdle(controller, window);
-            if (Math.Abs(studio.LiveGpuPitchDeg) > 1e-6 || Math.Abs(studio.LiveGpuYawDeg) > 1e-6)
+            if (!(Math.Abs(studio.LiveGpuPitchDeg) <= 1e-6) || !(Math.Abs(studio.LiveGpuYawDeg) <= 1e-6))
                 throw new InvalidOperationException("Zero Pitch/Yaw button must reset Pitch and Yaw to 0.0 deg.");
 
             foreach (string copy in studio.CollectRenderedCopy())
@@ -638,8 +638,14 @@ public static partial class LiveGpuStudioDesktopTests
         return task.GetAwaiter().GetResult();
     }
 
-    private static void WaitIdle(WorkbenchController controller, Window window) =>
+    /// <summary>A Studio has more to end than the controller: a command, its verdict, and the preview that follows it.</summary>
+    private static void WaitIdle(WorkbenchController controller, Window window)
+    {
         PropertiesViewTests.WaitIdle(controller, window);
+        if (window.Content is not StudioWorkspaceView studio) return;
+        StudioDesktopTests.WaitIdle(controller, studio);
+        PropertiesViewTests.WaitIdle(controller, window);
+    }
 
     private sealed class DisposeTrackingLiveSimulator(ILiveGpuFlowSimulator inner, Action onDispose) : ILiveGpuFlowSimulator
     {

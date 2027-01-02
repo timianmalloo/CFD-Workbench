@@ -1,0 +1,86 @@
+# The whole wing family on GitHub's free runners, by hand (docs/proof/wing-family/README.md). No join and no push waits for it.
+# Meshes only, in memory: no WSL, no solver, no secret. Six parts a platform; a part that was cut off keeps the rows it has.
+name: wing-family
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  meshes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        part:
+          - { id: 1, wings: 'recipe,hard,closing' }
+          - { id: 2, wings: 'survey-w0,survey-w1' }
+          - { id: 3, wings: 'survey-w2,survey-w3' }
+          - { id: 4, wings: 'base,span,taper,sweep,twist' }
+          - { id: 5, wings: 'thickness,crest,tip-radius,cap' }
+          - { id: 6, wings: 'winglet,threshold-chord,threshold-slope' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+      - name: Mesh and measure the wings of this part
+        shell: bash
+        env:
+          WINGS: ${{ matrix.part.wings }}
+          PART: ${{ matrix.part.id }}
+        run: bash docs/proof/wing-family/run.sh "wing-family-$PART.tsv" "$WINGS"
+      - name: Keep the rows
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wing-family-${{ matrix.os }}-${{ matrix.part.id }}
+          path: wing-family-*.tsv
+          if-no-files-found: error
+          retention-days: 30
+  table:
+    needs: meshes
+    if: ${{ !cancelled() }}   # the parts that are there are judged too; a missing one is a wing that is GONE, and red
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, processor: X64 }
+          - { os: windows-11-arm, processor: Arm64 }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the table of the parent on main is the judge
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: wing-family-${{ matrix.os }}-*
+          path: parts
+          merge-multiple: true
+      - name: One table, against the stored one
+        shell: bash
+        env:
+          PROCESSOR: ${{ matrix.processor }}
+        run: |
+          set -euo pipefail
+          { head -q -n 1 parts/wing-family-*.tsv | head -n 1; for f in parts/wing-family-*.tsv; do tail -n +2 "$f"; done; } > table-now.tsv
+          python3 docs/proof/wing-family/table.py processor table-now.tsv "$PROCESSOR"
+          python3 docs/proof/wing-family/table.py groups table-now.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 docs/proof/wing-family/table.py judge table-now.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: wing-family-table-${{ matrix.os }}
+          path: table-now.tsv
+          retention-days: 30

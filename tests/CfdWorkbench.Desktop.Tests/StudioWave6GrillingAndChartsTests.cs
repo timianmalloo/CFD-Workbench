@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Analysis.WingDesign;
@@ -24,10 +25,17 @@ public static class StudioWave6GrillingAndChartsTests
         "keep total span under 950mm, keep AR above 8.5 but no more than 11, target surface area between 600cm2 and 800 cm2, " +
         "tip chord less than 25% of root chord, takeoff <= 11 kn, cruise 13..17 kn, top speed 22 kn";
 
+    /// <summary>The mode --wave6-long.</summary>
+    public static void RunLong()
+    {
+        DesktopChecks.Check("Wave6Studio_SurfBriefAndWalkthrough", Walkthrough);
+        DesktopChecks.Check("Wave6Studio_BriefOfNumbers_ApplyScreensIt", BriefOfNumbers);
+    }
+
     public static void Run()
     {
         DesktopChecks.Check("Wave6Studio_RepairConsensus", Consensus);
-        DesktopChecks.Check("Wave6Studio_SurfBriefAndWalkthrough", Walkthrough);
+        DesktopChecks.Check("Wave6Studio_StatedTipTaper_StaysAndIsDisclosed", StatedTipTaper);
         DesktopChecks.Check("Wave6Studio_UnitsChartAndLedger", Chart);
         DesktopChecks.Check("Wave6Studio_SessionRoundTripAndAudit", Session);
         DesktopChecks.Check("Wave7Studio_GrillingAlwaysHasOtherAndFoldsCriteria", Wave7GrillingOtherAcrossSurfaces);
@@ -96,6 +104,9 @@ public static class StudioWave6GrillingAndChartsTests
         True(MultiModelRigorCouncil.MergeRepairs([profile, profile with { ProfileId = "two" }]) == null, "Separate profiles");
     }
 
+    private static string[] Applies(WorkbenchController of) =>
+        of.ActiveSession.ReadStudioSession()!.AuditEntries!.Where(e => e.Action == "grill.apply").Select(e => e.Outcome).ToArray();
+
     private static void Walkthrough()
     {
         using var controller = new WorkbenchController();
@@ -111,31 +122,38 @@ public static class StudioWave6GrillingAndChartsTests
             card.Clear();
             string analysis = Run(studio, prompt);
             True(card.IsVisible && card.Plan != null && card.CurrentAdjustment != null, prompt);
-            True(analysis.Contains("Takeoff") && analysis.Contains("Cavitation margin") && analysis.Contains("Drag") &&
+            True(analysis.Contains("inside every limit of the lift method") && analysis.Contains("Pressure screen at ") && analysis.Contains("Drag") &&   // the words that the lenses cleared in ST r6
                 analysis.Contains("Lift") && analysis.Contains("taper"), analysis);
         }
         True(StudioSlashCommandParser.Parse(card.CurrentAdjustment!.WingSlashCommand).Command is
-            StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: 8 }, "Adjusted command can be recalled from history");
+            StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: null }, "Adjusted command can be recalled from history; it holds the change, and the words keep what they state: " + card.CurrentAdjustment.WingSlashCommand);
         // The brief is words and no council is ready: Apply is refused, and the numbers run only by the person's own choice.
         card.CommitChoices();
         WaitStudio(studio.ActiveAdjustment);
         True(studio.ActiveWingGoalSeek is null && studio.StreamEntries[^1].RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true,
             studio.StreamEntries[^1].Summary);
-        string[] Applies(WorkbenchController of) => of.ActiveSession.ReadStudioSession()!.AuditEntries!.Where(e => e.Action == "grill.apply").Select(e => e.Outcome).ToArray();
         True(Applies(controller) is ["refused"] && StudioRecords.ExtractCouncilPriorContext(controller.ActiveSession.ReadStudioSession())!.PriorAppliedRepairs.Count == 0,
             "A refused Apply is recorded as: " + string.Join(",", Applies(controller)));
         Run(studio, studio.StreamEntries[^1].RepairCommand!);
         True(studio.ActiveWingGoalSeek is { Candidates.Count: > 0 } && studio.ActiveWingBrief!.RawUserPrompt == Surf["/wing brief ".Length..],
             "The structured-only choice runs the local screening and keeps the words: " + studio.ActiveWingBrief!.RawUserPrompt);
+    }
 
+    private static void StatedTipTaper()
+    {
+        using var controller = new WorkbenchController();
+        var studio = Seed(controller);
         Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
         // Rulings 417 D2 and 420 D5: the stated 3 % stays. Before, it became 28 %.
         True(studio.ActiveWingBrief!.EstimatedTaper == 0.03 && studio.StreamEntries[^1].Summary.Contains("the tip is under the checked range"), "Tip Reynolds disclosure");
+    }
 
-        // A brief of numbers has no words to lose: Apply screens it as before.
+    // A brief of numbers has no words to lose: Apply screens it as before.
+    private static void BriefOfNumbers()
+    {
         using var numbers = new WorkbenchController();
-        studio = Seed(numbers);
-        card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
+        var studio = Seed(numbers);
+        var card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
         Run(studio, "/wing brief --discipline surf --mass-kg 90 --kit-kg 8 --area-cm2 700 --max-span-m 0.826 --taper 0.25 --speeds-kn 11,15,22");
         Run(studio, "/grill");
         card.CommitChoices();
@@ -173,13 +191,17 @@ public static class StudioWave6GrillingAndChartsTests
             True(chart.ChartData!.YAxisLabel.Contains("lb") && chart.ChartData.SecondaryYAxisLabel!.Contains("lb") &&
                 chart.ChartData.XAxisLabel.Contains("kn") && chart.ChartData.SelectedAlphaDeg == 6, "Imperial readback");
             var ledger = StudioOrchestrator.BuildLedger(studio.LatestLocalEvaluation, null, null);
-            // The wide strips of this wing have no section drag at the Studio's fixed speed: the estimate says so, and the ledger holds no drag.
-            const string noDrag = "Not assessed: a part of the wing has no section drag, because Re is outside the polar's range";
-            Equal(noDrag, studio.LatestLocalEvaluation!.DragNotAssessed!);
-            True(!ledger.Any(f => f.Name.StartsWith("drag")), "a drag that is not assessed is no fact");
+            // Without a stated speed the verdict stands in the middle of the cruise band, where each strip of this wing has its section drag (ST r6).
+            True(studio.LatestLocalEvaluation is { TotalDragNewtons: > 0, DragNotAssessed: null } && ledger.Any(f => f.Name == "drag"), $"a drag at the speed of the verdict: {studio.LatestLocalEvaluation?.DragNotAssessed}");
             foreach (string name in new[] { "lift", "load" })
                 foreach (string unit in new[] { "N", "kg", "lb" })
                     True(ledger.Any(f => f.Name.StartsWith(name) && f.Unit == unit), $"{name} {unit}");
+            // At the 25 kn that the verdict once took for every wing, the wide strips have none: the estimate says so, and it gives no drag.
+            const string noDrag = "Not assessed: a part of the wing has no section drag, because Re is outside the polar's range";
+            var at25 = controller.ActiveSession.Snapshot();
+            var fast = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(at25.Source, at25.AcceptedId!, 25 * DisciplinePresets.KnotsToMps, 2.5, 1026.02));
+            Equal(noDrag, fast.DragNotAssessed!);
+            True(!StudioOrchestrator.BuildLedger(fast, null, null).Any(f => f.Name == "drag"), "a drag that is not assessed is no fact");
             // The same wing where every strip has its section drag: the drag stands in three units, each the same force.
             var snap = controller.ActiveSession.Snapshot();
             var slow = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(snap.Source, snap.AcceptedId!, 5.0, 2.5, 1026.02));
@@ -188,6 +210,16 @@ public static class StudioWave6GrillingAndChartsTests
             foreach (var (unit, value) in new[] { ("N", force), ("kg", force / 9.80665), ("lb", force / 4.4482216152605) })
                 True(drags.Any(f => f.Unit == unit && Math.Abs(f.Value - value) < 1e-6 * value), $"drag {value:0.###} {unit} in {string.Join(", ", drags.Select(f => $"{f.Value:0.###} {f.Unit}"))}");
             True(ledger.Any(f => f.Unit == "kn") && ledger.Any(f => f.Unit == "m/s"), "Speed facts");
+            // A person who states 25 kn alone still reads in the verdict and in /analyze why there is no drag, and the ledger holds none.
+            Run(studio, "/wing brief 90 kg rider, 25 kn");
+            Run(studio, "/verdict --offline");
+            StudioDesktopTests.WaitIdle(controller, studio);
+            var stated = studio.LatestLocalEvaluation!;
+            string rows = string.Join("\n", studio.FindControl<StackPanel>("VerdictGoalRows")!.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            string analyzed = Run(studio, "/analyze");
+            Console.WriteLine($"MARGIN stated 25 kn: {stated.DragNotAssessed} | {rows.ReplaceLineEndings(" / ")} | {analyzed.ReplaceLineEndings(" / ")}");
+            True(stated is { TotalDragNewtons: null, DragNotAssessed.Length: > 0 } && rows.Contains(stated.DragNotAssessed!, StringComparison.Ordinal) && analyzed.Contains("Drag " + StudioVerdictWords.NotAssessed(stated, controller.UnitPreferences), StringComparison.Ordinal), $"the reason is lost: {stated.DragNotAssessed}\n{rows}\n{analyzed}");
+            True(!StudioOrchestrator.BuildLedger(stated, null, null).Any(f => f.Name == "drag"), "no drag of the wing in the ledger");
         }
         finally { window.Close(); }
     }

@@ -52,7 +52,7 @@ internal static class ResultsDomainTests
             Ranges: [new FieldRangeRecord(fields[0], "dimensionless", -1.5, 1.0, "sample-range")],
             ColormapPolicyVersion: "crameri-8.0",
             ReductionTool: "cfdw-harvester",
-            ReductionToolVersion: "1.0.0",
+            ReductionToolVersion: "1.1.0",
             HasWallShearStress: hasWss,
             SeparationCriterion: sepCriterion,
             HasTurbulentKineticEnergy: hasTke,
@@ -146,9 +146,16 @@ internal static class ResultsDomainTests
         Equal(true, transientManifest.ResolveLayer(FieldLayerKind.Pathlines).Available);
         Equal("physical-time pathlines (transient)", transientManifest.ResolveLayer(FieldLayerKind.Pathlines).BasisLabel);
 
+        // Case 4d: harvester 1.0.0 wrote the criterion because a wall shear file existed; it computed no convergence. A stored record of it enables nothing.
+        var stored = MakeEvidence(runId, "surface", ["p", "wallShearStress_x"], hasWss: true, sepCriterion: "skin-friction-line convergence") with { ReductionToolVersion = "1.0.0" };
+        var older = FieldEvidenceManifest.BuildManifest(runId, [stored]);
+        Equal("False, No supported criterion in this sample", $"{older.ResolveLayer(FieldLayerKind.Separation).Available}, {older.ResolveLayer(FieldLayerKind.Separation).UnavailableReason}");
+        Equal(false, FieldEvidenceManifest.EvaluateAskAboutSeparation(older, "Is there separation?").SeparationSupported);
+
         // Case 5: Local VLM manifest never enables Separation.
-        var local = FieldEvidenceManifest.BuildLocalVlmManifest(runId, hasPanelCp: true, hasForceVectors: true, hasSpanwiseLoading: true);
-        Equal(true, local.ResolveLayer(FieldLayerKind.SurfaceCp).Available);
+        var local = FieldEvidenceManifest.BuildLocalVlmManifest(runId, hasForceVectors: true, hasSpanwiseLoading: true);
+        Equal(false, local.ResolveLayer(FieldLayerKind.SurfaceCp).Available);
+        Equal("Not assessed: a local run stores lift, not surface pressure", local.ResolveLayer(FieldLayerKind.SurfaceCp).UnavailableReason);
         Equal(false, local.ResolveLayer(FieldLayerKind.Separation).Available);
         Equal("No supported criterion in this sample", local.ResolveLayer(FieldLayerKind.Separation).UnavailableReason);
     }
@@ -327,14 +334,14 @@ internal static class ResultsDomainTests
         Equal(true, diffOk.Available);
         Equal((string?)null, diffOk.UnavailableReason);
         Equal(4, diffOk.DeltaValues.Count);
-        if (Math.Abs(diffOk.DeltaValues[0] - (-0.4)) > 1e-12) throw new InvalidOperationException($"Delta[0]={diffOk.DeltaValues[0]}");
-        if (Math.Abs(diffOk.DeltaValues[1] - 0.1) > 1e-12) throw new InvalidOperationException($"Delta[1]={diffOk.DeltaValues[1]}");
-        if (Math.Abs(diffOk.DeltaValues[2] - 0.0) > 1e-12) throw new InvalidOperationException($"Delta[2]={diffOk.DeltaValues[2]}");
-        if (Math.Abs(diffOk.DeltaValues[3] - 0.2) > 1e-12) throw new InvalidOperationException($"Delta[3]={diffOk.DeltaValues[3]}");
+        if (!(Math.Abs(diffOk.DeltaValues[0] - (-0.4)) <= 1e-12)) throw new InvalidOperationException($"Delta[0]={diffOk.DeltaValues[0]}");
+        if (!(Math.Abs(diffOk.DeltaValues[1] - 0.1) <= 1e-12)) throw new InvalidOperationException($"Delta[1]={diffOk.DeltaValues[1]}");
+        if (!(Math.Abs(diffOk.DeltaValues[2] - 0.0) <= 1e-12)) throw new InvalidOperationException($"Delta[2]={diffOk.DeltaValues[2]}");
+        if (!(Math.Abs(diffOk.DeltaValues[3] - 0.2) <= 1e-12)) throw new InvalidOperationException($"Delta[3]={diffOk.DeltaValues[3]}");
         // Symmetric zero-pinned scale [-0.4, +0.4] on vik · Crameri 8.0.
-        if (Math.Abs(diffOk.SymmetricAbsMax!.Value - 0.4) > 1e-12) throw new InvalidOperationException($"AbsMax={diffOk.SymmetricAbsMax}");
-        if (Math.Abs(diffOk.ScaleMin!.Value - (-0.4)) > 1e-12) throw new InvalidOperationException($"ScaleMin={diffOk.ScaleMin}");
-        if (Math.Abs(diffOk.ScaleMax!.Value - 0.4) > 1e-12) throw new InvalidOperationException($"ScaleMax={diffOk.ScaleMax}");
+        if (!(Math.Abs(diffOk.SymmetricAbsMax!.Value - 0.4) <= 1e-12)) throw new InvalidOperationException($"AbsMax={diffOk.SymmetricAbsMax}");
+        if (!(Math.Abs(diffOk.ScaleMin!.Value - (-0.4)) <= 1e-12)) throw new InvalidOperationException($"ScaleMin={diffOk.ScaleMin}");
+        if (!(Math.Abs(diffOk.ScaleMax!.Value - 0.4) <= 1e-12)) throw new InvalidOperationException($"ScaleMax={diffOk.ScaleMax}");
         Equal(true, ProvenanceStrip.HasAllNineFields(diffOk.Provenance!));
         Equal(ProvenanceStrip.VikCrameri, diffOk.Provenance!.ColormapNameAndVersion);
         if (!diffOk.Provenance.SourceRunAndSample.Contains(baseSample.RunId[..8], StringComparison.Ordinal) ||

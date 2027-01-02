@@ -88,6 +88,7 @@ internal static class ResultsVerb
             ? model.Samples
             : model.Samples.Where(s => string.Equals(s.RunId, runIdFilter, StringComparison.Ordinal)).ToArray();
         var flaggedDrag = FlaggedDragOutput.For(session);
+        var shapeOf = FlaggedDragOutput.ShapeOf(session);
 
         await Cli.WriteAsync(output, new
         {
@@ -106,6 +107,7 @@ internal static class ResultsVerb
                 cd = s.Cd,
                 cdNotAssessed = s.DragNotAssessed,
                 dragAboveCheckedRange = flaggedDrag(s.RunId),
+                dragNotValid = shapeOf(s.RunId),
                 cm = s.Cm,
                 meshHash = s.MeshHash,
                 admitted = s.Admitted,

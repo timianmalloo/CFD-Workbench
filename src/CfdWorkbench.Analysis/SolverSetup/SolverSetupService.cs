@@ -26,7 +26,8 @@ public sealed class SolverSetupService
         IHostSurveyProbe? surveyProbe = null,
         IProcessRunner? processRunner = null,
         ISetupActions? setupActions = null,
-        SetupExecutorOptions? executorOptions = null)
+        SetupExecutorOptions? executorOptions = null,
+        ReadRegistration? registrationNow = null)
     {
         RouteCatalogue.VerifyManifest();
         store = new SetupFactStore(storeDirectory);
@@ -38,6 +39,8 @@ public sealed class SolverSetupService
         var options = executorOptions ?? SetupExecutorOptions.Product();
         ISetupActions? actions = setupActions ?? (productService ? NewProductActions(options) : null);
         Executor = actions is null ? null : new SetupExecutor(store, actions, options);
+        // With nothing to read through, nobody can tell which Linux is there, so nothing of one is Ready.
+        Registration = registrationNow ?? (actions is null ? _ => new RegistrationNow(false, null) : SetupExecutor.ReadingFrom(actions));
     }
 
     /// <summary>
@@ -62,19 +65,24 @@ public sealed class SolverSetupService
         return store.RecoverInterruptedOnLaunch(nowUtc);
     }
 
-    /// <summary>Runs the read-only host survey without consent and appends a <see cref="HostSurveyFact"/>.</summary>
-    public async Task<SurveyRunResult> RunSurveyAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Runs the read-only host survey without consent and appends a <see cref="HostSurveyFact"/>. With <paramref name="verifyExisting"/> it
+    /// then starts and tests an OpenFOAM that is installed but not yet tested; the look before a retry does not, because the step the
+    /// person asked for may be that very start or test.
+    /// </summary>
+    public async Task<SurveyRunResult> RunSurveyAsync(
+        CancellationToken cancellationToken = default, IProgress<SetupWait?>? watcher = null, bool verifyExisting = true)
     {
-        var survey = await surveyProbe.SurveyAsync(cancellationToken);
+        var survey = await surveyProbe.SurveyAsync(cancellationToken, watcher);
         store.Append(SetupFactEnvelope.ForSurvey(survey));
-        if (Executor is not null &&
+        if (verifyExisting && Executor is not null &&
             survey.Os == SetupOs.Windows &&
             RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null &&
-            !StepSelector.IsReady(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), store.ReadAll()))
+            !StepSelector.IsReady(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), store.ReadAll(), Registration))
         {
             try
             {
-                await Executor.TryVerifyExistingReadOnlyAsync(survey, cancellationToken);
+                await Executor.TryVerifyExistingReadOnlyAsync(survey, cancellationToken, watcher);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -84,6 +92,22 @@ public sealed class SolverSetupService
         var (recommended, blocker) = StepSelector.RecommendRoute(survey);
         var available = StepSelector.AvailableRoutes(survey);
         return new SurveyRunResult(survey, recommended, available, blocker);
+    }
+
+    /// <summary>
+    /// The window shows that Windows has to restart: noted once in each boot, so that after the restart setup knows that it happened. The
+    /// executor writes the same note when a run stops there.
+    /// </summary>
+    public void NoteRestartShown(string sessionId)
+    {
+        var facts = store.ReadAll();
+        var survey = facts.LastOrDefault(f => f.Kind == SetupFactEnvelope.KindSurvey && f.Survey is not null)?.Survey;
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        if (survey is null || WslReadiness.Judge(route.Id, survey, facts) != WslState.RestartNeeded || WslReadiness.RestartIsNoted(route.Id, survey, facts)) return;
+        var at = DateTimeOffset.UtcNow;
+        store.Append(SetupFactEnvelope.ForStep(new EnvironmentStepFact(
+            "step-" + Guid.NewGuid().ToString("N")[..12], sessionId, route.Id, route.Version, "os.restart", null, at, at,
+            StepOutcome.NeedsRestart, null, null, false, 0, null, 0, null, SetupRunCopy.RestartNeeded, survey.BootId)));
     }
 
     public ConsentRecordFact RecordConsent(
@@ -149,6 +173,12 @@ public sealed class SolverSetupService
     public void RecordBackendCheck(BackendCheckFact checkFact) =>
         store.Append(SetupFactEnvelope.ForCheck(checkFact));
 
+    /// <summary>Reads which Linux is there now; every reader of the stored checks asks it at that moment.</summary>
+    public ReadRegistration Registration { get; }
+
+    /// <summary>What the stored test is worth now.</summary>
+    public StoredTest JudgeStoredTest() => StepSelector.JudgeStoredTest(store.ReadAll(), Registration);
+
     public SolverSetupViewModel Project(
         string? selectedRouteId = null,
         string? sessionId = null,
@@ -156,6 +186,9 @@ public sealed class SolverSetupService
         IReadOnlySet<string>? shownTermsIds = null)
     {
         var facts = store.ReadAll();
+        // An attempt whose end could not be written (a full disk) is over when no run is going: it must not keep the next one from starting.
+        // The next run writes its end; here it is only read so.
+        if (!SetupExecutor.RunIsGoing(store)) facts = [.. facts, .. StepSelector.CloseInterrupted(facts, DateTimeOffset.UtcNow)];
         HostSurveyFact? latestSurvey = null;
         for (int i = facts.Count - 1; i >= 0; i--)
         {
@@ -172,7 +205,7 @@ public sealed class SolverSetupService
         else if (latestSurvey is not null)
             route = StepSelector.RecommendRoute(latestSurvey).Route;
 
-        return SolverSetupProjection.Build(route, latestSurvey, facts, sessionId, hasApiKey, shownTermsIds);
+        return SolverSetupProjection.Build(route, latestSurvey, facts, Registration, sessionId, hasApiKey, shownTermsIds);
     }
 
     public string BuildSupportReport(string appVersion, string? selectedRouteId = null, IReadOnlyList<string>? extraSecrets = null)

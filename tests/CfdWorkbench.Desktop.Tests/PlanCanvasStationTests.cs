@@ -55,7 +55,7 @@ public static partial class PlanCanvasTests
             double y = canvas.VisibleStationChips[0].Bounds.Center.Y, below = canvas.VisibleStationChips[0].Bounds.Bottom + 1;   // below the chip, inside the strip, so a chip hit cannot answer for the snap
             double x0 = canvas.StationLineX(0), x1 = canvas.StationLineX(1), x2 = canvas.StationLineX(2);
             fixture.ClickAt(new Point(x0 + 0.35 * (x2 - x0), y));
-            if (controller.Selection is not Selection.Slice { Eta: var placed } || Math.Abs(placed - 0.35) > 0.01) throw new Exception("A press in the chip strip did not place the slice near 35 %: " + controller.Selection);
+            if (controller.Selection is not Selection.Slice { Eta: var placed } || !(Math.Abs(placed - 0.35) <= 0.01)) throw new Exception("A press in the chip strip did not place the slice near 35 %: " + controller.Selection);
             fixture.ClickAt(new Point(x1 + 3, below));
             if (controller.Selection is not Selection.Station { Index: 1 }) throw new Exception("A press 3 px from a station's line did not select it: " + controller.Selection);
             fixture.ClickAt(new Point(x1 + 9, below));
@@ -76,9 +76,9 @@ public static partial class PlanCanvasTests
                 {
                     double before = Metres();
                     doc.KeyDown(Key.Right, modifier);
-                    if (Math.Abs(Metres() - before - step) > 1e-8) throw new Exception(label + " Right " + modifier + " moved " + (Metres() - before) * 1000 + " mm, expected " + step * 1000);
+                    if (!(Math.Abs(Metres() - before - step) <= 1e-8)) throw new Exception(label + " Right " + modifier + " moved " + (Metres() - before) * 1000 + " mm, expected " + step * 1000);
                     doc.KeyDown(Key.Left, modifier);
-                    if (Math.Abs(Metres() - before) > 1e-8) throw new Exception(label + " Left " + modifier + " did not return to " + before * 1000 + " mm: " + Metres() * 1000);
+                    if (!(Math.Abs(Metres() - before) <= 1e-8)) throw new Exception(label + " Left " + modifier + " did not return to " + before * 1000 + " mm: " + Metres() * 1000);
                 }
                 doc.KeyDown(Key.Escape);
                 if (doc.Controller.Selection is not Selection.Foil) throw new Exception(label + " Escape on the canvas left " + doc.Controller.Selection);
@@ -271,7 +271,7 @@ public static partial class PlanCanvasTests
             var clear = actions.FirstOrDefault(child => child.GetName() == "Clear slice") ?? throw new Exception("The chip peer has no × action");
             if (promote is not Avalonia.Automation.Provider.IInvokeProvider promoteInvoke || clear is not Avalonia.Automation.Provider.IInvokeProvider clearInvoke || chip is not Avalonia.Automation.Provider.IInvokeProvider)
                 throw new Exception("The chip, Promote or × is not invokable");
-            if (promote.GetBoundingRectangle().Width < 24 || clear.GetBoundingRectangle().Width < 24) throw new Exception("An action peer is under 24 px (WCAG 2.5.8)");
+            if (!(promote.GetBoundingRectangle().Width >= 24) || !(clear.GetBoundingRectangle().Width >= 24)) throw new Exception("An action peer is under 24 px (WCAG 2.5.8)");
             clearInvoke.Invoke();
             fixture.Settle();
             if (controller.Selection is not Selection.Foil) throw new Exception("The × peer did not clear the slice: " + controller.Selection);
@@ -294,7 +294,7 @@ public static partial class PlanCanvasTests
             if (!input.IsEffectivelyVisible || !input.IsFocused) throw new Exception($"station.add did not focus the η entry (visible {input.IsEffectivelyVisible}, focused {input.IsFocused})");
             input.Text = "35";
             fixture.Settle();
-            if (controller.Selection is not Selection.Slice { Eta: var typed } || Math.Abs(typed - .35) > 1e-6) throw new Exception("Typing 35 did not move the slice: " + controller.Selection);
+            if (controller.Selection is not Selection.Slice { Eta: var typed } || !(Math.Abs(typed - .35) <= 1e-6)) throw new Exception("Typing 35 did not move the slice: " + controller.Selection);
             input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Return, Source = input });
             StationWait(fixture, () => controller.Gesture == GestureState.Idle && StationDesktopTests.StationCount(controller) == 4 && !controller.SurfaceUpdating, "the promotion from the entry");
             if (controller.Selection is not Selection.Station { Index: 1 }) throw new Exception("Return did not promote: " + controller.Selection);
@@ -322,10 +322,10 @@ public static partial class PlanCanvasTests
             if (canvas.SliceChipBounds is not { } chip || canvas.SlicePromoteBounds is not { } promote || canvas.SliceClearBounds is not { } clear)
                 throw new Exception("The slice drew no chip with Promote and ×");
             if (canvas.SliceChipLabel != "Slice · η 35.0 % · 157.5 mm") throw new Exception("Chip label: " + canvas.SliceChipLabel);
-            if (chip.Top < canvas.PlanformBounds.Bottom) throw new Exception($"The chip {chip} is not below the planform {canvas.PlanformBounds}");
+            if (!(chip.Top >= canvas.PlanformBounds.Bottom)) throw new Exception($"The chip {chip} is not below the planform {canvas.PlanformBounds}");
             if (!chip.Contains(promote.TopLeft) || !chip.Contains(promote.BottomRight) || !chip.Contains(clear.TopLeft) || !chip.Contains(clear.BottomRight))
                 throw new Exception("Promote and × are not inside the chip");
-            if (promote.Width < 24 || promote.Height < 24 || clear.Width < 24 || clear.Height < 24) throw new Exception("A chip button is under 24 x 24 px (WCAG 2.5.8)");
+            if (!(promote.Width >= 24) || !(promote.Height >= 24) || !(clear.Width >= 24) || !(clear.Height >= 24)) throw new Exception("A chip button is under 24 x 24 px (WCAG 2.5.8)");
             if (canvas.SliceChipName != "Inspection slice, η 35.0 percent, 157.5 millimetres") throw new Exception("Accessible name: " + canvas.SliceChipName);
             var inside = fixture.RgbAtCanvas(chip.Left + 4, chip.Top + 6);
             var outside = fixture.RgbAtCanvas(chip.Left - 6, chip.Top + 6);
@@ -393,14 +393,20 @@ public static partial class PlanCanvasTests
             // Front: the selected station is a 3 px tick of the station colour at its span.
             var placed = controller.Surface!.Sections.FirstOrDefault(section => section.Eta == 0.35) ?? throw new Exception("The surface has no section at 0.35");
             var camera = front.Camera!.Value;
-            var (minimum, maximum) = WorkbenchController.SectionBounds(placed);
+            var (_, maximum) = WorkbenchController.SectionBounds(placed);
             var top = camera.Project(new Point3(camera.Target.X, placed.Upper[0].Y, maximum.Z), front.BandRect.Size);
-            var bottom = camera.Project(new Point3(camera.Target.X, placed.Upper[0].Y, minimum.Z), front.BandRect.Size);
-            var middle = front.TranslatePoint(new Point(top.X, (top.Y + bottom.Y) / 2), fixture.Window)!.Value;
+            // The tick ends 6 px above the section. Its middle is no place to look: the curve and the dashed control polygon of the dihedral cross it.
+            var above = front.TranslatePoint(new Point(top.X, top.Y - 3), fixture.Window)!.Value;
             var station = fixture.Window.TryFindResource("PlanSelectionBrush", fixture.Window.ActualThemeVariant, out var value) && value is ISolidColorBrush brush
                 ? (brush.Color.R, brush.Color.G, brush.Color.B) : throw new Exception("PlanSelectionBrush is missing");
-            int run = StationRun(station, station, d => fixture.RgbAtWindow(Math.Round(middle.X) + d, Math.Round(middle.Y)));
-            if (run < 3) throw new Exception($"Front shows {run} px of station colour at the new station, not 3");
+            // The frame is drawn at 100 %, so at another scale of the window the edges can lie between two of its pixels: the width counts.
+            (byte R, byte G, byte B) Row(int d) => fixture.RgbAtWindow(Math.Floor(above.X) + d, Math.Floor(above.Y));
+            var ground = Row(-7);
+            double width = Enumerable.Range(-6, 13).Sum(d => (double)(Row(d).G - ground.G) / (station.G - ground.G));
+            string pixels = string.Join(" ", Enumerable.Range(-6, 13).Select(d => Row(d).G));
+            if (!(Math.Abs(width - 3) <= 0.15)) throw new Exception($"Front shows a tick of {width:F2} px at the new station, not 3: {pixels}");
+            int run = StationRun(station, station, Row);
+            if (fixture.Window.RenderScaling == 1 && run != 3) throw new Exception($"Front shows {run} full px of station colour at 100 %, not 3: {pixels}");
             // One Undo takes all of it back.
             controller.Undo();
             StationWait(fixture, () => StationDesktopTests.StationCount(controller) == 3, "the undo");

@@ -44,7 +44,7 @@ public static class ElevationTests
                     f.Key(view, Key.Up, modifiers);
                     double moved = f.Curve(curve).Points[3].Ordinate - point.Ordinate;
                     f.Cancel(view);
-                    if (Math.Abs(moved - step) > step * 1e-6 + 1e-12) throw new Exception($"{curve} {modifiers}: moved {moved}, ladder {step}");
+                    if (!(Math.Abs(moved - step) <= step * 1e-6 + 1e-12)) throw new Exception($"{curve} {modifiers}: moved {moved}, ladder {step}");
                     if (f.Curve(curve).Points[3].Ordinate != point.Ordinate) throw new Exception("Escape did not restore " + curve);
                 }
             }
@@ -116,7 +116,7 @@ public static class ElevationTests
             foreach (double z in new[] { top, bottom })
             {
                 var edge = f.NearestAtBand(f.Front, new Point3(0, row.Upper[0].Y, z), f.Brush("PlanFoilBrush"), 2);
-                if (Distance(edge, fill) < 90 || Contrast(edge, f.Brush("ViewportBrush")) < 3)
+                if (Distance(edge, fill) < 90 || !(Contrast(edge, f.Brush("ViewportBrush")) >= 3))
                     throw new Exception($"Band outline at z {z} is {edge}: not a foil stroke over the fill {fill}");
             }
             var outside = f.RgbAtBand(f.Front, new Point3(0, row.Upper[0].Y, top + 0.012));
@@ -152,15 +152,15 @@ public static class ElevationTests
             {
                 var leading = surface.Sections[row].Upper[0];
                 double height = Interpolate(view.Samples, leading.Y);
-                if (Math.Abs(height - leading.Z) > 2e-5) throw new Exception($"Row {row}: dihedral {height} is off the LE height {leading.Z}");
+                if (!(Math.Abs(height - leading.Z) <= 2e-5)) throw new Exception($"Row {row}: dihedral {height} is off the LE height {leading.Z}");
                 var onCurve = layer.ToScreen(leading.Y, height);
                 var onMesh = camera.Project(leading, size);
-                if (Point.Distance(onCurve, onMesh) > 0.5) throw new Exception($"Row {row}: dihedral {onCurve} vs LE {onMesh}");
+                if (!(Point.Distance(onCurve, onMesh) <= 0.5)) throw new Exception($"Row {row}: dihedral {onCurve} vs LE {onMesh}");
                 var pixel = f.NearestAt(f.Front, onMesh, f.Brush("PlanFoilBrush"), 1);
                 if (Distance(pixel, f.Brush("PlanFoilBrush")) > 40) throw new Exception($"Row {row}: no foil LE line at {onMesh}: {pixel}");
             }
             var tipEnd = view.Points[^1];
-            if (Point.Distance(layer.ToScreen(tipEnd), camera.Project(surface.Sections[^1].Upper[0], size)) > 0.5)
+            if (!(Point.Distance(layer.ToScreen(tipEnd), camera.Project(surface.Sections[^1].Upper[0], size)) <= 0.5))
                 throw new Exception("The dihedral tip end is not on the tip's leading edge");
         });
 
@@ -261,11 +261,11 @@ public static class ElevationTests
             var placed = Placement.Sections(System.Text.Encoding.UTF8.GetBytes(f.Controller.AcceptedSource), [stations[line.Station].Eta], xs, CancellationToken.None)[0].PlacedCamber;
             if (line.Points.Length != xs.Length) throw new Exception($"station {line.Station}: {line.Points.Length} points");
             for (int index = 0; index < xs.Length; index++)
-                if (Point.Distance(line.Points[index], f.Side.Camera!.Value.Project(placed[index], f.Side.BandRect.Size)) > 1e-6)
+                if (!(Point.Distance(line.Points[index], f.Side.Camera!.Value.Project(placed[index], f.Side.BandRect.Size)) <= 1e-6))
                     throw new Exception($"station {line.Station}, point {index} is not Core's placed camber");
             // The section is cambered, so its line leaves the straight line between its ends.
-            double bow = line.Points.Max(point => SegmentDistance(point, line.Points[0], line.Points[^1]));
-            if (bow <= 1) throw new Exception($"station {line.Station}: the camber does not show, {bow:F2} px");
+            double bow = line.Points.Select(point => SegmentDistance(point, line.Points[0], line.Points[^1])).Aggregate(Math.Max);
+            if (!(bow > 1)) throw new Exception($"station {line.Station}: the camber does not show, {bow:F2} px");
         }
     }
 
@@ -305,7 +305,7 @@ public static class ElevationTests
             if (lines.Count != 1) throw new Exception($"{lines.Count} lines");
             RequireCoreLines(f, lines);
             // With no twist both ends would stand at one height.
-            if (Math.Abs(lines[0].Points[0].Y - lines[0].Points[^1].Y) <= 1) throw new Exception("the twist does not show");
+            if (!(Math.Abs(lines[0].Points[0].Y - lines[0].Points[^1].Y) > 1)) throw new Exception("the twist does not show");
         });
         DesktopChecks.Check("CamberLine_SideRows_RefusedWithoutASideView", () =>
         {
@@ -340,7 +340,7 @@ public static class ElevationTests
             if (lines.Count != 3) throw new Exception($"{lines.Count} lines");
             RequireCoreLines(f, lines);
             double root = lines.Single(line => line.Station == 0).Points.Average(point => point.Y), tip = lines.Single(line => line.Station == 2).Points.Average(point => point.Y);
-            if (root - tip < 5) throw new Exception($"the dihedral does not show: root {root:F1}, tip {tip:F1}");
+            if (!(root - tip >= 5)) throw new Exception($"the dihedral does not show: root {root:F1}, tip {tip:F1}");
         });
         DesktopChecks.Check("ShipLines_EachLine_LiesMidwayInItsDrawnOutline", () =>
         {
@@ -358,7 +358,7 @@ public static class ElevationTests
                 }
             }
             Console.WriteLine($"MEASURED ship lines against the middle of the drawn outlines: {worst:F4} px");
-            if (f.Side.CamberLines().Count != 3 || worst > 0.5) throw new Exception($"{worst:F3} px");
+            if (f.Side.CamberLines().Count != 3 || !(worst <= 0.5)) throw new Exception($"{worst:F3} px");
         });
         DesktopChecks.Check("ShipLines_Outlines_AreMutedAndStillSelect", () =>
         {
@@ -482,7 +482,7 @@ public static class ElevationTests
             foreach (var section in authored)
             {
                 var pixel = f.NearestAtBand(f.Side, section.Upper[50], edge, 1);
-                if (Contrast(pixel, f.Brush("ViewportBrush")) < 3 || Distance(pixel, edge) > 80) throw new Exception($"Section η {section.Eta} is not drawn: {pixel}");
+                if (!(Contrast(pixel, f.Brush("ViewportBrush")) >= 3) || Distance(pixel, edge) > 80) throw new Exception($"Section η {section.Eta} is not drawn: {pixel}");
             }
             var intermediate = surface.Sections.First(section => section.Eta == 0.5);
             var off = f.RgbAtBand(f.Side, intermediate.Upper[50]);
@@ -502,7 +502,7 @@ public static class ElevationTests
             if (!(leading.X > trailing.X)) throw new Exception("The nose is not on the right");
             f.Shoot();
             foreach (var at in new[] { tip.Upper[^1], tip.Upper[1] })
-                if (Contrast(f.NearestAtBand(f.Side, at, f.Brush("FoilEdgeBrush"), 1), f.Brush("ViewportBrush")) < 3)
+                if (!(Contrast(f.NearestAtBand(f.Side, at, f.Brush("FoilEdgeBrush"), 1), f.Brush("ViewportBrush")) >= 3))
                     throw new Exception("The tip section is not drawn at " + at);
         });
 
@@ -522,7 +522,7 @@ public static class ElevationTests
                 if (Distance(f.Rgb((int)Math.Round(at.X), (int)Math.Round(at.Y) + dy), station) <= 40) run++;
             if (run < 3) throw new Exception($"The selected tip section is {run} px of station, not 3");
             var rootPixel = f.NearestAtBand(f.Side, root.Upper[50], f.Brush("FoilEdgeBrush"), 1);
-            if (Contrast(rootPixel, f.Brush("ViewportBrush")) < 3 || Distance(rootPixel, f.Brush("FoilEdgeBrush")) > 80 || Distance(rootPixel, f.Brush("PlanSelectionBrush")) < Distance(rootPixel, f.Brush("FoilEdgeBrush"))) throw new Exception("The root lost its 1 px foil-edge weight: " + rootPixel);
+            if (!(Contrast(rootPixel, f.Brush("ViewportBrush")) >= 3) || Distance(rootPixel, f.Brush("FoilEdgeBrush")) > 80 || Distance(rootPixel, f.Brush("PlanSelectionBrush")) < Distance(rootPixel, f.Brush("FoilEdgeBrush"))) throw new Exception("The root lost its 1 px foil-edge weight: " + rootPixel);
             var chip = f.Side.Chips().FirstOrDefault(item => item.Name == "Tip");
             if (chip.Name is null) throw new Exception("No Tip chip");
             if (!DevicePixel.HoldsHalfOf(f.NearestAt(f.Side, new Point(chip.Bounds.Left + 0.5, chip.Bounds.Center.Y), station, 1), station, f.Brush("ViewportBrush"))) throw new Exception("The chip has no station border");
@@ -620,9 +620,9 @@ public static class ElevationTests
                     var exact = upper.Concat(lower.Reverse()).Select(p => camera.Project(p, f.Side.BandRect.Size)).ToArray();
                     var drawn = f.Side.SliceOutline() ?? throw new Exception("Side has no slice outline");
                     if (drawn.Length != exact.Length) throw new Exception($"{name}: outline has {drawn.Length} points, the exact section {exact.Length}");
-                    double devicePixels = Enumerable.Range(0, drawn.Length).Max(i => Point.Distance(drawn[i], exact[i])) / DevicePixel.Of(f.Side);
+                    double devicePixels = Enumerable.Range(0, drawn.Length).Select(i => Point.Distance(drawn[i], exact[i])).Aggregate(Math.Max) / DevicePixel.Of(f.Side);
                     Console.WriteLine($"INFO SF1 item 1 {name} at {typed}: eta {eta:R}, Side outline error {devicePixels:F4} device px (scale {1 / DevicePixel.Of(f.Side)})");
-                    if (devicePixels > 1) throw new Exception($"{name} at {typed}: the Side outline is {devicePixels:F3} device px from the exact section");
+                    if (!(devicePixels <= 1)) throw new Exception($"{name} at {typed}: the Side outline is {devicePixels:F3} device px from the exact section");
                 }
             }
         });
@@ -661,9 +661,9 @@ public static class ElevationTests
             var axis = f.Front.SliceAxisRect;
             double y = axis.Center.Y;
             var pointer = f.Press(f.Front, new Point(f.Front.LaneX(.35)!.Value, y));
-            if (f.Controller.Selection is not Selection.Slice first || Math.Abs(first.Eta - .35) > .005) throw new Exception("Press on the span axis: " + f.Controller.Selection);
+            if (f.Controller.Selection is not Selection.Slice first || !(Math.Abs(first.Eta - .35) <= .005)) throw new Exception("Press on the span axis: " + f.Controller.Selection);
             f.Move(f.Front, pointer, new Point(f.Front.LaneX(.6)!.Value, y));
-            if (f.Controller.Selection is not Selection.Slice moved || Math.Abs(moved.Eta - .6) > .005) throw new Exception("Drag on the span axis: " + f.Controller.Selection);
+            if (f.Controller.Selection is not Selection.Slice moved || !(Math.Abs(moved.Eta - .6) <= .005)) throw new Exception("Drag on the span axis: " + f.Controller.Selection);
             f.Release(f.Front, pointer, new Point(f.Front.LaneX(.6)!.Value, y));
             if (f.Controller.Selection is not Selection.Slice) throw new Exception("Release dropped the slice");
         });
@@ -695,8 +695,8 @@ public static class ElevationTests
             int background = f.Brush("ViewportBrush").G, mute = f.Brush("PlanMuteBrush").G - background, grid = f.Brush("ViewportGridBrush").G - background;
             double zeroInk = f.Ink(f.Side, new Point(f.Side.LaneRect.Right - 4, layer.ToScreen(0, 0).Y), background);
             double tickInk = f.Ink(f.Side, new Point(f.Side.LaneRect.Right - 4, layer.ToScreen(0, -1).Y), background);
-            if (zeroInk < 0.75 * mute) throw new Exception($"No mute zero line: ink {zeroInk} of {mute}");
-            if (tickInk < 0.5 * grid || tickInk > 1.5 * grid) throw new Exception($"No grid −1° tick: ink {tickInk} of {grid}");
+            if (!(zeroInk >= 0.75 * mute)) throw new Exception($"No mute zero line: ink {zeroInk} of {mute}");
+            if (!(tickInk >= 0.5 * grid) || !(tickInk <= 1.5 * grid)) throw new Exception($"No grid −1° tick: ink {tickInk} of {grid}");
         });
     }
 
@@ -729,7 +729,7 @@ public static class ElevationTests
                 if (!(raised.Upper[0].Z - was.Upper[0].Z > 0.01)) throw new Exception("The draft row near the tip did not rise 10 mm");
                 var now = f.RgbAtBand(f.Front, new Point3(0, raised.Upper[0].Y, (raised.Upper.Max(p => p.Z) + raised.Upper[0].Z) / 2));
                 var before = f.RgbAtBand(f.Front, new Point3(0, was.Upper[0].Y, (was.Upper.Max(p => p.Z) + was.Upper[0].Z) / 2));
-                if (Contrast(now, f.Brush("ViewportBrush")) < 1.5) throw new Exception($"The band does not show the raised tip before release: {now}");
+                if (!(Contrast(now, f.Brush("ViewportBrush")) >= 1.5)) throw new Exception($"The band does not show the raised tip before release: {now}");
                 if (before != f.Brush("ViewportBrush")) throw new Exception($"The band still shows the tip where it was: {before}");
                 f.Release(f.Front, pointer, start + new Vector(0, -30));
                 Pump(() => f.Controller.Gesture == GestureState.Idle && f.Controller.Draft is null, "the commit");
@@ -815,7 +815,7 @@ public static class ElevationTests
                 Equal("Twist is limited to ±57.30° — larger angles can't be checked yet.", ElevationView.TwistClampReason, "copy");
                 Pump(() => f.Controller.Draft is not null && f.Curve("twist").Points[^1].Ordinate < tip.Ordinate - 1, "the clamped frame");
                 double shown = f.Curve("twist").Points[^1].Ordinate;
-                if (shown < -CfdWorkbench.Core.Geometry.TwistDomainDegrees - 1e-9) throw new Exception($"Twist {shown} passed the domain");
+                if (!(shown >= -CfdWorkbench.Core.Geometry.TwistDomainDegrees - 1e-9)) throw new Exception($"Twist {shown} passed the domain");
             }
             finally
             {
@@ -830,11 +830,11 @@ public static class ElevationTests
             var f = Example.Reset();
             var point = f.Curve("dihedral").Points[3];
             f.Front.PanBy(4000, 0);
-            if (f.Front.ScreenPoint(point).X < f.Front.Bounds.Width) throw new Exception("The pan did not take the point off screen");
+            if (!(f.Front.ScreenPoint(point).X >= f.Front.Bounds.Width)) throw new Exception("The pan did not take the point off screen");
             f.Front.FocusPoint(new PointRef(point.Curve, point.Id));
             f.Shoot();
             var at = f.Front.ScreenPoint(point);
-            if (at.X < 16 || at.X > f.Front.Bounds.Width - 16) throw new Exception("The focused point was not panned into view: " + at);
+            if (!(at.X >= 16) || !(at.X <= f.Front.Bounds.Width - 16)) throw new Exception("The focused point was not panned into view: " + at);
             var focus = f.Brush("PlanFocusBrush");
             if (Distance(f.NearestAt(f.Front, at + new Vector(13, 0), focus, 1), focus) > 40) throw new Exception("No focus ring at the panned point");
         });
@@ -964,7 +964,7 @@ public static class ElevationTests
         {
             var f = Example.Reset();
             f.Front.HoverAt(f.Front.LayerFor("thickness")!.ToScreen(0.2, 0.03));
-            if (f.Front.Bounds.Width < ElevationView.ProbeWrapWidth) throw new Exception("The wide fixture is narrow");
+            if (!(f.Front.Bounds.Width >= ElevationView.ProbeWrapWidth)) throw new Exception("The wide fixture is narrow");
             Equal(1, f.Front.ProbeLines.Count, "one line in a wide view");
             if (AutomationProperties.GetLiveSetting(f.Front) != AutomationLiveSetting.Off ||
                 f.Front.GetVisualDescendants().OfType<Control>().Any(control => AutomationProperties.GetLiveSetting(control) != AutomationLiveSetting.Off))
@@ -979,7 +979,7 @@ public static class ElevationTests
                 view.HoverAt(view.LayerFor("thickness")!.ToScreen(0.2, 0.03));
                 Equal(2, view.ProbeLines.Count, "two lines in a narrow view");
                 var box = view.ProbeBounds;
-                if (box.Width > view.Bounds.Width * ElevationView.ProbeWrapShare + 0.5) throw new Exception($"Probe {box.Width} px is wider than 46 % of {view.Bounds.Width}");
+                if (!(box.Width <= view.Bounds.Width * ElevationView.ProbeWrapShare + 0.5)) throw new Exception($"Probe {box.Width} px is wider than 46 % of {view.Bounds.Width}");
                 f.Shoot();
                 if (Distance(f.RgbAt(view, new Point(box.Right - 3, box.Bottom - 3)), f.Brush("PlanSoftBrush")) > 20) throw new Exception("The wrapped probe plate is not drawn");
             }
@@ -1002,7 +1002,7 @@ public static class ElevationTests
             f.Shoot();
             var after = f.RgbAt(f.Side, centre);
             if (before == after) throw new Exception("The selected glyph is drawn like an unselected one");
-            if (Contrast(after, f.Brush("ViewportBrush")) < 3) throw new Exception($"Selected glyph {after} is under 3:1 on the viewport");
+            if (!(Contrast(after, f.Brush("ViewportBrush")) >= 3)) throw new Exception($"Selected glyph {after} is under 3:1 on the viewport");
         });
 
         DesktopChecks.Check("CurvePointLayer_PlanAndLane_SameGlyphPixels", () =>
@@ -1322,9 +1322,9 @@ public static class ElevationTests
     private static void SameCamera(ViewCamera expected, ViewCamera actual, string label)
     {
         double scale = Math.Max(1e-3, expected.Distance);
-        if (Math.Abs(expected.Distance - actual.Distance) > scale * 1e-12 ||
-            Math.Abs(expected.Target.X - actual.Target.X) > scale * 1e-12 || Math.Abs(expected.Target.Y - actual.Target.Y) > scale * 1e-12 ||
-            Math.Abs(expected.Target.Z - actual.Target.Z) > scale * 1e-12 || expected.AzimuthDegrees != actual.AzimuthDegrees ||
+        if (!(Math.Abs(expected.Distance - actual.Distance) <= scale * 1e-12) ||
+            !(Math.Abs(expected.Target.X - actual.Target.X) <= scale * 1e-12) || !(Math.Abs(expected.Target.Y - actual.Target.Y) <= scale * 1e-12) ||
+            !(Math.Abs(expected.Target.Z - actual.Target.Z) <= scale * 1e-12) || expected.AzimuthDegrees != actual.AzimuthDegrees ||
             expected.ElevationDegrees != actual.ElevationDegrees || expected.Projection != actual.Projection)
             throw new Exception($"{label}: expected {expected}, actual {actual}");
     }

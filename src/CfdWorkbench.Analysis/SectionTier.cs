@@ -100,17 +100,26 @@ public static class SectionTier
         var stations = new SectionStationResult[sections.Count];
         double bestRatio = double.PositiveInfinity;
         int governing = -1;
+        StripLoad? Nearest(SectionSample section) => strips.Count == 0 ? null : strips.MinBy(s => Math.Abs(Math.Abs(s.Eta) - section.Frame.Eta));
+        double Reynolds(SectionSample section) => op.Speed * (section.Frame.TrailingMeters - section.Frame.LeadingMeters) / water.Nu;
+        // The panel solutions are nearly all of the work here. No station depends on another one, so they run side by side; the order of the results stays.
+        var estimates = new SectionEstimate[sections.Count];
+        try
+        {
+            Parallel.For(0, sections.Count, new ParallelOptions { CancellationToken = cancellation }, i =>
+                estimates[i] = SectionEstimator.Estimate(sections[i], Nearest(sections[i])?.AlphaEff ?? op.AlphaDeg, Reynolds(sections[i]), cancellation));
+        }
+        catch (AggregateException several) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(several.Flatten().InnerExceptions[0]); }
         for (int i = 0; i < sections.Count; i++)
         {
-            cancellation.ThrowIfCancellationRequested();
             SectionSample section = sections[i];
-            StripLoad? nearest = strips.Count == 0 ? null : strips.MinBy(s => Math.Abs(Math.Abs(s.Eta) - section.Frame.Eta));
+            StripLoad? nearest = Nearest(section);
             double alphaEff = nearest?.AlphaEff ?? op.AlphaDeg;
             bool tipNotJudged = nearest is not null && Labels.IsNotJudged(nearest);
             bool blendNotJudged = nearest is { Provisional: true, ProvisionalReason: StripLoad.BlendProvisionalReason };
             double chord = section.Frame.TrailingMeters - section.Frame.LeadingMeters;
-            double reynolds = op.Speed * chord / water.Nu;
-            SectionEstimate estimate = SectionEstimator.Estimate(section, alphaEff, reynolds, cancellation);
+            double reynolds = Reynolds(section);
+            SectionEstimate estimate = estimates[i];
             double? depth = null;
             if (op.HRef is double h)
             {

@@ -540,7 +540,7 @@ foilreq "1.0" {
 
         // 3. Scorecard & ANA-19 depth-unset -> Unavailable — depth not set + canonical NumeralTokenRegex grounding.
         var depthUnsetDoc = FoilReqParser.Parse(DepthUnsetDsl).Document!;
-        var opUnset = new CandidateOperatingPointSummary("steep_drop", 24.0, 1.2, 0.25, 0.012, 20.8, 19.9, 21.4, 9.8e5, null, null, null, null, 0.0, null, null, DepthUnset: true, "vlm-strip/1", null, 120.0);
+        var opUnset = new CandidateOperatingPointSummary("steep_drop", 24.0, 1.2, 0.25, 0.012, 20.8, 19.9, 21.4, 9.8e5, null, null, null, null, 0.0, null, null, DepthUnset: true, "vlm-strip/1" + CandidateOperatingPointSummary.TrefftzDragMark, null, 120.0);
         var candUnset = NotebookRecords.CreateCandidateRecord(1, Guid.NewGuid().ToString("D"), delta, parsed.SurfaceHash!, nameof(GeometryStatus.Certified), null, [opUnset]);
         var scUnset = RequirementScorecard.Evaluate(depthUnsetDoc, candUnset.ReqVersionId, candUnset);
         Equal("Unavailable", scUnset.Clauses.Single(c => c.ClauseId == "op.cavitation").Status);
@@ -548,7 +548,7 @@ foilreq "1.0" {
         Equal("Unavailable", scUnset.Clauses.Single(c => c.ClauseId == "op.free_surface").Status);
 
         // CN r3e: a point with a lift and no drag says why it has no L/D. The record holds 0 for no drag, in old notebooks too.
-        var opNoDrag = opUnset with { OpId = "glide", Cd = 0.0, WingOnlyLd = null, Ncrit2Ld = null, Ncrit4Ld = null };
+        var opNoDrag = opUnset with { OpId = "glide", StoredCd = 0.0, StoredWingOnlyLd = null, StoredNcrit2Ld = null, StoredNcrit4Ld = null };
         var scNoDrag = RequirementScorecard.Evaluate(depthUnsetDoc, candUnset.ReqVersionId, NotebookRecords.CreateCandidateRecord(1, candUnset.ReqVersionId, delta, parsed.SurfaceHash!, nameof(GeometryStatus.Certified), null, [opNoDrag]));
         var glideClause = scNoDrag.Clauses.Single(c => c.ClauseId == "op.glide");
         Equal("Unavailable", glideClause.Status);
@@ -556,14 +556,14 @@ foilreq "1.0" {
 
         // Depth-set scorecard + comparison + NumeralTokenRegex canonical solver_context.
         var depthSetDoc = GrillTreeEngine.ResolveQuestion(FoilReqParser.Parse(WorkedF4OrcaGrill0Dsl).Document!, GrillTreeEngine.Q1UnitSanityId, "opt-hard-fix");
-        var op1To = new CandidateOperatingPointSummary("takeoff", 10.5, 5.2, 0.830, 0.036, 23.1, 22.0, 23.8, 4.31e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1", null, 110.0);
-        var op1Gl = new CandidateOperatingPointSummary("glide", 15.0, 2.4, 0.407, 0.0165, 24.6, 23.4, 25.3, 6.15e5, -0.72, 2.150, 2.98, 28.0, 0.0, 3.86, 3.67, false, "vlm-strip/1", null, 110.0);
-        var op1Dr = new CandidateOperatingPointSummary("steep_drop", 24.0, 0.8, 0.160, 0.009, 17.8, 17.0, 18.4, 9.85e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1", null, 110.0);
+        var op1To = new CandidateOperatingPointSummary("takeoff", 10.5, 5.2, 0.830, 0.036, 23.1, 22.0, 23.8, 4.31e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1" + CandidateOperatingPointSummary.TrefftzDragMark, null, 110.0);
+        var op1Gl = new CandidateOperatingPointSummary("glide", 15.0, 2.4, 0.407, 0.0165, 24.6, 23.4, 25.3, 6.15e5, -0.72, 2.150, 2.98, 28.0, 0.0, 3.86, 3.67, false, "vlm-strip/1" + CandidateOperatingPointSummary.TrefftzDragMark, null, 110.0);
+        var op1Dr = new CandidateOperatingPointSummary("steep_drop", 24.0, 0.8, 0.160, 0.009, 17.8, 17.0, 18.4, 9.85e5, -0.98, 1.332, 1.36, 28.0, 0.0, 3.86, 5.88, false, "vlm-strip/1" + CandidateOperatingPointSummary.TrefftzDragMark, null, 110.0);
         var cand1 = NotebookRecords.CreateCandidateRecord(1, Guid.NewGuid().ToString("D"), delta, parsed.SurfaceHash!, nameof(GeometryStatus.Certified), null, [op1To, op1Gl, op1Dr]);
 
         var delta2 = delta with { SpanMeters = 0.915, AreaSquareMeters = 0.0815, AnhedralDeg = -6.0 };
         delta2 = delta2 with { DeltaHash = CandidateIntentDelta.ComputeDeltaHash(delta2) };
-        var op2Gl = op1Gl with { WingOnlyLd = 26.4 };
+        var op2Gl = op1Gl with { StoredWingOnlyLd = 26.4 };
         var cand2 = NotebookRecords.CreateCandidateRecord(2, cand1.ReqVersionId, delta2, parsed.SurfaceHash!, nameof(GeometryStatus.Certified), null, [op1To, op2Gl, op1Dr]);
 
         var sc2 = RequirementScorecard.Evaluate(depthSetDoc, cand2.ReqVersionId, cand2, baseline: cand1, latestReqVersionId: cand1.ReqVersionId);
