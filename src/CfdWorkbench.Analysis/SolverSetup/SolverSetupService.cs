@@ -74,7 +74,7 @@ public sealed class SolverSetupService
         CancellationToken cancellationToken = default, IProgress<SetupWait?>? watcher = null, bool verifyExisting = true)
     {
         var survey = await surveyProbe.SurveyAsync(cancellationToken, watcher);
-        store.Append(SetupFactEnvelope.ForSurvey(survey));
+        await Task.Run(() => store.Append(SetupFactEnvelope.ForSurvey(survey)), cancellationToken).ConfigureAwait(false);
         if (verifyExisting && Executor is not null &&
             survey.Os == SetupOs.Windows &&
             RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null &&

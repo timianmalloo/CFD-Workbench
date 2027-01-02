@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:21:13Z",
+  "generated": "2027-01-02T05:37:43Z",
   "audit": [
     {
       "actor": null,
@@ -63216,6 +63216,51 @@ window.AUDIT_DATA = {
       "done_when": "Ruling 456 records it; wave 9 M3 builds under it",
       "tier": "T1",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MBAEEJ4GT3WHDHNCHFZV5T0H",
+      "shortname": "setup-store-share-prompt",
+      "datetime": "2027-01-02T05:37:36Z",
+      "session": "a5eb9fdf-9801-4edd-b114-a0008f455e67",
+      "prompt": "# A read of the setup notes must not lose a write (found by the red check SolverSetup_WindowStart_CachedReady_...)\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `fix/setup-store-share` from main. Read `AGENTS.md` first. Smallest correct change; each test red first; no heredocs; never push, no sub-agents.\nCause (GPT-6.2 Sol, likely, the sharing failure certain): `SetupFactStore.ReadAll()` (src/CfdWorkbench.Analysis/SolverSetup/SetupFactStore.cs, lines 39-75) opens the file with `FileShare.Read | FileShare.Delete`. While it reads, the append of another thread or process gets Windows' sharing violation 32, becomes a `SetupNotesException`, and the start of the window swallows it (MainWindow.axaml.cs:261): the look at the computer is lost for that window.\nDo:\n1. The reader opens with `FileShare.ReadWrite | FileShare.Delete`. Then a reader can meet a line that is half written: look how ReadAll treats a last line without its end, and make sure that it is left out of this read and NOT reported as damage, while a damaged line in the middle stays damage as today. Test both.\n2. The writer: if another WRITER holds the file for a moment, does the append fail at once? If so, a short bounded repeat (at most 2 s in all, off the window's thread), then the error as today. Test with a held handle that is let go after 200 ms.\n3. Red first: an append with the production flags held open while ReadAll() runs; and ReadAll's handle held open while an append runs.\n4. Look for the same pair of flags in the other append-only files of the product (search for `FileShare.Read | FileShare.Delete` and for appenders): list what you find with file and line; mend only where the same loss is shown by a test, name the rest.\n5. One class in docs/lessons/defect-classes.md in the form of its neighbours: a reader that shuts out the writer, and a swallowed write.\nBuild and test through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh $AGENT_SESSION ...`: a solve runs beside you, one step at a time, single checks with `CFD_TEST_ONLY`; waits can be long and are normal. `py -3.15 tools/check-docs.py` green.\nCommit `fix(setup): ...`, clean tree. Answer in under 150 words: red seen, green seen, the list of point 4.",
+      "summary": "Setup fact reader/writer sharing fix and red-first proof.",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MBAEEPZBEYTYFMD31B916GV7",
+      "shortname": "setup-store-share",
+      "datetime": "2027-01-02T05:37:41Z",
+      "session": "a5eb9fdf-9801-4edd-b114-a0008f455e67",
+      "prompt": "# A read of the setup notes must not lose a write (found by the red check SolverSetup_WindowStart_CachedReady_...)\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `fix/setup-store-share` from main. Read `AGENTS.md` first. Smallest correct change; each test red first; no heredocs; never push, no sub-agents.\nCause (GPT-6.2 Sol, likely, the sharing failure certain): `SetupFactStore.ReadAll()` (src/CfdWorkbench.Analysis/SolverSetup/SetupFactStore.cs, lines 39-75) opens the file with `FileShare.Read | FileShare.Delete`. While it reads, the append of another thread or process gets Windows' sharing violation 32, becomes a `SetupNotesException`, and the start of the window swallows it (MainWindow.axaml.cs:261): the look at the computer is lost for that window.\nDo:\n1. The reader opens with `FileShare.ReadWrite | FileShare.Delete`. Then a reader can meet a line that is half written: look how ReadAll treats a last line without its end, and make sure that it is left out of this read and NOT reported as damage, while a damaged line in the middle stays damage as today. Test both.\n2. The writer: if another WRITER holds the file for a moment, does the append fail at once? If so, a short bounded repeat (at most 2 s in all, off the window's thread), then the error as today. Test with a held handle that is let go after 200 ms.\n3. Red first: an append with the production flags held open while ReadAll() runs; and ReadAll's handle held open while an append runs.\n4. Look for the same pair of flags in the other append-only files of the product (search for `FileShare.Read | FileShare.Delete` and for appenders): list what you find with file and line; mend only where the same loss is shown by a test, name the rest.\n5. One class in docs/lessons/defect-classes.md in the form of its neighbours: a reader that shuts out the writer, and a swallowed write.\nBuild and test through `bash D:/Projects/CFD-Workbench-handoff/heavy.sh $AGENT_SESSION ...`: a solve runs beside you, one step at a time, single checks with `CFD_TEST_ONLY`; waits can be long and are normal. `py -3.15 tools/check-docs.py` green.\nCommit `fix(setup): ...`, clean tree. Answer in under 150 words: red seen, green seen, the list of point 4.",
+      "summary": "Grounded, added held-handle and tail tests, observed red, fixed sharing and bounded writer retry, moved setup notes off the window thread, and ran the selected SolverSetup Desktop suite green.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/defect-classes.md",
+        "src/CfdWorkbench.Analysis/SolverSetup/SetupFactStore.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Prevent setup-note reads from losing writes without hiding damage.",
+      "done_when": "Red-first tests pass, docs check is green, and the fix is committed with a clean tree.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2027-01-02T03:35:42Z",
+      "duration_seconds": 7319.0
     }
   ],
   "changes": [
@@ -69744,6 +69789,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBA3193SQ3K4EQTW3RS5TKH6",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA3714CARD9PJESQABE12FT",
+      "ts": "2027-01-02T02:21:15Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA3713ZPKGJ2VWAE4MN0173",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA373SPCW24WMXVJXRSMFB7",
+      "ts": "2027-01-02T02:21:18Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA3713ZPKGJ2VWAE4MN0173",
       "session": "fable-owner-0101"
     }
   ]

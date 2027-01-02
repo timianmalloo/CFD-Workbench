@@ -44,6 +44,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_ClosedWhileTheRetryLooks_StartsNothing", CheckCloseEndsPendingRetry);
         DesktopChecks.Check("SolverSetup_ClosedDuringADownload_NoLaterStepStarts", CheckCloseEndsThePlan);
         DesktopChecks.Check("SolverSetup_NotesCannotBeWritten_SaysSoAndWhatToDo", CheckNotesCannotBeWritten);
+        DesktopChecks.Check("SolverSetup_NotesWriter_HeldFor200ms_DoesNotBlockWindow", CheckNotesWriterDoesNotBlockWindow);
         DesktopChecks.Check("SolverSetup_DiskFullAtTheEndOfAStep_StartButtonsWorkAgain", CheckEndNotWritten);
         DesktopChecks.Check("SolverSetup_LinuxReplacedByABrokenOne_NotReady_AndStartIsOffered", CheckReplacedIsNotReady);
         DesktopChecks.Check("SolverSetup_WindowStart_CachedReady_LooksAgainWhenAnotherOrNoLinuxIsThere", CheckWindowStartReads);
@@ -163,6 +164,7 @@ public static class SolverSetupViewTests
                 var primaryBtn = Need<Button>(view, "PrimaryActionButton");
                 Require(primaryBtn.IsEffectivelyVisible && primaryBtn.IsEnabled, "Primary consent button must be enabled");
                 Click(primaryBtn);   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
+                Pump(view.CurrentRun ?? Task.CompletedTask);
                 Settle(window);
                 var consents = service.Store.ReadAll().Where(f => f.Kind == SetupFactEnvelope.KindConsent).ToList();
                 Require(consents.Count == 1 && consents[0].Consent!.StepId == "wsl.enable" &&
@@ -224,6 +226,7 @@ public static class SolverSetupViewTests
                     var useMine = Need<Button>(view, "UseMineAnywayButton");
                     Require(useMine.IsEffectivelyVisible, "UseMineAnywayButton must be visible");
                     Click(useMine);   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
+                    Pump(view.CurrentRun ?? Task.CompletedTask);
                     Settle(window);
                     Require(unverifiedService.Store.ReadAll().Any(f => f.Kind == SetupFactEnvelope.KindAcceptance),
                         "Clicking Use mine anyway must append InstallAcceptanceFact");
@@ -1157,12 +1160,37 @@ public static class SolverSetupViewTests
 
     private static void CheckWindowStartReads()
     {
-        foreach (string what in new[] { "same", "another", "gone" })
+        foreach (string what in new[] { "same", "another", "gone", "held" })
             CachedReadyWindow((world, linux, service, start) =>
             {
-                if (what == "another") world.ReplaceByHand(linux);
+                if (what is "another" or "held") world.ReplaceByHand(linux);
                 if (what == "gone") world.RemoveByHand(linux);
                 int before = Looks(service);
+                if (what == "held")
+                {
+                    using var writer = new FileStream(service.Store.FilePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+                    var attempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var write = service.Store.Write;
+                    service.Store.Write = (path, bytes) => { attempted.TrySetResult(); write(path, bytes); };
+                    var release = Task.Run(async () => { await attempted.Task; await Task.Delay(200); writer.Dispose(); });
+                    start();
+                    var seen = System.Diagnostics.Stopwatch.StartNew();
+                    while (!attempted.Task.IsCompleted && seen.Elapsed < TimeSpan.FromSeconds(20))
+                    {
+                        Thread.Sleep(20);
+                        Dispatcher.UIThread.RunJobs();
+                    }
+                    Require(attempted.Task.IsCompleted, "held: the window must try to record its new look");
+                    Pump(release);
+                    var afterRelease = System.Diagnostics.Stopwatch.StartNew();
+                    while (Looks(service) == before && afterRelease.Elapsed < TimeSpan.FromSeconds(20))
+                    {
+                        Thread.Sleep(20);
+                        Dispatcher.UIThread.RunJobs();
+                    }
+                    Require(Looks(service) > before, "held: a read must not lose the new look");
+                    return;
+                }
                 start();
                 var waited = System.Diagnostics.Stopwatch.StartNew();
                 while (what != "same" && Looks(service) == before && waited.Elapsed < TimeSpan.FromSeconds(20))
@@ -1310,6 +1338,24 @@ public static class SolverSetupViewTests
             });
         }
     }
+
+    private static void CheckNotesWriterDoesNotBlockWindow() => RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld(),
+        (_, service, view, window) =>
+        {
+            string step = view.ViewModel.CurrentCard!.StepId;
+            using var holder = new FileStream(service.Store.FilePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+            var release = Task.Run(async () => { await Task.Delay(200); holder.Dispose(); });
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            Click(Need<Button>(view, "PrimaryActionButton"));
+            var elapsedAtClick = elapsed.Elapsed;
+            bool hadRun = view.CurrentRun is not null;
+            var pending = view.CurrentRun ?? Task.CompletedTask;
+            Pump(Task.WhenAll(release, pending));
+            Settle(window);
+            Require(elapsedAtClick < TimeSpan.FromMilliseconds(500), "a held writer must not block the window's thread");
+            Require(hadRun, "the consent remains pending instead of being swallowed");
+            Require(Consents(service, step) == 1, "the consent is written after the other writer releases");
+        });
 
     private static void CheckCloseEndsPendingRetry()
     {

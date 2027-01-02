@@ -90,8 +90,8 @@ public partial class SolverSetupView : UserControl
         PrimaryActionButton.Click += (_, _) => OnPrimaryStepAction();
         RunAllButton.Click += (_, _) => OnRunAll();
         StopRunButton.Click += (_, _) => OnStopRun();
-        InstallTestedButton.Click += (_, _) => OnInstallTestedBuild();
-        UseMineAnywayButton.Click += (_, _) => OnUseMineAnyway();
+        InstallTestedButton.Click += (_, _) => StartNote(InstallTestedBuildAsync);
+        UseMineAnywayButton.Click += (_, _) => StartNote(UseMineAnywayAsync);
         RestartLaterButton.Click += (_, _) => ShowReceipt(SolverSetupCopy.RestartLaterStatus);
         RetryStepButton.Click += (_, _) =>
         {
@@ -100,7 +100,7 @@ public partial class SolverSetupView : UserControl
         CopyDetailsButton.Click += (_, _) => CopyTechnicalDetails();
         RemoveInstalledButton.Click += (_, _) => AskRemove();
         FailureRemoveButton.Click += (_, _) => AskRemove();
-        RemoveConfirmButton.Click += (_, _) => OnRemoveInstalled();
+        RemoveConfirmButton.Click += (_, _) => StartNote(RemoveInstalledAsync);
         RemoveKeepButton.Click += (_, _) => RemoveConfirmPanel.IsVisible = false;
         WaitTryAgainButton.Click += (_, _) => tryWaitAgain?.Invoke();
         WaitStopButton.Click += (_, _) => (runStop ?? lookStop)?.Cancel();
@@ -268,22 +268,29 @@ public partial class SolverSetupView : UserControl
     {
         retryStop?.Cancel();
         lookStop?.Cancel();
+        noteStop?.Cancel();
         runStop?.Cancel();
     }
 
+    private CancellationTokenSource? noteStop;
+
     /// <summary>Writes one of setup's notes. When it cannot be written, says why and what to do, and nothing is started without it.</summary>
-    private bool Noted(Action write)
+    private async Task<bool> NotedAsync(Action write)
     {
+        using var stop = new CancellationTokenSource();
+        noteStop = stop;
         try
         {
-            write();
-            return true;
+            await Task.Run(write, stop.Token);
+            return !stop.IsCancellationRequested;
         }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
         catch (SetupNotesException e)
         {
-            ShowReceipt(e.Message);
+            if (!stop.IsCancellationRequested) ShowReceipt(e.Message);
             return false;
         }
+        finally { if (ReferenceEquals(noteStop, stop)) noteStop = null; }
     }
 
     private IProgress<SetupWait?> WaitSink() => new InlineUiProgress<SetupWait?>(wait => Dispatcher.UIThread.Post(() =>
@@ -964,8 +971,14 @@ public partial class SolverSetupView : UserControl
         panel.Children.Add(grid);
     }
 
-    /// <summary>The step run the primary button or Remove started, while it runs; a check awaits it.</summary>
+    /// <summary>The setup action in flight; a check awaits its note and any step it starts.</summary>
     public Task? CurrentRun { get; private set; }
+
+    private void StartNote(Func<Task> action)
+    {
+        if (CurrentRun is { IsCompleted: false }) return;
+        CurrentRun = action();
+    }
 
     /// <summary>Each step's outcome from the last run, as the console prints them (Ruling 340).</summary>
     public IReadOnlyList<SetupStepReport> LastRunSteps { get; private set; } = [];
@@ -1014,31 +1027,30 @@ public partial class SolverSetupView : UserControl
 
         var consenting = service;
         string routeId = ViewModel.RouteId;
-        if (!Noted(() => consenting.RecordConsent(
-                SessionId,
-                routeId,
-                card.StepId,
-                card.TechnicalCommand,
-                card.RequiresTermsAcceptance ? "COPY-782" : null,
-                card.RequiresTermsAcceptance,
-                shownTermsIds)))
-            return null;
-        if (service.Executor is not { } executor)
+        return StartAfterConsentAsync();
+
+        async Task StartAfterConsentAsync()
         {
-            ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
-            RefreshProjection();
-            return null;
+            if (!await NotedAsync(() => consenting.RecordConsent(
+                    SessionId, routeId, card.StepId, card.TechnicalCommand,
+                    card.RequiresTermsAcceptance ? "COPY-782" : null, card.RequiresTermsAcceptance, shownTermsIds))) return;
+            if (service.Executor is not { } executor)
+            {
+                ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
+                RefreshProjection();
+                return;
+            }
+            if (!SetupExecutor.RoutesRun.Contains(ViewModel.RouteId))
+            {
+                ShowReceipt(SolverSetupCopy.RouteNotRunHere);
+                RefreshProjection();
+                return;
+            }
+            wholePlan = false;
+            // One step per click: the card's step runs; a step before it that is done skips by its own check (DR-SETUP-5).
+            string stepId = card.StepId;
+            await DriveAsync(token => executor.RunAsync(SessionId, step => step.Id == stepId, RunProgressSink(), token), plan: plan);
         }
-        if (!SetupExecutor.RoutesRun.Contains(ViewModel.RouteId))
-        {
-            ShowReceipt(SolverSetupCopy.RouteNotRunHere);
-            RefreshProjection();
-            return null;
-        }
-        wholePlan = false;
-        // One step per click: the card's step runs; a step before it that is done skips by its own check (DR-SETUP-5).
-        string stepId = card.StepId;
-        return DriveAsync(token => executor.RunAsync(SessionId, step => step.Id == stepId, RunProgressSink(), token), plan: plan);
     }
 
     /// <summary>
@@ -1085,7 +1097,7 @@ public partial class SolverSetupView : UserControl
         if (CurrentRun is { IsCompleted: false }) return;
         if (service?.Executor is not { } executor)
         {
-            OnRemoveInstalled();
+            StartNote(RemoveInstalledAsync);
             return;
         }
         RemoveConfirmText.Text = SetupRunCopy.RemoveNotice(executor.Options.DistroName, executor.Options.ImportFolder);
@@ -1093,7 +1105,7 @@ public partial class SolverSetupView : UserControl
         RemoveKeepButton.Focus();
     }
 
-    private void OnRemoveInstalled()
+    private async Task RemoveInstalledAsync()
     {
         RemoveConfirmPanel.IsVisible = false;
         if (service is null || ViewModel.RouteId is null || CurrentRun is { IsCompleted: false }) return;
@@ -1101,10 +1113,10 @@ public partial class SolverSetupView : UserControl
         string? undoId = route.UndoStepIds.FirstOrDefault();
         if (undoId is null) return;
         var consenting = service;
-        if (!Noted(() => consenting.RecordConsent(SessionId, route.Id, undoId, undoId, null, false))) return;
+        if (!await NotedAsync(() => consenting.RecordConsent(SessionId, route.Id, undoId, undoId, null, false))) return;
         if (service.Executor is { } executor && SetupExecutor.RoutesRun.Contains(route.Id))
         {
-            CurrentRun = DriveAsync(token => executor.RemoveAsync(SessionId, RunProgressSink(), token));
+            await DriveAsync(token => executor.RemoveAsync(SessionId, RunProgressSink(), token));
             return;
         }
         ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
@@ -1132,7 +1144,7 @@ public partial class SolverSetupView : UserControl
         RunProgressText.Text = "";
         try
         {
-            var result = await run(stop.Token);
+            var result = await Task.Run(() => run(stop.Token));
             LastRunSteps = result.Steps;
             LastRunOutcome = result.Outcome;
             RunProgressText.Text = string.Join(Environment.NewLine, result.Steps.Select(StepLine));
@@ -1190,7 +1202,7 @@ public partial class SolverSetupView : UserControl
         public void Report(T value) => report(value);
     }
 
-    private void OnInstallTestedBuild()
+    private async Task InstallTestedBuildAsync()
     {
         if (service is null || ViewModel.RouteId is null) return;
         var route = RouteCatalogue.GetRoute(ViewModel.RouteId);
@@ -1201,7 +1213,7 @@ public partial class SolverSetupView : UserControl
             return;
         }
         var consenting = service;
-        if (!Noted(() => consenting.RecordConsent(
+        if (!await NotedAsync(() => consenting.RecordConsent(
                 SessionId,
                 route.Id,
                 downloadStep.Id,
@@ -1214,7 +1226,7 @@ public partial class SolverSetupView : UserControl
         RefreshProjection();
     }
 
-    private void OnUseMineAnyway()
+    private async Task UseMineAnywayAsync()
     {
         if (service is null || ViewModel.RouteId is null) return;
         var facts = service.Store.ReadAll();
@@ -1234,7 +1246,7 @@ public partial class SolverSetupView : UserControl
         if (existing is null) return;
 
         var accepting = service;
-        if (!Noted(() => accepting.AcceptUnverifiedInstall(route.Id, existing.InstallIdentitySha256, "COPY-793"))) return;
+        if (!await NotedAsync(() => accepting.AcceptUnverifiedInstall(route.Id, existing.InstallIdentitySha256, "COPY-793"))) return;
         ShowReceipt(SolverSetupCopy.UnverifiedAcceptedStatus);
         RefreshProjection();
     }
