@@ -97,7 +97,10 @@ public static class CfdRunProjection
     /// The runs as every surface lists them. With <paramref name="session"/>, which holds the revisions, a run saved before its deviation was
     /// recorded gets it computed here where its mesh can be named (<see cref="CfdRunShape"/>); nothing of that is stored.
     /// </summary>
-    public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(CfdLedger ledger, AuthoringSession? session = null)
+    public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(
+        CfdLedger ledger,
+        AuthoringSession? session = null,
+        Func<CfdRunRecord, CfdRunShapeLookup>? shapeLookup = null)
     {
         ArgumentNullException.ThrowIfNull(ledger);
         var views = new List<CfdRunSummaryView>(ledger.Runs.Count);
@@ -107,8 +110,8 @@ public static class CfdRunProjection
             var run = stored.Run;
             bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
             string stateDisplay = StateDisplay(run);
-            var (shape, computedAfter) = CfdRunShape.Of(run, session);
-            string? convergedLabel = ConvergedLabel(run, intact, shape);
+            var lookup = shapeLookup is not null ? shapeLookup(run) : CfdRunShape.LookupOf(run, session);
+            string? convergedLabel = ConvergedLabel(run, intact, lookup.Shape);
 
             // Project today's verdicts without modifying the sealed run or losing its measured coefficients.
             var residuals = intact ? run.ResidualSummary : null;
@@ -138,7 +141,7 @@ public static class CfdRunProjection
                     && CfdResumeGate.RecordRefusal(run, run.IsSu2 ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi) is null,
                 AlphaDeg: run.Op.AlphaDeg,
                 SpeedMs: run.Op.Speed,
-                ShapeLine: CfdRunShape.Applies(run) ? WingShapeCopy.Line(shape, computedAfter) : null));
+                ShapeLine: CfdRunShape.ShapeLabel(run, lookup)));
         }
 
         return views;

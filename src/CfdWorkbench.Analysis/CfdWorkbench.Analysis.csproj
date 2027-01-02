@@ -8,7 +8,10 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../CfdWorkbench.Core/CfdWorkbench.Core.csproj" /></ItemGroup>
-  <ItemGroup><InternalsVisibleTo Include="CfdWorkbench.Analysis.Tests" /></ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CfdWorkbench.Analysis.Tests" />
+    <InternalsVisibleTo Include="CfdWorkbench.Desktop.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="NeuralFoil/weights.bin" LogicalName="CfdWorkbench.Analysis.NeuralFoil.weights.bin" />
   </ItemGroup>
