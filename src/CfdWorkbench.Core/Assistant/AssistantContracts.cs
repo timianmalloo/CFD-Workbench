@@ -180,6 +180,8 @@ public sealed record AssistantSettings(
     public const int MaxPerRequestMaxTokens = 32_768;
     // Measured live frontier reasoning + output usage reached 7,550 tokens on grok-4.7 c11 (7,108 reasoning + 442 output; 2x headroom = 16,384).
     public const int DefaultPerRequestMaxTokens = 16_384;
+    /// <summary>One length for both: a shorter key is not stored, and each stored key is taken out of every record.</summary>
+    public const int MinKeyLength = 8;
     public const int MinDailyRequestCap = 1;
     public const int MaxDailyRequestCap = 500;
     public const int DefaultDailyRequestCap = 50;
@@ -281,7 +283,24 @@ public sealed record AssistantAuditEntry(
     int? UsageOutputTokens,
     long? DurationMs,
     string? ErrorCode,
-    int? UsageThoughtsTokens = null);
+    int? UsageThoughtsTokens = null)
+{
+    /// <summary>The most that this request can cost, written before it goes out. Null for a request outside a council.</summary>
+    public decimal? ReservedDollars { get; init; }
+    /// <summary>The cost with which the reservation ended; null when it is not known, so the reservation stands.</summary>
+    public decimal? SettledDollars { get; init; }
+    /// <summary>That cost holds a bound in place of the input count: it is "at most" that sum.</summary>
+    public bool SettledIsAtMost { get; init; }
+    /// <summary>The run whose allowance this request is part of.</summary>
+    public string? CouncilRun { get; init; }
+}
+
+/// <summary>The amount that one run holds for itself until it is disposed; null dollars: it has no limit.</summary>
+public sealed class CouncilAllowance(decimal? dollars, IDisposable? held = null) : IDisposable
+{
+    public decimal? Dollars { get; } = dollars;
+    public void Dispose() => held?.Dispose();
+}
 
 public sealed record CredentialStoreResult(
     bool Succeeded,
@@ -311,15 +330,31 @@ public sealed record AssistantSettingsSaveResult(
     string? Code,
     string? Message);
 
+/// <summary>Every row for a sum of money, or why there is no such sum. No rows is an empty list, and never the answer to a fault.</summary>
+/// <param name="SetAside">Where a half-written last line was put; only the first reading after that says it.</param>
+public sealed record AssistantLedgerRows(IReadOnlyList<AssistantAuditEntry> Rows, ContractError? Problem = null, string? SetAside = null)
+{
+    public IReadOnlyList<AssistantAuditEntry> OrRefuse() => Problem == null ? Rows : throw Problem;
+}
+
 public interface IAssistantSettingsStore
 {
     Task<AssistantSettingsLoadResult> LoadSettingsAsync(CancellationToken ct = default);
     Task<AssistantSettingsSaveResult> SaveSettingsAsync(AssistantSettings settings, CancellationToken ct = default);
     Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default);
     Task<IReadOnlyList<AssistantAuditEntry>> ReadAuditEntriesAsync(int maxEntries = 200, CancellationToken ct = default);
+    // Adapter for in-memory harness stores, whose rows can always be read.
+    async Task<AssistantLedgerRows> ReadLedgerRowsAsync(CancellationToken ct = default) =>
+        new(await ReadAuditEntriesAsync(int.MaxValue, ct).ConfigureAwait(false));
     Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default);
     Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
         => CountDailyRequestsUtcAsync(utcDate, ct);
+
+    /// <summary>Takes the allowance of one run: its own stop, or what earlier and running councils leave of a total for all runs, whichever is less.</summary>
+    // Adapter for in-memory harness stores, which hold one run at a time. The durable implementation decides under the lock of the store.
+    async Task<CouncilAllowance> TakeAllowanceAsync(string run, decimal? stop, decimal? total, CancellationToken ct = default) =>
+        new(total == null ? stop : CouncilLedger.Lesser(stop,
+            total - CouncilLedger.Of((await ReadLedgerRowsAsync(ct).ConfigureAwait(false)).OrRefuse()).Total));
 
     // Adapter for in-memory harness stores. The durable implementation locks, checks and flushes before dispatch.
     async Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default)

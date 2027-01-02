@@ -1616,8 +1616,8 @@ public static class FoilSource
         private static bool NumberToken(SourceToken token) => token.Text[0] is >= '0' and <= '9' or '+' or '-' or '.';
         private static bool WordOrNumber(SourceToken token) => NumberToken(token) || char.IsAsciiLetter(token.Text[0]) || token.Text[0] == '_';
         private static SourceFailure Failure(string code, string phase, SourceToken token) => new(code, phase, token);
-        private static void Need(bool condition, string code, string phase, SourceToken token)
-        { if (!condition) throw Failure(code, phase, token); }
+        private static void Need(bool condition, string code, string phase, SourceToken token, string? reason = null)
+        { if (!condition) throw new SourceFailure(code, phase, token, reason: reason); }
         private static void ValidateString(SourceToken token)
         {
             try { string value = token.String; _ = Jcs.Quote(value); Need(value.EnumerateRunes().Count() <= 4096, "DSL-LIMIT", "Resource", token); }
@@ -1634,17 +1634,19 @@ public static class FoilSource
         private SourceToken Take() { var token = Current; Need(position < tokens.Count, "DSL-SYNTAX", "Syntactic", token); position++; return token; }
         private SourceToken Expect(string value)
         {
-            Need(Current.Text == value, Current.Text == "chord" ? "DSL-LEGACY" : "DSL-SYNTAX", "Syntactic", Current);
+            if (Current.Text != value)
+                throw new SourceFailure(Current.Text == "chord" ? "DSL-LEGACY" : "DSL-SYNTAX", "Syntactic", Current,
+                    reason: Current.Text == "chord" ? null : $"`{value}` is expected here.");
             return Take();
         }
         private void End()
         {
-            Need(position == tokens.Count - 1, "DSL-SYNTAX", "Syntactic", Current);
+            Need(position == tokens.Count - 1, "DSL-SYNTAX", "Syntactic", Current, "The document is complete here; nothing may follow it.");
             Expect("EOF");
         }
         private bool Optional(string value) { if (Current.Text != value) return false; Take(); return true; }
-        private SourceToken Name() { Need(Current.Text.StartsWith('"'), "DSL-SYNTAX", "Syntactic", Current); return Take(); }
-        private SourceToken Number() { Need(NumberToken(Current), "DSL-SYNTAX", "Syntactic", Current); return Take(); }
+        private SourceToken Name() { Need(Current.Text.StartsWith('"'), "DSL-SYNTAX", "Syntactic", Current, "A name in quotation marks is expected here."); return Take(); }
+        private SourceToken Number() { Need(NumberToken(Current), "DSL-SYNTAX", "Syntactic", Current, "A number is expected here."); return Take(); }
         private SourceToken Word() { Need(char.IsAsciiLetter(Current.Text[0]), "DSL-SYNTAX", "Syntactic", Current); return Take(); }
         private string Choice(params string[] values) { Need(values.Contains(Current.Text), "DSL-SYNTAX", "Syntactic", Current); return Take().Text; }
         private SourceToken[] List(Func<SourceToken> read)
@@ -1703,7 +1705,17 @@ public static class FoilSource
         private StationSource ReadStation()
         {
             if (Current.Text is "root" or "center" or "tip") return new(Take(), null);
-            var value = Number(); return new(value, Optional("%") ? tokens[position - 1] : Word());
+            var value = Number();
+            if (Optional("%")) return new(value, tokens[position - 1]);
+            Need(char.IsAsciiLetter(Current.Text[0]), "DSL-SYNTAX", "Syntactic", Current, StationReason(value));
+            return new(value, Take());
+        }
+        /// <summary>A bare number reads the next word as its unit, so the fault shows one token later. The words name its cause.</summary>
+        private static string StationReason(SourceToken value)
+        {
+            string percent = decimal.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal number)
+                ? (number is > 0 and < 1 ? 100 * number : number).ToString("0.############", CultureInfo.InvariantCulture) : value.Text;
+            return $"A station needs % or a length: write `at {percent} %`.";
         }
         private void ReadLock()
         {
@@ -1755,7 +1767,12 @@ public static class FoilSource
                 profiles.Add(profile with { BlockStart = keyword.Start, BlockEnd = close.End });
             } while (Current.Text == "profile");
             Expect("}"); Expect("sections"); Expect("{");
-            do { Expect("at"); var station = ReadStation(); Expect("profile"); assignments.Add(new(station, Name())); } while (Current.Text == "at");
+            do
+            {
+                Expect("at"); var station = ReadStation();
+                Need(station.Unit?.Text != "profile" || Current.Text == "profile", "DSL-SYNTAX", "Syntactic", Current, StationReason(station.Value));
+                Expect("profile"); assignments.Add(new(station, Name()));
+            } while (Current.Text == "at");
             Need(assignments.Count >= 2, "DSL-SYNTAX", "Syntactic", Current);
             var sectionsClose = Expect("}");
             tipInsertAt = sectionsClose.End;

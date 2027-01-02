@@ -397,6 +397,10 @@ public partial class StudioWorkspaceView
     {
         if (controller?.Assistant is not { } hub)
             return false;
+        // A damaged record of requests is not "no model": the council refuses and says where, and a local run in its place would hide that.
+        AssistantProviderKind[] keyed = [.. Enum.GetValues<AssistantProviderKind>().Where(hub.Credentials.HasKey)];
+        if (keyed.Length >= 2 && await hub.SettingsStore.CountDailyRequestsUtcAsync(keyed[0], DateOnly.FromDateTime(DateTime.UtcNow)) == int.MaxValue)
+            return true;
         var (eligible, _, _) = await ResolveEligibleCouncilSeatsAsync(hub);
         return eligible.Count >= 2 && ResolveCouncilEngine() is not null;
     }
@@ -447,7 +451,15 @@ public partial class StudioWorkspaceView
                 continue;
             }
 
-            int used = await hub.CountDailyRequestsUtcAsync(kind);
+            int used;
+            try { used = await hub.SettingsStore.CountOrRefuseAsync(kind, DateOnly.FromDateTime(DateTime.UtcNow)); }
+            catch (ContractError e)
+            {
+                string why = e.Reason ?? e.Code;
+                if (!excludedSummaries.Contains(why)) excludedSummaries.Add(why);
+                options.Add(new CouncilInSituSeatOption(kind, providerLabel, null, false, why));
+                continue;
+            }
             int minNeed = kind == preferredCoordinator ? 8 : 6;
             if (profile is not null && used + minNeed > profile.DailyRequestCap)
             {
@@ -2139,6 +2151,11 @@ public partial class StudioWorkspaceView
         AppendStudioBusyConsoleLine($"Starting {pending.Consent.Seats.Count}-model design council ({string.Join(", ", pending.Consent.Seats.Select(s => AssistantCopy.ProviderDisplayName(s.ProviderKind)))})…");
 
         var skippableEngine = pending.Engine as ISkippableRigorCouncil;
+        CouncilWaitList? waiting = skippableEngine == null ? null : new CouncilWaitList(kind =>
+        {
+            if (skippableEngine.TrySkipSeat(pending.Consent.ConsentId, kind))
+                AppendStudioBusyConsoleLine(StudioCopy.CouncilSeatSkippedNotice(AssistantCopy.ProviderDisplayName(kind)));
+        });
         void RefreshSkipButtons(IReadOnlyList<AssistantProviderKind>? inFlight = null)
         {
             if (skippableEngine is null)
@@ -2146,10 +2163,10 @@ public partial class StudioWorkspaceView
                 UpdateStudioBusySkipSeats(null, null);
                 return;
             }
-            var candidates = inFlight ?? skippableEngine.GetSkippableProviders();
+            var candidates = inFlight ?? skippableEngine.GetSkippableProviders(pending.Consent.ConsentId);
             UpdateStudioBusySkipSeats(candidates, providerToSkip =>
             {
-                if (skippableEngine.TrySkipSeat(providerToSkip))
+                if (skippableEngine.TrySkipSeat(pending.Consent.ConsentId, providerToSkip))
                 {
                     string pName = AssistantCopy.ProviderDisplayName(providerToSkip);
                     AppendStudioBusyConsoleLine(StudioCopy.CouncilSeatSkippedNotice(pName));
@@ -2174,7 +2191,17 @@ public partial class StudioWorkspaceView
                 UpdateStudioBusyPhase(StudioCopy.CouncilBusyHeader, line.TrimEnd(), null, null, false, true);
                 StudioBusyProgressBar.Value = Math.Clamp(stageNum * 25.0, 25.0, 100.0);
                 AppendStudioBusyConsoleLine(update.ConsoleLine ?? line);
-                RefreshSkipButtons(update.InFlightProviders);
+                if (waiting != null && update.Seats.Count > 0)
+                {
+                    waiting.Show(update.Seats);
+                    if (!StudioBusySkipSeatPanel.Children.Contains(waiting))
+                    {
+                        StudioBusySkipSeatPanel.Children.Clear();
+                        StudioBusySkipSeatPanel.Children.Add(waiting);
+                    }
+                    StudioBusySkipSeatPanel.IsVisible = waiting.IsVisible;
+                }
+                else RefreshSkipButtons(update.InFlightProviders);
                 OnStatusReported?.Invoke(new StatusReport(line));
             });
         });

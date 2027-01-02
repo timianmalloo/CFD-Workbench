@@ -1,0 +1,90 @@
+foildsl "4.3"
+foil "Mako 784 PR Gull" {
+  units mm
+  half_span 425 mm
+  evaluator "cfdw-cv" "2"
+  symmetry mirror_y
+  planform {
+    leading cv {
+      degree 3
+      knots [0,0,0,0,1,1,1,1]
+      points [(0,0),(0.40,0),(0.82,6),(1,80)]
+      ids ["le0","le1","le2","le3"]
+    }
+    trailing cv {
+      degree 3
+      knots [0,0,0,0,1,1,1,1]
+      points [(0,115),(0.40,115),(0.82,102),(1,101)]
+      ids ["te0","te1","te2","te3"]
+    }
+    corners { leading 9 trailing 3 }
+  }
+  dihedral cv {
+    degree 3
+    knots [0,0,0,0,1,1,1,1]
+    points [(0,0),(0.34,0),(0.74,26),(1,-16)]
+    ids ["g0","g1","g2","g3"]
+  }
+  twist cv {
+    degree 3
+    knots [0,0,0,0,1,1,1,1]
+    points [(0,0),(0.34,0),(0.74,-0.42),(1,-1.65)]
+    ids ["w0","w1","w2","w3"]
+  }
+  thickness cv {
+    degree 3
+    knots [0,0,0,0,1,1,1,1]
+    points [(0,0.121),(0.32,0.121),(0.72,0.102),(1,0.088)]
+    ids ["t0","t1","t2","t3"]
+  }
+  profiles {
+    profile "Mako PR121 Lift" {
+      upper cv {
+        degree 5
+        knots [0,0,0,0,0,0,1,1,1,1,1,1]
+        points [(0,0),(0,0.046),(0.205,0.117),(0.565,0.095),(0.865,0.020),(1,0)]
+        ids ["ru0","ru1","ru2","ru3","ru4","ru5"]
+      }
+      lower cv {
+        degree 5
+        knots [0,0,0,0,0,0,1,1,1,1,1,1]
+        points [(0,0),(0,-0.046),(0.205,-0.033),(0.565,-0.017),(0.865,-0.016),(1,0)]
+        ids ["rl0","rl1","rl2","rl3","rl4","rl5"]
+      }
+    }
+    profile "Mako PR109 Drive" {
+      upper cv {
+        degree 5
+        knots [0,0,0,0,0,0,1,1,1,1,1,1]
+        points [(0,0),(0,0.040),(0.215,0.100),(0.575,0.082),(0.875,0.018),(1,0)]
+        ids ["mu0","mu1","mu2","mu3","mu4","mu5"]
+      }
+      lower cv {
+        degree 5
+        knots [0,0,0,0,0,0,1,1,1,1,1,1]
+        points [(0,0),(0,-0.040),(0.215,-0.036),(0.575,-0.022),(0.875,-0.014),(1,0)]
+        ids ["ml0","ml1","ml2","ml3","ml4","ml5"]
+      }
+    }
+    profile "Mako PR088 Control" {
+      upper cv {
+        degree 5
+        knots [0,0,0,0,0,0,1,1,1,1,1,1]
+        points [(0,0),(0,0.033),(0.205,0.075),(0.565,0.060),(0.865,0.013),(1,0)]
+        ids ["tu0","tu1","tu2","tu3","tu4","tu5"]
+      }
+      lower cv {
+        degree 5
+        knots [0,0,0,0,0,0,1,1,1,1,1,1]
+        points [(0,0),(0,-0.033),(0.205,-0.035),(0.565,-0.026),(0.865,-0.013),(1,0)]
+        ids ["tl0","tl1","tl2","tl3","tl4","tl5"]
+      }
+    }
+  }
+  sections {
+    at root profile "Mako PR121 Lift"
+    at 0.55 profile "Mako PR109 Drive"
+    at tip profile "Mako PR088 Control"
+  }
+  tip open
+}

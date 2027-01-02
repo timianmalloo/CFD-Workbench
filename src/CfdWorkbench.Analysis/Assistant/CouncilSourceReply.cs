@@ -45,6 +45,27 @@ internal sealed record CouncilSourceReply(string Stage, string PacketBlake3, str
     [JsonIgnore]
     internal bool SourceWithheld { get; private init; }
 
+    /// <summary>What three of the four drafts of the first live run got wrong. A mend carries the same rules.</summary>
+    internal const string Rules = """
+        Three rules that a local check applies to every draft:
+        1. A section stands at root, at tip, or at a number with a unit: `at 55 %` of the half span, or a length such as
+           `at 230 mm`. A bare number such as 0.55 is refused.
+        2. Each section curve (upper and lower) has degree 5, 6 to 32 points and a clamped knot list with 6 more values than
+           points. The upper and the lower curve of one section share the knots and the x value of every point.
+        3. At the root the first two points of leading, trailing, dihedral, twist and thickness have the same second value.
+           The leading and the dihedral curve start at 0.
+        """;
+
+    /// <summary>Added to the instruction of the stage when a draft goes back to its own model.</summary>
+    internal const string Mend = """
+        council-source-mend/1
+        Your draft failed the local check. The block of the kind draft is that draft. The block of the kind fault holds
+        its first fault: code, line, column, token, the text of that line and the form that is expected. The check stops at its
+        first fault, so look through the whole draft for more of the kinds in the three rules.
+        Mend the faults and change nothing else in the design. Put the whole mended source in foilDsl. Say in answer, in one or
+        two sentences, what you changed.
+        """;
+
     // A checked syntax example, never a candidate menu or a constraint on future grammar.
     internal const string Example = """
         foildsl "4.3"
@@ -66,8 +87,16 @@ internal sealed record CouncilSourceReply(string Stage, string PacketBlake3, str
               upper cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,0.03),(0.21,0.074),(0.59,0.058),(0.88,0.02),(1,0)] ids ["a","b","c","d","e","f"] }
               lower cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,-0.02),(0.21,-0.055),(0.59,-0.038),(0.88,-0.01),(1,0)] ids ["a","b","c","d","e","f"] }
             }
+            profile "Arc middle" {
+              upper cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,0.028),(0.21,0.07),(0.59,0.054),(0.88,0.018),(1,0)] ids ["a","b","c","d","e","f"] }
+              lower cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,-0.02),(0.21,-0.053),(0.59,-0.037),(0.88,-0.01),(1,0)] ids ["a","b","c","d","e","f"] }
+            }
+            profile "Arc tip" {
+              upper cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,0.025),(0.21,0.064),(0.59,0.049),(0.88,0.016),(1,0)] ids ["a","b","c","d","e","f"] }
+              lower cv { degree 5 knots [0,0,0,0,0,0,1,1,1,1,1,1] points [(0,0),(0,-0.021),(0.21,-0.054),(0.59,-0.039),(0.88,-0.012),(1,0)] ids ["a","b","c","d","e","f"] }
+            }
           }
-          sections { at root profile "Arc" at tip profile "Arc" }
+          sections { at root profile "Arc" at 55 % profile "Arc middle" at tip profile "Arc tip" }
           tip open
         }
         """;

@@ -1,7 +1,24 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Core;
 
 namespace CfdWorkbench.Analysis.WingDesign;
+
+/// <summary>The first fault of a draft. The checks stop there, so another one can hide behind it.</summary>
+/// <param name="Token">Text of the model, at the place of the fault.</param>
+/// <param name="Words">What the local check says: the form that it expects, or the rule that the geometry breaks.</param>
+public sealed record CouncilSourceFault(int? Line, int? Column, string? Token, string Words)
+{
+    public string Text => Line is { } line ? $"line {line}, column {Column}: {Words}" : Words;
+
+    /// <summary>The same fault without any text of the model, for a block that only Workbench writes.</summary>
+    internal CouncilSourceFault ForPeers(string source)
+    {
+        bool quotes = Regex.Matches(source, "\"([^\"]{3,})\"").Select(m => m.Groups[1].Value)
+            .Any(name => Words.Contains(name, StringComparison.Ordinal));
+        return this with { Token = null, Words = quotes ? "See the code and the place." : Words };
+    }
+}
 
 /// <summary>
 /// Local geometry evidence for one unmodified draft. SourceBlake3 is empty when there are no
@@ -17,7 +34,8 @@ public sealed record CouncilSourceAssessment(
     double? FlatTipEdgeMeters = null,
     double? LeadingRadiusMeters = null,
     double? TrailingRadiusMeters = null,
-    bool OutlineProjectionVerified = false)
+    bool OutlineProjectionVerified = false,
+    CouncilSourceFault? Fault = null)
 {
     // Same UTF-8 ceiling as FoilSource.Parse, checked before allocating a source buffer.
     private const int MaxSourceBytes = 1_048_576;
@@ -28,7 +46,8 @@ public sealed record CouncilSourceAssessment(
         cancellation.ThrowIfCancellationRequested();
         string digest = "";
         string? surface = null;
-        CouncilSourceAssessment Refuse(string code) => new(false, code, digest, surface);
+        CouncilSourceAssessment Refuse(string code, string? words = null) => new(false, code, digest, surface,
+            Fault: words == null ? null : new(null, null, null, words));
 
         try
         {
@@ -39,12 +58,16 @@ public sealed record CouncilSourceAssessment(
             digest = Identity.Blake3(source);
             var parsed = FoilSource.Parse(source);
             cancellation.ThrowIfCancellationRequested();
-            if (!parsed.IsParsed) return Refuse(parsed.Diagnostics[0].Code);
+            if (!parsed.IsParsed)
+            {
+                var d = parsed.Diagnostics[0];
+                return Refuse(d.Code) with { Fault = new(d.Line, d.ScalarColumn, Utf8.GetString(source, d.ByteStart, d.ByteLength), d.Reason) };
+            }
             surface = parsed.SurfaceHash;
             var geometry = Geometry.Assess(parsed);
             cancellation.ThrowIfCancellationRequested();
             if (geometry.Status != GeometryStatus.Certified || geometry.Certificate is not { } certificate)
-                return Refuse(geometry.Status == GeometryStatus.Unsupported ? "GEOMETRY-UNSUPPORTED" : geometry.Code);
+                return Refuse(geometry.Status == GeometryStatus.Unsupported ? "GEOMETRY-UNSUPPORTED" : geometry.Code, geometry.Reason);
             if (certificate.SourceHash != parsed.SourceHash || certificate.SurfaceHash != surface)
                 return Refuse("GEOMETRY-IDENTITY");
 
@@ -60,7 +83,7 @@ public sealed record CouncilSourceAssessment(
             return new(true, "Certified", digest, surface, root, tip.CornerChordMeters, flat, leading, trailing, rounded);
         }
         catch (EncoderFallbackException) { return Refuse("DSL-LEX"); }
-        catch (ContractError error) { return Refuse(error.Code); }
+        catch (ContractError error) { return Refuse(error.Code, error.Reason); }
         // Untrusted source boundary. Keep caller cancellation and runtime failures visible.
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException
             or FormatException or IndexOutOfRangeException or KeyNotFoundException or System.Text.Json.JsonException)

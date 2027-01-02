@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Council money: the one written order of events</h1>
+<p>Before a request leaves, the most that it can cost is set aside. This note shows when that sum may go down to the counted cost. The rule stands in ADR-0020 under &quot;Money&quot;. The code is <code>LlmWire</code> and <code>LlmTally</code> in <code>src/CfdWorkbench.Core/Assistant/LlmWire.cs</code>.</p>
+<h2>The accepted order of each format</h2>
+<p><code>+</code> is one or more, <code>*</code> is any number. After the last event only the end of the connection may come.</p>
+<table><thead><tr><th>Format</th><th>Order</th></tr></thead><tbody><tr><td>Anthropic</td><td><code>message_start</code>, (<code>content_block_*</code> or <code>ping</code>)<em>, `message_delta` with `end_turn` or `max_tokens` and the counts, `ping`</em>, <code>message_stop</code></td></tr><tr><td>OpenAI responses</td><td><code>response.created</code>, (named parts of the output)*, <code>response.completed</code> or <code>response.incomplete</code> with the same status and the counts</td></tr><tr><td>Chat completions, xAI</td><td>(chunk with one choice)*, the chunk with <code>stop</code> or <code>length</code>, the counts once, in it or in a chunk without a choice behind it, <code>[DONE]</code></td></tr><tr><td>Gemini</td><td>(chunk with one candidate)*, the chunk with <code>STOP</code> or <code>MAX_TOKENS</code> and the counts</td></tr><tr><td>One JSON body</td><td>the same end words and counts in the body, and nothing but white space behind it</td></tr></tbody></table>
+<p>An event has one name, made from the line <code>event:</code>, its data and the format of the request. If these do not agree, if the event holds an error, or if it holds a part of another format, it is in no order. The counts stand in one place of each format. A second usage anywhere in the event with other values is out of order.</p>
+<h2>What is set aside for the output</h2>
+<table><thead><tr><th>Model</th><th>Limit sent</th><th>Does the limit count the reasoning?</th><th>Set aside before (<code>8110020e4</code>)</th><th>Now</th></tr></thead><tbody><tr><td>claude-fable-5-2</td><td>128,000</td><td>yes</td><td>$5.12</td><td>$5.12</td></tr><tr><td>claude-opus-5-6, claude-opus-5-5</td><td>128,000</td><td>yes</td><td>$2.56</td><td>$2.56</td></tr><tr><td>gpt-6.3-astra</td><td>128,000</td><td>yes</td><td>$5.12</td><td>$5.12</td></tr><tr><td>gemini-4-carbon</td><td>65,536</td><td>yes</td><td>$1.31</td><td>$1.31</td></tr><tr><td>grok-4.7, first try</td><td>none, so 128,000 visible</td><td>no: reasoning comes on top</td><td>$3.00</td><td>$3.77</td></tr><tr><td>grok-4.7, after a cut reply</td><td>256,000 visible</td><td>no: reasoning comes on top</td><td>$1.54</td><td>$4.54</td></tr></tbody></table>
+<p>The input comes on top. From a prompt of 200,000 tokens on, the price of grok-4.7 is double. The sentence of each provider stands beside its row in <code>CouncilModelTable</code>, with the address and the day. No page bounds the reasoning of grok-4.7, so its whole context window of 500,000 tokens is set aside for that alone.</p>
+<h2>Result, 2027-01-01, arm64 (the laptop)</h2>
+<p>The judge is written by hand from the pages of the providers: its order, its prices and its limits come from there and not from the product. The stub counts honestly what it wrote so far, and stops at the limit where its provider would. Its cost is not cut to what was set aside. A course is any row of up to three of 17 events, and each row that is one or two changes away from the usual answer of its provider, for five formats, xAI with both of its limits.</p>
+<table><thead><tr><th>Rule</th><th>Tried</th><th>Broken before (<code>8110020e4</code>)</th><th>Broken after</th></tr></thead><tbody><tr><td>A course counts at least its true cost</td><td>96,370 courses</td><td>45</td><td>0</td></tr><tr><td>A course never counts more than was set aside</td><td>96,370 courses</td><td>0</td><td>0</td></tr><tr><td>Only a written order settles</td><td>96,370 courses</td><td>360</td><td>0</td></tr><tr><td>Each written order settles</td><td>96,370 courses</td><td>0</td><td>0</td></tr><tr><td>A reply of another format settles nothing</td><td>41 replies</td><td>7</td><td>0</td></tr><tr><td>The sum set aside covers the worst reading of the page</td><td>6 limits</td><td>2</td><td>0</td></tr><tr><td>A settled row without the counts that give it is refused</td><td>6 rows</td><td>6</td><td>0</td></tr><tr><td>Two large counts of an old row add up</td><td>2 rows</td><td>2, below zero</td><td>0</td></tr><tr><td>The disk refuses outcomes: run and record agree, and stay in the amount</td><td>4 councils</td><td>3, one with $49.84 of $30</td><td>0</td></tr><tr><td>A kill at a byte of the record: the next start counts at least the true cost</td><td>417 before, 348 after</td><td>0</td><td>0</td></tr><tr><td>A damaged ledger field is refused, with the file and the line</td><td>720 fields</td><td>10</td><td>0</td></tr><tr><td>A wait ends, or the person can drop it</td><td>1,535 courses</td><td>0</td><td>0</td></tr></tbody></table>
+<p>The number of kills follows the length of the record. An earlier edition of this note compared <code>0e212d5e8</code> with <code>8110020e4</code>, with a judge that took its prices and its ceiling from the product.</p>
+<h2>Repeat it</h2>
+<pre><code>CFD_TEST_ONLY=CouncilOrder_ tests/CfdWorkbench.Analysis.Tests/bin/Debug/net10.0/CfdWorkbench.Analysis.Tests.exe --harness</code></pre>
+<p>The lines <code>INFO CouncilOrder</code> hold the numbers.</p>
+<h2>What this does not show</h2>
+<p>No raw stream of a live run is in the repository. The orders come from the pages of the providers, read on 2027-01-01, and from hand-made transcripts. The page of xAI does not show its last chunks, and the page of Gemini shows no stream. If a real order is not in the table, the person&#x27;s count is too high and never too low. If xAI repeats its counts behind the end word, each of its requests counts in full. The report then says where the reply left the order (<code>orderLeftAt</code> of the attempt).</p>
+<p>A reservation row whose amount was changed to another valid number is not found: it holds nothing that proves it. After the disk refused an outcome, Workbench does not write it again later, so that request counts in full for good. A changed list price must keep the old one in the table, or the rows from before that day are refused.</p></main></body></html>
