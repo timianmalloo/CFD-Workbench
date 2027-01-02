@@ -49,7 +49,7 @@ internal static class NotebookOrchestratorTests
                 summary = "Parsed brief.",
                 provenance = new[] { new { fieldName = "rider.mass", tag = "Stated", valueDisplay = "85 kg", reason = "Brief" } }
             });
-            string resp = "{\"id\":\"msg_fr363_role\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            string resp = "{\"id\":\"msg_fr363_role\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
             byte[] bytes = Encoding.UTF8.GetBytes(resp);
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "application/json";
@@ -131,7 +131,7 @@ internal static class NotebookOrchestratorTests
         {
             using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
                 _ = await reader.ReadToEndAsync();
-            string resp = "{\"id\":\"msg_fr363_relabel\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(relabelledModelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            string resp = "{\"id\":\"msg_fr363_relabel\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(relabelledModelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
             byte[] bytes = Encoding.UTF8.GetBytes(resp);
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "application/json";
@@ -202,7 +202,7 @@ internal static class NotebookOrchestratorTests
             using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
                 _ = await reader.ReadToEndAsync();
             const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
-            string resp = "{\"id\":\"msg_fr368_shared\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            string resp = "{\"id\":\"msg_fr368_shared\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
             byte[] bytes = Encoding.UTF8.GetBytes(resp);
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "application/json";
@@ -290,7 +290,7 @@ internal static class NotebookOrchestratorTests
                 _ = await reader.ReadToEndAsync();
             // Model falsely marks default salt 15 C as @stated; orchestrator must reconcile against user words.
             const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
-            string resp = "{\"id\":\"msg_fr368\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            string resp = "{\"id\":\"msg_fr368\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
             byte[] bytes = Encoding.UTF8.GetBytes(resp);
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "application/json";
@@ -423,7 +423,7 @@ internal static class NotebookOrchestratorTests
                 _ = await reader.ReadToEndAsync();
             // Model omitted cruise/top and falsely tagged takeoff @stated; WingRequestReader reconciliation must fix both.
             const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { takeoff_speed: <= 10.5 kn high @stated; glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
-            string resp = "{\"id\":\"msg_fr363\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            string resp = "{\"id\":\"msg_fr363\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
             byte[] bytes = Encoding.UTF8.GetBytes(resp);
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "application/json";
