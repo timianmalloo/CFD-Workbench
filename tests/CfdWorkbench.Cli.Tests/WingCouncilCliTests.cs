@@ -444,9 +444,10 @@ internal static class WingCouncilCliTests
         await RefusedWaterAsync("water at minus 2 C", "minus 2 C");
         await RefusedWaterAsync("water at 18 C below zero", "18 C below zero");
         await RefusedWaterAsync("water at 18..5 °C", "18..5 °C");
-        string conflict = await InvokeAsync(2, null, ["wing", "brief", .. BriefFlags, "--water-temp", "18",
+        // A typed flag wins over the words, and the words are named (FR-361).
+        string wins = await InvokeAsync(0, null, ["wing", "brief", .. BriefFlags, "--water-temp", "18",
             "--prompt", "air 25 C, water 68 F"]);
-        Require(conflict.Contains("water 68 F") && !conflict.Contains("air 25 C"), conflict);
+        Require(wins.Contains("water at 18 C") && wins.Contains("Stated \"water 68 F\": not used: your --water-temp counts") && !wins.Contains("converted from"), wins);
     }
 
     private static async Task ConvertedAsync(string dir, string prompt, string original, double celsius)

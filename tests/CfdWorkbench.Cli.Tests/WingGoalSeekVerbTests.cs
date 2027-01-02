@@ -26,6 +26,58 @@ internal static class WingGoalSeekVerbTests
             catch (Exception ex) { Fail(name, ex); }
         }
 
+        await RunCheck("Cli_WingRequest_Matrix_SavedRequestIsTheRequest", async () =>
+        {
+            string dir = TestTemp.NewDirectory("wing-request-matrix-");
+            try
+            {
+                var (faults, cells) = await WingRequestMatrix.RunAsync(dir);
+                Console.WriteLine($"  request matrix: {WingRequestMatrix.Items.Length} items, {cells} comparisons, {faults.Count} faults");
+                if (faults.Count > 0) throw new Exception($"{faults.Count} of {cells}: " + string.Join("\n  ", faults.Take(40)));
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        });
+
+        await RunCheck("Cli_WingRequest_SavedTaperKeepsItsFlag", async () =>
+        {
+            string dir = TestTemp.NewDirectory("wing-taper-saved-");
+            try
+            {
+                string brief = Path.Combine(dir, "brief.json");
+                using (JsonDocument.Parse(await WingRequestMatrix.Json("brief", ["--discipline", "surf", "--taper", "0.35", "--prompt", "90 kg rider, 10 to 18 kn, tip chord at least 42% of root", "--out", brief]))) { }
+                using var d = JsonDocument.Parse(await WingRequestMatrix.Json("strategize", ["--brief", brief, "--candidates", "2"]));
+                var wing = WingRequestMatrix.WingOf(d.RootElement.GetProperty("candidates")[0]);
+                if (wing.Share > 37) throw new Exception($"The overridden bound is back: the tip is {wing.Share:0.0} % of the root chord.");
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        });
+
+        await RunCheck("Cli_WingRequest_ArchIsUsedOnlyWhenAWingHasIt", async () =>
+        {
+            string dir = TestTemp.NewDirectory("wing-arch-offered-");
+            try
+            {
+                string strategy = Path.Combine(dir, "race.json");
+                using (JsonDocument.Parse(await WingRequestMatrix.Json("strategize", ["--discipline", "wingfoil-race", "--load-n", "900", "--speeds-kn", "14,18", "--candidates", "2", "--out", strategy]))) { }
+                foreach (string candidates in new[] { "2", "4" })
+                {
+                    using var d = JsonDocument.Parse(await WingRequestMatrix.Json("goal-seek", ["--strategy", strategy, "--prompt", "gull wing", "--candidates", candidates, "--max-evals", "1"]));
+                    int gulls = d.RootElement.GetProperty("candidates").EnumerateArray().Count(c => c.GetProperty("archFamily").GetInt32() == (int)ArchFamily.CrestedGull);
+                    var receipt = d.RootElement.GetProperty("promptNumbers").EnumerateArray().Single(n => n.GetProperty("words").GetString() == "gull wing");
+                    if (gulls > 0 != (candidates == "4") || receipt.GetProperty("used").GetBoolean() != gulls > 0)
+                        throw new Exception($"{candidates} candidates, {gulls} gulls, and the receipt says: {receipt}");
+                }
+                // Later words take the gull away again, also from a saved strategy.
+                string gull = Path.Combine(dir, "gull.json");
+                using (JsonDocument.Parse(await WingRequestMatrix.Json("strategize", ["--discipline", "surf", "--prompt", "90 kg rider, 10 to 18 kn, gull wing", "--candidates", "2", "--out", gull]))) { }
+                using var none = JsonDocument.Parse(await WingRequestMatrix.Json("goal-seek", ["--strategy", gull, "--prompt", "no gull please", "--max-evals", "1"]));
+                if (none.RootElement.GetProperty("candidates").EnumerateArray().Any(c => c.GetProperty("archFamily").GetInt32() == (int)ArchFamily.CrestedGull)
+                    || none.RootElement.GetProperty("promptNumbers").EnumerateArray().Any(n => n.GetProperty("message").GetString()!.Contains("gull", StringComparison.Ordinal)))
+                    throw new Exception("The later words refuse the gull: " + none.RootElement.GetProperty("promptNumbers"));
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        });
+
         await RunCheck("Cli_WingPrompt_AllCe333b9fdLimits_BuiltValuesAndFlagsWin", async () =>
         {
             // Every limit read by ce333b9fd tested by what is BUILT (WingEstimates.From / TipCornerState.Of),
@@ -451,9 +503,10 @@ internal static class WingGoalSeekVerbTests
                     var n = bDoc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
                     Notice(n, "88 kg rider", true, "--prompt", "used as --mass-kg 88");
                     Notice(n, "span under 880 mm", true, "--prompt", "used as --max-span-m 0.879");
-                    Notice(n, "ellipse", true, "--prompt", "used as outline:", "Sheared Ellipse Carve");
-                    Notice(n, "gull wing", true, "--prompt", "used as arch:", "gull");
-                    Notice(n, "rounded tips", true, "--prompt", "used in the corners of the tip");
+                    // No wing is built here, so no receipt says that a wing used a shape.
+                    Notice(n, "ellipse", true, "--prompt", "read as outline:", "sheared ellipse");
+                    Notice(n, "gull wing", true, "--prompt", "read as arch:", "gull");
+                    Notice(n, "rounded tips", true, "--prompt", "read for the corners of the tip");
                 }
                 string dirTyped = Path.Combine(dir, "m13-typed"), dirStored = Path.Combine(dir, "m13-stored");
                 var wt = new StringWriter();
@@ -523,7 +576,8 @@ internal static class WingGoalSeekVerbTests
                 Notice(usedNums, "depth 0.45 m", true, "--prompt", "used as --depth-m 0.45");
                 Notice(usedNums, "span 1000 mm", true, "--prompt", "used as --max-span-m 1");
                 Notice(usedNums, "area 1100 cm2", true, "--prompt", "used as --area-cm2 1100");
-                Notice(usedNums, "tip chord 25 % of root", true, "--prompt", "used as --taper 0.25");
+                if (verb == "strategize") Notice(usedNums, "tip chord 25 % of root", false, null, "read as --taper 0.25", "not held by any wing: ");
+                else Notice(usedNums, "tip chord 25 % of root", true, "--prompt", "used as --taper 0.25");
                 Notice(usedNums, "18 C", true, "--prompt", "used as --water-temp 18");
                 Notice(usedNums, "fresh water", true, "--prompt", "used as --water fresh");
 
@@ -621,7 +675,9 @@ internal static class WingGoalSeekVerbTests
                     NoticeEnds(nums, "fresh water", true, "used as --water fresh", "replaces salt water of the saved brief");
                     NoticeEnds(nums, "rider 90 kg", true, "used as --mass-kg 90", "replaces 1050 N of the saved brief");
                     NoticeEnds(nums, "depth 0.55 m", true, "used as --depth-m 0.55", "replaces 0.45 m of the saved brief");
-                    NoticeEnds(nums, "tip chord 25 % of root", true, "used as --taper 0.25", "replaces 0.35 of the saved brief");
+                    // Both wings of strategize have a wider tip than 25 %. goal-seek refuses both wings for their speeds, so none is judged.
+                    if (verb == "strategize") Notice(nums, "tip chord 25 % of root", false, null, "read as --taper 0.25", "replaces 0.35 of the saved brief; not held by any wing: ");
+                    else NoticeEnds(nums, "tip chord 25 % of root", true, "used as --taper 0.25", "replaces 0.35 of the saved brief");
                 }
 
                 using var fromStrat = await PromptJson("goal-seek", ["--strategy", stratPath, "--prompt", "rider 92 kg"]);

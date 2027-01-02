@@ -225,7 +225,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private string? lastStudioCommittedHash;
     private string? activeNotebookReqVersionId;
     private string? pendingAiInitialBriefPrompt;
-    private string? pendingAiOfflineSeedCommand;
+    private string? pendingAiOfflineSeedCommand, pendingAiOfflineNote;
     private bool pendingAiCandidateAfterStage1;
 
     /// <summary>Parameterless constructor required by Avalonia XAML loader (zero AVLN3001 warnings).</summary>
@@ -1111,6 +1111,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             setup.MaxChordMm = rootChord * 1000.0;
             setup.WeightChord = 8.0;
+            setup.RootChordIsTarget = seed.RootChordIsTarget;
+            setup.AspectRatioIsFree = seed.RootChordIsTarget && seed.TargetAspectRatio is null;
         }
         if (seed.RootThicknessRatio is { } tc) setup.RootThicknessPercent = tc * 100.0;
         if (seed.RiderMassKg is { } kg) setup.RiderMassKg = kg;
@@ -1143,8 +1145,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         var est = controller.Estimates;
         string receipt = est is not null
-            ? string.Create(CultureInfo.InvariantCulture,
-                $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
+            ? StudioEditExecutor.SeedReceipt(seed, seedOutcome, est)
             : $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal}.";
 
         if (activeFoilReq is not null)
@@ -1662,7 +1663,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private async Task<StudioCommandOutcome> StartAiInitialBriefDecompAsync(
         string briefText,
         string? offlineSeedCommand,
-        string? offlineNotUsedNote = null)
+        string? offlineNotUsedNote)
     {
         if (controller is null)
             return FailNaturalLanguageTurn(briefText, "STU-NO-SESSION", "No active workbench session.", showCfg: false);
@@ -1799,7 +1800,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         CfdWorkbench.Core.Notebook.FoilReqDocument req1,
         string reqVersionId,
         string? offlineSeedCommand,
-        string? offlineNotUsedNote = null)
+        string? offlineNotUsedNote)
     {
         if (controller is null)
             return FailNaturalLanguageTurn(briefLabel, "STU-NO-SESSION", "No active workbench session.", showCfg: false);
@@ -2383,7 +2384,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 activeFoilReq = MergeFoilReq1IntoFoilReq2(req1, mergedStiffness);
                 activeNotebookReqVersionId = reqVer.ReqVersionId;
                 pendingAiInitialBriefPrompt = decompPending.BriefText;
-                pendingAiOfflineSeedCommand = decompPending.OfflineSeedCommand;
+                (pendingAiOfflineSeedCommand, pendingAiOfflineNote) = (decompPending.OfflineSeedCommand, decompPending.OfflineFallbackNote);
                 stage1History.Clear();
 
                 if (decomp.GrillState is { OpenCount: > 0 })
@@ -3030,7 +3031,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 pendingAiInitialBriefPrompt ?? "Synthesize initial wing",
                 activeFoilReq.ToFoilReq1Document(),
                 reqVerId,
-                pendingAiOfflineSeedCommand);
+                pendingAiOfflineSeedCommand,
+                pendingAiOfflineNote);
         }
         return outcome;
     }
@@ -5994,7 +5996,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                             pendingAiInitialBriefPrompt ?? "Synthesize initial wing",
                             activeFoilReq.ToFoilReq1Document(),
                             reqVerId,
-                            pendingAiOfflineSeedCommand);
+                            pendingAiOfflineSeedCommand,
+                            pendingAiOfflineNote);
                     }
                 };
                 Stage1OptionsPanel.Children.Add(optBtn);
@@ -6616,7 +6619,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             string BriefText,
             PreparedAssistantCall Call,
             string? OfflineSeedCommand,
-            string? OfflineFallbackNote = null)
+            string? OfflineFallbackNote)
             : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset", null, OfflineFallbackNote);
 
         public sealed record InitialCandidate(
@@ -6626,7 +6629,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             int RepairAttemptIndex,
             PreparedAssistantCall Call,
             string? OfflineSeedCommand,
-            string? OfflineFallbackNote = null)
+            string? OfflineFallbackNote)
             : PendingStudioByokConsent(BriefText, Call, OfflineSeedCommand, "Run offline preset", null, OfflineFallbackNote);
 
         public sealed record CadEdit(

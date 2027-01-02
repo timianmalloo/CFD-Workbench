@@ -56,6 +56,8 @@ public sealed record WingRequestReading(string Words, WingNumberUse Use, WingLim
     public bool UnitFilled { get; init; }
     /// <summary>A slip of the keys that has one reading: "aera" and what it was read as.</summary>
     public (string Typed, string Read)? Slip { get; init; }
+    /// <summary>Where the value stands in the text.</summary>
+    public int At { get; init; }
     /// <summary>The value stands in words before the last ones that the person added.</summary>
     public bool Earlier { get; init; }
     /// <summary>The value stands under "goals", so it is no limit.</summary>
@@ -100,6 +102,10 @@ public static class WingRequestReader
     private static readonly Regex LaterPart = new(@"^(?:" + Regex.Escape(LaterHeading) + @"|Clarification \([^)\r\n]*\):)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     /// <summary>Where the last words begin that the person added behind a heading of Workbench, or -1.</summary>
     public static int LastPartAt(string text) => LaterPart.Matches(text).LastOrDefault()?.Index ?? -1;
+    /// <summary>Where the first words begin, and then each later part.</summary>
+    public static IReadOnlyList<int> PartsOf(string text) => [0, .. LaterPart.Matches(text).Select(m => m.Index).Where(i => i > 0)];
+    /// <summary>The words with what a person adds to them later.</summary>
+    public static string WithLater(string? words, string added) => string.IsNullOrWhiteSpace(words) ? added : $"{words}\n\n{LaterHeading}\n{added}";
     private static readonly Regex NamedSpeed = new(@"\b(?:cruis(?:e|ing)|take-?off|take\s+off|stall|top|drops?)\b", Options);
     private static readonly Regex SpeedLead = new($@"{NamedSpeed}(?:(?:-|\s+)end|\s+(?:speeds?|velocity|of|at|is|around|about|approx(?:imately)?|roughly)|\s*(?:~|[:=]|[{Below}-{AtLeastNot}]+))*\s*$", Options);
     private static readonly Regex Cruise = new(@"\bcruis(?:e|ing)\b", Options);
@@ -613,8 +619,8 @@ public static class WingRequestReader
                 .Concat(quotedNumbers.Select(n => new WingRequestNumber(n.At, n.Text, WingNumberUse.NotChecked, null, new(WingUnusedCause.OtherThing, "quotation")))).OrderBy(n => n.Index).ToArray();
             int lastPart = LastPartAt(approved);
             var readings = groups.Select(g => new WingRequestReading(g.Quote!, g.Members[0].Use, g.Members[0].Limit, g.Members[0].Plus && g.Members.Count == 1 ? WingLimitRelation.AtLeast : g.Relation,
-                g.Members.Select(n => n.Limit is { } k ? Shown(k, n) : g.Field == WingBriefField.Depth ? Metres(n) : n.Use == WingNumberUse.Rounding ? Math.Round(Metres(n) * 1000, 9) : n.Typed).ToArray(), g.Unused, g.Unit.ToString()) { UnitFilled = g.UnitFilled && g.Unused is null, Earlier = g.Start < lastPart, Wish = IsWish(g.Start), Slip = slips.Where(s => s.At >= g.Left.Start && s.At < Math.Max(g.Right.End, g.End)).Select(s => ((string, string)?)(s.Typed, s.Read)).FirstOrDefault() })
-                .Concat(asides.DistinctBy(n => approved.LastIndexOfAny([' ', '\t', '\r', '\n'], n.Start)).Select(n => new WingRequestReading(WordsAt(n), WingNumberUse.NotChecked, null, WingLimitRelation.About, [n.Typed], n.Unused, UnitClass.Other.ToString()))).ToArray();
+                g.Members.Select(n => n.Limit is { } k ? Shown(k, n) : g.Field == WingBriefField.Depth ? Metres(n) : n.Use == WingNumberUse.Rounding ? Math.Round(Metres(n) * 1000, 9) : n.Typed).ToArray(), g.Unused, g.Unit.ToString()) { UnitFilled = g.UnitFilled && g.Unused is null, At = g.Start, Earlier = g.Start < lastPart, Wish = IsWish(g.Start), Slip = slips.Where(s => s.At >= g.Left.Start && s.At < Math.Max(g.Right.End, g.End)).Select(s => ((string, string)?)(s.Typed, s.Read)).FirstOrDefault() })
+                .Concat(asides.DistinctBy(n => approved.LastIndexOfAny([' ', '\t', '\r', '\n'], n.Start)).Select(n => new WingRequestReading(WordsAt(n), WingNumberUse.NotChecked, null, WingLimitRelation.About, [n.Typed], n.Unused, UnitClass.Other.ToString()) { At = n.Start })).ToArray();
             return new(speeds, limits, rounding, all, all.Where(n => n.Use is WingNumberUse.NotChecked or WingNumberUse.Document).Select(n => LineAt(approved, n.Index)).Distinct().ToArray())
                 { Brief = brief, Readings = readings, SpeedRange = SpeedRangeOf(), CruiseRange = CruiseRangeOf(), Wishes = WishesOf(), Quoted = quoted, QuoteOpen = quoteOpen };
         }

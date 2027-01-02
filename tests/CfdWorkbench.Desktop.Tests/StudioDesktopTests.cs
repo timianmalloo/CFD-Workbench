@@ -58,6 +58,7 @@ public static class StudioDesktopTests
         DesktopChecks.Check("StudioDesktop_PlainEnglishWaveFreerideBrief_ExtractsFoilReqAndSeedsNonRaceUnder950Mm", CheckPlainEnglishWaveFreerideBriefAndSeed);
         DesktopChecks.Check("StudioDesktop_Fr360_OfflinePresetReachesWingAndNamesUnused", CheckFr360OfflinePresetReachesWingAndNamesUnused);
         DesktopChecks.Check("StudioDesktop_Fr360_GuidedFallbackCarriesUnusedSpeeds", CheckFr360GuidedFallbackCarriesUnusedSpeeds);
+        DesktopChecks.Check("StudioDesktop_Fr360_RootChordTargetIsMetOrNamed", CheckFr360RootChordTargetIsMetOrNamed);
         DesktopChecks.Check("StudioDesktop_PostSeedRefinementGrilling_ReturnAutoRun_DraftPreservation_AndViewSiblings", CheckPostSeedRefinementGrillingReturnAutoRunAndSiblings);
         DesktopChecks.Check("StudioDesktop_ByokConsentGate_CadEditAndOptInVerdictNarrative_ZeroPreConsentBytes_DriftAndDecline", CheckByokConsentGateCadEditAndVerdictNarrative);
         DesktopChecks.Check("StudioDesktop_SlashCommandAst_EveryViewAndDomainFieldPerturbsAuthoritativeStudioState", CheckSlashCommandAstViewAndDomainPerturbations);
@@ -1928,7 +1929,9 @@ public static class StudioDesktopTests
             string body = await reader.ReadToEndAsync();
             using var doc = System.Text.Json.JsonDocument.Parse(body);
             string text = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
-            var match = evalCases.First(c => text.Contains(c.Prompt, StringComparison.Ordinal));
+            // The brief of this check is no case of the suite. It gets the decomposition of one that is.
+            var match = evalCases.FirstOrDefault(c => text.Contains(c.Prompt, StringComparison.Ordinal)) ??
+                evalCases.First(c => c.ProposalKind == AssistantProposalKind.RequirementDecomp);
             await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
                 ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
         });
@@ -1981,8 +1984,53 @@ public static class StudioDesktopTests
             if (!summaryText.Contains(expected, StringComparison.Ordinal) || !streamSummary.Contains(expected, StringComparison.Ordinal))
                 throw new InvalidOperationException(
                     $"FR-360 guided fallback dropped unused-speed sentence. consent='{summaryText}' stream='{streamSummary}'");
+
+            // The model asks back. After the answers the fallback is the same preset, so it says the same.
+            studio.FindControl<Button>("ByokConsentSendButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, studio);
+            var options = studio.FindControl<StackPanel>("Stage1OptionsPanel")
+                ?? throw new InvalidOperationException("Missing Stage1OptionsPanel.");
+            int answered = 0;
+            while (!consentCard.IsVisible && answered < 20)
+            {
+                var option = options.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled)
+                    ?? throw new InvalidOperationException($"No option after {answered} answers: {studio.StreamEntries.LastOrDefault()?.Summary}");
+                option.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                answered++;
+                WaitIdle(controller, studio);
+            }
+            if (answered == 0) throw new InvalidOperationException("The decomposition asked nothing, so the way after a clarification is not checked.");
+            if (!fallbackBtn.IsVisible || consentSummary.Text?.Contains(expected, StringComparison.Ordinal) != true)
+                throw new InvalidOperationException($"FR-360 fallback after {answered} answers lost the unused speeds: '{consentSummary.Text}'");
         }
         finally { window.Close(); }
+    }
+
+    private static void CheckFr360RootChordTargetIsMetOrNamed()
+    {
+        foreach (var (command, targetMm, met) in new[]
+        {
+            ("/seed surf --area 1050cm2 --taper 0.3 --root-chord 190mm --acknowledge-flagged", 190.0, true),
+            ("/seed surf --area 1050cm2 --taper 0.3 --root-chord 110mm --acknowledge-flagged", 110.0, true),
+            ("/seed surf --area 850cm2 --max-span 900mm --taper 0.2 --root-chord 22mm --acknowledge-flagged", 22.0, false)
+        })
+        {
+            using var controller = new WorkbenchController();
+            var studio = new StudioWorkspaceView { Width = 1200, Height = 760 };
+            var host = new Window { Content = studio, Width = 1200, Height = 760 };
+            studio.BindController(controller);
+            host.Show();
+            Settle();
+            try
+            {
+                var outcome = Wait(studio.ExecuteCommandAsync(command));
+                Settle();
+                double built = WingEstimates.From(controller.ActiveSession.Snapshot().Source, "check", 0).RootChordMeters * 1000;
+                bool hit = Math.Abs(built - targetMm) < 0.05, named = outcome.ReceiptLine.Contains($"missed target {targetMm:0.0} mm", StringComparison.Ordinal);
+                if (hit != met || named == hit) throw new InvalidOperationException($"{command}: root chord {built:0.0} mm, receipt '{outcome.ReceiptLine}'");
+            }
+            finally { host.Close(); }
+        }
     }
 
     private static void CheckPlainEnglishWaveFreerideBriefAndSeed()

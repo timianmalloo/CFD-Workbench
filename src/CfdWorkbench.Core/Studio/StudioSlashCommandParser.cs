@@ -1406,6 +1406,15 @@ public static class StudioSlashCommandParser
 /// </remarks>
 public static class StudioEditExecutor
 {
+    /// <summary>What /seed built. A root chord that was stated as a target and is not met to the printed digit is named.</summary>
+    public static string SeedReceipt(StudioSlashCommand.Seed seed, SetupSeedOutcome outcome, WingEstimates est)
+    {
+        string missed = seed.RootChordIsTarget && seed.RootChordMeters is { } target && Math.Abs(est.RootChordMeters - target) >= 0.00005
+            ? string.Create(CultureInfo.InvariantCulture, $" Root chord {est.RootChordMeters * 1000.0:0.0} mm missed target {target * 1000.0:0.0} mm.") : ""; // COPY-2669
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Seeded {outcome.Brief.DisciplinePresetId} revision r{outcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).{missed}");
+    }
+
     public static StudioCommandOutcome ExecuteCommand(
         AuthoringSession session,
         StudioSlashCommand command,
@@ -1574,12 +1583,7 @@ public static class StudioEditExecutor
 
             var outcome = session.Seed(req, opId);
             var est = WingEstimates.From(session.Snapshot().Source, "accepted", 0);
-            string chordMiss = seed.RootChordIsTarget && seed.RootChordMeters is { } targetRc &&
-                Math.Abs(est.RootChordMeters * 1000.0 - targetRc * 1000.0) >= 0.05
-                ? string.Create(CultureInfo.InvariantCulture, $" Root chord {est.RootChordMeters * 1000.0:0.0} mm missed target {targetRc * 1000.0:0.0} mm.") // COPY-2669
-                : "";
-            string receipt = string.Create(CultureInfo.InvariantCulture,
-                $"Seeded {outcome.Brief.DisciplinePresetId} revision r{outcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).{chordMiss}");
+            string receipt = SeedReceipt(seed, outcome, est);
             return new StudioCommandOutcome(
                 true, true, "seed", receipt,
                 AcceptedId: outcome.AcceptedId, SurfaceHash: outcome.SurfaceHash, RequestedLens: "Foil");

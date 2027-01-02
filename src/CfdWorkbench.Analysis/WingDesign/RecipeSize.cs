@@ -7,7 +7,7 @@ namespace CfdWorkbench.Analysis.WingDesign;
 /// The size of a recipe wing. Each outline fills another share of span times root chord, so each has its own root chord for the
 /// planned area. Every stated range is held where one size can hold them all. Where none can, the size says which gave way.
 /// </summary>
-internal static class RecipeSize
+public static class RecipeSize
 {
     internal sealed record Fit(double SpanMeters, double AreaSquareMeters, double RootMeters, IReadOnlyList<WingLimitKind> LetGo);
 
@@ -22,7 +22,7 @@ internal static class RecipeSize
 
     /// <param name="fill">Area over span times root chord of this outline, measured on a built wing.</param>
     /// <param name="taper">Tip chord over root chord.</param>
-    public static Fit Of(WingDesignBrief brief, double fill, double taper)
+    internal static Fit Of(WingDesignBrief brief, double fill, double taper)
     {
         var limits = brief.StatedLimits ?? [];
         var planned = new Fit(brief.MaxSpanM, brief.TargetAreaM2, brief.TargetAreaM2 / (brief.MaxSpanM * fill), []);

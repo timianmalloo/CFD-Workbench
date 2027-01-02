@@ -99,7 +99,7 @@ public partial class SetupWorkspaceView : UserControl
 
         WireNumeric(MaxSpanBox, v => bound!.MaxSpanMeters = v);
         WireNumeric(WeightSpanBox, v => bound!.WeightSpan = v);
-        WireNumeric(MaxChordBox, v => bound!.MaxChordMm = v);
+        WireNumeric(MaxChordBox, v => (bound!.MaxChordMm, bound.RootChordIsTarget) = (v, false));
         WireNumeric(WeightChordBox, v => bound!.WeightChord = v);
         WireNumeric(TargetAreaBox, v => bound!.TargetAreaCm2 = v);
         WireNumeric(WeightAreaBox, v => bound!.WeightArea = v);

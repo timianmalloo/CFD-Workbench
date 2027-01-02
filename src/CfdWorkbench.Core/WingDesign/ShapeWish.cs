@@ -29,14 +29,23 @@ internal static partial class ShapeWish
     internal static bool IsAskedFor(string words, Regex names) => AskedFor(words, names).Any();
 
     /// <summary>The names of a shape in these words that are asked for and not refused, as typed.</summary>
-    internal static IEnumerable<string> AskedFor(string words, Regex names) => names.Matches(words).Where(m =>
+    internal static IEnumerable<string> AskedFor(string words, Regex names)
+    {
+        var said = names.Matches(words).Select(m => (m.Index, m.Value, Asked: Asks(words, m))).ToArray();
+        // "Gull wing" and, in words that the person added later, "no gull": the later words count.
+        int from = said.Where(s => s.Asked == false).Select(s => WingRequestReader.PartsOf(words).Last(p => p <= s.Index)).DefaultIfEmpty(0).Max();
+        return said.Where(s => s.Asked == true && s.Index >= from).Select(s => s.Value);
+    }
+
+    /// <summary>True: asked for. False: refused. Null: the name of something else.</summary>
+    private static bool? Asks(string words, Match m)
     {
         // "The trailing edge should not be straighter": the name itself holds the refusal.
         if (Refusal().IsMatch(m.Value)) return false;
         string before = words[..m.Index];
-        if (NameBefore().IsMatch(before) || NameBehind().IsMatch(words[(m.Index + m.Length)..])) return false;
+        if (NameBefore().IsMatch(before) || NameBehind().IsMatch(words[(m.Index + m.Length)..])) return null;
         before = before[(before.LastIndexOfAny(['.', ',', ';', ':', '!', '?', '\n']) + 1)..];
         if (Refusal().Matches(before).LastOrDefault() is { } refusal && !Request().IsMatch(before[(refusal.Index + refusal.Length)..])) return false;
         return !RefusalBehind().IsMatch(words[(m.Index + m.Length)..]);
-    }).Select(m => m.Value);
+    }
 }

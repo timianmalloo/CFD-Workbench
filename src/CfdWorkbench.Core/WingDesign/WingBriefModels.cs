@@ -37,6 +37,13 @@ public sealed record WingBriefRequest(
     [JsonIgnore] public IReadOnlyList<double>? RequiredSpeedsKn { get; init; }
 }
 
+/// <summary>
+/// The flags that were typed beside the words of a brief, by name and as typed. Flags and words together are the whole request, so a stored
+/// brief that is read again gives the same request (FR-361).
+/// </summary>
+/// <param name="WordsLength">How much of the words a flag wins over. Words that were added later win over the flag.</param>
+public sealed record WingTypedFlags(IReadOnlyDictionary<string, string> Values, int WordsLength);
+
 public sealed record WingBriefWarning(
     string Code,
     string Message,
@@ -82,6 +89,8 @@ public sealed record WingDesignBrief(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetWashoutDeg = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null)
 {
+    /// <summary>Null for a brief without words, and for one that was stored before the flags were kept.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WingTypedFlags? TypedFlags { get; init; }
     // A missing flag in an earlier artifact gives no evidence of what the person stated.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? WaterKindDefaulted { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? WaterTemperatureDefaulted { get; init; }

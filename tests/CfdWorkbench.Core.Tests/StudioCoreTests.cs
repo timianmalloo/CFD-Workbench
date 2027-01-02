@@ -1359,6 +1359,42 @@ internal static class StudioCoreTests
                 using var b = SeededSession("/seed wingfoil-freeride --taper 0.48 --acknowledge-flagged");
                 Must(a.Snapshot().SurfaceHash != b.Snapshot().SurfaceHash, "Seed.Taper did not perturb SurfaceHash");
             },
+            ["Seed.RootChordMeters"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --root-chord 130mm --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --root-chord 150mm --acknowledge-flagged");
+                Must(Math.Abs(WingEstimates.From(b.Snapshot().Source, "b", 0).RootChordMeters - WingEstimates.From(a.Snapshot().Source, "a", 0).RootChordMeters - 0.020) < 0.0001, "Seed.RootChordMeters did not reach the root chord");
+            },
+            ["Seed.RootChordIsTarget"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --max-chord 190mm --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --root-chord 190mm --acknowledge-flagged");
+                Must(WingEstimates.From(a.Snapshot().Source, "a", 0).RootChordMeters < 0.185 && Math.Abs(WingEstimates.From(b.Snapshot().Source, "b", 0).RootChordMeters - 0.190) < 0.0001, "Seed.RootChordIsTarget: a ceiling stays above the chord and a target is met");
+            },
+            ["Seed.RoundTipLeading"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride  --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --tip-round leading --acknowledge-flagged");
+                Must(TipCornerState.Of(a.Snapshot().Source)!.LeadingRadiusMeters is not > 0 && TipCornerState.Of(b.Snapshot().Source)!.LeadingRadiusMeters > 0 && TipCornerState.Of(b.Snapshot().Source)!.TrailingRadiusMeters is not > 0, "Seed.RoundTipLeading did not round its own edge alone");
+            },
+            ["Seed.RoundTipTrailing"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride  --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --tip-round trailing --acknowledge-flagged");
+                Must(TipCornerState.Of(a.Snapshot().Source)!.TrailingRadiusMeters is not > 0 && TipCornerState.Of(b.Snapshot().Source)!.TrailingRadiusMeters > 0 && TipCornerState.Of(b.Snapshot().Source)!.LeadingRadiusMeters is not > 0, "Seed.RoundTipTrailing did not round its own edge alone");
+            },
+            ["Seed.CornerLeMeters"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --tip-le 2mm --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --tip-le 3mm --acknowledge-flagged");
+                Must(Math.Abs(TipCornerState.Of(b.Snapshot().Source)!.LeadingRadiusMeters.GetValueOrDefault() - TipCornerState.Of(a.Snapshot().Source)!.LeadingRadiusMeters.GetValueOrDefault() - 0.001) < 0.0001, "Seed.CornerLeMeters did not reach the radius");
+            },
+            ["Seed.CornerTeMeters"] = () =>
+            {
+                using var a = SeededSession("/seed wingfoil-freeride --tip-te 2mm --acknowledge-flagged");
+                using var b = SeededSession("/seed wingfoil-freeride --tip-te 3mm --acknowledge-flagged");
+                Must(Math.Abs(TipCornerState.Of(b.Snapshot().Source)!.TrailingRadiusMeters.GetValueOrDefault() - TipCornerState.Of(a.Snapshot().Source)!.TrailingRadiusMeters.GetValueOrDefault() - 0.001) < 0.0001, "Seed.CornerTeMeters did not reach the radius");
+            },
             ["Seed.RootThicknessRatio"] = () =>
             {
                 using var a = SeededSession("/seed wingfoil-freeride --tc 9.5% --acknowledge-flagged");

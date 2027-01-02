@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:20:33Z",
+  "generated": "2027-01-02T15:32:45Z",
   "audit": [
     {
       "actor": null,
@@ -64517,6 +64517,27 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T12:04:14Z",
       "duration_seconds": 976.0
+    },
+    {
+      "id": "al-01MBBGG9H59HRJNE368M0DZZR5",
+      "shortname": "fr361-one-request",
+      "datetime": "2027-01-02T15:32:45Z",
+      "session": "fr361c",
+      "prompt": "Take over FR-361 and FR-360: one object for the request, receipts from the built wing, a root-chord target that stays a target",
+      "summary": "A saved brief kept words and sizes and not the typed flags, so each reopen guessed. The brief now stores the flags beside the words, one function opens a typed request, a brief and a strategy, and receipts are ended from the bytes of the offered wings. The root-chord target reaches Setup, and the note on unused speeds survives a clarification. Matrix: 23 items, 1274 comparisons, 0 faults.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A request is the same when it is typed, saved and reopened, and a receipt says only what a wing holds",
+      "done_when": "matrix, council, Core, Analysis and Desktop checks green",
+      "tier": "T1",
+      "started_at": "2027-01-02T13:25:36Z",
+      "duration_seconds": 7629.0
     }
   ],
   "changes": [
@@ -71359,6 +71380,123 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBAS1VVVGRGCSDRQ80TFE5X0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M5ZQ0H045S1EZY295D2D",
+      "ts": "2027-01-02T12:22:38Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5M93WF9SJ0E8YKVSJP574",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M9HT651S07Q48PJE6B15",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M9H7VYMH0XV7BK8ARJMP",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PQN7C65THBW1MK23Q3SQ",
+      "ts": "2027-01-02T12:24:01Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PTYGYSBDYPFYJ1CZP4R9",
+      "ts": "2027-01-02T12:24:05Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5PVMMXMCZJ9NDGWF3FFWX",
+      "ts": "2027-01-02T12:24:06Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PYTNSAX1ZHTRQF45NGT0",
+      "ts": "2027-01-02T12:24:09Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5Q09DFRJZ1MX68GGHN2NJ",
+      "ts": "2027-01-02T12:24:10Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5Q9ZBY5E0T46QP5MJNTQ8",
+      "ts": "2027-01-02T12:24:20Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QACY26E15BAA6CTPS4TE",
+      "ts": "2027-01-02T12:24:21Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QD8NTRDTXHEYQJWG61RF",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QE3SJHCZ0P7PQQ3YN4TQ",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QH3YAPHZD45QFGCKEJZD",
+      "ts": "2027-01-02T12:24:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
       "session": "fable-owner-0102"
     }
   ]

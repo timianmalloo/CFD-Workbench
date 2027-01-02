@@ -41,6 +41,10 @@ public sealed class SetupController
     public double WeightSpan { get; set; } = 1.0;
     public double MaxChordMm { get; set; } = 120.0;
     public double WeightChord { get; set; } = 1.0;
+    /// <summary><see cref="MaxChordMm"/> is the root chord that the person wants, and not the largest one. A value typed into the form is a ceiling.</summary>
+    public bool RootChordIsTarget { get; set; }
+    /// <summary>A stated root chord fixes the span for the area, so the aspect ratio of the preset is no target beside it.</summary>
+    public bool AspectRatioIsFree { get; set; }
     public double TargetAreaCm2 { get; set; } = 1000.0;
     public double WeightArea { get; set; } = 1.0;
     public double TargetAspectRatio { get; set; } = 12.0;
@@ -356,6 +360,7 @@ public sealed class SetupController
         WeightSpan = 1.0;
         MaxChordMm = p.MaxChordMeters * 1000.0;
         WeightChord = 1.0;
+        RootChordIsTarget = AspectRatioIsFree = false;
         TargetAreaCm2 = p.TargetAreaSquareMeters * 10_000.0;
         WeightArea = 1.0;
         TargetAspectRatio = p.TargetAspectRatio;
@@ -424,7 +429,8 @@ public sealed class SetupController
                 RootThicknessRatio: RootThicknessPercent / 100.0,
                 ProfileId: gen.Id,
                 PreferredProfileId: preferredId,
-                FallbackReason: fallbackReason));
+                FallbackReason: fallbackReason,
+                RootChordIsTarget: RootChordIsTarget));
 
             byte[] dsl = RecipeSeeder.EmitFoilDsl(solve.Recipe, gen, preset.Name);
             var est = WingEstimates.From(dsl, "preview", 0);
@@ -531,7 +537,8 @@ public sealed class SetupController
                 RoundTipLeading: RoundTipLeading,
                 RoundTipTrailing: RoundTipTrailing,
                 CornerLeMeters: CornerLeMeters,
-                CornerTeMeters: CornerTeMeters);
+                CornerTeMeters: CornerTeMeters,
+                RootChordIsTarget: RootChordIsTarget);
 
             var outcome = session.Seed(req, Guid.NewGuid().ToString("D"));
             lastSyncedAcceptedId = outcome.AcceptedId;
@@ -611,7 +618,7 @@ public sealed class SetupController
             new SoftTargetScalar(MaxSpanMeters, WeightSpan, "Stated", "User parameter form"),
             new SoftTargetScalar(MaxChordMm / 1000.0, WeightChord, "Stated", "User parameter form"),
             new SoftTargetScalar(TargetAreaCm2 / 10_000.0, WeightArea, "Stated", "User parameter form"),
-            new SoftTargetScalar(TargetAspectRatio, WeightAspectRatio, "Stated", "User parameter form"),
+            AspectRatioIsFree ? null : new SoftTargetScalar(TargetAspectRatio, WeightAspectRatio, "Stated", "User parameter form"),
             new SoftTargetTaper(Taper, "Stated", "User parameter form"),
             customWeights ? "custom" : "equal-default");
     }

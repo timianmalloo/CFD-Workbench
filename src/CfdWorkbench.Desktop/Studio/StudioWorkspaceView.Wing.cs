@@ -226,8 +226,7 @@ public partial class StudioWorkspaceView
             PersistTurnToEnvelope(StudioRecords.BriefWordsKind, words, "Words of the brief.", 0.0, mutatedGeometry: false);
     }
 
-    private static string WithOtherGoal(string? words, string goal) => string.IsNullOrWhiteSpace(words)
-        ? goal : $"{words}\n\n{WingRequestReader.LaterHeading}\n{goal}";
+    private static string WithOtherGoal(string? words, string goal) => WingRequestReader.WithLater(words, goal);
 
     private WingSource CaptureWingSource(WingDesignBrief brief, int seed, string command) =>
         new(controller?.ActiveSession, controller?.ActiveSession.CurrentAcceptedId, brief.BriefBlake3, seed, command);
