@@ -93,6 +93,7 @@
                 <TextBox x:Name="WaterTempBox" ToolTip.Tip="Enter water temperature in degrees Celsius" Grid.Column="0" AutomationProperties.Name="Water temperature in Celsius" />
                 <CheckBox x:Name="SaltWaterCheck" ToolTip.Tip="Use salt water when checked and fresh water otherwise" AutomationProperties.Name="Salt" Grid.Column="1" Content="Salt" IsChecked="True" />
               </Grid>
+              <TextBlock x:Name="WaterSourceNote" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
 
               <CheckBox x:Name="DepthSetCheck" ToolTip.Tip="Include a known submergence depth" AutomationProperties.Name="Set reference depth h_ref (m)" Content="Set reference depth h_ref (m)" IsChecked="True" />
               <TextBox x:Name="DepthBox" ToolTip.Tip="Enter the reference depth in metres" AutomationProperties.Name="Reference depth h_ref in metres" />

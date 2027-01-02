@@ -21,6 +21,25 @@ public sealed record DerivedValue(double? Value, DerivedReason? Reason)
 public sealed record DerivedConditions(DerivedValue Q, DerivedValue ReRef, DerivedValue DepthOverChord, DerivedValue FroudeDepth,
     DerivedValue Sigma);
 
+/// <summary>Where a water field (salinity or temperature) came from: product default, the project, or typed/overridden by the person.</summary>
+public enum WaterFieldSource
+{
+    Default,
+    Project,
+    Typed
+}
+
+/// <summary>
+/// One record of checked water and where each field came from (typed by the person, from the project, or default),
+/// shared across Analysis, Run, Sweep, and CLI (FR-365).
+/// </summary>
+public sealed record WaterSelection(WaterRecord Water, WaterFieldSource SalinitySource, WaterFieldSource TemperatureSource)
+{
+    public bool HasDefault => SalinitySource == WaterFieldSource.Default || TemperatureSource == WaterFieldSource.Default;
+    public bool IsUserEdited => SalinitySource == WaterFieldSource.Typed || TemperatureSource == WaterFieldSource.Typed;
+    public bool IsIntermediateSalinity => OperatingPoints.IsIntermediateSalinity(Water.SalinityGPerKg);
+}
+
 /// <summary>
 /// Validation and the derived quantities of an operating point (q, Re_ref, h/c, Fr_h, σ) — derived on read, never stored
 /// (design §3.5). The stored record is Core's <see cref="OperatingPoint"/>. One place builds a Custom operating point, so
@@ -61,6 +80,34 @@ public static class OperatingPoints
             if (water.KindTag.Kind == "@stated") salinity = water.Kind == "fresh" ? 0 : SaltSalinityGPerKg;
         }
         return (temperature, salinity);
+    }
+
+    /// <summary>True when salinity lies strictly between fresh (0) and standard seawater (35.16504 g/kg).</summary>
+    public static bool IsIntermediateSalinity(double salinityGPerKg) =>
+        salinityGPerKg > 1e-9 && Math.Abs(salinityGPerKg - SaltSalinityGPerKg) > 1e-6;
+
+    /// <summary>
+    /// Single rule for resolving water across Desktop and CLI (FR-365): explicit override (typed value or CLI flag),
+    /// then the latest Studio brief, then the latest Setup goal, then product defaults (salt water at 15 °C),
+    /// validated via <paramref name="lookup"/> (defaults to <see cref="WaterTable.At"/>).
+    /// </summary>
+    public static WaterSelection ResolveProjectWater(
+        AuthoringSession session,
+        double? temperatureOverrideC = null,
+        double? salinityOverrideGPerKg = null,
+        Func<double, double, WaterRecord>? lookup = null)
+    {
+        var (temperature, salinity) = ProjectWater(session);
+        double resolvedTemperature = temperatureOverrideC ?? temperature ?? DefaultTemperatureC;
+        double resolvedSalinity = salinityOverrideGPerKg ?? salinity ?? SaltSalinityGPerKg;
+        var water = (lookup ?? WaterTable.At)(resolvedTemperature, resolvedSalinity);
+        var salinitySource = salinityOverrideGPerKg.HasValue ? WaterFieldSource.Typed
+            : salinity.HasValue ? WaterFieldSource.Project
+            : WaterFieldSource.Default;
+        var temperatureSource = temperatureOverrideC.HasValue ? WaterFieldSource.Typed
+            : temperature.HasValue ? WaterFieldSource.Project
+            : WaterFieldSource.Default;
+        return new WaterSelection(water, salinitySource, temperatureSource);
     }
 
     /// <summary>A Custom operating point (DR-ANA-9): speed in m/s, α in degrees, h_ref in metres or null for "depth not set".</summary>
