@@ -1,6 +1,6 @@
 ---
 id: proof-w9-m4-result
-title: "M4 trial result — three failed rows, and the dictionary a smooth face needs"
+title: "M4 trial result — T1, the corrected limits"
 type: proof-pack
 status: in-review
 owner: "@m4-trial"
@@ -11,79 +11,77 @@ links:
   - { to: proof-structured-determinant, rel: relates-to }
 review-by: "2027-04-01"
 summary: >-
-  The three M4 rows are failed. The layer check removed the 5 µm stack. On a smooth face the
-  dictionary needs minDeterminant 0 and a 1.5625 mm surface cell; that mesh is about 3.4 GB.
+  S1–S3 failed. The half-thickness cap was a mistake shared by the protocol and
+  its first reader. T1, from S2, is the one row of the last trial. Before the
+  run the expected word is failed.
 ---
 
 # M4 trial result
 
-Formal word: **failed**. Every row is failed and none is passed (`protocol.md`, the rule at the gate table). Run `53246507941`. S2 and S3 have the same mesh hash.
+S1, S2 and S3 are **failed** (run `53246507941`). S2 and S3 are one mesh. The gate refuses S1 for face weight, coverage, area and the box, and S2 and S3 for coverage only. y+ was not required. **Verified,** `rows.json`.
 
-| Row | Cells | Non-ortho ° | Skew | Face weight | 20+ / 10+ | Expansion p95 | Area | Dist / base mm | Wall s | Peak GB |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| S1 | 59621 | 42.11 | 3.12 | 0.0204 | 0 / 0 | 1.180 | −2.49% | 3.474 / 3.445 | 30 | 0.32 |
-| S2 | 426385 | 65.00 | 1.97 | 0.0501 | 0 / 0 | 1.180 | −0.36% | 1.897 / 0.166 | 242 | 1.61 |
-| S3 | 426385 | 65.00 | 1.97 | 0.0501 | 0 / 0 | 1.180 | −0.36% | 1.897 / 0.166 | 236 | 1.61 |
+The protocol treated half the solid base, 0.20 mm, as a medial cap (`protocol.md` line 58).
+Its first reader carried that mistake: the log reduces 0 nodes in 50, 20 and 20 passes, and the mesh seed is in the water (`OpenFoamCaseEmitter.cs` lines 578–607).
 
-Numbers are `rows.json`. The gate refuses S1 for face weight, layer coverage, area and the box. It refuses S2 and S3 for layer coverage only. Determinant and concave cells are report-only (`MeshGateEvaluator.cs` lines 284–286). y+ was not required.
+## Figures kept
 
-This shows that these three dictionaries do not produce a mesh the gate accepts, and that S3's medial ratio of 1.0 did not change S2's mesh. It does not show that snappy cannot grow the stack once the dictionary allows the cells. It does not show a medial-ratio effect. It does not show the edge or the base, and it does not show y+.
+**Computed,** `limits.py`. Stack 0.733 mm, last layer 0.116 mm. Nose radius from `example.foil`: tip 0.852 mm, normal to the leading edge 0.848 mm, root 1.419 mm. v2512 was not opened. The corner uses the angle between owner-to-neighbour and the face area, skewness `|sv|/|d|`, and pyramid `(1/3) S·(fc−cc)`. A 0.1° turn returns 0.025° and skewness 4.4×10⁻⁴.
 
-The drawn surface passed. Ten gaps are 0.400 mm (`prepare.log` lines 6–16).
+| | Level 7 | Level 8 | Level 10 |
+|---|---:|---:|---:|
+| Corner non-ortho | 22.5° | 22.4° | 22.1° |
+| Corner skew proxy | 0.500 | 0.499 | 0.496 |
+| Corner pyramid | 1.4×10⁻¹² | 3.6×10⁻¹³ | 2.3×10⁻¹⁴ |
+| Flat first pyramid | 2.0×10⁻¹² | 5.1×10⁻¹³ | 3.2×10⁻¹⁴ |
+| Nose turn | 134° | 55° | 13° |
+| Nose non-ortho | 33.4° | 13.7° | 3.3° |
+| Nose skew proxy | 1.18 | 0.26 | 0.06 |
 
-## Where the layers went
+**Inferred.** CheckMesh's skew normalisation was not opened. The proxies sit under dictionary 4 / 15 and the gate's 4 / 20.
 
-They were unmarked in layer addition, at `Checking mesh with layer`, starting at iteration 0. That iteration tries all 20 layers (S1: 183,040 cells = 20 × 9,152). The reader's illegal-face table matches the logs on every entry, including both middle sums. S1 is iterations 0–49. S2 and S3 are iterations 0–19 and the same counts.
+## T1, from S2
 
-What remained is not the 5 µm layer. S1 kept 151 layer cells (151/9,152 = 0.0165 in snappy; the gate's mean is 0.0097; median first height 0.167 mm) and finished with 11 faces under weight 0.05. S2 and S3 kept 79,727 (79,727/61,658 = 1.29 in snappy; the gate's mean is 0.584; median first height 0.121 mm) and snappy's own last check was clean. The word uses the gate. No face reached 10 layers. The statement that no face has a layer is not what the logs say.
+One row. `featureAngle` 130, medial ratio 0.3, and every other line stay.
 
-## Cause
+| Line | T1 | Ground (**computed**) | Gate asks (**verified**) |
+|---|---|---|---|
+| Surface level | (7 8), was (5 6) | Level 6 weight 0.036 fails 0.05. Level 7 weight is 0.069. The nose turns 134° at level 7 (non-ortho 33.4°) and 55° at level 8 (13.7°). | Weight ≥ 0.05, non-ortho ≤ 70°. No level. |
+| eMesh | level 10, unchanged | 0.195 mm is 2.05 cells across the 0.40 mm base. | Nothing. |
+| minDeterminant | 0, was 0.001 | Level-7 wall determinant 1.4×10⁻⁷. | Report only (`MeshGateEvaluator.cs` lines 284–286). |
+| minVol | 1×10⁻¹⁶, was 1×10⁻¹³ | Level-10 flat pyramid 3.2×10⁻¹⁴, corner pyramid 2.3×10⁻¹⁴. | Volume > 0 (line 104). |
+| Relaxed maxNonOrtho | 70, was 75 | A cell kept at 75° fails the gate. Strict maxNonOrtho stays 65. | 70° (line 60). |
 
-**Verified.** The first check is dominated by determinant: 125,131 faces on S1 and 159,862 on S2/S3. Face weight is also illegal there (3,408 and 4,175). S2's first check has 303,059 pyramid faces; S1 has 79. The medial mover reduced 0 nodes on every iteration of all three rows (S2/S3 lines 1755–4096, as the reader said).
+Smooth face is level 7. The base and the tip edge are level 10 with the eMesh. The nose figure used below is level 8. **Inferred:** `(7 8)` puts that max on the arc where a level-7 cell turns more than 55° (`resolveFeatureAngle` 30, emitter line 603). The curvature rule was not opened. At level 7 that nose is still under 70°.
 
-**Inferred, from `limits.py`, not from a place label in the log.** A square 3.125 mm face (S1's 9,152 faces match area / (3.125 mm)² = 9,107) with a 5 µm layer has determinant about 10⁻⁸. The check has to drop that column. The 303,059 pyramids fit a 0.195 mm edge cell, whose pyramid volume is 3.2×10⁻¹⁴, under 10⁻¹³. A 3.125 mm face does not fail that test.
+| Limit | Dictionary | Gate | Smooth | Base | Corner | Nose | Tip edge |
+|---|---|---|---:|---:|---:|---:|---:|
+| minDeterminant | 0 | report | 1.4×10⁻⁷ | 4.3×10⁻⁴ | fan | 2.2×10⁻⁶ | corner |
+| minVol, pyramid | 1×10⁻¹⁶ | > 0 | 2.0×10⁻¹² | 3.2×10⁻¹⁴ | 2.3×10⁻¹⁴ | 4.5×10⁻¹³ | 2.3×10⁻¹⁴ |
+| Non-ortho | 65, relaxed 70 | 70 | 0 | 0 | 22.1° | 13.7° | 22.1° |
+| Skew proxy | 4 / 15 | 4 / 20 | 0 | 0 | 0.50 | 0.26 | 0.50 |
+| Face weight | 0.05 | 0.05 | 0.069 | 0.373 | 0.459 | 0.459 | 0.459 |
+| minVolRatio | 0.01 | — | 0.074 | 0.59 | 0.847 | 0.847 | 0.847 |
+| minTetQuality | 1×10⁻¹⁵ | checkMesh | met | 5.4×10⁻⁷ | 5.4×10⁻⁷ | 5.4×10⁻⁹ | 5.4×10⁻⁷ |
+| Expansion | 1.18 | ≤ 1.2 | 1.18 | 1.18 | 1.18 | 1.18 | 1.18 |
+| minThickness | 0.5 µm | — | 5 µm | 5 µm | 5 µm | 5 µm | 5 µm |
+| featureAngle | 130 | — | extrudes | a face | 90 < 130 | smooth | 90 < 130 |
+| Medial ratio | 0.3 | — | 0 nodes on the run | same | not a solid half-height | same | same |
+| maxFaceThicknessRatio | 0.5 | — | warpage 0 | 0 | 0 on the ideal fan | 0 | 0 |
+| minMedialAxisAngle | 90 | — | plane | plane | bisector 45°, unopened | not a corner | as the corner |
+| Layers | 20 | 95% at 20, every face and four regions at 10 | 0.733 mm into the water | same | same | same | same |
 
-## Where the reader is wrong
+`nCellsBetweenLevels` stays 3. Three level-7 cells are 4.69 mm, past the 0.733 mm stack, so the 2× neighbour (weight 0.036) does not meet it. Twist is 1 against `minTwist` 0.02. Concavity is 0, and concave cells are report-only. `minArea` and `minTriangleTwist` stay off. The box is unchanged: S2 failed coverage only, so 12 and 24 chords already cleared 10 and 20.
 
-His illegal-face sums, the 151 and 79,727 kept cells, the iteration counts, and the medial zeros are right. So is the arithmetic at r = 1/600: internal determinant 5.514×10⁻⁹ and wall determinant 5.793×10⁻⁸. Layer-to-layer weight is 0.4587, which he rounded to 0.459.
+**Computed.** 2,178,522 cells, 8.32 GB, 6,168 s, on the protocol scale (3.82 kB a cell; 238 s at 374,422 cells, power 1.848). Under 8×10⁶ cells, 14 GB and 8,000 s. The reader has 2.40 million cells and 9.18 GB, also under those caps.
 
-The closed form is not in `structured-determinant/README.md` lines 65–68. Those lines give the words of `cellDeterminant` and "under 0.001 at about 27 to 1". The form 729 r⁴ / (1+2r)⁶ is ADR-0012's r⁴·6⁶ / (2+4r)⁶. A cube returns 1. The wall figure is that sum on the five internal faces.
+`minMedialAxisAngle` and the real skew normalisation were not opened. They are not a computed exclusion. **Inferred:** a distorted junction can still drop layers.
 
-3 mm is not a cell in this mesh. The wall is about 3.125 mm. At that width the worst layer is 9.1×10⁻⁹, still under 0.001, so the direction of his determinant claim holds.
+## Expected end
 
-0.00166 is a single 5 µm slab against a 3 mm cell. The stack's outer face is the last layer, 0.116 mm. Against 3.125 mm its weight is 0.0358. That is still under 0.05, and it is not 0.00166.
+The reader expects **failed**, by a local loss of coverage at corners or junctions.
 
-Changing only `minDeterminant` does not clear a smooth face. Weight 0.05 is in the dictionary and in the gate, and the relaxed block does not relax it. `rows.json` does not place the 1.897 mm at the leading edge. The distance and the 0.166 mm base match the file. The place was not re-measured here.
+I expect failed the same way: the ideal fan clears the angles and the new volume floor, and a junction under 10 layers is the result the run can still give.
 
-## Smooth-face limits
+`layers.regions[].fractionAtLeast10` for `trailing-edge` and `tip` in `rows.json` decides it. The gate needs 1.
 
-`limits.py` evaluates one square column: 20 layers, 5 µm, growth 1.18, stack 0.733 mm, last layer 0.116 mm. The outer cell is one surface cell thick. The next coarser cell starts three cells out, and 3a is 1.17 mm or more, so it does not meet the stack. Sizes 0.78 mm and 0.39 mm are 0.78125 mm and 0.390625 mm.
-
-| Limit | 6.25 | 3.125 | 1.5625 | 0.78125 | 0.390625 |
-|---|---:|---:|---:|---:|---:|
-| Worst layer determinant | 5.7e-10 | 9.1e-9 | 1.4e-7 | 2.2e-6 | 3.2e-5 |
-| minDeterminant 0.001 | no | no | no | no | no |
-| Weight, last layer to the outer cell | 0.0182 | 0.0358 | 0.0691 | 0.129 | 0.229 |
-| Dictionary and gate weight 0.05 | no | no | met | met | met |
-| Volume ratio to the outer cell | 0.0186 | 0.0371 | 0.0743 | 0.149 | 0.297 |
-| minVolRatio 0.01 | met | met | met | met | met |
-| First-layer pyramid / minVol 1e-13 | met | met | met | met | met |
-| First-layer tet quality vs 1e-15 | met | met | met | met | met |
-| If the 2× cell met the stack, weight | no | no | no | met | met |
-
-Met at every listed size, on this flat column: non-orthogonality 0 against 65, relaxed 75 and the gate's 70; skewness 0 against 4 / 15 and the gate's 4 / 20; the 2:1 face, which is not on the stack, skewness 0.333 and 25.2°; layer-to-layer weight 0.4587 and volume ratio 0.847; expansion 1.18 against 1.2; minThickness 0.5 µm; maxFaceThicknessRatio 0.5, whose annotated meaning is warped cells (a plane is 0). Read instead as stack over face size, the 1.5625 mm column is 0.47 and still under 0.5. Medial ratio 0.3 times a 4.32 mm half-thickness (tip, 12% of 72 mm, inferred, not measured on this STL) allows 1.30 mm; the stack is 0.733 mm. Twist and concavity pass. Upstream 12 chords and downstream 24 chords meet 10 and 20. y+ is not applied.
-
-The two dictionary lines that then exclude nothing on a smooth face are `minDeterminant 0` and surface level `(7 7)` (1.5625 mm). Leave `nCellsBetweenLevels` at 3. At 1.5625 mm a 2× neighbour has weight 0.036 and would exclude the column.
-
-From the measured S1 snap (59,470 cells, 9,152 faces), a 3-cell level-7 shell and 20 layers is **901,454 cells, 3.44 GB** at the protocol's 3.82 kB/cell. Splitting every level-6 cell now in that mesh gives 1,043,245 cells, 3.98 GB. Both fit in 16 GB on one process. This scale is the protocol's, applied to a mesh that has not been run.
-
-## Proposal
-
-A second trial needs the Owner's word. This page does not start one.
-
-The smallest dictionary set is the two lines above. Two rows, each adding one thing:
-
-1. Set `minDeterminant` to 0 and leave level `(5 6)`. The table says weight 0.036 still excludes the smooth face.
-2. Also set the surface level to `(7 7)`. The table says no limit then excludes a smooth face. About 0.9 million cells and 3.4 GB.
-
-No third row. The table does not cover the trailing edge, the tip or the area check. S1 missed area and the box; S2 met them by the feature edges, which this set does not add.
+**Failed** is then the last trial of this engine (Ruling 460). The next engine is cfMesh.

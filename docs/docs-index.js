@@ -31679,14 +31679,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
-      "title": "M4 trial result — three failed rows, and the dictionary a smooth face needs",
+      "title": "M4 trial result — T1, the corrected limits",
       "type": "proof-pack",
       "status": "in-review",
       "owner": "@m4-trial",
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "The three M4 rows are failed. The layer check removed the 5 µm stack. On a smooth face the dictionary needs minDeterminant 0 and a 1.5625 mm surface cell; that mesh is about 3.4 GB.",
+      "summary": "S1–S3 failed. The half-thickness cap was a mistake shared by the protocol and its first reader. T1, from S2, is the one row of the last trial. Before the run the expected word is failed.",
       "tags": [
         "w9",
         "m4",
@@ -31705,7 +31705,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f3a01bd1b18b9ed3f86a74e95385d792ab7ef82521fe835b00951460b9bc18cb"
+      "sourceSha256": "03af37bbb4d35276e61b7260e6e92fe4c52155bc3c72e1e9753a85a072a48f28"
     },
     {
       "id": "proof-w9-m4-trial",
@@ -39510,5 +39510,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "196a2f5a2b297c37d1ec28184a2cb7a1a08bcc3c2ba49e71089d2e0ef5dddead"
+  "graphSha256": "f5059622fb5a511ba4c938f6a4421a6d2989223f596f45a6936c634eef85a726"
 };
