@@ -334,6 +334,17 @@ public static class SolverLauncherPolicy
         throw new ContractError("SETUP-OS-UNSUPPORTED", $"Unsupported launcher OS '{os}'.");
     }
 
+    /// <summary>
+    /// A WSL command as it starts on a Linux computer itself, without the way into the distro (<c>wsl.exe -d name -e</c>). Only the computer of a
+    /// burst run in Azure is one; the app and its setup know Windows alone.
+    /// </summary>
+    public static LauncherCommand InsideLinux(LauncherCommand wsl)
+    {
+        if (wsl is not { Executable: "wsl.exe", Arguments: ["-d", _, "-e", _, ..] })
+            throw new ContractError("SETUP-LAUNCHER-ARG", "Only a command for the distro can start without it.");
+        return new LauncherCommand(wsl.Arguments[3], [.. wsl.Arguments.Skip(4)]);
+    }
+
     private static bool ContainsControlChar(string value)
     {
         foreach (char c in value)

@@ -160,6 +160,12 @@ public sealed record CfdRunStateEvent(
     string? Reason = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ElapsedMs = null);
 
+/// <summary>
+/// Where a run was solved, when that was not this computer (docs/specs/azure-cloud-burst.md, A12). It names the kind of place and never the place: no
+/// account, no region, no name of a resource. A row without it says nothing of where it ran. The solver stands in the backend pin, the ranks in the resources.
+/// </summary>
+public sealed record CfdExecution(string Kind, string Provider, string ComputerType, string? Processor, string BundleSha256, string NodePlatform);
+
 /// <summary>The largest distance in one region of the wing (m), its share of the drawn section's largest thickness there, and its place.</summary>
 public sealed record CfdShapeRegion(string Region, double MaxMeters, double? ShareOfLocalThickness, double Eta, double ChordFraction);
 
@@ -186,6 +192,18 @@ public sealed record CfdLeanReading(double? Degrees, int Faces);
 /// <summary>How far the cells near the tip lean (<see cref="StructuredMeshQuality.OuterTipTilt"/>, <see cref="StructuredMeshQuality.CornerTilt"/>), read from the mesh before it is solved.</summary>
 public sealed record CfdCellLean(CfdLeanReading Outer, CfdLeanReading Corner);
 
+/// <summary>
+/// What a run was given in place of the app's own settings, so that its case can be built again (Ruling 471): null is the app's own. A row of an older
+/// program, or a setting that is not here, leaves the case's key another one, and then the case is refused and never guessed.
+/// </summary>
+public sealed record CfdRunSettings(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxIterations = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? FirstCellMeters = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StructuredGridStudy? Study = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? VerticalChords = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ClHalfBandCap = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? CdHalfBandCap = null);
+
 public sealed record CfdRunRecord(
     string RunId,
     string? PriorRunId,
@@ -211,7 +229,9 @@ public sealed record CfdRunRecord(
     // The foil's class and the mesher's choice are facts of this attempt, written before it is meshed; the lean is read from its mesh (FR-374).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdFoilClass? FoilClass = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdMeshChoice? MeshChoice = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdCellLean? CellLean = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdCellLean? CellLean = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdExecution? Execution = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CfdRunSettings? Settings = null)
 {
     /// <summary>Derived current state (DM7): always the last event in the append-only transition log.</summary>
     [JsonIgnore]
@@ -314,6 +334,7 @@ public sealed record CfdTelemetry
 public static class CfdRunRecords
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly Regex ComputerType = new(@"\A[A-Za-z0-9_]{1,80}\z", RegexOptions.CultureInvariant), ProcessorName = new(@"\A[A-Za-z0-9 ()@.,+-]{1,100}\z", RegexOptions.CultureInvariant);
     private static readonly Regex Hex64 = new(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> ValidEvidenceKinds = new(StringComparer.Ordinal)
@@ -536,6 +557,20 @@ public static class CfdRunRecords
                 Guard.Require(r is { MaxMeters: >= 0, ShareOfLocalThickness: null or >= 0, Eta: >= 0 and <= 1, ChordFraction: >= 0 and <= 1 }, "DOC-SCHEMA");
                 RequireFinite(r.ShareOfLocalThickness);
             }
+        }
+
+        if (run.Settings is { } set)
+        {
+            Guard.Require(set.MaxIterations is null or >= 1, "DOC-SCHEMA");
+            foreach (var value in new[] { set.FirstCellMeters, set.VerticalChords, set.ClHalfBandCap, set.CdHalfBandCap, set.Study?.Refinement, set.Study?.TipStationSpacingMeters, set.Study?.BeyondTipLayerAspect, set.Study?.BeyondTipMaxSpacingMeters })
+                Guard.Require(value is null || double.IsFinite(value.Value) && value > 0, "DOC-SCHEMA");
+        }
+
+        if (run.Execution is { } at)
+        {
+            Guard.Require(at is { Kind: "burst-setup", Provider: "azure", NodePlatform: "linux-x64", ComputerType: not null } && ComputerType.IsMatch(at.ComputerType)
+                && (at.Processor is null || ProcessorName.IsMatch(at.Processor)), "DOC-SCHEMA");
+            RequireHash(at.BundleSha256);
         }
 
         if (run.ResidualSummary is { } rs)

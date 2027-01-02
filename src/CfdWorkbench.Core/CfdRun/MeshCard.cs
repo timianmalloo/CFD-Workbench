@@ -26,6 +26,9 @@ public static class CellLeanRule
     /// <summary>The failure of a winglet whose mesh passed the gate and is not solved.</summary>
     public const string HeldCode = "CFD-WINGLET-HELD";
 
+    /// <summary>Stands on the mesh gate of a winglet that this rule holds and that was solved all the same, watched and outside the app (Ruling 459 D3).</summary>
+    public const string WaivedCode = "CFD-WINGLET-WAIVED";
+
     public static bool OuterPast(CfdCellLean? lean) => lean?.Outer.Degrees > StructuredMeshQuality.OuterTiltWarningDegrees;
     public static bool CornerPast(CfdCellLean? lean) => lean?.Corner.Degrees > StructuredMeshQuality.CornerTiltWarningDegrees;
     public static bool Past(CfdCellLean? lean) => OuterPast(lean) || CornerPast(lean);
@@ -52,6 +55,8 @@ public static class MeshCardCopy
     public const string LeanNotMeasured = "The lean of the cells was not measured."; // COPY-2809
     public const string WingletSolved = "No winglet has been solved yet: forces not verified."; // COPY-2810
     public const string HeldReason = "The mesh passed its checks, but it is a winglet whose cells lean past the warning, or whose lean was not measured. No winglet has been solved yet, so it was not solved."; // COPY-2811
+    public const string WingletForces = "The forces of a winglet are not verified."; // COPY-2950
+    public const string Waived = "The app holds this winglet before the solve. The hold was waived once, for a watched solve outside the app."; // COPY-2951
     public const string PlaceNotRecorded = "Place not recorded."; // COPY-2812
     public const string WallFailedAfter = "The distance of the first cell from the wall failed its check after the solve."; // COPY-2928
 
@@ -154,12 +159,16 @@ public static class MeshCardCopy
         if (!choice.ProvenForClass)
             notes.Add(run.FoilClass is { } foil ? $"{MesherName(choice.Mesher)} is {NotProvenClause}: {ClassName(foil.Class).ToLowerInvariant()}." : ClassNotRecorded); // COPY-2838
         bool solved = run.Events.Any(e => e.State == CfdRunState.Solving);
-        if (solved && run.FoilClass is { } winglet && FoilClassRule.IsWinglet(winglet)) notes.Add(WingletSolved);
+        if (solved && run.FoilClass is { } winglet && FoilClassRule.IsWinglet(winglet)) notes.Add(Converged(run) ? WingletForces : WingletSolved);
         if (CellLeanRule.Past(run.CellLean)) notes.Add(Lean(run.CellLean!));
         if (solved && CellLeanRule.NotMeasured(run.CellLean)) notes.Add(LeanNotMeasured);
         if (WallFailed(run)) notes.Add(WallFailedAfter);
         return notes;
     }
+
+    /// <summary>A winglet that converged cannot say of itself that none was ever solved.</summary>
+    private static bool Converged(CfdRunRecord run) =>
+        CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, run.CurrentState == CfdRunState.Completed, run.MeshGate) is not null;
 
     /// <summary>The same sentences behind a figure or a label on one line: empty where there is nothing to say.</summary>
     public static string Clause(CfdRunRecord run) => string.Concat(Notes(run).Select(n => " · " + n.TrimEnd('.')));

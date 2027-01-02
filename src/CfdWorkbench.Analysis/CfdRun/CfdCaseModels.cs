@@ -27,6 +27,10 @@ public static class CfdCaseModels
     /// <summary>The 2D case's iteration cap: endTime. 'Converged' needs the stop rule (OpenFoamCaseEmitter.BuildStopRule) to end it before this.</summary>
     public const int SectionMaxIterations = 6000;
 
+    /// <summary>The app's own iteration cap of a wing and its two half-band caps: the defaults of <see cref="TypedCaseModel"/>, which a check compares.</summary>
+    public const int WingMaxIterations = 2000;
+    internal const double ClHalfBand = 1e-3, CdHalfBand = 2e-4;
+
     /// <summary>
     /// The 2D case's mesh as built (CFD lens, pre-run review): the C-grid's wall-normal growth (SectionCase.NormalGrowth), and a
     /// first-cell centre of 1.4 um (first layer 2.8 um) so y+ max stays below 1 (run ee51b577 at 1.75 um measured 1.155; p95
@@ -132,6 +136,35 @@ public static class CfdCaseModels
             Mesh = resolvedMesh,
             WallTreatment = wallTreatment
         };
+    }
+
+    /// <summary>What <paramref name="model"/> has in place of the app's own settings at its point; null when nothing. A 3D wing on another mesher has no settings of the app to differ from.</summary>
+    public static CfdRunSettings? SettingsOf(TypedCaseModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var mesh = model.EffectiveMesh;
+        bool section = model.Section is not null, structured = mesh.Mesher == MeshGenerator.Structured;
+        double cell = section ? SectionMesh.FirstLayerHeightMeters : structured ? StructuredWingMesh.FirstLayerHeightFor(model.Op.Speed, model.Water.Nu, model.Op.AlphaDeg) : mesh.FirstLayerHeightMeters;
+        double vertical = (section ? SectionDomain : new DomainExtents()).VerticalChords;
+        var given = new CfdRunSettings(
+            model.MaxIterations == (section ? SectionMaxIterations : WingMaxIterations) ? null : model.MaxIterations,
+            mesh.FirstLayerHeightMeters == cell ? null : mesh.FirstLayerHeightMeters,
+            mesh.Study,
+            model.EffectiveDomain.VerticalChords == vertical ? null : model.EffectiveDomain.VerticalChords,
+            model.ClHalfBandCap == ClHalfBand ? null : model.ClHalfBandCap,
+            model.CdHalfBandCap == CdHalfBand ? null : model.CdHalfBandCap);
+        return given == new CfdRunSettings() ? null : given;
+    }
+
+    /// <summary>The case with the settings that a person gave, or that a run on record had.</summary>
+    public static TypedCaseModel With(TypedCaseModel model, CfdRunSettings? given)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (given is null) return model;
+        if (given.FirstCellMeters is { } cell) model = model with { Mesh = model.EffectiveMesh with { FirstLayerHeightMeters = cell } };
+        if (given.Study is { } study) model = model with { Mesh = model.EffectiveMesh with { Study = study } };
+        if (given.VerticalChords is { } vertical) model = model with { Domain = model.EffectiveDomain with { VerticalChords = vertical } };
+        return model with { MaxIterations = given.MaxIterations ?? model.MaxIterations, ClHalfBandCap = given.ClHalfBandCap ?? model.ClHalfBandCap, CdHalfBandCap = given.CdHalfBandCap ?? model.CdHalfBandCap };
     }
 
     private static WingBounds BoundsOf(StlExportResult stl)

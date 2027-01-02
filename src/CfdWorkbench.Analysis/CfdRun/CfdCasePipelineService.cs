@@ -40,6 +40,9 @@ public sealed class CfdCasePipelineService
     private CfdMeshChoice? meshChoice;
     private CfdCellLean? cellLean;
 
+    /// <summary>Ruling 459 D3: one leaning winglet is solved, watched, outside the app, to lift or confirm the hold. Nothing of the app sets it; the tool of the campaign in Azure does.</summary>
+    internal bool SolvesHeldWinglet { get; init; }
+
     /// <summary>The person named the mesher of this run themselves, as with <c>--mesher</c>; the record then says so.</summary>
     public bool MesherNamed { get; init; }
 
@@ -222,8 +225,9 @@ public sealed class CfdCasePipelineService
         TimeSpan? cancelBoundedWait = null,
         CfdRunStartNote? startNote = null,
         CancellationToken ct = default,
-        SquaredTipConsent? squaredTip = null) =>
-        LoggedAsync(() => ExecuteRunAsync(model, capability, experimentId, caseIndex, priorRunId, meshGateOptions, cancelBoundedWait, startNote, squaredTip, ct));
+        SquaredTipConsent? squaredTip = null,
+        string? runId = null) =>
+        LoggedAsync(() => ExecuteRunAsync(model, capability, experimentId, caseIndex, priorRunId, meshGateOptions, cancelBoundedWait, startNote, squaredTip, runId ?? Guid.NewGuid().ToString("D"), ct));
 
     /// <summary>
     /// Runs <paramref name="run"/>, then writes the last line of its log and lets the log go. A run that ended without a sealed record was cut
@@ -320,6 +324,9 @@ public sealed class CfdCasePipelineService
         }
     }
 
+    /// <summary>The time of a step: by this computer's clock, or, for a step that ran elsewhere, as it was measured there.</summary>
+    private double WallMs(Stopwatch watch, SubstrateProcessResult step) => substrate.Execution is null ? watch.Elapsed.TotalMilliseconds : step.DurationMs;
+
     private Task<SubstrateProcessResult> StepAsync(string name, SubstrateStepRequest request, CancellationToken ct)
     {
         (lastStep, scanAfterLastStep) = (name, null);
@@ -336,6 +343,7 @@ public sealed class CfdCasePipelineService
         TimeSpan? cancelBoundedWait,
         CfdRunStartNote? startNote,
         SquaredTipConsent? squaredTip,
+        string runId,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -343,7 +351,6 @@ public sealed class CfdCasePipelineService
         model.ValidateInputs();
 
         using var awake = StayAwake.Hold("A CFD run is in progress");
-        string runId = Guid.NewGuid().ToString("D");
         string caseModelHash = model.ComputeCaseModelHash();
         string runKey = model.ComputeCaseKey();
         string meshHash = model.ComputeMeshHash();
@@ -499,7 +506,7 @@ public sealed class CfdCasePipelineService
         }
 
         // The start line is on disk before the first step starts (Ruling 377; Ruling 414 exempts the core count above).
-        if (await StartRunLogAsync(stage.CaseDirectory, held: null, runId, model) is { } notStarted)
+        if (substrate.DistroName is not null && await StartRunLogAsync(stage.CaseDirectory, held: null, runId, model) is { } notStarted)
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), CfdRunLog.StartRecordCode, notStarted);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
@@ -515,6 +522,7 @@ public sealed class CfdCasePipelineService
             new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh, RootChordMeters: gateChord),
             ct);
         meshWatch.Stop();
+        double meshMs = WallMs(meshWatch, meshStep);
         lastMeshStep = meshStep;
         cellLean = meshStep.CellLean;
 
@@ -523,7 +531,7 @@ public sealed class CfdCasePipelineService
             var cancelRes = await ExecuteCancelEscalationAsync(runKey, waitCap, stop);
             events = CfdRunStateMachine.TransitionToCancelled(events, clock.GetUtcNow(), "Cancelled during meshing." + Unconfirmed(cancelRes));
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshMs, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], cancelRes);
         }
         if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
@@ -534,7 +542,7 @@ public sealed class CfdCasePipelineService
                     ? string.Format(CultureInfo.InvariantCulture, MeshTimeLimitFormat, meshStep.DurationMs / 6e4)
                     : string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode))) + Unconfirmed(killed));
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshMs, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], killed);
         }
 
@@ -553,7 +561,7 @@ public sealed class CfdCasePipelineService
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), meshBanner.CauseCode ?? "smoke.banner", meshBanner.Reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshMs, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
         }
 
@@ -562,11 +570,11 @@ public sealed class CfdCasePipelineService
         Report(CfdRunState.MeshGate);
         if (meshStep.ObservedMeshMetrics is not { } observedMetrics)
         {
-            session.RecordCfdEvent("mesh.generate", "failed", meshWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
+            session.RecordCfdEvent("mesh.generate", "failed", meshMs, new CfdTelemetry
             {
                 RunKey12 = runKey[..12],
                 Backend = model.BackendPin.Backend,
-                DurationMs = meshWatch.Elapsed.TotalMilliseconds,
+                DurationMs = meshMs,
                 GateOutcome = "failed"
             });
             events = CfdRunStateMachine.TransitionToFailed(
@@ -575,18 +583,18 @@ public sealed class CfdCasePipelineService
                 "MESH-GATE-FAIL",
                 "Mesh quality metrics were not observed; cannot proceed to Solving.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshMs, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
         }
 
         var preSolveOpts = (meshGateOptions ?? new MeshGateOptions(model.WallTreatment)) with { FieldIsStationary = false };
         var meshGate = MeshGateEvaluator.WithPlaces(MeshGateEvaluator.EvaluateMeshGate(observedMetrics, preSolveOpts), meshStep.MeshPlaces);
 
-        session.RecordCfdEvent("mesh.generate", meshGate.Passed ? "passed" : "failed", meshWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
+        session.RecordCfdEvent("mesh.generate", meshGate.Passed ? "passed" : "failed", meshMs, new CfdTelemetry
         {
             RunKey12 = runKey[..12],
             Backend = model.BackendPin.Backend,
-            DurationMs = meshWatch.Elapsed.TotalMilliseconds,
+            DurationMs = meshMs,
             GateOutcome = meshGate.Passed ? (meshGate.IsScreenOnly ? "screen-only" : "passed") : "failed",
             MaxNonOrthoDeg = meshGate.MaxNonOrthogonalityDeg,
             LayerCoverage20Pct = meshGate.LayerCoverage20PlusFraction * 100.0
@@ -597,12 +605,15 @@ public sealed class CfdCasePipelineService
             string summaryMsg = string.Join("; ", meshGate.Failures.Select(f => f.Message));
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "MESH-GATE-FAIL", summaryMsg);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                meshGate, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                meshGate, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshMs, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
         }
 
-        // 4b. A winglet whose cells lean past the warning, or whose lean was not read, is not solved (Ruling 457 D5). There is no way round it.
-        if (model.Section is null && CellLeanRule.Holds(foilClass, cellLean))
+        // 4b. A winglet whose cells lean past the warning, or whose lean was not read, is not solved (Ruling 457 D5). The app has no way round it.
+        bool held = model.Section is null && CellLeanRule.Holds(foilClass, cellLean);
+        if (held && SolvesHeldWinglet)   // the mesh gate of the record says that its hold was waived, and by how much its cells lean
+            events = [.. events.SkipLast(1), events[^1] with { Code = CellLeanRule.WaivedCode, Reason = MeshCardCopy.Waived + " " + (CellLeanRule.Past(cellLean) ? MeshCardCopy.Lean(cellLean!) : MeshCardCopy.LeanNotMeasured) }];
+        else if (held)
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
@@ -777,7 +788,7 @@ public sealed class CfdCasePipelineService
         var solveStep = await solving;
         solveWatch.Stop();
 
-        var resources = new CfdRunResources(cells, solveStep.Ranks, solveWatch.Elapsed.TotalMilliseconds, solveStep.CpuSeconds, solveStep.PeakRssBytes);
+        var resources = new CfdRunResources(cells, solveStep.Ranks, WallMs(solveWatch, solveStep), solveStep.CpuSeconds, solveStep.PeakRssBytes);
 
         if (solveStep.Cancelled || ct.IsCancellationRequested)
         {
@@ -821,7 +832,7 @@ public sealed class CfdCasePipelineService
         if (solveStep.ExitCode != 0)
         {
             string reason = solveStep.TimedOut
-                ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.") + Unconfirmed(killed)
+                ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.") + (solveStep.FailureReason is { Length: > 0 } more ? " " + more : "") + Unconfirmed(killed)
                 : solveStep.FailureReason is { Length: > 0 } named ? named : string.Format(CultureInfo.InvariantCulture, SolveExitFormat, solveStep.ExitCode);
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
@@ -1035,7 +1046,7 @@ public sealed class CfdCasePipelineService
             runId, priorRunId, experimentId, caseIndex, runKey, "", caseModelHash, meshHash,
             model.BackendPin, model.Inputs, model.Water, model.Op, model.Reference,
             meshGate, residualSummary, resources, checkpoint, events, model.Section?.Summary, shapeDeviation,
-            CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher), foilClass, meshChoice, cellLean));
+            CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher), foilClass, meshChoice, cellLean, Execution: substrate.Execution, Settings: CfdCaseModels.SettingsOf(model)));
 
         sealedRun = record;
         session.RecordCfdRun(record);

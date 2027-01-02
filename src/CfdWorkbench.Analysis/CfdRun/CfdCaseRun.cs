@@ -18,17 +18,18 @@ public static class CfdCaseRun
 
     /// <summary>
     /// The case of the accepted revision: a new run takes <paramref name="kind"/> (the section case is the root station) and the
-    /// given conditions; a Retry (<paramref name="priorRun"/>) keeps the prior run's case, station, operating point and water, and
+    /// given conditions; a Retry (<paramref name="priorRun"/>) keeps the prior run's case, station, operating point, water and given settings, and
     /// is refused when the foil, the mesh or the stop limits have changed, so that the case's key is no longer the prior run's.
     /// </summary>
-    public static TypedCaseModel Model(AuthoringSession session, CfdCaseKind kind, OperatingPoint op, WaterRecord water, CfdRunRecord? priorRun = null)
+    public static TypedCaseModel Model(AuthoringSession session, CfdCaseKind kind, OperatingPoint op, WaterRecord water, CfdRunRecord? priorRun = null, CfdRunSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (priorRun is null) return kind == CfdCaseKind.Wing ? CfdCaseModels.WingRun(session, op, water) : CfdCaseModels.Section(session, 0, op, water);
+        if (priorRun is null) return CfdCaseModels.With(kind == CfdCaseKind.Wing ? CfdCaseModels.WingRun(session, op, water) : CfdCaseModels.Section(session, 0, op, water), settings);
         var etas = session.InspectAccepted().Authored.Assignments.Select(a => a.Eta).ToArray();
         var model = priorRun.Section is { } prior
             ? CfdCaseModels.Section(session, StationNames.Resolve(prior.Station, etas) ?? 0, priorRun.Op, priorRun.Water)
             : CfdCaseModels.WingRun(session, priorRun.Op, priorRun.Water);
+        model = CfdCaseModels.With(model, priorRun.Settings);
         if (model.ComputeCaseKey() == priorRun.RunKey) return model;
         if (priorRun.Section is null)
         {

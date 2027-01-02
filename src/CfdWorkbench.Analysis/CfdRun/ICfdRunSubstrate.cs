@@ -11,7 +11,8 @@ using CfdWorkbench.Core.SolverSetup;
 namespace CfdWorkbench.Analysis.CfdRun;
 
 /// <summary>The steps a substrate runs. <see cref="SampleFlow"/> samples a converged wing run's velocity (<see cref="FlowFieldSampling"/>).</summary>
-public enum SubstrateStepKind { Mesh, CheckMesh, Solve, SampleFlow }
+/// <summary><c>Rebuild</c> puts the last written time of a parallel solve that was stopped together again (reconstructPar); only the node in Azure asks for it, after its deadline.</summary>
+public enum SubstrateStepKind { Mesh, CheckMesh, Solve, SampleFlow, Rebuild }
 
 public sealed record SubstrateStageResult(
     bool Succeeded,
@@ -119,6 +120,9 @@ public interface ICfdRunSubstrate
 
     /// <summary>The folder under which only one run may go on (FR-212); null for a substrate that solves nothing.</summary>
     string? RunsRoot => null;
+
+    /// <summary>Where the steps ran, when that was not this computer; the row keeps it, and the steps' own times count. Null for a local run.</summary>
+    CfdExecution? Execution => null;
 }
 
 /// <summary>
@@ -143,18 +147,24 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     private readonly string appDataRoot;
     private readonly string activationPathOrDistro;
     private readonly string runsRoot;
+    private readonly bool insideLinux;
     /// <summary>The runs whose stopped step already took a TERM, so the cancel that follows goes on to the wait and the scan.</summary>
     private readonly ConcurrentDictionary<string, bool> termTaken = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (TypedCaseModel Model, string? FoilHash)> staged = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, StagedCase> staged = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the files of a case folder must be. <paramref name="Dictionary"/> is there only for one of the product's own meshers; <paramref name="Model"/> is missing for a wing that another computer built.</summary>
+    private sealed record StagedCase(TypedCaseModel? Model, string? Dictionary, string? FoilHash);
 
     public LocalCfdRunSubstrate(
         string appDataRoot,
         IProcessRunner? processRunner = null,
         SetupOs? hostOs = null,
         string? activationPathOrDistro = null,
-        string? runsRoot = null)
+        string? runsRoot = null,
+        bool insideLinux = false)
     {
         this.appDataRoot = appDataRoot;
+        this.insideLinux = insideLinux;   // the computer of a burst run: the steps start with no distro around them
         this.runsRoot = runsRoot ?? appDataRoot;
         // In an armed test harness with no live opt-in, the real runner refuses every process (RealSolverGuard, Ruling 345 item 6).
         this.processRunner = processRunner ?? RealSolverGuard.Runner();
@@ -182,7 +192,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), Encoding.UTF8.GetBytes(content));
         foreach (var (relPath, bytes) in binaryFiles)
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), bytes);
-        staged[Path.GetFullPath(prepared.RunDirectory)] = (model, binaryFiles.TryGetValue(StructuredCase.FoilPath, out byte[]? wing) ? Identity.Blake3(wing) : null);
+        staged[Path.GetFullPath(prepared.RunDirectory)] = new StagedCase(model, StructuredCase.Meshes(model.EffectiveMesh.Mesher) ? StructuredCase.BuildDict(model) : null,
+            binaryFiles.TryGetValue(StructuredCase.FoilPath, out byte[]? wing) ? Identity.Blake3(wing) : null);
 
         string manifestPath = Path.Combine(prepared.RunDirectory, "cfdw-manifest.json");
         string manifestHash = CfdOutputHarvester.ComputeFileBlake3(manifestPath);
@@ -192,6 +203,17 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             HomeDirectory: prepared.HomeDirectory,
             ControlDictPath: prepared.ControlDictPath,
             ManifestHash: manifestHash));
+    }
+
+    /// <summary>
+    /// For the computer of a burst run alone, which gets its case as files: the wing of <paramref name="caseDirectory"/> is this dictionary and this foil. The
+    /// caller read both, and compared every file of the case with its size and SHA-256 in the sealed request, before it calls this. The mesh step still holds
+    /// the files of the folder against them. A folder that is there is no reason to call it, and no other program may.
+    /// </summary>
+    internal void TakeVerifiedWing(string caseDirectory, byte[] dictionary, byte[] foil)
+    {
+        if (!insideLinux || !staged.TryAdd(Path.GetFullPath(caseDirectory), new StagedCase(null, Encoding.UTF8.GetString(dictionary), Identity.Blake3(foil))))
+            throw new InvalidOperationException("A verified wing is taken once, and on the computer of a burst run alone.");
     }
 
     public async Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
@@ -210,6 +232,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                 SubstrateStepKind.Mesh => await MeshAsync(request, ct).ConfigureAwait(false),
                 SubstrateStepKind.CheckMesh => await CheckMeshAsync(request, [], ct).ConfigureAwait(false),
                 SubstrateStepKind.SampleFlow => await SampleFlowAsync(request, ct).ConfigureAwait(false),
+                SubstrateStepKind.Rebuild => await RunAppAsync(request, OpenFoamApp.ReconstructPar, ["-latestTime"], ct).ConfigureAwait(false),
                 _ => File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DecomposeParDictPath))
                     ? await ParallelSolveAsync(request, ct).ConfigureAwait(false)
                     : await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, ct).ConfigureAwait(false)
@@ -235,9 +258,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
         // Whether one of the product's own meshers runs is the staged case's word, never the folder's: a file put there would name another mesher under this run's key.
-        var (model, foilHash) = staged.TryGetValue(Path.GetFullPath(request.CaseDirectory), out var known) ? known : default;
-        if (model is not null && StructuredCase.Meshes(model.EffectiveMesh.Mesher))
-            return await StructuredMeshAsync(request, model, foilHash, ct).ConfigureAwait(false);
+        if (staged.TryGetValue(Path.GetFullPath(request.CaseDirectory), out var known) && known.Dictionary is { } dictionary)
+            return await StructuredMeshAsync(request, dictionary, known.FoilHash, ct).ConfigureAwait(false);
         if (File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DictPath)))
             return new SubstrateProcessResult(1, "", FileChanged(StructuredCase.DictPath), false, false, 0, FailureReason: FileChanged(StructuredCase.DictPath), FailureCode: FileChangedCode);
         if (File.Exists(Path.Combine(request.CaseDirectory, GmshCase.GeoPath)))
@@ -332,7 +354,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// against what was staged: the key, the measured wall and the record belong to that case, so no mesh of another is made. The clock's limit is that of
     /// an app. Memory has no limit, since the mesh is made inside this program and .NET sets none for a part of one; the apps have none either. A lack of it is told in words.
     /// </summary>
-    private async Task<SubstrateProcessResult> StructuredMeshAsync(SubstrateStepRequest request, TypedCaseModel model, string? foilHash, CancellationToken stop)
+    private async Task<SubstrateProcessResult> StructuredMeshAsync(SubstrateStepRequest request, string dictionary, string? foilHash, CancellationToken stop)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(request.Timeout ?? StepTimeout);
@@ -343,7 +365,6 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         MeshReading read;
         try
         {
-            string dictionary = StructuredCase.BuildDict(model);
             if (ReadStaged(dir, StructuredCase.DictPath) is not { } written || !written.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(dictionary)))
                 throw new ContractError(FileChangedCode, FileChanged(StructuredCase.DictPath));
             if (ReadStaged(dir, StructuredCase.FoilPath) is not { } source || Identity.Blake3(source) != foilHash)
@@ -507,7 +528,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         return await Task.Run(() => Measure(request.CaseDirectory, combined, summary, request.RootChordMeters), ct).WaitAsync(ct).ConfigureAwait(false);
     }
 
-    private static SubstrateProcessResult Measure(string dir, SubstrateProcessResult combined, CheckMeshSummary summary, double? rootChord)
+    internal static SubstrateProcessResult Measure(string dir, SubstrateProcessResult combined, CheckMeshSummary summary, double? rootChord)
     {
         // Streamed from disk: read whole into strings, the 11.6 M-cell faces file (1.23 GB) threw an OverflowException (FR-074).
         PolyMeshData? poly = ReadPolyMesh(Path.Combine(dir, "constant", "polyMesh"));
@@ -597,7 +618,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             stepArgs.Add("-case");
             stepArgs.Add(SolverLauncherPolicy.ToWslPath(request.CaseDirectory));
         }
-        var cmd = SolverLauncherPolicy.BuildArgv(hostOs, activationPathOrDistro, app, stepArgs, wslHome, measurePeakRss: true);
+        var cmd = insideLinux
+            ? SolverLauncherPolicy.InsideLinux(SolverLauncherPolicy.BuildArgv(SetupOs.Windows, activationPathOrDistro, app, stepArgs, wslHome ?? request.HomeDirectory, measurePeakRss: true))
+            : SolverLauncherPolicy.BuildArgv(hostOs, activationPathOrDistro, app, stepArgs, wslHome, measurePeakRss: true);
         string log = "log." + (logName ?? SolverLauncherPolicy.BinaryName(app));
         var res = await RunStoppableAsync(request.RunKey, new ProcessRunRequest(
             cmd.Executable, cmd.Arguments, request.CaseDirectory, CleanEnvironment(request.HomeDirectory),
@@ -799,8 +822,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     {
         if (!HasMadePolyMesh(caseDirectory)) return;
         string recordPath = Path.Combine(caseDirectory, CfdCaseIdentity.FileName);
-        CfdCaseIdentity? identity = staged.TryGetValue(Path.GetFullPath(caseDirectory), out var known)
-            ? CfdCaseIdentity.Of(backend, known.Model, routeMade)
+        CfdCaseIdentity? identity = staged.TryGetValue(Path.GetFullPath(caseDirectory), out var known) && known.Model is { } model
+            ? CfdCaseIdentity.Of(backend, model, routeMade)
             : CfdCaseIdentity.Parse(ReadIfExists(caseDirectory, CfdCaseIdentity.FileName) ?? "") is { } prior
                 ? prior with { Route = routeMade }
                 : null;

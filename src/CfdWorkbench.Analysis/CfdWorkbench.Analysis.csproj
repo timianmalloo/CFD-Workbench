@@ -11,6 +11,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="CfdWorkbench.Analysis.Tests" />
     <InternalsVisibleTo Include="CfdWorkbench.Desktop.Tests" />
+    <InternalsVisibleTo Include="CfdWorkbench.Azure" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="NeuralFoil/weights.bin" LogicalName="CfdWorkbench.Analysis.NeuralFoil.weights.bin" />
