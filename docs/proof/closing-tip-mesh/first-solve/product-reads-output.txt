@@ -1,0 +1,33 @@
+== layers, as the gate counts them
+growth p95 1.1972 (limit 1.2), largest 1.20; 20 layers on 0.9694 (limit 0.95), 10 on 1.0000, least 13
+[8 s]
+== lean of the cells
+outer tilt 40.1 (warning 35), corner tilt 52.2 (warning 30)
+angle 52.8, weight 0.147, skewness 0.85, aspect 887, bad tets 0, not numbers 0
+[17 s]
+== mesh gate before the solve
+PASSED branch wall-resolved, evaluator 5, angle 52.8, skewness 2.02, weight 0.147, y+ p95 , y+ max , failed checks Cells with small determinant (< 0.001)
+upstream 12.00 chords, downstream 24.00; growth p95 1.197; 20 layers on 0.9694, 10 on 1.0000
+  RegionLayerCoverage { Region = leading-edge, MinLayers = 25, FractionAtLeast20 = 1, FractionAtLeast10 = 1, Faces = 10176 }
+  RegionLayerCoverage { Region = trailing-edge, MinLayers = 15, FractionAtLeast20 = 0.9887669801462905, FractionAtLeast10 = 1, Faces = 19140 }
+  RegionLayerCoverage { Region = tip, MinLayers = 13, FractionAtLeast20 = 0.7368938401048493, FractionAtLeast10 = 1, Faces = 9156 }
+  RegionLayerCoverage { Region = root, MinLayers = 21, FractionAtLeast20 = 1, FractionAtLeast10 = 1, Faces = 1640 }
+geometry WingGeometryDeviation { PatchAreaSquareMeters = 0.08174430187819959, ExpectedAreaSquareMeters = 0.08172515681686902, AreaDeviationFraction = 0.00023426154291100796, MaxAxisDeviationMeters = 1.02544E-06 }
+[32 s]
+== harvest, and the gate after the solve
+time 1057, files 7; ResidualSummary { MaxInitialResidualRatio = 4.7153588E-06, ClWindowMean = 0.4600301189849999, CdWindowMean = 0.018928133195000002, CmWindowMean = -0.26301740229999987, ClHalfBandUi = 3.05200000000061E-05, CdHalfBandUi = 3.085499999996161E-07, ClHalfBandCap = 0.001, CdHalfBandCap = 0.0002, AveragingWindowIterations = 200, TurbulenceBoundingCountInWindow = 0, RanToIterationLimit = False, CriterionMe
+PASSED branch wall-resolved, evaluator 5, angle 52.8, skewness 2.02, weight 0.147, y+ p95 0.549, y+ max 1.810, failed checks Cells with small determinant (< 0.001)
+[33 s]
+== boxes of the velocity sample
+  Box { Name = near, Origin = (-0.05776150184105, 0, -0.0974264081030244), Span = (1.05668758184105, 0.552125, 0.2310501091214), Points = (145, 75, 31) }
+  Box { Name = tip, Origin = (0.10498972050000001, 0.407056602, -0.024639976382499398), Span = (0.11259104350000002, 0.05196509700000001, 0.034643398000000006), Points = (129, 59, 39) }
+[33 s]
+== flow picture
+samples 1200, Cl 0.46005, Cd 0.018928, y+ p95 0.549, least Cp -1.132, reversal True
+  FlowHotspotPin { PinId = pin-cavitation-1, Kind = cavitation, Title = Lowest cavitation margin, Detail = Peak suction -Cp 0.823 at span 0.98, 1% chord; cavitation number 4.164 leaves margin +3.342; inception near 30.6 kn. More washout may lower the load on the outer wing. At the same lift, the inner wing carries more., Eta = 0.982194883405026, XOverC = 0.007502699241339392, X = 0.090319244, Y = 0.43383548, Z = -0.0
+  FlowHotspotPin { PinId = pin-shear-reversal-1, Kind = shear-reversal, Title = Wall-shear reversal, Detail = Near-wall flow reverses near the trailing edge between span 0.00 and 0.98; lowest wall shear -40.38 Pa at 100% chord. More washout may lower the load on the outer wing. At the same lift, the inner wing carries more., Eta = 0.9788787638668781, XOverC = 1, X = 0.11216895, Y = 0.43237075, Z = -0.033231979, Value
+  FlowHotspotPin { PinId = pin-yplus-excursion-1, Kind = yplus-excursion, Title = Wall resolution above target, Detail = y+ reaches 1.81 (wall treatment not recorded) at span 1.00, 70% chord, above the 1.0 target. This is the mesh's, not a fault in the foil: the near-wall mesh needs refining there., Eta = 0.999890468643876, XOverC = 0.7001614107562252, X = 0.10544818, Y = 0.44165162, Z = -0.035567418, Value = 1.80984
+  slice 0: FlowSectionSlice { Eta = 0, SpanMeters = 0, ChordMeters = 0.11528338606257199, ProfileId = cfdw-surf-118, UpperSamples = System.Collections.Generic.List`1[CfdWorkbench.Core.Studio.FlowSurfaceSample], LowerSamples = System.Collections.Generic.List`1[CfdWorkbench.Core.Studio.FlowSurfaceSample], MinCp = -0.8180799007210333, MinVCritKnots = 30.700338488178588, MinCfX = 6.172361838008317E-05, HasShearReversal =
+  slice 0.38: FlowSectionSlice { Eta = 0.38, SpanMeters = 0.167846, ChordMeters = 0.1066351728781248, ProfileId = cfdw-surf-105, UpperSamples = System.Collections.Generic.List`1[CfdWorkbench.Core.Studio.FlowSurfaceSample], LowerSamples = System.Collections.Generic.List`1[CfdWorkbench.Core.Studio.FlowSurfaceSample], MinCp = -0.7695719823189276, MinVCritKnots = 31.65311103184931, MinCfX = 0.0018953526474522826, HasShea
+  slice 0.85: FlowSectionSlice { Eta = 0.85, SpanMeters = 0.375445, ChordMeters = 0.06329811602458549, ProfileId = cfdw-tip-ramp-084, UpperSamples = System.Collections.Generic.List`1[CfdWorkbench.Core.Studio.FlowSurfaceSample], LowerSamples = System.Collections.Generic.List`1[CfdWorkbench.Core.Studio.FlowSurfaceSample], MinCp = -0.6304978666672879, MinVCritKnots = 34.970288440651174, MinCfX = 0.0024581468371963067, H
+[35 s]

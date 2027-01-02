@@ -13,7 +13,7 @@ links:
 review-by: "2027-03-31"
 summary: >-
   The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the
-  mesh gate reads from checkMesh. Ordinary wings with a cut tip fail. No solve was made, so nothing here speaks of forces or y+.
+  mesh gate reads from checkMesh. Ordinary wings with a cut tip fail. The one solve made since is in first-solve/README.md.
 ---
 
 # The volume, the wake and the result of the spike
@@ -235,6 +235,8 @@ that turns over some millimetres. The gate was not asked for the present mesher'
 The four cut-tip wings were run again with the new edges: `SweptInflectedSurf-today` has 60 bad face tets where it had 79, and Bell, Tapered and Elliptical still have thousands of inverted cells.
 
 ### 13.4 The first solve: prepared, not run
+
+> **It has run since** (1 to 2 January 2027): [first-solve/README.md](first-solve/README.md). This section is as it was written before.
 
 The drawn wing without gull, 7 m/s, 3 degrees, salt water at 15 C, first cell 1.40 um, the product's default bands (Cl 1e-3, Cd 2e-4), at most 4000 iterations. Files in `first-solve/`.
 
