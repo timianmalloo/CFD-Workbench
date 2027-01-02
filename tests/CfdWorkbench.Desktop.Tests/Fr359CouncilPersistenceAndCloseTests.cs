@@ -786,7 +786,6 @@ public static class Fr359CouncilPersistenceAndCloseTests
                 // Immediately after stopping (< 2 s), because Stage 1 completed results were sealed into StudioSessionRecord,
                 // MayReplaceAsync must present the Unsaved dialog so nothing paid for is silently discarded!
                 var unsavedModal = WaitForSingleModal(win, "unsaved prompt after stopping paid council");
-                stopWatch.Stop();
                 Require(ctrl.IsDirty && win.StudioView.ActiveWingCouncil is not null,
                     "Stopped council must leave completed Stage 1 report in memory and mark project dirty.");
 
