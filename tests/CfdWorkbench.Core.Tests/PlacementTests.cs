@@ -130,8 +130,13 @@ internal static class PlacementTests
         }
         // Radians to degrees is the inverse and places nothing. The named exceptions: the smooth-row angle tolerance
         // (Geometry.cs), the Plan's handle-angle readout (PlanCanvas.cs), and the Properties handle-angle readout and
-        // its typed "rad" unit (PropertiesView.cs). No to-radians spelling exists outside Placement.cs.
+        // its typed "rad" unit (PropertiesView.cs). Two more stand in one file, one each way: the closing-tip mesher's
+        // (ClosingTipSurface.cs). The mesh that was solved on 2 January 2027 is held by hash, and the shared constant changes its
+        // last digits. No point of the drawing is placed by them (ClosingTip_ReadsTheDrawing_AsItIsPlaced). No other to-radians
+        // spelling exists outside Placement.cs.
         Equal(string.Join("; ",
+                "CfdWorkbench.Core/CfdRun/ClosingTipSurface.cs: 180 / Math.PI",
+                "CfdWorkbench.Core/CfdRun/ClosingTipSurface.cs: Math.PI / 180",
                 "CfdWorkbench.Core/Geometry.cs: 180 / Math.PI",
                 "CfdWorkbench.Desktop/PlanCanvas.cs: 180 / Math.PI",
                 "CfdWorkbench.Desktop/PropertiesView.cs: 180 / Math.PI",

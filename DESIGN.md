@@ -1918,6 +1918,8 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2932 | The foil could not be classified, so nobody knows which mesher fits it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `CfdCasePipelineService.cs`) |
 | COPY-2933 | Notes — proposed — m1, 2027-01-02 (FR-374, FR-375: the qualification column of Plotted values; `StudioCopy.cs`) |
 | COPY-2934 | The mesh is not proven. — proposed — j26-merge, 2027-01-02 (the card of an SU2 run whose meshed wing is not the drawing; `MeshCard.cs`) |
+| COPY-3040 | No mesh was made: {0} in the run's folder is not the file this run wrote. It was changed, replaced or deleted after the start. Start the run again and leave its folder alone. — proposed — m2-slice4, 2027-01-02 (FR-376: the mesh step of both of our meshers, `CFD-MESH-DICT`; `ICfdRunSubstrate.cs`) |
+| COPY-3041 | No mesh was made: this computer had too little free memory for it. Close other programs, then start the run again. — proposed — m2-slice4, 2027-01-02 (FR-376: the mesh step of both of our meshers; `ICfdRunSubstrate.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |
