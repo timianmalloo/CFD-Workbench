@@ -92,6 +92,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/edit straighten", "/edit straighten 85% --rail trailing", "Straighten leading or trailing rail toward linear taper"),
         new("/edit ar", "/edit ar 8.8", "Rescale aspect ratio"),
         new("/edit dihedral", "/edit dihedral moustache", "Raise the inner wing and droop the tips"),
+        new("/edit height", "/edit height 50% +2%, 75% -1%, tip 0", "Set the heights along the half span: crests, troughs and the tip"),
         new("/edit area", "/edit area 830cm2", "Rescale projected wing area"),
         new("/edit span", "/edit span 920mm", "Rescale wing span"),
         new("/tweak", "/tweak sweep +2deg --rail leading", "Quick delta adjustment to a geometry parameter"),
@@ -2478,7 +2479,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                         CultureInfo.InvariantCulture,
                         $"Synthesized initial wing revision r{revOrd} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
                     : $"Synthesized initial wing revision r{revOrd}.";
-                string cleanReceipt = SanitizeUserText(receipt);
+                string cleanReceipt = SanitizeUserText(receipt + HeightsOfTheOpenWing(candPending.BriefText));
                 AppendStreamEntry("assistant-seed", candPending.BriefText, cleanReceipt, hashTag, canUndo: controller.CanUndo);
                 PersistTurnToEnvelope("assistant-seed", candPending.BriefText, cleanReceipt, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
                 SyncFromController();

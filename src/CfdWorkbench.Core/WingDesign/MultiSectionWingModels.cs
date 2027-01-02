@@ -9,7 +9,9 @@ public enum ArchFamily
     Gull,
     Moustache,
     /// <summary>A gull: the middle rises to a crest, and the tips drop below the root (<see cref="WingArch.GullCrest"/>).</summary>
-    CrestedGull
+    CrestedGull,
+    /// <summary>The heights that the person states (<see cref="WingHeightRequest"/>).</summary>
+    StatedHeights
 }
 
 public enum PlanformOutline
@@ -48,7 +50,11 @@ public sealed record MultiSectionWingSpec(
     string TipStyle = "open",
     double? TipCapRatio = null,
     double? CornerLeMeters = null,
-    double? CornerTeMeters = null);
+    double? CornerTeMeters = null)
+{
+    /// <summary>The stated heights. They win over the arch of the recipe.</summary>
+    public WingHeightRequest? Heights { get; init; }
+}
 
 public sealed record ManufacturingFloorCheck(
     double MinTeThicknessMm,

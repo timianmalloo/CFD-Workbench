@@ -154,7 +154,8 @@ public sealed partial class StudioWorkspaceView
             .Concat(read.Wishes.Any(w => w.Contains("eppler", StringComparison.OrdinalIgnoreCase)) ? [StudioCopy.WingBriefNoEppler] : [])
             .Concat(read.Rounding is not null && read.Wishes.Where(w => RoundedTipWish().IsMatch(w)).ToArray() is { Length: > 0 } rounded ? [StudioCopy.WingBriefRoundedUsed(rounded)] : [])
             .Concat(WingOutlineWords.OutlineIn(words, read.Wishes) is { Count: > 0 } used ? [StudioCopy.WingBriefOutlineUsed(used, OfflineWingStrategist.PlaceOfTheEllipse(brief))] : [])
-            .Concat(WingOutlineWords.GullIn(words, read.Wishes) is { Count: > 0 } gull ? [StudioCopy.WingBriefGullUsed(gull)] : [])
+            .Concat(HeightsRead(words))
+            .Concat(WingHeightRequest.In(words) is null && WingOutlineWords.GullIn(words, read.Wishes) is { Count: > 0 } gull ? [StudioCopy.WingBriefGullUsed(gull)] : [])
             .Concat(read.Wishes.Except(WingOutlineWords.UsedOf(read.Wishes)).Except(WingOutlineWords.GullOf(read.Wishes)).Where(w => read.Rounding is null || !RoundedTipWish().IsMatch(w)).Select(w => WithoutReadParts(w, read)).OfType<string>().ToArray() is { Length: > 0 } unused2 ? [StudioCopy.WingBriefWishes(unused2)] : []).ToArray();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\btips?\b[^.;]*\bround(?:ed)?\b|\bround(?:ed)?\b[^.;]*\btips?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]

@@ -190,6 +190,9 @@ public sealed class OfflineWingStrategist
         if (ownTip) (taper, tipChord) = (ShearedEllipse.TipShare, ShearedEllipse.TipShare * rootChord);
 
         string slug = WingReportModels.SanitizeSlug(title);
+        // The heights that the person states win over the arch of every recipe.
+        var heights = WingHeightRequest.ToBuild(brief.RawUserPrompt);
+        if (heights is not null) archFamily = ArchFamily.StatedHeights;
         MultiSectionWingSpec Spec() => new(
             WingName: title,
             SpanMeters: span,
@@ -205,7 +208,7 @@ public sealed class OfflineWingStrategist
             AllowThinTeOverride: brief.AllowThinTeOverride,
             ThinTeOverrideReason: brief.ThinTeOverrideReason,
             CornerLeMeters: Corner(brief.StatedRounding?.Leading, brief.StatedRounding?.LeadingMinMm),
-            CornerTeMeters: Corner(brief.StatedRounding?.Trailing, brief.StatedRounding?.TrailingMinMm));
+            CornerTeMeters: Corner(brief.StatedRounding?.Trailing, brief.StatedRounding?.TrailingMinMm)) { Heights = heights };
         // A corner without a stated radius takes 30 % of the tip chord, or less where the rails of the outline leave no room for it. A stated one is the least.
         double cornerShare = 0.3;
         double? Corner(bool? asked, double? leastMm) => ownTip ? leastMm / 1000 : asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * tipChord, (leastMm ?? 0) / 1000), 0.48 * tipChord) : null;
@@ -254,7 +257,7 @@ public sealed class OfflineWingStrategist
             RootChordMeters: rootChord,
             TipChordMeters: tipChord,
             SweepQuarterChordDeg: ownTip ? Math.Round(ShearedEllipse.SweepDeg(rootChord, 0.5 * span), 1) : sweepDeg,
-            ArchAngleDeg: archFamily == ArchFamily.CrestedGull ? WingArch.GullAngleDeg : archAngleDeg,
+            ArchAngleDeg: heights?.AngleDeg(0.5 * span) ?? (archFamily == ArchFamily.CrestedGull ? WingArch.GullAngleDeg : archAngleDeg),
             WashoutDeg: effectiveWashoutDeg,
             TeThicknessMm: brief.TeFloorMm,
             ManufacturingProvenance: seeded.ManufacturingProvenance,

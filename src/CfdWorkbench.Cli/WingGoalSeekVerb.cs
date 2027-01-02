@@ -1210,6 +1210,7 @@ internal static class WingGoalSeekVerb
             $"WING BRIEF | {brief.Discipline} | {WaterText(brief)} | Load {brief.LoadN:0.0} N | Depth {brief.DepthM:0.00} m"));
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
             $"Planform: span {brief.MaxSpanM:0.00} m, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, c_root {brief.EstimatedRootChordM * 1e3:0.0} mm, c_tip {brief.EstimatedTipChordM * 1e3:0.0} mm"));
+        if (WingHeightRequest.In(brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights.Reading);
         await output.WriteLineAsync($"Fuselage trim: {brief.FuselageTrimProvenance} | TE floor: {brief.TeFloorMm:0.00} mm");
         await output.WriteLineAsync("  Speed (kn) |   q (Pa) |  sigma | CL_req | Re_root (1e5) | Re_tip (1e5) | Admitted Bounds");
         foreach (var t in brief.OperatingTargets)
@@ -1227,6 +1228,7 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync($"WING STRATEGY | {report.Brief.Discipline} | {WaterText(report.Brief)} | Mode: {report.StrategistMode} ({report.StrategistTier}) | Seed: {report.Seed}");
         if (report.FallbackDisclosed)
             await output.WriteLineAsync($"Offline fallback disclosed: {report.FallbackReason}");
+        if (WingHeightRequest.In(report.Brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights.Reading);
         foreach (var c in report.Candidates)
         {
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
@@ -1238,6 +1240,7 @@ internal static class WingGoalSeekVerb
     private static async Task WriteHumanGoalSeekAsync(TextWriter output, WingGoalSeekReport report)
     {
         await output.WriteLineAsync($"WING GOAL-SEEK | {report.Brief.Discipline} | {WaterText(report.Brief)} | Seed: {report.Seed} | Status: {report.VerificationStatus}");
+        if (WingHeightRequest.In(report.Brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights.Reading);
         await output.WriteLineAsync("Rank | Archetype            | Sections (R/M/T)               | DragN [N2..N4]   | V_crit | Guard");
         foreach (var c in report.Candidates)
         {
@@ -1255,7 +1258,7 @@ internal static class WingGoalSeekVerb
         foreach (var c in report.Candidates)
         {
             await output.WriteLineAsync($"{c.ArchetypeTitle} ({c.CandidateSlug}){(c is { Feasible: true, TakesPartInTheOrder: false } ? ", not ranked" : "")}");
-            await WriteWingLinesAsync(output, c, report.Brief.StatedLimits);
+            await WriteWingLinesAsync(output, c, report.Brief.StatedLimits, report.Brief.RawUserPrompt);
         }
         await output.WriteLineAsync("Each wing is a recipe for your brief, measured. Workbench did not search for a better one.");
         await output.WriteLineAsync("Note: Low-order Tier-2 screening output (Tier2UnverifiedFor3dRans) — 3D RANS verification required.");
@@ -1293,9 +1296,9 @@ internal static class WingGoalSeekVerb
     private static string TipLine(WingTipStrips tips) => string.Create(CultureInfo.InvariantCulture, $"Drag computed, tip strips not judged: {tips.Count} strips, {100 * tips.SpanShare:0.0} % of the span and {100 * tips.AreaShare:0.0} % of the area, are swept past 30 degrees. They hold up to {100 * tips.ProfileDragShare:0.0} % of the profile drag. Their lift and drag are in the totals as computed. A difference smaller than their drag decides nothing.");
 
     /// <summary>What a wing is and what it cannot do: its built size, each stated size that it misses, its gull, its speeds and its tip.</summary>
-    private static async Task WriteWingLinesAsync(TextWriter output, WingGoalSeekCandidateResult c, IReadOnlyList<WingLimit>? limits)
+    private static async Task WriteWingLinesAsync(TextWriter output, WingGoalSeekCandidateResult c, IReadOnlyList<WingLimit>? limits, string? words)
     {
-        foreach (string line in ShapeLines(c)) await output.WriteLineAsync("  " + line);
+        foreach (string line in ShapeLines(c, words)) await output.WriteLineAsync("  " + line);
         foreach (var note in c.SpeedNotes ?? []) await output.WriteLineAsync("  " + UnmetLine(note, c.DragSpeedsKn));
         if (c.NoDragAtLowestStatedKn is { } lowest) await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  Not ranked: no drag at {lowest:0.##} kn, the lowest speed you state."));
         if (c.LowestSpeed is { } own && c.SpeedNotes?.Any(n => n.SlowTip is { LiftStands: false }) != true)
@@ -1307,13 +1310,14 @@ internal static class WingGoalSeekVerb
         if (c.TipStrips is { } tips) await output.WriteLineAsync("  " + TipLine(tips));
     }
 
-    private static IEnumerable<string> ShapeLines(WingGoalSeekCandidateResult c)
+    private static IEnumerable<string> ShapeLines(WingGoalSeekCandidateResult c, string? words)
     {
-        if (c.PlanformOutline == PlanformOutline.ShearedEllipse || c.ArchFamily == ArchFamily.CrestedGull) yield return "Your words chose this shape." + (c.TipStrips is null ? "" : " Not ranked: the drag of its very tip cannot be judged.");
+        if (c.PlanformOutline == PlanformOutline.ShearedEllipse || c.ArchFamily is ArchFamily.CrestedGull or ArchFamily.StatedHeights) yield return "Your words chose this shape." + (c.TipStrips is null ? "" : " Not ranked: the drag of its very tip cannot be judged.");
         byte[] source = Convert.FromBase64String(string.Concat(c.FoilDslBase64Chunks));
         var size = WingEstimates.From(source, "recipe", 0);
         yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm2, span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm ({100 * size.TipChordBeforeRoundingMeters / size.RootChordMeters:0.0} %)");
         if (WingArch.Of(source).Words(500 * size.SpanMeters) is { } height) yield return height;
+        if (WingHeightCheck.Line(words, source) is { } asked) yield return asked;
         if (TipCornerState.Of(source) is { } corners && (corners.LeadingRadiusMeters > 0 || corners.TrailingRadiusMeters > 0))
             yield return string.Create(CultureInfo.InvariantCulture, $"Tip corners rounded by {1000 * (corners.LeadingRadiusMeters ?? 0):0.0} mm at the leading edge and {1000 * (corners.TrailingRadiusMeters ?? 0):0.0} mm at the trailing edge.");
         foreach (var way in c.GaveWay ?? [])
@@ -1332,7 +1336,7 @@ internal static class WingGoalSeekVerb
         {
             string rankLabel = c.ParetoRank.HasValue ? $"Pareto #{c.ParetoRank.Value}" : (c is { Feasible: true, TakesPartInTheOrder: false } ? "Not ranked" : c.RankedByEarlierRule ? "Ordered by the earlier rule" : c.Feasible ? "Dominated" : $"Infeasible ({c.RefusalCode})");
             await output.WriteLineAsync($"Candidate: {c.ArchetypeTitle} ({c.CandidateSlug}) [{rankLabel}]");
-            await WriteWingLinesAsync(output, c, report.Brief.StatedLimits);
+            await WriteWingLinesAsync(output, c, report.Brief.StatedLimits, report.Brief.RawUserPrompt);
             await output.WriteLineAsync($"  Stations: {string.Join(", ", c.Stations.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.StationLabel}={s.ProfileId} ({s.ThicknessRatio * 100:0.0}%)")))}");
             if (c.Feasible)
             {

@@ -389,8 +389,9 @@ public static class StudioSlashCommandParser
     private static StudioCommandParseResult ParseGeometryMutation(string raw, List<string> tokens, bool isTweak)
     {
         string verb = isTweak ? "/tweak" : "/edit";
+        if (!isTweak && tokens.Count > 1 && tokens[1].TrimEnd(':').ToLowerInvariant() is "height" or "heights") return StudioHeightEdit.Parse(raw);
         if (tokens.Count < 3)
-            return Fail(SyntaxErrorCode, $"Usage: {verb} washout|tc|tip|tip-chord|root-chord|taper|ar|area|span|sweep|straighten <value> [options]");
+            return Fail(SyntaxErrorCode, $"Usage: {verb} {(isTweak ? "" : "height|")}washout|tc|tip|tip-chord|root-chord|taper|ar|area|span|sweep|straighten <value> [options]");
 
         string rawTarget = tokens[1].ToLowerInvariant();
         if (!isTweak && tokens.Count == 3 && rawTarget == "dihedral" &&
@@ -412,7 +413,7 @@ public static class StudioSlashCommandParser
             _ => ""
         };
         if (string.IsNullOrEmpty(target))
-            return Fail(SyntaxErrorCode, $"Unsupported {verb} target '{tokens[1]}'. Expected washout, tc, tip, tip-chord, root-chord, taper, ar, area, span, sweep, or straighten.");
+            return Fail(SyntaxErrorCode, $"Unsupported {verb} target '{tokens[1]}'. Expected {(isTweak ? "" : "height, ")}washout, tc, tip, tip-chord, root-chord, taper, ar, area, span, sweep, or straighten.");
 
         string? tipShape = null;
         double value = 0.0;
@@ -1464,6 +1465,7 @@ public static class StudioEditExecutor
         return edit.Target switch
         {
             "dihedral" when edit.Unit == "moustache" => ExecuteMoustache(session, opId),
+            StudioHeightEdit.Target => StudioHeightEdit.Execute(session, edit.Unit, opId),
             "washout" => ExecuteWashoutEdit(session, edit.Value, opId),
             "tc" => ExecuteThicknessEdit(session, edit.Value, edit.Unit, edit.IsDelta, opId),
             "tip" => ExecuteTipCornerEdit(session, edit.Value, edit.Unit, edit.IsDelta, edit.Rail ?? "leading", edit.SweepDeltaDeg, edit.TipShape, edit.StraightenFactor, opId),

@@ -436,6 +436,9 @@ public static class WingRequestReader
         public Reading(string approvedText, bool lenient = false)
         {
             this.lenient = lenient;
+            // Stated heights have a reader of their own, and its numbers are no sizes (FR-369). Heights that are not clear build no wing.
+            if (!lenient && WingHeightRequest.In(approvedText)?.Problem is { } unclear) throw new ContractError(UnreadableCode, unclear);
+            approvedText = WingHeightWords.Without(approvedText);
             approved = approvedText;
             // "115mm -> 130mm": an arrow is a sign of a range, and holds no comparison.
             // A quotation is what somebody else says. Its numbers are named, and its words touch no other value.

@@ -575,7 +575,7 @@ public partial class StudioWorkspaceView
     internal static string? BesideTheWords(WingGoalSeekReport report, WingGoalSeekCandidateResult winner, WingDesignBrief? brief)
     {
         Func<WingGoalSeekCandidateResult, bool>? asked = WingOutlineWords.AsksForShearedEllipse(brief?.RawUserPrompt) ? c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug
-            : WingArch.AsksForGull(brief?.RawUserPrompt) ? c => c.ArchFamily == ArchFamily.CrestedGull : null;
+            : WingArch.AsksForGull(brief?.RawUserPrompt) ? c => c.ArchFamily is ArchFamily.CrestedGull or ArchFamily.StatedHeights : null;
         return asked is not null && !asked(winner) && report.Candidates.FirstOrDefault(c => c.Feasible && asked(c)) is { } chosen
             ? StudioCopy.WingRunBeside(chosen.CandidateSlug, winner.CandidateSlug) : null;
     }
@@ -1612,7 +1612,7 @@ public partial class StudioWorkspaceView
             string rank = WingRank(c);
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
             sb.AppendLine($"  {rank} [{c.CandidateSlug}] {c.ArchetypeTitle} | {stations}");
-            foreach (string line in WingLines(c, report.Brief.StatedLimits, WingLoad(), DisplayUnits)) sb.AppendLine("    " + line);
+            foreach (string line in WingLines(c, report.Brief.StatedLimits, WingLoad(), DisplayUnits, report.Brief.RawUserPrompt)) sb.AppendLine("    " + line);
 
             if (c.Feasible)
             {
@@ -1647,7 +1647,7 @@ public partial class StudioWorkspaceView
 
     /// <summary>The size of a wing as it is built, and each stated value that this outline cannot hold.</summary>
     /// <summary>All that a wing says of itself beside its drag: its built size, what it misses, and its speeds.</summary>
-    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load = null, UnitPreferences? units = null) => ((string[])(wing.PlanformOutline == PlanformOutline.ShearedEllipse || wing.ArchFamily == ArchFamily.CrestedGull ? [StudioCopy.WingYourWords, .. wing.TipStrips is null ? Array.Empty<string>() : [StudioCopy.WingWhyNotRanked]] : [])).Concat(SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits)).Concat(SpeedLines(wing, limits, load, units));
+    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load = null, UnitPreferences? units = null, string? words = null) => ((string[])(wing.PlanformOutline == PlanformOutline.ShearedEllipse || wing.ArchFamily is ArchFamily.CrestedGull or ArchFamily.StatedHeights ? [StudioCopy.WingYourWords, .. wing.TipStrips is null ? Array.Empty<string>() : [StudioCopy.WingWhyNotRanked]] : [])).Concat(SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits)).Concat(HeightLines(wing.FoilDslBase64Chunks, words)).Concat(SpeedLines(wing, limits, load, units));
 
     /// <summary>The sizes of the bytes of a wing. Bytes that are no wing have no sizes; the preview names their fault.</summary>
     private static WingEstimates? SizeOf(IReadOnlyList<string> chunks)

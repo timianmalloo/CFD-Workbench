@@ -235,7 +235,7 @@ public sealed record WingGoalSeekReport(
 public static class WingReportModels
 {
     /// <summary>What a person reads for an arch. The stored name of the drooped tips is Gull, and no text says so (Ruling 434 D2).</summary>
-    public static string ArchName(ArchFamily arch) => arch switch { ArchFamily.Gull => "drooped tips", ArchFamily.CrestedGull => "gull", _ => arch.ToString() };
+    public static string ArchName(ArchFamily arch) => arch switch { ArchFamily.Gull => "drooped tips", ArchFamily.CrestedGull => "gull", ArchFamily.StatedHeights => "your heights", _ => arch.ToString() };
 
     public const int CurrentSchemaVersion = 1;
     /// <summary>

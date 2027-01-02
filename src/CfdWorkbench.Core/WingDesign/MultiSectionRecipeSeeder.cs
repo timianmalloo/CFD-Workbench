@@ -74,7 +74,7 @@ public static class MultiSectionRecipeSeeder
 
         // 10-CV degree-3 tip-clustered channels for dihedral, twist, and spanwise thickness (P1.y == P0.y).
         var (channelKnots, channelX) = TipClusteredChannel(10);
-        var (archKnots, archX, dihedral) = spec.ArchFamily == ArchFamily.CrestedGull ? WingArch.GullChannel(halfSpan) : (channelKnots, channelX, BuildArchChannel(spec.ArchFamily, spec.ArchAngleDeg, halfSpan, channelX));
+        var (archKnots, archX, dihedral) = spec.Heights is { } stated ? stated.Channel(halfSpan) : spec.ArchFamily == ArchFamily.CrestedGull ? WingArch.GullChannel(halfSpan) : (channelKnots, channelX, BuildArchChannel(spec.ArchFamily, spec.ArchAngleDeg, halfSpan, channelX));
         var twist = SmoothRootChannel(channelX, spec.WashoutDeg);
         var thickness = BuildThicknessChannel(channelX, resolvedStations);
 
@@ -139,6 +139,8 @@ public static class MultiSectionRecipeSeeder
             "  }\n" +
             "  sections { " + string.Join(" ", sectionClauses) + " }\n" +
             tipClause +
+            // A panel that leaves the root at an angle has a corner on the mirror plane, and the root lock of its curve forbids one.
+            (dihedral[1] == 0 ? "" : "  locks { root_mirror leading root_mirror trailing root_mirror twist root_mirror thickness }\n") +
             "}\n";
 
         if (shearedEllipse && FoilSource.Parse(FoilSource.Utf8.GetBytes(Text(TipCorners.None))) is { Definition: { } sharp }) corners = ShearedEllipse.CornersOf(sharp, spec.RootChordMeters, corners.Leading, corners.Trailing);
