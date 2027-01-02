@@ -145,6 +145,7 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_Live_MoneyStopIsATermOfTheConsent", LiveMoneyStopAsync);
         await Check("WingCouncilCli_Live_ACutOffCouncilIsSaidAndCountsTowardTheTotal", LiveCutOffAsync);
         await Check("WingCouncilCli_Live_AnUnwritableStageFileDoesNotEndTheRun", LiveUnwritableAsync);
+        await Check("WingCouncilCli_SpeedListTable", SpeedListTableAsync);
         if (ran == 0) throw new InvalidOperationException("No matching council CLI tests.");
         return failures;
     }
@@ -273,6 +274,27 @@ internal static class WingCouncilCliTests
         var refusal = JsonSerializer.Deserialize<JsonElement>(await Preview(2, "anthropic,openai-compatible"));
         Require(refusal.GetProperty("code").GetString() == "WING-COUNCIL-BELOW-QUORUM" && engine.Calls == 0,
             "Expected a quorum refusal without dispatch");
+    }
+
+    private static async Task SpeedListTableAsync(string dir)
+    {
+        // CLI wing brief reads water from --prompt and keeps --speeds-kn unchanged for every speed-list sentence.
+        foreach (string sentence in new[]
+        {
+            "1 foil, cruise 14 kn",
+            "1 board, cruise 14 kn",
+            "1 wing, cruise 14 kn",
+            "1 rider, cruise 14 kn",
+            "1 strut, cruise 14 kn",
+            "10, 14, 22 kn",
+            "cruise 14, top 22 kn",
+            "takeoff 10, cruise 14, top 22 kn"
+        })
+        {
+            var brief = await CheckPromptAsync(sentence, null);
+            string speeds = string.Join(',', brief.OperatingTargets.Select(t => t.SpeedKn.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
+            Require(speeds == "9.5,14,19.5", $"{sentence}: {speeds}");
+        }
     }
 
     private static readonly string[] BriefFlags = ["--discipline", "downwind", "--load-n", "1050", "--speeds-kn", "9.5,14,19.5"];

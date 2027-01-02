@@ -300,6 +300,82 @@ internal static class WingRequestReaderTests
             Note("10s 15s 20s", Speeds("speeds 10, 15, 20 kn"), "speeds 10, 15, 20 kn");
             Flush();
         });
+        Check("CouncilSpeeds_ListWithOneUnit_ReadsBoth_UnitlessPairStaysNotChecked", () =>
+        {
+            foreach (var (text, speeds, brief) in new[]
+            {
+                ("cruise 14, top 22 kn", "14s 18a 22s", "CruiseSpeed 14|TopSpeed 22"),
+                ("cruise 14 and top 22 kn", "14s 18a 22s", "CruiseSpeed 14|TopSpeed 22"),
+                ("takeoff 10, cruise 14, top 22 kn", "10s 14s 22s", "TakeoffSpeed 10|CruiseSpeed 14|TopSpeed 22"),
+                ("cruise 25, top 40 km/h", "13.5s 17.55a 21.6s", "CruiseSpeed 13.5|TopSpeed 21.6")
+            })
+            {
+                Note(speeds, Speeds(text), text);
+                var read = WingRequestReader.Read(text);
+                Note(brief, string.Join('|', read.Brief.Select(b => FormattableString.Invariant($"{b.Field} {b.Value}"))), text + " brief");
+                Note("", string.Join('|', read.NotChecked), text + " notChecked");
+            }
+            // Without any unit on the list, multiple speed units fit, so none is guessed.
+            Note("", Speeds("cruise 14, top 22"), "cruise 14, top 22");
+            Equal("cruise 14, top 22", string.Join('|', WingRequestReader.Read("cruise 14, top 22").NotChecked));
+            // Separate sentences, non-speed quantities, and wind are not one speed list.
+            Note("22s", Speeds("cruise 14. Top 22 kn"), "cruise 14. Top 22 kn");
+            Note("22s", Speeds("rider 90, top 22 kn"), "rider 90, top 22 kn");
+            Note("", Speeds("foil 14, wind 22 kn"), "foil 14, wind 22 kn");
+            Flush();
+        });
+        Check("CouncilSpeeds_CountedNounsNeverBorrowUnit_AndTableAcrossSurfaces", () =>
+        {
+            var speedlessBaseline = StudioBriefExtractor.ExtractFromPlainText("").Document with
+            {
+                Objectives = [new Core.Notebook.FoilReqObjective("glide", null, null, new Core.Notebook.FoilReqPriority("high"), false, null, new Core.Notebook.FoilReqTag("@defaulted"))]
+            };
+            string StudioGoals(string text)
+            {
+                var doc = StudioBriefExtractor.ExtractFromPlainText(text, speedlessBaseline).Document;
+                return string.Join('|', doc.Objectives
+                    .Where(o => o.Key is "takeoff_speed" or "cruise_speed" or "top_speed" or "drop_speed" && o.Quantity is not null)
+                    .Select(o => FormattableString.Invariant($"{o.Key}{o.Comparator}{o.Quantity!.Value:0.##}")));
+            }
+
+            // Table: (sentence, old council speeds, new council speeds, old Studio goals, new Studio goals, changed).
+            // Only sentences with two+ named speeds and one trailing unit change.
+            (string Text, string OldCouncil, string NewCouncil, string OldStudio, string NewStudio, bool Changed)[] table =
+            [
+                ("1 foil, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("foil 1, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("1 board, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("1 rider, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("1 wing, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("1 strut, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("2 foils, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("cruise 14 foil, top 22 kn", "22s", "22s", "top_speed>=22", "top_speed>=22", false),
+                ("cruise 14 wing, top 22 kn", "22s", "22s", "top_speed>=22", "top_speed>=22", false),
+                ("top foil 1, cruise 14 kn", "14s", "14s", "cruise_speed~14", "cruise_speed~14", false),
+                ("cruise 14, 1 foil, top 22 kn", "22s", "22s", "top_speed>=22", "top_speed>=22", false),
+                ("1 foil, 14 kn", "14s", "14s", "", "", false),
+                ("14, top 22 kn", "22s", "22s", "top_speed>=22", "top_speed>=22", false),
+                ("10, 14, 22 kn", "10s 14s 22s", "10s 14s 22s", "", "", false),
+                ("Fly it at 1, 10, 15 and 20 kn", "1s 10s 15s 20s", "1s 10s 15s 20s", "", "", false),
+                ("cruise 14, 22 kn", "14s 18a 22s", "14s 18a 22s", "", "", false),
+                ("cruise 14, top 22 kn", "22s", "14s 18a 22s", "top_speed>=22", "top_speed>=22|cruise_speed~14", true),
+                ("cruise 14 and top 22 kn", "22s", "14s 18a 22s", "top_speed>=22", "top_speed>=22|cruise_speed~14", true),
+                ("takeoff 10, cruise 14, top 22 kn", "22s", "10s 14s 22s", "top_speed>=22", "takeoff_speed<=10|top_speed>=22|cruise_speed~14", true),
+                ("cruise 25, top 40 km/h", "21.6s", "13.5s 17.55a 21.6s", "top_speed>=21.6", "top_speed>=21.6|cruise_speed~13.5", true),
+            ];
+            foreach (var row in table)
+            {
+                string council = Speeds(row.Text);
+                string studio = StudioGoals(row.Text);
+                Note(row.NewCouncil, council, row.Text + " [council]");
+                Note(row.NewStudio, studio, row.Text + " [studio]");
+                Equal(row.Changed, council != row.OldCouncil || studio != row.OldStudio, row.Text + " [changed]");
+            }
+            // Counted "1 foil" stays NotChecked and never becomes a 1 kn speed.
+            var oneFoil = WingRequestReader.Read("1 foil, cruise 14 kn");
+            Equal("1 NotChecked|14 Speed", string.Join('|', oneFoil.Numbers.Select(n => $"{n.Text} {n.Use}")));
+            Flush();
+        });
         Check("CouncilRounding_RadiusUnitsAndRanges", () =>
         {
             Note("L>=2 T>=2", Rounding("rounded tip with a 0.2 cm radius"), "rounded tip with a 0.2 cm radius");

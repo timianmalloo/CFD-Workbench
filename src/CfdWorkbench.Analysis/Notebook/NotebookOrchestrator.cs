@@ -1,10 +1,11 @@
 using System.Diagnostics;
-using System.Globalization;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.Notebook;
 
@@ -95,7 +96,9 @@ public sealed class NotebookOrchestrator
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(userBriefText))
-            return Task.FromResult(EmptyPromptBlocked());
+            return Task.FromResult(BlockedPreview(EmptyPromptCode, "Enter a riding brief or refinement prompt before sending."));
+        try { _ = StudioBriefExtractor.ReadWingWater(userBriefText); }
+        catch (ContractError error) { return Task.FromResult(BlockedPreview(error.Code, error.Reason ?? error.Message)); }
 
         return PrepareRequestAsync(BuildDecompRequest(userBriefText, existingSession), redaction, useFastModel, ct);
     }
@@ -135,16 +138,32 @@ public sealed class NotebookOrchestrator
         }
 
         var existing = authoringSession?.ReadNotebookSession();
+        FoilReqDocument doc;
+        try { doc = ReconcileDecompBrief(decomp.Document, rawUserPromptForTurn, existing); }
+        catch (ContractError error)
+        {
+            authoringSession?.RecordNotebookEvent("notebook.decomp", error.Code, sw.Elapsed.TotalMilliseconds,
+                new NotebookTelemetry("notebook.decomp", ModelId: prepared.ResolvedModelId, PayloadBytes: prepared.Payload.PromptUtf8Bytes,
+                    Valid: false, Code: error.Code));
+            return new NotebookDecompOutcome(false, error.Code, error.Reason ?? error.Message, null, null, null, null, exec);
+        }
+        var docValidation = ReferenceEquals(doc, decomp.Document) ? decomp.Validation : FoilReqValidator.Validate(doc);
+        if (docValidation.HasBlockingError)
+        {
+            doc = decomp.Document;
+            docValidation = decomp.Validation;
+        }
+
         int nextOrdinal = (existing?.Requirements.Count ?? 0) + 1;
         string ordinalLabel = $"v1.{nextOrdinal - 1}";
         string? parentReqId = existing?.Requirements.Count > 0 ? existing.Requirements[^1].ReqVersionId : null;
 
         var reqVer = NotebookRecords.CreateRequirementVersion(
-            decomp.Document,
+            doc,
             ordinalLabel,
             parentReqId,
             createdUtc: clock());
-        var grillState = GrillTreeEngine.EvaluateState(decomp.Document, decomp.Validation, []);
+        var grillState = GrillTreeEngine.EvaluateState(doc, docValidation, []);
 
         if (authoringSession is not null)
         {
@@ -162,7 +181,7 @@ public sealed class NotebookOrchestrator
             var updated = NotebookRecords.FinalizeSession(existing is null
                 ? new NotebookSessionRecord(
                     Guid.NewGuid().ToString("D"),
-                    NotebookRecords.DeterministicSessionTitle(decomp.Document),
+                    NotebookRecords.DeterministicSessionTitle(doc),
                     clock(),
                     [reqVer],
                     turns,
@@ -182,12 +201,12 @@ public sealed class NotebookOrchestrator
                     ModelId: prepared.ResolvedModelId,
                     PayloadBytes: prepared.Payload.PromptUtf8Bytes,
                     Valid: true,
-                    UnitFlagged: decomp.Validation.Findings.Any(f => f.Code == FoilReqValidator.UnitSanityCode),
-                    PhysicsTension: decomp.Validation.Findings.Any(f => f.Code == FoilReqValidator.PhysicsTensionCode),
+                    UnitFlagged: docValidation.Findings.Any(f => f.Code == FoilReqValidator.UnitSanityCode),
+                    PhysicsTension: docValidation.Findings.Any(f => f.Code == FoilReqValidator.PhysicsTensionCode),
                     Code: "ok"));
         }
 
-        return new NotebookDecompOutcome(true, null, null, reqVer, decomp.Document, decomp.Validation, grillState, exec);
+        return new NotebookDecompOutcome(true, null, null, reqVer, doc, docValidation, grillState, exec);
     }
 
     public Task<AssistantPreviewResult> PrepareCandidateDeltaPreviewAsync(
@@ -508,11 +527,55 @@ public sealed class NotebookOrchestrator
         }
     }
 
-    private static AssistantPreviewResult EmptyPromptBlocked() => new(
+    private static FoilReqDocument ReconcileDecompBrief(FoilReqDocument doc, string? rawUserPrompt, NotebookSessionRecord? existing)
+    {
+        if (string.IsNullOrWhiteSpace(rawUserPrompt)) return doc;
+        var read = WingRequestReader.ReadRest(rawUserPrompt);
+        FoilReqDocument? priorDoc = existing?.Requirements is { Count: > 0 } priorReqs
+            ? FoilReqParser.Parse(NotebookRecords.JoinChunks(priorReqs[^1].DslLines)).Document
+            : null;
+
+        var stated = new FoilReqTag("@stated");
+        var (statedKind, statedTempC, _) = StudioBriefExtractor.ReadWingWater(rawUserPrompt);
+        var water = doc.Water;
+        water = statedKind is not null
+            ? water with { Kind = statedKind, KindTag = stated }
+            : priorDoc?.Water is { KindTag.Kind: "@stated" } priorKind
+                ? water with { Kind = priorKind.Kind, KindTag = priorKind.KindTag }
+                : water with { Kind = "salt", KindTag = new FoilReqTag(FoilReqTag.Defaulted, water.KindTag.Kind == FoilReqTag.Defaulted ? water.KindTag.Rationale : null) };
+        water = statedTempC is { } tempC
+            ? water with { Temp = new FoilReqQty(tempC, "C"), TempTag = stated }
+            : priorDoc?.Water is { TempTag.Kind: "@stated" } priorTemp
+                ? water with { Temp = priorTemp.Temp, TempTag = priorTemp.TempTag }
+                : water with { Temp = new FoilReqQty(DisciplinePresets.DefaultSaltWater15C.TemperatureC, "C"), TempTag = new FoilReqTag(FoilReqTag.Defaulted, water.TempTag.Kind == FoilReqTag.Defaulted ? water.TempTag.Rationale : null) };
+
+        bool MatchesPriorRole(FoilReqObjective o) =>
+            priorDoc is not null && o.Quantity is { } q && q.TryToKnots(out double kn) &&
+            priorDoc.Objectives.Any(p => string.Equals(p.Key, o.Key, StringComparison.Ordinal) &&
+                RequirementScorecard.IsStatedSpeedTag(p.Tag) &&
+                p.Quantity is { } pq && pq.TryToKnots(out double pkn) && Math.Abs(pkn - kn) < 0.05);
+
+        var objectives = doc.Objectives
+            .Select(o => RequirementScorecard.IsSpeedObjectiveKey(o.Key) &&
+                         RequirementScorecard.IsStatedSpeedTag(o.Tag) &&
+                         !MatchesPriorRole(o)
+                ? o with { Tag = new FoilReqTag(FoilReqTag.Defaulted) }
+                : o)
+            .ToList();
+
+        StudioBriefExtractor.ProjectSpeedObjectives(read, objectives, includeCavitation: false);
+
+        if (objectives.Count == 0)
+            objectives.Add(new FoilReqObjective("glide", null, null, new FoilReqPriority("high"), false, null, new FoilReqTag(FoilReqTag.Defaulted)));
+
+        return doc with { Water = water, Objectives = objectives };
+    }
+
+    private static AssistantPreviewResult BlockedPreview(string code, string message) => new(
         Allowed: false,
         BlockKind: AssistantGateBlockKind.SettingsError,
-        BlockCode: EmptyPromptCode,
-        Message: "Enter a riding brief or refinement prompt before sending.",
+        BlockCode: code,
+        Message: message,
         Prepared: null,
         Eligibility: null,
         DailyUsedUtc: 0,

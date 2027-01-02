@@ -53,6 +53,10 @@ public sealed record CandidateOperatingPointSummary(
     string? UnavailableReason,
     double SolverWallMs)
 {
+    /// <summary>True when nobody stated this operating point's speed and Workbench supplied it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SpeedAssumed { get; init; }
+
     /// <summary>
     /// In <see cref="MethodVersion"/> since the drag holds the induced part. The points before it summed the strips' forces along the
     /// chord and took 0 for the induced drag, so their L/D reads up to three times too high.

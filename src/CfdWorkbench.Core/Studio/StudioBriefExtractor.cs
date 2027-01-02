@@ -500,54 +500,7 @@ public static class StudioBriefExtractor
         if (request.Speeds.Count > 0)
             objectives = [.. objectives.Select(o => o.Tag is { Kind: "@inferred", Rationale: { } why } && (why.StartsWith(RangeEnd, StringComparison.Ordinal) || why.StartsWith(RangeMiddle, StringComparison.Ordinal))
                 ? CreateDefaultBaseline().FindObjective(o.Key) : o).OfType<FoilReqObjective>()];
-        void Aim(string key, string comparator, double knots, string priority, FoilReqTag tag)
-        {
-            ReplaceOrAdd(objectives, o => o.Key == key, new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag));
-            matched = true;
-        }
-        var takeoff = One(WingBriefField.TakeoffSpeed);
-        var top = One(WingBriefField.TopSpeed);
-        // Of two that differ none is chosen: both are computed.
-        IReadOnlyList<WingBriefValue> One(WingBriefField field) => Values(field).DistinctBy(v => v.Value).ToArray() is [var own] ? [own] : [];
-        static FoilReqTag Strict(WingBriefValue value) => new FoilReqTag("@stated") is var tag && value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? tag with { Rationale = StrictLimit } : tag;
-        static string Shown(string sign, WingBriefValue value) => value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? sign.TrimEnd('=') : sign;
-        if (Values(WingBriefField.Cavitation) is [var cavitation, ..])
-        {
-            Aim("cavitation_ceiling", ">=", cavitation.Value, "high", stated);
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation >= {cavitation.Value:0.#} kn"));
-        }
-        // A take-off is reached at the latest there, and a top at least there, unless the words say it the other way round.
-        string TakeoffSign() => takeoff[0].Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast ? ">=" : "<=";
-        string TopSign() => top[0].Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=";
-        if (takeoff.Count > 0) Aim("takeoff_speed", TakeoffSign(), takeoff[0].Value, "high", Strict(takeoff[0]));
-        if (top.Count > 0) Aim("top_speed", TopSign(), top[0].Value, "medium", Strict(top[0]));
-        if (takeoff.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {Shown(TakeoffSign(), takeoff[0])} {takeoff[0].Value:0.#} kn"));
-        if (top.Count > 0) summaries.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {Shown(TopSign(), top[0])} {top[0].Value:0.#} kn"));
-        // The two ends of a stated range stand in the document as what they are: derived from it. Without them the defaults would stand there.
-        if (request.SpeedRange is { } ends && ends != request.CruiseRange)
-        {
-            var end = new FoilReqTag("@inferred", string.Create(CultureInfo.InvariantCulture, $"{RangeEnd} {ends.LowKn:0.##} to {ends.HighKn:0.##} kn"));
-            if (Values(WingBriefField.TakeoffSpeed).Count == 0) Aim("takeoff_speed", "<=", ends.LowKn, "high", end);
-            if (Values(WingBriefField.TopSpeed).Count == 0) Aim("top_speed", ">=", ends.HighKn, "medium", end);
-        }
-        // One cruise with its own value comes before a range of them. Of two that differ none is chosen.
-        var cruises = Values(WingBriefField.CruiseSpeed).GroupBy(v => v.Quote).ToArray();
-        if (cruises.Where(c => c.Count() == 1).Select(c => c.First()).DistinctBy(c => c.Value).ToArray() is [var cruise])
-        {
-            Aim("cruise_speed", "~", cruise.Value, "high", stated);
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {cruise.Value:0.#} kn"));
-        }
-        else if (cruises.Length < 2 && (cruises.Length == 1 && cruises[0].ToArray() is [var slow, var fast] ? new(slow.Value, fast.Value) : request.CruiseRange) is { } between && (cruises.Length == 1 || between.LowKn < between.HighKn))
-        {
-            Aim("cruise_speed", "~", (between.LowKn + between.HighKn) / 2, "high", new FoilReqTag("@inferred",
-                string.Create(CultureInfo.InvariantCulture, $"{RangeMiddle} {between.LowKn:0.##} to {between.HighKn:0.##} kn")));
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {between.LowKn:0.##} to {between.HighKn:0.##} kn"));
-        }
-        if (Values(WingBriefField.DropSpeed) is [var drop, ..])
-        {
-            Aim("drop_speed", ">=", drop.Value, "high", stated);
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"drop >= {drop.Value:0.#} kn"));
-        }
+        matched |= ProjectSpeedObjectives(request, objectives, summaries);
         // A speed that no goal above holds is still a value of the brief.
         matched |= request.Speeds.Count > 0 || request.Limits.Count > 0;
 
@@ -608,6 +561,71 @@ public static class StudioBriefExtractor
     /// <summary>The rationale of a goal that is an end of the stated range of speeds. Nobody stated it as a goal.</summary>
     public const string RangeEnd = "End of the stated range";
     private const string RangeMiddle = "Middle of";
+
+    /// <summary>Projects stated and range-derived speed objectives from <paramref name="request"/> into <paramref name="objectives"/>.</summary>
+    public static bool ProjectSpeedObjectives(
+        WingRequest request,
+        List<FoilReqObjective> objectives,
+        List<string>? summaries = null,
+        bool includeCavitation = true)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(objectives);
+
+        bool matched = false;
+        var stated = new FoilReqTag("@stated");
+        IReadOnlyList<WingBriefValue> Values(WingBriefField field) => request.Brief.Where(b => b.Field == field).ToArray();
+        // Of two that differ none is chosen: both are computed.
+        IReadOnlyList<WingBriefValue> One(WingBriefField field) => Values(field).DistinctBy(v => v.Value).ToArray() is [var own] ? [own] : [];
+        static FoilReqTag Strict(WingBriefValue value) => new FoilReqTag("@stated") is var tag && value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? tag with { Rationale = StrictLimit } : tag;
+        static string Shown(string sign, WingBriefValue value) => value.Relation is WingLimitRelation.Below or WingLimitRelation.Above ? sign.TrimEnd('=') : sign;
+        void Aim(string key, string comparator, double knots, string priority, FoilReqTag tag)
+        {
+            ReplaceOrAdd(objectives, o => o.Key == key, new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag));
+            matched = true;
+        }
+
+        var takeoff = One(WingBriefField.TakeoffSpeed);
+        var top = One(WingBriefField.TopSpeed);
+        if (includeCavitation && Values(WingBriefField.Cavitation) is [var cavitation, ..])
+        {
+            Aim("cavitation_ceiling", ">=", cavitation.Value, "high", stated);
+            summaries?.Add(string.Create(CultureInfo.InvariantCulture, $"cavitation >= {cavitation.Value:0.#} kn"));
+        }
+        // A take-off is reached at the latest there, and a top at least there, unless the words say it the other way round.
+        string TakeoffSign() => takeoff[0].Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast ? ">=" : "<=";
+        string TopSign() => top[0].Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=";
+        if (takeoff.Count > 0) Aim("takeoff_speed", TakeoffSign(), takeoff[0].Value, "high", Strict(takeoff[0]));
+        if (top.Count > 0) Aim("top_speed", TopSign(), top[0].Value, "medium", Strict(top[0]));
+        if (takeoff.Count > 0) summaries?.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff {Shown(TakeoffSign(), takeoff[0])} {takeoff[0].Value:0.#} kn"));
+        if (top.Count > 0) summaries?.Add(string.Create(CultureInfo.InvariantCulture, $"top speed {Shown(TopSign(), top[0])} {top[0].Value:0.#} kn"));
+        // The two ends of a stated range stand in the document as what they are: derived from it. Without them the defaults would stand there.
+        if (request.SpeedRange is { } ends && ends != request.CruiseRange)
+        {
+            var end = new FoilReqTag("@inferred", string.Create(CultureInfo.InvariantCulture, $"{RangeEnd} {ends.LowKn:0.##} to {ends.HighKn:0.##} kn"));
+            if (Values(WingBriefField.TakeoffSpeed).Count == 0) Aim("takeoff_speed", "<=", ends.LowKn, "high", end);
+            if (Values(WingBriefField.TopSpeed).Count == 0) Aim("top_speed", ">=", ends.HighKn, "medium", end);
+        }
+        // One cruise with its own value comes before a range of them. Of two that differ none is chosen.
+        var cruises = Values(WingBriefField.CruiseSpeed).GroupBy(v => v.Quote).ToArray();
+        if (cruises.Where(c => c.Count() == 1).Select(c => c.First()).DistinctBy(c => c.Value).ToArray() is [var cruise])
+        {
+            Aim("cruise_speed", "~", cruise.Value, "high", stated);
+            summaries?.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {cruise.Value:0.#} kn"));
+        }
+        else if (cruises.Length < 2 && (cruises.Length == 1 && cruises[0].ToArray() is [var slow, var fast] ? new(slow.Value, fast.Value) : request.CruiseRange) is { } between && (cruises.Length == 1 || between.LowKn < between.HighKn))
+        {
+            Aim("cruise_speed", "~", (between.LowKn + between.HighKn) / 2, "high", new FoilReqTag("@inferred",
+                string.Create(CultureInfo.InvariantCulture, $"{RangeMiddle} {between.LowKn:0.##} to {between.HighKn:0.##} kn")));
+            summaries?.Add(string.Create(CultureInfo.InvariantCulture, $"cruise {between.LowKn:0.##} to {between.HighKn:0.##} kn"));
+        }
+        if (Values(WingBriefField.DropSpeed) is [var drop, ..])
+        {
+            Aim("drop_speed", ">=", drop.Value, "high", stated);
+            summaries?.Add(string.Create(CultureInfo.InvariantCulture, $"drop >= {drop.Value:0.#} kn"));
+        }
+        return matched;
+    }
 
     /// <summary>The rationale of a stated limit that leaves its own value out ("under 930 mm").</summary>
     public const string StrictLimit = "Strict limit";
