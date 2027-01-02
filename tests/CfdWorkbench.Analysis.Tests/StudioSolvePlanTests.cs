@@ -391,6 +391,27 @@ internal static class StudioSolvePlanTests
                 }
             }
 
+            // The closing-tip mesher is offered to nobody yet, also not as an experiment (FR-376): every entry of Studio refuses it like a name that does not exist.
+            string closing = SimReqSerializer.Format(doc).Replace("mesher: structured", "mesher: closing-tip", StringComparison.Ordinal);
+            var unread = SimReqParser.Parse(closing);
+            Must(closing.Contains("closing-tip", StringComparison.Ordinal) && !unread.IsValid && unread.ErrorMessage!.Contains("closing-tip", StringComparison.Ordinal), $"a setup that names it is refused: {unread.ErrorMessage}");
+            var named = doc with { Verification = doc.Verification with { Mesher = "closing-tip", MesherTag = new FoilReqTag("@stated") } };
+            foreach (bool exp in new[] { false, true })
+            {
+                foreach (var refused in new[]
+                {
+                    Throws(() => StudioSolvePlan.From(session, named, experiment: exp)),
+                    Throws(() => StudioSweepQueue.Define(session, named, [12.0, 16.0], experiment: exp, stopOnFail: false, DateTimeOffset.UnixEpoch))
+                })
+                    Must(refused.Code == StudioSolvePlan.SettingCode && refused.Reason!.EndsWith("the meshers are structured, gmsh, cfmesh, snappy.", StringComparison.Ordinal), $"plan and sweep refuse it (experiment={exp}): {refused.Reason}");
+                foreach (string cmd in new[] { "/solve", "/solve sweep --speeds 12,16 --angle 3deg" })
+                {
+                    var refused = StudioSlashCommandParser.Parse(cmd + (exp ? " --experiment" : "") + " --mesher closing-tip");
+                    Must(!refused.IsValid && refused.ErrorCode == "CFD-MESHER-UNKNOWN", $"'{cmd}' refuses it (experiment={exp}): {refused.ErrorCode} {refused.ErrorMessage}");
+                }
+            }
+            Must(!Directory.Exists(store.StudiesFolder), "and none of them wrote anything");
+
             // Old sweep study.json + facts.jsonl (no route field) opens and resumes cleanly.
             var oldDef = StudioSweepQueue.Define(session, doc, [12.0, 16.0], experiment: false, stopOnFail: false, DateTimeOffset.UnixEpoch);
             using (var hold = store.Create(oldDef, DateTimeOffset.UnixEpoch)) { }

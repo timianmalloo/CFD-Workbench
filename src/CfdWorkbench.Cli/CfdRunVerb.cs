@@ -626,12 +626,12 @@ internal static class CfdRunVerb
     internal static (TypedCaseModel Model, StlExportResult? Stl) BuildRunModel(AuthoringSession session, CfdBackendKind backend, double alphaDeg, double speedMs, MeshGenerator mesher, WaterChoice choice)
     {
         var stl = backend == CfdBackendKind.OpenFoamEsi
-            ? (mesher == MeshGenerator.Structured
+            ? (StructuredCase.Meshes(mesher)
                 ? CfdCasePipelineService.BuildStructuredReferenceWingStl(session)
                 : CfdCasePipelineService.BuildWingStl(session))
             : null;
         var (op, water) = Conditions(alphaDeg, speedMs, choice);
-        return (CfdCaseModels.WingRun(session, op, water, mesher == MeshGenerator.Structured ? null : CfdCaseModels.UnstructuredWingMesh(mesher), backend), stl);
+        return (CfdCaseModels.WingRun(session, op, water, CfdCaseModels.WingMesh(mesher, op, water), backend), stl);
     }
 
     /// <summary>The 2D-section case (Ruling 317) of the named station, built by <see cref="CfdCaseModels.Section"/>.</summary>

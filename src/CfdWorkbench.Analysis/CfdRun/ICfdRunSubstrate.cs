@@ -145,7 +145,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     private readonly string runsRoot;
     /// <summary>The runs whose stopped step already took a TERM, so the cancel that follows goes on to the wait and the scan.</summary>
     private readonly ConcurrentDictionary<string, bool> termTaken = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, TypedCaseModel> stagedModels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (TypedCaseModel Model, string? FoilHash)> staged = new(StringComparer.OrdinalIgnoreCase);
 
     public LocalCfdRunSubstrate(
         string appDataRoot,
@@ -182,7 +182,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), Encoding.UTF8.GetBytes(content));
         foreach (var (relPath, bytes) in binaryFiles)
             WriteExclusive(SafeCasePath(prepared.RunDirectory, relPath), bytes);
-        stagedModels[Path.GetFullPath(prepared.RunDirectory)] = model;
+        staged[Path.GetFullPath(prepared.RunDirectory)] = (model, binaryFiles.TryGetValue(StructuredCase.FoilPath, out byte[]? wing) ? Identity.Blake3(wing) : null);
 
         string manifestPath = Path.Combine(prepared.RunDirectory, "cfdw-manifest.json");
         string manifestHash = CfdOutputHarvester.ComputeFileBlake3(manifestPath);
@@ -234,10 +234,14 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
     private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
+        // Whether one of the product's own meshers runs is the staged case's word, never the folder's: a file put there would name another mesher under this run's key.
+        var (model, foilHash) = staged.TryGetValue(Path.GetFullPath(request.CaseDirectory), out var known) ? known : default;
+        if (model is not null && StructuredCase.Meshes(model.EffectiveMesh.Mesher))
+            return await StructuredMeshAsync(request, model, foilHash, ct).ConfigureAwait(false);
+        if (File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DictPath)))
+            return new SubstrateProcessResult(1, "", FileChanged(StructuredCase.DictPath), false, false, 0, FailureReason: FileChanged(StructuredCase.DictPath), FailureCode: FileChangedCode);
         if (File.Exists(Path.Combine(request.CaseDirectory, GmshCase.GeoPath)))
             return await GmshMeshAsync(request, ct).ConfigureAwait(false);
-        if (File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DictPath)))
-            return await StructuredMeshAsync(request, ct).ConfigureAwait(false);
         bool cfMesh = File.Exists(Path.Combine(request.CaseDirectory, "system", "meshDict"));
         (OpenFoamApp, IReadOnlyList<string>?)[] apps = cfMesh
             ?
@@ -300,47 +304,78 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         return await CheckMeshAsync(request, done, ct).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// The structured route (FR-057): the product builds the wing mesh from the staged .foil and system/structuredMeshDict and
-    /// writes constant/polyMesh itself (no mesher app), then checkMesh. A wing the mesh cannot close (CFD-MESH-TIP) fails the step.
-    /// </summary>
-    private async Task<SubstrateProcessResult> StructuredMeshAsync(SubstrateStepRequest request, CancellationToken ct)
+    private const string FileChangedCode = "CFD-MESH-DICT";
+
+    private static string FileChanged(string path) =>
+        $"No mesh was made: {path} in the run's folder is not the file this run wrote. It was changed, replaced or deleted after the start. Start the run again and leave its folder alone."; // COPY-3040
+
+    private const string NoMemory = "No mesh was made: this computer had too little free memory for it. Close other programs, then start the run again."; // COPY-3041
+
+    /// <summary>How long one step may take when its request does not say: an app's, and a mesh that is made inside this program.</summary>
+    private static readonly TimeSpan StepTimeout = TimeSpan.FromMinutes(30);
+
+    private static byte[]? ReadStaged(string directory, string path)
     {
+        try
+        {
+            using var stream = new FileStream(Path.Combine(directory, path), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The product's own routes (FR-057, FR-376): it builds the wing mesh from the staged .foil and the dictionary of the staged case, and writes
+    /// constant/polyMesh itself (no mesher app), then checkMesh. A wing the mesh cannot close (CFD-MESH-TIP) fails the step. Both files are first held
+    /// against what was staged: the key, the measured wall and the record belong to that case, so no mesh of another is made. The clock's limit is that of
+    /// an app. Memory has no limit, since the mesh is made inside this program and .NET sets none for a part of one; the apps have none either. A lack of it is told in words.
+    /// </summary>
+    private async Task<SubstrateProcessResult> StructuredMeshAsync(SubstrateStepRequest request, TypedCaseModel model, string? foilHash, CancellationToken stop)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(request.Timeout ?? StepTimeout);
+        var ct = limit.Token;
         string dir = request.CaseDirectory;
         var watch = Stopwatch.StartNew();
-        string summary;
+        string summary, route;
         MeshReading read;
         try
         {
-            var (firstLayer, domain, options) = StructuredCase.ParseDict(ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!);
-            string foil = Path.Combine(dir, StructuredCase.FoilPath);
-            if (!File.Exists(foil)) throw new ContractError("CFD-MESH-DICT", $"{StructuredCase.FoilPath} was not staged.");
-            byte[] source;
-            await using (var stream = new FileStream(foil, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
-            using (var buffer = new MemoryStream())
-            {
-                await stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
-                source = buffer.ToArray();
-            }
-            var mesh = await Task.Run(() => StructuredWingMesh.Build(source, firstLayer, domain, options, ct), ct).ConfigureAwait(false);
+            string dictionary = StructuredCase.BuildDict(model);
+            if (ReadStaged(dir, StructuredCase.DictPath) is not { } written || !written.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(dictionary)))
+                throw new ContractError(FileChangedCode, FileChanged(StructuredCase.DictPath));
+            if (ReadStaged(dir, StructuredCase.FoilPath) is not { } source || Identity.Blake3(source) != foilHash)
+                throw new ContractError(FileChangedCode, FileChanged(StructuredCase.FoilPath));
+            var (mesher, mesh) = await Task.Run(() => StructuredCase.BuildMesh(dictionary, source, ct), ct).ConfigureAwait(false);
+            route = CfdCaseIdentity.RouteLabel(mesher);
             read = await Task.Run(() => WingShapeDeviation.InTurn(() => ReadQuality(() => StructuredMeshQuality.Measure(mesh, ct), source), ct), ct).ConfigureAwait(false);
             string poly = Path.Combine(dir, "constant", "polyMesh");
             Directory.CreateDirectory(poly);
             await Task.Run(() => StructuredWingMesh.Write(mesh, name =>
                 new StreamWriter(Path.Combine(poly, name), false, new UTF8Encoding(false), 1 << 20) { NewLine = "\n" }, ct), ct).ConfigureAwait(false);
             summary = string.Create(CultureInfo.InvariantCulture,
-                $"structured wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n{read.Log}");
+                $"{route} wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n{read.Log}");
         }
         catch (ContractError e)
         {
             watch.Stop();
             return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message, FailureCode: e.Code);
         }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        {
+            return new SubstrateProcessResult(-1, "", "", Cancelled: false, TimedOut: true, watch.ElapsedMilliseconds);
+        }
+        catch (Exception e) when (e is OutOfMemoryException or AggregateException { InnerException: OutOfMemoryException })
+        {
+            return new SubstrateProcessResult(1, "", NoMemory, false, false, watch.ElapsedMilliseconds, FailureReason: NoMemory);
+        }
         watch.Stop();
-        WriteMadeRoute(dir, request.Backend, "structured");
+        WriteMadeRoute(dir, request.Backend, route);
         TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
-        return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false) with { CellLean = read.Lean, MeshPlaces = read.Places };
+        return await CheckMeshAsync(request, [built], stop).ConfigureAwait(false) with { CellLean = read.Lean, MeshPlaces = read.Places };
     }
 
     internal readonly record struct MeshReading(CfdCellLean? Lean, IReadOnlyList<MeshMeasurePlace>? Places, string Log);
@@ -566,7 +601,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         string log = "log." + (logName ?? SolverLauncherPolicy.BinaryName(app));
         var res = await RunStoppableAsync(request.RunKey, new ProcessRunRequest(
             cmd.Executable, cmd.Arguments, request.CaseDirectory, CleanEnvironment(request.HomeDirectory),
-            request.Timeout ?? TimeSpan.FromMinutes(30), StopWait, Path.Combine(request.CaseDirectory, log)), ct).ConfigureAwait(false);
+            request.Timeout ?? StepTimeout, StopWait, Path.Combine(request.CaseDirectory, log)), ct).ConfigureAwait(false);
         // The log arrived line by line; now it is written whole, with the error output. A lost output keeps what arrived, and the errors follow it.
         TryWriteLog(request.CaseDirectory, log, res.StandardOutput + res.StandardError, append: res.StandardOutput.Length == 0);
         return new SubstrateProcessResult(res.ExitCode, res.StandardOutput, res.StandardError, res.Cancelled, res.TimedOut, res.DurationMs,
@@ -764,8 +799,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     {
         if (!HasMadePolyMesh(caseDirectory)) return;
         string recordPath = Path.Combine(caseDirectory, CfdCaseIdentity.FileName);
-        CfdCaseIdentity? identity = stagedModels.TryGetValue(Path.GetFullPath(caseDirectory), out var model)
-            ? CfdCaseIdentity.Of(backend, model, routeMade)
+        CfdCaseIdentity? identity = staged.TryGetValue(Path.GetFullPath(caseDirectory), out var known)
+            ? CfdCaseIdentity.Of(backend, known.Model, routeMade)
             : CfdCaseIdentity.Parse(ReadIfExists(caseDirectory, CfdCaseIdentity.FileName) ?? "") is { } prior
                 ? prior with { Route = routeMade }
                 : null;
