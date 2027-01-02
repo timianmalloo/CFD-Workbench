@@ -1,0 +1,70 @@
+name: rehearsal-docs
+on:
+  push:
+    branches: ['rehearsal/join-short-rows']
+permissions:
+  contents: read
+jobs:
+  docs:   # each step is a row of docs/coordination/join-hosted.json; tools/join_hosted.py holds this text
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Python packages the cases validator needs
+        run: python3 -m pip install --quiet jsonschema pyyaml
+      - name: Documentation graph and repository checks
+        run: python3 tools/check-docs.py
+      - name: The gates of the join
+        run: python3 docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py
+      - name: Readiness-ring step self-test (Ruling 297)
+        run: bash tools/readiness-ring.sh --self-test
+      - name: Join tool self-test
+        run: python3 docs/ai-forward-pack/scripts/conductor-join.py --self-test
+      - name: Join-ring step self-test
+        run: bash tools/join-ring.sh --self-test
+      - name: Laptop checks self-test
+        run: bash tools/laptop-checks.sh --self-test
+      - name: Daily run self-test
+        run: bash tools/desktop-daily.sh --self-test
+      - name: Join repeat self-test
+        run: python3 tools/join_repeat.py --self-test
+      - name: XAML token lint
+        run: python3 docs/ai-forward-pack/scripts/xaml-token-lint.py --root . src/CfdWorkbench.Desktop
+      - name: Event subscribers
+        run: python3 tools/check-event-subscribers.py
+  plants:   # each step is a row of docs/coordination/join-hosted.json; tools/join_hosted.py holds this text
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Python packages the cases validator needs
+        run: python3 -m pip install --quiet jsonschema pyyaml
+      - name: A fault in what each row checks
+        run: python3 docs/proof/join-hosted/plants.py
+  named:   # each step is a row of docs/coordination/join-hosted.json; tools/join_hosted.py holds this text
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Python packages the cases validator needs
+        run: python3 -m pip install --quiet jsonschema pyyaml
+      - name: No row starts a program that it does not name
+        run: python3 docs/proof/join-hosted/plants.py named
