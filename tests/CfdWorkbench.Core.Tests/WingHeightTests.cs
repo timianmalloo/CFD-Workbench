@@ -224,7 +224,8 @@ public class WingHeightTests
     [Fact]
     public void TheEditCommand_SetsTheHeights_AndKeepsTheRest()
     {
-        var spec = Spec(null, PlanformOutline.ShearedEllipse) with { CornerLeMeters = 0.002, CornerTeMeters = 0.002 };
+        var spec = Spec(null, PlanformOutline.ShearedEllipse) with { CornerLeMeters = 0.002, CornerTeMeters = 0.002,
+            Stations = [new("root", 0.0, "cfdw-glide-root-115", 0.115), new("55%", 0.55, "cfdw-surf-105", 0.105), new("tip", 1.0, "cfdw-tip-ramp-084", 0.084)] };
         byte[] source = MultiSectionRecipeSeeder.EmitFoilDsl(spec).FoilDslBytes;
         using var session = new AuthoringSession();
         session.Open(source, Guid.NewGuid().ToString("D"), true);

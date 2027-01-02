@@ -415,7 +415,8 @@ public static class FoilSource
         text.Append("  sections {");
         foreach (var assignment in definition.Assignments)
         {
-            string station = assignment.Eta == 0 ? "root" : assignment.Eta == 1 ? "tip" : ExactDecimal(assignment.Eta) + " " + unit;
+            // The stored place is a share of the half span, and no length.
+            string station = assignment.Eta == 0 ? "root" : assignment.Eta == 1 ? "tip" : ExactDecimal(assignment.Eta, -2) + "%";
             text.Append(" at ").Append(station).Append(" profile ").Append(Jcs.Quote(definition.Profiles[assignment.Profile].Name));
         }
         text.Append(" }\n");
