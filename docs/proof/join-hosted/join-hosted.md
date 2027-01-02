@@ -47,7 +47,7 @@ A join tool that ignores a red `.sh` on Windows alone is **green** on Linux (the
 laptop. So a hosted green is not enough when such code changes. Three things bring a row back to the laptop:
 
 1. **One of its programs changed** since it last ran here (`programs` in `join-hosted.json`; three files count for all). The command
-   `named` above shows that a list is complete: it found two that were not (run 53339761361: `xmsg.py`, `check-push-range.py`).
+   `named` above shows that a list is complete: it found two lists that were not (`xmsg.py` for the gates; `check-push-range.py` and `gate_files.py` for the readiness ring; runs 53339761361 and 53340390632).
 2. **The part that Windows has for itself** runs here in every join. Of the ten, two have one: a `.sh` that fails stops the join
    (`conductor-join.py`), and a hung harness is ended with the programs that it started (`readiness-ring.sh --kill-part`, which is red
    without its `taskkill`). The process list and the load counter of Windows (`join-ring.sh`) are stubs in the self-test on both systems;
@@ -55,3 +55,12 @@ laptop. So a hosted green is not enough when such code changes. Three things bri
 3. **No record**, or a red one, of its last run here.
 
 What a command reads as text (documents, C#, XAML) does not bring it back: `.gitattributes` gives the same bytes on both systems.
+
+## A real run that the join refuses
+
+Run 53340442624 of `tests.yml`, on a merge of main and this branch with the fault of the first row in it. The judge that a join asks before
+main moves ended with exit 1: `HOSTED-REFUSED run 53340442624 has conclusion failure, not success`. Each of the ten, asked by name, was
+refused with the same words. Asked about its step alone, the first row was refused as
+`the step "Documentation graph and repository checks" of the job "docs" ended [("completed", "failure")], not once with success`, and the
+nine after it as `skipped`. Two harness shares were red by the same fault (one of their Python tests runs `check-docs.py`), and one share was
+cut at its limit of 45 minutes, which has nothing to do with it.
