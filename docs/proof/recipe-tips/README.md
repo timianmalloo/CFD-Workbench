@@ -85,7 +85,7 @@ Roll is the damping coefficient and the coefficient for sideslip. The load is at
 | downwind | Bell | -0.6474 to -0.6462 (-0.2 %) | 0.091 to 0.091 | 3.06 to 3.06 | 0.701 to 0.701 |
 | downwind | Elliptical | -0.8504 to -0.8366 (-1.6 %) | 0.084 to 0.081 | 4.41 to 4.21 | 0.615 to 0.612 |
 
-- **No drag changes by more than 0.22 %**, and nine of the twelve wings stay within 0.1 % at every speed. Straight is a race recipe and was not measured here.
+- **No drag changes by more than 0.22 %**, and ten of the twelve wings stay within 0.1 % at every speed. Straight is a race recipe and was not measured here.
 - **The first table here had falls of 1.5 to 1.9 % at 11 kn. They were a fault of the estimate, not of the wings.** The search for the angle (`OperatingSearch.FindAlpha`) halves its range and stops
   where the lift is within 1 % of the load. For those three wings it stopped one step of 0.109 degrees lower after the turn: the lift of Elliptical for surf went from 1.0026 to 0.9910 of the load, and so
   its drag from 39.76 to 39.01 N. At the exact load it goes from 39.60 to 39.55 N.
