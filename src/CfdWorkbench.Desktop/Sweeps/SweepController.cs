@@ -62,7 +62,6 @@ public sealed class SweepController
         get => waterSelection.Water.SalinityGPerKg > 0;
         set
         {
-            if ((waterSelection.Water.SalinityGPerKg > 0) == value) return;
             double salinity = value ? OperatingPoints.SaltSalinityGPerKg : 0.0;
             waterSelection = new WaterSelection(
                 WaterTable.At(waterSelection.Water.TemperatureC, salinity),

@@ -43,6 +43,8 @@ public partial class RunWorkspaceView : UserControl
     private bool syncingSelection;
     /// <summary>The runs-folder refusal the banner shows, if that is what it shows: a new folder answers it.</summary>
     private string? folderRefused;
+    /// <summary>The unreadable Analysis water temperature refusal the banner shows, if that is what it shows: a valid temperature answers it.</summary>
+    private string? waterRefused;
 
     public event Action? SolverSetupRequested;
     public event Action? ConfigureKeyRequested;
@@ -355,7 +357,21 @@ public partial class RunWorkspaceView : UserControl
         if (controller is null) return;
 
         controller.SyncProjectWaterIfNotUserEdited();
-        RunWaterText.Text = "Water: " + CfdWorkbench.Analysis.Labels.WaterSource(controller.AnalysisWaterSelection);
+        var waterSelection = controller.AnalysisWaterSelection;
+        if (controller.AnalysisUnreadableWaterTempText is { } badTemp)
+        {
+            RunWaterText.Text = $"Water: {CfdWorkbench.Analysis.Labels.WaterKindLabel(waterSelection.Water.SalinityGPerKg)} ({CfdWorkbench.Analysis.Labels.WaterFieldSourceLabel(waterSelection.SalinitySource)}). {RunCopy.UnreadableWaterTemperature(badTemp)}";
+        }
+        else
+        {
+            RunWaterText.Text = "Water: " + CfdWorkbench.Analysis.Labels.WaterSource(waterSelection);
+            if (waterRefused is not null && RunRefusalText.Text == waterRefused)
+            {
+                RunRefusalBanner.IsVisible = false;
+                RunRefusalText.Text = "";
+            }
+            waterRefused = null;
+        }
 
         var prefs = controller.UnitPreferences;
         RunUnitsToggleButton.Content = FormatUnitsToggleLabel(prefs);
@@ -735,6 +751,22 @@ public partial class RunWorkspaceView : UserControl
         }
         var priorRun = isRetry ? SelectedStoredRun()?.Run : null;
         if (priorRun is null) controller.SyncProjectWaterIfNotUserEdited();
+        if (priorRun is null && controller.AnalysisUnreadableWaterTempText is { } badTemp)
+        {
+            string badTempRefusal = RunCopy.UnreadableWaterTemperature(badTemp);
+            waterRefused = badTempRefusal;
+            RunRefusalBanner.IsVisible = true;
+            RunRefusalText.Text = badTempRefusal;
+            controller.RecordAudit(
+                area: "run",
+                action: "cfd.start",
+                outcome: "refused",
+                summary: badTempRefusal,
+                errorCode: "ANA-INPUT-WATER",
+                persistInProjectSession: false);
+            StatusReported?.Invoke(new StatusReport(badTempRefusal, ReportKind.Warning));
+            return;
+        }
         // Ruling 342: the 3D wing at a speed too fast for its mesh in this water is refused before anything is staged, a Retry of one too.
         bool wing = priorRun is null ? SelectedCaseKind == CfdCaseKind.Wing : priorRun.Section is null;
         var (op, water) = priorRun is null ? (controller.AnalysisOperatingPoint, controller.AnalysisWater) : (priorRun.Op, priorRun.Water);

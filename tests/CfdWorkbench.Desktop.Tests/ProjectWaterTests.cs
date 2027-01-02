@@ -30,6 +30,7 @@ public static class ProjectWaterTests
         DesktopChecks.Check("ProjectWater_Analysis_NoWaterStated_DefaultMarkedInWords", CheckAnalysisDefault);
         DesktopChecks.Check("ProjectWater_Analysis_TypedWinsOnReturn_SecondProjectReplaces", CheckAnalysisTypedAndSecondProject);
         DesktopChecks.Check("ProjectWater_Analysis_BrackishSalinity_KeptAndShownInWords", CheckAnalysisBrackish);
+        DesktopChecks.Check("ProjectWater_Analysis_BrackishExplicitSaltChoice_SetsStandardSeaSalinity", CheckAnalysisBrackishExplicitSaltChoice);
         DesktopChecks.Check("ProjectWater_Analysis_TypedSurvivesReseed_ShowsThreeStateOrigin", CheckAnalysisReseed);
         DesktopChecks.Check("ProjectWater_Analysis_UnreadableTempClearedWithProject", CheckAnalysisUnreadableCleared);
     }
@@ -40,6 +41,7 @@ public static class ProjectWaterTests
         DesktopChecks.Check("ProjectWater_Run_NoWaterStated_DefaultMarkedInWords", CheckRunDefault);
         DesktopChecks.Check("ProjectWater_Run_TypedWinsOnReturn_SecondProjectReplaces", CheckRunTypedAndSecondProject);
         DesktopChecks.Check("ProjectWater_Run_BrackishAndReseed_KeepsSalinityAndTypedWater", CheckRunBrackishAndReseed);
+        DesktopChecks.Check("ProjectWater_Run_InvalidAnalysisTemp_RefusesRunAndNamesTypedText", CheckRunInvalidAnalysisTempRefused);
     }
 
     public static void RunSweeps()
@@ -48,6 +50,7 @@ public static class ProjectWaterTests
         DesktopChecks.Check("ProjectWater_Sweeps_NoWaterStated_DefaultMarkedInWords", CheckSweepsDefault);
         DesktopChecks.Check("ProjectWater_Sweeps_TypedWinsOnReturn_SecondProjectReplaces", CheckSweepsTypedAndSecondProject);
         DesktopChecks.Check("ProjectWater_Sweeps_BrackishAndReseed_KeepsSalinityAndTypedWater", CheckSweepsBrackishAndReseed);
+        DesktopChecks.Check("ProjectWater_Sweeps_BrackishExplicitSaltProposal_SetsStandardSeaSalinity", CheckSweepsBrackishExplicitSaltProposal);
         DesktopChecks.Check("ProjectWater_Sweeps_BriefChangeInvalidatesPreview_BlocksQueueUntilRefreshed", CheckSweepsBriefStalesPreview);
     }
 
@@ -235,6 +238,58 @@ public static class ProjectWaterTests
             Require(note.IsVisible && note.Text!.Contains("18 g/kg", StringComparison.Ordinal) &&
                 note.Text.Contains("typed", StringComparison.OrdinalIgnoreCase),
                 $"Analysis brackish after temp edit must keep 18 g/kg and show typed temp: '{note.Text}'");
+        }
+        finally { CloseWindow(window); }
+    }
+
+    private static void CheckAnalysisBrackishExplicitSaltChoice()
+    {
+        string dir = TestTemp.NewDirectory("fr365-ana-brackish-salt-");
+        var brackish22 = WaterTable.At(22, 18.0);
+        var brackish20 = WaterTable.At(20, 18.0);
+        var salt20 = WaterTable.At(20, OperatingPoints.SaltSalinityGPerKg);
+        var fresh22 = WaterTable.At(22, 0.0);
+        string path = SaveProject(dir, "brackish22.cfdw.json", briefText: null, withStoredRecords: false, goalWater: brackish22);
+
+        using var controller = new WorkbenchController(analysisMethod: new ProductWingMethod(SmallSettings()));
+        var (host, window) = ShowWindow(controller);
+        try
+        {
+            OpenProject(controller, path, host, window);
+            controller.ToggleAnalysis();
+            Settle(host, window);
+
+            var band = Band(host);
+            var waterBox = band.FindControl<ComboBox>("WaterInput")!;
+            var tempBox = band.FindControl<TextBox>("WaterTempInput")!;
+            var note = band.FindControl<TextBlock>("WaterDefaultNote")!;
+
+            Require(controller.AnalysisWater == brackish22 && band.BuildWater() == brackish22,
+                $"Analysis brackish initial water mismatch: {controller.AnalysisWater}");
+
+            // Changing only temperature keeps 18 g/kg salinity.
+            tempBox.Text = "20";
+            Settle(host, window);
+            Require(controller.AnalysisWater == brackish20 && band.BuildWater() == brackish20,
+                $"Analysis temp edit clobbered 18 g/kg: controller={controller.AnalysisWater} band={band.BuildWater()}");
+
+            // Choosing Salt directly from 18 g/kg must set standard seawater salinity (35.16504 g/kg), not keep 18.
+            waterBox.SelectedIndex = 0;
+            Settle(host, window);
+            Require(controller.AnalysisWater == salt20 && band.BuildWater() == salt20,
+                $"Analysis explicit Salt choice kept 18 g/kg: controller={controller.AnalysisWater} band={band.BuildWater()}");
+            Require(note.IsVisible && note.Text!.Contains("typed", StringComparison.OrdinalIgnoreCase) &&
+                !note.Text.Contains("18 g/kg", StringComparison.Ordinal),
+                $"Analysis explicit Salt choice note wrong: '{note.Text}'");
+
+            // Reopen 18 g/kg and choose Fresh directly -> 0 g/kg.
+            OpenProject(controller, path, host, window);
+            controller.ToggleAnalysis();
+            Settle(host, window);
+            waterBox.SelectedIndex = 1;
+            Settle(host, window);
+            Require(controller.AnalysisWater == fresh22 && band.BuildWater() == fresh22,
+                $"Analysis explicit Fresh choice wrong: controller={controller.AnalysisWater} band={band.BuildWater()}");
         }
         finally { CloseWindow(window); }
     }
@@ -511,6 +566,99 @@ public static class ProjectWaterTests
         finally { CloseWindow(window); }
     }
 
+    private static void CheckRunInvalidAnalysisTempRefused()
+    {
+        string dir = TestTemp.NewDirectory("fr365-run-badtemp-");
+        string fresh22Path = SaveProject(dir, "fresh22.cfdw.json", "90 kg rider in fresh water at 22 °C", withStoredRecords: false);
+        var fresh19 = WaterTable.At(19, 0.0);
+
+        using var controller = new WorkbenchController();
+        var (host, window) = ShowWindow(controller);
+        try
+        {
+            var view = host.ModelView.RunView;
+            var waterText = view.FindControl<TextBlock>("RunWaterText")!;
+            var refusalBanner = view.FindControl<Border>("RunRefusalBanner")!;
+            var refusalText = view.FindControl<TextBlock>("RunRefusalText")!;
+            var runButton = view.FindControl<Button>("RunButton")!;
+
+            OpenProject(controller, fresh22Path, host, window);
+            controller.ToggleAnalysis();
+            Settle(host, window);
+            var band = Band(host);
+            var tempBox = band.FindControl<TextBox>("WaterTempInput")!;
+
+            foreach (var (typed, expectedToken) in new[] { ("warm", "warm"), ("99", "99"), ("", "blank") })
+            {
+                controller.ToggleAnalysis();
+                Settle(host, window);
+                tempBox.Text = typed;
+                Settle(host, window);
+
+                controller.EnterRun();
+                Settle(host, window);
+
+                // RunWaterText must not show the stale 22 °C or falsely call it typed; it names the unreadable text and asks for a valid temperature.
+                Require(!waterText.Text!.Contains("22", StringComparison.Ordinal),
+                    $"RunWaterText showed stale 22 for invalid temp '{typed}': '{waterText.Text}'");
+                Require(waterText.Text.Contains(expectedToken, StringComparison.OrdinalIgnoreCase) &&
+                    waterText.Text.Contains("cannot be read", StringComparison.OrdinalIgnoreCase) &&
+                    waterText.Text.Contains("valid", StringComparison.OrdinalIgnoreCase),
+                    $"RunWaterText must explain unreadable temp '{typed}' and ask for a valid one: '{waterText.Text}'");
+
+                var factory = new StubSubstrateFactory(new StagingStubSubstrate());
+                view.SubstrateFactory = factory;
+                runButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PropertiesViewTests.WaitIdle(controller, window);
+                Settle(host, window);
+
+                Require(refusalBanner.IsVisible, $"Run must show refusal banner for invalid temp '{typed}'");
+                Require(!refusalText.Text!.Contains("22", StringComparison.Ordinal),
+                    $"RunRefusalText must not show stale 22 for invalid temp '{typed}': '{refusalText.Text}'");
+                Require(refusalText.Text.Contains(expectedToken, StringComparison.OrdinalIgnoreCase) &&
+                    refusalText.Text.Contains("cannot be read", StringComparison.OrdinalIgnoreCase) &&
+                    refusalText.Text.Contains("valid", StringComparison.OrdinalIgnoreCase),
+                    $"RunRefusalText must explain unreadable temp '{typed}' and ask for a valid one: '{refusalText.Text}'");
+                Require(factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0,
+                    $"Run must not start or ask substrate for invalid temp '{typed}': calls={factory.CreateCalls} runs={controller.ReadCfdLedger().Runs.Count}");
+
+                // Direct controller call must also refuse rather than silently solving with 22 °C.
+                ContractError? directError = null;
+                try
+                {
+                    controller.RunCfdCaseAsync(new StagingStubSubstrate(), CfdCaseKind.Section).GetAwaiter().GetResult();
+                }
+                catch (ContractError err) { directError = err; }
+                Require(directError is { Code: "ANA-INPUT-WATER" } &&
+                    (directError.Reason ?? directError.Message).Contains(expectedToken, StringComparison.OrdinalIgnoreCase) &&
+                    !(directError.Reason ?? directError.Message).Contains("22", StringComparison.Ordinal),
+                    $"RunCfdCaseAsync must refuse invalid temp '{typed}' with ANA-INPUT-WATER: {directError}");
+                Require(controller.ReadCfdLedger().Runs.Count == 0,
+                    $"Direct RunCfdCaseAsync recorded a run for invalid temp '{typed}'");
+            }
+
+            // Fixing the temperature in Analysis clears the refusal and starts with the shown number (19 °C).
+            controller.ToggleAnalysis();
+            Settle(host, window);
+            tempBox.Text = "19";
+            Settle(host, window);
+            controller.EnterRun();
+            Settle(host, window);
+
+            Require(waterText.Text!.Contains("19", StringComparison.Ordinal) &&
+                waterText.Text.Contains("typed", StringComparison.OrdinalIgnoreCase) &&
+                !waterText.Text.Contains("cannot be read", StringComparison.OrdinalIgnoreCase),
+                $"RunWaterText after valid temp '19' wrong: '{waterText.Text}'");
+            Require(!refusalBanner.IsVisible, $"RunRefusalBanner should clear after valid temp '19': '{refusalText.Text}'");
+
+            view.SubstrateFactory = new StubSubstrateFactory(new StagingStubSubstrate());
+            ClickRunAndWait(controller, view, host, window, expectedCount: 1);
+            Require(controller.ReadCfdLedger().Runs[^1].Run.Water == fresh19,
+                $"Run after fixing temp to 19 used {controller.ReadCfdLedger().Runs[^1].Run.Water} instead of {fresh19}");
+        }
+        finally { CloseWindow(window); }
+    }
+
     // ---- Sweep form ----
 
     private static void CheckSweepsStatedAndStored()
@@ -723,6 +871,88 @@ public static class ProjectWaterTests
                 $"Sweep typed water lost after reseed: {controller.Sweeps.Preview?.Definition.Water}");
             Require(note.Text!.Contains("typed", StringComparison.OrdinalIgnoreCase),
                 $"Sweep typed label lost after reseed: '{note.Text}'");
+        }
+        finally { CloseWindow(window); }
+    }
+
+    private static void CheckSweepsBrackishExplicitSaltProposal()
+    {
+        string dir = TestTemp.NewDirectory("fr365-swp-brackish-salt-");
+        var brackish22 = WaterTable.At(22, 18.0);
+        var brackish20 = WaterTable.At(20, 18.0);
+        var salt20 = WaterTable.At(20, OperatingPoints.SaltSalinityGPerKg);
+        var fresh20 = WaterTable.At(20, 0.0);
+        var salt22 = WaterTable.At(22, OperatingPoints.SaltSalinityGPerKg);
+        string brackishPath = SaveProject(dir, "brackish22.cfdw.json", briefText: null, withStoredRecords: false, goalWater: brackish22);
+
+        using var controller = new WorkbenchController(analysisMethod: new ProductWingMethod(SmallSettings()));
+        var (host, window) = ShowWindow(controller);
+        try
+        {
+            OpenProject(controller, brackishPath, host, window);
+            controller.EnterSweeps();
+            controller.Sweeps.NewSweep();
+            Settle(host, window);
+
+            var setup = host.ModelView.SweepsView.ExperimentSetup;
+            var saltCheck = setup.FindControl<CheckBox>("SaltWaterCheck")!;
+            var note = setup.FindControl<TextBlock>("WaterSourceNote")!;
+
+            Require(controller.Sweeps.Preview?.Definition.Water == brackish22,
+                $"Initial brackish sweep preview wrong: {controller.Sweeps.Preview?.Definition.Water}");
+
+            // A temperature-only proposal keeps the project's 18 g/kg salinity.
+            setup.ApplyExperimentConfigProposal(new CfdWorkbench.Core.Assistant.ExperimentConfigProposal(
+                Mode: "sweep", Speeds: null, SpeedUnit: null, AnglesDeg: null,
+                WaterTemperatureC: 20, IsSaltWater: null, HRefMeters: null, Tier: null,
+                OperatingPointIds: null, Objectives: null, IncludeAcavConstraint: false,
+                UnfreezeThickness: false, HasStructuralProxyRow: false,
+                MaxEvaluations: null, MaxWallMinutes: null, Seed: null,
+                Provenance: [], PreviewOnly: true, Queued: false));
+            Settle(host, window);
+            Require(controller.Sweeps.Preview?.Definition.Water == brackish20,
+                $"Temperature-only proposal clobbered 18 g/kg: {controller.Sweeps.Preview?.Definition.Water}");
+
+            // Accepting an explicit SALT proposal must set standard seawater salinity (35.16504 g/kg), not keep 18 g/kg.
+            setup.ApplyExperimentConfigProposal(new CfdWorkbench.Core.Assistant.ExperimentConfigProposal(
+                Mode: "sweep", Speeds: null, SpeedUnit: null, AnglesDeg: null,
+                WaterTemperatureC: null, IsSaltWater: true, HRefMeters: null, Tier: null,
+                OperatingPointIds: null, Objectives: null, IncludeAcavConstraint: false,
+                UnfreezeThickness: false, HasStructuralProxyRow: false,
+                MaxEvaluations: null, MaxWallMinutes: null, Seed: null,
+                Provenance: [], PreviewOnly: true, Queued: false));
+            Settle(host, window);
+            Require(controller.Sweeps.Preview?.Definition.Water == salt20,
+                $"Explicit SALT proposal kept 18 g/kg: {controller.Sweeps.Preview?.Definition.Water}");
+            Require(saltCheck.IsChecked == true, "SaltWaterCheck must be checked after explicit SALT proposal");
+            Require(note.Text!.Contains("Salt water (typed)", StringComparison.Ordinal) &&
+                !note.Text.Contains("18 g/kg", StringComparison.Ordinal),
+                $"Sweep note after explicit SALT proposal wrong: '{note.Text}'");
+
+            // Accepting an explicit FRESH proposal sets 0 g/kg.
+            setup.ApplyExperimentConfigProposal(new CfdWorkbench.Core.Assistant.ExperimentConfigProposal(
+                Mode: "sweep", Speeds: null, SpeedUnit: null, AnglesDeg: null,
+                WaterTemperatureC: null, IsSaltWater: false, HRefMeters: null, Tier: null,
+                OperatingPointIds: null, Objectives: null, IncludeAcavConstraint: false,
+                UnfreezeThickness: false, HasStructuralProxyRow: false,
+                MaxEvaluations: null, MaxWallMinutes: null, Seed: null,
+                Provenance: [], PreviewOnly: true, Queued: false));
+            Settle(host, window);
+            Require(controller.Sweeps.Preview?.Definition.Water == fresh20,
+                $"Explicit FRESH proposal wrong: {controller.Sweeps.Preview?.Definition.Water}");
+            Require(saltCheck.IsChecked == false, "SaltWaterCheck must be unchecked after explicit FRESH proposal");
+
+            // Reopen 18 g/kg and check SaltWaterCheck directly -> sets standard seawater salinity (35.16504 g/kg).
+            OpenProject(controller, brackishPath, host, window);
+            controller.EnterSweeps();
+            controller.Sweeps.NewSweep();
+            Settle(host, window);
+            saltCheck.IsChecked = true;
+            Settle(host, window);
+            Require(controller.Sweeps.Preview?.Definition.Water == salt22,
+                $"Checking SaltWaterCheck on 18 g/kg project kept 18 g/kg: {controller.Sweeps.Preview?.Definition.Water}");
+            Require(note.Text!.Contains("Salt water (typed)", StringComparison.Ordinal),
+                $"Sweep note after checking SaltWaterCheck wrong: '{note.Text}'");
         }
         finally { CloseWindow(window); }
     }

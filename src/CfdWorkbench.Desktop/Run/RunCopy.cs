@@ -124,6 +124,13 @@ public static class RunCopy
                 comparison.CdDeviation, reference.CdBandFraction, comparison.CdInBand));
     }
 
+    /// <summary>Shown in Run when the water temperature typed in Analysis cannot be read as a valid ITTC temperature (FR-365).</summary>
+    public static string UnreadableWaterTemperature(string typedText)
+    {
+        string shown = string.IsNullOrWhiteSpace(typedText) ? "(blank)" : $"\"{typedText}\"";
+        return $"The water temperature typed in Analysis ({shown}) cannot be read. Enter a valid temperature (0 to 50 °C) in Analysis before starting a run.";
+    }
+
     /// <summary>Why Run cannot start the solver, and what to do, in plain words.</summary>
     public static string Refusal(CfdSubstrateRefusal refusal) => refusal switch
     {

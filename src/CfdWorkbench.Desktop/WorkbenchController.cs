@@ -323,6 +323,7 @@ public sealed class WorkbenchController : IDisposable
     private CancellationTokenSource? analysisCancellation;
     private OperatingPoint analysisOp = OperatingPoints.Custom(5.14, 2, null);
     private bool pendingUnreadable;   // a band input is blank, malformed or refused: the pending point cannot match any run
+    private string? unreadableWaterTempText;   // non-null while Analysis WaterTempInput holds text that cannot be read as a valid temperature
     private const string UnreadableDatum = "band input unreadable";   // never a run's datum, so the key differs
     private static readonly WaterSelection DefaultWaterSelection = new(
         WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg),
@@ -387,7 +388,13 @@ public sealed class WorkbenchController : IDisposable
         CancellationToken ct = default,
         SquaredTipConsent? squaredTip = null)
     {
-        if (priorRun is null) SyncProjectWaterIfNotUserEdited();
+        if (priorRun is null)
+        {
+            SyncProjectWaterIfNotUserEdited();
+            if (unreadableWaterTempText is { } badTemp)
+                return Task.FromException<CfdWorkbench.Analysis.CfdRun.CfdPipelineOutcome>(
+                    new ContractError("ANA-INPUT-WATER", CfdRun.RunCopy.UnreadableWaterTemperature(badTemp)));
+        }
         var (op, water) = (AnalysisOperatingPoint, AnalysisWater);
         return RunCfdCaseAsync(substrate, open => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.Model(open, kind, op, water, priorRun), priorRun, progress, ct, squaredTip: squaredTip);
     }
@@ -712,6 +719,8 @@ public sealed class WorkbenchController : IDisposable
     private OperatingPoint ComparedOp => pendingUnreadable ? analysisOp with { Datum = UnreadableDatum } : analysisOp;
     public WaterRecord AnalysisWater => analysisWater.Water;
     public WaterSelection AnalysisWaterSelection => analysisWater;
+    /// <summary>The exact text typed in Analysis's water temperature box when it cannot be read as a valid ITTC temperature; null when valid.</summary>
+    public string? AnalysisUnreadableWaterTempText => unreadableWaterTempText;
     /// <summary>Increments whenever the controller changes <see cref="AnalysisWaterSelection"/> from project/external state so the band syncs once.</summary>
     internal int AnalysisWaterSyncVersion => analysisWaterSyncVersion;
 
@@ -725,6 +734,7 @@ public sealed class WorkbenchController : IDisposable
         {
             resolved = OperatingPoints.ResolveProjectWater(session);
             pendingUnreadable = false;
+            unreadableWaterTempText = null;
         }
         else
         {
@@ -896,6 +906,7 @@ public sealed class WorkbenchController : IDisposable
             analysisWater = new WaterSelection(water, salinitySource, tempSource);
         }
         pendingUnreadable = false;
+        unreadableWaterTempText = null;
         if (waterChanged || wasUnreadable) analysisWaterSyncVersion++;
         analysisProjectionKey = null;
         Notify();
@@ -906,18 +917,29 @@ public sealed class WorkbenchController : IDisposable
     /// Historical as soon as it differs from the run's point and Current again when it matches. It records no run;
     /// <paramref name="op"/> or <paramref name="water"/> null means a band input is blank, malformed or refused, which reads as changed.
     /// </summary>
-    public void SetPendingConditions(OperatingPoint? op, WaterRecord? water, bool waterKindEdited = false, bool waterTempEdited = false)
+    public void SetPendingConditions(
+        OperatingPoint? op,
+        WaterRecord? water,
+        bool waterKindEdited = false,
+        bool waterTempEdited = false,
+        string? unreadableWaterTempText = null,
+        double? salinityGPerKg = null)
     {
         var salinitySource = waterKindEdited ? WaterFieldSource.Typed : analysisWater.SalinitySource;
         var tempSource = waterTempEdited ? WaterFieldSource.Typed : analysisWater.TemperatureSource;
         if (water is null)
         {
-            analysisWater = analysisWater with { SalinitySource = salinitySource, TemperatureSource = tempSource };
+            var keptWater = waterKindEdited && salinityGPerKg is { } sal
+                ? WaterTable.At(analysisWater.Water.TemperatureC, sal)
+                : analysisWater.Water;
+            analysisWater = new WaterSelection(keptWater, salinitySource, tempSource);
+            this.unreadableWaterTempText = unreadableWaterTempText ?? "";
             pendingUnreadable = true;
             analysisProjectionKey = null;
             Notify();
             return;
         }
+        this.unreadableWaterTempText = null;
         OperatingPoints.Validate(water);
         if (water != analysisWater.Water)
         {

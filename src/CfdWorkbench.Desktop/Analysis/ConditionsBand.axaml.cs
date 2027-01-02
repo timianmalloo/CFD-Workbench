@@ -33,7 +33,8 @@ public partial class ConditionsBand : UserControl
         AlphaInput.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) Edited(); };
         WaterInput.SelectionChanged += (_, _) =>
         {
-            if (syncingWater) return;
+            if (syncingWater || WaterInput.SelectedIndex < 0) return;
+            WaterInput.PlaceholderText = null;
             currentSalinityGPerKg = WaterInput.SelectedIndex == 1 ? 0.0 : OperatingPoints.SaltSalinityGPerKg;
             Edited(waterKindEdited: true);
         };
@@ -204,8 +205,11 @@ public partial class ConditionsBand : UserControl
         {
             var selection = controller.AnalysisWaterSelection;
             currentSalinityGPerKg = selection.Water.SalinityGPerKg;
-            WaterInput.SelectedIndex = currentSalinityGPerKg > 0 ? 0 : 1;
-            string tempText = Labels.WaterTemperatureNumber(selection.Water.TemperatureC);
+            WaterInput.SelectedIndex = selection.IsIntermediateSalinity ? -1 : currentSalinityGPerKg > 0 ? 0 : 1;
+            WaterInput.PlaceholderText = selection.IsIntermediateSalinity
+                ? string.Create(CultureInfo.InvariantCulture, $"{currentSalinityGPerKg:0.#####} g/kg")
+                : null;
+            string tempText = controller.AnalysisUnreadableWaterTempText ?? Labels.WaterTemperatureNumber(selection.Water.TemperatureC);
             if (WaterTempInput.Text != tempText) WaterTempInput.Text = tempText;
             localWaterSelection = selection;
             syncedWaterVersion = controller.AnalysisWaterSyncVersion;
@@ -275,8 +279,11 @@ public partial class ConditionsBand : UserControl
     private void Edited(bool waterKindEdited = false, bool waterTempEdited = false)
     {
         WaterRecord? water = TryBuildWater();
+        var fallbackWater = waterKindEdited
+            ? WaterTable.At(localWaterSelection.Water.TemperatureC, currentSalinityGPerKg)
+            : localWaterSelection.Water;
         localWaterSelection = new WaterSelection(
-            water ?? localWaterSelection.Water,
+            water ?? fallbackWater,
             waterKindEdited ? WaterFieldSource.Typed : localWaterSelection.SalinitySource,
             waterTempEdited ? WaterFieldSource.Typed : localWaterSelection.TemperatureSource);
         if (owner is { } controller)
@@ -284,7 +291,9 @@ public partial class ConditionsBand : UserControl
             OperatingPoint? op = null;
             try { op = BuildOperatingPoint(); }
             catch (ContractError) { }   // blank, malformed or refused: the controller reads it as changed
-            controller.SetPendingConditions(op, water, waterKindEdited, waterTempEdited);
+            controller.SetPendingConditions(op, water, waterKindEdited, waterTempEdited,
+                water is null ? (WaterTempInput.Text ?? "") : null,
+                currentSalinityGPerKg);
             UpdateWaterDefaultNote(controller.AnalysisWaterSelection);
         }
         else
