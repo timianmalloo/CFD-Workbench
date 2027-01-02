@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:39:58Z",
+  "generated": "2027-01-02T04:24:26Z",
   "audit": [
     {
       "actor": null,
@@ -63322,6 +63322,42 @@ window.AUDIT_DATA = {
         "sha": "bf7b806fb21f67048e671c8862179294b889aaaf",
         "short": "bf7b806fb",
         "branch": "w9/m3-one-mesh",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MBAA8HXQC43DDMYRTCWRANTC",
+      "shortname": "w9-m3-slice1-mesh-routing",
+      "datetime": "2027-01-02T04:24:25Z",
+      "session": "m3-slice1",
+      "prompt": "# Wave 9 M3, slice 1: the mesh is chosen without running it\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m3-slice1`. Read `AGENTS.md` first, then docs/design/m3-one-mesh.md and slice 1 of docs/design/m3-one-mesh-slices.md (that text is your order; do slice 1 alone). Smallest correct change; each test red first, and say what you saw; no heredocs; never `git push`, no sub-agents.\nWhat must be true after it:\n1. Command line and Studio: OpenFOAM is the default solver and the structured mesher its default mesh, as today. Gmsh for a wing is refused with a typed message before anything is written, unless the person asks for it as an experiment (`--experiment`); then it runs with the warning that it is not the route for a wing. The same rule for cfMesh and snappy.\n2. `--mesher` with SU2 is no longer dropped in silence: a mesher that SU2 does not support is refused, before any write, in emit, run and harvest.\n3. The route that was really used is written into cfdw-case.json. It is a label: nothing may be started because of it (condition of the Security lens).\n4. BOTH refusals to start SU2 stay as they are: CfdCasePipelineService.cs:323 and ICfdRunSubstrate.cs:195. A test holds each.\n5. Old cases and records without the field open as before.\nWords on the screen in plain language; new strings get a COPY number in DESIGN.md as the neighbours have.\nBuild and test through the queue: `bash D:/Projects/CFD-Workbench-handoff/heavy.sh [--desktop] $AGENT_SESSION ...`. A 16-core solve runs beside you: one step at a time, short ones, waits can be long and that is normal; single checks with `CFD_TEST_ONLY`, no whole suite here (GitHub runs them). `py -3.15 tools/check-docs.py` at the end.\nCommit `feat(cfd): W9 M3 slice 1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, clean tree. Answer in under 200 words: each of the five with its test, red seen and green seen, and what you did not verify.",
+      "summary": "OpenFOAM and structured stay default in CLI and Studio; Gmsh, cfMesh and snappy on a 3D wing require --experiment and emit COPY-2078 warning; SU2 defaults to structured WingRun and refuses unsupported --mesher before write in emit, run and harvest; cfdw-case.json records passive Route label while opening legacy cases without Route; both SU2 start refusals stay untouched and tested.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/m3-one-mesh-slices.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Deliver Wave 9 M3 slice 1 (choose the mesh without running it) under red-first TDD per docs/design/m3-one-mesh.md and docs/design/m3-one-mesh-slices.md.",
+      "done_when": "All five slice-1 invariants have targeted red-then-green checks via heavy.sh, DESIGN.md COPY-2077..2080 and check-docs.py pass, and the branch is committed cleanly.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2027-01-02T02:52:44Z",
+      "duration_seconds": 5501.0,
+      "git": {
+        "sha": "53944df016b243fc1a88d9ada9e29027d1e3f2e3",
+        "short": "53944df01",
+        "branch": "w9/m3-slice1",
         "pushed": null
       }
     }

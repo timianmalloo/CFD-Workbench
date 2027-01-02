@@ -14,20 +14,37 @@ using CfdWorkbench.Core.CfdRun;
 /// </summary>
 internal static class CfdRunCliTests
 {
-    public static async Task<int> RunAsync()
+    public static async Task<int> RunAsync(string[]? only = null)
     {
+        int matched = 0;
         int failures = 0;
-        failures += await RunCheckAsync("Cli_CfdRun_EmitStatusHarvest_ParityWithCore", EmitStatusHarvest_ParityWithCoreAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_Interrupted_ListsAndRefusesWithoutAScan", InterruptedAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_EmitSu2Section_RefusedAndWritesNothing", EmitSu2SectionAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_EmitIntoAFolderWithResults_RefusedAndWritesNothing", EmitIntoResultsAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_Harvest_ReadsTheLogOfTheParallelSolve", HarvestParallelLogAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
-        failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
+        async Task<int> Check(string name, Func<Task> body)
+        {
+            if (only is { Length: > 0 } && !only.Any(p => name.StartsWith(p, StringComparison.Ordinal))) return 0;
+            matched++;
+            return await RunCheckAsync(name, body);
+        }
+
+        failures += await Check("Cli_CfdRun_EmitStatusHarvest_ParityWithCore", EmitStatusHarvest_ParityWithCoreAsync);
+        failures += await Check("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
+        failures += await Check("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
+        failures += await Check("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
+        failures += await Check("Cli_CfdRun_Interrupted_ListsAndRefusesWithoutAScan", InterruptedAsync);
+        failures += await Check("Cli_CfdRun_EmitSu2Section_RefusedAndWritesNothing", EmitSu2SectionAsync);
+        failures += await Check("Cli_CfdRun_EmitIntoAFolderWithResults_RefusedAndWritesNothing", EmitIntoResultsAsync);
+        failures += await Check("Cli_CfdRun_Harvest_ReadsTheLogOfTheParallelSolve", HarvestParallelLogAsync);
+        failures += await Check("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
+        failures += await Check("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
+        failures += await Check("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
+        failures += await Check("Cli_CfdRun_WingMesher_RequiresExperimentAndWarns", WingMesherExperimentGuardAsync);
+        failures += await Check("Cli_CfdRun_Su2UnsupportedMesher_RefusedBeforeWrite", Su2UnsupportedMesherRefusedAsync);
+        failures += await Check("Cli_CfdRun_CaseRecord_PinsHonouredRouteAsLabelOnly", CaseRecordPinsRouteLabelOnlyAsync);
+        failures += await Check("Cli_CfdRun_OldCasesAndRecordsWithoutRoute_OpenAsBefore", OldCasesWithoutRouteOpenAsBeforeAsync);
+        if (only is { Length: > 0 } && matched == 0)
+        {
+            Console.WriteLine("FAIL SELECTOR " + string.Join(',', only) + " matched no check");
+            failures++;
+        }
         return failures;
     }
 
@@ -320,14 +337,15 @@ internal static class CfdRunCliTests
                 WriteValidOpenFoamOutputs(dir, "840");
                 foreach (var (name, text) in logs) await File.WriteAllTextAsync(Path.Combine(dir, name), text);
                 output.GetStringBuilder().Clear();
-                int exit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--case", dir, "--run-id", Guid.NewGuid().ToString("D"), "--json", .. options], output);
+                string[] harvestOptions = options.Where(o => o != "--experiment").ToArray();
+                int exit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--case", dir, "--run-id", Guid.NewGuid().ToString("D"), "--json", .. harvestOptions], output);
                 using var doc = JsonDocument.Parse(output.ToString());
                 if (exit != 0 || doc.RootElement.GetProperty("state").GetString() != (met ? "Completed" : "CompletedResidualNotMet")) throw new Exception($"{what} returned {exit}: {output}");
             }
             await Harvest("a wing with its parallel log", true, [], ("log.mpirun", whole));
             await Harvest("a wing whose parallel log was cut", false, [], ("log.mpirun", cut), ("log.simpleFoam", whole));
             await Harvest("a wing solved by hand", true, [], ("log.simpleFoam", whole));
-            await Harvest("a serial case beside a parallel log", false, ["--mesher", "gmsh"], ("log.mpirun", whole));
+            await Harvest("a serial case beside a parallel log", false, ["--experiment", "--mesher", "gmsh"], ("log.mpirun", whole));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -356,18 +374,19 @@ internal static class CfdRunCliTests
             var bare = await Emit();
             if (!File.Exists(Path.Combine(bare.Dir, StructuredCase.DictPath))) throw new Exception("emit with no --mesher wrote no structuredMeshDict");
             if (bare.Key != (await Emit("--mesher", "structured")).Key) throw new Exception("emit with no --mesher is not the structured case");
-            if (bare.Key == (await Emit("--mesher", "gmsh")).Key) throw new Exception("--mesher gmsh no longer selects gmsh");
+            if (bare.Key == (await Emit("--experiment", "--mesher", "gmsh")).Key) throw new Exception("--mesher gmsh no longer selects gmsh");
 
             // run: a grid study belongs to the structured route, so it is refused on another one, before the speed is looked at.
             var study = await Run("run", "--refine", "1.15", "--speed", "40");
             if (!study.Text.Contains("CFD-SETUP-SPEED", StringComparison.Ordinal)) throw new Exception($"run with no --mesher is not on the structured route: {study.Text}");
 
-            // A section case has its own mesher, and SU2 its own model: neither takes the default.
+            // A section case has its own mesher, and SU2 shares the wing's structured mesh while keeping its own backend key.
             using var session = new AuthoringSession();
             session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
             var (op, water) = (OperatingPoints.Custom(7.0, 3.0, 0.5), WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
             if ((await Emit("--section", "root")).Mesh != CfdCaseModels.Section(session, 0, op, water).ComputeMeshHash()) throw new Exception("--section changed its case");
-            if ((await Emit("--backend", "su2")).Mesh != CfdCaseModels.Wing(session, CfdBackendKind.Su2, op, water).ComputeMeshHash()) throw new Exception("--backend su2 changed its case");
+            if ((await Emit("--backend", "su2")).Mesh != CfdCaseModels.WingRun(session, op, water, backend: CfdBackendKind.Su2).ComputeMeshHash()
+                || (await Emit("--backend", "su2")).Mesh != bare.Mesh) throw new Exception("--backend su2 is not on the structured wing mesh");
             foreach (string[] other in new[] { new[] { "--section", "root" }, ["--backend", "su2"] })
             {
                 var refused = await Run("run", ["--refine", "1.15", .. other]);
@@ -413,7 +432,7 @@ internal static class CfdRunCliTests
                 if (doc.RootElement.GetProperty("runKey").GetString() != emitted.Key) throw new Exception($"harvest {string.Join(' ', options)} changed the run key");
             }
 
-            var gmsh = await Emit("--mesher", "gmsh");
+            var gmsh = await Emit("--experiment", "--mesher", "gmsh");
             await Refused("a gmsh case with no --mesher", gmsh.Dir);
             await Harvested(gmsh, "--mesher", "gmsh");
             var bare = await Emit();
@@ -546,7 +565,7 @@ internal static class CfdRunCliTests
 
             foreach (string mesher in new[] { "gmsh", "cfmesh", "snappy" })
             {
-                var (dir, own) = await Emit("example", "--mesher", mesher);
+                var (dir, own) = await Emit("example", "--experiment", "--mesher", mesher);
                 await Printed(mesher, dir, own, "--mesher", mesher);
                 await Refused($"{mesher} at another angle", "the angle", dir, "example", "--mesher", mesher, "--alpha", "5");
                 await Refused($"{mesher} as structured", "the mesher (", dir, "example");
@@ -576,7 +595,7 @@ internal static class CfdRunCliTests
             await Printed("no record", bare, null);
             foreach (var (mesher, file) in new[] { ("structured", StructuredCase.DictPath), ("gmsh", GmshCase.GeoPath), ("cfmesh", OpenFoamCaseEmitter.CfMeshDictPath), ("snappy", "system/snappyHexMeshDict"), ("structured", "cfdw-manifest.json") })
             {
-                var (dir, _) = await Emit("example", "--mesher", mesher);
+                var (dir, _) = await Emit("example", "--experiment", "--mesher", mesher);
                 File.Delete(Path.Combine(dir, "cfdw-case.json"));
                 await File.AppendAllTextAsync(Path.Combine(dir, file), " ");
                 await Refused($"{mesher} with another {file}", file, dir, "example", "--mesher", mesher);
@@ -658,7 +677,7 @@ internal static class CfdRunCliTests
 
             // An external mesher stops at the harness guard without building another full wing mesh in-process.
             var emitted = await CheckCase("emit", "snappy", 8e-7, "--experiment", "--first-cell", "8e-7m");
-            if (await CheckCase("run", "snappy", 8e-7, "--beyond-checked-limit", "--first-cell", "0.8um") != emitted)
+            if (await CheckCase("run", "snappy", 8e-7, "--experiment", "--beyond-checked-limit", "--first-cell", "0.8um") != emitted)
                 throw new Exception("Run staged a different case from emit");
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -795,5 +814,327 @@ internal static class CfdRunCliTests
         string surfDir = Path.Combine(caseDir, "postProcessing", "wingSurface", timeDir);
         Directory.CreateDirectory(surfDir);
         File.WriteAllText(Path.Combine(surfDir, "wing.raw"), "# x y z p Cp wallShearStress\n0.01 0.1 0.005 -1200.0 -1.84 14.2\n0.05 0.2 0.002 650.0 1.00 8.5\n", Encoding.UTF8);
+    }
+
+    /// <summary>W9 M3 slice 1 (1): OpenFOAM + structured is default; Gmsh, cfMesh and snappy for a wing are refused before write unless --experiment, and then warn.</summary>
+    private static async Task WingMesherExperimentGuardAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-wing-exp-");
+        try
+        {
+            // Default with neither --backend nor --mesher is OpenFOAM on the structured wing mesh, with no experiment warning.
+            string defaultDir = Path.Combine(root, "default-of");
+            var outWriter = new StringWriter();
+            int defExit = await Cli.RunAsync(["cfd-run", "emit", "example", "--out", defaultDir, "--json"], outWriter);
+            if (defExit != 0) throw new Exception($"default emit failed ({defExit}): {outWriter}");
+            using (var defDoc = JsonDocument.Parse(outWriter.ToString()))
+            {
+                if (defDoc.RootElement.GetProperty("backend").GetString() != "openfoam-esi")
+                    throw new Exception("OpenFOAM must stay the default solver");
+                if (!File.Exists(Path.Combine(defaultDir, StructuredCase.DictPath)))
+                    throw new Exception("Structured mesher must stay the default wing mesh");
+                if (defDoc.RootElement.TryGetProperty("warning", out var w) && w.ValueKind != JsonValueKind.Null)
+                    throw new Exception($"default structured emit should not warn: {w}");
+            }
+
+            foreach (string mesher in new[] { "gmsh", "cfmesh", "snappy" })
+            {
+                // 1. emit without --experiment (and with --beyond-checked-limit alone) is refused before anything is written.
+                foreach (string[] extra in (string[][])[[], ["--beyond-checked-limit"]])
+                {
+                    string refusedEmitDir = Path.Combine(root, $"refused-emit-{mesher}-{extra.Length}");
+                    var sw = new StringWriter();
+                    int exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--mesher", mesher, "--out", refusedEmitDir, "--json", .. extra], sw);
+                    if (exit != 2) throw new Exception($"emit --mesher {mesher} without --experiment returned {exit}: {sw}");
+                    if (Directory.Exists(refusedEmitDir)) throw new Exception($"refused emit --mesher {mesher} created {refusedEmitDir}");
+                    using var doc = JsonDocument.Parse(sw.ToString());
+                    string? code = doc.RootElement.GetProperty("code").GetString();
+                    string? reason = doc.RootElement.GetProperty("reason").GetString();
+                    string? why = null;
+                    if (code != "CFD-MESHER-EXPERIMENT" || string.IsNullOrWhiteSpace(reason)
+                        || !reason.Contains("structured", StringComparison.OrdinalIgnoreCase)
+                        || !reason.Contains("--experiment", StringComparison.Ordinal)
+                        || !CfdWorkbench.Core.Studio.StudioNarrativeBuilder.IsCopyClean(reason, out why))
+                        throw new Exception($"emit --mesher {mesher} bad refusal ({why}): {sw}");
+                }
+
+                // 2. run without --experiment (and with --beyond-checked-limit alone) is refused before anything is written.
+                foreach (string[] extra in (string[][])[[], ["--beyond-checked-limit"]])
+                {
+                    string refusedRuns = Path.Combine(root, $"refused-runs-{mesher}-{extra.Length}");
+                    string refusedOut = Path.Combine(root, $"refused-out-{mesher}-{extra.Length}.cfdw.json");
+                    var sw = new StringWriter();
+                    int exit = await Cli.RunAsync(["cfd-run", "run", "example", "--mesher", mesher, "--out", refusedOut, "--runs", refusedRuns,
+                        "--distro", "cfdw-nosuch-distro-test", "--json", .. extra], sw);
+                    if (exit != 2) throw new Exception($"run --mesher {mesher} without --experiment returned {exit}: {sw}");
+                    if (Directory.Exists(refusedRuns) || File.Exists(refusedOut))
+                        throw new Exception($"refused run --mesher {mesher} wrote files");
+                    using var doc = JsonDocument.Parse(sw.ToString());
+                    if (doc.RootElement.GetProperty("code").GetString() != "CFD-MESHER-EXPERIMENT")
+                        throw new Exception($"run --mesher {mesher} expected CFD-MESHER-EXPERIMENT: {sw}");
+                }
+
+                // 3. With --experiment, emit and run proceed and carry the plain-language warning that this mesher is not the route for a wing.
+                string expEmitDir = Path.Combine(root, $"exp-emit-{mesher}");
+                var emitOut = new StringWriter();
+                int expEmitExit = await Cli.RunAsync(["cfd-run", "emit", "example", "--experiment", "--mesher", mesher, "--out", expEmitDir, "--json"], emitOut);
+                if (expEmitExit != 0) throw new Exception($"emit --experiment --mesher {mesher} returned {expEmitExit}: {emitOut}");
+                using (var doc = JsonDocument.Parse(emitOut.ToString()))
+                {
+                    string? warn = doc.RootElement.TryGetProperty("warning", out var w) ? w.GetString() : null;
+                    string? why = null;
+                    if (string.IsNullOrWhiteSpace(warn) || !warn.Contains("not the route for a", StringComparison.Ordinal)
+                        || !warn.Contains("wing", StringComparison.Ordinal)
+                        || !CfdWorkbench.Core.Studio.StudioNarrativeBuilder.IsCopyClean(warn, out why))
+                        throw new Exception($"emit --experiment --mesher {mesher} missing or unclean warning ({why}): {emitOut}");
+                }
+
+                string expRuns = Path.Combine(root, $"exp-runs-{mesher}");
+                string expOut = Path.Combine(root, $"exp-out-{mesher}.cfdw.json");
+                var runOut = new StringWriter();
+                int expRunExit = await Cli.RunAsync(["cfd-run", "run", "example", "--experiment", "--mesher", mesher, "--out", expOut, "--runs", expRuns,
+                    "--distro", "cfdw-nosuch-distro-test", "--json"], runOut);
+                if (expRunExit != 6) throw new Exception($"run --experiment --mesher {mesher} expected post-stage harness stop 6, got {expRunExit}: {runOut}");
+                using (var doc = JsonDocument.Parse(runOut.ToString()))
+                {
+                    string? warn = doc.RootElement.TryGetProperty("warning", out var w) ? w.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(warn) || !warn.Contains("not the route for a", StringComparison.Ordinal))
+                        throw new Exception($"run --experiment --mesher {mesher} missing warning: {runOut}");
+                }
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>W9 M3 slice 1 (2 &amp; 4): unsupported --mesher with SU2 is refused before any write in emit, run and harvest; SU2 start remains refused.</summary>
+    private static async Task Su2UnsupportedMesherRefusedAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-su2-mesher-");
+        try
+        {
+            foreach (string mesher in new[] { "gmsh", "cfmesh", "snappy" })
+            {
+                foreach (string[] exp in (string[][])[[], ["--experiment"]])
+                {
+                    string emitDir = Path.Combine(root, $"emit-{mesher}-{exp.Length}");
+                    var emitOut = new StringWriter();
+                    int emitExit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--mesher", mesher, "--out", emitDir, "--json", .. exp], emitOut);
+                    if (emitExit != 2 || Directory.Exists(emitDir))
+                        throw new Exception($"SU2 emit --mesher {mesher} (exp={exp.Length}) returned {emitExit}, exists={Directory.Exists(emitDir)}: {emitOut}");
+                    using (var doc = JsonDocument.Parse(emitOut.ToString()))
+                    {
+                        string? code = doc.RootElement.GetProperty("code").GetString();
+                        string? reason = doc.RootElement.GetProperty("reason").GetString();
+                        string? why = null;
+                        if (code != "CFD-MESHER-UNSUPPORTED" || string.IsNullOrWhiteSpace(reason)
+                            || !CfdWorkbench.Core.Studio.StudioNarrativeBuilder.IsCopyClean(reason, out why))
+                            throw new Exception($"SU2 emit --mesher {mesher} bad refusal ({why}): {emitOut}");
+                    }
+
+                    string runsDir = Path.Combine(root, $"runs-{mesher}-{exp.Length}");
+                    string outProj = Path.Combine(root, $"out-{mesher}-{exp.Length}.cfdw.json");
+                    var runOut = new StringWriter();
+                    int runExit = await Cli.RunAsync(["cfd-run", "run", "example", "--backend", "su2", "--mesher", mesher,
+                        "--out", outProj, "--runs", runsDir, "--distro", "cfdw-nosuch-distro-test", "--json", .. exp], runOut);
+                    if (runExit != 2 || Directory.Exists(runsDir) || File.Exists(outProj))
+                        throw new Exception($"SU2 run --mesher {mesher} (exp={exp.Length}) returned {runExit}: {runOut}");
+                    using (var doc = JsonDocument.Parse(runOut.ToString()))
+                        if (doc.RootElement.GetProperty("code").GetString() != "CFD-MESHER-UNSUPPORTED")
+                            throw new Exception($"SU2 run --mesher {mesher} expected CFD-MESHER-UNSUPPORTED: {runOut}");
+                }
+
+                string absentHarvestDir = Path.Combine(root, $"harvest-{mesher}");
+                var harvOut = new StringWriter();
+                int harvExit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--backend", "su2", "--mesher", mesher,
+                    "--case", absentHarvestDir, "--run-id", Guid.NewGuid().ToString("D"), "--json"], harvOut);
+                if (harvExit != 2 || Directory.Exists(absentHarvestDir))
+                    throw new Exception($"SU2 harvest --mesher {mesher} returned {harvExit}: {harvOut}");
+                using (var doc = JsonDocument.Parse(harvOut.ToString()))
+                    if (doc.RootElement.GetProperty("code").GetString() != "CFD-MESHER-UNSUPPORTED")
+                        throw new Exception($"SU2 harvest --mesher {mesher} expected CFD-MESHER-UNSUPPORTED: {harvOut}");
+            }
+
+            // Default SU2 (no --mesher) and explicit --mesher structured share OpenFOAM's structured wing meshHash, while cfd-run run still refuses to start SU2.
+            string ofDir = Path.Combine(root, "of-structured");
+            string su2BareDir = Path.Combine(root, "su2-bare");
+            string su2StructDir = Path.Combine(root, "su2-structured");
+            var swOf = new StringWriter();
+            var swBare = new StringWriter();
+            var swStruct = new StringWriter();
+            if (await Cli.RunAsync(["cfd-run", "emit", "example", "--out", ofDir, "--json"], swOf) != 0 ||
+                await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--out", su2BareDir, "--json"], swBare) != 0 ||
+                await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--mesher", "structured", "--out", su2StructDir, "--json"], swStruct) != 0)
+                throw new Exception("structured emit failed");
+            using var docOf = JsonDocument.Parse(swOf.ToString());
+            using var docBare = JsonDocument.Parse(swBare.ToString());
+            using var docStruct = JsonDocument.Parse(swStruct.ToString());
+            string ofMesh = docOf.RootElement.GetProperty("meshHash").GetString()!;
+            if (docBare.RootElement.GetProperty("meshHash").GetString() != ofMesh ||
+                docStruct.RootElement.GetProperty("meshHash").GetString() != ofMesh ||
+                docBare.RootElement.GetProperty("runKey").GetString() != docStruct.RootElement.GetProperty("runKey").GetString() ||
+                docBare.RootElement.GetProperty("runKey").GetString() == docOf.RootElement.GetProperty("runKey").GetString())
+                throw new Exception("SU2 structured emit must share OpenFOAM meshHash with its own SU2 runKey");
+
+            string su2Runs = Path.Combine(root, "su2-run-root");
+            string su2Proj = Path.Combine(root, "su2-run.cfdw.json");
+            var swRun = new StringWriter();
+            int su2RunExit = await Cli.RunAsync(["cfd-run", "run", "example", "--backend", "su2", "--out", su2Proj, "--runs", su2Runs,
+                "--distro", "cfdw-nosuch-distro-test", "--json"], swRun);
+            using var docRun = JsonDocument.Parse(swRun.ToString());
+            if (su2RunExit != 6 || docRun.RootElement.GetProperty("state").GetString() != "Unsupported" ||
+                docRun.RootElement.GetProperty("lastEvent").GetProperty("code").GetString() != "CFD-BACKEND-UNSUPPORTED" ||
+                docRun.RootElement.GetProperty("meshHash").GetString() != ofMesh ||
+                Directory.Exists(Path.Combine(su2Runs, "runs")))
+                throw new Exception($"cfd-run run --backend su2 did not stop cleanly at pipeline refusal: exit={su2RunExit}, {swRun}");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>W9 M3 slice 1 (3): the honoured route is written into cfdw-case.json as a passive label; tampering it starts nothing and fails harvest.</summary>
+    private static async Task CaseRecordPinsRouteLabelOnlyAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-route-label-");
+        try
+        {
+            foreach (var (options, expectedRoute, expectedMesher) in new (string[] Options, string Route, string Mesher)[]
+            {
+                ([], "structured", "Structured"),
+                (["--section", "root"], "section-cgrid", "SectionCGrid"),
+                (["--experiment", "--mesher", "gmsh"], "gmsh", "Gmsh"),
+                (["--experiment", "--mesher", "cfmesh"], "cfmesh", "CfMesh"),
+                (["--experiment", "--mesher", "snappy"], "snappy", "SnappyHexMesh"),
+                (["--backend", "su2"], "structured", "Structured"),
+                (["--backend", "su2", "--mesher", "structured"], "structured", "Structured"),
+            })
+            {
+                string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                var sw = new StringWriter();
+                int exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--out", dir, "--json", .. options], sw);
+                if (exit != 0) throw new Exception($"emit {string.Join(' ', options)} returned {exit}: {sw}");
+                string recordPath = Path.Combine(dir, "cfdw-case.json");
+                using var rec = JsonDocument.Parse(await File.ReadAllTextAsync(recordPath));
+                string? route = rec.RootElement.TryGetProperty("Route", out var r) ? r.GetString() : null;
+                string? mesher = rec.RootElement.GetProperty("Mesher").GetString();
+                if (route != expectedRoute || mesher != expectedMesher)
+                    throw new Exception($"emit {string.Join(' ', options)} wrote Route={route}, Mesher={mesher}, expected Route={expectedRoute}, Mesher={expectedMesher}");
+            }
+
+            // Tampering Route in cfdw-case.json (including with an executable-looking string) starts nothing and is refused by harvest as a label mismatch.
+            string caseDir = Path.Combine(root, "tampered");
+            if (await Cli.RunAsync(["cfd-run", "emit", "example", "--out", caseDir, "--json"], new StringWriter()) != 0)
+                throw new Exception("emit failed");
+            WriteValidOpenFoamOutputs(caseDir, "840");
+            await File.WriteAllTextAsync(Path.Combine(caseDir, "log.mpirun"), CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(840) + "End\n");
+            string recordFile = Path.Combine(caseDir, "cfdw-case.json");
+            string cleanRecord = await File.ReadAllTextAsync(recordFile);
+            await File.WriteAllTextAsync(recordFile, cleanRecord.Replace("\"Route\": \"structured\"", "\"Route\": \"/bin/sh\"", StringComparison.Ordinal));
+            var harvOut = new StringWriter();
+            int harvExit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--case", caseDir, "--run-id", Guid.NewGuid().ToString("D"), "--json"], harvOut);
+            if (harvExit != 2 || !harvOut.ToString().Contains("CFD-HARVEST-CASE", StringComparison.Ordinal) ||
+                !harvOut.ToString().Contains("the route", StringComparison.Ordinal))
+                throw new Exception($"tampered Route in cfdw-case.json was not refused by harvest: {harvExit}: {harvOut}");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>W9 M3 slice 1 (5): old emitted OpenFOAM and SU2 case folders without Route in cfdw-case.json, and old project run records without it, open as before.</summary>
+    private static async Task OldCasesWithoutRouteOpenAsBeforeAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-old-records-");
+        try
+        {
+            // 1. Old OpenFOAM cfdw-case.json without "Route" field harvests cleanly with its recorded hashes.
+            string oldOfDir = Path.Combine(root, "old-of");
+            var emitOf = new StringWriter();
+            if (await Cli.RunAsync(["cfd-run", "emit", "example", "--out", oldOfDir, "--json"], emitOf) != 0)
+                throw new Exception($"emit failed: {emitOf}");
+            using var emitOfDoc = JsonDocument.Parse(emitOf.ToString());
+            string expectedOfKey = emitOfDoc.RootElement.GetProperty("runKey").GetString()!;
+            string ofRecordPath = Path.Combine(oldOfDir, "cfdw-case.json");
+            string rawOfRecord = await File.ReadAllTextAsync(ofRecordPath);
+            if (!rawOfRecord.Contains("\"Route\":", StringComparison.Ordinal))
+                throw new Exception("new emit must write Route before stripping it to simulate an old case record");
+            string withoutRoute = string.Join("\n", rawOfRecord.Split('\n')
+                .Where(line => !line.Contains("\"Route\":", StringComparison.Ordinal)))
+                .Replace(",\n}", "\n}", StringComparison.Ordinal);
+            if (withoutRoute.Contains("\"Route\"", StringComparison.Ordinal))
+                throw new Exception("failed to strip Route from fixture");
+            await File.WriteAllTextAsync(ofRecordPath, withoutRoute, new UTF8Encoding(false));
+            WriteValidOpenFoamOutputs(oldOfDir, "840");
+            await File.WriteAllTextAsync(Path.Combine(oldOfDir, "log.mpirun"), CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(840) + "End\n");
+
+            var harvOf = new StringWriter();
+            int harvOfExit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--case", oldOfDir, "--run-id", Guid.NewGuid().ToString("D"), "--json"], harvOf);
+            if (harvOfExit != 0) throw new Exception($"old OpenFOAM folder without Route failed harvest ({harvOfExit}): {harvOf}");
+            using (var doc = JsonDocument.Parse(harvOf.ToString()))
+                if (doc.RootElement.GetProperty("identity").GetString() != "recorded" ||
+                    doc.RootElement.GetProperty("runKey").GetString() != expectedOfKey)
+                    throw new Exception($"old OpenFOAM harvest lost recorded identity: {harvOf}");
+
+            // 2. Pre-M3 SU2 folder whose cfdw-case.json had Mesher="none" and no Route field still harvests cleanly with its pre-M3 hashes.
+            string oldSu2Dir = Path.Combine(root, "old-su2");
+            Directory.CreateDirectory(oldSu2Dir);
+            string legacySu2Key, legacySu2Mesh, legacySu2ModelHash;
+            using (var session = new AuthoringSession())
+            {
+                session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
+                var op = OperatingPoints.Custom(7.0, 3.0, 0.5);
+                var water = WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg);
+                var legacySu2 = CfdCaseModels.Wing(session, CfdBackendKind.Su2, op, water);
+                foreach (var (rel, content) in Su2CaseEmitter.EmitConfigFiles(legacySu2))
+                    await File.WriteAllTextAsync(Path.Combine(oldSu2Dir, rel), content, new UTF8Encoding(false));
+                legacySu2Key = legacySu2.ComputeCaseKey();
+                legacySu2Mesh = legacySu2.ComputeMeshHash();
+                legacySu2ModelHash = legacySu2.ComputeCaseModelHash();
+                string legacyRecord = JsonSerializer.Serialize(new
+                {
+                    Backend = "Su2",
+                    Mesher = "none",
+                    MesherRevision = 1,
+                    legacySu2.Inputs.SurfaceHash,
+                    legacySu2.Op.AlphaDeg,
+                    SpeedMetersPerSecond = legacySu2.Op.Speed,
+                    legacySu2.Water.TemperatureC,
+                    legacySu2.Water.SalinityGPerKg,
+                    WallTreatment = "WallResolved",
+                    legacySu2.EffectiveMesh.FirstLayerHeightMeters,
+                    CaseModelHash = legacySu2ModelHash,
+                    MeshHash = legacySu2Mesh,
+                    RunKey = legacySu2Key
+                }, new JsonSerializerOptions { WriteIndented = true });
+                await File.WriteAllTextAsync(Path.Combine(oldSu2Dir, "cfdw-case.json"), legacyRecord.Replace("\r\n", "\n", StringComparison.Ordinal), new UTF8Encoding(false));
+
+                // 3. Old project file with a sealed CfdRunRecord (no route field) opens and reports Intact in cfd-run status.
+                var ofModel = CfdCaseModels.WingRun(session, op, water);
+                var events = new[] { CfdRunStateMachine.CreatePending(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow) };
+                events = CfdRunStateMachine.TransitionToFailed(events, DateTimeOffset.UtcNow, "CFD-SOLVE-FAILED", "stopped").ToArray();
+                var oldRun = CfdRunRecords.Seal(new CfdRunRecord(
+                    events[0].Sequence == 0 ? Guid.NewGuid().ToString("D") : Guid.NewGuid().ToString("D"),
+                    null, null, 0, ofModel.ComputeCaseKey(), new string('0', 64), ofModel.ComputeCaseModelHash(), ofModel.ComputeMeshHash(),
+                    CfdCaseModels.OpenFoamPin, ofModel.Inputs, ofModel.Water, ofModel.Op, ofModel.Reference,
+                    null, null, new CfdRunResources(null, 0, 0, null, null), null, events));
+                session.RecordCfdRun(oldRun);
+                string projPath = Path.Combine(root, "old-project.cfdw.json");
+                await File.WriteAllBytesAsync(projPath, session.SaveImage());
+                var statusOut = new StringWriter();
+                int statusExit = await Cli.RunAsync(["cfd-run", "status", projPath, "--json"], statusOut);
+                if (statusExit != 0) throw new Exception($"old project status returned {statusExit}: {statusOut}");
+                using var stDoc = JsonDocument.Parse(statusOut.ToString());
+                var runRow = stDoc.RootElement.GetProperty("runs").EnumerateArray().Single();
+                if (runRow.GetProperty("integrity").GetString() != "Intact" || runRow.GetProperty("runKey").GetString() != ofModel.ComputeCaseKey())
+                    throw new Exception($"old project run record did not open Intact: {statusOut}");
+            }
+            WriteValidSu2Outputs(oldSu2Dir);
+            var harvSu2 = new StringWriter();
+            int harvSu2Exit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--backend", "su2", "--case", oldSu2Dir,
+                "--run-id", Guid.NewGuid().ToString("D"), "--json"], harvSu2);
+            if (harvSu2Exit != 0) throw new Exception($"pre-M3 SU2 folder without Route failed harvest ({harvSu2Exit}): {harvSu2}");
+            using (var doc = JsonDocument.Parse(harvSu2.ToString()))
+                if (doc.RootElement.GetProperty("identity").GetString() != "recorded" ||
+                    doc.RootElement.GetProperty("runKey").GetString() != legacySu2Key ||
+                    doc.RootElement.GetProperty("meshHash").GetString() != legacySu2Mesh)
+                    throw new Exception($"pre-M3 SU2 harvest changed recorded hashes: {harvSu2}");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 }

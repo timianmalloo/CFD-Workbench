@@ -66,10 +66,33 @@ public static class CfdCaseModels
     }
 
     /// <summary>
+    /// The unstructured 3D wing mesh settings for explicit <c>--experiment</c> runs on Gmsh, cfMesh or snappyHexMesh (Ruling 315):
+    /// far-field cells 0.05 m halved 5 times on the wing, 20 boundary layers at 1.18 with a first-cell centre of 2.5 um.
+    /// </summary>
+    public static MeshSettings UnstructuredWingMesh(MeshGenerator mesher) => new(SurfaceLayers: 20, ExpansionRatio: 1.18,
+        FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: mesher);
+
+    /// <summary>The plain name of a 3D wing mesher in user messages.</summary>
+    public static string WingMesherDisplayName(MeshGenerator mesher) => mesher switch
+    {
+        MeshGenerator.Structured => "the structured mesh",
+        MeshGenerator.Gmsh => "Gmsh",
+        MeshGenerator.CfMesh => "cfMesh",
+        MeshGenerator.SnappyHexMesh => "snappyHexMesh",
+        _ => mesher.ToString()
+    };
+
+    /// <summary>The warning shown whenever a 3D wing uses an unstructured mesher under <c>--experiment</c>; null for the structured route.</summary>
+    public static string? WingMesherExperimentWarning(MeshGenerator mesher) => mesher == MeshGenerator.Structured
+        ? null
+        : $"Experiment: {WingMesherDisplayName(mesher)} is not the route for a 3D wing, and its mesh did not pass the wing checks; the wing route is the structured mesh."; // COPY-2078
+
+    /// <summary>
     /// The 3D wing case the product runs: <see cref="Wing"/> with the wing bounds read from the STL the pipeline stages, on
     /// <paramref name="mesh"/> or, by default, the mesh that passes the gate (<see cref="StructuredMesh"/>, FR-057).
     /// </summary>
-    public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null)
+    public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null,
+        CfdBackendKind backend = CfdBackendKind.OpenFoamEsi)
     {
         var resolvedMesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) };
         ArgumentNullException.ThrowIfNull(session);
@@ -78,7 +101,7 @@ public static class CfdCaseModels
         var wallTreatment = resolvedMesh.Mesher == MeshGenerator.Structured && StructuredWingMesh.RequiresSpaldingWallLaw(op.Speed, water.Nu, op.AlphaDeg)
             ? WallTreatmentKind.SpaldingAllYPlus
             : WallTreatmentKind.WallResolved;
-        return Wing(snapshot, CfdBackendKind.OpenFoamEsi, op, water) with
+        return Wing(snapshot, backend, op, water) with
         {
             Bounds = BoundsOf(stlForBounds),
             Mesh = resolvedMesh,

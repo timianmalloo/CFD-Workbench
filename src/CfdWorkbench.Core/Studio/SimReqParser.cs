@@ -63,7 +63,7 @@ public sealed record SimReqDocument(
 
     public static readonly IReadOnlySet<string> AllowedMeshers = new HashSet<string>(StringComparer.Ordinal)
     {
-        "structured", "gmsh", "snappy"
+        "structured", "gmsh", "cfmesh", "snappy"
     };
 
     public static readonly IReadOnlySet<string> AllowedDensities = new HashSet<string>(StringComparer.Ordinal)

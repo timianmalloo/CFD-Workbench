@@ -54,6 +54,27 @@ internal static class CfdRunPipelineTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    /// <summary>W9 M3 slice 1 (4): CfdCasePipelineService.cs:323 refuses SU2 before staging files or starting any substrate step.</summary>
+    private static void Pipeline_RefusesSu2BeforeStagingOrStarting()
+    {
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-su2-pipe-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            using var session = OpenDefault();
+            var op = OperatingPoints.Custom(7.0, 3.0, 0.5);
+            var water = WaterTable.At(15.0, OperatingPoints.SaltSalinityGPerKg);
+            var model = CfdCaseModels.WingRun(session, op, water, backend: CfdBackendKind.Su2);
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var outcome = new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.Su2V850).GetAwaiter().GetResult();
+            Equal(CfdRunState.Unsupported, outcome.Run.CurrentState, "SU2 pipeline terminal state");
+            Equal("CFD-BACKEND-UNSUPPORTED", outcome.Run.Events[^1].Code, "SU2 pipeline refusal code");
+            Equal<string?>(null, substrate.LastCaseDirectory, "no case directory may be staged for SU2");
+            Equal(false, substrate.MeshStepExecuted, "no mesh step may run for SU2");
+            Equal(false, substrate.SolveStepExecuted, "no solve step may run for SU2");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
     private static void Require(bool condition, string what)
     {
         if (!condition) throw new InvalidOperationException(what);
@@ -130,6 +151,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
         Check("Pipeline_HeldSampler_SaysSamplingPhaseWithElapsed_FailedSampleKeepsForces", HeldSamplerSaysPhase_FailureKeepsForces);
+        Check("Pipeline_Su2Backend_RefusedBeforeStagingOrStarting", Pipeline_RefusesSu2BeforeStagingOrStarting);
         CfdSubstrateHonestyTests.Run();
         CfdSubstrateFactoryTests.Run();
         CfdRunPathTests.Run();

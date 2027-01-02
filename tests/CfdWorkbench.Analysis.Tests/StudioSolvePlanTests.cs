@@ -26,6 +26,7 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_SpaldingPoint_AcceptedWithoutSettingRefusal", SpaldingPointAccepted);
         check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
         check("Studio_SimReqGrill_SpeedStatedWhenThreeAreFull_IsAskedAbout_NeverDropped", FullThenOneMore);
+        check("Studio_SolvePlan_WingMesher_RequiresExperimentAndWarns", WingMesherExperimentGuard);
     }
 
     /// <summary>Item 6: the designer states up to 3 speeds and trims; Studio solves those and no point it made up.</summary>
@@ -335,6 +336,49 @@ internal static class StudioSolvePlanTests
         Equal(MeshGateEvaluator.SpaldingYPlusMaxLimit, plan.FlowRequest(model, Guid.NewGuid().ToString("D"), "case").YPlusLimit, "flow request takes Spalding y+ max 3.5");
         Equal(StudioSolvePlan.SettingCode, Throws(() => StudioSolvePlan.From(session, doc with { Verification = doc.Verification with { YPlusP95Max = 1.0 } })).Code,
             "fixed-angle Spalding point refuses mismatched 1.0 target");
+    }
+
+    /// <summary>W9 M3 slice 1 (1): Studio defaults to OpenFOAM on the structured mesh; Gmsh, cfMesh and snappy are refused without --experiment and warn with it.</summary>
+    private static void WingMesherExperimentGuard()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        Equal("structured", doc.Verification.Mesher, "Studio defaults to the structured mesher");
+        var defaultPlan = StudioSolvePlan.From(session, doc);
+        var defaultModel = defaultPlan.Model(session, defaultPlan.Points.Single());
+        Equal("openfoam-esi", defaultModel.BackendPin.Backend, "Studio defaults to OpenFOAM");
+        Equal(MeshGenerator.Structured, defaultModel.EffectiveMesh.Mesher, "Studio plan builds the structured wing mesh");
+        Must(!defaultPlan.CheckedOn().Contains("not the route for a", StringComparison.Ordinal), "default structured plan has no mesher warning");
+
+        foreach (var (name, expected) in new[]
+        {
+            ("gmsh", MeshGenerator.Gmsh),
+            ("cfmesh", MeshGenerator.CfMesh),
+            ("snappy", MeshGenerator.SnappyHexMesh),
+        })
+        {
+            string formatted = SimReqSerializer.Format(doc with { Verification = doc.Verification with { Mesher = name, MesherTag = new FoilReqTag("@stated") } });
+            var parsed = SimReqParser.Parse(formatted);
+            Must(parsed.IsValid && parsed.Document is not null, $"SimReqParser accepts {name}: {parsed.ErrorMessage}");
+
+            var refused = Throws(() => StudioSolvePlan.From(session, parsed.Document!, experiment: false));
+            Equal(StudioSolvePlan.SettingCode, refused.Code, $"{name} without --experiment is refused");
+            bool cleanRefused = StudioNarrativeBuilder.IsCopyClean(refused.Reason, out string? whyRefused);
+            Must(refused.Reason!.Contains("structured", StringComparison.OrdinalIgnoreCase)
+                && refused.Reason.Contains(StudioSolvePlan.ExperimentCommand, StringComparison.Ordinal)
+                && cleanRefused,
+                $"{name} refusal names structured and /solve --experiment ({whyRefused}): {refused.Reason}");
+
+            var allowed = StudioSolvePlan.From(session, parsed.Document!, experiment: true);
+            var model = allowed.Model(session, allowed.Points.Single());
+            Equal(expected, model.EffectiveMesh.Mesher, $"{name} with --experiment builds {expected}");
+            string said = allowed.CheckedOn();
+            bool cleanSaid = StudioNarrativeBuilder.IsCopyClean(said, out string? whySaid);
+            Must(said.Contains("not the route for a", StringComparison.Ordinal)
+                && said.Contains("wing", StringComparison.Ordinal)
+                && cleanSaid,
+                $"{name} with --experiment warns cleanly ({whySaid}): {said}");
+        }
     }
 
     /// <summary>Two stated points at one speed and angle are one run.</summary>
