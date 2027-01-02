@@ -2,3 +2,4 @@
 # One line per check: exact check name | reason | clearing track | Ruling NN (the ruling that admitted the line).
 # The file only shrinks, except by an owner ruling. Adding or removing a line changes READINESS_KNOWN_PIN in
 # tools/readiness-ring.sh in the same reviewed diff; its --self-test checks the count and that each ruling exists.
+Readiness_SectionReleaseFreeze_Under50Ms | 62-83 ms on a laptop that is slower since the morning of 2027-01-02 (processor performance 82 %, 94 % in the night): by turns, nine rounds each, joint 25 (which met the budget) median 69.6 ms, joint 28 69.9 ms; until 2027-01-04 at the latest | P2 row, why the laptop is slower; P1 row, the ring compares by turns itself | Ruling 473

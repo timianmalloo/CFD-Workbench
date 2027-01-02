@@ -34,8 +34,8 @@ public sealed record MeshSettings(
 public sealed record StructuredGridStudy(int? FarFieldCells = null, int? CoreCells = null, double? TipStationSpacingMeters = null,
     double? BeyondTipLayerAspect = null, double? BeyondTipMaxSpacingMeters = null, double? Refinement = null);
 
-/// <summary>The mesher of a case (Ruling 315): Gmsh prisms on a tetrahedral core is the valid-case route after cfMesh failed the gate; snappyHexMesh and cfMesh stay selectable. Structured: the product's own hexahedral wing mesh (FR-057, Ruling 327 D2, StructuredCase).</summary>
-public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh, SectionCGrid, Structured }
+/// <summary>The mesher of a case (Ruling 315): Gmsh prisms on a tetrahedral core is the valid-case route after cfMesh failed the gate; snappyHexMesh and cfMesh stay selectable. Structured: the product's own hexahedral wing mesh (FR-057, Ruling 327 D2, StructuredCase). ClosingTip: its own mesh for a tip that closes (FR-376, <see cref="ClosingTipMesh"/>); nobody may name it while <see cref="ClosingTipMesh.Offered"/> is no.</summary>
+public enum MeshGenerator { SnappyHexMesh, CfMesh, Gmsh, SectionCGrid, Structured, ClosingTip }
 
 public sealed record PhysicsFlags(
     bool RequiresFreeSurface = false,
@@ -71,7 +71,7 @@ public sealed record WallFunctionFeasibilityResult(
 /// <summary>
 /// Immutable pure Core CFD case model feeding both OpenFOAM ESI v2512 and SU2 v8.5.0 emitters
 /// (docs/design/cfd-run-pipeline.md §4.1). Imposes angle of attack by rotating inflow direction so
-/// one mesh serves all angles at held geometry and speed (identical <see cref="ComputeMeshHash"/>).
+/// one mesh serves all angles at held geometry and speed (identical <see cref="ComputeMeshHash"/>); only the closing-tip mesher makes another for each angle.
 /// Zero user-entered strings ever reach emitted dictionaries.
 /// </summary>
 public sealed record TypedCaseModel(
@@ -165,7 +165,7 @@ public sealed record TypedCaseModel(
 
     /// <summary>
     /// Mesh identity hash over (SurfaceHash, ProfileHashes, Speed, WaterRecord, DomainExtents, MeshSettings, Bounds).
-    /// Explicitly excludes AlphaDeg so every angle in a held-speed sweep shares one mesh hash.
+    /// Explicitly excludes AlphaDeg so every angle in a held-speed sweep shares one mesh hash, but for the closing-tip mesher: it turns its wake to the flow.
     /// </summary>
     public string ComputeMeshHash() => MeshHashAt(MesherRevision(EffectiveMesh.Mesher));
 
@@ -204,6 +204,7 @@ public sealed record TypedCaseModel(
             ["mesh"] = MeshManifest(mesh, mesherRevision)
         };
         if (Section is { } s) manifest["section"] = SectionManifest(s);
+        if (mesh.Mesher == MeshGenerator.ClosingTip) manifest["wakeAngleDegrees"] = Op.AlphaDeg;
         return CfdRunRecords.Blake3Jcs(manifest);
     }
 
@@ -275,6 +276,7 @@ public sealed record TypedCaseModel(
     public static int MesherRevision(MeshGenerator mesher) => mesher switch
     {
         MeshGenerator.Structured => StructuredWingMesh.Revision,
+        MeshGenerator.ClosingTip => ClosingTipMesh.Revision,
         _ => 1
     };
 
@@ -289,7 +291,7 @@ public sealed record TypedCaseModel(
             ["refinementLevel"] = mesh.RefinementLevel
         };
         if (mesh.Mesher != MeshGenerator.SnappyHexMesh)
-            m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", MeshGenerator.Structured => "structured", _ => "section-cgrid" };
+            m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", MeshGenerator.Structured => "structured", MeshGenerator.ClosingTip => WingShapeDeviation.ClosingTipMesher, _ => "section-cgrid" };
         if (mesherRevision > 1) m["mesherRevision"] = mesherRevision;
         if (mesh.Study?.FarFieldCells is { } far) m["farFieldCells"] = far;
         if (mesh.Study?.CoreCells is { } core) m["coreCells"] = core;

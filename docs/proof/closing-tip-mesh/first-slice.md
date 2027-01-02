@@ -2,7 +2,7 @@
 id: proof-closing-tip-mesh-first-slice
 title: "The closing-tip mesher in the product: the first slice"
 type: proof-pack
-status: draft
+status: superseded
 owner: "@ms-r4"
 phase: Eight waves rev3, MS r4, step 6
 tags: [3d-wing, mesh-gate, wing-tip, design]
@@ -16,6 +16,8 @@ summary: >-
 ---
 
 # The closing-tip mesher in the product: the first slice
+
+> **Replaced** by [the design of wave 9, M2](../../design/closing-tip-mesher.md). "Which mesher" below changes the mesher by itself, which the human has ruled out.
 
 **Outcome.** The human's wing, plain and with its gull, gets a mesh that keeps the drawn tip. Every other wing keeps the present mesher, node for node.
 
