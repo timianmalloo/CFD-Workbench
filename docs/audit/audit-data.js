@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:02:59Z",
+  "generated": "2027-01-02T02:21:13Z",
   "audit": [
     {
       "actor": null,
@@ -63197,6 +63197,25 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T01:47:53Z",
       "duration_seconds": 906.0
+    },
+    {
+      "id": "al-01MBA36Z8210P4VCRAG405CN6S",
+      "shortname": "human-su2-runs",
+      "datetime": "2027-01-02T02:21:13Z",
+      "session": "opus-coord-0101",
+      "prompt": "yes the app can start SU2 runs just as it can start openfoam runs / opewnfoam is the default",
+      "summary": "The human's two words of 2027-01-01, about 18:20 and 18:25 PST, on wave 9 M3. Other words of the day: wave 9 starts now; prices of Azure are read once a day; the drooped tips of the ellipse stay; only the CFD-Workbench subscription; long solves after the first closing-tip solve go to Azure.",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "The product starts SU2 wing runs in the same places and behind the same guards as OpenFOAM; OpenFOAM is the default",
+      "done_when": "Ruling 456 records it; wave 9 M3 builds under it",
+      "tier": "T1",
+      "fan_out": 0
     }
   ],
   "changes": [
@@ -69689,6 +69708,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB9WCMT1R6NKPY5AZHNWXMN3",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA28Z8HSS8AC6KR1QDHKZZH",
+      "ts": "2027-01-02T02:04:50Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA292KF8YV8QSCCQF8ZSV9F",
+      "ts": "2027-01-02T02:04:54Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA31946DWTHB3XVXCPMH8XD",
+      "ts": "2027-01-02T02:18:07Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA3193SQ3K4EQTW3RS5TKH6",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA31DKX96D3VZP9ZY2967X7",
+      "ts": "2027-01-02T02:18:11Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA3193SQ3K4EQTW3RS5TKH6",
       "session": "fable-owner-0101"
     }
   ]
