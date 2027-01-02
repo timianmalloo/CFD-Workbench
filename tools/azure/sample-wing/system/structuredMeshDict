@@ -1,0 +1,13 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      structuredMeshDict;
+}
+
+firstLayerHeight 1.3999999999999999E-06;
+upstreamChords   12;
+downstreamChords 24;
+lateralHalfSpans 6;
+verticalChords   12;

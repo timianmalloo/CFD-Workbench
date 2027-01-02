@@ -1,0 +1,103 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "The pool of a burst setup, with no computer in it. It is made last, right before a run is sent, so that its end is counted from there (setup.json, account.json)."
+  },
+  "parameters": {
+    "batchAccount": {
+      "type": "string"
+    },
+    "poolEnd": {
+      "type": "string",
+      "metadata": {
+        "description": "After this time (UTC) the pool wants no computer, whatever runs."
+      }
+    },
+    "bundleSha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "vmSize": {
+      "type": "string"
+    },
+    "imagePublisher": {
+      "type": "string"
+    },
+    "imageOffer": {
+      "type": "string"
+    },
+    "imageSku": {
+      "type": "string"
+    },
+    "nodeAgent": {
+      "type": "string"
+    },
+    "poolName": {
+      "type": "string",
+      "defaultValue": "cfdw"
+    },
+    "runGroup": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().name]",
+      "metadata": {
+        "description": "The group that holds the node identity and the network. It is another one when the Batch account stays (lasting.json)."
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Batch/batchAccounts/pools",
+      "apiVersion": "2024-07-01",
+      "name": "[concat(parameters('batchAccount'), '/', parameters('poolName'))]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[resourceId(parameters('runGroup'), 'Microsoft.ManagedIdentity/userAssignedIdentities', 'cfdw-node')]": {}
+        }
+      },
+      "properties": {
+        "vmSize": "[parameters('vmSize')]",
+        "taskSlotsPerNode": 1,
+        "interNodeCommunication": "Disabled",
+        "targetNodeCommunicationMode": "Simplified",
+        "deploymentConfiguration": {
+          "virtualMachineConfiguration": {
+            "imageReference": {
+              "publisher": "[parameters('imagePublisher')]",
+              "offer": "[parameters('imageOffer')]",
+              "sku": "[parameters('imageSku')]",
+              "version": "latest"
+            },
+            "nodeAgentSkuId": "[parameters('nodeAgent')]"
+          }
+        },
+        "networkConfiguration": {
+          "subnetId": "[resourceId(parameters('runGroup'), 'Microsoft.Network/virtualNetworks/subnets', 'cfdw-net', 'nodes')]",
+          "publicIPAddressConfiguration": {
+            "provision": "NoPublicIPAddresses"
+          }
+        },
+        "scaleSettings": {
+          "autoScale": {
+            "evaluationInterval": "PT5M",
+            "formula": "[concat('over = time() > time(\"', parameters('poolEnd'), '\"); known = $PendingTasks.GetSamplePercent(TimeInterval_Minute * 10); tasks = known < 50 ? 0 : max($PendingTasks.GetSample(TimeInterval_Minute * 10)); $TargetDedicatedNodes = over ? 0 : min(1, tasks); $TargetLowPriorityNodes = 0; $NodeDeallocationOption = over ? terminate : taskcompletion;')]"
+          }
+        },
+        "startTask": {
+          "commandLine": "[concat('/bin/sh -c ''install -d -m 755 /etc/cfdw && echo ', parameters('bundleSha256'), ' > /etc/cfdw/bundle.sha256 && chmod 644 /etc/cfdw/bundle.sha256''')]",
+          "userIdentity": {
+            "autoUser": {
+              "scope": "Pool",
+              "elevationLevel": "Admin"
+            }
+          },
+          "maxTaskRetryCount": 3,
+          "waitForSuccess": false
+        }
+      }
+    }
+  ],
+  "outputs": {}
+}

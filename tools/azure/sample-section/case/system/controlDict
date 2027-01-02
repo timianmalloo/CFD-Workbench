@@ -1,0 +1,167 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+application     simpleFoam;
+startFrom       startTime;
+startTime       0;
+stopAt          endTime;
+endTime         6000;
+deltaT          1;
+writeControl    timeStep;
+writeInterval   1500;
+purgeWrite      2;
+writeFormat     ascii;
+writePrecision  8;
+writeCompression off;
+timeFormat      general;
+timePrecision   6;
+runTimeModifiable false;
+
+functions
+{
+    forceCoeffs
+    {
+        type            forceCoeffs;
+        libs            (forces);
+        writeControl    timeStep;
+        writeInterval   1;
+        patches         (wing);
+        rho             rhoInf;
+        rhoInf          1026.021;
+        CofR            (0 0 0);
+        liftDir         (-0.052335956242943835 0 0.99862953475457383);
+        dragDir         (0.99862953475457383 0 0.052335956242943835);
+        pitchAxis       (0 1 0);
+        magUInf         7;
+        lRef            0.12;
+        Aref            0.0014399999999999999;
+    }
+
+    solverInfo
+    {
+        type            solverInfo;
+        libs            (utilityFunctionObjects);
+        writeControl    timeStep;
+        writeInterval   1;
+        fields          (U p nuTilda);
+    }
+
+    yPlus
+    {
+        type            yPlus;
+        libs            (fieldFunctionObjects);
+        writeControl    writeTime;
+        patches         (wing);
+    }
+
+    wallShearStress
+    {
+        type            wallShearStress;
+        libs            (fieldFunctionObjects);
+        writeControl    writeTime;
+        patches         (wing);
+    }
+
+    wingSurface
+    {
+        type            surfaces;
+        libs            (sampling);
+        writeControl    writeTime;
+        surfaceFormat   raw;
+        fields          (p wallShearStress);
+        interpolationScheme cellPoint;
+        surfaces
+        {
+            wing
+            {
+                type        patch;
+                patches     (wing);
+                interpolate true;
+            }
+        }
+    }
+
+    wingYPlus
+    {
+        type            surfaces;
+        libs            (sampling);
+        writeControl    writeTime;
+        surfaceFormat   raw;
+        fields          (yPlus);
+        formatOptions
+        {
+            raw { normal yes; }
+        }
+        surfaces
+        {
+            wing
+            {
+                type        patch;
+                patches     (wing);
+                interpolate false;
+                triangulate false;
+            }
+        }
+    }
+
+    convergence
+    {
+        type            runTimeControl;
+        libs            (utilityFunctionObjects);
+        satisfiedAction end;
+        conditions
+        {
+            UResidual
+            {
+                type            equationInitialResidual;
+                fields          (U);
+                value           1E-05;
+                mode            minimum;
+                groupID         1;
+            }
+            pResidual
+            {
+                type            equationInitialResidual;
+                fields          (p);
+                value           1E-05;
+                mode            minimum;
+                groupID         1;
+            }
+            nuTildaResidual
+            {
+                type            equationInitialResidual;
+                fields          (nuTilda);
+                value           1E-05;
+                mode            minimum;
+                groupID         1;
+            }
+            ClSettled
+            {
+                type            average;
+                functionObject  forceCoeffs;
+                fields          (Cl);
+                tolerance       2.5E-05;
+                window          200;
+                windowType      exact;
+                nIterStartUp    800;
+                groupID         1;
+            }
+            CdSettled
+            {
+                type            average;
+                functionObject  forceCoeffs;
+                fields          (Cd);
+                tolerance       5E-06;
+                window          200;
+                windowType      exact;
+                nIterStartUp    800;
+                groupID         1;
+            }
+        }
+    }
+}

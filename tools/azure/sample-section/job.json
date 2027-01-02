@@ -1,0 +1,404 @@
+{
+ "id": "cfdw-424d10aee4b9493fa011b66092b25450",
+ "poolInfo": {
+  "poolId": "cfdw"
+ },
+ "constraints": {
+  "maxWallClockTime": "PT1H",
+  "maxTaskRetryCount": 0
+ },
+ "jobManagerTask": {
+  "id": "run",
+  "commandLine": "/bin/sh -c 'set -eu; cd \"$AZ_BATCH_TASK_WORKING_DIR\"; want=/etc/cfdw/bundle.sha256; n=0; while [ ! -s \"$want\" ]; do n=$((n+1)); [ \"$n\" -le 120 ] || exit 71; sleep 1; done; [ \"$(sha256sum bundle/manifest.sha256 | cut -c1-64)\" = \"$(cat \"$want\")\" ] || exit 72; ( cd bundle && sha256sum --check --strict --quiet manifest.sha256 ) || exit 72; sh bundle/install.sh bundle /etc/cfdw/packages || exit $?; id cfdw >/dev/null 2>&1 || useradd --system --user-group --shell /usr/sbin/nologin cfdw; w=/mnt/cfdw; rm -rf \"$w\"; install -d -m 755 \"$w\"; cp -r bundle/node \"$w/node\"; cp -r \"$AZ_BATCH_JOB_ID\" \"$w/case\"; chmod -R a+rX \"$w\"; chmod a+x \"$w/node/cfdw-node\"; install -d -o cfdw -g cfdw \"$w/work\" \"$w/out\"; cd \"$w/work\"; rc=0; setpriv --reuid=cfdw --regid=cfdw --clear-groups --no-new-privs --bounding-set=-all /usr/bin/env -i PATH=/usr/bin:/bin \"$w/node/cfdw-node\" \"$w/case/request.json\" \"$w/work\" \"$w/out\" \"$want\" /etc/cfdw/packages || rc=$?; cd \"$AZ_BATCH_TASK_WORKING_DIR\"; install -d out; find \"$w/out\" -maxdepth 1 -type f -exec cp -t out {} +; exit $rc'",
+  "killJobOnCompletion": true,
+  "runExclusive": true,
+  "allowLowPriorityNode": false,
+  "userIdentity": {
+   "autoUser": {
+    "scope": "task",
+    "elevationLevel": "admin"
+   }
+  },
+  "constraints": {
+   "maxTaskRetryCount": 0
+  },
+  "resourceFiles": [
+   {
+    "storageContainerUrl": "https://plantedstore.blob.core.windows.net/image",
+    "blobPrefix": "bundle/",
+    "identityReference": {
+     "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+    }
+   },
+   {
+    "storageContainerUrl": "https://plantedstore.blob.core.windows.net/case",
+    "blobPrefix": "cfdw-424d10aee4b9493fa011b66092b25450/",
+    "identityReference": {
+     "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+    }
+   }
+  ],
+  "outputFiles": [
+   {
+    "filePattern": "out/result.json",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/result.json",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/mesh-points.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/mesh-points.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/mesh-faces.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/mesh-faces.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/mesh-owner.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/mesh-owner.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/mesh-neighbour.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/mesh-neighbour.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/mesh-boundary.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/mesh-boundary.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/cellDeterminant.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/cellDeterminant.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/U.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/U.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/p.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/p.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/nuTilda.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/nuTilda.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/k.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/k.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/omega.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/omega.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/forceCoeffs.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/forceCoeffs.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/solverInfo.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/solverInfo.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/yPlus.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/yPlus.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/wingYPlus.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/wingYPlus.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/wallShearStress.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/wallShearStress.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/wingPressure.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/wingPressure.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/wingShear.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/wingShear.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/log-mesh.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/log-mesh.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/log-checkMesh.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/log-checkMesh.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/log-solve.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/log-solve.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/log-decompose.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/log-decompose.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   },
+   {
+    "filePattern": "out/log-reconstruct.gz",
+    "destination": {
+     "container": {
+      "containerUrl": "https://plantedstore.blob.core.windows.net/out",
+      "path": "cfdw-424d10aee4b9493fa011b66092b25450/log-reconstruct.gz",
+      "identityReference": {
+       "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/planted-group/providers/Microsoft.ManagedIdentity/userAssignedIdentities/cfdw-node"
+      }
+     }
+    },
+    "uploadOptions": {
+     "uploadCondition": "taskcompletion"
+    }
+   }
+  ]
+ }
+}

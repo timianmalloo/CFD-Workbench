@@ -1,0 +1,215 @@
+{
+ "image": "Ubuntu 24.04 server, amd64",
+ "packages": [
+  {
+   "name": "libamd-comgr2",
+   "version": "6.0+git20231212.4510c28+dfsg-3build2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/r/rocm-compilersupport/libamd-comgr2_6.0+git20231212.4510c28+dfsg-3build2_amd64.deb",
+   "bytes": 14405016,
+   "sha256": "92b588dd48ea1c49bd1e1c295a0796a0c3dae1d93d6ffc69debf7c0c86497979"
+  },
+  {
+   "name": "libamdhip64-5",
+   "version": "5.7.1-3",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/r/rocm-hipamd/libamdhip64-5_5.7.1-3_amd64.deb",
+   "bytes": 9621212,
+   "sha256": "5691dfcb82ccb2bc45616793574599fcb18af95e7f1a9fcf4728535e7ab34813"
+  },
+  {
+   "name": "libatomic1",
+   "version": "14.2.0-4ubuntu2~24.04.2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14/libatomic1_14.2.0-4ubuntu2~24.04.2_amd64.deb",
+   "bytes": 10466,
+   "sha256": "a03c174318368723a3fe1d0425af58f823e87faf8a34570f098c18314317adf3"
+  },
+  {
+   "name": "libboost-system1.83.0",
+   "version": "1.83.0-2.1ubuntu3.3",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/b/boost1.83/libboost-system1.83.0_1.83.0-2.1ubuntu3.3_amd64.deb",
+   "bytes": 236492,
+   "sha256": "220ca52c9d9237c4267be2ff85418cfc42cd26614551c4f3d1ece3182f04a200"
+  },
+  {
+   "name": "libevent-pthreads-2.1-7t64",
+   "version": "2.1.12-stable-9ubuntu2.3",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/libe/libevent/libevent-pthreads-2.1-7t64_2.1.12-stable-9ubuntu2.3_amd64.deb",
+   "bytes": 7984,
+   "sha256": "e2ff981ebd3b177de67119b063621a9b44ec58be7e7da4257994c2b0a1f51056"
+  },
+  {
+   "name": "libfabric1",
+   "version": "1.17.0-3build2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/libf/libfabric/libfabric1_1.17.0-3build2_amd64.deb",
+   "bytes": 656666,
+   "sha256": "804fe1206ed62d370bc5f5b1714ddb75264012c4181fb46e493e262d3102f5ca"
+  },
+  {
+   "name": "libfftw3-double3",
+   "version": "3.3.10-1ubuntu3",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/f/fftw3/libfftw3-double3_3.3.10-1ubuntu3_amd64.deb",
+   "bytes": 838254,
+   "sha256": "ff9396076103b305efe741e9acff11d52a040c6d95527c0f2dbd11e82a11bab8"
+  },
+  {
+   "name": "libgomp1",
+   "version": "14.2.0-4ubuntu2~24.04.2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14/libgomp1_14.2.0-4ubuntu2~24.04.2_amd64.deb",
+   "bytes": 147836,
+   "sha256": "cfbb598141bdb90dfb7a76bd15de5c8997d555a77bee979fb3c3081d945c27d4"
+  },
+  {
+   "name": "libhsa-runtime64-1",
+   "version": "5.7.1-2build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/r/rocr-runtime/libhsa-runtime64-1_5.7.1-2build1_amd64.deb",
+   "bytes": 490966,
+   "sha256": "a4085bb731f885aa87eed5cbd6e7f76edcd99ff1d5c7d83a538a0081c7925ab9"
+  },
+  {
+   "name": "libhsakmt1",
+   "version": "5.7.0-1build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/r/roct-thunk-interface/libhsakmt1_5.7.0-1build1_amd64.deb",
+   "bytes": 62912,
+   "sha256": "ac17b06fefb4dc7ba1b46e01a9dc6a889b4ef157883d54a9796716260c4453e4"
+  },
+  {
+   "name": "libhwloc-plugins",
+   "version": "2.10.0-1build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/h/hwloc/libhwloc-plugins_2.10.0-1build1_amd64.deb",
+   "bytes": 15664,
+   "sha256": "64ef2b2cdf1d657ee491583931648bd805e8dfb4097de8072946cb94efc6f352"
+  },
+  {
+   "name": "libhwloc15",
+   "version": "2.10.0-1build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/h/hwloc/libhwloc15_2.10.0-1build1_amd64.deb",
+   "bytes": 172340,
+   "sha256": "45acb4e6676f968d0f32ff1c5115cad0b61165931afa1a59282bda6f00d13c3b"
+  },
+  {
+   "name": "libllvm17t64",
+   "version": "1:17.0.6-9ubuntu1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-17/libllvm17t64_17.0.6-9ubuntu1_amd64.deb",
+   "bytes": 26162724,
+   "sha256": "1863b5459ca4a6691f5e039e76157f074ee08b48176267642ee4dfea065f5db4"
+  },
+  {
+   "name": "libmunge2",
+   "version": "0.5.15-4ubuntu0.1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/m/munge/libmunge2_0.5.15-4ubuntu0.1_amd64.deb",
+   "bytes": 14846,
+   "sha256": "1cd371adfbe0cb19bb2479a0fe2340a12b09d42bffbcb85d2beb9bb2d4ef09ca"
+  },
+  {
+   "name": "libopenmpi3t64",
+   "version": "4.1.6-7ubuntu2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/o/openmpi/libopenmpi3t64_4.1.6-7ubuntu2_amd64.deb",
+   "bytes": 2563070,
+   "sha256": "4709aa89fd1064c6df3b8e7e460f530d8f2df24937a1d8df8fbf4948b391e99b"
+  },
+  {
+   "name": "libpciaccess0",
+   "version": "0.17-3ubuntu0.24.04.3",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpciaccess/libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb",
+   "bytes": 19220,
+   "sha256": "87a3b1c2a09f54d229e5e1f5424adc806e8f99bbb8aa8c8dea114b727f7a5a96"
+  },
+  {
+   "name": "libpmix2t64",
+   "version": "5.0.1-4.1build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/p/pmix/libpmix2t64_5.0.1-4.1build1_amd64.deb",
+   "bytes": 697360,
+   "sha256": "54874f3e936e9862c2fdc2785a61e6e7220739228f911c150d41dffd788bedd0"
+  },
+  {
+   "name": "libpsm-infinipath1",
+   "version": "3.3+20.604758e7-6.3build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/i/infinipath-psm/libpsm-infinipath1_3.3+20.604758e7-6.3build1_amd64.deb",
+   "bytes": 178148,
+   "sha256": "56e190ab22563014ed60bf9c15e20a46949dda21284ff32a5e5354addde6c6bc"
+  },
+  {
+   "name": "libpsm2-2",
+   "version": "11.2.185-2build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/libp/libpsm2/libpsm2-2_11.2.185-2build1_amd64.deb",
+   "bytes": 193594,
+   "sha256": "ff1c78b8feda2bb3537a8a2e93d5266be76c0c172b9e52dddc98509b7e18c420"
+  },
+  {
+   "name": "libptscotch-7.0",
+   "version": "7.0.4-1ubuntu2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/s/scotch/libptscotch-7.0_7.0.4-1ubuntu2_amd64.deb",
+   "bytes": 729220,
+   "sha256": "62e612c5aaa5de5e2d8ecac038e26ad07c0b8c130db2985a958c5c3baae77c64"
+  },
+  {
+   "name": "librdmacm1t64",
+   "version": "50.0-2ubuntu0.2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/r/rdma-core/librdmacm1t64_50.0-2ubuntu0.2_amd64.deb",
+   "bytes": 70698,
+   "sha256": "7b7cc2fa16564bf301751b43d05d16f0846288b080d9a25a92a691d0df33fc68"
+  },
+  {
+   "name": "libscotch-7.0",
+   "version": "7.0.4-1ubuntu2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/s/scotch/libscotch-7.0_7.0.4-1ubuntu2_amd64.deb",
+   "bytes": 449314,
+   "sha256": "aea6cb51c92c259751c065ec061908ed3beba62d54185e4dfae5d8eb3230160a"
+  },
+  {
+   "name": "libucx0",
+   "version": "1.16.0+ds-5ubuntu1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/u/ucx/libucx0_1.16.0+ds-5ubuntu1_amd64.deb",
+   "bytes": 1139558,
+   "sha256": "1138ee6dd436a0111a7d5dbbad38ec4d82f3245bf3b32782973426ebf9b05e15"
+  },
+  {
+   "name": "libxnvctrl0",
+   "version": "510.47.03-0ubuntu4.24.04.1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/main/n/nvidia-settings/libxnvctrl0_510.47.03-0ubuntu4.24.04.1_amd64.deb",
+   "bytes": 12696,
+   "sha256": "7947ecbae8e3b5a2b83a1a1cd620d939b47c3ea282b0d1eda12b907994bae56d"
+  },
+  {
+   "name": "mpi-default-bin",
+   "version": "1.15build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/m/mpi-defaults/mpi-default-bin_1.15build1_amd64.deb",
+   "bytes": 2376,
+   "sha256": "1224761a93a9273969cb25bce0ad2ed435187cf6c5e689502bd7816358faf2af"
+  },
+  {
+   "name": "ocl-icd-libopencl1",
+   "version": "2.3.2-1build1",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/o/ocl-icd/ocl-icd-libopencl1_2.3.2-1build1_amd64.deb",
+   "bytes": 38530,
+   "sha256": "6d98029b06335bc23166834719ac5e697bcb4a136b40eebc263dfe481e05839b"
+  },
+  {
+   "name": "openfoam2512",
+   "version": "2512.0-2",
+   "url": "https://dl.openfoam.com/repos/deb/dists/noble/main/pool/2512_0/binary-amd64/openfoam2512_2512.0-2_amd64.deb",
+   "bytes": 68264976,
+   "sha256": "c59e65ffd99c9143fd7c2594dc9776e9d7190124965efdb667e28677d93f3fed"
+  },
+  {
+   "name": "openfoam2512-common",
+   "version": "2512.0-2",
+   "url": "https://dl.openfoam.com/repos/deb/dists/noble/main/pool/2512_0/binary-all/openfoam2512-common_2512.0-2_all.deb",
+   "bytes": 1311782,
+   "sha256": "f438ecbfaff0248b9273502f3b43a6cb1b4f81c07224dbda811f1b48d989026f"
+  },
+  {
+   "name": "openmpi-bin",
+   "version": "4.1.6-7ubuntu2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/o/openmpi/openmpi-bin_4.1.6-7ubuntu2_amd64.deb",
+   "bytes": 113584,
+   "sha256": "b99dc4516afc262ad59b52128784565bda9ef16bbe8de4500699d87ec67b1f34"
+  },
+  {
+   "name": "openmpi-common",
+   "version": "4.1.6-7ubuntu2",
+   "url": "https://archive.ubuntu.com/ubuntu/pool/universe/o/openmpi/openmpi-common_4.1.6-7ubuntu2_all.deb",
+   "bytes": 169738,
+   "sha256": "1246554675cd86baa4e7e2e4195bed0f7a16d6538d484c347e2379f82791f821"
+  }
+ ]
+}

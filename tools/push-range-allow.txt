@@ -3,3 +3,27 @@
 # writes an entry. Only for a false red (a common word, a planted name, a pattern). For a true name the remedy is another commit.
 author	1	personal mail address	author or committer	bbb0cbe2df503b321962	the owner's address on commits from before the history rewrite; the owner decided on 2026-12-31 that it goes, and this entry goes with it
 blob	1	host name	tools/join-ring.sh	f32c7ef599d1b420e42f488ee5ce3874d1f53366	an old version, published: a pattern for a Windows performance counter
+line	1	home folder	tools/azure/machine.json	3a5e5636cc97f8d43247	the login nobodylogsin of the machine, which nobody may use
+line	1	private network address	tools/azure/machine_run.py	9134c87d9b23c646ef54	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_setup.json	aedb75f235158304f0e2	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_setup.json	279055a7325aa9cbf6eb	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_setup.json	bdbe16db9755c36811b9	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_setup.json	b6ccaef807060066b26c	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_setup.json	3ed4738bfcc831d5f5f7	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_stand_in.py	782f0f0d4cbdf4563844	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_stand_in.py	68b62f5922ea40fa200c	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/machine_trial.py	0778f1b045799a88060d	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/setup.json	0a6fdb6668ebaeabe944	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/setup.json	c85c3876088d576879dd	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/setup.json	1f137ba4a6f9e345c87f	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/setup.json	c4696ceafd6ca3794d19	a made-up private network that the tool creates and deletes
+line	1	private network address	tools/azure/setup.json	ee0e64e105446efb3d6d	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_burst.py	80c2f318754f0ee4d5b6	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_burst.py	dcfa8987b83cab57276f	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_machine.py	51fe61c1a65a1370a714	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_machine.py	c68650844b836b750d63	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_machine.py	a2faf36b40969b06a074	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_machine.py	b30acf8ee36764101375	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_machine.py	bf190c1ae8242ca0b22c	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_machine_run.py	d9d07f3e52940082b245	a made-up private network that the tool creates and deletes
+line	1	private network address	tests/test_azure_machine_run.py	ad59f6fecbf0ce0f5f7c	a made-up private network that the tool creates and deletes
