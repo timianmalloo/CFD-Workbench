@@ -23,7 +23,8 @@ python3 docs/proof/join-hosted/plants.py named    # each row, while every progra
 
 ## Seen on GitHub, Ubuntu, 2027-01-02
 
-The job `docs`, the same text as in `tests.yml`, run 53339761361: all ten steps green, 1 min 39 s together. Each fault alone, same run:
+The job `docs`, the same text as in `tests.yml`: all ten steps green in one job, in under two minutes (runs 53339761361 and 53347176333). Each
+fault alone, same runs; the lines are in `output.txt`:
 
 | Row | The fault | What the row said |
 |---|---|---|

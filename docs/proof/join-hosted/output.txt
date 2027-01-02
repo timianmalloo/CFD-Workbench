@@ -1,0 +1,51 @@
+# Run 53347176333, Ubuntu, commit 451686954: plants.py, then plants.py named. Lines cut at 230 characters.
+RED    1 exit 1    1 s | check-docs.py | docs/backlog/forensic-review-rev5.md | BACKLOG-KIND-STATUS FAIL: docs/backlog/forensic-review-rev5.md:95: FR-9999: kind='done today'
+RED    2 exit 1    6 s | run-verify-gates.py | docs/backlog/forensic-review-rev5.md | FAIL   verify-no-conflict-markers.py                   0.5 s        python3 docs/ai-forward-pack/scripts/coord-core.py regen   (or the repo's ow
+RED    3 exit 1   23 s | readiness-ring.sh | tools/readiness-ring.sh | SELFTEST FAIL a new FAIL fails: exit 0, expected 1: READINESS-NEW-FAIL FAIL Readiness_New Exception: slow READINESS-COUNTS pass=1 fail=1 miss=0 skip=0 exit=1
+RED    4 exit 1   10 s | conductor-join.py | docs/ai-forward-pack/scripts/conductor-join.py | conductor-join --self-test: FAILED - a nonzero command was allowed through the join runner; a merge carrying a conflict marker did not s
+RED    5 exit 1    1 s | join-ring.sh | tools/join-ring.sh | SELFTEST FAIL a refused hosted run is a red, and nothing runs: expected exit 1 and 'remind judge 77 figures=[] run=[]', got exit 0 and 'remind judge 77 build sleep 60 la
+RED    6 exit 1    0 s | laptop-checks.sh | tools/laptop-checks.sh | SELFTEST FAIL a check that does not run is a red: exit 0, expected 1 with "LAPTOP-FAIL Slow_Two did not pass": LAPTOP-MODE Analysis - 0 s LAPTOP-FAIL Slow_Two di
+RED    7 exit 1    1 s | desktop-daily.sh | tools/desktop-daily.sh | SELFTEST FAIL a loaded laptop: no build, no run, no record: rc=0 lines 4->5 started=yes(want no) built=yes(want no) out=2027-01-02T19:34:41+0000	358b9dfe878bb702
+RED    8 exit 1    1 s | join_repeat.py | tools/join_repeat.py | join-repeat self-test: repeat with another contract: wanted 'NO the contract is not the one of the last attempt', got '<__main__.Steps object at 0x7f5434ddd3b0>'
+RED    9 exit 1    0 s | xaml-token-lint.py | src/CfdWorkbench.Desktop/ActivityRail.axaml | src/CfdWorkbench.Desktop/ActivityRail.axaml:136: major xaml-raw-color: Background uses a raw color; reference a XAML resource token.
+RED   10 exit 1    9 s | check-event-subscribers.py | src/CfdWorkbench.Core/PlantedEvent.cs | TEST-UNWIRED-EVENT  NobodyListens (src/CfdWorkbench.Core/PlantedEvent.cs:1) has no subscriber under src/
+GREEN 11 exit 0   10 s | conductor-join.py | docs/ai-forward-pack/scripts/conductor-join.py | conductor-join --self-test: OK - Windows .sh command resolution rejects WindowsApps aliases; nonzero child status stops its join step; a
+PLANTS 11, 0 not as expected, on linux
+GREEN exit 0   37 s | 177 programs named | python3 tools/check-docs.py | warning: 690 suggestion(s) - 171 review-suggested (V16), 519 stale (V13). Not failing the gate; run with --gate fail to treat them as errors.
+GREEN exit 0    7 s | 56 programs named | python3 docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify | run-verify-gates: OK - 12 gate(s) passed.
+GREEN exit 0   27 s | 23 programs named | tools/readiness-ring.sh --self-test | SELFTEST PASS a new FAIL fails
+GREEN exit 0   15 s | 51 programs named | python3 docs/ai-forward-pack/scripts/conductor-join.py --self-test | conductor-join --self-test: OK - Windows .sh command resolution rejects WindowsApps aliases; nonzero child status stops
+GREEN exit 0    1 s | 15 programs named | tools/join-ring.sh --self-test | SELFTEST 70 rows, 0 red
+GREEN exit 0    1 s | 15 programs named | tools/laptop-checks.sh --self-test | SELFTEST 10 rows, 0 red
+GREEN exit 0    2 s | 19 programs named | tools/desktop-daily.sh --self-test | SELFTEST 23 rows, 0 red
+GREEN exit 0    1 s | 2 programs named | python3 tools/join_repeat.py --self-test | join-repeat self-test: 77 rows, 0 red
+GREEN exit 0    0 s | 2 programs named | python3 docs/ai-forward-pack/scripts/xaml-token-lint.py --root . src/C | clean - no XAML token findings
+GREEN exit 0   13 s | 2 programs named | python3 tools/check-event-subscribers.py | check-event-subscribers: 69 event(s), 4 allowed, 0 finding(s)
+NAMED 10 rows, 0 red
+
+# The laptop, Windows: plants.py 11
+RED   11 exit 1  285 s | conductor-join.py | docs/ai-forward-pack/scripts/conductor-join.py | conductor-join --self-test: FAILED - a Windows shell script's nonzero exit was allowed through the join runner; CFD-Workbench: a join en
+
+# Run 53340442624 of tests.yml, the planted merge f68b79a47, asked as a join asks
+the join's judge, before main moves: exit 1 HOSTED-REFUSED run 53340442624 has conclusion failure, not success
+refused python3 tools/check-docs.py | run 53340442624 has conclusion failure, not success
+refused python3 docs/ai-forward-pack/scripts/run-verify-gates.py --s | run 53340442624 has conclusion failure, not success
+refused tools/readiness-ring.sh --self-test | run 53340442624 has conclusion failure, not success
+refused python3 docs/ai-forward-pack/scripts/conductor-join.py --sel | run 53340442624 has conclusion failure, not success
+refused tools/join-ring.sh --self-test | run 53340442624 has conclusion failure, not success
+refused tools/laptop-checks.sh --self-test | run 53340442624 has conclusion failure, not success
+refused tools/desktop-daily.sh --self-test | run 53340442624 has conclusion failure, not success
+refused python3 tools/join_repeat.py --self-test | run 53340442624 has conclusion failure, not success
+refused python3 docs/ai-forward-pack/scripts/xaml-token-lint.py --ro | run 53340442624 has conclusion failure, not success
+refused python3 tools/check-event-subscribers.py | run 53340442624 has conclusion failure, not success
+jobs that were not green: ['docs failure', 'harnesses (windows-11-arm, rest) failure', 'harnesses (windows-latest, rest) failure', 'harnesses (windows-latest, analysis-2/2) cancelled', 'whole failure']
+step refused: the step `Documentation graph and repository checks` of the job `docs` ended [('completed', 'failure')], not once with success
+step refused: the step `The gates of the join` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `Readiness-ring step self-test (Ruling 297)` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `Join tool self-test` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `Join-ring step self-test` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `Laptop checks self-test` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `Daily run self-test` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `Join repeat self-test` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `XAML token lint` of the job `docs` ended [('completed', 'skipped')], not once with success
+step refused: the step `Event subscribers` of the job `docs` ended [('completed', 'skipped')], not once with success
