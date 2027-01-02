@@ -303,6 +303,14 @@
     <Thickness x:Key="NavbarMenuPadding">0,4</Thickness>
     <Thickness x:Key="NavbarMenuItemPadding">10,0</Thickness>
     <x:Double x:Key="NavbarMenuMinWidth">150</x:Double>
+    <!-- Analysis conditions band (FR-365; DESIGN.md spacing.conditions-band-*). -->
+    <x:Double x:Key="ConditionsBandSpeedWidth">48</x:Double>              <!-- spacing.conditions-band-speed-w -->
+    <x:Double x:Key="ConditionsBandWaterTempWidth">40</x:Double>          <!-- spacing.conditions-band-water-temp-w -->
+    <x:Double x:Key="ConditionsBandDepthWidth">54</x:Double>              <!-- spacing.conditions-band-depth-w -->
+    <x:Double x:Key="ConditionsBandAlphaWidth">48</x:Double>              <!-- spacing.conditions-band-alpha-w -->
+    <x:Double x:Key="ConditionsBandInputMinWidth">0</x:Double>            <!-- spacing.conditions-band-input-min-w -->
+    <Thickness x:Key="ConditionsBandInputPadding">4,4</Thickness>         <!-- spacing.conditions-band-input-pad -->
+    <Thickness x:Key="ConditionsBandWaterPickerPadding">6,4,2,4</Thickness> <!-- spacing.conditions-band-water-picker-pad -->
     <Thickness x:Key="ToastPadding">10,8</Thickness>
     <Thickness x:Key="HairlineLeft">1,0,0,0</Thickness>
     <Thickness x:Key="ToastBorder">0,1,1,1</Thickness>        <!-- the left edge is the rail -->

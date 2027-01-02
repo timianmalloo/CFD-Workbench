@@ -148,6 +148,13 @@ spacing:
   station-strip-inset: 4px
   station-thumb-w: 170px
   studio-side-pane: 300px
+  conditions-band-speed-w: 48px
+  conditions-band-water-temp-w: 40px
+  conditions-band-depth-w: 54px
+  conditions-band-alpha-w: 48px
+  conditions-band-input-min-w: 0px
+  conditions-band-input-pad: "4px 4px"
+  conditions-band-water-picker-pad: "4px 2px 4px 6px"
 elevation: { flat: "none", popover: "0 8px 24px rgba(0,0,0,0.16)" }
 motion: { fast: 120ms, base: 200ms, toast-hold: 8000ms, easing: "cubic-bezier(0.2,0,0,1)" }
 review-suggested:
