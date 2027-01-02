@@ -42,7 +42,8 @@ Before is `1bb8f6185`. Area and span are equal before and after to the printed d
 - **The tip chord goes with the root chord.** The sheet shows tips that were drawn at a fifth of the root chord. Where a recipe draws a wider one (downwind, up to two thirds), the edges close no
   steeper than Elliptical on the sheet, so a flat end of up to a fifth of the root chord stays. The first try closed them as far as the others: then no wing of three downwind briefs had a place in the
   order of the cards, and one had a step that the lattice does not resolve.
-- **The wide tips have a picture of their own:** [four downwind wings at one scale](wide-downwind.svg). The human has not seen them yet.
+- **The wide tips have a picture of their own:** [four downwind wings at one scale](wide-downwind.svg). The human said yes to them on
+  2027-01-02 too. So the bounds stand: the chord closes by at most 5.3 times, no edge runs in by more than 1.06 for each metre of span, and a flat end of about 2 cm stays.
 - **What a person states stays theirs:** a least or an "about" tip chord is held, and one corner that is named alone is rounded alone. A stated least radius that the
   turned tip cannot reach is named as given way, with the radius that is built: a wing that is asked for 9 mm gets 5.3 to 7.5 mm and says so.
 - **The ellipse has its own turn** (`ShearedEllipse.CornersOf`): 90 % of the largest corners, with 28 % of the tip chord for the trailing one. The sheet was drawn with Round tip, so the recipes use that.
