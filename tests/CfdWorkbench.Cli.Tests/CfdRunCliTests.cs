@@ -255,7 +255,7 @@ internal static class CfdRunCliTests
             // The closing-tip mesher is offered to nobody before its last slice, also not as an experiment (FR-376).
             foreach (string[] asked in new string[][] { [], ["--experiment"], ["--backend", "su2"], ["--beyond-checked-limit"] })
             {
-                string folder = Path.Combine(Path.GetTempPath(), "cfdrun-closing-" + Guid.NewGuid().ToString("N"));
+                string folder = Path.Combine(TestTemp.Root, "cfdrun-closing-" + Guid.NewGuid().ToString("N"));
                 await Refused("CFD-MESHER-UNKNOWN", ["--mesher", "closing-tip", "--out", folder, "--runs", folder + "-runs", .. asked]);
                 if (Directory.Exists(folder) || Directory.Exists(folder + "-runs") || File.Exists(folder)) throw new Exception($"{verb} {string.Join(' ', asked)} wrote something");
             }
