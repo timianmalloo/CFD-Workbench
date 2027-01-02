@@ -26,7 +26,7 @@ namespace CfdWorkbench.Desktop.Tests;
 
 /// <summary>
 /// Wave 2B verification suite (<c>--studio-viewport</c>): verifies <see cref="StudioCamera3D"/> 5 presets &amp; free orbit,
-/// direct 3D <c>⇄ Slice η</c> hit-testing &amp; 1:1 span projection, headless Skia <c>DrawVertices</c> rendering of
+/// direct 3D <c>↔ Slice η</c> hit-testing &amp; 1:1 span projection, headless Skia <c>DrawVertices</c> rendering of
 /// <see cref="FlowArtifactBundle"/> + <see cref="StiffnessSizingResult"/>, <see cref="StudioCopy"/> <c>LAB-01</c> /
 /// <c>FR-020</c> / Windows-only / Ruling 329 D1 disclosures, and zero unwired C# events.
 /// </summary>
@@ -57,6 +57,7 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioViewport_CompositionThreadConcurrentRender_ZeroLegendSnapshotTears", CheckCompositionThreadZeroLegendTears);
         DesktopChecks.Check("StudioViewport_EmptyLoadingErrorStaleStates_RenderAndRecoverCleanly", CheckEmptyLoadingErrorStaleStates);
         DesktopChecks.Check("StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget", CheckFiftyThousandTriangleBudget);
+        DesktopChecks.Check("StudioViewport_TheDrawnLinesFit", CheckDrawnLinesFit);
         DesktopChecks.Check("StudioCopy_AllPublicStrings_PassLab01Fr020WindowsOnlyAndRuling329D1Disclosures", CheckStudioCopyHygiene);
         DesktopChecks.Check("StudioViewport_ZeroDeclaredEvents_EventSubscriberGuardCompliant", CheckZeroDeclaredEvents);
         DesktopChecks.Check("StudioViewport_CandidateSurface_RendersShaded3DWingAndSliceContourWithoutFlowBundle", CheckCandidateSurfaceHeadlessRender);
@@ -1135,6 +1136,25 @@ public static class StudioViewportTests
         int idx = cy * stride + cx * 4;
         // Avalonia RenderTargetBitmap is BGRA8888 on Windows
         return (buffer[idx + 2], buffer[idx + 1], buffer[idx]);
+    }
+
+    /// <summary>
+    /// The view draws its lines with one font and without a second one for what that lacks, so the slice's label may hold no sign that the font
+    /// has not. And a caption that is wider than the view is not cut: its last words say that it is no structural sign-off.
+    /// </summary>
+    private static void CheckDrawnLinesFit()
+    {
+        using var mono = SKTypeface.FromFamilyName("Consolas", SKFontStyle.Normal);
+        string caption = StudioCopy.FormatDeflectionGhostCaption(2.20, -1.27);
+        foreach (string line in new[] { StudioCopy.FormatSliceHandleLabel(0.28), StudioCopy.FormatSliceHandleLabel(-0.91), caption })
+            if (!mono.ContainsGlyphs(line)) throw new Exception($"The font of the 3D view lacks a sign of \"{line}\".");
+        using var paint = new SKPaint { TextSize = 11f, Typeface = mono };
+        foreach (float width in new[] { 320f, 600f, 2000f })
+        {
+            var lines = StudioFlowViewportControl.CaptionLines(caption, width, paint);
+            if (string.Join(" ", lines) != caption || lines.Any(l => paint.MeasureText(l) > width) || lines.Count > 1 != paint.MeasureText(caption) > width)
+                throw new Exception($"{width}: {string.Join(" | ", lines)}");
+        }
     }
 
     private static void CheckStudioCopyHygiene()

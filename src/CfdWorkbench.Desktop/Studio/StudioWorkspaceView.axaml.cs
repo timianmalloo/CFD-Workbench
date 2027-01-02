@@ -18,6 +18,7 @@ using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Notebook;
@@ -6386,8 +6387,15 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         // 4. Stiffness Sizing Rows (Ruling 329 D1 disclosure always shown above)
         TableStiffnessRows.Children.Clear();
-        if (latestLocalEval?.Stiffness is { } st)
+        // The beam of the estimate is straight, so an arch is not in it (the structures lens). From the stated slope on no figure stands.
+        var arch = ArchNow();
+        if (latestLocalEval?.Stiffness is not null && arch is { SteepestDeg: >= WingArch.BeamMostDeg })
         {
+            TableStiffnessRows.Children.Add(new TextBlock { Text = StudioCopy.StiffnessNotAssessed, Classes = { "pnl-note" }, TextWrapping = TextWrapping.Wrap });
+        }
+        else if (latestLocalEval?.Stiffness is { } st)
+        {
+            if (arch is { SteepestDeg: > 1 }) TableStiffnessRows.Children.Add(new TextBlock { Text = StudioCopy.StiffnessArch, Classes = { "pnl-note" }, TextWrapping = TextWrapping.Wrap });
             AddKeyValueRow(TableStiffnessRows, "1g tip deflection (sizing estimate)", string.Create(CultureInfo.InvariantCulture,
                 $"{st.OneG.TipDeflectionMeters * 1000.0:0.0} mm ({st.OneG.TipDeflectionPercentSemispan:0.00}% semispan)"));
             AddKeyValueRow(TableStiffnessRows, "1g bend-twist washout (inferred)", string.Create(CultureInfo.InvariantCulture,
@@ -6404,6 +6412,13 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         // 5. Item 28's revision compare, then item 16's plotted values (the compare is one of the plots).
         ShowRevisionCompare();
+    }
+
+    /// <summary>The arch of the open wing, or null without one.</summary>
+    private WingArch? ArchNow()
+    {
+        try { return controller?.ActiveSession.Snapshot().Source is { } source ? WingArch.Of(source) : null; }
+        catch (ContractError) { return null; }
     }
 
     private void RefreshVerdictSurface()

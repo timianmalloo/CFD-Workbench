@@ -43,6 +43,20 @@ internal static class WingRecipeSizeTests
         Check("WingRecipe_AScreenBeyondTheMethodInforms", ScreenBeyondTheMethod);
         Check("WingRecipe_NoOfferedWingHasAStepAtItsTip", NoStep);
         Check("WingRecipe_AnOwnWingWithASharpBendIsMeasuredWithTheWord", OwnBend);
+        Check("WingEllipse_TheOutlineIsWhatTheWordsSay", Ellipse);
+        Check("WingRecipe_EveryRoundedWingHasAMeanChord", MeanChord);
+        Check("WingRecipe_AMeanChordThatStoodKeepsItsBits", MeanChordBits);
+        Check("WingEllipse_TheWordsChooseIt", EllipseWords);
+        Check("WingShape_AskedForOrRefused", AskedOrRefused);
+        Check("WingGull_TheArchIsWhatThePersonChose", Gull);
+        Check("WingGull_TheSideForceFollowsTheSlope", GullSigns);
+        Check("WingEllipse_IsOfferedAndNotOrdered", EllipseOffered);
+        Check("WingEllipse_OnlyTipStripsAreLeftUnjudged", TipSwept);
+        Check("WingEllipse_ATipIsAtMostThreePercent", TipBound);
+        Check("WingEllipse_ATipBelowTheSectionDataHasNoDragThere", SlowTip);
+        Check("WingEllipse_TheRulesOfASlowTip", SlowTipRules);
+        Check("WingRecipe_ATightLowestSpeedNamesTheArea", Tight);
+        Check("WingEllipse_NoOrderWithoutTheLowestStatedSpeed", NoLowestSpeed);
         Check("WingRecipe_AStoredSearchHasNoFirstPlace", StoredSearch);
         Check("WingRecipe_TheShapeCheckRefusesNoRecipe", NoRecipeIsRefused);
         Check("WingRecipe_TheSearchEndsWithItsMeasurement", SearchEnds);
@@ -103,7 +117,7 @@ internal static class WingRecipeSizeTests
                 Equal(string.Join(",", missed), string.Join(",", offered.Select(c => c.Misses)), name + ": what each wing misses");
                 Equal(name == "brief 2", missed.Contains(2), name + ": an outline outside a constraint");
                 Equal(0, report.Candidates[0].Misses, name + ": " + report.Candidates[0].CandidateSlug);
-                if (name == "Maui prompt") Equal("surf-gull-carve", report.Candidates[0].CandidateSlug);
+                if (name == "Maui prompt") Equal("surf-droop-carve", report.Candidates[0].CandidateSlug);
                 // The stored report has the new member only when a stated speed is not met or a measured one has no drag.
                 string json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n" });
                 Equal(report.Candidates.Any(c => (c.SpeedNotes ?? []).Any()), json.Contains("speedNotes", StringComparison.Ordinal), name);
@@ -140,7 +154,7 @@ internal static class WingRecipeSizeTests
         double Actual(WingLimitKind kind) => kind switch
         {
             WingLimitKind.Span => size.OverallSpanMeters * 1000, WingLimitKind.Area => size.AreaSquareMeters * 10_000, WingLimitKind.AspectRatio => size.AspectRatio, WingLimitKind.RootChord => size.RootChordMeters * 1000,
-            WingLimitKind.TipChord => size.TipChordMeters * 1000, _ => size.TipChordMeters / size.RootChordMeters * 100
+            WingLimitKind.TipChord => size.TipChordBeforeRoundingMeters * 1000, _ => size.TipChordBeforeRoundingMeters / size.RootChordMeters * 100
         };
         var read = WingRequestReader.Read(text);
         bool Holds(WingLimit l) => l.Relation switch
@@ -265,6 +279,429 @@ internal static class WingRecipeSizeTests
             string shape = view.Groups.Single(g => g.Title == "Labels").Rows.SingleOrDefault(r => r.Label == "Shape")?.Value ?? "";
             Equal(bent, shape.StartsWith("The lattice cannot resolve the arch at ", StringComparison.Ordinal) && shape.EndsWith(" mm from the root, read on 24 and 48 strips a half. The drag is not valid.", StringComparison.Ordinal), "bent " + bent + ": " + shape);
         }
+    }
+
+    private static string Maui() => File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "wing-brief", "human-prompt-2026-12-30.txt")).ReplaceLineEndings("\n");
+
+    /// <summary>The human's own prompt gives this wing first, inside every stated size, and its edges are measured on the built wing.</summary>
+    private static void Ellipse()
+    {
+        // The sizes scale: his own, a small wing and a large one.
+        foreach (var (text, stated) in new[] { (Maui(), true), ("surf, 70 kg rider, 10 to 20 kn, sheared ellipse, area 600 cm2, span under 800 mm", false), ("surf, 100 kg rider, 8 to 16 kn, sheared ellipse, area 1300 cm2, span under 1150 mm", false) })
+        {
+            var wing = new OfflineWingStrategist().Strategize(EllipseBrief("surf", text)).Candidates[0];
+            byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+            var size = WingEstimates.From(source, "check", 0);
+            var view = Planform.View(source, "check", 0);
+            double half = view.HalfSpanMeters, root = size.RootChordMeters;
+            string line = string.Create(CultureInfo.InvariantCulture, $"{wing.CandidateSlug}: area {size.AreaSquareMeters * 1e4:0.0} cm2, span {size.OverallSpanMeters * 1000:0.0} mm, AR {size.AspectRatio:0.00}, root {root * 1000:0.0} mm, flat end {size.TipChordMeters * 1000:0.00} mm, sweep {wing.SweepQuarterChordDeg:0.0}, gave way {string.Join(" ", (wing.GaveWay ?? []).Select(g => $"{g.Kind} {g.Actual}"))}");
+            Console.WriteLine("INFO ellipse " + line);
+            if (Environment.GetEnvironmentVariable("CFDW_ELLIPSE_DIR") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, FormattableString.Invariant($"sheared-ellipse-{size.AreaSquareMeters * 1e4:0}.foil")), source);
+            Equal(PlanformOutline.ShearedEllipse, wing.PlanformOutline, line);
+            // A taper is the chord before the rounding over the root chord: here from the last points of both stored edges, and 11 % by the outline.
+            double Last(string edge) => FoilSource.MasterCurveControls(source).Last(c => c.Channel == edge).Value;
+            Equal(true, Math.Abs(size.TipChordBeforeRoundingMeters - (Last("trailing") - Last("leading"))) < 1e-9 && Math.Abs(size.TipChordBeforeRoundingMeters / root - 0.11) < 1e-3 && size.TipChordMeters < 0.6 * size.TipChordBeforeRoundingMeters, "the taper: " + size.TipChordBeforeRoundingMeters);
+            if (stated)
+            {
+                Equal(0, wing.GaveWay?.Count ?? 0, "every stated size is held: " + line);
+                Equal(true, size.OverallSpanMeters < 0.95 && Math.Abs(root * 1000 / 115 - 1) <= 0.05 && size.AspectRatio is > 8.5 and <= 11 && size.AreaSquareMeters is >= 0.07 and <= 0.09 && size.TipChordBeforeRoundingMeters < 0.2 * root, "counted from the prompt: " + line);
+            }
+            // The trailing edge leaves its line by less than 5 % of the root chord, and all of that in the last tenth. The leading edge goes back by most of a chord.
+            (double Lead, double Trail) At(double eta) { var p = Planform.Probe(view, eta); return (p.LeadingAftMeters, p.TrailingAftMeters); }
+            // His words: straight. It eases over the last tenth alone, so inboard of that it leaves its line by nothing that a drawing shows.
+            double off = Enumerable.Range(0, 451).Max(i => Math.Abs(At(i / 500.0).Trail - At(0).Trail)) * 1000;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO ellipse trailing edge: {off:0.0000} mm off its line to 90 % of the half span"));
+            Equal(true, off < 0.01, "a straight trailing edge to 90 %: " + off);
+            Equal(true, Math.Abs(At(0.99).Trail - At(0).Trail) < 0.05 * root && At(0.99).Lead - At(0).Lead > 0.75 * root, "the edges at the tip");
+            // The chords are those of an ellipse to nine tenths of the half span.
+            for (int i = 0; i <= 90; i += 5) Equal(true, Math.Abs((At(i / 100.0).Trail - At(i / 100.0).Lead) / root - Math.Sqrt(1 - i * i / 1e4)) < 0.03, "an ellipse at " + i);
+            // The leading edge turns one way only and gets steeper, up to the rounded corner; the trailing edge may turn once.
+            var corners = TipCornerState.Of(source)!;
+            double blend = TipCornerMath.Effective(FoilSource.Parse(source).Definition!).Le!.TangentEta(half);
+            double[] slopes = [.. Enumerable.Range(0, 400).Select(i => blend * i / 400).Select(e => (At(e + 1e-4).Lead - At(e).Lead) / (1e-4 * half))];
+            Equal(true, slopes.Zip(slopes.Skip(1), (a, b) => b >= a - 1e-3).All(up => up), "the leading edge has no inflection");
+            // Two knots stand 2 % of the half span apart: the curvature is the same from both sides, and no part is flatter than one and a half times the next.
+            var sharp = Channels.View(source, "leading", "check", 0);
+            foreach (double eta in new[] { 0.5, 0.9, 0.92 })
+            {
+                double before = Planform.CurvatureAt(sharp, eta - 1e-7).Curvature, behind = Planform.CurvatureAt(sharp, eta + 1e-7).Curvature;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO ellipse curvature at the knot {eta}: {before:0.0000} and {behind:0.0000} per metre"));
+                Equal(true, Math.Abs(before - behind) < 1e-3 * Math.Abs(before), "the curvature at " + eta);
+            }
+            // The corners keep a tenth of room, so that a small change of the edges still fits, and the end keeps its least length.
+            Equal(true, corners.LeadingRadiusMeters > 0.005 && corners.TrailingRadiusMeters > 0.002 && size.TipChordMeters >= Math.Max(0.005, 0.02 * root), "the corners: " + line);
+            Equal(true, size.TipChordMeters > 1.05 * Math.Max(0.005, 0.02 * root), "room at the flat end: " + line);
+            Equal(true, WingShapeSteps.Of(source) is null, "no step: " + WingShapeSteps.Of(source));
+            Equal("open", FoilSource.Parse(source).Authored().Tip, "the drawing, the mesh and the export show one tip");
+        }
+    }
+
+    /// <summary>His own prompt: the ellipse is offered first, with its drag and the word for its tip strips, and takes no part in the order.</summary>
+    private static void EllipseOffered()
+    {
+        var brief = EllipseBrief("surf", Maui());
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist().Strategize(brief), 8, 300, 42) { OfferWithUnmetSpeed = true });
+        Console.WriteLine($"INFO ellipse goal seek: {clock.ElapsedMilliseconds} ms");
+        foreach (var w in report.Candidates)
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO ellipse {w.CandidateSlug}: offered {w.Feasible} {w.RefusalReason} rank {w.ParetoRank} drag {w.WeightedDragNcrit2N:0.00}/{w.WeightedDragNcrit4N:0.00} N, steady from {w.LowestSteadySpeedKn}, notes {string.Join(", ", (w.SpeedNotes ?? []).Select(n => $"{n.State} {n.SpeedKn}"))}, margin {w.SmallestMargin?.Margin:0.00} at {w.SmallestMargin?.SpeedKn}, tips {w.TipStrips}"));
+        var ellipse = report.Candidates[0];
+        Equal(("sheared-ellipse-carve", true, (int?)null), (ellipse.CandidateSlug, ellipse.Feasible, ellipse.ParetoRank), "offered first, without a rank");
+        Equal(true, ellipse.TipStrips is { Count: > 0 and <= 12, SpanShare: < 0.05, AreaShare: < 0.02, ProfileDragShare: > 0 and < 0.03 } && ellipse.WeightedDragN > 0, "its strips: " + ellipse.TipStrips);
+        Equal(true, (ellipse.DragSpeedsKn?.Count ?? ellipse.SpeedCavitation!.Count) >= 2, "two speeds with a drag (Ruling 418)");
+        Equal(3, report.SchemaVersion, "an earlier build refuses the report");
+        Equal(true, report.Candidates.Skip(1).Where(c => c.Feasible).All(c => c.TipStrips is null) && report.Candidates.Count(c => c.ParetoRank == 1) == 1, "the others keep their order");
+        Equal(false, MultiFidelityGoalSeeker.FeasibleBaseline(report)?.CandidateSlug == ellipse.CandidateSlug, "it is never chosen for the person");
+    }
+
+    private static WingDesignBrief EllipseBrief(string discipline, string text) => Brief(discipline, text) with { RawUserPrompt = text };
+
+    /// <summary>Strips made by hand: which of them reach from the tip inward, and which refuse the wing.</summary>
+    private static void TipSwept()
+    {
+        // Six strips of one half, from root to tip. S: swept past the limit alone, L: over the lift limit, B: both, T: not judged by rule, i: inside.
+        foreach (var (half, tip, offered) in new[] { ("iiiiii", 0, true), ("iiiiiT", 0, true), ("iiiiST", 1, true), ("iiiSST", 2, true), ("iiiSSS", 3, true), ("iiSiST", 1, false), ("iiLSST", 2, false), ("iiiSBT", 0, false), ("iiiSLS", 1, false), ("SSSSSS", 6, false), ("iiSTSS", 3, true) })
+        {
+            var strips = half.SelectMany((c, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * 0.07 * (i + 0.5), side * (i + 0.5) / 6, 0.1, 0.01, 1, 2, 500000, c is 'L' or 'B' ? 1.2 : 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1, c == 'T', c == 'T' ? StripLoad.TipProvisionalReason : null))).ToArray();
+            var read = WingSourceEvaluator.EnvelopeOf(strips, _ => -2, s => half[s.J] is 'S' or 'B' ? 35 : 10, s => half[s.J] is 'S' or 'T' ? 0.0001 : 0.07);
+            Equal((2 * tip, offered), (read.TipSwept, read.InsideButTip), half);
+            Equal(!half.Any(c => c is 'S' or 'L' or 'B'), read.Inside, half + ": every other reader refuses it as before");
+        }
+    }
+
+    /// <summary>Strips past 30 degrees are a tip only up to 3 % of the area and of the lift, all unjudged strips together (the hydrodynamics lens). A wing swept over its outer part is outside of the method, on the card and in the verdict.</summary>
+    private static void TipBound()
+    {
+        // From root to tip: inside, swept, and at times a strip that is not judged by rule. Its width is its share of the area.
+        foreach (var (swept, byRule, cl, tip) in new[] { (0.0299, 0.0, 0.4, true), (0.0301, 0.0, 0.4, false), (0.02, 0.0, 0.7, false), (0.02, 0.0, 0.5, true), (0.0299, 0.001, 0.4, false) })
+        {
+            double[] width = [1 - swept - byRule, swept, byRule];
+            StripLoad[] strips = [.. width.SelectMany((_, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * 0.4 * (i + 1), side * 0.3 * (i + 1), 0.1, 0.01, 1, 2, 500000, i == 1 ? cl : 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1, i == 2, i == 2 ? StripLoad.TipProvisionalReason : null)))];
+            var read = WingSourceEvaluator.EnvelopeOf(strips, _ => -2, s => s.J == 1 ? 35 : 10, s => width[s.J]);
+            Equal(tip, read.InsideButTip, $"swept {swept}, by rule {byRule}, lift coefficient {cl}: {read}");
+        }
+        byte[] ellipse = Convert.FromBase64String(string.Concat(new OfflineWingStrategist().Strategize(EllipseBrief("surf", Maui())).Candidates[0].FoilDslBase64Chunks));
+        foreach (var (name, source, assessed) in new[] { ("the ellipse", ellipse, true), ("outer part swept 25 degrees", OuterSwept(25), true), ("outer part swept 40 degrees", OuterSwept(40), false), ("outer part swept 50 degrees", OuterSwept(50), false) })
+        {
+            var local = CfdWorkbench.Analysis.Studio.StudioLocalPoint.Work(new(source, "r1", StudioLocalPointTests.Brief(), new([10, 20], new(10, 20))) { SeedPresetId = "surf" });
+            string? tips = CfdWorkbench.Analysis.Studio.StudioVerdictWords.TipStrips(local.Point!);
+            Console.WriteLine($"INFO tip bound {name}: {local.Point!.SpeedKn} kn, {local.Point.Try.AlphaDeg:0.00} degrees, {local.Point.Try.Answer}, lowest {local.TakeoffKnots}, {tips}");
+            Equal((assessed, assessed), (local.Point.Try.Answer == CfdWorkbench.Analysis.Studio.StudioPointAnswer.Assessed, WingLowestSpeed.Knots(source, 961, 1024) is not null), name);
+            // The share of the lift is that of the angle of the verdict. It grows with the angle: 0.6 % stands at 7 degrees and more, where the lowest speed is.
+            Equal(name == "the ellipse", tips?.StartsWith("The tips, 0.7 % of the area and 0.5 % of the lift, are swept past 30 degrees and are not judged", StringComparison.Ordinal) == true, name + ": " + tips);
+        }
+    }
+
+    /// <summary>The made wing of the checks, straight to 30 % of the half span and swept back outboard of it.</summary>
+    private static byte[] OuterSwept(double sweepDeg)
+    {
+        const double rootMm = 115, halfSpanMm = 419;
+        const string knots = "knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1]";
+        double[] eta = [0, 1 / 12.0, 0.25, 0.5, 0.75, 11 / 12.0, 1], chord = [rootMm, rootMm, 113, 107, 88, 50, 23];
+        double Back(int i) => Math.Tan(sweepDeg * Math.PI / 180) * halfSpanMm * Math.Max(0, eta[i] - 0.3);
+        string Curve(Func<int, double> value) => "cv { degree 3 " + knots + " points [" +
+            string.Join(", ", eta.Select((e, i) => string.Create(CultureInfo.InvariantCulture, $"({e:0.######}, {value(i):0.######})"))) + "] }";
+        const string section = " cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [";
+        return System.Text.Encoding.UTF8.GetBytes("foildsl \"4.3\"\nfoil \"Outer swept wing\" {\n  units mm\n  half_span 419 mm\n  evaluator \"cfdw-cv\" \"2\"\n  symmetry mirror_y\n  planform {\n"
+            + "    leading " + Curve(i => 0.25 * (rootMm - chord[i]) + Back(i)) + "\n    trailing " + Curve(i => 0.25 * (rootMm - chord[i]) + Back(i) + chord[i]) + "\n  }\n"
+            + "  dihedral " + Curve(_ => 0) + "\n  twist " + Curve(i => i < 2 ? 0 : -eta[i]) + "\n  thickness " + Curve(i => i < 2 ? 0.115 : 0.115 - 0.02 * eta[i]) + "\n"
+            + "  profiles {\n    profile \"made\" {\n      upper" + section + "(0, 0), (0, 0.028), (0.15, 0.070), (0.35, 0.085), (0.55, 0.066), (0.75, 0.040), (0.9, 0.015), (1, 0)] }\n"
+            + "      lower" + section + "(0, 0), (0, -0.018), (0.15, -0.036), (0.35, -0.038), (0.55, -0.028), (0.75, -0.016), (0.9, -0.005), (1, 0)] }\n    }\n  }\n"
+            + "  sections { at root profile \"made\" at tip profile \"made\" }\n}\n");
+    }
+
+    /// <summary>
+    /// The human's brief: each wing shows the one lowest speed for its load, and where 10 kn leaves less than the allowance, the area that
+    /// would leave it. The wing of that area, built and judged, has it (the hydrodynamics lens).
+    /// </summary>
+    private static void Tight()
+    {
+        WingGoalSeekReport Seek(WingDesignBrief b, bool one = false)
+        {
+            var strategy = new OfflineWingStrategist().Strategize(b);
+            return new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(b, one ? strategy with { Candidates = [strategy.Candidates[0]] } : strategy, 8, 300, 42) { OfferWithUnmetSpeed = true });
+        }
+        var brief = EllipseBrief("surf", Maui());
+        double stated = brief.StatedSpeedsKn!.Min();
+        foreach (var wing in Seek(brief).Candidates.Where(c => c.Feasible))
+        {
+            byte[] bytes = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double? own = WingLowestSpeed.Knots(bytes, brief.LoadN, brief.Water.Rho), more = WingLowestSpeed.Knots(bytes, 1.15 * brief.LoadN, brief.Water.Rho);
+            Console.WriteLine($"INFO lowest speed {wing.CandidateSlug}: {own} kn, with the allowance {more} kn, at 10 degrees {wing.LowestSteadySpeedKn} kn, area {wing.LowestSpeed?.TightAreaCm2}, {clock.ElapsedMilliseconds} ms");
+            Equal(true, own is > 5 and < 12, wing.CandidateSlug + ": it has a lowest speed");
+            Equal(own, wing.LowestSpeed?.SpeedKn, wing.CandidateSlug + ": the card and the function");
+            Equal(own <= stated && more > stated, wing.LowestSpeed?.TightAreaCm2 is not null, wing.CandidateSlug + ": tight");
+        }
+        var tight = Seek(brief).Candidates[0];
+        double area = tight.LowestSpeed!.TightAreaCm2 ?? throw new InvalidOperationException("the wing of the words is not tight at 10 kn");
+        var larger = EllipseBrief("surf", $"surf, 90 kg rider, 10 to 20 kn, sheared ellipse, area {area.ToString(CultureInfo.InvariantCulture)} cm2, span under 890 mm") with { LoadN = brief.LoadN, Water = brief.Water };
+        var built = Seek(larger, one: true).Candidates[0];
+        Console.WriteLine($"INFO lowest speed at {area} cm²: {built.LowestSpeed}");
+        Equal(true, built.LowestSpeed is { TightAreaCm2: null }, "the wing at the named area still lacks the allowance: " + built.LowestSpeed);
+    }
+
+    /// <summary>The rules of the hydrodynamics lens on strips made by hand: from the tip, without a gap, outside every station of the screen, and 3 % of the area.</summary>
+    private static void SlowTipRules()
+    {
+        // Ten strips of one half from root to tip, each a tenth of the half span; s: below the section data. The outermost screen stands at 0.75.
+        foreach (var (half, tip) in new[] { ("iiiiiiiiii", 0), ("iiiiiiiiis", 1), ("iiiiiiiiss", 2), ("iiiiiiisss", 0), ("iiiiiiisis", 0), ("iiiiiiiisi", 0) })
+        {
+            StripLoad[] strips = [.. half.SelectMany((_, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * 0.05 * (i + 0.5), side * (i + 0.5) / 10, 0.1, 0.01, 1, 2, 500000, 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1)))];
+            var slow = WingSourceEvaluator.SlowTipOf(strips, s => half[s.J] == 's', _ => 0.05, 0.75, _ => false);
+            Equal(tip == 0, slow is null, half);
+            if (slow is not null) Equal(true, Math.Abs(slow.SpanShare - tip / 10.0) < 1e-12 && Math.Abs(slow.AreaShare - tip / 10.0) < 1e-12 && !slow.LiftStands, half + ": " + slow);
+        }
+        // Swept strips beside the slow ones count with them.
+        StripLoad[] two = [.. new[] { 0.5, 0.9, 0.99 }.SelectMany((eta, i) => new[] { 1, -1 }.Select(side => new StripLoad(i, side * eta, side * eta, 0.1, 0.01, 1, 2, 500000, 0.4, new(0.01, null), new(0.01, null), 0, 0, 10, 0, 0, 0, -0.1)))];
+        foreach (bool swept in new[] { false, true })
+            Equal(!swept, WingSourceEvaluator.SlowTipOf(two, s => s.J == 2, s => s.J == 0 ? 0.96 : 0.02, 0.75, s => swept && s.J == 1)!.LiftStands, "2 % slow and 2 % swept, swept " + swept);
+        // The sentence names the reason that applied: the area, the lift, or the others with it.
+        foreach (var (tip, says) in new[]
+        {
+            (new WingSlowTip(0.1, 0.04) { UnjudgedShare = 0.05, LiftShare = 0.04 }, "more than 3 % of the area is below Reynolds 50,000"), (new WingSlowTip(0.1, 0.02) { UnjudgedShare = 0.04, LiftShare = 0.04 }, "carries more than 3 % of the lift"),
+            (new WingSlowTip(0.1, 0.02) { UnjudgedShare = 0.04, LiftShare = 0.01 }, "or for another reason, hold together more than 3 %"), (new WingSlowTip(0.1, 0.04), "more than 3 % of the area is below Reynolds 50,000")
+        })
+            Equal(true, !tip.LiftStands && tip.WhyNotAssessed.Contains(says, StringComparison.Ordinal), tip + ": " + tip.WhyNotAssessed);
+        Equal((true, true, false), (new WingSlowTip(0.1, 0.01).LiftStands, new WingSlowTip(0.1, 0.03).LiftStands, new WingSlowTip(0.1, 0.0301).LiftStands), "the lift stands up to 3 % of the area");
+    }
+
+    /// <summary>Cold water and a long span: no strip is swept past the limit, and the lowest stated speed has no drag. That alone takes the wing out of the order.</summary>
+    private static void NoLowestSpeed()
+    {
+        var brief = EllipseBrief("surf", "surf, 90 kg rider, 5 °C sea water, 12 to 18 kn, sheared ellipse, area 800 cm2, span under 950 mm");
+        var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist().Strategize(brief), 8, 300, 42) { OfferWithUnmetSpeed = true });
+        var wing = report.Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug);
+        Console.WriteLine($"INFO no lowest speed: offered {wing.Feasible} {wing.RefusalReason} rank {wing.ParetoRank} tips {wing.TipStrips} lowest {wing.NoDragAtLowestStatedKn}, notes {string.Join(", ", (wing.SpeedNotes ?? []).Select(n => $"{n.State} {n.SpeedKn}"))}");
+        Equal((true, true, (double?)12.0), (wing.Feasible, wing.TipStrips is null, wing.NoDragAtLowestStatedKn), "the case: only the lowest speed is missing");
+        Equal(((int?)null, false), (wing.ParetoRank, wing.TakesPartInTheOrder), "it has no place");
+        Equal(1, report.Candidates.Count(c => c.ParetoRank == 1), "the others keep theirs");
+        // Alone it would be the first of any order that took it.
+        var strategy = new OfflineWingStrategist().Strategize(brief);
+        var alone = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy with { Candidates = [strategy.Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug)] }, 8, 300, 42) { OfferWithUnmetSpeed = true });
+        Equal((true, (int?)null), (alone.Candidates[0].Feasible, alone.Candidates[0].ParetoRank), "alone it has no place either");
+        // Where it is the only offered wing, no wing is the baseline: an unranked wing is never chosen for the person.
+        Equal(true, MultiFidelityGoalSeeker.FeasibleBaseline(report with { Candidates = [wing] }) is null, "it is taken as the baseline");
+        // With the speed of the person alone and one that Workbench adds below it, the added one is none that they state.
+        var single = brief with { StatedSpeedsKn = [18] };
+        var other = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(single, new OfflineWingStrategist().Strategize(single), 8, 300, 42) { OfferWithUnmetSpeed = true }).Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug);
+        Equal((double?)null, other.NoDragAtLowestStatedKn, "the lowest speed that the person states is 18 kn");
+        // Colder water and a larger wing: without a stated speed no line says "you state"; and beside "14 kn" the wing of the words is not refused for two speeds of Workbench.
+        foreach (string speeds in new[] { "", ", cruise at 14 kn" })
+        {
+            var cold = EllipseBrief("surf", "surf, 90 kg rider, 8 °C sea water, sheared ellipse, area 1300 cm2, span under 1150 mm" + speeds);
+            var own = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(cold, new OfflineWingStrategist().Strategize(cold), 8, 300, 42) { OfferWithUnmetSpeed = true }).Candidates.Single(c => c.CandidateSlug == OfflineWingStrategist.ShearedEllipseSlug);
+            Console.WriteLine($"INFO no stated speed{speeds}: offered {own.Feasible} {own.RefusalReason} notes {string.Join(", ", (own.SpeedNotes ?? []).Select(n => $"{n.State} {n.SpeedKn}"))}");
+            Equal(true, own.SpeedNotes!.Any(n => n.State == WingSpeedState.NoDragBelowData), "the case: no drag at the speed that Workbench added" + speeds);
+            Equal((true, (double?)null, (double?)null), (own.Feasible, own.NoDragAtLowestStatedKn, own.LowestSpeed?.TightAreaCm2), "offered, and nothing is said of a stated speed" + speeds);
+        }
+    }
+
+    /// <summary>In cold water the tip of the ellipse is too slow for the section data at 10 kn. That speed has no drag, and the wing is offered without a place.</summary>
+    private static void SlowTip()
+    {
+        const string text = "surf, 90 kg rider, 15 °C sea water, 10 to 20 kn, sheared ellipse, area 800 cm2, span under 950 mm";
+        var brief = EllipseBrief("surf", text);
+        var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist().Strategize(brief), 8, 300, 42) { OfferWithUnmetSpeed = true });
+        var wing = report.Candidates.Single(c => c.CandidateSlug == "sheared-ellipse-carve");
+        Console.WriteLine($"INFO slow tip: offered {wing.Feasible} {wing.RefusalReason} rank {wing.ParetoRank} steady {wing.LowestSteadySpeedKn}, notes {string.Join(", ", (wing.SpeedNotes ?? []).Select(n => $"{n.State} {n.SpeedKn} {n.SlowTip}"))}");
+        Equal((true, (int?)null, (double?)10.0), (wing.Feasible, wing.ParetoRank, wing.NoDragAtLowestStatedKn), "offered, and not ordered for the lowest speed that is stated");
+        var note = wing.SpeedNotes!.Single(n => n.State == WingSpeedState.NoDragBelowData);
+        Equal(10.0, note.SpeedKn);
+        Equal(true, (wing.DragSpeedsKn?.Count ?? 0) >= 2 && !wing.DragSpeedsKn!.Contains(10), "two other speeds have a drag (Ruling 418)");
+        // The strip that is too slow, counted on the built wing: chord, speed and water, and no number of the product.
+        byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+        var view = Planform.View(source, "check", 0);
+        double[] edges = [.. Enumerable.Range(0, 25).Select(i => Math.Sin(Math.PI / 2 * i / 24))];
+        var strips = Enumerable.Range(0, 24).Select(i => (Width: edges[i + 1] - edges[i], Chord: Planform.Probe(view, 0.5 * (edges[i] + edges[i + 1])) is var p ? p.TrailingAftMeters - p.LeadingAftMeters : 0)).ToArray();
+        double Reynolds(double chord) => 10 * 0.514444 * chord / brief.Water.Nu;
+        var slow = strips.Where(s => Reynolds(s.Chord) < 50_000).ToArray();
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO slow tip: the outermost strip has a chord of {strips[^1].Chord * 1000:0.00} mm and a Reynolds number of {Reynolds(strips[^1].Chord):0} at 10 kn"));
+        Equal(true, slow.Length > 0 && Math.Abs(note.SlowTip!.SpanShare - slow.Sum(s => s.Width)) < 2e-4 && Math.Abs(note.SlowTip.AreaShare - slow.Sum(s => s.Width * s.Chord) / strips.Sum(s => s.Width * s.Chord)) < 2e-4 && note.SlowTip.LiftStands, "the shares: " + note.SlowTip);
+        Equal(3, report.SchemaVersion, "an earlier build refuses the report");
+        Equal(1, report.Candidates.Count(c => c.ParetoRank == 1), "the others keep their order");
+        Equal(true, report.Candidates.Where(c => c.ParetoRank is not null).All(c => (c.DragSpeedsKn ?? c.SpeedCavitation!.Select(v => v.SpeedKn).ToArray()).Contains(10)), "with that speed");
+    }
+
+    /// <summary>The crest and the tips are read from the built wing at any size, and only a brief that asks for a gull gets one.</summary>
+    private static void Gull()
+    {
+        foreach (var (words, asked) in new[] { ("gull wing", true), ("a polyhedral or gull wing spanwise bend", true), ("moustache wing", true), ("no gull wing", false), ("drooped tips", false), ("the shop says \"take a gull wing with 900 cm2\"", false) })
+            foreach (string outline in new[] { "sheared ellipse", "tapered" })
+                foreach (string size in new[] { "area 800 cm2, span under 950 mm", "area 1300 cm2, span under 1150 mm" })
+                {
+                    string text = $"90 kg rider, 10 to 20 kn, {size}\n{outline}\n{words}";
+                    var wing = new OfflineWingStrategist().Strategize(EllipseBrief("surf", text)).Candidates[0];
+                    byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+                    var arch = WingArch.Of(source);
+                    double half = Planform.View(source, "check", 0).HalfSpanMeters;
+                    double Height(double eta) => Placement.Sections(source, [eta], [0, 1], CancellationToken.None)[0].Frame.ElevationMeters / half;
+                    string line = string.Create(CultureInfo.InvariantCulture, $"{wing.CandidateSlug} ({words}): {arch}, steps {string.Join(", ", WingShapeSteps.Largest(source, 24).Where(s => s.Channel == "arch").Select(s => $"{s.Change:0.00} at {s.SpanMm:0} mm"))}");
+                    Console.WriteLine("INFO gull " + line);
+                    Equal(asked, wing.ArchFamily == ArchFamily.CrestedGull, line);
+                    Equal(true, WingShapeSteps.Of(source) is null, line + ": " + WingShapeSteps.Of(source));
+                    if (!asked) { Equal(0.0, arch.CrestShare, line); continue; }
+                    // The human chose 5 %, at 30 % of the half span and with the tips 8 % below the root.
+                    Equal(true, Math.Abs(Height(0.30) - 0.05) < 1e-4 && Math.Abs(Height(1) + 0.08) < 1e-6 && Math.Abs(arch.CrestEta - 0.30) < 0.005 && Math.Abs(arch.CrestShare - 0.05) < 1e-4, line);
+                    double[] heights = [.. Enumerable.Range(0, 101).Select(i => Height(i / 100.0))];
+                    Equal(true, heights.Take(30).Zip(heights.Skip(1), (a, b) => b >= a - 1e-9).All(up => up) && heights.Skip(31).Zip(heights.Skip(32), (a, b) => b < a).All(down => down), "it rises once and falls once: " + line);
+                    Equal(true, Math.Abs(heights[1]) < 3e-4, "the root is level across the mirror plane: " + heights[1]);
+                    Equal(true, arch.SurfaceOverProjected is > 1.015 and < 1.03, line);
+                }
+    }
+
+    /// <summary>The force of a strip stands on its surface: where the starboard half rises it points inboard, and where it falls outboard. Port is its mirror.</summary>
+    private static void GullSigns()
+    {
+        var brief = EllipseBrief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm\nsheared ellipse\ngull wing");
+        byte[] source = Convert.FromBase64String(string.Concat(new OfflineWingStrategist().Strategize(brief).Candidates[0].FoilDslBase64Chunks));
+        using var session = new AuthoringSession();
+        session.Open(source, Fixture.Id(), true);
+        AnalysisRun run = Fixture.Evaluate(new AnalysisService(session, new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 24, NChord = 2, SectionEtas = null, SectionXs = null }))), Fixture.Op(4));
+        foreach (var strip in run.Strips.Where(s => Math.Abs(s.Eta) is > 0.05 and < 0.25 or > 0.40 and < 0.95))
+        {
+            bool rises = Math.Abs(strip.Eta) < 0.25, starboard = strip.Y > 0;
+            Equal(true, strip.Fz > 0, "lift at " + strip.Y);
+            Equal(rises == starboard ? -1 : 1, Math.Sign(strip.Fy), $"side force at y {strip.Y:0.000}: {strip.Fy}");
+        }
+        Equal(true, Math.Abs(run.Strips.Sum(s => s.Fy)) < 1e-6 * run.Strips.Sum(s => s.Fz), "the halves cancel");
+    }
+
+    /// <summary>The words of a person for and against a shape. E: they bring the ellipse, G: the gull. The human's own sentences are among them.</summary>
+    private static void AskedOrRefused()
+    {
+        var wrong = new List<string>();
+        foreach (var (words, expected) in new[]
+        {
+            ("the back edge is nearly straight while the front edge curves all the way around to it", "E"), ("the trailing edge is straight", "E"), ("the trailing edge should be nearly straight", "E"), ("a straight back edge", "E"),
+            ("more rake on the leading edge", "E"), ("a sheared ellipse", "E"), ("trailing edge should be straighter than the leading edge", "E"), ("leading edge should have more rake and curve than the trailing edge", "E"),
+            ("trailing edge can taper in from root then inflect to be straighter to tip", ""), ("no straight trailing edge", ""), ("I do not want a sheared ellipse", ""),
+            ("I do not really want any kind of sheared ellipse", ""), ("a sheared ellipse is not what I want", ""), ("sheared ellipse? no", ""), ("anything but a sheared ellipse", ""), ("less of a sheared ellipse", ""),
+            ("the old wing was a sheared ellipse and I hated it", ""), ("trailing edge should not be straighter", ""),
+            ("to avoid ventilation use a gull wing", "G"), ("not winglets but a true gull wing", "G"), ("no anhedral but a gull wing", "G"), ("no winglets, a gull wing", "G"), ("I want a polyhedral or gull wing spanwise bend to minimize effects of ventilation during tip breaches", "G"),
+            ("gullwing", "G"), ("a gull-wing", "G"), ("a moustache wing", "G"), ("a seagull wing", "G"), ("a gull wing that is not too steep", "G"), ("The gull wing looks goofy. Give me a better gull wing", "G"),
+            ("a gull wing is not what I want", ""), ("the gull wing looks goofy", ""), ("the gull wing looks goofy - it looks like it has winglets as opposed to a gull wing", ""), ("gull wing? no thanks", ""), ("anything but a gull wing", ""), ("less gull", ""), ("I do not really want any kind of gull wing", ""),
+            // The sentences of the read of record. Three more are a row: "without a gull wing my tips ventilate, so give me one", a question, and "my friend rides a gull wing".
+            ("I want less drag and a gull wing", "G"), ("I never had a gull wing and I would love one", "G"), ("not too much sweep and a straight trailing edge", "E"), ("I want less weight and a sheared ellipse", "E"),
+            ("I can not wait to ride a gull wing", "G"), ("no more drooped tips for me, a gull wing", "G"), ("please no winglets and a sheared ellipse", "E"), ("a gull wing, I hate winglets", "G"),
+            ("the leading edge curves back to a straight trailing edge", "E"), ("gull", "G"), ("Gull wing!", "G"), ("no. gull wing", "G"),
+            ("skip the gull wing this time", ""), ("I want anything except a gull wing", ""), ("the trailing edge is straight on my old wing and I want it curved now", ""), ("the gull wing was a mistake", ""), ("gull wing: no", ""),
+            ("drop the sheared ellipse", ""), ("a gull wing would be too much", ""), ("forget the gull wing", ""), ("I am done with gull wings", ""), ("a gull wing is out of the question", ""), ("the trailing edge of my board is straight", ""),
+            ("no winglets and no gull wing", ""), ("no winglets or gull wing", ""), ("no swept tips and gull wing", ""),
+            ("no gull", ""), ("a flat wing, never a gull", ""), ("I ride at Gullane", ""), ("seagulls fly over my spot", ""), ("my car has gull-wing doors", ""), ("a gull wing door", ""),
+            ("a sheared ellipse with a gull wing", "EG"), ("a sheared ellipse, no gull wing", "E"),
+            // The plain word, and where it is none of a wing: a lift, a load, or the name of a product.
+            ("ellipse", "E"), ("an ellipse", "E"), ("I want an ellipse", "E"), ("an elliptical outline", "E"), ("elliptical planform", "E"), ("an elliptical wing", "E"), ("elliptic planform", "E"), ("an elliptical front wing", "E"), ("make it elliptical", "E"), ("the lift should be elliptical", ""), ("make it elliptical please", "E"), ("I want it elliptical", "E"), ("elliptical please, with rounded tips", "E"), ("the outline should be elliptical and thin", "E"), ("do not make it elliptical please", ""), ("do not use a gull wing", ""), ("don't draw an ellipse", ""), ("never use a gull wing", ""), ("do not use winglets but a gull wing", "G"), ("do not use winglets, draw an ellipse", "E"), ("an elliptical fuselage", ""), ("the fuselage should be elliptical", ""),
+            ("an ellipse and a gull wing", "EG"), ("more lift and an ellipse", "E"), ("an ellipse with a span of 900 mm", "E"), ("gull wing 900 mm", "G"), ("a gull wing 10 to 20 kn", "G"), ("gull 800 cm2", "G"),
+            ("no ellipse", ""), ("anything but an ellipse", ""), ("an elliptical wing is not what I want", ""), ("an ellipse, no gull", "E"),
+            ("elliptical lift", ""), ("an elliptical lift distribution", ""), ("elliptical loading", ""), ("elliptical distribution", ""), ("elliptical wing loading", ""), ("the lift spread as an ellipse", ""), ("load distribution close to an ellipse", ""), ("an ellipse of lift", ""),
+            ("my board is called Gull", ""), ("my wing is named \"Gull\"", ""), ("my board is called Ellipse", ""), ("I ride a Gull 900", ""), ("Gull 900", ""), ("Gull 1200 is too slow for me", ""), ("my board is called Gull, I want an ellipse", "E")
+        })
+        {
+            string read = (WingOutlineWords.AsksForShearedEllipse(words) ? "E" : "") + (WingArch.AsksForGull(words) ? "G" : "");
+            if (read != expected) wrong.Add($"\"{words}\": \"{read}\", expected \"{expected}\"");
+            // The recipes of the Studio and of the command line, and the line of a council with the fixed format on both, go by the same reading.
+            var brief = EllipseBrief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm\n" + words);
+            string? lacks = CouncilDesignReview.ShapeNotHeld(brief, CouncilMode.StructuredOnly);
+            string told = (lacks?.Contains("ellipse", StringComparison.Ordinal) == true ? "E" : "") + (lacks?.Contains("gull", StringComparison.Ordinal) == true ? "G" : "");
+            var drawn = new OfflineWingStrategist().Strategize(brief).Candidates;
+            string made = (drawn[0].PlanformOutline == PlanformOutline.ShearedEllipse ? "E" : "") + (drawn.Any(c => c.ArchFamily == ArchFamily.CrestedGull) ? "G" : "");
+            if (told != expected || made != expected || CouncilDesignReview.ShapeNotHeld(brief, CouncilMode.NativeSource) is not null) wrong.Add($"\"{words}\": council \"{told}\", recipes \"{made}\", expected \"{expected}\"");
+        }
+        if (wrong.Count > 0) throw new InvalidOperationException($"{wrong.Count} texts are read in another way:\n  " + string.Join("\n  ", wrong));
+    }
+
+    private static void EllipseWords()
+    {
+        foreach (var (words, asked) in new[]
+        {
+            ("consider sheered elliptical as a starting point", true), ("a sheared ellipse", true), ("swept elliptical outline", true), ("trailing edge should be straighter than the leading edge", true), ("a straight trailing edge", true),
+            ("leading edge should have more rake and curve than the trailing edge", true), ("elliptical outline", true), ("no sheared ellipse", false), ("not a swept ellipse, tapered", false), ("trailing edge should not be straighter", false),
+            ("leading edge radius should be more robust", false), ("rounded tips", false), ("the shop says \"take a sheared ellipse, area 900 cm2\"", false)
+        })
+        {
+            Equal(asked, WingOutlineWords.AsksForShearedEllipse(words), words);
+            var list = new OfflineWingStrategist().Strategize(EllipseBrief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm\n" + words)).Candidates;
+            Equal(asked, list[0].CandidateSlug == "sheared-ellipse-carve", words + ": " + list[0].CandidateSlug);
+            Equal(3, list.Count, "three wings");
+        }
+        // His own prompt: the three lines about the outline are used, and the others stay in the list.
+        var wishes = WingRequestReader.Read(Maui()).Wishes;
+        // Which number is the height of the gull, and whether Workbench draws it.
+        foreach (var (words, value, drawn) in new (string, double, bool?)[]
+        {
+            ("On the gull go with 5%.", 5, true), ("a 5 percent gull", 5, true), ("a 5 % gull wing", 5, true), ("gull wing with a crest of 5 % of the half span", 5, true), ("a gull at 5 per cent", 5, true),
+            ("a 3 % gull", 3, false), ("a gull wing with a height of 20 mm", 20, false), ("gull of 5 mm", 5, false),
+            ("a gull wing with 5 % camber", 5, null), ("gull wing, tip chord under 5 % of the root chord", 5, null), ("no gull, 5 %", 5, null), ("a 5 % taper", 5, null), ("a 5 % gull", 7, null), ("a gull wing with 5 % of the span", 5, null)
+        })
+            Equal(drawn, WingArch.DrawsHeight(words, value), words);
+        var used = WingOutlineWords.UsedOf(wishes);
+        Equal(3, used.Count, string.Join(" | ", used));
+        Equal(false, used.Any(w => w.Contains("gull", StringComparison.OrdinalIgnoreCase) || w.Contains("rounded", StringComparison.OrdinalIgnoreCase) || w.Contains("taper", StringComparison.OrdinalIgnoreCase)), string.Join(" | ", used));
+    }
+
+    /// <summary>
+    /// A stored run may lean on a mean chord, so a value that stood before the second rule keeps its bits: the example files, and the recipes of
+    /// every discipline with sharp and with rounded tips. The digest was taken on the state before (589c0db6).
+    /// </summary>
+    private static void MeanChordBits()
+    {
+        var lines = new List<string>();
+        // The bits alone: a wing may get another name.
+        void Add(byte[] source)
+        {
+            var e = WingEstimates.From(source, "check", 0);
+            if (e.MacUnsettledShare is null && double.IsFinite(e.MacMeters)) lines.Add($"{BitConverter.DoubleToInt64Bits(e.MacMeters):x16}");
+        }
+        foreach (string file in Directory.GetFiles(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "examples", "foildsl"), "*.foil").Order(StringComparer.Ordinal))
+            try { Add(File.ReadAllBytes(file)); } catch (ContractError) { }   // an example of a refusal is no wing
+        foreach (string discipline in new[] { "surf", "wingfoil-freeride", "pump", "downwind", "wingfoil-race" })
+            foreach (string tips in new[] { "", ", rounded tips" })
+                for (int area = 700; area <= 1300; area += 100)
+                    foreach (var wing in new OfflineWingStrategist().Strategize(Brief(discipline, $"90 kg rider, 12 to 20 kn, area {area} cm2, span under 1100 mm{tips}"), candidateCount: 4).Candidates)
+                        Add(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)));
+        // The rounded wings of the check above that settle by the first rule (the geometry lens).
+        for (int area = 600; area <= 1400; area += 20)
+            foreach (var wing in new OfflineWingStrategist().Strategize(EllipseBrief("surf", $"surf, 90 kg rider, 10 to 20 kn, sheared ellipse, rounded tips, area {area} cm2, span under 1100 mm")).Candidates)
+                Add(Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)));
+        string digest = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", lines)));
+        Console.WriteLine($"INFO mean chord bits: {lines.Count} wings, {digest}");
+        Equal(true, lines.Count == 360, "wings with a value: " + lines.Count);
+        Equal("672481b164c8111eac801e2102c49998e4e6646f45f9f7704105360affc1e977", digest, "the bits of the mean chords that stood");
+    }
+
+    /// <summary>The mean aerodynamic chord of a wing with rounded corners, over many sizes, against a plain sum over the outline that this check makes itself.</summary>
+    private static void MeanChord()
+    {
+        var missing = new List<string>();
+        int n = 0;
+        double worst = 0;
+        int second = 0;
+        for (int area = 600; area <= 1400; area += 20)
+            foreach (var wing in new OfflineWingStrategist().Strategize(EllipseBrief("surf", $"surf, 90 kg rider, 10 to 20 kn, sheared ellipse, rounded tips, area {area} cm2, span under 1100 mm")).Candidates)
+            {
+                byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+                var estimates = WingEstimates.From(source, "check", 0);
+                n++;
+                if (!estimates.Converged || !double.IsFinite(estimates.MacMeters)) { missing.Add($"{wing.CandidateSlug} at {area} cm2"); continue; }
+                if (estimates.MacUnsettledShare is { } open) { second++; Equal(true, open <= 1e-9, $"{wing.CandidateSlug} at {area}: open {open}"); }
+                // With eta = 1 - s cubed the strips crowd at the tip, where the outline stands across the flow.
+                var view = Planform.View(source, "check", 0);
+                const int Steps = 4000;
+                double chords = 0, squares = 0;
+                for (int i = 0; i < Steps; i++)
+                {
+                    double s = (i + 0.5) / Steps, eta = 1 - s * s * s, width = 3 * s * s / Steps;
+                    var p = Planform.Probe(view, eta);
+                    double chord = p.TrailingAftMeters - p.LeadingAftMeters;
+                    chords += chord * width;
+                    squares += chord * chord * width;
+                }
+                worst = Math.Max(worst, Math.Abs(estimates.MacMeters / (squares / chords) - 1));
+            }
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO mean chord: {missing.Count} of {n} wings without one, {second} by the second rule; they differ from the plain sum by at most {worst:E1}"));
+        Equal("", string.Join(", ", missing), "wings without a mean aerodynamic chord");
+        Equal(true, worst < 1e-6, "the mean chord against a plain sum: " + worst);
     }
 
     /// <summary>

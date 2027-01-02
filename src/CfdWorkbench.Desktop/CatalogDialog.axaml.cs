@@ -150,14 +150,16 @@ public partial class CatalogDialog : Window
             return;
         }
         ApplyOutlineButton.IsEnabled = true;
-        DetailLine.Text = string.Create(CultureInfo.InvariantCulture,
+        DetailLine.Text = OutlineDetails(p);
+    }
+
+    private static string OutlineDetails(WingfoilOutlinePreset p) => string.Create(CultureInfo.InvariantCulture,
             $"{p.DisplayName} · {p.Discipline}\n" +
             $"At 90 kg · {p.ReferenceAreaCm2At90Kg} cm² · {p.ReferenceSpanMmAt90Kg} mm span · AR {p.AspectRatioMin}–{p.AspectRatioMax}\n" +
-            $"{p.Arch} {p.ArchAngleDeg}° · Taper {p.TaperRatio} · Sweep {p.SweepQuarterChordDeg}° · Washout {p.WashoutDeg}°\n" +
+            $"{WingReportModels.ArchName(p.Arch)} {p.ArchAngleDeg}° · Taper {p.TaperRatio} · Sweep {p.SweepQuarterChordDeg}° · Washout {p.WashoutDeg}°\n" +
             $"Root · {p.RootProfileId} · {p.RootThicknessRatio * 100:0.#}% t/c\n" +
             $"55% · {p.MidProfileId} · {p.MidThicknessRatio * 100:0.#}% t/c\n" +
             $"Tip · {p.TipProfileId} · {p.TipThicknessRatio * 100:0.#}% t/c");
-    }
 
     private void ConfirmOutline()
     {

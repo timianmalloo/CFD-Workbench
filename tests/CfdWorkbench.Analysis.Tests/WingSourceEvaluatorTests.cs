@@ -137,7 +137,7 @@ internal static class WingSourceEvaluatorTests
             Equal(false, Judge(0.5, 11, 5).Inside, "angle");
             Equal(false, Judge(0.5, 5, 31).Inside, "sweep");
             Equal(false, Judge(0.5, 5, double.NaN).Inside, "a missing sweep");
-            WingEnvelopeReading Unjudged(string? reason, params StripLoad[] others) => WingSourceEvaluator.EnvelopeOf([Strip() with { Provisional = true, ProvisionalReason = reason, ClLocal = 1.5 }, .. others], _ => 0, _ => 0);
+            WingEnvelopeReading Unjudged(string? reason, params StripLoad[] others) => WingSourceEvaluator.EnvelopeOf([Strip() with { Provisional = true, ProvisionalReason = reason, ClLocal = 1.5 }, .. others], _ => 0, _ => 0, _ => 1);
             Equal(false, Unjudged(StripLoad.TipProvisionalReason).Inside, "nothing judged");
             Equal((true, 1), (Unjudged(StripLoad.BlendProvisionalReason, Strip()).Inside, Unjudged(StripLoad.BlendProvisionalReason, Strip()).NotJudged));
             Equal(false, Unjudged(null, Strip()).Inside, "unjudged without a reason");
@@ -277,7 +277,7 @@ internal static class WingSourceEvaluatorTests
     private const string OneSpeed = "fly it at 10 kn";
     private const double GoldenDrag = 35.50618960562676, GoldenMargin = 1.234385334792089, GoldenPeak = 0.8852948476331417;
 
-    private static WingEnvelopeReading Judge(double cl, double alpha, double sweep) => WingSourceEvaluator.EnvelopeOf([Strip() with { ClLocal = cl, AlphaEff = alpha }], _ => 0, _ => sweep);
+    private static WingEnvelopeReading Judge(double cl, double alpha, double sweep) => WingSourceEvaluator.EnvelopeOf([Strip() with { ClLocal = cl, AlphaEff = alpha }], _ => 0, _ => sweep, _ => 1);
 
     private static StripLoad Strip() => new(0, 0.1, 0.2, 0.1, 0, 0, 2, 5e5, 0.4, new(0.01, null), new(0.01, null), 0, 0, 0, 0, 0, 0, 0);
 

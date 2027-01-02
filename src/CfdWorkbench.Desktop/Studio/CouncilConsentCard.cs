@@ -66,7 +66,8 @@ internal sealed class CouncilConsentCard : Border
         IReadOnlyList<CouncilInSituSeatOption>? inSituSeatOptions = null,
         Func<IReadOnlyList<CouncilSeatSpec>, AssistantProviderKind, CouncilBatchConsent?>? onRebindSeats = null,
         Action? onOpenSettings = null,
-        string? originalTurn = null)
+        string? originalTurn = null,
+        string? beforeYouSend = null)
     {
         ArgumentNullException.ThrowIfNull(consent);
         currentConsent = consent;
@@ -129,6 +130,8 @@ internal sealed class CouncilConsentCard : Border
         };
         SummaryControl.Classes.Add("prop-title");
         root.Children.Add(SummaryControl);
+        if (beforeYouSend is not null)
+            root.Children.Add(new TextBlock { Name = "CouncilConsentShapeText", Text = beforeYouSend, TextWrapping = TextWrapping.Wrap, Classes = { "prop-title" } });
 
         var seatsPanel = new StackPanel { Name = "CouncilSeatRowsPanel" };
         seatsPanel.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));

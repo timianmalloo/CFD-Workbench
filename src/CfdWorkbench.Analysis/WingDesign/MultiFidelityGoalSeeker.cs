@@ -123,7 +123,10 @@ public sealed class MultiFidelityGoalSeeker
         IReadOnlyList<WingSpeedNote>? SpeedNotes = null,
         double? LowestSteadySpeedKn = null,
         IReadOnlyDictionary<double, (double Ncrit2, double Ncrit4)>? DragBySpeed = null,
-        (double LowKn, double HighKn)? DragRangeKn = null);
+        (double LowKn, double HighKn)? DragRangeKn = null,
+        WingTipStrips? TipStrips = null,
+        double? NoDragAtLowestStatedKn = null,
+        WingLoadSpeed? LowestSpeed = null);
 
     private sealed record ArchetypeSearchOutcome(
         int ArchetypeIndex,
@@ -203,7 +206,9 @@ public sealed class MultiFidelityGoalSeeker
                 globalSw,
                 Publish,
                 cancellation);
-            outcomes[archetypeIdx] = outcome;
+            // About a second for each offered wing, beside the others. The verdict of the promoted wing takes it from the same place.
+            outcomes[archetypeIdx] = asked.OfferWithUnmetSpeed && outcome.Best is { Feasible: true, PatchedBytes: { } wing }
+                ? outcome with { Best = outcome.Best with { LowestSpeed = WingLowestSpeed.Read(wing, brief, cancellation) } } : outcome;
         });
         cancellation.ThrowIfCancellationRequested();
 
@@ -221,7 +226,7 @@ public sealed class MultiFidelityGoalSeeker
         activity?.SetTag("feasible", feasibleCount);
 
         return new WingGoalSeekReport(
-            SchemaVersion: resultCandidates.Any(c => c.SpeedNotes is not null) ? WingReportModels.UnmetSpeedSchemaVersion : WingReportModels.CurrentSchemaVersion,
+            SchemaVersion: resultCandidates.Any(c => c.TipStrips is not null || c.SpeedNotes?.Any(n => n.SlowTip is not null) == true) ? WingReportModels.TipStripsSchemaVersion : resultCandidates.Any(c => c.SpeedNotes is not null) ? WingReportModels.UnmetSpeedSchemaVersion : WingReportModels.CurrentSchemaVersion,
             ArtifactKind: WingReportModels.GoalSeekArtifactKind,
             VerificationStatus: WingReportModels.Unverified3dRansStatus,
             BriefBlake3: brief.BriefBlake3,
@@ -247,7 +252,8 @@ public sealed class MultiFidelityGoalSeeker
     private IReadOnlyList<double> AddedSpeeds(WingGoalSeekRequest request, ParallelOptions options, CancellationToken cancellation)
     {
         var brief = request.Brief;
-        if (brief.StatedSpeedsKn is { Count: > 0 } && brief.StatedSpeedRangeKn is null) return [];
+        // Who states every speed one by one gets none. Beside one stated speed Workbench chose the others, and no wing is refused for its choice.
+        if (brief.StatedSpeedsKn is { Count: > 0 } own && brief.StatedSpeedRangeKn is null && brief.OperatingTargets.All(t => own.Any(s => Math.Abs(s - t.SpeedKn) < 0.05))) return [];
         var recipes = new InnerEvaluation[request.Strategy.Candidates.Count];
         Parallel.For(0, recipes.Length, options, i =>
         {
@@ -529,6 +535,7 @@ public sealed class MultiFidelityGoalSeeker
         IReadOnlyDictionary<double, double>? zeroLift = null;
         (double LowKn, double HighKn)? dragRange = null;
         double? lowestSteadyKn = null;
+        WingTipStrips? tipStrips = null;
         int measured = 0, withDrag = 0;
         var dragBySpeed = new Dictionary<double, (double, double)>();
         double dragN2Sum = 0.0;
@@ -627,14 +634,16 @@ public sealed class MultiFidelityGoalSeeker
             {
                 zeroLift ??= WingSourceEvaluator.ZeroLiftOf(patched, strips, cancellation);
                 envelope = WingSourceEvaluator.EnvelopeOf(solvedLattice, strips, zeroLift);
-                if (seekRange && dragRange is null && envelope.Inside)
+                if (seekRange && dragRange is null && envelope.InsideButTip)
                 {
                     // simplify: what a strip carries is taken with the inverse square of the speed, also the part of its twist. The middle of the
                     // range stands far from both ends, and the speed that is chosen is judged again. Upgrade: solve for the lowest speed.
                     var limits = MethodRecord.VlmStrip.Envelope;
                     double load = Math.Max(envelope.PeakClLocal / limits.ClLocalMax, envelope.MostFromZeroLiftDeg / limits.AlphaEffFromZeroLiftMaxDeg);
                     double most = WingBriefCompiler.AdmittedReMax / strips.Max(s => s.ReLocal);
-                    dragRange = (Math.Max(brief.OperatingTargets[0].SpeedKn, target.SpeedKn * Math.Sqrt(load)), Math.Min(brief.OperatingTargets[^1].SpeedKn, target.SpeedKn * most));
+                    // Below this the outermost strip leaves the section data at their lower end.
+                    double least = WingBriefCompiler.AdmittedReMin / strips.Min(s => s.ReLocal);
+                    dragRange = (Math.Max(brief.OperatingTargets[0].SpeedKn, target.SpeedKn * Math.Max(least, Math.Sqrt(load))), Math.Min(brief.OperatingTargets[^1].SpeedKn, target.SpeedKn * most));
                 }
             }
 
@@ -661,11 +670,14 @@ public sealed class MultiFidelityGoalSeeker
             var wd4 = Loads.WingDrag(vlmRun, 4);
             var ind = Loads.InducedDrag(vlmRun);
             // Outside the lift method the drag holds no separation and reads too good, so none stands there.
-            bool beyond = envelope is { Inside: false };
+            bool beyond = envelope is { InsideButTip: false };
             if (beyond) notes.Add(new(target.SpeedKn, WingSpeedState.NoDragBeyondMethod));
             bool aboveRange = !beyond && request.OfferWithUnmetSpeed && (wd2.Value is null || wd4.Value is null) && WingSourceEvaluator.IsAboveDragRange(patched, strips, brief.Water, cancellation);
             if (aboveRange) notes.Add(new(target.SpeedKn, WingSpeedState.NoDrag));
-            if (beyond || aboveRange) { }
+            var slowTip = beyond || aboveRange || !request.OfferWithUnmetSpeed || wd2.Value is not null && wd4.Value is not null ? null
+                : WingSourceEvaluator.SlowTipOf(patched, strips, brief.Water, s => Loads.StripWidth(vlmRun, s), CavEtas[^1], s => Math.Abs(solvedLattice.Strips[s.J].SweepDeg) > MethodRecord.VlmStrip.Envelope.QuarterChordSweepMaxDeg, cancellation);
+            if (slowTip is not null) notes.Add(new(target.SpeedKn, WingSpeedState.NoDragBelowData, SlowTip: slowTip));
+            if (beyond || aboveRange || slowTip is not null) { }
             else if (wd2.Value is not double d2 || wd4.Value is not double d4 || !(d2 > 0) || !(d4 > 0))
             {
                 string refusalCode = ind.Value is null
@@ -690,6 +702,15 @@ public sealed class MultiFidelityGoalSeeker
                 dragN4Sum += d4;
                 withDrag++;
                 dragBySpeed[target.SpeedKn] = (d2, d4);
+                if (envelope is { TipSwept: > 0 })
+                {
+                    double limit = MethodRecord.VlmStrip.Envelope.QuarterChordSweepMaxDeg;
+                    double Width(StripLoad s) => Loads.StripWidth(vlmRun, s);
+                    var tips = strips.Where(s => !s.Provisional && Math.Abs(solvedLattice.Strips[s.J].SweepDeg) > limit).ToArray();
+                    double Share(Func<StripLoad, double> of) => tips.Sum(of) / strips.Sum(of);
+                    double drag = new[] { 2, 4 }.Max(ncrit => Share(s => s.Chord * Width(s) * (ncrit == 2 ? s.CdNcrit2 : s.CdNcrit4).Value!.Value));
+                    tipStrips = new(tips.Length, Share(Width), Share(s => s.Chord * Width(s)), Math.Max(drag, tipStrips?.ProfileDragShare ?? 0));
+                }
             }
 
             // Cavitation screen across pre-prepared stations
@@ -722,7 +743,7 @@ public sealed class MultiFidelityGoalSeeker
                 minVcritMps = vc;
 
             // Where no drag stands, nothing is asked of its confidence.
-            if (beyond || aboveRange) continue;
+            if (beyond || aboveRange || slowTip is not null) continue;
             // Sample NeuralFoil analysis_confidence at root/mid/tip
             foreach (double eta in confEtas)
             {
@@ -790,7 +811,9 @@ public sealed class MultiFidelityGoalSeeker
             SpeedCavitation: speedCavitation,
             SpeedNotes: notes.Count > 0 ? notes : null,
             LowestSteadySpeedKn: lowestSteadyKn,
-            DragBySpeed: dragBySpeed);
+            DragBySpeed: dragBySpeed,
+            TipStrips: tipStrips,
+            NoDragAtLowestStatedKn: brief.LowestStatedKn is { } lowestStated && notes.Any(n => n.State == WingSpeedState.NoDragBelowData && Math.Abs(n.SpeedKn - lowestStated) < 0.05) ? lowestStated : null);
     }
 
     /// <summary>A target of the brief at another speed: the same water and depth, so all follow from the ratio of the speeds.</summary>
@@ -806,7 +829,7 @@ public sealed class MultiFidelityGoalSeeker
 
     // Preserve the measured geometry and guard verdict together. An offline comparison is never a council pick.
     internal static WingGoalSeekCandidateResult? FeasibleBaseline(WingGoalSeekReport measured) =>
-        measured.Candidates.Where(c => c.Feasible)
+        measured.Candidates.Where(c => c is { Feasible: true, TakesPartInTheOrder: true })
             .OrderBy(c => c.ParetoRank ?? int.MaxValue)
             .ThenBy(c => c.EffectiveDragWithTrimN)
             .ThenBy(c => c.CandidateSlug, StringComparer.Ordinal)
@@ -814,7 +837,11 @@ public sealed class MultiFidelityGoalSeeker
 
     private static IReadOnlyList<WingGoalSeekCandidateResult> BuildRankedResults(ArchetypeSearchOutcome[] outcomes)
     {
-        var feasibleOutcomes = outcomes.Where(o => o.Best.Feasible).ToList();
+        // simplify: a wing with tip strips that are not judged takes no part in the order, whatever the difference. Upgrade: Ruling 438 D3, with the order of round 2.
+        // Without a drag at the lowest speed that the person states a wing has no place either: that speed asks the most of it.
+        static bool Ordered(ArchetypeSearchOutcome o) => o.Best.TipStrips is null && o.Best.NoDragAtLowestStatedKn is null;
+        var unordered = outcomes.Where(o => o.Best.Feasible && !Ordered(o)).ToList();
+        var feasibleOutcomes = outcomes.Where(o => o.Best.Feasible && Ordered(o)).ToList();
         var nonDominated = new HashSet<int>();
         // Wings are compared over the speeds at which each of them has a drag: a mean over other speeds is another quantity.
         double[] common = [.. feasibleOutcomes.Select(o => (IEnumerable<double>)o.Best.DragBySpeed!.Keys).DefaultIfEmpty([]).Aggregate((a, b) => a.Intersect(b)).Order()];
@@ -875,6 +902,8 @@ public sealed class MultiFidelityGoalSeeker
             results.Add(ToCandidateResult(o, rank++));
         foreach (var o in orderedDominated)
             results.Add(ToCandidateResult(o, null));
+        // It has no place in the order, so it keeps the one of the recipes: the wing of the person's own words stands first there.
+        results.InsertRange(0, unordered.Select(o => ToCandidateResult(o, null)));
         // What holds the stated sizes stands first, also when another wing has less drag.
         results = [.. results.OrderBy(r => r.Misses)];
         foreach (var o in orderedInfeasible)
@@ -921,7 +950,7 @@ public sealed class MultiFidelityGoalSeeker
             SurfaceHash: surfaceHash,
             FoilDslBase64Chunks: chunks,
             SpeedCavitation: b.SpeedCavitation,
-            SpeedNotes: b.SpeedNotes is { Count: > 0 } ? b.SpeedNotes : null) { LowestSteadySpeedKn = b.LowestSteadySpeedKn, GaveWay = s.GaveWay, TipStaysSharp = s.TipStaysSharp };
+            SpeedNotes: b.SpeedNotes is { Count: > 0 } ? b.SpeedNotes : null) { LowestSteadySpeedKn = b.LowestSteadySpeedKn, LowestSpeed = b.LowestSpeed, GaveWay = s.GaveWay, TipStaysSharp = s.TipStaysSharp, TipStrips = b.TipStrips, NoDragAtLowestStatedKn = b.NoDragAtLowestStatedKn };
     }
 
     private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)

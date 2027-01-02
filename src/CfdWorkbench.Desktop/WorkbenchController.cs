@@ -400,6 +400,7 @@ public sealed class WorkbenchController : IDisposable
     }
 
     private (string Surface, CfdShapeDeviation? Shape)? tipShape;
+    private (AuthoringSession Session, string Surface, Task<(CfdShapeDeviation? Shape, string Line)> Work)? tipMeasure;
 
     /// <summary>The open wing's meshed shape once it is measured; null before, and for a tip that lies on its drawing by the way it is made.</summary>
     public CfdShapeDeviation? TipShape => tipShape is { } known && known.Surface == Inspection?.Authored.Binding.SurfaceHash ? known.Shape : null;
@@ -420,7 +421,11 @@ public sealed class WorkbenchController : IDisposable
     {
         if (Inspection?.Authored.Binding.SurfaceHash is not { } surface || tipShape?.Surface == surface && foilClass?.Surface == surface) return false;
         var (open, revision) = (session, Inspection.Authored.Binding.AcceptedId);   // of this wing, also when another is open before the measure starts
-        var (shape, line) = await Task.Run(() => (CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open, revision), CfdWorkbench.Analysis.CfdRun.CfdRunClass.SetupLine(open, revision)));
+        if (tipMeasure is not { Work.IsFaulted: false } running || !ReferenceEquals(running.Session, open) || running.Surface != surface)
+            tipMeasure = running = (open, surface, Task.Run(() => (CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open, revision), CfdWorkbench.Analysis.CfdRun.CfdRunClass.SetupLine(open, revision))));
+        var work = running.Work;
+        var (shape, line) = await work;
+        if (ReferenceEquals(tipMeasure?.Work, work)) tipMeasure = null;
         if (!ReferenceEquals(open, session) || Inspection?.Authored.Binding.SurfaceHash != surface) return false;
         (tipShape, foilClass) = ((surface, shape), (surface, line));
         return true;
