@@ -23968,6 +23968,166 @@ window.DOCS_INDEX = {
       "sourceSha256": "1a103e1e04d4794c8fbb5d26860c268732d941c19a4b0e35a03ddb6fd8185505"
     },
     {
+      "id": "proof-closing-tip-first-solve",
+      "path": "docs/proof/closing-tip-mesh/first-solve/README.md",
+      "title": "The first solve on the closing-tip mesh",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@m2-closing",
+      "phase": "Wave 9, step M2, round 1: the record (M0 row 11)",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One solve of the drawn sheared ellipse on the closing-tip mesh, 7 m/s and 3 degrees: Cl 0.460, Cd 0.0189, iterations settled. Usable with conditions as a first look. Grid error is not quantified, single mesh; the influence of the rounded edges is not measured.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "wing-tip",
+        "structured-mesh",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b71ade8c0218f793e465ca975e61ef7368f40a8531fb90f890d2060d9386e067"
+    },
+    {
+      "id": "proof-closing-tip-mesh-first-slice",
+      "path": "docs/proof/closing-tip-mesh/first-slice.md",
+      "title": "The closing-tip mesher in the product: the first slice",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4, step 6",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "One page. A second mesher in Core for wings whose outline closes into the tip, chosen by the measured distance and the gate, recorded by name and revision, never compared with the present one, and switched on nowhere until a solve has been judged.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "wing-tip",
+        "design"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1b23300518f371a029a77d8170900a66f714413a1d28112d5f6ef34dd85c5e61"
+    },
+    {
+      "id": "proof-closing-tip-mesh-plan",
+      "path": "docs/proof/closing-tip-mesh/plan.md",
+      "title": "A mesher for wings with a closing tip: the block plan",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), step 1 of 5",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A whole-wing block diagram for the drawn wing whose leading edge closes into the tip, its cell count, and its hardest join. The flat tip is meshed as drawn, the edges are rounded in the mesh (0.03 mm here, 0.04 mm since step 6), and there is no vortex corridor. Surface and wall layers: surface-and-layers.md.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "structured-mesh",
+        "wing-tip",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b16cc2e1d532792bf71082312c7df92f1da47cd96fe3f7fe038113a2f2aa0f0d"
+    },
+    {
+      "id": "proof-closing-tip-mesh-surface-and-layers",
+      "path": "docs/proof/closing-tip-mesh/surface-and-layers.md",
+      "title": "A mesher for wings with a closing tip: the surface and the wall layers",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 2 and 3 of 5",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "The drawn wing with its closing, flat tip has a surface mesh within 0.03 mm and 3 mm of wall layers with no crossing and no inverted cell, at both first cells. The largest grid angle is 56 to 59 degrees against the pass line of 65. The outer volume does not exist yet, and there is no solve.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "structured-mesh",
+        "wing-tip",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-plan",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "16c6c3d653af37d898d550c97804d65a4e20259059e2c51607ce5259bacfe7b3"
+    },
+    {
+      "id": "proof-closing-tip-mesh-volume",
+      "path": "docs/proof/closing-tip-mesh/volume.md",
+      "title": "A mesher for wings with a closing tip: the volume, the wake and the result of the spike",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r4",
+      "phase": "Eight waves rev3, MS r4 (Ruling 436, D1 b), steps 4 to 6",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "The drawn wing with its closing tip, and two gull wings on the same outline, have a whole mesh of hexahedra at both first cells. It passes what the mesh gate reads from checkMesh. Ordinary wings with a cut tip fail. The one solve made since is in first-solve/README.md.",
+      "tags": [
+        "3d-wing",
+        "mesh-gate",
+        "structured-mesh",
+        "wing-tip",
+        "wake",
+        "spike",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-plan",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-closing-tip-mesh-surface-and-layers",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fa1e2ded4e1b5256ef25462ff0bc0c7324f57c4fdfa537ef2ca5fb3334037a41"
+    },
+    {
       "id": "proof-clx-red-first",
       "path": "docs/proof/clx/red-first.md",
       "title": "CLX red-first receipt",
@@ -29920,6 +30080,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-build",
+      "path": "docs/proof/su2-build/README.md",
+      "title": "SU2 8.5.0: clean Linux build experiment on both processors",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "experiment",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Pinned clean Ubuntu builds, a non-root eight-rank SU2 smoke, and a byte comparison: green on x64 and ARM64; no qualification is claimed.",
+      "tags": [
+        "su2",
+        "linux",
+        "x64",
+        "arm64",
+        "mpi",
+        "build"
+      ],
+      "links": [
+        {
+          "to": "design-m3-one-mesh-slices",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "23a769cb4f93a9bb54da041a0d80d787fd8aa3bc46427858115ff45075af706e"
+    },
+    {
       "id": "proof-su2-section-mesh",
       "path": "docs/proof/su2-section-mesh/README.md",
       "title": "SU2 section mesh from the example root C-grid",
@@ -31836,6 +32032,85 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "4b109119655421dff4c57bcbf7911048ad7f08bf9e5b7b308f405bf6749ee642"
+    },
+    {
+      "id": "proof-w9-m4-result",
+      "path": "docs/proof/w9-m4-trial/result.md",
+      "title": "M4 trial result — both trials failed",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-trial",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Both trials are failed. T1 opened the dictionary floors and the layers still cover too little of the smooth wall as well. cfMesh is the next engine, and that trial is not started.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "snappyhexmesh",
+        "mesh-gate"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-structured-determinant",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "78792e96975a3f372761d8e784137d9c80d5a8768b72054a121d5b290826518d"
+    },
+    {
+      "id": "proof-w9-m4-trial",
+      "path": "docs/proof/w9-m4-trial/protocol.md",
+      "title": "M4 trial protocol — snappyHexMesh on a blunt trailing edge (FR-378)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-trial",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any mesh: one blunt test piece at 0.40 mm, three configurations, the cell count the caps come from, and one word for each way a row can end. No mesh has been run.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "snappyhexmesh",
+        "mesh-gate",
+        "blunt-trailing-edge"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-spike-03",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-spike-03-tip-bl-route",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9a11187a613df6a8b225b4831bbe557fa526dd92c79bf5a0437b076bdb29b720"
     },
     {
       "id": "proof-wdf-red-first",
@@ -38610,6 +38885,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-export"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-first-slice",
+      "path": "docs/proof/closing-tip-mesh/first-slice.html",
+      "title": "First Slice",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-first-slice"
+    },
+    {
       "id": "surface-proposals-foil-import-3d-scanning-export-and-rider-verbatims",
       "path": "docs/proposals/foil-import-3d-scanning-export-and-rider-verbatims.html",
       "title": "Foil Import 3D Scanning Export And Rider Verbatims",
@@ -39009,6 +39292,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-perf-budget-sweep-2026-12"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-plan",
+      "path": "docs/proof/closing-tip-mesh/plan.html",
+      "title": "Plan",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-plan"
+    },
+    {
       "id": "surface-mockups-planform-point-verbs",
       "path": "docs/mockups/planform-point-verbs.html",
       "title": "Planform point verbs",
@@ -39079,6 +39370,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-certificate-recount"
+    },
+    {
+      "id": "surface-proof-closing-tip-mesh-first-solve-readme",
+      "path": "docs/proof/closing-tip-mesh/first-solve/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-first-solve"
     },
     {
       "id": "surface-proof-codex-sandbox-shell-readme",
@@ -39223,6 +39522,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-structured-determinant"
+    },
+    {
+      "id": "surface-proof-su2-build-readme",
+      "path": "docs/proof/su2-build/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-build"
     },
     {
       "id": "surface-proof-su2-section-mesh-readme",
@@ -39464,6 +39771,14 @@ window.DOCS_INDEX = {
       "artifactId": "plan-su2-next-sessions"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-surface-and-layers",
+      "path": "docs/proof/closing-tip-mesh/surface-and-layers.html",
+      "title": "Surface And Layers",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-surface-and-layers"
+    },
+    {
       "id": "surface-plans-t21-harness-hygiene",
       "path": "docs/plans/t21-harness-hygiene.html",
       "title": "T21 Harness Hygiene",
@@ -39568,6 +39883,14 @@ window.DOCS_INDEX = {
       "artifactId": "ui-review-studio-solve-and-shell"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-volume",
+      "path": "docs/proof/closing-tip-mesh/volume.html",
+      "title": "Volume",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-mesh-volume"
+    },
+    {
       "id": "surface-mockups-w2-save-picker",
       "path": "docs/mockups/w2-save-picker.html",
       "title": "W-2 Save Picker",
@@ -39624,5 +39947,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d5aecbd33e359ade4a2f6ea2950195a6678ef9afb15148ad98be5d2faac1830d"
+  "graphSha256": "80f92979acda4fee4d463f925c9cde1dc16ac5fb40b4d5e14cdf3c6afc70fd78"
 };
