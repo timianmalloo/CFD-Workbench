@@ -25,6 +25,7 @@ CHECK_TIME_CAP_S="${M4_CHECK_TIME_CAP_S:-1800}"
 GATE_TIME_CAP_S="${M4_GATE_TIME_CAP_S:-600}"
 DRY_TIME_CAP_S="${M4_DRY_TIME_CAP_S:-120}"
 POLL_S="${M4_POLL_S:-0.5}"
+EXPECTED_GMSH_VERSION="4.12.1"
 
 descendant_pids() {
     local queue=("$1")
@@ -146,24 +147,49 @@ if [ "${1:-}" = "--watch-gate" ]; then
     echo "  [gate] exit=$rc wall=${wall}s cap=$cap_reason"
 
     if [ "$cap_reason" != "none" ]; then
-        "$PREP_BIN" judge --trial gmsh --row "$ROW" "$WORK_DIR" | tee -a "$log_file"
-        exit 0
+        "$PREP_BIN" judge --trial gmsh --row "$ROW" "$WORK_DIR" > "$WORK_DIR/judge-cap.log" 2>&1
+        judge_rc=$?
+        cat "$WORK_DIR/judge-cap.log"
+        cat "$WORK_DIR/judge-cap.log" >> "$log_file"
+        rm -f "$WORK_DIR/judge-cap.log"
+        exit "$judge_rc"
     fi
     exit "$rc"
 fi
 
 # Locate Gmsh (absolute path outside OpenFOAM wrapper, per ADR-0014 Security Note) and OpenFOAM v2512 launcher.
-GMSH_BIN="/usr/bin/gmsh"
-if [ ! -x "$GMSH_BIN" ]; then
+GMSH_BIN="${M4_GMSH_BIN:-/usr/bin/gmsh}"
+if [ -z "${M4_GMSH_BIN:-}" ] && [ ! -x "$GMSH_BIN" ]; then
     GMSH_BIN="$(command -v gmsh || true)"
 fi
 if [ -z "$GMSH_BIN" ] || [ ! -x "$GMSH_BIN" ]; then
-    echo "run-gmsh: Gmsh binary (/usr/bin/gmsh) not found; stopping before meshing." >&2
+    echo "run-gmsh: STOP — Gmsh binary ('$GMSH_BIN') not found; stopping before meshing." >&2
     exit 1
 fi
 
+# Capture gmsh -info from both stdout and stderr, compare pinned version, and verify Hxt support.
+gmsh_info="$("$GMSH_BIN" -info 2>&1)"
+gmsh_info_rc=$?
+if [ "$gmsh_info_rc" -ne 0 ]; then
+    echo "run-gmsh: STOP — '$GMSH_BIN -info' exited $gmsh_info_rc; stopping before meshing." >&2
+    printf '%s\n' "$gmsh_info" >&2
+    exit "$gmsh_info_rc"
+fi
+gmsh_version="$(printf '%s\n' "$gmsh_info" | awk -F: '/^[[:space:]]*Version[[:space:]]*:/ {gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}')"
+if [ "$gmsh_version" != "$EXPECTED_GMSH_VERSION" ]; then
+    echo "run-gmsh: STOP — '$GMSH_BIN -info' reported version '${gmsh_version:-<missing>}', expected pinned '$EXPECTED_GMSH_VERSION'; stopping before meshing." >&2
+    exit 1
+fi
+if ! printf '%s\n' "$gmsh_info" | grep -Fq "Hxt"; then
+    echo "run-gmsh: STOP — '$GMSH_BIN -info' lacks Hxt build option required for Mesh.Algorithm3D = 10; stopping before meshing." >&2
+    exit 1
+fi
+
+OF_WRAPPER="${M4_OF_WRAPPER:-/usr/bin/openfoam2512}"
 OF_MODE=""
-if [ -x /usr/bin/openfoam2512 ]; then
+if [ "${M4_OF_MODE:-}" = "direct" ]; then
+    OF_MODE="direct"
+elif [ -x "$OF_WRAPPER" ]; then
     OF_MODE="wrapper"
 elif command -v gmshToFoam >/dev/null 2>&1 && command -v checkMesh >/dev/null 2>&1; then
     OF_MODE="direct"
@@ -172,14 +198,14 @@ elif [ -r /usr/lib/openfoam/openfoam2512/etc/bashrc ]; then
     . /usr/lib/openfoam/openfoam2512/etc/bashrc
     OF_MODE="direct"
 else
-    echo "run-gmsh: OpenFOAM v2512 not found (/usr/bin/openfoam2512 or PATH)." >&2
+    echo "run-gmsh: OpenFOAM v2512 not found ($OF_WRAPPER or PATH)." >&2
     exit 1
 fi
 
 check_of_tool() {
     local tool="$1"
     if [ "$OF_MODE" = "wrapper" ]; then
-        /usr/bin/openfoam2512 which "$tool" >/dev/null 2>&1
+        "$OF_WRAPPER" which "$tool" >/dev/null 2>&1
     else
         command -v "$tool" >/dev/null 2>&1
     fi
@@ -301,28 +327,31 @@ run_of_step() {
     local case_dir="$1" step="$2" mem_cap="$3" time_cap="$4" app="$5"
     shift 5
     if [ "$OF_MODE" = "wrapper" ]; then
-        run_watched_cmd "$case_dir" "$step" "$mem_cap" "$time_cap" /usr/bin/openfoam2512 "$app" "$@"
+        run_watched_cmd "$case_dir" "$step" "$mem_cap" "$time_cap" "$OF_WRAPPER" "$app" "$@"
     else
         run_watched_cmd "$case_dir" "$step" "$mem_cap" "$time_cap" "$app" "$@"
     fi
 }
 
 # Execute the full Gmsh -> gmshToFoam -> tokenized boundary parser -> checkMesh pipeline on one case directory.
-# Returns 0 when the mesh was recognised by the boundary parser and checkMesh ran; non-zero on stop.
+# Returns 0 only when every step including checkMesh exits 0; otherwise returns the failing step's non-zero exit status.
 run_one_case() {
     local case_dir="$1" prep_bin="$2" gmsh_cap="$3" gtf_cap="$4" fix_cap="$5" check_cap="$6"
     local meta="$case_dir/meta"
-    mkdir -p "$meta"
-    printf '%s\n' "$CPU_MODEL" > "$meta/processor.txt"
-    printf '%s\n' "$ARCH_NAME" > "$meta/uname-m.txt"
-    printf '0\n' > "$meta/mesh_written.txt"
-    printf 'none\n' > "$meta/cap.gate"
+    local rc=0
+    mkdir -p "$meta" || return 1
+    printf '%s\n' "$CPU_MODEL" > "$meta/processor.txt" || return 1
+    printf '%s\n' "$ARCH_NAME" > "$meta/uname-m.txt" || return 1
+    printf '0\n' > "$meta/mesh_written.txt" || return 1
+    printf 'none\n' > "$meta/cap.gate" || return 1
 
     # 1. Gmsh serial 3D meshing to MSH 2.2 (metres via Mesh.ScalingFactor = 0.001 in wing.geo).
-    if ! run_watched_cmd "$case_dir" gmsh "$MEM_CAP_KB" "$gmsh_cap" \
-        "$GMSH_BIN" -nt 1 "$case_dir/constant/triSurface/wing.geo" -3 -format msh22 -o "$case_dir/constant/wing.msh"; then
-        echo "  Case stopped after gmsh (non-zero exit)."
-        return 1
+    run_watched_cmd "$case_dir" gmsh "$MEM_CAP_KB" "$gmsh_cap" \
+        "$GMSH_BIN" -nt 1 "$case_dir/constant/triSurface/wing.geo" -3 -format msh22 -o "$case_dir/constant/wing.msh"
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "  Case stopped after gmsh (exit=$rc)."
+        return "$rc"
     fi
     if [ ! -s "$case_dir/log.gmsh" ] || [ ! -s "$case_dir/constant/wing.msh" ]; then
         echo "  Case: gmsh exited 0 but log.gmsh or constant/wing.msh is missing or empty."
@@ -330,25 +359,31 @@ run_one_case() {
     fi
 
     # 2. Convert MSH 2.2 to OpenFOAM polyMesh via gmshToFoam.
-    if ! run_of_step "$case_dir" gmshToFoam "$MEM_CAP_KB" "$gtf_cap" \
-        gmshToFoam -case "$case_dir" "$case_dir/constant/wing.msh"; then
-        echo "  Case stopped after gmshToFoam."
-        return 1
+    run_of_step "$case_dir" gmshToFoam "$MEM_CAP_KB" "$gtf_cap" \
+        gmshToFoam -case "$case_dir" "$case_dir/constant/wing.msh"
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "  Case stopped after gmshToFoam (exit=$rc)."
+        return "$rc"
     fi
 
     # Keep raw boundary immediately if present so it is never lost even if parsing fails.
     if [ -f "$case_dir/constant/polyMesh/boundary" ]; then
-        cp "$case_dir/constant/polyMesh/boundary" "$meta/boundary.raw.txt"
+        cp "$case_dir/constant/polyMesh/boundary" "$meta/boundary.raw.txt" || return 1
     fi
 
     # 3. Parse constant/polyMesh/boundary with the C# tokenized OpenFOAM parser (never an indent regex),
     # set wing=wall, symmetry=symmetry, farfield=patch, re-verify, and save meta/boundary.txt.
-    if ! run_watched_cmd "$case_dir" fixPatches "$MEM_CAP_KB" "$fix_cap" \
-        "$prep_bin" fix-gmsh-patches "$case_dir"; then
-        echo "  Case stopped: OpenFOAM boundary parser rejected constant/polyMesh/boundary."
-        return 1
+    run_watched_cmd "$case_dir" fixPatches "$MEM_CAP_KB" "$fix_cap" \
+        "$prep_bin" fix-gmsh-patches "$case_dir"
+    rc=$?
+    if [ -f "$case_dir/log.fixPatches" ]; then
+        cat "$case_dir/log.fixPatches"
     fi
-    cat "$case_dir/log.fixPatches"
+    if [ "$rc" -ne 0 ]; then
+        echo "  Case stopped: OpenFOAM boundary parser rejected constant/polyMesh/boundary (exit=$rc)."
+        return "$rc"
+    fi
 
     # Confirm all 5 polyMesh files exist and record hashes.
     for pf in points faces owner neighbour boundary; do
@@ -358,22 +393,29 @@ run_one_case() {
         fi
     done
 
-    printf '1\n' > "$meta/mesh_written.txt"
+    printf '1\n' > "$meta/mesh_written.txt" || return 1
     (
         cd "$case_dir" || exit 1
         sha256sum constant/polyMesh/points constant/polyMesh/faces constant/polyMesh/owner constant/polyMesh/neighbour constant/polyMesh/boundary > "$meta/mesh-hashes.sha256"
     )
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "  Case stopped: failed to hash polyMesh files (exit=$rc)."
+        return "$rc"
+    fi
 
     # 4. Run checkMesh identically to Trials 1, 2, and cfMesh.
     run_of_step "$case_dir" checkMesh "$MEM_CAP_KB" "$check_cap" \
-        checkMesh -allGeometry -allTopology -writeFields "(cellDeterminant)" -case "$case_dir" || true
-    return 0
+        checkMesh -allGeometry -allTopology -writeFields "(cellDeterminant)" -case "$case_dir"
+    rc=$?
+    return "$rc"
 }
 
 CPU_MODEL="$(detect_processor)"
 ARCH_NAME="$(uname -m)"
 
 # Dry replay mode: run the exact same pipeline on a miniature 4-solid blunt mesh from the same writer BEFORE G1/G2.
+# Every step's exit status is carried explicitly; any failure or unrecognised boundary ends the replay red.
 if [ "${1:-}" = "--dry-replay" ]; then
     [ $# -eq 3 ] || usage
     DRY_DIR="$(cd "$2" 2>/dev/null && pwd)" || { echo "run-gmsh: dry-replay dir '$2' not found" >&2; exit 2; }
@@ -384,21 +426,35 @@ if [ "${1:-}" = "--dry-replay" ]; then
         exit 1
     fi
     echo "=== W9 M4 run-gmsh.sh --dry-replay ==="
-    echo "Host: cpu='$CPU_MODEL' arch='$ARCH_NAME' gmsh='$GMSH_BIN' mem_cap_kb=$MEM_CAP_KB"
-    if ! run_one_case "$case_dir" "$PREP_BIN" "$DRY_TIME_CAP_S" "$DRY_TIME_CAP_S" "$DRY_TIME_CAP_S" "$DRY_TIME_CAP_S"; then
-        echo "DRY REPLAY FAILED: runner stopped before real trial rows." >&2
-        exit 1
+    echo "Host: cpu='$CPU_MODEL' arch='$ARCH_NAME' gmsh='$GMSH_BIN' gmsh_version='$gmsh_version' mem_cap_kb=$MEM_CAP_KB"
+    run_one_case "$case_dir" "$PREP_BIN" "$DRY_TIME_CAP_S" "$DRY_TIME_CAP_S" "$DRY_TIME_CAP_S" "$DRY_TIME_CAP_S"
+    replay_rc=$?
+    if [ "$replay_rc" -ne 0 ]; then
+        echo "DRY REPLAY FAILED: pipeline step exited $replay_rc before real trial rows." >&2
+        exit "$replay_rc"
     fi
-    "$PREP_BIN" verify-boundary "$case_dir"
+    for step in gmsh gmshToFoam fixPatches checkMesh; do
+        step_rc="$(cat "$case_dir/meta/exit.$step" 2>/dev/null || echo 1)"
+        if [ "$step_rc" != "0" ]; then
+            echo "DRY REPLAY FAILED: step '$step' recorded exit=$step_rc." >&2
+            exit 1
+        fi
+    done
+    run_watched_cmd "$case_dir" verifyBoundary "$MEM_CAP_KB" "$DRY_TIME_CAP_S" \
+        "$PREP_BIN" verify-boundary "$case_dir"
+    vb_rc=$?
+    if [ -f "$case_dir/log.verifyBoundary" ]; then
+        cat "$case_dir/log.verifyBoundary"
+    fi
+    if [ "$vb_rc" -ne 0 ]; then
+        echo "DRY REPLAY FAILED: verify-boundary rejected constant/polyMesh/boundary (exit=$vb_rc)." >&2
+        exit "$vb_rc"
+    fi
     if [ ! -s "$case_dir/log.checkMesh" ] || [ ! -s "$case_dir/0/cellDeterminant" ]; then
         echo "DRY REPLAY FAILED: missing log.checkMesh or 0/cellDeterminant." >&2
         exit 1
     fi
-    if [ "$(cat "$case_dir/meta/exit.checkMesh" 2>/dev/null || echo 1)" != "0" ]; then
-        echo "DRY REPLAY FAILED: checkMesh exited non-zero." >&2
-        exit 1
-    fi
-    echo "=== DRY REPLAY PASSED: gmsh -> gmshToFoam -> boundary parser -> checkMesh verified on shared writer ==="
+    echo "=== DRY REPLAY PASSED: gmsh -> gmshToFoam -> boundary parser -> checkMesh -> verify-boundary verified on shared writer ==="
     exit 0
 fi
 
@@ -461,7 +517,11 @@ for row in "${ROWS[@]}"; do
         exit 1
     fi
     echo "--- Row $row ---"
-    run_one_case "$case_dir" "$PREP_BIN" "$GMSH_TIME_CAP_S" "$GTF_TIME_CAP_S" "$FIX_TIME_CAP_S" "$CHECK_TIME_CAP_S" || true
+    run_one_case "$case_dir" "$PREP_BIN" "$GMSH_TIME_CAP_S" "$GTF_TIME_CAP_S" "$FIX_TIME_CAP_S" "$CHECK_TIME_CAP_S"
+    row_rc=$?
+    if [ "$row_rc" -ne 0 ]; then
+        echo "  Row $row ended with step exit=$row_rc (retained for judge classification)."
+    fi
 done
 
 echo "=== W9 M4 run-gmsh.sh finished ==="

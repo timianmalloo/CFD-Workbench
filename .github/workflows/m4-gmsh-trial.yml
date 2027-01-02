@@ -62,21 +62,58 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/m4-gmsh-work"
           AVAIL_LOG="$RUNNER_TEMP/m4-gmsh-work/gmsh-availability.txt"
+          GMSH_INFO_LOG="$RUNNER_TEMP/m4-gmsh-work/gmsh-info.txt"
+
           {
             echo "arch=$(uname -m)"
             echo "mem_total_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
-            dpkg-query -W -f='${Package} ${Version} ${Status}\n' gmsh libgmsh4.12t64 openfoam2512 openfoam2512-common
-            echo "FOUND: gmsh -> /usr/bin/gmsh"
-            sha256sum /usr/bin/gmsh
-            /usr/bin/gmsh -info
-          } | tee "$AVAIL_LOG"
+            dpkg-query -W -f='${Package} ${Architecture} ${Version} ${Status}\n' \
+              gmsh libgmsh4.12t64 openfoam2512 openfoam2512-common time
+          } > "$AVAIL_LOG" 2>&1
+          cat "$AVAIL_LOG"
+
+          check_pkg_ver() {
+            local pkg="$1" expected="$2" actual
+            actual="$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)"
+            if [ "$actual" != "$expected" ]; then
+              echo "STOP: package '$pkg' version is '${actual:-<missing>}', expected pinned '$expected'. Row $ROW_ID was not prepared or run." | tee -a "$AVAIL_LOG" >&2
+              exit 1
+            fi
+          }
+          check_pkg_ver gmsh "4.12.1+ds1-1.1build2"
+          check_pkg_ver libgmsh4.12t64 "4.12.1+ds1-1.1build2"
+          check_pkg_ver openfoam2512 "2512.0-2"
+          check_pkg_ver openfoam2512-common "2512.0-2"
 
           if [ ! -x /usr/bin/gmsh ]; then
             echo "STOP: /usr/bin/gmsh is absent. Row $ROW_ID was not prepared or run." | tee -a "$AVAIL_LOG" >&2
             exit 1
           fi
-          if ! /usr/bin/gmsh -info | grep -Fq "Hxt"; then
-            echo "STOP: /usr/bin/gmsh lacks Hxt build option required for Mesh.Algorithm3D = 10." | tee -a "$AVAIL_LOG" >&2
+          {
+            echo "FOUND: gmsh -> /usr/bin/gmsh"
+            sha256sum /usr/bin/gmsh
+          } >> "$AVAIL_LOG"
+          tail -n 2 "$AVAIL_LOG"
+
+          set +e
+          /usr/bin/gmsh -info > "$GMSH_INFO_LOG" 2>&1
+          gmsh_info_rc=$?
+          set -e
+          cat "$GMSH_INFO_LOG" >> "$AVAIL_LOG"
+          cat "$GMSH_INFO_LOG"
+          if [ "$gmsh_info_rc" -ne 0 ]; then
+            echo "STOP: /usr/bin/gmsh -info exited $gmsh_info_rc. Row $ROW_ID was not prepared or run." | tee -a "$AVAIL_LOG" >&2
+            exit "$gmsh_info_rc"
+          fi
+
+          EXPECTED_GMSH_VER="4.12.1"
+          ACTUAL_GMSH_VER="$(awk -F: '/^[[:space:]]*Version[[:space:]]*:/ {gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "$GMSH_INFO_LOG")"
+          if [ "$ACTUAL_GMSH_VER" != "$EXPECTED_GMSH_VER" ]; then
+            echo "STOP: /usr/bin/gmsh -info reported version '${ACTUAL_GMSH_VER:-<missing>}', expected pinned '$EXPECTED_GMSH_VER'. Row $ROW_ID was not prepared or run." | tee -a "$AVAIL_LOG" >&2
+            exit 1
+          fi
+          if ! grep -Fq "Hxt" "$GMSH_INFO_LOG"; then
+            echo "STOP: /usr/bin/gmsh -info lacks Hxt build option required for Mesh.Algorithm3D = 10. Row $ROW_ID was not prepared or run." | tee -a "$AVAIL_LOG" >&2
             exit 1
           fi
 
@@ -106,9 +143,37 @@ jobs:
           mkdir -p "$WORK" "$DRY"
           dotnet build docs/proof/w9-m4-trial/prepare -c Release -nologo -v q
           PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+
+          set +e
           "$PREP_BIN" self-test
-          "$PREP_BIN" dry-replay --trial gmsh "$DRY" | tee "$WORK/dry-replay.log"
-          bash docs/proof/w9-m4-trial/run-gmsh.sh --dry-replay "$DRY" "$PREP_BIN" | tee -a "$WORK/dry-replay.log"
+          self_test_rc=$?
+          set -e
+          if [ "$self_test_rc" -ne 0 ]; then
+            echo "STOP: prepare self-test failed (exit=$self_test_rc); row $ROW_ID was not prepared or run." >&2
+            exit "$self_test_rc"
+          fi
+
+          set +e
+          "$PREP_BIN" dry-replay --trial gmsh "$DRY" > "$WORK/dry-replay.log" 2>&1
+          dry_prep_rc=$?
+          set -e
+          cat "$WORK/dry-replay.log"
+          if [ "$dry_prep_rc" -ne 0 ]; then
+            echo "STOP: dry-replay preparation failed (exit=$dry_prep_rc); row $ROW_ID was not prepared or run." >&2
+            exit "$dry_prep_rc"
+          fi
+
+          set +e
+          bash docs/proof/w9-m4-trial/run-gmsh.sh --dry-replay "$DRY" "$PREP_BIN" > "$WORK/dry-replay-run.log" 2>&1
+          dry_run_rc=$?
+          set -e
+          cat "$WORK/dry-replay-run.log"
+          cat "$WORK/dry-replay-run.log" >> "$WORK/dry-replay.log"
+          rm -f "$WORK/dry-replay-run.log"
+          if [ "$dry_run_rc" -ne 0 ]; then
+            echo "STOP: dry-replay failed (exit=$dry_run_rc); row $ROW_ID was not prepared or run." >&2
+            exit "$dry_run_rc"
+          fi
 
       - name: Prepare Gmsh trial cases (G1, G2) and record provenance hashes
         shell: bash
@@ -116,7 +181,15 @@ jobs:
           set -euo pipefail
           WORK="$RUNNER_TEMP/m4-gmsh-work"
           PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
-          "$PREP_BIN" prepare --trial gmsh "$WORK" | tee "$WORK/prepare.log"
+          set +e
+          "$PREP_BIN" prepare --trial gmsh "$WORK" > "$WORK/prepare.log" 2>&1
+          prep_rc=$?
+          set -e
+          cat "$WORK/prepare.log"
+          if [ "$prep_rc" -ne 0 ]; then
+            echo "STOP: prepare --trial gmsh failed (exit=$prep_rc)." >&2
+            exit "$prep_rc"
+          fi
           printf '%s\n' "${GITHUB_SHA}" > "$WORK/commit.txt"
           (
             cd "$WORK"
@@ -128,15 +201,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          WORK="$RUNNER_TEMP/m4-gmsh-work"
           PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
-          bash docs/proof/w9-m4-trial/run-gmsh.sh --row "$ROW_ID" "$RUNNER_TEMP/m4-gmsh-work" "$PREP_BIN" | tee "$RUNNER_TEMP/m4-gmsh-work/run-gmsh.log"
+          set +e
+          bash docs/proof/w9-m4-trial/run-gmsh.sh --row "$ROW_ID" "$WORK" "$PREP_BIN" > "$WORK/run-gmsh.log" 2>&1
+          run_rc=$?
+          set -e
+          cat "$WORK/run-gmsh.log"
+          if [ "$run_rc" -ne 0 ]; then
+            echo "STOP: run-gmsh.sh --row $ROW_ID failed (exit=$run_rc)." >&2
+            exit "$run_rc"
+          fi
 
       - name: Judge row ${{ matrix.row }} under 12.0 GiB / 600 s watch (MeshGateEvaluator v5 + PolyMeshProbe + worst places)
         shell: bash
         run: |
           set -euo pipefail
           PREP_BIN="$(pwd)/docs/proof/w9-m4-trial/prepare/bin/Release/net10.0/prepare"
+          set +e
           bash docs/proof/w9-m4-trial/run-gmsh.sh --watch-gate "$RUNNER_TEMP/m4-gmsh-work" "$ROW_ID" "$PREP_BIN"
+          gate_rc=$?
+          set -e
+          if [ "$gate_rc" -ne 0 ]; then
+            echo "STOP: judge --watch-gate for $ROW_ID failed (exit=$gate_rc)." >&2
+            exit "$gate_rc"
+          fi
 
       - name: Collect row ${{ matrix.row }} artifact bundle (always keeping boundary, checkMesh log, and worst places)
         if: always()
@@ -275,7 +364,15 @@ jobs:
           done
           cp "$EXPECTED/trial-meta.json" "$JOINT/trial-meta.json"
 
-          "$PREP_BIN" verdict --trial gmsh "$JOINT" | tee "$JOINT/verdict.log"
+          set +e
+          "$PREP_BIN" verdict --trial gmsh "$JOINT" > "$JOINT/verdict.log" 2>&1
+          verdict_rc=$?
+          set -e
+          cat "$JOINT/verdict.log"
+          if [ "$verdict_rc" -ne 0 ]; then
+            echo "STOP: verdict --trial gmsh failed (exit=$verdict_rc)." >&2
+            exit "$verdict_rc"
+          fi
 
       - name: Upload joint M4 Gmsh verdict artifact
         if: always()

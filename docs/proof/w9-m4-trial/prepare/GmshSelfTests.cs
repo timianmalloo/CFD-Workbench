@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,9 +24,10 @@ internal static class GmshSelfTests
         {
             VerifyPrepareSurfaceGeoGuardsAndDryReplay(repoRoot, Path.Combine(tempRoot, "prep"), Path.Combine(tempRoot, "dry"));
             VerifyBoundaryParserAndPatchFixer(Path.Combine(tempRoot, "bdy"));
+            VerifyDryReplayRunnerGuards(repoRoot, Path.Combine(tempRoot, "runner"));
             VerifyJudgeNormalCrashAndWorstPlaces(repoRoot, Path.Combine(tempRoot, "judge"));
             VerifySplitRowJointVerdict(repoRoot, Path.Combine(tempRoot, "split"));
-            Console.WriteLine("GMSH SELF-TEST PASSED: 4-solid blunt STL guard, Gmsh 4.12.1 keyword allow-list, G1/G2 diff guard, dry-replay emitter, indent-independent boundary parser, worst-places extractor, and split-job verdict verified.");
+            Console.WriteLine("GMSH SELF-TEST PASSED: 4-solid blunt STL guard, Gmsh 4.12.1 keyword allow-list, G1/G2 diff guard, dry-replay emitter & exit-propagation guard, indent-independent boundary parser, worst-places extractor, and split-job verdict verified.");
         }
         finally
         {
@@ -147,10 +150,27 @@ internal static class GmshSelfTests
         if (!File.Exists(Path.Combine(caseDir, "meta", "boundary.txt")))
             throw new InvalidOperationException("FixAndVerifyGmshBoundary did not save meta/boundary.txt.");
 
-        // Red-first: defaultFaces extra patch, missing wing patch, zero-face patch, or wrong declared count must all be refused.
+        // CLI verify-boundary must exit 0 (green) on the right boundary and non-zero (red) on planted wrong boundaries.
+        AssertEqInt("CLI verify-boundary right boundary", 0, Program.Main(["verify-boundary", caseDir]));
+
+        // Red-first: defaultFaces extra patch, missing wing patch, untyped wing patch, zero-face patch, or wrong declared count must all be refused.
         const string withDefaultFaces =
             "4\n(\nwing { type patch; nFaces 10; startFace 0; }\nsymmetry { type patch; nFaces 10; startFace 10; }\nfarfield { type patch; nFaces 10; startFace 20; }\ndefaultFaces { type patch; nFaces 2; startFace 30; }\n)\n";
         AssertThrows("defaultFaces extra patch", () => GmshPreparer.VerifyOpenFoamBoundaryText(withDefaultFaces, false, "withDefaultFaces"));
+
+        string badDefaultFacesDir = Path.Combine(dir, "case-bad-defaultfaces");
+        Directory.CreateDirectory(Path.Combine(badDefaultFacesDir, "constant", "polyMesh"));
+        File.WriteAllText(Path.Combine(badDefaultFacesDir, "constant", "polyMesh", "boundary"), withDefaultFaces);
+        if (Program.Main(["verify-boundary", badDefaultFacesDir]) == 0)
+            throw new InvalidOperationException("CLI verify-boundary must exit non-zero on defaultFaces boundary.");
+
+        const string untypedWing =
+            "3\n(\nwing { type patch; nFaces 10; startFace 0; }\nsymmetry { type symmetry; nFaces 10; startFace 10; }\nfarfield { type patch; nFaces 10; startFace 20; }\n)\n";
+        string badUntypedDir = Path.Combine(dir, "case-bad-untyped");
+        Directory.CreateDirectory(Path.Combine(badUntypedDir, "constant", "polyMesh"));
+        File.WriteAllText(Path.Combine(badUntypedDir, "constant", "polyMesh", "boundary"), untypedWing);
+        if (Program.Main(["verify-boundary", badUntypedDir]) == 0)
+            throw new InvalidOperationException("CLI verify-boundary must exit non-zero when wing is not typed wall.");
 
         const string zeroWingFaces =
             "3\n(\nwing { type wall; nFaces 0; startFace 0; }\nsymmetry { type symmetry; nFaces 10; startFace 0; }\nfarfield { type patch; nFaces 10; startFace 10; }\n)\n";
@@ -159,6 +179,168 @@ internal static class GmshSelfTests
         const string wrongCount =
             "2\n(\nwing { type wall; nFaces 5; startFace 0; }\nsymmetry { type symmetry; nFaces 5; startFace 5; }\nfarfield { type patch; nFaces 5; startFace 10; }\n)\n";
         AssertThrows("mismatched declared patch count", () => GmshPreparer.VerifyOpenFoamBoundaryText(wrongCount, true, "wrongCount"));
+    }
+
+    private static void VerifyDryReplayRunnerGuards(string repoRoot, string dir)
+    {
+        string runnerPath = Path.Combine(repoRoot, "docs", "proof", "w9-m4-trial", "run-gmsh.sh");
+        string workflowPath = Path.Combine(repoRoot, ".github", "workflows", "m4-gmsh-trial.yml");
+        string runnerText = BluntSurface.ReadAllTextShared(runnerPath);
+        string workflowText = BluntSurface.ReadAllTextShared(workflowPath);
+
+        if (!runnerText.Contains("verify-boundary", StringComparison.Ordinal) || !runnerText.Contains("vb_rc=$?", StringComparison.Ordinal))
+            throw new InvalidOperationException("run-gmsh.sh must carry verify-boundary exit status explicitly (vb_rc=$?).");
+        if (!runnerText.Contains("-info 2>&1", StringComparison.Ordinal) || !runnerText.Contains("EXPECTED_GMSH_VERSION=\"4.12.1\"", StringComparison.Ordinal))
+            throw new InvalidOperationException("run-gmsh.sh must capture gmsh -info from both streams and compare pinned 4.12.1.");
+        if (!workflowText.Contains("/usr/bin/gmsh -info > \"$GMSH_INFO_LOG\" 2>&1", StringComparison.Ordinal) ||
+            !workflowText.Contains("EXPECTED_GMSH_VER=\"4.12.1\"", StringComparison.Ordinal))
+            throw new InvalidOperationException("m4-gmsh-trial.yml must capture gmsh -info from both streams and compare pinned 4.12.1.");
+
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        // End-to-end Linux proof of run-gmsh.sh --dry-replay with stub gmsh/gmshToFoam/checkMesh and real prepare binary:
+        // (1) right boundary + stderr gmsh -info 4.12.1/Hxt -> GREEN (exit 0);
+        // (2) planted wrong boundary before verify-boundary -> RED (non-zero);
+        // (3) planted wrong boundary from gmshToFoam -> RED (non-zero);
+        // (4) wrong gmsh version on stderr (4.11.0) -> RED with explicit STOP message.
+        Directory.CreateDirectory(dir);
+        string prepBin = ResolveLinuxPrepareInvoker(dir);
+
+        var ok = RunStubDryReplay(runnerPath, prepBin, Path.Combine(dir, "ok"),
+            gmshInfoStderr: "Version       : 4.12.1\nBuild options : 64Bit Hxt Mesh\n",
+            plantBadAtGtf: false, plantBadBeforeVerify: false);
+        if (ok.ExitCode != 0 || !ok.Stdout.Contains("DRY REPLAY PASSED", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected green dry replay on right boundary, got exit={ok.ExitCode}\nSTDOUT:\n{ok.Stdout}\nSTDERR:\n{ok.Stderr}");
+
+        var badVerify = RunStubDryReplay(runnerPath, prepBin, Path.Combine(dir, "bad-verify"),
+            gmshInfoStderr: "Version       : 4.12.1\nBuild options : 64Bit Hxt Mesh\n",
+            plantBadAtGtf: false, plantBadBeforeVerify: true);
+        if (badVerify.ExitCode == 0 || !badVerify.Stderr.Contains("DRY REPLAY FAILED", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected red dry replay on planted wrong boundary at verify-boundary, got exit={badVerify.ExitCode}\nSTDOUT:\n{badVerify.Stdout}\nSTDERR:\n{badVerify.Stderr}");
+
+        var badGtf = RunStubDryReplay(runnerPath, prepBin, Path.Combine(dir, "bad-gtf"),
+            gmshInfoStderr: "Version       : 4.12.1\nBuild options : 64Bit Hxt Mesh\n",
+            plantBadAtGtf: true, plantBadBeforeVerify: false);
+        if (badGtf.ExitCode == 0 || !badGtf.Stderr.Contains("DRY REPLAY FAILED", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected red dry replay on planted wrong boundary at gmshToFoam, got exit={badGtf.ExitCode}\nSTDOUT:\n{badGtf.Stdout}\nSTDERR:\n{badGtf.Stderr}");
+
+        var badVer = RunStubDryReplay(runnerPath, prepBin, Path.Combine(dir, "bad-ver"),
+            gmshInfoStderr: "Version       : 4.11.0\nBuild options : 64Bit Hxt Mesh\n",
+            plantBadAtGtf: false, plantBadBeforeVerify: false);
+        if (badVer.ExitCode == 0 || !badVer.Stderr.Contains("STOP", StringComparison.Ordinal) ||
+            !badVer.Stderr.Contains("4.11.0", StringComparison.Ordinal) || !badVer.Stderr.Contains("4.12.1", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected red stop-in-words on wrong gmsh -info version from stderr, got exit={badVer.ExitCode}\nSTDOUT:\n{badVer.Stdout}\nSTDERR:\n{badVer.Stderr}");
+    }
+
+    [SupportedOSPlatform("linux")]
+    private static string ResolveLinuxPrepareInvoker(string dir)
+    {
+        string? proc = Environment.ProcessPath;
+        if (!string.IsNullOrEmpty(proc) && !string.Equals(Path.GetFileNameWithoutExtension(proc), "dotnet", StringComparison.OrdinalIgnoreCase))
+            return proc;
+
+        string shim = Path.Combine(dir, "prepare-shim.sh");
+        string dll = typeof(Program).Assembly.Location;
+        File.WriteAllText(shim, $"#!/usr/bin/env bash\nexec \"{proc ?? "dotnet"}\" \"{dll}\" \"$@\"\n", new UTF8Encoding(false));
+        File.SetUnixFileMode(shim, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return shim;
+    }
+
+    [SupportedOSPlatform("linux")]
+    private static (int ExitCode, string Stdout, string Stderr) RunStubDryReplay(
+        string runnerPath, string prepBin, string workDir, string gmshInfoStderr, bool plantBadAtGtf, bool plantBadBeforeVerify)
+    {
+        string stubBin = Path.Combine(workDir, "stubs");
+        string dryDir = Path.Combine(workDir, "dry");
+        Directory.CreateDirectory(stubBin);
+        CasePreparer.RunGmshDryReplay(dryDir);
+
+        string infoFile = Path.Combine(workDir, "gmsh-info.txt");
+        File.WriteAllText(infoFile, gmshInfoStderr, new UTF8Encoding(false));
+
+        string gmshStub = Path.Combine(stubBin, "gmsh");
+        File.WriteAllText(gmshStub,
+            "#!/usr/bin/env bash\n" +
+            "if [ \"${1:-}\" = \"-info\" ]; then\n" +
+            $"  cat \"{infoFile}\" >&2\n" +
+            "  exit 0\n" +
+            "fi\n" +
+            "out=\"\"\n" +
+            "while [ $# -gt 0 ]; do\n" +
+            "  if [ \"$1\" = \"-o\" ]; then out=\"$2\"; shift 2; else shift; fi\n" +
+            "done\n" +
+            "mkdir -p \"$(dirname \"$out\")\"\n" +
+            "printf '$MeshFormat\\n2.2 0 8\\n$EndMeshFormat\\n' > \"$out\"\n" +
+            "echo 'Info : Done meshing 3D'\n" +
+            "exit 0\n",
+            new UTF8Encoding(false));
+
+        string goodBoundary =
+            "FoamFile { version 2.0; format ascii; class polyBoundaryMesh; object boundary; }\\n" +
+            "3\\n(\\n" +
+            "wing\\n{\\n    type patch;\\n    physicalType patch;\\n    nFaces 10;\\n    startFace 0;\\n}\\n" +
+            "symmetry\\n{\\n    type patch;\\n    physicalType patch;\\n    nFaces 10;\\n    startFace 10;\\n}\\n" +
+            "farfield\\n{\\n    type patch;\\n    physicalType patch;\\n    nFaces 10;\\n    startFace 20;\\n}\\n" +
+            ")\\n";
+        string badBoundary =
+            "FoamFile { version 2.0; format ascii; class polyBoundaryMesh; object boundary; }\\n" +
+            "4\\n(\\n" +
+            "wing { type wall; nFaces 10; startFace 0; }\\n" +
+            "symmetry { type symmetry; nFaces 10; startFace 10; }\\n" +
+            "farfield { type patch; nFaces 10; startFace 20; }\\n" +
+            "defaultFaces { type patch; nFaces 2; startFace 30; }\\n" +
+            ")\\n";
+
+        string gtfStub = Path.Combine(stubBin, "gmshToFoam");
+        File.WriteAllText(gtfStub,
+            "#!/usr/bin/env bash\n" +
+            "case_dir=\"$2\"\n" +
+            "mkdir -p \"$case_dir/constant/polyMesh\"\n" +
+            "for f in points faces owner neighbour; do printf 'stub\\n' > \"$case_dir/constant/polyMesh/$f\"; done\n" +
+            $"printf '{(plantBadAtGtf ? badBoundary : goodBoundary)}' > \"$case_dir/constant/polyMesh/boundary\"\n" +
+            "exit 0\n",
+            new UTF8Encoding(false));
+
+        string checkStub = Path.Combine(stubBin, "checkMesh");
+        string plantCorrupt = plantBadBeforeVerify
+            ? $"printf '{badBoundary}' > \"$case_dir/constant/polyMesh/boundary\"\n"
+            : "";
+        File.WriteAllText(checkStub,
+            "#!/usr/bin/env bash\n" +
+            "case_dir=\"\"\n" +
+            "while [ $# -gt 0 ]; do\n" +
+            "  if [ \"$1\" = \"-case\" ]; then case_dir=\"$2\"; shift 2; else shift; fi\n" +
+            "done\n" +
+            "mkdir -p \"$case_dir/0\"\n" +
+            "printf '0.95\\n' > \"$case_dir/0/cellDeterminant\"\n" +
+            plantCorrupt +
+            "echo 'Mesh OK.'\n" +
+            "exit 0\n",
+            new UTF8Encoding(false));
+
+        foreach (string s in new[] { gmshStub, gtfStub, checkStub })
+            File.SetUnixFileMode(s, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var psi = new ProcessStartInfo("bash")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        psi.ArgumentList.Add(runnerPath);
+        psi.ArgumentList.Add("--dry-replay");
+        psi.ArgumentList.Add(dryDir);
+        psi.ArgumentList.Add(prepBin);
+        psi.Environment["M4_GMSH_BIN"] = gmshStub;
+        psi.Environment["M4_OF_MODE"] = "direct";
+        psi.Environment["PATH"] = stubBin + ":" + (Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin");
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start bash for dry-replay self-test.");
+        string stdout = proc.StandardOutput.ReadToEnd();
+        string stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+        return (proc.ExitCode, stdout, stderr);
     }
 
     private static void VerifyJudgeNormalCrashAndWorstPlaces(string repoRoot, string dir)

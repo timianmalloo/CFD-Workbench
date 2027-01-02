@@ -32096,7 +32096,7 @@ window.DOCS_INDEX = {
       "phase": "spike",
       "reviewBy": "2027-04-01",
       "reviewSuggested": [],
-      "summary": "Run 2 of the cfMesh trial (run 53306213300) is failed: C1 failed, C2 failed. C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under 10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and confined all 175 wrong-oriented faces (193 pyramid errors), 59 skew faces, and 68 low-weight faces to the single 0.5 mm trailing-edge tip corner, while expansion ratio p95 stayed 6.051 wing-wide. Gmsh is the next engine.",
+      "summary": "Run 2 of the cfMesh trial (run 53306213300) is failed: C1 failed, C2 failed. C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under 10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and confined all 193 pyramid errors (on 175 different tip and trailing-edge faces, 18 counted twice), 59 skew faces, and 68 low-weight faces to the single 0.5 mm trailing-edge tip corner, while expansion ratio p95 stayed 6.051 across the 238,892 wing columns. Gmsh is the next engine.",
       "tags": [
         "w9",
         "m4",
@@ -32120,7 +32120,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "399f7c6804c7720e90522a95ee1e5d3dc93bcb1bd9a44d9adc10fe874cbd628d"
+      "sourceSha256": "43bfe90463fd37507861bae37941c4cb9e3dd93a9dcb5b589dc3b1c1e2f53aae"
     },
     {
       "id": "proof-w9-m4-gmsh-protocol",
@@ -32185,7 +32185,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ff69e23d2c75b283edbdc3f8532d855255f0c10a2c2e5d6144f7905a721e78dd"
+      "sourceSha256": "9239f95eef3d137145353fc21c993b3695fd81a7b59b918fd123c90f03d547e5"
     },
     {
       "id": "proof-w9-m4-result",
@@ -40101,5 +40101,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "4851c83821b332c87c7b0f5c4a19cdf5b032c5524e8777bbbc4244959e7ae9cc"
+  "graphSha256": "cdaec5b9f1b55f4629ba894029d2b05ffef3ce51a96be2332635ad5d7eefd1f0"
 };
