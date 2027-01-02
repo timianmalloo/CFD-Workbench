@@ -831,7 +831,7 @@ window.DOCS_INDEX = {
       "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-03-08",
       "reviewSuggested": [],
-      "summary": "The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro (named by RouteCatalogue, Amendment 1), launched argv-only through wsl.exe with an app-owned HOME controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA); native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded. Amendment 1: the structured C-grid is the 3D wing's mesh route of record.",
+      "summary": "OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing). Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings. Proposed Amendment 2 adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6. Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts. Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.",
       "tags": [
         "adr",
         "backend",
@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2cce6c3275e7ac2933f528a97aaaa740b84f8fe3c428ec2abcedfe9b53d2bdd8"
+      "sourceSha256": "c2f512cbd255d969198f4bf0139d9887613a8cf5253188ca0a240050472cce4f"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -6104,6 +6104,111 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "d1340648b7949b80899ebf1114ca177eb4ac50792d11ac20245a0d6cd0c74c37"
+    },
+    {
+      "id": "design-m3-one-mesh",
+      "path": "docs/design/m3-one-mesh.md",
+      "title": "One accepted wing mesh for OpenFOAM and SU2",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M3",
+      "phase": "Wave 9 · round 1d",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "OpenFOAM stays the default. SU2 requires a qualified Linux build, an unprivileged launch and regenerated inputs. Stock SU2 results keep the mesh warning.",
+      "tags": [
+        "mesh",
+        "openfoam",
+        "su2",
+        "fr-377"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b82774115d19d8f4961bf27a8d37439d722f3d3931d071bdf567e8024ac1be40"
+    },
+    {
+      "id": "design-m3-one-mesh-slices",
+      "path": "docs/design/m3-one-mesh-slices.md",
+      "title": "M3 implementation plan for guarded SU2 wing runs",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M3",
+      "phase": "Wave 9 · round 1d",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Security cleared Amendment 2 and slices 2–6 for coding with conditions. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Slice 6 offers SU2 only where slice 5 passed.",
+      "tags": [
+        "mesh",
+        "openfoam",
+        "su2",
+        "security",
+        "fr-377"
+      ],
+      "links": [
+        {
+          "to": "design-m3-one-mesh",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-stage0",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-setup-resilience",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ecf63da4eec9f31b3e594eccaa792499c9b81ce7d5ef40769f175fadbccb1a1b"
     },
     {
       "id": "design-next-cad-increment",
@@ -15759,7 +15864,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c748d36f36c759425becc392057f35f48cbfaa69115a49193dd4794d787482fe"
+      "sourceSha256": "85c7001c224082b3b8902471ae5a931ee8d4eee87f1accca1e2f995a9d57ced9"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -37686,6 +37791,22 @@ window.DOCS_INDEX = {
       "artifactId": "design-m12c-section-editor"
     },
     {
+      "id": "surface-design-m3-one-mesh",
+      "path": "docs/design/m3-one-mesh.html",
+      "title": "M3 One Mesh",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m3-one-mesh"
+    },
+    {
+      "id": "surface-design-m3-one-mesh-slices",
+      "path": "docs/design/m3-one-mesh-slices.html",
+      "title": "M3 One Mesh Slices",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m3-one-mesh-slices"
+    },
+    {
       "id": "surface-design-process-honesty-ci-cadence",
       "path": "docs/design/process-honesty-ci-cadence.html",
       "title": "Process Honesty Ci Cadence",
@@ -39431,5 +39552,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "6022b56016b83f0047384500dc04ddb897e9566093c3f13d0829719f791fe60b"
+  "graphSha256": "26158cc0cc68bd9fde23dc17249e50599f1c9f55bf35b7bf51b71eb967a0c736"
 };
