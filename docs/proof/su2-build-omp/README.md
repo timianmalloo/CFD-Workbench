@@ -15,7 +15,7 @@ summary: "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, becau
 
 # SU2 8.5.0 without MPI and CGNS
 
-## Result of the trial, run 53317068373 (2027-01-02, head `428b347a2`)
+## Result of the trial, run 53317068373 (2027-01-02, commit `325c746f7`: head `428b347a2` plus the trial workflow only)
 
 Green on `ubuntu-24.04` (image 20261129.29.1) and `ubuntu-24.04-arm` (image 20261213.212.1). The trial kept no file.
 

@@ -28,6 +28,10 @@
   {"name": "MEL", "how": "header code compiled in. The MEL library is used in these programs; it and its use are covered by the LGPL version 3",
    "licence": "LGPL-3.0-or-later",
    "texts": [{"source": "externals/mel/LICENSE"}, {"repo": "tools/su2-release/licences/GPL-3.0.txt"}]},
+  {"name": "filelock.py", "how": "a Python file in bin/SU2/io", "licence": "BSD (Evan Fosmark, by its header)",
+   "texts": [{"repo": "tools/su2-release/licences/filelock-BSD.txt"}]},
+  {"name": "switch.py", "how": "a Python file in bin/SU2/util", "licence": "PSF (Brian Beck, by its header)",
+   "texts": [{"repo": "tools/su2-release/licences/switch-PSF.txt"}]},
   {"name": "FADO", "how": "Python files in bin/FADO", "licence": "LGPL-3.0 (with the GPL version 3 under MEL above)",
    "texts": [{"source": "externals/FADO/LICENSE"}]}
 ]

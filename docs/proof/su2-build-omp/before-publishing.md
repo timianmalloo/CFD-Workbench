@@ -19,8 +19,7 @@ hand step, after all eight below. `TAG` is the draft's tag (`su2-8.5.0-omp-<run 
 `LIST` the file of private words outside the repository (one word of 3 characters or more on each line; it stays on
 this computer and is never put on GitHub), `RECEIPT` a file outside the repository and outside `.tmp-draft`.
 Run in the repository, in Git bash.
-**No draft exists yet; none of these commands has been run on one.** When all eight hold, publish with
-`gh release edit TAG --draft=false`.
+**No draft exists yet; none of these commands has been run on one.** The publishing command is under step 8.
 
 ## Before the draft can exist
 
@@ -28,6 +27,39 @@ Run in the repository, in Git bash.
 - The pins in `tools/su2-release/pins-omp.json` are those of trial run 53317068373. Then the draft:
   `gh workflow run su2-release.yml --ref main`. A build that differs from a pin is refused. A change of `build.sh`
   or of the pinned packages needs a new trial first.
+
+## Before the workflow is started: the scan of the source, before any upload
+
+The workflow keeps the source and the binaries as artifacts for a day, and any signed-in person can fetch them.
+So the source and the texts are scanned on the laptop first. Python 3.15 and git are enough (no Linux, no WSL).
+`SRC` and `OUT` are new folders outside the repository.
+
+```
+git init -q SRC && git -C SRC fetch -q --depth 1 https://github.com/su2code/SU2.git 12eb826f049ef7f67df974dfcb44cf36ee07c0f8
+git -C SRC -c core.longpaths=true checkout -q --detach FETCH_HEAD
+git -C SRC -c core.longpaths=true submodule update --init externals/FADO externals/eigen externals/mel externals/meson externals/ninja
+py -3.15 -I tools/su2-release/release.py preview --variant omp --source SRC --out OUT --words LIST --receipt PRE-RECEIPT
+```
+
+**Do not start the workflow while `PRE-RECEIPT` is missing.** The command refuses another source than the pinned one
+(the hash of the tar inside the archive), and tells only file names and counts. The binaries are not in this scan:
+the workflow scans them with general patterns, and step 4 scans the draft.
+
+## After the run: the logs and the binaries, on the laptop
+
+`LIST` is `D:/Projects/CFD-Workbench-handoff/private/su2-words.txt`; no command prints it or a word of it. A hit is
+told as a count for each file, ends the release and goes to the Owner. The artifacts expire after one day.
+
+```
+mkdir .tmp-logs && gh api repos/{owner}/{repo}/actions/runs/RUN/logs > .tmp-logs/logs.zip
+py -3.15 -I tools/su2-release/release.py scan --out .tmp-logs --words LIST --words-only --receipt LOG-RECEIPT
+gh run download RUN -D .tmp-built -p "su2-built-*" -p su2-source
+py -3.15 -I tools/su2-release/release.py scan --out .tmp-built --words LIST --receipt BUILT-RECEIPT
+```
+
+The draft is step 4. The logs of a run of a public repository can be read by others before this scan: it finds, it
+does not prevent. Not covered (Ruling 482): a private word that the compile step alone could bring in is public in
+the artifacts for a day.
 
 ## The eight
 
@@ -47,10 +79,14 @@ Run in the repository, in Git bash.
    `(cd .tmp-draft && sha256sum -c SHA256SUMS && diff <(ls | grep -v '^SHA256SUMS$') <(awk '{print $2}' SHA256SUMS | sort) && echo NO-EXTRA-FILE)`
 6. **HDF5 is recorded and is not in the programs** ([licence review](../../../tools/su2-release/LICENCE-REVIEW.md), "CGNS and HDF5").
    `gh run view RUN --log | grep "ABSENT: no MPI, METIS, ParMETIS, TecIO, CGNS or HDF5"` (two lines)
-7. **Immutable releases are on and the tag is new.**
-   `gh api repos/{owner}/{repo}/immutable-releases` (must say enabled), then `git ls-remote --tags origin TAG` (must print nothing)
-8. **Security has cleared this draft**, by its tag and its `SHA256SUMS`.
+7. **Immutable releases are on, and exactly one draft has the tag.**
+   `gh api repos/{owner}/{repo}/immutable-releases` (must say enabled);
+   `gh release list --json tagName,isDraft --jq '[.[] | select(.tagName=="TAG")]'` (exactly one entry, `isDraft` true);
+   `git ls-remote --tags origin TAG` (must print nothing).
+8. **Security has cleared this tag and this `SHA256SUMS`.**
    `gh release view TAG --json isDraft,tagName,assets` and `cat .tmp-draft/SHA256SUMS`; the written verdict names both.
+
+Then publish **at once**: `gh release edit TAG --draft=false`. A draft that waits can still be changed.
 
 ## What the scan does not do
 

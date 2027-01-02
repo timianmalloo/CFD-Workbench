@@ -242,7 +242,10 @@ can still reach mounted Windows files.
 ## Amendment 3 — publishing SU2 and running it with OpenMP (proposed, 2027-01-02)
 
 **Status** — proposed. Ruling 468 records the human's decision on 2 January to publish our own builds.
-Security's verdict must accompany this proposal to main. Acceptance follows under Ruling 387.
+Acceptance follows under Ruling 387.
+Security, 2 January 2027: join PASS; making the draft and publishing BLOCKED until the list of the Security lens's
+second read of the release holds (Ruling 482 puts the private scan on the maintainer's computer first).
+With our published builds SU2 runs in one process with threads, since builds with MPI are not passed on.
 Setup code may be written now. The app must wait for acceptance before downloading a release.
 
 ### Changes to Amendment 2
@@ -263,16 +266,17 @@ Only the fixed setup smoke may start SU2 then. Amendment 2's Security verdict co
 
 ### Publication and setup
 
-The app ships no SU2 source or binaries. Ruling 468 D1–D2 covers only the builds from
-[run 53298703084](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53298703084).
+The app ships no SU2 source or binaries. Ruling 468 D1–D2 covers the builds of the proven run. That run is now
+[53317068373](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53317068373): the recipe leaves CGNS and
+HDF5 out, and its archive and `SU2_CFD` hashes are pinned in `tools/su2-release/pins-omp.json`.
 Tell the person who authorised publication before each later release.
 
 - Publish one Linux archive per processor matching the proof SHA-256. In the same release include
   the LGPL 2.1 or later text, exact corresponding source with submodules, the build script, notices
   for every linked component and a statement of our changes, even if none.
 - The [draft release](../../tools/su2-release/RELEASE-omp.md) lists omissions in `SOURCE-LEFT-OUT.txt`.
-  Security must check that the source is complete for these builds without METIS, ParMETIS, TecIO
-  and CoolProp's multicomplex. Do not distribute ParMETIS.
+  Security must check that the source is complete for these builds without METIS, ParMETIS, TecIO, CGNS (with
+  HDF5) and the submodules that are not compiled. Do not distribute ParMETIS.
 - Scan every release file for private names. Keep the release in draft until the scan passes and
   Security clears supply and licence under its veto. Publish, then send the link to the person in the same hour.
 - Only setup may download the matching archive, only with the installing person's explicit consent.
@@ -302,13 +306,27 @@ and lift at iteration 20 within 0.01 of both 0.307738 (SU2) and 0.299701 (our MP
 
 ### Evidence and consequences
 
-**Verified in both job logs.** Both processors passed. No MPI, METIS, ParMETIS or TecIO appeared in the five
-programs. Two builds per processor produced byte-identical archives. SHA-256 prefixes were `211c6f07`
-(x86_64) and `22137d1e` (aarch64). These prefixes cannot serve as pins.
+**Verified in both job logs of run 53317068373** ([proof page](../proof/su2-build-omp/README.md)). Both
+processors passed. No MPI, METIS, ParMETIS, TecIO, CGNS or HDF5 appeared in the five programs. Two builds per
+processor, and a build from the source archive with the network cut, produced byte-identical archives: x86_64
+`f2d23bbae613e14400313a75c2eed2f9eed2b59aef81ba144d39bdcaec2170b5`, aarch64
+`d4e223e058b2adac7d737c89bc73b6b66a0750185bb541437c8421683eb97fda`.
 At 1, 2, 4 and 8 threads both machines gave lift 0.3065, 0.3068, 0.3074 and 0.3072 respectively.
-Lift varies slightly with thread count in this short run. Even 50 iterations in the
-[earlier MPI wing trial](../proof/su2-wing-run/README.md) left the forces unsettled.
-Neither trial establishes convergence. Without TecIO the build loses binary Tecplot output.
+The smoke case stops at 20 steps, far from converged. Neither trial establishes convergence.
+Without TecIO the build loses binary Tecplot output.
+
+### Numerics lens: pass with conditions
+
+Enough for building and smoke tests, not for SU2's forces.
+
+1. Converge the smoke case with 1 and with 8 threads, and with the proven MPI build on eight ranks. The lifts must
+   be equal within 1e-5 (the lens's limit); else it is a fault. Not yet done: the third trial is to show it, and its
+   run number is to be cited here.
+2. Before any solve of the product, SU2 itself must print the mesh volume 38.186 (today it is our own sum outside
+   SU2), and the `-nan` must be traced there. A row for the M3 code.
+3. Two checks are enough, orthogonality and volume: one process has no copies at rank borders.
+4. Until an example wing is solved with both programs on the same mesh and point, 1 against 8 threads on it, and
+   grids in each, results of SU2 carry "forces compared with nothing".
 
 **Changes to [M3](../design/m3-one-mesh.md) and M5**
 

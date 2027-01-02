@@ -23,5 +23,6 @@
   "su2_cfd_sha256": {
     "su2-8.5.0-omp-x86_64.tar.gz": "b4f9d5580237a3f7ae584b6dc3f6b2e51967d7a92b8c619b01eacf0266a24e57",
     "su2-8.5.0-omp-aarch64.tar.gz": "e29961fa3643838c9e9d8b482d12acc721f311f63e8220ffc44e280fb69ec3dc"
-  }
+  },
+  "source_tar_sha256": "770ee574961bd2d3d8296231f5ec90a2fe039847d787cacb217649725a54c92f"
 }

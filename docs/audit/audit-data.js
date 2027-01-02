@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T15:41:46Z",
+  "generated": "2027-01-02T16:00:28Z",
   "audit": [
     {
       "actor": null,
@@ -64382,6 +64382,25 @@ window.AUDIT_DATA = {
       "done_when": "pins filled and checked against the logs, proof page updated, tests and check-docs green, committed",
       "started_at": "2027-01-02T15:41:02Z",
       "duration_seconds": 44.0
+    },
+    {
+      "id": "al-01MBBJ31NENJNZJ0N21YC66KAE",
+      "shortname": "su2-release-ruling482",
+      "datetime": "2027-01-02T16:00:28Z",
+      "session": "su2-release2",
+      "prompt": "Coordinator: mend F1-F4 of the second Security read, Ruling 482, the numerics lens's conditions on Amendment 3; one third trial.",
+      "summary": "preview command with source tar pin, main-only draft, filelock and switch notices, converged smoke check, amendment text",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Private scan before any upload, notices complete, amendment carries both lenses",
+      "done_when": "tests and check-docs green, committed, trial file fresh",
+      "started_at": "2027-01-02T15:55:13Z",
+      "duration_seconds": 315.0
     }
   ],
   "changes": [

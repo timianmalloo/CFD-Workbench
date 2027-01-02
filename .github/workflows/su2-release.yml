@@ -25,7 +25,7 @@ jobs:
       - name: Are the hashes pinned
         id: pins
         run: |
-          python3 -c 'import json; p = json.load(open("tools/su2-release/pins-omp.json")); print("pinned=" + ("true" if all(p["archives"].values()) and all(p["su2_cfd_sha256"].values()) else "false"))' | tee -a "$GITHUB_OUTPUT"
+          python3 -c 'import json; p = json.load(open("tools/su2-release/pins-omp.json")); print("pinned=" + ("true" if all(p["archives"].values()) and all(p["su2_cfd_sha256"].values()) and p.get("source_tar_sha256") else "false"))' | tee -a "$GITHUB_OUTPUT"
 
   source:
     needs: gate
@@ -139,7 +139,7 @@ jobs:
 
   draft:
     needs: [gate, offline]
-    if: needs.gate.outputs.pinned == 'true'
+    if: needs.gate.outputs.pinned == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

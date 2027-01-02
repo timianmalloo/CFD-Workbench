@@ -55,6 +55,21 @@ class Su2OmpProof(unittest.TestCase):
         self.assertNotIn("999", config)
         self.assertIn("MACH_NUMBER= 0.8", config)
 
+    def test_the_converged_case(self):
+        smoke = proof("smoke")
+        config = smoke.case_config("ITER= 250\nCONV_RESIDUAL_MINVAL= -8\nCONV_FIELD= DRAG\nMACH_NUMBER= 0.8\n", True)
+        for line in ("CONV_FIELD= RMS_DENSITY", "CONV_RESIDUAL_MINVAL= -10", "ITER= 100000", "MACH_NUMBER= 0.8"):
+            self.assertIn(line, config)
+        self.assertNotIn("DRAG", config)
+        self.assertNotIn("-8", config)
+        rows = '"Inner_Iter", "CL", "rms[Rho]"\n0, 0.1, -2\n1, 0.25, -10.5\n'
+        self.assertEqual((1, 0.25, -10.5), smoke.converged_lift(rows))
+        for bad in (rows.replace("-10.5", "-9.9"), rows.replace("0.25", "nan")):
+            with self.assertRaises(ValueError):
+                smoke.converged_lift(bad)
+        self.assertFalse(smoke.apart({"1": 0.3, "8": 0.300009}))
+        self.assertTrue(smoke.apart({"1": 0.3, "8": 0.300011}))
+
 
 def tar_gz(files):
     out = io.BytesIO()
@@ -120,7 +135,22 @@ class Su2Release(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return release.private_words(path)
 
-    def make(self, out="out", approval=None, words=None):
+    def tar_pin(self):
+        """The hash of the unpacked source archive that these pins lead to."""
+        blobs = release.Blobs()
+        try:
+            files, markers = release.source_files(self.source, self.pins)
+            release.write_source(self.top / "probe.tar.gz", files, blobs, f"su2-{self.pins['version']}-source", markers)
+        finally:
+            blobs.close()
+        return hashlib.sha256(gzip.decompress((self.top / "probe.tar.gz").read_bytes())).hexdigest()
+
+    def make(self, out="out", approval=None, words=None, repin=True):
+        if repin:
+            try:
+                self.pins["source_tar_sha256"] = self.tar_pin()
+            except release.Refusal:
+                self.pins["source_tar_sha256"] = "0" * 64  # make then refuses for the same reason
         return release.make(self.archives, self.source, self.top / out, self.pins, self.parts,
                             root=self.top / "root", template=self.top / "RELEASE.md", approval=approval,
                             words=words or self.words())
@@ -299,6 +329,7 @@ class Su2Release(unittest.TestCase):
         self.assertFalse(note.exists())
 
     def test_source_writes_the_set_without_archives_and_sums(self):
+        self.pins["source_tar_sha256"] = self.tar_pin()
         names = release.source_only(self.source, self.top / "src", self.pins, self.parts, release.private_words(None),
                                     root=self.top / "root", template=self.top / "RELEASE.md")
         self.assertEqual(sorted(names), sorted(p.name for p in (self.top / "src").iterdir()))
@@ -306,6 +337,64 @@ class Su2Release(unittest.TestCase):
         self.assertIn("THIRD-PARTY-LICENSES.txt", names)
         self.assertNotIn("one.tar.gz", names)
         self.assertNotIn("SHA256SUMS", names)
+
+    def preview(self, words="zzprivatezz\n"):
+        return release.preview(self.source, self.top / "pre", self.pins, self.parts, self.words(words),
+                               self.top / "receipt.txt", root=self.top / "root", template=self.top / "RELEASE.md")
+
+    def test_another_source_than_the_pinned_one_writes_no_set(self):
+        self.pins["source_tar_sha256"] = "0" * 64
+        self.refused("SHA-256 differs: the source archive", repin=False)
+
+    def test_preview_writes_a_receipt_with_the_hashes_before_any_upload(self):
+        self.pins["source_tar_sha256"] = self.tar_pin()
+        self.preview()
+        lines = (self.top / "receipt.txt").read_text().splitlines()
+        self.assertIn(f"{self.pins['source_tar_sha256']}  su2-1-source.tar (unpacked)", lines)
+        self.assertIn("# findings: 0", lines)
+        built = (self.top / "pre" / "build.sh").read_bytes()
+        self.assertIn(f"{hashlib.sha256(built).hexdigest()}  build.sh", lines)
+
+    def test_preview_tells_only_file_and_count(self):
+        self.pins["source_tar_sha256"] = self.tar_pin()
+        with self.assertRaises(release.Refusal) as caught:
+            self.preview("sub terms\nzzprivatezz\n")
+        message = str(caught.exception)
+        self.assertRegex(message, r"\d+ in su2-1-source\.tar\.gz")
+        for hidden in ("sub terms", "ext/LICENSE", "!"):
+            self.assertNotIn(hidden, message)
+        self.assertFalse((self.top / "receipt.txt").exists())
+
+    def test_the_draft_is_written_from_main_only(self):
+        workflow = (HERE.parents[1] / ".github" / "workflows" / "su2-release.yml").read_text(encoding="utf-8")
+        self.assertIn("if: needs.gate.outputs.pinned == 'true' && github.ref == 'refs/heads/main'", workflow)
+
+    def test_the_python_files_of_others_in_the_archives_are_named(self):
+        components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
+        kept = " ".join(p["name"] for p in release.in_variant(components, "omp"))
+        self.assertIn("filelock.py", kept)
+        self.assertIn("switch.py", kept)
+
+    def test_no_source_archive_without_its_pin(self):
+        with self.assertRaisesRegex(release.Refusal, "not pinned: source_tar_sha256"):
+            release.source_only(self.source, self.top / "src", self.pins, self.parts, release.private_words(None),
+                                root=self.top / "root", template=self.top / "RELEASE.md")
+        self.assertFalse((self.top / "src").exists())
+
+    def test_a_scan_with_words_tells_only_file_and_count_in_subfolders_too(self):
+        folder = self.top / "run"
+        (folder / "one").mkdir(parents=True)
+        (folder / "one" / "b.tar.gz").write_bytes(tar_gz({"inner/log.txt": b"zzprivatezz and /home/somebody/x"}))
+        with self.assertRaises(release.Refusal) as caught:
+            release.require_clean(folder, self.words())
+        self.assertRegex(str(caught.exception), r"2 in one/b\.tar\.gz")
+        self.assertNotIn("inner", str(caught.exception))
+        with self.assertRaisesRegex(release.Refusal, r"1 in one/b\.tar\.gz"):
+            release.require_clean(folder, self.words(), words_only=True)
+        release.require_clean(folder, self.words("zzabsent\n"), words_only=True)
+        note = self.top / "run-receipt.txt"
+        release.receipt(folder, note, self.words("zzabsent\n"), words_only=True)
+        self.assertIn("  one/b.tar.gz", note.read_text())
 
     def test_a_private_word_stops_make(self):
         self.refused("private", words=self.words("sub terms\n"))
@@ -325,6 +414,7 @@ class Su2Release(unittest.TestCase):
         self.assertFalse([p["name"] for p in kept if "CGNS" in p["name"]])
         self.assertEqual(set(pins["archives"]), set(pins["su2_cfd_sha256"]))
         self.assertTrue(pins["proven_run"])
+        self.assertRegex(pins.get("source_tar_sha256", ""), "^[0-9a-f]{64}$")
         for digest in [*pins["archives"].values(), *pins["su2_cfd_sha256"].values()]:
             self.assertRegex(digest or "", "^[0-9a-f]{64}$")
         check = proof("check_absent")
