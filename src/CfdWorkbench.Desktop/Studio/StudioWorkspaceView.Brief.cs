@@ -119,7 +119,7 @@ public sealed partial class StudioWorkspaceView
     private static IEnumerable<string> KeptFromDocument(WingRequest read, StudioWingBriefArgs args, FoilReq2Document document)
     {
         bool Says(params WingLimitKind[] kinds) => read.Limits.Any(l => kinds.Contains(l.Kind));
-        static bool Kept(FoilReqTag? tag) => tag?.Kind == "@stated" || tag is { Kind: "@inferred", Rationale: { } why } && why.StartsWith("Planned between", StringComparison.Ordinal);
+        static bool Kept(FoilReqTag? tag) => tag?.Kind == "@stated" || tag is { Kind: "@inferred", Rationale: { } why } && why.StartsWith(StudioBriefExtractor.AreaRange, StringComparison.Ordinal);
         var kept = new List<string>();
         if ((args.LoadN ?? args.MassKg) is null && document.Rider.Find("mass") is { } mass && Kept(mass.Tag) && !read.Brief.Any(b => b.Field == WingBriefField.RiderMass)) kept.Add("rider " + mass.Quantity.Format());
         foreach (var (key, name, typed, kinds) in new (string, string, object?, WingLimitKind[])[]

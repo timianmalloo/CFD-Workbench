@@ -25,7 +25,7 @@ public sealed class WindowsSetupActions : ISetupActions
         launcher = new SolverLauncher(options.LauncherRoot, this.runner);
     }
 
-    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => surveyProbe.SurveyAsync(cancellationToken);
+    public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => surveyProbe.SurveyAsync(cancellationToken, watcher);
 
     public long? FreeBytes(string folder)
     {
@@ -45,44 +45,50 @@ public sealed class WindowsSetupActions : ISetupActions
                        string.Equals(SolverLauncher.ComputeFileSha256(path), pin.Sha256, StringComparison.OrdinalIgnoreCase), cancellationToken);
 
     public Task<AdapterStepResult> DownloadAsync(RoutePin pin, string destinationPath, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken) =>
-        WindowsSetupAdapters.DownloadAndVerifyAsync(new Uri(pin.Url), destinationPath, pin.Sha256, pin.SizeBytes, progress, cancellationToken);
+        WindowsSetupAdapters.DownloadAndVerifyAsync(new Uri(pin.Url), destinationPath, pin.Sha256, pin.SizeBytes, progress, cancellationToken, pace: options.Pace);
 
-    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, CancellationToken cancellationToken) =>
-        WindowsSetupAdapters.FetchHttpsAsync(url, 65536, cancellationToken);
+    public Task<(AdapterStepResult Result, byte[]? Bytes)> FetchAsync(Uri url, TimeSpan limit, CancellationToken cancellationToken) =>
+        WindowsSetupAdapters.FetchHttpsAsync(url, 65536, cancellationToken, limit: limit);
 
     public Task<AdapterStepResult> EnableWslElevatedAsync(CancellationToken cancellationToken) =>
         WindowsSetupAdapters.RunElevatedWslEnableAsync(cancellationToken);
 
-    public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, CancellationToken cancellationToken) =>
-        WindowsSetupAdapters.RunWslImportStepAsync(distro, folder, imagePath, runner, cancellationToken);
+    public Task<AdapterStepResult> ImportAsync(string distro, string folder, string imagePath, TimeSpan limit, CancellationToken cancellationToken) =>
+        WindowsSetupAdapters.RunWslImportStepAsync(distro, folder, imagePath, runner, cancellationToken, limit);
 
-    public async Task<AdapterStepResult> UnregisterAsync(string distro, CancellationToken cancellationToken)
+    public async Task<AdapterStepResult> UnregisterAsync(string distro, string registrationId, TimeSpan limit, CancellationToken cancellationToken)
     {
-        // The executor removes only its own target, and only while WSL keeps its disk in setup's import folder: a slip upstream, a
-        // name re-created by hand or a run from another app root cannot reach another distro.
+        // The executor has just proven this Linux. Here once more, as the last thing before the command: only the executor's own target, and
+        // only while the name still belongs to that registration in setup's folder. The command takes a name and no id, so a Linux that
+        // takes the name in the moment after this look would be removed: that remainder is WSL's (docs/design/setup-resilience.md).
         if (!string.Equals(distro, options.DistroName, StringComparison.Ordinal))
             throw new Core.ContractError("SETUP-DISTRO-NAME", $"Setup removes only the distro it makes ('{options.DistroName}').");
-        if (!SetupExecutor.SamePath(await DistroBasePathAsync(distro, cancellationToken).ConfigureAwait(false), options.ImportFolder))
-            throw new Core.ContractError("SETUP-DISTRO-NOT-OURS", $"'{distro}' does not keep its disk in setup's folder, so setup does not remove it.");
-        return await WindowsSetupAdapters.UnregisterWslDistroAsync(distro, WorkingDirectory(), runner, cancellationToken).ConfigureAwait(false);
+        string folder = WorkingDirectory();
+        if (await RegistrationAsync(distro, cancellationToken).ConfigureAwait(false) is not { } now || now.Id != registrationId ||
+            !SetupExecutor.SamePath(now.BasePath, options.ImportFolder))
+            return new AdapterStepResult(false, "wsl.not-proven", SetupRunCopy.NotProven(distro));
+        return await WindowsSetupAdapters.UnregisterWslDistroAsync(distro, folder, limit, runner, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// WSL's own record of a distro, read-only: the BasePath of the HKCU Lxss entry whose DistributionName is <paramref name="distro"/>.
+    /// WSL's own record of a distro, read-only: the HKCU Lxss entry whose DistributionName is <paramref name="distro"/>. The entry's name is
+    /// the registration's id, a GUID.
     /// assume: WSL 2 keeps one Lxss subkey per registered distro with DistributionName and BasePath values (seen on this laptop's
-    /// WSL 2.x, 2026-12-16); if a WSL release moves them, every distro reads as not setup's and setup removes nothing.
+    /// WSL 2.x, 2026-12-16 and 2027-01-01); if a WSL release moves them, every distro reads as not setup's and setup removes nothing.
+    /// assume: each import makes a new id (read in WSL's source, DistributionRegistration.cpp: CoCreateGuid; no import was made to see it).
+    /// If a release kept the id, a copy of setup's Linux imported in its place would count as setup's again.
     /// </summary>
-    public Task<string?> DistroBasePathAsync(string distro, CancellationToken cancellationToken)
+    public Task<WslRegistration?> RegistrationAsync(string distro, CancellationToken cancellationToken)
     {
         using var lxss = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss", writable: false);
-        if (lxss is null) return Task.FromResult<string?>(null);
+        if (lxss is null) return Task.FromResult<WslRegistration?>(null);
         foreach (string id in lxss.GetSubKeyNames())
         {
             using var entry = lxss.OpenSubKey(id, writable: false);
             if (entry?.GetValue("DistributionName") is string name && string.Equals(name, distro, StringComparison.OrdinalIgnoreCase))
-                return Task.FromResult(entry.GetValue("BasePath") as string);
+                return Task.FromResult<WslRegistration?>(new WslRegistration(id, entry.GetValue("BasePath") as string));
         }
-        return Task.FromResult<string?>(null);
+        return Task.FromResult<WslRegistration?>(null);
     }
 
     public Task<ProcessRunResult> RunAsRootAsync(string distro, IReadOnlyList<string> argv, TimeSpan timeout, CancellationToken cancellationToken)
@@ -93,14 +99,14 @@ public sealed class WindowsSetupActions : ISetupActions
         return WindowsSetupAdapters.RunWslAsRootAsync(distro, argv, WorkingDirectory(), timeout, runner, cancellationToken);
     }
 
-    public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken) =>
-        launcher.IdentifyOpenFoamAsync(SetupOs.Windows, distro, runKey, expectedBuildId, cancellationToken);
+    public Task<SolverLaunchResult> IdentifyAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken) =>
+        launcher.IdentifyOpenFoamAsync(SetupOs.Windows, distro, runKey, expectedBuildId, cancellationToken, limit);
 
-    public async Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken)
+    public async Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, TimeSpan limit, CancellationToken cancellationToken)
     {
         try
         {
-            return await launcher.RunOpenFoamSmokeAsync(SetupOs.Windows, distro, runKey, expectedBuildId, cancellationToken: cancellationToken);
+            return await launcher.RunOpenFoamSmokeAsync(SetupOs.Windows, distro, runKey, expectedBuildId, perStepTimeout: limit, cancellationToken: cancellationToken);
         }
         finally
         {

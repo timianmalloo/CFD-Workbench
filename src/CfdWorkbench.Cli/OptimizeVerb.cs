@@ -180,17 +180,15 @@ internal static class OptimizeVerb
 
     internal static async Task<int> InspectOptimizationsAsync(string input, TextWriter output, CancellationToken cancellation)
     {
-        if (!NativeProject.IsProjectPath(input))
-        {
-            await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
-            return 2;
-        }
         try
         {
-            using var session = new AuthoringSession();
-            using var store = new ProjectStore(session);
-            var read = await store.ReadAsync(input, cancellation);
-            session.Reopen(read.Image);
+            cancellation.ThrowIfCancellationRequested();
+            if (!NativeProject.IsProjectPath(input))
+            {
+                await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
+                return 2;
+            }
+            using var session = await Cli.OpenAsync(input, cancellation);
             var stored = session.ReadOptimizations();
             await Cli.WriteAsync(output, new
             {
@@ -212,6 +210,11 @@ internal static class OptimizeVerb
                 })
             });
             return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}");
+            return 130;
         }
         catch (ContractError ex)
         {

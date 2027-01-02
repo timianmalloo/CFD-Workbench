@@ -49,6 +49,7 @@ public sealed partial class StudioWorkspaceView
     {
         var units = DisplayUnits;
         wingPane?.UpdateUnits(units);
+        SweepCurveEmptyText.Text = IsWorkingOutVerdict && latestLocalEval is null ? StudioVerdictWords.WorkingOut : StudioCopy.SpeedCurveNone;
         if (curveUnits == units && ReferenceEquals(curveEvaluation, latestLocalEval)) return;
         curveEvaluation = latestLocalEval;
         curveUnits = units;
@@ -98,27 +99,13 @@ public sealed partial class StudioWorkspaceView
             chart.Series.All(s => s.PrimarySegments.Any(segment => segment.Points.Count > 1));
     }
 
-    private InfeasibleGrillInput WalkthroughInput()
+    internal InfeasibleGrillInput WalkthroughInput()
     {
         var previous = controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault(d => d.StandingVetoes?.Count > 0);
         var failures = (activeWingGoalSeek?.Candidates.Where(c => !c.Feasible && !IsNotDecided(c)).Select(WingGuardReason) ?? [])
             .Concat(previous?.StandingVetoes ?? []).Distinct().ToArray();
         bool imperial = DisplayUnits.System == Units.Imperial;
-        var doc = activeFoilReq ?? DefaultFoilReq2.Value;
-        var input = InfeasibleParameterGriller.FromFoilReq2(doc, failures, imperial);
-        if (activeWingRequest is { } request)
-        {
-            var wing = InfeasibleParameterGriller.FromWingBrief(request, activeWingBrief, failures, imperial);
-            return doc.FindConstraint("target_ar") != null
-                ? wing with { MinAspectRatio = input.MinAspectRatio, MaxAspectRatio = input.MaxAspectRatio }
-                : wing;
-        }
-        return input with
-        {
-            TipTaperRatio = doc.FindConstraint("taper")?.Quantity?.Value ?? input.TipTaperRatio,
-            TopSpeedKnots = doc.FindObjective("top_speed")?.Quantity?.Value ?? input.TopSpeedKnots,
-            CruiseSpeedKnots = doc.FindObjective("cruise_speed")?.Quantity?.Value ?? input.CruiseSpeedKnots
-        };
+        return InfeasibleParameterGriller.FromFoilReq2(BriefAsTyped ?? DefaultFoilReq2.Value, failures, imperial, StandingWingBrief, activeWingRequest?.Typed);
     }
 
     private void OpenWalkthrough(string? residual = null)
@@ -131,22 +118,24 @@ public sealed partial class StudioWorkspaceView
         }, DispatcherPriority.Background);
     }
 
-    private StudioCommandOutcome AnalyzeCandidate(StudioSlashCommand.Analyze command, Stopwatch sw)
+    private async Task<StudioCommandOutcome> AnalyzeCandidateAsync(StudioSlashCommand.Analyze command, Stopwatch sw)
     {
-        if (controller?.Inspection != null) EvaluateCurrentWingLocally();
+        var end = await WorkOutWholeVerdictAsync();
         var input = WalkthroughInput();
         var plan = InfeasibleParameterGriller.BuildPlan(input);
         var lines = new List<string>();
         if (command.FocusText.Length > 0) lines.Add(SanitizeUserText(command.FocusText));
         if (latestLocalEval is { } local)
         {
-            string drag = local.TotalDragNewtons is { } d ? ForceText(d) : local.DragNotAssessed ?? "not recorded";
-            string takeoff = local.TakeoffKnots is { } t ? KnotText(t) : "not recorded";
-            string margin = local.VCritKnots is { } v && input.TopSpeedKnots is { } top ? KnotText(v - top) : "not recorded";
-            lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} ({StudioOrchestrator.LocalPoint(local)}) · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
-            lines.Add($"Takeoff {takeoff} · Cavitation margin at target top speed {margin}");
+            string drag = local.TotalDragNewtons is { } d ? ForceText(d) : local.Point is null ? local.DragNotAssessed ?? "not recorded" : StudioVerdictWords.NotAssessed(local, DisplayUnits);
+            string takeoff = local.TakeoffKnots is { } t && local.Point?.Load is { } carried ? StudioVerdictWords.LowestSpeed(t, carried, DisplayUnits) : "Lowest speed not computed: the brief gives no load.";
+            if (local.Point is { } at) lines.Add(StudioVerdictWords.Point(at, DisplayUnits));
+            lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
+            if (local.Screens is { } screens && StudioScreenWords.Flagged(screens, local.Point?.Load, DisplayUnits) is { } flagged) lines.Add(flagged);
+            lines.Add(takeoff + (local.Screens is null ? local.ScreensNotComputed is { } missing ? " " + missing : "" : " " + StudioScreenWords.Pressure(local.Screens, local.Point?.Load, DisplayUnits)));
             lines.Add(FormattableString.Invariant($"AR {local.AspectRatio:0.##} · span {local.SpanMeters * 1000:0} mm"));
         }
+        else if (controller?.Inspection is not null) lines.Add(end.Value is null ? end.Reason : StudioVerdictWords.Replaced);
         string? activeSurfaceHash = controller?.Inspection?.Authored.Binding.SurfaceHash;
         var liveGpuFrame = LatestLiveGpuFrame ?? controller?.LatestLiveGpuFrame;
         if (liveGpuFrame is not null &&
@@ -164,17 +153,20 @@ public sealed partial class StudioWorkspaceView
             if (selected.WeightedDragN > 0) lines.Add($"Candidate drag · {ForceText(selected.WeightedDragN)}");
             if (selected.SmallestMargin is { } screen) lines.Add(MarginLine(screen));
         }
-        lines.Add(FormattableString.Invariant($"Brief · AR {input.MinAspectRatio:0.##}–{input.MaxAspectRatio:0.##} · span {input.MaxSpanMm:0} mm · taper {input.TipTaperRatio:0.##}"));
+        lines.Add(InfeasibleParameterGriller.BriefLine(input));
         lines.Add(plan.DiagnosisSummary);
         lines.AddRange(input.FailureSummaries ?? []);
         if (controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault() is { } decision)
         {
             lines.Add($"Last decision · {decision.Outcome} · {decision.SelectedCandidateSlug}");
-            foreach (var metric in decision.KeyMetrics ?? [])
-                lines.Add($"{metric.Name} {FormatDecisionMetric(metric)}");
+            lines.AddRange(StudioExplainBuilder.DecisionLines(decision, FormatDecisionMetric, latestLocalEval is { Point: not null } open ? LocalNumbers(open) : null));
         }
         var result = SessionReply(command.RawCommand, "analyze", string.Join("\n", lines), sw);
-        if (command.OpenGrill) OpenWalkthrough();
+        if (command.OpenGrill)
+        {
+            await InputFirst();
+            OpenWalkthrough();
+        }
         return result;
     }
 
@@ -199,12 +191,7 @@ public sealed partial class StudioWorkspaceView
         pendingGrillRootTcPercent = adjustment.RevisedRequest.TargetRootThicknessPercent;
         try
         {
-            // The structured adjustment carries both total load and its components. Compile one load source only.
-            var r = adjustment.RevisedRequest;
-            var args = new StudioWingBriefArgs(NormalizeDisciplineForWingBrief(r.Discipline),
-                r.MassKg == null ? r.LoadN : null, r.MassKg, r.KitKg, r.SpeedsKn, r.DepthM, r.MaxSpanM, r.TargetAreaM2,
-                Taper: r.Taper);
-            var command = new StudioSlashCommand.Wing(adjustment.WingSlashCommand, "run", args);
+            var command = new StudioSlashCommand.Wing(adjustment.WingSlashCommand, "run", adjustment.RevisedRequest.Typed);
             var result = await ExecuteWingEndToEndLoopAsync(command, command.RawCommand, Stopwatch.StartNew());
             RecordDecision("grill.apply", result.Succeeded ? "applied" : "refused", adjustment.WingSlashCommand, adjustment.SummaryLine, null);
             if (!result.Succeeded) card.ShowResidualOutcome(result.ReceiptLine);

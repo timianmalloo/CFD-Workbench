@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup Resilience</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from setup-resilience.md</div><h1>Design: setup resilience</h1>
+<p><strong>Goal (product owner, 2026-12-31).</strong> A person on a Windows 11 x64 or ARM64 computer reaches a working 3D solve, or a plain sentence that says what is missing and the one next step, from any starting state.</p>
+<p><strong>Status.</strong> Ruling 441 D4 cleared the slices; slices 1 to 3 join as one round. In sections 2 and 3, &quot;today&quot; and the line numbers mean the code before the round, at commit 87bdef13. Section 4 says what the round changes.</p>
+<h2>1. How this was checked</h2>
+<table><thead><tr><th>Mark</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>P</strong></td><td>Observed on 2026-12-31: a throwaway program drove the real <code>SolverSetupService</code>, <code>SetupExecutor</code>, <code>StepSelector</code> and classifier over the stub computer of the tests (<code>tests/Shared/SetupStubWorld.cs</code>). It is not in git; the checks of the round replace it.</td></tr><tr><td><strong>R</strong></td><td>Verified by reading our code at the line given.</td></tr><tr><td><strong>W</strong></td><td>Verified by reading the current source or documents of WSL, Windows, apt or GitHub (section 7).</td></tr><tr><td><strong>I</strong></td><td>Inferred. Nobody has seen it.</td></tr></tbody></table>
+<p>Nothing was installed or changed on a computer for this document or for the round. No computer without WSL was available, so no row about a real first installation is observed.</p>
+<p>Files: <code>HS</code> = <code>src/CfdWorkbench.Analysis/SolverSetup/HostSurvey.cs</code>, <code>EX</code> = <code>SetupExecutor.cs</code>, <code>AD</code> = <code>WindowsSetupAdapters.cs</code>, <code>LA</code> = <code>SolverLauncher.cs</code> (same folder); <code>SEL</code> = <code>src/CfdWorkbench.Core/SolverSetup/StepSelector.cs</code>, <code>CAT</code> = <code>RouteCatalogue.cs</code> (same folder); <code>UI</code> = <code>src/CfdWorkbench.Desktop/SolverSetup/SolverSetupView.axaml.cs</code>.</p>
+<h2>2. Ranking</h2>
+<p>Likelihood (L) and damage (D) run from 1 to 5. Both are the author&#x27;s judgement (<strong>I</strong>); no user data exists. Damage 5 means that no action in the app helps and nothing says what to do. States S1 to S19 are those of section 3.</p>
+<table><thead><tr><th>Rank</th><th>Dead end</th><th>L</th><th>D</th><th>L x D</th><th>States</th></tr></thead><tbody><tr><td>1</td><td>&quot;Restart needed&quot; for ever, though WSL works: the survey looks for the English words &quot;Default Version: 2&quot;</td><td>4</td><td>5</td><td>20</td><td>S1, S2, S19</td></tr><tr><td>2</td><td>After any failure, &quot;Try this step again&quot; only looks at the computer again; the failure screen stays and the step never runs</td><td>5</td><td>3</td><td>15</td><td>all failures</td></tr><tr><td>3</td><td>An interrupted or locked package install fails as &quot;an error CFD Workbench does not recognise&quot; on every try</td><td>3</td><td>4</td><td>12</td><td>S7, S14</td></tr><tr><td>4</td><td>A wrong cause sends the person the wrong way: &quot;no internet&quot; for a proxy or a server fault, &quot;no longer offered&quot; for a network fault, &quot;did not match&quot; for a full disk</td><td>4</td><td>3</td><td>12</td><td>S11, S12</td></tr><tr><td>5</td><td>WSL gives no answer in 2.5 s: setup asks for the administrator and a restart, although WSL is on</td><td>2</td><td>5</td><td>10</td><td>S13</td></tr><tr><td>6</td><td>The restart is not done yet, but setup goes on, downloads 388 MB and then blames the firmware</td><td>3</td><td>3</td><td>9</td><td>S4, S15</td></tr><tr><td>7</td><td>&quot;Ready&quot; stays on the screen after the private Linux is gone</td><td>2</td><td>4</td><td>8</td><td>S9</td></tr><tr><td>8</td><td>Setup blocked by an organisation: the text sends the person to SU2, and the SU2 route sends them back</td><td>2</td><td>4</td><td>8</td><td>S10</td></tr><tr><td>9</td><td>An old WSL: nothing says &quot;update WSL&quot;</td><td>2</td><td>4</td><td>8</td><td>S3</td></tr></tbody></table>
+<p>Rank 2 has a way out that nothing tells: close and reopen the app. Rank 1 has none in the window. That is why rank 1 comes first even though rank 2 meets more people.</p>
+<h2>3. The starting states</h2>
+<h3>S1. No WSL</h3>
+<ul><li><strong>Today.</strong> <code>wsl.exe --status</code> fails, so WSL counts as off (HS:57-68, <strong>R</strong>). Setup runs <code>wsl.exe --install --no-distribution</code></li></ul>
+<p>through the administrator prompt and asks for a restart (AD:314-332, EX:563-569, <strong>R</strong>). WSL returns 0 when a restart is still needed (<strong>W</strong>), as the note at AD:309 assumed.</p>
+<ul><li><strong>The person sees.</strong> One prompt, then &quot;Restart Windows, then open CFD Workbench and continue setup.&quot; In English this then</li></ul>
+<p>goes on (existing check <code>SetupExecutor_Stub_WslNotEnabled_OneElevatedStep_RestartThenResume</code>). In most other languages see S19.</p>
+<ul><li><strong>Should.</strong> The same, in every language. When WSL needed no restart, setup should not ask for one.</li><li><strong>Resume.</strong> Yes in English; no in S19.</li><li><strong>Proof.</strong> Slice 1 checks; then one real computer that never had WSL (section 5).</li></ul>
+<h3>S2. WSL 1</h3>
+<ul><li><strong>Today.</strong> Two cases. (a) The default version is 1: setup counts WSL as not ready, although it imports with <code>--version 2</code></li></ul>
+<p>and never needs the default (SEL:404, EX:553, AD:176, <strong>R</strong>). It prompts and asks for restarts without end (<strong>P</strong>). (b) A Linux with setup&#x27;s name runs under WSL 1: setup stops with &quot;setup did not make it&quot; (EX:589, <strong>R</strong>), and a run says &quot;move it to WSL 2&quot; (<code>RunCopy.cs</code>, COPY-1031), which setup cannot do.</p>
+<ul><li><strong>Should.</strong> (a) Ignore the default version. (b) Say that this Linux is in WSL 1 and offer to make the tested one beside it.</li><li><strong>Resume.</strong> No today.</li><li><strong>Proof.</strong> A check: status text &quot;Default Version: 1&quot;, no prompt, setup reaches Ready.</li></ul>
+<h3>S3. An old WSL</h3>
+<ul><li><strong>Today.</strong> No WSL version is read (<strong>R</strong>). An import that fails with &quot;requires an update to its kernel component, 0x1bc&quot; is</li></ul>
+<p>shown as &quot;Windows could not create the private Linux. Try this step again&quot; (AD:388, <strong>P</strong>). An old WSL may ignore <code>WSL_UTF8</code>; its text then arrives with a zero after each letter and even 0x80370102 is not recognised (<strong>P</strong> for the classifier, <strong>I</strong> for which versions do it).</p>
+<ul><li><strong>Should.</strong> Read the version and say &quot;Windows&#x27; Linux part is too old. Update it&quot;, with one button that runs</li></ul>
+<p><code>wsl.exe --update</code>. Decode the output of every <code>wsl.exe</code> call as the survey already does (HS:31-55).</p>
+<ul><li><strong>Resume.</strong> Yes, once the update has run.</li><li><strong>Proof.</strong> Classifier checks with the recorded texts, in UTF-8 and in UTF-16.</li></ul>
+<h3>S4. Virtualization off, or the Virtual Machine Platform off</h3>
+<ul><li><strong>Today.</strong> The survey can say &quot;on&quot; or &quot;not known&quot;, never &quot;off&quot; (HS:316-328, <strong>R</strong>), so the row &quot;Virtualization is off in</li></ul>
+<p>firmware&quot; never shows. WSL still prints version 2 and returns 0 when its virtual machine part is missing; it only adds a sentence (<strong>W</strong>). Setup therefore downloads 388 MB, and only the import fails. The cause and the steps for the firmware are then right for 0x80370102 and <code>HCS_E_HYPERV_NOT_INSTALLED</code>, but <code>HCS_E_SERVICE_NOT_AVAILABLE</code> becomes &quot;could not create the private Linux&quot; (AD:366-391, <strong>P</strong>).</p>
+<ul><li><strong>Should.</strong> Decide before the download. Part missing: turn it on (step 1). Part there but the firmware off: show the</li></ul>
+<p>firmware steps. The steps name Intel and AMD menus; an ARM64 computer needs its own text.</p>
+<ul><li><strong>Resume.</strong> Yes, after the restart; the image is kept.</li><li><strong>Proof.</strong> Survey checks with the service absent and with the firmware flag off; no download in either.</li></ul>
+<h3>S5. No distribution</h3>
+<ul><li><strong>Today.</strong> This is the normal path: setup brings its own Linux (<strong>R</strong>; existing check</li></ul>
+<p><code>SetupExecutor_Stub_CleanComputer_EveryStepRunsOnce_Ready</code>).</p>
+<ul><li><strong>Proof on a real computer.</strong> Section 5: a hosted x64 runner starts in this state.</li></ul>
+<h3>S6. Another distribution is the default</h3>
+<ul><li><strong>Today.</strong> Works. Every call names its distribution with <code>-d</code> (AD:223, <strong>R</strong>), and setup touches no other (EX:899-900, AD:229).</li><li><strong>Should.</strong> No change.</li></ul>
+<h3>S7. A half-finished or interrupted installation</h3>
+<ul><li><strong>Today.</strong> An interrupted download starts again from zero (AD:147-151, <strong>R</strong>). An interrupted import is removed and done again</li></ul>
+<p>(EX:635-644; existing check <code>SetupExecutor_Stub_StopAtEachStep_ResumeSkipsWhatIsDone</code>). An interrupted package install is a dead end: apt answers &quot;dpkg was interrupted&quot;, setup shows the &quot;does not recognise&quot; text, and the same on each later try (<strong>P</strong>). Cleaning up runs only when the import was in the same run (EX:882-885), so the broken Linux stays. Its remedy, &quot;Remove what setup installed&quot;, is on the Ready screen only (UI:569, <strong>R</strong>).</p>
+<ul><li><strong>A download that stalls.</strong> The 15-minute limit covers the wait for the first answer only; after that nothing ends a silent</li></ul>
+<p>download except Stop (AD:83-104, <strong>I</strong> from the .NET rule for <code>ResponseHeadersRead</code>).</p>
+<ul><li><strong>Should.</strong> In a Linux that setup made: finish the packages (<code>dpkg --configure -a</code>) and try once more; if that fails, make the</li></ul>
+<p>Linux anew without asking the person anything. Continue a download where it stopped. End a silent one after a limit.</p>
+<ul><li><strong>Resume.</strong> Partly today.</li><li><strong>Proof.</strong> A stub whose install fails with each dpkg text once: the run ends Ready.</li></ul>
+<h3>S8. OpenFOAM is missing</h3>
+<ul><li><strong>Today.</strong> Setup installs it, with the version and the hash pinned (EX:739-803, <strong>R</strong>). In a hand-made Linux that has the</li></ul>
+<p>expected name, setup only reads; it stops with &quot;a different OpenFOAM build&quot; (EX:742-747).</p>
+<ul><li><strong>Risk for everybody.</strong> One publisher serves one pinned version. If it goes, every new setup stops, and the text only asks for a</li></ul>
+<p>report (CAT:127). On 2026-12-31 both image addresses and the key address answered 200; the package itself was not fetched.</p>
+<ul><li><strong>Should.</strong> Keep the pins. A weekly job asks for every pinned address and is red before a person is.</li><li><strong>Proof.</strong> That job.</li></ul>
+<h3>S9. OpenFOAM has a wrong version, is broken, or was removed after setup</h3>
+<ul><li><strong>Today.</strong> &quot;Ready&quot; comes from stored check results only (SEL:127-163). After the Linux was removed by hand and a new look at the</li></ul>
+<p>computer, the screen still says Ready (<strong>P</strong>). A run then refuses with &quot;not on this computer. Open Solver setup&quot; (<code>CfdRunSubstrateFactory.cs:79</code>, <strong>R</strong>), and Solver setup says Ready: a circle.</p>
+<ul><li><strong>Should.</strong> Ready needs the Linux of the check in the newest survey. If it is gone, setup shows the step that makes it.</li><li><strong>Resume.</strong> No in the window: Ready offers no step. The console <code>solver-setup run</code> does repair it (<strong>I</strong>).</li><li><strong>Proof.</strong> A selector check: Ready results, a survey without that Linux, the screen is not Ready.</li></ul>
+<h3>S10. No administrator rights, or an organisation blocks WSL</h3>
+<ul><li><strong>Today.</strong> Without rights, Windows asks for another person&#x27;s password; closing it gives &quot;You chose No. Nothing changed&quot; and</li></ul>
+<p>&quot;choose Yes&quot; (AD:328-331, CAT:115, <strong>R</strong>). The policy hint is read from a key that WSL does not use: WSL reads <code>HKLM\Software\Policies\WSL</code> (<strong>W</strong>), we read another path (HS:305). Nothing uses the hint anyway, and no code gives the cause <code>win.policy-blocked</code> (<strong>R</strong>). Its text says &quot;Choose SU2 under Other options&quot;; that route answers &quot;This app does not run this route&#x27;s steps yet. Choose the WSL route&quot; (UI:903-908, <strong>R</strong>).</p>
+<ul><li><strong>Should.</strong> Say before the prompt that this step needs an administrator, and offer a text to send to that person. Read the</li></ul>
+<p>right key and stop at once with &quot;Your organisation has turned WSL off&quot;. Never name a route that the app cannot run.</p>
+<ul><li><strong>Resume.</strong> Yes, when the administrator has done it.</li><li><strong>Proof.</strong> Survey check for the key; a copy check that no cause names a route outside <code>SetupExecutor.RoutesRun</code>.</li></ul>
+<h3>S11. No network, or a proxy</h3>
+<ul><li><strong>Today.</strong> Every answer other than success is &quot;No internet connection&quot;: 407 (proxy wants a sign-in), 404 (file gone) and 503</li></ul>
+<p>(server fault) (AD:88-92, <strong>P</strong>). Inside Linux, <code>apt-get update</code> can end with success and a warning when it reached nothing; setup then says that OpenFOAM is &quot;no longer offered by its publisher&quot; and removes the Linux it had made (EX:729-733, <strong>P</strong> for our side, <strong>W</strong> for apt: 2.7.14 only warns when a server cannot be reached, and ends with 0). &quot;Temporary failure resolving&quot; is not recognised (AD:376, <strong>P</strong>). The survey never looks for a proxy (HS:177).</p>
+<ul><li><strong>Should.</strong> Separate four causes: no network, a proxy that wants a sign-in, the server&#x27;s fault, the file is gone. Make apt fail</li></ul>
+<p>when it reached nothing. Keep the Linux after a network fault. WSL can pass on the proxy of Windows (<strong>W</strong>); whether that reaches our calls is not checked.</p>
+<ul><li><strong>Resume.</strong> Yes; today the import is done again.</li><li><strong>Proof.</strong> Adapter checks for each status; a stub with the apt warning gives a network cause and keeps the Linux.</li></ul>
+<h3>S12. The disk is full</h3>
+<ul><li><strong>Today.</strong> Setup asks for 4 GB before the download (EX:595-597, <strong>R</strong>). A disk that fills during the download gives &quot;The download</li></ul>
+<p>did not match the tested file&quot; (AD:142-145, <strong>R</strong>). With the image already there, no space is checked before the import (EX:592-593). The import error 0x80070070 becomes &quot;could not create the private Linux&quot; (<strong>P</strong>). When the notes of setup cannot be written, the run ends with an error that no screen shows (EX:945, UI:967-993, <strong>R</strong> that nothing catches it).</p>
+<ul><li><strong>Should.</strong> One cause, <code>disk.low</code>, with the number of GB to free, at each of these places.</li><li><strong>Resume.</strong> Yes after freeing space.</li><li><strong>Proof.</strong> Adapter check with a stream that ends in a disk-full error; a check with a kept image and little space.</li></ul>
+<h3>S13. The distribution is stopped, or WSL does not answer</h3>
+<ul><li><strong>Today.</strong> Stopped is normal: a call starts it (<strong>R</strong>). Silent is not handled. The survey waits 2.5 s per call and then records</li></ul>
+<p>&quot;not known&quot; (HS:199-209). Setup reads &quot;not known&quot; as &quot;off&quot;: it shows &quot;Turn on WSL&quot;, prompts, and asks for a restart, also on a computer that was Ready (SEL:404, EX:553, <strong>P</strong>).</p>
+<ul><li><strong>Should.</strong> Three answers, not two: on, off, no answer. For no answer: wait longer once, then say &quot;Windows&#x27; Linux part does not</li></ul>
+<p>answer. Restart Windows&quot;, with no prompt. <code>wsl --shutdown</code> would also stop other Linux work of the person, so the app offers it only with that warning.</p>
+<ul><li><strong>Resume.</strong> Yes after a restart.</li><li><strong>Proof.</strong> A stub with no answer: no prompt, the new text, and Ready results are kept.</li></ul>
+<h3>S14. Linux has updated itself (FR-243)</h3>
+<ul><li><strong>Today.</strong> Setup leaves the automatic updates of Ubuntu on; no code names them (<strong>R</strong>). Two effects. While they run, they hold</li></ul>
+<p>the package lock, and the install fails with the &quot;does not recognise&quot; text (<strong>P</strong> for the text, <strong>I</strong> for how often). Later, they change packages under a solver that was checked (Ruling 383, X-9, saw this).</p>
+<ul><li><strong>Should.</strong> The Security lens decides between frozen and patched; this document does not. Either way, setup waits for the lock</li></ul>
+<p>(<code>DPkg::Lock::Timeout</code>) and names it.</p>
+<ul><li><strong>Resume.</strong> Yes; a later try works when the lock is free, but nothing says so.</li><li><strong>Proof.</strong> A stub with the lock text once, then success.</li></ul>
+<h3>S15. A restart is pending</h3>
+<ul><li><strong>Today.</strong> Before the restart, WSL can already print version 2. Setup then skips step 2, and this skip hides the note &quot;waiting</li></ul>
+<p>for a restart&quot; from the next step (EX:559, EX:571-580, EX:953-960; the same rule at SEL:411-414). It downloads the image, the import fails, and the text blames the firmware (<strong>P</strong>). That WSL prints this before the restart is <strong>I</strong>.</p>
+<ul><li><strong>Should.</strong> The note counts until Windows has really restarted: compare the time of the last start of Windows with the time of</li></ul>
+<p>the note. This needs no registry key and also ends the case where another update keeps &quot;restart pending&quot; set.</p>
+<ul><li><strong>Resume.</strong> Yes.</li><li><strong>Proof.</strong> A check: step 2 done, no restart since, status prints version 2; no download, &quot;Restart needed&quot;. After a later start</li></ul>
+<p>time: goes on.</p>
+<h3>S16. ARM64 against x64</h3>
+<ul><li><strong>Today.</strong> The image and the package are chosen by the processor, and the package&#x27;s processor is checked (CAT:287-300, EX:772,</li></ul>
+<p><strong>R</strong>). ARM64 was proved on one laptop. x64 is not verified (Ruling 340).</p>
+<ul><li><strong>Should.</strong> No change of code. x64 needs a run (section 5).</li></ul>
+<h3>S17. A path with blanks or other letters</h3>
+<ul><li><strong>Today.</strong> Blanks work: the app&#x27;s own folder has one, and paths go as single arguments (AD:176, <strong>R</strong>; <code>allowSpaceInFileName</code>,</li></ul>
+<p><code>SolverLauncherPolicy.cs:80</code>). A letter such as &quot;ë&quot; was seen to work for the 2D case (<code>RunSetupRefusals.cs</code>, note of 2026-12-16), not for 3D. An account name with an apostrophe is refused by name before a run, but the setup&#x27;s own test does not ask that rule (LA:296-317, <strong>R</strong>); it would fail as &quot;this is an app fault&quot; (<strong>I</strong>).</p>
+<ul><li><strong>Should.</strong> The setup test uses <code>RunSetupRefusals.CheckRunsFolder</code> on its folder and shows that text.</li><li><strong>Proof.</strong> A launcher check with such a folder.</li></ul>
+<h3>S18. &quot;Ready&quot; is not yet a 3D solve</h3>
+<ul><li><strong>Today.</strong> The test of setup runs a small 2D case on one processor (LA:296-357, <strong>R</strong>). A wing also needs <code>decomposePar</code> and</li></ul>
+<p><code>mpirun</code> (<code>ICfdRunSubstrate.cs:336-351</code>). Setup never starts them. The Gmsh route needs <code>/usr/bin/gmsh</code>, which setup does not install (CAT:442-446, <strong>R</strong>).</p>
+<ul><li><strong>Should.</strong> The test starts <code>mpirun</code> on two processes once. The Gmsh route is not offered where Gmsh is missing.</li><li><strong>Proof.</strong> The hosted run of section 5 ends with a small 3D case, not with the word Ready.</li></ul>
+<h3>S19. Windows in another language</h3>
+<ul><li><strong>Today.</strong> The survey looks for &quot;Default Version: N&quot; (HS:26-28). WSL translates this line. Of its 22 translations only the two</li></ul>
+<p>English ones match (<strong>W</strong>). In the other 20, a working WSL 2 gives &quot;version not known&quot;, and setup counts that as not ready (SEL:404, EX:553). Result over four restarts: prompt, restart, restart, prompt, restart, restart; no download ever starts (<strong>P</strong> for German and French text). In the window there is not even a button to go on: the restart screen has only &quot;I&#x27;ll restart later&quot; (<code>SolverSetupView.axaml:241-252</code>, <strong>R</strong>).</p>
+<ul><li><strong>Not affected.</strong> The list of distributions: WSL prints its heading and states in English in every language (<strong>W</strong>).</li><li><strong>Should.</strong> Never read a translated sentence. See slice 1.</li><li><strong>Resume.</strong> Never.</li><li><strong>Proof.</strong> Slice 1 checks.</li></ul>
+<h3>Across all states: the button after a failure</h3>
+<p>&quot;Try this step again&quot; calls the survey, not the step (UI:89). The newest step is still the failed one, so the failure screen stays (SEL:260-270), and that screen has no other button that runs a step (UI:318-320). Observed: one failed download, the cause removed, three presses, still &quot;No internet connection&quot;, one download tried in all (<strong>P</strong>). A new start of the app shows the step again, because it opens a new session.</p>
+<h2>4. The slices</h2>
+<p>Each slice is red first, uses the stub computer, and changes no real computer.</p>
+<table><thead><tr><th>Slice</th><th>Removes</th><th>State</th></tr></thead><tbody><tr><td><strong>1. WSL is judged without words and without a clock</strong></td><td>rank 1, 6</td><td>this round</td></tr><tr><td><strong>2. The button does what it says</strong></td><td>rank 2</td><td>this round</td></tr><tr><td><strong>The text for a blocked organisation</strong></td><td>rank 8</td><td>this round</td></tr><tr><td><strong>3. The install heals itself; causes are true; no answer is not &quot;off&quot;; Ready needs its Linux</strong></td><td>rank 3, 4, 5, 7</td><td>this round</td></tr><tr><td><strong>4. The solver&#x27;s Linux is frozen and hardened</strong> (FR-243, section 6)</td><td>S14</td><td>open, next after this join</td></tr><tr><td><strong>5. An old WSL is named, and updated by one button</strong></td><td>rank 9</td><td>open</td></tr><tr><td><strong>6. A computer that is not ours</strong> (the hosted x64 job of section 5, with a small 3D case at the end)</td><td>S5, S16, S18</td><td>open</td></tr></tbody></table>
+<h3>Is WSL ready? One rule</h3>
+<p><code>WslReadiness.Judge</code> in Core answers Off, No answer, Restart needed or Ready. The window, the executor and the read-only check of an existing Linux all ask it.</p>
+<ol><li><strong>Restart needed.</strong> Setup&#x27;s note of a restart holds until Windows has shown that it restarted. No clock is asked. Two things must show:</li></ol>
+<p>Windows&#x27; own boot number is another one (<code>KUSER_SHARED_DATA.BootId</code>, &quot;incremented for each boot attempt by the OS loader&quot;, <strong>W</strong>), <strong>and</strong> either Windows waits for no restart, or it has been running for a shorter time than it already had in the boot of the note. Fast startup, sleep and hibernation do not bring that time back to the start (<strong>I</strong> for fast startup; the row below proves it). So the number alone can delay a Ready, but never pass over a restart that is still to come. The window writes the note when it shows the screen; the executor when it stops there.</p>
+<ol><li><strong>WSL turned on by hand, without a note.</strong> Windows&#x27; &quot;restart pending&quot; sign asks for a restart, unless a WSL 2 Linux exists, which only a</li></ol>
+<p>working WSL can have made. The sign can stay for ever, so it gets one restart. It asks again only after a look at which it was gone.</p>
+<ol><li><strong>Not confirmed.</strong> WSL gave no answer, or an error. It is off only where it is not installed, which its service tells. Not confirmed is</li></ol>
+<p>never Ready and never off: Windows is asked for nothing, and the tests stay valid until a look is answered again.</p>
+<ol><li><strong>Ready</strong> needs exit code 0 and Windows&#x27; virtual machine service. If the service is missing, the window names it and step 1 adds it before</li></ol>
+<p>the download.</p>
+<p>No translated text is read. The checks hold 20 texts: the 19 different translations of WSL&#x27;s 22 languages, and one with version 1. The default version is not used: setup imports with <code>--version 2</code> and then accepts only a Linux that WSL lists as version 2.</p>
+<h3>Ready needs its Linux</h3>
+<p>A start and a test of the solver are kept with WSL&#x27;s registration id of the Linux they ran in, read before and after. A later look that finds another id under the name, or none that can be read, drops them, and setup starts and tests the solver again. So a Linux that was replaced by another of the same name is never Ready on the old one&#x27;s test. Results that an older app kept have no id; the next look drops them once.</p>
+<p>What was done and tested in a Linux counts until a look finds that Linux gone, turned into WSL 1, or WSL off. A Linux of the same name that is made anew is tested anew.</p>
+<h3>What setup removes</h3>
+<p>Only a Linux that it can prove, now, to have made. Two things prove it, and both must hold:</p>
+<ol><li><strong>WSL&#x27;s registration id.</strong> Windows gives each registration an id of its own (the key&#x27;s name under <code>HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss</code>).</li></ol>
+<p>An export does not carry it, and every import makes a new one. Setup reads it right after its import and writes it into its record before it writes anything into the Linux.</p>
+<ol><li><strong>Setup&#x27;s mark.</strong> A random number that setup writes inside the Linux (<code>/etc/cfd-workbench-setup-id</code>) and keeps in its record. Alone it</li></ol>
+<p>proves nothing, for an exported and imported copy carries it along.</p>
+<p>WSL must also keep the disk in setup&#x27;s folder. If one of these does not hold, nothing is removed and nothing is written; the window says so, and Technical details shows how the person removes it. A folder is deleted only when it is empty. An old record and a path are no proof.</p>
+<ul><li>The id is read again right before each write into the Linux and, as the last thing, right before the removal.</li><li>The solver counts as Ready only when its start and its test ran in one registration, the one that is there at the moment of asking:</li></ul>
+<p>every reader reads the id again (one read of the registry). Otherwise the window looks again at start, and <code>solver-setup status</code> says to test again, or that it cannot tell. A store named with <code>--store</code> can only be read there.</p>
+<ul><li><strong>Two moments stay open</strong> (Ruling 450). In both, someone would have to remove setup&#x27;s Linux and make another of the same name in setup&#x27;s own</li></ul>
+<p>folder within that moment.</p>
+<ol><li>Between the end of the import and the first read of the id: setup would take the other Linux for its own, mark it, and could later remove</li></ol>
+<p>it. How long this moment is stands in the record of every import (<code>registrationReadMs</code>, in milliseconds). Closing it is a backlog row.</p>
+<ol><li>Between the last look and the command itself: WSL&#x27;s commands take a name and no id, so the other Linux would be written to or removed.</li></ol>
+<ul><li><strong>Which removals ask.</strong> Only the one that the person starts in the window asks first: it names the Linux, its folder and the second moment.</li></ul>
+<p>These do not ask; each needs the same proof:</p>
+<ul><li>the cleanup after a failed, refused or stopped run, which removes the Linux that this run has just made;</li><li>the new import after one that was cut short, which first removes the unfinished Linux of that earlier import;</li><li>the command line: <code>solver-setup remove</code> names the Linux and its folder and then removes it, for the typed command is the answer.</li><li>The import, its id and the mark are one unit, so a Stop takes effect after all three. If the app is killed in between, nobody can prove whose</li></ul>
+<p>that Linux is, and the person removes it.</p>
+<ul><li>A Linux that an earlier version made has neither. Setup uses it if the tested OpenFOAM is in it, as it uses one that was set up by hand, but</li></ul>
+<p>writes nothing into it and does not remove it. The person is told so in one sentence, with what they can do.</p>
+<ul><li>A mark that cannot be read is a cause of its own. It does not say that setup did not make the Linux.</li></ul>
+<h3>After a failure</h3>
+<p>The button looks at the computer again and then runs the step that failed, and no other. If the person had started all remaining steps, the button says &quot;Try again and go on with the remaining steps&quot;. The look itself starts and tests no solver. With firmware steps on the screen it only looks. Stop, or closing setup, ends the whole plan: it is looked at before every step.</p>
+<p>An interrupted package install is repaired once and tried once more. An outdated package list is refreshed, checked against the pins again, and tried once more. (After &quot;404 Not Found&quot; and a refreshed list the install is called a second time; the first call installed nothing.) If the repair fails, the failure offers &quot;Remove what setup installed&quot;; setup removes no finished Linux of an earlier run by itself (Ruling 340). An unfinished import of an earlier run is the exception named above.</p>
+<h3>Waiting (the product owner, 2026-12-31)</h3>
+<p>Where a person looks on, no clock ends anything. After five seconds the window says what is awaited and for how long, on every screen, with Stop. What cannot be stopped half-way, the import and the removal of a Linux, says so and shows no Stop. A download without data also shows its size so far and offers &quot;Try again&quot;, which goes on from what is here if the server allows it. It goes on by itself when data comes. The whole file is checked against its pin at the end, the kept part included. If every byte is here already, it is checked and used without asking the server.</p>
+<p>Time limits stay where nobody can see the wait (the look at the start of the app, the console with <code>--json</code>), and on two short calls that no Stop reaches: writing setup&#x27;s id, and reading it before a removal.</p>
+<h3>Notes that cannot be written</h3>
+<p>Setup starts nothing without its note. If the drive is full, the window says which drive and how many GB setup needs there. If the folder may not be written to, it says that. The console prints the same line.</p>
+<p>If the drive fills while a step runs, the record holds the step&#x27;s start and not its end. Such an attempt counts as over as soon as no run is going, so both start buttons work; the next run writes the missing end.</p>
+<h3>Beliefs carried in the code</h3>
+<ul><li>Every import makes a new registration id. Read in WSL&#x27;s source on 2027-01-01 (<code>DistributionRegistration.cpp</code>, <code>CoCreateGuid</code> in a loop until</li></ul>
+<p>the key is new); this laptop&#x27;s two entries have such ids. No import was made to see it. If a release kept the id, a copy of setup&#x27;s Linux imported in its place would count as setup&#x27;s again.</p>
+<ul><li><strong>To be proved (row):</strong> a shutdown with fast startup keeps the boot number, and the fixed address <code>0x7FFE02C4</code> holds it on x64 too. Read so</li></ul>
+<p>far: this ARM64 computer, where it equals the number in the registry. Proof: one shutdown with fast startup and one restart on an x64 and on an ARM64 computer, each with the number and the running time before and after. Until then nothing rests on it alone.</p>
+<ul><li>WSL turned on by hand, not restarted, with the service present and no pending sign, reads as Ready. The import then fails with its error; it</li></ul>
+<p>does not loop. Only a computer that never had WSL can show whether this state exists.</p>
+<h2>5. A computer to prove it on</h2>
+<table><thead><tr><th>Candidate</th><th>WSL</th><th>Can prove</th><th>Cannot prove</th></tr></thead><tbody><tr><td>GitHub <code>windows-latest</code>, free for a public repository</td><td>Windows Server 2025, WSL 3.0.5 installed, its default is WSL 2 (<strong>W</strong>)</td><td>S5 on x64 from no distribution to a 3D case; full disk, no network, a killed install, a removed Linux</td><td>S1, the restart, the administrator prompt (it runs as administrator with the prompt off, <strong>W</strong>), Windows 11 itself</td></tr><tr><td>GitHub <code>windows-11-arm</code>, free for a public repository</td><td>Does not work: the maintainers write that WSL 2 needs nested virtualization, which Azure&#x27;s Arm64 machines do not have, and that WSL 1 fails there (<strong>W</strong>)</td><td>The survey, the texts, the stub checks</td><td>Any solve</td></tr><tr><td>An Azure x64 machine with nested virtualization</td><td>A clean Windows 11</td><td>S1 with the restart, x64</td><td>ARM64, for the same reason</td></tr><tr><td>A new or reset ARM64 laptop</td><td>Clean</td><td>S1 on ARM64</td><td>—</td></tr></tbody></table>
+<p>So a hosted runner is <strong>not</strong> a clean computer, but it is a good stand-in for &quot;WSL is on, nothing else is&quot;. A public project tests WSL 2 on <code>windows-2025</code> in its workflow (<strong>W</strong> that the workflow names it; its results per job were not read), so the first job of slice 6 must prove this before anything rests on it. It has 14 GB of disk, which is enough for the 4 GB of setup.</p>
+<p><strong>For the backlog row `clean-computer`:</strong> its next step, &quot;use a fresh Azure computer&quot;, can serve x64 only. ARM64 from nothing needs a real computer.</p>
+<h2>6. The solver&#x27;s Linux and its updates (FR-243)</h2>
+<p><strong>Decided by the Security lens, 2026-12-31: option C, with option A as its first step.</strong> It is slice 4, after the join of this round. Nothing of it is built.</p>
+<ul><li><strong>Frozen.</strong> Between the updates that the app leads, the Linux makes no network request: apt&#x27;s timers, the automatic updates and the news</li></ul>
+<p>of the login message are off, and a check proves it. A fingerprint of the packages is stored with each run. After 90 days a notice says so; it never blocks a run. An update takes apt, gpgv, ca-certificates, openssl and libc6 first, and then repeats the test.</p>
+<ul><li><strong>Hardened.</strong> Windows programs cannot be started from the Linux, and the Windows path is not appended (<code>wsl.conf</code>; setup writes none</li></ul>
+<p>today). Solves run as a user without root rights, and root is used by setup only (today <code>-u root</code>, <code>ICfdRunSubstrate.cs:642</code>). That neither breaks a run is <strong>I</strong>: one real section run proves each, with a look at the MPI flag that root needs.</p>
+<ul><li><strong>Later.</strong> Limiting which Windows drives the Linux sees breaks the paths of today.</li><li><strong>The words.</strong> &quot;The solver&#x27;s Linux does not update itself, so results stay the same. Workbench updates it only when you say so, tests it</li></ul>
+<p>again and records the change. Last updated: {date}.&quot;</p>
+<ul><li><strong>Present users.</strong> A Linux that setup made before gets these settings at the first look of the new version, after the person has read these</li></ul>
+<p>words.</p>
+<h3>The question as it was put</h3>
+<ol><li><strong>Today:</strong> Ubuntu&#x27;s automatic updates stay on in the Linux that setup makes; Ruling 383 (X-9) saw packages change under the solver.</li><li><strong>What is at stake:</strong> results that change without a trace; and the package lock, which can hold up a setup (S14).</li><li><strong>What the Linux is exposed to:</strong> setup opens no port in it. It runs only our typed commands on our own cases, with case code switched</li></ol>
+<p>off. It runs as root and can reach the person&#x27;s Windows files. It needs the network only during setup.</p>
+<ol><li><strong>Option A, frozen:</strong> setup turns the automatic updates off. Results stay the same. Holes in its packages stay open until a new setup.</li><li><strong>Option B, patched:</strong> updates stay on. The app stores a fingerprint of the packages and repeats its test when it has changed. A run may</li></ol>
+<p>meet a change in the middle, and two runs of one wing may differ.</p>
+<ol><li><strong>Option C, frozen, updated by the app:</strong> as A, and the app offers &quot;Update the solver&#x27;s Linux&quot; when no run is active, repeats its test,</li></ol>
+<p>and stores the fingerprint with each run.</p>
+<ol><li><strong>Recommendation:</strong> C, with A as its first step. Only there does a change have a moment, a consent and a record.</li><li><strong>OpenFOAM itself</strong> is pinned by version and hash in all three; it changes only with a new pin.</li><li><strong>For every option:</strong> a hand-made Linux is never changed; there the app can only show the fingerprint.</li><li><strong>Not verified:</strong> which packages Ubuntu&#x27;s updates take in this image, and whether the solver&#x27;s libraries are among them.</li></ol>
+<h2>7. Sources</h2>
+<p>Read on 2026-12-31.</p>
+<ul><li>WSL source, <code>master</code>: <a href="https://github.com/microsoft/WSL/blob/master/src/windows/common/WslClient.cpp">`WslClient.cpp`</a> (<code>Status</code>,</li></ul>
+<p>the list, the end of <code>Install</code>), <a href="https://github.com/microsoft/WSL/blob/master/src/windows/common/WslInstall.cpp">`WslInstall.cpp`</a>, <a href="https://github.com/microsoft/WSL/blob/master/src/windows/inc/wslpolicies.h">`wslpolicies.h`</a>, and the 22 <a href="https://github.com/microsoft/WSL/tree/master/localization/strings">translations</a>, entry <code>MessageStatusDefaultVersion</code>. This is the current WSL; an older one may differ.</p>
+<ul><li><a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data">`KUSER_SHARED_DATA`</a>: <code>BootId</code>. Read here, it</li></ul>
+<p>equals the number in the registry.</p>
+<ul><li>apt 2.7.14, the version of Ubuntu 24.04: <a href="https://salsa.debian.org/apt-team/apt/-/blob/2.7.14/apt-pkg/update.cc">`update.cc`</a> and</li></ul>
+<p><a href="https://salsa.debian.org/apt-team/apt/-/blob/2.7.14/apt-pkg/deb/debsystem.cc">`debsystem.cc`</a>.</p>
+<ul><li><a href="https://learn.microsoft.com/en-us/windows/wsl/enterprise">WSL for companies</a>: <code>autoProxy</code>.</li><li><a href="https://docs.github.com/en/actions/reference/runners/github-hosted-runners">GitHub-hosted runners</a>: sizes, administrator, prompt off.</li><li><a href="https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md">Windows Server 2025 image</a>, 20261213: WSL versions.</li><li><a href="https://github.com/actions/runner-images/pull/14444">runner-images PR 14444</a> and</li></ul>
+<p><a href="https://github.com/actions/runner-images/issues/14076">issue 14076</a>: no working WSL on <code>windows-11-arm</code>.</p>
+<ul><li><a href="https://github.com/Vampire/setup-wsl/blob/master/.github/workflows/test.main.kts">setup-wsl workflow</a>: WSL 2 on <code>windows-2025</code>.</li></ul>
+<h2>8. Not verified</h2>
+<ul><li>Any real installation on a computer without WSL, with WSL 1, with an old WSL, or with virtualization off.</li><li>What <code>wsl.exe --status</code> prints and returns between the installation and the restart.</li><li>How often the automatic updates of this Ubuntu image hold the package lock.</li><li>That a shutdown with fast startup keeps Windows&#x27; boot number.</li><li>Whether the proxy of Windows reaches our calls inside Linux.</li><li>Whether an account name with an apostrophe fails as described.</li><li>The new screens on a real computer in one of these states; the window checks press them over the stub computer.</li></ul></main></body></html>

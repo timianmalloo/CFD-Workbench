@@ -21,8 +21,6 @@ internal sealed class WindowsProjectStore(StoreHooks? hooks, Action<string, stri
 {
     private const uint ShareAll = WindowsNative.ShareRead | WindowsNative.ShareWrite | WindowsNative.ShareDelete;
     private const int StatusFileIsDirectory = unchecked((int)0xC00000BA);
-    private static readonly Regex ReservedDevice = new(@"\A(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?\z",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Windows 10 build 14393 introduced the Ex rename flags (ntifs.h guard); x64 and ARM64 only (Ruling 238).</summary>
     internal static bool PlatformAdmitted() =>
@@ -508,9 +506,7 @@ internal sealed class WindowsProjectStore(StoreHooks? hooks, Action<string, stri
         _ => "DOC-IO"
     };
 
-    internal static bool ValidComponent(string name) =>
-        name.Length is >= 1 and <= 255 && name is not "." and not ".." && name[^1] is not ('.' or ' ') &&
-        name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|', '\0']) < 0 && name.All(c => c >= ' ') && !ReservedDevice.IsMatch(name);
+    internal static bool ValidComponent(string name) => ProjectStore.IsValidPathComponent(name);
 
     /// <summary>Drive-letter absolute paths only. Bounds: 32,767 UTF-16 units, 256 components, no .cfd- leaf (design section 4).</summary>
     internal static (string Root, string[] Parts) ParsePath(string path)

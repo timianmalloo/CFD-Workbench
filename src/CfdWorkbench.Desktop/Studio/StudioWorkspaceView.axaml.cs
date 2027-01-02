@@ -151,7 +151,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             scope: "sizing-only-not-structural-signoff";
           }
           objectives {
-            cavitation_ceiling: >= 28 kn high @stated;
+            cavitation_ceiling: >= 28 kn high @defaulted("Standard ceiling for a race foil");
             takeoff_speed: <= 10 kn medium @defaulted("Low-end pumping lift target");
           }
         }
@@ -175,10 +175,12 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private readonly List<StudioStreamEntry> streamEntries = [];
     private readonly List<GrillResolution> stage1History = [];
-    private readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
+    // Shared by all views: the key names everything that a verdict depends on, so the same shape, brief and speed are worked out once. UI thread only.
+    private static readonly Dictionary<StudioVerdictQuestion, StudioLocalEvaluation> localEvalCache = [];
+
+    internal static void ForgetVerdicts() => localEvalCache.Clear();
     private readonly Dictionary<string, SurfaceView> candidateSurfaceCache = new(StringComparer.Ordinal);
     private StudioTerminalHistory terminalHistory = new();
-    private long localEvalGeneration;
 
     private IReadOnlyList<StudioSlashPaletteItem> activePaletteMatches = [];
     private int selectedPaletteIndex;
@@ -193,9 +195,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private StudioSimReqGrillStep? activeSimReqStep;
     private StudioEditGrillSession? activeEditGrill;
     private PendingStudioByokConsent? pendingByokConsent;
-    private (string SurfaceHash, string Summary)? assistantVerdictOverride;
     private (string LabelA, byte[] BytesA, string SurfaceHashA, string LabelB, byte[] BytesB, string SurfaceHashB)? activeRevisionComparison;
-    private StudioLocalEvaluation? latestLocalEval;
     private FlowArtifactBundle? latestFlowBundle;
     private string? suppressedLocalPreviewSurfaceHash;
     private bool restoreFlowInFlight;
@@ -211,7 +211,6 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>Builds the local section solver for a flow result, off the window's thread; a check swaps in one it holds or refuses.</summary>
     internal Func<byte[], FlowArtifactProvenance, Task<(StudioFlowCharts.LocalSectionSolver? Solver, string? Unavailable)>> SectionSolverFactory { get; set; } =
         (foil, at) => StudioSectionCpPlotView.CreateLocalSolver(foil, at);
-    private StudioAssessmentNarrative? latestNarrative;
     private StudioProofState? latestProofState;
     private CancellationTokenSource? liveStreamCts;
     private bool samplingVelocity;
@@ -347,8 +346,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 StopLiveGpuFlow(restoreStaticPreview: false);
             ProjectTitleText.Text = "CFD Studio";
             RevisionChipText.Text = "No wing";
-            latestLocalEval = null;
-            latestNarrative = null;
+            ForgetVerdict();
             lastObservedSurfaceHash = null;
             FlowViewport.CandidateSurface = reviewSurface;
             latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
@@ -419,24 +417,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         FlowViewport.IsFlowStale = bundleStale;
         FlowViewport.CandidateSurface = reviewSurface ?? ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
 
-        if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
+        if (latestLocalEval is null)
         {
-            if (localEvalCache.TryGetValue(surfaceHash, out var cachedEval))
-            {
-                latestLocalEval = cachedEval;
-                if (cachedEval.Stiffness is not null)
-                    FlowViewport.StiffnessGhost = cachedEval.Stiffness;
-                RebuildNarrative();
-            }
-            else
-            {
-                latestLocalEval = null;
-                latestNarrative = null;
-                FlowViewport.StiffnessGhost = null;
-                bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
-                if (studioActive && !executingStudioMutation)
-                    ScheduleLocalEvaluation(surfaceHash);
-            }
+            bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
+            // A run for this very question goes on: a refresh in its time must not begin it again.
+            if (verdictRun?.Question != QuestionNow?.Local) ForgetVerdict();
+            if (studioActive && !executingStudioMutation)
+                _ = WorkOutVerdictAsync();
         }
 
         if (bundleStale && UxState is StudioUxState.Complete or StudioUxState.Candidate)
@@ -472,7 +459,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         Stage2GrillCard.IsVisible = state == StudioUxState.CfdGrilling;
         EditGrillCard.IsVisible = activeEditGrill is not null && state is not (StudioUxState.Grilling or StudioUxState.CfdGrilling);
 
-        FlowViewport.IsLoading = state == StudioUxState.Running;
+        ShowPreviewProgress();
         FlowViewport.IsFlowStale = !IsLiveGpuActive && (state == StudioUxState.Stale ||
             (latestFlowBundle is not null &&
              controller?.Inspection is { } insp &&
@@ -573,6 +560,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool stale = controller?.Inspection is { } insp &&
                      !string.Equals(bundle.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
         FlowViewport.IsFlowStale = stale;
+        if (latestLocalEval is null) _ = WorkOutVerdictAsync();   // a result that arrives behind another view is judged too
         RebuildNarrative();
         SetUxState(stale ? StudioUxState.Stale : StudioUxState.Complete);
         RefreshAllSurfaces();
@@ -727,7 +715,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 !StudioBriefExtractor.RequestsExplicitNewWingReset(briefText))
                 return SessionReply(briefText, "explain", LastDecisionText(), sw);
             if (Regex.IsMatch(briefText, @"(?i)^(?:please\s+)?(?:analy[sz]e\b|grill me\b)"))
-                return AnalyzeCandidate(new StudioSlashCommand.Analyze(briefText, briefText), sw);
+                return await AnalyzeCandidateAsync(new StudioSlashCommand.Analyze(briefText, briefText), sw);
             if (UxState == StudioUxState.CfdGrilling)
                 return await HandleStage2AnswerAsync(briefText, sw);
             if (UxState == StudioUxState.Grilling)
@@ -918,9 +906,14 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (lowerVerb == "/verdict")
         {
-            EvaluateCurrentWingLocally();
-            RebuildNarrative();
             SetRightSurface(StudioRightSurface.Verdict);
+            var asked = QuestionNow?.Local;
+            var stands = WorkOutVerdictAsync();
+            bool fresh = !stands.IsCompleted;   // a run that ends draws the surface itself
+            var end = await stands;
+            if (end.Value is null || asked != QuestionNow?.Local)
+                return FailNaturalLanguageTurn(text, "STU-NO-EVAL", end.Value is null ? end.Reason : StudioVerdictWords.Replaced, showCfg: false);
+            if (!fresh || ActiveRightSurface != StudioRightSurface.Verdict) SetRightSurface(StudioRightSurface.Verdict);
             bool forceOffline = text.Contains("--offline", StringComparison.OrdinalIgnoreCase);
             bool forceAssistant = text.Contains("--assistant", StringComparison.OrdinalIgnoreCase);
             if (!forceOffline && (forceAssistant || IsGuidedByokReady()))
@@ -954,11 +947,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (parsed.Command is StudioSlashCommand.Audit audit)
             return ReadAudit(audit, sw);
         if (parsed.Command is StudioSlashCommand.Analyze analysis)
-            return AnalyzeCandidate(analysis, sw);
+            return await AnalyzeCandidateAsync(analysis, sw);
         if (parsed.Command is StudioSlashCommand.Grill)
         {
             if (activeWingBrief == null) SetUxState(StudioUxState.Grilling);
-            return AnalyzeCandidate(new StudioSlashCommand.Analyze(text), sw);
+            return await AnalyzeCandidateAsync(new StudioSlashCommand.Analyze(text), sw);
         }
         if (parsed.Command is StudioSlashCommand.Explain last && StudioExplainBuilder.ClassifyFocus(last.Topic) == StudioExplainFocus.LastDecision)
             return SessionReply(text, "explain", LastDecisionText(), sw);
@@ -986,7 +979,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             StudioSlashCommand.Solve solve => ExecuteSolveCommand(solve),
             StudioSlashCommand.Flow flow => ExecuteFlowCommand(flow),
             StudioSlashCommand.Visualize vis => await ExecuteVisualizeCommandAsync(vis),
-            StudioSlashCommand.Compare cmp => ExecuteCompareCommand(cmp),
+            StudioSlashCommand.Compare cmp => await ExecuteCompareCommandAsync(cmp),
             _ => new StudioCommandOutcome(false, false, "unknown", "Unsupported command.")
         };
 
@@ -1147,7 +1140,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 PersistFoilReqVersion(activeFoilReq);
         }
 
-        EvaluateCurrentWingLocally();
+        _ = WorkOutVerdictAsync();
         SetUxState(StudioUxState.Candidate);
         return new StudioCommandOutcome(
             true, true, "seed", receipt,
@@ -1416,7 +1409,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
     }
 
-    private StudioCommandOutcome ExecuteCompareCommand(StudioSlashCommand.Compare cmp)
+    private async Task<StudioCommandOutcome> ExecuteCompareCommandAsync(StudioSlashCommand.Compare cmp)
     {
         if (cmp.BaseRevision is not null && cmp.ComparedRevision is not null)
         {
@@ -1438,8 +1431,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             activeRevisionComparison = null;
         }
 
-        EvaluateCurrentWingLocally();
-        RebuildNarrative();
+        await WorkOutVerdictAsync();
         SetRightSurface(StudioRightSurface.Table);
         return new StudioCommandOutcome(
             true, false, "compare",
@@ -2248,7 +2240,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         return planOutcome;
     }
 
-    private async Task DeclineByokConsentAsync()
+    /// <summary>A prepared request holds the figures of one question. When that is no longer the one on the screen, it goes, and nothing of it is sent.</summary>
+    private bool DropOlderConsent()
+    {
+        if (pendingByokConsent?.Question is not { } asked || asked == QuestionNow) return false;
+        _ = DeclineByokConsentAsync(StudioVerdictWords.RequestIsOlder);
+        return true;
+    }
+
+    private async Task DeclineByokConsentAsync(string msg = "Cancelled assistant request before sending.")
     {
         if (pendingByokConsent is not { } pending)
             return;
@@ -2262,7 +2262,6 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (controller is not null)
             await controller.Assistant.RecordDeclinedAsync(pending.Call);
 
-        const string msg = "Cancelled assistant request before sending.";
         AppendStreamEntry("assistant-consent", pending.PromptLabel, msg);
         OnStatusReported?.Invoke(new StatusReport(msg));
         if (IsVisible)
@@ -2272,6 +2271,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     private async Task ConfirmByokConsentAsync()
     {
         if (isSubmittingCommand || pendingByokConsent is not { } pending || controller is null)
+            return;
+        if (DropOlderConsent())   // the last look before the send
             return;
 
         isSubmittingCommand = true;
@@ -2464,7 +2465,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     timeoutSeconds: null,
                     isNetworkCall: false,
                     showCancel: false);
-                await EvaluateCurrentWingLocallyOffThreadAsync();
+                await WorkOutVerdictAsync();
                 SetUxState(StudioUxState.Candidate);
 
                 var est = controller.Estimates;
@@ -2536,13 +2537,13 @@ public sealed partial class StudioWorkspaceView : UserControl
                     verdict.Call.Payload.PayloadSha256,
                     verdict.Ledger,
                     cancellation: busyCts.Token);
-                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal))
+                // An answer belongs to the question that it was asked for. A later one keeps its own words.
+                bool stillAsked = verdict.Question == QuestionNow;
+                if (string.Equals(reply.Mode, "assistant", StringComparison.Ordinal) && stillAsked)
                 {
                     string cleanProse = SanitizeUserText(reply.Text);
-                    string curHash = latestLocalEval?.SurfaceHash ?? "";
-                    assistantVerdictOverride = (curHash, cleanProse);
-                    if (latestNarrative is not null)
-                        latestNarrative = latestNarrative with { QualitativeAndQuantitativeSummary = cleanProse };
+                    assistantSummary = (verdict.Question!, cleanProse);
+                    RebuildNarrative();
                     RefreshVerdictSurface();
                     const string vMsg = "Updated assessment summary with grounded assistant explanation.";
                     AppendStreamEntry("assistant-verdict", verdict.PromptLabel, vMsg);
@@ -2551,7 +2552,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 }
                 else
                 {
-                    const string withheldMsg = "Assistant narrative reply was withheld or unavailable; kept deterministic assessment.";
+                    string withheldMsg = stillAsked ? "Assistant narrative reply was withheld or unavailable; kept deterministic assessment." : StudioVerdictWords.AnswerIsOlder;
                     AppendStreamEntry("refusal", verdict.PromptLabel, withheldMsg);
                     OnStatusReported?.Invoke(new StatusReport(withheldMsg, ReportKind.Warning));
                     OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "verdict", withheldMsg, RefusalCode: reply.ErrorCode ?? "AI-WITHHELD"));
@@ -2565,6 +2566,11 @@ public sealed partial class StudioWorkspaceView : UserControl
                     explainPending.Prepared,
                     explainPending.Call.Payload.PayloadSha256,
                     cancellation: busyCts.Token);
+                if (explainPending.Question != QuestionNow)
+                {
+                    FailNaturalLanguageTurn(explainPending.PromptLabel, "AI-BASE-DRIFT", StudioVerdictWords.AnswerIsOlder, showCfg: false);
+                    return;
+                }
                 string curHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? "";
                 string? hashTag = curHash.Length >= 8
                     ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {curHash[..8]}"
@@ -2823,17 +2829,20 @@ public sealed partial class StudioWorkspaceView : UserControl
             return emptyFail;
         }
 
-        EvaluateCurrentWingLocally();
+        // Only the assistant reads the verdict; the program's own explanation answers at once.
+        if (!explain.ForceOffline && IsGuidedByokReady()) await WorkOutWholeVerdictAsync();
+        if (controller?.Inspection is null) return new StudioCommandOutcome(false, false, "explain", "The hydrofoil was closed.", RefusalCode: "DOC-EMPTY");
         var snap = controller.ActiveSession.Snapshot();
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var report = StudioExplainBuilder.BuildFromBytes(
             snap.Source,
             explain.Topic,
-            activeFoilReq,
+            BriefAsTyped,
             revLabel);
 
         if (!explain.ForceOffline && IsGuidedByokReady())
         {
+            var asked = QuestionNow;
             var flow = ActiveFreshFlowBundle();
             var ledger = StudioOrchestrator.BuildExplainLedger(report, latestLocalEval, flow, ShownProof());
             var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
@@ -2858,6 +2867,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 StopStudioBusy();
             }
 
+            if (asked != QuestionNow)
+                return FailNaturalLanguageTurn(displayCommand, "AI-BASE-DRIFT", StudioVerdictWords.RequestIsOlder, showCfg: false);
             if (prepared.Guided?.Call is { } call)
             {
                 if (pendingByokConsent is not null)
@@ -2865,7 +2876,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
                 string offlineCmd = BuildOfflineExplainCommand(explain.Topic);
                 ShowByokConsentCard(
-                    new PendingStudioByokConsent.ExplainQuestion(displayCommand, report, prepared, call, offlineCmd),
+                    new PendingStudioByokConsent.ExplainQuestion(displayCommand, report, prepared, call, offlineCmd) { Question = asked },
                     "Review redacted design explanation request before sending once.");
                 const string consentMsg = "Prepared redacted design explanation request. Confirm Send or click Show offline /explain.";
                 AppendStreamEntry("assistant-consent", displayCommand, consentMsg);
@@ -2923,14 +2934,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (!controller.Assistant.HasApiKey)
             return FailNaturalLanguageTurn(commandLabel, "ASSISTANT-NO-KEY", "Configure an assistant key to request an optional narrative rewrite.", showCfg: true);
 
-        EvaluateCurrentWingLocally();
-        if (latestLocalEval is null)
-            return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", "Local wing evaluation is unavailable.", showCfg: false);
+        var end = await WorkOutWholeVerdictAsync();
+        if (latestLocalEval is null || controller is null)
+            return FailNaturalLanguageTurn(commandLabel, "STU-NO-EVAL", end.Value is null ? end.Reason : StudioVerdictWords.Replaced, showCfg: false);
 
         string revLabel = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow));
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, BriefAsTyped, revLabel, LocalAtFlow(flow), DisplayUnits);
         var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, ShownProof());
+        var asked = QuestionNow;
         var orchestrator = new StudioOrchestrator(controller.AssistantComponent.Guided);
         StudioNarrativePrepared prepared;
         StartStudioBusy(
@@ -2949,6 +2961,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             StopStudioBusy();
         }
 
+        if (asked != QuestionNow)
+            return FailNaturalLanguageTurn(commandLabel, "AI-BASE-DRIFT", StudioVerdictWords.RequestIsOlder, showCfg: false);
         if (prepared.Guided?.Call is not { } call)
         {
             string blockMsg = prepared.Guided?.Blocked?.Message ?? "Assistant model is not evaluated or eligible yet.";
@@ -2957,7 +2971,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         ShowByokConsentCard(
-            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call),
+            new PendingStudioByokConsent.VerdictNarrative(commandLabel, input, ledger, prepared, call) { Question = asked },
             "Review redacted assessment summary request before sending once.");
         const string msg = "Prepared redacted verdict explanation request. Confirm Send in the left stream.";
         AppendStreamEntry("assistant-consent", commandLabel, msg);
@@ -3170,166 +3184,30 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     // ---------------------------------------------------------------- local evaluation & narrative
 
-    private void ScheduleLocalEvaluation(string expectedSurfaceHash)
-    {
-        if (controller?.Inspection is null) return;
-        byte[] sourceBytes;
-        string acceptedId;
-        try
-        {
-            var snap = controller.ActiveSession.Snapshot();
-            sourceBytes = snap.Source;
-            acceptedId = snap.AcceptedId;
-        }
-        catch (ContractError)
-        {
-            return;
-        }
-
-        var brief = activeFoilReq;
-        long gen = Interlocked.Increment(ref localEvalGeneration);
-        _ = Task.Run(() =>
-        {
-            var req = new StudioLocalRequest(sourceBytes, acceptedId, 12.86, 2.5, 1026.02)
-            {
-                FoilReq = brief,
-                DepthRefMeters = 0.45
-            };
-            try
-            {
-                var eval = StudioOrchestrator.EvaluateLocal(req);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (Volatile.Read(ref localEvalGeneration) != gen) return;
-                    if (!string.Equals(controller?.Inspection?.Authored.Binding.SurfaceHash, expectedSurfaceHash, StringComparison.Ordinal)) return;
-                    if (localEvalCache.Count >= 64)
-                        localEvalCache.Clear();
-                    localEvalCache[expectedSurfaceHash] = eval;
-                    latestLocalEval = eval;
-                    if (eval.Stiffness is not null)
-                        FlowViewport.StiffnessGhost = eval.Stiffness;
-                    RebuildNarrative();
-                    RefreshAllSurfaces();
-                }, DispatcherPriority.Background);
-            }
-            catch (ContractError)
-            {
-                // Keep UI responsive; explicit Re-evaluate surfaces any contract error.
-            }
-        });
-    }
-
-    private async Task EvaluateCurrentWingLocallyOffThreadAsync()
-    {
-        if (controller?.Inspection is null)
-        {
-            latestLocalEval = null;
-            latestNarrative = null;
-            return;
-        }
-
-        string surfaceHash = controller.Inspection.Authored.Binding.SurfaceHash ?? "";
-        if (localEvalCache.TryGetValue(surfaceHash, out var cached))
-        {
-            latestLocalEval = cached;
-            if (cached.Stiffness is not null)
-                FlowViewport.StiffnessGhost = cached.Stiffness;
-            RebuildNarrative();
-            return;
-        }
-
-        try
-        {
-            var snap = controller.ActiveSession.Snapshot();
-            var brief = activeFoilReq;
-            var eval = await Task.Run(() =>
-            {
-                var req = new StudioLocalRequest(snap.Source, snap.AcceptedId, 12.86, 2.5, 1026.02)
-                {
-                    FoilReq = brief,
-                    DepthRefMeters = 0.45
-                };
-                return StudioOrchestrator.EvaluateLocal(req);
-            });
-            if (localEvalCache.Count >= 64)
-                localEvalCache.Clear();
-            localEvalCache[eval.SurfaceHash] = eval;
-            latestLocalEval = eval;
-            if (eval.Stiffness is not null)
-                FlowViewport.StiffnessGhost = eval.Stiffness;
-            RebuildNarrative();
-        }
-        catch (ContractError ex)
-        {
-            SetUxState(StudioUxState.Error, ex.Reason ?? ex.Message);
-        }
-    }
-
-    private void EvaluateCurrentWingLocally()
-    {
-        if (controller?.Inspection is null)
-        {
-            latestLocalEval = null;
-            latestNarrative = null;
-            return;
-        }
-
-        string surfaceHash = controller.Inspection.Authored.Binding.SurfaceHash ?? "";
-        if (localEvalCache.TryGetValue(surfaceHash, out var cached))
-        {
-            latestLocalEval = cached;
-            if (cached.Stiffness is not null)
-                FlowViewport.StiffnessGhost = cached.Stiffness;
-            RebuildNarrative();
-            return;
-        }
-
-        try
-        {
-            var snap = controller.ActiveSession.Snapshot();
-            double speedMps = 12.86; // 25 kn default cruise evaluation point
-            double alphaDeg = 2.5;
-            double rho = 1026.02;
-            var req = new StudioLocalRequest(snap.Source, snap.AcceptedId, speedMps, alphaDeg, rho)
-            {
-                FoilReq = activeFoilReq,
-                DepthRefMeters = 0.45
-            };
-            latestLocalEval = StudioOrchestrator.EvaluateLocal(req);
-            if (localEvalCache.Count >= 64)
-                localEvalCache.Clear();
-            localEvalCache[latestLocalEval.SurfaceHash] = latestLocalEval;
-            if (latestLocalEval.Stiffness is not null)
-                FlowViewport.StiffnessGhost = latestLocalEval.Stiffness;
-            RebuildNarrative();
-        }
-        catch (ContractError ex)
-        {
-            SetUxState(StudioUxState.Error, ex.Reason ?? ex.Message);
-        }
-    }
-
     private void RebuildNarrative()
     {
-        if (latestLocalEval is null)
+        if (latestLocalEval is not { } local || QuestionNow is not { } asked)
         {
-            latestNarrative = null;
+            narrated = null;
             return;
         }
 
         string revLabel = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
         var flow = ActiveFreshFlowBundle();
-        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, activeFoilReq, revLabel, LocalAtFlow(flow));
+        var input = StudioOrchestrator.BuildNarrativeInput(latestLocalEval, flow, BriefAsTyped, revLabel, LocalAtFlow(flow), DisplayUnits);
+        // Beside a 3D result the local side is taken at the point of that run. Until it is there, and when it never comes, the row says so.
+        if (flow is not null && input is { LocalGlideLd: null, LocalDragNotAssessed: null })
+            input = input with { LocalDragNotAssessed = IsEstimatingAtFlow ? StudioVerdictWords.WorkingOut : "not computed" };
         var built = StudioNarrativeBuilder.BuildNarrative(input);
-        if (assistantVerdictOverride is { } over &&
-            string.Equals(over.SurfaceHash, latestLocalEval.SurfaceHash, StringComparison.Ordinal))
-        {
-            built = built with { QualitativeAndQuantitativeSummary = over.Summary };
-        }
-        latestNarrative = built;
+        if (assistantSummary is { } over && over.Question == asked)
+            built = built with { QualitativeAndQuantitativeSummary = over.Text };
+        narrated = (asked, local, DisplayUnits, controller?.CurrentRevisionOrdinal ?? 0, built);
     }
 
-    private (string FlowHash, StudioLocalEvaluation? Estimate)? localAtFlow;
+    private (string FlowHash, bool Done, StudioLocalEvaluation? Estimate)? localAtFlow;
+
+    /// <summary>True until the local estimate at the point of the shown 3D run is there.</summary>
+    internal bool IsEstimatingAtFlow => localAtFlow is { Done: false };
 
     /// <summary>The local estimate at the shown flow's own point. The first ask starts it and answers null; the verdict is written again when it is there.</summary>
     private StudioLocalEvaluation? LocalAtFlow(FlowArtifactBundle? flow)
@@ -3339,24 +3217,19 @@ public sealed partial class StudioWorkspaceView : UserControl
         byte[] source;
         try { source = controller.ActiveSession.Snapshot().Source; }
         catch (ContractError) { return null; }   // an earlier estimate came back after the foil was closed
-        localAtFlow = (flow.ContentHash, null);
+        localAtFlow = (flow.ContentHash, false, null);
         _ = Task.Run(() =>
         {
-            try
+            StudioLocalEvaluation? estimate = null;
+            try { estimate = StudioOrchestrator.EvaluateAt(source, flow.Provenance); }
+            catch (Exception) { }   // the verdict then says beside the 3D result that there is no local one; no error may leave it at "working out"
+            Dispatcher.UIThread.Post(() =>
             {
-                var estimate = StudioOrchestrator.EvaluateAt(source, flow.Provenance);
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (localAtFlow?.FlowHash != flow.ContentHash) return;
-                    localAtFlow = (flow.ContentHash, estimate);
-                    RebuildNarrative();
-                    RefreshAllSurfaces();
-                }, DispatcherPriority.Background);
-            }
-            catch (ContractError)
-            {
-                // The verdict then shows the 3D result without a local one beside it.
-            }
+                if (localAtFlow?.FlowHash != flow.ContentHash) return;
+                localAtFlow = (flow.ContentHash, true, estimate);
+                RebuildNarrative();
+                RefreshAllSurfaces();
+            }, DispatcherPriority.Background);
         });
         return null;
     }
@@ -3408,18 +3281,17 @@ public sealed partial class StudioWorkspaceView : UserControl
             var facts = (existing?.ProofFacts ?? []).ToList();
             if (mutatedGeometry && snap != null && controller.Inspection != null)
             {
-                // Item 29: P2 is met only once sizing ran for this revision; the local estimate (with its sizing) is taken first.
-                if (latestLocalEval?.SurfaceHash != snap.SurfaceHash) EvaluateCurrentWingLocally();
-                var (p2, p2Summary) = StudioGateRules.P2(controller.Inspection.Geometry.Status == GeometryStatus.Certified,
-                    latestLocalEval is { Stiffness: not null } sized && sized.SurfaceHash == snap.SurfaceHash);
-                facts.Add(new StudioProofGateFact(
-                    Guid.NewGuid().ToString("D"),
-                    StudioProofGateIds.P2,
-                    p2,
-                    now,
-                    p2Summary,
-                    AcceptedId: snap.AcceptedId,
-                    SurfaceHash: snap.SurfaceHash));
+                // Item 29: P2 is met only once sizing ran for this revision. The sizing comes with the local verdict, off the UI thread.
+                if (latestLocalEval?.SurfaceHash == snap.SurfaceHash)
+                {
+                    var (p2, p2Summary) = StudioGateRules.P2(controller.Inspection.Geometry.Status == GeometryStatus.Certified, latestLocalEval.Stiffness is not null);
+                    facts.Add(new StudioProofGateFact(Guid.NewGuid().ToString("D"), StudioProofGateIds.P2, p2, now, p2Summary, AcceptedId: snap.AcceptedId, SurfaceHash: snap.SurfaceHash));
+                }
+                else
+                {
+                    sizingWaits = (snap.AcceptedId!, snap.SurfaceHash!);
+                    _ = WorkOutVerdictAsync();
+                }
             }
             if (gates is not null) facts.AddRange(gates);
             if (facts.Count > StudioRecords.MaxProofFacts)
@@ -3572,7 +3444,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         ReEvaluateButton.Click += (_, _) =>
         {
-            EvaluateCurrentWingLocally();
+            _ = WorkOutVerdictAsync();
             SetUxState(StudioUxState.Candidate);
             RefreshAllSurfaces();
             OnStatusReported?.Invoke(new StatusReport("Local evaluation refreshed for the active wing revision."));
@@ -3580,7 +3452,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         RetryBannerButton.Click += (_, _) =>
         {
             FlowViewport.RetryRender();
-            EvaluateCurrentWingLocally();
+            _ = WorkOutVerdictAsync();
             SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
             RefreshAllSurfaces();
         };
@@ -5228,90 +5100,33 @@ public sealed partial class StudioWorkspaceView : UserControl
         FlowViewport.ShowSlicePlane = slicePlane;
     }
 
-    private void RefreshLocalFlowPreview()
-    {
-        if (controller?.Inspection is not { } inspection)
-        {
-            if (FlowViewport.Bundle is { IsLocalSynthesis: true })
-            {
-                FlowViewport.Bundle = null;
-                FlowViewport.IsFlowStale = false;
-            }
-            return;
-        }
-
-        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight || reviewSurface is not null)
-            return;
-
-        if (latestFlowBundle is not null || FlowViewport.Bundle is { IsLocalSynthesis: false })
-            return;
-
-        string currentSurfaceHash = inspection.Authored.Binding.SurfaceHash ?? "";
-        if (string.IsNullOrEmpty(currentSurfaceHash))
-            return;
-
-        if (string.Equals(suppressedLocalPreviewSurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-            return;
-
-        if (FlowViewport.Bundle is { IsLocalSynthesis: true } existing &&
-            string.Equals(existing.Provenance.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-            return;
-
-        try
-        {
-            var snapshot = controller.ActiveSession.Snapshot();
-            if (snapshot.Source is not { Length: > 0 } || string.IsNullOrEmpty(snapshot.SurfaceHash))
-                return;
-
-            double speedKn = 16.0;
-            double alphaDeg = 3.5;
-            double? loadN = null;
-            double depthM = 0.45;
-
-            if (StandingWingBrief is { } wb)
-            {
-                if (wb.OperatingTargets.Count > 0)
-                    speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
-                loadN = wb.LoadN;
-                depthM = wb.DepthM;
-            }
-            else if (latestLocalEval is { } local &&
-                     string.Equals(local.SurfaceHash, snapshot.SurfaceHash, StringComparison.Ordinal))
-            {
-                speedKn = local.SpeedMps / DisciplinePresets.KnotsToMps;
-                alphaDeg = local.AlphaDeg;
-            }
-
-            FlowViewport.Bundle = LocalFlowBundleSynthesizer.Synthesize(
-                snapshot.Source,
-                snapshot.AcceptedId,
-                snapshot.SurfaceHash,
-                speedKnots: speedKn,
-                alphaDeg: alphaDeg,
-                targetLoadNewtons: loadN,
-                depthRefMeters: depthM);
-            FlowViewport.IsFlowStale = false;
-        }
-        catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException)
-        {
-            // Keep CandidateSurface 3D mesh fallback when transient geometry cannot be synthesized.
-        }
-    }
-
     private void RefreshAllSurfaces()
     {
+        KeepVerdictCurrent();
+        DropOlderConsent();
         RefreshLocalFlowPreview();
         RefreshPerformanceCurve();
-        var shownProof = ShownProof();
-        ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
-        ShowProofTip(shownProof);
-        RefreshSetupStaleBand(shownProof);
+        RefreshProof();
         UpdatePromptChrome();
         UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         UpdateSliceCardReadout(FlowViewport.SliceEta);
         if (Stage1GrillCard.IsVisible) RefreshStage1GrillCard();
         if (Stage2GrillCard.IsVisible) RefreshStage2GrillCard();
         if (EditGrillCard.IsVisible) RefreshEditGrillCard();
+        RefreshActiveSurface();
+        drawn = (QuestionNow, latestLocalEval);
+    }
+
+    private void RefreshProof()
+    {
+        var shownProof = ShownProof();
+        ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
+        ShowProofTip(shownProof);
+        RefreshSetupStaleBand(shownProof);
+    }
+
+    private void RefreshActiveSurface()
+    {
         if (ActiveRightSurface == StudioRightSurface.Table) RefreshTableSurface();
         if (ActiveRightSurface == StudioRightSurface.Verdict) RefreshVerdictSurface();
     }
@@ -5486,8 +5301,9 @@ public sealed partial class StudioWorkspaceView : UserControl
     private IReadOnlyList<SolvedPoint> solvedPoints = [];
 
     /// <summary>A point while it solves: what its strip says, its live monitor, and the flow shown before it.</summary>
-    private sealed class PointRun(string label, FlowArtifactBundle? flowBefore)
+    private sealed class PointRun(string label, FlowArtifactBundle? flowBefore, StudioVerdictQuestion? asked)
     {
+        public StudioVerdictQuestion? Asked { get; } = asked;
         public string Label { get; } = label;
         public FlowArtifactBundle? FlowBefore { get; } = flowBefore;
         public Stopwatch Clock { get; } = Stopwatch.StartNew();
@@ -5529,7 +5345,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private PointRun StartPoint(StudioSolvePlan plan, int index, CancellationToken stopped)
     {
-        var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle);
+        var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle, QuestionNow);
         if (FlowViewport.Bundle is { IsLocalSynthesis: true })
             FlowViewport.Bundle = latestFlowBundle;
         RunIterationText.Text = point.Label;
@@ -5625,7 +5441,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         string command = plan.Experiment ? StudioSolvePlan.ExperimentCommand : "/solve";
         AppendStreamEntry(kind, command, receipt, result.RunId?[..8]);
         PersistTurnToEnvelope(kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, result.RunId, SolveGates(plan, solved, WingShapeRule.Flagged(result.Outcome?.Run.ShapeDeviation)), simReqId);
-        RecordDecision("solve", kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, solvedPlan: plan);
+        RecordDecision("solve", kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, solvedPlan: plan, asked: point.Asked);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt, report));
         return solved.Count == result.Index + 1;
@@ -6471,7 +6287,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshTableSurface()
     {
-        TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(activeFoilReq);
+        TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(BriefAsTyped);
         // 1. Active Slice Station Readings (prefer solved 3D OpenFOAM RANS when fresh on active revision; otherwise badge Live GPU preview explicitly per E10)
         TableSliceRows.Children.Clear();
         var freshOpenFoam = ActiveFreshFlowBundle();
@@ -6563,15 +6379,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                 AddKeyValueRow(TableComparisonRows, row.GoalName, GoalRowText(row));
             }
         }
-        else if (latestLocalEval is { } loc)
-        {
-            AddKeyValueRow(TableComparisonRows, "Local lift coefficient Cl", string.Create(CultureInfo.InvariantCulture, $"{loc.Cl:0.000} ({StudioOrchestrator.LocalPoint(loc)})"));
-            AddKeyValueRow(TableComparisonRows, "Local glide ratio L/D", (loc.GlideLd is { } ld ? string.Create(CultureInfo.InvariantCulture, $"{ld:0.0}") : loc.DragNotAssessed ?? "Pending") + $" ({StudioOrchestrator.LocalPoint(loc)})");
-            AddKeyValueRow(TableComparisonRows, "3D CFD result", "Not run yet");
-        }
         else
         {
-            TableComparisonRows.Children.Add(new TextBlock { Text = "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
+            TableComparisonRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : FailureNow ?? "Open or seed a hydrofoil to compare local and 3D CFD estimates.", Classes = { "pnl-note" } });
         }
 
         // 4. Stiffness Sizing Rows (Ruling 329 D1 disclosure always shown above)
@@ -6589,7 +6399,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else
         {
-            TableStiffnessRows.Children.Add(new TextBlock { Text = "No stiffness sizing result calculated yet.", Classes = { "pnl-note" } });
+            TableStiffnessRows.Children.Add(new TextBlock { Text = IsWorkingOutVerdict ? StudioVerdictWords.WorkingOut : "No stiffness sizing result calculated yet.", Classes = { "pnl-note" } });
         }
 
         // 5. Item 28's revision compare, then item 16's plotted values (the compare is one of the plots).
@@ -6599,10 +6409,11 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void RefreshVerdictSurface()
     {
         RefreshRevisionScorecard();
+        RefreshVerdictWords();
         if (latestNarrative is null)
         {
-            VerdictIntentText.Text = "Open or seed a hydrofoil to generate an assessment.";
-            VerdictSummaryText.Text = "No evaluation data available yet.";
+            VerdictIntentText.Text = IsWorkingOutVerdict ? "" : FailureNow ?? "Open or seed a hydrofoil to generate an assessment.";
+            VerdictSummaryText.Text = IsWorkingOutVerdict ? "" : "No evaluation data available yet.";
             VerdictGoalRows.Children.Clear();
             VerdictActionsPanel.Children.Clear();
             return;
@@ -6644,7 +6455,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             metricsText.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
             stack.Children.Add(metricsText);
 
-            stack.Children.Add(new TextBlock { Text = row.QualitativeAssessment, Classes = { "pnl-note" } });
+            foreach (string line in row.Notes.Prepend(row.QualitativeAssessment))
+                stack.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, Classes = { "pnl-note" } });
             card.Child = stack;
             VerdictGoalRows.Children.Add(card);
         }
@@ -6749,6 +6561,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         string? OfflineFallbackLabel = null,
         StudioEditExecutionPlan? OfflineEditPlan = null)
     {
+        /// <summary>The question whose figures the request holds; null when it holds none.</summary>
+        public StudioVerdictQuestion? Question { get; init; }
+
         public sealed record InitialDecomp(
             string BriefText,
             PreparedAssistantCall Call,

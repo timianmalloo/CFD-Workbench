@@ -890,6 +890,13 @@ public sealed partial class StudioWorkspaceView
                         RefusalCode: "STU-SOLVE-BUSY");
                 }
 
+                // The view starts at the angle of the verdict, so it waits for it, unless the command names its own.
+                if (!IsLiveGpuActive && (vis.SpeedKnots is null || vis.AlphaDeg is null) && latestLocalEval is null)
+                {
+                    await WorkOutVerdictAsync();
+                    if (controller?.Inspection is null || IsSolveRunning) { SyncLiveGpuControls(); return new StudioCommandOutcome(false, false, "visualize", "Live GPU fluid exploration was stopped while starting.", RefusalCode: "STU-LIVE-CANCELLED"); }
+                }
+
                 SetRightSurface(StudioRightSurface.Flow3D);
                 if (vis.SliceEta is { } requestedEta)
                     SetSliceEta(requestedEta);
@@ -1016,7 +1023,7 @@ public sealed partial class StudioWorkspaceView
         }
     }
 
-    private (double SpeedKnots, double AlphaDeg) ResolveInitialLiveOperatingPoint(
+    internal (double SpeedKnots, double AlphaDeg) ResolveInitialLiveOperatingPoint(
         string currentSurfaceHash,
         double? explicitSpeedKnots,
         double? explicitAlphaDeg)
@@ -1030,41 +1037,23 @@ public sealed partial class StudioWorkspaceView
             speedKn = flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps;
             alphaDeg = flow.Provenance.AlphaDeg;
         }
+        else if (latestLocalEval is { } verdict)
+        {
+            // The speed and the angle of one point: that of the verdict.
+            (speedKn, alphaDeg) = (verdict.SpeedMps / DisciplinePresets.KnotsToMps, verdict.AlphaDeg);
+        }
         else if (StandingWingBrief is { OperatingTargets.Count: > 0 } wb)
         {
             speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
-            if (latestLocalEval is { } wEval && string.Equals(wEval.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-                alphaDeg = wEval.AlphaDeg;
         }
-        else
+        else if (BriefAsTyped is { } req)
         {
-            bool seededSpeedFromBrief = false;
-            if (activeFoilReq is { } req)
-            {
-                var speedObj = req.FindObjective("cruise_speed")
-                               ?? req.FindObjective("top_speed")
-                               ?? req.FindObjective("cavitation_ceiling")
-                               ?? req.FindObjective("takeoff_speed");
-                if (speedObj?.Quantity is { } qty && double.IsFinite(qty.Value) && qty.Value > 0)
-                {
-                    double candidateKn = string.Equals(qty.Unit, "m/s", StringComparison.OrdinalIgnoreCase)
-                        ? qty.Value / DisciplinePresets.KnotsToMps
-                        : qty.Value;
-                    if (candidateKn is >= 4.0 and <= 45.0)
-                    {
-                        speedKn = candidateKn;
-                        seededSpeedFromBrief = true;
-                    }
-                }
-            }
-
-            if (latestLocalEval is { } local &&
-                string.Equals(local.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
-            {
-                if (!seededSpeedFromBrief)
-                    speedKn = local.SpeedMps / DisciplinePresets.KnotsToMps;
-                alphaDeg = local.AlphaDeg;
-            }
+            var speedObj = req.FindObjective("cruise_speed")
+                           ?? req.FindObjective("top_speed")
+                           ?? req.FindObjective("cavitation_ceiling")
+                           ?? req.FindObjective("takeoff_speed");
+            if (speedObj?.Quantity is { Value: > 0 } qty && qty.TryToKnots(out double candidateKn) && candidateKn is >= 4.0 and <= 45.0)
+                speedKn = candidateKn;
         }
 
         if (explicitSpeedKnots is { } s && double.IsFinite(s))

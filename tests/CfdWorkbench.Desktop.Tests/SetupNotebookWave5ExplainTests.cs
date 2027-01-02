@@ -203,7 +203,7 @@ public static class SetupNotebookWave5ExplainTests
             string all = string.Join("\n", drawn);
             Require(!drawn.Contains("Pass"), "A row of a wing that cannot take off reads Pass: " + all);
             foreach (string words in new[] { "CL 1.290, beyond the lift method, which ends at 1.0, needed to carry 1226 N at 10.0 kn (assumed: 15 kg of gear)", "CL needed <= 0.95", "<= 840.0 mm (default)",
-                "Wing-only L/D 24.6 at 15.0 kn; not trimmed, the lift is 0.70 times the load", "Takeoff speed estimate (assumes a lift coefficient of 0.88, the same for every wing: this row compares area and load only)", "<= 10.0 kn" })
+                "Wing-only L/D 24.6 at 15.0 kn; not trimmed, the lift is 0.70 times the load", "Lowest speed (load 1079 N)", "<= 10.0 kn" })
                 Require(drawn.Contains(words), $"Missing '{words}' in: {all}");
             Require(drawn.Count(t => t == "No target stated") == 3, "The glide clause, the taper row and the L/D row name no target: " + all);
             Require(!all.Contains("\u0394Takeoff", StringComparison.Ordinal), "The comparison shows the difference of two goals as a takeoff change: " + all);
@@ -228,10 +228,9 @@ public static class SetupNotebookWave5ExplainTests
 
     private static void CheckCandidateTakeoff()
     {
-        double? small = NotebookWorkspaceView.SnapshotFromCandidate(StoredCandidate(0.07, 19), 980.665, null).TakeoffSpeedKnots;
-        double? large = NotebookWorkspaceView.SnapshotFromCandidate(StoredCandidate(0.14, 19), 980.665, null).TakeoffSpeedKnots;
-        Require(small / large is { } ratio && Math.Abs(ratio - Math.Sqrt(2)) < 1e-9, $"Twice the area has the same takeoff speed: {small} and {large} kn");
-        Require(NotebookWorkspaceView.SnapshotFromCandidate(StoredCandidate(0.07, 19), null, null).TakeoffSpeedKnots is null, "A takeoff speed without a load");
+        // The notebook takes no speed from the area alone. Until it asks the one function, the row says that there is none.
+        var snapshot = NotebookWorkspaceView.SnapshotFromCandidate(StoredCandidate(0.07, 19), null);
+        Require(snapshot is { TakeoffSpeedKnots: null, LowestSpeedNotComputed: "Not computed in the notebook" }, $"{snapshot.TakeoffSpeedKnots} kn, {snapshot.LowestSpeedNotComputed}");
     }
 
     private static void CheckCandidateBand()
@@ -273,7 +272,7 @@ public static class SetupNotebookWave5ExplainTests
     {
         const string words = "Not assessed: it left out the induced drag";
         var candidate = StoredCandidate(0.07, 19, old: true);
-        Require(NotebookWorkspaceView.SnapshotFromCandidate(candidate, 980.665, null) is { CruiseGlideLd: null, CruiseGlideNotAssessed: words }, "The goal row reads the old L/D");
+        Require(NotebookWorkspaceView.SnapshotFromCandidate(candidate, null) is { CruiseGlideLd: null, CruiseGlideNotAssessed: words }, "The goal row reads the old L/D");
         var brief = FoilReqParser.Parse("""foilreq "1.0" { brief { discipline: wingfoil-surf; skill: advanced; } rider { mass: 85 kg @stated; } water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; } envelope { max_span: <= 840 mm hard @stated; } }""").Document!;
         var requirement = NotebookRecords.CreateRequirementVersion(brief, "v1");
         var answer = new NotebookTurnRecord("t", DateTimeOffset.UnixEpoch, "ai-translation", requirement.ReqVersionId, candidate.CandidateId, ["The wing glides at 20.0."]);
