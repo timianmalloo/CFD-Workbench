@@ -237,7 +237,7 @@ public sealed class OfflineWingStrategist
             tipChord = ownTip ? taper * rootChord : Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
             seeded = Emit();
         }
-        var gaveWay = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0));
+        var gaveWay = WingLimits.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0));
         var chunks = WingReportModels.ChunkBytes(seeded.FoilDslBytes);
         string candidateId = Identity.Blake3(Encoding.UTF8.GetBytes($"{slug}:{seeded.SourceBlake3}"))[..16];
 

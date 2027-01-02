@@ -559,8 +559,9 @@ internal sealed class CouncilConvergenceCard : Border
         WingCouncilReport report,
         CouncilReportProjection projection,
         Action<string> onPromoteSlug,
-        Action onRerun, UnitPreferences? units = null)
+        Action onRerun, UnitPreferences? units = null, WingGoalSeekReport? against = null)
     {
+        this.against = against;
         displayUnits = units ?? UnitPreferences.RiderDefault();
         Projection = projection;
         Name = "CouncilConvergenceCard";
@@ -659,6 +660,8 @@ internal sealed class CouncilConvergenceCard : Border
                     ReadOnlyText("CouncilDraftSource", "FoilDSL draft", answer.FoilDsl) });
         }
 
+        if (against?.Candidates.Any(c => c.CouncilDraft) == true) root.Children.Add(Note(StudioCopy.DraftsInTheTable, bold: true));
+
         // Terminal outcome notice for non-converged states
         if (projection.Outcome == "cancelled")
         {
@@ -749,7 +752,7 @@ internal sealed class CouncilConvergenceCard : Border
 
         // Next steps & actions
         var actionsWrap = new WrapPanel { Classes = { "toolbar-wrap" } };
-        if (projection.Pick is { IsOffered: true } p)
+        if (projection.Pick is { } p && MayPromote(p))
         {
             root.Children.Add(Note($"Next: /wing promote {p.Slug} \u00B7 then /solve to check this wing in 3D"));
             PromotePickButton = new Button
@@ -764,7 +767,7 @@ internal sealed class CouncilConvergenceCard : Border
             actionsWrap.Children.Add(PromotePickButton);
         }
 
-        if (projection.RunnerUp is { IsOffered: true } ru)
+        if (projection.RunnerUp is { } ru && MayPromote(ru))
         {
             PromoteRunnerUpButton = new Button
             {
@@ -796,6 +799,14 @@ internal sealed class CouncilConvergenceCard : Border
         root.Children.Add(NextActions);
         Child = root;
     }
+
+    private readonly WingGoalSeekReport? against;
+
+    /// <summary>The wing of the table with this name, with what it misses of the brief.</summary>
+    private WingGoalSeekCandidateResult? Judged(string slug) => against?.Candidates.FirstOrDefault(c => c.CandidateSlug == slug);
+
+    /// <summary>A wing outside a stated limit gets no button (FR-358).</summary>
+    private bool MayPromote(CouncilCandidateView wing) => wing.IsOffered && Judged(wing.Slug) is not { Misses: 2 };
 
     internal void SetCurrent(bool isCurrent)
     {
@@ -837,6 +848,11 @@ internal sealed class CouncilConvergenceCard : Border
         metricsBlock.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
         stack.Children.Add(metricsBlock);
 
+        if (Judged(c.Slug) is { } judged)
+        {
+            foreach (string line in StudioWorkspaceView.LimitLines(judged.GaveWay, judged.Holds, judged.TipStaysSharp, against!.Brief.StatedLimits)) stack.Children.Add(Note(line));
+            if (judged.Misses == 2) stack.Children.Add(Note(StudioCopy.WingPromoteOutside, bold: true));
+        }
         stack.Children.Add(Note(StudioCopy.CouncilAttributionLine(c.Attribution, c.ReviewedBy), "MutedBrush"));
         stack.Children.Add(Note(StudioCopy.CouncilLowOrderCaveat, "MutedBrush"));
 

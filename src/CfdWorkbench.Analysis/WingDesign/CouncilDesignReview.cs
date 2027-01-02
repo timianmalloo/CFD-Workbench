@@ -27,7 +27,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         {
             if (Withheld) return "Source withheld by the privacy check. No assessment.";
             if (Geometry is not { } g) return "Commentary only. No source supplied.";
-            if (!g.Certified) return $"Draft failed the local geometry check ({g.Status})" + (g.Fault is { } fault ? (fault.Line is null ? ": " : " at ") + fault.Text : ".") + " No performance assessment.";
+            if (!g.Certified) return $"Draft failed the local geometry check ({g.Status})" + (g.Fault is { } fault ? (fault.Line is null ? ": " : " at ") + fault.Text : ".") + " It was not measured.";
             static string Millimetres(double? value) => value is { } v
                 ? (v * 1000).ToString("0.####", CultureInfo.InvariantCulture) + " mm" : "unassessed";
             string Chord(double? v) => v.HasValue && g.RootChordMeters is > 0
@@ -37,7 +37,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
                 $"Flat tip edge {Chord(g.FlatTipEdgeMeters)}. Leading radius {Millimetres(g.LeadingRadiusMeters)}. " +
                 $"Trailing radius {Millimetres(g.TrailingRadiusMeters)}. " +
                 (g.OutlineProjectionVerified ? "Rounded outline sampled on both surfaces." : "Rounded outline projection unverified.") +
-                " Performance unassessed. No independent clearance.";
+                " This check reads the geometry only. No independent clearance.";
         }
     }
 
@@ -73,7 +73,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         {
             lines.Add("Workbench sends your words separately from the shared packet and instructions. Later rounds share " +
                 "blind answers, drafts and local checks. Each model can explain its reasoning and propose a complete " +
-                "FoilDSL design. This review checks geometry only. It cannot apply a design or start a solve.");
+                "FoilDSL design. The review applies no design and starts no solve. After it, Studio measures each draft against your brief on this computer, as an estimate, and you choose whether to apply one.");
             lines.Add("The answer and the draft of each model go to the other providers in this council. " +
                 "The terms of each provider govern what it keeps.");
             lines.Add("Names of people, e-mail addresses and phone numbers that you type are not removed.");

@@ -3930,6 +3930,7 @@ public static class StudioDesktopTests
                 WaitIdle(controller, studio);
             }
             WaitForCondition(() => consentCard.IsVisible, "Step 2 candidate synthesis consent card open");
+            int beforeCreate = controller.CurrentRevisionOrdinal;
 
             // Confirm Step 2 (CandidateIntentDelta)
             sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
@@ -3948,6 +3949,21 @@ public static class StudioDesktopTests
 
             if (studio.StreamEntries.Any(e => e.Summary.Contains("Assigning a section", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("Must never emit 'Assigning a section from the assistant isn't available yet' on wing creation brief.");
+
+            // FR-357: 900 mm and 720 cm2 are an aspect ratio of 11.25, and the words say "no more than 11". The miss is said on a card, and only the person applies the wing.
+            if (controller.CurrentRevisionOrdinal != beforeCreate) throw new InvalidOperationException("a wing outside a stated limit was applied without a word: " + studio.StreamEntries[^1].Summary);
+            var missCard = studio.GetLogicalDescendants().OfType<Control>().Single(c => c.Name == "WingLimitCard");
+            string missText = string.Join("\n", missCard.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            if (!missText.Contains("Outside your constraints: aspect ratio 11.2", StringComparison.Ordinal) || !missText.Contains("you asked for 8.5 to 11.", StringComparison.Ordinal) ||
+                !missText.Contains("Holds: span 900 mm, you asked for under 950 mm.", StringComparison.Ordinal))
+                throw new InvalidOperationException("The card names what the wing misses and what it holds: " + missText);
+            Button MissButton(string name) => missCard.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == name);
+            MissButton("WingLimitApply").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, studio);
+            WaitForCondition(() => controller.CurrentRevisionOrdinal == beforeCreate + 1, "the person's own choice applies it");
+            if (!studio.StreamEntries.Any(e => e.Summary.Contains("Synthesized initial wing revision", StringComparison.Ordinal) && e.Summary.Contains("Applied by your choice. Outside your constraints: aspect ratio 11.2", StringComparison.Ordinal)))
+                throw new InvalidOperationException("The receipt of the applied wing names the miss: " + studio.StreamEntries[^1].Summary);
+            if (MissButton("WingLimitApply").IsEnabled) throw new InvalidOperationException("The card applies a wing once.");
 
             // Now issue an open-wing follow-up refinement asking to sculpt a 'w' / 'moustache' dihedral and swap root section -> commits cleanly!
             int revBeforeEdit = controller.CurrentRevisionOrdinal;

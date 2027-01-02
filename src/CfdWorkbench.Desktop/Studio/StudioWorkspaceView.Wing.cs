@@ -258,7 +258,7 @@ public partial class StudioWorkspaceView
         wingSource = source;
         if (report == null || source == null) return;
 
-        var pane = new WingCandidatePane(report, PreviewWingAsync, DisplayUnits, WingLoad());
+        var pane = new WingCandidatePane(report, PreviewWingAsync, DisplayUnits, WingLoad(), DrawDraft);
         wingPane = pane;
         pane.Promote.Click += async (_, _) =>
         {
@@ -288,19 +288,22 @@ public partial class StudioWorkspaceView
             RecordWingRefusal(source.Command, "wing-promote", "The brief or wing changed. Rerun screening before loading geometry.", "WING-STALE");
             return false;
         }
-        // A native design review never leads into the recipe workflow, whatever its state: only the same request is offered again.
+        AiNextActionItem PromoteSelected() => new("Promote selected wing", "Apply the selected feasible row as one revision (Ctrl+Z to undo)", async () =>
+        {
+            if (Current() && pane.Selected is { } selected)
+                await ExecuteUiSecondaryCommandAsync($"/wing promote {selected.CandidateSlug}");
+        }, true);
+        // A native design review never leads into the recipe workflow, whatever its state: a draft that holds the limits, or the same request again.
         if (report.TerminationReason is "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"
             or "source-failed" or "source-partial" or "source-complete")
         {
+            if (report.Candidates.Any(c => c.Feasible && c.Misses < 2))
+                actions.Add(PromoteSelected());
             actions.Add(new("Review request", "Stage the previous command without sending it", () => StageCommand(source.Command)));
         }
         else if (report.Candidates.Any(c => c.Feasible))
         {
-            actions.Add(new("Promote selected wing", "Apply the selected feasible row as one revision (Ctrl+Z to undo)", async () =>
-            {
-                if (Current() && pane.Selected is { } selected)
-                    await ExecuteUiSecondaryCommandAsync($"/wing promote {selected.CandidateSlug}");
-            }, true));
+            actions.Add(PromoteSelected());
         }
         else
         {
@@ -927,15 +930,10 @@ public partial class StudioWorkspaceView
             return;
         }
         if (IsLiveGpuActive) StopLiveGpuFlow(restoreStaticPreview: false);
-        reviewSurface = Placement.Surface(bytes, candidate.SurfaceHash, 0, CancellationToken.None, stations: 57, chordSamples: 81);
-        FlowViewport.Bundle = null;
-        FlowViewport.StiffnessGhost = null;
-        FlowViewport.IsFlowStale = false;
-        FlowViewport.CandidateSurface = reviewSurface;
+        DrawForReview(bytes, candidate.SurfaceHash);
         string receipt = StudioCopy.WingShownForReview(candidate.CandidateSlug, WingGuardReason(candidate));
         AppendStreamEntry("slash-command", command, receipt);
         PersistTurnToEnvelope("slash-command", command, receipt, 0.0, mutatedGeometry: false);
-        SetRightSurface(StudioRightSurface.Flow3D);
         OnStatusReported?.Invoke(new StatusReport(receipt));
     }
 
@@ -1047,6 +1045,8 @@ public partial class StudioWorkspaceView
         if (IsNotDecided(candidate))
             return RecordWingRefusal(rawCommand, "wing-promote", WingGuardReason(candidate), NotDecidedCode,
                 wingSource?.Command ?? "/wing council", "Re-run council");
+        if (candidate is { Feasible: false, CouncilDraft: true })
+            return RecordWingRefusal(rawCommand, "wing-promote", $"{candidate.CandidateSlug} is not applied. {WingGuardReason(candidate)}", candidate.RefusalCode!);
         if (!candidate.Feasible)
             return RecordWingRefusal(rawCommand, "wing-promote",
                 $"Infeasible wing. {WingGuardReason(candidate)} Choose a feasible row or revise the brief and rerun.",
@@ -1054,7 +1054,7 @@ public partial class StudioWorkspaceView
 
         // A missed constraint stays a reason against promotion (Ruling 428 D2).
         if (candidate.Misses == 2)
-            return RecordWingRefusal(rawCommand, "wing-promote", string.Join("\n", SizeLines(candidate.FoilDslBase64Chunks, candidate.GaveWay, false, goalSeek.Brief.StatedLimits).Skip(1).Append(StudioCopy.WingPromoteOutside)), "WING-OUTSIDE-CONSTRAINT");
+            return RecordWingRefusal(rawCommand, "wing-promote", string.Join("\n", SizeLines(candidate.FoilDslBase64Chunks, candidate.GaveWay, false, goalSeek.Brief.StatedLimits, candidate.Holds is null ? null : []).Skip(1).Append(StudioCopy.WingPromoteOutside)), "WING-OUTSIDE-CONSTRAINT");
         if (UnmetSpeeds(candidate) is { Length: > 0 } unmet && promotedAlthough != candidate.CandidateId)
             return RecordWingRefusal(rawCommand, "wing-promote", StudioCopy.WingPromoteUnmet(string.Join(" and ", unmet.Select(N)) + " kn"), "WING-SPEED-NOT-MET");
         if (candidate.TipStrips is not null && promotedAlthough != candidate.CandidateId)
@@ -1647,7 +1647,7 @@ public partial class StudioWorkspaceView
 
     /// <summary>The size of a wing as it is built, and each stated value that this outline cannot hold.</summary>
     /// <summary>All that a wing says of itself beside its drag: its built size, what it misses, and its speeds.</summary>
-    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load = null, UnitPreferences? units = null) => ((string[])(wing.PlanformOutline == PlanformOutline.ShearedEllipse || wing.ArchFamily == ArchFamily.CrestedGull ? [StudioCopy.WingYourWords, .. wing.TipStrips is null ? Array.Empty<string>() : [StudioCopy.WingWhyNotRanked]] : [])).Concat(SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits)).Concat(SpeedLines(wing, limits, load, units));
+    internal static IEnumerable<string> WingLines(WingGoalSeekCandidateResult wing, IReadOnlyList<WingLimit>? limits, StudioLocalLoad? load = null, UnitPreferences? units = null) => ((string[])(wing.PlanformOutline == PlanformOutline.ShearedEllipse || wing.ArchFamily == ArchFamily.CrestedGull ? [StudioCopy.WingYourWords, .. wing.TipStrips is null ? Array.Empty<string>() : [StudioCopy.WingWhyNotRanked]] : [])).Concat(SizeLines(wing.FoilDslBase64Chunks, wing.GaveWay, wing.TipStaysSharp, limits, wing.Holds)).Concat(SpeedLines(wing, limits, load, units));
 
     /// <summary>The sizes of the bytes of a wing. Bytes that are no wing have no sizes; the preview names their fault.</summary>
     private static WingEstimates? SizeOf(IReadOnlyList<string> chunks)
@@ -1691,7 +1691,7 @@ public partial class StudioWorkspaceView
 
     private static string MarginLine(WingSpeedCavitation c) => StudioCopy.WingSmallestMargin(c.Margin!.Value.ToString("0.00", CultureInfo.InvariantCulture), $"{N(c.SpeedKn)} kn", c.Station ?? "the wing", c.AlphaEffDeg.ToString("0.0", CultureInfo.InvariantCulture));
 
-    private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, IReadOnlyList<WingGaveWay>? gaveWay, bool tipStaysSharp, IReadOnlyList<WingLimit>? limits)
+    private static IEnumerable<string> SizeLines(IReadOnlyList<string> chunks, IReadOnlyList<WingGaveWay>? gaveWay, bool tipStaysSharp, IReadOnlyList<WingLimit>? limits, IReadOnlyList<WingGaveWay>? holds = null)
     {
         if (SizeOf(chunks) is { } size) yield return string.Create(CultureInfo.InvariantCulture, $"Area {size.AreaSquareMeters * 1e4:0} cm², span {size.OverallSpanMeters * 1000:0} mm, aspect ratio {size.AspectRatio:0.00}, root chord {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm ({100 * size.TipChordBeforeRoundingMeters / size.RootChordMeters:0.0} %)") + (size.TipChordBeforeRoundingMeters - size.TipChordMeters > 5e-5 ? StudioCopy.WingFlatEnd(size.TipChordMeters * 1000) : "");
         if (ArchOf(chunks) is { } arch && SizeOf(chunks) is { } flat)
@@ -1699,23 +1699,11 @@ public partial class StudioWorkspaceView
             if (arch.Words(500 * flat.SpanMeters) is { } height) yield return height;
             if (arch.SurfaceOverProjected > 1.01) yield return StudioCopy.WingTwoAreas(flat.AreaSquareMeters * 1e4, flat.AreaSquareMeters * arch.SurfaceOverProjected * 1e4);
         }
-        if (tipStaysSharp) yield return StudioCopy.WingTipStaysSharp;
         // What is built, and no word like "round": how far a corner goes is seen by its radius.
-        else if (CornersOf(chunks) is { } corners) yield return StudioCopy.WingCorners(corners.Leading, corners.Trailing);
+        if (!tipStaysSharp && CornersOf(chunks) is { } corners) yield return StudioCopy.WingCorners(corners.Leading, corners.Trailing);
         // The end of the tip as it is built, and what the drawing does not hold (the manufacturing lens).
         if (TipEndMm(chunks) is { } end) yield return StudioCopy.WingThinTip(end);
-        foreach (var way in gaveWay ?? [])
-        {
-            var (name, unit) = NameOf(way.Kind);
-            string relation = way.Relation switch { WingLimitRelation.Below => "under ", WingLimitRelation.AtMost => "at most ", WingLimitRelation.Above => "above ", WingLimitRelation.AtLeast => "at least ", _ => "about " };
-            if (way.Relation != WingLimitRelation.About && !way.Wish)
-            {
-                // "115 to 130 mm" when both ends are stated, else the one that is.
-                var own = (limits ?? []).Where(l => l.Kind == way.Kind && l.Relation != WingLimitRelation.About).Select(l => l.Value).Order().ToArray();
-                yield return StudioCopy.WingOutside($"{name} {N(way.Actual)}{unit}", own.Length == 2 ? $"{N(own[0])} to {N(own[1])}{unit}" : relation + N(way.Stated) + unit);
-            }
-            else yield return StudioCopy.WingGaveWay("the " + name, relation + N(way.Stated) + unit, N(way.Actual) + unit);
-        }
+        foreach (string line in LimitLines(gaveWay, holds, tipStaysSharp, limits)) yield return line;
     }
 
     private static string And(IReadOnlyList<double> speeds) => speeds.Count < 2 ? string.Join("", speeds.Select(N)) : string.Join(", ", speeds.SkipLast(1).Select(N)) + " and " + N(speeds[^1]);
@@ -1752,6 +1740,7 @@ public partial class StudioWorkspaceView
         if (wing.TipStrips is { } tips) yield return StudioCopy.WingTipLine(tips);
         if (wing.NoDragAtLowestStatedKn is { } lowest) yield return StudioCopy.WingNoPlace($"{N(lowest)} kn");
         // The screen at the added lowest speed has a row of its own.
+        if (wing.DraftMargin is { } edge) yield return StudioCopy.DraftMargin(edge.Margin, N(edge.SpeedKn));
         if (wing.SmallestMargin is { } least && least.SpeedKn != wing.LowestSteadyScreen?.SpeedKn) yield return MarginLine(least);
         if (wing.LowestSteadyScreen is { } screen) yield return StudioCopy.WingPressureScreen($"{N(screen.SpeedKn)} kn", screen.Margin ?? double.NaN, screen.Station ?? "the wing");
     }
@@ -1766,12 +1755,15 @@ public partial class StudioWorkspaceView
     internal static bool IsNotDecided(WingGoalSeekCandidateResult candidate) => candidate.RefusalCode == NotDecidedCode;
 
     internal static string WingRank(WingGoalSeekCandidateResult candidate) =>
-        IsNotDecided(candidate) ? StudioCopy.CouncilNotDecidedLabel
+        candidate.CouncilDraft ? StudioCopy.DraftLabel
+        : IsNotDecided(candidate) ? StudioCopy.CouncilNotDecidedLabel
         : candidate.RefusalCode == CouncilRuledOutCode ? StudioCopy.CouncilRuledOutLabel
         : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : !candidate.TakesPartInTheOrder ? StudioCopy.WingNotOrdered : candidate.RankedByEarlierRule ? StudioCopy.WingEarlierOrder : "Dominated";
 
     internal static string WingGuardReason(WingGoalSeekCandidateResult candidate)
     {
+        // The fault of a draft names its own line and rule. It is shown as the check says it.
+        if (candidate is { CouncilDraft: true, RefusalCode: CouncilDrafts.NotBuiltCode, RefusalReason: { } fault }) return fault;
         string reason = string.IsNullOrWhiteSpace(candidate.RefusalReason)
             ? string.Join(" ", candidate.GuardVerdict.Failures)
             : candidate.RefusalReason;
@@ -2347,6 +2339,8 @@ public partial class StudioWorkspaceView
         activeWingCouncil = report;
         var projection = CouncilReportProjection.Build(report);
         string receiptLine = BuildCouncilReceiptSummary(report, projection);
+        var drafts = await MeasureDraftsAsync(pending.Brief, report);
+        if (drafts.Count > 0) receiptLine += "\n" + CouncilDrafts.Summary(drafts);
         if (baseline != null)
         {
             string comparison = $"{projection.OfflineBaselineSummary} · Drag {ForceText(baseline.WeightedDragN)}";
@@ -2369,11 +2363,13 @@ public partial class StudioWorkspaceView
 
         AppendStreamEntry("slash-command", pending.RawCommand, receiptLine, tag);
 
+        // Project council candidates into WingCandidatePane so Preview -> /wing promote <slug> -> Ctrl+Z Undo works identically!
+        var projectedGoalSeek = ProjectCouncilToGoalSeekReport(pending.Brief, report, projection, drafts);
         var card = new CouncilConvergenceCard(
             report,
             projection,
             onPromoteSlug: slug => { _ = ExecuteUiSecondaryCommandAsync($"/wing promote {slug}"); },
-            onRerun: () => { _ = ExecuteUiSecondaryCommandAsync(pending.RawCommand); }, units: DisplayUnits);
+            onRerun: () => { _ = ExecuteUiSecondaryCommandAsync(pending.RawCommand); }, units: DisplayUnits, against: projectedGoalSeek);
         activeCouncilConvergenceCard = card;
 
         if (StreamItemsPanel.Children.LastOrDefault() is StackPanel receiptBlock)
@@ -2381,8 +2377,6 @@ public partial class StudioWorkspaceView
         else
             CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, card);
 
-        // Project council candidates into WingCandidatePane so Preview -> /wing promote <slug> -> Ctrl+Z Undo works identically!
-        var projectedGoalSeek = ProjectCouncilToGoalSeekReport(pending.Brief, report, projection);
         SetWingReport(projectedGoalSeek, source, card);
         RecordDecision("council", projection.Outcome, pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds);
         if (projection.Outcome is "all-vetoed" or "converged") UpdateWalkthrough(projectedGoalSeek);
@@ -2398,6 +2392,14 @@ public partial class StudioWorkspaceView
             if (winner is not null && CouncilDesignReview.ShapeNotHeld(pending.Brief, pending.Consent.Mode) is { } shape)
             {
                 string held = StudioCopy.CouncilPickHasAnotherShape(shape);
+                AppendStreamEntry("slash-command", pending.RawCommand, held);
+                receiptLine += "\n" + held;
+            }
+            else if (winner is { Misses: > 0 })
+            {
+                // Nothing that misses a stated value is applied for the person (FR-358). A limit blocks it; a wish waits for the button.
+                string held = string.Join("\n", LimitLines(winner.GaveWay, [], winner.TipStaysSharp, pending.Brief.StatedLimits)
+                    .Prepend(StudioCopy.CouncilPickMisses(winner.CandidateSlug)).Append(winner.Misses == 2 ? StudioCopy.WingPromoteOutside : StudioCopy.CouncilPickWaits));
                 AppendStreamEntry("slash-command", pending.RawCommand, held);
                 receiptLine += "\n" + held;
             }
@@ -2456,9 +2458,10 @@ public partial class StudioWorkspaceView
     internal static WingGoalSeekReport ProjectCouncilToGoalSeekReport(
         WingDesignBrief brief,
         WingCouncilReport report,
-        CouncilReportProjection projection)
+        CouncilReportProjection projection,
+        IReadOnlyList<WingGoalSeekCandidateResult>? drafts = null)
     {
-        var candidates = new List<WingGoalSeekCandidateResult>(projection.AllCandidates.Count);
+        var candidates = new List<WingGoalSeekCandidateResult>(drafts ?? []);
         foreach (var c in projection.AllCandidates)
         {
             // Here "feasible" means that the engine disposed the wing as pick, runner-up or eligible, so it may be promoted.
@@ -2479,7 +2482,7 @@ public partial class StudioWorkspaceView
             // P5: a confidence nobody recorded stays missing (NaN): it is shown as "not recorded" and ranks last, never as a stand-in number.
             double conf = c.Confidence ?? double.NaN;
 
-            candidates.Add(new WingGoalSeekCandidateResult(
+            candidates.Add(WithLimits(new WingGoalSeekCandidateResult(
                 ParetoRank: paretoRank,
                 Feasible: feasible,
                 RefusalCode: feasible ? null : (c.IsRuledOut ? CouncilRuledOutCode : NotDecidedCode),
@@ -2503,7 +2506,7 @@ public partial class StudioWorkspaceView
                 RuleCitations: [],
                 SourceBlake3: c.Row.SourceBlake3,
                 SurfaceHash: c.Row.SurfaceHash,
-                FoilDslBase64Chunks: c.Row.FoilDslBase64Chunks));
+                FoilDslBase64Chunks: c.Row.FoilDslBase64Chunks), brief));
         }
 
         return new WingGoalSeekReport(

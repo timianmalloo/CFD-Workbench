@@ -222,11 +222,37 @@ internal static class WingSourceEvaluatorTests
         Check("CouncilLimits_ShownValueDecides", () =>
         {
             var limits = WingRequestReader.Read(WingRequestReaderTests.Canonical).Limits.Where(l => l.Kind == WingLimitKind.TipChordRatio).ToArray();
-            string Met(double corner, double flat) => string.Join(' ', WingSourceEvaluator.JudgeLimits(limits, null!, Tip(0.125, corner, flat)).Select(r => r.Met));
+            string Met(double corner, double flat) => string.Join(' ', WingLimits.Judge(limits, Tip(0.125, corner, flat)).Select(r => r.Met));
             Equal("False True", Met(0.025, 0.02), "25 mm of 125 mm is 20 %, and a short straight edge does not hide it");
             Equal("False True", Met(0.02499999999, 0.02), "reads 20.0000 %");
             Equal("True True", Met(0.0249998, 0.02), "reads 19.9998 %");
             Equal("True False", Met(0.02, 0.025), "the straight edge counts too");
+        });
+        Check("WingLimits_EveryStatedLimitCounts_OneAtATime", () =>
+        {
+            // 900 mm, 720 cm2, aspect ratio 11.25, root 100 mm, tip 30 mm before rounding and 12 mm after it.
+            var wing = Built.Value with { OverallSpanMeters = 0.9, AreaSquareMeters = 0.072, AspectRatio = 11.25, RootChordMeters = 0.1, TipChordBeforeRoundingMeters = 0.03, TipChordMeters = 0.012 };
+            foreach (var (kind, relation, value, missed) in new (WingLimitKind, WingLimitRelation, double, bool)[]
+            {
+                (WingLimitKind.Span, WingLimitRelation.Below, 900, true), (WingLimitKind.Span, WingLimitRelation.AtMost, 900, false),
+                (WingLimitKind.Area, WingLimitRelation.AtLeast, 725, true), (WingLimitKind.Area, WingLimitRelation.AtMost, 720, false),
+                (WingLimitKind.AspectRatio, WingLimitRelation.AtMost, 11, true), (WingLimitKind.AspectRatio, WingLimitRelation.Above, 8.5, false),
+                (WingLimitKind.RootChord, WingLimitRelation.Above, 100, true), (WingLimitKind.RootChord, WingLimitRelation.AtLeast, 100, false),
+                (WingLimitKind.TipChordRatio, WingLimitRelation.Below, 30, true), (WingLimitKind.TipChordRatio, WingLimitRelation.Below, 31, false),
+                (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 31, true), (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 30, false),
+                (WingLimitKind.RootChord, WingLimitRelation.About, 120, true), (WingLimitKind.RootChord, WingLimitRelation.About, 104, false),
+            })
+            {
+                WingLimit[] stated = [new(kind, relation, value, "")];
+                Equal(missed ? 1 : 0, WingLimits.Missed(stated, wing).Count, $"{kind} {relation} {value}");
+                Equal(missed ? 0 : 1, WingLimits.Held(stated, wing).Count, $"{kind} {relation} {value}: held");
+            }
+            string sharp = Wing.Value.Replace("    corners { leading 0.002 }\n", "");
+            bool Lacks(string text, string wingText) => WingLimits.LacksRounding(WingRequestReader.Read(text).Rounding, Encoding.UTF8.GetBytes(wingText));
+            Equal(false, Lacks("Tip must be rounded at leading edge", Wing.Value), "it has 2 mm");
+            Equal(true, Lacks("Tip must be rounded at leading edge", sharp), "a sharp corner");
+            Equal(true, Lacks("Tip must be rounded at leading edge with a 4 mm radius", Wing.Value), "2 mm for 4 mm");
+            Equal(false, Lacks("span under 900 mm", sharp), "nobody asked");
         });
         Check("CouncilLimits_DerivedValuesAreNoLimits", () =>
         {
@@ -254,6 +280,30 @@ internal static class WingSourceEvaluatorTests
             var a = Evaluator.Evaluate(Setup(OneSpeed + "\nTip must be rounded at leading edge with a 4 mm radius, can be rounded at trailing edge with a 1 mm radius"), Wing.Value, 6, default);
             Equal(true, a.Reasons.Contains(new("rounding", Detail: "leading:" + WingRoundingCheck.RadiusTooSmall)), string.Join(", ", a.Reasons));
         });
+        Check("CouncilDrafts_NoneIsLost", () =>
+        {
+            var brief = WingBriefCompiler.Compile(new WingBriefRequest("surf", null, 90, 8, [15], MaxSpanM: Math.Sqrt(0.08 * 9.75), TargetAreaM2: 0.08, Taper: 0.2, Water: Warm)
+                { StatedLimits = [new(WingLimitKind.Span, WingLimitRelation.Below, 500, "")], StatedRounding = new(true, false, 4, null, "") });
+            CouncilSeatSnapshot Seat(string id, string kind, bool closes) => new(id, kind, "https://example.invalid", "m", "r", DateTimeOffset.UnixEpoch, closes, 50, 0);
+            CouncilFact Fact(string id, string kind, string stage, object data) => new(id, kind, stage, System.Text.Json.JsonSerializer.SerializeToElement(data));
+            CouncilFact Reply(string stage, string seat, string draft) => Fact(stage + seat, "model-answer", stage,
+                new { seat, answer = "a", foilDsl = draft, sourceBlake3 = draft.Length == 0 ? null : Identity.Blake3(Encoding.UTF8.GetBytes(draft)), withheld = false });
+            var report = new WingCouncilReport("run", "consent", "packet", brief.BriefBlake3, 1, new Dictionary<string, string> { ["template.open"] = "council-source-open/2" },
+                [Seat("s1", "Anthropic", true), Seat("s2", "GoogleGemini", false)], [],
+                [Reply("open", "s1", "no wing"), Reply("open", "s2", Wing.Value), Reply("collaborate", "s1", Wing.Value), Fact("end", "terminal", "collaborate", new { outcome = "SourcePartial", stage = "collaborate" })]);
+            int measured = 0;
+            var rows = CouncilDrafts.Measure(brief, report, 6, (_, _) => measured++, default);
+            Equal("googlegemini-open,anthropic-collaborate,anthropic-open", string.Join(",", rows.Select(r => r.CandidateSlug)));
+            Equal(2, measured, "the same draft is measured once");
+            Equal((2, true, CouncilDrafts.NotBuiltCode), (rows[0].Misses, rows[0].TipStaysSharp, rows[2].RefusalCode), "a span of 500 mm and 4 mm at the corner are not held");
+            Equal(true, CouncilDrafts.Summary(rows).StartsWith("0 of 3 drafts hold your brief", StringComparison.Ordinal), CouncilDrafts.Summary(rows));
+            using var stop = new CancellationTokenSource();
+            stop.Cancel();
+            var stopped = CouncilDrafts.Measure(brief, report, 6, null, stop.Token);
+            Equal("WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-BUILT", string.Join(",", stopped.Select(r => r.RefusalCode)));
+            Equal("This draft was not measured: you stopped the check.", stopped[0].RefusalReason);
+            Equal(2, stopped[0].Misses, "its size is still judged");
+        });
         Check("CouncilDraft_StopDuringTheCheck", () =>
         {
             using var stop = new CancellationTokenSource(300);
@@ -265,7 +315,7 @@ internal static class WingSourceEvaluatorTests
         Check("CouncilDraft_VersionMovesWithTheNumbers", () =>
         {
             // When a number here moves, the version of the rules (WingSourceEvaluator.Rules) moves with it.
-            Equal("wing-draft/2", WingSourceEvaluator.Rules);
+            Equal("wing-draft/3", WingSourceEvaluator.Rules);
             var a = Measured.Value;
             Golden(GoldenDrag, a.MeanDragNcrit4Newtons!.Value, "mean drag");
             Golden(GoldenMargin, a.Points[2].CavitationMargin!.Value, "margin at 20 kn");
@@ -281,7 +331,9 @@ internal static class WingSourceEvaluatorTests
 
     private static StripLoad Strip() => new(0, 0.1, 0.2, 0.1, 0, 0, 2, 5e5, 0.4, new(0.01, null), new(0.01, null), 0, 0, 0, 0, 0, 0, 0);
 
-    private static CouncilSourceAssessment Tip(double root, double corner, double flat) => new(true, "Certified", "", "", root, corner, flat);
+    private static WingEstimates Tip(double root, double corner, double flat) =>
+        Built.Value with { RootChordMeters = root, TipChordBeforeRoundingMeters = corner, TipChordMeters = flat };
+    private static readonly Lazy<WingEstimates> Built = new(() => WingEstimates.From(Encoding.UTF8.GetBytes(Wing.Value), "test", 0));
 
     internal static WingDraftSetup Setup(string? text = null, WaterRecord? water = null, double? depth = null, double massKg = 90)
     {

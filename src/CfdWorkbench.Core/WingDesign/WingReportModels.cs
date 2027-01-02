@@ -195,6 +195,15 @@ public sealed record WingGoalSeekCandidateResult(
     [JsonIgnore] public IReadOnlyList<WingGaveWay>? GaveWay { get; init; }
     [JsonIgnore] public bool TipStaysSharp { get; init; }
 
+    /// <summary>The stated sizes that it holds. Set for a wing that a model made, for which nobody knows what another size would hold. Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<WingGaveWay>? Holds { get; init; }
+
+    /// <summary>It is the draft of a model in a council, measured by Workbench and ranked by nobody. Not written.</summary>
+    [JsonIgnore] public bool CouncilDraft { get; init; }
+
+    /// <summary>The smallest margin of the pressure screen of such a draft, and its speed in knots. Not written.</summary>
+    [JsonIgnore] public (double Margin, double SpeedKn)? DraftMargin { get; init; }
+
     /// <summary>0: it holds every stated size. 1: it misses a wish, such as "about 115 mm". 2: it is outside a constraint, and it is never chosen for the person.</summary>
     [JsonIgnore] public int Misses => GaveWay?.Any(g => g.Relation != WingLimitRelation.About && !g.Wish) == true ? 2 : GaveWay is { Count: > 0 } || TipStaysSharp ? 1 : 0;
 
