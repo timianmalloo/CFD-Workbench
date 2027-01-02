@@ -4878,7 +4878,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "23115e5ef5dc748cc3f1a95c204b9d83ee4392993629dfd66fb1393edc81bc58"
+      "sourceSha256": "b8252bcf56ea3c759cfd7ab0da8b5e4b23a1407feec37009388051d1787cf8d2"
     },
     {
       "id": "design-closing-tip-mesher-consumers",
@@ -4932,7 +4932,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ea1a62e7ca1185bcbecd1a6da1ed5b4042c7dad9cf64d202c925076013ceeb75"
+      "sourceSha256": "16b31271e817e38774296e97fe342e9daa9e6004729f2f14b9b66e3bc14b262b"
     },
     {
       "id": "design-compatible-fit",
@@ -40209,5 +40209,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "c5e61044227e0cfdf9c3930421659a602510cd105bb5093fc25df69fe21ab8b4"
+  "graphSha256": "03794e1d54349bb6ba199a2aa062b98fc827f38364863200028afcbc50e33d3e"
 };
