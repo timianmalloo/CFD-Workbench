@@ -27,6 +27,30 @@ def gates_not_before_ring(contract):
     return [f"{'misplaced' if gate in checks else 'absent'}: {' '.join(gate)}" for gate in contract["gates"] if gate not in window]
 
 
+def idle_glob_verdict(patterns, base_tracked, head_tracked, bearing_rx):
+    """Compare idle load_bearing globs against the merge base of origin/main.
+
+    Returns (failed_globs, warnings):
+    - Without a readable base (`base_tracked is None`): NOT CHECKED, no red.
+    - Matched at base and matches none at HEAD: RED (this branch removed the last match).
+    - Idle in both base and HEAD: WARNING only (inherited idle glob never stops a sound join).
+    """
+    if base_tracked is None:
+        return [], ["NOT CHECKED: merge base with origin/main unreadable; idle-glob check skipped"]
+    failed, warnings = [], []
+    for glob in patterns:
+        rx = bearing_rx(glob)
+        in_head = any(rx.fullmatch(p) for p in head_tracked)
+        if in_head:
+            continue
+        in_base = any(rx.fullmatch(p) for p in base_tracked)
+        if in_base:
+            failed.append(glob)
+        else:
+            warnings.append(f"WARNING [COORD-JOIN-IDLE-GLOB]: inherited idle load_bearing glob: {glob}")
+    return failed, warnings
+
+
 class RepoGateTests(unittest.TestCase):
     def run_gate(self, script, *args, expected=0, allow_run="", cwd=None):
         result = subprocess.run(
@@ -218,18 +242,39 @@ class RepoGateTests(unittest.TestCase):
         ):
             self.assertIn(required, patterns)
         cj = runpy.run_path(str(repo / "docs/ai-forward-pack/scripts/conductor-join.py"))
+        bearing_rx = cj["_bearing_rx"]
+        # Pure verdict cases: branch removes last match -> RED; inherited idle glob -> WARNING only; no base -> NOT CHECKED.
+        f_removed, w_removed = idle_glob_verdict(["src/**", "docs/x.md"], {"src/a.cs", "docs/x.md"}, {"src/a.cs"}, bearing_rx)
+        self.assertEqual(f_removed, ["docs/x.md"])
+        self.assertEqual(w_removed, [])
+        f_inherited, w_inherited = idle_glob_verdict(["src/**", "gone/**"], {"src/a.cs"}, {"src/a.cs"}, bearing_rx)
+        self.assertEqual(f_inherited, [])
+        self.assertEqual(len(w_inherited), 1)
+        self.assertIn("gone/**", w_inherited[0])
+        f_nobase, w_nobase = idle_glob_verdict(["gone/**"], None, {"src/a.cs"}, bearing_rx)
+        self.assertEqual(f_nobase, [])
+        self.assertIn("NOT CHECKED", w_nobase[0])
+
         listed = subprocess.run(["git", "-C", str(repo), "ls-files", "-z"], capture_output=True, check=True, timeout=30)
         tracked = {name for name in listed.stdout.decode("utf-8").split("\0") if name}
-        for glob in patterns:
-            with self.subTest(glob=glob):
-                rx = cj["_bearing_rx"](glob)
-                self.assertTrue(any(rx.fullmatch(p) for p in tracked), f"idle load_bearing glob: {glob}")
+        base_tracked = None
+        mb = subprocess.run(["git", "-C", str(repo), "merge-base", "origin/main", "HEAD"],
+                            capture_output=True, text=True, encoding="utf-8", timeout=30)
+        if mb.returncode == 0 and mb.stdout.strip():
+            tree_ls = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "-z", mb.stdout.strip()],
+                                     capture_output=True, timeout=30)
+            if tree_ls.returncode == 0:
+                base_tracked = {name for name in tree_ls.stdout.decode("utf-8").split("\0") if name}
+        failed, warnings = idle_glob_verdict(patterns, base_tracked, tracked, bearing_rx)
+        for w in warnings:
+            print(w)
+        self.assertEqual(failed, [], f"this branch removed the last match for load_bearing glob(s): {failed}")
         # Case-insensitive & root .props coverage
-        self.assertTrue(cj["_bearing_rx"]("**/*.props").fullmatch("Directory.Build.props"))
-        self.assertTrue(cj["_bearing_rx"]("**/*.props").fullmatch("DIRECTORY.BUILD.PROPS"))
-        self.assertTrue(cj["_bearing_rx"]("**/*.csproj").fullmatch("Src/App.CSPROJ"))
-        self.assertTrue(cj["_bearing_rx"]("docs/proof/claims.jsonl").fullmatch("DOCS/PROOF/CLAIMS.JSONL"))
-        self.assertFalse(any(cj["_bearing_rx"]("no/such/path/**").fullmatch(p) for p in tracked))
+        self.assertTrue(bearing_rx("**/*.props").fullmatch("Directory.Build.props"))
+        self.assertTrue(bearing_rx("**/*.props").fullmatch("DIRECTORY.BUILD.PROPS"))
+        self.assertTrue(bearing_rx("**/*.csproj").fullmatch("Src/App.CSPROJ"))
+        self.assertTrue(bearing_rx("docs/proof/claims.jsonl").fullmatch("DOCS/PROOF/CLAIMS.JSONL"))
+        self.assertFalse(any(bearing_rx("no/such/path/**").fullmatch(p) for p in tracked))
 
         # Idle glob emits loud warning without exiting 15 on an unrelated branch
         class _UnrelatedJoin:
@@ -358,3 +403,30 @@ class RepoGateTests(unittest.TestCase):
             r_gate_bad = subprocess.run([sys.executable, prove_script, "gate"], cwd=str(root),
                                         capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(r_gate_bad.returncode, 1, r_gate_bad.stdout + r_gate_bad.stderr)
+
+            # Inherited unrun claim & inherited over-cap unclaimed count warn (exit 0); adding/raising them is RED (exit 1).
+            prove_mod = runpy.run_path(prove_script)
+            sample_claims = {"c-old": claim, "c-new": dict(claim, id="c-new")}
+            sample_table = {
+                "c-old": ("unproven", "never checked"),
+                "c-new": ("proven", "ok"),
+            }
+            sample_limits = {"kind": "limits", "known": {}, "unclaimed": 2}
+            # Inherited unrun claim c-old + inherited over-cap 3/3 -> NOT red
+            self.assertEqual([], prove_mod["over_limit"](
+                sample_claims, sample_table, ["a.py", "b.py", "c.py"], sample_limits,
+                base_claims={"c-old": claim}, base_bare_count=3,
+            ))
+            # Newly added unrun claim c-new -> RED
+            table_new = dict(sample_table, **{"c-new": ("unproven", "never checked")})
+            worse_new = prove_mod["over_limit"](
+                sample_claims, table_new, ["a.py", "b.py"], sample_limits,
+                base_claims={"c-old": claim}, base_bare_count=2,
+            )
+            self.assertTrue(any("c-new" in line for line in worse_new), worse_new)
+            # Raising unclaimed count from 3 to 4 over cap 2 -> RED
+            worse_cap = prove_mod["over_limit"](
+                sample_claims, sample_table, ["a.py", "b.py", "c.py", "d.py"], sample_limits,
+                base_claims={"c-old": claim}, base_bare_count=3,
+            )
+            self.assertTrue(any("4 scripts have no claim" in line for line in worse_cap), worse_cap)

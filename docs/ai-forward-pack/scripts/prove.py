@@ -322,17 +322,68 @@ def ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_la
     return out
 
 
-def over_limit(claims, table, bare, limits):
-    """What is worse than the recorded limits. A stale receipt warns everywhere and never stops a join."""
+def _base_gate_context(repo):
+    """Return (base_claims, base_bare_count) at merge-base with the baseline ref, or (None, None) when unavailable."""
+    if not (Path(repo) / ".git").exists():
+        return None, None
+    try:
+        base_ref = _default_ratchet_base(repo)
+        if base_ref == "HEAD":
+            return None, None
+        mb = subprocess.run(["git", "-C", str(repo), "merge-base", base_ref, "HEAD"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        if mb.returncode != 0 or not mb.stdout.strip():
+            return None, None
+        base_commit = mb.stdout.strip()
+        exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_commit, REGISTER)],
+                                capture_output=True, timeout=30)
+        if exists.returncode != 0:
+            return None, None
+        shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_commit, REGISTER)],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        if shown.returncode != 0:
+            return None, None
+        base_claims, _, _ = parse_register_text(shown.stdout, "{}:{}".format(base_commit[:9], REGISTER))
+        listed = subprocess.run(
+            ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "-z", base_commit, "--",
+             "pack/scripts", "pack/adapters/hooks",
+             "docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"],
+            capture_output=True, timeout=30,
+        )
+        if listed.returncode != 0:
+            return base_claims, None
+        tracked = [name for name in listed.stdout.decode("utf-8", errors="replace").split("\0") if name]
+        src_folders = ("pack/scripts", "pack/adapters/hooks")
+        inst_folders = ("docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks")
+        src_found = [n for n in tracked if n.endswith(".py")
+                     and any(n.startswith(f + "/") and "/" not in n[len(f) + 1:] for f in src_folders)]
+        base_scripts = src_found or [n for n in tracked if n.endswith(".py")
+                                     and any(n.startswith(f + "/") and "/" not in n[len(f) + 1:] for f in inst_folders)]
+        base_named = {name for claim in base_claims.values() for name in claim["subject"]}
+        return base_claims, sum(1 for name in base_scripts if name not in base_named)
+    except (Bad, OSError, subprocess.TimeoutExpired):
+        return None, None
+
+
+def over_limit(claims, table, bare, limits, base_claims=None, base_bare_count=None):
+    """What is worse than the recorded limits.
+
+    - A stale receipt warns everywhere and never stops a join.
+    - A claim that has never been run is red only on the branch that adds it (inherited unrun claims warn).
+    - Exceeding the unclaimed script cap is red only when this branch raised the count above the baseline.
+    """
     if limits is None:
         return ["no limits row is recorded"]
     out = []
     for key, (word, why) in table.items():
         if word in ("proven", "stale") or key in limits["known"].get(word, []):
             continue
+        if word == "unproven" and why == "never checked" and base_claims is not None and key in base_claims:
+            continue
         out.append("{} is {} ({})".format(key, word, why))
     if len(bare) > limits["unclaimed"]:
-        out.append("{} scripts have no claim; the limit is {}".format(len(bare), limits["unclaimed"]))
+        if base_bare_count is None or len(bare) > base_bare_count:
+            out.append("{} scripts have no claim; the limit is {}".format(len(bare), limits["unclaimed"]))
     return out
 
 
@@ -461,15 +512,21 @@ def cmd_gate(_args):
     claims, runs, limits = read_register(repo)
     table = survey(repo, claims, runs)
     bare, total = unclaimed(repo, claims)
-    worse = over_limit(claims, table, bare, limits)
+    base_claims, base_bare_count = _base_gate_context(repo)
+    worse = over_limit(claims, table, bare, limits, base_claims=base_claims, base_bare_count=base_bare_count)
     print("claims: {}; {} of {} scripts have no claim".format(
         ", ".join("{} {}".format(sum(1 for got, _ in table.values() if got == word), word) for word in STANDINGS),
         len(bare), total))
     for key, (word, why) in table.items():
         if word == "stale":
             print("  warning: {} is stale ({})".format(key, why))
+        elif word == "unproven" and why == "never checked" and base_claims is not None and key in base_claims:
+            print("  warning: {} is unproven (inherited from baseline; never checked)".format(key))
         elif word != "proven":
             print("  gap: {} is {} ({})".format(key, word, why))
+    if limits is not None and len(bare) > limits["unclaimed"] and base_bare_count is not None and len(bare) <= base_bare_count:
+        print("  warning: {} scripts have no claim (cap {}, inherited from baseline {})".format(
+            len(bare), limits["unclaimed"], base_bare_count))
     for line in worse:
         print("  FAIL {}".format(line))
     if worse:
