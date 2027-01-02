@@ -14,3 +14,13 @@
 {"agent": "agy-parity-20270102", "at": 1798891861.5145588, "kind": "release", "path": "tools/check-architecture-docs.py", "seq": 14, "session": "agy-parity-20270102", "wi": "WI-0"}
 {"agent": "agy-parity-20270102", "at": 1798891861.7766051, "kind": "release", "path": "docs/proof/claims.jsonl", "seq": 15, "session": "agy-parity-20270102", "wi": "WI-0"}
 {"agent": "agy-parity-20270102", "at": 1798891862.0369377, "kind": "release", "path": "tools/check-repo-claims.py", "seq": 16, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798896625.8085513, "kind": "claim", "path": "docs/coordination/join.json", "seq": 17, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-agy-c2-seams"}
+{"agent": "agy-parity-20270102", "at": 1798896626.4416757, "kind": "claim", "path": "docs/proof/claims.jsonl", "seq": 18, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-agy-c2-seams"}
+{"agent": "agy-parity-20270102", "at": 1798896943.9534204, "kind": "claim", "path": "tools/check-architecture-docs.py", "seq": 19, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-agy-c2-seams"}
+{"agent": "agy-parity-20270102", "at": 1798896944.6663117, "kind": "claim", "path": "docs/docs-index.js", "seq": 20, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-agy-c2-seams"}
+{"agent": "agy-parity-20270102", "at": 1798896945.316884, "kind": "claim", "path": "docs/audit/audit-data.js", "seq": 21, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-agy-c2-seams"}
+{"agent": "agy-parity-20270102", "at": 1798897224.1391551, "kind": "release", "path": "docs/coordination/join.json", "seq": 22, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798897224.6962516, "kind": "release", "path": "docs/proof/claims.jsonl", "seq": 23, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798897225.280551, "kind": "release", "path": "tools/check-architecture-docs.py", "seq": 24, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798897225.7671313, "kind": "release", "path": "docs/docs-index.js", "seq": 25, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798897226.1716714, "kind": "release", "path": "docs/audit/audit-data.js", "seq": 26, "session": "agy-parity-20270102", "wi": "WI-0"}
