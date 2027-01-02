@@ -33,6 +33,7 @@ public static class OldRunTipShapeTests
         DesktopChecks.Check("OldRunTipShape_StaleResultsDropped_AnotherProject_SameSessionRemoval_HiddenArea_TwoOpenings", CheckStaleness);
         DesktopChecks.Check("OldRunTipShape_OneBrokenRun_ShowsAtThatRun_AndStopsNoOther", CheckOneBrokenRun);
         DesktopChecks.Check("OldRunTipShape_ArrivalUpdatesLabelsOnly_PreservesReplayAndDifference", CheckArrivalPreservesReplayAndDifference);
+        DesktopChecks.Check("OldRunTipShape_ClassComesWithoutMeasuringTheTip_ArrivalBringsItsCard", CheckClassAndArrival);
     }
 
     private static void CheckOpeningWithSevenOldRuns()
@@ -751,8 +752,23 @@ public static class OldRunTipShapeTests
             Pump(controller.OpenExampleAsync());
             var snap = controller.ActiveSession.Snapshot();
             string meshA = Hex64('a');
-            var run1 = BuildSyntheticOld3dRun(snap, meshA, alphaDeg: 2.0, speedMs: 7.2);
-            var run2 = BuildSyntheticOld3dRun(snap, meshA, alphaDeg: 4.0, speedMs: 7.2);
+            var resultsView = host.ModelView.ResultsView;
+            // The two sides of the difference are to be read differently: one is not proven for its class, the other's cells lean.
+            var foil = FoilClassRule.Of(snap.Source);
+            var run1 = CfdRunRecords.Seal(BuildSyntheticOld3dRun(snap, meshA, alphaDeg: 2.0, speedMs: 7.2) with
+                { FoilClass = foil, MeshChoice = new("gmsh", CfdMeshChoice.ByPerson, false, 1.4e-6), CellLean = new(new(5, 900), new(5, 90)) });
+            var run2 = CfdRunRecords.Seal(BuildSyntheticOld3dRun(snap, meshA, alphaDeg: 4.0, speedMs: 7.2) with
+                { FoilClass = foil, MeshChoice = new(WingShapeDeviation.StructuredMesher, CfdMeshChoice.ByClass, true, 1.4e-6), CellLean = new(new(46.9, 900), new(5, 90)) });
+            void BothSides(string when)
+            {
+                string shown = Text(resultsView, "ProvEvidenceLabelText");
+                int target = shown.IndexOf(" → target: ", StringComparison.Ordinal);
+                Require(target > 0 && shown.StartsWith("Evidence: base: ", StringComparison.Ordinal), $"{when}: both sides of the difference: '{shown}'");
+                string own = shown[..target], other = shown[target..];
+                static int Count(string text, string part) => text.Split(part).Length - 1;
+                Require(Count(own, MeshCardCopy.NotProvenClause) == 1 && !own.Contains("47 degrees", StringComparison.Ordinal), $"{when}: the base's own words, once: '{own}'");
+                Require(Count(other, "47 degrees") == 1 && !other.Contains(MeshCardCopy.NotProvenClause, StringComparison.Ordinal), $"{when}: the target's own words, once: '{other}'");
+            }
             controller.RecordCfdRun(run1);
             controller.RecordCfdRun(run2);
             foreach (var r in new[] { run1, run2 })
@@ -764,8 +780,6 @@ public static class OldRunTipShapeTests
                     "crameri-8.0", "cfdw-harvester", "1.0.0",
                     HasWallShearStress: false, SeparationCriterion: null, HasTurbulentKineticEnergy: false, IsTransient: false, Timesteps: [])));
             }
-
-            var resultsView = host.ModelView.ResultsView;
 
             controller.EnterResults();
             Dispatcher.UIThread.RunJobs();
@@ -788,9 +802,12 @@ public static class OldRunTipShapeTests
             Require(Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
                 $"Difference provenance should show measuring before arrival, got '{Text(resultsView, "ProvEvidenceLabelText")}'.");
 
+            BothSides("before the word");
+
             // Release gate so the word arrives.
             gate.Set();
             PumpUntil(() => !resultsView.IsMeasuringTipShapes, TimeSpan.FromSeconds(10), "Results tip measurement did not finish");
+            BothSides("after the word");
 
             Require(resultsView.ActiveReplay is { IsPlaying: true, RangeLocked: false, CurrentIndex: 0 },
                 $"Replay state was reset when tip word arrived: IsPlaying={resultsView.ActiveReplay?.IsPlaying}, RangeLocked={resultsView.ActiveReplay?.RangeLocked}, Index={resultsView.ActiveReplay?.CurrentIndex}.");
@@ -805,6 +822,48 @@ public static class OldRunTipShapeTests
             string[] pickerAfter = [.. Need<ComboBox>(resultsView, "SamplePicker").ItemsSource!.Cast<string>()];
             Require(pickerAfter.All(row => !row.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)),
                 $"Picker rows still show measuring after arrival: {string.Join(" | ", pickerAfter)}");
+        }
+        finally
+        {
+            gate.Set();
+            CfdRunShape.ComputeOverride = null;
+            window.Close();
+            CfdRunShape.ForgetComputed();
+        }
+    }
+
+    /// <summary>FR-366 with FR-374: the class of an old run is worked out beside the window without a measure of its tip; the word brings the card that names the distance.</summary>
+    private static void CheckClassAndArrival()
+    {
+        CfdRunShape.ForgetComputed();
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 800 };
+        using var gate = new ManualResetEventSlim(false);
+        int measures = 0;
+        CfdRunShape.ComputeOverride = (_, _, ct) =>
+        {
+            Interlocked.Increment(ref measures);
+            gate.Wait(ct);
+            return FakeSquaredTip(4.6e-3);
+        };
+        try
+        {
+            window.Show();
+            Settle(window);
+            Pump(controller.OpenExampleAsync());
+            var run = BuildSyntheticOld3dRun(controller.ActiveSession.Snapshot(), Hex64('a'), alphaDeg: 2.0, speedMs: 7.2);
+            controller.RecordCfdRun(run);
+            var runView = host.ModelView.RunView;
+            controller.EnterRun();
+            PumpUntil(() => Text(runView, "FoilClassText").Contains("computed after the run", StringComparison.Ordinal), TimeSpan.FromSeconds(30), "the class waits for the tip");
+            var card = Need<Border>(runView, "MeshCardPanel");
+            Require(runView.IsMeasuringTipShapes && Volatile.Read(ref measures) == 1 && !card.IsVisible, $"one measure, by the queue, and no card yet: {measures}");
+            string classLine = Text(runView, "FoilClassText");
+            gate.Set();
+            PumpUntil(() => !runView.IsMeasuringTipShapes && card.IsVisible, TimeSpan.FromSeconds(10), "the word brought no card");
+            string words = string.Join(" | ", Need<StackPanel>(runView, "MeshCardParts").Children.OfType<TextBlock>().Select(t => t.Text));
+            Require(words.Contains("4.6 mm from the drawing", StringComparison.Ordinal) && Text(runView, "FoilClassText") == classLine && measures == 1, $"the card names the distance: {words}; {measures} measures");
         }
         finally
         {

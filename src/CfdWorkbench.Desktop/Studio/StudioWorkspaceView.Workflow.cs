@@ -93,6 +93,7 @@ public partial class StudioWorkspaceView
     private void AdoptRidingBrief(FoilReq2Document doc)
     {
         activeFoilReq = doc;
+        wingPane?.SetCurrent(false);
         PersistFoilReqVersion(doc);
         localAtFlow = null;
         if (controller?.Inspection is not null)

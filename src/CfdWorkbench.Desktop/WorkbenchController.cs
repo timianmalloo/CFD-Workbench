@@ -400,9 +400,15 @@ public sealed class WorkbenchController : IDisposable
     }
 
     private (string Surface, CfdShapeDeviation? Shape)? tipShape;
+    private (AuthoringSession Session, string Surface, Task<(CfdShapeDeviation? Shape, string Line)> Work)? tipMeasure;
 
     /// <summary>The open wing's meshed shape once it is measured; null before, and for a tip that lies on its drawing by the way it is made.</summary>
     public CfdShapeDeviation? TipShape => tipShape is { } known && known.Surface == Inspection?.Authored.Binding.SurfaceHash ? known.Shape : null;
+
+    private (string Surface, string Line)? foilClass;
+
+    /// <summary>The open wing's class before a run (FR-374), known with <see cref="TipShape"/>; null before.</summary>
+    public string? FoilClassLine => foilClass is { } known && known.Surface == Inspection?.Authored.Binding.SurfaceHash ? known.Line : null;
 
     /// <summary>The open wing's squared tip when its solve needs asking (Ruling 436); null when it does not, or is not measured yet.</summary>
     public CfdShapeDeviation? SquaredTip => TipShape is { } known && WingShapeRule.NeedsAsking(known) ? known : null;
@@ -413,11 +419,15 @@ public sealed class WorkbenchController : IDisposable
     /// <summary>Measures the open wing's meshed tip off this thread, once a surface. True when <see cref="SquaredTip"/> may have changed.</summary>
     public async Task<bool> MeasureTipAsync()
     {
-        if (Inspection?.Authored.Binding.SurfaceHash is not { } surface || tipShape?.Surface == surface) return false;
+        if (Inspection?.Authored.Binding.SurfaceHash is not { } surface || tipShape?.Surface == surface && foilClass?.Surface == surface) return false;
         var (open, revision) = (session, Inspection.Authored.Binding.AcceptedId);   // of this wing, also when another is open before the measure starts
-        var shape = await Task.Run(() => CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open, revision));
+        if (tipMeasure is not { Work.IsFaulted: false } running || !ReferenceEquals(running.Session, open) || running.Surface != surface)
+            tipMeasure = running = (open, surface, Task.Run(() => (CfdWorkbench.Analysis.CfdRun.CfdCaseRun.TipShape(open, revision), CfdWorkbench.Analysis.CfdRun.CfdRunClass.SetupLine(open, revision))));
+        var work = running.Work;
+        var (shape, line) = await work;
+        if (ReferenceEquals(tipMeasure?.Work, work)) tipMeasure = null;
         if (!ReferenceEquals(open, session) || Inspection?.Authored.Binding.SurfaceHash != surface) return false;
-        tipShape = (surface, shape);
+        (tipShape, foilClass) = ((surface, shape), (surface, line));
         return true;
     }
 

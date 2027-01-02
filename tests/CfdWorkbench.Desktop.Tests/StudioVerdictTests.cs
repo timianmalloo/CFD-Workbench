@@ -82,7 +82,7 @@ internal static class StudioVerdictTests
         Do(studio, "/wing brief " + HumansPrompt());
         Do(studio, "/wing strategize --structured-only");
         Do(studio, "/wing goal-seek --budget 1");
-        var wing = studio.ActiveWingGoalSeek!.Candidates.First(c => c.Feasible && c.Misses < 2);
+        var wing = studio.ActiveWingGoalSeek!.Candidates.First(c => c.Feasible && c.Misses < 2 && c.TakesPartInTheOrder);   // the wing of his words is promoted by its button alone
         Do(studio, "/wing promote " + wing.CandidateSlug);
         Do(studio, "/verdict --offline");
         StudioDesktopTests.WaitIdle(controller, studio);

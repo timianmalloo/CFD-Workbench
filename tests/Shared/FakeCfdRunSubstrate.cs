@@ -57,6 +57,10 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
 
     /// <summary>What the mesh step captured; every mesh route ends in checkMesh, which prints the solver's build (FR-213).</summary>
     public string MeshOutput { get; init; } = "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n";
+    /// <summary>What a check changes of the mesh step's answer: its lean, its places, the code of its refusal.</summary>
+    public Func<SubstrateProcessResult, SubstrateProcessResult> OnMesh { get; init; } = r => r;
+    /// <summary>The largest y+ that the solver writes of the wall.</summary>
+    public double WallYPlusMax { get; init; } = 0.95;
     /// <summary>The mesh step's exit code.</summary>
     public int MeshExitCode { get; init; }
     /// <summary>The solve step's exit code.</summary>
@@ -98,9 +102,9 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
             MeshStepExecuted = true;
             MeshRootChordMeters = request.RootChordMeters;
             if (MeshExitCode == 0) OnMeshOutputs?.Invoke(request.CaseDirectory);
-            return Task.FromResult(new SubstrateProcessResult(MeshExitCode, MeshOutput, "",
+            return Task.FromResult(OnMesh(new SubstrateProcessResult(MeshExitCode, MeshOutput, "",
                 false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
-                { CpuSeconds = StepsRecordCpu ? 0.08 : null });
+                { CpuSeconds = StepsRecordCpu ? 0.08 : null, CellLean = new(new(5, 900), new(5, 90)) }));
         }
         if (request.Step == SubstrateStepKind.Solve)
         {
@@ -125,7 +129,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
             }
             if (writeValidOutputsOnSolve)
             {
-                CfdRunFakes.WriteValidOpenFoamOutputs(request.CaseDirectory, "500");
+                CfdRunFakes.WriteValidOpenFoamOutputs(request.CaseDirectory, "500", wallYPlusMax: WallYPlusMax);
                 OnSolveOutputs?.Invoke(request.CaseDirectory);
             }
             return Task.FromResult(new SubstrateProcessResult(SolveExitCode, SolveOutput, "",
@@ -205,7 +209,7 @@ internal static class CfdRunFakes
         }
     }
 
-    internal static void WriteValidOpenFoamOutputs(string caseDir, string timeDir, bool includeWallShearStress = true)
+    internal static void WriteValidOpenFoamOutputs(string caseDir, string timeDir, bool includeWallShearStress = true, double wallYPlusMax = 0.95)
     {
         WriteValidOpenFoamCheckpoint(caseDir, timeDir);
         if (!File.Exists(Path.Combine(caseDir, "cfdw-manifest.json")))
@@ -240,7 +244,7 @@ internal static class CfdRunFakes
         Directory.CreateDirectory(ypDir);
         File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"),
             // The header as OpenFOAM v2512 writes it (run ee51b577, the 2D-section valid case): no p95 column.
-            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n" + timeDir + "\twing\t0.12\t0.95\t0.45\n",  // max 0.95: the harvester takes p95 from the max when no p95 column exists
+            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n" + timeDir + "\twing\t0.12\t" + wallYPlusMax.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\t0.45\n",  // max 0.95: the harvester takes p95 from the max when no p95 column exists
             Encoding.UTF8);
 
         // wallShearStress

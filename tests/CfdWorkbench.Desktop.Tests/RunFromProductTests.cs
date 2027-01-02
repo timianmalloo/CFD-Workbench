@@ -249,12 +249,20 @@ public static class RunFromProductTests
             var run = CfdWorkbench.Tests.Shared.CfdRunFakes.LegacyCompleted(model);
             var events = CfdRunStateMachine.AppendEvent(run.Events.SkipLast(1).ToArray(),
                 CfdRunState.CompletedResidualNotMet, DateTimeOffset.UtcNow, reason: CfdRunStateMachine.Su2ResultLimits);
-            var current = CfdRunRecords.Seal(run with { Events = events, ResidualSummary = run.ResidualSummary! with { CriterionMet = false } });
+            var current = CfdRunRecords.Seal(run with { Events = events, ResidualSummary = run.ResidualSummary! with { CriterionMet = false },
+                // The run has a class, too: both are said, each once.
+                FoilClass = FoilClassRule.Of(controller.ActiveSession.Snapshot().Source), CellLean = new(new(5, 900), new(5, 90)),
+                MeshChoice = new(WingShapeDeviation.StructuredMesher, CfdMeshChoice.ByPerson, false, 1.4e-6) });
             controller.RecordCfdRun(current);
             view.RefreshFromController();
             view.SelectRun(current.RunId);
             Settle(window);
             string badge = Text(view, "TerminalStatusBadgeText");
+            static int Count(string text, string part) => text.Split(part).Length - 1;
+            string shown = Text(view, "SelectedRunStateText") + " | " + Text(view, "ClassNotesText") + " | " + Text(view, "ConvergedLabelText");
+            string ended = CfdWorkbench.Desktop.Studio.StudioCopy.SolveEnded("7 m/s", new CfdPipelineOutcome(current, [], null));
+            foreach (string text in new[] { shown, ended })
+                Require(Count(text, CfdRunStateMachine.Su2ResultLimits) == 1 && Count(text, MeshCardCopy.NotProvenClause) == 1, $"an SU2 run with a class says both once: '{text}'");
             Require(guided.Contains(CfdRunStateMachine.Su2ResultLimits, StringComparison.Ordinal) &&
                 Text(view, "SelectedRunStateText").Contains(CfdRunStateMachine.Su2ResultLimits, StringComparison.Ordinal) &&
                 badge == "Convergence not judged", $"guided '{guided}', badge '{badge}'");

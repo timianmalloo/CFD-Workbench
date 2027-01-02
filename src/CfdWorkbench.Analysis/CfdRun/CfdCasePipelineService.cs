@@ -35,6 +35,50 @@ public sealed class CfdCasePipelineService
     /// <summary>The meshed wall's distance from the drawn wing, for the record of the run in hand; null for a 2D section and another mesher.</summary>
     private CfdShapeDeviation? shapeDeviation;
 
+    /// <summary>The class of the wing in hand, the choice of its mesher, and the lean of its cells, for the record (FR-374); null for a 2D section.</summary>
+    private CfdFoilClass? foilClass;
+    private CfdMeshChoice? meshChoice;
+    private CfdCellLean? cellLean;
+
+    /// <summary>The person named the mesher of this run themselves, as with <c>--mesher</c>; the record then says so.</summary>
+    public bool MesherNamed { get; init; }
+
+    /// <summary>The rule that classifies a wing; a check puts one in that fails.</summary>
+    internal Func<byte[], CancellationToken, CfdFoilClass> Classify { get; init; } = FoilClassRule.Of;
+
+    /// <summary>
+    /// Judges the wing before anything is meshed. The answer is null, or why the wing gave no class: then the run is refused, because a winglet without
+    /// a class would pass its hold. A cancel is no such reason: the run goes on to its own cancel.
+    /// </summary>
+    private async Task<string?> ClassifyAsync(TypedCaseModel model, byte[] foil, CancellationToken ct)
+    {
+        var watch = Stopwatch.StartNew();
+        string outcome;
+        string? refusal = null;
+        try
+        {
+            foilClass = await Task.Run(() => Classify(foil, ct), CancellationToken.None);
+            outcome = foilClass.Class;
+        }
+        catch (OperationCanceledException) { (foilClass, outcome) = (null, "cancelled"); }
+        catch (ContractError e) { (foilClass, outcome, refusal) = (null, e.Code, e.Code == FoilClassRule.RefusalCode ? e.Reason ?? NotClassified : $"{NotClassified} ({e.Code})"); }
+        catch (Exception e) { (foilClass, outcome, refusal) = (null, e.GetType().Name, $"{NotClassified} ({e.GetType().Name})"); }
+        string mesher = CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher);   // the name that the record and the case folder give it
+        bool proven = foilClass is not null && FoilClassRule.ProvenMesher(foilClass) == mesher;
+        // No route but a person's own words leads to another mesher than the app's.
+        string chosenBy = MesherNamed || model.EffectiveMesh.Mesher != MeshGenerator.Structured ? CfdMeshChoice.ByPerson : proven ? CfdMeshChoice.ByClass : CfdMeshChoice.ByDefault;
+        meshChoice = new CfdMeshChoice(mesher, chosenBy, proven, model.EffectiveMesh.FirstLayerHeightMeters);
+        session.RecordCfdEvent("cfd.foil-class", outcome, watch.Elapsed.TotalMilliseconds, new CfdTelemetry
+        {
+            RunKey12 = model.ComputeCaseKey()[..12],
+            DurationMs = watch.Elapsed.TotalMilliseconds,
+            Outcome = outcome
+        });
+        return refusal;
+    }
+
+    private const string NotClassified = "The foil could not be classified, so nobody knows which mesher fits it."; // COPY-2932
+
     private static readonly CfdRunStartNote SquaredTipAccepted = new(WingShapeRule.AcceptedCode, WingShapeRule.AcceptedReason);
 
     /// <summary>The measure at the case's own settings; null when the mesher cannot make the wall, which the mesh step then says by name.</summary>
@@ -306,7 +350,7 @@ public sealed class CfdCasePipelineService
 
         // A run started past a setup refusal says so in its first event, so the record carries it (Ruling 345 item 2). That a person asked for the
         // solve of a squared tip stands there too; where both apply the setup note keeps the first event and this takes the second (Ruling 436).
-        shapeDeviation = null;
+        (shapeDeviation, foilClass, meshChoice, cellLean) = (null, null, null, null);
         if (squaredTip is not null && startNote is null) startNote = SquaredTipAccepted;
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow()) with { Code = startNote?.Code, Reason = startNote?.Reason }];
 
@@ -345,6 +389,12 @@ public sealed class CfdCasePipelineService
         if (session.AcceptedSourceOf(model.Inputs.AcceptedId) is not { } wing)
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-WING-NOT-HELD", WingNotHeld);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+        }
+        if (model.Section is null && await ClassifyAsync(model, wing, ct) is { } notClassified)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), FoilClassRule.RefusalCode, notClassified);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
         }
@@ -465,6 +515,7 @@ public sealed class CfdCasePipelineService
             ct);
         meshWatch.Stop();
         lastMeshStep = meshStep;
+        cellLean = meshStep.CellLean;
 
         if (meshStep.Cancelled || ct.IsCancellationRequested)
         {
@@ -477,7 +528,7 @@ public sealed class CfdCasePipelineService
         if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
         {
             var killed = meshStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, waitCap, stop) : null;
-            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), meshStep.FailureCode ?? "CFD-MESH-FAILED",
                 (meshStep.FailureReason ?? (meshStep.TimedOut
                     ? string.Format(CultureInfo.InvariantCulture, MeshTimeLimitFormat, meshStep.DurationMs / 6e4)
                     : string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode))) + Unconfirmed(killed));
@@ -528,7 +579,7 @@ public sealed class CfdCasePipelineService
         }
 
         var preSolveOpts = (meshGateOptions ?? new MeshGateOptions(model.WallTreatment)) with { FieldIsStationary = false };
-        var meshGate = MeshGateEvaluator.EvaluateMeshGate(observedMetrics, preSolveOpts);
+        var meshGate = MeshGateEvaluator.WithPlaces(MeshGateEvaluator.EvaluateMeshGate(observedMetrics, preSolveOpts), meshStep.MeshPlaces);
 
         session.RecordCfdEvent("mesh.generate", meshGate.Passed ? "passed" : "failed", meshWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
         {
@@ -544,6 +595,15 @@ public sealed class CfdCasePipelineService
         {
             string summaryMsg = string.Join("; ", meshGate.Failures.Select(f => f.Message));
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "MESH-GATE-FAIL", summaryMsg);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                meshGate, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, events, [], null);
+        }
+
+        // 4b. A winglet whose cells lean past the warning, or whose lean was not read, is not solved (Ruling 457 D5). There is no way round it.
+        if (model.Section is null && CellLeanRule.Holds(foilClass, cellLean))
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 meshGate, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
@@ -620,11 +680,21 @@ public sealed class CfdCasePipelineService
         if (!string.Equals(priorRun.CaseModelHash, model.ComputeCaseModelHash(), StringComparison.Ordinal))
             throw new ContractError("CFD-CHECKPOINT-INVALID", "The checkpoint was solved with other case settings; run the case again.");
 
+        // The same mesh, so the lean that the prior run read from it; the class is judged by the rules of now, as the new attempt that this is.
+        (foilClass, meshChoice, cellLean) = (null, null, priorRun.CellLean);
+        byte[] foil = [];
+        if (model.Section is null)
+        {
+            foil = session.AcceptedSourceOf(model.Inputs.AcceptedId)
+                ?? throw new ContractError("CFD-CHECKPOINT-INVALID", "The project does not hold the checkpoint's wing, so its mesh cannot be compared with the design; run the case again.");
+            if (await ClassifyAsync(model, foil, ct) is { } notClassified) throw new ContractError(FoilClassRule.RefusalCode, notClassified);
+            ct.ThrowIfCancellationRequested();   // a cancel gives no class either, and it is no winglet's hold
+            if (CellLeanRule.Holds(foilClass, cellLean)) throw new ContractError(CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
+        }
+
         // The checkpoint is of this model's mesh (checked above), so its wall is measured as a new run's is, and asked about in the same way.
         if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
         {
-            byte[] foil = session.AcceptedSourceOf(model.Inputs.AcceptedId)
-                ?? throw new ContractError("CFD-CHECKPOINT-INVALID", "The project does not hold the checkpoint's wing, so its mesh cannot be compared with the design; run the case again.");
             shapeDeviation = await Task.Run(() => MeasureShape(model, foil, ct), CancellationToken.None);
             if (WingShapeRule.SolveRefusal(model.Inputs.SurfaceHash, shapeDeviation, squaredTip) is { } unasked) throw new ContractError(WingShapeRule.RefusalCode, unasked);
         }
@@ -964,7 +1034,7 @@ public sealed class CfdCasePipelineService
             runId, priorRunId, experimentId, caseIndex, runKey, "", caseModelHash, meshHash,
             model.BackendPin, model.Inputs, model.Water, model.Op, model.Reference,
             meshGate, residualSummary, resources, checkpoint, events, model.Section?.Summary, shapeDeviation,
-            CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher)));
+            CfdCaseIdentity.RouteLabel(model.EffectiveMesh.Mesher), foilClass, meshChoice, cellLean));
 
         sealedRun = record;
         session.RecordCfdRun(record);

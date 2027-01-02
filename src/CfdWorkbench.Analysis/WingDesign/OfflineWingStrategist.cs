@@ -68,8 +68,7 @@ public sealed class OfflineWingStrategist
         using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.strategize");
         var sw = Stopwatch.StartNew();
 
-        var resolution = DisciplinePresets.ResolvePurpose(brief.Discipline);
-        var blueprints = SelectBlueprints(resolution.Preset.Id);
+        var blueprints = BlueprintsFor(brief);
 
         var candidates = new List<WingStrategyCandidateRecord>(candidateCount);
         for (int i = 0; i < blueprints.Count && candidates.Count < candidateCount; i++)
@@ -186,6 +185,9 @@ public sealed class OfflineWingStrategist
         // The scale of an archetype does not take the tip over a stated share of the root chord.
         double taper = Math.Clamp(tipChord / rootChord, ratios.Where(l => l.Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast).Select(l => l.Value / 100 + 0.001).DefaultIfEmpty(0).Max(),
             ratios.Where(l => l.Relation is WingLimitRelation.Below or WingLimitRelation.AtMost).Select(l => l.Value / 100 - 0.001).DefaultIfEmpty(1).Min());
+        // The sheared ellipse closes to its own tip chord. A stated one that it misses is named as given way.
+        bool ownTip = planformOutline == PlanformOutline.ShearedEllipse;
+        if (ownTip) (taper, tipChord) = (ShearedEllipse.TipShare, ShearedEllipse.TipShare * rootChord);
 
         string slug = WingReportModels.SanitizeSlug(title);
         MultiSectionWingSpec Spec() => new(
@@ -206,14 +208,14 @@ public sealed class OfflineWingStrategist
             CornerTeMeters: Corner(brief.StatedRounding?.Trailing, brief.StatedRounding?.TrailingMinMm));
         // A corner without a stated radius takes 30 % of the tip chord, or less where the rails of the outline leave no room for it. A stated one is the least.
         double cornerShare = 0.3;
-        double? Corner(bool? asked, double? leastMm) => asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * tipChord, (leastMm ?? 0) / 1000), 0.48 * tipChord) : null;
+        double? Corner(bool? asked, double? leastMm) => ownTip ? leastMm / 1000 : asked == true && cornerShare > 0 ? Math.Min(Math.Max(cornerShare * tipChord, (leastMm ?? 0) / 1000), 0.48 * tipChord) : null;
         MultiSectionSeedResult Emit()
         {
             while (true)
             {
                 cancellation.ThrowIfCancellationRequested();
                 try { return MultiSectionRecipeSeeder.EmitFoilDsl(Spec()); }
-                catch (ContractError error) when (brief.StatedRounding is not null && cornerShare > 0 && error.Reason?.Contains("tip corner radii do not fit", StringComparison.Ordinal) == true) 
+                catch (ContractError error) when (!ownTip && brief.StatedRounding is not null && cornerShare > 0 && error.Reason?.Contains("tip corner radii do not fit", StringComparison.Ordinal) == true) 
                 {
                     // Under 5 % nobody sees a rounding. Such an outline ends in edges that run across the flow, and the wing says that its tip is not rounded.
                     cornerShare = cornerShare > 0.05 ? cornerShare * 0.8 : 0;
@@ -225,14 +227,14 @@ public sealed class OfflineWingStrategist
         // little off. The share is measured on the first wing, and the second is built to the size that holds the stated ranges.
         var seeded = Emit();
         double cornersMm = 1000 * ((brief.StatedRounding?.LeadingMinMm ?? 0) + (brief.StatedRounding?.TrailingMinMm ?? 0)) / 1000;
-        // simplify: only a brief of the Studio is sized so. A brief file of the CLI and a replayed council keep the size and the hashes that they had.
+        // simplify: only a brief of the Studio or of the command line is sized so. A replayed council keeps the size and the hashes that it had.
         for (int pass = 0; brief.StatedLimits is not null && pass < 3; pass++)
         {
             double fill = seeded.AreaSquareMeters / (span * rootChord);
             var fit = RecipeSize.Of(brief, fill, taper);
             if (pass > 0 && Math.Abs(fit.RootMeters - rootChord) < 2e-6 && Math.Abs(fit.SpanMeters - span) < 2e-6) break;
             (span, rootChord) = (fit.SpanMeters, fit.RootMeters);
-            tipChord = Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
+            tipChord = ownTip ? taper * rootChord : Math.Clamp(Math.Max(taper * rootChord, cornersMm / 1000 / 0.96), Math.Min(Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord), rootChord), rootChord);
             seeded = Emit();
         }
         var gaveWay = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(seeded.FoilDslBytes, "recipe", 0));
@@ -251,8 +253,8 @@ public sealed class OfflineWingStrategist
             SpanMeters: span,
             RootChordMeters: rootChord,
             TipChordMeters: tipChord,
-            SweepQuarterChordDeg: sweepDeg,
-            ArchAngleDeg: archAngleDeg,
+            SweepQuarterChordDeg: ownTip ? Math.Round(ShearedEllipse.SweepDeg(rootChord, 0.5 * span), 1) : sweepDeg,
+            ArchAngleDeg: archFamily == ArchFamily.CrestedGull ? WingArch.GullAngleDeg : archAngleDeg,
             WashoutDeg: effectiveWashoutDeg,
             TeThicknessMm: brief.TeFloorMm,
             ManufacturingProvenance: seeded.ManufacturingProvenance,
@@ -325,13 +327,46 @@ public sealed class OfflineWingStrategist
             throw new ContractError("LAB-01", $"Forbidden claim '{lint.Violations[0].Snippet}' in {fieldName}.");
     }
 
+    /// <summary>The recipes of a brief in their order: those of its discipline, and first the outline that its words ask for.</summary>
+    private static IReadOnlyList<ArchetypeBlueprint> BlueprintsFor(WingDesignBrief brief)
+    {
+        var blueprints = SelectBlueprints(DisciplinePresets.ResolvePurpose(brief.Discipline).Preset.Id);
+        // The words of the person choose this outline, and it stands first.
+        if (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt)) blueprints = [ShearedEllipseWing, .. blueprints];
+        // A person who asks for a gull gets one in every wing whose tips droop. Every other brief keeps the arch of its recipe.
+        if (WingArch.AsksForGull(brief.RawUserPrompt)) blueprints = [.. blueprints.Select(b => b.ArchFamily == ArchFamily.Gull ? b with { ArchFamily = ArchFamily.CrestedGull } : b)];
+        return blueprints;
+    }
+
+    /// <summary>The recipe that is not offered where the words bring the ellipse: the last of the three of its discipline.</summary>
+    public static string PlaceOfTheEllipse(WingDesignBrief brief) => SelectBlueprints(DisciplinePresets.ResolvePurpose(brief.Discipline).Preset.Id)[2].Title;
+
+    /// <summary>The sections of the first wing that a brief gives, from root to tip, with the thickness of the recipe. A brief that states a root thickness changes it, and then it is null.</summary>
+    public static (string Root, string Middle, string Tip, (double Root, double Middle, double Tip)? ThicknessPercent) SectionsOfTheFirstWing(WingDesignBrief brief)
+    {
+        var first = BlueprintsFor(brief)[0];
+        return (first.RootProfileId, first.MidProfileId, first.TipProfileId, brief.TargetRootThicknessPercent is null ? (100 * first.RootThicknessRatio, 100 * first.MidThicknessRatio, 100 * first.TipThicknessRatio) : null);
+    }
+
+    /// <summary>The name of the wing that the words for a sheared ellipse bring.</summary>
+    public const string ShearedEllipseSlug = "sheared-ellipse-carve";
+
+    // The arch angle of -4.6 degrees puts the tips 8 % of the half span below the root. The human chose it as the default (2027-01-01).
+    private static readonly ArchetypeBlueprint ShearedEllipseWing = new(
+        "Sheared Ellipse Carve",
+        "Elliptical chords on a near-straight trailing edge, so that the leading edge alone sweeps back in a curve, with a small rounded tip and drooped tips.",
+        "cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084",
+        0.118, 0.105, 0.084,
+        PlanformOutline.ShearedEllipse, ArchFamily.Gull, -4.6, 0, -0.60, 1.00,
+        ["K3D-SEC-02", "K3D-SEC-05", "K3D-PLAN-01", "K3D-PLAN-04", "K3D-ARCH-02", "K3D-TWIST-01"]);
+
     private static IReadOnlyList<ArchetypeBlueprint> SelectBlueprints(string presetId) => presetId switch
     {
         "downwind" =>
         [
             new(
-                "Elliptical Gull Glide",
-                "Elliptical downwind gull arch pairing a 34% c root spar section, cambered cruise bucket, and low-Re tip ramp.",
+                "Elliptical Droop Glide",
+                "Elliptical downwind wing with drooped tips, pairing a 34% c root spar section, cambered cruise bucket, and low-Re tip ramp.",
                 "cfdw-glide-root-115", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.115, 0.100, 0.084,
                 PlanformOutline.Elliptical, ArchFamily.Gull, -4.0, 3.5, -0.30, 1.50,
@@ -344,8 +379,8 @@ public sealed class OfflineWingStrategist
                 PlanformOutline.ReflexHighAspect, ArchFamily.Anhedral, -3.5, 3.0, -0.4, 1.75,
                 ["K3D-SEC-02", "K3D-SEC-08", "K3D-PLAN-03", "K3D-ARCH-01", "K3D-TWIST-02"]),
             new(
-                "Bell Gull Endurance",
-                "Prandtl bell-loaded downwind wing with gull arch, wider tip chord margin, and inboard-first washout.",
+                "Bell Droop Endurance",
+                "Prandtl bell-loaded downwind wing with drooped tips, wider tip chord margin, and inboard-first washout.",
                 "cfdw-dw-105", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.110, 0.100, 0.084,
                 PlanformOutline.Bell, ArchFamily.Gull, -4.5, 4.0, -0.4, 1.90,
@@ -361,8 +396,8 @@ public sealed class OfflineWingStrategist
         "surf" =>
         [
             new(
-                "Surf Gull Carve",
-                "Swept surf wing with inflected tips and gull droop for banked turns.",
+                "Surf Droop Carve",
+                "Swept surf wing with inflected and drooped tips for banked turns.",
                 "cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.118, 0.102, 0.084,
                 PlanformOutline.SweptInflectedSurf, ArchFamily.Gull, -4.6, 4.8, -0.60, 1.00,
@@ -392,8 +427,8 @@ public sealed class OfflineWingStrategist
         "wingfoil-freeride" =>
         [
             new(
-                "Freeride Gull All-Round",
-                "Balanced freeride gull wing combining forgiving takeoff lift, mid cruise bucket, and clean tip ramp.",
+                "Freeride Droop All-Round",
+                "Balanced freeride wing with drooped tips, combining forgiving takeoff lift, mid cruise bucket, and clean tip ramp.",
                 "cfdw-glide-root-115", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.115, 0.102, 0.084,
                 PlanformOutline.LowSweepHighCamber, ArchFamily.Gull, -4.0, 2.0, -0.40, 1.00,
@@ -468,8 +503,8 @@ public sealed class OfflineWingStrategist
                 PlanformOutline.Bell, ArchFamily.Anhedral, -5.0, 4.0, -0.6, 0.96,
                 ["K3D-SEC-02", "K3D-PLAN-02", "K3D-TWIST-02", "K3D-ARCH-01", "K3D-MFG-01"]),
             new(
-                "Gull Course Race",
-                "Course-racing gull arch combining flat mast root with outer anhedral and NACA 66-series cavitation margin.",
+                "Droop Course Race",
+                "Course-racing wing with drooped tips, combining flat mast root with outer anhedral and NACA 66-series cavitation margin.",
                 "cfdw-glide-root-115", "naca-66-209", "cfdw-speed-082",
                 0.112, 0.088, 0.082,
                 PlanformOutline.Tapered, ArchFamily.Gull, -4.0, 2.5, -0.35, 1.02,
@@ -485,8 +520,8 @@ public sealed class OfflineWingStrategist
         _ =>
         [
             new(
-                "Modular Gull Multi-Section",
-                "General three-station gull wing balancing 34% c root spar thickness, cruise bucket, and tip ramp.",
+                "Modular Droop Multi-Section",
+                "General three-station wing with drooped tips, balancing 34% c root spar thickness, cruise bucket, and tip ramp.",
                 "cfdw-glide-root-115", "cfdw-dw-092", "cfdw-tip-ramp-084",
                 0.115, 0.092, 0.084,
                 PlanformOutline.Bell, ArchFamily.Gull, -4.5, 3.5, -0.55, 0.98,

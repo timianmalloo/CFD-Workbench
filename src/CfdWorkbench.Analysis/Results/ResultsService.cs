@@ -346,7 +346,7 @@ public static class ResultsService
         string evidence = !intact
             ? limits is null ? Labels.CfdPayloadFailed : Labels.CfdPayloadFailed + " · " + limits
             : CfdRun.CfdRunShape.WithShapeStatus(
-                CfdRun.CfdRunProjection.ConvergedLabel(stored.Run, intact, lookup.Shape) ?? sample.StatusLabel,
+                CfdRun.CfdRunProjection.ConvergedLabel(stored.Run, intact, lookup.Shape) ?? sample.StatusLabel + MeshCardCopy.Clause(stored.Run),
                 stored.Run,
                 lookup);
         return sample with
@@ -382,7 +382,7 @@ public static class ResultsService
         string? limits = run.IsSu2 ? CfdRunStateMachine.Su2ResultLimits : null;
         string evidenceLabel = !intact
             ? limits is null ? Labels.CfdPayloadFailed : Labels.CfdPayloadFailed + " · " + limits
-            : CfdRun.CfdRunShape.WithShapeStatus(converged ?? stateDisplay, run, lookup);
+            : CfdRun.CfdRunShape.WithShapeStatus(converged ?? stateDisplay + MeshCardCopy.Clause(run), run, lookup);
 
         var surfaceEv = runEvidence.FirstOrDefault(e => e.Kind == "surface");
         var cpRange = surfaceEv?.Ranges.FirstOrDefault(r => string.Equals(r.Variable, "Cp", StringComparison.Ordinal));
@@ -437,12 +437,12 @@ public static class ResultsService
             for (int i = 0; i < cpData.Values.Count; i++)
             {
                 string loc = cpData.Locations is { } locs && i < locs.Count ? locs[i] : $"face {i}";
-                tableEntries.Add((loc, cpData.Values[i], null, limits ?? "OK"));
+                tableEntries.Add((loc, cpData.Values[i], null, limits is null ? "OK" : limits + MeshCardCopy.Clause(run)));
             }
         }
         else if (admitted && run.ResidualSummary is { } rs2)
         {
-            string flag = limits ?? converged ?? (rs2.CriterionMet ? "MeshGateNotMet" : "ResidualNotMet");
+            string flag = converged ?? (limits ?? (rs2.CriterionMet ? "MeshGateNotMet" : "ResidualNotMet")) + MeshCardCopy.Clause(run);
             var (cl, cd, cm) = run.Section is null ? ("wing CL", "wing CD", "wing CM") : ("section Cl", "section Cd", "section Cm");
             tableEntries.Add((cl, rs2.ClWindowMean, null, flag));
             tableEntries.Add((cd, rs2.CdWindowMean, null, flag));
@@ -489,7 +489,8 @@ public static class ResultsService
             SurfaceCfData: cfData)
         {
             IsSu2 = run.IsSu2,
-            HRefMeters = run.Op.HRef
+            HRefMeters = run.Op.HRef,
+            Qualification = MeshCardCopy.Clause(run)
         };
     }
 

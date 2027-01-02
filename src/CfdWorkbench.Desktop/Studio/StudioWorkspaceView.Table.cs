@@ -134,21 +134,24 @@ public partial class StudioWorkspaceView
         }
     }
 
-    /// <summary>The lead chart's rows: the series name, then the numbers right-aligned under the axis units. The tab-separated block remains the copy.</summary>
+    /// <summary>The lead chart's rows: the series name, then the numbers right-aligned under the axis units, then any qualification. The tab-separated block remains the copy.</summary>
     private static Grid PlottedGrid(StudioTwin twin, string head)
     {
+        bool hasQualification = twin.Rows.Any(r => r.Qualification.Length > 0);
         var grid = new Grid { Focusable = true };
         AutomationProperties.SetName(grid, head);
         grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        void Cell(int row, int column, string text, bool number)
+        if (hasQualification) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        void Cell(int row, int column, string text, bool number, bool wrap = false)
         {
             var block = new TextBlock
             {
                 Text = text,
                 TextAlignment = number ? TextAlignment.Right : TextAlignment.Left,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
                 Classes = { "pnl-cell" }
             };
             Grid.SetRow(block, row);
@@ -159,17 +162,20 @@ public partial class StudioWorkspaceView
         Cell(0, 0, "Series", false);
         Cell(0, 1, twin.XTitle, true);
         Cell(0, 2, twin.YTitle, true);
+        if (hasQualification) Cell(0, 3, StudioCopy.PlottedNotesColumn, false);
         for (int i = 0; i < twin.Rows.Count; i++)
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             Cell(i + 1, 0, twin.Rows[i].Series, false);
             Cell(i + 1, 1, twin.Rows[i].X, true);
             Cell(i + 1, 2, twin.Rows[i].Y, true);
+            if (hasQualification) Cell(i + 1, 3, twin.Rows[i].Qualification, false, wrap: true);
         }
         return grid;
     }
 
-    private static string RowsText(IReadOnlyList<StudioTwinRow> rows) => string.Join("\n", rows.Select(r => $"{r.Series}\t{r.X}\t{r.Y}"));
+    private static string RowsText(IReadOnlyList<StudioTwinRow> rows) =>
+        string.Join("\n", rows.Select(r => r.Qualification.Length == 0 ? $"{r.Series}\t{r.X}\t{r.Y}" : $"{r.Series}\t{r.X}\t{r.Y}\t{r.Qualification}"));
 
     /// <summary>The rows the Table view shows for each plot, read back from its text: what a reader sees, not what was meant.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<StudioTwinRow>> ShownPlottedRows() =>
@@ -178,7 +184,7 @@ public partial class StudioWorkspaceView
             .ToDictionary(t => (string)t.Tag!, t => (IReadOnlyList<StudioTwinRow>)(t.Text ?? "")
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(line => line.Split('\t'))
-                .Select(cells => new StudioTwinRow(cells[0], cells.Length > 1 ? cells[1] : "", cells.Length > 2 ? cells[2] : ""))
+                .Select(cells => new StudioTwinRow(cells[0], cells.Length > 1 ? cells[1] : "", cells.Length > 2 ? cells[2] : "", cells.Length > 3 ? cells[3] : ""))
                 .ToArray(), StringComparer.Ordinal);
 
     /// <summary>The parity check (P5): every way the Table view's rows differ from the plots as drawn; empty when they agree.</summary>

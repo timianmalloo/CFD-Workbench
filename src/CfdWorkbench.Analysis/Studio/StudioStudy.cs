@@ -490,7 +490,7 @@ public sealed record StudioCaseView(StudioStudyCase Case, IReadOnlyList<StudioAt
 }
 
 /// <summary>One point of a speed curve: a converged case's window means, or a gap with its reason (never drawn as a value).</summary>
-public sealed record StudioCurvePoint(int CaseIndex, double SpeedKnots, double AlphaDeg, double? Cl, double? Cd, double? LiftOverDrag, string? Gap);
+public sealed record StudioCurvePoint(int CaseIndex, double SpeedKnots, double AlphaDeg, double? Cl, double? Cd, double? LiftOverDrag, string? Gap, string Qualification = "");
 
 /// <summary>
 /// A study as derived from its ledger on every read (Ruling 347 item 4): the attempts, progress, the converged label and the curves are
@@ -556,7 +556,7 @@ public sealed record StudioStudyView(StudioStudyDefinition Definition, IReadOnly
     {
         double knots = c.Case.SpeedKnots, alpha = c.Case.AlphaDeg;
         if (c.Converged && c.Selected?.Run?.ResidualSummary is { } r)
-            return new StudioCurvePoint(c.Case.Index, knots, alpha, r.ClWindowMean, r.CdWindowMean, r.CdWindowMean > 0 ? r.ClWindowMean / r.CdWindowMean : null, null);
+            return new StudioCurvePoint(c.Case.Index, knots, alpha, r.ClWindowMean, r.CdWindowMean, r.CdWindowMean > 0 ? r.ClWindowMean / r.CdWindowMean : null, null, MeshCardCopy.Clause(c.Selected.Run));
         string gap = c.Selected switch
         {
             { Intact: false } => StudioStudyCopy.GapDamaged,
@@ -579,7 +579,7 @@ public sealed record StudioStudyView(StudioStudyDefinition Definition, IReadOnly
         foreach (var p in Curve())
         {
             string label = string.Create(CultureInfo.InvariantCulture, $"{p.SpeedKnots:0.#} kn at {p.AlphaDeg:0.0}°");
-            if (p.Gap is null && pick(p) is { } y) points.Add(new SweepPlotPoint(p.CaseIndex, p.SpeedKnots, y, null, label));
+            if (p.Gap is null && pick(p) is { } y) points.Add(new SweepPlotPoint(p.CaseIndex, p.SpeedKnots, y, null, label + p.Qualification, p.Qualification));
             else gaps.Add(new SweepGapMarker(p.CaseIndex, p.SpeedKnots, "STU-STUDY-GAP", p.Gap ?? StudioStudyCopy.GapNotRun, label + ": " + (p.Gap ?? StudioStudyCopy.GapNotRun)));
         }
         return (points, gaps);

@@ -236,11 +236,11 @@ public sealed record RevisionSnapshotInput(
     {
         ArgumentNullException.ThrowIfNull(foilDslBytes);
         var estimates = WingEstimates.From(foilDslBytes, "scorecard", 0);
-        var tipState = TipCornerState.Of(foilDslBytes);
         double spanMm = estimates.SpanMeters * 1000.0;
         double areaCm2 = estimates.AreaSquareMeters * 1e4;
         double rootChordMm = estimates.RootChordMeters * 1000.0;
-        double tipChordMm = (tipState?.FlatTipEdgeMeters ?? estimates.TipChordMeters) * 1000.0;
+        // A taper is the tip chord before its corners are rounded, over the root chord, here as on the card of a wing and in its limits.
+        double tipChordMm = estimates.TipChordBeforeRoundingMeters * 1000.0;
 
         var sampled = Placement.Sections(foilDslBytes, [0.0, 0.35, 1.0], QuickChordGrid, CancellationToken.None);
         double rootTcPct = sampled[0].Thickness.Count > 0 ? sampled[0].Thickness.Max() * 100.0 : 10.0;
@@ -358,7 +358,7 @@ public static class RevisionGoalScorecard
         // 4. Taper & root thickness
         rows.Add(BuildRow(
             metricId: "taper",
-            label: "Taper ratio (c_tip / c_root)",
+            label: "Taper ratio (c_tip / c_root, before the tip is rounded)",
             explainTopicId: "cad.taper-ratio",
             targetDisplay: targets.Taper is not { Quantity: { } taper } ? NoTarget
                 : targets.Taper.Comparator is "<=" or "<" ? $"<= {Fmt(taper.Value, "0.00")}"

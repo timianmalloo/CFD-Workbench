@@ -65,7 +65,7 @@ internal static class WingFamilyMeasure
 
     private static void Measure(byte[] source, StructuredWingMeshData mesh, Dictionary<string, string> row)
     {
-        var q = StructuredMeshQuality.Measure(mesh);
+        var q = StructuredMeshQuality.Measure(mesh, keepFields: true);
         var wing = mesh.Patches.Single(p => p.Name == "wing");
         var layers = Layers(mesh, wing.Start, wing.Count) ?? throw new InvalidOperationException("the layer probe did not measure the wing patch");
         var geometry = Shape(source, mesh, wing.Start, wing.Count);

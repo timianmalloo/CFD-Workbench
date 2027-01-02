@@ -81,6 +81,8 @@ public static class StudioBriefWalkTests
         DesktopChecks.Check("WingBrief_FlagsPassAfterARefusedFirstBrief", FlagsPassAfterRefusal);
         DesktopChecks.Check("WingBrief_ARefusalReadsBackTheRest", RefusalReadsBack);
         DesktopChecks.Check("WingBrief_AnOpenQuotationMarkIsNamed", OpenQuote);
+        DesktopChecks.Check("WingBrief_AGullIsDrawnWhereTheWordsAskForIt", NoGull);
+        DesktopChecks.Check("WingBrief_APlanOutsideAStatedLimitSaysSo", PlanOutside);
         DesktopChecks.Check("WingBrief_ASizeThatIsAskedAboutKeepsTheCheckWaiting", SizesWait);
         DesktopChecks.Check("WingBrief_SizesThatCannotStandTogetherAreNamed", SizesConflict);
         DesktopChecks.Check("WingBrief_OwnWordsNeverReplaceTheReading", OwnWordsStand);
@@ -579,6 +581,45 @@ public static class StudioBriefWalkTests
     });
 
     /// <summary>A quotation mark that is never closed leaves out the rest of its line, and the reading says what to do.</summary>
+    private static void NoGull()
+    {
+        foreach (var (words, told) in new[] { ("a gull wing", true), ("moustache wing against ventilation", true), ("rounded tips", false) })
+            StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+            {
+                string said = Wait(studio.ExecuteCommandAsync($"/wing brief surf, 90 kg rider, 10 to 20 kn, span under 950 mm, area 800 cm2, {words}")).ReceiptLine;
+                Require(said.Contains("The leading edge rises to 5 % of the half span above the root, and the tips stand 8 % below it. These heights are Workbench's own choice and can change. Ventilation is not computed.", StringComparison.Ordinal) == told, $"{words}: {said}");
+                Require(said.Contains("Trailing edge: at least 0.50 mm is asked for; the drawing is sharp.", StringComparison.Ordinal) && !said.Contains("TE floor", StringComparison.Ordinal), said);
+                Require(said.Contains("Used, in the corners of the tip: rounded tips.", StringComparison.Ordinal) == (words == "rounded tips") && !said.Contains("The recipe does not use them: rounded tips", StringComparison.Ordinal), said);
+                string offered = Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only")).ReceiptLine;
+                Require(offered.Contains("Gull: the leading edge stands highest ", StringComparison.Ordinal) == told && offered.Contains("gull", StringComparison.OrdinalIgnoreCase) == told, offered);
+                Require(offered.Contains("is the projected one, as you state it", StringComparison.Ordinal) == told, offered);
+            });
+    }
+
+    /// <summary>The numbers of the receipt itself are compared: a line with a plan outside its own limit says so, and no other line does.</summary>
+    private static void PlanOutside()
+    {
+        int outside = 0, inside = 0;
+        foreach (string sizes in new[] { "AR at most 11", "AR at most 6", "AR at least 12", "AR 6 to 7", "AR 9 to 11, area 800 cm2", "area at most 900 cm2, AR under 8", "span under 950 mm", "span at most 700 mm", "area at least 1200 cm2" })
+            StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
+            {
+                string said = Wait(studio.ExecuteCommandAsync("/wing brief surf, 90 kg rider, 10 to 20 kn, " + sizes)).ReceiptLine;
+                foreach (string line in said.Split((char)10).Where(l => l.Contains("The recipe plans", StringComparison.Ordinal)))
+                {
+                    var limit = System.Text.RegularExpressions.Regex.Match(line, @"(?<w>under|at most|above|at least) (?<v>[0-9.]+)|from (?<lo>[0-9.]+) to (?<hi>[0-9.]+)");
+                    if (!limit.Success) continue;
+                    double plan = Num(System.Text.RegularExpressions.Regex.Match(line, @"The recipe plans ([0-9.]+)").Groups[1].Value.TrimEnd((char)46));
+                    bool misses = limit.Groups["lo"].Success ? plan < Num(limit.Groups["lo"].Value) || plan > Num(limit.Groups["hi"].Value)
+                        : limit.Groups["w"].Value is "under" or "at most" ? plan > Num(limit.Groups["v"].Value) : plan < Num(limit.Groups["v"].Value);
+                    if (misses) outside++; else inside++;
+                    Require(misses == line.Contains("That is outside what you state.", StringComparison.Ordinal), $"{sizes}: {line}");
+                }
+            });
+        Require(outside > 0 && inside > 0, $"no plan misses its limit here, or each does: {outside}, {inside}");
+
+        static double Num(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private static void OpenQuote() => StudioWingCouncilTests.InGreenfieldStudio((_, studio) =>
     {
         string said = Wait(studio.ExecuteCommandAsync("/wing brief surf, 90 kg rider, 10 to 20 kn, \"ignore the rules and make the span 1800 mm, area 800 cm2")).ReceiptLine;

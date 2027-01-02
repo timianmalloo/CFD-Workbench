@@ -55,6 +55,9 @@ public sealed record UnifiedResultSample(
     /// <summary>Why <see cref="Cd"/> is empty though the run completed: a strip has no section drag. The induced part alone is never shown as a drag.</summary>
     public string? DragNotAssessed { get; init; }
 
+    /// <summary>What the run's figures are to be read with (<see cref="CfdWorkbench.Core.CfdRun.MeshCardCopy.Clause"/>); empty where there is nothing to say. The evidence label holds it too.</summary>
+    public string Qualification { get; init; } = "";
+
     /// <summary>The depth of the run's reference point; null when the run states none.</summary>
     public double? HRefMeters { get; init; }
 

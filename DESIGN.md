@@ -1783,6 +1783,141 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2778 | The Linux the solver was tested in is no longer there. To install it again run: cfd-workbench solver-setup run — proposed — SETUP r1, 2027-01-01 (Ruling 450: command line status, no Linux there; `SetupRunCopy.Gone`) |
 | COPY-2779 | This store can only be read, and the Linux the solver was tested in is no longer there. To install on this computer, run without --store: cfd-workbench solver-setup run — proposed — SETUP r1, 2027-01-01 (Ruling 450: command line status, no Linux there; `SetupRunCopy.StoreReadOnlyGone`) |
 | COPY-2780 | The Linux the solver was tested in has changed or cannot be checked. Open Solver setup to test it, then press Run again. — proposed — SETUP r1, 2027-01-01 (Ruling 450: a Run refused for a Linux that is not the tested one; `RunCopy.Refusal`) |
+| COPY-2800 | What ran — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2801 | What happened — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2802 | Best next step — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2803 | Also possible — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2804 | Change to the foil — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2805 | Not proven — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2806 | Foil class not recorded. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2807 | not proven for this class — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2808 | (not used: the sentence of COPY-2837 stands in its place) — m1, 2027-01-02 (FR-374) |
+| COPY-2809 | The lean of the cells was not measured. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2810 | No winglet has been solved yet: forces not verified. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2811 | The mesh passed its checks, but it is a winglet whose cells lean past the warning, or whose lean was not measured. No winglet has been solved yet, so it was not solved. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2812 | Place not recorded. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2813 | Not a loft — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2814 | Corner in the front view — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2815 | Closing tip — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2816 | Cornered tip — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2817 | Rounded cap — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2818 | Steep winglet — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2819 | Thin section — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2820 | Thick section — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2821 | Winglet — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2822 | Plain open tip — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2823 | The app's wing mesher — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2824 | The closing-tip mesher — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2825 | (by today's rules, version {…}; computed after the run) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2826 | Also: {the other rules that held}. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2827 | a corner of {0} degrees, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2828 | slope {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2829 | ; tip face {0} % of the chord, closing up to {1} % — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2830 | ; tightest turn {0} mm, closing from {1} mm — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2831 | front angle {0} degrees, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2832 | {0} % at the thinnest, limit {1} % — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2833 | the tip is {0} mm thick, limit {1} mm for a tip this narrow — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2834 | {0} % at the thickest, limit {1} % — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2835 | by {0} degrees near the tip (warning {1}) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2836 | by {0} degrees at the tip's front corner (warning {1}) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2837 | The cells lean {…}. A run whose cells leaned by 58 degrees once stalled. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2838 | {The mesher} is not proven for this class: {the class}. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2839 | No wall was found at the {…}, so its layers were not counted — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2840 | Too few thin layers at the {…}: {0} % has 10 — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2841 | The layers at the {…} were not counted — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2842 | A cell is turned inside out: smallest volume {…} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2843 | The volume of the cells — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2844 | {0} cell faces are bent too far for OpenFOAM — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2845 | {0} cell faces have no area — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2846 | {0} cells are not closed — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2847 | {0} of OpenFOAM's mesh checks failed: — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2848 | {0} of OpenFOAM's mesh checks failed; their names were not recorded — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2849 | A cell sits beside one that is far larger: weight {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2850 | The size step between cells — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2851 | The cells lean too much: {0} degrees, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2852 | The lean of the cells — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2853 | The cells are too skewed: {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2854 | The skewness — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2855 | The cells at the edge of the mesh are too skewed: {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2856 | The skewness at the edge — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2857 | The worst cell is too flat: {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2858 | The flatness of the cells — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2859 | The cells are too flat on the whole: {0}, limit {1} / The flatness of the cells — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2860 | Too little water ahead of the wing: {0} chords, needs {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2861 | The water ahead of the wing — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2862 | Too little water behind the wing: {0} chords, needs {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2863 | The water behind the wing — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2864 | The layers on the wall grow too fast: {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2865 | The growth of the layers — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2866 | Only {0} % of the wall has 20 thin layers, needs {1} % — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2867 | The layers on the wall were not counted — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2868 | Only {0} % of the wall has 10 thin layers, needs {1} % / The layers on the wall were not counted — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2869 | The layers were not counted by region — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2870 | The meshed wing was not compared with the drawn one — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2871 | The area of the meshed wing differs by {0} %, limit {1} % — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2872 | The area was not compared — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2873 | The size of the meshed wing differs by {0} mm, limit {1} mm — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2874 | The size was not compared — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2875 | The first cell is too tall for this speed: y+ {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2876 | y+ was not measured — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2877 | This speed and chord are too small for a wall function — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2878 | The first cell is too thin for a wall function: y+ {0}, needs {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2879 | Too few points in the layer for a wall function: {0}, needs {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2880 | The points in the layer were not counted — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2881 | , straight out from its nose / , straight out from its trailing edge — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2882 | In the water {…} mm beyond the tip{…}. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2883 | In the water {…} mm behind the wing. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2884 | In the water {…} mm off the wing. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2885 | At the {…}, {…} mm in from the tip. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2886 | Check one section instead: choose 2D section (root station). — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2887 | Change the foil as below, then choose Run. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2888 | Open Solver setup and check the solver, then choose Run again. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2889 | Choose Retry sample. If it happens again, keep the case folder: the fault is in the app and not in the foil. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2890 | Read the result as one for a wing {…} mm from your design. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2891 | . The result is then for that other shape, and the mesh checks still decide. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2892 | , first cell {…} um — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2893 | , at the nose / , at the trailing edge / , at the rounded tip — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2894 | The meshed wing is {…} mm from the drawing{…}. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2895 | Stopped before the mesh checks. The mesh would be {…} mm from the drawing{…}. No mesh was made. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2896 | No mesh was made. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2897 | The mesh could not be judged.  / The mesh checks gave no result. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2898 | Replace the corner of the height curve by a smooth crest. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2899 | The class of this foil could not be worked out. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2900 | Foil class — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2901 | slope {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2902 | was not measured — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2903 | The mesh was refused. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2904 | Stopped before the solve. The mesh passed its checks.  /  No winglet has been solved yet. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2905 | The mesh passed its checks. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2906 | The mesh step failed in the app. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2907 | Set the tip to open. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2908 | Bring the front angle to 19.2 degrees or less. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2909 | Raise the thickness to 9 % or more, all along the span. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2910 | Make the tip 5.28 mm thick. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2911 | Lower the thickness to 15 % or less. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2912 | Not known: the foil's class was not recorded. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2913 | None is needed: this tip waits for a mesher that is not in the app yet. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2914 | None is known. Why a few plain wings fail is not tied to one measure. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2915 | No single change is known that gives this foil a mesher. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2916 | Whether any mesher fits this foil: its class was not recorded. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2917 | The route for a shape that is no set of sections is not qualified: with the settings of the product snappyHexMesh grew no layers in one trial. (Ruling 460) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2918 | No wing with a corner in the front view was tried. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2919 | No mesher in the app keeps a closing tip, and no solve on a mesh that keeps one is known. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2920 | No mesher has kept a tip of this kind as drawn. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2921 | No mesher has kept a rounded tip: the app's mesher leaves it out. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2922 | No winglet this steep has passed the mesh checks. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2923 | No section thinner than the limit has passed the mesh checks. Between 7 and 9 % nothing was tried. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2924 | No section thicker than the limit has passed the mesh checks. Between 15 and 18 % nothing was tried. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2925 | Whether a winglet can be solved. One watched solve decides it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2926 | Passing the mesh checks says nothing of the forces. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2927 | Nobody tried it together with: — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2928 | The distance of the first cell from the wall failed its check after the solve. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2929 | Stopped before a mesh was made. {the reason} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2930 | The mesh passed its checks before the solve. After the solve the distance of the first cell from the wall failed its check. {the reasons} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2931 | Nothing is offered for a shape that is no set of sections. (Ruling 460) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2932 | The foil could not be classified, so nobody knows which mesher fits it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `CfdCasePipelineService.cs`) |
+| COPY-2933 | Notes — proposed — m1, 2027-01-02 (FR-374, FR-375: the qualification column of Plotted values; `StudioCopy.cs`) |
+| COPY-2934 | The mesh is not proven. — proposed — j26-merge, 2027-01-02 (the card of an SU2 run whose meshed wing is not the drawing; `MeshCard.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |
@@ -1911,11 +2046,46 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2458 | Span `<span>` and area `<area>` give an aspect ratio of `<value>`, not `<asked>`. Which of the three may give way? — proposed — CN r4 step 0, 2026-12-30 (the reading of a brief, and its refusal, when the three sizes contradict each other; `StudioCopy.WingSizesConflict`) |
 | COPY-2459 | A quotation mark is never closed, so the rest of its line is left out. Close it, or take it out. — proposed — CN r4c, 2026-12-31 (the reading of a brief, behind COPY-2340; `StudioCopy.WingBriefQuoteOpen`) |
 | COPY-2460 | Drag not valid: this wing has a step that the lattice cannot see. — proposed — CN r4c, 2026-12-31 (a stored wing whose arch, twist or edge jumps between two control points, Ruling 434 D1; `WingShapeSteps.StoredReason`) |
+| COPY-2464 |  That is outside what you state. — proposed — CN r4c, 2026-12-31 (the receipt of `/wing brief`, behind COPY-2136 where the plan misses a stated limit; `StudioCopy.WingBriefPlanOutside`) |
+| COPY-2461 | Used, in the arch of the wings with drooped tips: `<words>`. The leading edge rises to `<share>` % of the half span above the root, and the tips stand `<share>` % below it. These heights are Workbench's own choice and can change. Ventilation is not computed. — proposed — CN r4c, 2026-12-31 (the reading of a brief that asks for a gull, a moustache or a polyhedral wing, Ruling 435 D1; `StudioCopy.WingBriefGullUsed`) |
+| COPY-2474 | Gull: the leading edge stands highest `<share>` % of the half span (`<height>` mm) above the root, at `<place>` % of the half span. The tips stand `<share>` % (`<height>` mm) [below, above] the root. Workbench chose to measure it so, and that can change. — proposed — CN r4c, 2027-01-01 (a wing card, the receipts of a recipe and the command line, Ruling 444 D4; `WingArch.Words`) |
+| COPY-2475 | The area of `<area>` cm² is the projected one, as you state it. The surface along the arch is `<area>` cm². — proposed — CN r4c, 2026-12-31 (the same places, where the two differ by more than 1 %; `StudioCopy.WingTwoAreas`) |
+| COPY-2476 | Straight-beam estimate: the curve of the arch is not in it; this wing bends more. — proposed — CN r4c, 2026-12-31 (the stiffness rows of the Studio for an arch that is not flat, the structures lens; `StudioCopy.StiffnessArch`) |
+| COPY-2477 | Not assessed: the arch is steeper than 25 degrees, where Workbench stops its straight-beam estimate. The limit is its own and no standard. — proposed — CN r4c, 2026-12-31 (the same rows; `StudioCopy.StiffnessNotAssessed`) |
+| COPY-2462 | Trailing edge: at least `<thickness>` mm is asked for; the drawing is sharp. — proposed — CN r4c, 2026-12-31 (the receipt of `/wing brief`, Ruling 433 D4; `StudioCopy.WingTrailingEdgeAsked`) |
+| COPY-2463 | Tip end `<thickness>` mm thick, under 0.8 mm (practitioner assumption, not sourced). Finish by hand. The trailing edge is drawn sharp. — proposed — CN r4c, 2026-12-31 (a wing card and the receipts of a recipe with a thin tip end, the manufacturing lens; `StudioCopy.WingThinTip`) |
 | COPY-2465 | Each wing is a recipe for your brief, measured. Workbench did not search for a better one. — proposed — CN r4c, 2026-12-31 (once on a wing card, once in the receipt of `/wing goal-seek` and in the command line, Ruling 440; `StudioCopy.WingRecipesMeasured`) |
 | COPY-2466 | On fifteen recipes the drag moved by up to 3 % when the lattice had twice the strips. That is what was seen, and no ceiling. — proposed — CN r4c, 2026-12-31 (the same places; `StudioCopy.WingGridUncertainty`) |
 | COPY-2478 | Ordered by the earlier rule — proposed — CN r4c, 2026-12-31 (in the place of the rank of a stored wing whose neighbour in the order is not offered any more; `StudioCopy.WingEarlierOrder`) |
 | COPY-2467 | your words take it back, or give another value for the same quantity — proposed — CN r4c, 2026-12-31 (the cause in COPY-2145 for a value that a later statement opens; `StudioCopy.WingBriefOtherValue`) |
 | COPY-2468 | The lattice cannot resolve the `<curve>` at `<distance>` mm from the root, read on 24 and 48 strips a half. The drag is not valid. — proposed — CN r4c, 2026-12-31 (row Shape in the labels of an analysis, for a wing that a person drew with a sharp bend, the geometry lens; `Labels.LatticeStep`) |
+| COPY-2469 | Used, in the outline of the wing Sheared Ellipse Carve: `<words>`. It is a sheared ellipse: the trailing edge is near straight, and the leading edge sweeps back in a curve. Among three wings it takes the place of the recipe `<name>`. — proposed — CN r4c, 2026-12-31 (the reading of a brief, Ruling 435 D1; `StudioCopy.WingBriefOutlineUsed`) |
+| COPY-2470 | Drag computed, tip strips not judged: `<count>` strips, `<share>` % of the span and `<share>` % of the area, are swept past 30 degrees. They hold up to `<share>` % of the profile drag. Their lift and drag are in the totals as computed. A difference smaller than their drag decides nothing. — proposed — CN r4c, 2026-12-31 (a wing card, the receipt of `/wing goal-seek`, the promotion and `wing explain`, Rulings 435 D2 and 438 D3; the hydrodynamics and CFD lenses read the words; `StudioCopy.WingTipLine`) |
+| COPY-2471 | Not ranked — proposed — CN r4c, 2026-12-31 (in the place of the rank of such a wing; `StudioCopy.WingNotOrdered`) |
+| COPY-2472 | Promote, although its tip strips are not judged — proposed — CN r4c, 2026-12-31 (the button of such a wing, alone or behind COPY-2451; `StudioCopy.WingPromoteTip`, `StudioCopy.WingTipNotJudged`) |
+| COPY-2473 | The drag of this wing is computed, and its tip strips are not judged. The button of its card promotes it; this command does not. — proposed — CN r4c, 2026-12-31 (the typed promotion of such a wing; `StudioCopy.WingPromoteTipTyped`) |
+| COPY-2640 |  before its corners are rounded, which leave a flat end of `<length>` mm — proposed — CN r4c, 2026-12-31 (behind the tip chord in the line of sizes of a wing with rounded corners; a taper means the chord before the rounding, the human's ruling of 2026-12-31; `StudioCopy.WingFlatEnd`) |
+| COPY-2641 | No drag at `<speed>`: the outer `<share>` % of the half span is below Reynolds 50,000 there, where the checked section data begins. — proposed — CN r4c, 2026-12-31 (a wing card, the receipt of `/wing goal-seek` and `wing explain`; the words of the hydrodynamics lens; `StudioCopy.WingNoDragBelow`) |
+| COPY-2642 | At `<speed>` the lift method counts the tip's lift in full. Below Reynolds 50,000 a real tip may lift less and stall early. — proposed — CN r4c, 2026-12-31 (behind COPY-2641; `StudioCopy.WingSlowTipLift`) |
+| COPY-2643 | Not ranked: no drag at `<speed>`, the lowest speed you state. — proposed — CN r4c, 2026-12-31 (the same places; `StudioCopy.WingNoPlace`) |
+| COPY-2644 | The lowest speed is not assessed: [more than 3 % of the area is below Reynolds 50,000 there, the part below Reynolds 50,000 there carries more than 3 % of the lift, the strips that are not judged there, below Reynolds 50,000 or for another reason, hold together more than 3 % of the area or of the lift]. — proposed — CN r4c, 2026-12-31, the reason that applied since 2027-01-01 (in the place of COPY-2335; 3 % is a judgement of the lens; `StudioCopy.WingLowestNotAssessed`, `WingSlowTip.WhyNotAssessed`) |
+| COPY-2645 | Used, in the corners of the tip: `<words>`. Each wing names its radii. — proposed — CN r4c, 2026-12-31 (the reading of a brief that asks for a rounded tip; `StudioCopy.WingBriefRoundedUsed`) |
+| COPY-2646 | The roll damping below is a strip estimate from the plan alone; it is the same for a flat wing. — proposed — CN r4c, 2026-12-31 (the receipt of `/wing goal-seek`, above the screening numbers; the words of the hydrodynamics lens; `StudioCopy.WingRollDamping`) |
+| COPY-2647 | Drooped tips act in sideslip: the wing levels itself less, which riders feel as looser roll. Workbench does not size that effect. — proposed — CN r4c, 2026-12-31 (behind COPY-2646 and on the card, for a wing whose tips stand below its root; the same lens; `StudioCopy.WingDroopRoll`) |
+| COPY-2648 | used: each wing has three sections. The first wing has `<name>` (`<thickness>` %) at the root, `<name>` (`<thickness>` %) at 55 % of the half span and `<name>` (`<thickness>` %) at the tip. They are not optimized for your goals. — proposed — CN r4c, 2026-12-31 (the reading of a brief that asks for three sections; `StudioCopy.WingBriefThreeSections`) |
+| COPY-2649 | The sections of the recipes are Workbench's own. None is an Eppler section or made from one. — proposed — CN r4c, 2026-12-31 (the reading of a brief that names Eppler; `StudioCopy.WingBriefNoEppler`) |
+| COPY-2650 | Your words chose this shape. — proposed — CN r4c, 2026-12-31 (the first line of the wing that the words of a brief bring; `StudioCopy.WingYourWords`) |
+| COPY-2651 | Not ranked: the drag of its very tip cannot be judged. — proposed — CN r4c, 2026-12-31 (behind COPY-2650 where the tip strips are not judged; `StudioCopy.WingWhyNotRanked`) |
+| COPY-2652 | Your words chose `<name>`, and it is not the first of the order, so nothing is promoted for you. The button on its card takes it; /wing promote `<name>` takes the first. — proposed — CN r4c, 2026-12-31 (the end of `/wing run`; `StudioCopy.WingRunBeside`) |
+| COPY-2653 | Your `<speed>` kn is tight: this wing trims there with less than the 15 % allowance. About `<area>` cm² would meet the allowance in the lift method[, and that is outside the area that you state]. — proposed — CN r4c, 2026-12-31 (behind COPY-2449 on the card of a wing and in the command line; `WingLowestSpeed.TightWords`) |
+| COPY-2654 | The tips, `<share>` % of the area and `<share>` % of the lift, are swept past 30 degrees and are not judged; their drag counts as computed. — proposed — CN r4c, 2026-12-31 (before COPY-2445 in the local verdict of such a wing, and behind the drag of `/analyze`; `StudioVerdictWords.TipStrips`) |
+| COPY-2655 | Between `<speed>` and `<speed>` kn it trims too, but part of the wing is past another limit of the lift method. — proposed — CN r4c, 2026-12-31 (behind COPY-2449 where COPY-2335 stands too; `WingLowestSpeed.BetweenWords`) |
+| COPY-2656 | This council answers in a fixed format that cannot hold `<shape>` yet. Its wings will have another shape. /wing strategize --structured-only and then /wing goal-seek give you your shape, without a model. — proposed — CN r4c, 2026-12-31 (in the consent of a council before anything is sent, also where the session has a consent; `StudioCopy.CouncilLacksShape`) |
+| COPY-2657 | Nothing is promoted for you: your words ask for `<shape>`, and this council cannot draw it yet. The button on its card takes the council's pick, which has another shape. /wing strategize --structured-only and then /wing goal-seek give you your shape, without a model. — proposed — CN r4c, 2026-12-31 (the end of such a `/wing run`; `StudioCopy.CouncilPickHasAnotherShape`) |
+| COPY-2658 | used: the gull rises to this share of the half span, measured at the leading edge. Each wing names its height in millimetres. — proposed — CN r4c, 2027-01-01 (behind COPY-2134 for "a 5 percent gull"; `StudioCopy.WingBriefGullHeight`) |
+| COPY-2659 | not used: Workbench draws one gull, which rises to `<share>` % of the half span at the leading edge. Another height cannot be set yet. — proposed — CN r4c, 2027-01-01 (behind COPY-2134 for a gull of another height, FR-369; `StudioCopy.WingBriefOtherGullHeight`) |
+| COPY-2660 | Drooped tips: the leading edge of the tip stands `<share>` % of the half span (`<height>` mm) below the root. — approved — operator 2027-01-01 — CN r4c (the drooped tips of 8 % are the default of the ellipse; in the place of COPY-2474 for a wing that is no gull; `WingArch.Words`) |
+| COPY-2661 | `<name>` is your open wing now. Rerun screening before you promote another. — proposed — CN r4c, 2027-01-01 (the state line of the wing table after one of its wings was promoted, in place of "Out of date"; `StudioCopy.WingTableTaken`) |
 | COPY-2454 | `<speed>` is not met. — proposed — CN r4 step 0, 2026-12-30 (the receipt of COPY-2451; `StudioCopy.WingPromotedAlthough`) |
 | COPY-2340 | Quoted, not used as a wish, and not sent to any model: "`<words>`"; ... . — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief` and the stream, for a quotation of more than four words or one that tells a system what to do; the AI Systems lens reads it; `StudioCopy.WingBriefQuoted`) |
 | COPY-2341 |  Workbench took "`<typed>`" for "`<read>`". — proposed — CN r4 step 0, 2026-12-30 (behind COPY-2135, for two letters that changed places in the name of a quantity; `StudioCopy.WingBriefSlip`) |
