@@ -5300,6 +5300,60 @@ window.DOCS_INDEX = {
       "sourceSha256": "5a50dff048ce9b40fc3e1557e99026d4ed9e73d2e9c837f94da76dc8e524f757"
     },
     {
+      "id": "design-failure-card-ranking",
+      "path": "docs/design/failure-card-ranking.md",
+      "title": "Ranking the actions on a failed-mesh card",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M1",
+      "phase": "Wave 9 · step M1, last part (rev 2)",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Opt-in single BYOK call ordering a failed-mesh card's offered action IDs with one closed per-action reason ID rendered locally from allow-listed typed facts, unpriced-model refusal, and baseline-gated evaluation.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "mesh-gate",
+        "resilience",
+        "assistant",
+        "byok",
+        "fr-374",
+        "fr-375"
+      ],
+      "links": [
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "design-foil-classes",
+          "rel": "refines"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-foil-classes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1b5dc875a34c0dba641bb5c0459cf1644d89c8506a68d061a2e1da12af2d409d"
+    },
+    {
       "id": "design-foil-classes",
       "path": "docs/design/foil-classes.md",
       "title": "The class of a foil, and the card after a failed mesh",
@@ -7299,6 +7353,50 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e2491382beeca18aba92f0b7f5838cd32200d988bd83daa674843ffb18f2707f"
+    },
+    {
+      "id": "design-third-tip-layout",
+      "path": "docs/design/third-tip-layout.md",
+      "title": "A third block layout for cut tips and rounded caps",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m6-third",
+      "phase": "Wave 9, M6, mesh strategy step 6",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Try a ring around the cut face inside the closing-tip blocks. Three frozen drawings test the corner, the original Bell and the cap. A plain wing must keep every node.",
+      "tags": [
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "mesh-gate",
+        "openfoam",
+        "su2"
+      ],
+      "links": [
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-m3-one-mesh",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "6df7631bb752841279ac6f1fe4e66165edfc07a3029b22a5f39a2a13925a7181"
     },
     {
       "id": "design-tip-corner-fillet",
@@ -30330,6 +30428,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "23a769cb4f93a9bb54da041a0d80d787fd8aa3bc46427858115ff45075af706e"
     },
     {
+      "id": "proof-su2-mesh-signs",
+      "path": "docs/proof/su2-mesh-signs/README.md",
+      "title": "Two signs of SU2 on the converted wing mesh: -nan and too much volume",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "M3 checks",
+      "phase": "Wave 9",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "No conversion fault found. The mesh has no folded sub-volume: the extra 0.35 % is SU2 counting shared elements once for each rank. The -nan fits a cosine 4e-16 above 1. SU2 itself was not run for this; that confirmation is open.",
+      "tags": [
+        "su2",
+        "mesh",
+        "3d-wing",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "084a5dfe87e92f43701114898665ebc1f77e2a68cb88b435b811669a8f5940e5"
+    },
+    {
       "id": "proof-su2-section-mesh",
       "path": "docs/proof/su2-section-mesh/README.md",
       "title": "SU2 section mesh from the example root C-grid",
@@ -32248,6 +32376,201 @@ window.DOCS_INDEX = {
       "sourceSha256": "4b109119655421dff4c57bcbf7911048ad7f08bf9e5b7b308f405bf6749ee642"
     },
     {
+      "id": "proof-w9-m4-cfmesh-protocol",
+      "path": "docs/proof/w9-m4-trial/cfmesh-protocol.md",
+      "title": "M4 trial protocol — cfMesh on a blunt trailing edge (FR-378)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-cfmesh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any cfMesh run: the same 0.40 mm blunt piece, the same unchanged gate and judge, every C1/C2 meshDict keyword verified against the shipped OpenFOAM v2512 cfMesh source (with source contradictions corrected pre-run and enforced by a preparer keyword allow-list), split per-row CI jobs with 12.0 GiB RSS watch on every step and one joint verdict job.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "cfmesh",
+        "cartesianmesh",
+        "mesh-gate",
+        "blunt-trailing-edge"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-win-cfmesh-r153",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "23a4e91a983b19a7f37fb5ec45a0fb452ff93f4e75b9cab2778935dbef6bfb14"
+    },
+    {
+      "id": "proof-w9-m4-cfmesh-result",
+      "path": "docs/proof/w9-m4-trial/cfmesh-result.md",
+      "title": "M4 cfMesh trial result — both rows failed",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-cfmesh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Run 2 of the cfMesh trial (run 53306213300) is failed: C1 failed, C2 failed. C1 left 11,203 inverted face pyramids and 54.5% of trailing-edge faces under 10 layers. C2 reached 99.99% at 10+ layers (30 of 238,892 faces short) and confined all 193 pyramid errors (on 175 different tip and trailing-edge faces, 18 counted twice) and 59 skew faces to a 0.5 mm box at the trailing-edge tip corner (the 0.5 mm box leaves out some of the 68 low-weight faces, which span 1.43 × 0.69 × 0.87 mm near that corner), while expansion ratio p95 stayed 6.051 (excluding columns with fewer than two layers). Gmsh is the next engine.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "cfmesh",
+        "cartesianmesh",
+        "mesh-gate"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-cfmesh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f7c3ed15d437444991fb4f43d3c02052a361dea219134ee9996c72d4feaa5376"
+    },
+    {
+      "id": "proof-w9-m4-gmsh-protocol",
+      "path": "docs/proof/w9-m4-trial/gmsh-protocol.md",
+      "title": "M4 trial protocol — Gmsh on a blunt trailing edge (FR-378, Ruling 470)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any Gmsh run (Ruling 470): the same 0.40 mm blunt piece, the same unchanged gate and judge, pinned Gmsh 4.12.1+ds1-1.1build2 (GPL-2+ with Gmsh exception, executed as an external program, nothing shipped), every .geo keyword and option verified against the shipped 4.12.1 manual and binary, two settings (G1, G2), split CI jobs with 12.0 GiB RSS watch on every step, tokenized OpenFOAM boundary parser (never an indent regex), boundary/checkMesh/worst-places kept in every case, and a miniature dry replay on the same writer before the real run.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "gmsh",
+        "mesh-gate",
+        "blunt-trailing-edge",
+        "ruling-470"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-trial",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-03-tip-coupon",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-spike-03-tip-bl-route",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9239f95eef3d137145353fc21c993b3695fd81a7b59b918fd123c90f03d547e5"
+    },
+    {
+      "id": "proof-w9-m4-gmsh-result",
+      "path": "docs/proof/w9-m4-trial/gmsh-result.md",
+      "title": "M4 Gmsh trial result — both rows crashed, trial incomplete",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "The Gmsh trial (run 53316092333) is incomplete: G1 crashed (18 s, 0.63 GB) and G2 crashed (60 s, 1.11 GB), both at exit 1 inside Gmsh's HXT core mesher with PLC Error segment-facet intersection (#33 vs #53) near mid-span and \"No elements in volume 114\". Both rows wrote a partial .msh file with volume 114 empty. Dry replay passed on both runners, checking the miniature pipeline only; it does not show why G1 and G2 stopped.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "gmsh",
+        "hxt",
+        "mesh-gate",
+        "ruling-470"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-gmsh-protocol",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8ce9b7930964cd17c1c952ccc52747b0e25714fdbcafb2f4f94392bdb59cc47c"
+    },
+    {
       "id": "proof-w9-m4-result",
       "path": "docs/proof/w9-m4-trial/result.md",
       "title": "M4 trial result — both trials failed",
@@ -32277,6 +32600,49 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "78792e96975a3f372761d8e784137d9c80d5a8768b72054a121d5b290826518d"
+    },
+    {
+      "id": "proof-w9-m4-summary",
+      "path": "docs/proof/w9-m4-trial/summary.md",
+      "title": "W9 M4 summary — three unstructured engines on the 0.40 mm blunt edge",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-gmsh",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Side-by-side record of snappyHexMesh (failed), cfMesh (failed), and Gmsh (incomplete) on the 0.40 mm blunt edge, Owner Ruling 478 closing M4 under choice (a), and the card wording.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "mesh-gate",
+        "snappyhexmesh",
+        "cfmesh",
+        "gmsh",
+        "ruling-470",
+        "ruling-478"
+      ],
+      "links": [
+        {
+          "to": "proof-w9-m4-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-cfmesh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-w9-m4-gmsh-result",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "da3032fc446d737c935e2de3a2bebc45689b9413d7f03af98281e76e9c343a57"
     },
     {
       "id": "proof-w9-m4-trial",
@@ -38320,6 +38686,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-export-step-3dm"
     },
     {
+      "id": "surface-design-failure-card-ranking",
+      "path": "docs/design/failure-card-ranking.html",
+      "title": "Failure Card Ranking",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-failure-card-ranking"
+    },
+    {
       "id": "surface-design-foil-classes",
       "path": "docs/design/foil-classes.html",
       "title": "Foil Classes",
@@ -39786,6 +40160,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-su2-build"
     },
     {
+      "id": "surface-proof-su2-mesh-signs-readme",
+      "path": "docs/proof/su2-mesh-signs/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-mesh-signs"
+    },
+    {
       "id": "surface-proof-su2-section-mesh-readme",
       "path": "docs/proof/su2-section-mesh/README.html",
       "title": "Readme",
@@ -40209,5 +40591,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ffc50be89f1a2dd0bc586f0cb463bce8b691f21f954925dddac08da15b90d258"
+  "graphSha256": "0220dc1ca874c05f12f21be7e563a97d0ab95712b084d78ea1bb11d1220d08fe"
 };
