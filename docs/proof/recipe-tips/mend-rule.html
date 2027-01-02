@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mend Rule</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from mend-rule.md</div><h1>Two mends of the closing-tip mesher</h1>
+<p><strong>Nothing here is in the product.</strong> <code>mends.patch</code> is text against <code>8w/joint-28</code> at <code>b1d1f463d</code>, where another author writes slices 3 and 4. It was never built. It goes in when the Coordinator says that the branch stands still. The rule below was written before any mesh was made with this text (Ruling 465, D1; Ruling 457, part D3).</p>
+<h2>What the text does</h2>
+<table><thead><tr><th>Mend</th><th>Where</th><th>What it does</th><th>Asleep when</th></tr></thead><tbody><tr><td>A, the bent wall quad</td><td><code>ClosingTipSurface.Build</code></td><td>While a wall quad is bent by more than 1.07 times the height of the first cell&#x27;s centre, the cells round the tip are made 10 % shorter, at most four times</td><td>No quad is bent so far: the first wall is returned</td></tr><tr><td>B, the folding layers</td><td><code>ClosingTipLayers.UntilTheyFold</code></td><td>The layers end before a cell leans under 20 degrees, or under the wall&#x27;s own least corner less 3</td><td>No cell leans so far: every front is kept</td></tr></tbody></table>
+<p>The corner part of the earlier try B failed on Bell and is not in the text. No limit of the mesher or of the gate is changed.</p>
+<h2>The rule</h2>
+<p><strong>Judged once, at a first cell of 1.40 um, a wake angle of 3 degrees and the domain of the first solve.</strong> No setting is changed between two wings. A refusal, a crash, one failed line, or a number that is not finite is &quot;does not hold&quot;, and it is not run again. A time limit (600 s a mesh, 300 s a <code>checkMesh</code>) is run once more, and a second one is &quot;not judged&quot;, which admits nothing.</p>
+<h3>1. What must not move</h3>
+<p>If one line fails, the whole slice is out, whatever the other wings do.</p>
+<table><thead><tr><th>Wing</th><th>What must be equal</th></tr></thead><tbody><tr><td><code>closing-sheared-ellipse</code> with the name of the solved input</td><td>The five files of the solved mesh, as <code>ClosingTip_IsTheMeshThatWasSolved</code> holds them. <strong>If one moves, a new solve is due before the class picks</strong> (Ruling 465, D3)</td></tr><tr><td><code>closing-sheared-ellipse</code> and <code>closing-sheared-ellipse-gull5</code></td><td>The hash of points and cells, unmended program against mended program, on one processor type</td></tr><tr><td>Swept, tip chord 10, Round tip (<code>foil-classes/trials</code>)</td><td>The same</td></tr></tbody></table>
+<h3>2. What a wing must show to hold</h3>
+<p>All of these are true:</p>
+<ol><li>The product&#x27;s mesher returns a mesh: no inverted cell, no face with a bad split, no angle over 65 degrees, and every other line that it refuses on.</li><li>At least 20 layers on 95 % of the wall and 10 on all of it. This line stands here because mend B takes layers away.</li><li>The meshed wall is not flagged by <code>WingShapeRule</code> against the drawing, measured again from the written files, both ways.</li><li><code>checkMesh</code> exits with 0, the product&#x27;s reader reads its log, and no check failed but the count of cells with a small determinant, which the gate only reports.</li></ol>
+<h3>3. The wings, in this order</h3>
+<table><thead><tr><th>Group</th><th>Wings</th><th>What it decides</th></tr></thead><tbody><tr><td>Base</td><td>FOIL1 with Round tip; the eight recipes as this step draws them for the human&#x27;s brief</td><td>Each admits <strong>its own row</strong> and nothing else, with all nine measures of the foil class</td></tr><tr><td>Held back</td><td>The same eight for a brief that no try has seen: 1,500 cm2 and a span under 1,300 mm</td><td>Reported. It tells whether the rows can be expected to reach another size. It admits its own rows too, and it changes no verdict of the base</td></tr></tbody></table>
+<p>If a wing with a smaller tip face and a longer turn than an admitted one does not hold, the admitted row is left out (section 13 of <code>docs/design/foil-classes.md</code>).</p>
+<h3>4. Planted faults, each seen red</h3>
+<table><thead><tr><th>Plant</th><th>Must fail at</th></tr></thead><tbody><tr><td>The limit of the bend set to 100</td><td>FOIL1: the face with a bad split</td></tr><tr><td><code>UntilTheyFold</code> returns every front</td><td>Bell, tip chord 14: the folded cells</td></tr><tr><td>The passes of mend A start at 0.9 instead of 1</td><td>The solved mesh, in its faces</td></tr></tbody></table>
+<h2>What the spike says already</h2>
+<p>From <code>docs/proof/closing-tip-mesh/cut-tips-look.md</code>, with the same two functions in the proof mesher: the three hashes stayed, FOIL1 and seven of the eight outlines came out whole at 65 degrees. That is a reason to expect it, not the judgement: the product&#x27;s text is new, and no mesh of the look was read by <code>checkMesh</code>.</p></main></body></html>

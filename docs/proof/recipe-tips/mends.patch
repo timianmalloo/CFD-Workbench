@@ -1,0 +1,120 @@
+diff --git a/src/CfdWorkbench.Core/CfdRun/ClosingTipLayers.cs b/src/CfdWorkbench.Core/CfdRun/ClosingTipLayers.cs
+index ed39dfc9b..49a23b6a2 100644
+--- a/src/CfdWorkbench.Core/CfdRun/ClosingTipLayers.cs
++++ b/src/CfdWorkbench.Core/CfdRun/ClosingTipLayers.cs
+@@ -39,6 +39,37 @@ internal static class ClosingTipLayers
+         return fronts;
+     }
+ 
++    /// <summary>
++    /// The fronts below the first one over which a cell leans under 20 degrees, or under the wall's own least corner less 3. Lines that leave a hollow of
++    /// the wall meet above it, and the layers end before they do. All of them where no cell leans so far.
++    /// </summary>
++    public static MeshVector[][] UntilTheyFold(ClosingTipSurface surface, MeshVector[][] fronts, ClosingTipWork work)
++    {
++        const double Least = 20, UnderTheWall = 3;
++        double least = Math.Min(Least, LeastCorner(surface, fronts[0], null, work) - UnderTheWall);
++        int kept = 0;
++        while (kept < fronts.Length - 1 && LeastCorner(surface, fronts[kept + 1], fronts[kept], work) >= least) kept++;
++        // simplify: a tip on which the first layer folds already is refused by the check of the cells, so one layer is kept for it to name.
++        return fronts[..(Math.Max(kept, 1) + 1)];
++    }
++
++    /// <summary>The least corner (degrees) of the quads of a front, or of the cells between it and the front below.</summary>
++    private static double LeastCorner(ClosingTipSurface surface, MeshVector[] front, MeshVector[]? below, ClosingTipWork work)
++    {
++        var corners = new double[surface.Quads.Length];
++        work.Each(corners.Length, c =>
++        {
++            int[] q = surface.Quads[c];
++            MeshVector normal = (front[q[2]] - front[q[0]]).Cross(front[q[3]] - front[q[1]]).Unit();
++            double least = 1;
++            for (int e = 0; e < 4; e++)
++                least = Math.Min(least, (front[q[(e + 1) % 4]] - front[q[e]]).Unit().Cross((front[q[(e + 3) % 4]] - front[q[e]]).Unit())
++                    .Dot(below is null ? normal : (front[q[e]] - below[q[e]]).Unit()));
++            corners[c] = least;
++        });
++        return Math.Asin(Math.Clamp(corners.Min(), -1, 1)) / PlacementRule.RadiansPerDegree;
++    }
++
+     /// <summary>
+     /// Directions averaged with a neighbour's where that neighbour is nearer than the front is high: a front keeps no detail smaller than its height.
+     /// </summary>
+diff --git a/src/CfdWorkbench.Core/CfdRun/ClosingTipMesh.cs b/src/CfdWorkbench.Core/CfdRun/ClosingTipMesh.cs
+index fefd23528..348338ff3 100644
+--- a/src/CfdWorkbench.Core/CfdRun/ClosingTipMesh.cs
++++ b/src/CfdWorkbench.Core/CfdRun/ClosingTipMesh.cs
+@@ -50,7 +50,7 @@ public static class ClosingTipMesh
+         Guard.Require(sizes.All(v => double.IsFinite(v) && v > 0) && double.IsFinite(wakeAngleDegrees), "CFD-CASE-NONFINITE");
+         var (wing, surface) = WallOf(source, firstLayerHeightMeters, work);
+         double firstCell = FirstCell(firstLayerHeightMeters);
+-        var fronts = ClosingTipLayers.March(surface, firstCell, work);
++        var fronts = ClosingTipLayers.UntilTheyFold(surface, ClosingTipLayers.March(surface, firstCell, work), work);
+         var volume = ClosingTipVolume.Build(wing, surface, fronts, domain, wakeAngleDegrees, firstCell, work);
+         RequireNoInvertedCell(volume.Points, volume.Cells, wing.Half, work);
+         int[] beyond = Neighbours(volume, work);
+diff --git a/src/CfdWorkbench.Core/CfdRun/ClosingTipSurface.cs b/src/CfdWorkbench.Core/CfdRun/ClosingTipSurface.cs
+index c8ff66122..6972e51fa 100644
+--- a/src/CfdWorkbench.Core/CfdRun/ClosingTipSurface.cs
++++ b/src/CfdWorkbench.Core/CfdRun/ClosingTipSurface.cs
+@@ -54,15 +54,33 @@ internal sealed class ClosingTipSurface
+             : (cuts + 1) * (AcrossRim + 1) + (upper ? 0 : (chordwise - 1) * side) + (a - 1) * side + b;
+     }
+ 
++    /// <summary>The most that a quad may be bent, over the height of the first cell's centre: above it no corner of the face splits the cells on both sides of it.</summary>
++    private const double LargestBend = 1.07, Shorter = 0.9;
++    private const int ShorterPasses = 4;
++
++    /// <summary>
++    /// The wall with cells round the tip that are short enough. The bend of a quad goes with the length of its cells, so they are made a tenth shorter,
++    /// at most four times, while one is bent by more than <see cref="LargestBend"/>. A wing without such a quad gets the first wall, bit for bit.
++    /// </summary>
+     /// <param name="firstCell">The height of the first cell (mm).</param>
+     public static ClosingTipSurface Build(ClosingTipWing wing, double firstCell, ClosingTipWork work)
++    {
++        double tipCells = 1;
++        var surface = Build(wing, firstCell, tipCells, work);
++        for (int pass = 0; pass < ShorterPasses && surface.LargestBendMm() > LargestBend * firstCell / 2; pass++)
++            surface = Build(wing, firstCell, tipCells *= Shorter, work);
++        return surface;
++    }
++
++    /// <param name="tipCells">The cells round the tip over their own length (<see cref="FaceEndCell"/>, <see cref="TipCell"/>).</param>
++    private static ClosingTipSurface Build(ClosingTipWing wing, double firstCell, double tipCells, ClosingTipWork work)
+     {
+         // The largest cell of the wall: 760 first cells long, under the limit of 1000 for the aspect ratio.
+         double largest = 760 * firstCell;
+         var rail = new Rail(wing);
+         var (leading, trailing) = CoreCorners(wing, rail);
+         work.Look();
+-        var spacing = RimSpacing.Of(rail, leading.At, trailing.At, largest, firstCell);
++        var spacing = RimSpacing.Of(rail, leading.At, trailing.At, largest, firstCell, tipCells);
+         int side = spacing.Side, chordwise = spacing.Chordwise, cuts = CutsOf(side, chordwise);
+ 
+         var rim = new (double X, double Y)[cuts + 1];
+@@ -153,6 +171,13 @@ internal sealed class ClosingTipSurface
+         return !Enumerable.Range(0, 4).All(e => (Points[q[(e + 1) % 4]] - Points[q[e]]).Cross(Points[q[(e + 3) % 4]] - Points[q[e]]).Dot(normal) > 0);
+     });
+ 
++    /// <summary>How far the corners of the most bent quad stand off its mean plane (mm).</summary>
++    public double LargestBendMm() => Quads.Max(q =>
++    {
++        MeshVector normal = (Points[q[2]] - Points[q[0]]).Cross(Points[q[3]] - Points[q[1]]).Unit();
++        return Math.Abs((Points[q[1]] - Points[q[0]]).Dot(normal) + (Points[q[3]] - Points[q[2]]).Dot(normal)) / 4;
++    });
++
+     /// <summary>The outline of the chart as one line by its length: out along the leading edge, across the flat tip face, and back along the trailing edge.</summary>
+     private sealed class Rail
+     {
+@@ -285,9 +310,9 @@ internal sealed class ClosingTipSurface
+     /// <param name="ToLeading">From the leading corner inboard to each cut of that side (mm); <paramref name="ToTrailing"/> the same for the other.</param>
+     private sealed record RimSpacing(double[] Arc, int Side, int Chordwise, double[] ToLeading, double[] ToTrailing)
+     {
+-        public static RimSpacing Of(Rail rail, double leading, double trailing, double largest, double firstCell)
++        public static RimSpacing Of(Rail rail, double leading, double trailing, double largest, double firstCell, double tipCells)
+         {
+-            double TipSize(double s) => Math.Min(TipCell, FaceEndCell + Growth * Math.Min(Math.Abs(s - rail.FaceStart), Math.Abs(s - rail.FaceEnd)));
++            double TipSize(double s) => Math.Min(tipCells * TipCell, tipCells * FaceEndCell + Growth * Math.Min(Math.Abs(s - rail.FaceStart), Math.Abs(s - rail.FaceEnd)));
+             const int Fine = 4000;
+             var sum = new double[Fine + 1];
+             for (int k = 1; k <= Fine; k++) sum[k] = sum[k - 1] + (trailing - leading) / Fine / TipSize(leading + (trailing - leading) * (k - 0.5) / Fine);
