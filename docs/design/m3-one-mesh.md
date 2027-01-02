@@ -14,40 +14,34 @@ links:
   - { to: proposal-mesh-strategy-openfoam-su2, rel: depends-on }
   - { to: proof-su2-wing-mesh, rel: depends-on }
   - { to: proof-su2-wing-run, rel: depends-on }
+  - { to: rulings, rel: depends-on }
 review-by: "2027-02-01"
-summary: "FR-377 needs an Owner ruling and three numerical checks before code. Only a product launch receipt ties SU2 results to the accepted mesh."
+summary: "OpenFOAM stays the default. Offer SU2 wing runs only behind the same guards, after the three conversion checks and Security review."
 ---
 
-# One accepted wing mesh for both solvers
+# One wing mesh for both solvers
 
-**FR-377 · Conditional go.** Both solvers share nodes. Cells and schemes differ. Neither has quantified grid uncertainty. Agreement cannot validate forces.
+**FR-377.** The human chose OpenFOAM as default. [Ruling 456](../notes/rulings.md#L3812) directs the product to start SU2 in the same places under the same guards. [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) is proposed. **Hide SU2 wherever a guard is missing.** Refuse explicit requests there.
 
-**Owner decision open.** Amend [ADR-0014 §5](../adr/0014-openfoam-wsl2-windows-nvidia.md#L55-L56) for SU2 wing runs? I recommend opt-in only. Keep OpenFOAM primary. The [pipeline](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L321-L328) refuses SU2 until then. Under that ruling it would direct [LocalCfdRunSubstrate](../../src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs#L195-L198) to start SU2 for CLI and Studio.
+**Verified at bf7b806fb.** Fresh wing solves share MeshGate, stop and a sealed record. None checks free RAM. Only sweeps check free disk. SU2 starts are [blocked](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L321-L328).
 
-**Before code**, require the ruling and three passes. Stop and report conversion faults. The [example wing](../proof/su2-wing-run/README.md) gave 38.318 and 38.316 m³ (6 and 8 ranks) against 38.186.
+| Start and source line | Setup, speed and tip consent today | Stop, restart and record |
+|---|---|---|
+| Run window [Run / Retry 715–806](../../src/CfdWorkbench.Desktop/Run/RunWorkspaceView.axaml.cs#L715-L806) | Live, water and angle limit, button or intact prior consent | Cancel. Retry rebuilds the same key and links a new run. |
+| Studio /solve confirm [window 5220–5264](../../src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs#L5220-L5264), [console 147–169](../../src/CfdWorkbench.Cli/StudioSolveConsole.cs#L147-L169) | Live per plan, Studio limits, button or flag in window, flag in console | Stop or Ctrl+C. Record per new point. |
+| /solve sweep [window 86–109](../../src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Sweep.cs#L86-L109), [console 218–239](../../src/CfdWorkbench.Cli/StudioSolveConsole.cs#L218-L239) | Live per case, Studio limits per speed, confirmed consent stored with study | Stop now or pause after point. Log attempts. |
+| /solve resume [window 47–59](../../src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Sweep.cs#L47-L59), [console 244–252](../../src/CfdWorkbench.Cli/StudioSolveConsole.cs#L244-L252) | Same live and disk checks. Reuse saved speeds and consent | Lock, check foil and key, scan orphans, restart points. |
+| [cfd-run run 206–220](../../src/CfdWorkbench.Cli/CfdRunVerb.cs#L206-L220), [677–689](../../src/CfdWorkbench.Cli/CfdRunVerb.cs#L677-L689) | Folder check, no live test. Tip flag. Speed override [--beyond-checked-limit](../../src/CfdWorkbench.Cli/CfdRunVerb.cs#L218) | Ctrl+C. Save run and override to --out. |
+| [Guided check 207–214](../../src/CfdWorkbench.Desktop/Assistant/AssistantComponent.cs#L207-L214) | Live. Section only, like section Run and CLI | Cancel, run record. No SU2. |
+| [Checkpoint API 585–664](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L585-L664) | No product caller. Recheck case, gate, files and consent | Cancel, child run. No live or speed check. |
+| [Setup smoke 326–346](../../src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs#L326-L346) | Cavity, checkMesh then icoFoam | Cancellable setup test only. |
 
-| check | expected | seen | verdict |
-|---|---|---|---|
-| `-nan` | Run one iteration on a plain box, the 75,716-node section and a small converted wing. Explain the first bad edge using its cosine, normal length, marker and split. | | Pending |
-| +0.35% | Explain excess volume. Sum signed and absolute sub-volumes offline by element type and split or native parent. | | Pending |
-| Ranks | Compare 1, 2, 6 and 8 ranks on the small wing to its offline absolute sum. Match one rank to printed precision. Name each difference’s cause. | | Pending |
+**Existing rules to reuse.** [Studio limits](../../src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs#L160-L168) are 6–30 kn, above 25 only with --experiment. Check water and angle when planning, including every sweep speed. The [tip rule](../../src/CfdWorkbench.Core/CfdRun/WingShapeRule.cs#L36-L75) includes sampling margin. Flag results beyond 0.3 mm. Beyond 3 mm require matching surface and distance by button or --squared-tip in mm. [Remeasure](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L396-L404) each structured wing.
 
-Nonfinite values fail the record. Exempt only orthogonality `-nan` if proved harmless.
+**SU2 work.** [Live setup](../../src/CfdWorkbench.Analysis/CfdRun/CfdRunSubstrateFactory.cs#L139-L147) checks the WSL2 survey. If the [latest OpenFOAM smoke test](../../src/CfdWorkbench.Core/SolverSetup/StepSelector.cs#L199-L212) passed in WSL, its registration must still match. No stored test also passes. Add live SU2 qualification even for cfd-run. Reuse [MeshGate](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L489-L545), [disk pauses](../../src/CfdWorkbench.Analysis/Studio/StudioSweepQueue.cs#L177-L187), [cancellation](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L904-L915) and [sealed records](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L955-L961). Write SU2 memory and disk estimates, rank cleanup, restart validation and mesh receipts.
 
-**M3 covers [FR-246 and FR-290](../backlog/forensic-review-rev3.md).** CLI and Studio default by wing class. Before staging, require `--experiment` for Gmsh (unsuitable for wings), cfMesh or snappy. Name the structured route. Test both paths. SU2 emit, run and harvest must honour `--mesher` in `cfdw-case.json` or refuse with a code before writing.
+**New memory guard.** Show “Solve time unknown” before start. [Conversion](../proof/su2-wing-mesh/README.md#L277) took 444 s and 0.91 GB. [Eight ranks](../proof/su2-wing-run/README.md#L150) peaked at 31.5 GiB sampled, shared pages counted repeatedly. Estimate 6.7 KiB/node provisionally. Check host and guest before start and with exact nodes before conversion. Short or unknown means pause, change machine or cancel.
 
-**FR-304 open.** Refuse SU2 sections. [Four red tests first](../proof/su2-wing-run/wing.cfg.in) for x–z inflow, halving planform area once, SA’s `FREESTREAM_NU_FACTOR` and no `YPLUS`. [Su2CaseEmitter](../../src/CfdWorkbench.Core/CfdRun/Su2CaseEmitter.cs#L28-L63) omits mesh file and numerical scheme. Specify `wing.su2` and the tested schemes. Change [harvest](../../src/CfdWorkbench.Analysis/CfdRun/CfdOutputHarvester.cs#L192-L193) from CMz to CMy for wing pitch.
+**Three checks pending.** Explain orthogonality `-nan`, +0.35% volume and rank differences before any converted solve. Freeze the gated polyMesh, verify conversion, then publish atomically. Both records pin MeshHash and PolyMeshHash, with distinct solver keys. Reject swaps. Remesh stale or unproven inputs. Without the process reading the approved hash, show **mesh not proven**.
 
-**Before start**, CLI and Studio say “Solve time unknown”. [Tapered conversion](../proof/su2-wing-mesh/README.md#full-tapered-result) took 444 s and peaked at 0.91 GB. The [example](../proof/su2-wing-run/runs/2027-01-01/ranks-8/run.json) used a 78 GiB host. 16 GB was never tested. Eight ranks over 50 iterations peaked at 31.5 GiB sampled, counting shared pages repeatedly.
-
-Estimate memory at 6.7 KiB/node (unvalidated). Check host and guest before start and again with exact nodes before conversion. If memory is short or unknown, pause and offer a larger machine or cancellation. Log stage times and peaks.
-
-**MeshGate.** Keep 57 faithful wings node for node and 0.04 mm rounding local to a run. Freeze and gate the undecomposed polyMesh. Even without checkpoints, both append-only records keep foil and mesher revisions, route, gate version and verdict, recipe MeshHash and file PolyMeshHash. Solver pins and run keys differ.
-
-**Before solving**, reopen the SU2 conversion. Verify exact nodes, matching faces, outward markers, orientation, positive signed volumes and relative volume and wetted area errors ≤ 1e−6. Publish only on success, atomically, with converter revision, split parent count including neighbours and SHA-256.
-
-**Proof of use.** Only a product launch receipt ties results to the mesh the process read. Hash it before and after the run. Both hashes must match the approved one. Recheck on resume and harvest. Test source and SU2 swaps separately. Reject both. Keep old records readable. Remesh and recheck stale or missing identities.
-
-`history.csv` names no mesh. Without a receipt, show **mesh not proven** beside every result, including cases emitted, run by hand and harvested.
-
-**Stop rule.** Disable the emitter’s early Cauchy stop (`CONV_FIELD`). Replace [HarvestSu2’s product test](../../src/CfdWorkbench.Analysis/CfdRun/CfdOutputHarvester.cs#L238-L248) with the [SU2 stop rule](../proof/su2-wing-run/stop.py). First write a failing test. A history passing the product test but failing SU2’s rule must never read “converged”. Require contiguous history and four adjacent 200-row windows passing lift and drag bands and drift at both 3,999 and 4,000. A pass says only “forces settled”.
+**Security veto before code.** Propose only `/opt/cfdw/su2-8.5.0/bin/SU2_CFD` with wing.cfg via fixed MPI in the qualified distro. See [argv, checks and five slices](m3-one-mesh-slices.md). Every SU2 result says **forces compared with nothing** until M5 and **convergence not judged** until the CFD lens approves a rule. Never call a difference agreement.

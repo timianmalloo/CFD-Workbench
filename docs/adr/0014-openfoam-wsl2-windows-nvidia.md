@@ -188,3 +188,31 @@ was installed by hand on the developer laptop.
 | Ruling 339 sets the order of the names and one place for them | `docs/notes/rulings.md:2483` (`when both distros exist, the neutral name is tried first and the first that qualifies is used; the name lives in one place in the code`) | Verified |
 | The neutral name, the legacy name and their order are defined in `RouteCatalogue` | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:36` (`WslDistroCandidates`) | Verified |
 | `LocalCfdRunSubstrate` takes its default from `RouteCatalogue` | `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:145` (`RouteCatalogue.WslDistroName`) | Verified |
+
+## Amendment 2 — starting SU2 wing runs (proposed, 2027-01-01)
+
+**Status:** proposed. The decision text above is unchanged. Point 5 remains in force until the Owner accepts this amendment.
+
+**Authority:** Ruling 456 D1 records the human's words, “yes the app can start SU2 runs just as it can start openfoam runs”,
+and the human's choice of OpenFOAM as the default. D2 sets the conditions.
+
+### Replacement for point 5
+
+**5. SU2.** OpenFOAM ESI v2512 is the default. For a 3D wing the product also lets a person choose SU2 and starts it in the same places and behind the same guards as OpenFOAM. A place missing any applicable guard does not offer SU2. An explicit SU2 request that cannot run gets a typed refusal. Never silently change solvers. Keep sections on OpenFOAM.
+
+**Limits of the decision.**
+
+- Use Amendment 1's structured wing mesh. Gate the undecomposed mesh before conversion. No SU2 solve on a conversion until the orthogonality, volume and rank checks all pass. Bind each run to the mesh hash read by the started process. Without that evidence label every result **mesh not proven**.
+- Apply live setup qualification, memory and disk checks, speed limits, squared-tip consent and reporting, stop, resume and the run record as specified in the [M3 design](../design/m3-one-mesh.md). Keep the solver and mesh identities across retries and resumes.
+- Until M5 compares forces, every SU2 result says **forces compared with nothing**. No difference between solvers is called agreement. Convergence reads **not judged** until the CFD lens approves a rule under its veto.
+
+**Security notes (allow-list change).** The Security lens holds the veto before code. Extend point 2 only for
+the SU2 solve. Add one typed, pinned SU2 8.5.0 target to the existing MPI launch in the qualified distro.
+Use the fixed command and case boundaries in the [slice plan](../design/m3-one-mesh-slices.md).
+The OpenFOAM wrapper, dictionary checks and banner checks still govern the OpenFOAM stages.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| The human authorised starts and chose the default. The Owner set the guards and vetoes. | `docs/notes/rulings.md:3812` (`OpenFOAM is the default`, `the Security lens holds the veto before code`) | Verified |
+| Both the pipeline and the local substrate currently refuse SU2. | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:323` (`capability.Backend != CfdBackendKind.OpenFoamEsi`), `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:195` (`request.Backend != CfdBackendKind.OpenFoamEsi`) | Verified |
+| Acceptance requires final text on main and the status change together with the ruling. | `docs/notes/rulings.md:3395` (`whose final text is on main`, `reach main as one commit`) | Verified |

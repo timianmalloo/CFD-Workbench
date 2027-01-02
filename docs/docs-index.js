@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2cce6c3275e7ac2933f528a97aaaa740b84f8fe3c428ec2abcedfe9b53d2bdd8"
+      "sourceSha256": "9a06f6adaaccf9f11ce25bec95a7d59efd411aca03432ee0a02a4c26ae055b76"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -6115,7 +6115,7 @@ window.DOCS_INDEX = {
       "phase": "Wave 9 · conditional review",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "FR-377 needs an Owner ruling and three numerical checks before code. Only a product launch receipt ties SU2 results to the accepted mesh.",
+      "summary": "OpenFOAM stays the default. Offer SU2 wing runs only behind the same guards, after the three conversion checks and Security review.",
       "tags": [
         "mesh",
         "openfoam",
@@ -6150,10 +6150,57 @@ window.DOCS_INDEX = {
         {
           "to": "proof-su2-wing-run",
           "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e74a3dab8fa4c8896f60ea3c4d7880c08e724191b724dc1144e65033f7c92498"
+      "sourceSha256": "74c0cbf12fd7b410719ed01f9a9d66ef54a7b12e4bd641024f891b728d112322"
+    },
+    {
+      "id": "design-m3-one-mesh-slices",
+      "path": "docs/design/m3-one-mesh-slices.md",
+      "title": "M3 implementation plan for guarded SU2 wing runs",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M3",
+      "phase": "Wave 9 · round 1c",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "Five red-first slices. Separate mesh-independent routing from conversion proof, solver qualification, process control and the offer at each entry.",
+      "tags": [
+        "mesh",
+        "openfoam",
+        "su2",
+        "security",
+        "fr-377"
+      ],
+      "links": [
+        {
+          "to": "design-m3-one-mesh",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "001b48b093af4c291613a709452d1f0bbc4631fffba922b7c2712601f28eac5c"
     },
     {
       "id": "design-next-cad-increment",
@@ -15809,7 +15856,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1c34013501ad9b653974af47a121504192f33eddaf9406fb34b9e1592586f1d7"
+      "sourceSha256": "c748d36f36c759425becc392057f35f48cbfaa69115a49193dd4794d787482fe"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -37744,6 +37791,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-m3-one-mesh"
     },
     {
+      "id": "surface-design-m3-one-mesh-slices",
+      "path": "docs/design/m3-one-mesh-slices.html",
+      "title": "M3 One Mesh Slices",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-m3-one-mesh-slices"
+    },
+    {
       "id": "surface-design-process-honesty-ci-cadence",
       "path": "docs/design/process-honesty-ci-cadence.html",
       "title": "Process Honesty Ci Cadence",
@@ -39489,5 +39544,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "801eb42867cef9a67c2067197ec90a6c9fd2df13fae83635241979e1d0f9cb1b"
+  "graphSha256": "b8887be4f25bf8d0f0f4575528472668883556a446d66f2ec61c931234d41369"
 };

@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T01:48:21Z",
+  "generated": "2027-01-02T02:39:58Z",
   "audit": [
     {
       "actor": null,
@@ -63172,11 +63172,117 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MBA19T2BNK6TVH7R92NRM20N",
-      "shortname": "fr377-reader-stop",
+      "actor": null,
+      "artifacts": [],
       "datetime": "2027-01-02T01:47:49Z",
-      "session": "m3-one-mesh",
+      "id": "al-01MBA19T2BNK6TVH7R92NRM20N",
+      "kind": "prompt",
+      "outcome": "success",
       "prompt": "# Your task\n\nYou are the author of the step below. Your worktree and branch exist already: work in the current folder, make no other. Read `AGENTS.md`, then the two parts below. The human gave the word to start. This first round ends at the first STOP of your step: deliver\nthe page (and for M3 the word on each old row), commit it, and answer. No product code and no mesh in this round. Do not run WSL, do not push, no sub-agents. `py -3.15 tools/check-docs.py` is green at the end. Commit trailer: `Co-Authored-By: GPT-6.3 Astra <noreply@openai.com>`.\n\n# Wave 9: what is common to M1, M3 and M4 (2027-01-01)\n\nCoordinator `opus-coord-0101` (Claude Opus 5.6), Owner `fable-owner-0101` (Claude Fable 5.2). Read: the row of your step in section 5 of\n`docs/coordination/continuation-2027-01-01.md`; `docs/proposals/mesh-strategy-openfoam-su2.md` (accepted direction; it is not a specification);\n`D:/Projects/CFD-Workbench-handoff/contracts/r22/common.md` and `contracts/track-common.md` (binding for builds, slots, privacy, commits).\n\nStart: only when the Coordinator says so (M0 rows 9, 11, 12, 15, 16 met, Ruling 447). Own worktree from main, branch `w9/<step>`.\n\nDecided, not to be opened again:\n- The class of a foil picks the mesher. After a failure a card recommends and the PERSON chooses. No silent switch, no bare error.\n- The mesh may round an edge by 0.04 mm; the run says so. The foil is never changed by it.\n- The mesh gate (MeshGateEvaluator) is not loosened. A limit of the gate is changed by a ruling alone.\n- The 57 of 88 family wings that are kept as drawn today keep their mesh node for node.\n- SU2 and OpenFOAM on one mesh share its grid error: agreement tests the setup and the reading of results, it validates nothing. Say so.\n- Words on the screen follow DESIGN.md; an estimate is marked as computed, not validated.\n\nEvery number in a record is finite or the record is a failure (FR-355). Each planted fault is seen red. A reader of another vendor than the\nauthor reads before the join. Solves and large meshes are started by the Coordinator alone, or go to Azure with the price said first.\nNo sub-agents, no push, no EnterWorktree, no heredocs. Receipt under 500 words.\n# M3: one mesh for both solvers (FR-377, with FR-246, FR-290, FR-304)\n\nAuthor: Codex GPT-6.3 Astra. Reader: Claude Opus 5.6 as the CFD and numerical verification lens. Session `m3-one-mesh`, branch `w9/m3-one-mesh`.\nRead `contracts/w9/common.md` first, then `docs/proof/su2-wing-run/README.md` and the conversion proof of the SU2 track on main.\n\nGoal: a person who solves a wing with SU2 gets the mesh that passed the gate for that wing, the one OpenFOAM solves. SU2 no longer defaults to Gmsh.\nOrder: (1) read the three old rows and say for each if it is done by this, still open or void; (2) a design page of at most two sides: where the\nconversion sits in the run's stages, which identity the mesh carries in both records, what happens with a mesh of an older revision, memory and\ntime with their sources (the conversion took 444 s and 0.9 GB; 50 iterations took 31.5 GiB: a person is told BEFORE the start when their\ncomputer has too little), STOP for the reader; (3) code, red first.\nClear up on the way, they stood open after the first SU2 run: SU2's table of mesh quality prints -nan for the orthogonality angle: find the\ncause (the mesh, the marks, or SU2's own measure on hanging sides); SU2 counts 0.35 percent more volume than the mesh has: show where.\nIf either means that the converted mesh is wrong, stop and say so: everything after it would rest on it.\nDone when: one wing has the same mesh identity in its OpenFOAM and its SU2 record; a planted other mesh is refused; the default is changed in the\ncommand line and in Studio with its words; Gmsh stays selectable and says that it is not the route for a wing; no SU2 run is called converged\nby less than its stop rule.\nNot in scope: whether SU2's forces are right (M5), the closing tip (M2), any change of the mesher.\nBudget 150 tool calls.",
+      "session": "m3-one-mesh",
+      "shortname": "fr377-reader-stop",
+      "skill": null,
+      "summary": "prompt logged for reuse",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T01:47:50Z",
+      "done_when": "Two sides or less, documentation checks green and committed at the reader stop.",
+      "fan_out": 0,
+      "goal": "Deliver the FR-377 design and three legacy row verdicts for review.",
+      "id": "al-01MBA19VAEQQTBZ9AMX55Q54WM",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "# Your task\n\nYou are the author of the step below. Your worktree and branch exist already: work in the current folder, make no other. Read `AGENTS.md`, then the two parts below. The human gave the word to start. This first round ends at the first STOP of your step: deliver\nthe page (and for M3 the word on each old row), commit it, and answer. No product code and no mesh in this round. Do not run WSL, do not push, no sub-agents. `py -3.15 tools/check-docs.py` is green at the end. Commit trailer: `Co-Authored-By: GPT-6.3 Astra <noreply@openai.com>`.\n\n# Wave 9: what is common to M1, M3 and M4 (2027-01-01)\n\nCoordinator `opus-coord-0101` (Claude Opus 5.6), Owner `fable-owner-0101` (Claude Fable 5.2). Read: the row of your step in section 5 of\n`docs/coordination/continuation-2027-01-01.md`; `docs/proposals/mesh-strategy-openfoam-su2.md` (accepted direction; it is not a specification);\n`D:/Projects/CFD-Workbench-handoff/contracts/r22/common.md` and `contracts/track-common.md` (binding for builds, slots, privacy, commits).\n\nStart: only when the Coordinator says so (M0 rows 9, 11, 12, 15, 16 met, Ruling 447). Own worktree from main, branch `w9/<step>`.\n\nDecided, not to be opened again:\n- The class of a foil picks the mesher. After a failure a card recommends and the PERSON chooses. No silent switch, no bare error.\n- The mesh may round an edge by 0.04 mm; the run says so. The foil is never changed by it.\n- The mesh gate (MeshGateEvaluator) is not loosened. A limit of the gate is changed by a ruling alone.\n- The 57 of 88 family wings that are kept as drawn today keep their mesh node for node.\n- SU2 and OpenFOAM on one mesh share its grid error: agreement tests the setup and the reading of results, it validates nothing. Say so.\n- Words on the screen follow DESIGN.md; an estimate is marked as computed, not validated.\n\nEvery number in a record is finite or the record is a failure (FR-355). Each planted fault is seen red. A reader of another vendor than the\nauthor reads before the join. Solves and large meshes are started by the Coordinator alone, or go to Azure with the price said first.\nNo sub-agents, no push, no EnterWorktree, no heredocs. Receipt under 500 words.\n# M3: one mesh for both solvers (FR-377, with FR-246, FR-290, FR-304)\n\nAuthor: Codex GPT-6.3 Astra. Reader: Claude Opus 5.6 as the CFD and numerical verification lens. Session `m3-one-mesh`, branch `w9/m3-one-mesh`.\nRead `contracts/w9/common.md` first, then `docs/proof/su2-wing-run/README.md` and the conversion proof of the SU2 track on main.\n\nGoal: a person who solves a wing with SU2 gets the mesh that passed the gate for that wing, the one OpenFOAM solves. SU2 no longer defaults to Gmsh.\nOrder: (1) read the three old rows and say for each if it is done by this, still open or void; (2) a design page of at most two sides: where the\nconversion sits in the run's stages, which identity the mesh carries in both records, what happens with a mesh of an older revision, memory and\ntime with their sources (the conversion took 444 s and 0.9 GB; 50 iterations took 31.5 GiB: a person is told BEFORE the start when their\ncomputer has too little), STOP for the reader; (3) code, red first.\nClear up on the way, they stood open after the first SU2 run: SU2's table of mesh quality prints -nan for the orthogonality angle: find the\ncause (the mesh, the marks, or SU2's own measure on hanging sides); SU2 counts 0.35 percent more volume than the mesh has: show where.\nIf either means that the converted mesh is wrong, stop and say so: everything after it would rest on it.\nDone when: one wing has the same mesh identity in its OpenFOAM and its SU2 record; a planted other mesh is refused; the default is changed in the\ncommand line and in Studio with its words; Gmsh stays selectable and says that it is not the route for a wing; no SU2 run is called converged\nby less than its stop rule.\nNot in scope: whether SU2's forces are right (M5), the closing tip (M2), any change of the mesher.\nBudget 150 tool calls.",
+      "session": "m3-one-mesh",
+      "shortname": "fr377-author-plan",
+      "skill": "optimize-graph",
+      "summary": "Modelled eight steps as six serial steps by combining legacy evidence reads. No delegation. Registry and driver checked, design and proof review complete. Git metadata writes blocked. Reader gate remains outside the author stop.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/m3-one-mesh.md",
+        "docs/design/m3-one-mesh.html"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T01:48:21Z",
+      "done_when": "Two sides or less, documentation checks green and committed at the reader stop.",
+      "duration_seconds": 265.0,
+      "fan_out": 0,
+      "goal": "Deliver the FR-377 design and three legacy row verdicts for review.",
+      "id": "al-01MBA1ASDT14SSWT9T8N7B1NJX",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "# Your task\n\nYou are the author of the step below. Your worktree and branch exist already: work in the current folder, make no other. Read `AGENTS.md`, then the two parts below. The human gave the word to start. This first round ends at the first STOP of your step: deliver\nthe page (and for M3 the word on each old row), commit it, and answer. No product code and no mesh in this round. Do not run WSL, do not push, no sub-agents. `py -3.15 tools/check-docs.py` is green at the end. Commit trailer: `Co-Authored-By: GPT-6.3 Astra <noreply@openai.com>`.\n\n# Wave 9: what is common to M1, M3 and M4 (2027-01-01)\n\nCoordinator `opus-coord-0101` (Claude Opus 5.6), Owner `fable-owner-0101` (Claude Fable 5.2). Read: the row of your step in section 5 of\n`docs/coordination/continuation-2027-01-01.md`; `docs/proposals/mesh-strategy-openfoam-su2.md` (accepted direction; it is not a specification);\n`D:/Projects/CFD-Workbench-handoff/contracts/r22/common.md` and `contracts/track-common.md` (binding for builds, slots, privacy, commits).\n\nStart: only when the Coordinator says so (M0 rows 9, 11, 12, 15, 16 met, Ruling 447). Own worktree from main, branch `w9/<step>`.\n\nDecided, not to be opened again:\n- The class of a foil picks the mesher. After a failure a card recommends and the PERSON chooses. No silent switch, no bare error.\n- The mesh may round an edge by 0.04 mm; the run says so. The foil is never changed by it.\n- The mesh gate (MeshGateEvaluator) is not loosened. A limit of the gate is changed by a ruling alone.\n- The 57 of 88 family wings that are kept as drawn today keep their mesh node for node.\n- SU2 and OpenFOAM on one mesh share its grid error: agreement tests the setup and the reading of results, it validates nothing. Say so.\n- Words on the screen follow DESIGN.md; an estimate is marked as computed, not validated.\n\nEvery number in a record is finite or the record is a failure (FR-355). Each planted fault is seen red. A reader of another vendor than the\nauthor reads before the join. Solves and large meshes are started by the Coordinator alone, or go to Azure with the price said first.\nNo sub-agents, no push, no EnterWorktree, no heredocs. Receipt under 500 words.\n# M3: one mesh for both solvers (FR-377, with FR-246, FR-290, FR-304)\n\nAuthor: Codex GPT-6.3 Astra. Reader: Claude Opus 5.6 as the CFD and numerical verification lens. Session `m3-one-mesh`, branch `w9/m3-one-mesh`.\nRead `contracts/w9/common.md` first, then `docs/proof/su2-wing-run/README.md` and the conversion proof of the SU2 track on main.\n\nGoal: a person who solves a wing with SU2 gets the mesh that passed the gate for that wing, the one OpenFOAM solves. SU2 no longer defaults to Gmsh.\nOrder: (1) read the three old rows and say for each if it is done by this, still open or void; (2) a design page of at most two sides: where the\nconversion sits in the run's stages, which identity the mesh carries in both records, what happens with a mesh of an older revision, memory and\ntime with their sources (the conversion took 444 s and 0.9 GB; 50 iterations took 31.5 GiB: a person is told BEFORE the start when their\ncomputer has too little), STOP for the reader; (3) code, red first.\nClear up on the way, they stood open after the first SU2 run: SU2's table of mesh quality prints -nan for the orthogonality angle: find the\ncause (the mesh, the marks, or SU2's own measure on hanging sides); SU2 counts 0.35 percent more volume than the mesh has: show where.\nIf either means that the converted mesh is wrong, stop and say so: everything after it would rest on it.\nDone when: one wing has the same mesh identity in its OpenFOAM and its SU2 record; a planted other mesh is refused; the default is changed in the\ncommand line and in Studio with its words; Gmsh stays selectable and says that it is not the route for a wing; no SU2 run is called converged\nby less than its stop rule.\nNot in scope: whether SU2's forces are right (M5), the closing tip (M2), any change of the mesher.\nBudget 150 tool calls.",
+      "session": "m3-one-mesh",
+      "shortname": "fr377-one-mesh",
+      "skill": "design-slice",
+      "started_at": "2027-01-02T01:43:56Z",
+      "summary": "FR-246 and FR-290 covered in M3. FR-304 remains open pending four checks. Twelve links resolve and the rendered text fits two A4 sides by font measurement. Browser printing and Git index writes denied by the sandbox. Reader pending. No product changes, mesh, solve or fault runs.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T02:02:59Z",
+      "done_when": "Readers of record: Codex GPT-6.3 Astra (verdict five reads, setup nine) and GPT-6.2 Sol (FR-367); authors Claude Opus 5.6, Claude Sonnet 5.6 and Gemini 4 Neon. Hosted run: one check of a live region on ARM64 was red once and green on its one new start.",
+      "duration_seconds": 906.0,
+      "fan_out": 0,
+      "goal": "Rows: the walk-through loses washout and root thickness at reopen, as before; three older ways start a solve without the live rule; Live GPU water; PartDeal.cs belongs into the list of files that prove a hosted run; the moment after the import (Ruling 450).",
+      "id": "al-01MBA25JEQ9EPP5Y7HB6R9HS5R",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-22 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-22",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-02T01:47:53Z",
+      "summary": "ST r6: an edit holds the window for about 0.1 s in place of 1.7 s or more; every figure that is shown, stored or sent belongs to the question on the screen (wing, brief, load with kit, water, depth, point), checked by a table of every field with every consumer. SETUP r1: a full disk, a cut-short install, a replaced, copied or deleted Linux are told apart and said; Ready and every start button ask the registration that is there now. FR-367: the daily run builds and tests its commit in a folder of its own. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53222911774. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 31.0 ms of 400; worst gap of the dispatcher during the preview 32.0 ms of 400; worst gap of the dispatcher during the preview 40.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 117.85 median 41.38 max 122.37 (update median 39.95, render median 1.40); held n=89 p95 6.98 median 5.07 max 47.28 (update median 3.45, render median 1.88) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 89.3 ms of 200; Studio mount 44.9 ms of 200; Studio mount 52.6 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 2.6 ms of 50 (2.9, 2.5, 2.6); warm toggle to Studio 2.6 ms of 50 (3.0, 2.4, 2.6); warm toggle to Manual Workbench 1.6 ms of 50 (2.1, 1.5, 1.6); warm toggle to Studio 1.9 ms of 50 (2.0, 1.9, 1.9); warm toggle to Manual Workbench 1.9 ms of 50 (2.1, 1.9, 1.5); warm toggle to Studio 1.6 ms of 50 (1.8, 1.6, 1.4) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 8.3 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.0 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.1 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 52.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 33.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 21.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 135.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 49.9 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 90.7 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 98.5 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 115.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 26.8 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 135.2 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 86.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 91.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 113.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 68.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 28.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 134.6 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 67.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 91.5 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 54.2 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 66.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 16.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 113.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 21.9 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 96.0 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 6.7 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 14.3 ms of 33 (14.3, 15.0, 13.9); 50k-triangle orbit frame build (30 fps) 13.8 ms of 33 (13.8, 13.7, 13.8); 50k-triangle orbit frame build (30 fps) 15.7 ms of 33 (16.1, 15.4, 15.7) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.79; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 2.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.01 ms of 3 at load 1.94.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "datetime": "2027-01-02T02:21:13Z",
+      "done_when": "Ruling 456 records it; wave 9 M3 builds under it",
+      "fan_out": 0,
+      "goal": "The product starts SU2 wing runs in the same places and behind the same guards as OpenFOAM; OpenFOAM is the default",
+      "id": "al-01MBA36Z8210P4VCRAG405CN6S",
+      "kind": "prompt",
+      "outcome": "success",
+      "prompt": "yes the app can start SU2 runs just as it can start openfoam runs / opewnfoam is the default",
+      "session": "opus-coord-0101",
+      "shortname": "human-su2-runs",
+      "skill": null,
+      "summary": "The human's two words of 2027-01-01, about 18:20 and 18:25 PST, on wave 9 M3. Other words of the day: wave 9 starts now; prices of Azure are read once a day; the drooped tips of the ellipse stay; only the CFD-Workbench subscription; long solves after the first closing-tip solve go to Azure.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MBA424SEMYCHVA9GK2GMRTT9",
+      "shortname": "m3-round-1c",
+      "datetime": "2027-01-02T02:36:04Z",
+      "session": "m3-r1c-0101",
+      "prompt": "# M3, round 1c: the human has decided, the page and the amendment follow\n\nYou work in the current folder, the worktree of wave 9 M3 (main is merged in). Read `AGENTS.md` and Ruling 456: `py -3.15 docs/ai-forward-pack/scripts/coord_rulings.py show 456`. No code, no WSL, no push, no sub-agents; you need not commit.\n1. docs/design/m3-one-mesh.md: the open question at line 25 is answered: the product starts SU2 runs in the same places and behind the same guards as OpenFOAM, OpenFOAM is the default (both the human's words). Put the consequences in, still within two sides: a table of every place that starts a solve today (window, Studio /solve, sweep, `cfd-run run`, resume, anything else: find them in the code, file and line)\n   with the guards that each asks (setup's live rule, mesh gate, memory, consent for a squared tip, squared-tip flag, speed limits, disk, stop and resume, the record), and for each guard whether it exists for SU2 or has to be written; a place whose guard is missing does not offer SU2. Starting a new program changes the allow-list: name the exact change for the Security lens, which has the veto before code.\n2. The amendment of ADR-0014 point 5 by the procedure of Ruling 387 (`coord_rulings.py show 387`): its final text as a proposed amendment in the ADR's own file, in the form that earlier amendments there have; its state is \"proposed\" until the Owner accepts it.\n3. A slice plan for the code: at most five slices, each with its red test, its files, and who may be blocked by it; the first one rests on nothing that the three running mesh checks could still overturn.\nAnswer in under 150 words.",
       "summary": "prompt logged for reuse",
       "kind": "prompt",
       "skill": null,
@@ -63187,49 +63293,37 @@ window.AUDIT_DATA = {
       "outcome": "success"
     },
     {
-      "id": "al-01MBA19VAEQQTBZ9AMX55Q54WM",
-      "shortname": "fr377-author-plan",
-      "datetime": "2027-01-02T01:47:50Z",
-      "session": "m3-one-mesh",
-      "prompt": "# Your task\n\nYou are the author of the step below. Your worktree and branch exist already: work in the current folder, make no other. Read `AGENTS.md`, then the two parts below. The human gave the word to start. This first round ends at the first STOP of your step: deliver\nthe page (and for M3 the word on each old row), commit it, and answer. No product code and no mesh in this round. Do not run WSL, do not push, no sub-agents. `py -3.15 tools/check-docs.py` is green at the end. Commit trailer: `Co-Authored-By: GPT-6.3 Astra <noreply@openai.com>`.\n\n# Wave 9: what is common to M1, M3 and M4 (2027-01-01)\n\nCoordinator `opus-coord-0101` (Claude Opus 5.6), Owner `fable-owner-0101` (Claude Fable 5.2). Read: the row of your step in section 5 of\n`docs/coordination/continuation-2027-01-01.md`; `docs/proposals/mesh-strategy-openfoam-su2.md` (accepted direction; it is not a specification);\n`D:/Projects/CFD-Workbench-handoff/contracts/r22/common.md` and `contracts/track-common.md` (binding for builds, slots, privacy, commits).\n\nStart: only when the Coordinator says so (M0 rows 9, 11, 12, 15, 16 met, Ruling 447). Own worktree from main, branch `w9/<step>`.\n\nDecided, not to be opened again:\n- The class of a foil picks the mesher. After a failure a card recommends and the PERSON chooses. No silent switch, no bare error.\n- The mesh may round an edge by 0.04 mm; the run says so. The foil is never changed by it.\n- The mesh gate (MeshGateEvaluator) is not loosened. A limit of the gate is changed by a ruling alone.\n- The 57 of 88 family wings that are kept as drawn today keep their mesh node for node.\n- SU2 and OpenFOAM on one mesh share its grid error: agreement tests the setup and the reading of results, it validates nothing. Say so.\n- Words on the screen follow DESIGN.md; an estimate is marked as computed, not validated.\n\nEvery number in a record is finite or the record is a failure (FR-355). Each planted fault is seen red. A reader of another vendor than the\nauthor reads before the join. Solves and large meshes are started by the Coordinator alone, or go to Azure with the price said first.\nNo sub-agents, no push, no EnterWorktree, no heredocs. Receipt under 500 words.\n# M3: one mesh for both solvers (FR-377, with FR-246, FR-290, FR-304)\n\nAuthor: Codex GPT-6.3 Astra. Reader: Claude Opus 5.6 as the CFD and numerical verification lens. Session `m3-one-mesh`, branch `w9/m3-one-mesh`.\nRead `contracts/w9/common.md` first, then `docs/proof/su2-wing-run/README.md` and the conversion proof of the SU2 track on main.\n\nGoal: a person who solves a wing with SU2 gets the mesh that passed the gate for that wing, the one OpenFOAM solves. SU2 no longer defaults to Gmsh.\nOrder: (1) read the three old rows and say for each if it is done by this, still open or void; (2) a design page of at most two sides: where the\nconversion sits in the run's stages, which identity the mesh carries in both records, what happens with a mesh of an older revision, memory and\ntime with their sources (the conversion took 444 s and 0.9 GB; 50 iterations took 31.5 GiB: a person is told BEFORE the start when their\ncomputer has too little), STOP for the reader; (3) code, red first.\nClear up on the way, they stood open after the first SU2 run: SU2's table of mesh quality prints -nan for the orthogonality angle: find the\ncause (the mesh, the marks, or SU2's own measure on hanging sides); SU2 counts 0.35 percent more volume than the mesh has: show where.\nIf either means that the converted mesh is wrong, stop and say so: everything after it would rest on it.\nDone when: one wing has the same mesh identity in its OpenFOAM and its SU2 record; a planted other mesh is refused; the default is changed in the\ncommand line and in Studio with its words; Gmsh stays selectable and says that it is not the route for a wing; no SU2 run is called converged\nby less than its stop rule.\nNot in scope: whether SU2's forces are right (M5), the closing tip (M2), any change of the mesher.\nBudget 150 tool calls.",
-      "summary": "Modelled eight steps as six serial steps by combining legacy evidence reads. No delegation. Registry and driver checked, design and proof review complete. Git metadata writes blocked. Reader gate remains outside the author stop.",
+      "id": "al-01MBA49944YJM8PKQ69C1K14JH",
+      "shortname": "m3-round-1c-guard-review",
+      "datetime": "2027-01-02T02:39:58Z",
+      "session": "m3-r1c-0101",
+      "prompt": "# M3, round 1c: the human has decided, the page and the amendment follow\n\nYou work in the current folder, the worktree of wave 9 M3 (main is merged in). Read `AGENTS.md` and Ruling 456: `py -3.15 docs/ai-forward-pack/scripts/coord_rulings.py show 456`. No code, no WSL, no push, no sub-agents; you need not commit.\n1. docs/design/m3-one-mesh.md: the open question at line 25 is answered: the product starts SU2 runs in the same places and behind the same guards as OpenFOAM, OpenFOAM is the default (both the human's words). Put the consequences in, still within two sides: a table of every place that starts a solve today (window, Studio /solve, sweep, `cfd-run run`, resume, anything else: find them in the code, file and line)\n   with the guards that each asks (setup's live rule, mesh gate, memory, consent for a squared tip, squared-tip flag, speed limits, disk, stop and resume, the record), and for each guard whether it exists for SU2 or has to be written; a place whose guard is missing does not offer SU2. Starting a new program changes the allow-list: name the exact change for the Security lens, which has the veto before code.\n2. The amendment of ADR-0014 point 5 by the procedure of Ruling 387 (`coord_rulings.py show 387`): its final text as a proposed amendment in the ADR's own file, in the form that earlier amendments there have; its state is \"proposed\" until the Owner accepts it.\n3. A slice plan for the code: at most five slices, each with its red test, its files, and who may be blocked by it; the first one rests on nothing that the three running mesh checks could still overturn.\nAnswer in under 150 words.",
+      "summary": "Planned and executed one serial sequence: trace guards once for design and plan, reconcile with amendment, render, verify. No delegation. Verified 47 local links and ranges, ADR status and graph. Two A4 sides estimated by Segoe UI widths, browser printing denied. Pinned check-docs with inherited temporary directory permissions reached check-main-ci self-test, whose local fetch failed. Git local lookup reproduces sh.exe CreateFileMapping denial. Security and Owner review remain open. No product changes or solver runs.",
       "kind": "skill",
       "skill": "optimize-graph",
       "tool": null,
       "actor": null,
-      "artifacts": [],
-      "tags": [],
-      "outcome": "partial",
-      "compiled": false,
-      "goal": "Deliver the FR-377 design and three legacy row verdicts for review.",
-      "done_when": "Two sides or less, documentation checks green and committed at the reader stop.",
-      "tier": "T1",
-      "fan_out": 0
-    },
-    {
-      "id": "al-01MBA1ASDT14SSWT9T8N7B1NJX",
-      "shortname": "fr377-one-mesh",
-      "datetime": "2027-01-02T01:48:21Z",
-      "session": "m3-one-mesh",
-      "prompt": "# Your task\n\nYou are the author of the step below. Your worktree and branch exist already: work in the current folder, make no other. Read `AGENTS.md`, then the two parts below. The human gave the word to start. This first round ends at the first STOP of your step: deliver\nthe page (and for M3 the word on each old row), commit it, and answer. No product code and no mesh in this round. Do not run WSL, do not push, no sub-agents. `py -3.15 tools/check-docs.py` is green at the end. Commit trailer: `Co-Authored-By: GPT-6.3 Astra <noreply@openai.com>`.\n\n# Wave 9: what is common to M1, M3 and M4 (2027-01-01)\n\nCoordinator `opus-coord-0101` (Claude Opus 5.6), Owner `fable-owner-0101` (Claude Fable 5.2). Read: the row of your step in section 5 of\n`docs/coordination/continuation-2027-01-01.md`; `docs/proposals/mesh-strategy-openfoam-su2.md` (accepted direction; it is not a specification);\n`D:/Projects/CFD-Workbench-handoff/contracts/r22/common.md` and `contracts/track-common.md` (binding for builds, slots, privacy, commits).\n\nStart: only when the Coordinator says so (M0 rows 9, 11, 12, 15, 16 met, Ruling 447). Own worktree from main, branch `w9/<step>`.\n\nDecided, not to be opened again:\n- The class of a foil picks the mesher. After a failure a card recommends and the PERSON chooses. No silent switch, no bare error.\n- The mesh may round an edge by 0.04 mm; the run says so. The foil is never changed by it.\n- The mesh gate (MeshGateEvaluator) is not loosened. A limit of the gate is changed by a ruling alone.\n- The 57 of 88 family wings that are kept as drawn today keep their mesh node for node.\n- SU2 and OpenFOAM on one mesh share its grid error: agreement tests the setup and the reading of results, it validates nothing. Say so.\n- Words on the screen follow DESIGN.md; an estimate is marked as computed, not validated.\n\nEvery number in a record is finite or the record is a failure (FR-355). Each planted fault is seen red. A reader of another vendor than the\nauthor reads before the join. Solves and large meshes are started by the Coordinator alone, or go to Azure with the price said first.\nNo sub-agents, no push, no EnterWorktree, no heredocs. Receipt under 500 words.\n# M3: one mesh for both solvers (FR-377, with FR-246, FR-290, FR-304)\n\nAuthor: Codex GPT-6.3 Astra. Reader: Claude Opus 5.6 as the CFD and numerical verification lens. Session `m3-one-mesh`, branch `w9/m3-one-mesh`.\nRead `contracts/w9/common.md` first, then `docs/proof/su2-wing-run/README.md` and the conversion proof of the SU2 track on main.\n\nGoal: a person who solves a wing with SU2 gets the mesh that passed the gate for that wing, the one OpenFOAM solves. SU2 no longer defaults to Gmsh.\nOrder: (1) read the three old rows and say for each if it is done by this, still open or void; (2) a design page of at most two sides: where the\nconversion sits in the run's stages, which identity the mesh carries in both records, what happens with a mesh of an older revision, memory and\ntime with their sources (the conversion took 444 s and 0.9 GB; 50 iterations took 31.5 GiB: a person is told BEFORE the start when their\ncomputer has too little), STOP for the reader; (3) code, red first.\nClear up on the way, they stood open after the first SU2 run: SU2's table of mesh quality prints -nan for the orthogonality angle: find the\ncause (the mesh, the marks, or SU2's own measure on hanging sides); SU2 counts 0.35 percent more volume than the mesh has: show where.\nIf either means that the converted mesh is wrong, stop and say so: everything after it would rest on it.\nDone when: one wing has the same mesh identity in its OpenFOAM and its SU2 record; a planted other mesh is refused; the default is changed in the\ncommand line and in Studio with its words; Gmsh stays selectable and says that it is not the route for a wing; no SU2 run is called converged\nby less than its stop rule.\nNot in scope: whether SU2's forces are right (M5), the closing tip (M2), any change of the mesher.\nBudget 150 tool calls.",
-      "summary": "FR-246 and FR-290 covered in M3. FR-304 remains open pending four checks. Twelve links resolve and the rendered text fits two A4 sides by font measurement. Browser printing and Git index writes denied by the sandbox. Reader pending. No product changes, mesh, solve or fault runs.",
-      "kind": "skill",
-      "skill": "design-slice",
-      "tool": null,
-      "actor": null,
       "artifacts": [
         "docs/design/m3-one-mesh.md",
-        "docs/design/m3-one-mesh.html"
+        "docs/design/m3-one-mesh-slices.md",
+        "docs/adr/0014-openfoam-wsl2-windows-nvidia.md"
       ],
       "tags": [],
       "outcome": "partial",
       "compiled": false,
-      "goal": "Deliver the FR-377 design and three legacy row verdicts for review.",
-      "done_when": "Two sides or less, documentation checks green and committed at the reader stop.",
+      "goal": "Align FR-377 and proposed point 5 with Ruling 456 and map every product start to its guards.",
+      "done_when": "Two-sided design with source-backed routes and gaps, proposed amendment, at most five red-first slices starting independently of conversion checks, rendered and checked.",
       "tier": "T1",
       "fan_out": 0,
-      "started_at": "2027-01-02T01:43:56Z",
-      "duration_seconds": 265.0
+      "started_at": "2027-01-02T02:24:11Z",
+      "duration_seconds": 947.0,
+      "change": "cl-01MBA42774EQTRJ6BVXYYGZC8B",
+      "git": {
+        "sha": "bf7b806fb21f67048e671c8862179294b889aaaf",
+        "short": "bf7b806fb",
+        "branch": "w9/m3-one-mesh",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -64663,6 +64757,30 @@ window.AUDIT_DATA = {
       "git": {
         "before": "86562fa125a7c63ec00d710b54a5d4c37de4c937",
         "after": "86562fa125a7c63ec00d710b54a5d4c37de4c937",
+        "branch": "w9/m3-one-mesh",
+        "pushed": null,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MBA42774EQTRJ6BVXYYGZC8B",
+      "datetime": "2027-01-02T02:36:06Z",
+      "session": "m3-r1c-0101",
+      "kind": "design",
+      "skill": null,
+      "title": "M3 guarded SU2 starts and proposed Amendment 2",
+      "prompt": "# M3, round 1c: the human has decided, the page and the amendment follow\n\nYou work in the current folder, the worktree of wave 9 M3 (main is merged in). Read `AGENTS.md` and Ruling 456: `py -3.15 docs/ai-forward-pack/scripts/coord_rulings.py show 456`. No code, no WSL, no push, no sub-agents; you need not commit.\n1. docs/design/m3-one-mesh.md: the open question at line 25 is answered: the product starts SU2 runs in the same places and behind the same guards as OpenFOAM, OpenFOAM is the default (both the human's words). Put the consequences in, still within two sides: a table of every place that starts a solve today (window, Studio /solve, sweep, `cfd-run run`, resume, anything else: find them in the code, file and line)\n   with the guards that each asks (setup's live rule, mesh gate, memory, consent for a squared tip, squared-tip flag, speed limits, disk, stop and resume, the record), and for each guard whether it exists for SU2 or has to be written; a place whose guard is missing does not offer SU2. Starting a new program changes the allow-list: name the exact change for the Security lens, which has the veto before code.\n2. The amendment of ADR-0014 point 5 by the procedure of Ruling 387 (`coord_rulings.py show 387`): its final text as a proposed amendment in the ADR's own file, in the form that earlier amendments there have; its state is \"proposed\" until the Owner accepts it.\n3. A slice plan for the code: at most five slices, each with its red test, its files, and who may be blocked by it; the first one rests on nothing that the three running mesh checks could still overturn.\nAnswer in under 150 words.",
+      "summary": "Ruling 456 fixes the default and launch policy. Document source paths, guards, proposed MPI target and five red-first slices. Point 5 remains in force pending Owner acceptance.",
+      "rationale": "Require the applicable guards at every entry and isolate mesh routing from pending conversion evidence.",
+      "artifacts": [
+        "docs/design/m3-one-mesh.md",
+        "docs/design/m3-one-mesh-slices.md",
+        "docs/adr/0014-openfoam-wsl2-windows-nvidia.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "bf7b806fb21f67048e671c8862179294b889aaaf",
+        "after": "bf7b806fb21f67048e671c8862179294b889aaaf",
         "branch": "w9/m3-one-mesh",
         "pushed": null,
         "commits": []
@@ -69744,6 +69862,60 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB9WCMT1R6NKPY5AZHNWXMN3",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA28Z8HSS8AC6KR1QDHKZZH",
+      "ts": "2027-01-02T02:04:50Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA292KF8YV8QSCCQF8ZSV9F",
+      "ts": "2027-01-02T02:04:54Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA31946DWTHB3XVXCPMH8XD",
+      "ts": "2027-01-02T02:18:07Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA3193SQ3K4EQTW3RS5TKH6",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA31DKX96D3VZP9ZY2967X7",
+      "ts": "2027-01-02T02:18:11Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA3193SQ3K4EQTW3RS5TKH6",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA3714CARD9PJESQABE12FT",
+      "ts": "2027-01-02T02:21:15Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA3713ZPKGJ2VWAE4MN0173",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA373SPCW24WMXVJXRSMFB7",
+      "ts": "2027-01-02T02:21:18Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA3713ZPKGJ2VWAE4MN0173",
       "session": "fable-owner-0101"
     }
   ]
