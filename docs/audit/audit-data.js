@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T03:48:43Z",
+  "generated": "2027-01-02T05:02:12Z",
   "audit": [
     {
       "actor": null,
@@ -63298,6 +63298,35 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T03:13:23Z",
       "duration_seconds": 2119.0
+    },
+    {
+      "id": "al-01MBACDQA908GASSPEYSGAK8CK",
+      "shortname": "m1-classes-code",
+      "datetime": "2027-01-02T05:02:12Z",
+      "session": "m1b-classes",
+      "prompt": "Wave 9 M1, part 2: the product code in three slices, each able to join alone; hand over before 380k tokens.",
+      "summary": "Three slices committed. 16 of 18 Core checks, four Analysis checks and one Desktop check green; two Core checks corrected and not run again; the planted faults not run. The reader blocks with seven points, none mended. Handed over.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/foil-classes.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "The class of a foil, its facts in the run record and the card after a failed mesh, in the product",
+      "done_when": "Three slices committed, each check seen red and green, and the reader passes",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": false,
+        "acceptance_met": false
+      },
+      "started_at": "2027-01-02T03:54:12Z",
+      "duration_seconds": 4080.0
     }
   ],
   "changes": [

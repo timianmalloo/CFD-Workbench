@@ -1852,7 +1852,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2873 | The size of the meshed wing differs by {0} mm, limit {1} mm — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2874 | The size was not compared — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2875 | The first cell is too tall for this speed: y+ {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
-| COPY-2876 | The first cell is too tall for this speed: y+ {0}, limit {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
+| COPY-2876 | y+ was not measured — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2877 | This speed and chord are too small for a wall function — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2878 | The first cell is too thin for a wall function: y+ {0}, needs {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2879 | Too few points in the layer for a wall function: {0}, needs {1} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
