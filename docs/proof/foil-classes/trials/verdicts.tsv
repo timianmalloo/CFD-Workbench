@@ -1,4 +1,4 @@
 wing	verdict	why	angle_deg	cells	distance_m	non_orthogonality_deg	mesher_exit	checkmesh_exit	mesher_sha256
-recipe-SweptInflectedSurf-tip-chord-10-and-round-tip	not run	-	-	-	-	-	-	-	daf342c503d927e3
-hard-FOIL1-round-tip	not run	-	-	-	-	-	-	-	daf342c503d927e3
-recipe-Bell-tip-chord-14-and-round-tip	not run	-	-	-	-	-	-	-	daf342c503d927e3
+recipe-SweptInflectedSurf-tip-chord-10-and-round-tip	holds	-	3	7834296	3.857478170749799E-05	56.9041	0	0	daf342c503d927e3
+hard-FOIL1-round-tip	does not hold	the mesher ended with 1	-	-	-	-	1	-	daf342c503d927e3
+recipe-Bell-tip-chord-14-and-round-tip	does not hold	the mesher ended with 1	-	-	-	-	1	-	daf342c503d927e3

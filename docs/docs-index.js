@@ -5241,7 +5241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b31512e38c266f5c5b5c4d938d5c80209a2066a26d4d1c5a80cc9d576fb1b544"
+      "sourceSha256": "76918ea7c8895d690f94160a80ec4d6cec20b9875b4d03f84d3eda6272831e69"
     },
     {
       "id": "design-foildsl-authoring",
@@ -15805,7 +15805,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1c34013501ad9b653974af47a121504192f33eddaf9406fb34b9e1592586f1d7"
+      "sourceSha256": "c7a3818b5d393a49845eda72a36124c2ad47f7342ee0d0361c3c3e60e644b061"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -25033,7 +25033,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6d3cbe0622c19891682ad75fa2005cb5b12ce5ee534e0ab7ac49bf419239b50b"
+      "sourceSha256": "e453d3e830e8fc308159c29a325f306611847a780d7057f77f955bd3a37f636a"
     },
     {
       "id": "proof-foildsl-authoring",
@@ -39523,5 +39523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "6f6dc9f06bc44d54cefa525f6c58e76d84ee7b96ab31b7a282322e239fc15bd2"
+  "graphSha256": "fb5703ba682a5185eb8ff46b6e39af3578c75a77d6b395b9d8052b3dd8dc03a4"
 };

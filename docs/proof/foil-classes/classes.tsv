@@ -111,7 +111,7 @@ edit	recipe-LowSweepHighCamber corners none	cornered-tip	thin-section	none	-	7.5
 edit	recipe-LowSweepHighCamber tip chord 50 and corners none	cornered-tip	thin-section	none	-	3.0736963595737716	0.464225	0.0000	0.084000	0.115000	49.998781535269735	11.2793	0.0002
 edit	recipe-SweptInflectedSurf corners none	thin-section	-	none	-	0.39215390351826446	0.198989	0.0000	0.084000	0.118000	23.50163859919553	12.9246	0.0003
 edit	recipe-SweptInflectedSurf round tip	cornered-tip	thin-section	none	-	2.853448750539401	0.162352	2.1519	0.084000	0.118000	19.17465683991163	12.9246	0.0003
-edit	recipe-SweptInflectedSurf tip chord 10 and round tip	cornered-tip	thin-section	none	-	5.694845305800846	0.053991	5.2661	0.084000	0.118000	6.376595524475462	12.9246	0.0003
+edit	recipe-SweptInflectedSurf tip chord 10 and round tip	closing-tip	thin-section	closing-tip	-	5.694845305800846	0.053991	5.2661	0.084000	0.118000	6.376595524475462	12.9246	0.0003
 edit	recipe-SweptInflectedSurf tip chord 12 and round tip	cornered-tip	thin-section	none	-	5.369156355481819	0.069781	5.7151	0.084000	0.118000	8.241489323295548	12.9246	0.0003
 edit	recipe-SweptInflectedSurf tip chord 14 and round tip	cornered-tip	thin-section	none	-	5.095186800372058	0.084144	5.9605	0.084000	0.118000	9.937793643720605	12.9246	0.0003
 edit	recipe-SweptInflectedSurf tip chord 16 and round tip	cornered-tip	thin-section	none	-	4.608928841888868	0.101075	5.6051	0.084000	0.118000	11.937423109463662	12.9246	0.0003

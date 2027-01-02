@@ -22,7 +22,7 @@ summary: >-
 # The class of a foil, and the card after a failed mesh
 
 **Status: proposed.** Round 1 of M1 (FR-374, FR-375, and the corner of FR-369), third version after the second read. No product code exists. The Owner has answered (Rulings 457 and 458,
-section 10). Round 2 starts when the reader has passed this page and the three meshes of section 13 are judged.
+section 10). The three meshes of section 13 are judged: one holds. Round 2 starts when the reader has passed this page.
 
 **Result.** Ten classes cover every foil. The 88 family wings fall into eight of them, each wing into one. The 57 wings that are meshed as drawn today are all in the two
 classes that keep today's mesher. The rules and the table are reproduced by `docs/proof/foil-classes/run.sh`, which makes no mesh.
@@ -58,7 +58,7 @@ The rules are asked from the top. **The first one that holds is the class.** The
 |---|---|---|---|---|---|
 | 1 | **Not a loft** | The shape is no set of placed sections: an import whose distance from the loft fitted to it is flagged by `WingShapeRule` | None | none in the family | None. The app imports sections only, so no foil can get this class today. M4 tries one mesher |
 | 2 | **Corner in the front view** (gull with a kink, polyhedral) | Front corner > 0.0261 degrees | None | none in the family | None. The polyhedral curve of the gull proposal measures 9.1 degrees and lands here; its smooth gull measures 0.001 and is a plain tip |
-| 3 | **Closing tip** | Slope > 0.55, and for at least **one** wing of the list in section 3: tip face share no larger, and tightest turn no shorter, than that wing's | Closing-tip blocks (M2, not in the product) | 2 / 0 / 0 | Three wings of **one** outline meshed 0.04 mm off, on branch `8w/ms-r4-closing-tip`. No solve is known here |
+| 3 | **Closing tip** | Slope > 0.55, and for at least **one** wing of the list in section 3: tip face share no larger, and tightest turn no shorter, than that wing's | Closing-tip blocks (M2, not in the product) | 2 / 0 / 0 | Three wings of one outline, and one trial wing of another (section 13), meshed 0.04 mm off, on branch `8w/ms-r4-closing-tip`. No solve is known here |
 | 4 | **Cornered tip** | Slope > 0.55, and not closing | None | 16 / 10 / 0 | Today's mesher squares all 16 off by 0.7 to 6.5 mm. The closing-tip blocks fail on Bell, Tapered and Elliptical |
 | 5 | **Rounded cap** | The tip is `rounded` | None | 3 / 3 / 0 | Today's mesher leaves the cap out: 1.1, 4.3 and 8.6 mm |
 | 6 | **Steep winglet** | Front angle > 45.0000 degrees | None | 2 / 0 / 0 | 70 degrees: over 3,600 faces that cannot be used |
@@ -81,7 +81,7 @@ reason: their foil edits are opposite.
 | Not a loft | None | Draw it as a wing of sections | None that keeps the shape |
 | Corner in the front view | None | Make the change, then Run | Replace the corner by a smooth crest (a double knot for a triple one) |
 | Closing tip | From M2 the closing-tip blocks, if section 4 allows it. Until then none | Check one section in 2D | Not needed |
-| Cornered tip | None | Check one section in 2D | No single change does (section 9) |
+| Cornered tip | None | Check one section in 2D | For one of the eight recipe outlines there is one (Swept, section 9), once its mesher is in the product. For the others no single change does |
 | Rounded cap | None | Make the change, then Run | Set the tip to open |
 | Steep winglet | None | Make the change, then Run | Bring the front angle to 19.2 degrees or less. 45 degrees would mesh, but is held (section 7) |
 | Thin section | None | Make the change, then Run | Raise the thickness to 9 %, or a narrow tip to 5.28 mm |
@@ -103,7 +103,7 @@ attempt came, too: section 8.
 |---|---|---|---|---|
 | Outline slope | 0.55, unrounded | 0.55 | The mesher's own constant, `SteepTipSlopeThreshold` | 0.555 (`slope-le0.555`, `slope-te0.555`) |
 | Tip chord that counts as narrow | 48 mm, unrounded | 48 mm | The mesher's own constant, `NarrowTipChordMeters` | It is no limit alone: 43.97 mm passes |
-| Closing tip | The list below, wing by wing | The numbers of the one wing | The wings that the closing-tip mesher has meshed as drawn | Tapered, Bell and Elliptical as drawn |
+| Closing tip | The list below, wing by wing | The numbers of the one wing | The wings that the closing-tip mesher has meshed as drawn | Tapered, Bell and Elliptical as drawn; FOIL1 with Round tip by one face (tip face 0.057148, turn 6.7911 mm) |
 | Front corner | 0.0261 degrees | 0.03 degrees | The largest reading on the 88 wings, which have no corner: the noise of the measure | Not tried |
 | Front angle without a winglet | 19.2438 degrees | 19.2 degrees | `crest8` | None failed. Above it nothing was measured up to the 45-degree winglets |
 | Front angle of a winglet | 45.0000 degrees | 45 degrees | `winglet-45`, `winglet45` | 70 degrees |
@@ -118,7 +118,7 @@ attempt came, too: section 8.
 |---|---|---|---|---|---|---|---|
 | `closing-sheared-ellipse` | 0.043731 | 3.2014 mm | 5.5461 | 0.084000 to 0.118000 | 0.4244 mm | 12.9246 degrees | None |
 | `closing-sheared-ellipse-gull5` | 0.043731 | 3.2014 mm | 5.5461 | 0.084000 to 0.118000 | 0.4244 mm | 14.8922 degrees | None |
-| Each trial wing of section 13 that holds | Its own row, added by `classify.py` from `trials/verdicts.tsv` | | | | | | |
+| `recipe-SweptInflectedSurf` with a tip chord of 10 mm and Round tip, the one trial wing of section 13 that held | 0.053991 | 5.2661 mm | 5.6948 | 0.084000 to 0.118000 | 0.5357 mm | 12.9246 degrees | None |
 
 - **A foil is compared with one row at a time.** It has the class when its share and its turn are both inside one row. The mesher is recommended only when **all** measures are inside one
   row. The share of one wing never goes with the turn of another. So no new row raises a limit for a mixture that nobody tried.
@@ -330,9 +330,9 @@ get a mesh: three are refused, and Moustache passes.
 What the family table knows beyond the cards, by asking the gate all the same: at 1.40 um Elliptical (70.7 degrees), Reflex (71.1) and the closing tips (71.7) would be refused, Low sweep
 and Straight median would pass; at 1.15 um all ten fail. That belongs to the evidence here, not on a card.
 
-**None of the edits tried moves a recipe outline into a proven class.** All were classified by the same rules: sharp corners; Round tip; a drawn tip
+**One edit moves a recipe outline to a mesher that was shown on it: Swept with a tip chord of 10 mm and Round tip** (section 13). The card offers it only from M2, when that mesher is in the product. None of the others does. All were classified by the same rules: sharp corners; Round tip; a drawn tip
 chord of 8 to 18 mm with Round tip; a tip of 50 mm with sharp corners. Six of the eight can be brought near the closing class (tip face 5.4 to 13 %), and the product refuses Round tip
-on Elliptical and on Low sweep. So the cards say "No single change does", and name the nearest try. Section 13 is about that.
+on Elliptical and on Low sweep. So the other cards say "No single change does", and name the nearest try.
 
 ### A held winglet: 45 degrees down
 
@@ -348,17 +348,17 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.48, limit 0.55; tip face 17.0 % of the chord, closing up to 4.4 %). Also thin: the tip is 2.13 mm thick, limit 5.28 mm for a tip under 48 mm |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.48, limit 0.55; tip face 17.0 % of the chord, closing up to 5.4 %). Also thin: the tip is 2.13 mm thick, limit 5.28 mm for a tip under 48 mm |
 | What happened | The mesh was refused. Its cells lean too much: 70.7 degrees, limit 70, in the water 23 mm beyond the tip, straight out from its nose. The meshed tip is 1.0 mm from the drawing, at the trailing edge. |
 | Best next step | Check one section instead: choose 2D section (root station). |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.4 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.4 % of the chord, and the closing-tip mesher is shown only up to 5.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher fails on this outline too. |
 
 ### Elliptical
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.11, limit 0.55; tip face 19.5 % of the chord, closing up to 4.4 %). Also thin: 8.5 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.11, limit 0.55; tip face 19.5 % of the chord, closing up to 5.4 %). Also thin: 8.5 % at the tip, limit 9.0 % |
 | What happened | Stopped before the mesh checks. The mesh would square off this tip, 6.4 mm from the drawing at the trailing edge. No mesh was made. |
 | Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 6.4 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
 | Change to the foil | No single change does. The app refuses Round tip on this outline, also with a narrower tip. |
@@ -368,27 +368,27 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.39, limit 0.55; tip face 16.0 % of the chord, closing up to 4.4 %). Also thin: 8.5 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.39, limit 0.55; tip face 16.0 % of the chord, closing up to 5.4 %). Also thin: 8.5 % at the tip, limit 9.0 % |
 | What happened | The mesh was refused. Its cells lean too much: 71.2 degrees, limit 70, in the water 17 mm beyond the tip, straight out from its nose. The meshed tip is 0.7 mm from the drawing, at the nose. |
 | Best next step | Check one section instead: choose 2D section (root station). |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.9 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 12 mm with Round tip, leaves a tip face of 6.9 % of the chord, and the closing-tip mesher is shown only up to 5.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher fails on this outline too. |
 
 ### Reflex high aspect
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.75, limit 0.55; tip face 18.8 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.75, limit 0.55; tip face 18.8 % of the chord, closing up to 5.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
 | What happened | Stopped before the mesh checks. The mesh would square off this tip, 5.3 mm from the drawing at the trailing edge. No mesh was made. |
 | Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 5.3 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 13.0 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 13.0 % of the chord, and the closing-tip mesher is shown only up to 5.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. |
 
 ### Low sweep, high camber
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 7.51, limit 0.55; tip face 19.9 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 7.51, limit 0.55; tip face 19.9 % of the chord, closing up to 5.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
 | What happened | Stopped before the mesh checks. The mesh would square off this tip, 4.6 mm from the drawing at the trailing edge. No mesh was made. |
 | Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 4.6 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
 | Change to the foil | No single change does. The app refuses Round tip on this outline, also with a narrower tip. |
@@ -398,30 +398,30 @@ on Elliptical and on Low sweep. So the cards say "No single change does", and na
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.59, limit 0.55; tip face 16.8 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.59, limit 0.55; tip face 16.8 % of the chord, closing up to 5.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
 | What happened | The mesh was refused. Its cells lean too much: 70.8 degrees, limit 70, in the water 17 mm beyond the tip, straight out from its nose. The meshed tip is 2.6 mm from the drawing, at the trailing edge. |
 | Best next step | Check one section instead: choose 2D section (root station). |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 10 mm with Round tip, leaves a tip face of 5.4 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
-| Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher failed on another drawing of this outline (`SweptInflectedSurf-today` on its branch). |
+| Change to the foil | Until M2: no single change does. From M2: make the tip chord 10 mm and choose Round tip, then mesh it with the closing-tip mesher. That mesher kept this very wing within 0.04 mm. |
+| Not proven | No mesher has kept the tip as it is drawn now; the closing-tip mesher failed on another drawing of this outline (`SweptInflectedSurf-today` on its branch). The changed wing was meshed and never solved. |
 
 ### Straight median
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.30, limit 0.55; tip face 17.5 % of the chord, closing up to 4.4 %). Also thin: 7.5 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 3.30, limit 0.55; tip face 17.5 % of the chord, closing up to 5.4 %). Also thin: 7.5 % at the tip, limit 9.0 % |
 | What happened | Stopped before the mesh checks. The mesh would square off this tip, 4.7 mm from the drawing at the trailing edge. No mesh was made. |
 | Best next step | Check one section instead: choose 2D section (root station). **Also possible:** Solve with a squared tip, 4.7 mm from your design. The result is then for that other shape, and the mesh checks still decide. |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 12.1 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 18 mm with Round tip, leaves a tip face of 12.1 % of the chord, and the closing-tip mesher is shown only up to 5.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. |
 
 ### Moustache
 
 | | |
 |---|---|
-| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.56, limit 0.55; tip face 16.8 % of the chord, closing up to 4.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
+| What ran | Today's mesher, first cell 1.40 um. Cornered tip (slope 2.56, limit 0.55; tip face 16.8 % of the chord, closing up to 5.4 %). Also thin: 8.4 % at the tip, limit 9.0 % |
 | What happened | The mesh passed its checks. The meshed tip is 0.7 mm from the drawing, at the trailing edge. |
 | Best next step | Solve it. The result is then for a wing 0.7 mm from your design, and the run says so. |
-| Change to the foil | No single change does. The nearest one tried, a tip chord of 14 mm with Round tip, leaves a tip face of 7.6 % of the chord, and the closing-tip mesher is shown only up to 4.4 %. |
+| Change to the foil | No single change does. The nearest one tried, a tip chord of 14 mm with Round tip, leaves a tip face of 7.6 % of the chord, and the closing-tip mesher is shown only up to 5.4 %. |
 | Not proven | No mesher has kept a tip of this kind as drawn. The closing-tip mesher was not tried on this outline. |
 
 ### Closing tip: the sheared ellipse
@@ -490,9 +490,21 @@ Cost to watch: the time of one classification is recorded with the run, and the 
 - The limits at a first cell of 1.15 um. There 44 wings are kept, not 57, and 15 % thickness fails. The class does not depend on speed; the gate decides.
 - The twelve held-back wings were not read.
 
-## 13. Prepared for question 3: three meshes, no solve
+## 13. Question 3: three meshes, no solve
 
-**Not run.** The three files stand in `docs/proof/foil-classes/trials/`; `run.sh` writes them, and the product certifies each.
+**Result: Swept holds, FOIL1 and Bell do not.** The rule below was committed first (`17f6f7528`), then the three were meshed once, at 3 degrees, and judged by `judge/`.
+
+| Trial | Verdict | What was seen |
+|---|---|---|
+| Swept, chord 10 and Round tip | **Holds** | 7,834,296 cells. Largest angle 56.9 degrees, aspect 744, least weight 0.17, skewness 2.9. 0.0386 mm from the drawing. `checkMesh` fails the count of cells with a small determinant alone |
+| FOIL1, Round tip | **Does not hold** | One face with a bad tetrahedral split, 0.003 mm inboard of the tip face. Every other line passes. The rule asks for none |
+| Bell, chord 14 and Round tip | **Does not hold** | 89 inverted cells, 1,534 faces over 65 degrees, near the tip. Skewness 445 |
+
+So one row is added, Swept's own, and its card gets an edit. FOIL1 has the gentler turn and a tip face that is only 0.3 % of the chord larger, and it failed where Swept did not: the two measures do
+not order the tips, which is why a row stands for its own combination alone. The meshes were not run again with another setting. Before the rule was committed the Coordinator had
+started the mesher on the same files at 0 degrees; those outputs were not read (an exit status of 1 was seen in a log after the commit) and count for nothing here.
+
+The three files stand in `docs/proof/foil-classes/trials/`; `run.sh` writes them, and the product certifies each.
 
 | File | Tip face share | Tightest turn | What it asks | If it does not hold |
 |---|---|---|---|---|

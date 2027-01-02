@@ -49,3 +49,9 @@ order of the rules. The other finding is that no wing outside the 57 had to be l
 **Seen red:** with the slope limit at 0.54 the script names `slope-le0.545` and `slope-te0.545` as wings that would lose their mesher, and exits 1. With the last rule taken out it stops at
 the first wing without a class. With "make it thicker" and "make it thinner" both written as "one section in 2D" it says that thin, thick and cornered are alike, and exits 1. With every other
 rule counted as covered, the closing outline with a winglet of 70 degrees gets a mesher: the row `probe closing with winglet 70` of `classes.tsv` changes, and `check` exits 1.
+
+**The three trials (2027-01-02, UTC):** Swept with a tip chord of 10 mm and Round tip holds; FOIL1 (one bad face) and Bell (89 inverted cells) do not. So Swept's own combination is the one row that
+was added to the wings that the closing-tip mesher was shown on.
+
+**The judge seen red** on copies of Swept's files with one thing changed: an angle of 0, a last line `RED`, a `checkMesh.log` that cannot be read, a mesher that ended with 3, and the drawing of
+another wing (20 mm off, flagged by `WingShapeRule`) each give "does not hold". A mesher that met its time limit gives "not judged", and a mesh without a check "not run".
