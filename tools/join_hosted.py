@@ -59,6 +59,7 @@ DOCS_HEAD = """  docs:   # each step is a row of docs/coordination/join-hosted.j
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version-file: .python-version
