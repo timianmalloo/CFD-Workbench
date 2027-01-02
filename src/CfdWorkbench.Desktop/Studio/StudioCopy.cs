@@ -139,10 +139,11 @@ public static class StudioCopy
     /// <summary>How a point ended. Coefficients are shown only for a converged run, with what the case leaves out.</summary>
     public static string SolveEnded(string label, CfdPipelineOutcome outcome)
     {
-        string state = CfdRunStateMachine.DisplayString(outcome.Run.CurrentState, outcome.Run.Events[^1].Reason);
-        return outcome.ConvergedLabel is { } converged && outcome.Run.ResidualSummary is { } sums
-            ? string.Create(CultureInfo.InvariantCulture, $"{label}: lift coefficient {sums.ClWindowMean:0.0000}, drag coefficient {sums.CdWindowMean:0.00000}. {converged}. {RunCopy.WingCaseLabel}")
-            : $"{label}: {state}. There is no result to use.";
+        if (outcome.ConvergedLabel is { } converged && outcome.Run.ResidualSummary is { } sums)
+            return string.Create(CultureInfo.InvariantCulture, $"{label}: lift coefficient {sums.ClWindowMean:0.0000}, drag coefficient {sums.CdWindowMean:0.00000}. {converged}. {RunCopy.WingCaseLabel}");
+        string why = MeshCards.WallFailure(outcome.Run)
+            ?? CfdRunStateMachine.DisplayString(outcome.Run.CurrentState, outcome.Run.Events[^1].Reason) + ".";
+        return $"{label}: {why} There is no result to use.";
     }
 
     public static string ShownPoint(double knots, double alphaDeg, string runId, int others, bool experiment) =>
@@ -284,6 +285,9 @@ public static class StudioCopy
 
     /// <summary>A shown plot's heading in the Table view.</summary>
     public static string PlottedHead(string title, string xTitle, string yTitle) => $"{title}: {xTitle} and {yTitle}"; // COPY-1350
+
+    /// <summary>The qualification column heading in Plotted values when any row carries notes.</summary>
+    public const string PlottedNotesColumn = "Notes"; // COPY-2933
 
     public const string NoPlotShown = "No plot is shown, so there are no plotted values."; // COPY-1351
 

@@ -272,6 +272,13 @@ public static class MeshCards
             WhatHappened(run, came, shape), step, also, change ?? NoChange(foil), NotProven(foil));
     }
 
+    /// <summary>What the card says when the mesh passed before the solve and y+ failed its check after it; null otherwise.</summary>
+    public static string? WallFailure(CfdRunRecord run, CfdShapeDeviation? shape = null)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return MeshCardCopy.WallFailed(run) ? WhatHappened(run, Came.WallFailed, shape ?? run.ShapeDeviation) : null;
+    }
+
     private static string WallStep(MeshGateResult gate) => !gate.Failures.Any(MeshFailureState.WasMeasured) ? CheckSolver
         : gate.Failures.Any(f => f.Measure is "YPlusP95" or "YPlusMax" && MeshFailureState.WasMeasured(f)) ? FirstCellTooTall : Section;
 

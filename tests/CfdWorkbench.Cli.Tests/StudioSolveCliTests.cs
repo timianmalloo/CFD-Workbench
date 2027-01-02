@@ -26,6 +26,7 @@ internal static class StudioSolveCliTests
         failures += await RunOne("StudioSolveCli_Water_FreshAtTwentyReachesTheRunRecord_OutOfRangeRefusedByName", CheckWaterAsync);
         failures += await RunOne("StudioSolveCli_DefaultedWaterAndDepth_SaidInTheOutput_NothingSaidWhenStated", CheckDefaultsSaidAsync);
         failures += await StatusCardAsync();
+        failures += await WallFailedJsonAsync();
         failures += await RunOne("CfdRunCli_Water_ChangesTheCaseHash_OutOfRangeRefusedByName", CheckCfdRunWaterAsync);
         failures += await RunOne("StudioSolveCli_OneRunner_NoSecondPipelineNoSecondBundleWriter", CheckOneRunner);
         failures += await RunOne("StudioSolveCli_Fr129_EveryPrintedLine_PassesTheLab01ClaimLint", CheckLab01LintAsync);
@@ -184,6 +185,29 @@ internal static class StudioSolveCliTests
     }
 
     internal static Task<int> StatusCardAsync() => RunOne("CfdRunCli_Status_GivesTheClassAndTheCardOfTheWindow", CheckCfdRunStatusCardAsync);
+
+    internal static Task<int> WallFailedJsonAsync() => RunOne("StudioSolveCli_WallFailedAfterSolve_JsonReportNamesYPlusAndFailedGate", CheckWallFailedJsonAsync);
+
+    /// <summary>A y+ check that fails after the solve: the JSON report names the failed gate and says what the card says.</summary>
+    private static async Task CheckWallFailedJsonAsync()
+    {
+        string root = TestTemp.NewDirectory("studio-solve-wall-");
+        using var session = await Cli.OpenAsync("example", CancellationToken.None);
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { RunsRoot = root, WallYPlusMax = 6 };
+        StudioSolveConsole.SubstrateFactory = new StubFactory(solver, null);
+        var parsed = StudioSolveConsole.Parse("/solve confirm --points 15kn@3deg --depth 45cm", out var options);
+        using var output = new StringWriter();
+        var step = await new StudioSolveConsole().RunAsync(session, (CfdWorkbench.Core.Studio.StudioSlashCommand.Solve)parsed.Command!, options, output, print: false, CancellationToken.None);
+        var run = session.ReadCfdLedger().Runs.Single().Run;
+        string cardText = CfdRunClass.Of(run, null).Card!.WhatHappened;
+        Require(!step.AllConverged && run.CurrentState == CfdRunState.Completed && run.MeshGate is { Passed: false }, "setup: post-solve y+ failure");
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(step.Report));
+        var row = doc.RootElement[0];
+        Require(row.TryGetProperty("meshGatePassed", out var passed) && passed.ValueKind == JsonValueKind.False, "JSON report records meshGatePassed=false: " + row);
+        Require(row.GetProperty("reason").GetString() == cardText && cardText.Contains("y+", StringComparison.Ordinal), "JSON report reason matches the card and names y+: " + row);
+        Require(row.GetProperty("notes").EnumerateArray().Any(n => n.GetString() == MeshCardCopy.WallFailedAfter), "JSON report notes include wall failure: " + row);
+        Require(row.GetProperty("card").EnumerateArray().Any(p => p.GetProperty("title").GetString() == MeshCardCopy.Happened && p.GetProperty("text").GetString() == cardText), "JSON report carries the card: " + row);
+    }
 
     private static async Task<int> RunOne(string name, Func<Task> check)
     {

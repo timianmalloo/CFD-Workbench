@@ -1909,6 +1909,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2930 | The mesh passed its checks before the solve. After the solve the distance of the first cell from the wall failed its check. {the reasons} — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2931 | Nothing is offered for a shape that is no set of sections. (Ruling 460) — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `MeshCard.cs`) |
 | COPY-2932 | The foil could not be classified, so nobody knows which mesher fits it. — proposed — m1, 2027-01-02 (FR-374, FR-375: the class of a foil and the card of its mesh; `CfdCasePipelineService.cs`) |
+| COPY-2933 | Notes — proposed — m1, 2027-01-02 (FR-374, FR-375: the qualification column of Plotted values; `StudioCopy.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

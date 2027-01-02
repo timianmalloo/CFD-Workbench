@@ -173,19 +173,28 @@ internal sealed class StudioSolveConsole
         bool all = results.Count == plan.Points.Count && results.All(r => r.Converged);
         int converged = results.Count(r => r.Converged);
         string summary = string.Create(CultureInfo.InvariantCulture, $"Solve ended: {converged} of {plan.Points.Count} point{(plan.Points.Count == 1 ? "" : "s")} passed the convergence check; each point's line says what was checked."); // COPY-1159
-        var report = results.Select(r => new
+        var report = results.Select(r =>
         {
-            index = r.Index,
-            label = Label(plan, r.Index),
-            runId = r.RunId,
-            state = r.Outcome?.Run.CurrentState.ToString(),
-            convergedLabel = r.Outcome?.ConvergedLabel,
-            code = r.Outcome?.Run.Events[^1].Code,
-            reason = r.Outcome?.Run.Events[^1].Reason ?? r.Error,
-            stopped = r.Stopped,
-            storedFrom = r.StoredFrom,
-            flowPath = r.FlowPath,
-            flowError = r.FlowError
+            var run = r.Outcome?.Run;
+            string? wall = run is null ? null : MeshCards.WallFailure(run);
+            var card = run is null ? null : CfdRunClass.Of(run, null).Card;
+            return new
+            {
+                index = r.Index,
+                label = Label(plan, r.Index),
+                runId = r.RunId,
+                state = run?.CurrentState.ToString(),
+                convergedLabel = r.Outcome?.ConvergedLabel,
+                meshGatePassed = run?.MeshGate?.Passed,
+                code = run?.Events[^1].Code ?? (wall is not null ? "MESH-GATE-FAIL" : null),
+                reason = wall ?? run?.Events[^1].Reason ?? r.Error,
+                notes = run is null ? null : MeshCardCopy.Notes(run),
+                card = card?.Parts.Select(p => new { title = p.Title, text = p.Text }).ToArray(),
+                stopped = r.Stopped,
+                storedFrom = r.StoredFrom,
+                flowPath = r.FlowPath,
+                flowError = r.FlowError
+            };
         }).ToArray();
         return new StudioSolveStep(new StudioCommandOutcome(true, false, "solve-confirm", summary, plan.AcceptedId, plan.SurfaceHash), report, all, choice.RetentionNote, assumed);
     }
@@ -304,18 +313,24 @@ internal sealed class StudioSolveConsole
         done = view.DoneCount,
         total = view.Cases.Count,
         finished = view.Finished,
-        cases = view.Cases.Select(c => new
+        cases = view.Cases.Select(c =>
         {
-            index = c.Case.Index,
-            speedKnots = c.Case.SpeedKnots,
-            alphaDeg = c.Case.AlphaDeg,
-            runKey = c.Case.RunKey,
-            state = c.State.ToString(),
-            attempts = c.Attempts.Count,
-            runId = c.Selected?.Run?.RunId,
-            convergedLabel = c.Selected is { Run: { } run, Intact: true } ? StudioStudyView.ConvergedLabel(run) : null,
-            reusedFrom = c.Selected?.From?.StudyId,
-            flowBundle = c.Selected?.FlowBundle
+            var run = c.Selected is { Run: { } r, Intact: true } ? r : null;
+            return new
+            {
+                index = c.Case.Index,
+                speedKnots = c.Case.SpeedKnots,
+                alphaDeg = c.Case.AlphaDeg,
+                runKey = c.Case.RunKey,
+                state = c.State.ToString(),
+                attempts = c.Attempts.Count,
+                runId = c.Selected?.Run?.RunId,
+                convergedLabel = run is null ? null : StudioStudyView.ConvergedLabel(run),
+                meshGatePassed = run?.MeshGate?.Passed,
+                reason = run is null ? null : MeshCards.WallFailure(run),
+                reusedFrom = c.Selected?.From?.StudyId,
+                flowBundle = c.Selected?.FlowBundle
+            };
         }).ToArray(),
         curve = view.Curve()
     };

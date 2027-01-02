@@ -226,7 +226,7 @@ public sealed record StudioRevisionComparison(string LabelA, string LabelB, IRea
             var v = side(p);
             if (p.Flag is null && v.LiftOverDrag is { } ld)
             {
-                run.Add(new SweepPlotPoint(i, p.SpeedKnots, ld, null, $"{label} {p.Label}"));
+                run.Add(new SweepPlotPoint(i, p.SpeedKnots, ld, null, $"{label} {p.Label}", v.Caveat));
                 continue;
             }
             Close();

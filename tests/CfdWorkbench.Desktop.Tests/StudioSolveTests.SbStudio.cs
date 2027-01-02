@@ -32,6 +32,7 @@ internal static partial class StudioSolveTests
     internal static void RunSbStudio()
     {
         DesktopChecks.Check("StudioTable_PlottedValues_ExactParityWithThePressurePlot_P5HeldWhenTheTableDiffers", CheckPlottedParity);
+        DesktopChecks.Check("StudioTable_PlottedValues_KeepsQualificationOnEveryRow_AndWallFailureNamesYPlus", CheckQualificationAndWallFailure);
         DesktopChecks.Check("SbStudio_FR181_ActiveChartLeadsPlottedTable_SecondaryStaysInParity", CheckChartLeadsPlottedTable);
         DesktopChecks.Check("StudioCompare_TwoRevisions_ConvergedCfdOnOneChart_UnsolvedRevisionAGapWithItsReason", CheckRevisionCompare);
         DesktopChecks.Check("StudioReceipts_OneLineUnder36Px_EnterShowsWhole_AnswerRevisable_EarlierResultsOutOfDate_LineageInTooltip", CheckReceiptsAndRevise);
@@ -53,6 +54,54 @@ internal static partial class StudioSolveTests
         pump(() => plot.Model is not null);
         return controller.ReadCfdLedger().Runs[^1].Run.RunId;
     }
+
+    /// <summary>Wave 9 M1 gaps 1 and 2: Studio names y+ like the card on a post-solve wall failure, and Plotted values keeps each row's qualification.</summary>
+    private static void CheckQualificationAndWallFailure() => With((controller, studio, pump, root) =>
+    {
+        // Gap 1: y+ fails after the solve -> StudioCopy.SolveEnded says what the card says, naming y+, and passes copy hygiene.
+        var wallSolver = new FakeCfdRunSubstrate(Path.Combine(root, "wall"), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { WallYPlusMax = 6 };
+        var model = CfdCaseModels.WingRun(controller.ActiveSession, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg));
+        var outcome = Wait(new CfdCasePipelineService(controller.ActiveSession, wallSolver).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512));
+        string cardText = CfdRunClass.Of(outcome.Run, null).Card!.WhatHappened;
+        string ended = StudioCopy.SolveEnded("15 knots at 3.0°", outcome);
+        Require(ended.Contains(cardText, StringComparison.Ordinal) && ended.Contains("y+", StringComparison.Ordinal) && ended.EndsWith("There is no result to use.", StringComparison.Ordinal),
+            "Studio SolveEnded says what the card says and names y+: " + ended);
+        Require(StudioNarrativeBuilder.IsCopyClean(ended, out string? bad), "SolveEnded copy is clean: " + bad + " / " + ended);
+
+        // Gap 2: Studio's Plotted values table carries each point's qualification ('not proven for this class', lean + stalled sentence) on every row.
+        byte[] drawn = FoilSource.NewDefault();
+        byte[] thin = FoilSource.PatchControlValues(drawn, [.. FoilSource.MasterCurveControls(drawn).Where(c => c.Channel == "thickness").Select(c => (c.Channel, c.VertexId, 0.07))]);
+        Wait(controller.OpenFoilAsync(thin, "thin"));
+        string labelA = $"r{controller.CurrentRevisionOrdinal}";
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        var solver = new FakeCfdRunSubstrate(Path.Combine(root, "thin"), cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+        {
+            OnMesh = r => r with { CellLean = new(new(46.9, 900), new(62.8, 90)) },
+            OnSolveOutputs = dir => WriteFlow(dir, halfSpan)
+        };
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Confirm(studio, Answer).Succeeded, "solve thin wing");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg")).Succeeded, "second revision");
+        string labelB = $"r{controller.CurrentRevisionOrdinal}";
+        Require(Wait(studio.ExecuteCommandAsync($"/compare {labelA} {labelB}")).Succeeded, "open compare");
+        pump(() => true);
+
+        var table = studio.FindControl<StackPanel>("TablePlottedRows")!;
+        var compareBlock = table.Children.OfType<SelectableTextBlock>().Single(t => (string?)t.Tag == "revision-compare");
+        string compareText = compareBlock.Text ?? "";
+        foreach (string expected in new[] { MeshCardCopy.NotProvenClause, "47 degrees", "63 degrees", "58 degrees once stalled" })
+            Require(compareText.Contains(expected, StringComparison.Ordinal), $"Plotted values drops '{expected}': {compareText}");
+        var shownRow = studio.ShownPlottedRows()["revision-compare"].Single(r => r.Series == labelA);
+        foreach (string expected in new[] { MeshCardCopy.NotProvenClause, "47 degrees", "63 degrees", "58 degrees once stalled" })
+            Require(shownRow.Qualification.Contains(expected, StringComparison.Ordinal), $"ShownPlottedRows drops '{expected}': {shownRow}");
+        Require(studio.PlotParityMismatches().Count == 0, "parity holds with qualification on the row: " + string.Join("; ", studio.PlotParityMismatches()));
+        // Dropping the qualification column from the shown text breaks parity.
+        string saved = compareBlock.Text!;
+        compareBlock.Text = string.Join("\n", saved.Split('\n').Select(line => string.Join('\t', line.Split('\t').Take(3))));
+        Require(studio.PlotParityMismatches().Count > 0, "dropping a row's qualification fails parity");
+        compareBlock.Text = saved;
+    });
 
     private static void CheckPlottedParity() => With((controller, studio, pump, root) =>
     {

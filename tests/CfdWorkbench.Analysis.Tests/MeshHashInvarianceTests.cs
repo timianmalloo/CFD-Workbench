@@ -362,6 +362,7 @@ internal static class MeshHashInvarianceTests
         Equal((true, CfdRunState.Completed, false, null), (solved, run.CurrentState, run.MeshGate?.Passed, CfdRunProjection.ConvergedLabel(run, intact: true)), "the run");
         var card = CfdRunClass.Of(run, null).Card;
         Equal(true, card?.WhatHappened.StartsWith("The mesh passed its checks before the solve. After the solve the distance of the first cell from the wall failed its check. The first cell is too tall", StringComparison.Ordinal), card?.WhatHappened ?? "no card");
+        Equal(card!.WhatHappened, MeshCards.WallFailure(run), "WallFailure uses the card's own function");
         Equal(MeshCards.FirstCellTooTall, card!.BestNextStep, "the step");
         string evidence = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId).EvidenceLabel;
         Equal(true, evidence.Contains(MeshCardCopy.WallFailedAfter.TrimEnd('.'), StringComparison.Ordinal), "no plain Completed in the Results area: " + evidence);
@@ -374,14 +375,21 @@ internal static class MeshHashInvarianceTests
     private static void QualificationEverywhere()
     {
         string src = Path.Combine(StripFixtureTests.RepoRoot(), "src");
-        string[] reads = [.. Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => !f.Split(Path.DirectorySeparatorChar).Contains("obj") && !f.Split(Path.DirectorySeparatorChar).Contains("bin"))
-            .Where(f => File.ReadAllText(f) is var t && (t.Contains("ClWindowMean", StringComparison.Ordinal) || t.Contains("CdWindowMean", StringComparison.Ordinal))).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
+        string[] FilesMatching(params string[] tokens) => [.. Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Contains("obj") && !f.Split(Path.DirectorySeparatorChar).Contains("bin"))
+            .Where(f => File.ReadAllText(f) is var t && tokens.Any(tok => t.Contains(tok, StringComparison.Ordinal)))
+            .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
         Equal(string.Join(' ', "CfdRunRecords.cs", "CfdRunStateMachine.cs",   // the record, and where it is worked out
             "CfdSectionReferences.cs",                                          // 2D sections, which have no class
             "ResultsPerformanceChartBuilder.cs", "ResultsService.cs",
             "RunWorkspaceView.axaml.cs",                                        // its ClassNotesText, checked in Wave10UiTests
-            "StudioCopy.cs",                                                    // prints the converged label, checked below
-            "StudioRevisionCompare.cs", "StudioStudy.cs"), string.Join(' ', reads), "the files that read a run's figures");
+            "StudioCopy.cs",                                                    // prints the converged label and wall failure, checked in StudioSolveTests
+            "StudioRevisionCompare.cs", "StudioStudy.cs"), string.Join(' ', FilesMatching("ClWindowMean", "CdWindowMean")), "the files that read a run's figures");
+        Equal(string.Join(' ', "NotebookWorkspaceView.axaml.cs",               // local VLM candidates only
+            "StudioRevisionCompare.cs", "StudioStudy.cs", "SweepProjection.cs"),
+            string.Join(' ', FilesMatching("new SweepPlotPoint")), "the files that plot sweep points");
+        Equal(string.Join(' ', "StudioRevisionCompare.cs", "StudioTableTwin.cs", "StudioWorkspaceView.Table.cs"),
+            string.Join(' ', FilesMatching("StudioTableTwin")), "the files that table plotted values");
 
         var (run, _, session) = Made(Thin(), r => r with { CellLean = Leaning(46.9, 62.8) });
         using var __ = session;
@@ -395,12 +403,20 @@ internal static class MeshHashInvarianceTests
         var sample = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId);
         Says("the Results area", sample.EvidenceLabel);
         Says("its table", string.Join(' ', CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId).TableTwin.Rows.Select(r => r.ToString())) + sample.Provenance.EvidenceLabel);
-        Says("a comparison", CfdWorkbench.Analysis.Studio.StudioRevisionCompare.Of(ledger, "r1", surface, "r2", new string('b', 64), session: session).Points.Single().Label);
+        var comparison = CfdWorkbench.Analysis.Studio.StudioRevisionCompare.Of(ledger, "r1", surface, "r2", new string('b', 64), session: session);
+        Says("a comparison", comparison.Points.Single().Label);
+        var compareTwin = CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("revision-compare", comparison.Chart());
+        Says("the comparison's plotted table", compareTwin.Rows.Single(r => r.Series == "r1").Qualification);
+        Equal(true, CfdWorkbench.Analysis.Studio.StudioTableTwin.Mismatches(compareTwin, [compareTwin.Rows[0] with { Qualification = "" }, .. compareTwin.Rows.Skip(1)]).Count > 0, "dropping a qualification fails parity");
         var done = new CfdWorkbench.Analysis.Studio.StudioAttemptView(new SweepAttempt("a", 0, 1, null, run.RunId, null, null, [new AttemptStateEvent(0, SweepAttemptState.Completed, DateTimeOffset.UnixEpoch, null, null)]), run, true, null, null, null);
         var swept = new CfdWorkbench.Analysis.Studio.StudioStudyView(null!, [new(new(new SweepCase(0, run.RunKey, null, run.Op.Speed, null, run.Op.Datum, run.Op.PAtm, 3, null), null, run.RunKey), [done])], false, false, false, []);
         Says("the sweep's table", CfdWorkbench.Analysis.Studio.StudioSweepCopy.Table(swept).Single());
         Says("the sweep's curve", CfdWorkbench.Analysis.Studio.StudioSweepCopy.CurveNote(swept, 1));
-        Says("its points", swept.Series(p => p.LiftOverDrag).Points.Single().Label);
+        var (sweepPts, sweepGaps) = swept.Series(p => p.LiftOverDrag);
+        Says("its points", sweepPts.Single().Label);
+        var sweepChart = new SweepChartData(SweepCurveMetric.LdWing, SweepXAxis.Speed, "L/D", "note", "Speed (kn)", "L/D", null,
+            [new SweepCurveSeries("sweep", "s", 0, "", 0, [new SweepSeriesSegment(sweepPts)], [], [], sweepGaps)], [], null);
+        Says("the sweep's plotted table", CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("speed-curve", sweepChart)]));
         var units = UnitPreferences.RiderDefault(Units.Metric);
         foreach (var chart in new[]
                  {
@@ -410,7 +426,46 @@ internal static class MeshHashInvarianceTests
         {
             Says("the chart's points", chart.Series[0].PrimarySegments[0].Points[0].Label);
             Says("the chart's own words", chart.Subtitle);
+            Says("the chart's plotted table", CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("lift-drag", chart)]));
         }
+
+        // Warnings belong to the points that are shown: a clean angle never inherits another angle's y+ failure.
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-angles-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var multi = new AuthoringSession();
+            multi.Open(Foil("example.foil"), Guid.NewGuid().ToString("D"), true);
+            foreach (var (alpha, yMax) in new[] { (3.0, 0.95), (6.0, 6.0) })
+            {
+                var model = CfdCaseModels.WingRun(multi, OperatingPoints.Custom(7.0, alpha, 0.5), WaterTable.At(15, Salt));
+                var sub = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(Path.Combine(root, alpha.ToString("0", System.Globalization.CultureInfo.InvariantCulture)), false, true)
+                {
+                    OnMesh = r => r with { CellLean = Leaning(5, 5) },
+                    WallYPlusMax = yMax
+                };
+                new CfdCasePipelineService(multi, sub).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            }
+            var multiSamples = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(multi).Samples;
+            double sRef = multi.ReadCfdLedger().Runs[0].Run.Reference.SRef;
+            var water = WaterTable.At(15, Salt);
+            string wallClause = MeshCardCopy.WallFailedAfter.TrimEnd('.');
+            foreach (var (where, build) in new (string, Func<double, SweepChartData>)[]
+                     {
+                         ("BuildForSession", a => CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.BuildForSession(multi, CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.TierCfd3d, units, selectedAlphaDeg: a)),
+                         ("BuildFromUnifiedSamples", a => CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.BuildFromUnifiedSamples(multiSamples, CfdWorkbench.Analysis.Results.ResultsPerformanceChartBuilder.TierCfd3d, sRef, water, units, selectedAlphaDeg: a))
+                     })
+            {
+                var good = build(3.0);
+                Equal(false, good.SourceTierBadge?.Contains(wallClause, StringComparison.Ordinal) == true, $"{where} at 3 deg must not inherit 6 deg's y+ failure: {good.SourceTierBadge}");
+                Equal(false, good.Subtitle.Contains(wallClause, StringComparison.Ordinal), $"{where} subtitle at 3 deg must not inherit 6 deg's y+ failure: {good.Subtitle}");
+                Equal(false, CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("lift-drag", good)]).Contains(wallClause, StringComparison.Ordinal), $"{where} table at 3 deg must not inherit 6 deg's y+ failure");
+                var bad = build(6.0);
+                Equal(true, bad.SourceTierBadge?.Contains(wallClause, StringComparison.Ordinal) == true, $"{where} at 6 deg keeps its own y+ failure: {bad.SourceTierBadge}");
+                Equal(true, bad.Subtitle.Contains(wallClause, StringComparison.Ordinal), $"{where} subtitle at 6 deg keeps its own y+ failure: {bad.Subtitle}");
+                Equal(true, CfdWorkbench.Analysis.Studio.StudioTableTwin.Text([CfdWorkbench.Analysis.Studio.StudioTableTwin.Of("lift-drag", bad)]).Contains(wallClause, StringComparison.Ordinal), $"{where} table at 6 deg keeps its own y+ failure");
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>Ruling 457 D2: a class without a mesher is solved when a person starts it, and every surface says so. The code of a mesh step crosses into the record (FR-375).</summary>

@@ -999,7 +999,7 @@ public partial class ResultsWorkspaceView : UserControl
             ? LiveGpuProvenance.TierBadgeLabel
             : bundle.IsLocalSynthesis
                 ? "Local synthesis preview (3D VLM + 2D panel; not 3D OpenFOAM RANS)"
-                : $"3D OpenFOAM field bundle ({prov.TimeDirectory})";
+                : $"3D OpenFOAM field bundle ({prov.TimeDirectory})" + (SelectedSample() is { RunId: var id, Qualification.Length: > 0 } sel && id == prov.RunId ? sel.Qualification : "");
         string sampleLabel = ResultsProjection.FormatRunSampleLabel(prov.RunId, prov.AlphaDeg, prov.SpeedMps, prefs);
         if (bundle.IsLiveGpuSimulation)
             sampleLabel += " · live GPU, qualitative preview";

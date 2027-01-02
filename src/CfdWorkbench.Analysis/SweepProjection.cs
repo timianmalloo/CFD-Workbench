@@ -51,9 +51,13 @@ public sealed record SweepCaseRow(
     double? InducedDragN,
     double? WingDragNcrit2N,
     double? WingDragNcrit4N,
-    string EnvelopeVerdict);
+    string EnvelopeVerdict)
+{
+    /// <summary>What this case's figures are to be read with (e.g. not proven for this class, cell lean, post-solve y+ failure).</summary>
+    public string Qualification { get; init; } = "";
+}
 
-public sealed record SweepPlotPoint(int CaseIndex, double X, double Y, double? YUpper, string Label);
+public sealed record SweepPlotPoint(int CaseIndex, double X, double Y, double? YUpper, string Label, string Qualification = "");
 public sealed record SweepSeriesSegment(IReadOnlyList<SweepPlotPoint> Points);
 public sealed record SweepGapMarker(int CaseIndex, double X, string Code, string Reason, string AccessibleName);
 
@@ -448,13 +452,13 @@ public static class SweepProjection
                 }
 
                 string ptLabel = row.Label ?? $"Case {row.CaseIndex + 1}";
-                if (yPrimary is { } yp) curPrimary.Add(new SweepPlotPoint(row.CaseIndex, xVal, yp, yUpper, ptLabel));
+                if (yPrimary is { } yp) curPrimary.Add(new SweepPlotPoint(row.CaseIndex, xVal, yp, yUpper, ptLabel, row.Qualification));
                 else if (curPrimary.Count > 0) { primarySegs.Add(new SweepSeriesSegment(curPrimary.ToArray())); curPrimary.Clear(); }
 
-                if (yUpper is { } yu) curUpper.Add(new SweepPlotPoint(row.CaseIndex, xVal, yu, null, ptLabel));
+                if (yUpper is { } yu) curUpper.Add(new SweepPlotPoint(row.CaseIndex, xVal, yu, null, ptLabel, row.Qualification));
                 else if (curUpper.Count > 0) { upperSegs.Add(new SweepSeriesSegment(curUpper.ToArray())); curUpper.Clear(); }
 
-                if (ySecondary is { } ys) curSecondary.Add(new SweepPlotPoint(row.CaseIndex, xVal, ys, null, ptLabel));
+                if (ySecondary is { } ys) curSecondary.Add(new SweepPlotPoint(row.CaseIndex, xVal, ys, null, ptLabel, row.Qualification));
                 else if (curSecondary.Count > 0) { secondarySegs.Add(new SweepSeriesSegment(curSecondary.ToArray())); curSecondary.Clear(); }
             }
             FlushSegments();
@@ -570,7 +574,7 @@ public static class SweepProjection
             string ptLabel = row.Label ?? $"Case {row.CaseIndex + 1}";
             if (row.LiftN is { } liftN && double.IsFinite(liftN))
             {
-                curLift.Add(new SweepPlotPoint(row.CaseIndex, xVal, Labels.Force(liftN, unitPreferences), null, ptLabel));
+                curLift.Add(new SweepPlotPoint(row.CaseIndex, xVal, Labels.Force(liftN, unitPreferences), null, ptLabel, row.Qualification));
             }
             else
             {
@@ -595,9 +599,9 @@ public static class SweepProjection
                 double? shownHigh = dragHighN is { } dHigh && Math.Abs(dHigh - dLow) > 1e-9
                     ? Labels.Force(dHigh, unitPreferences)
                     : null;
-                curDrag.Add(new SweepPlotPoint(row.CaseIndex, xVal, shownLow, shownHigh, ptLabel));
+                curDrag.Add(new SweepPlotPoint(row.CaseIndex, xVal, shownLow, shownHigh, ptLabel, row.Qualification));
                 if (shownHigh is { } sh)
-                    curDragUpper.Add(new SweepPlotPoint(row.CaseIndex, xVal, sh, null, ptLabel));
+                    curDragUpper.Add(new SweepPlotPoint(row.CaseIndex, xVal, sh, null, ptLabel, row.Qualification));
                 else if (curDragUpper.Count > 0)
                 {
                     dragUpperSegs.Add(new SweepSeriesSegment(curDragUpper.ToArray()));
@@ -646,6 +650,14 @@ public static class SweepProjection
             }
         };
 
+        string shownQualifications = string.Concat(series
+            .SelectMany(s => s.PrimarySegments)
+            .SelectMany(seg => seg.Points)
+            .SelectMany(p => p.Qualification.Split(" · ", StringSplitOptions.RemoveEmptyEntries))
+            .Distinct(StringComparer.Ordinal)
+            .Select(q => " · " + q));
+        string effectiveBadge = sourceTierBadge + shownQualifications;
+
         string title = xAxis == SweepXAxis.Speed
             ? (chosenAlpha is { } caTitle
                 ? $"Total Lift & Drag vs Velocity (α {Labels.Number(caTitle, "0.##")}°)"
@@ -653,8 +665,8 @@ public static class SweepProjection
             : $"Total Lift & Drag vs α ({Labels.Number(heldVal, "0.##")} {heldUnit})";
 
         string subtitle = isEstimator
-            ? $"Left axis: Total Lift ({forceUnit}) · Right axis: Induced Drag ({forceUnit}, estimator) · {sourceTierBadge}"
-            : $"Left axis: Total Lift ({forceUnit}) · Right axis: Total Drag ({forceUnit}) · {sourceTierBadge}";
+            ? $"Left axis: Total Lift ({forceUnit}) · Right axis: Induced Drag ({forceUnit}, estimator) · {effectiveBadge}"
+            : $"Left axis: Total Lift ({forceUnit}) · Right axis: Total Drag ({forceUnit}) · {effectiveBadge}";
 
         string xLabel = xAxis == SweepXAxis.Speed ? $"Velocity ({speedUnit})" : "α (°)";
 
@@ -673,7 +685,7 @@ public static class SweepProjection
             SecondaryYAxisLabel = $"Drag ({forceUnit})",
             AvailableAlphasDeg = availableAlphas,
             SelectedAlphaDeg = chosenAlpha,
-            SourceTierBadge = sourceTierBadge,
+            SourceTierBadge = effectiveBadge,
             DragNote = dragGaps.Count == 0 ? null : string.Join(" ", dragGaps.GroupBy(gap => gap.Reason).Select(group =>
                 Labels.DragGapNote(group.Select(gap => Labels.Number(gap.X, "0.##")), xAxis == SweepXAxis.Speed ? speedUnit : "°", group.Key)))
         };

@@ -579,7 +579,7 @@ public sealed record StudioStudyView(StudioStudyDefinition Definition, IReadOnly
         foreach (var p in Curve())
         {
             string label = string.Create(CultureInfo.InvariantCulture, $"{p.SpeedKnots:0.#} kn at {p.AlphaDeg:0.0}°");
-            if (p.Gap is null && pick(p) is { } y) points.Add(new SweepPlotPoint(p.CaseIndex, p.SpeedKnots, y, null, label + p.Qualification));
+            if (p.Gap is null && pick(p) is { } y) points.Add(new SweepPlotPoint(p.CaseIndex, p.SpeedKnots, y, null, label + p.Qualification, p.Qualification));
             else gaps.Add(new SweepGapMarker(p.CaseIndex, p.SpeedKnots, "STU-STUDY-GAP", p.Gap ?? StudioStudyCopy.GapNotRun, label + ": " + (p.Gap ?? StudioStudyCopy.GapNotRun)));
         }
         return (points, gaps);

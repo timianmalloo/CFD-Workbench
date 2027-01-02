@@ -140,7 +140,10 @@ public static class ResultsPerformanceChartBuilder
                 InducedDragN: null,
                 WingDragNcrit2N: dragN,
                 WingDragNcrit4N: dragN,
-                EnvelopeVerdict: s.EvidenceLabel));
+                EnvelopeVerdict: s.EvidenceLabel)
+            {
+                Qualification = s.Qualification
+            });
         }
 
         var availableAlphas = rows
@@ -153,7 +156,6 @@ public static class ResultsPerformanceChartBuilder
         string badge = wantedKind == TierCfd3d
             ? forSurface[^1].MethodTierAndVersion
             : Labels.VlmChip;
-        badge += string.Concat(forSurface.SelectMany(s => s.Qualification.Split(" · ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.Ordinal).Select(q => " · " + q));
 
         return SweepProjection.BuildLiftAndDragChart(
             rows,
@@ -282,7 +284,10 @@ public static class ResultsPerformanceChartBuilder
                 InducedDragN: null,
                 WingDragNcrit2N: dragN,
                 WingDragNcrit4N: dragN,
-                EnvelopeVerdict: $"{run.BackendPin.Backend} {run.BackendPin.Version}" + MeshCardCopy.Clause(run)));
+                EnvelopeVerdict: $"{run.BackendPin.Backend} {run.BackendPin.Version}" + MeshCardCopy.Clause(run))
+            {
+                Qualification = MeshCardCopy.Clause(run)
+            });
         }
 
         var availableAlphas = rows
@@ -294,8 +299,6 @@ public static class ResultsPerformanceChartBuilder
 
         var latestPin = grouped[^1].Run.BackendPin;
         string badge = $"{latestPin.Backend} {latestPin.Version} · 3D RANS";
-        // The curve is drawn through figures of runs, so what they are to be read with stands over it, each sentence once.
-        badge += string.Concat(grouped.Where((_, i) => !rows[i].IsGap).SelectMany(r => MeshCardCopy.Notes(r.Run)).Distinct(StringComparer.Ordinal).Select(n => " · " + n.TrimEnd('.')));
         if (chosenSurface != currentSurfaceHash)
             badge += " (Historical revision)";
 
