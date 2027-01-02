@@ -378,6 +378,8 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_HeldSampler_SaysSamplingPhaseWithElapsed_FailedSampleKeepsForces", HeldSamplerSaysPhase_FailureKeepsForces);
         Check("Pipeline_Su2Backend_RefusedBeforeStagingOrStarting", Pipeline_RefusesSu2BeforeStagingOrStarting);
         Check("Pipeline_RouteLabel_WrittenOnlyWhenMeshWasMade", Pipeline_RouteLabel_WrittenOnlyWhenMeshWasMade);
+        Check("Pipeline_ClosingTip_RunsAsTheProductsOwnMesherDoes", ClosingTipRuns);
+        Check("Pipeline_ClosingTip_ItsRefusalIsTheEndOfTheRun", ClosingTipRefused);
         Check("CfdCaseRun_RetryOldUnstructuredWingRun_ExplainsWhyAndWhatToDo", CfdCaseRun_RetryOldUnstructuredWingRun_ExplainsWhyAndWhatToDo);
         CfdSubstrateHonestyTests.Run();
         CfdSubstrateFactoryTests.Run();
@@ -769,6 +771,93 @@ internal static class CfdRunPipelineTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    /// <summary>A session with a wing of the family, and its case on the closing-tip mesher, which no entry makes yet (FR-376).</summary>
+    internal static (AuthoringSession Session, TypedCaseModel Model) ClosingTip(byte[] foil, double alphaDeg = 3, double speed = 7)
+    {
+        var session = new AuthoringSession();
+        session.Open(foil, Guid.NewGuid().ToString("D"), true);
+        var (op, water) = (OperatingPoints.Custom(speed, alphaDeg, 0.5), WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg));
+        return (session, CfdCaseModels.WingRun(session, op, water, CfdCaseModels.WingMesh(MeshGenerator.ClosingTip, op, water)));
+    }
+
+    internal static byte[] FamilyWing(string name) => File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "WingFamily", name + ".foil"));
+
+    /// <summary>
+    /// FR-376, slice 3: a case of the closing-tip mesher goes the way of today's: the foil is staged, the distance of its own wall is recorded with the
+    /// rounding of the edges, the cores are counted, and the wall law and the first cell are those of the point. Its name is one in every field.
+    /// </summary>
+    private static void ClosingTipRuns()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-closing-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (session, model) = ClosingTip(FamilyWing("closing-sheared-ellipse"));
+            using var _ = session;
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            {
+                DistroCores = 16,
+                OnMeshOutputs = made =>
+                {
+                    string poly = Directory.CreateDirectory(Path.Combine(made, "constant", "polyMesh")).FullName;
+                    foreach (string name in new[] { "points", "faces", "owner", "neighbour", "boundary" }) File.WriteAllText(Path.Combine(poly, name), "1");
+                }
+            };
+            var run = new CfdCasePipelineService(session, substrate) { MesherNamed = true }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal((true, true), (substrate.MeshStepExecuted, substrate.SolveStepExecuted), "meshed and solved: " + run.Events[^1].Reason);
+            string dir = substrate.LastCaseDirectory!;
+            Equal(true, File.ReadAllBytes(Path.Combine(dir, StructuredCase.FoilPath)).AsSpan().SequenceEqual(session.Snapshot().Source), "the foil is staged");
+            Equal(3.0, StructuredCase.WakeAngleOf(File.ReadAllText(Path.Combine(dir, StructuredCase.DictPath))), "the angle of the wake is staged");
+            Equal(true, File.Exists(Path.Combine(dir, StructuredCase.DecomposeParDictPath)), "the solve is parallel");
+            var shape = run.ShapeDeviation ?? throw new InvalidOperationException("no distance from the drawing");
+            Equal((WingShapeDeviation.ClosingTipMesher, ClosingTipMesh.Revision, (double?)4e-5), (shape.Mesher, shape.MesherRevision, shape.EdgeRadiusMeters), "its own wall is measured");
+            Equal(true, Math.Abs(WingShapeRule.Worst(shape)!.MaxMeters - 3.86e-5) < 5e-6, "the rounding and no more: " + WingShapeRule.Worst(shape)!.MaxMeters);
+            Equal(("closing-tip", "closing-tip", CfdMeshChoice.ByPerson), (run.Mesher, run.MeshChoice!.Mesher, run.MeshChoice.ChosenBy), "one name, and a person gave it");
+            Equal("closing-tip", CfdCaseIdentity.Parse(File.ReadAllText(Path.Combine(dir, CfdCaseIdentity.FileName)))!.Route, "the folder's route");
+            var stored = session.ReadCfdLedger().Runs.Single();
+            Equal((CfdRecordIntegrity.Intact, model.ComputeMeshHash()), (stored.Integrity, stored.Run.MeshHash), "stored");
+
+            // Too few cores: refused before anything is staged, as for today's mesher.
+            var small = new FakeCfdRunSubstrate(root + "-small", cancelDuringSolve: false, writeValidOutputsOnSolve: true) { DistroCores = 8 };
+            var refused = new CfdCasePipelineService(session, small).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(("CFD-CORES-SHORT", false, null), (refused.Events[^1].Code, small.MeshStepExecuted, small.LastCaseDirectory), "eight cores");
+
+            // The wall law and the first cell of every point are today's, and nothing else of the settings differs.
+            var water = WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg);
+            foreach (var (speed, angle) in new[] { (7.0, 3.0), (13.0, 3.0), (15.4, 3.0), (15.4, 6.0), (16.5, 8.0) })
+            {
+                var op = OperatingPoints.Custom(speed, angle, 0.5);
+                var (today, closing) = (CfdCaseModels.WingRun(session, op, water), CfdCaseModels.WingRun(session, op, water, CfdCaseModels.WingMesh(MeshGenerator.ClosingTip, op, water)));
+                Equal((today.WallTreatment, today.Bounds, today.EffectiveMesh with { Mesher = MeshGenerator.ClosingTip }), (closing.WallTreatment, closing.Bounds, closing.EffectiveMesh), $"{speed} m/s at {angle} degrees");
+            }
+            Equal(WallTreatmentKind.SpaldingAllYPlus, ClosingTipAt(16.5, 8).WallTreatment, "one of them asks for the other wall law");
+            TypedCaseModel ClosingTipAt(double speed, double angle) => CfdCaseModels.WingRun(session, OperatingPoints.Custom(speed, angle, 0.5), water, CfdCaseModels.WingMesh(MeshGenerator.ClosingTip, OperatingPoints.Custom(speed, angle, 0.5), water));
+        }
+        finally { foreach (string dir in new[] { root, root + "-small" }) if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>
+    /// The real mesh step on a wing that this mesher folds: the dictionary names the mesher, its own words and code end the run, no app is started, no
+    /// other mesher takes over, and one record is written. The wall could not be made, so the record has no distance and claims none.
+    /// </summary>
+    private static void ClosingTipRefused()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-closing-no-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (session, model) = ClosingTip(FamilyWing("recipe-Tapered"));
+            using var _ = session;
+            var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here"));
+            var run = new CfdCasePipelineService(session, new LocalCfdRunSubstrate(root, distro, SetupOs.Windows, RouteCatalogue.WslDistroName)) { MesherNamed = true }
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal((CfdRunState.Failed, "CFD-MESH-TIP"), (run.CurrentState, run.Events[^1].Code));
+            Equal(true, run.Events[^1].Reason!.StartsWith("The closing-tip mesher makes no mesh of this wing: ", StringComparison.Ordinal) && run.Events[^1].Reason!.Contains("cells of its surface mesh fold", StringComparison.Ordinal), run.Events[^1].Reason!);
+            Equal((null, "closing-tip", 1), (run.ShapeDeviation, run.MeshChoice!.Mesher, session.ReadCfdLedger().Runs.Count), "no distance, its own mesher, one run");
+            Equal(false, distro.Commands.Any(c => c.Contains("checkMesh", StringComparison.Ordinal) || c.Contains("Foam", StringComparison.Ordinal)), "no app: " + string.Join(" | ", distro.Commands));
+            Equal(0, Directory.EnumerateFiles(root, "points", SearchOption.AllDirectories).Count(), "no mesh on the disk");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>G-13, P7: what the list says can be resumed is what the gate reads in the record; the folder is judged at the resume.</summary>

@@ -52,7 +52,8 @@ internal static partial class CaseRevisionTests
             "CfMesh r1 0ef83ed3882c1bf2",
             "Gmsh r1 f18d4abd31cc34c9",
             "SectionCGrid r1 86aa5f58b1e332ee",
-            "Structured r5 a746d93787d088d6"
+            "Structured r5 a746d93787d088d6",
+            "ClosingTip r1 2da8a6ec96ff8928"
         ];
         var changed = found.Except(pinned).ToArray();
         if (changed.Length > 0)
@@ -62,7 +63,7 @@ internal static partial class CaseRevisionTests
 
     /// <summary>
     /// The cap (limited corrected 0.5) held a tapered wing's pressure residual at 1.4e-4 from iteration 200 to 2000 (run 76b94d00,
-    /// docs/proof/fr077-speed-range). The other meshers keep it because they were not tried without it (FR-085).
+    /// docs/proof/fr077-speed-range). The closing-tip mesh was solved without it. The other meshers keep it because they were not tried without it (FR-085).
     /// </summary>
     private static void CorrectionNotCapped()
     {
@@ -71,7 +72,7 @@ internal static partial class CaseRevisionTests
             var model = mesher == MeshGenerator.SectionCGrid ? SectionCaseTests.SectionModel() : Wing(mesher);
             string schemes = OpenFoamCaseEmitter.EmitCaseFiles(model)["system/fvSchemes"];
             int capped = schemes.Split("limited corrected 0.5;").Length - 1, full = schemes.Split(" corrected;").Length - 1;
-            Equal(mesher == MeshGenerator.Structured ? (0, 2) : (2, 0), (capped, full), $"{mesher}: capped and full corrections");
+            Equal(mesher is MeshGenerator.Structured or MeshGenerator.ClosingTip ? (0, 2) : (2, 0), (capped, full), $"{mesher}: capped and full corrections");
         }
     }
 

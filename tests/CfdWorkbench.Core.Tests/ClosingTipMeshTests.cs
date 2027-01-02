@@ -32,10 +32,18 @@ public class ClosingTipMeshTests
     private static StructuredWingMeshData Build(byte[] source, CancellationToken cancellation) =>
         ClosingTipMesh.Build(source, SolvedCellMeters, SolvedDomain, SolvedAngle, cancellation);
 
+    /// <summary>A case on this mesher at an angle, as the solved one was but for it.</summary>
+    private static TypedCaseModel Case(double angle, MeshGenerator mesher = MeshGenerator.ClosingTip)
+    {
+        var sample = CfdRunModelTests.SampleCase();
+        return sample with { Op = sample.Op with { AlphaDeg = angle }, Domain = SolvedDomain, Mesh = new MeshSettings(FirstLayerHeightMeters: SolvedCellMeters, Mesher: mesher) };
+    }
+
     /// <summary>
     /// The solved wing and the one in the family differ in the name of the foil alone: with that name written in, the file is the solved one to the
     /// byte. Connectivity has to be the solved one everywhere. The coordinates are it to the last digit on ARM64, where the mesh was made; elsewhere
-    /// the last digits may differ, and the plain and the weighted sums of each block of nodes are held.
+    /// the last digits may differ, and the plain and the weighted sums of each block of nodes are held. It is made as a run makes it, from the
+    /// dictionary of its case: first cell, domain and the angle of its wake all come through there.
     /// </summary>
     [Fact]
     public void ClosingTip_IsTheMeshThatWasSolved()
@@ -43,8 +51,9 @@ public class ClosingTipMeshTests
         byte[] source = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Wing("closing-sheared-ellipse")).Replace("foil \"Sheared ellipse\"", "foil \"SweptInflectedSurf spike\"", StringComparison.Ordinal));
         Assert.Equal(SolvedInput, Convert.ToHexStringLower(SHA256.HashData(source)));
 
-        var mesh = Build(source, TestContext.Current.CancellationToken);
+        var (mesher, mesh) = StructuredCase.BuildMesh(StructuredCase.BuildDict(Case(SolvedAngle)), source, TestContext.Current.CancellationToken);
 
+        Assert.Equal(MeshGenerator.ClosingTip, mesher);
         Assert.Equal((6_692_612, 6_822_816, 20_207_734), (mesh.Cells, mesh.Points, mesh.Faces));
         var solved = Lines(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "closing-tip-mesh", "first-solve", "sha256.txt"))
             .Select(l => l.Split("  ")).Where(l => l[1].StartsWith("constant/polyMesh/", StringComparison.Ordinal)).ToDictionary(l => l[1].Split('/')[^1], l => l[0]);
@@ -161,18 +170,67 @@ public class ClosingTipMeshTests
     }
 
     /// <summary>
-    /// Nobody reaches this mesher before its last slice, also not as an experiment: the one switch is off, and nothing in the product makes a mesh
-    /// with it or has a name for it in the list of meshers. The proof program is the way until then.
+    /// Nobody reaches this mesher before its last slice, also not as an experiment: the one switch is off, its mesh is made in the one place that reads
+    /// a case's dictionary, and only the files below it know the mesher. No entry does: no window, no command, no plan of Studio, no retry.
     /// </summary>
     [Fact]
     public void ClosingTip_IsOffered_ToNobody()
     {
         Assert.False(ClosingTipMesh.Offered);
-        Assert.DoesNotContain(Enum.GetNames<MeshGenerator>(), name => name.Contains("Closing", StringComparison.OrdinalIgnoreCase));
         string source = Path.Combine(PlacementTests.RepoRoot(), "src");
         string[] files = [.. Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))];
         Assert.Contains(files, f => Path.GetFileName(f) == "ClosingTipMesh.cs");
-        Assert.Empty(files.Where(f => File.ReadAllText(f) is var text && (text.Contains("ClosingTipMesh.Build", StringComparison.Ordinal) || text.Contains("ClosingTipMesh.Make", StringComparison.Ordinal))).Select(f => Path.GetRelativePath(source, f)));
+        string[] With(params string[] words) => [.. files.Where(f => File.ReadAllText(f) is var text && words.Any(w => text.Contains(w, StringComparison.Ordinal))).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal)];
+        Assert.Equal(["StructuredCase.cs"], With("ClosingTipMesh.Build(", "ClosingTipMesh.Make("));
+        Assert.Equal(["CfdCaseModels.cs", "CfdCasePipelineService.cs", "StructuredCase.cs", "TypedCaseModel.cs"], With("MeshGenerator.ClosingTip"));
+        Assert.Equal(["CfdCasePipelineService.cs", "WingShapeDeviation.ClosingTip.cs"], With("MeasureClosingTip("));
+    }
+
+    /// <summary>
+    /// The product's own meshers are told apart from the others in one place. The pipeline and the emitter ask there, and not for one mesher by name;
+    /// what is left by name says who chose the mesher.
+    /// </summary>
+    [Fact]
+    public void ClosingTip_IsOneOfTheProductsOwnMeshers_ByOneTest()
+    {
+        Assert.Equal([MeshGenerator.Structured, MeshGenerator.ClosingTip], Enum.GetValues<MeshGenerator>().Where(StructuredCase.Meshes));
+        string source = Path.Combine(PlacementTests.RepoRoot(), "src");
+        foreach (string file in new[] { "CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs", "CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs", "CfdWorkbench.Analysis/CfdRun/CfdCaseModels.cs" })
+            Assert.DoesNotContain("== MeshGenerator.Structured", File.ReadAllText(Path.Combine(source, file)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The angle of the wake goes through the dictionary with any sign and to the last digit, and into the mesh hash of this mesher alone. Today's
+    /// mesher says nothing of itself there, so that its dictionary is the one of every run before. A dictionary that names another mesher, or none of an angle, is no case.
+    /// </summary>
+    [Fact]
+    public void ClosingTip_TheAngleOfItsWake_IsInTheDictionaryAndInTheMeshHash()
+    {
+        double[] angles = [-2, 0, 3, 3 + 1e-14, -4.123456789012345];
+        foreach (double angle in angles)
+        {
+            string text = StructuredCase.BuildDict(Case(angle));
+            Assert.Equal(angle, StructuredCase.WakeAngleOf(text));
+            Assert.Equal((SolvedCellMeters, SolvedDomain), StructuredCase.ParseDict(text) is var read ? (read.FirstLayerHeightMeters, read.Domain) : default);
+            Assert.Equal(angle, StructuredCase.WakeAngleOf(OpenFoamCaseEmitter.EmitCaseFiles(Case(angle))[StructuredCase.DictPath]));
+            string today = StructuredCase.BuildDict(Case(angle, MeshGenerator.Structured));
+            Assert.Null(StructuredCase.WakeAngleOf(today));
+            Assert.DoesNotContain("wake", today, StringComparison.Ordinal);
+        }
+        Assert.Equal(angles.Length, angles.Select(a => Case(a).ComputeMeshHash()).Distinct().Count());
+        Assert.Single(angles.Select(a => Case(a, MeshGenerator.Structured).ComputeMeshHash()).Distinct());
+        Assert.Equal(Case(3).ComputeMeshHash(), Case(3).ComputeMeshHash());
+
+        string whole = StructuredCase.BuildDict(Case(3));
+        foreach (string spoiled in new[]
+        {
+            whole.Replace("wakeAngleDegrees 3;", "", StringComparison.Ordinal), whole.Replace("wakeAngleDegrees 3;", "wakeAngleDegrees 1e999;", StringComparison.Ordinal),
+            whole.Replace("closingTip;", "octree;", StringComparison.Ordinal), whole.Replace("closingTip;", ";", StringComparison.Ordinal), whole + "mesher closingTip;\n"
+        })
+        {
+            Assert.NotEqual(whole, spoiled);
+            Assert.Equal("CFD-MESH-DICT", Assert.Throws<ContractError>(() => StructuredCase.BuildMesh(spoiled, [], TestContext.Current.CancellationToken)).Code);
+        }
     }
 
     /// <summary>

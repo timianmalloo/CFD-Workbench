@@ -24,7 +24,7 @@ public static class ClosingTipMesh
 
     /// <summary>
     /// Whether anybody may choose this mesher. Nobody may, also not as an experiment, until its last slice (docs/design/closing-tip-mesher-slices.md):
-    /// it is no setting, and every entry that learns to name the mesher asks here first.
+    /// it is no setting, and every entry that learns to name the mesher asks here first. Below it a case of this mesher can be made and run, as the checks do.
     /// </summary>
     public static bool Offered => false;
 

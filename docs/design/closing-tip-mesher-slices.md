@@ -57,7 +57,8 @@ summary: >-
   finite positive number is refused by the store, and so is a closing-tip wall without one.
 - **Built:** the wall goes in as three nets, one round the rim and one on each face, and each of their points has its own place on the wing. The measure, its regions and its version are
   the ones of today. `MeasureClosingTip` runs in turn with every other measure through the one gate for memory (`InTurn`, FR-366), on a quarter of the processors. Nothing calls it yet.
-- `WingShapeDeviation.cs` stands on the text that joint 26 brings, so that the two join without a second gate.
+- **Joined with the faster comparison of joint 24:** its placer, its caches and its search side by side serve both meshers, and every part, the search too, takes a quarter of the
+  processors. On ARM64 the closing tip went from about 17 to 4 seconds, and no digit of any measured wing moved.
 - **Files:** `WingShapeDeviation.cs`, `WingShapeDeviation.ClosingTip.cs`, `CfdRunRecords.cs`, `ClosingTipMesh.cs` (the wall by itself), `ClosingTipWork.cs`. No new code for the app's record.
 
 ## 3. A case of its own, started by name
@@ -67,8 +68,15 @@ summary: >-
 - `CaseRevisionTests.cs`: wakes at -2, 0 and 3 degrees survive the dictionary; the schemes say `corrected`. Red: 0 and -2 are refused, the schemes are capped.
 - `CfdRunPipelineTests.cs` on the fake substrate: foil staged, distance recorded, core count checked, wall law as for today's mesher, `CFD-MESH-TIP` carried to the end.
 - One test for "the product's own wing mesher" replaces the six comparisons with `Structured`, in one place.
-- **Files:** `TypedCaseModel.cs`, `StructuredCase.cs`, `OpenFoamCaseEmitter.cs`, `CfdCaseModels.cs`, `CfdCasePipelineService.cs`, `ICfdRunSubstrate.cs`, `CfdRunVerb.cs`.
-- **Live proof, by the Coordinator:** the mesh step and the gate in WSL, no solve, on the proof program's mesh, which is the product's byte for byte.
+- **Built:** the case is today's but for two lines of `system/structuredMeshDict`, `mesher closingTip;` and `wakeAngleDegrees`; today's dictionary says nothing new. The mesh step reads
+  the mesher there. The solved mesh is now held hash for hash through that dictionary. `StructuredCase.Meshes` is the one test for the product's own meshers.
+- **No entry learned the name.** Command line, Studio's setup, plan, sweep and slash command refuse it like a mesher that does not exist, with `--experiment` too. Only four files below them know
+  the mesher, and a check holds that list. So no entry asks the switch yet: the first one that learns the name does (slices 5 and 6).
+- **`ProvenMesher` names it since M1**, which was written before this page. Nobody reads the name there: the setup line, the card and the edit ask only whether today's mesher is proven. Slice 5
+  puts the switch in front of it.
+- **Files:** `TypedCaseModel.cs`, `StructuredCase.cs`, `OpenFoamCaseEmitter.cs`, `CfdRunRecords.cs`, `CfdCaseModels.cs`, `CfdCasePipelineService.cs`, `ICfdRunSubstrate.cs`, `CfdRunVerb.cs`.
+- **Live proof, by the Coordinator:** `CfdSubstrate_Live_ClosingTip_MeshStepAndGate_NoSolve` in the Analysis harness, with `CFDW_LIVE_WSL_CLOSING_TIP=1`: the whole pipeline on the solved wing up to
+  the gate, and a refusal where the solve would start.
 
 ## 4. What reads the run
 

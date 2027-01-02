@@ -75,6 +75,16 @@ public static class CfdCaseModels
     public static MeshSettings UnstructuredWingMesh(MeshGenerator mesher) => new(SurfaceLayers: 20, ExpansionRatio: 1.18,
         FirstLayerHeightMeters: 2.5e-6, BaseCellSizeMeters: 0.05, RefinementLevel: 5, Mesher: mesher);
 
+    /// <summary>The mesh settings of a 3D wing at a point, on the named mesher: for the product's own two, the first cell that the speed, the water and the angle ask for.</summary>
+    public static MeshSettings WingMesh(MeshGenerator mesher, OperatingPoint op, WaterRecord water)
+    {
+        ArgumentNullException.ThrowIfNull(op);
+        ArgumentNullException.ThrowIfNull(water);
+        return StructuredCase.Meshes(mesher)
+            ? StructuredMesh with { Mesher = mesher, FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) }
+            : UnstructuredWingMesh(mesher);
+    }
+
     /// <summary>The plain name of a 3D wing mesher in user messages.</summary>
     public static string WingMesherDisplayName(MeshGenerator mesher) => mesher switch
     {
@@ -96,7 +106,7 @@ public static class CfdCaseModels
     };
 
     /// <summary>The warning shown whenever a 3D wing uses an unstructured mesher under <c>--experiment</c>; null for the structured route.</summary>
-    public static string? WingMesherExperimentWarning(MeshGenerator mesher) => mesher == MeshGenerator.Structured
+    public static string? WingMesherExperimentWarning(MeshGenerator mesher) => StructuredCase.Meshes(mesher)
         ? null
         : $"Experiment: {WingMesherDisplayName(mesher)} is not the route for a 3D wing. This mesher has not passed the mesh checks on a wing; the wing route is the structured mesh."; // COPY-2078
 
@@ -107,12 +117,12 @@ public static class CfdCaseModels
     public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null,
         CfdBackendKind backend = CfdBackendKind.OpenFoamEsi)
     {
-        var resolvedMesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) };
+        var resolvedMesh = mesh ?? WingMesh(MeshGenerator.Structured, op, water);
         ArgumentNullException.ThrowIfNull(session);
         var snapshot = session.Snapshot();   // once: the bounds and the identity are of the same wing
-        var stlForBounds = CfdCasePipelineService.WingStl(session, snapshot.AcceptedId, snapshot.Source, flatTip: resolvedMesh.Mesher == MeshGenerator.Structured);
+        var stlForBounds = CfdCasePipelineService.WingStl(session, snapshot.AcceptedId, snapshot.Source, flatTip: StructuredCase.Meshes(resolvedMesh.Mesher));
         var wallTreatment = backend == CfdBackendKind.OpenFoamEsi
-            && resolvedMesh.Mesher == MeshGenerator.Structured
+            && StructuredCase.Meshes(resolvedMesh.Mesher)
             && StructuredWingMesh.RequiresSpaldingWallLaw(op.Speed, water.Nu, op.AlphaDeg)
             ? WallTreatmentKind.SpaldingAllYPlus
             : WallTreatmentKind.WallResolved;
@@ -134,7 +144,7 @@ public static class CfdCaseModels
     internal static TypedCaseModel WingOf(CfdRunRecord run, byte[] source, CancellationToken cancellation = default) =>
         new(run.Inputs, run.Reference, BoundsOf(StlExport.Build(StructuredWingMesh.FlatTipLoftSource(source), "foil", 1, StlScope.Half, StlExport.PrintMm, cancellation)), run.Water, run.Op, run.BackendPin)
         {
-            Mesh = StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(run.Op.Speed, run.Water.Nu, run.Op.AlphaDeg) }
+            Mesh = WingMesh(MeshGenerator.Structured, run.Op, run.Water)
         };
 
     /// <summary>
@@ -180,6 +190,7 @@ public sealed record CfdCaseIdentity(
         MeshGenerator.CfMesh => "cfmesh",
         MeshGenerator.SnappyHexMesh => "snappy",
         MeshGenerator.SectionCGrid => "section-cgrid",
+        MeshGenerator.ClosingTip => WingShapeDeviation.ClosingTipMesher,
         _ => mesher.ToString().ToLowerInvariant()
     };
 

@@ -119,9 +119,9 @@ public static class OpenFoamCaseEmitter
             // cfMesh meshes the closed domain surface the pipeline stages (CfMeshSurface); no background block mesh.
             files[CfMeshDictPath] = BuildCfMeshDict(mesh, refBoxMinX, refBoxMaxX, refBoxMaxY, refBoxMinZ, refBoxMaxZ);
         }
-        else if (mesh.Mesher == MeshGenerator.Structured)
+        else if (StructuredCase.Meshes(mesh.Mesher))
         {
-            // The product's structured wing mesh (FR-057): the mesh step builds it from the staged .foil and this dictionary;
+            // The product's own wing mesh (FR-057, FR-376): the mesh step builds it from the staged .foil and this dictionary;
             // no mesher app runs. The solve is parallel.
             files[StructuredCase.DictPath] = StructuredCase.BuildDict(model);
             files[StructuredCase.DecomposeParDictPath] = StructuredCase.BuildDecomposeParDict();
@@ -495,8 +495,9 @@ public static class OpenFoamCaseEmitter
     {
         // The cap drops part of the correction where it exceeds the orthogonal part, so it depends on the solution. On a tapered wing the
         // pressure residual stalled at 1.4e-4 with it (run 76b94d00) and reached 4e-7 without it on the same mesh (run 44bd2d67;
-        // docs/proof/fr077-speed-range). The other meshers keep the cap because they were not tried without it (FR-085).
-        string correction = mesher == MeshGenerator.Structured ? "corrected" : "limited corrected 0.5";
+        // docs/proof/fr077-speed-range). The closing-tip mesh was solved without it too (docs/proof/closing-tip-mesh/first-solve). The other meshers
+        // keep the cap because they were not tried without it (FR-085).
+        string correction = StructuredCase.Meshes(mesher) ? "corrected" : "limited corrected 0.5";
         string divTurb = turb == TurbulenceModelKind.KOmegaSst
             ? "    div(phi,k)          bounded Gauss upwind;\n    div(phi,omega)      bounded Gauss upwind;\n"
             : "    div(phi,nuTilda)    bounded Gauss upwind;\n";

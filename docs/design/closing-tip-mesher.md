@@ -28,7 +28,7 @@ summary: >-
 
 **Nobody reaches this mesher before slice 6 is whole.** One place in Core says whether it is offered, `ClosingTipMesh.Offered`, and it says no.
 
-- While it says no, `ProvenMesher` answers as if the mesher did not exist. So no class picks it, no card offers it, and setup, sweep, resume and the window do not name it.
+- While it says no, no class picks it, no card offers it, and setup, sweep, resume and the window do not name it. From slice 5 on `ProvenMesher` asks the switch first; until then nobody reads its name there.
 - **Also not as an experiment.** `--mesher closing-tip` is refused with `--experiment` and without it, like a mesher that does not exist. Until the switch goes, the proof program
   ([mesher](../proof/closing-tip-mesh/mesher)) is the way to such a mesh, and the tests call the product's code directly.
 - One check goes through every entry with the switch off and looks for the mesher: class, card, setup, sweep, resume, window, command line. A new entry that forgets the switch is red there.

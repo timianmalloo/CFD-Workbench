@@ -325,7 +325,7 @@ public static class CfdRunRecords
     private static readonly HashSet<string> ValidBackends = new(StringComparer.Ordinal)
         { "openfoam-esi", "su2" };
     private static readonly HashSet<string> ValidMeshers = new(StringComparer.Ordinal)
-        { "structured", "gmsh", "cfmesh", "snappy", "section-cgrid" };
+        { "structured", "gmsh", "cfmesh", "snappy", "section-cgrid", WingShapeDeviation.ClosingTipMesher };
 
     /// <summary>Deterministic 64-hex BLAKE3(JCS) run key from inputs, water, operating point, backend pin, and case model hash.</summary>
     public static string ComputeRunKey(RunInputs inputs, WaterRecord water, OperatingPoint op, CfdBackendPin backendPin, string caseModelHash)

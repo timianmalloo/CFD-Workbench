@@ -301,18 +301,18 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     }
 
     /// <summary>
-    /// The structured route (FR-057): the product builds the wing mesh from the staged .foil and system/structuredMeshDict and
+    /// The product's own routes (FR-057, FR-376): it builds the wing mesh from the staged .foil and system/structuredMeshDict, by the mesher named there, and
     /// writes constant/polyMesh itself (no mesher app), then checkMesh. A wing the mesh cannot close (CFD-MESH-TIP) fails the step.
     /// </summary>
     private async Task<SubstrateProcessResult> StructuredMeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
         string dir = request.CaseDirectory;
         var watch = Stopwatch.StartNew();
-        string summary;
+        string summary, route;
         MeshReading read;
         try
         {
-            var (firstLayer, domain, options) = StructuredCase.ParseDict(ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!);
+            string dictionary = ReadIfExists(dir, StructuredCase.DictPath.Split('/'))!;
             string foil = Path.Combine(dir, StructuredCase.FoilPath);
             if (!File.Exists(foil)) throw new ContractError("CFD-MESH-DICT", $"{StructuredCase.FoilPath} was not staged.");
             byte[] source;
@@ -322,14 +322,15 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                 await stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
                 source = buffer.ToArray();
             }
-            var mesh = await Task.Run(() => StructuredWingMesh.Build(source, firstLayer, domain, options, ct), ct).ConfigureAwait(false);
+            var (mesher, mesh) = await Task.Run(() => StructuredCase.BuildMesh(dictionary, source, ct), ct).ConfigureAwait(false);
+            route = CfdCaseIdentity.RouteLabel(mesher);
             read = await Task.Run(() => WingShapeDeviation.InTurn(() => ReadQuality(() => StructuredMeshQuality.Measure(mesh, ct), source), ct), ct).ConfigureAwait(false);
             string poly = Path.Combine(dir, "constant", "polyMesh");
             Directory.CreateDirectory(poly);
             await Task.Run(() => StructuredWingMesh.Write(mesh, name =>
                 new StreamWriter(Path.Combine(poly, name), false, new UTF8Encoding(false), 1 << 20) { NewLine = "\n" }, ct), ct).ConfigureAwait(false);
             summary = string.Create(CultureInfo.InvariantCulture,
-                $"structured wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n{read.Log}");
+                $"{route} wing mesh: cells {mesh.Cells} points {mesh.Points} faces {mesh.Faces} stations {mesh.Stations} (wing {mesh.WingStations})\n{read.Log}");
         }
         catch (ContractError e)
         {
@@ -337,7 +338,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message, FailureCode: e.Code);
         }
         watch.Stop();
-        WriteMadeRoute(dir, request.Backend, "structured");
+        WriteMadeRoute(dir, request.Backend, route);
         TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
         return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false) with { CellLean = read.Lean, MeshPlaces = read.Places };

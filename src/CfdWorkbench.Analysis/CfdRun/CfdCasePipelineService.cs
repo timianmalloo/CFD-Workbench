@@ -32,7 +32,7 @@ public sealed class CfdCasePipelineService
     private readonly IProgress<CfdRunProgress>? progress;
     private SubstrateProcessResult? lastMeshStep;
 
-    /// <summary>The meshed wall's distance from the drawn wing, for the record of the run in hand; null for a 2D section and another mesher.</summary>
+    /// <summary>The meshed wall's distance from the drawn wing, for the record of the run in hand; null for a 2D section and a mesher that is not the product's own.</summary>
     private CfdShapeDeviation? shapeDeviation;
 
     /// <summary>The class of the wing in hand, the choice of its mesher, and the lean of its cells, for the record (FR-374); null for a 2D section.</summary>
@@ -87,7 +87,9 @@ public sealed class CfdCasePipelineService
         try
         {
             var (firstLayer, _, options) = StructuredCase.ParseDict(StructuredCase.BuildDict(model));
-            return WingShapeDeviation.Measure(foil, firstLayer, options, ct);
+            return model.EffectiveMesh.Mesher == MeshGenerator.ClosingTip
+                ? WingShapeDeviation.MeasureClosingTip(foil, firstLayer, ct)
+                : WingShapeDeviation.Measure(foil, firstLayer, options, ct);
         }
         catch (ContractError) { return null; }
         catch (OperationCanceledException) { return null; }   // the run goes on to its own cancel
@@ -114,7 +116,7 @@ public sealed class CfdCasePipelineService
     internal TimeSpan ProgressInterval { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// What says, before anything is staged and before any process starts, that a structured wing mesh of this case cannot pass (FR-083): the
+    /// What says, before anything is staged and before any process starts, that the product's own mesh of this case cannot pass (FR-083): the
     /// code and reason the run fails with, or null to go on. It is asked off the caller's thread. MS r3 supplies it; until then no wing is refused here.
     /// </summary>
     internal Func<TypedCaseModel, byte[], CancellationToken, (string Code, string Reason)?> WingMeshPreCheck { get; init; } = (_, _, _) => null;
@@ -385,6 +387,7 @@ public sealed class CfdCasePipelineService
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         byte[] wingStl = [];
         double gateChord;
+        bool ownMesh = StructuredCase.Meshes(model.EffectiveMesh.Mesher);   // never a 2D section: its mesher is the C-grid
         // The wing of the whole run: the bytes of the revision that the model was made of, taken once. An edit meanwhile is another revision (FR-200).
         if (session.AcceptedSourceOf(model.Inputs.AcceptedId) is not { } wing)
         {
@@ -417,9 +420,8 @@ public sealed class CfdCasePipelineService
         }
         else
         {
-            bool structuredRef = model.EffectiveMesh.Mesher == MeshGenerator.Structured;
             wingStl = await Task.Run(
-                () => WingStl(session, model.Inputs.AcceptedId, wing, flatTip: structuredRef).Bytes,
+                () => WingStl(session, model.Inputs.AcceptedId, wing, flatTip: ownMesh).Bytes,
                 CancellationToken.None);   // off the app's window thread
             geometry[WingStlPath] = wingStl;
             gateChord = StructuredWingMesh.LargestChordMeters(wing);
@@ -429,9 +431,9 @@ public sealed class CfdCasePipelineService
             // Gmsh meshes the wing as three named solids without the root cap (Ruling 315 route b).
             geometry[GmshCase.SurfacePath] = Encoding.UTF8.GetBytes(GmshCase.BuildSurface(wingStl));
         }
-        else if (model.EffectiveMesh.Mesher == MeshGenerator.Structured)
+        else if (ownMesh)
         {
-            // The structured wing mesh (FR-057) is built in the mesh step from the revision's own source.
+            // The product's own wing mesh (FR-057, FR-376) is built in the mesh step from the revision's own source.
             geometry[StructuredCase.FoilPath] = wing;
         }
         else if (model.EffectiveMesh.Mesher == MeshGenerator.CfMesh)
@@ -443,7 +445,7 @@ public sealed class CfdCasePipelineService
 
         // How far the wall that will be meshed is from the drawn wing (FR-200). A tip squared off by more than the rule's size is not solved unless a
         // person asked for it; the mesh gate judges the mesh either way.
-        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
+        if (ownMesh)
         {
             shapeDeviation = await Task.Run(() => MeasureShape(model, wing, ct), CancellationToken.None);
             if (WingShapeRule.SolveRefusal(model.Inputs.SurfaceHash, shapeDeviation, squaredTip) is { } unasked)
@@ -454,8 +456,7 @@ public sealed class CfdCasePipelineService
             }
         }
 
-        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null
-            && await Task.Run(() => WingMeshPreCheck(model, geometry[StructuredCase.FoilPath], ct), CancellationToken.None) is { } hopeless)
+        if (ownMesh && await Task.Run(() => WingMeshPreCheck(model, geometry[StructuredCase.FoilPath], ct), CancellationToken.None) is { } hopeless)
         {
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), hopeless.Code, hopeless.Reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
@@ -464,7 +465,7 @@ public sealed class CfdCasePipelineService
 
         // FR-079: the wing case's rank count is part of the case, so a distro with fewer cores is refused before anything is staged.
         // A count that cannot be read lets the run go on, and the run says so (Ruling 335).
-        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
+        if (ownMesh)
         {
             int? cores = await substrate.ReadCoreCountAsync(ct).ConfigureAwait(false);
             if (StructuredCase.CoreRefusal(cores) is { } tooFewCores)
@@ -693,7 +694,7 @@ public sealed class CfdCasePipelineService
         }
 
         // The checkpoint is of this model's mesh (checked above), so its wall is measured as a new run's is, and asked about in the same way.
-        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)
+        if (StructuredCase.Meshes(model.EffectiveMesh.Mesher))
         {
             shapeDeviation = await Task.Run(() => MeasureShape(model, foil, ct), CancellationToken.None);
             if (WingShapeRule.SolveRefusal(model.Inputs.SurfaceHash, shapeDeviation, squaredTip) is { } unasked) throw new ContractError(WingShapeRule.RefusalCode, unasked);
