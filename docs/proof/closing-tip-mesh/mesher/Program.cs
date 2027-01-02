@@ -84,7 +84,8 @@ if (!quick)
 var drawn = Measure.Drawn(source, wing.Half, 1600 * dense, 300 * dense);
 var (there, back, worst) = Measure.Distances(wing, s, drawn, new Nearest(drawn.Points, drawn.Triangles));
 for (int r = 0; r < 4; r++) Console.WriteLine($"  {Measure.Regions[r],-22} mesh to drawn {there[r]:0.0000} mm, drawn to mesh {back[r]:0.0000} mm");
-Check(Math.Max(there.Max(), back.Max()) <= 0.3, $"SURFACE-DISTANCE largest distance {Math.Max(there.Max(), back.Max()):0.0000} mm (limit 0.3) at {At(worst, wing.Half)}");
+double flagged = 1e3 * (WingShapeRule.FlagMeters - WingShapeDeviation.SamplingMarginMeters);      // from here on the product says that a wing is off its drawing
+Check(Math.Max(there.Max(), back.Max()) <= flagged, $"SURFACE-DISTANCE largest distance {Math.Max(there.Max(), back.Max()):0.0000} mm (limit {flagged:0.00}) at {At(worst, wing.Half)}");
 }
 Console.WriteLine($"[{clock.Elapsed.TotalSeconds:0} s]");
 
