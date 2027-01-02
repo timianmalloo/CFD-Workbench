@@ -62,3 +62,31 @@
 {"agent": "agy-parity-20270102", "at": 1798905796.9751604, "kind": "claim", "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md", "seq": 62, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL2-FIXES"}
 {"agent": "agy-parity-20270102", "at": 1798905797.3711686, "kind": "claim", "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html", "seq": 63, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL2-FIXES"}
 {"agent": "agy-parity-20270102", "at": 1798905797.7567327, "kind": "claim", "path": "docs/docs-index.js", "seq": 64, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL2-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907384.00246, "kind": "claim", "path": "docs/ai-forward-pack/scripts/prove.py", "seq": 65, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907385.5277185, "kind": "claim", "path": "docs/ai-forward-pack/scripts/conductor-join.py", "seq": 66, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907386.3635473, "kind": "claim", "path": "docs/coordination/join.json", "seq": 67, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907387.290067, "kind": "claim", "path": ".gitattributes", "seq": 68, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907388.471932, "kind": "claim", "path": "tools/check-docs.py", "seq": 69, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907390.0130835, "kind": "claim", "path": "tools/check-repo-claims.py", "seq": 70, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907392.0748932, "kind": "claim", "path": "docs/proof/claims.jsonl", "seq": 71, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907394.0334952, "kind": "claim", "path": "tests/test_wave3_repo_gates.py", "seq": 72, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907394.804449, "kind": "claim", "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md", "seq": 73, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907395.444368, "kind": "claim", "path": "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html", "seq": 74, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798907396.0823338, "kind": "claim", "path": "docs/docs-index.js", "seq": 75, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL3-FIXES"}
+{"agent": "agy-parity-20270102", "at": 1798908837.4029536, "kind": "claim", "path": "docs/ai-forward-pack/scripts/prove.py", "seq": 76, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL4-FINAL"}
+{"agent": "agy-parity-20270102", "at": 1798908837.7980044, "kind": "claim", "path": "tests/test_wave3_repo_gates.py", "seq": 77, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL4-FINAL"}
+{"agent": "agy-parity-20270102", "at": 1798908838.154487, "kind": "claim", "path": "docs/proof/claims.jsonl", "seq": 78, "session": "agy-parity-20270102", "ttl": 300.0, "wi": "WI-SOL4-FINAL"}
+{"agent": "agy-parity-20270102", "at": 1798909751.0289128, "kind": "claim", "path": "docs/ai-forward-pack/scripts/prove.py", "seq": 79, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-SOL-5"}
+{"agent": "agy-parity-20270102", "at": 1798909751.613988, "kind": "claim", "path": ".github/workflows/tests.yml", "seq": 80, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-SOL-5"}
+{"agent": "agy-parity-20270102", "at": 1798909752.6838715, "kind": "claim", "path": "tests/test_wave3_repo_gates.py", "seq": 81, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-SOL-5"}
+{"agent": "agy-parity-20270102", "at": 1798909753.8873465, "kind": "claim", "path": "docs/proof/claims.jsonl", "seq": 82, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-SOL-5"}
+{"agent": "agy-parity-20270102", "at": 1798910356.7497878, "kind": "release", "path": "docs/ai-forward-pack/scripts/prove.py", "seq": 83, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798910357.2607577, "kind": "release", "path": ".github/workflows/tests.yml", "seq": 84, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798910357.582621, "kind": "release", "path": "tests/test_wave3_repo_gates.py", "seq": 85, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798910358.138131, "kind": "release", "path": "docs/proof/claims.jsonl", "seq": 86, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798910805.8723183, "kind": "claim", "path": "docs/ai-forward-pack/scripts/prove.py", "seq": 87, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-SOL-6"}
+{"agent": "agy-parity-20270102", "at": 1798910808.5309432, "kind": "claim", "path": "tests/test_wave3_repo_gates.py", "seq": 88, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-SOL-6"}
+{"agent": "agy-parity-20270102", "at": 1798910809.434709, "kind": "claim", "path": "docs/proof/claims.jsonl", "seq": 89, "session": "agy-parity-20270102", "ttl": 600.0, "wi": "WI-SOL-6"}
+{"agent": "agy-parity-20270102", "at": 1798911257.770467, "kind": "release", "path": "docs/ai-forward-pack/scripts/prove.py", "seq": 90, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798911258.7490613, "kind": "release", "path": "tests/test_wave3_repo_gates.py", "seq": 91, "session": "agy-parity-20270102", "wi": "WI-0"}
+{"agent": "agy-parity-20270102", "at": 1798911262.1098914, "kind": "release", "path": "docs/proof/claims.jsonl", "seq": 92, "session": "agy-parity-20270102", "wi": "WI-0"}
