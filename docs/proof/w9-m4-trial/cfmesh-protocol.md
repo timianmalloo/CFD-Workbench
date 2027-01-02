@@ -155,6 +155,12 @@ Computed, not meshed. Wing wetted area is 0.088935 m².
   - Memory cap: **`12,582,912 KiB` (12.0 GiB = 12.88 GB)**, leaving **~3.6 GiB (~3.8 GB)** of dedicated headroom for the Linux kernel, page cache, GitHub Actions runner agent, bash, and watchdog polling so the cap trips cleanly before the kernel OOM-killer fires.
 - **x64 OpenFOAM v2512 package check:** Each row job installs `openfoam2512=2512.0-2` and `openfoam2512-common=2512.0-2` (`arch=amd64`) from `https://dl.openfoam.com/repos/deb noble main` with pinned GPG key fingerprint and keyring SHA-256, verifies `surfaceFeatureEdges`, `cartesianMesh`, and `checkMesh` via `/usr/bin/openfoam2512`, and stops in plain words before preparing or meshing if any binary is absent.
 
+## Run 1 is void: our runner, not the mesher
+
+Run `53302876359` (2 January 2027) ended `incomplete`, both rows `unmeshed`. Both `cartesianMesh` runs exited 0 and printed `End` (C1 1,309 s and 1.88 GB; C2 267 s and 8.09 GB). Our runner then looked for an indented line `wing` in `constant/polyMesh/boundary`, found none and stopped before `checkMesh`; the meshes were not kept. So neither row was judged, and nothing may be said of cfMesh from it. Seen in the logs, before any second run: the mesher itself warned at its end of 7,646 (C1) and 229 (C2) faces that point the wrong way.
+
+The runner's pattern is corrected and the boundary file is printed. No setting, limit, piece, cap or rule changed. The two rows run once more; that is run 2 of the same protocol and no third row.
+
 ## The gate, stop rule, and one word for each end
 
 `MeshGateEvaluator` v5 (`WallTreatmentKind.WallResolved`, `MeshKind.UnstructuredOpenFoam`, `FieldIsStationary = false`), `PolyMeshProbe` (which already reads cfMesh's `-1`-padded `neighbour` list), surface Hausdorff / base distance, and layer-deficit diagnostics — identical to Trials 1 and 2, with zero limit changes (`CfMeshSelfTests.VerifyGateLimitSnapshot` pins every v5 limit constant against future drift):

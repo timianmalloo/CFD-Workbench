@@ -382,7 +382,10 @@ for row in "${ROWS[@]}"; do
         continue
     fi
 
-    if [ -f "$case_dir/constant/polyMesh/boundary" ] && grep -qE '^[[:space:]]+wing[[:space:]]*$' "$case_dir/constant/polyMesh/boundary"; then
+    # cartesianMesh writes the patch names at the start of the line, blockMesh and snappyHexMesh indent them. Run 53302876359 was void for it.
+    ls -la "$case_dir/constant/polyMesh" || true
+    grep -nE 'wing|symmetry|farfield|nFaces' "$case_dir/constant/polyMesh/boundary" || true
+    if [ -f "$case_dir/constant/polyMesh/boundary" ] && grep -qE '^[[:space:]]*"?wing"?[[:space:]]*$' "$case_dir/constant/polyMesh/boundary"; then
         printf '1\n' > "$meta/mesh_written.txt"
         (
             cd "$case_dir" || exit 1
