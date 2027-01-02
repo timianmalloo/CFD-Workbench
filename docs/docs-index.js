@@ -29873,7 +29873,7 @@ window.DOCS_INDEX = {
       "phase": "experiment",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "Pinned clean Ubuntu builds, a non-root eight-rank SU2 smoke, and a byte comparison; no hosted execution or qualification is claimed.",
+      "summary": "Pinned clean Ubuntu builds, a non-root eight-rank SU2 smoke, and a byte comparison: green on x64 and ARM64; no qualification is claimed.",
       "tags": [
         "su2",
         "linux",
@@ -29897,7 +29897,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e58d58fc176b984d3fb51f44fa60d895bc4fa6c60e14fbf5e9308b5a78444bc7"
+      "sourceSha256": "23a769cb4f93a9bb54da041a0d80d787fd8aa3bc46427858115ff45075af706e"
     },
     {
       "id": "proof-su2-section-mesh",
@@ -39596,5 +39596,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "65b720caa7c80a086e1c55af0352c37d05659fbf4df5cad5a5744feb549a5bc5"
+  "graphSha256": "ad44607f2000a4ff3357e89785fdec65cad718d3ee425f27da44c49a3509c3fc"
 };
