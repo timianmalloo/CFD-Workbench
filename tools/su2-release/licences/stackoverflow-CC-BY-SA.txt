@@ -1,17 +1,20 @@
-Two SU2 files hold code that was first published on Stack Overflow. That code is under the Creative Commons
-Attribution-ShareAlike 3.0 Unported licence (CC BY-SA 3.0): https://creativecommons.org/licenses/by-sa/3.0/legalcode
-The rest of the two files is SU2's, under the GNU LGPL 2.1 or later. We changed neither file.
+Three files hold code that says it comes from, or follows, an answer on Stack Overflow. The answers are under a Creative
+Commons Attribution-ShareAlike licence: version 4.0, https://creativecommons.org/licenses/by-sa/4.0/legalcode, for
+the three as they stand today; earlier revisions of 1 and 2 are under 2.5 or 3.0
+(https://creativecommons.org/licenses/by-sa/3.0/legalcode). We changed none of the three files.
 
-1. SU2_PY/SU2/util/which.py (installed as bin/SU2/util/which.py): the functions which and is_exe.
-   Work: an answer to "Test if executable exists in Python?", by Jay, edited by harmv and others.
-   Question: https://stackoverflow.com/questions/377017/test-if-executable-exists-in-python
-   Answer: https://stackoverflow.com/a/377028
-   Changed by the SU2 project: a search for the endings .exe and .bat, comments and layout.
+1. externals/CLI11/CLI11.hpp: the function split. CLI11 names the question, not an author; it has the form of the
+   answer by Evan Teran to "How do I iterate over the words of a string?".
+   Question: https://stackoverflow.com/questions/236129   Answer: https://stackoverflow.com/a/236803
+   Changed by the CLI11 project: an empty text gives one empty element.
 
-2. SU2_PY/SU2/io/redirect.py (installed as bin/SU2/io/redirect.py): the class output.
-   Work: the class RedirectStdStreams in an answer to "Temporarily Redirect stdout/stderr", by Rob Cowie.
-   Question: https://stackoverflow.com/questions/6796492/python-temporarily-redirect-stdout-stderr
-   Answer: https://stackoverflow.com/a/6796752
-   Changed by the SU2 project: another class name, file names as arguments, files closed at the end, comments.
+2. externals/eigen/Eigen/src/Core/arch/Default/GenericPacketMathFunctions.h: the reduction of large angles (Payne-Hanek),
+   "inspired by" and "largely optimized" from the answer by njuffa.
+   Answer: https://stackoverflow.com/a/30465751
 
-The code is provided as it is, without warranty. Neither author endorses these builds or the SU2 project.
+3. meson_scripts/init.py (source archive only): the class MyZipFile, from the class ZipFileWithPermissions in the answer
+   by an0o0nym to "Python zipfile removes execute permissions from binaries".
+   Question: https://stackoverflow.com/questions/39296101   Answer: https://stackoverflow.com/a/54748564
+   Changed by the SU2 project: another name, comments and layout.
+
+The code is provided as it is, without warranty. None of the authors endorses these builds.

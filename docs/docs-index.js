@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bb61dc63b44ec2917ad3954764cbdcf95eace184e59697e8a901aa54edef2d12"
+      "sourceSha256": "7e8b13d435e5ec81061d6cc9a0717637b10b596b6fa957de7363bd5e22eaddb2"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -30103,7 +30103,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "68a0bfb5a69c4220eeccfb4b3ae7dc328c1513965209b9f14ce648cb2f1e8192"
+      "sourceSha256": "fb746c99562f4f6993f9f247560e81465f4094dea5ea5c16e24eff914906ca26"
     },
     {
       "id": "proof-su2-build",
@@ -30151,7 +30151,7 @@ window.DOCS_INDEX = {
       "phase": "experiment",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, because ParMETIS may not be redistributed; CGNS and HDF5 are out too. Built and proven on both processors by run 53317068373.",
+      "summary": "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, because ParMETIS may not be redistributed; CGNS, HDF5 and SU2's Python tools are out too. The programs were proven on both processors by run 53317068373; the archives without the Python tools wait for their trial.",
       "tags": [
         "su2",
         "linux",
@@ -30171,7 +30171,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c85a594b6e517168eb222a0ec13fa6bdfa56084ce048e3aa79329a0180939e31"
+      "sourceSha256": "bb24b3e6496fff97336afa6e26c12ae8471c5880aa941af0f2a2983ed4bdea07"
     },
     {
       "id": "proof-su2-section-mesh",
@@ -40021,5 +40021,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "a6942fd3c66d2ef6c5ef603bf148ea966044aab3c997f2d0af2090cbd715d30e"
+  "graphSha256": "c09ef9278f9f396fc6d30f54cbb689f7818946f1bab82181283541cc38dcff0c"
 };

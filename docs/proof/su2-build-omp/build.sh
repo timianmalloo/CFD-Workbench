@@ -102,6 +102,18 @@ unpack() {
   mkdir "$work/source" || return $?
   tar -xzf "$source_archive" -C "$work/source" --strip-components=1 || return $?
 }
+# SU2's meson.build asks for its Python tools, its unit tests and their library. No program needs them, and the released
+# source archive does not hold them. Both builds, from the repositories and from the archive, leave them out here.
+leave_out() {
+  local line count file=$work/source/meson.build
+  for line in "catch2_dep = declare_dependency(include_directories: 'externals/catch2/')" "subdir('SU2_PY')" "subdir('UnitTests')"; do
+    count=$(grep -cxF -- "$line" "$file") || true
+    if [[ $count != 1 ]]; then fail "meson.build holds this line $count times, expected one: $line"; return 1; fi
+    grep -vxF -- "$line" "$file" > "$work/meson.build.new" || return $?
+    cat "$work/meson.build.new" > "$file" || return $?
+    rm "$work/meson.build.new" || return $?
+  done
+}
 setup() {
   export CC=/usr/bin/gcc-13 CXX=/usr/bin/g++-13
   export CFLAGS="-ffile-prefix-map=$work=. -fdebug-prefix-map=$work=. -fmacro-prefix-map=$work=."
@@ -119,12 +131,37 @@ install() {
   if [[ ! -x $work/stage$PREFIX/bin/SU2_CFD || -L $work/stage$PREFIX/bin/SU2_CFD ]]; then
     fail 'SU2_CFD missing, not executable or a link'; return 1
   fi
-  # what only a git checkout or only the source archive has: both give the same archive
-  find "$work/stage" -type f -name .git -delete || return $?
-  find "$work/stage" -type f -empty -regextype posix-extended -path '*/bin/FADO/*' -regex '.*/[0-9a-f]{40}' -delete || return $?
+  local programs
+  programs=$(cd "$work/stage$PREFIX" && find . -type f -print | sort | tr '\n' ' ') || return $?
+  if [[ $programs != './bin/SU2_CFD ./bin/SU2_DEF ./bin/SU2_DOT ./bin/SU2_GEO ./bin/SU2_SOL ' ]]; then
+    fail "the build installed other files than the five programs: $programs"; return 1
+  fi
   local links
   links=$(find "$work/stage" -type l -print) || return $?
   if [[ -n $links ]]; then fail "stage contains links: $links"; return 1; fi
+}
+# The terms travel with the programs: the licence texts as SU2's source tree holds them, and who wrote what.
+notice() {
+  local to=$work/stage$PREFIX/share/licenses from=$work/source text
+  mkdir -p "$to/SU2" "$to/Eigen" "$to/CLI11" "$to/MEL" || return $?
+  for text in COPYING LICENSE.md; do cat "$from/$text" > "$to/SU2/$text" || return $?; done
+  for text in README MPL2 BSD LGPL APACHE GPL; do
+    cat "$from/externals/eigen/COPYING.$text" > "$to/Eigen/COPYING.$text" || return $?
+  done
+  cat "$from/externals/CLI11/LICENSE" > "$to/CLI11/LICENSE" || return $?
+  cat "$from/externals/mel/LICENSE" > "$to/MEL/LICENSE" || return $?
+  printf '%s\n' \
+    'SU2 8.5.0 for Linux with threads, built by the CFD-Workbench project. This is not an official SU2 release.' \
+    '' \
+    'SU2 (the programs in bin): GNU LGPL version 2.1 or later, texts in SU2. Copyright 2012-2026, SU2 Contributors.' \
+    'MEL (Pedro Gomes): the MEL library is used in these programs; it and its use are covered by the GNU LGPL version 3,' \
+    '  text in MEL/LICENSE, and the GNU GPL version 3 that it builds on, text in Eigen/COPYING.GPL.' \
+    'Eigen: MPL 2.0, parts BSD, LGPL 2.1 and Apache 2.0, texts in Eigen. Its source is in the source archive named below.' \
+    'CLI11: BSD-3-Clause, text in CLI11/LICENSE.' \
+    '' \
+    'The release that this archive comes from also holds THIRD-PARTY-LICENSES.txt, which names the smaller parts by other' \
+    'authors, and su2-8.5.0-source.tar.gz, the source of these programs with the recipe of this build.' \
+    'There is no warranty.' > "$to/NOTICE.txt" || return $?
 }
 pack() {
   (cd "$work/stage" && find . -print0 | sort -z | tar --null --no-recursion -T - --format=gnu --mtime=@946684800 --owner=0 --group=0 --numeric-owner -cf - | gzip -n -9 > "$work/$archive.part") || return $?
@@ -178,8 +215,10 @@ else
   step 'fetch and check SU2 and recursive submodules' fetch https://github.com/su2code/SU2.git "$SU2_COMMIT" "$work/source"
   step 'fetch and check pinned SU2 TestCases' fetch https://github.com/su2code/TestCases.git "$CASES_COMMIT" "$work/testcases"
 fi
+step 'leave the Python tools and the unit tests out of the build' leave_out
 step 'configure SU2 with OpenMP and without MPI, TecIO or CGNS' setup
 step 'install SU2 into DESTDIR' install
+step 'put the licence texts beside the programs' notice
 step 'pack sorted names, fixed time and owner 0' pack
 step 'record build metadata' record
 printf 'BUILD: %s\n' "$work/$archive"

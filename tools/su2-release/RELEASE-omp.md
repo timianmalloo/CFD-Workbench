@@ -4,7 +4,7 @@
 
 ## What it is
 
-SU2 is a flow solver. These are our builds of its source at commit `12eb826f049ef7f67df974dfcb44cf36ee07c0f8`. We changed nothing in that source. This build runs one process with several threads (`SU2_CFD -t 8 case.cfg`); it has no MPI, writes no Tecplot files and neither reads nor writes CGNS files (`MESH_FORMAT= SU2` only). The builds are for the setup step of CFD-Workbench; others may use them under the licences below.
+SU2 is a flow solver. These are our builds of its source at commit `12eb826f049ef7f67df974dfcb44cf36ee07c0f8`. We changed no source file of the programs; the recipe drops three lines of SU2's `meson.build` (below). This build runs one process with several threads (`SU2_CFD -t 8 case.cfg`); it has no MPI, writes no Tecplot files and neither reads nor writes CGNS files (`MESH_FORMAT= SU2` only). The builds are for the setup step of CFD-Workbench; others may use them under the licences below.
 
 ## For which computers
 
@@ -12,6 +12,10 @@ SU2 is a flow solver. These are our builds of its source at commit `12eb826f049e
 - `su2-8.5.0-omp-aarch64.tar.gz`: ARM 64-bit processors
 
 Linux, Ubuntu 24.04 (also inside WSL2), with the system libraries from Ubuntu. Those are not in the archives. Each archive unpacks to `opt/cfdw/su2-8.5.0`.
+
+Each holds the five programs `SU2_CFD`, `SU2_DEF`, `SU2_DOT`, `SU2_GEO` and `SU2_SOL` in `bin`, and the licence texts in `share/licenses`.
+
+**Left out: SU2's own Python tools** (`SU2_PY`, such as `shape_optimization.py` and `parallel_computation.py`, and the package FADO). They are in neither the archives nor the source archive. The programs run without them. Get them from SU2's own release: https://github.com/su2code/SU2/releases/tag/v8.5.0
 
 Each build passed one short run. That shows that the program runs, not that its results are right.
 
@@ -25,7 +29,9 @@ Every line must say `OK`.
 
 SU2 is free software under the GNU Lesser General Public License, version 2.1 or later: `LICENSE-SU2.txt`. Other software is built into the programs; `THIRD-PARTY-LICENSES.txt` lists it with its terms.
 
-The source of these programs, with its submodules except the folders named in `SOURCE-LEFT-OUT.txt`, is `su2-8.5.0-source.tar.gz`. We changed no source file in it; each submodule folder also holds an empty file named after its commit, which tells SU2's own scripts not to download it. `build.sh` is the script that built the archives; `packages.txt` lists the Ubuntu packages that it pins.
+`su2-8.5.0-source.tar.gz` is the source of these programs, with the build tools Meson and Ninja as SU2 uses them, and with our recipe in `CFD-Workbench/build.sh`. `SOURCE-LEFT-OUT.txt` names what of SU2's source tree is not in it. Every source file in it is as SU2 published it; each submodule folder also holds an empty file named after its commit, which tells SU2's own scripts not to download it. `build.sh` built the archives; `packages.txt` lists the Ubuntu packages that it pins.
+
+SU2's `meson.build` also asks for its Python tools, its unit tests and their library. `build.sh` takes those three lines out of its working copy before it configures the build; `SOURCE-LEFT-OUT.txt` quotes them. If you build another way, take them out too.
 
 ## A known fault of SU2 8.5.0
 

@@ -1,0 +1,8 @@
+mesonbuild/compilers/c_function_attributes.py is based on ax_gcc_func_attribute.m4 of the GNU autoconf archive:
+
+Copyright (c) 2013 Gabriele Svelto
+
+Copying and distribution of this file, with or without modification, are
+permitted in any medium without royalty provided the copyright notice
+and this notice are preserved.  This file is offered as-is, without any
+warranty.

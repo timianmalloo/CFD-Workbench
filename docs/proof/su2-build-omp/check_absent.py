@@ -12,8 +12,8 @@ import subprocess
 import sys
 
 PROGRAMS = ("SU2_CFD", "SU2_DEF", "SU2_DOT", "SU2_GEO", "SU2_SOL")
-NOT_BUILT = ("externals/parmetis/", "externals/metis/", "externals/tecio/", "externals/cgns/",
-             "externals/codi/", "externals/medi/", "externals/opdi/", "subprojects/")
+PINS = Path(__file__).resolve().parents[3] / "tools/su2-release/pins-omp.json"
+NOT_BUILT = tuple(f"{x}/" for x in [*json.loads(PINS.read_text())["source_exclude"], "subprojects"])
 LIBRARY = re.compile(r"lib(mpi\w*|open-pal|open-rte|pmix|metis|parmetis|tecio\w*|cgns|\w*hdf5)\.(so|a)", re.I)
 SYMBOL = re.compile(r"^(P?MPI_|ompi_|opal_|METIS_|ParMETIS_|libmetis__|libparmetis__|cg_open|cg_close|H5Fopen|H5open|tecini|TECINI|tecFile|tecZone)")
 
@@ -41,7 +41,7 @@ def bad_links(log):
 
 
 def bad_paths(text):
-    return sorted({part for part in NOT_BUILT if part in text})
+    return sorted({part for part in NOT_BUILT if f"source/{part}" in text})
 
 
 def run(*args):

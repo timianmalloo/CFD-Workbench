@@ -10,12 +10,22 @@ links:
   - { to: design-m3-one-mesh-slices, rel: relates-to }
   - { to: proof-su2-build, rel: depends-on }
 review-by: "2027-02-01"
-summary: "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, because ParMETIS may not be redistributed; CGNS and HDF5 are out too. Built and proven on both processors by run 53317068373."
+summary: "A threads-only SU2 build without MPI, METIS, ParMETIS and TecIO, because ParMETIS may not be redistributed; CGNS, HDF5 and SU2's Python tools are out too. The programs were proven on both processors by run 53317068373; the archives without the Python tools wait for their trial."
 ---
 
 # SU2 8.5.0 without MPI and CGNS
 
-## Result of the trial, run 53317068373 (2027-01-02, commit `325c746f7`: head `428b347a2` plus the trial workflow only)
+## The recipe changed on 2 January 2027: SU2's Python tools are out
+
+The archives hold the five programs and the licence texts (`share/licenses`), and no Python file. The source archive holds what the build
+reads and the recipe (`CFD-Workbench/build.sh`). `build.sh` takes three lines out of its working copy of SU2's `meson.build`: the Python
+tools, the unit tests and their library ([why, and the licence side](../../../tools/su2-release/LICENCE-REVIEW.md)).
+
+So the archives change. Their pins are `null` until the trial of this recipe (`rehearsal/su2-omp-7`) gives them; `release.py make` refuses until then.
+The pins of `SU2_CFD` stay those below: no compiled file, option or flag changed, and the trial refuses another program.
+The pin of the source archive comes from `release.py` on the laptop; the trial compares it.
+
+## Result of the earlier trial, run 53317068373 (2027-01-02, commit `325c746f7`: head `428b347a2` plus the trial workflow only)
 
 Green on `ubuntu-24.04` (image 20261129.29.1) and `ubuntu-24.04-arm` (image 20261213.212.1). The trial kept no file.
 
@@ -32,8 +42,7 @@ Green on `ubuntu-24.04` (image 20261129.29.1) and `ubuntu-24.04-arm` (image 2026
 - Scan of the files of the set with general patterns: no finding. The private words were not looked for.
 - The source archive was `f46a0d12f6daef339432b7b347e177f024b25eaa3e25447fafd63451e55c9b14` (not a pin).
 
-The two archive and two `SU2_CFD` hashes are the pins in `tools/su2-release/pins-omp.json`; `release.py make` refuses
-any other.
+The two `SU2_CFD` hashes are still the pins in `tools/su2-release/pins-omp.json`. The archive hashes were; those archives held SU2's Python tools.
 
 **What this case does not show:** the speed of several threads on a real wing. The case is a small 2D section, 20
 iterations, well under one second, on machines with 4 processors; 8 threads are slower than 4 there. It also does not
@@ -42,7 +51,7 @@ show that a result is right on a finer mesh or a 3D case.
 ParMETIS may not be passed on ([licence review](../../../tools/su2-release/LICENCE-REVIEW.md)). This recipe leaves it out.
 
 - `build.sh`: the [proven recipe](../su2-build/build.sh) with `-Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false -Denable-cgns=false`, no Open MPI packages, a verbose log and another archive name. Same SU2 commit, compiler and package pins. Processor levels are those of the proven build, never `native`: `x86-64` (every x64 processor) and `armv8-a`. No product case asks for a Tecplot file: `Su2CaseEmitter.cs:79` asks for `RESTART`, line 74 for CSV tables.
-- `check_absent.py`: `ldd` and the symbol table of all five programs, their link lines, the built libraries, the compiled files and headers.
+- `check_absent.py` (reads `source_exclude` in `pins-omp.json` for what may not be compiled): `ldd` and the symbol table of all five programs, their link lines, the built libraries, the compiled files and headers.
 - `settled.py`: the settled lift of the same case for threads and MPI ranks; result at the end of this page.
 - `smoke.py`: the same NACA0012 case with 1, 2, 4 and 8 threads (`-t`), each against the proven MPI lift 0.2997009949 within 0.01, with wall and processor seconds, peak memory and peak thread count.
 

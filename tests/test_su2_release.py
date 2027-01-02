@@ -179,7 +179,8 @@ class Su2Release(unittest.TestCase):
                      "archives": dict.fromkeys(ARCHIVES, hashlib.sha256(self.archive).hexdigest()),
                      "su2_cfd_sha256": dict.fromkeys(ARCHIVES, hashlib.sha256(b"program").hexdigest()),
                      "build_script": "build.sh", "build_script_sha256": hashlib.sha256(script).hexdigest()}
-        self.parts = [{"name": "sub", "how": "static", "licence": "x", "files": ["SU2_CFD"],
+        self.parts = [{"name": "sub", "how": "static", "licence": "x", "files": ["bin/SU2_CFD"],
+                       "source_files": [".gitmodules", "COPYING", "a.c", "ext/"],
                        "texts": [{"source": "ext/LICENSE"}, {"source": "a.c", "comment_with": "BSD"}]}]
 
     def words(self, text="zzprivatezz\n"):
@@ -191,8 +192,8 @@ class Su2Release(unittest.TestCase):
         """The hash of the unpacked source archive that these pins lead to."""
         blobs = release.Blobs()
         try:
-            files, markers = release.source_files(self.source, self.pins)
-            release.write_source(self.top / "probe.tar.gz", files, blobs, f"su2-{self.pins['version']}-source", markers)
+            files, added = release.source_files(self.source, self.pins, (self.top / "root" / "build.sh").read_bytes())
+            release.write_source(self.top / "probe.tar.gz", files, blobs, f"su2-{self.pins['version']}-source", added)
         finally:
             blobs.close()
         return hashlib.sha256(gzip.decompress((self.top / "probe.tar.gz").read_bytes())).hexdigest()
@@ -267,9 +268,45 @@ class Su2Release(unittest.TestCase):
         approval.write_bytes(b"granted\n")
         self.assertIn("parmetis-approval.txt", self.make(approval=approval))
 
-    def test_source_exclude_leaves_the_folder_out_and_says_so(self):
+    def without_ext(self):
         self.parts[0]["texts"] = [{"source": "a.c", "comment_with": "BSD"}]
+        self.parts[0]["source_files"] = [".gitmodules", "COPYING", "a.c"]
         self.pins["source_exclude"] = ["ext"]
+
+    def test_the_source_archive_holds_the_recipe_and_what_was_left_out(self):
+        self.without_ext()
+        self.make()
+        with tarfile.open(self.top / "out" / "su2-1-source.tar.gz") as tar:
+            inside = {n: tar.extractfile(f"su2-1-source/CFD-Workbench/{n}").read() for n in ("build.sh", "SOURCE-LEFT-OUT.txt")}
+        for name, data in inside.items():
+            self.assertEqual((self.top / "out" / name).read_bytes(), data)
+        self.assertIn(b"\next\n", inside["SOURCE-LEFT-OUT.txt"])
+
+    def test_every_file_of_the_source_archive_has_a_component(self):
+        self.parts[0]["source_files"].remove("a.c")
+        self.refused("no component: a.c")
+        self.parts[0]["source_files"] += ["a.c", "gone.c"]
+        self.refused("not there: gone.c")
+
+    def test_borrowed_code_in_the_source_archive_is_named(self):
+        for text in ("/* BSD terms */ // Based on http://stackoverflow.com/questions/1\n",
+                     "/* BSD terms */ /* this is based\n   on https://github.com/x/y. */\n",
+                     "/* BSD terms */ /* All functions are based on the\n  program X of Y. */\n",
+                     "/* BSD terms */ # based on the following code:\n"):
+            (self.source / "a.c").write_bytes(text.encode())
+            git(self.source, "commit", "-qam", "borrowed")
+            self.pins["commit"] = git(self.source, "rev-parse", "HEAD")
+            self.refused("borrowed code without its own component: a.c")
+        self.parts.append({**self.parts[0], "files": [], "borrowed": True, "source_files": ["a.c"]})
+        self.make("named")
+        self.parts.pop()
+        self.parts[0]["cites"] = ["a.c"]
+        self.make("cited")
+        self.parts[0]["cites"] = ["a.c", "b.c"]
+        self.refused("not there: b.c")
+
+    def test_source_exclude_leaves_the_folder_out_and_says_so(self):
+        self.without_ext()
         self.assertIn("SOURCE-LEFT-OUT.txt", self.make())
         with tarfile.open(self.top / "out" / "su2-1-source.tar.gz") as tar:
             self.assertNotIn("su2-1-source/ext/LICENSE", tar.getnames())
@@ -294,8 +331,7 @@ class Su2Release(unittest.TestCase):
         oid = git(self.source / "ext", "rev-parse", "HEAD")
         with tarfile.open(self.top / "out" / "su2-1-source.tar.gz") as tar:
             self.assertIn(f"su2-1-source/ext/{oid}", tar.getnames())
-        self.pins["source_exclude"] = ["ext"]
-        self.parts[0]["texts"] = [{"source": "a.c", "comment_with": "BSD"}]
+        self.without_ext()
         self.make("left")
         with tarfile.open(self.top / "left" / "su2-1-source.tar.gz") as tar:
             self.assertEqual([f"su2-1-source/ext/{oid}"], [n for n in tar.getnames() if "/ext/" in n])
@@ -402,7 +438,7 @@ class Su2Release(unittest.TestCase):
         self.pins["source_tar_sha256"] = self.tar_pin()
         self.preview()
         lines = (self.top / "receipt.txt").read_text().splitlines()
-        self.assertIn(f"{self.pins['source_tar_sha256']}  su2-1-source.tar (unpacked)", lines)
+        self.assertIn(f"{self.pins['source_tar_sha256']}  source.tar (unpacked)", lines)
         self.assertIn("# findings: 0", lines)
         self.assertIn(f"# commit: {git(self.top / 'root', 'rev-parse', 'HEAD')}", lines)
         built = (self.top / "pre" / "build.sh").read_bytes()
@@ -432,13 +468,13 @@ class Su2Release(unittest.TestCase):
         self.assertEqual([], found(program))
         self.assertRegex(" ".join(found({**program, "bin/new.py": b""})), "no component: bin/new.py")
         self.assertRegex(" ".join(found({**program, "share/x": b""})), "no component: .*share/x")
-        self.assertRegex(" ".join(found({**program, "share/bin/SU2_CFD": b""})), "no component: bin/SU2_CFD")
-        self.assertRegex(" ".join(found({})), "not installed: SU2_CFD")
-        part = {**self.parts[0], "files": ["SU2_CFD", "a.py", "own/"]}
+        self.assertRegex(" ".join(found({**program, "share/bin/SU2_CFD": b""})), "no component: share/bin/SU2_CFD")
+        self.assertRegex(" ".join(found({})), "not there: bin/SU2_CFD")
+        part = {**self.parts[0], "files": ["bin/SU2_CFD", "bin/a.py", "bin/own/"]}
         for name in ("bin/a.py", "bin/own/b.py"):
             files = {**program, "bin/a.py": b"", "bin/own/b.py": b"", name: b"# original source: http://stackoverflow.com/x\n"}
             self.assertRegex(" ".join(found(files, [part])), f"borrowed.*{name}")
-            borrowed = {"name": "x", "borrowed": True, "files": [name[4:]]}
+            borrowed = {"name": "x", "borrowed": True, "files": [name]}
             self.assertEqual([], found(files, [part, borrowed]))
         self.parts[0]["files"] = ["other"]
         self.refused("no component: bin/SU2_CFD")
@@ -455,7 +491,60 @@ class Su2Release(unittest.TestCase):
         workflow = (HERE.parents[1] / ".github" / "workflows" / "su2-release.yml").read_text(encoding="utf-8")
         build = workflow[workflow.index("\n  build:"):workflow.index("\n  offline:")]
         self.assertLess(build.index("release.py check"), build.index("upload-artifact"))
-        self.assertIn('test "$WANTED" = "$GITHUB_SHA"', workflow)
+
+    def test_terms_that_nobody_found_refuse_check_and_make(self):
+        for terms in ("terms not found", "Not found", "unknown", ""):
+            self.parts[0]["licence"] = terms
+            self.refused("terms not found: sub")
+            with self.assertRaisesRegex(release.Refusal, "terms not found: sub"):
+                release.check_built(self.archives, self.pins, self.parts)
+
+    def test_the_upload_is_compared_with_the_receipt_of_the_laptop(self):
+        self.pins["source_tar_sha256"] = self.tar_pin()
+        self.preview()
+        noted = (self.top / "receipt.txt").read_text()
+        commit = git(self.top / "root", "rev-parse", "HEAD")
+        folder = self.top / "set"
+        release.source_only(self.source, folder, self.pins, self.parts, release.private_words(None),
+                            root=self.top / "root", template=self.top / "RELEASE.md")
+        release.compare(folder, noted, self.pins, commit)
+        for name in ("SHA256SUMS", ARCHIVES[0]):  # the draft holds these too; the pins judge them
+            (folder / name).write_bytes(b"x")
+        release.compare(folder, noted.replace("\n", "\r\n"), self.pins, commit)
+        lines = noted.splitlines(keepends=True)
+        for n, line in enumerate(lines):
+            with self.assertRaises(release.Refusal, msg=line):
+                release.compare(folder, "".join(lines[:n] + lines[n + 1:]), self.pins, commit)
+            if line[0] != "#":
+                with self.assertRaises(release.Refusal, msg=line):
+                    release.compare(folder, noted.replace(line, "0" * 64 + line[64:]), self.pins, commit)
+        for wrong in ("", "zzprivatezz\n" + noted, noted + "0" * 64 + "  other.txt\n", noted + lines[-1]):
+            with self.assertRaises(release.Refusal) as caught:
+                release.compare(folder, wrong, self.pins, commit)
+            self.assertNotIn("zzprivatezz", str(caught.exception))
+        with self.assertRaisesRegex(release.Refusal, "another commit"):
+            release.compare(folder, noted, self.pins, "0" * 40)
+        (folder / "more.txt").write_bytes(b"")
+        with self.assertRaises(release.Refusal):
+            release.compare(folder, noted, self.pins, commit)
+
+    def test_the_receipt_can_hold_only_hashes_and_known_names(self):
+        commit, digest = "a" * 40, "b" * 64
+        good = release.receipt_lines("1", commit, digest, {"RELEASE.md": digest})
+        self.assertEqual(digest, release.read_receipt("\n".join(good))[1]["RELEASE.md"])
+        for name in ("zzprivatezz", "D:/folder/RELEASE.md", "RELEASE.md zzprivatezz"):
+            with self.assertRaises(release.Refusal):
+                release.receipt_lines("1", commit, digest, {name: digest})
+        with self.assertRaises(release.Refusal):
+            release.receipt_lines("zz private", commit, digest, {"RELEASE.md": digest})
+
+    def test_the_workflow_compares_with_the_receipt_before_any_upload_and_before_the_draft(self):
+        workflow = (HERE.parents[1] / ".github" / "workflows" / "su2-release.yml").read_text(encoding="utf-8")
+        self.assertIn("RECEIPT: ${{ inputs.receipt }}", workflow)
+        self.assertEqual(2, workflow.count("${{ inputs."))  # only in env, never inside a script
+        self.assertLess(workflow.index("release.py compare"), workflow.index("upload-artifact"))
+        draft = workflow[workflow.index("\n  draft:"):]
+        self.assertLess(draft.index("release.py compare"), draft.index("gh release create"))
 
     def test_preview_tells_only_file_and_count(self):
         self.pins["source_tar_sha256"] = self.tar_pin()
@@ -471,12 +560,35 @@ class Su2Release(unittest.TestCase):
         workflow = (HERE.parents[1] / ".github" / "workflows" / "su2-release.yml").read_text(encoding="utf-8")
         self.assertIn("if: needs.gate.outputs.pinned == 'true' && github.ref == 'refs/heads/main'", workflow)
 
-    def test_the_python_files_of_others_in_the_archives_are_named(self):
+    def test_no_python_tool_of_su2_is_published(self):
         components = json.loads((HERE / "components.json").read_text(encoding="utf-8"))
-        kept = " ".join(p["name"] for p in release.in_variant(components, "omp"))
-        for name in ("filelock.py", "switch.py", "bunch.py", "ordered_dict.py", "which.py", "redirect.py",
-                     "data.py", "filter_adjoint.py"):
-            self.assertIn(name, kept)
+        kept = release.in_variant(components, "omp")
+        installed = [name for part in kept for name in part.get("files", [])]
+        self.assertEqual(["bin/SU2_CFD", "bin/SU2_DEF", "bin/SU2_DOT", "bin/SU2_GEO", "bin/SU2_SOL"],
+                         sorted(n for n in installed if n.startswith("bin/")))
+        self.assertFalse([n for n in installed if n.endswith((".py", "/"))])
+        left_out = json.loads((HERE / "pins-omp.json").read_text(encoding="utf-8"))["source_exclude"]
+        for name in ("SU2_PY", "externals/FADO"):
+            self.assertIn(name, left_out)
+        named = " ".join(json.dumps(part) for part in kept)
+        for name in ("filelock", "switch.py", "bunch", "ordered_dict", "which.py", "redirect", "data.py", "FADO", "terms not found"):
+            self.assertNotIn(name, named)
+        self.assertIn("SU2_PY", (HERE / "RELEASE-omp.md").read_text(encoding="utf-8"))
+
+    def test_the_recipe_does_not_ask_for_what_was_left_out(self):
+        recipe = (HERE.parents[1] / "docs/proof/su2-build-omp/build.sh").read_text(encoding="utf-8")
+        for line in ("subdir('SU2_PY')", "subdir('UnitTests')",
+                     "catch2_dep = declare_dependency(include_directories: 'externals/catch2/')"):
+            self.assertEqual(1, recipe.count(f'"{line}"'), line)
+            self.assertIn(line, release.LEFT_OUT)
+        self.assertNotIn("FADO", recipe)
+        # the notices that lie in the archive name what is compiled in
+        notice = recipe[recipe.index("notice() {"):recipe.index("\npack() {")]
+        for part in json.loads((HERE / "components.json").read_text(encoding="utf-8")):
+            if part["how"].startswith("header code") and "omp" not in part.get("not_in", []):
+                self.assertIn(part["name"], notice)
+        workflow = (HERE.parents[1] / ".github" / "workflows" / "su2-release.yml").read_text(encoding="utf-8")
+        self.assertNotIn("externals/FADO", workflow)
 
     def test_no_source_archive_without_its_pin(self):
         with self.assertRaisesRegex(release.Refusal, "not pinned: source_tar_sha256"):
@@ -516,10 +628,15 @@ class Su2Release(unittest.TestCase):
         self.assertIn(b'export CXXFLAGS="$CFLAGS -I../source/SU2_CFD/src/interfaces"', recipe)
         self.assertFalse([p["name"] for p in kept if "CGNS" in p["name"]])
         self.assertEqual(set(pins["archives"]), set(pins["su2_cfd_sha256"]))
-        self.assertTrue(pins["proven_run"])
         self.assertRegex(pins.get("source_tar_sha256", ""), "^[0-9a-f]{64}$")
-        for digest in [*pins["archives"].values(), *pins["su2_cfd_sha256"].values()]:
-            self.assertRegex(digest or "", "^[0-9a-f]{64}$")
+        for digest in pins["su2_cfd_sha256"].values():
+            self.assertRegex(digest, "^[0-9a-f]{64}$")
+        # before its trial a recipe has no archive hashes and no proven run; make refuses then
+        if pins["proven_run"] is None:
+            self.assertEqual({None}, set(pins["archives"].values()))
+        else:
+            for digest in pins["archives"].values():
+                self.assertRegex(digest or "", "^[0-9a-f]{64}$")
         check = proof("check_absent")
         for folder in pins["source_exclude"]:
             self.assertTrue(check.bad_paths(f"../source/{folder}/a.h"), folder)

@@ -51,7 +51,7 @@ Asks for more than a notice: section 4 (if **we** change TecIO: tell users what 
 
 ## Shipped beside the programs
 
-FADO (`bin/FADO`, LGPL-3.0): its licence file is installed with it; the notices file repeats it.
+Nothing but the licence texts (`share/licenses`), since 2 January 2027. SU2's Python tools and FADO were there before.
 
 ## Not in the binaries
 
@@ -68,7 +68,7 @@ FADO (`bin/FADO`, LGPL-3.0): its licence file is installed with it; the notices 
 
 ## The source archive
 
-It holds every submodule, as ordered, also those not built. Their licence files travel inside it. `subprojects/CoolProp/externals/multicomplex` shows no licence file of its own: not sure that it may be passed on as source (`nlohmann-json` states MIT in its file headers). SU2 publishes the same tree as links, not as one archive.
+This part is about the older build with MPI (`pins.json`), which is not released. It holds every submodule, as ordered, also those not built. Their licence files travel inside it. `subprojects/CoolProp/externals/multicomplex` shows no licence file of its own: not sure that it may be passed on as source (`nlohmann-json` states MIT in its file headers). SU2 publishes the same tree as links, not as one archive.
 
 ## Open before anything is public
 
@@ -98,36 +98,45 @@ The older MPI build (`pins.json`) still holds HDF5 1.12.1. It is not released.
 
 `release.py --variant omp` leaves ParMETIS, METIS, GKlib, TecIO, CGNS and HDF5 out of the notices. The source archive leaves out `externals/metis`, `parmetis`, `tecio`, `cgns`, `codi`, `medi`, `opdi` and all of `subprojects/CoolProp`, `Mutationpp` and `MLPCpp`, none of which these programs compile (`SOURCE-LEFT-OUT.txt` says so; `source_exclude` in `pins-omp.json`). Is the corresponding source still whole under the LGPL? By the text ("all the source code for all modules it contains", LGPL 2.1 section 6), yes: none of these is compiled into these programs, and the proof run checks the compiled files and headers for them. SU2 built with CoolProp or another left-out part would need it from its own project. Trial run 53317068373 built from this archive with the network cut and got the same bytes.
 
-## Every file that the archives install (2 January 2027)
+## SU2's Python tools are left out (2 January 2027)
 
-`components.json` names each installed file. `release.py check` walks over an archive and refuses a file without a component, and
-a file that cites Stack Overflow, ActiveState, PyPI, a cookbook or an "original source" without a component of its own.
-It runs before the upload and again in `make`. The marks find what a file says about itself; code borrowed without a word is
-not found. A search of the C++ and header files of SU2's own folders for such marks and for other copyright lines found no borrowed file.
+The product starts `SU2_CFD` only, which needs no Python. SU2's Python tools held code from nine other places. For one
+passage, in `data.py`, nobody could find any terms; two files held code under CC BY-SA 3.0. So neither the archives nor the source
+archive holds `SU2_PY` or FADO any more. `SOURCE-LEFT-OUT.txt` and `RELEASE.md` say so and point to SU2's own release.
+Also left out of the source archive, since the build reads nothing of them: SU2's test cases, unit tests, documents, IDE and
+container files, `externals/autotools`, `utils` and `catch2`, and the tests, benchmarks and documents of Eigen and Meson.
 
-| Installed file | Origin | Terms |
+SU2's `meson.build` asks for three of these parts. `build.sh` takes the three lines out of its working copy, in both builds, and stops
+when one of them is not there exactly once.
+
+### Is the source still whole under the LGPL 2.1? (for the Security lens; an agent's reading, not legal advice)
+
+1. Section 4 lets us give out the programs with "the complete corresponding machine-readable source code" from the same place. The source archive is in the same release.
+2. Section 0: that is "all the source code for all modules it contains". Every file that the compiler reads for the five programs is in it, system headers of Ubuntu aside: the trial builds from it with the network cut and compares the bytes, and `check_absent.py` refuses a compiled file or header from a left-out folder.
+3. "plus any associated interface definition files": the headers of SU2, Eigen, CLI11 and MEL are in it. The interface files of the Python wrapper (`SU2_PY/pySU2/*.i`) belong to a module that these programs do not contain (`enable-pywrapper` is off).
+4. "plus the scripts used to control compilation and installation of the library": SU2's Meson files and scripts, Meson, Ninja, and our `build.sh`, which configures, installs and packs, are in it. `SU2_PY/meson.build` only installs Python files, which we do not install.
+5. Section 2 asks for a notice on changed files. We pass on no changed file: `meson.build` is as SU2 wrote it, and the recipe that drops the three lines says so, as do `SOURCE-LEFT-OUT.txt` and `RELEASE.md`.
+
+## Every file of the archives and of the source archive
+
+`components.json` names each installed file and each file or folder of the source archive. `release.py` refuses a file without a
+component, a name that matches nothing, a component whose terms are empty, unknown or "not found", and a file that says it comes from
+elsewhere (Stack Overflow, ActiveState, PyPI, a cookbook, "original source", "based on" a page or program, "inspired by the following")
+unless a component names that file as borrowed or lists it under `cites`. A file under `cites` was read: it gives a link or a paper for a
+reason or a method. The marks find what a file says about itself; code borrowed without a word is not found.
+
+| Borrowed part that stays | Where | Terms |
 |---|---|---|
-| `bunch.py`, `ordered_bunch.py` | bunch 1.0.1, David Schoonover (<https://pypi.org/project/bunch/>) | MIT: the page and `LICENSE.txt` in the package |
-| `ordered_dict.py` | ActiveState recipe 576693, Raymond Hettinger | MIT: [the recipe's licence file](https://github.com/ActiveState/code/blob/master/recipes/Python/576693_Ordered_Dictionary_for_Py24/LICENSE.md) |
-| `switch.py` | ActiveState recipe 410692, Brian Beck | PSF: [the recipe's licence file](https://github.com/ActiveState/code/blob/master/recipes/Python/410692_Readable_switch_constructiwithout_lambdor/LICENSE.md) |
-| `which.py` | Stack Overflow [answer 377028](https://stackoverflow.com/a/377028), Jay and editors | CC BY-SA 3.0 |
-| `redirect.py`, class `output` | Stack Overflow [answer 6796752](https://stackoverflow.com/a/6796752), Rob Cowie | CC BY-SA 3.0 |
-| `filter_adjoint.py`, function `window` | SciPy Cookbook, SignalSmooth | BSD-3-Clause by [the cookbook's repository](https://github.com/scipy/scipy-cookbook/blob/main/LICENSE.txt); of the old wiki page: not found |
-| `data.py`, a passage that is commented out | nadiana.com, a comment under "python pickle insecure" | **not found**: the page does not answer, and the Internet Archive was offline that day |
-| `filelock.py` | Evan Fosmark | BSD by SU2's header; no variant named |
+| Gauss-Jacobi quadrature, John Burkardt | compiled in | LGPL, any version: his letter stands in the file |
+| Matrix product after `how-to-optimize-gemm` | compiled in, `blas_structure.cpp` | SU2 states LGPL for the file. **The page it cites carries "Copyright by Prof. Robert van de Geijn" and no licence** |
+| `split` in `CLI11.hpp` | compiled in | CLI11 states BSD-3 for the file; the answer it follows ([236803](https://stackoverflow.com/a/236803), Evan Teran) is CC BY-SA |
+| Reduction of large angles in Eigen | compiled in | Eigen states MPL-2.0; "inspired by" an answer ([30465751](https://stackoverflow.com/a/30465751), njuffa) under CC BY-SA |
+| `MyZipFile` in `meson_scripts/init.py` | source archive only, a build script | CC BY-SA 4.0: [answer 54748564](https://stackoverflow.com/a/54748564), an0o0nym |
+| getopt, emhash, rapidhash in Ninja; one file of Meson | source archive only | public domain; MIT; BSD-2-Clause; all-permissive |
 
-The licence of the two answers is the `content_license` of their revisions in the Stack Exchange API. `which.py` holds a line (`strip('"')`)
-that came with revision 6 of 12 December 2012, under 3.0. Later revisions of that answer are under 4.0; SU2's file is from January 2014.
+**Open for the Security lens:** the second row. It is in every build of SU2, so leaving it out is not possible without a change to SU2. Compared
+with `src/MMult_4x4_15.c` of that page, SU2's file shares three one-line macros, two block sizes and the way of splitting the product into
+blocks, and none of the packing or vector code ([note](licences/gemm-origin.txt)).
 
-**What CC BY-SA means for us** (an agent's reading, not legal advice):
-
-- We may pass the code on. We must name the author, the work, the licence and the changes; `THIRD-PARTY-LICENSES.txt` now does.
-- Who adapts that code must offer the result under CC BY-SA. We change nothing, so nothing of ours falls under it.
-- SU2's header puts both whole files under the LGPL. CC BY-SA 3.0 does not allow that for the borrowed part. So the notices keep that part
-  under CC BY-SA. Creative Commons lists no other licence as compatible with CC BY-SA 3.0; the GPL version 3 is, for 4.0 only
-  (<https://creativecommons.org/share-your-work/licensing-considerations/compatible-licenses/>).
-
-**Are these files needed?** Not by the product: it starts `SU2_CFD` only, which needs no Python. They serve SU2's own scripts (`shape_optimization.py` and others).
-The recipe can delete every Python file after the install step without a change to SU2. The archives would then change: new pins and a new trial.
-`SU2_CFD` should stay the same. It would not end the duty: the source archive holds the same files, and SU2's build stops when a file
-that it installs is missing. So the notices are needed either way, and the archives were left as they are.
+The licences of the answers are the `content_license` in the Stack Exchange API, read on 2 January 2027. `THIRD-PARTY-LICENSES.txt` names
+author, work, licence and changes, as CC BY-SA asks. We change none of these files, so nothing of ours falls under it.

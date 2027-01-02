@@ -270,7 +270,9 @@ Only the fixed setup smoke may start SU2 then. Amendment 2's Security verdict co
 
 The app ships no SU2 source or binaries. Ruling 468 D1–D2 covers the builds of the proven run. That run is now
 [53317068373](https://github.com/timianmalloo/CFD-Workbench/actions/runs/53317068373): the recipe leaves CGNS and
-HDF5 out, and its archive and `SU2_CFD` hashes are pinned in `tools/su2-release/pins-omp.json`.
+HDF5 out. Since then the recipe also leaves out SU2's Python tools, which the app never starts. The archives hold the five SU2
+programs and the licence texts, and no Python file. The programs are the same; their `SU2_CFD` hashes stay pinned in
+`tools/su2-release/pins-omp.json`. The archives need a new trial, whose hashes are pinned there before any draft.
 Tell the person who authorised publication before each later release.
 
 - Publish one Linux archive per processor matching the proof SHA-256. In the same release include
@@ -278,7 +280,7 @@ Tell the person who authorised publication before each later release.
   for every linked component and a statement of our changes, even if none.
 - The [draft release](../../tools/su2-release/RELEASE-omp.md) lists omissions in `SOURCE-LEFT-OUT.txt`.
   Security must check that the source is complete for these builds without METIS, ParMETIS, TecIO, CGNS (with
-  HDF5) and the submodules that are not compiled. Do not distribute ParMETIS.
+  HDF5), SU2's Python tools, its tests and the submodules that are not compiled. Do not distribute ParMETIS.
 - Scan every release file for private names. Keep the release in draft until the scan passes and
   Security clears supply and licence under its veto. Publish, then send the link to the person in the same hour.
 - Only setup may download the matching archive, only with the installing person's explicit consent.
@@ -310,7 +312,7 @@ and lift at iteration 20 within 0.01 of both 0.307738 (SU2) and 0.299701 (our MP
 
 **Verified in both job logs of run 53317068373** ([proof page](../proof/su2-build-omp/README.md)). Both
 processors passed. No MPI, METIS, ParMETIS, TecIO, CGNS or HDF5 appeared in the five programs. Two builds per
-processor, and a build from the source archive with the network cut, produced byte-identical archives: x86_64
+processor, and a build from the source archive with the network cut, produced byte-identical archives (still with the Python tools): x86_64
 `f2d23bbae613e14400313a75c2eed2f9eed2b59aef81ba144d39bdcaec2170b5`, aarch64
 `d4e223e058b2adac7d737c89bc73b6b66a0750185bb541437c8421683eb97fda`.
 At 1, 2, 4 and 8 threads both machines gave lift 0.3065, 0.3068, 0.3074 and 0.3072 respectively.

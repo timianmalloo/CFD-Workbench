@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T19:29:41Z",
+  "generated": "2027-01-02T20:21:33Z",
   "audit": [
     {
       "actor": null,
@@ -64459,6 +64459,28 @@ window.AUDIT_DATA = {
       "done_when": "Tests green with TMP inside and outside the checkout, walk complete, check-docs green, committed",
       "tier": "T1",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MBC1139KEECG5FBN1ZAFYDRJ",
+      "shortname": "su2-no-python-tools",
+      "datetime": "2027-01-02T20:21:33Z",
+      "session": "su2-release4",
+      "prompt": "Coordinator: publish no Python tool of SU2; source of the programs and the recipe only; receipt as the input of the release workflow.",
+      "summary": "The SU2 archives hold the five programs and the licence texts, no Python file. The source archive holds what the build reads and the recipe; SU2_PY, FADO, tests and documents are out, and the recipe drops three lines of SU2's meson.build. Every installed file and every file of the source archive has a component; unknown terms refuse. The workflow compares what it uploads with the receipt of the laptop's preview. Archive pins are null until the trial rehearsal/su2-omp-7; the SU2_CFD pins stay. Open for Security: the matrix product in blas_structure.cpp cites a page that carries no licence.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A release recipe without SU2's Python tools, ready for its trial",
+      "done_when": "Tests green, walk complete over both archives, rehearsal commit ready",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2027-01-02T19:40:50Z",
+      "duration_seconds": 2443.0
     }
   ],
   "changes": [

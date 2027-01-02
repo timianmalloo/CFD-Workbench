@@ -1,0 +1,7 @@
+Common/src/linear_algebra/blas_structure.cpp of SU2 says of its matrix product: "This implementation is based on
+https://github.com/flame/how-to-optimize-gemm."
+
+That page says: "Copyright by Prof. Robert van de Geijn", adapted to GitHub by Jianyu Huang. It carries no licence
+(looked up 2 January 2027). Compared with its file src/MMult_4x4_15.c: SU2's file has the same three one-line macros for
+the element of a matrix, two of the same block sizes and the same way of splitting the product into blocks. It has none of
+the packing or vector code. SU2 publishes the file under the GNU LGPL 2.1 or later. We changed nothing in it.

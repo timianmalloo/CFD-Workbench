@@ -24,8 +24,8 @@ Run in the repository, in Git bash.
 ## Before the draft can exist
 
 - The workflow file is on main: GitHub starts a `workflow_dispatch` workflow only from there.
-- The pins in `tools/su2-release/pins-omp.json` are those of trial run 53317068373. Then the draft:
-  the command under "Exactly the scanned commit" below. A build that differs from a pin is refused before its upload. A change of `build.sh`
+- The pins in `tools/su2-release/pins-omp.json` are those of the trial run that `proven_run` names. While it is `null`, the recipe
+  waits for its trial and `make` refuses. Then the draft: the command under "Exactly the scanned commit" below. A build that differs from a pin is refused before its upload. A change of `build.sh`
   or of the pinned packages needs a new trial first.
 
 ## Before the workflow is started: the scan of the source, before any upload
@@ -37,21 +37,28 @@ So the source and the texts are scanned on the laptop first. Python 3.15 and git
 ```
 git init -q SRC && git -C SRC fetch -q --depth 1 https://github.com/su2code/SU2.git 12eb826f049ef7f67df974dfcb44cf36ee07c0f8
 git -C SRC -c core.longpaths=true checkout -q --detach FETCH_HEAD
-git -C SRC -c core.longpaths=true submodule update --init externals/FADO externals/eigen externals/mel externals/meson externals/ninja
+git -C SRC -c core.longpaths=true submodule update --init externals/eigen externals/mel externals/meson externals/ninja
 py -3.15 -I tools/su2-release/release.py preview --variant omp --source SRC --out OUT --words LIST --receipt PRE-RECEIPT
 ```
 
 ### Exactly the scanned commit
 
 `PRE-RECEIPT` names the commit of this repository that was scanned; `preview` refuses a checkout with changes. **Exactly
-this commit is dispatched.** Main must stand on it: the workflow refuses to run when its own commit is another one. If main has
+this commit is dispatched,** with the receipt itself as the input. The workflow makes the texts and the source archive again and
+compares each with its hash in the receipt, and its own commit with the one there, before its first upload and again before
+the draft. A missing, other or extra line refuses. Main must stand on that commit. If main has
 moved, scan again at the new commit.
 
 ```
 COMMIT=$(sed -n 's/^# commit: //p' PRE-RECEIPT)
-gh workflow run su2-release.yml --ref main -f commit="$COMMIT"
+gh workflow run su2-release.yml --ref main -f receipt="$(cat PRE-RECEIPT)"
 gh run view RUN --json headSha --jq .headSha   # must print COMMIT
 ```
+
+**What this proves, and what not.** It proves that what is uploaded is what the receipt names. It does not prove that the scan
+ran: anybody can write hashes into a file. That the scan ran with `LIST` is the act of the Coordinator, who runs the command
+above and sends its receipt. The input of a run is public. The receipt holds the fixed words, a date, the commit, hashes and
+file names from a fixed list; `preview` cannot write another line. So send the file that `preview` wrote and no other text.
 
 **Do not start the workflow while `PRE-RECEIPT` is missing.** The command refuses another source than the pinned one
 (the hash of the tar inside the archive), and tells only file names and counts. The binaries are not in this scan:
@@ -79,7 +86,7 @@ the artifacts for a day.
    `git fetch origin && git show origin/main:docs/adr/0014-openfoam-wsl2-windows-nvidia.md | grep -n "Amendment 3"`
 2. **The archives and programs equal the pinned hashes.**
    `gh release download TAG -D .tmp-draft && (cd .tmp-draft && sha256sum *omp*.tar.gz) && grep -A6 -E '"(archives|su2_cfd_sha256)"' tools/su2-release/pins-omp.json`
-3. **The offline source build is green on both processors, and what the source archive leaves out is named.**
+3. **The offline source build is green on both processors, and what the source archive leaves out is named (SU2's Python tools too).**
    `gh run view RUN --log | grep "OFFLINE:"` (two lines), then `cat .tmp-draft/SOURCE-LEFT-OUT.txt`
 4. **The scan with the private words is green on every file of the downloaded draft.** The workflow scanned with
    general patterns only.

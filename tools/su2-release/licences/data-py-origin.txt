@@ -1,6 +1,0 @@
-SU2_PY/SU2/io/data.py (installed as bin/SU2/io/data.py) holds a passage "Safe UnPickle" that says:
-
-    original source from http://nadiana.com/python-pickle-insecure#comment-144
-
-Terms of that passage: not found. The page no longer answers (2 January 2027) and the passage names no licence.
-The whole passage is commented out: none of it runs. The rest of the file is SU2's, under the GNU LGPL 2.1 or later.
