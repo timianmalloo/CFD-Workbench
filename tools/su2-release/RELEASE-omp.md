@@ -27,6 +27,10 @@ SU2 is free software under the GNU Lesser General Public License, version 2.1 or
 
 The source of these programs, with its submodules except the folders named in `SOURCE-LEFT-OUT.txt`, is `su2-8.5.0-source.tar.gz`. We changed no source file in it; each submodule folder also holds an empty file named after its commit, which tells SU2's own scripts not to download it. `build.sh` is the script that built the archives; `packages.txt` lists the Ubuntu packages that it pins.
 
+## A known fault of SU2 8.5.0
+
+Without CGNS, `SU2_CFD/src/interfaces/fsi/CFlowTractionInterface.cpp` does not find one header: its include path is one folder short and was resolved by an include directory of CGNS. `build.sh` adds the include directory `SU2_CFD/src/interfaces` (in `CXXFLAGS`) and changes no source file. If you build the source another way, add it too.
+
 ## Build it again
 
 On Ubuntu 24.04, with `build.sh` and the source archive in one folder:

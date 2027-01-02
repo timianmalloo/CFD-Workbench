@@ -320,6 +320,8 @@ class Su2Release(unittest.TestCase):
         self.assertEqual(pins["build_script_sha256"], hashlib.sha256(recipe).hexdigest())
         self.assertNotIn(b"-Dwith-mpi=enabled", recipe)
         self.assertIn(b"-Denable-cgns=false", recipe)
+        # SU2 8.5.0 needs an include directory three steps under the root without CGNS; relative, never $work
+        self.assertIn(b'export CXXFLAGS="$CFLAGS -I../source/SU2_CFD/src/interfaces"', recipe)
         self.assertFalse([p["name"] for p in kept if "CGNS" in p["name"]])
         self.assertEqual(set(pins["archives"]), set(pins["su2_cfd_sha256"]))
         check = proof("check_absent")

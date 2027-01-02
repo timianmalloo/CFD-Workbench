@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T14:18:47Z",
+  "generated": "2027-01-02T15:18:35Z",
   "audit": [
     {
       "actor": null,
@@ -64344,6 +64344,25 @@ window.AUDIT_DATA = {
       "done_when": "tests green, YAML parsed, committed",
       "started_at": "2027-01-02T14:03:35Z",
       "duration_seconds": 912.0
+    },
+    {
+      "id": "al-01MBBFPBEPP79M01E271547XAV",
+      "shortname": "su2-cgns-include",
+      "datetime": "2027-01-02T15:18:35Z",
+      "session": "su2-release2",
+      "prompt": "Coordinator: trial 53314250636 failed to compile without CGNS (CInterpolator.hpp include); mend in the recipe without changing SU2 source, find siblings, name the fault.",
+      "summary": "CXXFLAGS adds -I../source/SU2_CFD/src/interfaces; one such fault only; compile not yet proven",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "SU2 8.5.0 compiles without CGNS from the unchanged source",
+      "done_when": "recipe adds the include directory, siblings checked, tests green, committed",
+      "started_at": "2027-01-02T15:17:32Z",
+      "duration_seconds": 63.0
     }
   ],
   "changes": [

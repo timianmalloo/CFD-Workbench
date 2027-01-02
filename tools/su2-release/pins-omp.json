@@ -3,7 +3,7 @@
   "commit": "12eb826f049ef7f67df974dfcb44cf36ee07c0f8",
   "proven_run": null,
   "build_script": "docs/proof/su2-build-omp/build.sh",
-  "build_script_sha256": "b2a95adba26a1ecd06ca2ae4a080a01175d3ac719c1c512795c076555570f860",
+  "build_script_sha256": "ea7d08968123c0b0b871a230ae4513cfeb008221d10f87779d1105fdda477c4d",
   "archives": {
     "su2-8.5.0-omp-x86_64.tar.gz": null,
     "su2-8.5.0-omp-aarch64.tar.gz": null

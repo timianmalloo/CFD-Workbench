@@ -23,6 +23,8 @@ ParMETIS may not be passed on ([licence review](../../../tools/su2-release/LICEN
 
 The workflow `.github/workflows/su2-release.yml` is started by hand. It writes and scans the source archive (general patterns only; the private words are scanned on the laptop, on the draft), builds from the SU2 repositories, checks, builds again from the source archive with the network cut, compares the bytes, and writes a draft release once the hashes are pinned ([checks before publishing](before-publishing.md)).
 
+Run 53314250636 failed to compile without CGNS: SU2 8.5.0 has one include path (`CFlowTractionInterface.cpp:34`) that only resolved through a CGNS include directory. The recipe adds `-I../source/SU2_CFD/src/interfaces`; no other relative include of SU2 has this fault (the four others are guarded by `HAVE_MLPCPP`). No upstream issue was found by a search of `su2code/SU2`.
+
 Run 53298703084 built the recipe **with CGNS** on both processors, twice each with equal bytes (x86_64 archive `211c6f0702eee70766b5793ebee8008f276d52ce58e21be6704e891179ef51bc`, aarch64 `22137d1e66549d0bd34b7d87e6b8088847b64511037ddaa31522b7aa26e9cad2`). The recipe has changed since, so these hashes are history and not pins. The changed recipe has not run.
 
 ## Input for Amendment 3: what says MPI or ranks

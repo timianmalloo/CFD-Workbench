@@ -105,7 +105,11 @@ unpack() {
 setup() {
   export CC=/usr/bin/gcc-13 CXX=/usr/bin/g++-13
   export CFLAGS="-ffile-prefix-map=$work=. -fdebug-prefix-map=$work=. -fmacro-prefix-map=$work=."
-  export CXXFLAGS="$CFLAGS"
+  # Known fault of SU2 8.5.0 without CGNS: SU2_CFD/src/interfaces/fsi/CFlowTractionInterface.cpp:34 includes
+  # ../../../Common/include/... , one folder short from where it lies, and was found only through an include
+  # directory of CGNS. This one also lies three folders under the root. Relative to the build folder, so no path of
+  # this machine reaches the programs. The source is not changed.
+  export CXXFLAGS="$CFLAGS -I../source/SU2_CFD/src/interfaces"
   (cd "$work/source" && ./meson.py setup "$work/build" -Dwith-mpi=disabled -Dwith-omp=true -Denable-tecio=false -Denable-cgns=false -Dcpu-arch="$cpu" --prefix="$PREFIX") || return $?
   python3 -c 'import json,sys; o={x["name"]: x["value"] for x in json.load(open(sys.argv[1]))}; want={"with-mpi": "disabled", "with-omp": True, "enable-tecio": False, "enable-cgns": False, "cpu-arch": sys.argv[2]}; got={k: o[k] for k in want}; print("OPTIONS:", got); sys.exit(got != want)' "$work/build/meson-info/intro-buildoptions.json" "$cpu" || return $?
 }
