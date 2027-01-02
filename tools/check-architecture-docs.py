@@ -52,7 +52,7 @@ COMMENT_LINE_RE = re.compile(r"^\s*(?:///|//|/\*|\*(?:\s|$)|#|<!--)")
 DECL_LINE_RE = re.compile(
     r"^\s*(?:\[[^\]]*\]\s*)*"
     r"(?:(?:public|internal|protected|private|static|sealed|abstract|partial|readonly|ref|file|unsafe|new|extern)\s+)*"
-    r"(?:class|record(?:\s+(?:class|struct))?|interface|struct|enum|delegate|namespace)\b"
+    r"(?:class|record(?:\s+(?:class|struct))?|interface|struct|enum|delegate|namespace)\s+[A-Za-z_][A-Za-z0-9_.:<>]*"
 )
 
 
@@ -209,7 +209,7 @@ def check_table_lines(
                         f"ARCH-D {rel}:{rline}: symbol {symbol!r} not found at {cpath}:{cline}"
                     )
                     all_ok = False
-                elif COMMENT_LINE_RE.match(target_line):
+                elif not cpath.lower().endswith(".md") and COMMENT_LINE_RE.match(target_line):
                     errors.append(
                         f"ARCH-D {rel}:{rline}: comment-only line cannot support Verified claim: {cpath}:{cline}"
                     )
