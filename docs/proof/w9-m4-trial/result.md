@@ -12,7 +12,7 @@ links:
 review-by: "2027-04-01"
 summary: >-
   Both trials are failed. T1 opened the dictionary floors and the layers still
-  stay off the smooth wall. cfMesh is the next engine, and that trial is not started.
+  cover too little of the smooth wall as well. cfMesh is the next engine, and that trial is not started.
 ---
 
 # M4 trial result
