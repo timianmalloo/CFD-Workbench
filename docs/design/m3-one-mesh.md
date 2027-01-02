@@ -21,7 +21,7 @@ summary: "OpenFOAM stays the default. SU2 requires a qualified Linux build, an u
 
 # One wing mesh for both solvers
 
-**FR-377.** OpenFOAM stays the default. [Ruling 456](../notes/rulings.md#L3812) requires the same wing entries and guards. Hide SU2 and refuse requests wherever one is missing. [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) remains proposed.
+**FR-377.** OpenFOAM stays the default. Ruling 456 requires the same wing entries and guards. Hide SU2 and refuse requests wherever one is missing. [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) remains proposed.
 
 **Verified at 53944df01.** [SU2 is blocked](../../src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs#L321-L328). Fresh wing solves share MeshGate, stop and sealed records. None checks RAM. Only sweeps check disk.
 
@@ -42,10 +42,10 @@ summary: "OpenFOAM stays the default. SU2 requires a qualified Linux build, an u
 
 **Budget.** Show “Solve time unknown”. [Conversion](../proof/su2-wing-mesh/README.md#L277) took 444 s and 0.91 GB. [Eight ranks](../proof/su2-wing-run/README.md#L150) peaked at 31.5 GiB sampled, counting shared pages repeatedly. Allow 6.7 KiB/node provisionally. Check host and guest RAM and disk before start and again at exact node count before conversion. Pause if short or unknown.
 
-**Security proposal.** Of [six slices](m3-one-mesh-slices.md), only 1 and offline work in 2–3 have clearance.
+**Security verdict** at `f6036a2a8` — **PASS WITH CONDITIONS**. Security cleared the design of Amendment 2 and [slices 2–6](m3-one-mesh-slices.md) for coding. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 through the product during those slices. Slice 5 requires Security review of the code and live receipts from each architecture before either refusal can be lifted. Slice 6 offers SU2 only on architectures that passed slice 5.
 
 - **Install.** Pin Linux MPI archive and executable hashes for x64 and ARM64. Only root writes the install tree. Smoke-test one eight-rank solve per live distro.
-- **Each start.** Reject foreign folders and imported receipts. Rebuild wing.cfg from the local record. Match wing.su2 and any restart to recorded hashes.
+- **Each start.** Reject foreign folders and imported receipts. Rebuild wing.cfg from the trusted record in app data, never from the project file. Match wing.su2 and any restart to recorded hashes. Prevent the SU2 user from writing or replacing any of these inputs.
 - **Evidence.** Launcher hashes before and after cannot prove what stock SU2 read. Keep **mesh not proven**.
 - **Identity.** Provision an unprivileged SU2 user and retest staging and stop. OpenFOAM still risks root access. Mounted Windows files remain exposed.
 - **HOME.** Create a fresh private directory outside the case every time.
