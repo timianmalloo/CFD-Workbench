@@ -7,7 +7,7 @@ using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 namespace CfdWorkbench.Analysis.Tests;
 
 /// <summary>
-/// SetupFactStore (append-only JSONL, FileShare.Read | FileShare.Delete, interrupted recovery),
+/// SetupFactStore (append-only JSONL, reader/writer sharing, interrupted recovery),
 /// SolverSetupService orchestration, SolverSetupProjection (UI-ready view models for Wave 8C),
 /// and Labels.Solver* SETUP-04 copy lint compliance.
 /// </summary>
@@ -16,6 +16,12 @@ internal static class SolverSetupServiceTests
     internal static void Run()
     {
         Check("SolverSetup_FactStore_AppendReadAndInterruptedRecovery", FactStoreAppendAndRecovery);
+        Check("SolverSetup_FactStore_Reader_OpenWhileWriterHeld", FactStoreReaderWhileWriterHeld);
+        Check("SolverSetup_FactStore_Writer_OpenWhileReaderHeld", FactStoreWriterWhileReaderHeld);
+        Check("SolverSetup_FactStore_ReadAll_WholeTrailingLineIsAFact", FactStoreWholeTrailingLine);
+        Check("SolverSetup_FactStore_Append_AfterWholeTrailingLineStartsNewFact", FactStoreAppendAfterWholeTrailingLine);
+        Check("SolverSetup_FactStore_Append_AfterTornTrailingLineStartsNewFact", FactStoreAppendAfterTornTrailingLine);
+        Check("SolverSetup_FactStore_ReadAll_DamagedMiddleLineIsSkipped", FactStoreDamagedMiddleLine);
         Check("SolverSetup_Service_FlowProjectionAndLabelsLint", ServiceFlowAndProjection);
         Check("SolverSetup_LicenceMustBeShown_BeforeProjectionCanStartOrConsentAccepted", LicenceMustBeShownBeforeAccept);
         Check("SolverSetup_ExistingQualifiedWslDistro_IgnoresUnrelatedRebootPending_AndAutoVerifiesReadOnly", ExistingQualifiedWslDistroAutoVerifiesReadOnly);
@@ -37,7 +43,7 @@ internal static class SolverSetupServiceTests
                 "st-open", "sess-1", route.Id, route.Version, "wsl.enable", "c-1",
                 t0.AddSeconds(1), null, StepOutcome.Started, null, null, true, 0, null, null)));
 
-            // Concurrent read while file exists succeeds cleanly (FileShare.Read | FileShare.Delete).
+            // Concurrent read while file exists succeeds cleanly.
             var raw = store.ReadAll();
             Equal(2, raw.Count);
 
@@ -54,6 +60,72 @@ internal static class SolverSetupServiceTests
         {
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
+    }
+
+    private static void FactStoreReaderWhileWriterHeld() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        using var writer = new FileStream(store.FilePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        writer.Write("{\"kind\":"u8);
+        writer.Flush(flushToDisk: true);
+        Equal("first", store.ReadAll().Single().Survey!.FactId);
+    });
+
+    private static void FactStoreWriterWhileReaderHeld() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        using var reader = store.OpenRead();
+        store.Append(SurveyFact("second"));
+        Equal(2, store.ReadAll().Count);
+    });
+
+    private static void FactStoreWholeTrailingLine() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        File.AppendAllText(store.FilePath, SurveyLine("whole"));
+        Equal("first,whole", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
+    });
+
+    private static void FactStoreAppendAfterWholeTrailingLine() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        File.AppendAllText(store.FilePath, SurveyLine("whole"));
+        store.Append(SurveyFact("next"));
+        Equal("first,whole,next", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
+        Equal(3, File.ReadAllLines(store.FilePath).Length);
+    });
+
+    private static void FactStoreAppendAfterTornTrailingLine() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        string last = SurveyLine("torn");
+        File.AppendAllText(store.FilePath, last[..^2]);
+        Equal("first", store.ReadAll().Single().Survey!.FactId);
+        store.Append(SurveyFact("next"));
+        Equal("first,next", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
+        Equal(3, File.ReadAllLines(store.FilePath).Length);
+    });
+
+    private static void FactStoreDamagedMiddleLine() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        File.AppendAllText(store.FilePath, "not json\n");
+        store.Append(SurveyFact("after"));
+        Equal("first,after", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
+    });
+
+    private static string SurveyLine(string id) => System.Text.Json.JsonSerializer.Serialize(SurveyFact(id),
+        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+    private static SetupFactEnvelope SurveyFact(string id) => SetupFactEnvelope.ForSurvey(new HostSurveyFact(
+        id, DateTimeOffset.Parse("2026-11-23T12:00:00Z"), SetupOs.Windows, "Windows 11", 26100, SetupArch.X64,
+        150_000_000_000L, false, true, true, false, null, [], [], "Dell", false, false, 95));
+
+    private static void InFactStore(Action<SetupFactStore> check)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-factstore-" + Guid.NewGuid().ToString("N"));
+        try { check(new SetupFactStore(dir)); }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
 
     private static void ServiceFlowAndProjection()
