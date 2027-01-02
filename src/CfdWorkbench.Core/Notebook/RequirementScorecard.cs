@@ -58,6 +58,31 @@ public static class RequirementScorecard
     public const string VentilationNotice = "Cavitation screening (sheet, by -Cp_min); ventilation not modelled.";
     public const string WingOnlyNotice = "Wing-only L/D (fuselage, mast, and stabilizer unmodelled).";
 
+    public static bool IsSpeedObjectiveKey(string key) =>
+        key is "takeoff_speed" or "low_takeoff_speed" or "cruise_speed" or "glide_speed" or "top_speed" or "drop_speed";
+
+    public static bool IsStatedSpeedTag(FoilReqTag tag) =>
+        tag.Kind == "@stated" ||
+        (tag.Kind == "@inferred" && (tag.Rationale?.StartsWith(Studio.StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) ?? false));
+
+    public static (double SpeedKn, bool Stated)? PickSpeedObjective(FoilReqDocument req, params string[] keys)
+    {
+        (double SpeedKn, bool Stated)? rangeEnd = null;
+        (double SpeedKn, bool Stated)? fallback = null;
+        foreach (string key in keys)
+        {
+            foreach (var obj in req.Objectives)
+            {
+                if (!string.Equals(obj.Key, key, StringComparison.Ordinal) || obj.IsUnknown || obj.Quantity is not { } qty) continue;
+                if (!qty.TryToKnots(out double kn) || kn <= 0.0) continue;
+                if (obj.Tag.Kind == "@stated") return (kn, true);
+                if (IsStatedSpeedTag(obj.Tag)) rangeEnd ??= (kn, true);
+                else fallback ??= (kn, false);
+            }
+        }
+        return rangeEnd ?? fallback;
+    }
+
     public static RequirementScorecardResult Evaluate(
         FoilReqDocument req,
         string reqVersionId,
@@ -127,9 +152,7 @@ public static class RequirementScorecard
             string status = needed > FoilReqValidator.PhysicsTensionClLimit ? "Tradeoff"
                 : takeoffOp.UnavailableReason is not null ? "Unavailable"
                 : needed is null ? NotAssessed : "Pass";
-            bool takeoffSpeedAssumed = takeoffOp.SpeedAssumed ||
-                !req.Objectives.Any(o => o.Key is "takeoff_speed" or "low_takeoff_speed" && o.Quantity is not null &&
-                    (o.Tag.Kind == "@stated" || (o.Tag.Kind == "@inferred" && (o.Tag.Rationale?.StartsWith(Studio.StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) ?? false))));
+            bool takeoffSpeedAssumed = takeoffOp.SpeedAssumed || PickSpeedObjective(req, "takeoff_speed", "low_takeoff_speed")?.Stated != true;
             string[] assumed =
             [
                 .. req.Rider.Find("mass") is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "the rider mass" } : [],

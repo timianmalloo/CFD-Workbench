@@ -367,31 +367,11 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
 
     private sealed record OpSpec(string OpId, double SpeedKn, double SpeedMps, bool Assumed);
 
-    private static bool IsStatedSpeedTag(FoilReqTag tag) =>
-        tag.Kind == "@stated" ||
-        (tag.Kind == "@inferred" && (tag.Rationale?.StartsWith(CfdWorkbench.Core.Studio.StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) ?? false));
-
-    private static (double SpeedKn, bool Stated)? PickSpeedObjective(FoilReqDocument req, params string[] keys)
-    {
-        (double SpeedKn, bool Stated)? fallback = null;
-        foreach (string key in keys)
-        {
-            foreach (var obj in req.Objectives)
-            {
-                if (!string.Equals(obj.Key, key, StringComparison.Ordinal) || obj.IsUnknown || obj.Quantity is not { } qty) continue;
-                if (!qty.TryToKnots(out double kn) || kn <= 0.0) continue;
-                if (IsStatedSpeedTag(obj.Tag)) return (kn, true);
-                fallback ??= (kn, false);
-            }
-        }
-        return fallback;
-    }
-
     private static List<OpSpec> BuildOperatingPoints(FoilReqDocument req)
     {
-        var toPick = PickSpeedObjective(req, "takeoff_speed", "low_takeoff_speed");
-        var glidePick = PickSpeedObjective(req, "cruise_speed", "glide_speed");
-        var dropPick = PickSpeedObjective(req, "top_speed", "drop_speed");
+        var toPick = RequirementScorecard.PickSpeedObjective(req, "takeoff_speed", "low_takeoff_speed");
+        var glidePick = RequirementScorecard.PickSpeedObjective(req, "cruise_speed", "glide_speed");
+        var dropPick = RequirementScorecard.PickSpeedObjective(req, "top_speed", "drop_speed");
 
         bool toStated = toPick?.Stated == true;
         bool glideStated = glidePick?.Stated == true;

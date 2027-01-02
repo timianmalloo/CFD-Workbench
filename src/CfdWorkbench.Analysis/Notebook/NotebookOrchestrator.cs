@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -97,7 +96,9 @@ public sealed class NotebookOrchestrator
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(userBriefText))
-            return Task.FromResult(EmptyPromptBlocked());
+            return Task.FromResult(BlockedPreview(EmptyPromptCode, "Enter a riding brief or refinement prompt before sending."));
+        try { _ = StudioBriefExtractor.ReadWingWater(userBriefText); }
+        catch (ContractError error) { return Task.FromResult(BlockedPreview(error.Code, error.Reason ?? error.Message)); }
 
         return PrepareRequestAsync(BuildDecompRequest(userBriefText, existingSession), redaction, useFastModel, ct);
     }
@@ -137,7 +138,15 @@ public sealed class NotebookOrchestrator
         }
 
         var existing = authoringSession?.ReadNotebookSession();
-        var doc = ReconcileDecompBrief(decomp.Document, rawUserPromptForTurn, existing);
+        FoilReqDocument doc;
+        try { doc = ReconcileDecompBrief(decomp.Document, rawUserPromptForTurn, existing); }
+        catch (ContractError error)
+        {
+            authoringSession?.RecordNotebookEvent("notebook.decomp", error.Code, sw.Elapsed.TotalMilliseconds,
+                new NotebookTelemetry("notebook.decomp", ModelId: prepared.ResolvedModelId, PayloadBytes: prepared.Payload.PromptUtf8Bytes,
+                    Valid: false, Code: error.Code));
+            return new NotebookDecompOutcome(false, error.Code, error.Reason ?? error.Message, null, null, null, null, exec);
+        }
         var docValidation = ReferenceEquals(doc, decomp.Document) ? decomp.Validation : FoilReqValidator.Validate(doc);
         if (docValidation.HasBlockingError)
         {
@@ -522,105 +531,39 @@ public sealed class NotebookOrchestrator
     {
         if (string.IsNullOrWhiteSpace(rawUserPrompt)) return doc;
         var read = WingRequestReader.ReadRest(rawUserPrompt);
-        double[] statedKnots = [.. read.Speeds.Where(s => s.Stated).Select(s => s.SpeedKn)];
-        bool MatchesStated(double kn) => statedKnots.Any(s => Math.Abs(s - kn) < 0.05);
+        FoilReqDocument? priorDoc = existing?.Requirements is { Count: > 0 } priorReqs
+            ? FoilReqParser.Parse(NotebookRecords.JoinChunks(priorReqs[^1].DslLines)).Document
+            : null;
 
-        static bool IsSpeedObjectiveKey(string key) =>
-            key is "takeoff_speed" or "low_takeoff_speed" or "cruise_speed" or "glide_speed" or "top_speed" or "drop_speed";
+        var stated = new FoilReqTag("@stated");
+        var (statedKind, statedTempC, _) = StudioBriefExtractor.ReadWingWater(rawUserPrompt);
+        var water = doc.Water;
+        water = statedKind is not null
+            ? water with { Kind = statedKind, KindTag = stated }
+            : priorDoc?.Water is { KindTag.Kind: "@stated" } priorKind
+                ? water with { Kind = priorKind.Kind, KindTag = priorKind.KindTag }
+                : water with { Kind = "salt", KindTag = new FoilReqTag(FoilReqTag.Defaulted, water.KindTag.Kind == FoilReqTag.Defaulted ? water.KindTag.Rationale : null) };
+        water = statedTempC is { } tempC
+            ? water with { Temp = new FoilReqQty(tempC, "C"), TempTag = stated }
+            : priorDoc?.Water is { TempTag.Kind: "@stated" } priorTemp
+                ? water with { Temp = priorTemp.Temp, TempTag = priorTemp.TempTag }
+                : water with { Temp = new FoilReqQty(DisciplinePresets.DefaultSaltWater15C.TemperatureC, "C"), TempTag = new FoilReqTag(FoilReqTag.Defaulted, water.TempTag.Kind == FoilReqTag.Defaulted ? water.TempTag.Rationale : null) };
+
+        bool MatchesPriorRole(FoilReqObjective o) =>
+            priorDoc is not null && o.Quantity is { } q && q.TryToKnots(out double kn) &&
+            priorDoc.Objectives.Any(p => string.Equals(p.Key, o.Key, StringComparison.Ordinal) &&
+                RequirementScorecard.IsStatedSpeedTag(p.Tag) &&
+                p.Quantity is { } pq && pq.TryToKnots(out double pkn) && Math.Abs(pkn - kn) < 0.05);
 
         var objectives = doc.Objectives
-            .Select(o => IsSpeedObjectiveKey(o.Key) && o.Tag.Kind == "@stated" &&
-                         (o.Quantity is not { } q || !q.TryToKnots(out double kn) || !MatchesStated(kn))
-                ? o with { Tag = new FoilReqTag(FoilReqTag.Defaulted, o.Tag.Rationale) }
+            .Select(o => RequirementScorecard.IsSpeedObjectiveKey(o.Key) &&
+                         RequirementScorecard.IsStatedSpeedTag(o.Tag) &&
+                         !MatchesPriorRole(o)
+                ? o with { Tag = new FoilReqTag(FoilReqTag.Defaulted) }
                 : o)
             .ToList();
 
-        void ReplaceOrAdd(string key, string comparator, double knots, string priority, FoilReqTag tag)
-        {
-            var next = new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag);
-            int idx = objectives.FindIndex(o => string.Equals(o.Key, key, StringComparison.Ordinal));
-            if (idx >= 0) objectives[idx] = next;
-            else objectives.Add(next);
-        }
-
-        IReadOnlyList<WingBriefValue> Values(WingBriefField field) => read.Brief.Where(b => b.Field == field).ToArray();
-        IReadOnlyList<WingBriefValue> One(WingBriefField field) => Values(field).DistinctBy(v => v.Value).ToArray() is [var own] ? [own] : [];
-        static FoilReqTag Strict(WingBriefValue value) => value.Relation is WingLimitRelation.Below or WingLimitRelation.Above
-            ? new FoilReqTag("@stated", StudioBriefExtractor.StrictLimit)
-            : new FoilReqTag("@stated");
-
-        var stated = new FoilReqTag("@stated");
-        FoilReqWater? priorWater = existing?.Requirements is { Count: > 0 } priorReqs &&
-            FoilReqParser.Parse(NotebookRecords.JoinChunks(priorReqs[^1].DslLines)).Document is { } priorDoc
-            ? priorDoc.Water
-            : null;
-        var water = doc.Water;
-        if (StudioBriefExtractor.ReadWaterKind(rawUserPrompt) is { } statedKind)
-        {
-            water = water with { Kind = statedKind, KindTag = stated };
-        }
-        else if (priorWater is { KindTag.Kind: "@stated" })
-        {
-            water = water with { Kind = priorWater.Kind, KindTag = priorWater.KindTag };
-        }
-        else
-        {
-            water = water with
-            {
-                Kind = "salt",
-                KindTag = new FoilReqTag(FoilReqTag.Defaulted, water.KindTag.Kind == FoilReqTag.Defaulted ? water.KindTag.Rationale : null)
-            };
-        }
-
-        var degrees = StudioBriefExtractor.ReadTemperature(rawUserPrompt, out string? openWater);
-        if (openWater is null && Values(WingBriefField.WaterTemperature).Count > 0 && degrees is { Value: >= 0 and <= 50 } tempQty)
-        {
-            water = water with { Temp = tempQty, TempTag = stated };
-        }
-        else if (openWater is null && priorWater is { TempTag.Kind: "@stated" })
-        {
-            water = water with { Temp = priorWater.Temp, TempTag = priorWater.TempTag };
-        }
-        else
-        {
-            water = water with
-            {
-                Temp = new FoilReqQty(DisciplinePresets.DefaultSaltWater15C.TemperatureC, "C"),
-                TempTag = new FoilReqTag(FoilReqTag.Defaulted, water.TempTag.Kind == FoilReqTag.Defaulted ? water.TempTag.Rationale : null)
-            };
-        }
-
-        var takeoff = One(WingBriefField.TakeoffSpeed);
-        var top = One(WingBriefField.TopSpeed);
-        if (takeoff.Count > 0)
-            ReplaceOrAdd("takeoff_speed", takeoff[0].Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast ? ">=" : "<=", takeoff[0].Value, "high", Strict(takeoff[0]));
-        if (top.Count > 0)
-            ReplaceOrAdd("top_speed", top[0].Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=", top[0].Value, "medium", Strict(top[0]));
-
-        if (read.SpeedRange is { } ends && ends != read.CruiseRange)
-        {
-            var endTag = new FoilReqTag("@inferred", string.Create(CultureInfo.InvariantCulture, $"{StudioBriefExtractor.RangeEnd} {ends.LowKn:0.##} to {ends.HighKn:0.##} kn"));
-            if (Values(WingBriefField.TakeoffSpeed).Count == 0)
-                ReplaceOrAdd("takeoff_speed", "<=", ends.LowKn, "high", endTag);
-            if (Values(WingBriefField.TopSpeed).Count == 0 && Values(WingBriefField.DropSpeed).Count == 0)
-                ReplaceOrAdd("top_speed", ">=", ends.HighKn, "medium", endTag);
-        }
-
-        var cruises = Values(WingBriefField.CruiseSpeed).GroupBy(v => v.Quote).ToArray();
-        if (cruises.Where(c => c.Count() == 1).Select(c => c.First()).DistinctBy(c => c.Value).ToArray() is [var cruise])
-        {
-            ReplaceOrAdd("cruise_speed", "~", cruise.Value, "high", stated);
-        }
-        else if (cruises.Length < 2 &&
-                 (cruises.Length == 1 && cruises[0].ToArray() is [var slow, var fast] ? new WingSpeedRange(slow.Value, fast.Value) : read.CruiseRange) is { } between &&
-                 (cruises.Length == 1 || between.LowKn < between.HighKn))
-        {
-            ReplaceOrAdd("cruise_speed", "~", (between.LowKn + between.HighKn) / 2.0, "high",
-                new FoilReqTag("@inferred", string.Create(CultureInfo.InvariantCulture, $"Middle of {between.LowKn:0.##} to {between.HighKn:0.##} kn")));
-        }
-
-        if (Values(WingBriefField.DropSpeed) is [var drop, ..])
-            ReplaceOrAdd("drop_speed", ">=", drop.Value, "high", stated);
+        StudioBriefExtractor.ProjectSpeedObjectives(read, objectives, includeCavitation: false);
 
         if (objectives.Count == 0)
             objectives.Add(new FoilReqObjective("glide", null, null, new FoilReqPriority("high"), false, null, new FoilReqTag(FoilReqTag.Defaulted)));
@@ -628,11 +571,11 @@ public sealed class NotebookOrchestrator
         return doc with { Water = water, Objectives = objectives };
     }
 
-    private static AssistantPreviewResult EmptyPromptBlocked() => new(
+    private static AssistantPreviewResult BlockedPreview(string code, string message) => new(
         Allowed: false,
         BlockKind: AssistantGateBlockKind.SettingsError,
-        BlockCode: EmptyPromptCode,
-        Message: "Enter a riding brief or refinement prompt before sending.",
+        BlockCode: code,
+        Message: message,
         Prepared: null,
         Eligibility: null,
         DailyUsedUtc: 0,

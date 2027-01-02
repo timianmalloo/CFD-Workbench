@@ -101,6 +101,7 @@ public static class WingRequestReader
     /// <summary>Where the last words begin that the person added behind a heading of Workbench, or -1.</summary>
     public static int LastPartAt(string text) => LaterPart.Matches(text).LastOrDefault()?.Index ?? -1;
     private static readonly Regex NamedSpeed = new(@"\b(?:cruis(?:e|ing)|take-?off|take\s+off|stall|top|drops?)\b", Options);
+    private static readonly Regex SpeedLead = new($@"{NamedSpeed}(?:(?:-|\s+)end|\s+(?:speeds?|velocity|of|at|is|around|about|approx(?:imately)?|roughly)|\s*(?:~|[:=]|[{Below}-{AtLeastNot}]+))*\s*$", Options);
     private static readonly Regex Cruise = new(@"\bcruis(?:e|ing)\b", Options);
     private static readonly Regex Weight = P("weight");
     private static readonly Regex Me = P(@"i['’]?m|i\s+am|me");
@@ -1049,6 +1050,7 @@ public static class WingRequestReader
                 var (a, b) = (groups[i], groups[i + 1]);
                 if (a.Unused is not null || b.Unused is not null || a.SentenceSpan != b.SentenceSpan || a.Unit != UnitClass.None || b.Unit != UnitClass.Speed) continue;
                 if (!Joint.Match(text[a.Right.End..b.Left.Start]).Groups["list"].Success) continue;
+                if (!SpeedLead.IsMatch(Work(a.Left.Start, a.Left.End)) || !SpeedLead.IsMatch(Work(b.Left.Start, b.Left.End)) || Word.IsMatch(Work(a.Right.Start, a.Right.End))) continue;
                 if (!NameOf(a).SetEquals([Role.Speed]) || RolesIn(Around(a)).Contains(Role.Water) || !NameOf(b).SetEquals([Role.Speed])) continue;
                 foreach (var n in a.Members) (n.Unit, n.UnitText, n.Borrowed) = (b.Unit, b.Members[0].UnitText, true);
             }

@@ -4490,13 +4490,12 @@ public sealed class AuthoringSession : IDisposable
 
             double? riderMassKg = reqDoc.Rider.Find("mass") is { } mf && mf.Quantity.TryToKg(out double rkg) ? rkg : null;
             double? hRefM = !reqDoc.Water.IsDepthUnset && reqDoc.Water.DepthRef is { } dq && dq.TryToMeters(out double dm) ? dm : null;
-            WaterRecord parsedWater = reqDoc.Water.ToWaterRecord();
             bool kindStated = reqDoc.Water.KindTag.Kind == "@stated";
             bool tempStated = reqDoc.Water.TempTag.Kind == "@stated";
             WaterRecord? waterRec = kindStated || tempStated
                 ? IttcWater.At(
-                    tempStated ? parsedWater.TemperatureC : DisciplinePresets.DefaultSaltWater15C.TemperatureC,
-                    kindStated ? parsedWater.SalinityGPerKg : SetupStore.SaltSalinityGPerKg)
+                    tempStated ? reqDoc.Water.ToWaterRecord().TemperatureC : DisciplinePresets.DefaultSaltWater15C.TemperatureC,
+                    kindStated && !reqDoc.Water.Kind.Equals("salt", StringComparison.OrdinalIgnoreCase) ? 0.0 : SetupStore.SaltSalinityGPerKg)
                 : null;
             FieldProvenance? waterProv = !kindStated && !tempStated ? null
                 : !kindStated ? DisciplinePresets.DefaultWaterKind
