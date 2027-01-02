@@ -1,0 +1,82 @@
+name: SU2 trial without CGNS (keeps nothing)
+# Pushed from a throwaway commit to rehearsal/su2-omp*. No upload, no release: it prints hashes and records.
+on:
+  push:
+    branches: ['rehearsal/su2-omp*']
+permissions:
+  contents: read
+jobs:
+  trial:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build
+        shell: bash
+        run: bash docs/proof/su2-build-omp/build.sh "$RUNNER_TEMP/su2-omp-1"
+      - name: No MPI, METIS, ParMETIS, TecIO, CGNS or HDF5 in the programs
+        shell: bash
+        run: python3 docs/proof/su2-build-omp/check_absent.py "$RUNNER_TEMP/su2-omp-1"
+      - name: Smoke with 1, 2, 4 and 8 threads
+        shell: bash
+        run: python3 docs/proof/su2-build-omp/smoke.py "$RUNNER_TEMP/su2-omp-1"
+      - name: Build again and compare byte for byte
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          bash docs/proof/su2-build-omp/build.sh "$RUNNER_TEMP/su2-omp-2" > "$RUNNER_TEMP/second.log" 2>&1 || { tail -50 "$RUNNER_TEMP/second.log"; exit 1; }
+          archive="su2-8.5.0-omp-$(uname -m).tar.gz"
+          sha256sum "$RUNNER_TEMP"/su2-omp-[12]/"$archive"
+          cmp "$RUNNER_TEMP/su2-omp-1/$archive" "$RUNNER_TEMP/su2-omp-2/$archive"
+          echo 'ARCHIVES: byte-for-byte equal'
+      - name: The source archive and the texts of the set
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          commit=$(python3 -c 'import json; print(json.load(open("tools/su2-release/pins-omp.json"))["commit"])')
+          git init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git fetch -q --depth 1 https://github.com/su2code/SU2.git "$commit"
+          git checkout -q --detach FETCH_HEAD
+          git submodule update --init externals/FADO externals/eigen externals/mel externals/meson externals/ninja
+          cd "$GITHUB_WORKSPACE"
+          python3 tools/su2-release/release.py source --variant omp --source "$RUNNER_TEMP/src" --out "$RUNNER_TEMP/set"
+          sha256sum "$RUNNER_TEMP"/set/*
+      - name: Build from the source archive with the network cut, and compare
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          if sudo unshare --net -- curl -s --max-time 20 -o /dev/null https://github.com; then
+            echo 'the network is not cut' >&2; exit 1
+          fi
+          mkdir "$RUNNER_TEMP/clean"
+          cp "$RUNNER_TEMP"/set/*-source.tar.gz "$RUNNER_TEMP/clean/source.tar.gz"
+          cp docs/proof/su2-build-omp/build.sh "$RUNNER_TEMP/clean/"
+          cd "$RUNNER_TEMP/clean"
+          sudo unshare --net -- sudo -u "$(id -un)" -- env ImageOS="$ImageOS" ImageVersion="$ImageVersion" \
+            bash "$RUNNER_TEMP/clean/build.sh" "$RUNNER_TEMP/clean/work" "$RUNNER_TEMP/clean/source.tar.gz"
+          archive="su2-8.5.0-omp-$(uname -m).tar.gz"
+          program=stage/opt/cfdw/su2-8.5.0/bin/SU2_CFD
+          sha256sum "$RUNNER_TEMP/su2-omp-1/$program" "$RUNNER_TEMP/clean/work/$program" "$RUNNER_TEMP/su2-omp-1/$archive" "$RUNNER_TEMP/clean/work/$archive"
+          cmp "$RUNNER_TEMP/su2-omp-1/$program" "$RUNNER_TEMP/clean/work/$program"
+          cmp "$RUNNER_TEMP/su2-omp-1/$archive" "$RUNNER_TEMP/clean/work/$archive"
+          echo 'OFFLINE: SU2_CFD and the archive are byte-for-byte those of the repository build'
+      - name: General scan on all files of the set
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cp "$RUNNER_TEMP/su2-omp-1/su2-8.5.0-omp-$(uname -m).tar.gz" "$RUNNER_TEMP/set/"
+          python3 tools/su2-release/release.py scan --out "$RUNNER_TEMP/set"
+      - name: Hashes and records
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          sha256sum "$RUNNER_TEMP/su2-omp-1/su2-8.5.0-omp-$(uname -m).tar.gz" "$RUNNER_TEMP/su2-omp-1/stage/opt/cfdw/su2-8.5.0/bin/SU2_CFD"
+          cat "$RUNNER_TEMP/su2-omp-1/build.json" "$RUNNER_TEMP/su2-omp-1/smoke.json"
