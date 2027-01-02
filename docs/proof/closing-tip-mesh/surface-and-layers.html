@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Surface And Layers</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from surface-and-layers.md</div><h1>The surface and the wall layers</h1>
+<blockquote><strong>Changed in step 4.</strong> The numbers and <code>results.txt</code> below are of commit <code>38a1a1e2</code>. Step 4 changed the surface&#x27;s settings and made the volume; the numbers</blockquote>
+<blockquote>that hold now are in <a href="volume.md">volume.md</a>. The pictures here are the new ones.</blockquote>
+<p><strong>Result.</strong> Steps 2 and 3 are green for <code>sheared-ellipse-C3.foil</code> at both first cells, on every measure below. At this commit the blocks T, B and V of <a href="plan.md">the plan</a> did not exist and <code>checkMesh</code> had not run; the cell measures are this program&#x27;s own, by the formulas of the Core tests, and the layer count is the gate&#x27;s own probe (<code>PolyMeshProbe</code>). Full outputs: <code>results.txt</code>.</p>
+<h2>1. Numbers</h2>
+<table><thead><tr><th>Measure</th><th>Limit</th><th>1.40 um</th><th>1.15 um</th></tr></thead><tbody><tr><td>Wall quads / cells in 3 mm of layers</td><td></td><td>64,396 / 2.06 M</td><td>76,532 / 2.60 M</td></tr><tr><td>Largest distance, mesh to drawn / drawn to mesh</td><td>0.3 mm</td><td>0.029 / 0.027 mm</td><td>0.029 / 0.027 mm</td></tr><tr><td>- tip, outer 3 mm / trailing edge</td><td></td><td>0.028 / 0.029 mm</td><td>0.028 / 0.029 mm</td></tr><tr><td>- leading edge / rest</td><td></td><td>0.005 / 0.006 mm</td><td>0.004 / 0.006 mm</td></tr><tr><td>Folded or inward quads, open edges</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Inverted cells (least corner, 1 is square)</td><td>0</td><td>0 (0.53)</td><td>0 (0.48)</td></tr><tr><td>Last front&#x27;s least distance to the wall, over the stack</td><td>0.8</td><td>0.98</td><td>0.98</td></tr><tr><td><strong>Largest non-orthogonality</strong></td><td><strong>65</strong></td><td><strong>56.3</strong></td><td><strong>58.6</strong></td></tr><tr><td>Least face weight</td><td>0.05</td><td>0.28</td><td>0.28</td></tr><tr><td>Largest aspect ratio</td><td>1000</td><td>986</td><td>935</td></tr><tr><td>Skewness</td><td>4</td><td>0.97</td><td>0.97</td></tr><tr><td>Faces with 20 layers / least layers</td><td>95 % / 10</td><td>96.4 % / 13</td><td>97.9 % / 15</td></tr><tr><td>Largest ratio of neighbours across the rim, trailing edge / tip</td><td>about 2</td><td>1.27 / 1.28</td><td>1.27 / 1.28</td></tr><tr><td>Whole line against the wall normal, at most</td><td></td><td>29 deg</td><td>29 deg</td></tr><tr><td>First cell&#x27;s centre against the wall normal, at most</td><td></td><td>58 deg</td><td>58 deg</td></tr></tbody></table>
+<ul><li>The distance is nearly all the rounded trailing edge; elsewhere it is under 0.006 mm. A comparison surface four times as dense changes it by at most 0.002 mm.</li><li>The last row is at the lower edge of the tip face. The cells there are 0.3 mm long and 0.003 mm high, so a slide of 0.005 mm gives that angle.</li><li>Layers of 0.5 mm are green too, 56.1 degrees at both first cells. The 3 mm of the plan are the default here.</li><li>The aspect ratio passes at 1.15 um because the longest cell shortens with the first cell (2.38 to 1.96 mm). At 1.40 um it is 14 under the limit.</li></ul>
+<p><strong>Least radius of the wall:</strong> 0.076 mm on the leading edge, 0.03 mm on the rounded trailing edge (0.026 by the measure over 7.5 degrees), 0.13 mm on the upper edge of the tip face, and <strong>0.004 to 0.008 mm on its lower edge</strong>. For any mesh that is a sharp edge.</p>
+<h2>2. Pictures</h2>
+<p><code>surface-tip-plan.svg</code> (upper surface at the tip), <code>surface-tip-face.svg</code> (the tip from outboard), <code>layers-te-midspan.svg</code> and <code>layers-te-midspan-near.svg</code> (trailing edge at mid span), <code>layers-tip-face.svg</code> (middle of the tip face).</p>
+<h2>3. What it took</h2>
+<ol><li><strong>Spacings eased along the rim.</strong> Each cut across the rim spaced its own nodes; neighbours disagreed, and 37 cells turned over.</li><li><strong>Eased in mm from the rim, not as a share of the cut.</strong> Shares let the nodes slide round the 0.03 mm edge: 64 degrees, and 80 at half the radius.</li><li><strong>Cuts leave the rim square to it.</strong></li><li><strong>One grid line held on the lower edge of the tip face.</strong> Lines that crossed it at a shallow angle gave 66 degrees and more at 1.15 um.</li><li><strong>The rounding starts at the outline, the aft end of the tip face included.</strong> Added in full there, it made a corner sharper than the drawn one.</li><li><strong>Lines that lean in the layers.</strong> This grades the jump at the plan&#x27;s corner lines. Without it: 74.6 degrees, and a ratio of 2.9 at the tip.</li></ol>
+<h2>4. Half the radius (0.015 mm): fails</h2>
+<p>The deviation halves to 0.015 mm, but the angle is 77.8 degrees (15 faces, at the aft end of the tip face) and the aspect ratio 1286 along the trailing edge, where cells become 0.002 mm wide. Fewer cells over the edge would mend the aspect ratio; the angle was not worked on. So 0.03 mm is not shown to be free of influence: a paired solve at two radii needs this repaired first.</p>
+<h2>5. Each measure seen red</h2>
+<table><thead><tr><th>Planted</th><th>Found by</th></tr></thead><tbody><tr><td>one quad flipped</td><td>SURFACE-EDGES, 4 faults</td></tr><tr><td>one node pushed over its neighbour</td><td>SURFACE-FOLDED 2, SURFACE-INWARD 1</td></tr><tr><td>one node moved 0.4 mm</td><td>SURFACE-DISTANCE, 0.397 mm</td></tr><tr><td>two layers swapped at one node</td><td>LAYER-INVERTED 4, with angle and skewness</td></tr></tbody></table>
+<p>LAYER-CROSSING, LAYER-WEIGHT and LAYER-ASPECT were red on real faults of early versions (0.62, 0.001 and over 1000), and the two layer-count checks on the first run. They have no plant of their own. LAYER-GROWTH was red on the first run too.</p>
+<h2>6. Open for step 4</h2>
+<ul><li><strong>The wake&#x27;s angle.</strong> The slab B is flat; at 6 degrees the wake leaves it within half a root chord. It must follow the free stream.</li><li><strong>The Y points.</strong> The surface has its worst corner there (58 degrees off square, 4 mm inboard, near the leading edge). It stays inside the line in S, but T starts from it.</li><li><strong>Fitted to one wing.</strong> The two corners of the core patch, the width over which the held line shifts its neighbours (14 cells) and the easing (24 passes) were chosen on this wing. At 1.15 um the</li></ul>
+<p>easing hardly matters at 14 cells (8 to 60 passes: 58.6 to 60.0 degrees); at 0 or 8 cells the angle ran from 61.8 to 72.6, or a cut folded. No other wing was tried.</p>
+<h2>7. Run it</h2>
+<p><code>dotnet run -c Release --project docs/proof/closing-tip-mesh/mesher -- &lt;wing.foil&gt; [--cell 1.15] [--stack 0.5] [--radius 0.015] [--plant quad|fold|node|layers]</code>. It takes about 17 s, and exits 1 when a measure fails.</p></main></body></html>
