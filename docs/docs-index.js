@@ -192,7 +192,7 @@ window.DOCS_INDEX = {
     "spatialNodes": 500,
     "spatialEdges": 1000,
     "visibleLabels": 150,
-    "surfaces": 250
+    "surfaces": 400
   },
   "artifacts": [
     {
@@ -4831,6 +4831,108 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "eb2069171cafbce1b74866d1bb869b2968c425536e8cefd65feae84ef03831b3"
+    },
+    {
+      "id": "design-closing-tip-mesher",
+      "path": "docs/design/closing-tip-mesher.md",
+      "title": "The closing-tip mesher in the product",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m2-closing",
+      "phase": "Wave 9, step M2, round 1: the design",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "A second mesher in Core for tips that close. The class of the foil picks it before anything is meshed; after a failure a card recommends and the person chooses. The mesh gate is unchanged. Names what each consumer of today's mesh assumes, and the solves that must follow.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "mesh-gate",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-mesh-volume",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-closing-tip-first-solve",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-closing-tip-three-grids",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-m3-one-mesh",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2027-01-01",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b8252bcf56ea3c759cfd7ab0da8b5e4b23a1407feec37009388051d1787cf8d2"
+    },
+    {
+      "id": "design-closing-tip-mesher-consumers",
+      "path": "docs/design/closing-tip-mesher-consumers.md",
+      "title": "The closing-tip mesher: who assumes today's mesh",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m2-closing",
+      "phase": "Wave 9, step M2, round 1: the consumers",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Each reader of a wing mesh in the product, with file and line, and whether it takes the closing-tip mesh as it is.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "design-closing-tip-mesher",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "da5c2e4e537532c99668f4cffc794a1c850b31b51487156185243725aa820807"
+    },
+    {
+      "id": "design-closing-tip-mesher-slices",
+      "path": "docs/design/closing-tip-mesher-slices.md",
+      "title": "The closing-tip mesher: six slices",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@m2-closing",
+      "phase": "Wave 9, step M2, round 1: the slice plan",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Six slices from the mesher in Core to the choice at every entry. The first rests on nothing that is open. One switch keeps the mesher out of every person's reach until the sixth is whole.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "wing-tip",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "design-closing-tip-mesher",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c45a9f85164c21fad49aecfc162dbd6b985d17bb1239232ce70c65f3f9ca7fa2"
     },
     {
       "id": "design-compatible-fit",
@@ -21157,7 +21259,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    S0[\"Step 0: Branch ai-forward off origin/main (72e3488, rev 126)\"]\n    W1[\"W1: AGY Hooks + agy.v1.md/grok.v1.md<br/>(T2, Reasoning + Mechanics)\"]\n    W2[\"W2: AGY Telemetry, Void-Run & Context Breaker<br/>(T2, Reasoning + Mechanics)\"]\n    W3[\"W3: Cross-Vendor Dispatch, Precommit & Citation Gate<br/>(T2, Reasoning + Mechanics)\"]\n    W4[\"W4: Dream Loop, Docs-Graph Headroom & Per-Host Eval<br/>(T2, Reasoning + Mechanics)\"]\n    W5[\"W5: sync-pack, Rev 127 Bump, verify-bundle + Live Evals<br/>(T0/T1, Gate + Cross-Vendor Review)\"]\n    C1[\"C1: CFD-Workbench /updatepack (125 -> 127)<br/>(T1, Mechanics)\"]\n    C2[\"C2: Enable join.json load_bearing, check-docs, arch-docs, prove.py<br/>(T1, Reasoning + Mechanics)\"]\n    C3[\"C3: Live /harness-evals Receipts in CFD-Workbench<br/>(T0, Live Gate)\"]\n    C4[\"C4: Overnight Worktree Hygiene & Active-Wave Handoff<br/>(T1, Mechanics)\"]\n    G3[\"Phase 3: 2-Track AGY Coordinator Graduation Wave<br/>(T2, Cross-Vendor Pilot)\"]\n\n    S0 --> W1\n    S0 --> W2\n    S0 --> W3\n    S0 --> W4\n    W1 --> W5\n    W2 --> W5\n    W3 --> W5\n    W4 --> W5\n    W5 --> C1\n    C1 --> C2\n    C2 --> C3\n    C1 --> C4\n    C3 --> G3\n    C4 --> G3"
         }
       ],
-      "sourceSha256": "67e5126fc2d144cf9ebd39c218a75fba370f1c317db7ae02a31a598aca59bd6b"
+      "sourceSha256": "dd266e66dda5f16f3e2f9dc2dc6f377fd9d2d0bff45aee906ee452bf476f77f6"
     },
     {
       "id": "plan-f1-rescope-r237",
@@ -24143,14 +24245,14 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b71ade8c0218f793e465ca975e61ef7368f40a8531fb90f890d2060d9386e067"
+      "sourceSha256": "7ed9727d7413bc1744adcab36566ccb81c03dbe44e764211c6daa2de00822b5b"
     },
     {
       "id": "proof-closing-tip-mesh-first-slice",
       "path": "docs/proof/closing-tip-mesh/first-slice.md",
       "title": "The closing-tip mesher in the product: the first slice",
       "type": "proof-pack",
-      "status": "draft",
+      "status": "superseded",
       "owner": "@ms-r4",
       "phase": "Eight waves rev3, MS r4, step 6",
       "reviewBy": "2027-03-31",
@@ -24173,7 +24275,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1b23300518f371a029a77d8170900a66f714413a1d28112d5f6ef34dd85c5e61"
+      "sourceSha256": "c243324f4cfc3d1d02e48c80b00e61fd4c1480211bfb9df3888062bd93f2d134"
     },
     {
       "id": "proof-closing-tip-mesh-plan",
@@ -24273,6 +24375,42 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "fa1e2ded4e1b5256ef25462ff0bc0c7324f57c4fdfa537ef2ca5fb3334037a41"
+    },
+    {
+      "id": "proof-closing-tip-three-grids",
+      "path": "docs/proof/closing-tip-mesh/three-grids.md",
+      "title": "The grid error of the closing-tip mesh: the three grids, named before the next solve",
+      "type": "proof-pack",
+      "status": "proposed",
+      "owner": "@m2b-closing",
+      "phase": "Wave 9, step M2: the plan of the grid study (Ruling 463, D2)",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Three grids of the drawn sheared ellipse at a ratio of 1.5, what is kept the same between them, how the error is computed and when it may not be given. Written before the coarse and the fine grid exist. The coarse grid is a proof case outside the mesh gate and never a product run.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "wing-tip",
+        "structured-mesh",
+        "grid-study",
+        "fr-376"
+      ],
+      "links": [
+        {
+          "to": "proof-closing-tip-first-solve",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-closing-tip-mesher",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "92d9df3faad75c788dd30585760e01df6d9ce964c28836eb88090184e29e8e80"
     },
     {
       "id": "proof-clx-red-first",
@@ -38235,6 +38373,30 @@ window.DOCS_INDEX = {
       "artifactId": "design-cfd-run-start-record"
     },
     {
+      "id": "surface-design-closing-tip-mesher",
+      "path": "docs/design/closing-tip-mesher.html",
+      "title": "Closing Tip Mesher",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-closing-tip-mesher"
+    },
+    {
+      "id": "surface-design-closing-tip-mesher-consumers",
+      "path": "docs/design/closing-tip-mesher-consumers.html",
+      "title": "Closing Tip Mesher Consumers",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-closing-tip-mesher-consumers"
+    },
+    {
+      "id": "surface-design-closing-tip-mesher-slices",
+      "path": "docs/design/closing-tip-mesher-slices.html",
+      "title": "Closing Tip Mesher Slices",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-closing-tip-mesher-slices"
+    },
+    {
       "id": "surface-design-council-native-design",
       "path": "docs/design/council-native-design.html",
       "title": "Council Native Design",
@@ -40011,6 +40173,14 @@ window.DOCS_INDEX = {
       "artifactId": "threat-model"
     },
     {
+      "id": "surface-proof-closing-tip-mesh-three-grids",
+      "path": "docs/proof/closing-tip-mesh/three-grids.html",
+      "title": "Three Grids",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-closing-tip-three-grids"
+    },
+    {
       "id": "surface-mockups-tip-corner-fillet-notes",
       "path": "docs/mockups/tip-corner-fillet-notes.html",
       "title": "Tip Corner Fillet Notes",
@@ -40155,5 +40325,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "c9d9341165e229e0c61fa0793f8373ef26927cc87a415940aaccf8f85027084f"
+  "graphSha256": "eac888a50d36f52cda7d0c150aae5504faa4e5e81749de28b4f1c91d435f4ed8"
 };

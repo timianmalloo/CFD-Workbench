@@ -191,7 +191,8 @@ class RepoGateTests(unittest.TestCase):
                     path.unlink()
 
     def test_join_load_bearing_globs_each_match_tracked_files(self):
-        """Every join.json load_bearing glob must match a tracked file today (an idle glob exits 15)."""
+        """Every join.json load_bearing glob must match a tracked file today; idle globs warn at join without stranding."""
+        import types
         repo = TOOLS.parent
         contract = json.loads((repo / "docs/coordination/join.json").read_text(encoding="utf-8"))
         patterns = contract.get("load_bearing") or []
@@ -203,6 +204,7 @@ class RepoGateTests(unittest.TestCase):
             "global.json",
             ".python-version",
             "**/*.csproj",
+            "**/*.props",
             ".github/workflows/**",
             "docs/specs/**",
             "docs/adr/**",
@@ -211,6 +213,8 @@ class RepoGateTests(unittest.TestCase):
             "tools/**",
             "docs/coordination/join.json",
             "docs/ai-forward-pack/scripts/conductor-join.py",
+            "docs/ai-forward-pack/scripts/prove.py",
+            "docs/proof/claims.jsonl",
         ):
             self.assertIn(required, patterns)
         cj = runpy.run_path(str(repo / "docs/ai-forward-pack/scripts/conductor-join.py"))
@@ -220,10 +224,29 @@ class RepoGateTests(unittest.TestCase):
             with self.subTest(glob=glob):
                 rx = cj["_bearing_rx"](glob)
                 self.assertTrue(any(rx.fullmatch(p) for p in tracked), f"idle load_bearing glob: {glob}")
+        # Case-insensitive & root .props coverage
+        self.assertTrue(cj["_bearing_rx"]("**/*.props").fullmatch("Directory.Build.props"))
+        self.assertTrue(cj["_bearing_rx"]("**/*.props").fullmatch("DIRECTORY.BUILD.PROPS"))
+        self.assertTrue(cj["_bearing_rx"]("**/*.csproj").fullmatch("Src/App.CSPROJ"))
+        self.assertTrue(cj["_bearing_rx"]("docs/proof/claims.jsonl").fullmatch("DOCS/PROOF/CLAIMS.JSONL"))
         self.assertFalse(any(cj["_bearing_rx"]("no/such/path/**").fullmatch(p) for p in tracked))
 
-    def test_prove_unclaimed_ignores_untracked_pack_scripts(self):
-        """An untracked .py file in the pack folder must not trip prove.py's unclaimed script limit."""
+        # Idle glob emits loud warning without exiting 15 on an unrelated branch
+        class _UnrelatedJoin:
+            def paths(self, *cmd):
+                return {"README.md"} if cmd[:1] == ("diff",) else tracked
+
+        logs = []
+        cj["review_fence"](
+            _UnrelatedJoin(),
+            types.SimpleNamespace(cont=False, branch="b", author_model="", review_model=""),
+            dict(contract, load_bearing=[*patterns, "removed/last/match/**"]),
+            logs.append,
+        )
+        self.assertTrue(any("COORD-JOIN-IDLE-GLOB" in m and "removed/last/match/**" in m for m in logs), logs)
+
+    def test_prove_unclaimed_ignores_untracked_and_fails_closed_on_git_error(self):
+        """Untracked .py or untracked pack/ dirs never hijack unclaimed(); failed git ls-files raises Bad (NOT CHECKED)."""
         prove = runpy.run_path(str(TOOLS.parent / "docs/ai-forward-pack/scripts/prove.py"))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -234,6 +257,99 @@ class RepoGateTests(unittest.TestCase):
             subprocess.run(["git", "-C", str(root), "add", "docs/ai-forward-pack/scripts/tracked.py"],
                            check=True, capture_output=True, timeout=30)
             (scripts / "untracked_scratch.py").write_text("x = 2\n", encoding="utf-8", newline="\n")
+            # Untracked pack/scripts directory must not hijack installed-pack counting
+            (root / "pack/scripts").mkdir(parents=True)
+            (root / "pack/scripts/hijack.py").write_text("x = 3\n", encoding="utf-8", newline="\n")
             bare, total = prove["unclaimed"](root, {})
             self.assertEqual(bare, ["docs/ai-forward-pack/scripts/tracked.py"])
             self.assertEqual(total, 1)
+
+            # Failed git ls-files must raise Bad (NOT CHECKED), never fall back to disk inventory
+            with patch.object(subprocess, "run", side_effect=OSError("git missing")):
+                with self.assertRaises(prove["Bad"]) as ctx:
+                    prove["unclaimed"](root, {})
+            self.assertIn("NOT CHECKED", str(ctx.exception))
+
+    def test_prove_stale_refresh_and_ratchet(self):
+        """prove.py check --stale --record refreshes compatible stale edits and stops on broken ones; ratchet blocks weakening."""
+        prove_script = str(TOOLS.parent / "docs/ai-forward-pack/scripts/prove.py")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git_env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+                           GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+
+            def git(*args):
+                return subprocess.run(["git", "-C", str(root), *args], env=git_env, check=True,
+                                      capture_output=True, text=True, encoding="utf-8", timeout=30)
+
+            (root / "docs/proof").mkdir(parents=True)
+            (root / "docs/ai-forward-pack/scripts").mkdir(parents=True)
+            (root / "docs/ai-forward-pack/scripts/s.py").write_text("def double(n):\n    return n * 2\n", encoding="utf-8", newline="\n")
+            (root / "oracle.py").write_text(
+                "import importlib.util, sys\n"
+                "spec = importlib.util.spec_from_file_location('s', 'docs/ai-forward-pack/scripts/s.py')\n"
+                "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+                "ok = all(m.double(n) == n + n for n in range(1, 5))\n"
+                "print('cases: 4')\nprint('' if ok else 'FAIL: double')\nsys.exit(0 if ok else 1)\n",
+                encoding="utf-8", newline="\n",
+            )
+            claim = {"kind": "claim", "id": "c-double", "statement": "double(n) == n + n", "level": "E1",
+                     "subject": ["docs/ai-forward-pack/scripts/s.py"], "oracle": ["{python}", "oracle.py"],
+                     "oracle_files": ["oracle.py"],
+                     "fault": {"file": "docs/ai-forward-pack/scripts/s.py", "find": "n * 2", "replace": "n * 3"},
+                     "assumes": []}
+            limits = {"kind": "limits", "known": {}, "unclaimed": 1}
+            reg = root / "docs/proof/claims.jsonl"
+            reg.write_text(json.dumps(claim) + "\n" + json.dumps(limits) + "\n", encoding="utf-8", newline="\n")
+            git("init", "-q", "-b", "main")
+            git("add", "-A")
+            git("commit", "-q", "-m", "base")
+
+            # Initial check --record
+            r0 = subprocess.run([sys.executable, prove_script, "check", "--record"], cwd=str(root),
+                                capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r0.returncode, 0, r0.stdout + r0.stderr)
+            git("add", "-A")
+            git("commit", "-q", "-m", "recorded")
+
+            # Feature branch makes a compatible comment edit -> stale, then refreshed cleanly by check --stale --record
+            git("checkout", "-q", "-b", "feat/compat")
+            (root / "docs/ai-forward-pack/scripts/s.py").write_text(
+                "# compatible comment\ndef double(n):\n    return n * 2\n", encoding="utf-8", newline="\n")
+            r_stale = subprocess.run([sys.executable, prove_script, "check", "--stale", "--record"], cwd=str(root),
+                                     capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_stale.returncode, 0, r_stale.stdout + r_stale.stderr)
+            r_gate = subprocess.run([sys.executable, prove_script, "gate"], cwd=str(root),
+                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_gate.returncode, 0, r_gate.stdout + r_gate.stderr)
+
+            # Second --stale run is a fast no-op
+            r_noop = subprocess.run([sys.executable, prove_script, "check", "--stale", "--record"], cwd=str(root),
+                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_noop.returncode, 0, r_noop.stdout + r_noop.stderr)
+            self.assertIn("0 stale claims", r_noop.stdout)
+
+            # Ratchet catches raised limit against main
+            reg_orig = reg.read_text(encoding="utf-8")
+            reg.write_text(reg_orig + json.dumps({"kind": "limits", "known": {}, "unclaimed": 2}) + "\n",
+                           encoding="utf-8", newline="\n")
+            r_rat = subprocess.run([sys.executable, prove_script, "ratchet", "--base", "main"], cwd=str(root),
+                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_rat.returncode, 1, r_rat.stdout + r_rat.stderr)
+            self.assertIn("1 -> 2", r_rat.stdout)
+
+            # Ratchet catches dropped claim against main
+            reg.write_text(json.dumps(dict(claim, id="other")) + "\n" + json.dumps(limits) + "\n",
+                           encoding="utf-8", newline="\n")
+            r_drop = subprocess.run([sys.executable, prove_script, "ratchet", "--base", "main"], cwd=str(root),
+                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_drop.returncode, 1, r_drop.stdout + r_drop.stderr)
+            self.assertIn("c-double", r_drop.stdout)
+
+            # Breaking edit fails check --stale --record
+            reg.write_text(reg_orig, encoding="utf-8", newline="\n")
+            (root / "docs/ai-forward-pack/scripts/s.py").write_text(
+                "def double(n):\n    return 0\n", encoding="utf-8", newline="\n")
+            r_bad = subprocess.run([sys.executable, prove_script, "check", "--stale", "--record"], cwd=str(root),
+                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_bad.returncode, 1, r_bad.stdout + r_bad.stderr)

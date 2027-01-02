@@ -78,34 +78,39 @@ def problems_of(claim):
     return out
 
 
-def read_register(repo):
-    """({id: claim}, {id: last run}, limits). A row that does not parse stops everything."""
-    path = Path(repo) / REGISTER
-    if not path.is_file():
-        raise Bad("{} does not exist".format(REGISTER))
+def parse_register_text(text, label=REGISTER):
+    """({id: claim}, {id: last run}, limits) parsed from JSONL text. A row that does not parse stops everything."""
     claims, runs, limits = {}, {}, None
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         try:
             row = json.loads(line)
             kind = row["kind"]
         except (ValueError, KeyError, TypeError) as exc:
-            raise Bad("{}:{}: unreadable row ({})".format(REGISTER, number, type(exc).__name__)) from exc
+            raise Bad("{}:{}: unreadable row ({})".format(label, number, type(exc).__name__)) from exc
         if kind == "claim":
             found = problems_of(row)
             if found:
-                raise Bad("{}:{}: {}: {}".format(REGISTER, number, row.get("id"), "; ".join(found)))
+                raise Bad("{}:{}: {}: {}".format(label, number, row.get("id"), "; ".join(found)))
             claims[row["id"]] = row
         elif kind == "run":
             runs[row["claim"]] = row
         elif kind == "limits":
             limits = row
         else:
-            raise Bad("{}:{}: unknown kind {!r}".format(REGISTER, number, kind))
+            raise Bad("{}:{}: unknown kind {!r}".format(label, number, kind))
     if not claims:
-        raise Bad("{} holds no claim: an empty register is a failure, not a clean one".format(REGISTER))
+        raise Bad("{} holds no claim: an empty register is a failure, not a clean one".format(label))
     return claims, runs, limits
+
+
+def read_register(repo):
+    """({id: claim}, {id: last run}, limits). A row that does not parse stops everything."""
+    path = Path(repo) / REGISTER
+    if not path.is_file():
+        raise Bad("{} does not exist".format(REGISTER))
+    return parse_register_text(path.read_text(encoding="utf-8"), REGISTER)
 
 
 def digest(repo, names):
@@ -248,28 +253,71 @@ def survey(repo, claims, runs):
 def unclaimed(repo, claims):
     """Pack scripts and hooks no claim names: behaviour people rely on, with nothing recorded about it."""
     named = {name for claim in claims.values() for name in claim["subject"]}
-    folders = [f for f in ("pack/scripts", "pack/adapters/hooks") if (Path(repo) / f).is_dir()] \
-        or ["docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"]
-    found = None
     if (Path(repo) / ".git").exists():
-        listed = subprocess.run(
-            ["git", "-C", str(repo), "ls-files", "-z", "--", *folders],
-            capture_output=True, timeout=60,
+        try:
+            listed = subprocess.run(
+                ["git", "-C", str(repo), "ls-files", "-z", "--",
+                 "pack/scripts", "pack/adapters/hooks",
+                 "docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"],
+                capture_output=True, timeout=60,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Bad("git ls-files failed ({}); pack script count NOT CHECKED".format(type(exc).__name__)) from exc
+        if listed.returncode != 0:
+            raise Bad("git ls-files exited {}; pack script count NOT CHECKED".format(listed.returncode))
+        tracked = [name for name in listed.stdout.decode("utf-8").split("\0") if name]
+        src_folders = ("pack/scripts", "pack/adapters/hooks")
+        inst_folders = ("docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks")
+        src_found = sorted(
+            name for name in tracked
+            if name.endswith(".py")
+            and any(name.startswith(f + "/") and "/" not in name[len(f) + 1:] for f in src_folders)
         )
-        if listed.returncode == 0:
-            tracked = [name for name in listed.stdout.decode("utf-8").split("\0") if name]
-            if tracked:
-                found = sorted(
-                    name for name in tracked
-                    if name.endswith(".py")
-                    and any(name.startswith(folder + "/") and "/" not in name[len(folder) + 1:] for folder in folders)
-                )
-    if found is None:
+        found = src_found or sorted(
+            name for name in tracked
+            if name.endswith(".py")
+            and any(name.startswith(f + "/") and "/" not in name[len(f) + 1:] for f in inst_folders)
+        )
+    else:
+        folders = [f for f in ("pack/scripts", "pack/adapters/hooks") if (Path(repo) / f).is_dir()] \
+            or ["docs/ai-forward-pack/scripts", "docs/ai-forward-pack/hooks"]
         found = [folder + "/" + path.name for folder in folders if (Path(repo) / folder).is_dir()
                  for path in sorted((Path(repo) / folder).iterdir()) if path.suffix == ".py"]
     if not found:
-        raise Bad("no pack script was found to survey")
+        raise Bad("no tracked pack script was found to survey")
     return [name for name in found if name not in named], len(found)
+
+
+LEVEL_RANK = {"E1": 1, "E2": 2, "E3": 3, "E4": 4}
+
+
+def ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_label="main"):
+    """Return every way the head register dropped a claim, weakened a claim, or relaxed a limit vs base."""
+    out = []
+    for cid in sorted(set(base_claims) - set(head_claims)):
+        out.append("claim dropped vs {}: {}".format(base_label, cid))
+    for cid in sorted(set(base_claims) & set(head_claims)):
+        base_c, head_c = base_claims[cid], head_claims[cid]
+        if base_c.get("fault") is not None and head_c.get("fault") is None:
+            out.append("planted fault removed vs {}: {}".format(base_label, cid))
+        b_lvl, h_lvl = base_c["level"], head_c["level"]
+        if b_lvl != h_lvl:
+            if b_lvl == "L" or (b_lvl in LEVEL_RANK and h_lvl in LEVEL_RANK and LEVEL_RANK[h_lvl] < LEVEL_RANK[b_lvl]):
+                out.append("claim level lowered vs {}: {} ({} -> {})".format(base_label, cid, b_lvl, h_lvl))
+    if base_limits is not None:
+        if head_limits is None:
+            out.append("limits row removed vs {}".format(base_label))
+        else:
+            if head_limits["unclaimed"] > base_limits["unclaimed"]:
+                out.append("unclaimed limit raised vs {}: {} -> {}".format(
+                    base_label, base_limits["unclaimed"], head_limits["unclaimed"]))
+            base_known = base_limits.get("known") or {}
+            head_known = head_limits.get("known") or {}
+            for word in ("refuted", "stale", "unproven"):
+                added = sorted(set(head_known.get(word, [])) - set(base_known.get(word, [])))
+                for cid in added:
+                    out.append("known[{}] exemption added vs {}: {}".format(word, base_label, cid))
+    return out
 
 
 def over_limit(claims, table, bare, limits):
@@ -309,11 +357,21 @@ def repo_root():
 
 def cmd_check(args):
     repo = repo_root()
-    claims, _runs, _limits = read_register(repo)
+    claims, runs, _limits = read_register(repo)
     missing = sorted(set(args.claim or ()) - set(claims))
     if missing:
         raise Bad("no such claim: {}".format(", ".join(missing)))
-    picked = {key: claims[key] for key in sorted(args.claim or claims)}
+    if getattr(args, "stale", False):
+        current = survey(repo, claims, runs)
+        wanted = sorted(k for k, (word, _why) in current.items() if word == "stale")
+        if args.claim:
+            wanted = [k for k in wanted if k in set(args.claim)]
+        if not wanted:
+            print("0 stale claims to check")
+            return 0
+        picked = {key: claims[key] for key in wanted}
+    else:
+        picked = {key: claims[key] for key in sorted(args.claim or claims)}
     rows = check(repo, list(picked.values()), args.jobs)
     table = survey(repo, picked, rows)
     show(picked, table)
@@ -323,6 +381,55 @@ def cmd_check(args):
                 handle.write(json.dumps(rows[key], sort_keys=True) + "\n")
         print("recorded {} runs in {}".format(len(rows), REGISTER))
     return 0 if all(word == "proven" for word, _why in table.values()) else 1
+
+
+def _default_ratchet_base(repo):
+    def _ok(*git_args):
+        return subprocess.run(["git", "-C", str(repo), *git_args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=30)
+
+    branch = _ok("rev-parse", "--abbrev-ref", "HEAD")
+    if branch.returncode != 0:
+        raise Bad("git rev-parse HEAD failed; claims ratchet NOT CHECKED")
+    cur = branch.stdout.strip()
+    if cur != "main" and _ok("rev-parse", "--verify", "--quiet", "refs/heads/main").returncode == 0:
+        return "main"
+    if cur == "main" and _ok("rev-parse", "--verify", "--quiet", "HEAD^2").returncode == 0:
+        return "HEAD^1"
+    if _ok("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main").returncode == 0:
+        return "origin/main"
+    return "HEAD"
+
+
+def cmd_ratchet(args):
+    repo = repo_root()
+    head_claims, _runs, head_limits = read_register(repo)
+    base_ref = args.base or _default_ratchet_base(repo)
+    try:
+        verify = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", base_ref],
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        if verify.returncode != 0:
+            raise Bad("base ref {!r} does not exist; claims ratchet NOT CHECKED".format(base_ref))
+        exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_ref, REGISTER)],
+                                capture_output=True, timeout=30)
+        if exists.returncode != 0:
+            print("claims ratchet: {} not yet in {}; skipped".format(REGISTER, base_ref))
+            return 0
+        shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_ref, REGISTER)],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Bad("git failed reading {} ({}); claims ratchet NOT CHECKED".format(base_ref, type(exc).__name__)) from exc
+    if shown.returncode != 0:
+        raise Bad("git show {}:{} failed; claims ratchet NOT CHECKED".format(base_ref, REGISTER))
+    base_claims, _base_runs, base_limits = parse_register_text(shown.stdout, "{}:{}".format(base_ref, REGISTER))
+    found = ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_ref)
+    for line in found:
+        print("  FAIL {}".format(line))
+    if found:
+        return 1
+    print("claims ratchet ok vs {}: {} claims, unclaimed limit {}".format(
+        base_ref, len(head_claims), head_limits["unclaimed"] if head_limits else "none"))
+    return 0
 
 
 def cmd_gaps(_args):
@@ -473,10 +580,14 @@ def main(argv=None):
     run = commands.add_parser("check")
     run.set_defaults(run=cmd_check)
     run.add_argument("--claim", action="append", help="only this claim (repeatable)")
+    run.add_argument("--stale", action="store_true", help="only claims whose standing is stale")
     run.add_argument("--record", action="store_true", help="append the runs to the register")
     run.add_argument("--jobs", type=int, default=4, help="scratch copies used at once (default 4)")
     commands.add_parser("gaps").set_defaults(run=cmd_gaps)
     commands.add_parser("gate").set_defaults(run=cmd_gate)
+    ratchet = commands.add_parser("ratchet")
+    ratchet.set_defaults(run=cmd_ratchet)
+    ratchet.add_argument("--base", help="baseline git ref to compare against (default main / HEAD^1)")
     commands.add_parser("self-test").set_defaults(run=cmd_self_test)
     live = commands.add_parser("receipt")
     live.set_defaults(run=cmd_receipt)
