@@ -167,9 +167,8 @@ public sealed partial class StudioWorkspaceView
     /// <summary>"3 phase foil section": every recipe has a section at the root, one between and one at the tip.</summary>
     private static bool AsksForThreeSections(WingRequestReading r) => r.Unused is not null && r.Values is [3] && ThreeOfThem().IsMatch(r.Words);
 
-    /// <summary>"A 5 percent gull": a height of the gull and no value without a name. Null for every other value.</summary>
-    private static string? GullHeight(WingRequestReading r, string? words) => r.Unused is null || r.Values is not [var value] ? null
-        : WingArch.DrawsHeight(words, value) switch { true => StudioCopy.WingBriefGullHeight, false => StudioCopy.WingBriefOtherGullHeight, _ => null };
+    /// <summary>"A 5 percent gull": the height of the built-in gull and no value without a name. Null for every other value; stated heights have a line of their own.</summary>
+    private static string? GullHeight(WingRequestReading r, string? words) => r.Unused is null || r.Values is not [var value] || WingArch.DrawsHeight(words, value) != true ? null : StudioCopy.WingBriefGullHeight;
 
     private static string ThreeSections(WingDesignBrief brief)
     {

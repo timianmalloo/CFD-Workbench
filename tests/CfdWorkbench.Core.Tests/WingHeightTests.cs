@@ -62,10 +62,30 @@ public class WingHeightTests
         ("polyhedral wing: up 3 % at 30 %, flat to 70 %, then down to -4 % at the tip", "+3 % at 30 %, +3 % at 70 %, tip -4 %, straight"),
         ("a gull 3% at 40% and -4% at the tip", "crest +3 % at 40 %, tip -4 %"),
         ("50% +2%, 75% -1%, tip 0", "no"),
+        ("3%@40%, -1%@75%, tip 0, a gull", "+3 % at 40 %, -1 % at 75 %, tip 0"),
+        ("Gull wing\ncrest 3 % at 40 %\ntip -4 %", "crest +3 % at 40 %, tip -4 %"),
+        ("Gull wing. Crest: 3% at 40%. Tip: -4%. Root chord 120 mm.", "crest +3 % at 40 %, tip -4 %"),
+        ("a gull with a 4 % crest at one third of the half span, tip 0", "crest +4 % at 33.33 %, tip 0"),
+        ("Gull wing: the crest is 15 mm above the root, 180 mm out from the root. The tips are level with the root.", "crest +15 mm at 180 mm, tip 0"),
+        ("Gull wing: crest 3 % at 40 %. Tips level.", "crest +3 % at 40 %, tip 0"),
+        ("Gull wing, crest 3 % at 40 %, level tips", "crest +3 % at 40 %, tip 0"),
+        ("Gull wing: crest 3 % at 40 %. Level tips.", "crest +3 % at 40 %, tip 0"),
+        ("Gull wing: crest 3 % at 40 %. The tip is as high as the root.", "crest +3 % at 40 %, tip 0"),
+        ("Gull wing: crest 3 % at 40 %. Tips at root height.", "crest +3 % at 40 %, tip 0"),
+        ("Gull wing with a crest of 3 % at 40 % and tips at root level", "crest +3 % at 40 %, tip 0"),
+        ("Gull wing: crest 3 % at 40 %. The tips are at the same height as the root.", "crest +3 % at 40 %, tip 0"),
+        ("Gull wing: crest 3 % at 40 %. The tips come back to the height of the root.", "crest +3 % at 40 %, tip 0"),
+        ("a gull wing with the tips level with the root", "crest +5 % at 30 %, tip 0"),
+        ("gull, crest 3 % at mid-span, tips 2 % down", "crest +3 % at 50 %, tip -2 %"),
+        ("gull with its crest at 40 % and 3 % high, tips drooping by 4 %", "crest +3 % at 40 %, tip -4 %"),
+        ("the wing rises to a 3 % crest at 40 %, then drops to -2 % at the tip", "crest +3 % at 40 %, tip -2 %"),
         ("heights: 50% +2%, 75% -1%, tip 0", "+2 % at 50 %, -1 % at 75 %, tip 0"),
         ("Gull wing. Root 0, crest 18 mm high 150 mm out, trough 9 mm below the root 300 mm out, tip 5 mm above the root.", "crest +18 mm at 150 mm, trough -9 mm at 300 mm, tip +5 mm"),
         // No heights, or none of this wing.
         ("a 900 mm gull wing", "no"),
+        ("a gull wing. Tip 30 mm wide, root 12 % thick", "no"),
+        ("a gull wing, 20 % more glide at 12 kn, half the drag, 90 % of my riding at 15 kn", "no"),
+        ("Height along the span of the thickness:\n- root: 12 %\n- 50 %: 10 %", "no"),
         ("a gull wing 900 mm", "no"),
         ("3 % camber on a gull", "no"),
         ("a gull wing", "no"),
@@ -79,6 +99,8 @@ public class WingHeightTests
         ("for waves with crests of 900 mm, high aspect, 20 % more glide at 12 kn", "no"),
         ("rounded tips of 10 mm, corners rounded by 5 mm", "no"),
         // Named in a sentence, and no wing.
+        ("Gull wing: crest 3 % at 40 %. Flat tips.", "?\"Flat tips\" can mean"),
+        ("a gull wing, the tips are flat", "?\"Flat tips\" can mean"),
         ("gull: +2 % at 50 %, +3 % at 50 %, tip 0", "?Two heights stand at one place"),
         ("gull crest 3 % at 140 %, tip 0", "?not between the root (0 %) and the tip (100 %)"),
         ("gull: +20 % at 50 %, -20 % at 60 %, tip 0", "?Workbench draws at most 45"),
@@ -126,6 +148,30 @@ public class WingHeightTests
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
+    /// <summary>Words about a tip, a crest or a trough that are not understood are named, with heights and without, and no default hides them.</summary>
+    [Fact]
+    public void WordsThatAreNotUnderstood_AreNamed()
+    {
+        foreach (var (words, named) in new[]
+        {
+            ("Gull wing: crest 3 % at 40 %. The tips come back up to where the middle is.", "The tips come back up to where the middle is"),
+            ("Gull wing: crest 3 % at 40 %, tips a bit lower", "tips a bit lower"),
+            ("Gull wing with tips 4 % below the root. The crest sits rather far out.", "The crest sits rather far out"),
+            ("A gull wing. The tips hang a little.", "The tips hang a little"),
+            ("A gull wing, crest 3 % at 40 %, no drooped tips", "no drooped tips"),
+            ("A gull wing. The tips are level with the crest.", "The tips are level with the crest"),
+        })
+        {
+            string said = WingHeightRequest.ReadingOf(words) ?? "";
+            Assert.Contains($"Not read as a height: \"{named}", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("You gave no height for the tip", said, StringComparison.Ordinal);
+        }
+        Assert.Contains("No height was read for the tip, so it stands 4.8 % below the root", WingHeightRequest.ReadingOf("Gull wing: crest 3 % at 40 %, tips a bit lower"), StringComparison.Ordinal);
+        foreach (string words in new[] { "a gull wing with drooped tips", "gull wing. Tip must be rounded, tip chord 30 mm.", "a gull wing spanwise bend to minimize effects of ventilation during tip breaches", "a gull wing with a crest", "rounded tips, tips a bit lower" })
+            Assert.Null(WingHeightRequest.ReadingOf(words));
+        Assert.DoesNotContain("Not read", WingHeightRequest.ReadingOf(LongForm), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheExampleOfTheProposal_IsItsCurve_SmoothAndWithCorners()
     {
@@ -169,7 +215,7 @@ public class WingHeightTests
         Assert.Contains("It also turns at 10 % (+1.0 %) and 20 % (-1.0 %), which you did not ask for.", Said(asked, "gull: +1 % at 10 %, -1 % at 20 %, +2 % at 50 %, -1 % at 75 %, tip 0"), StringComparison.Ordinal);
         Assert.Contains("asked +2.0 % at 50 %, got 0.0 % at 50 %, and it has no crest: missed", Said(asked, ""), StringComparison.Ordinal);
         Assert.Contains("asked -2.0 % at the tip, got -1.5 %: missed", Said("crest 2 % at 50 %, tip -2 %", "crest 2 % at 50 %, tip -1.5 %"), StringComparison.Ordinal);
-        Assert.StartsWith("Your heights are met: asked +4.4 % at 40 %, got +4.4 % at 40 % (+20.0 mm at 180 mm)", Said("crest +20 mm at 180 mm, tip 0", "crest +20 mm at 180 mm, tip 0"), StringComparison.Ordinal);
+        Assert.StartsWith("Your heights are met: asked +20.0 mm at 180 mm, got +20.0 mm at 180 mm (+4.4 % at 40 %)", Said("crest +20 mm at 180 mm, tip 0", "crest +20 mm at 180 mm, tip 0"), StringComparison.Ordinal);
         Assert.Equal("Your heights cannot stand on this wing. The place 600 mm is not on this wing: one half is 450 mm long. State a place between the root and the tip.", Said("crest 20 mm at 600 mm from the root, tip 0", ""));
         Assert.Null(WingHeightCheck.Line("a gull wing", []));
     }

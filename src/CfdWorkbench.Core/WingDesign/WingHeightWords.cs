@@ -23,14 +23,19 @@ internal static class WingHeightWords
     /// <summary>Lines of the long form that state no height: its legend, its tolerance and its question to the model.</summary>
     private static readonly Regex Legend = P(@"\b0\s*%?\s*=\s*(?:the\s+)?root\b|\b100\s*%?\s*=\s*(?:the\s+)?tip\b|\bwithin\s+0[.,]2\s*%\s+in\s+height\s+and\s+2\s*%\s+in\s+(?:position|place)\b|^\W*(?:state|tell|report|give|name|list)\b[^\n]*\bheights?\b[^\n]*\b(?:has|have)\b[^\n]*$", RegexOptions.Multiline);
     /// <summary>Sentences of the long form that hold no number and say how the others are meant. They are read, so they are no open wish.</summary>
-    private static readonly Regex Frame = P(@"^\W*(?:heights?\s+along\s+the\s+(?:half\s+)?span|heights?\s+of\s+the\s+leading\s+edge|positions?\s+in|both\s+sides\s+are|curve\s*:|these\s+heights\s+are)\b[^\n]*$|(?<=\.)\s*heights?\s+of\s+the\s+leading\s+edge[^\n]*$", RegexOptions.Multiline);
-    private static readonly Regex Separator = P(@"[;!?\n]|\.(?!\d)|(?<!\d),|,(?!\d)|\b(?:and|with(?!\s+the\s+(?:root|cent|middle))|but|then|while|whereas|plus)\b");
+    private static readonly Regex Frame = P(@"^\W*(?:heights?\s+along\s+the\s+(?:half\s+)?span|heights?\s+of\s+the\s+leading\s+edge|positions?\s+in|both\s+sides\s+are|curve\s*:(?=\s)|these\s+heights\s+are)(?!\w)[^\n]*$|(?<=\.)\s*heights?\s+of\s+the\s+leading\s+edge[^\n]*$", RegexOptions.Multiline);
+    private static readonly Regex Separator = P(@"[;!?\n]|\.(?!\d)|(?<!\d),|,(?!\d)|\b(?:and|(?<!\b(?:level|flush|even|line)\s+)with|but|then|while|whereas|plus)\b");
+    /// <summary>A sentence that speaks of the tip or the root belongs to the heights before it.</summary>
+    private static readonly Regex GoesOn = P(@"^\s*(?:and\s+)?(?:both\s+)?(?:the\s+)?(?:level\s+|flat\s+)?(?:wing[\s-]*)?(?:tips?|root)\b(?!\s+(?:chords?|corners?|radi|shape|section|speed))");
+    private static readonly Regex ShapeNamed = P(@"\b(?:gull|moustache|mustache|poly-?hedral|(?:an|di)hedral)");
     private static readonly Regex ListLine = P(@"^\s*[-*•–]?\s*(?:the\s+)?(?:root|tips?|\d+(?:[.,]\d+)?\s*(?:%|percent\b|mm\b)?)\s*[:=]");
     private static readonly Regex Number = P(@"(?<![\w.,])(?:(?<sign>[+\-−–±])\s?)?(?<n>\d+(?:[.,]\d+)?)\s*(?:(?<pct>%|percent\b|per\s+cent\b)(?:\s*(?:(?:of|from|along|out)\s+)?(?:the\s+)?(?:(?<half>(?:half|semi)[\s-]*(?:wing\s*)?span)|(?<whole>(?:whole|full|total|overall|entire|complete)\s+(?:wing\s*)?span)|(?<span>(?:wing\s*)?span))\b)?|(?<mm>mm|millimet(?:re|er)s?)\b|(?<cm>cm|centimet(?:re|er)s?)\b)");
     private static readonly Regex Bare = P(@"(?<![\w.,%])(?:(?<sign>[+\-−])(?<n>\d+(?:[.,]\d+)?)|(?<n>0))(?![\w²]|[.,]\d|\s*(?:" + Unit + @"|[=/]))");
     private static readonly Regex BarePlace = P(@"\bat\s+(?<n>\d+(?:[.,]\d+)?)(?=\s*(?:$|[,;\n)]|\.(?!\d)|and\b))");
-    private static readonly Regex Halfway = P(@"\b(?:half[\s-]?way|midway)(?:\s+(?:out|along|between\s+(?:the\s+)?root\s+and\s+(?:the\s+)?tip|(?:out\s+)?to(?:wards?)?\s+the\s+tip|up|down)\b)*");
-    private static readonly Regex Level = P(@"\b(?:level|flush|even)\s+with\s+the\s+(?:root|cent(?:re|er)|middle)\b|\b(?:back\s+)?(?:at|to)\s+(?:the\s+)?(?:root(?:['’]s)?\s+(?:height|level)|(?:height|level)\s+of\s+the\s+(?:root|cent(?:re|er)|middle))\b|\b(?:the\s+)?same\s+height\s+as\s+the\s+(?:root|cent(?:re|er)|middle)\b|\bzero\b(?!\s+(?:sweep|twist|lift))|\blevel(?=\s+tips?\b)");
+    private const string Along = @"(?:\s+(?:of\s+the\s+way|of\s+(?:the\s+)?(?:half|semi)[\s-]*span|(?:the\s+)?half[\s-]*span|out|along|between\s+(?:the\s+)?root\s+and\s+(?:the\s+)?tip|(?:out\s+)?to(?:wards?)?\s+the\s+tip|up|down)\b)*";
+    /// <summary>A place in words. "Mid-span" is the middle of one half here, and a note says so.</summary>
+    private static readonly Regex Fraction = P(@"(?:\bat\s+)?(?:\b(?<half>half[\s-]?way|midway)|(?<mid>\bmid[\s-]?span)|(?<=\bat\s)(?<half>half)(?=\s+(?:of\s+)?(?:the\s+)?half)|\b(?:(?:one|a)[\s-]third(?<third>))|\b(?:two[\s-]thirds(?<thirds>))|\b(?:(?:one|a)[\s-]quarter(?<quarter>))|\b(?:three[\s-]quarters(?<quarters>)))\b" + Along);
+    private static readonly Regex Level = P(@"\b(?:level|flush|even|in\s+line)\s+with\s+the\s+(?:root|cent(?:re|er)|middle)\b|\b(?:back\s+)?(?:at|to)\s+(?:the\s+)?(?:root(?:['’]s)?\s+(?:height|level)|(?:height|level)\s+of\s+the\s+(?:root|cent(?:re|er)|middle))\b|\b(?:(?:at\s+)?(?:the\s+)?same\s+(?:height|level)|as\s+high)\s+as\s+the\s+(?:root|cent(?:re|er)|middle)\b|(?<=\btips?\s+(?:(?:is|are|both|stays?|ends?|should|be|back)\s+)*)level\b(?!\s+with\b)|\bzero\b(?!\s+(?:sweep|twist|lift))|\blevel(?=\s+tips?\b)");
     /// <summary>The root as what a height or a place is measured from. It names no place of its own.</summary>
     private static readonly Regex Reference = P(@"\b(?:(?:above|below|over|under|beneath|than|from|of|to|with|as|between)\s+(?:the\s+)?|the\s+)(?:root|cent(?:re|er)(?:\s*line)?|middle)(?:\s+(?:chord|section|leading\s+edge|of\s+the\s+wing))?\b");
     private static readonly Regex Name = P(@"(?<crest>\b(?:crests?|peaks?|humps?|high(?:est)?\s+points?)\b)|(?<trough>\b(?:troughs?|valleys?|low(?:est)?\s+points?|(?:a|the|one)\s+dips?)\b)|(?<corner>\b(?:corners?|kinks?)\b(?!\s+radi))|(?<tip>(?<!\b(?:from|near|towards?|before|between\s+(?:the\s+)?root\s+and)\s+(?:the\s+)?)\b(?:wing[\s-]*)?tips?\b(?!\s+(?:chords?|corners?|radi|shape|section|speed|to\s+tip)))|(?<root>\broot\b(?!\s+(?:chord|section|thick|profile)))");
@@ -41,6 +46,9 @@ internal static class WingHeightWords
     private static readonly Regex Asking = P(@"^\s*(?:is|are|was|what|why|how|does|do|did|should|which|when)\b");
     private static readonly Regex DownBehind = P(@"^\s*(?:of\s+)?(?:below|beneath|under|lower|down(?:wards?)?|drop|droop|deep|anhedral)\b"), UpBehind = P(@"^\s*(?:of\s+)?(?:above|over|high(?:er)?|up(?:wards?)?|tall|rise|dihedral|height|raised)\b");
     private static readonly Regex DownBefore = P(@"\b(?:drop(?:s|ped|ping)?|droop\w*|falls?|falling|sinks?|sinking|sag\w*|dips?|down|below|lower\w*|anhedral|descend\w*)\b"), UpBefore = P(@"\b(?:ris(?:es?|ing)|climb\w*|up|upturned|lift(?:s|ed)|raised?|high\w*|above|dihedral|heights?|comes?\s+back)\b");
+    private static readonly Regex FlatTips = P(@"\bflat\s+(?:wing[\s-]*)?tips?\b(?!\s+(?:chord|end))|\btips?\s+(?:(?:is|are|both|stays?|should|be)\s+)*flat\b");
+    /// <summary>What else a person says of a tip: its outline, its flow and its water. None of it is a height.</summary>
+    private static readonly Regex OtherOfTip = P(@"\b(?:breach\w*|ventilat\w*|vort\w*|stall\w*|sharp\w*|corners?|wide|wider|narrow\w*|small\w*|big\w*|large\w*|clean\w*|pierc\w*|surface|touch\w*|noise|noisy|hum\w*|radi\w*|square\w*|curv\w*|ellip\w*|outline)\b");
     private static readonly Regex AgainstAnother = P(@"^\s*(?:below|beneath|under|above|over|lower\s+than|higher\s+than)\s+(?:the\s+)?(?:crests?|troughs?|tips?|peaks?)\b");
     private static readonly Regex FromTip = P(@"^\s*(?:(?:in|inboard|inward|away)\s+)?(?:from|before|of)\s+(?:the\s+)?(?:wing[\s-]*)?tips?\b");
     private static readonly Regex PlaceBehind = P(@"^\s*(?:out(?:board|wards?)?\b(?:\s+from\s+the\s+(?:root|cent\w+))?|along\b|from\s+(?:the\s+)?(?:root|cent\w+|middle)\b(?:\s*line)?|(?:of\s+the\s+)?way\b|of\s+the\s+way\b(?:\s+(?:out|to\s+the\s+tip))*)");
@@ -65,7 +73,11 @@ internal static class WingHeightWords
         public bool Complete => Height is not null && HasPlace;
     }
 
-    public static WingHeightRequest? Read(string? words) => string.IsNullOrWhiteSpace(words) ? null : Reading(words).Request;
+    /// <summary>The heights of these words, or null when they state none.</summary>
+    public static WingHeightRequest? Read(string? words) => ReadAll(words) is { } read && (read.Points.Count > 0 || read.Problem is not null) ? read : null;
+
+    /// <summary>The same with what was not read, also where no height is stated.</summary>
+    public static WingHeightRequest? ReadAll(string? words) => string.IsNullOrWhiteSpace(words) ? null : Reading(words).Request;
 
     /// <summary>The text with blanks in the place of every height that is read, in the same length: the reader of sizes and speeds sees the rest.</summary>
     public static string Without(string words)
@@ -97,7 +109,8 @@ internal static class WingHeightWords
         var notes = new List<string>();
         var problems = new List<string>();
         bool gull = WingArch.IsGullAskedFor(own), tip = false;
-        var records = Records(text, EventsOf(text, notes, problems), gull, problems);
+        var spoken = new List<(int Start, int End, bool Tip)>();
+        var records = Records(text, EventsOf(text, notes, problems, spoken), gull, problems);
 
         var points = new List<WingHeightPoint>();
         var used = new List<Record>();
@@ -136,34 +149,40 @@ internal static class WingHeightWords
             if (!r.HasPlace) points.Add(new(kind, new(CrestPlace, false), height));
             foreach (var place in r.Places) points.Add(new(kind, place.Length, height, place.FromTip));
         }
-        if (points.Count == 0 && problems.Count == 0) return (null, []);
+        if (gull && FlatTips.IsMatch(text)) problems.Add("\"Flat tips\" can mean tips at the height of the root, or something else. Write: tips level with the root. Or give the tip a height."); // COPY-3019
+        bool droops = !tip || points.Any(p => p is { Kind: WingHeightKind.Tip, Height.Value: < 0 });
+        string[] Unread(bool tips) => [.. spoken.Where(s => s.Tip == tips && !used.Any(r => r.All.Any(e => e.Start < s.End && e.End > s.Start)) && !Frame.Matches(own).Any(f => f.Index < s.End && f.Index + f.Length > s.Start))
+            .Select(s => own[s.Start..s.End].Trim(' ', '\t', '-', ':')).Where(s => !(droops && Regex.IsMatch(s, @"^(?:\w+\s+)?droop\w*\s+tips?$", Options) && !Refused.IsMatch(s)))];
+        string[] aboutTips = Unread(true), unread = gull || points.Count > 0 ? [.. Unread(false), .. aboutTips] : [];
+        if (points.Count == 0 && problems.Count == 0) return (unread.Length == 0 ? null : new() { Points = [], NotRead = unread }, []);
         // "A 5 percent gull": the built-in gull, as it always was.
         bool panels = Panels.IsMatch(text) || used.Any(r => r.Name == Kind.Corner), straight = panels || Polyhedral.IsMatch(text) && !Gull.IsMatch(text) && !Smooth.IsMatch(text);
-        if (problems.Count == 0 && !straight && gull && points is [{ Kind: WingHeightKind.Crest, Place: { Value: CrestPlace, Mm: false }, Height: { Value: CrestHeight, Mm: false } }] && used.All(r => !r.HasPlace)) return (null, []);
+        if (problems.Count == 0 && !straight && gull && points is [{ Kind: WingHeightKind.Crest, Place: { Value: CrestPlace, Mm: false }, Height: { Value: CrestHeight, Mm: false } }] && used.All(r => !r.HasPlace)) return (unread.Length == 0 ? null : new() { Points = [], NotRead = unread }, []);
         if (panels && Smooth.IsMatch(text)) problems.Add("You ask for a smooth curve and for straight panels with corners. State one of them."); // COPY-3006
         foreach (var corner in corners.Where(c => !points.Any(p => p.Place == c.Length && p.FromTip == c.FromTip)))
             problems.Add($"You gave no height for the corner at {corner.Length.Plain}. State it, for example +2 %."); // COPY-3007
         if (!tip && points.Count > 0)
         {
+            string none = aboutTips.Length > 0 ? "No height was read for the tip" : "You gave no height for the tip";
             var highest = points.MaxBy(p => p.Height.Value)!;
             if (points[^1].Height.Value > 0 && highest.Height.Value > 0)
             {
                 points.Add(new(WingHeightKind.Tip, new(100, false), highest.Height with { Value = Math.Round(TipOverCrest * highest.Height.Value, 2) }));
-                notes.Add($"You gave no height for the tip, so it stands {points[^1].Height.Plain[1..]} below the root, in the proportion of the built-in gull (crest 5 %, tip 8 % below)."); // COPY-3008
+                notes.Add($"{none}, so it stands {points[^1].Height.Plain[1..]} below the root, in the proportion of the built-in gull (crest 5 %, tip 8 % below)."); // COPY-3008
             }
             else
             {
                 points.Add(new(WingHeightKind.Tip, new(100, false), new(0, points[^1].Height.Mm)));
-                notes.Add("You gave no height for the tip, so it is level with the root."); // COPY-3009
+                notes.Add($"{none}, so it is level with the root."); // COPY-3009
             }
         }
-        if (gull && points is [{ Kind: WingHeightKind.Tip, Height.Value: < 0 }])
+        if (gull && points is [{ Kind: WingHeightKind.Tip, Height: { Mm: false, Value: < CrestHeight } or { Value: <= 0 } }])
         {
             points.Insert(0, new(WingHeightKind.Crest, new(CrestPlace, false), new(CrestHeight, false)));
             notes.Add(string.Create(CultureInfo.InvariantCulture, $"You gave no crest, so it is that of the built-in gull: {CrestHeight:0.#} % at {CrestPlace:0.#} %.")); // COPY-3010
         }
         points = [.. points.Where(p => p.Kind != WingHeightKind.Tip), .. points.Where(p => p.Kind == WingHeightKind.Tip)];
-        var request = new WingHeightRequest { Points = points, Straight = straight, Notes = [.. notes.Distinct()] };
+        var request = new WingHeightRequest { Points = points, Straight = straight, Notes = [.. notes.Distinct()], NotRead = unread };
         // A share is the same on every wing. Millimetres wait for the size of the wing.
         if (problems.Count == 0 && points.All(p => !p.Height.Mm && (!p.Place.Mm || p.Kind == WingHeightKind.Tip)))
             try { request.At(1); }
@@ -188,7 +207,7 @@ internal static class WingHeightWords
         }
     }
 
-    private static List<Event> EventsOf(string text, List<string> notes, List<string> problems)
+    private static List<Event> EventsOf(string text, List<string> notes, List<string> problems, List<(int Start, int End, bool Tip)> spoken)
     {
         var events = new List<Event>();
         bool front = false;
@@ -204,10 +223,10 @@ internal static class WingHeightWords
             if (before is "\n" or "." or ";" or "!" or "?")
             {
                 string rest = text[at..];
+                int stop = Separator.Matches(rest).FirstOrDefault(m => m.Value is "." or "!" or "?" or "\n")?.Index ?? -1;
                 list = before == "\n" && ListLine.IsMatch(rest);
                 // A line of a list belongs to what the lines above it speak of.
-                front = list && header;
-                int stop = rest.IndexOfAny(['.', '!', '?', '\n']);
+                front = (list || GoesOn.IsMatch(rest)) && header || ShapeNamed.IsMatch(stop < 0 ? rest : rest[..stop]);
                 refused = Elsewhere.IsMatch(stop < 0 ? rest : rest[..stop]) || stop >= 0 && rest[stop] == '?' && Asking.IsMatch(rest);
                 elsewhere = refused;
             }
@@ -217,9 +236,12 @@ internal static class WingHeightWords
             body = Regex.Replace(Blank(body, Reference), @"\b(?:half|semi)[\s-]*(?:wing\s*)?span\b|\balong\s+the\s+span\b|\bspanwise\b", m => new string(' ', m.Length), Options);
             var fronts = Front.Matches(clause).Concat(Name.Matches(body).Where(m => !m.Groups["root"].Success && !m.Groups["tip"].Success)).Select(m => (m.Index, End: m.Index + m.Length)).ToArray();
             var foreign = Foreign.Matches(body).Select(m => (m.Index, End: m.Index + m.Length)).ToArray();
+            // Words of a tip, a crest or a trough. Whoever reads no height of them names them.
+            if (!elsewhere && !Foreign.IsMatch(body) && !OtherOfTip.IsMatch(body) && Name.Matches(body).FirstOrDefault(m => !m.Groups["root"].Success && !m.Groups["corner"].Success) is { } about && Loose.Replace(body[..about.Index], "").Trim().Length + body[(about.Index + about.Length)..].Trim().Length > 0)
+                spoken.Add((at, at + clause.Length, about.Groups["tip"].Success));
             if (Refused.IsMatch(clause)) refused = true;
             if (fronts.Length > 0 || foreign.Length > 0) front = fronts.Length > 0;
-            if (!list && (fronts.Length > 0 || foreign.Length > 0)) header = front;
+            if (!list && (fronts.Length > 0 || foreign.Length > 0 || front)) header = front && (foreign.Length == 0 || fronts.Any(f => !clause[f.Index..f.End].StartsWith("height", StringComparison.OrdinalIgnoreCase)));
             if (!front || refused) continue;
 
             static int Away((int Index, int End) word, int start, int end) => word.End <= start ? start - word.End : word.Index >= end ? word.Index - end : 0;
@@ -292,10 +314,15 @@ internal static class WingHeightWords
                 foreach (Match m in BarePlace.Matches(open)) found.Add(new(m.Index, m.Index + m.Length, Kind.Place, new(double.Parse(m.Groups["n"].Value.Replace(',', '.'), CultureInfo.InvariantCulture), placesInMm)));
             if (list && Regex.Match(open, @"^\s*[-*•–]?\s*(?<n>\d+(?:[.,]\d+)?)\s*[:=]") is { Success: true } first)
                 found.Add(new(first.Groups["n"].Index, first.Groups["n"].Index + first.Groups["n"].Length, Kind.Place, new(double.Parse(first.Groups["n"].Value.Replace(',', '.'), CultureInfo.InvariantCulture), placesInMm)));
-            foreach (Match m in Halfway.Matches(clause)) found.Add(new(m.Index, m.Index + m.Length, Kind.Place, new(50, false)));
+            foreach (Match m in Fraction.Matches(clause))
+            {
+                double Of(string name, double percent) => m.Groups[name].Success ? percent : 0;
+                if (m.Groups["mid"].Success) notes.Add("Mid-span is read as 50 % of the half span, the middle of one half."); // COPY-3017
+                found.Add(new(m.Index, m.Index + m.Length, Kind.Place, new(Math.Round(Of("half", 50) + Of("mid", 50) + Of("third", 100 / 3.0) + Of("thirds", 200 / 3.0) + Of("quarter", 25) + Of("quarters", 75), 2), false)));
+            }
             foreach (Match m in Level.Matches(clause)) found.Add(new(m.Index, m.Index + m.Length, Kind.Height, new(0, false), true));
             string named = Blank(Blank(clause, Level), Reference);
-            foreach (Match m in Name.Matches(Blank(named, Halfway)))
+            foreach (Match m in Name.Matches(Blank(named, Fraction)))
             {
                 var kind = m.Groups["crest"].Success ? Kind.Crest : m.Groups["trough"].Success ? Kind.Trough : m.Groups["corner"].Success ? Kind.Corner : m.Groups["tip"].Success ? Kind.Tip : Kind.Root;
                 if (!found.Any(e => m.Index >= e.Start && m.Index < e.End)) found.Add(new(m.Index, m.Index + m.Length, kind));

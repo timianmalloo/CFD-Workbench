@@ -332,6 +332,30 @@ internal static class WingGoalSeekVerbTests
                 finally { Directory.Delete(dir, recursive: true); }
             });
 
+        // Stated heights: what is read stands before the wings, each wing has them, and heights that are not clear build none (FR-369).
+        await RunCheck("Cli_WingHeights_AreReadBuiltAndMeasured", async () =>
+        {
+            string dir = TestTemp.NewDirectory("wing-heights-");
+            try
+            {
+                async Task<(int Exit, string Said)> Say(string words)
+                {
+                    var w = new StringWriter();
+                    int exit = await Cli.RunAsync(["wing", "goal-seek", "--discipline", "surf", "--out-dir", dir, "--prompt", "surf, 90 kg rider, 22 °C sea water, 10 to 20 kn, area 800 cm2, span under 890 mm. " + words], w);
+                    return (exit, w.ToString());
+                }
+                var unclear = await Say("A gull with its crest 3 % high at 40 %, a trough at 75 %.");
+                if (unclear.Exit != 2 || !unclear.Said.Contains("You gave no height for the trough at 75 %.", StringComparison.Ordinal) || Directory.GetFiles(dir).Length != 0) throw new Exception("Unclear heights: " + unclear);
+                var (exit, said) = await Say("Gull with its crest 20 mm high at 180 mm from the root and the tips 4 % below the root.");
+                int read = said.IndexOf("Heights read: root 0, crest +20 mm at 180 mm, tip -4 %. A smooth curve, level at the root.", StringComparison.Ordinal), rank = said.IndexOf("Rank |", StringComparison.Ordinal);
+                const string met = "  Your heights are met: asked +20.0 mm at 180 mm, got +20.0 mm at 180 mm (+4.5 % at 40.5 %); asked -4.0 % at the tip, got -4.0 %.";
+                if (exit != 0 || read < 0 || read > rank || said.Split(met).Length != 4) throw new Exception($"Heights ({exit}): {said}");
+                foreach (string file in Directory.GetFiles(dir, "*.foil"))
+                    if (Math.Abs(WingArch.Of(await File.ReadAllBytesAsync(file)).TipShare + 0.04) > 1e-6) throw new Exception("Not the heights: " + file);
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        });
+
         // The same words, typed or from a stored brief, give the same wing to the byte, with the sizes that they state.
         await RunCheck("Cli_WingBriefFile_GivesTheWingOfItsWords", async () =>
         {

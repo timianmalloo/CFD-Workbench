@@ -44,6 +44,8 @@ public sealed record WingHeightRequest
     public bool Straight { get; init; }
     /// <summary>What was chosen for the person, or read in one of two ways.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+    /// <summary>Words of a tip, a crest or a trough of which no height was read.</summary>
+    public IReadOnlyList<string> NotRead { get; init; } = [];
     /// <summary>Why no wing is built of these words. Null when they are clear.</summary>
     public string? Problem { get; init; }
 
@@ -53,9 +55,14 @@ public sealed record WingHeightRequest
     /// <summary>The same where a wing is built: words that are not clear build none.</summary>
     public static WingHeightRequest? ToBuild(string? words) => In(words) is not { } read ? null : read.Problem is { } problem ? throw new ContractError(RefusalCode, problem) : read;
 
+    /// <summary>What is said of the heights in these words before a wing is built: what was read, and what was not. Null when there is nothing to say.</summary>
+    public static string? ReadingOf(string? words) => WingHeightWords.ReadAll(words)?.Reading;
+
     /// <summary>What was read, shown before a wing is built.</summary>
-    public string Reading => Problem is not null ? "Heights not used: " + Problem // COPY-2990
-        : $"Heights read: root 0, {string.Join(", ", Points.Select(p => p.Words))}. {(Straight ? "Straight panels with a corner at each place" : "A smooth curve, level at the root")}. They are heights of the leading edge over the root{(Points.All(p => p.Height.Mm && (p.Kind == WingHeightKind.Tip || p.Place.Mm)) ? "" : ", and % is of the half span")}.{string.Concat(Notes.Select(n => " " + n))}"; // COPY-2991
+    public string Reading => Points.Count == 0 && Problem is null ? Unread.TrimStart() : Problem is not null ? "Heights not used: " + Problem // COPY-2990
+        : $"Heights read: root 0, {string.Join(", ", Points.Select(p => p.Words))}. {(Straight ? "Straight panels with a corner at each place" : "A smooth curve, level at the root")}. They are heights of the leading edge over the root{(Points.All(p => p.Height.Mm && (p.Kind == WingHeightKind.Tip || p.Place.Mm)) ? "" : ", and % is of the half span")}.{string.Concat(Notes.Select(n => " " + n))}{Unread}"; // COPY-2991
+
+    private string Unread => NotRead.Count == 0 ? "" : $" Not read as a height: {string.Join("; ", NotRead.Select(w => $"\"{w}\""))}. State it as a number, for example: tip 0, or crest +3 % at 40 %."; // COPY-3018
 
     /// <summary>The points from root to tip for a wing of this half span in metres, as shares of it. Throws in words what cannot be built.</summary>
     internal IReadOnlyList<(double Eta, double Share, WingHeightPoint? Of)> At(double halfSpan)
@@ -209,20 +216,24 @@ public sealed record WingHeightCheck(IReadOnlyList<WingHeightFound> Points, IRea
             string One(WingHeightFound p)
             {
                 bool tip = p.Asked.Kind == WingHeightKind.Tip;
-                string asked = tip ? $"asked {Percent(p.AskedShare)} at the tip, got {Percent(p.GotShare)}" : string.Create(CultureInfo.InvariantCulture, $"asked {Percent(p.AskedShare)} at {100 * p.AskedEta:0.#} %, got {Percent(p.GotShare)} at {100 * p.GotEta:0.#} %");
-                string mm = p.Asked.Height.Mm || p.Asked.Place.Mm ? string.Create(CultureInfo.InvariantCulture, $" ({p.GotShare * HalfSpanMm:+0.0;-0.0;0.0} mm{(tip ? "" : $" at {p.GotEta * HalfSpanMm:0} mm")})") : "";
-                return asked + mm + (p.Lacks is null ? "" : $", and it has no {p.Lacks}") + (p.Met ? "" : ": missed");
+                // In the unit of the person, and a length has its percent behind it.
+                string High(double share) => p.Asked.Height.Mm ? string.Create(CultureInfo.InvariantCulture, $"{share * HalfSpanMm:+0.0;-0.0;0.0} mm") : Percent(share);
+                string Where(double eta) => string.Create(CultureInfo.InvariantCulture, $" at {(p.Asked.Place.Mm ? eta * HalfSpanMm : 100 * eta):0.#} {(p.Asked.Place.Mm ? "mm" : "%")}");
+                string asked = tip ? $"asked {High(p.AskedShare)} at the tip, got {High(p.GotShare)}" : $"asked {High(p.AskedShare)}{Where(p.AskedEta)}, got {High(p.GotShare)}{Where(p.GotEta)}";
+                string percent = p.Asked.Height.Mm || p.Asked.Place.Mm ? string.Create(CultureInfo.InvariantCulture, $" ({Percent(p.GotShare)}{(tip ? "" : $" at {100 * p.GotEta:0.#} %")})") : "";
+                return asked + percent + (p.Lacks is null ? "" : $", and it has no {p.Lacks}") + (p.Met ? "" : ": missed");
             }
             string extra = NotAskedFor.Count == 0 ? "" : $" It also turns at {string.Join(" and ", NotAskedFor.Select(t => string.Create(CultureInfo.InvariantCulture, $"{100 * t.Eta:0.#} % ({Percent(t.Share)})")))}, which you did not ask for.";
             return $"Your heights are {(Met ? "met" : "missed")}: {string.Join("; ", Points.Select(One))}.{extra} A miss is more than 0.2 % in height or 2 % in place, which is our limit."; // COPY-2998
         }
     }
 
-    /// <summary>What a card or a command line says of this wing. Null when the words state no height.</summary>
+    /// <summary>What a card or a command line says of this wing. Null when the words state no height, and for bytes that are no wing: the geometry check names their fault.</summary>
     public static string? Line(string? words, byte[] source)
     {
         if (WingHeightRequest.In(words) is not { } asked) return null;
         if (asked.Problem is not null) return asked.Reading;
+        if (FoilSource.Parse(source).Definition is not { Kind: "foil" }) return null;
         try { return Of(asked, source).Words; }
         catch (ContractError error) when (error.Code == WingHeightRequest.RefusalCode) { return $"Your heights cannot stand on this wing. {error.Reason}"; } // COPY-2999
     }

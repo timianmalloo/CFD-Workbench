@@ -24,6 +24,7 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingEllipse_ItsButtonNamesTheTipStrips", TipStrips);
         DesktopChecks.Check("WingGull_TheCardAndTheStiffnessSayWhatTheCurveDoes", Gull);
         DesktopChecks.Check("WingGull_AWingThatRisesToItsTipIsNone", DihedralIsNoGull);
+        DesktopChecks.Check("WingHeights_TheWordsReachTheReadingTheCardAndTheCommand", StatedHeights);
         DesktopChecks.Check("WingEllipse_ARunPromotesNothingBesideTheWingOfTheWords", RunBesideTheWords);
         DesktopChecks.Check("WingGull_TheOutlineCatalogNamesNoDroopedTipSo", CatalogNames);
         DesktopChecks.Check("WingGull_AFirstThatIsNoGullIsNotPromotedForWhoAsksForOne", GullBesideTheFirst);
@@ -237,6 +238,28 @@ internal static class StudioRecipeSizeTests
         studio.SetRightSurface(StudioRightSurface.Table);
         string rows = string.Join(" | ", studio.FindControl<StackPanel>("TableStiffnessRows")!.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
         Require(rows.Contains("1g tip deflection", StringComparison.Ordinal) && rows.Contains("Straight-beam estimate: the curve of the arch is not in it; this wing bends more.", StringComparison.Ordinal), "the stiffness rows: " + rows + " | " + analyzed);
+    });
+
+    /// <summary>Stated heights (FR-369): what is read stands in the answer to the brief, every card measures its wing, a promoted one has them, and the command sets others.</summary>
+    private static void StatedHeights() => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    {
+        settle = () => StudioDesktopTests.WaitIdle(controller, studio);
+        string Say(string command) { string line = Wait(studio.ExecuteCommandAsync(command)).ReceiptLine; WaitIdle(); return line; }
+        string unclear = Say("/wing brief " + TheirSizes + "A gull with its crest 3 % high at 40 %, a trough at 75 %.");
+        Require(unclear.Contains("You gave no height for the trough at 75 %. State it, for example -1 %.", StringComparison.Ordinal) && studio.ActiveWingBrief is null, "an unclear height: " + unclear);
+        string read = Say("/wing brief " + TheirSizes + "A gull wing with its crest 3 % high at 40 % of the half span and the tips 4 % below the root.");
+        Require(read.Contains("Heights read: root 0, crest +3 % at 40 %, tip -4 %. A smooth curve, level at the root.", StringComparison.Ordinal) && !read.Contains("not used:", StringComparison.Ordinal) && read.Contains("The recipe does not use them: surf.", StringComparison.Ordinal) && !read.Contains("rises to 5 %", StringComparison.Ordinal), read);
+        Say("/wing strategize --structured-only");
+        string receipt = Say("/wing goal-seek --budget 1");
+        const string met = "Your heights are met: asked +3.0 % at 40 %, got +3.0 % at 40 %; asked -4.0 % at the tip, got -4.0 %.";
+        var wings = studio.ActiveWingGoalSeek!.Candidates;
+        Require(wings.Count == 3 && receipt.Split(met).Length == 4, "every card measures its wing: " + receipt);
+        string wrong = string.Join(" ", StudioWorkspaceView.WingLines(wings[0], null, words: "gull crest 4 % at 40 %, tips 4 % below the root"));
+        Require(wrong.Contains("Your heights are missed: asked +4.0 % at 40 %, got +3.0 % at 40 %: missed; asked -4.0 % at the tip, got -4.0 %.", StringComparison.Ordinal), wrong);
+        string promoted = Say("/wing promote " + wings.First(w => w.Feasible).CandidateSlug);
+        Require(WingHeightCheck.Of(WingHeightRequest.In("gull crest 3 % at 40 %, tip -4 %")!, controller.ActiveSession.Snapshot().Source).Met, "the promoted wing: " + promoted);
+        string set = Say("/edit height 50% +2%, 75% -1%, tip 0");
+        Require(set.Contains("Your heights are met: asked +2.0 % at 50 %", StringComparison.Ordinal) && WingHeightCheck.Of(WingHeightRequest.In("gull +2 % at 50 %, -1 % at 75 %, tip 0")!, controller.ActiveSession.Snapshot().Source).Met, "the command: " + set);
     });
 
     /// <summary>A gull has its crest inside the half span and falls after it. The dihedral cruiser is highest at its tip.</summary>

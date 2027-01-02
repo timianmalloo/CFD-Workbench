@@ -608,6 +608,16 @@ internal static class WingRecipeSizeTests
             string made = (drawn[0].PlanformOutline == PlanformOutline.ShearedEllipse ? "E" : "") + (drawn.Any(c => c.ArchFamily == ArchFamily.CrestedGull) ? "G" : "");
             if (told != expected || made != expected || CouncilDesignReview.ShapeNotHeld(brief, CouncilMode.NativeSource) is not null) wrong.Add($"\"{words}\": council \"{told}\", recipes \"{made}\", expected \"{expected}\"");
         }
+        // Stated heights are drawn on every recipe and on every wing of the fixed format, with the outline of the words (FR-369).
+        var stated = EllipseBrief("surf", "90 kg rider, 10 to 20 kn, area 800 cm2, span under 950 mm\nan ellipse and a gull wing with its crest 2 % high at 50 %, a trough of -1 % at 75 %, tip 0");
+        var drawnAs = new OfflineWingStrategist().Strategize(stated).Candidates;
+        if (drawnAs[0].PlanformOutline != PlanformOutline.ShearedEllipse || CouncilDesignReview.ShapeNotHeld(stated, CouncilMode.StructuredOnly) != "a sheared ellipse") wrong.Add("the ellipse with stated heights");
+        foreach (var wing in drawnAs)
+        {
+            byte[] source = Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks));
+            if (wing.ArchFamily != ArchFamily.StatedHeights || WingHeightCheck.Line(stated.RawUserPrompt, source)?.StartsWith("Your heights are met: asked +2.0 % at 50 %", StringComparison.Ordinal) != true ||
+                Math.Abs(WingEstimates.From(source, "check", 0).AreaSquareMeters - 0.08) > 1e-5) wrong.Add($"{wing.CandidateSlug}: {WingHeightCheck.Line(stated.RawUserPrompt, source)}");
+        }
         if (wrong.Count > 0) throw new InvalidOperationException($"{wrong.Count} texts are read in another way:\n  " + string.Join("\n  ", wrong));
     }
 

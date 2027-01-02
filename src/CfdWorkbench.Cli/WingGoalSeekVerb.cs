@@ -695,7 +695,7 @@ internal static class WingGoalSeekVerb
         else
         {
             await output.WriteLineAsync(WaterText(brief));
-            await ExplainCouncilAsync(output, report, null, false);
+            await ExplainCouncilAsync(output, report, null, false, brief.RawUserPrompt);
         }
         return Field(report.Facts.LastOrDefault(f => f.Kind == "terminal"), "outcome") switch
         {
@@ -798,6 +798,7 @@ internal static class WingGoalSeekVerb
         IReadOnlyList<string> disclosures = CouncilDesignReview.ShapeNotHeld(brief, consent.Mode) is { } shape
             ? [CouncilDesignReview.ShapeNotHeldLine(shape) + " wing strategize and then wing goal-seek give you your shape, without a model.", .. CouncilDesignReview.Disclosures(consent)]
             : CouncilDesignReview.Disclosures(consent);
+        if (WingHeightRequest.ReadingOf(words ?? typed) is { } heights) disclosures = [heights, .. disclosures];
         int packetUtf8Bytes = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
         var costs = CouncilModelTable.Estimate(consent, packetUtf8Bytes);
         var costLines = CouncilDesignReview.CostLines(consent);
@@ -850,7 +851,7 @@ internal static class WingGoalSeekVerb
         fact.Data.ValueKind == JsonValueKind.Object && fact.Data.TryGetProperty(key, out var value)
             && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
 
-    private static async Task ExplainCouncilAsync(TextWriter output, WingCouncilReport report, string? slug, bool json)
+    private static async Task ExplainCouncilAsync(TextWriter output, WingCouncilReport report, string? slug, bool json, string? words = null)
     {
         var terminal = report.Facts.LastOrDefault(f => f.Kind == "terminal");
         string? pick = Field(terminal, "pick"), runnerUp = Field(terminal, "runnerUp");
@@ -887,6 +888,8 @@ internal static class WingGoalSeekVerb
             await output.WriteLineAsync($"{seat.SeatId} · {seat.ProviderKind} · {seat.ModelId}{(seat.Coordinator ? " (coordinator)" : "")}");
         foreach (var c in candidates)
             await output.WriteLineAsync($"{c.key} ({c.Slug}) by {string.Join(", ", c.providers)}");
+        foreach (var wing in report.Candidates.Where(c => candidates.Any(shown => shown.SourceBlake3 == c.SourceBlake3)))
+            if (WingHeightCheck.Line(words, WingReportModels.DecodeChunks(wing.FoilDslBase64Chunks)) is { } heights) await output.WriteLineAsync($"{wing.Slug}: {heights}");
         string[] names = ["open", "collaborate", "disconfirm", "converge"];
         for (int i = 0; i < names.Length; i++)
         {
@@ -918,6 +921,7 @@ internal static class WingGoalSeekVerb
             await output.WriteLineAsync(Quote(response.Answer));
             if (response.FoilDsl.Length > 0) await output.WriteLineAsync(Quote(response.FoilDsl));
             await output.WriteLineAsync("Workbench assessment · " + response.AssessmentText);
+            if (response.FoilDsl.Length > 0 && WingHeightCheck.Line(words, Encoding.UTF8.GetBytes(response.FoilDsl)) is { } heights) await output.WriteLineAsync(heights);
         }
         await output.WriteLineAsync($"Council pick: {pick ?? "none"} · Runner-up: {runnerUp ?? "none"}");
         await output.WriteLineAsync($"{WingReportModels.Unverified3dRansStatus} · Screening only. No 3D RANS verification.");
@@ -1210,7 +1214,7 @@ internal static class WingGoalSeekVerb
             $"WING BRIEF | {brief.Discipline} | {WaterText(brief)} | Load {brief.LoadN:0.0} N | Depth {brief.DepthM:0.00} m"));
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
             $"Planform: span {brief.MaxSpanM:0.00} m, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, c_root {brief.EstimatedRootChordM * 1e3:0.0} mm, c_tip {brief.EstimatedTipChordM * 1e3:0.0} mm"));
-        if (WingHeightRequest.In(brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights.Reading);
+        if (WingHeightRequest.ReadingOf(brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights);
         await output.WriteLineAsync($"Fuselage trim: {brief.FuselageTrimProvenance} | TE floor: {brief.TeFloorMm:0.00} mm");
         await output.WriteLineAsync("  Speed (kn) |   q (Pa) |  sigma | CL_req | Re_root (1e5) | Re_tip (1e5) | Admitted Bounds");
         foreach (var t in brief.OperatingTargets)
@@ -1228,7 +1232,7 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync($"WING STRATEGY | {report.Brief.Discipline} | {WaterText(report.Brief)} | Mode: {report.StrategistMode} ({report.StrategistTier}) | Seed: {report.Seed}");
         if (report.FallbackDisclosed)
             await output.WriteLineAsync($"Offline fallback disclosed: {report.FallbackReason}");
-        if (WingHeightRequest.In(report.Brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights.Reading);
+        if (WingHeightRequest.ReadingOf(report.Brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights);
         foreach (var c in report.Candidates)
         {
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
@@ -1240,7 +1244,7 @@ internal static class WingGoalSeekVerb
     private static async Task WriteHumanGoalSeekAsync(TextWriter output, WingGoalSeekReport report)
     {
         await output.WriteLineAsync($"WING GOAL-SEEK | {report.Brief.Discipline} | {WaterText(report.Brief)} | Seed: {report.Seed} | Status: {report.VerificationStatus}");
-        if (WingHeightRequest.In(report.Brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights.Reading);
+        if (WingHeightRequest.ReadingOf(report.Brief.RawUserPrompt) is { } heights) await output.WriteLineAsync(heights);
         await output.WriteLineAsync("Rank | Archetype            | Sections (R/M/T)               | DragN [N2..N4]   | V_crit | Guard");
         foreach (var c in report.Candidates)
         {

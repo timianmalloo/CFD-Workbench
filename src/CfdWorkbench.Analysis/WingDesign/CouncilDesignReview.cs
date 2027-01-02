@@ -222,10 +222,10 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         return mended ? changes : null;
     }
 
-    /// <summary>The shape that the words ask for and that the fixed reply format of the council does not hold; null when it lacks none. A council that writes the source of a wing can draw every shape.</summary>
+    /// <summary>The shape that the words ask for and that the fixed reply format of the council does not hold; null when it lacks none. A council that writes the source of a wing can draw every shape, and stated heights are drawn on every wing of the fixed format.</summary>
     // simplify: the format names neither the sheared ellipse nor the crested gull. Upgrade: when it does, this goes.
     public static string? ShapeNotHeld(WingDesignBrief brief, CouncilMode mode) => mode == CouncilMode.NativeSource ? null
-        : (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt), WingArch.AsksForGull(brief.RawUserPrompt)) switch
+        : (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt), WingArch.AsksForGull(brief.RawUserPrompt) && WingHeightRequest.In(brief.RawUserPrompt) is null) switch
         {
             (true, true) => "a sheared ellipse or a gull with its crest inside the half span",
             (true, false) => "a sheared ellipse",

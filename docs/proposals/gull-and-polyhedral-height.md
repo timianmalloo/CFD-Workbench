@@ -20,6 +20,15 @@ review-suggested: []
 
 1 January 2027. Measured on main `2d4550d20`. **Proposed, nothing is built.**
 
+> **Built on 2 January 2027 (FR-369):** step 2, and the check of step 1 in words. Heights in a prompt are read in the forms below and in plain
+> sentences, every recipe draws exactly that curve, and each wing says "asked +2.0 % at 50 %, got +1.4 % at 46 %", whatever made it.
+> `/edit height 50% +2%, 75% -1%, tip 0` sets them on the open wing. **Still open:** the locks and constraints inside a FoilDSL file (rest of
+> step 1), and step 3. The tables below describe the day before.
+>
+> What the lock work found: a `value` lock names no point, so the editor would show every point of its curve as locked
+> (`PointModel.cs`, `FoilSource.cs`); a change of the span scales the heights and not the lock; and `max_rise` needs a proof at the limit itself
+> (FoilDSL specification, section 6). It is a row of its own and no small addition to the certificate.
+
 ## The short answer
 
 | Your question | Answer |
