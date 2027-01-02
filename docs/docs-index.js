@@ -31677,6 +31677,54 @@ window.DOCS_INDEX = {
       "sourceSha256": "4b109119655421dff4c57bcbf7911048ad7f08bf9e5b7b308f405bf6749ee642"
     },
     {
+      "id": "proof-w9-m4-trial",
+      "path": "docs/proof/w9-m4-trial/protocol.md",
+      "title": "M4 trial protocol — snappyHexMesh on a blunt trailing edge (FR-378)",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@m4-trial",
+      "phase": "spike",
+      "reviewBy": "2027-04-01",
+      "reviewSuggested": [],
+      "summary": "Before any mesh: one blunt test piece at 0.40 mm, the product's snappyHexMesh settings, three named configurations, and the pass, fail and cannot-tell rule. No mesh has been run.",
+      "tags": [
+        "w9",
+        "m4",
+        "fr-378",
+        "snappyhexmesh",
+        "mesh-gate",
+        "blunt-trailing-edge"
+      ],
+      "links": [
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-spike-03",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-spike-03-tip-bl-route",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3e2f7798817385fcb8429448cfd35acd6aa6aeeac8b69c4008c479fc5e8600fb"
+    },
+    {
       "id": "proof-wdf-red-first",
       "path": "docs/proof/wdf/red-first.md",
       "title": "WDF: red-first record for the Windows fractional-scale fixes",
@@ -39431,5 +39479,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f541843b7b183ede03bc6c6063ca6b620654f007dfacd96c4fe1ff6216b9680b"
+  "graphSha256": "92e946f14878aa354f2936e347cdddd2e743332bc96d872e6b85e0bd9471636c"
 };
