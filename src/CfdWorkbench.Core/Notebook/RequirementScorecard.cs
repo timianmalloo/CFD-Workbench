@@ -127,11 +127,14 @@ public static class RequirementScorecard
             string status = needed > FoilReqValidator.PhysicsTensionClLimit ? "Tradeoff"
                 : takeoffOp.UnavailableReason is not null ? "Unavailable"
                 : needed is null ? NotAssessed : "Pass";
+            bool takeoffSpeedAssumed = takeoffOp.SpeedAssumed ||
+                !req.Objectives.Any(o => o.Key is "takeoff_speed" or "low_takeoff_speed" && o.Quantity is not null &&
+                    (o.Tag.Kind == "@stated" || (o.Tag.Kind == "@inferred" && (o.Tag.Rationale?.StartsWith(Studio.StudioBriefExtractor.RangeEnd, StringComparison.Ordinal) ?? false))));
             string[] assumed =
             [
                 .. req.Rider.Find("mass") is { Tag.Kind: FoilReqTag.Defaulted } ? new[] { "the rider mass" } : [],
                 .. brief.KitMassDefaulted ? new[] { $"{Fmt(FoilReqValidator.DefaultKitMassKg, "0.#")} kg of gear" } : [],
-                .. req.FindObjective("takeoff_speed") is { Quantity: not null, Tag.Kind: not FoilReqTag.Defaulted } ? Array.Empty<string>() : ["the speed"]
+                .. takeoffSpeedAssumed ? new[] { "the speed" } : []
             ];
             clauses.Add(new ScorecardClauseResult(
                 "op.takeoff",
@@ -151,9 +154,12 @@ public static class RequirementScorecard
                       ?? (candidate.OperatingPoints.Count > 1 ? candidate.OperatingPoints[1] : takeoffOp);
         if (glideOp is not null)
         {
+            string glideAssumed = glideOp.SpeedAssumed ? " (assumed)" : "";
             string actual = glideOp.WingOnlyLd is { } ld
-                ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn{Mark(glideOp)}"
-                : glideOp.DragReason ?? "Unavailable";
+                ? $"Wing-only L/D {Fmt(ld, "0.0")} at {Fmt(glideOp.SpeedKn, "0.0")} kn{glideAssumed}{Mark(glideOp)}"
+                : (glideOp.DragReason ?? "Unavailable") is var reason && glideOp.SpeedAssumed && !reason.Contains("assumed", StringComparison.OrdinalIgnoreCase)
+                    ? $"{reason} at {Fmt(glideOp.SpeedKn, "0.0")} kn (assumed)"
+                    : glideOp.DragReason ?? "Unavailable";
             clauses.Add(new ScorecardClauseResult(
                 "op.glide",
                 "Wing-only L/D (glide)",
@@ -191,6 +197,7 @@ public static class RequirementScorecard
             }
             else
             {
+                string dropAssumedPrefix = dropOp.SpeedAssumed ? $"at {Fmt(dropOp.SpeedKn, "0.0")} kn (assumed): " : "";
                 if (dropOp.CavMargin is { } margin && dropOp.Sigma is { } sigma && dropOp.CpMin is { } cpMin)
                 {
                     string? notTrimmed = Mark(dropOp);
@@ -200,18 +207,22 @@ public static class RequirementScorecard
                         "op.cavitation",
                         "Cavitation margin (steep drop)",
                         "sigma / (-Cp_min) >= 1.15",
-                        $"sigma {Fmt(sigma, "0.000")}, -Cp_min {Fmt(-cpMin, "0.00")}, margin {Fmt(margin, "0.00")}{vCritPart}{notTrimmed}",
+                        $"{dropAssumedPrefix}sigma {Fmt(sigma, "0.000")}, -Cp_min {Fmt(-cpMin, "0.00")}, margin {Fmt(margin, "0.00")}{vCritPart}{notTrimmed}",
                         status,
                         "PanelMethod 200p/400p",
                         VentilationNotice));
                 }
                 else
                 {
+                    string rawDropReason = dropOp.UnavailableReason ?? "Unavailable";
+                    string dropActual = dropOp.SpeedAssumed && !rawDropReason.Contains("assumed", StringComparison.OrdinalIgnoreCase)
+                        ? $"{rawDropReason} at {Fmt(dropOp.SpeedKn, "0.0")} kn (assumed)"
+                        : rawDropReason;
                     clauses.Add(new ScorecardClauseResult(
                         "op.cavitation",
                         "Cavitation margin (steep drop)",
                         "sigma / (-Cp_min) >= 1.15",
-                        dropOp.UnavailableReason ?? "Unavailable",
+                        dropActual,
                         "Unavailable",
                         "PanelMethod 200p/400p"));
                 }
@@ -227,7 +238,7 @@ public static class RequirementScorecard
                         "op.free_surface",
                         "Free-surface submergence (h/c_root)",
                         "h/c_root >= 5.0",
-                        $"h/c_root {Fmt(hc, "0.00")}, Fr_h {Fmt(frh, "0.00")}",
+                        $"h/c_root {Fmt(hc, "0.00")}, Fr_h {Fmt(frh, "0.00")}{(dropOp.SpeedAssumed ? $" at {Fmt(dropOp.SpeedKn, "0.0")} kn (assumed)" : "")}",
                         shallow ? "Flagged" : "Pass",
                         "Tier 0 Geometry",
                         a51));
@@ -342,6 +353,7 @@ public static class RequirementScorecard
         {
             sb.Append("op=").Append(op.OpId)
               .Append(" speed=").Append(Fmt(op.SpeedKn, "0.0")).Append(" kn");
+            if (op.SpeedAssumed) sb.Append(" (assumed)");
             if (op.UnavailableReason is not null)
             {
                 sb.Append(" status=Unavailable\n"); // the record holds zeros for a point that was not solved

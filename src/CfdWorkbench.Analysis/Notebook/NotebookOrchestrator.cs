@@ -5,6 +5,8 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.Notebook;
 
@@ -134,17 +136,25 @@ public sealed class NotebookOrchestrator
             return new NotebookDecompOutcome(false, exec.ErrorCode, exec.ErrorMessage, null, null, null, null, exec);
         }
 
+        var doc = ReconcileDecompSpeeds(decomp.Document, rawUserPromptForTurn);
+        var docValidation = ReferenceEquals(doc, decomp.Document) ? decomp.Validation : FoilReqValidator.Validate(doc);
+        if (docValidation.HasBlockingError)
+        {
+            doc = decomp.Document;
+            docValidation = decomp.Validation;
+        }
+
         var existing = authoringSession?.ReadNotebookSession();
         int nextOrdinal = (existing?.Requirements.Count ?? 0) + 1;
         string ordinalLabel = $"v1.{nextOrdinal - 1}";
         string? parentReqId = existing?.Requirements.Count > 0 ? existing.Requirements[^1].ReqVersionId : null;
 
         var reqVer = NotebookRecords.CreateRequirementVersion(
-            decomp.Document,
+            doc,
             ordinalLabel,
             parentReqId,
             createdUtc: clock());
-        var grillState = GrillTreeEngine.EvaluateState(decomp.Document, decomp.Validation, []);
+        var grillState = GrillTreeEngine.EvaluateState(doc, docValidation, []);
 
         if (authoringSession is not null)
         {
@@ -162,7 +172,7 @@ public sealed class NotebookOrchestrator
             var updated = NotebookRecords.FinalizeSession(existing is null
                 ? new NotebookSessionRecord(
                     Guid.NewGuid().ToString("D"),
-                    NotebookRecords.DeterministicSessionTitle(decomp.Document),
+                    NotebookRecords.DeterministicSessionTitle(doc),
                     clock(),
                     [reqVer],
                     turns,
@@ -182,12 +192,12 @@ public sealed class NotebookOrchestrator
                     ModelId: prepared.ResolvedModelId,
                     PayloadBytes: prepared.Payload.PromptUtf8Bytes,
                     Valid: true,
-                    UnitFlagged: decomp.Validation.Findings.Any(f => f.Code == FoilReqValidator.UnitSanityCode),
-                    PhysicsTension: decomp.Validation.Findings.Any(f => f.Code == FoilReqValidator.PhysicsTensionCode),
+                    UnitFlagged: docValidation.Findings.Any(f => f.Code == FoilReqValidator.UnitSanityCode),
+                    PhysicsTension: docValidation.Findings.Any(f => f.Code == FoilReqValidator.PhysicsTensionCode),
                     Code: "ok"));
         }
 
-        return new NotebookDecompOutcome(true, null, null, reqVer, decomp.Document, decomp.Validation, grillState, exec);
+        return new NotebookDecompOutcome(true, null, null, reqVer, doc, docValidation, grillState, exec);
     }
 
     public Task<AssistantPreviewResult> PrepareCandidateDeltaPreviewAsync(
@@ -506,6 +516,76 @@ public sealed class NotebookOrchestrator
             if (string.IsNullOrWhiteSpace(body)) continue;
             excerpts.Add(new UntrustedExcerpt("turn-history", $"turn:{i + 1}:{t.Kind}", body));
         }
+    }
+
+    private static FoilReqDocument ReconcileDecompSpeeds(FoilReqDocument doc, string? rawUserPrompt)
+    {
+        if (string.IsNullOrWhiteSpace(rawUserPrompt)) return doc;
+        var read = WingRequestReader.ReadRest(rawUserPrompt);
+        double[] statedKnots = [.. read.Speeds.Where(s => s.Stated).Select(s => s.SpeedKn)];
+        bool MatchesStated(double kn) => statedKnots.Any(s => Math.Abs(s - kn) < 0.05);
+
+        static bool IsSpeedObjectiveKey(string key) =>
+            key is "takeoff_speed" or "low_takeoff_speed" or "cruise_speed" or "glide_speed" or "top_speed" or "drop_speed";
+
+        var objectives = doc.Objectives
+            .Select(o => IsSpeedObjectiveKey(o.Key) && o.Tag.Kind == "@stated" &&
+                         (o.Quantity is not { } q || !q.TryToKnots(out double kn) || !MatchesStated(kn))
+                ? o with { Tag = new FoilReqTag(FoilReqTag.Defaulted, o.Tag.Rationale) }
+                : o)
+            .ToList();
+
+        void ReplaceOrAdd(string key, string comparator, double knots, string priority, FoilReqTag tag)
+        {
+            var next = new FoilReqObjective(key, comparator, new FoilReqQty(knots, "kn"), null, false, new FoilReqPriority(priority), tag);
+            int idx = objectives.FindIndex(o => string.Equals(o.Key, key, StringComparison.Ordinal));
+            if (idx >= 0) objectives[idx] = next;
+            else objectives.Add(next);
+        }
+
+        IReadOnlyList<WingBriefValue> Values(WingBriefField field) => read.Brief.Where(b => b.Field == field).ToArray();
+        IReadOnlyList<WingBriefValue> One(WingBriefField field) => Values(field).DistinctBy(v => v.Value).ToArray() is [var own] ? [own] : [];
+        static FoilReqTag Strict(WingBriefValue value) => value.Relation is WingLimitRelation.Below or WingLimitRelation.Above
+            ? new FoilReqTag("@stated", StudioBriefExtractor.StrictLimit)
+            : new FoilReqTag("@stated");
+
+        var stated = new FoilReqTag("@stated");
+        var takeoff = One(WingBriefField.TakeoffSpeed);
+        var top = One(WingBriefField.TopSpeed);
+        if (takeoff.Count > 0)
+            ReplaceOrAdd("takeoff_speed", takeoff[0].Relation is WingLimitRelation.Above or WingLimitRelation.AtLeast ? ">=" : "<=", takeoff[0].Value, "high", Strict(takeoff[0]));
+        if (top.Count > 0)
+            ReplaceOrAdd("top_speed", top[0].Relation is WingLimitRelation.Below or WingLimitRelation.AtMost ? "<=" : ">=", top[0].Value, "medium", Strict(top[0]));
+
+        if (read.SpeedRange is { } ends && ends != read.CruiseRange)
+        {
+            var endTag = new FoilReqTag("@inferred", string.Create(CultureInfo.InvariantCulture, $"{StudioBriefExtractor.RangeEnd} {ends.LowKn:0.##} to {ends.HighKn:0.##} kn"));
+            if (Values(WingBriefField.TakeoffSpeed).Count == 0)
+                ReplaceOrAdd("takeoff_speed", "<=", ends.LowKn, "high", endTag);
+            if (Values(WingBriefField.TopSpeed).Count == 0 && Values(WingBriefField.DropSpeed).Count == 0)
+                ReplaceOrAdd("top_speed", ">=", ends.HighKn, "medium", endTag);
+        }
+
+        var cruises = Values(WingBriefField.CruiseSpeed).GroupBy(v => v.Quote).ToArray();
+        if (cruises.Where(c => c.Count() == 1).Select(c => c.First()).DistinctBy(c => c.Value).ToArray() is [var cruise])
+        {
+            ReplaceOrAdd("cruise_speed", "~", cruise.Value, "high", stated);
+        }
+        else if (cruises.Length < 2 &&
+                 (cruises.Length == 1 && cruises[0].ToArray() is [var slow, var fast] ? new WingSpeedRange(slow.Value, fast.Value) : read.CruiseRange) is { } between &&
+                 (cruises.Length == 1 || between.LowKn < between.HighKn))
+        {
+            ReplaceOrAdd("cruise_speed", "~", (between.LowKn + between.HighKn) / 2.0, "high",
+                new FoilReqTag("@inferred", string.Create(CultureInfo.InvariantCulture, $"Middle of {between.LowKn:0.##} to {between.HighKn:0.##} kn")));
+        }
+
+        if (Values(WingBriefField.DropSpeed) is [var drop, ..])
+            ReplaceOrAdd("drop_speed", ">=", drop.Value, "high", stated);
+
+        if (objectives.Count == 0)
+            objectives.Add(new FoilReqObjective("glide", null, null, new FoilReqPriority("high"), false, null, new FoilReqTag(FoilReqTag.Defaulted)));
+
+        return doc with { Objectives = objectives };
     }
 
     private static AssistantPreviewResult EmptyPromptBlocked() => new(

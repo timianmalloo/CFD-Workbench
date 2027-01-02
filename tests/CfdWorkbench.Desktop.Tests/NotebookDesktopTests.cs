@@ -55,6 +55,99 @@ public static class NotebookDesktopTests
         DesktopChecks.Check("T_NB_08_ShellIntegration_Start2x2_SectionModeSwitch_ModelAreaGates_And_CadHandoff", CheckShellIntegrationAndCadHandoff);
         DesktopChecks.Check("T_NB_08_RealLoopbackHttpListener_EndToEndNotebookFlow", CheckRealLoopbackEndToEndFlow);
         DesktopChecks.Check("T_NB_09_SingleLiveFoilArtifact_ConsistentAcrossNotebookCadSetupStudioAnd2dSection", CheckSingleLiveFoilArtifactConsistency);
+        DesktopChecks.Check("T_NB_FR363_AssumedAndStatedSpeeds_ShownAcrossMetricStripPolarsAndScorecard_AndRoundTripSaveOpen", CheckFr363AssumedAndStatedSpeeds);
+    }
+
+    private static void CheckFr363AssumedAndStatedSpeeds()
+    {
+        var delta = CandidateIntentValidator.Validate(
+            """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""").Delta!;
+        var runner = new NotebookCandidateRunner();
+
+        NotebookSessionRecord BuildSessionForObjectives(string objectivesDsl)
+        {
+            var doc = FoilReqParser.Parse($$"""
+                foilreq "1.0" {
+                  brief { discipline: wingfoil-surf; skill: advanced; }
+                  rider { mass: 85 kg @stated; }
+                  water { kind: salt @stated; temp: 15 C @stated; depth_ref: 0.45 m @stated; }
+                  envelope { max_span: <= 840 mm hard @stated; }
+                  objectives { {{objectivesDsl}} }
+                }
+                """).Document!;
+            var reqVer = NotebookRecords.CreateRequirementVersion(doc, "v1.0");
+            var run = runner.EvaluateCandidateAsync(doc, delta).GetAwaiter().GetResult();
+            var cand = NotebookRecords.CreateCandidateRecord(1, reqVer.ReqVersionId, delta, run.SurfaceHash, run.GeometryStatus, run.RefusalCode, run.OperatingPoints);
+            return NotebookRecords.FinalizeSession(new NotebookSessionRecord(
+                Guid.NewGuid().ToString("D"),
+                "FR-363 Speeds",
+                DateTimeOffset.UtcNow,
+                [reqVer],
+                [new NotebookTurnRecord(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "user-prompt", reqVer.ReqVersionId, null, NotebookRecords.ChunkText("FR-363"))],
+                [cand],
+                [],
+                ""));
+        }
+
+        var view = new NotebookWorkspaceView();
+        var window = new Window { Content = view, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            Need<ToggleButton>(view, "TableTwinToggleButton").IsChecked = true;
+
+            // 1. Cruise 14 and top 22 stated; takeoff not stated -> takeoff marked assumed on strip, polars, and scorecard; 14 and 22 not assumed.
+            var cruiseTopSession = BuildSessionForObjectives("cruise_speed: ~ 14 kn high @stated; top_speed: >= 22 kn medium @stated;");
+            using var authoring = new AuthoringSession();
+            authoring.RecordNotebookSession(cruiseTopSession);
+            authoring.HandoffNotebookCandidate("v1", Guid.NewGuid().ToString("D"));
+            byte[] saved = authoring.SaveImage();
+
+            using var reopened = new AuthoringSession();
+            reopened.Reopen(saved);
+            view.BindSession(reopened.ReadNotebookSession()!);
+            view.SelectTab(NotebookWorkspaceView.TabPolars);
+            Settle(window);
+
+            string takeoffStrip = Need<TextBlock>(view, "MetricTakeoffText").Text ?? "";
+            Require(takeoffStrip == "10.5 kn (assumed)", $"Expected '10.5 kn (assumed)' on MetricTakeoffText, got '{takeoffStrip}'");
+
+            string polarsTwin = Need<TextBlock>(view, "PolarsTableTwinText").Text ?? "";
+            string[] twinLines = polarsTwin.Split('\n');
+            Require(twinLines.Any(l => l.StartsWith("takeoff", StringComparison.Ordinal) && l.Contains("10.5", StringComparison.Ordinal) && l.Contains("(assumed)", StringComparison.Ordinal)),
+                $"Takeoff row in PolarsTableTwinText must mark 10.5 as assumed:\n{polarsTwin}");
+            Require(twinLines.Any(l => l.StartsWith("glide", StringComparison.Ordinal) && l.Contains("14.0", StringComparison.Ordinal) && !l.Contains("assumed", StringComparison.OrdinalIgnoreCase)),
+                $"Stated 14.0 kn glide row must not be marked assumed:\n{polarsTwin}");
+            Require(twinLines.Any(l => l.StartsWith("steep_drop", StringComparison.Ordinal) && l.Contains("22.0", StringComparison.Ordinal) && !l.Contains("assumed", StringComparison.OrdinalIgnoreCase)),
+                $"Stated 22.0 kn steep_drop row must not be marked assumed:\n{polarsTwin}");
+
+            view.SelectTab(NotebookWorkspaceView.TabScorecard);
+            Settle(window);
+            var scorecardView = Need<NotebookScorecardView>(view, "ScorecardTabPanel");
+            string scTexts = string.Join("\n", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(scorecardView).OfType<TextBlock>().Select(t => t.Text ?? ""));
+            Require(scTexts.Contains("10.5 kn (assumed:", StringComparison.Ordinal) && scTexts.Contains("the speed", StringComparison.Ordinal),
+                $"Scorecard takeoff clause must mark assumed speed:\n{scTexts}");
+            Require(scTexts.Contains("at 14.0 kn", StringComparison.Ordinal) && !scTexts.Contains("14.0 kn (assumed)", StringComparison.Ordinal),
+                $"Scorecard glide clause must show stated 14.0 kn without assumed:\n{scTexts}");
+
+            // 2. None stated -> all three marked assumed across strip, polars, and scorecard.
+            var noneSession = BuildSessionForObjectives("glide: high @stated;");
+            view.BindSession(noneSession);
+            view.SelectTab(NotebookWorkspaceView.TabPolars);
+            Settle(window);
+            string noneTwin = Need<TextBlock>(view, "PolarsTableTwinText").Text ?? "";
+            Require(noneTwin.Split('\n').Skip(1).All(l => l.Contains("(assumed)", StringComparison.Ordinal)),
+                $"When no speeds are stated, every PolarsTableTwinText row must be marked (assumed):\n{noneTwin}");
+            view.SelectTab(NotebookWorkspaceView.TabScorecard);
+            Settle(window);
+            string noneSc = string.Join("\n", Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(scorecardView).OfType<TextBlock>().Select(t => t.Text ?? ""));
+            Require(noneSc.Contains("15.2 kn (assumed)", StringComparison.Ordinal) && noneSc.Contains("24.0 kn (assumed)", StringComparison.Ordinal),
+                $"When no speeds are stated, Scorecard must mark 15.2 kn and 24.0 kn as (assumed):\n{noneSc}");
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static void CheckCopy924To934()

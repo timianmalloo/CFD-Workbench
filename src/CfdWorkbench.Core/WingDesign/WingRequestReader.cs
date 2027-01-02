@@ -1043,6 +1043,15 @@ public static class WingRequestReader
                 if (x.Unit == UnitClass.None) (x.Unit, x.UnitText, x.Borrowed) = (y.Unit, y.UnitText, true);
                 if (y.Unit == UnitClass.None) (y.Unit, y.UnitText, y.Borrowed) = (x.Unit, x.UnitText, true);
             }
+            // "Cruise 14, top 22 kn": named speeds in one list share the trailing speed unit.
+            for (int i = groups.Count - 2; i >= 0; i--)
+            {
+                var (a, b) = (groups[i], groups[i + 1]);
+                if (a.Unused is not null || b.Unused is not null || a.SentenceSpan != b.SentenceSpan || a.Unit != UnitClass.None || b.Unit != UnitClass.Speed) continue;
+                if (!Joint.Match(text[a.Right.End..b.Left.Start]).Groups["list"].Success) continue;
+                if (!NameOf(a).SetEquals([Role.Speed]) || RolesIn(Around(a)).Contains(Role.Water) || !NameOf(b).SetEquals([Role.Speed])) continue;
+                foreach (var n in a.Members) (n.Unit, n.UnitText, n.Borrowed) = (b.Unit, b.Members[0].UnitText, true);
+            }
         }
 
         /// <summary>The name of a value: its own, or the one that it has taken already.</summary>

@@ -300,6 +300,30 @@ internal static class WingRequestReaderTests
             Note("10s 15s 20s", Speeds("speeds 10, 15, 20 kn"), "speeds 10, 15, 20 kn");
             Flush();
         });
+        Check("CouncilSpeeds_ListWithOneUnit_ReadsBoth_UnitlessPairStaysNotChecked", () =>
+        {
+            foreach (var (text, speeds, brief) in new[]
+            {
+                ("cruise 14, top 22 kn", "14s 18a 22s", "CruiseSpeed 14|TopSpeed 22"),
+                ("cruise 14 and top 22 kn", "14s 18a 22s", "CruiseSpeed 14|TopSpeed 22"),
+                ("takeoff 10, cruise 14, top 22 kn", "10s 14s 22s", "TakeoffSpeed 10|CruiseSpeed 14|TopSpeed 22"),
+                ("cruise 25, top 40 km/h", "13.5s 17.55a 21.6s", "CruiseSpeed 13.5|TopSpeed 21.6")
+            })
+            {
+                Note(speeds, Speeds(text), text);
+                var read = WingRequestReader.Read(text);
+                Note(brief, string.Join('|', read.Brief.Select(b => FormattableString.Invariant($"{b.Field} {b.Value}"))), text + " brief");
+                Note("", string.Join('|', read.NotChecked), text + " notChecked");
+            }
+            // Without any unit on the list, multiple speed units fit, so none is guessed.
+            Note("", Speeds("cruise 14, top 22"), "cruise 14, top 22");
+            Equal("cruise 14, top 22", string.Join('|', WingRequestReader.Read("cruise 14, top 22").NotChecked));
+            // Separate sentences, non-speed quantities, and wind are not one speed list.
+            Note("22s", Speeds("cruise 14. Top 22 kn"), "cruise 14. Top 22 kn");
+            Note("22s", Speeds("rider 90, top 22 kn"), "rider 90, top 22 kn");
+            Note("", Speeds("foil 14, wind 22 kn"), "foil 14, wind 22 kn");
+            Flush();
+        });
         Check("CouncilRounding_RadiusUnitsAndRanges", () =>
         {
             Note("L>=2 T>=2", Rounding("rounded tip with a 0.2 cm radius"), "rounded tip with a 0.2 cm radius");

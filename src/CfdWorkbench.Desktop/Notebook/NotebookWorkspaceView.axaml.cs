@@ -2428,7 +2428,9 @@ public partial class NotebookWorkspaceView : UserControl
         TakeoffCell(points, UnitPreferences.ScientificLegacy(units));
 
     internal static string TakeoffCell(IReadOnlyList<CandidateOperatingPointSummary> points, UnitPreferences prefs) =>
-        points.FirstOrDefault(o => o.OpId == "takeoff") is { } takeoff ? SpeedCell(takeoff.SpeedKn, prefs) : "No takeoff point";
+        points.FirstOrDefault(o => o.OpId == "takeoff") is { } takeoff
+            ? takeoff.SpeedAssumed ? $"{SpeedCell(takeoff.SpeedKn, prefs)} (assumed)" : SpeedCell(takeoff.SpeedKn, prefs)
+            : "No takeoff point";
 
     /// <summary>A speed held in knots, shown in the legacy Analysis units (kn imperial, m/s metric; Ruling 101 3d).</summary>
     internal static string SpeedCell(double knots, Units units) =>
@@ -2490,7 +2492,7 @@ public partial class NotebookWorkspaceView : UserControl
         SectionPlateTitleText.Text = $"{cand.CandidateId} · {cand.Delta.RootProfileId} → {cand.Delta.TipProfileId} (−Cp upward)";
         SectionGoverningText.Text = drOp?.UnavailableReason is { } notSolved ? notSolved : depthUnset
             ? string.Create(Inv, $"Governing station η = {eta:0.00} · Depth unset (ANA-19)")
-            : string.Create(Inv, $"Governing η = {eta:0.00} · depth {doc.Water.DepthRef?.Format() ?? "unset"} · σ = {sigma:0.000}");
+            : string.Create(Inv, $"Governing η = {eta:0.00} · depth {doc.Water.DepthRef?.Format() ?? "unset"} · σ = {sigma:0.000}{(drOp is { SpeedAssumed: true } ? $" ({SpeedCell(drOp.SpeedKn, ActiveUnitPreferences)}, assumed)" : "")}");
 
         // Real PanelMethod 200p solve on the candidate's materialized FoilDSL at the governing station (cached per surface/op/eta).
         PanelResult? panel = GetOrSolvePanel(cand, drOp, eta);
@@ -2654,7 +2656,10 @@ public partial class NotebookWorkspaceView : UserControl
                 double vShown = Labels.Speed(vMs, prefs);
                 if (op.UnavailableReason is { } notSolved)
                 {
-                    sb.AppendLine(string.Create(Inv, $"{op.OpId,-10}  {vShown,9:0.0}   {notSolved}"));
+                    string reason = op.SpeedAssumed && !notSolved.Contains("assumed", StringComparison.OrdinalIgnoreCase)
+                        ? $"{notSolved} (assumed)"
+                        : notSolved;
+                    sb.AppendLine(string.Create(Inv, $"{op.OpId,-10}  {vShown,9:0.0}   {reason}"));
                     continue;
                 }
                 double qS = 0.5 * rho * vMs * vMs * areaM2;
@@ -2663,7 +2668,9 @@ public partial class NotebookWorkspaceView : UserControl
                 string ld = op.WingOnlyLd is { } v ? v.ToString("0.0", Inv) : "Unavail";
                 string cm = !op.DepthUnset && op.CavMargin is { } m ? m.ToString("0.00", Inv) : "Depth unset";
                 sb.AppendLine(string.Create(Inv,
-                    $"{op.OpId,-10}  {vShown,9:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {liftShown,9:0.#}   {dragShown,9}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}") + (RequirementScorecard.NotTrimmed(brief, areaM2, op) is { } mark ? "   " + mark : ""));
+                    $"{op.OpId,-10}  {vShown,9:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {liftShown,9:0.#}   {dragShown,9}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}")
+                    + (op.SpeedAssumed ? "   (assumed)" : "")
+                    + (RequirementScorecard.NotTrimmed(brief, areaM2, op) is { } mark ? "   " + mark : ""));
             }
             PolarsTableTwinText.Text = sb.ToString().TrimEnd();
         }
@@ -2914,7 +2921,8 @@ public partial class NotebookWorkspaceView : UserControl
             int idx = baseIdx + pts.Count;
             double? hi = op.Ncrit2Ld is null ? null : op.Ncrit4Ld;   // an older record can hold one side only: then there is no band
             double xVal = Labels.Speed(op.SpeedKn * DisciplinePresets.KnotsToMps, prefs);
-            pts.Add(new SweepPlotPoint(idx, xVal, ld, hi, $"{cand.CandidateId} {op.OpId}"));
+            string opLabel = op.SpeedAssumed ? $"{op.OpId} (assumed)" : op.OpId;
+            pts.Add(new SweepPlotPoint(idx, xVal, ld, hi, $"{cand.CandidateId} {opLabel}"));
             if (hi is { } upper) upperPts.Add(new SweepPlotPoint(idx, xVal, upper, null, $"{cand.CandidateId} Ncrit4"));
 
             DerivedReason? depthReason = op.DepthUnset ? DerivedReason.DepthNotSet : null;
@@ -2928,7 +2936,7 @@ public partial class NotebookWorkspaceView : UserControl
             tableRows.Add(new SweepCaseRow(
                 CaseIndex: idx,
                 CaseKey: $"{cand.CandidateId}:{op.OpId}",
-                Label: $"{cand.CandidateId} {op.OpId}",
+                Label: $"{cand.CandidateId} {opLabel}",
                 SpeedMetersPerSecond: op.SpeedKn * DisciplinePresets.KnotsToMps,
                 HRefMeters: null,
                 AlphaDeg: op.AlphaDeg,

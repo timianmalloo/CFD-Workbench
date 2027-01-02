@@ -26,6 +26,114 @@ internal static class NotebookOrchestratorTests
         Check("TvR2_NotebookRunner_DragHoldsTheInducedPart", () => RunInducedDragAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_PointsCarryTheLoadOrSayWhyNot", () => RunTrimmedPointsAsync().GetAwaiter().GetResult());
         Check("TvR2_NotebookRunner_TakeoffPassNeedsTheLoad", () => RunTruthfulPointsAsync().GetAwaiter().GetResult());
+        Check("Fr363_NotebookSpeeds_StatedCruiseAndTop_OnlyCruise_None_AndListWithOneUnit", () => RunFr363SpeedsAsync().GetAwaiter().GetResult());
+    }
+
+    private static async Task RunFr363SpeedsAsync()
+    {
+        var delta = CandidateIntentValidator.Validate(PlainWing).Delta!;
+        var runner = new NotebookCandidateRunner();
+
+        async Task<(FoilReqDocument Doc, CandidateIterationRecord Cand, RequirementScorecardResult Score, string Context)> EvaluateWordsAsync(string words)
+        {
+            var speedlessBaseline = CfdWorkbench.Core.Studio.StudioBriefExtractor.ExtractFromPlainText("").Document with
+            {
+                Objectives = [new FoilReqObjective("glide", null, null, new FoilReqPriority("high"), false, null, new FoilReqTag("@defaulted"))]
+            };
+            var extracted = CfdWorkbench.Core.Studio.StudioBriefExtractor.ExtractFromPlainText(words, speedlessBaseline);
+            var doc = extracted.Document.ToFoilReq1Document();
+            var run = await runner.EvaluateCandidateAsync(doc, delta);
+            string reqId = Guid.NewGuid().ToString("D");
+            var cand = NotebookRecords.CreateCandidateRecord(1, reqId, delta, run.SurfaceHash, run.GeometryStatus, run.RefusalCode, run.OperatingPoints);
+            var score = RequirementScorecard.Evaluate(doc, reqId, cand);
+            string ctx = RequirementScorecard.FormatSolverContext(score, cand);
+            return (doc, cand, score, ctx);
+        }
+
+        // 1. Stated cruise and top: measured at 14 and 22 kn (not assumed), takeoff assumed at 10.5 kn.
+        var (_, bothCand, bothScore, bothCtx) = await EvaluateWordsAsync("85 kg rider, span under 840 mm, depth 0.45 m, cruise 14 kn, top 22 kn");
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:22:False",
+            string.Join('|', bothCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+        Equal(true, bothScore.Clauses.Single(c => c.ClauseId == "op.takeoff").ActualDisplay.Contains("the speed", StringComparison.Ordinal),
+            bothScore.Clauses.Single(c => c.ClauseId == "op.takeoff").ActualDisplay);
+        Equal(false, bothScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay.Contains("assumed", StringComparison.OrdinalIgnoreCase),
+            bothScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay);
+        Equal(false, bothScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay.Contains("assumed", StringComparison.OrdinalIgnoreCase),
+            bothScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
+        Equal(true, bothCtx.Contains("op=takeoff speed=10.5 kn (assumed)", StringComparison.Ordinal)
+            && bothCtx.Contains("op=glide speed=14.0 kn ", StringComparison.Ordinal)
+            && bothCtx.Contains("op=steep_drop speed=22.0 kn ", StringComparison.Ordinal), bothCtx);
+
+        // 2. Only cruise stated: glide measured at 14 kn (not assumed); takeoff and steep_drop assumed.
+        var (_, cruiseOnlyCand, cruiseOnlyScore, cruiseOnlyCtx) = await EvaluateWordsAsync("85 kg rider, span under 840 mm, depth 0.45 m, cruise 14 kn");
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:24:True",
+            string.Join('|', cruiseOnlyCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+        Equal(false, cruiseOnlyScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay.Contains("assumed", StringComparison.OrdinalIgnoreCase));
+        Equal(true, cruiseOnlyScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay.Contains("24.0 kn (assumed)", StringComparison.Ordinal),
+            cruiseOnlyScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
+        Equal(true, cruiseOnlyCtx.Contains("op=steep_drop speed=24.0 kn (assumed)", StringComparison.Ordinal), cruiseOnlyCtx);
+
+        // 3. None stated: all three speeds assumed and marked in scorecard and solver_context.
+        var (_, noneCand, noneScore, noneCtx) = await EvaluateWordsAsync("85 kg rider, span under 840 mm, depth 0.45 m");
+        Equal("takeoff:10.5:True|glide:15.2:True|steep_drop:24:True",
+            string.Join('|', noneCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+        Equal(true, noneScore.Clauses.Single(c => c.ClauseId == "op.takeoff").ActualDisplay.Contains("the speed", StringComparison.Ordinal));
+        Equal(true, noneScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay.Contains("15.2 kn (assumed)", StringComparison.Ordinal),
+            noneScore.Clauses.Single(c => c.ClauseId == "op.glide").ActualDisplay);
+        Equal(true, noneScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay.Contains("24.0 kn (assumed)", StringComparison.Ordinal),
+            noneScore.Clauses.Single(c => c.ClauseId == "op.cavitation").ActualDisplay);
+        Equal(true, noneCtx.Contains("op=takeoff speed=10.5 kn (assumed)", StringComparison.Ordinal)
+            && noneCtx.Contains("op=glide speed=15.2 kn (assumed)", StringComparison.Ordinal)
+            && noneCtx.Contains("op=steep_drop speed=24.0 kn (assumed)", StringComparison.Ordinal), noneCtx);
+
+        // 4. List with one unit through NotebookOrchestrator decomposition + save and reopen.
+        using var server = StartLoopback(async ctx =>
+        {
+            using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                _ = await reader.ReadToEndAsync();
+            // Model omitted cruise/top and falsely tagged takeoff @stated; WingRequestReader reconciliation must fix both.
+            const string modelJson = """{"kind":"requirement-decomp","foilReq":"foilreq \"1.0\" {\n  brief { discipline: wingfoil-surf; skill: advanced; }\n  rider { mass: 85 kg @stated; }\n  water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }\n  envelope { max_span: <= 840 mm hard @stated; }\n  objectives { takeoff_speed: <= 10.5 kn high @stated; glide: high @stated; }\n}\n","summary":"Parsed brief.","provenance":[{"fieldName":"rider.mass","tag":"Stated","valueDisplay":"85 kg","reason":"Brief"}]}""";
+            string resp = "{\"id\":\"msg_fr363\",\"type\":\"message\",\"content\":[{\"type\":\"text\",\"text\":" + JsonSerializer.Serialize(modelJson) + "}],\"usage\":{\"input_tokens\":80,\"output_tokens\":40}}";
+            byte[] bytes = Encoding.UTF8.GetBytes(resp);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        });
+        var creds = new NbMemoryCredStore();
+        creds.WriteKey(AssistantProviderKind.Anthropic, "sk-ant-fr363-loopback-key");
+        var settingsStore = new NbMemorySettingsStore(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic,
+            EndpointUrl = server.BaseUrl,
+            ModelId = "claude-sonnet-4-5"
+        });
+        await AssistantServiceTests.SeedPassingLiveReceiptAsync(settingsStore);
+        using var transport = new ByokLlmTransport();
+        var service = new AssistantService(creds, settingsStore, transport, KnowledgeRetriever.LoadEmbedded());
+        var orchestrator = new NotebookOrchestrator(service, runner);
+
+        const string listPrompt = "85 kg rider, span under 840 mm, depth 0.45 m, cruise 14, top 22 kn";
+        var prev = await orchestrator.PrepareDecompPreviewAsync(listPrompt);
+        using var session = new AuthoringSession();
+        var decomp = await orchestrator.ExecuteDecompAsync(prev.Prepared!, prev.Prepared!.Payload.PayloadSha256, session, listPrompt);
+        Equal(true, decomp.Succeeded, decomp.ErrorMessage ?? "");
+        var listRun = await runner.EvaluateCandidateAsync(decomp.Document!, delta);
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:22:False",
+            string.Join('|', listRun.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
+
+        var savedCand = NotebookRecords.CreateCandidateRecord(1, decomp.RequirementVersion!.ReqVersionId, delta, listRun.SurfaceHash, listRun.GeometryStatus, listRun.RefusalCode, listRun.OperatingPoints);
+        var existingNb = session.ReadNotebookSession()!;
+        session.RecordNotebookSession(NotebookRecords.FinalizeSession(existingNb with { Candidates = [savedCand] }));
+        session.HandoffNotebookCandidate(savedCand.CandidateId, Guid.NewGuid().ToString("D"));
+        byte[] savedBytes = session.SaveImage();
+
+        using var reopened = new AuthoringSession();
+        reopened.Reopen(savedBytes);
+        var reopenedCand = reopened.ReadNotebookSession()!.Candidates.Single();
+        Equal("takeoff:10.5:True|glide:14:False|steep_drop:22:False",
+            string.Join('|', reopenedCand.OperatingPoints.Select(o => FormattableString.Invariant($"{o.OpId}:{o.SpeedKn:0.#}:{o.SpeedAssumed}"))));
     }
 
     private const string PlainWing = """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""";
