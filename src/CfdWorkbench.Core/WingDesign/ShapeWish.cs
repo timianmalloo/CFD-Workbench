@@ -18,7 +18,10 @@ internal static partial class ShapeWish
     private static partial Regex RefusalBehind();
 
     /// <summary>True when one of the places that <paramref name="names"/> finds is asked for.</summary>
-    internal static bool IsAskedFor(string words, Regex names) => names.Matches(words).Any(m =>
+    internal static bool IsAskedFor(string words, Regex names) => AskedFor(words, names).Any();
+
+    /// <summary>The names of a shape in these words that are asked for and not refused, as typed.</summary>
+    internal static IEnumerable<string> AskedFor(string words, Regex names) => names.Matches(words).Where(m =>
     {
         // "The trailing edge should not be straighter": the name itself holds the refusal.
         if (Refusal().IsMatch(m.Value)) return false;
@@ -26,5 +29,5 @@ internal static partial class ShapeWish
         before = before[(before.LastIndexOfAny(['.', ',', ';', ':', '!', '?', '\n']) + 1)..];
         if (Refusal().Matches(before).LastOrDefault() is { } refusal && !Request().IsMatch(before[(refusal.Index + refusal.Length)..])) return false;
         return !RefusalBehind().IsMatch(words[(m.Index + m.Length)..]);
-    });
+    }).Select(m => m.Value);
 }

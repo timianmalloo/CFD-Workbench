@@ -300,6 +300,38 @@ internal static class WingGoalSeekVerbTests
             if (!allMissing) throw new Exception("Expected OPT-SECTION-DRAG-MISSING refusal on 22.0 kn");
         });
 
+        // A person's own sentence on the command line: the wing of the words is written, holds the stated sizes, and says what it is and cannot do.
+        foreach (var (name, words, ellipse, gull) in new[]
+        {
+            ("TheEllipse", "I want a sheared ellipse with a straight trailing edge and a round tip.", true, false),
+            ("TheGull", "On the gull go with 5%.", false, true),
+            ("Both", "A sheared ellipse with a straight trailing edge, a round tip and a 5 percent gull.", true, true),
+            ("RoundedTipsAndAStraightTrailingEdge", "Rounded tips and a straight trailing edge.", true, false)
+        })
+            await RunCheck("Cli_WingWords_" + name, async () =>
+            {
+                string dir = TestTemp.NewDirectory("wing-words-");
+                try
+                {
+                    var w = new StringWriter();
+                    int exit = await Cli.RunAsync(["wing", "goal-seek", "--discipline", "surf", "--out-dir", dir,
+                        "--prompt", "surf, 90 kg rider, 22 °C sea water, 10 to 20 kn, area 800 cm2, span under 890 mm. " + words], w);
+                    string said = w.ToString(), slug = ellipse ? "sheared-ellipse-carve" : "surf-droop-carve", file = Path.Combine(dir, slug + ".foil");
+                    if (exit != 0 || !File.Exists(file)) throw new Exception($"The wing of the words is not written ({exit}): {said}");
+                    byte[] source = await File.ReadAllBytesAsync(file);
+                    var size = WingEstimates.From(source, "check", 0);
+                    var arch = WingArch.Of(source);
+                    if (!(size.OverallSpanMeters < 0.89) || Math.Abs(size.AreaSquareMeters - 0.08) > 1e-4 || Math.Abs(arch.CrestShare - (gull ? 0.05 : 0)) > 5e-4)
+                        throw new Exception($"Not the words: {size} {arch}");
+                    if (ellipse && !(Math.Abs(size.TipChordBeforeRoundingMeters / size.RootChordMeters - 0.11) < 1e-3 && TipCornerState.Of(source) is { LeadingRadiusMeters: > 0.005, TrailingRadiusMeters: > 0.002 }))
+                        throw new Exception($"No round, tapered tip: {size}");
+                    string own = said[said.IndexOf($"({slug})", StringComparison.Ordinal)..];
+                    foreach (string line in new[] { "  Your words chose this shape.", "  Area 800 cm2, span 889 mm, ", gull ? "  Gull: the leading edge stands highest 5.0 % of the half span (22 mm) above the root" : "  Drooped tips: the leading edge of the tip stands 8.0 %", "  The front wing alone carries 883 N from 9." })
+                        if (!own.Contains(line, StringComparison.Ordinal)) throw new Exception($"Missing '{line}': {said}");
+                }
+                finally { Directory.Delete(dir, recursive: true); }
+            });
+
         await RunCheck("Cli_WingGoalSeek_UnfreezeThickness_RequiresAndEnforcesStiffness", async () =>
         {
             var w = new StringWriter();

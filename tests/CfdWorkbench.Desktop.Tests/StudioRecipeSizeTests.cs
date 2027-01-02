@@ -28,6 +28,8 @@ internal static class StudioRecipeSizeTests
         DesktopChecks.Check("WingGull_TheOutlineCatalogNamesNoDroopedTipSo", CatalogNames);
         DesktopChecks.Check("WingGull_AFirstThatIsNoGullIsNotPromotedForWhoAsksForOne", GullBesideTheFirst);
         DesktopChecks.Check("WingEllipse_AnAddedSpeedIsNotCalledStated", NoStatedSpeed);
+        foreach (var (name, words, ellipse, gull) in TheirWords)
+            DesktopChecks.Check("WingWords_" + name, () => WordsToWing(name, words, ellipse, gull));
         // Two checks: together they took 65 s on a slow hosted runner, more than half of the limit of a suite.
         DesktopChecks.Check("WingRecipe_ASpeedTooLowIsNamedAndTheWingIsOffered", () => TooLow("90 kg rider, 8 to 22 kn, area 800 cm2, span under 950 mm"));
         DesktopChecks.Check("WingRecipe_ASpeedTooLowInAListIsNamedAndTheWingIsOffered", () => TooLow("goals - 90 kg rider - 8 to 22 kn constraints - area 800 cm2 - span under 950 mm"));
@@ -216,7 +218,7 @@ internal static class StudioRecipeSizeTests
     {
         var wing = studio.ActiveWingGoalSeek!.Candidates[0];
         Require(wing is { Feasible: true, CandidateSlug: "sheared-ellipse-carve", ArchFamily: ArchFamily.CrestedGull }, "it is offered: " + receipt);
-        Require(receipt.Contains("Gull: the highest point stands 22 mm above the root, at 30 % of the half span.", StringComparison.Ordinal) &&
+        Require(receipt.Contains("Gull: the leading edge stands highest 5.0 % of the half span (22 mm) above the root, at 30 % of the half span. The tips stand 8.0 % (36 mm) below the root. Workbench chose to measure it so, and that can change.", StringComparison.Ordinal) &&
             receipt.Contains("    The roll damping below is a strip estimate from the plan alone; it is the same for a flat wing. Drooped tips act in sideslip: the wing levels itself less, which riders feel as looser roll. Workbench does not size that effect.", StringComparison.Ordinal) &&
             receipt.Contains("cm² is the projected one, as you state it. The surface along the arch is ", StringComparison.Ordinal), receipt);
         var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
@@ -290,6 +292,117 @@ internal static class StudioRecipeSizeTests
             foreach (var first in report.Candidates.Where(c => c.Feasible))
                 Require(StudioWorkspaceView.BesideTheWords(report, first, report.Brief) is not null == (asked && first.ArchFamily != ArchFamily.CrestedGull), $"gull asked {asked}, first {first.CandidateSlug} {first.ArchFamily}");
         }
+    }
+
+    private const string TheirSizes = "surf, 90 kg rider, 22 °C sea water, 10 to 20 kn, area 800 cm2, span under 890 mm. ";
+    private static readonly (string Name, string Words, bool Ellipse, bool Gull)[] TheirWords =
+    [
+        ("TheEllipse", "I want a sheared ellipse with a straight trailing edge and a round tip.", true, false),
+        ("TheGull", "On the gull go with 5%.", false, true),
+        ("Both", "A sheared ellipse with a straight trailing edge, a round tip and a 5 percent gull.", true, true),
+        ("RoundedTipsAndAStraightTrailingEdge", "Rounded tips and a straight trailing edge.", true, false)
+    ];
+
+    /// <summary>
+    /// A person's own sentence to the wing that they ride: it is offered and drawn, measured here against the words, promoted by its button,
+    /// judged, warned about before a 3D solve, saved, and the same wing after the project is opened again.
+    /// </summary>
+    private static void WordsToWing(string name, string words, bool ellipse, bool gull) => StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+    {
+        settle = () => StudioDesktopTests.WaitIdle(controller, studio);
+        string read = Wait(studio.ExecuteCommandAsync("/wing brief " + TheirSizes + words)).ReceiptLine;
+        Require(Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only")).Succeeded, "Setup: the strategy");
+        string receipt = Wait(studio.ExecuteCommandAsync("/wing goal-seek --budget 1")).ReceiptLine;
+        WaitIdle();
+        var wing = studio.ActiveWingGoalSeek!.Candidates.FirstOrDefault(c => c.Feasible && (ellipse ? c.PlanformOutline == PlanformOutline.ShearedEllipse : c.ArchFamily == ArchFamily.CrestedGull));
+        Require(wing is not null, "the wing of the words is not offered: " + receipt);
+        byte[] source = Source(wing!);
+        Measure(source, ellipse, gull, TheirSizes + words);
+        string card = string.Join("\n", StudioWorkspaceView.WingLines(wing!, studio.ActiveWingBrief!.StatedLimits));
+        Console.WriteLine($"INFO words {name} read: {read.ReplaceLineEndings(" | ")}\nINFO words {name} card: {card.ReplaceLineEndings(" | ")}");
+        // The reading says which words are used and for what, and no value of theirs is turned down.
+        Require(!read.Contains("not used:", StringComparison.Ordinal) && read.Contains("Used, in the outline of the wing Sheared Ellipse Carve: ", StringComparison.Ordinal) == ellipse && read.Contains("Used, in the arch of the wings", StringComparison.Ordinal) == gull
+            && read.Contains("used: the gull rises to this share of the half span, measured at the leading edge.", StringComparison.Ordinal) == gull && read.Contains("Used, in the corners of the tip: ", StringComparison.Ordinal) == ellipse, read);
+        Require(card.StartsWith("Your words chose this shape.", StringComparison.Ordinal) && card.Contains(gull ? "Gull: the leading edge stands highest 5.0 % of the half span (22 mm) above the root, at 30 % of the half span. The tips stand 8.0 % (36 mm) below the root."
+            : "Drooped tips: the leading edge of the tip stands 8.0 % of the half span (36 mm) below the root.", StringComparison.Ordinal) && !card.Contains("Gave way", StringComparison.Ordinal) && !card.Contains("Outside your constraints", StringComparison.Ordinal), card);
+        Require(!receipt.Contains("Next step: run /wing promote", StringComparison.Ordinal) || receipt.Contains("run /wing promote " + wing!.CandidateSlug, StringComparison.Ordinal), "another wing is recommended: " + receipt);
+
+        var pane = studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+        var list = pane.GetLogicalDescendants().OfType<ListBox>().First();
+        list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(i => (i.Tag as WingGoalSeekCandidateResult)?.CandidateId == wing!.CandidateId);
+        Wait(pane.PreviewReady);
+        WaitIdle();
+        Picture(studio, name + "-card");
+        Require(pane.Promote.IsEnabled, "no button takes it: " + pane.Promote.Content);
+        var applied = new TaskCompletionSource<StudioCommandOutcome>();
+        studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
+        pane.Promote.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var promoted = Wait(applied.Task);
+        WaitIdle();
+        studio.OnCommandExecuted = null;
+        Require(promoted.MutatedGeometry && controller.ActiveSession.Snapshot().Source.AsSpan().SequenceEqual(source), "the open wing is another one: " + promoted.ReceiptLine);
+
+        Require(Wait(studio.ExecuteCommandAsync("/verdict --offline")).Succeeded, "the verdict");
+        WaitIdle();
+        string lowest = card.Split('\n').First(l => l.StartsWith("The front wing alone carries ", StringComparison.Ordinal));
+        string speed = System.Text.RegularExpressions.Regex.Match(lowest, @"from ([0-9.]+ kn)").Groups[1].Value;
+        string verdict = Texts(studio.FindControl<ScrollViewer>("VerdictSurface")!);
+        Console.WriteLine($"INFO words {name} lowest speed {speed}, verdict: {verdict.ReplaceLineEndings(" | ")}");
+        Require(speed.Length > 0 && studio.LatestLocalEvaluation!.TakeoffKnots is { } verdictSpeed && speed == verdictSpeed.ToString("0.0", CultureInfo.InvariantCulture) + " kn" && verdict.Contains(speed, StringComparison.Ordinal), $"the card says {speed}, the verdict {studio.LatestLocalEvaluation!.TakeoffKnots}");
+        Picture(studio, name + "-verdict");
+        studio.SetRightSurface(StudioRightSurface.Flow3D);
+        WaitIdle();
+        Picture(studio, name + "-3d");
+
+        string solve = Wait(studio.ExecuteCommandAsync("/solve")).ReceiptLine;
+        Wait(studio.ExecuteCommandAsync("15 kn, at 3 degrees, 45 cm deep, salt water at 15 C"));
+        DesktopChecks.PumpToCompletion(controller.MeasureTipAsync(), "the measure of the meshed tip", TimeSpan.FromSeconds(90));
+        WaitIdle();
+        Console.WriteLine($"INFO words {name} mesh: {string.Join(", ", controller.TipShape?.Regions.Select(r => $"{r.Region} {r.MaxMeters * 1000:0.00} mm") ?? ["no measure"])}");
+        Console.WriteLine($"INFO words {name} solve: {solve.ReplaceLineEndings(" | ")} || {studio.FindControl<TextBlock>("Stage2QuestionText")?.Text} || {studio.FindControl<Button>("Stage2ConfirmRunButton")?.Content}");
+
+        string folder = TestTemp.NewDirectory("wing-words-"), project = Path.Combine(folder, "words.cfdw.json");
+        try
+        {
+            Require(Wait(controller.SaveAsync(project)).Code == "OK", "the project is saved");
+            using var second = new WorkbenchController();
+            Require(Wait(second.OpenAsync(project)) is OpenOutcome.Opened, "the project opens again");
+            Require(second.ActiveSession.Snapshot().Source.AsSpan().SequenceEqual(source), "the wing is another one after a save");
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    });
+
+    private static string Texts(Control of) => string.Join("\n", of.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Text is { Length: > 0 }).Select(t => t.Text));
+
+    /// <summary>The built wing against the words, by the points of its curves and not by what the recipe says.</summary>
+    private static void Measure(byte[] source, bool ellipse, bool gull, string text)
+    {
+        var size = WingEstimates.From(source, "check", 0);
+        var view = Planform.View(source, "check", 0);
+        var heights = Channels.View(source, "dihedral", "check", 0).Samples;
+        double half = size.SpanMeters * 500;
+        double Trail(double eta) => 1000 * Planform.Probe(view, eta).TrailingAftMeters;
+        double off = Enumerable.Range(0, 451).Max(i => Math.Abs(Trail(i / 500.0) - Trail(0)));
+        var corners = TipCornerState.Of(source);
+        var top = heights.MaxBy(h => h.Ordinate)!;
+        double crest = (top.Ordinate - heights[0].Ordinate) * 1000, tip = (heights[^1].Ordinate - heights[0].Ordinate) * 1000;
+        string line = string.Create(CultureInfo.InvariantCulture, $" area {size.AreaSquareMeters * 1e4:0.0} cm2, span {size.OverallSpanMeters * 1000:0.0} mm, root {size.RootChordMeters * 1000:0.0} mm, tip chord {size.TipChordBeforeRoundingMeters * 1000:0.0} mm, corners {corners?.LeadingRadiusMeters * 1000:0.0}/{corners?.TrailingRadiusMeters * 1000:0.0} mm, trailing edge {off:0.000} mm off its line to 90 %, crest {crest:0.0} mm at {100000 * top.SpanMeters / half:0} %, tip {tip:0.0} mm, half span {half:0.0} mm");
+        Console.WriteLine("INFO words measured: " + line);
+        Require(Outside(text, size).Length == 0, "a stated size is missed: " + string.Join(", ", Outside(text, size)) + "; " + line);
+        // The tapered tip ends in two corners that are seen, and the trailing edge is straight to a hundredth of a millimetre up to the last tenth.
+        if (ellipse) Require(off < 0.01 && corners is { LeadingRadiusMeters: > 0.005, TrailingRadiusMeters: > 0.002 } && Math.Abs(size.TipChordBeforeRoundingMeters / size.RootChordMeters - 0.11) < 0.001, line);
+        // Percent of the half span at the leading edge: the height curve itself, read by its samples.
+        Require(Math.Abs(crest / half - (gull ? 0.05 : 0)) < 0.0005 && Math.Abs(tip / half + (gull ? 0.08 : 0.0805)) < 0.001, line);
+    }
+
+    private static void Picture(Control of, string name)
+    {
+        if (Environment.GetEnvironmentVariable("CFDW_WORDS_DIR") is not { Length: > 0 } folder || TopLevel.GetTopLevel(of) is not { } window) return;
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize((int)(window.Bounds.Width * 2), (int)(window.Bounds.Height * 2)), new Avalonia.Vector(192, 192));
+        // The card of the section slice lies over the drawing in a window of this size.
+        if (of.FindControl<Border>("SectionSliceCard") is { } slice) { slice.IsVisible = false; window.UpdateLayout(); }
+        bitmap.Render(window);
+        bitmap.Save(Path.Combine(folder, name + ".png"));
     }
 
     /// <summary>The catalog of outlines prints no stored name for the arch of the recipes (Ruling 434 D2).</summary>

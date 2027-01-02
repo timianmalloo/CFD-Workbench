@@ -237,9 +237,9 @@ public static class StudioExplainBuilder
         double spanMm = estimates.SpanMeters * 1000.0;
         double areaCm2 = estimates.AreaSquareMeters * 1e4;
         double rootChordMm = estimates.RootChordMeters * 1000.0;
-        double tipChordMm = (tipState?.FlatTipEdgeMeters ?? estimates.TipChordMeters) * 1000.0;
+        double tipChordMm = estimates.TipChordBeforeRoundingMeters * 1000.0;
         double taper = estimates.RootChordMeters > 1e-6
-            ? (tipState?.FlatTipEdgeMeters ?? estimates.TipChordMeters) / estimates.RootChordMeters
+            ? estimates.TipChordBeforeRoundingMeters / estimates.RootChordMeters
             : 1.0;
 
         double spanDelta = sampled[^1].Frame.SpanMeters - sampled[0].Frame.SpanMeters;

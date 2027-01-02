@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace CfdWorkbench.Core.WingDesign;
@@ -59,6 +60,26 @@ public sealed partial record WingArch(double SteepestDeg, double CrestShare, dou
 
     /// <summary>True when these words ask for a gull and do not refuse it.</summary>
     internal static bool IsGullAskedFor(string words) => ShapeWish.IsAskedFor(words, Names());
+
+    // "A 5 percent gull", "on the gull go with 5%", "a gull wing with a crest of 20 mm". A value with a name of its own behind it ("3 % camber") is no height of the gull.
+    private const string Share = @"(?<value>\d+(?:[.,]\d+)?)\s*(?:(?<share>%|percent\b|per\s+cent\b)|mm\b)", GullName = @"(?:sea-?)?gull(?:[\s-]*wings?)?";
+    [GeneratedRegex(Share + @"\s+(?:high\s+|true\s+)?" + GullName + @"\b|\b" + GullName + @"(?:\s+(?:wing|arch|shape|dihedral|go|with|at|of|by|to|the|an?|is|rises?|crest|height|about|around))*\s+" + Share
+        + @"(?=\s*(?:$|[.,;:!?)\n]|high\b|height\b|crest\b|rise\b|and\b|with\b|at\b|above\b|of\s+(?:the\s+)?half\b))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HeightPhrase();
+
+    /// <summary>Whether <paramref name="value"/> is stated in these words as the height of a gull that is asked for, and is the height that Workbench draws. Null when it is no such height.</summary>
+    public static bool? DrawsHeight(string? brief, double value)
+    {
+        if (!AsksForGull(brief)) return null;
+        var said = HeightPhrase().Matches(WingRequestReader.WithoutQuotations(brief!)).FirstOrDefault(m => double.TryParse(m.Groups["value"].Value.Replace(',', '.'), CultureInfo.InvariantCulture, out double read) && Math.Abs(read - value) < 1e-9);
+        return said is null ? null : said.Groups["share"].Success && Math.Abs(value - 100 * GullCrest) < 1e-9;
+    }
+
+    internal static IEnumerable<string> GullsAskedFor(string words) => ShapeWish.AskedFor(words, Names());
+
+    /// <summary>The gull or the drooped tips in words, for a card and the command line: percent of the half span first, the millimetres beside it (Ruling 444 D4). Null for every other arch.</summary>
+    public string? Words(double halfSpanMm) => !IsGull ? TipShare < -0.01 ? string.Create(CultureInfo.InvariantCulture, $"Drooped tips: the leading edge of the tip stands {-100 * TipShare:0.0} % of the half span ({-TipShare * halfSpanMm:0} mm) below the root.") : null // COPY-2660
+        : string.Create(CultureInfo.InvariantCulture, $"Gull: the leading edge stands highest {100 * CrestShare:0.0} % of the half span ({CrestShare * halfSpanMm:0} mm) above the root, at {100 * CrestEta:0} % of the half span. The tips stand {100 * Math.Abs(TipShare):0.0} % ({Math.Abs(TipShare) * halfSpanMm:0} mm) {(TipShare < 0 ? "below" : "above")} the root. Workbench chose to measure it so, and that can change."); // COPY-2474
 
     /// <summary>The highest point stands inside the half span, and the arch falls behind it. A wing that rises to its tip is no gull.</summary>
     public bool IsGull => CrestShare > 0.005 && CrestEta < 0.98 && CrestShare - TipShare > 0.01;

@@ -46,6 +46,8 @@ public static partial class ShearedEllipse
 
     /// <summary>True when these words describe this outline and do not refuse it. A quotation is left out by the caller.</summary>
     internal static bool IsAskedFor(string words) => ShapeWish.IsAskedFor(words, Names());
+
+    internal static IEnumerable<string> AskedFor(string words) => ShapeWish.AskedFor(words, Names());
 }
 
 /// <summary>The words of a brief that a recipe draws. Every other wish stays in the list of what is not used.</summary>
@@ -58,4 +60,13 @@ public static class WingOutlineWords
 
     /// <summary>The wishes that the arch of the wings meets.</summary>
     public static IReadOnlyList<string> GullOf(IReadOnlyList<string> wishes) => [.. wishes.Where(WingArch.IsGullAskedFor)];
+
+    /// <summary>All words that bring the outline: the wishes, and the names in a sentence that holds a number, which is no wish.</summary>
+    public static IReadOnlyList<string> OutlineIn(string? brief, IReadOnlyList<string> wishes) => WithNames(UsedOf(wishes), brief, ShearedEllipse.AskedFor);
+
+    /// <summary>All words that bring the gull, in the same way.</summary>
+    public static IReadOnlyList<string> GullIn(string? brief, IReadOnlyList<string> wishes) => WithNames(GullOf(wishes), brief, WingArch.GullsAskedFor);
+
+    private static IReadOnlyList<string> WithNames(IReadOnlyList<string> used, string? brief, Func<string, IEnumerable<string>> names) => string.IsNullOrWhiteSpace(brief) ? used
+        : [.. used, .. names(WingRequestReader.WithoutQuotations(brief)).Where(n => !used.Any(u => u.Contains(n, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase)];
 }

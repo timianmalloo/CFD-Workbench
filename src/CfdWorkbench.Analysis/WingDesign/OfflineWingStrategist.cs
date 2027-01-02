@@ -227,7 +227,7 @@ public sealed class OfflineWingStrategist
         // little off. The share is measured on the first wing, and the second is built to the size that holds the stated ranges.
         var seeded = Emit();
         double cornersMm = 1000 * ((brief.StatedRounding?.LeadingMinMm ?? 0) + (brief.StatedRounding?.TrailingMinMm ?? 0)) / 1000;
-        // simplify: only a brief of the Studio is sized so. A brief file of the CLI and a replayed council keep the size and the hashes that they had.
+        // simplify: only a brief of the Studio or one with words on the command line is sized so. A brief file without words and a replayed council keep the size and the hashes that they had.
         for (int pass = 0; brief.StatedLimits is not null && pass < 3; pass++)
         {
             double fill = seeded.AreaSquareMeters / (span * rootChord);
