@@ -330,6 +330,7 @@ internal static class CfdRunVerb
         using var session = await Cli.OpenAsync(input, cancellation);
         var ledger = session.ReadCfdLedger();
         var views = CfdRunProjection.ProjectLedger(ledger, session);
+        var known = ledger.Runs.ToDictionary(r => r.Run.RunId, r => CfdRunClass.Of(r.Run, session), StringComparer.Ordinal);
         await Cli.WriteAsync(output, new
         {
             schemaVersion = 1,
@@ -343,6 +344,9 @@ internal static class CfdRunVerb
                 integrity = v.Integrity.ToString(),
                 convergedLabel = v.ConvergedLabel,
                 shape = v.ShapeLine,
+                foilClass = known[v.RunId].ClassLine,
+                notes = known[v.RunId].Notes,
+                card = CardOf(known[v.RunId].Card),
                 meshGatePassed = v.MeshGatePassed,
                 meshGateIsScreenOnly = v.MeshGateIsScreenOnly,
                 residualSummary = v.ResidualSummary,
@@ -354,6 +358,9 @@ internal static class CfdRunVerb
         });
         return 0;
     }
+
+    /// <summary>The card as the window shows it: the same titles and texts, in the same order.</summary>
+    private static object? CardOf(MeshCard? card) => card?.Parts.Select(p => new { title = p.Title, text = p.Text }).ToArray();
 
     /// <summary>The run logs under a runs folder (FR-197): the list, and the two acts of the person. An act that is refused exits 2 and changes nothing.</summary>
     private static async Task<int> InterruptedAsync(string[] options, TextWriter output, CancellationToken cancellation)
@@ -742,7 +749,7 @@ internal static class CfdRunVerb
                 geometry = g.Geometry,
                 layerCoverage20Plus = g.LayerCoverage20PlusFraction,
                 layerCoverage10Plus = g.LayerCoverage10PlusFraction,
-                failures = g.Failures.Select(f => new { f.Measure, f.Observed, f.Threshold, f.Message }).ToArray()
+                failures = g.Failures.Select(f => new { f.Measure, f.Observed, f.Threshold, f.Message, f.State, f.Place, f.PlaceUnavailable }).ToArray()
             } : null,
             meshObserved = outcome.MeshStep is { } ms ? new
             {
@@ -766,6 +773,11 @@ internal static class CfdRunVerb
             convergedLabel = outcome.ConvergedLabel,
             shape = CfdRunShape.Applies(run) ? WingShapeCopy.Line(run.ShapeDeviation) : null,
             shapeDeviation = run.ShapeDeviation,
+            foilClass = run.FoilClass,
+            meshChoice = run.MeshChoice,
+            cellLean = run.CellLean,
+            notes = MeshCardCopy.Notes(run),
+            card = CardOf(CfdRunClass.Of(run, session).Card),
             beyondCheckedLimit = run.Events[0].Code == RunSetupRefusals.BeyondLimitCode ? run.Events[0].Reason : null,
             savedTo = fullOut
         });

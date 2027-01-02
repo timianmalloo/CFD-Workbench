@@ -438,6 +438,7 @@ public partial class RunWorkspaceView : UserControl
             PreviewCaseDiffButton.IsEnabled = false;
             UpdatePipelineStepper(active: null, events: null);
             ShapeLineText.IsVisible = false;
+            ShowClass(null);
             RenderMeshGate(null, "Not evaluated");
             RenderResiduals(null, null);
             RenderCase(null, intact: false);
@@ -462,6 +463,7 @@ public partial class RunWorkspaceView : UserControl
         ConvergedLabelText.Text = summary.ConvergedLabel ?? "";
         ShapeLineText.IsVisible = summary.ShapeLine is not null;
         ShapeLineText.Text = summary.ShapeLine ?? "";
+        _ = RenderClassAsync(run);
 
         RetrySampleButton.IsEnabled = activeRunCts is null && CfdRunStateMachine.IsTerminal(summary.State);
         ExplainFailureButton.IsEnabled = true;
@@ -471,6 +473,31 @@ public partial class RunWorkspaceView : UserControl
         RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null, run: run);
         RenderCase(run, stored.Integrity == CfdRecordIntegrity.Intact);
         RefreshAssistantStatus();
+    }
+
+    /// <summary>The run's class, the sentences beside its result, and the card of its mesh. Of a run saved before the class it is worked out off this thread.</summary>
+    private async Task RenderClassAsync(CfdRunRecord run)
+    {
+        if (CfdRunClass.IsRecorded(run)) { ShowClass(CfdRunClass.Of(run, null)); return; }
+        ShowClass(null);
+        var open = controller?.ActiveSession;
+        var known = await Task.Run(() => CfdRunClass.Of(run, open));
+        if (selectedRunId == run.RunId) ShowClass(known);
+    }
+
+    private void ShowClass(CfdRunClassView? known)
+    {
+        FoilClassText.IsVisible = known?.ClassLine is not null;
+        FoilClassText.Text = known?.ClassLine is { } line ? $"{MeshCardCopy.FoilClassTitle}: {line}" : "";
+        ClassNotesText.IsVisible = known is { Notes.Count: > 0 };
+        ClassNotesText.Text = string.Join(" ", known?.Notes ?? []);
+        MeshCardPanel.IsVisible = known?.Card is not null;
+        MeshCardParts.Children.Clear();
+        foreach (var (title, text) in known?.Card?.Parts ?? [])
+        {
+            MeshCardParts.Children.Add(new TextBlock { Text = title, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+            MeshCardParts.Children.Add(new TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        }
     }
 
     /// <summary>What the run's case is and, for a 2D-section run (Ruling 317), its Cl and Cd against the independent reference, when one matches.</summary>
@@ -684,6 +711,8 @@ public partial class RunWorkspaceView : UserControl
     private void NameRunButton()
     {
         var squared = SelectedCaseKind == CfdCaseKind.Wing ? controller?.SquaredTip : null;
+        SetupClassText.Text = SelectedCaseKind == CfdCaseKind.Wing ? controller?.FoilClassLine : null;
+        SetupClassText.IsVisible = !string.IsNullOrEmpty(SetupClassText.Text);
         runOffer = squared is null ? null : controller!.SquaredTipOffer;
         RunButton.Content = squared is null ? "Run" : WingShapeCopy.SolveSquared(squared);
         Avalonia.Automation.AutomationProperties.SetName(RunButton, squared is null ? "Run CFD case" : WingShapeCopy.SolveSquared(squared));

@@ -186,8 +186,8 @@ foil was judged, then. Three additive fields on `CfdRunRecord`, omitted when abs
 
 | Field | Holds | Why it is stored |
 |---|---|---|
-| `foilClass` | `class`, `ruleVersion`, `also` (the other rules that held), `measures` (name, value, unit, limit then in force), `shownWing` (the row that covered a closing tip), `firstCellMeters` | It can be derived from the foil, but the rules will change. What was applied is history |
-| `meshChoice` | `mesher` (its id), `chosenBy` (`class` or `person`), `provenForClass` | Who chose is not derivable. Today the mesher's id is stored only inside `shapeDeviation`, which a failed step may lack |
+| `foilClass` | `class`, `ruleVersion`, `also` (the other rules that held), `measures` (name, value, unit, limit then in force), `shownWing` (the row that covered a closing tip) | It can be derived from the foil, but the rules will change. What was applied is history |
+| `meshChoice` | `mesher` (its id), `chosenBy` (`class` or `person`), `provenForClass`, `firstCellMeters` | Who chose is not derivable. Today the mesher's id is stored only inside `shapeDeviation`, which a failed step may lack |
 | `cellLean` | For the outer cells and for the front corner: degrees, and how many faces were looked at; no number where none was | The mesh is thrown away after the run. It is written after meshing, before the solve, with the verdict of the gate |
 
 - **Facts are versioned and never rewritten.** `ruleVersion` names the whole rule set: order, limits, rounding, and what covers what. The product keeps the words for the class names of
@@ -208,11 +208,9 @@ fields, one set for each failure:
 | Field | Holds |
 |---|---|
 | `state` | `measured` or `missing`. Never read off the number |
-| `point` | x, y, z in metres |
-| `frame` | `foil`: x aft from the root's leading edge, y along the span, z up |
-| `part` | nose, surface, trailing edge, tip, water beyond the tip, water behind |
-| `source` | `mesh in memory` or `checkMesh` |
-| `unavailable` | Why there is no place, where there is none |
+| `place` | x, y, z in metres; `frame` `foil`: x aft from the root's leading edge, y along the span, z up; `source` `mesh in memory` |
+| | `part`: nose, surface, trailing edge, tip, water beyond the tip, water behind, water round the wing. `awayMeters`: how far beyond, behind or off, or in from the tip. `chordFraction`: along the section there |
+| `placeUnavailable` | Why there is no place, where there is none. A place is given only where the mesh in memory has the gate's own value within 1 % |
 
 - The place is known only while the mesh is in memory. `StructuredMeshAsync` (`ICfdRunSubstrate.cs:300-331`) drops it after writing, so it is measured there and carried over that border in the
   step's result. `StructuredMeshQuality` can find it; the product does not call it today.
@@ -455,7 +453,19 @@ on Elliptical and on Low sweep. So the other cards say "No single change does", 
 | 5 | The winglet's hold: a line or a stop? | **A stop where the mesh leans past the warning, against this page's recommendation of a line.** The line only where it does not lean so | Section 7 |
 | 6 | Ten plain wings lean past the warning too (Ruling 458, D1) | They stay solvable as today. The lean and the run that stalled stand on the card and beside the result. The human is asked whether to hold them too | Section 7 |
 
-## 11. Round 2 is done when
+## 11. What round 2 built, and where it differs
+
+- `FoilClassRule` (Core) holds rule version 1 and the list of shown wings; `MeshCards` builds the card, `MeshCardCopy` its words (`DESIGN.md`, COPY-2800 to 2927). `CfdRunClass` (Analysis) is what the window and
+  the command line read. The app calls today's mesher "the app's wing mesher".
+- **The closing-tip mesher is not in the product**, so no card recommends it. A closing tip gets one section in 2D until M2.
+- **A change is checked on the measures, not on a new drawing.** The foil with that one measure changed is classified again; what the edit does to the other measures is not foreseen. The card of the
+  app names no "nearest try" and no edit that needs the closing-tip mesher: those on this page come from `geometry.tsv`.
+- A mesh refused by y+ alone keeps the advice of FR-216: lower the speed.
+- "Not proven for this class" and the lean stand in the run's label, which every surface reads, and as whole sentences in the run's card and on the command line.
+- The time of one classification is the event `cfd.foil-class`. It is not in the record.
+- A resumed run is a new attempt: it is judged by the rules of now and takes the lean that the earlier run read from the same mesh. A winglet without one is not resumed.
+
+## 11a. Round 2 is done when
 
 | # | Check | Seen red by |
 |---|---|---|

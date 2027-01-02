@@ -571,6 +571,15 @@ public sealed class CfdCasePipelineService
                 null, events, [], null);
         }
 
+        // 4b. A winglet whose cells lean past the warning, or whose lean was not read, is not solved (Ruling 457 D5). There is no way round it.
+        if (CellLeanRule.Holds(foilClass, cellLean))
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                meshGate, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, events, [], null);
+        }
+
         // 5. Solving -> Harvesting -> Terminal
         return await ExecuteSolveAndHarvestAsync(
             model, capability, runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash,
@@ -645,6 +654,7 @@ public sealed class CfdCasePipelineService
         // The same mesh, so the lean that the prior run read from it; the class is judged by the rules of now, as the new attempt that this is.
         (foilClass, meshChoice, cellLean) = (null, null, priorRun.CellLean);
         if (model.Section is null && session.AcceptedSourceOf(model.Inputs.AcceptedId) is { } resumed) await ClassifyAsync(model, resumed, ct);
+        if (CellLeanRule.Holds(foilClass, cellLean)) throw new ContractError(CellLeanRule.HeldCode, MeshCardCopy.HeldReason);
 
         // The checkpoint is of this model's mesh (checked above), so its wall is measured as a new run's is, and asked about in the same way.
         if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null)

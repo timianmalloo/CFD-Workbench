@@ -55,6 +55,8 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
 
     /// <summary>What the mesh step captured; every mesh route ends in checkMesh, which prints the solver's build (FR-213).</summary>
     public string MeshOutput { get; init; } = "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n";
+    /// <summary>What a check changes of the mesh step's answer: its lean, its places, the code of its refusal.</summary>
+    public Func<SubstrateProcessResult, SubstrateProcessResult> OnMesh { get; init; } = r => r;
     /// <summary>The mesh step's exit code.</summary>
     public int MeshExitCode { get; init; }
     /// <summary>The solve step's exit code.</summary>
@@ -95,9 +97,9 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
         {
             MeshStepExecuted = true;
             MeshRootChordMeters = request.RootChordMeters;
-            return Task.FromResult(new SubstrateProcessResult(MeshExitCode, MeshOutput, "",
+            return Task.FromResult(OnMesh(new SubstrateProcessResult(MeshExitCode, MeshOutput, "",
                 false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
-                { CpuSeconds = StepsRecordCpu ? 0.08 : null });
+                { CpuSeconds = StepsRecordCpu ? 0.08 : null }));
         }
         if (request.Step == SubstrateStepKind.Solve)
         {

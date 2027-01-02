@@ -61,7 +61,8 @@ public static class CfdRunProjection
         bool outputsComplete = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
         var shape = run.ShapeDeviation ?? derivedShape;
         string? label = intact ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete, run.MeshGate, shape) : null;
-        return label is not null && run.Section is null && shape is null ? WingShapeCopy.ConvergedDeviationUnknown + label["Converged: ".Length..] : label;
+        if (label is not null && run.Section is null && shape is null) label = WingShapeCopy.ConvergedDeviationUnknown + label["Converged: ".Length..];
+        return label is null ? null : label + MeshCardCopy.Clause(run);
     }
 
     /// <summary>The mesh gate's verdict as every surface shows it: not evaluated, screen only, passed with its branch, or failed with
@@ -132,9 +133,6 @@ public static class CfdRunProjection
     private const string SectionMeshFollowsTheProfile =
         "The mesh has no quality controls: it follows the section. Change the section's profile or chord, then choose Run."; // COPY-2055
 
-    private const string FirstCellTooTall =
-        "The first cell on the wall is too tall for this speed. Lower the speed, then choose Run."; // COPY-2056
-
     private const string OrOneSection = " To check one section instead, choose 2D section (root station)."; // COPY-2057
 
     /// <summary>
@@ -147,7 +145,7 @@ public static class CfdRunProjection
         bool section = run.Section is not null;
         string step = run.MeshGate is not { Failures: { Count: > 0 } failures } ? MeshNotMeasured
             : failures.All(f => f.Measure.StartsWith("YPlus", StringComparison.Ordinal))
-                ? failures.Any(f => f.Observed >= 0) ? FirstCellTooTall : MeshNotMeasured
+                ? failures.Any(f => f.Observed >= 0) ? MeshCards.FirstCellTooTall : MeshNotMeasured
             : section ? SectionMeshFollowsTheProfile
             : MeshFollowsTheShape;
         return section ? step : step + OrOneSection;
@@ -192,6 +190,10 @@ public static class CfdRunProjection
             "smoke.banner" => "Re-run Guided Solver Setup to verify M1 Disallowing banner before launching CFD.",
             _ => "Review the cited log lines and use Retry sample or Preview case diff."
         };
+
+        // A run that carries its class has the card, and the two say one thing (FR-375).
+        if (run.MeshChoice is not null && CfdRunClass.Of(run, null).Card is { } card)
+            return new FailureExplanation(run.RunId, code, string.Create(CultureInfo.InvariantCulture, $"Run {run.RunKey[..12]} stopped with {code}: {card.WhatHappened}"), card.BestNextStep, cited);
 
         string detail = run.MeshGate is { Passed: false } mg && mg.Failures.Count > 0
             ? string.Join("; ", mg.Failures.Select(f => f.Message))

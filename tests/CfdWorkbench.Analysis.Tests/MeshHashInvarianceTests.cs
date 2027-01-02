@@ -30,6 +30,8 @@ internal static class MeshHashInvarianceTests
         Check("CfdRunShape_ARunSavedBeforeTheField_IsIntact_AndComputedOnReading", ShapeOfAnOldRun);
         Check("Pipeline_SquaredTip_IsNotSolvedUnlessAPersonAsked", SquaredTip);
         Check("Pipeline_ARunIsOfOneRevision_AnEditMeanwhileChangesNothing", OneRevision);
+        Check("Pipeline_AWingletThatLeans_IsNotSolved_AndAPlainOneIsWithItsLine", HeldWinglet);
+        Check("Pipeline_AClassWithoutAMesher_IsSolvedOnRequest_AndSaysNotProvenEverywhere", NotProvenForTheClass);
     }
 
     /// <summary>
@@ -247,6 +249,95 @@ internal static class MeshHashInvarianceTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
+    private static byte[] Redrawn(string channel, string curve) => System.Text.Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(
+        System.Text.Encoding.UTF8.GetString(Foil("example.foil")), channel + @" cv \{[^}]*\}", $"{channel} cv {{ {curve} }}"));
+
+    // The last 6 % of the half span at 45 degrees, as the family's winglet45 (tests/CfdWorkbench.Core.Tests/WingFamily.cs).
+    private static byte[] Winglet() => Redrawn("dihedral", "degree 3 knots [0, 0, 0, 0, 0.4, 0.66, 0.8333, 0.9133, 0.94, 0.96, 1, 1, 1, 1] "
+        + "points [(0, 0), (0.1, 0), (0.4, 0), (0.7, 0), (0.88, 0), (0.92, 0), (0.94, 0), (0.96, 9), (0.98, 18), (1, 27)] "
+        + "ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\", \"cv-5\", \"cv-6\", \"cv-7\", \"cv-8\", \"cv-9\"]");
+
+    private static (CfdRunRecord Run, bool Solved, AuthoringSession Session) Made(byte[] foil, Func<SubstrateProcessResult, SubstrateProcessResult>? mesh = null, MeshMetrics? metrics = null, int exit = 0)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-class-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = new AuthoringSession();
+            session.Open(foil, Guid.NewGuid().ToString("D"), true);
+            var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt));
+            var substrate = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true, metrics) { OnMesh = mesh ?? (r => r), MeshExitCode = exit };
+            var run = new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            return (run, substrate.SolveStepExecuted, session);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    private static CfdCellLean Leaning(double? outer, double? corner) => new(new(outer, outer is null ? 0 : 900), new(corner, corner is null ? 0 : 90));
+
+    /// <summary>Ruling 457 D5 and Ruling 458 D1, through the run: the gate passed each of these meshes.</summary>
+    private static void HeldWinglet()
+    {
+        foreach (var (what, lean, held) in new (string, CfdCellLean?, bool)[]
+                 {
+                     ("both past", Leaning(47.4, 64.2), true), ("the corner alone", Leaning(20, 30.1), true), ("one not read", Leaning(20, null), true), ("none read", null, true), ("at the warnings", Leaning(35, 30), false)
+                 })
+        {
+            var (run, solved, session) = Made(Winglet(), r => r with { CellLean = lean });
+            using var _ = session;
+            Equal(FoilClassRule.Winglet, run.FoilClass?.Class, what + ": the class");
+            Equal((!held, held ? CellLeanRule.HeldCode : null), (solved, run.Events[^1].Code), what);
+            Equal(true, run.MeshGate is { Passed: true }, what + ": the gate passed it");
+            Equal(held, CfdRunClass.Of(run, null).Card is not null, what + ": the card");
+            if (held) Equal("Check one section instead: choose 2D section (root station).", CfdRunProjection.ExplainFailure(run).SuggestedNextStep, what + ": the step");
+            else Equal(true, MeshCardCopy.Notes(run).Contains(MeshCardCopy.WingletSolved), what + ": solved with its line");
+            Equal(CfdRecordIntegrity.Intact, session.ReadCfdLedger().Runs.Single().Integrity, what + ": stored");
+        }
+        var (plain, wasSolved, open) = Made(Foil("example.foil"), r => r with { CellLean = Leaning(60.8, 33.9) });
+        using (open)
+        {
+            Equal((FoilClassRule.PlainTip, true, CfdMeshChoice.ByClass, true), (plain.FoilClass?.Class, wasSolved, plain.MeshChoice?.ChosenBy, plain.MeshChoice?.ProvenForClass), "a plain wing that leans is solved as before");
+            Equal(true, MeshCardCopy.Notes(plain).Single().EndsWith("A run whose cells leaned by 58 degrees once stalled.", StringComparison.Ordinal), "and says so");
+            Equal(true, CfdRunProjection.ConvergedLabel(plain, intact: true)?.EndsWith(MeshCardCopy.LeanClause, StringComparison.Ordinal), "beside its result");
+        }
+    }
+
+    /// <summary>Ruling 457 D2: a class without a mesher is solved when a person starts it, and every surface says so. The code of a mesh step crosses into the record (FR-375).</summary>
+    private static void NotProvenForTheClass()
+    {
+        byte[] thin = Redrawn("thickness", "degree 3 knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1] points [(0, 0.07), (0.1, 0.07), (0.3, 0.07), (0.5, 0.07), (0.7, 0.07), (0.9, 0.07), (1, 0.07)] "
+            + "ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\", \"cv-5\", \"cv-6\"]");
+        var (run, solved, session) = Made(thin, r => r with { CellLean = Leaning(5, 5) });
+        using (session)
+        {
+            Equal((FoilClassRule.ThinSection, true, CfdMeshChoice.ByPerson, false), (run.FoilClass?.Class, solved, run.MeshChoice?.ChosenBy, run.MeshChoice?.ProvenForClass), "it runs as today");
+            Equal(true, CfdRunProjection.ConvergedLabel(run, intact: true)?.EndsWith(" · " + MeshCardCopy.NotProvenClause, StringComparison.Ordinal), "the label");
+            var sample = CfdWorkbench.Analysis.Results.ResultsService.ProjectWorkspace(session).Samples.Single(s => s.RunId == run.RunId);
+            Equal(true, sample.EvidenceLabel.EndsWith(MeshCardCopy.NotProvenClause, StringComparison.Ordinal), "the Results area: " + sample.EvidenceLabel);
+            string surface = session.Snapshot().SurfaceHash;
+            var point = CfdWorkbench.Analysis.Studio.StudioRevisionCompare.Of(session.ReadCfdLedger(), "r1", surface, "r2", new string('b', 64), session: session).Points.Single();
+            Equal(true, point.Label.EndsWith("r1 " + MeshCardCopy.NotProvenClause, StringComparison.Ordinal), "its side of a comparison: " + point.Label);
+        }
+        var (open, _, second) = Made(Foil("example.foil"), r => r with { FailureCode = "CFD-MESH-OPEN", FailureReason = "A face is open." }, exit: 1);
+        using (second)
+        {
+            Equal("CFD-MESH-OPEN", open.Events[^1].Code, "the code of the mesher's refusal");
+            Equal("The mesh step failed in the app. A face is open.", CfdRunClass.Of(open, null).Card?.WhatHappened, "its card");
+        }
+        var place = new CfdMeshPlace(0, 0.47, 0, "foil", "water beyond the tip", "mesh in memory", 0.02, 0.5);
+        var (gated, _, third) = Made(Foil("example.foil"), r => r with { MeshPlaces = [new("MaxNonOrthogonalityDeg", 71.2, place)] }, CfdWorkbench.Tests.Shared.CfdRunFakes.GoodMeshMetrics() with { MaxNonOrthogonalityDeg = 71.2 });
+        using (third)
+        {
+            Equal((MeshFailureState.Measured, place), (gated.MeshGate!.Failures.Single().State, gated.MeshGate.Failures.Single().Place), "the place of the failure");
+            Equal(place, third.ReadCfdLedger().Runs.Single().Run.MeshGate!.Failures.Single().Place, "stored");
+        }
+        // A run saved before the class: the project's own revision gives it now, and says so; without the project it is not recorded.
+        using var old = new AuthoringSession();
+        old.Reopen(File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "tests", "fixtures", "cfd-runs", "run-before-deviation.cfdw")));
+        var before = old.ReadCfdLedger().Runs.Single().Run;
+        Equal(true, CfdRunClass.Of(before, old).ClassLine?.Contains("computed after the run", StringComparison.Ordinal), CfdRunClass.Of(before, old).ClassLine ?? "no line");
+        Equal((MeshCardCopy.ClassNotRecorded, 0), (CfdRunClass.Of(before, null).ClassLine, CfdRunClass.Of(before, old).Notes.Count), "without the project");
+    }
+
     private sealed class OneSubstrate(Func<ICfdRunSubstrate> make) : ICfdRunSubstrateFactory
     {
         public CfdSubstrateChoice Create() => new(make(), "stub-distro", null);
@@ -271,7 +362,7 @@ internal static class MeshHashInvarianceTests
             void Advice(string what, MeshMetrics? metrics, bool isSection, bool shape, bool speed, bool offersSection, bool stationary = false)
             {
                 var gate = metrics is null ? null : MeshGateEvaluator.EvaluateMeshGate(metrics, new MeshGateOptions(WallTreatmentKind.WallResolved) { FieldIsStationary = stationary || metrics.YPlusP95 is not null });
-                var explained = CfdRunProjection.ExplainFailure(run with { MeshGate = gate, Section = isSection ? section : null });
+                var explained = CfdRunProjection.ExplainFailure(run with { MeshGate = gate, Section = isSection ? section : null, FoilClass = null, MeshChoice = null });   // a run saved before its class
                 Equal("MESH-GATE-FAIL", explained.FailureCode, what);
                 string advice = explained.SuggestedNextStep;
                 foreach (string absent in new[] { "mesh settings", "surface layer", "refinement", "non-orthogonality", "Draft" })

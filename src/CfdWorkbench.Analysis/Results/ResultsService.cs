@@ -359,7 +359,7 @@ public static class ResultsService
         string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason);
         string evidenceLabel = !intact
             ? Labels.CfdPayloadFailed
-            : converged ?? stateDisplay;
+            : converged ?? stateDisplay + MeshCardCopy.Clause(run);
 
         var surfaceEv = runEvidence.FirstOrDefault(e => e.Kind == "surface");
         var cpRange = surfaceEv?.Ranges.FirstOrDefault(r => string.Equals(r.Variable, "Cp", StringComparison.Ordinal));
