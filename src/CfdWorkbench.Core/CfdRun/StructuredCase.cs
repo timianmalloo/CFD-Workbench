@@ -7,13 +7,17 @@ namespace CfdWorkbench.Core.CfdRun;
 /// The structured 3D wing case (FR-057, Ruling 327 D2): the emitter writes <see cref="DictPath"/> (the first-cell height and the
 /// domain), the pipeline stages the accepted .foil at <see cref="FoilPath"/>, and the substrate's mesh step builds
 /// <see cref="StructuredWingMesh"/> from the two and writes constant/polyMesh before checkMesh. The solve is parallel: the
-/// emitter writes <see cref="DecomposeParDictPath"/> with <see cref="Ranks"/> subdomains.
+/// emitter writes <see cref="DecomposeParDictPath"/> with <see cref="Ranks"/> subdomains. The closing-tip mesher's case is the same but for
+/// two lines of the dictionary, its name and the angle of its wake (FR-376).
 /// </summary>
 public static class StructuredCase
 {
     public const string DictPath = "system/structuredMeshDict";
     public const string FoilPath = "constant/cfdw/wing.foil";
     public const string DecomposeParDictPath = "system/decomposeParDict";
+
+    /// <summary>The product's own wing meshers, whose case this is: the foil is staged, the product writes the mesh, and the distance from the drawing is measured. The one place that says so.</summary>
+    public static bool Meshes(MeshGenerator mesher) => mesher is MeshGenerator.Structured or MeshGenerator.ClosingTip;
 
     /// <summary>
     /// MPI ranks of the solve: part of the case (decomposeParDict, 5.6 M cells at about 350 k a rank), so a computer with fewer
@@ -43,6 +47,10 @@ public static class StructuredCase
 
     private static readonly Regex Entry = new(@"^\s*(\w+)\s+([-+0-9.eE]+);\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
+    /// <summary>The closing-tip mesher's two entries; a dictionary without the first is today's mesher's, as every one before it.</summary>
+    private const string MesherKey = "mesher", WakeKey = "wakeAngleDegrees", ClosingTip = "closingTip";
+    private static readonly Regex Named = new(@"^\s*" + MesherKey + @"\s+([^;\r\n]*);", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
     public static string BuildDict(TypedCaseModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -54,6 +62,7 @@ public static class StructuredCase
             $"downstreamChords {F(dom.DownstreamChords)};\n" +
             $"lateralHalfSpans {F(dom.LateralHalfSpans)};\n" +
             $"verticalChords   {F(dom.VerticalChords)};\n" +
+            (model.EffectiveMesh.Mesher == MeshGenerator.ClosingTip ? $"{MesherKey}           {ClosingTip};\n{WakeKey} {F(model.Op.AlphaDeg)};\n" : "") +
             (study?.FarFieldCells is { } far ? $"farFieldCells    {F(far)};\n" : "") +
             (study?.CoreCells is { } core ? $"coreCells        {F(core)};\n" : "") +
             (study?.TipStationSpacingMeters is { } tip ? $"tipStationSpacing {F(tip)};\n" : "") +
@@ -65,11 +74,7 @@ public static class StructuredCase
     /// <summary>Reads <see cref="BuildDict"/>'s output back: the first-cell height, the domain (CFD-MESH-DICT when a value is missing) and the mesher's options, a study value over its default.</summary>
     public static (double FirstLayerHeightMeters, DomainExtents Domain, StructuredWingMesh.Options Options) ParseDict(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
-        var values = new Dictionary<string, double>(StringComparer.Ordinal);
-        foreach (Match m in Entry.Matches(text))
-            if (double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v))
-                values[m.Groups[1].Value] = v;
+        var values = Values(text);
         double Get(string key) => values.TryGetValue(key, out double v) && v > 0
             ? v
             : throw new ContractError("CFD-MESH-DICT", $"{DictPath} has no positive '{key}'.");
@@ -85,6 +90,35 @@ public static class StructuredCase
                 BeyondTipLayerAspect = Or("beyondTipLayerAspect", o.BeyondTipLayerAspect),
                 BeyondTipMaxSpacingMeters = Or("beyondTipMaxSpacing", o.BeyondTipMaxSpacingMeters)
             });
+    }
+
+    private static Dictionary<string, double> Values(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var values = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (Match m in Entry.Matches(text))
+            if (double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v))
+                values[m.Groups[1].Value] = v;
+        return values;
+    }
+
+    /// <summary>The angle (degrees) to which the closing-tip mesher of this dictionary turns its wake, of any sign; null when the dictionary is today's mesher's. Another name, or no angle, is CFD-MESH-DICT.</summary>
+    public static double? WakeAngleOf(string text)
+    {
+        var values = Values(text);
+        string[] names = [.. Named.Matches(text).Select(m => m.Groups[1].Value.Trim())];
+        if (names.Length == 0) return null;
+        if (names is not [ClosingTip]) throw new ContractError("CFD-MESH-DICT", $"{DictPath} names a mesher that is not known: {string.Join(", ", names)}.");
+        return values.TryGetValue(WakeKey, out double angle) ? angle : throw new ContractError("CFD-MESH-DICT", $"{DictPath} has no '{WakeKey}'.");
+    }
+
+    /// <summary>The mesh of a staged case, by the mesher that its dictionary names.</summary>
+    public static (MeshGenerator Mesher, StructuredWingMeshData Mesh) BuildMesh(string dictionary, byte[] source, CancellationToken cancellation = default)
+    {
+        var (firstLayer, domain, options) = ParseDict(dictionary);
+        return WakeAngleOf(dictionary) is { } wake
+            ? (MeshGenerator.ClosingTip, ClosingTipMesh.Build(source, firstLayer, domain, wake, cancellation))
+            : (MeshGenerator.Structured, StructuredWingMesh.Build(source, firstLayer, domain, options, cancellation));
     }
 
     public static string BuildDecomposeParDict() =>

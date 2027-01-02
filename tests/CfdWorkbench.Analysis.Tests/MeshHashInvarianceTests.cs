@@ -24,6 +24,7 @@ internal static class MeshHashInvarianceTests
     {
         Check("MeshHash_CheckedWingCases_FirstCellAndHashUnchanged", CheckedCases);
         Check("MeshHash_FailedWarmRun_Def899b6_MovesToTheThinnerCell_Named", VoidedCase);
+        Check("MeshHash_TheAngleOfTheWake_CountsOnTheClosingTipMesherAlone", WakeAngle);
         Check("MeshHash_ThinCellSwitch_IsThe30KnotPointFromTheWaterTable", SwitchFromTable);
         Check("FirstLayerHeight_EnvelopeCorners_SpeedWaterAngle_Pinned", EnvelopeCorners);
         Check("MeshGateFailure_StructuredRoute_AdviceNamesOnlyActionsThatExist", MeshAdvice);
@@ -38,6 +39,29 @@ internal static class MeshHashInvarianceTests
         Check("Pipeline_AnExperimentMesher_MeetsTheClassTheHoldAndTheRoute", ExperimentMesherAndTheClass);
         Check("Memory_TheMeshInMemoryAndATipMeasure_TakeTurns", MeasuresTakeTurns);
         Check("Pipeline_AClassWithoutAMesher_IsSolvedOnRequest_AndSaysNotProvenEverywhere", NotProvenForTheClass);
+    }
+
+    /// <summary>FR-376: the closing-tip mesher turns its wake to the flow, so two angles are two meshes; today's mesher makes one for both. A winglet on it meets its hold as on today's.</summary>
+    private static void WakeAngle()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-wake-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (session, three) = CfdRunPipelineTests.ClosingTip(Foil("example.foil"));
+            using var _ = session;
+            var water = WaterTable.At(15, Salt);
+            TypedCaseModel At(double angle, MeshGenerator mesher) => OperatingPoints.Custom(7.0, angle, 0.5) is var op ? CfdCaseModels.WingRun(session, op, water, CfdCaseModels.WingMesh(mesher, op, water)) : throw new InvalidOperationException();
+            Equal(3, new[] { -2.0, 0, 3 }.Select(a => At(a, MeshGenerator.ClosingTip).ComputeMeshHash()).Distinct().Count(), "three angles on the closing-tip mesher");
+            Equal(1, new[] { -2.0, 0, 3 }.Select(a => At(a, MeshGenerator.Structured).ComputeMeshHash()).Distinct().Count(), "three angles on today's");
+            Equal(CfdCaseModels.WingRun(session, three.Op, water).ComputeMeshHash(), At(3, MeshGenerator.Structured).ComputeMeshHash(), "today's mesher named is today's mesher");
+
+            var (winged, model) = CfdRunPipelineTests.ClosingTip(Winglet());
+            using var __ = winged;
+            var substrate = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnMesh = r => r with { CellLean = Leaning(47.4, 64.2) } };
+            var run = new CfdCasePipelineService(winged, substrate) { MesherNamed = true }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal((CellLeanRule.HeldCode, false, false), (run.Events[^1].Code, substrate.SolveStepExecuted, run.MeshChoice!.ProvenForClass), "a winglet that leans is held on this mesher too");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>
