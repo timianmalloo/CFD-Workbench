@@ -6548,6 +6548,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "836dd9e9c4b91903a50da245d91c23aba980eeea108ad8e6d9e81d199b9e94e3"
     },
     {
+      "id": "design-remote-heavy",
+      "path": "docs/design/remote-heavy.md",
+      "title": "Design: builds, single checks and meshes away from the laptop",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "design, revision 1, for the Owner and the Security lens; part A (GitHub) is built on the human's word of 2027-01-02 and not yet tried on GitHub, part B (Azure) is not built",
+      "reviewBy": "2027-02-15",
+      "reviewSuggested": [],
+      "summary": "Single checks of an author's track run on GitHub's free machines: tools/focus.py publishes one commit, a workflow runs what an allow-list names, and the PASS and FAIL lines come back. One Azure machine, on only while steps come, is the second place for what GitHub cannot do quickly or at all. Timed checks and the real GPU stay on the laptop. No such result counts for a join.",
+      "tags": [
+        "ci",
+        "github-actions",
+        "azure",
+        "cost",
+        "coordination",
+        "test-efficiency"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d272ca14922c6b2f75bce85b59c98721142eec69c322bf790bbf7a891789cfd8"
+    },
+    {
       "id": "design-results-and-candidates",
       "path": "docs/design/results-and-candidates.md",
       "title": "Design: Area 6 — Results, Replay, Difference Flood, Candidate Ladder, ParaView Handoff, and 7-Area Left Activity Rail",
@@ -38230,6 +38262,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-process-honesty-ci-cadence"
     },
     {
+      "id": "surface-design-remote-heavy",
+      "path": "docs/design/remote-heavy.html",
+      "title": "Remote Heavy",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-remote-heavy"
+    },
+    {
       "id": "surface-design-results-and-candidates",
       "path": "docs/design/results-and-candidates.html",
       "title": "Results And Candidates",
@@ -40039,5 +40079,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b0506b40efb59b719213930b722f23d23734836d7eaf8e9ebb805d467151fe9e"
+  "graphSha256": "0fcd71776fae62dec2836084d6ea7baf1b441e18b83e320715f6dc41027c5ac2"
 };
