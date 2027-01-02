@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T10:47:47Z",
+  "generated": "2027-01-02T12:23:17Z",
   "audit": [
     {
       "actor": null,
@@ -64259,6 +64259,30 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T10:31:52Z",
       "duration_seconds": 955.0
+    },
+    {
+      "id": "al-01MBB5NC6J80YM4V6WHQ4X62YS",
+      "shortname": "su2-release-files",
+      "datetime": "2027-01-02T12:23:17Z",
+      "session": "su2-release",
+      "prompt": "Prepare, without publishing, the files of our SU2 8.5.0 release (W9 M3 slice 4, first part) per the session contract and Ruling 468.",
+      "summary": "ParMETIS is linked in and may not be redistributed without approval: the proven archives may not be published as built. Script refuses the set without a written approval; workflow gates before building. 11 tests; dry run on the real source gives the same bytes twice. Archives of the proven run were not available.",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/su2-release/LICENCE-REVIEW.md",
+        "tools/su2-release/release.py",
+        ".github/workflows/su2-release.yml"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "goal": "A script, workflow, page and tests that make the release set, and the licence finding",
+      "done_when": "Tests and check-docs green, licence finding stated, tree clean, nothing published",
+      "tier": "T1",
+      "started_at": "2027-01-02T11:46:08Z",
+      "duration_seconds": 2229.0
     }
   ],
   "changes": [

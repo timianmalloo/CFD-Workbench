@@ -1,0 +1,11 @@
+{
+  "version": "8.5.0",
+  "commit": "12eb826f049ef7f67df974dfcb44cf36ee07c0f8",
+  "proven_run": 53244405770,
+  "build_script": "docs/proof/su2-build/build.sh",
+  "build_script_sha256": "1ceca2ef939383a1f54ca2734e9e6f755f8d79ba6a14745fdae4711b1fcc6338",
+  "archives": {
+    "su2-8.5.0-x86_64.tar.gz": "184982760564fa74c01c8f4adebc46b8a3daf35ce49aa2261bc6118805579acf",
+    "su2-8.5.0-aarch64.tar.gz": "200303211f1d16c3f68af2f223ce722ed60cadcdecc5ba941b64d4d7c60f7245"
+  }
+}
