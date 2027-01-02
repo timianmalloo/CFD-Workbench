@@ -354,12 +354,17 @@ internal static class StudioRecipeSizeTests
         WaitIdle();
         Picture(studio, name + "-3d");
 
-        string solve = Wait(studio.ExecuteCommandAsync("/solve")).ReceiptLine;
+        // Before a person starts a solve: no mesher of the app keeps the closing tip of the ellipse, and the setup and its button say how far off it would be.
+        // The gull alone keeps its cut tip; its comparison takes minutes (a row), and the setup says meanwhile that it is comparing.
+        Wait(studio.ExecuteCommandAsync("/solve"));
         Wait(studio.ExecuteCommandAsync("15 kn, at 3 degrees, 45 cm deep, salt water at 15 C"));
-        DesktopChecks.PumpToCompletion(controller.MeasureTipAsync(), "the measure of the meshed tip", TimeSpan.FromSeconds(90));
-        WaitIdle();
-        Console.WriteLine($"INFO words {name} mesh: {string.Join(", ", controller.TipShape?.Regions.Select(r => $"{r.Region} {r.MaxMeters * 1000:0.00} mm") ?? ["no measure"])}");
-        Console.WriteLine($"INFO words {name} solve: {solve.ReplaceLineEndings(" | ")} || {studio.FindControl<TextBlock>("Stage2QuestionText")?.Text} || {studio.FindControl<Button>("Stage2ConfirmRunButton")?.Content}");
+        if (ellipse)
+        {
+            DesktopChecks.PumpToCompletion(controller.MeasureTipAsync(), "the measure of the meshed tip", TimeSpan.FromSeconds(90));
+            WaitIdle();
+            string setup = studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!, start = (string)studio.FindControl<Button>("Stage2ConfirmRunButton")!.Content!;
+            Require(setup.Contains("The mesh would square off this tip, 8.7 mm from your design, so the result is for another shape.", StringComparison.Ordinal) && start == "Solve with a squared tip, 8.7 mm from your design", setup + " | " + start);
+        }
 
         string folder = TestTemp.NewDirectory("wing-words-"), project = Path.Combine(folder, "words.cfdw.json");
         try

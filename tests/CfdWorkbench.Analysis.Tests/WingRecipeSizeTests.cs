@@ -385,9 +385,10 @@ internal static class WingRecipeSizeTests
         {
             var local = CfdWorkbench.Analysis.Studio.StudioLocalPoint.Work(new(source, "r1", StudioLocalPointTests.Brief(), new([10, 20], new(10, 20))) { SeedPresetId = "surf" });
             string? tips = CfdWorkbench.Analysis.Studio.StudioVerdictWords.TipStrips(local.Point!);
-            Console.WriteLine($"INFO tip bound {name}: {local.Point!.SpeedKn} kn {local.Point.Try.Answer}, lowest {local.TakeoffKnots}, {tips}");
+            Console.WriteLine($"INFO tip bound {name}: {local.Point!.SpeedKn} kn, {local.Point.Try.AlphaDeg:0.00} degrees, {local.Point.Try.Answer}, lowest {local.TakeoffKnots}, {tips}");
             Equal((assessed, assessed), (local.Point.Try.Answer == CfdWorkbench.Analysis.Studio.StudioPointAnswer.Assessed, WingLowestSpeed.Knots(source, 961, 1024) is not null), name);
-            Equal(name == "the ellipse", tips?.StartsWith("The tips, 0.7 % of the area and 0.6 % of the lift, are swept past 30 degrees and are not judged", StringComparison.Ordinal) == true, name + ": " + tips);
+            // The share of the lift is that of the angle of the verdict. It grows with the angle: 0.6 % stands at 7 degrees and more, where the lowest speed is.
+            Equal(name == "the ellipse", tips?.StartsWith("The tips, 0.7 % of the area and 0.5 % of the lift, are swept past 30 degrees and are not judged", StringComparison.Ordinal) == true, name + ": " + tips);
         }
     }
 
@@ -606,6 +607,14 @@ internal static class WingRecipeSizeTests
         }
         // His own prompt: the three lines about the outline are used, and the others stay in the list.
         var wishes = WingRequestReader.Read(Maui()).Wishes;
+        // Which number is the height of the gull, and whether Workbench draws it.
+        foreach (var (words, value, drawn) in new (string, double, bool?)[]
+        {
+            ("On the gull go with 5%.", 5, true), ("a 5 percent gull", 5, true), ("a 5 % gull wing", 5, true), ("gull wing with a crest of 5 % of the half span", 5, true), ("a gull at 5 per cent", 5, true),
+            ("a 3 % gull", 3, false), ("a gull wing with a height of 20 mm", 20, false), ("gull of 5 mm", 5, false),
+            ("a gull wing with 5 % camber", 5, null), ("gull wing, tip chord under 5 % of the root chord", 5, null), ("no gull, 5 %", 5, null), ("a 5 % taper", 5, null), ("a 5 % gull", 7, null), ("a gull wing with 5 % of the span", 5, null)
+        })
+            Equal(drawn, WingArch.DrawsHeight(words, value), words);
         var used = WingOutlineWords.UsedOf(wishes);
         Equal(3, used.Count, string.Join(" | ", used));
         Equal(false, used.Any(w => w.Contains("gull", StringComparison.OrdinalIgnoreCase) || w.Contains("rounded", StringComparison.OrdinalIgnoreCase) || w.Contains("taper", StringComparison.OrdinalIgnoreCase)), string.Join(" | ", used));
