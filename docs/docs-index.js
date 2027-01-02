@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b4b3408345a419126ba2d96b74fc95a7cd83e88eb9ee30e77cb6b9c08fe05fa8"
+      "sourceSha256": "4867b6cee5f6d785083ba7817ea67c03231f04b35beba6d640b21106409c68aa"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -9694,7 +9694,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9f606fecc8229ace4d0e79e80f27511614b78154a69c3e69846fd04d3267a786"
+      "sourceSha256": "3445ca715da40eb1b1c1eb3d7ffd17331af2b4803fb91d85b877e5030ee72f8e"
     },
     {
       "id": "domain-experts",
@@ -15966,7 +15966,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9f239b740b10d76c3a848787d6fe50e3a33c2d0e5d8015966bd2f9f1f8c647ed"
+      "sourceSha256": "cf73e0a6d831a8ec5661a36832cbac55f029226c81eb9efb1ec0474dfbcaa789"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -24440,6 +24440,62 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1646f7378b02642dd23a6b88a34fc74fce098505edc9be68faf93772d364d6ee"
+    },
+    {
+      "id": "proof-council-live-run-2",
+      "path": "docs/proof/council-live-run-2/README.md",
+      "title": "Second live council run: the pass rule, written before the run",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@cn-r7",
+      "phase": "validation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The second live run of the design council passes when the four named models all answer in the three rounds, at least one draft is certified, and one closing answer exists. A small program applies the rule to the stored report; the first run fails it.",
+      "tags": [
+        "council",
+        "wing-design",
+        "live-run",
+        "evaluation"
+      ],
+      "links": [
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2b262d8e8979cf6d9f01ae9441cbe10c6944931195b453cf6c7fd3589ab3cf48"
+    },
+    {
+      "id": "proof-council-orders",
+      "path": "docs/proof/council-orders/README.md",
+      "title": "Council money: a cost is known only after the one written order of events",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@a3c-council",
+      "phase": "validation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Generated courses of replies, kills at any byte of the record, damaged ledger fields and silent models, on the code before and after the rule was turned round: the whole disk-full council held $49.84 of $30 before, never more than $30 after.",
+      "tags": [
+        "council",
+        "money",
+        "property-test",
+        "ledger"
+      ],
+      "links": [
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ffa30a963100daaf6043a669302a01d78c17060cae0fd093b0f4b1656667f0bd"
     },
     {
       "id": "proof-cpv-captures",
@@ -37643,7 +37699,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt was cut short\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
         }
       ],
-      "sourceSha256": "3b3c26d4ea31c6e4e43c4503867cfabef124f6de2e445ffe8a45afe0bd495758"
+      "sourceSha256": "df3b7d47207e6ccb2a593239476ec7a4083096af562564acc837b6c17c81014f"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -39387,12 +39443,28 @@ window.DOCS_INDEX = {
       "artifactId": "proof-council-intent-rev4"
     },
     {
+      "id": "surface-proof-council-live-run-2-readme",
+      "path": "docs/proof/council-live-run-2/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-live-run-2"
+    },
+    {
       "id": "surface-proof-council-native-design-readme",
       "path": "docs/proof/council-native-design/README.html",
       "title": "Readme",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-council-native-design"
+    },
+    {
+      "id": "surface-proof-council-orders-readme",
+      "path": "docs/proof/council-orders/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-orders"
     },
     {
       "id": "surface-proof-foildsl-expressiveness-readme",
@@ -39922,5 +39994,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "2c250af484968c4f55a84a4957532ef635a07291101997ddf04289a108047dad"
+  "graphSha256": "5e12fb9ce7fe44d1a26207c9dfaee4126a43f56748c33531589f92aef3ff55d9"
 };
