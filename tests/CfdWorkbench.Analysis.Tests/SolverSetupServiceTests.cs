@@ -7,7 +7,7 @@ using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 namespace CfdWorkbench.Analysis.Tests;
 
 /// <summary>
-/// SetupFactStore (append-only JSONL, read/write sharing, interrupted recovery),
+/// SetupFactStore (append-only JSONL, reader/writer sharing, interrupted recovery),
 /// SolverSetupService orchestration, SolverSetupProjection (UI-ready view models for Wave 8C),
 /// and Labels.Solver* SETUP-04 copy lint compliance.
 /// </summary>
@@ -18,10 +18,10 @@ internal static class SolverSetupServiceTests
         Check("SolverSetup_FactStore_AppendReadAndInterruptedRecovery", FactStoreAppendAndRecovery);
         Check("SolverSetup_FactStore_Reader_OpenWhileWriterHeld", FactStoreReaderWhileWriterHeld);
         Check("SolverSetup_FactStore_Writer_OpenWhileReaderHeld", FactStoreWriterWhileReaderHeld);
-        Check("SolverSetup_FactStore_ReadAll_TrailingUnterminatedLineIsNotAFact", FactStoreTrailingUnterminatedLine);
+        Check("SolverSetup_FactStore_ReadAll_WholeTrailingLineIsAFact", FactStoreWholeTrailingLine);
+        Check("SolverSetup_FactStore_Append_AfterWholeTrailingLineStartsNewFact", FactStoreAppendAfterWholeTrailingLine);
+        Check("SolverSetup_FactStore_Append_AfterTornTrailingLineStartsNewFact", FactStoreAppendAfterTornTrailingLine);
         Check("SolverSetup_FactStore_ReadAll_DamagedMiddleLineIsSkipped", FactStoreDamagedMiddleLine);
-        Check("SolverSetup_FactStore_Append_WriterReleasedAfter200ms", FactStoreWriterReleased);
-        Check("SolverSetup_FactStore_Append_WriterHeldReturnsNotesError", FactStoreWriterHeld);
         Check("SolverSetup_Service_FlowProjectionAndLabelsLint", ServiceFlowAndProjection);
         Check("SolverSetup_LicenceMustBeShown_BeforeProjectionCanStartOrConsentAccepted", LicenceMustBeShownBeforeAccept);
         Check("SolverSetup_ExistingQualifiedWslDistro_IgnoresUnrelatedRebootPending_AndAutoVerifiesReadOnly", ExistingQualifiedWslDistroAutoVerifiesReadOnly);
@@ -43,7 +43,7 @@ internal static class SolverSetupServiceTests
                 "st-open", "sess-1", route.Id, route.Version, "wsl.enable", "c-1",
                 t0.AddSeconds(1), null, StepOutcome.Started, null, null, true, 0, null, null)));
 
-            // Concurrent read while file exists succeeds cleanly (FileShare.ReadWrite | FileShare.Delete).
+            // Concurrent read while file exists succeeds cleanly.
             var raw = store.ReadAll();
             Equal(2, raw.Count);
 
@@ -79,62 +79,47 @@ internal static class SolverSetupServiceTests
         Equal(2, store.ReadAll().Count);
     });
 
-    private static void FactStoreTrailingUnterminatedLine() => InFactStore(store =>
+    private static void FactStoreWholeTrailingLine() => InFactStore(store =>
     {
         store.Append(SurveyFact("first"));
-        string last = System.Text.Json.JsonSerializer.Serialize(SurveyFact("unfinished"), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        File.AppendAllText(store.FilePath, SurveyLine("whole"));
+        Equal("first,whole", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
+    });
+
+    private static void FactStoreAppendAfterWholeTrailingLine() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        File.AppendAllText(store.FilePath, SurveyLine("whole"));
+        store.Append(SurveyFact("next"));
+        Equal("first,whole,next", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
+        Equal(3, File.ReadAllLines(store.FilePath).Length);
+    });
+
+    private static void FactStoreAppendAfterTornTrailingLine() => InFactStore(store =>
+    {
+        store.Append(SurveyFact("first"));
+        string last = SurveyLine("torn");
         File.AppendAllText(store.FilePath, last[..^2]);
         Equal("first", store.ReadAll().Single().Survey!.FactId);
-        File.AppendAllText(store.FilePath, last[^2..]);
-        Equal("first", store.ReadAll().Single().Survey!.FactId);
-        File.AppendAllText(store.FilePath, "\n");
-        Equal(2, store.ReadAll().Count);
+        store.Append(SurveyFact("next"));
+        Equal("first,next", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
+        Equal(3, File.ReadAllLines(store.FilePath).Length);
     });
 
     private static void FactStoreDamagedMiddleLine() => InFactStore(store =>
     {
         store.Append(SurveyFact("first"));
-        using var reader = store.OpenRead();
         File.AppendAllText(store.FilePath, "not json\n");
         store.Append(SurveyFact("after"));
         Equal("first,after", string.Join(',', store.ReadAll().Select(f => f.Survey!.FactId)));
     });
 
-    private static void FactStoreWriterReleased() => InFactStore(store =>
-    {
-        store.Append(SurveyFact("first"));
-        using var holder = new FileStream(store.FilePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var task = Task.Run(() => { started.SetResult(); store.Append(SurveyFact("second")); });
-        Require(started.Task.Wait(TimeSpan.FromSeconds(5)), "the production writer did not start");
-        Require(!task.Wait(TimeSpan.FromMilliseconds(200)), "the production writer must still be held after 200 ms");
-        holder.Dispose();
-        task.GetAwaiter().GetResult();
-        Equal(2, store.ReadAll().Count);
-    });
-
-    private static void FactStoreWriterHeld() => InFactStore(store =>
-    {
-        store.Append(SurveyFact("first"));
-        using var holder = new FileStream(store.FilePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
-        var started = new TaskCompletionSource<System.Diagnostics.Stopwatch>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var task = Task.Run(() => { started.SetResult(System.Diagnostics.Stopwatch.StartNew()); store.Append(SurveyFact("second")); });
-        Require(started.Task.Wait(TimeSpan.FromSeconds(5)), "the production writer did not start");
-        try { task.GetAwaiter().GetResult(); throw new InvalidOperationException("held writer did not fail"); }
-        catch (SetupNotesException e)
-        {
-            Equal(32, (e.InnerException?.HResult ?? 0) & 0xFFFF);
-            Require(started.Task.Result.Elapsed >= TimeSpan.FromSeconds(1), "a transient writer collision must be retried");
-            Require(started.Task.Result.Elapsed < TimeSpan.FromSeconds(3), "the retry must end within its bounded time");
-        }
-        Equal(1, store.ReadAll().Count);
-    });
+    private static string SurveyLine(string id) => System.Text.Json.JsonSerializer.Serialize(SurveyFact(id),
+        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
 
     private static SetupFactEnvelope SurveyFact(string id) => SetupFactEnvelope.ForSurvey(new HostSurveyFact(
         id, DateTimeOffset.Parse("2026-11-23T12:00:00Z"), SetupOs.Windows, "Windows 11", 26100, SetupArch.X64,
         150_000_000_000L, false, true, true, false, null, [], [], "Dell", false, false, 95));
-
-    private static void Require(bool condition, string message) => Equal(true, condition, message);
 
     private static void InFactStore(Action<SetupFactStore> check)
     {

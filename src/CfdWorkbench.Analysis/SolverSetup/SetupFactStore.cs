@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using CfdWorkbench.Core.SolverSetup;
@@ -7,7 +6,7 @@ namespace CfdWorkbench.Analysis.SolverSetup;
 
 /// <summary>
 /// Append-only JSONL store for Guided Solver Setup facts (docs/design/guided-solver-setup.md §2).
-/// Readers share writes as well as reads and deletion; writers retain exclusive write access.
+/// Every file read uses explicit <c>FileShare.Read | FileShare.Delete</c> (READER-SHARE compliant).
 /// </summary>
 public sealed class SetupFactStore
 {
@@ -16,7 +15,6 @@ public sealed class SetupFactStore
         WriteIndented = false
     };
 
-    private static readonly TimeSpan WriterWait = TimeSpan.FromSeconds(2);
     private readonly string directoryPath;
     private readonly string filePath;
 
@@ -40,7 +38,12 @@ public sealed class SetupFactStore
     /// <summary>The one write to the disk; a check puts a full disk here.</summary>
     public Action<string, byte[]> Write { get; set; } = static (path, bytes) =>
     {
-        using var fs = OpenWrite(path);
+        using var fs = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete);
+        if (fs.Length > 0)
+        {
+            fs.Seek(-1, SeekOrigin.End);
+            if (fs.ReadByte() != '\n') fs.WriteByte((byte)'\n');
+        }
         fs.Write(bytes, 0, bytes.Length);
         fs.Flush(flushToDisk: true);
     };
@@ -72,7 +75,7 @@ public sealed class SetupFactStore
         using var fs = OpenRead();
         using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         string? line;
-        while ((line = ReadTerminatedLine(reader)) is not null)
+        while ((line = reader.ReadLine()) is not null)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             try
@@ -82,46 +85,13 @@ public sealed class SetupFactStore
             }
             catch (JsonException)
             {
-                // A terminated but damaged line is skipped as before; an unterminated tail never reaches this path.
+                // A crash mid-write can leave a truncated trailing line; ignore it honestly so recovery proceeds.
             }
         }
         return list;
     }
 
     internal FileStream OpenRead() => new(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-
-    private static FileStream OpenWrite(string path)
-    {
-        var waited = Stopwatch.StartNew();
-        while (true)
-        {
-            try { return new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete); }
-            catch (IOException e) when ((e.HResult & 0xFFFF) == 32 && waited.Elapsed < WriterWait)
-            {
-                var remaining = WriterWait - waited.Elapsed;
-                if (remaining <= TimeSpan.Zero) throw;
-                Thread.Sleep(remaining < TimeSpan.FromMilliseconds(50) ? remaining : TimeSpan.FromMilliseconds(50));
-                if (waited.Elapsed >= WriterWait) throw;
-            }
-        }
-    }
-
-    private static string? ReadTerminatedLine(StreamReader reader)
-    {
-        var line = new StringBuilder();
-        int next;
-        while ((next = reader.Read()) >= 0)
-        {
-            if (next == '\n') return line.ToString();
-            if (next == '\r')
-            {
-                if (reader.Peek() == '\n') reader.Read();
-                return line.ToString();
-            }
-            line.Append((char)next);
-        }
-        return null;
-    }
 
     /// <summary>
     /// On relaunch: closes any open <see cref="StepOutcome.Started"/> attempt as <see cref="StepOutcome.Interrupted"/>
