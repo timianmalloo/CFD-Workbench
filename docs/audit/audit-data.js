@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T00:36:10Z",
+  "generated": "2027-01-02T04:39:11Z",
   "audit": [
     {
       "actor": null,
@@ -63391,6 +63391,29 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "f0b7658af66edda04b3b29b8e4cc428b37401b93",
         "short": "f0b7658af",
+        "branch": "8w/cn-r7-on-joint10",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MBAB3JY1P7YMD47KNK3ETF6K",
+      "shortname": "joint-23-reds",
+      "datetime": "2027-01-02T04:39:11Z",
+      "session": "a3d-council",
+      "prompt": "Judge the red checks of hosted run 53239635471 of joint 23: the two Notebook checks, and the Setup session reads in a drag frame.",
+      "summary": "Notebook: the test server left out finish_reason, which the chat completions page lists as a field of every choice, so the server was wrong and the product right; it now sends stop. Setup reads: the water branch made CheckPreviewFreshness read the water of the project in each drag frame; mended in joint 23 (ModelArea refreshes it only outside a drag), red and green seen on the laptop.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "tier": "T1",
+      "git": {
+        "sha": "8c0d48c0bf5e6a171f0c3a1564fdcc9ca8720ac1",
+        "short": "8c0d48c0b",
         "branch": "8w/cn-r7-on-joint10",
         "pushed": null
       }
