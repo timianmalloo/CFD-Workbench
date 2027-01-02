@@ -831,7 +831,7 @@ window.DOCS_INDEX = {
       "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-03-08",
       "reviewSuggested": [],
-      "summary": "The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro (named by RouteCatalogue, Amendment 1), launched argv-only through wsl.exe with an app-owned HOME controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA); native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded. Amendment 1: the structured C-grid is the 3D wing's mesh route of record.",
+      "summary": "OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) stays the default in a dedicated WSL2 distro. RouteCatalogue names it. Launch uses wsl.exe, argv only and an app-owned HOME controlDict (Disallowing). Measurement decides between native CPU GAMG and NVIDIA pressure solves through petsc4Foam (PETSc 3.26 + CUDA). Ruling 310 D1 retires macOS and supersedes ADR-0012. Amendment 1 selects the structured C-grid for 3D wings. Proposed Amendment 2 adds SU2 for 3D wings under the same guards. The app ships no SU2 (LGPL 2.1 or later) and refuses SU2 runs today. Security gave PASS WITH CONDITIONS at f6036a2a8 for the amendment and coding in slices 2–6. Both refusals stay through slice 4. Only its fixed smoke test may start SU2 during slices 2–4. Each architecture needs reviewed nonzero pins, a vulnerability check of locked dependencies, licence text with corresponding source and live smoke and undo receipts. Slice 5 requires protected inputs, a trusted record in app data, passing tests and Security review of code and live receipts. Slice 6 offers SU2 only where slice 5 passed. Both solvers can reach mounted Windows files without Linux root.",
       "tags": [
         "adr",
         "backend",
@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6dffa2a78f27420e79d02a06a10c4a412a0d7339a7e031eccf40c909eefb48e6"
+      "sourceSha256": "c2f512cbd255d969198f4bf0139d9887613a8cf5253188ca0a240050472cce4f"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -6157,7 +6157,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "42dc654f99eeb66c2c2713889b447bfb1ae1c31f051edc7f054eb5b6f4424f95"
+      "sourceSha256": "b82774115d19d8f4961bf27a8d37439d722f3d3931d071bdf567e8024ac1be40"
     },
     {
       "id": "design-m3-one-mesh-slices",
@@ -6169,7 +6169,7 @@ window.DOCS_INDEX = {
       "phase": "Wave 9 · round 1d",
       "reviewBy": "2027-02-01",
       "reviewSuggested": [],
-      "summary": "Six red-first slices cover routing, conversion, results, Linux installation, controlled starts and offers. Security review remains open.",
+      "summary": "Security cleared Amendment 2 and slices 2–6 for coding with conditions. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Slice 6 offers SU2 only where slice 5 passed.",
       "tags": [
         "mesh",
         "openfoam",
@@ -6208,7 +6208,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bfccd0c67f7844fb12463dc922ba786b36577993842d5310fc12c56f6913b1dc"
+      "sourceSha256": "ecf63da4eec9f31b3e594eccaa792499c9b81ce7d5ef40769f175fadbccb1a1b"
     },
     {
       "id": "design-next-cad-increment",
@@ -39552,5 +39552,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "1556bc18e435892f91634d92c6521e1fe01054427d90743d32ec5f59aac55453"
+  "graphSha256": "5c43ec30a6e5f8c91d5a4a1f0556178830ffb52ec3249b8effb47e605ca7f48d"
 };

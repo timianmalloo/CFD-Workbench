@@ -15,12 +15,14 @@ links:
   - { to: proof-su2-stage0, rel: relates-to }
   - { to: design-setup-resilience, rel: relates-to }
 review-by: "2027-02-01"
-summary: "Six red-first slices cover routing, conversion, results, Linux installation, controlled starts and offers. Security review remains open."
+summary: "Security cleared Amendment 2 and slices 2–6 for coding with conditions. Both SU2 refusals stay through slice 4. Only its fixed smoke test may start SU2 then. Slice 6 offers SU2 only where slice 5 passed."
 ---
 
 # M3 implementation plan
 
-**Proposed.** [Ruling 456](../notes/rulings.md#L3812) ends the band-first order. The Coordinator logs both directions before code relies on them. Security cleared slice 1 and offline work in 2–3. Its veto remains on the former 4–5 (now 4–6) and Amendment 2. The Owner decides [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) after its final text reaches main. Under [Ruling 387 D1](../notes/rulings.md#L3395), prepare a separate docs-only status, view and index change then. Check the ruling text with the ADR status gate. Check the combined result with check-docs before the ruling and change reach main together. Until acceptance the product refusal stands.
+**Proposed.** Ruling 456 ends the band-first order. The Coordinator logs both directions before code relies on them. The Owner decides [Amendment 2](../adr/0014-openfoam-wsl2-windows-nvidia.md#L192) after its final text reaches main. Under Ruling 387 D1, prepare a separate docs-only status, view and index change then. Check the ruling text with the ADR status gate. Check the combined result with check-docs before the ruling and change reach main together.
+
+**Security verdict** at `f6036a2a8` — **PASS WITH CONDITIONS**. Security cleared its design veto for Amendment 2 and slices 2–6. This authorises coding only. Keep both the pipeline and local substrate refusals through slices 2–4. During those slices the product may start SU2 only for slice 4's fixed smoke test.
 
 ## What the code does today
 
@@ -66,12 +68,12 @@ An edited wing.cfg cannot start today. The [emitter](../../src/CfdWorkbench.Core
 
 **Proposed recipe.** Build Linux x86_64 and aarch64 separately on native builders from [8.5.0 commit 12eb826f049ef7f67df974dfcb44cf36ee07c0f8](../proof/su2-stage0/README.md#L84). Lock source, dependencies, compiler and Open MPI versions. Run `./meson.py setup build -Dwith-mpi=enabled --prefix=/opt/cfdw/su2-8.5.0` then `DESTDIR=/stage ./ninja -C build install` in the isolated build environment. Require [MPI explicitly](https://github.com/su2code/SU2/blob/v8.5.0/meson_options.txt#L1). Package one archive per architecture. Pin its SHA-256 and the SU2_CFD SHA-256 in the reviewed catalogue.
 
-**One experiment on two machines.** The release hashes, runtime compatibility and reference result are unknown. On clean x64 and ARM64 distros build, record both digests, install, run the same fixed small unconverted case and undo. Review the pins. Require the scalar to match an independent reference within a declared tolerance. Missing pins or a failed smoke block that architecture. Never learn pins from the user's installation.
+**One experiment on two machines.** The release hashes, runtime compatibility and reference result are unknown. On clean x64 and ARM64 distros build, record both digests, install, run the same fixed small unconverted case and undo. Before qualifying either architecture, require reviewed nonzero pins, a check of the locked dependencies for known vulnerabilities, and live smoke and undo receipts from that architecture. Require the scalar to match an independent reference within a declared tolerance. Missing pins or a failed smoke block that architecture. Never learn pins from the user's installation.
 
 - Verify the archive before extraction. Reject links and escaping paths. Setup alone promotes verified files under /opt/cfdw/su2-8.5.0. Only root may write the tree or its ancestors. Recheck the executable hash at every start.
 - Smoke under the launch contract below. Require one [SU2 performance summary](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/drivers/CDriver.cpp#L448-L456) with WRT_PERFORMANCE enabled and Cores equal to 8, one success, one complete history and the expected scalar. Eight PIDs alone prove nothing.
 - Bind qualification to registration, architecture, MPI and both hashes. Undo or failure revokes it and removes only owned additions after ranks exit. Never unregister the shared distro.
-- Add SU2 to `THIRD-PARTY-NOTICES.md`. If distributing our build, include the [LGPL 2.1 or later](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/SU2_CFD.cpp#L13-L16) text and corresponding source with build scripts. Fail packaging if missing.
+- Add SU2 to `THIRD-PARTY-NOTICES.md`. Before qualification, include the [LGPL 2.1 or later](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/SU2_CFD.cpp#L13-L16) text and corresponding source with build scripts. Fail packaging if missing.
 
 **Files** — `RouteCatalogue.cs`, `SetupExecutor.cs`, `StepSelector.cs`, `CfdCaseModels.cs`, `SolverLauncherPolicy.cs`, `SolverLauncher.cs`. Implement shared identity and HOME controls here for smoke, with their negative tests below. **Blocks** launches in 5 and offers in 6.
 
@@ -81,15 +83,16 @@ An edited wing.cfg cannot start today. The [emitter](../../src/CfdWorkbench.Core
 
 | Red test first | Required result |
 |---|---|
+| As cfdw-su2, try to write in place and separately to replace each of wing.cfg, wing.su2 and the input restart. | Deny both operations on every file, including replacement by renaming over it. |
 | Edit wing.cfg without changing the manifest, then retry and resume. Swap wing.su2 or one restart byte separately. | Only configuration regenerated from the record reaches the solver. Either hash mismatch refuses launch. |
-| Import a genuine receipt or supply a copied case with a matching key. | Never trust imported receipts. Never start a foreign folder. |
+| Supply the trusted record only in the project file, import a genuine receipt or supply a copied case with a matching key. | Refuse without a trusted record in app data. Never trust imported receipts or start a foreign folder. |
 | Swap the mesh at exit, then in a separate trial restore it before exit. Replay another attempt’s receipt. | Reject mismatches and replay. Equal snapshots after restoration still show **mesh not proven**. |
 | Omit --user, resolve to UID 0, add a root override or inject an argument. | Refuse. Capture exact argv and actual nonzero UID for smoke, solve, stop and scan. |
 | Plant .home/.openmpi/mca-params.conf in the previous case. Resume twice. | Different clean HOME paths outside the case. No planted [MPI setting](https://github.com/open-mpi/ompi/blob/v4.1.6/opal/mca/base/mca_base_var.c#L385-L392) affects any rank, even on builds that read user settings. |
 | Supply absolute config paths of 399 and 400 UTF-8 bytes, including multibyte names. | Accept 399 if otherwise valid. Refuse ≥400 bytes, reserving NUL for the [unchecked copy](https://github.com/su2code/SU2/blob/v8.5.0/SU2_CFD/src/SU2_CFD.cpp#L38-L78) into [400 bytes](https://github.com/su2code/SU2/blob/v8.5.0/Common/include/option_structure.hpp#L73). |
 | Change registration or binary, fail MeshGate, remove consent or exhaust memory. Stop a live run. | Refuse unsafe starts. On stop, reap every rank and require a clean orphan scan. |
 
-**Launch contract.** Product solves wait for 2–4 and Owner acceptance. Retain OpenFOAM build, dictionary and Disallowing checks for meshing. Add one typed target Su2Cfd. Use separate argv elements, the qualified distro and an app-owned Linux attempt directory.
+**Launch contract.** Before lifting either SU2 refusal, require slices 2–4, Owner acceptance and a pass on every red test in the table. Security must review the code and live receipts from each architecture. Retain OpenFOAM build, dictionary and Disallowing checks for meshing. Add one typed target Su2Cfd. Use separate argv elements, the qualified distro and an app-owned Linux attempt directory.
 
 `wsl.exe -d <distro> --user cfdw-su2 --cd <case> -e /usr/bin/env -i <fixed environment> /usr/bin/time -v /usr/bin/mpirun -n 8 /opt/cfdw/su2-8.5.0/bin/SU2_CFD <case>/wing.cfg`
 
@@ -97,7 +100,7 @@ Use the [allow-list](../../src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolic
 
 **Cost of least privilege.** Setup provisions an account without sudo. Stage inputs and collect outputs across the Windows/Linux boundary, grant only required access and retest MPI, stop and cleanup on both architectures. Keep the run key in the absolute path. Scope signals and scans to that user and run. Only SU2 setup needs root.
 
-**Inputs.** Under the run lock use a trusted local record outside the case. Create a new attempt directory even on resume. Convert in process. Regenerate and lint wing.cfg from typed values every start, allowing only fixed keys and local names. Reject traversal, links and extra inputs. Match staged wing.su2 against the conversion SHA-256 in that record. Seal the restart digest at validated checkpoint creation. For resume also require a complete, format-validated restart matching the sealed local checkpoint SHA-256, solver, case, mesh and parent attempt. Refuse missing evidence. Never use hashes supplied by the case itself.
+**Inputs.** Under the run lock use a trusted record in app data outside the case, never in the project file. Prevent cfdw-su2 from writing or replacing wing.cfg, wing.su2 or the input restart. Create a new attempt directory even on resume. Convert in process. Regenerate and lint wing.cfg from typed values every start, allowing only fixed keys and local names. Reject traversal, links and extra inputs. Match staged wing.su2 against the conversion SHA-256 in that record. Seal the restart digest at validated checkpoint creation. For resume also require a complete, format-validated restart matching the sealed local checkpoint SHA-256, solver, case, mesh and parent attempt. Refuse missing evidence. Never use hashes supplied by the case itself.
 
 **Evidence.** The launcher records the attempt ID and hashes wing.su2 immediately before spawn and after all ranks exit. Match both to the conversion and recheck on harvest. Fail mismatches. This proves equality only at observation times. It cannot detect a swap reversed between reads or attest bytes consumed by stock SU2_CFD. Keep **mesh not proven** on every stock result, including manual harvest and reopen. A launcher receipt cannot authorize proven-mesh reuse or comparison.
 
@@ -105,6 +108,6 @@ Use the [allow-list](../../src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolic
 
 ### 6. Offer the same guarded choice at each entry
 
-**Red** in `StudioSolveTests.cs`, `CfdRunPathTests.cs`, `StudioSolveCliTests.cs`, `StudioSweepCliTests.cs` and `CfdRunCliTests.cs`. After 1 and 5, drive every [entry](m3-one-mesh.md) with no selection, then SU2. Remove one applicable guard at a time. Require no offer, a coded refusal on explicit request and zero starts. Test the tip button, flag, result warning, speed overrides, unknown disk, cancellation, interrupted sweep and retry in both directions between console and window where supported. Verify all three labels after reopening.
+**Red** in `StudioSolveTests.cs`, `CfdRunPathTests.cs`, `StudioSolveCliTests.cs`, `StudioSweepCliTests.cs` and `CfdRunCliTests.cs`. After slice 1, offer SU2 only on architectures that passed slice 5. On an architecture that failed or lacks evidence, require no offer and a coded refusal with zero starts. On each passing architecture, drive every [entry](m3-one-mesh.md) with no selection, then SU2. Remove one applicable guard at a time. Require no offer, a coded refusal on explicit request and zero starts. Test the tip button, flag, result warning, speed overrides, unknown disk, cancellation, interrupted sweep and retry in both directions between console and window where available. Verify all three labels after reopening.
 
 **Files** — `CfdCaseRun.cs` (24–35, 59–66), `WorkbenchController.cs`, `RunWorkspaceView.axaml.cs`, `StudioWorkspaceView.axaml.cs` (967, 3108, 3510, 5290, 5332), `StudioWorkspaceView.Sweep.cs`, `StudioSlashCommandParser.cs` (544–546), `StudioSolveConsole.cs`, `CfdRunVerb.cs`, `StudioSolvePlan.cs`, `StudioPlanRunner.cs` (74–85), `StudioStudy.cs` (55, 612–616), `StudioSweepQueue.cs` (59, 84–86, 127–165, 177–225). The window consumes consent at confirm. The console consumes it on confirm or directly on sweep. Keep the [result flag](../../src/CfdWorkbench.Analysis/CfdRun/CfdRunProjection.cs#L120) separate from the [command flag](../../src/CfdWorkbench.Cli/CfdRunVerb.cs#L113) and the recorded consent. Pin the solver in each study and attempt. Recheck saved speeds and consent on resume. Budget remaining disk including conversion. Prevent reuse across solvers or without proof, including before the pipeline. **Blocks** FR-377 delivery and downstream Studio and CLI use. M2 tip work can proceed independently. M5 owns comparison.
