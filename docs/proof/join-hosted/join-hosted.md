@@ -17,7 +17,7 @@ links:
 pass that was stopped before? In joint 28 the ten took 14.7 of the 21 minutes that its checks held the laptop.
 
 ```
-python3 docs/proof/join-hosted/plants.py          # a fault in what each row checks; exit 0 when each is red
+python3 docs/proof/join-hosted/plants.py          # on HEAD, in a worktree of its own: a fault in what each row checks; exit 0 when each is red
 python3 docs/proof/join-hosted/plants.py named    # each row, while every program that it does not name fails
 ```
 
@@ -56,6 +56,17 @@ laptop. So a hosted green is not enough when such code changes. Three things bri
 3. **No record**, or a red one, of its last run here.
 
 What a command reads as text (documents, C#, XAML) does not bring it back: `.gitattributes` gives the same bytes on both systems.
+
+**The same bytes, and another choice of files.** `rglob("*.cs")` finds `Signal.CS` on Windows and misses it on Linux, so an event in it
+that nobody listens to was green on Linux alone (found by a reader, `tools/check-event-subscribers.py`, now mended). The ten rows were
+walked for this kind:
+
+| Kind | Found | Now |
+|---|---|---|
+| capitals in a name | About twenty programs that check-docs, the gates and the event check start look for files by a pattern. The XAML lint compares in small letters and has no such fault; the five self-tests in bash and the two of the join tool read only files that they write | `tools/check-file-names.py`, a part of check-docs: such a name is refused on both systems |
+| path separators | The XAML lint prints them as the system has them; no result rests on it | as it was |
+| line ends | `.gitattributes` gives LF; raw captures under `docs/proof` keep their bytes on both | as it was |
+| order of files | Windows sorts without regard to capitals. Only the order of messages rests on it | as it was |
 
 ## A real run that the join refuses
 

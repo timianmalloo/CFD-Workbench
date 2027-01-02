@@ -20,6 +20,8 @@
 # passed since then; what the join does before them counts, so a join waits only for the rest.
 # Bash 3.2-safe. Exit: the ring's own exit status, 1 when the ring is refused, else 0.
 
+JOIN_RING_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
 # stdin: changed paths, one per line. Prints the code paths (those that need the ring), none when docs-only.
 join_ring_code_paths() {
   grep -E '^(src|tests|tools|cases|\.github/workflows)/|^docs/ai-forward-pack/scripts/conductor-join\.py$|^docs/coordination/join\.json$|(^|/)[^/]*\.csproj$|(^|/)[^/]*\.slnx$|(^|/)global\.json$|(^|/)Directory\.[^/]*\.props$' || true
@@ -217,7 +219,7 @@ join_ring_build() { dotnet build CFDWorkbench.slnx -c Release -nologo -v q; }
 join_ring_build_desktop() { dotnet build tests/CfdWorkbench.Desktop.Tests -c Release -nologo -v q; }
 join_ring_laptop() { bash tools/laptop-checks.sh; }
 join_ring_remind() { bash tools/desktop-daily.sh --remind; }
-join_ring_desktop_owed() { "$(bash tools/ensure-python.sh --check)" tools/join_hosted.py --desktop-owed .; }
+join_ring_desktop_owed() { "$(bash "$JOIN_RING_HERE/ensure-python.sh" --check)" "$JOIN_RING_HERE/join_hosted.py" --desktop-owed .; }
 join_ring_sleep() { sleep "$1"; }
 
 # The whole Desktop harness, as the daily run has it. Its timed checks are in it.
