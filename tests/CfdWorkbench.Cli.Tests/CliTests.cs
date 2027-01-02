@@ -29,6 +29,8 @@ internal static class CliHarness
             if (stuOnly.Length > 0) f += await StudioCliTests.RunAsync(stuOnly);
             return f == 0 ? 0 : 1;
         }
+        if (only is { Length: > 0 } && only.All(p => p.StartsWith("Cli_Wing", StringComparison.Ordinal)))
+            return await WingGoalSeekVerbTests.RunAsync(only) == 0 ? 0 : 1;
 
         var output = new StringWriter();
         int cliFailures = 0;

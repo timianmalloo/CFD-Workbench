@@ -195,10 +195,15 @@ public static class StudioBriefExtractor
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private const RegexOptions WaterOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private static readonly Regex BrackishWater = new(@"\bbrackish(?:\s+water)?\b", WaterOptions);
     private static readonly Regex FreshWater = new(
         @"\b(?:fresh\s*-?\s*water|water\s*(?:is\s+|[:=,]\s*)?fresh|lakes?|rivers?|reservoir|pond|loch)\b", WaterOptions);
     private static readonly Regex SaltWater = new(
         @"\b(?:salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", WaterOptions);
+    private static readonly Regex AnyWaterKind = new($"{BrackishWater}|{FreshWater}|{SaltWater}", WaterOptions);
+
+    public static IReadOnlyList<string> WaterKindWords(string prompt) =>
+        [.. AnyWaterKind.Matches(WingRequestReader.WithoutQuotations(prompt)).Select(m => m.Value)];
 
     public static string? ReadWaterKind(string text)
     {
@@ -272,17 +277,25 @@ public static class StudioBriefExtractor
 
     /// <summary>Only a temperature belonging to water can change or invalidate the brief.</summary>
     public static (string? Kind, double? TemperatureC, string? ConvertedFrom) ReadWingWater(
-        string prompt, out (string? Kind, string? Temperature, string? Unowned) wordsRead, out string? assumedCelsius)
+        string prompt, out (string? Kind, string? Temperature, string? Unowned) wordsRead, out string? assumedCelsius,
+        bool readKind = true, bool readTemperature = true)
     {
         string text = WingRequestReader.WithoutQuotations(prompt);
-        if (Regex.Match(text, @"\bbrackish(?:\s+water)?\b", WaterOptions) is { Success: true } brackish)
-            throw new ContractError("WING-BRIEF-INVALID", $"Unsupported '{brackish.Value}'. Write 'fresh water' or 'salt water'.");
-        var fresh = FreshWater.Match(text);
-        var salt = SaltWater.Match(text);
-        if (fresh.Success && salt.Success)
-            throw new ContractError("WING-BRIEF-INVALID", $"Conflicting water kinds '{fresh.Value}' and '{salt.Value}'. Write either 'fresh water' or 'salt water'.");
-        wordsRead = (fresh.Success ? fresh.Value : salt.Success ? salt.Value : null, null, null);
+        string? kind = null, kindWord = null;
+        if (readKind)
+        {
+            if (BrackishWater.Match(text) is { Success: true } brackish)
+                throw new ContractError("WING-BRIEF-INVALID", $"Unsupported '{brackish.Value}'. Write 'fresh water' or 'salt water'.");
+            var fresh = FreshWater.Match(text);
+            var salt = SaltWater.Match(text);
+            if (fresh.Success && salt.Success)
+                throw new ContractError("WING-BRIEF-INVALID", $"Conflicting water kinds '{fresh.Value}' and '{salt.Value}'. Write either 'fresh water' or 'salt water'.");
+            kind = WaterKind(fresh, salt);
+            kindWord = fresh.Success ? fresh.Value : salt.Success ? salt.Value : null;
+        }
+        wordsRead = (kindWord, null, null);
         assumedCelsius = null;
+        if (!readTemperature) return (kind, null, null);
 
         static ContractError Invalid(string words) => new("WING-BRIEF-INVALID",
             $"Unclear or conflicting water temperatures in '{words}'. Write one water temperature from 0 to 50 °C, for example 'water at 18 °C'.");
@@ -353,7 +366,7 @@ public static class StudioBriefExtractor
             if (unit != 'C') convertedFrom = FormattableString.Invariant($"{raw} {unit}");
         }
         if (unused.Count != 0) wordsRead.Unowned = string.Join("', '", unused.Values);
-        return (WaterKind(fresh, salt), temperature, convertedFrom);
+        return (kind, temperature, convertedFrom);
     }
 
     public static StudioBriefExtractionResult ExtractFromPlainText(string? rawText, FoilReq2Document? baseline = null)
