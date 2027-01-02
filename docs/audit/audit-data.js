@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T02:02:59Z",
+  "generated": "2027-01-02T11:40:05Z",
   "audit": [
     {
       "actor": null,
@@ -63197,6 +63197,34 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T01:47:53Z",
       "duration_seconds": 906.0
+    },
+    {
+      "id": "al-01MBB368ZX3SQ88TQAN974FDT1",
+      "shortname": "su2-mesh-signs",
+      "datetime": "2027-01-02T11:40:05Z",
+      "session": "m3-checks",
+      "prompt": "Three checks on two unexplained signs of SU2 on the converted product wing mesh (-nan orthogonality, 0.35 percent more volume, rank dependence); contract of the Coordinator for session m3-checks",
+      "summary": "No conversion fault found. No folded sub-volume (absolute = signed = boundary = 38.1860496 m3); the excess is SU2 counting shared elements once per rank; 787 edges have a cosine above 1 by at most 4.4e-16, no zero normal. SU2 was not run (solver lock held): one-rank confirmation open. Converter refused 22 coarse wings.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-mesh-signs/README.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "A verdict for each sign of SU2 on the converted wing mesh",
+      "done_when": "offline absolute sum equals the one-rank value and the rank difference has a named cause",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_executed": true,
+        "acceptance_met": false
+      },
+      "started_at": "2027-01-02T02:11:01Z",
+      "duration_seconds": 34144.0
     }
   ],
   "changes": [
@@ -69689,6 +69717,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB9WCMT1R6NKPY5AZHNWXMN3",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MBA28Z8HSS8AC6KR1QDHKZZH",
+      "ts": "2027-01-02T02:04:50Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBA292KF8YV8QSCCQF8ZSV9F",
+      "ts": "2027-01-02T02:04:54Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBA28Z83AE8THZQ5WBXAXVZW",
       "session": "fable-owner-0101"
     }
   ]

@@ -29759,6 +29759,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-mesh-signs",
+      "path": "docs/proof/su2-mesh-signs/README.md",
+      "title": "Two signs of SU2 on the converted wing mesh: -nan and too much volume",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "M3 checks",
+      "phase": "Wave 9",
+      "reviewBy": "2027-02-01",
+      "reviewSuggested": [],
+      "summary": "No conversion fault found. The mesh has no folded sub-volume: the extra 0.35 % is SU2 counting shared elements once for each rank. The -nan fits a cosine 4e-16 above 1. SU2 itself was not run for this; that confirmation is open.",
+      "tags": [
+        "su2",
+        "mesh",
+        "3d-wing",
+        "verification"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-wing-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-su2-wing-mesh",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "084a5dfe87e92f43701114898665ebc1f77e2a68cb88b435b811669a8f5940e5"
+    },
+    {
       "id": "proof-su2-section-mesh",
       "path": "docs/proof/su2-section-mesh/README.md",
       "title": "SU2 section mesh from the example root C-grid",
@@ -39032,6 +39062,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-structured-determinant"
     },
     {
+      "id": "surface-proof-su2-mesh-signs-readme",
+      "path": "docs/proof/su2-mesh-signs/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-mesh-signs"
+    },
+    {
       "id": "surface-proof-su2-section-mesh-readme",
       "path": "docs/proof/su2-section-mesh/README.html",
       "title": "Readme",
@@ -39431,5 +39469,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "35c4f278c784fbc034bf2b7b27fedbb309674d5f49ef87f5bfba0c27bfa936f1"
+  "graphSha256": "fd6dbaadbae4cb63496722bdab77d001ec965ae3bddb091a12a9cdd36678c317"
 };
