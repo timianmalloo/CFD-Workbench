@@ -333,7 +333,7 @@ def self_test():
         rows.append(("the machine of a job", [] if machine in ("x64", "arm64") else [str(machine)], None))
         rows.append(("what a job collects", [] if got == {"seconds": 7, "source": this, "arch": {"Core": "arm64"}, "projects": {"Core": harness("A")}, "python": 91} else [str(got)], None))
     rows += [("a slow Desktop suite", slow_modes("x", [{"mode": "--a", "seconds": SLOW_MODE_S + 1}]), "::warning::x: --a took"),
-             ("the suites over the laptop's limit", (slow_line([("x", {"mode": "--a", "seconds": ci_desktop.LAPTOP_LIMIT_S}), ("y", {"mode": "--b", "seconds": ci_desktop.LAPTOP_LIMIT_S + 1})]) or [None])[0], f"::warning::SLOW --b {ci_desktop.LAPTOP_LIMIT_S + 1} s on y: over the"),
+             ("the suites over the laptop's limit", slow_line([("x", {"mode": "--a", "seconds": ci_desktop.LAPTOP_LIMIT_S}), ("y", {"mode": "--b", "seconds": ci_desktop.LAPTOP_LIMIT_S + 1})]), f"::warning::SLOW --b {ci_desktop.LAPTOP_LIMIT_S + 1} s on y: over the {ci_desktop.LAPTOP_LIMIT_S} s of the laptop"),
              ("a Desktop suite with room", slow_modes("x", [{"mode": "--a", "seconds": SLOW_MODE_S}]), None)]
     text = "jobs:\n" + WHOLE_JOB
     rows += [("the job in the workflow", [workflow_problem(text) or ""], ""),
