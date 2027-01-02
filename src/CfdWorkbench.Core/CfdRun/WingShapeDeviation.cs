@@ -55,10 +55,15 @@ public static class WingShapeDeviation
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), CfdShapeDeviation> measured = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), object> asked = new();
     private static int measures;
+    private static int lastPlacerStations;
+    private static int lastPlacerSamples;
     private const int KeptMeasures = 32;
 
     /// <summary>How often a wall was worked out in this process, for a check.</summary>
     internal static int Measures => Volatile.Read(ref measures);
+    internal static int LastPlacerStationEntries => Volatile.Read(ref lastPlacerStations);
+    internal static int LastPlacerSampleEntries => Volatile.Read(ref lastPlacerSamples);
+    internal static int LastPlacerCacheEntries => LastPlacerStationEntries + LastPlacerSampleEntries;
 
     public static CfdShapeDeviation Measure(byte[] source, double firstLayerHeightMeters, StructuredWingMesh.Options? options = null, CancellationToken cancellation = default)
     {
@@ -90,7 +95,7 @@ public static class WingShapeDeviation
         CancellationToken cancellation = default, bool fromWall = true, bool fromDrawing = true, int peaksInARegion = PeaksInARegion, bool betweenSamples = true)
     {
         var (_, half) = Placement.TipOf(source);
-        var placer = new Placement.SectionPlacer(source);
+        var placer = new Placement.SectionPlacer(source, cancellation);
         // Even steps over the span, and steps that shrink to the tip, where a closing outline turns within a millimetre.
         double[] etas = [.. Enumerable.Range(0, 230).Select(i => i / 250.0), .. Enumerable.Range(0, 501).Select(i => 1 - 0.08 * Math.Pow(1 - i / 500.0, 3))];
         double[] chord = [.. Enumerable.Range(0, 161).Select(i => 0.5 * (1 - Math.Cos(Math.PI * i / 160)))];
@@ -127,6 +132,8 @@ public static class WingShapeDeviation
                         if (region.MaxMeters > worst[region.Region].MaxMeters) worst[region.Region] = region;
         }
         if (fromWall) Farthest(wallNets, new Tree(drawnNets), null);
+        Volatile.Write(ref lastPlacerStations, placer.StationCacheEntries);
+        Volatile.Write(ref lastPlacerSamples, placer.SampleCacheEntries);
         return new CfdShapeDeviation(StructuredMesher, StructuredWingMesh.Revision, adapted, capRatio, [.. worst.Values.OrderByDescending(r => r.MaxMeters).ThenBy(r => r.Region, StringComparer.Ordinal)], MeasureVersion);
 
         // The largest distance of each region on the way from one sample to the top beside it.

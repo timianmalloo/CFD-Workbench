@@ -297,6 +297,7 @@ public static class Placement
     internal static int ChannelEvaluations;
     internal static int ProfileEvaluations;
     internal static Action? AfterStation;
+    internal static Action? AfterProfile;
 
     internal static void ResetEvaluatorCounts()
     {
@@ -361,7 +362,7 @@ public static class Placement
             Guard.Require(double.IsFinite(eta) && eta >= 0 && eta <= 1, "DSL-RANGE");
         var prepared = new PreparedProfile[definition.Profiles.Length];
         for (int profile = 0; profile < prepared.Length; profile++)
-            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+            prepared[profile] = Prepare(definition.Profiles[profile], abscissa, cancellation: cancellation);
         double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
         int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
         var sections = new PlacedSection[etas.Count];
@@ -386,8 +387,9 @@ public static class Placement
         private readonly ConcurrentDictionary<long, StationGeometry> stations = new();
         private readonly ConcurrentDictionary<long, (double Upper, double Lower)>[] samples;
 
-        internal SectionPlacer(byte[] source)
+        internal SectionPlacer(byte[] source, CancellationToken cancellation = default)
         {
+            cancellation.ThrowIfCancellationRequested();
             var (parsed, authored) = RequireFoil(source);
             definition = PrepareCompatible(authored, parsed.SurfaceHash);
             stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
@@ -396,10 +398,16 @@ public static class Placement
             samples = new ConcurrentDictionary<long, (double Upper, double Lower)>[profiles.Length];
             for (int profile = 0; profile < profiles.Length; profile++)
             {
-                profiles[profile] = Prepare(definition.Profiles[profile], []);
+                cancellation.ThrowIfCancellationRequested();
+                profiles[profile] = Prepare(definition.Profiles[profile], [], cancellation: cancellation);
                 samples[profile] = new();
+                AfterProfile?.Invoke();
             }
         }
+
+        internal int StationCacheEntries => stations.Count;
+        internal int SampleCacheEntries => samples.Sum(sample => sample.Count);
+        internal int CacheEntries => StationCacheEntries + SampleCacheEntries;
 
         internal IReadOnlyList<PlacedSection> PlacedSections(IReadOnlyList<double> etas, IReadOnlyList<double> xs, CancellationToken cancellation)
         {
@@ -435,6 +443,7 @@ public static class Placement
                 var cache = samples[profile];
                 for (int index = 0; index < abscissa.Length; index++)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     double x = abscissa[index];
                     var (u, l) = cache.GetOrAdd(BitConverter.DoubleToInt64Bits(x), _ => SampleOrdinates(def, shared, x));
                     upper[index] = u;
@@ -488,7 +497,7 @@ public static class Placement
 
         var prepared = new PreparedProfile[definition.Profiles.Length];
         for (int profile = 0; profile < prepared.Length; profile++)
-            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+            prepared[profile] = Prepare(definition.Profiles[profile], abscissa, cancellation: cancellation);
         // The camber slope belongs to the profile and the abscissa, not to the station. Each one needs a root solve, so it is solved once
         // per profile here: solved per station, a wing with different root and tip profiles took 2 s for the product's 129 stations.
         double[][] slopes = prepared.Select(profile => Array.ConvertAll(abscissa, x => MeanCamberSlope(profile, x))).ToArray();
@@ -547,7 +556,7 @@ public static class Placement
 
         var prepared = new PreparedProfile[definition.Profiles.Length];
         for (int profile = 0; profile < prepared.Length; profile++)
-            prepared[profile] = Prepare(definition.Profiles[profile], abscissa);
+            prepared[profile] = Prepare(definition.Profiles[profile], abscissa, cancellation: cancellation);
         double[] stationEtas = definition.Assignments.Select(item => item.Eta).ToArray();
         int[] stationProfiles = definition.Assignments.Select(item => item.Profile).ToArray();
         var measures = new SectionMeasure[etas.Count];
@@ -861,30 +870,34 @@ public static class Placement
         return (ProfileEvaluator.Jet(profile.Upper, t).Y, ProfileEvaluator.Jet(profile.Lower, t).Y);
     }
 
-    private static PreparedProfile Prepare(ProfileDefinition profile, double[] xs, PreparedProfile? before = null)
+    private static PreparedProfile Prepare(ProfileDefinition profile, double[] xs, PreparedProfile? before = null, CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         var upper = new double[xs.Length];
         var lower = new double[xs.Length];
         bool shared = before?.Shared ?? SameAbscissa(profile.Upper, profile.Lower);
         for (int index = 0; index < xs.Length; index++)
+        {
+            cancellation.ThrowIfCancellationRequested();
             (upper[index], lower[index]) = SampleOrdinates(profile, shared, xs[index]);
+        }
         return new()
         {
-            Upper = upper, Lower = lower, Maximum = before?.Maximum ?? DifferenceMaximum(profile.Upper, profile.Lower),
+            Upper = upper, Lower = lower, Maximum = before?.Maximum ?? DifferenceMaximum(profile.Upper, profile.Lower, cancellation),
             UpperCurve = profile.Upper, LowerCurve = profile.Lower, Shared = shared, Same = before,
         };
     }
 
-    private static double DifferenceMaximum(Curve upper, Curve lower)
+    private static double DifferenceMaximum(Curve upper, Curve lower, CancellationToken cancellation = default)
     {
-        if (SameAbscissa(upper, lower)) return ParameterMaximum(upper, lower);
+        if (SameAbscissa(upper, lower)) return ParameterMaximum(upper, lower, cancellation);
         var knots = KnotImages(upper).Concat(KnotImages(lower)).ToArray();
-        return Maximize(x => ProfileEvaluator.OrdinateAt(upper, x) - ProfileEvaluator.OrdinateAt(lower, x), x => ThicknessDerivative(upper, lower, x), knots);
+        return Maximize(x => ProfileEvaluator.OrdinateAt(upper, x) - ProfileEvaluator.OrdinateAt(lower, x), x => ThicknessDerivative(upper, lower, x), knots, cancellation);
     }
 
     // Same abscissa: the thickness maximum is the maximum of y_upper(t) - y_lower(t). A knot
     // parameter is a candidate so a C0 peak that sits on a knot is not missed.
-    private static double ParameterMaximum(Curve upper, Curve lower) => Maximize(
+    private static double ParameterMaximum(Curve upper, Curve lower, CancellationToken cancellation = default) => Maximize(
         t => ProfileEvaluator.Jet(upper, t).Y - ProfileEvaluator.Jet(lower, t).Y,
         t =>
         {
@@ -892,7 +905,8 @@ public static class Placement
             var low = ProfileEvaluator.Jet(lower, t);
             return (high.Yt - low.Yt, high.Ytt - low.Ytt);
         },
-        upper.Knots);
+        upper.Knots,
+        cancellation);
 
     private static double ProfileThickness(PreparedProfile p, double x)
     {
@@ -961,7 +975,8 @@ public static class Placement
     // Every grid local maximum and every grid interval where the slope turns from positive to negative
     // is polished, and the best result wins. Two humps within one grid step of each other then cannot
     // leave the maximum on the lower one.
-    private static double Maximize(Func<double, double> value, Func<double, (double D1, double D2)> derivative, IReadOnlyList<double> knots)
+    private static double Maximize(Func<double, double> value, Func<double, (double D1, double D2)> derivative, IReadOnlyList<double> knots,
+        CancellationToken cancellation = default)
     {
         int count = PlacementRule.MaximumGrid;
         double step = count - 1;
@@ -969,6 +984,7 @@ public static class Placement
         var slopes = new double[count];
         for (int index = 0; index < count; index++)
         {
+            cancellation.ThrowIfCancellationRequested();
             double x = index / step;
             samples[index] = value(x);
             slopes[index] = derivative(x).D1;
