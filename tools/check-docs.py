@@ -335,6 +335,9 @@ def main():
     run(ROOT / "tools" / "check-merge-bindings.py", "--self-test")
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")
+    run(SCRIPTS / "context-budget.py", "prefix", "--gate")
+    run(SCRIPTS / "prove.py", "gate")
+    run(SCRIPTS / "prove.py", "ratchet")
     run(ROOT / "tools" / "check-rollup-links.py")
     # RULINGS-VOLUMES, RULINGS-SEAL (FR-291): one planted tree for each refusal of the register.
     run(SCRIPTS / "coord_rulings.py", "--self-test")

@@ -25,5 +25,24 @@
   "gates": [
     ["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py", "--skip", "verify-application-core.py", "verify-application-adapters.py"]
   ],
+  "load_bearing": [
+    "src/**",
+    "tests/**",
+    "CFDWorkbench.slnx",
+    "global.json",
+    ".python-version",
+    "**/*.csproj",
+    "**/*.props",
+    ".github/workflows/**",
+    "docs/specs/**",
+    "docs/adr/**",
+    "docs/architecture.md",
+    "docs/architecture/**",
+    "tools/**",
+    "docs/coordination/join.json",
+    "docs/ai-forward-pack/scripts/conductor-join.py",
+    "docs/ai-forward-pack/scripts/prove.py",
+    "docs/proof/claims.jsonl"
+  ],
   "readiness": []
 }

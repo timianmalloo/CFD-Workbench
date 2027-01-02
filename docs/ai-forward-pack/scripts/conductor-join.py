@@ -381,12 +381,13 @@ def _hand_merge_bases(j: Join) -> list[str]:
 
 
 def _bearing_rx(glob: str):
-    """A `load_bearing` pattern as a regex: a path, a folder and all under it, `*` and `**` (which may match no folder)."""
+    """A `load_bearing` pattern as a case-insensitive regex: a path, a folder and all under it, `*` and `**`."""
     glob = posixpath.normpath(glob.strip().replace("\\", "/").lstrip("/") or ".")
     if glob == ".":
         return re.compile(".*")
     marks = {"**/": "(?:.*/)?", "**": ".*", "*": ".*", "?": "."}
-    return re.compile("".join(marks.get(part) or re.escape(part) for part in re.split(r"(\*\*/|\*\*|\*|\?)", glob)) + "(?:/.*)?")
+    return re.compile("".join(marks.get(part) or re.escape(part) for part in re.split(r"(\*\*/|\*\*|\*|\?)", glob)) + "(?:/.*)?",
+                      re.IGNORECASE)
 
 
 def review_fence(j: Join, args, contract: dict, log) -> str:
@@ -413,17 +414,23 @@ def review_fence(j: Join, args, contract: dict, log) -> str:
     rules = {glob: _bearing_rx(glob) for glob in patterns}
     idle = [glob for glob, rx in rules.items() if not any(rx.fullmatch(p) for p in tracked | changed)]
     if idle:
-        log("\nconductor-join: step 0c (review fence) refused - these `load_bearing` patterns match no file, so they hold "
-            "nothing [COORD-JOIN-REVIEW-CONTRACT] (exit {0}): {1}".format(EXIT_REVIEW, ", ".join(idle)))
-        raise SystemExit(EXIT_REVIEW)
+        log("\nconductor-join: WARNING step 0c (review fence) - these `load_bearing` patterns match no file today "
+            "[COORD-JOIN-IDLE-GLOB] (not blocking unrelated joins; fix in the branch that removed the last match): "
+            "{0}".format(", ".join(idle)))
     held = sorted(p for p in changed if any(rx.fullmatch(p) for rx in rules.values()))
     if not held or (author and reviewer and author.casefold() != reviewer.casefold()):
         return note
+    if author and reviewer:
+        why = "the author and the reviewer are the same model"
+    elif not author and not reviewer:
+        why = "the join is missing --author-model and --review-model"
+    elif not author:
+        why = "the join is missing --author-model"
+    else:
+        why = "the join is missing --review-model"
     log("\nconductor-join: step 0c (review fence) refused - {0} load-bearing path(s) change and {1} "
         "[COORD-JOIN-SAME-MODEL-REVIEW]; have another model review the branch, then pass --author-model and "
-        "--review-model as vendor/model; nothing was changed (exit {2}):".format(
-            len(held), "the author and the reviewer are the same model" if author and reviewer
-            else "the join does not name both models", EXIT_REVIEW))
+        "--review-model as vendor/model; nothing was changed (exit {2}):".format(len(held), why, EXIT_REVIEW))
     for path in held:
         log("   - " + path)
     log("   compared with " + ", ".join(span[0][:20] for span in spans))

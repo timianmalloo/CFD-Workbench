@@ -1,0 +1,22 @@
+{
+  "dream": "drm-0002",
+  "decided_at": "2027-01-02T11:32:00Z",
+  "decided_by": "owner-requested-acceptance-into-ai-forward-rev-127-plan",
+  "note": "Accepted as planned inputs for the next ai-forward round (revision 127) and CFD-Workbench Phase 2 per user request; no durable fleet-store or code mutation executed prior to plan review.",
+  "decisions": [
+    {"id": "rem-1", "action": "approve", "target": "ai-forward rev 127 (Workstream W1)", "reason": "Verified live on AGY 1.6.7: 5 non-blocking/lifecycle hook defects silently bypass controls while blocking evals pass."},
+    {"id": "rem-2", "action": "approve", "target": "ai-forward rev 127 (Workstream W2)", "reason": "Verified in overnight runs-r22: AGY no-result aborts, Grok exit-0 cancels, Copilot sync-IO crashes, and dropped per-step token telemetry."},
+    {"id": "rem-3", "action": "approve", "target": "ai-forward rev 127 (Workstream W1 & W4)", "reason": "Unblocks mandatory CO-S0 /compile on AGY (missing agy.v1.md) and eliminates conductor-join false-positive CO-S0 noise."},
+    {"id": "rem-4", "action": "approve", "target": "ai-forward rev 127 (Workstream W2)", "reason": "Verified overnight on both Claude Owner (385k tokens) and Gemini worker (341k cache_read); mechanical PreInvocation ceiling breaker needed."},
+    {"id": "rem-5", "action": "approve", "target": "ai-forward rev 127 (Workstream W3) + CFD-Workbench Phase 2 (C2)", "reason": "Closes GUARD-OPT-IN-INERT across precommit, join.json load_bearing, context-budget gate, and citation-support verification."},
+    {"id": "rem-6", "action": "approve", "target": "ai-forward rev 127 (Workstream W4)", "reason": "docs-graph.py 250 HTML cap hit at 253 overnight (8w/joint-28); harness-eval shared pack_digest falsely stales all 6 hosts on single-host edit."},
+    {"id": "rem-7", "action": "approve", "target": "ai-forward rev 127 (Workstream W4)", "reason": "Fixes 71 unread defect-classes.md lines, cross-dream promotion dedup (drm-0009 p22), and join-time mitigation capture."},
+    {"id": "rem-8", "action": "approve", "target": "ai-forward rev 127 (learnings/fleet-classes + testing-strategy.md)", "reason": "Generalizes CN r7 8-round ONE-DOOR and solver-scope lessons into a fleet learning + testing directive."},
+    {"id": "rem-9", "action": "approve", "target": "ai-forward rev 127 (Workstream W1.5 + codex.md + codex.v1.md + fleet learnings)", "reason": "Verified Windows Codex crash dumps (Crashpad CreateNamedPipe 0x5 / #71867): mechanical shell-shape-guard deny on Windows Codex headless msedge/chrome + general Windows sandbox directive."},
+    {"id": "p8", "action": "approve", "target": "ai-forward rev 127 (Workstream W4)", "reason": "PACK-O missing done_when rose from 13% to 20% (133/647 turns); harden audit-log.py selfcheck --gate."},
+    {"id": "p9", "action": "merge", "merged_into": "rem-3", "reason": "Subsumed by rem-3 with root-cause diagnosis (missing templates + conductor-join false positives)."},
+    {"id": "p6", "action": "defer", "target": "CFD-Workbench Phase 2 (C4 hygiene)", "reason": "Repo-local simplify: marker triage (45 markers); keep out of ai-forward rev 127 critical path."},
+    {"id": "p7", "action": "defer", "target": "CFD-Workbench Phase 2 (C4 hygiene)", "reason": "Repo-local assume: marker triage (34 markers); keep out of ai-forward rev 127 critical path."},
+    {"id": "p1-p5", "action": "skip", "reason": "Already promoted to ai-forward/learnings/fleet-classes.md via drm-0011 (p14..p18) on 2026-12-31; repeat surfacing fixed by rem-7."}
+  ]
+}
