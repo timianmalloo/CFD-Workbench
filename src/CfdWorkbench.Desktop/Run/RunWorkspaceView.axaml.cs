@@ -11,6 +11,7 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.CfdRun;
 
@@ -40,6 +41,7 @@ public partial class RunWorkspaceView : UserControl
     private bool solverReady;
     private string? activeLogExcerpt;
     private CancellationTokenSource? activeRunCts;
+    private readonly CfdRunShapeWork shapeWork = new();
     private bool syncingSelection;
     /// <summary>The runs-folder refusal the banner shows, if that is what it shows: a new folder answers it.</summary>
     private string? folderRefused;
@@ -66,6 +68,22 @@ public partial class RunWorkspaceView : UserControl
 
     public int DisplayedStateCount => ElevenStatePanel.Children.Count;
     public string? SelectedRunId => selectedRunId;
+
+    /// <summary>True while off-UI tip measurement for older 3D runs is running.</summary>
+    internal bool IsMeasuringTipShapes => shapeWork.IsWorking;
+
+    /// <summary>Completes when the active off-UI tip measurement batch finishes or is cancelled.</summary>
+    internal Task TipShapeWork => shapeWork.WorkTask;
+
+    /// <summary>Seam for off-UI old-run tip measurement; checks inject a gated or failing stub.</summary>
+    internal Func<CfdRunRecord, byte[], CancellationToken, CfdShapeDeviation?> WorkTipShape
+    {
+        get => shapeWork.WorkShape;
+        set => shapeWork.WorkShape = value;
+    }
+
+    /// <summary>Cancels pending off-UI tip measurement when the Run area is hidden (for example switching to Studio).</summary>
+    internal void StopPendingShapeWork() => shapeWork.Forget();
 
     /// <summary>The case Run starts; a Retry keeps the selected run's own.</summary>
     private CfdCaseKind SelectedCaseKind => CaseKindBox.SelectedIndex == 1 ? CfdCaseKind.Wing : CfdCaseKind.Section;
@@ -328,6 +346,14 @@ public partial class RunWorkspaceView : UserControl
     {
         if (controller is not null)
             controller.UnitsChanged -= OnControllerUnitsChanged;
+        shapeWork.Forget();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && !IsVisible)
+            shapeWork.Forget();
     }
 
     private void OnControllerUnitsChanged()
@@ -385,7 +411,10 @@ public partial class RunWorkspaceView : UserControl
 
         CfdLedger ledger = hasFoil ? controller.ReadCfdLedger() : new CfdLedger([], [], []);
         storedRuns = ledger.Runs;
-        summaries = CfdRunProjection.ProjectLedger(ledger, hasFoil ? controller.ActiveSession : null);
+        var session = hasFoil ? controller.ActiveSession : null;
+        var question = session is not null ? CfdRunShapeQuestion.Of(session, storedRuns) : null;
+        shapeWork.PrepareQuestion(question);
+        summaries = CfdRunProjection.ProjectLedger(ledger, session, r => shapeWork.Lookup(r, session));
         NameRunButton();
 
         QueueSummaryText.Text = string.Create(CultureInfo.InvariantCulture,
@@ -423,6 +452,39 @@ public partial class RunWorkspaceView : UserControl
         }
 
         RenderSelectedRun();
+
+        shapeWork.StartIfPending(
+            question,
+            storedRuns,
+            preferredRunId: selectedRunId,
+            areaOpen: IsVisible,
+            isStillOpen: () => IsVisible && controller?.Inspection is not null && ReferenceEquals(controller.ActiveSession, session),
+            onItemReady: OnShapeItemReady,
+            recordAudit: detail => controller?.RecordAudit("run", "cfd.tip_shape", "failed", WorkbenchAuditLogStore.ScrubSensitiveText(detail), persistInProjectSession: false));
+    }
+
+    private void OnShapeItemReady(CfdRunShapeKey key)
+    {
+        if (controller is null || controller.Inspection is null) return;
+        var session = controller.ActiveSession;
+        bool selectedChanged = false;
+        var updated = summaries.ToArray();
+        bool anyChanged = false;
+
+        for (int i = 0; i < storedRuns.Count && i < updated.Length; i++)
+        {
+            var run = storedRuns[i].Run;
+            if (CfdRunShape.KeyOf(run) != key) continue;
+            updated[i] = CfdRunProjection.ProjectRun(storedRuns[i], shapeWork.Lookup(run, session));
+            anyChanged = true;
+            if (string.Equals(run.RunId, selectedRunId, StringComparison.Ordinal))
+                selectedChanged = true;
+        }
+
+        if (!anyChanged) return;
+        summaries = updated;
+        if (selectedChanged)
+            RenderSelectedRun();
     }
 
     public void SelectRun(string runId)

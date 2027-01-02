@@ -93,8 +93,8 @@ public static class CfdCaseModels
     }
 
     /// <summary>The structured wing case that <see cref="WingRun"/> makes at a saved run's conditions, from its record and its revision's bytes: for its mesh hash.</summary>
-    internal static TypedCaseModel WingOf(CfdRunRecord run, byte[] source) =>
-        new(run.Inputs, run.Reference, BoundsOf(StlExport.Build(StructuredWingMesh.FlatTipLoftSource(source), "foil", 1, StlScope.Half, StlExport.PrintMm)), run.Water, run.Op, run.BackendPin)
+    internal static TypedCaseModel WingOf(CfdRunRecord run, byte[] source, CancellationToken cancellation = default) =>
+        new(run.Inputs, run.Reference, BoundsOf(StlExport.Build(StructuredWingMesh.FlatTipLoftSource(source), "foil", 1, StlScope.Half, StlExport.PrintMm, cancellation)), run.Water, run.Op, run.BackendPin)
         {
             Mesh = StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(run.Op.Speed, run.Water.Nu, run.Op.AlphaDeg) }
         };

@@ -133,6 +133,12 @@ public static class WingShapeCopy
     /// <summary>Shown while the meshed tip is compared with the drawn one, a few seconds.</summary>
     public const string Measuring = "Comparing the meshed tip with your design…"; // COPY-2075
 
+    /// <summary>Shown at one old run when its off-thread tip comparison fails; other runs are unaffected.</summary>
+    public static string ComparisonFailed(string? reason = null) =>
+        string.IsNullOrWhiteSpace(reason)
+            ? "Could not compare the meshed tip with your design."
+            : $"Could not compare the meshed tip with your design: {reason.Trim().TrimEnd('.')}.";
+
     /// <summary>In place of Converged where the deviation of a wing's run is not recorded and cannot be worked out.</summary>
     public const string ConvergedDeviationUnknown = "Converged; the tip was not compared with the design: "; // COPY-2072
 

@@ -21,7 +21,8 @@ public static class ResultsService
         IParaViewLocator? paraViewLocator = null,
         string? paraViewOverridePath = null,
         string? experimentTerminalReason = null,
-        UnitPreferences? unitPreferences = null)
+        UnitPreferences? unitPreferences = null,
+        Func<CfdRunRecord, CfdRun.CfdRunShapeLookup>? shapeLookup = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         var snapshot = session.Snapshot();
@@ -45,7 +46,10 @@ public static class ResultsService
         foreach (var stored in cfdLedger.Runs)
         {
             evidenceByRun.TryGetValue(stored.Run.RunId, out var runEvidence);
-            samples.Add(ProjectCfdRun(stored, runEvidence ?? [], caseRootDirectory, CfdRun.CfdRunShape.Of(stored.Run, session).Shape, unitPreferences));
+            var lookup = shapeLookup is not null
+                ? shapeLookup(stored.Run)
+                : ToLookup(CfdRun.CfdRunShape.Of(stored.Run, session));
+            samples.Add(ProjectCfdSample(stored, runEvidence ?? [], caseRootDirectory, lookup, unitPreferences));
         }
 
         var smallMultiples = ResultsProjection.BuildSmallMultiples(samples, unitPreferences);
@@ -336,13 +340,19 @@ public static class ResultsService
         };
     }
 
-    private static UnifiedResultSample ProjectCfdRun(
+    private static CfdRun.CfdRunShapeLookup ToLookup((CfdShapeDeviation? Shape, bool ComputedAfter) resolved) =>
+        new(resolved.Shape, resolved.ComputedAfter, CfdRun.CfdRunShapeState.Known);
+
+    /// <summary>Projects one stored CFD run into a unified sample with its resolved or pending tip-deviation status.</summary>
+    public static UnifiedResultSample ProjectCfdSample(
         StoredCfdRun stored,
         IReadOnlyList<FieldEvidenceRecord> runEvidence,
         string? caseRootDirectory,
-        CfdShapeDeviation? shape,
+        CfdRun.CfdRunShapeLookup lookup,
         UnitPreferences? unitPreferences = null)
     {
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(runEvidence);
         var run = stored.Run;
         bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
         bool admitted = intact && run.CurrentState is CfdRunState.Completed or CfdRunState.CompletedResidualNotMet;
@@ -355,11 +365,19 @@ public static class ResultsService
 
         string methodLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})";
         string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum, unitPreferences);
-        string? converged = CfdRun.CfdRunProjection.ConvergedLabel(run, intact, shape);
+        string? converged = CfdRun.CfdRunProjection.ConvergedLabel(run, intact, lookup.Shape);
         string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason);
-        string evidenceLabel = !intact
+        string baseEvidence = !intact
             ? Labels.CfdPayloadFailed
             : converged ?? stateDisplay;
+        string evidenceLabel = !intact || !CfdRun.CfdRunShape.Applies(run)
+            ? baseEvidence
+            : lookup.State switch
+            {
+                CfdRun.CfdRunShapeState.Pending => $"{baseEvidence} · {WingShapeCopy.Measuring}",
+                CfdRun.CfdRunShapeState.Failed => $"{baseEvidence} · {lookup.FailureReason ?? WingShapeCopy.ComparisonFailed()}",
+                _ => baseEvidence
+            };
 
         var surfaceEv = runEvidence.FirstOrDefault(e => e.Kind == "surface");
         var cpRange = surfaceEv?.Ranges.FirstOrDefault(r => string.Equals(r.Variable, "Cp", StringComparison.Ordinal));

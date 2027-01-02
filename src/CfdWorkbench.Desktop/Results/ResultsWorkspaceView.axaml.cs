@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Analysis.Results;
 using CfdWorkbench.Analysis.Studio;
@@ -12,8 +13,10 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Results;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Desktop.CfdRun;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.Results;
 
@@ -42,6 +45,7 @@ public partial class ResultsWorkspaceView : UserControl
     private double sliceEta = 0.38;
     private string? cachedSynthKey;
     private FlowArtifactBundle? cachedSynthBundle;
+    private readonly CfdRunShapeWork shapeWork = new();
     private bool syncing;
 
     public event Action<StatusReport>? StatusReported;
@@ -62,6 +66,22 @@ public partial class ResultsWorkspaceView : UserControl
     public FlowVisualizationPreset ActiveVisualizationPreset => activePreset;
     public FlowArtifactBundle? ActiveFlowBundle => activeFlowBundle;
     public double SliceEta => sliceEta;
+
+    /// <summary>True while off-UI tip measurement for older 3D runs is running.</summary>
+    internal bool IsMeasuringTipShapes => shapeWork.IsWorking;
+
+    /// <summary>Completes when the active off-UI tip measurement batch finishes or is cancelled.</summary>
+    internal Task TipShapeWork => shapeWork.WorkTask;
+
+    /// <summary>Seam for off-UI old-run tip measurement; checks inject a gated or failing stub.</summary>
+    internal Func<CfdRunRecord, byte[], CancellationToken, CfdShapeDeviation?> WorkTipShape
+    {
+        get => shapeWork.WorkShape;
+        set => shapeWork.WorkShape = value;
+    }
+
+    /// <summary>Cancels pending off-UI tip measurement when the Results area is hidden (for example switching to Studio).</summary>
+    internal void StopPendingShapeWork() => shapeWork.Forget();
 
     public ResultsWorkspaceView()
     {
@@ -342,6 +362,14 @@ public partial class ResultsWorkspaceView : UserControl
     {
         if (controller is not null)
             controller.UnitsChanged -= OnControllerUnitsChanged;
+        shapeWork.Forget();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && !IsVisible)
+            shapeWork.Forget();
     }
 
     private void OnControllerUnitsChanged()
@@ -402,6 +430,7 @@ public partial class ResultsWorkspaceView : UserControl
 
         if (controller.Inspection is null)
         {
+            shapeWork.Forget();
             workspace = null;
             storedCandidates = [];
             ActiveReplay = null;
@@ -430,12 +459,17 @@ public partial class ResultsWorkspaceView : UserControl
         }
 
         string? effectiveCaseRoot = !string.IsNullOrWhiteSpace(CaseRootDirectory) ? CaseRootDirectory : controller.FlowRunsRoot;
+        var session = controller.ActiveSession;
+        var cfdLedger = controller.ReadCfdLedger();
+        var question = CfdRunShapeQuestion.Of(session, cfdLedger.Runs);
+        shapeWork.PrepareQuestion(question);
         workspace = ResultsService.ProjectWorkspace(
-            controller.ActiveSession,
+            session,
             caseRootDirectory: effectiveCaseRoot,
             paraViewLocator: ParaViewLocatorOverride,
-            unitPreferences: prefs);
-        storedCandidates = controller.ReadCfdLedger().Candidates;
+            unitPreferences: prefs,
+            shapeLookup: r => shapeWork.Lookup(r, session));
+        storedCandidates = cfdLedger.Candidates;
 
         if (!string.Equals(lastChartAcceptedId, workspace.CurrentAcceptedId, StringComparison.Ordinal))
         {
@@ -486,6 +520,67 @@ public partial class ResultsWorkspaceView : UserControl
         RenderSelectedSample();
         RenderCandidateLadder();
         RefreshAssistantStatus();
+
+        shapeWork.StartIfPending(
+            question,
+            cfdLedger.Runs,
+            preferredRunId: selectedSampleId,
+            areaOpen: IsVisible,
+            isStillOpen: () => IsVisible && controller?.Inspection is not null && ReferenceEquals(controller.ActiveSession, session),
+            onItemReady: OnShapeItemReady,
+            recordAudit: detail => controller?.RecordAudit("results", "cfd.tip_shape", "failed", WorkbenchAuditLogStore.ScrubSensitiveText(detail), persistInProjectSession: false));
+    }
+
+    private void OnShapeItemReady(CfdRunShapeKey key)
+    {
+        if (controller is null || controller.Inspection is null || workspace is null) return;
+        var session = controller.ActiveSession;
+        var cfdLedger = controller.ReadCfdLedger();
+        var prefs = controller.UnitPreferences;
+        string? effectiveCaseRoot = !string.IsNullOrWhiteSpace(CaseRootDirectory) ? CaseRootDirectory : controller.FlowRunsRoot;
+
+        var matchingRuns = cfdLedger.Runs
+            .Where(s => CfdRunShape.KeyOf(s.Run) == key)
+            .ToDictionary(s => s.Run.RunId, StringComparer.Ordinal);
+        if (matchingRuns.Count == 0) return;
+
+        var evidenceByRun = cfdLedger.FieldEvidence
+            .Where(e => e.Integrity == CfdRecordIntegrity.Intact && matchingRuns.ContainsKey(e.Evidence.RunId))
+            .GroupBy(e => e.Evidence.RunId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<FieldEvidenceRecord>)g.Select(x => x.Evidence).ToArray(), StringComparer.Ordinal);
+
+        var updatedSamples = workspace.Samples.ToArray();
+        bool anyChanged = false;
+        bool selectedChanged = false;
+
+        for (int i = 0; i < updatedSamples.Length; i++)
+        {
+            var existing = updatedSamples[i];
+            if (!string.Equals(existing.SourceKind, "cfd", StringComparison.Ordinal)) continue;
+            if (!matchingRuns.TryGetValue(existing.RunId, out var stored)) continue;
+            evidenceByRun.TryGetValue(existing.RunId, out var runEvidence);
+            updatedSamples[i] = ResultsService.ProjectCfdSample(
+                stored,
+                runEvidence ?? [],
+                effectiveCaseRoot,
+                shapeWork.Lookup(stored.Run, session),
+                prefs);
+            anyChanged = true;
+            if (string.Equals(existing.SampleId, selectedSampleId, StringComparison.Ordinal)
+                || (ActiveReplay is { } replay && replay.Frames.Any(f => string.Equals(f.RunId, existing.RunId, StringComparison.Ordinal))))
+            {
+                selectedChanged = true;
+            }
+        }
+
+        if (!anyChanged) return;
+        workspace = workspace with
+        {
+            Samples = updatedSamples,
+            SmallMultiples = ResultsProjection.BuildSmallMultiples(updatedSamples, prefs)
+        };
+        if (selectedChanged)
+            RenderSelectedSample();
     }
 
     private void RenderLiftDragChart()

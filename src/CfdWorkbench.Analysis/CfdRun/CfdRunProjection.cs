@@ -78,50 +78,81 @@ public static class CfdRunProjection
     /// The runs as every surface lists them. With <paramref name="session"/>, which holds the revisions, a run saved before its deviation was
     /// recorded gets it computed here where its mesh can be named (<see cref="CfdRunShape"/>); nothing of that is stored.
     /// </summary>
-    public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(CfdLedger ledger, AuthoringSession? session = null)
+    public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(CfdLedger ledger, AuthoringSession? session = null) =>
+        ProjectLedger(ledger, session, shapeLookup: null);
+
+    /// <summary>
+    /// Projects the ledger using <paramref name="shapeLookup"/> when supplied (for non-blocking UI surfaces that measure older 3D runs off-thread),
+    /// or synchronous <see cref="CfdRunShape.Of"/> when null.
+    /// </summary>
+    public static IReadOnlyList<CfdRunSummaryView> ProjectLedger(
+        CfdLedger ledger,
+        AuthoringSession? session,
+        Func<CfdRunRecord, CfdRunShapeLookup>? shapeLookup)
     {
         ArgumentNullException.ThrowIfNull(ledger);
         var views = new List<CfdRunSummaryView>(ledger.Runs.Count);
 
         foreach (var stored in ledger.Runs)
         {
-            var run = stored.Run;
-            bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
-            var lastEvent = run.Events[^1];
-            string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, lastEvent.Reason);
-            var (shape, computedAfter) = CfdRunShape.Of(run, session);
-            string? convergedLabel = ConvergedLabel(run, intact, shape);
-
-            string meshGateLabel = MeshGateLabel(run.MeshGate);
-
-            string backendLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})"
-                + (run.BackendPin.VerifiedInstall ? "" : " · unverified install");
-
-            views.Add(new CfdRunSummaryView(
-                RunId: run.RunId,
-                RunKey: run.RunKey,
-                RunKey12: run.RunKey[..12],
-                MeshHash: run.MeshHash,
-                State: run.CurrentState,
-                StateDisplay: stateDisplay,
-                Integrity: stored.Integrity,
-                IntegrityWarning: intact ? null : Labels.CfdPayloadFailed,
-                ConvergedLabel: convergedLabel,
-                MeshGatePassed: run.MeshGate?.Passed,
-                MeshGateIsScreenOnly: run.MeshGate?.IsScreenOnly ?? false,
-                MeshGateLabel: meshGateLabel,
-                ResidualSummary: intact ? run.ResidualSummary : null,
-                Resources: run.Resources,
-                BackendLabel: backendLabel,
-                CanResume: intact && run.CurrentState != CfdRunState.Completed
-                    && CfdResumeGate.RecordRefusal(run, run.BackendPin.Backend == "su2" ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi) is null,
-                AlphaDeg: run.Op.AlphaDeg,
-                SpeedMs: run.Op.Speed,
-                ShapeLine: CfdRunShape.Applies(run) ? WingShapeCopy.Line(shape, computedAfter) : null));
+            var lookup = shapeLookup is not null
+                ? shapeLookup(stored.Run)
+                : ToLookup(CfdRunShape.Of(stored.Run, session));
+            views.Add(ProjectRun(stored, lookup));
         }
 
         return views;
     }
+
+    /// <summary>Projects one stored run with its resolved or pending tip-deviation status.</summary>
+    public static CfdRunSummaryView ProjectRun(StoredCfdRun stored, CfdRunShapeLookup lookup)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        var run = stored.Run;
+        bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
+        var lastEvent = run.Events[^1];
+        string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, lastEvent.Reason);
+        string? convergedLabel = ConvergedLabel(run, intact, lookup.Shape);
+
+        string meshGateLabel = MeshGateLabel(run.MeshGate);
+
+        string backendLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})"
+            + (run.BackendPin.VerifiedInstall ? "" : " · unverified install");
+
+        string? shapeLine = !CfdRunShape.Applies(run)
+            ? null
+            : lookup.State switch
+            {
+                CfdRunShapeState.Pending => WingShapeCopy.Measuring,
+                CfdRunShapeState.Failed => lookup.FailureReason ?? WingShapeCopy.ComparisonFailed(),
+                _ => WingShapeCopy.Line(lookup.Shape, lookup.ComputedAfter)
+            };
+
+        return new CfdRunSummaryView(
+            RunId: run.RunId,
+            RunKey: run.RunKey,
+            RunKey12: run.RunKey[..12],
+            MeshHash: run.MeshHash,
+            State: run.CurrentState,
+            StateDisplay: stateDisplay,
+            Integrity: stored.Integrity,
+            IntegrityWarning: intact ? null : Labels.CfdPayloadFailed,
+            ConvergedLabel: convergedLabel,
+            MeshGatePassed: run.MeshGate?.Passed,
+            MeshGateIsScreenOnly: run.MeshGate?.IsScreenOnly ?? false,
+            MeshGateLabel: meshGateLabel,
+            ResidualSummary: intact ? run.ResidualSummary : null,
+            Resources: run.Resources,
+            BackendLabel: backendLabel,
+            CanResume: intact && run.CurrentState != CfdRunState.Completed
+                && CfdResumeGate.RecordRefusal(run, run.BackendPin.Backend == "su2" ? CfdBackendKind.Su2 : CfdBackendKind.OpenFoamEsi) is null,
+            AlphaDeg: run.Op.AlphaDeg,
+            SpeedMs: run.Op.Speed,
+            ShapeLine: shapeLine);
+    }
+
+    private static CfdRunShapeLookup ToLookup((CfdShapeDeviation? Shape, bool ComputedAfter) resolved) =>
+        new(resolved.Shape, resolved.ComputedAfter, CfdRunShapeState.Known);
 
     private const string MeshNotMeasured =
         "The mesh check gave no result, so nothing is known about the mesh. Open Solver setup and check the solver, then choose Run again."; // COPY-2054
