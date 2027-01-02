@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T19:50:58Z",
+  "generated": "2027-01-02T19:59:06Z",
   "audit": [
     {
       "actor": null,
@@ -64637,56 +64637,226 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MBBK6H65X17N1BAPQB7AVT0Y",
-      "shortname": "joint-28",
-      "datetime": "2027-01-02T16:19:51Z",
-      "session": "opus-coord-0101",
-      "prompt": "the join of 8w/joint-28 into main",
-      "summary": "W9 M2, slices 1 to 3 of 6 (FR-376): the closing-tip mesher is a mesher of the product, its wall is compared with the drawing both ways with today's comparison, and a run on it can be made by the pipeline. `ClosingTipMesh.Offered` stays off: no command, file, retry or setting reaches it (Ruling 463). Shown live in Linux without a solve: 6,692,612 cells, the five files of the first solve byte for byte, the mesh gate passed, 0.0385 mm from the drawing. The edges are rounded by up to 0.04 mm; the influence is not measured. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53315163179. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 41.0 ms of 400; worst gap of the dispatcher during the preview 33.0 ms of 400; worst gap of the dispatcher during the preview 31.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 123.22 median 43.75 max 136.01 (update median 42.02, render median 1.67); held n=89 p95 7.12 median 5.01 max 56.28 (update median 1.67, render median 2.80) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 95.0 ms of 200; Studio mount 51.4 ms of 200; Studio mount 50.2 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.9 ms of 50 (1.9, 1.6, 2.3); warm toggle to Studio 2.3 ms of 50 (2.3, 3.9, 2.2); warm toggle to Manual Workbench 2.4 ms of 50 (2.3, 2.5, 2.4); warm toggle to Studio 2.8 ms of 50 (2.8, 2.8, 1.8); warm toggle to Manual Workbench 2.0 ms of 50 (2.3, 2.0, 1.9); warm toggle to Studio 2.1 ms of 50 (2.1, 2.1, 1.7) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 17.1 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 6.7 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 58.3 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 26.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 55.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 137.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 53.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 90.1 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 65.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 62.5 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 23.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 117.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 84.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 96.0 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 77.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 107.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 18.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 134.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 38.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 99.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 108.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 28.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 126.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 47.9 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 8.0 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 14.9 ms of 33 (17.3, 14.9, 14.5); 50k-triangle orbit frame build (30 fps) 14.6 ms of 33 (15.4, 14.3, 14.6); 50k-triangle orbit frame build (30 fps) 16.7 ms of 33 (16.7, 14.3, 39.5) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 6.45; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.76; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 2.65.",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "For every 3D run: the mesh dictionary and the foil in the run's folder must be byte for byte what the run wrote, else the mesh step is refused in words; making a mesh inside the program ends after 30 minutes.",
+      "datetime": "2027-01-02T16:19:51Z",
       "done_when": "Rulings 457, 462, 463, 465, 467 and 473. Readiness_SectionReleaseFreeze_Under50Ms is listed until 4 January: by turns, nine rounds each, joint 25 had a median of 69.6 ms and joint 28 of 69.9 ms (budget 50, kept); the laptop is slower today. Rows: a narrow peak between two samples of the comparison can escape; an older program refuses a whole project that holds a mesher it does not know; a limit that ends during the last file written is seen one step late.",
-      "tier": "T1",
+      "duration_seconds": 1276.0,
       "fan_out": 0,
+      "goal": "For every 3D run: the mesh dictionary and the foil in the run's folder must be byte for byte what the run wrote, else the mesh step is refused in words; making a mesh inside the program ends after 30 minutes.",
+      "id": "al-01MBBK6H65X17N1BAPQB7AVT0Y",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-28 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-28",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2027-01-02T15:58:35Z",
-      "duration_seconds": 1276.0
+      "summary": "W9 M2, slices 1 to 3 of 6 (FR-376): the closing-tip mesher is a mesher of the product, its wall is compared with the drawing both ways with today's comparison, and a run on it can be made by the pipeline. `ClosingTipMesh.Offered` stays off: no command, file, retry or setting reaches it (Ruling 463). Shown live in Linux without a solve: 6,692,612 cells, the five files of the first solve byte for byte, the mesh gate passed, 0.0385 mm from the drawing. The edges are rounded by up to 0.04 mm; the influence is not measured. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53315163179. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 41.0 ms of 400; worst gap of the dispatcher during the preview 33.0 ms of 400; worst gap of the dispatcher during the preview 31.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 123.22 median 43.75 max 136.01 (update median 42.02, render median 1.67); held n=89 p95 7.12 median 5.01 max 56.28 (update median 1.67, render median 2.80) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 95.0 ms of 200; Studio mount 51.4 ms of 200; Studio mount 50.2 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 1.9 ms of 50 (1.9, 1.6, 2.3); warm toggle to Studio 2.3 ms of 50 (2.3, 3.9, 2.2); warm toggle to Manual Workbench 2.4 ms of 50 (2.3, 2.5, 2.4); warm toggle to Studio 2.8 ms of 50 (2.8, 2.8, 1.8); warm toggle to Manual Workbench 2.0 ms of 50 (2.3, 2.0, 1.9); warm toggle to Studio 2.1 ms of 50 (2.1, 2.1, 1.7) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 17.1 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 6.7 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 58.3 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 26.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 55.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 137.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 53.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 90.1 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 65.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 62.5 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 23.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 117.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 84.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 96.0 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 77.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 107.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 18.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 134.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 38.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 99.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 108.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 28.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 126.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 47.9 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.4 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 8.0 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 14.9 ms of 33 (17.3, 14.9, 14.5); 50k-triangle orbit frame build (30 fps) 14.6 ms of 33 (15.4, 14.3, 14.6); 50k-triangle orbit frame build (30 fps) 16.7 ms of 33 (16.7, 14.3, 39.5) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 6.45; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.76; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 2.65.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01MBBZ93FDBE8TDJJEPDMWGWM4",
-      "shortname": "hosted-hang-limit",
-      "datetime": "2027-01-02T19:50:58Z",
-      "session": "join-short2",
-      "prompt": "Ruling 494: 240 s for a hosted Desktop suite as a change of its own, apart from the join tools.",
-      "summary": "A hosted Desktop suite is stopped after 240 s, on the laptop after 120 s as before; a planted hang is red; a suite over 120 s is named SLOW by its share and by the job whole, and the audit entry of the join names it, with a red earlier attempt of the run.",
-      "kind": "skill",
-      "skill": "implement",
-      "tool": null,
       "actor": null,
       "artifacts": [],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "A sound suite on a slow hosted machine is not stopped as a hang",
+      "datetime": "2027-01-02T19:50:58Z",
       "done_when": "The conditions of Ruling 494 hold, each with a row in a self-test",
-      "tier": "T1",
       "fan_out": 0,
+      "goal": "A sound suite on a slow hosted machine is not stopped as a hang",
+      "id": "al-01MBBZ93FDBE8TDJJEPDMWGWM4",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Ruling 494: 240 s for a hosted Desktop suite as a change of its own, apart from the join tools.",
+      "session": "join-short2",
+      "shortname": "hosted-hang-limit",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
-      }
+        "verification_path": true
+      },
+      "skill": "implement",
+      "summary": "A hosted Desktop suite is stopped after 240 s, on the laptop after 120 s as before; a planted hang is red; a suite over 120 s is named SLOW by its share and by the job whole, and the audit entry of the join names it, with a red earlier attempt of the run.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/su2-mesh-signs/README.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T11:40:05Z",
+      "done_when": "offline absolute sum equals the one-rank value and the rank difference has a named cause",
+      "duration_seconds": 34144.0,
+      "fan_out": 0,
+      "goal": "A verdict for each sign of SU2 on the converted wing mesh",
+      "id": "al-01MBB368ZX3SQ88TQAN974FDT1",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "Three checks on two unexplained signs of SU2 on the converted product wing mesh (-nan orthogonality, 0.35 percent more volume, rank dependence); contract of the Coordinator for session m3-checks",
+      "session": "m3-checks",
+      "shortname": "su2-mesh-signs",
+      "signals": {
+        "acceptance_met": false,
+        "verification_executed": true
+      },
+      "skill": "investigate",
+      "started_at": "2027-01-02T02:11:01Z",
+      "summary": "No conversion fault found. No folded sub-volume (absolute = signed = boundary = 38.1860496 m3); the excess is SU2 counting shared elements once per rank; 787 edges have a cosine above 1 by at most 4.4e-16, no zero normal. SU2 was not run (solver lock held): one-rank confirmation open. Converter refused 22 coarse wings.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T12:41:26Z",
+      "done_when": "docs/design/failure-card-ranking.md is <=130 lines with neighbour-matching frontmatter, HTML companion and docs-index.js derived, audit/change log updated, py -3.15 tools/check-docs.py green, and committed cleanly on w9/m1-rank.",
+      "duration_seconds": 680.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "w9/m1-rank",
+        "pushed": null,
+        "sha": "f59e7bb04eff838dec01c0d9dde781670325df3e",
+        "short": "f59e7bb04"
+      },
+      "goal": "Design model-ranked failure-card actions in docs/design/failure-card-ranking.md (<=130 lines, frontmatter as neighbours) covering the existing BYOK road, field-by-field minimal packet and privacy exclusions, schema and refusal codes, 8-state UI copy, >=12-card family eval and live budget gate, and vertical slices.",
+      "id": "al-01MBB6PM2906123PN1DHXJQPG4",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "# Wave 9 M1, last part: the models rank the actions on the failure card (design first)\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, made from main. Read `AGENTS.md` first. No heredocs; never push, no sub-agents.\nWhy: step 3 of docs/proposals/mesh-strategy-openfoam-su2.md: \"The models (the assistant, and the council when the foil is in a design loop) rank those actions and say why, on that same card. They stay inside the list.\" The card itself is on main (docs/design/foil-classes.md, FR-374, FR-375) without any model. The human said on 2 January that nothing of the strategy is on hold.\nRuling 470, BQ-03, decides: code refuses an action outside the fixed list and a mesher without a shown row; the Privacy lens reads what is sent; an eval comes before the join. Also fixed: a request costs money only on the person's own click, with its highest cost before it; the card stands whole without it; the five parts of the card are never changed by a model, its remark stands below, marked as the model's; no model name or price from memory: take what the app's settings hold.\nTHIS ROUND IS THE DESIGN: `docs/design/failure-card-ranking.md`, at most 130 lines, frontmatter as its neighbours:\n1. Which existing road is used: the assistant's one structured request (look how other small questions are asked: AssistantResponseContract, AssistantValidators, budget, receipts). No new client, no new consent dialog if one exists.\n2. Exactly what is sent, field by field, from the typed card and class; what is left out (no source of the foil, no project name, no path, nothing of a person). Smallest packet that lets a model rank.\n3. The answer's schema: an order of ids out of the offered list, one sentence each, length limits; every refusal by code (unknown id, missing id, twice, a number that the card does not hold, a promise about forces or a mesher without a row, markup, links).\n4. What the person sees: before, while waiting, answer, refusal, no key, offline, cancel, cost. Words.\n5. The eval: at least 12 cards from the family's real failures with the order that a CFD expert would accept (a SET of accepted orders, with the reason), planted bad answers that must be refused, and how the live part is run once by the Coordinator on a small budget, and what result blocks the join.\n6. The slices, files, and what you would leave out.\nCommit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, `py -3.15 tools/check-docs.py` green, clean tree. Never start Edge or Chrome. Answer in under 150 words with your open questions. Another model reads it before any code.",
+      "session": "agy-w9-m1-rank",
+      "shortname": "design-failure-card-ranking",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "design-slice",
+      "started_at": "2027-01-02T12:30:06Z",
+      "summary": "Authored docs/design/failure-card-ranking.md (116 lines) and rendered HTML companion for Wave 9 M1 failure-card action ranking under Ruling 470 D4: reuses AssistantService + AssistantConsentPreviewDialog with pre-send CouncilModelTable.HighestRequest cost bound, minimal zero-PII/zero-source card packet omitting BestNextStep leakage, closed-bijection single-sentence validator (CARD-RANK-*), exact 8-state copy below the unchanged five-part MeshCard, 14-card real family CFD eval with planted refusals and <= $1.50 Coordinator live run, and 3 vertical slices.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T13:41:16Z",
+      "done_when": "failure-card-ranking.md <=110 lines satisfies decisions 1-5 + honest gain paragraph, graph/HTML/audit synced, py -3.15 tools/check-docs.py green, committed on w9/m1-rank with clean tree, reply <100 words with baseline scores.",
+      "duration_seconds": 984.0,
+      "fan_out": 0,
+      "git": {
+        "branch": "w9/m1-rank",
+        "pushed": null,
+        "sha": "28cfa1af604adda8eb1575af5abe07b063a5ef1e",
+        "short": "28cfa1af6"
+      },
+      "goal": "Rewrite docs/design/failure-card-ranking.md (<=110 lines) per Coordinator decisions 1-5 and Astra BLOCK findings, compute real baseline scores, pass check-docs.py, and commit cleanly.",
+      "id": "al-01MBBA45S9GF8EVHN8MRV8C55M",
+      "kind": "skill",
+      "main_budget": 20,
+      "main_calls": 15,
+      "main_over_budget": false,
+      "outcome": "success",
+      "prompt": "# W9 M1, ranking on the failure card: second version of the design\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, head 28cfa1af6. No heredocs; never push, no sub-agents, no code. The adversarial reader (Codex GPT-6.3 Astra) says BLOCK: D:/Projects/CFD-Workbench-handoff/findings/m1-rank-astra.md. Rewrite docs/design/failure-card-ranking.md, at most 110 lines, by these decisions of the Coordinator:\n1. NO FREE PROSE from the model. The answer is an order of action ids and for each ONE reason id out of a closed list that belongs to that action (three to five reasons an action, each a sentence that the app renders itself, with typed facts of the card, and only offered when its facts hold). So the codes that police prose (numbers, promises, markup, links, sentences) fall away; say which few codes are left.\n2. The packet is built from allow-listed typed facts only, never from rendered sentences of the card (MeshCard.cs:81, 233, 326 put unknown text into them).\n3. Money: a model without a known price is refused for this; 'Try again' opens the cost consent anew with a new request id; no retries.\n4. No own service, no speculative actions for what M2 will bring, no 'every action works offline'; the existing 'accept a proposal' control does not appear for a ranking.\n5. The eval: the baseline of the app's own order and of a sorted echo are scored first and the model must be clearly better than both, else the feature is not worth its money and is NOT joined: say the number; offered lists are generated from the real cards on main; the accepted orders are marked 'proposed by Gemini, to be confirmed by the CFD lens' (the Coordinator asks it). The budget is reserved by the real token limit.\nAdd one honest paragraph: what a person gains over the card's own order. If it is little, say so; the Owner then decides whether it is built.\n`py -3.15 tools/check-docs.py` green. Commit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, clean tree. Answer in under 100 words, with the baseline scores.",
+      "session": "m1-rank2",
+      "shortname": "design-failure-card-ranking-v2",
+      "signals": {
+        "acceptance_met": true,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "design-slice",
+      "started_at": "2027-01-02T13:24:52Z",
+      "summary": "Rewrote docs/design/failure-card-ranking.md (107 lines) and HTML/index companions addressing Astra BLOCK findings and Coordinator decisions 1-5; baselines appOrder=13/14 and sortedEcho=11/14.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/dreams/drm-0002/index.html"
+      ],
+      "datetime": "2027-01-02T11:21:30Z",
+      "id": "al-01MBB2486KZ8XYDYQKG9DV9J62",
+      "kind": "script",
+      "outcome": "success",
+      "prompt": "dream.py dream-run",
+      "session": "dream-job",
+      "shortname": "dream-run",
+      "skill": "dream",
+      "summary": "Dream drm-0002: 9 proposals over last 30 days · 659 audit · 22 change · 5 mitigations · 79 markers",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/reviews/forensic-catchup-2027-01-02.md",
+        "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.md",
+        "docs/plans/ai-forward-and-cfd-workbench-remediation-plan-2027-01-02.html"
+      ],
+      "compiled": false,
+      "datetime": "2027-01-02T11:35:35Z",
+      "done_when": "Catch-up review, REM-enriched drm-0002 + accepted decisions, canonical MD + interactive HTML plan verified green (docs-graph + PII) and opened in Chrome; zero code edits",
+      "fan_out": 2,
+      "goal": "Forensic overnight catch-up, drm-0002 dream consolidation, and unified ai-forward rev-127 + CFD-Workbench remediation plan in isolated worktree",
+      "id": "al-01MBB2Y16Z1AZD83BEVH0EHCR2",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Forensic review and dream session of overnight CFD-Workbench + local worktrees, fold Codex Edge Crashpad finding, and produce full plan (MD + HTML opened in Chrome) for ai-forward and CFD-Workbench",
+      "session": "agy-forensic-dream-20270102",
+      "shortname": "forensic-dream-plan-rev127",
+      "skill": "forensicreview",
+      "summary": "Completed overnight forensic catch-up (a0a1b5559..bb19885b2, 88 worktrees, 30 AGY runs, Rulings 455-466), ai-forward rev-126 audit, drm-0002 Light+REM (rem-1..rem-9 + p8 accepted), and unified rev-127 + CFD-Workbench remediation plan (MD + HTML).",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T19:51:56Z",
+      "done_when": "Documents alone: wave 9 M4 closes (Ruling 478: snappyHexMesh failed, cfMesh failed, Gmsh incomplete; no mesher is qualified for foils that are not lofts) with its two trial workflows; the checks of SU2 meshes (M3); the design of the third tip layout (M6); the design of a ranking by models (M1), which rests by the human's word.",
+      "duration_seconds": 1489.0,
+      "fan_out": 0,
+      "goal": "Ruling 486: two findings of the last read are rows P2 for the author's next change (a limits row that is missing on main already; a timeout of git at the base). When one of them stops a sound join, that join goes on with the proof in its audit entry, and the row becomes P1.",
+      "id": "al-01MBBZAWS5PNS4WRASFFYHS19X",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-29 into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-29",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-02T19:27:07Z",
+      "summary": "Gates of the human's Gemini session (agy/forensic-dream-plan, 1c5b2d55f): `docs/proof/claims.jsonl` holds claims with their proof, `prove.py` runs them and refuses a dropped claim or a relaxed limit; join.json names load-bearing paths, whose join needs an author's and a reader's model; the architecture citations, the hook wiring and the size of AGENTS.md are checked. A red comes only from what the branch itself did against its merge base with origin/main; what it inherited is a warning; without a base: NOT CHECKED. No join writes a receipt. recount_seconds=0 (docs_only=False) author_model=gemini-4-neon review_model=gpt-6.2-sol. hosted_run=53335976551. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 36.0 ms of 400; worst gap of the dispatcher during the preview 30.0 ms of 400; worst gap of the dispatcher during the preview 31.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 130.49 median 43.12 max 136.93 (update median 41.75, render median 1.61); held n=89 p95 8.33 median 5.74 max 60.04 (update median 1.98, render median 2.94) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 88.3 ms of 200; Studio mount 46.7 ms of 200; Studio mount 48.3 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 2.8 ms of 50 (11.6, 2.8, 1.7); warm toggle to Studio 2.8 ms of 50 (2.8, 2.3, 7.6); warm toggle to Manual Workbench 2.1 ms of 50 (2.0, 2.2, 2.1); warm toggle to Studio 3.0 ms of 50 (2.1, 3.0, 4.3); warm toggle to Manual Workbench 0.9 ms of 50 (1.0, 0.9, 0.5); warm toggle to Studio 2.0 ms of 50 (6.7, 2.0, 1.6) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 8.4 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 4.0 ms of 50 (budget met: make this check judge it; red over 3000); first toggle to Studio after an edit 13.6 ms of 50 (budget met: make this check judge it; red over 3000) | StudioVerdict_WindowAnswersWhileItRuns longest wait for the window beside the verdict, first use, /verdict --offline 73.3 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, first use, /analyze 35.5 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window beside the verdict, first use, /seed surf --acknowledge-flagged 35.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, first use, /seed surf --acknowledge-flagged 147.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, first use, /edit tip-chord 44mm 68.4 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, first use, /edit tip-chord 44mm 88.8 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 73.9 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 63.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 26.1 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 129.6 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 36.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 90.9 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 83.0 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 80.6 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 25.0 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 127.2 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 35.2 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 86.7 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /verdict --offline 117.8 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /analyze 79.7 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window beside the verdict, /seed surf --acknowledge-flagged 24.7 ms of 50 (budget met: make this check judge it; red over 400); longest wait for the window with the act's own geometry, /seed surf --acknowledge-flagged 140.3 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400); longest wait for the window beside the verdict, /edit tip-chord 44mm 55.1 ms of 50 (KNOWN MISS, ST-r6, the turn that draws the verdict; red over 400); longest wait for the window with the act's own geometry, /edit tip-chord 44mm 89.7 ms of 50 (KNOWN MISS, ST-r6, geometry on the window's thread; red over 400) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 7.5 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.5 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 15.4 ms of 33 (15.4, 15.5, 15.0); 50k-triangle orbit frame build (30 fps) 14.8 ms of 33 (15.2, 14.6, 14.8); 50k-triangle orbit frame build (30 fps) 14.6 ms of 33 (14.9, 14.6, 14.3) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 6.97; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.02 ms of 3 at load 2.79; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 3.21.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     }
   ],
   "changes": [
@@ -66218,6 +66388,51 @@ window.AUDIT_DATA = {
         "pushed": null,
         "commits": []
       }
+    },
+    {
+      "id": "cl-01MBB6PHTXRX39S0B981C78YFN",
+      "datetime": "2027-01-02T12:41:24Z",
+      "session": "agy-w9-m1-rank",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "W9 M1 failure-card action ranking design (Ruling 470 D4)",
+      "prompt": "# Wave 9 M1, last part: the models rank the actions on the failure card (design first)\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, made from main. Read `AGENTS.md` first. No heredocs; never push, no sub-agents.\nWhy: step 3 of docs/proposals/mesh-strategy-openfoam-su2.md: \"The models (the assistant, and the council when the foil is in a design loop) rank those actions and say why, on that same card. They stay inside the list.\" The card itself is on main (docs/design/foil-classes.md, FR-374, FR-375) without any model. The human said on 2 January that nothing of the strategy is on hold.\nRuling 470, BQ-03, decides: code refuses an action outside the fixed list and a mesher without a shown row; the Privacy lens reads what is sent; an eval comes before the join. Also fixed: a request costs money only on the person's own click, with its highest cost before it; the card stands whole without it; the five parts of the card are never changed by a model, its remark stands below, marked as the model's; no model name or price from memory: take what the app's settings hold.\nTHIS ROUND IS THE DESIGN: `docs/design/failure-card-ranking.md`, at most 130 lines, frontmatter as its neighbours:\n1. Which existing road is used: the assistant's one structured request (look how other small questions are asked: AssistantResponseContract, AssistantValidators, budget, receipts). No new client, no new consent dialog if one exists.\n2. Exactly what is sent, field by field, from the typed card and class; what is left out (no source of the foil, no project name, no path, nothing of a person). Smallest packet that lets a model rank.\n3. The answer's schema: an order of ids out of the offered list, one sentence each, length limits; every refusal by code (unknown id, missing id, twice, a number that the card does not hold, a promise about forces or a mesher without a row, markup, links).\n4. What the person sees: before, while waiting, answer, refusal, no key, offline, cancel, cost. Words.\n5. The eval: at least 12 cards from the family's real failures with the order that a CFD expert would accept (a SET of accepted orders, with the reason), planted bad answers that must be refused, and how the live part is run once by the Coordinator on a small budget, and what result blocks the join.\n6. The slices, files, and what you would leave out.\nCommit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, `py -3.15 tools/check-docs.py` green, clean tree. Never start Edge or Chrome. Answer in under 150 words with your open questions. Another model reads it before any code.",
+      "summary": "Authored docs/design/failure-card-ranking.md (116 lines) and rendered HTML companion for Wave 9 M1 failure-card action ranking under Ruling 470 D4: reuses AssistantService + AssistantConsentPreviewDialog with pre-send CouncilModelTable.HighestRequest cost bound, minimal zero-PII/zero-source card packet omitting BestNextStep leakage, closed-bijection single-sentence validator (CARD-RANK-*), exact 8-state copy below the unchanged five-part MeshCard, 14-card real family CFD eval with planted refusals and <= $1.50 Coordinator live run, and 3 vertical slices.",
+      "rationale": "Ruling 470 D4 keeps the deterministic five-part MeshCard whole without any model while allowing one opt-in consented BYOK structured call with pre-send highest-cost bound, closed-list/unshown-mesher/numeral/LAB-01 refusals, zero-PII/zero-source packet, and a 14-card family eval gate before join.",
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "f59e7bb04eff838dec01c0d9dde781670325df3e",
+        "after": "f59e7bb04eff838dec01c0d9dde781670325df3e",
+        "branch": "w9/m1-rank",
+        "pushed": null,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MBBA4551DH5K3RRMCH7SWDQE",
+      "datetime": "2027-01-02T13:41:16Z",
+      "session": "m1-rank2",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "W9 M1 failure-card action ranking design rev 2 (Ruling 470 D4)",
+      "prompt": "# W9 M1, ranking on the failure card: second version of the design\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, head 28cfa1af6. No heredocs; never push, no sub-agents, no code. The adversarial reader (Codex GPT-6.3 Astra) says BLOCK: D:/Projects/CFD-Workbench-handoff/findings/m1-rank-astra.md. Rewrite docs/design/failure-card-ranking.md, at most 110 lines, by these decisions of the Coordinator:\n1. NO FREE PROSE from the model. The answer is an order of action ids and for each ONE reason id out of a closed list that belongs to that action (three to five reasons an action, each a sentence that the app renders itself, with typed facts of the card, and only offered when its facts hold). So the codes that police prose (numbers, promises, markup, links, sentences) fall away; say which few codes are left.\n2. The packet is built from allow-listed typed facts only, never from rendered sentences of the card (MeshCard.cs:81, 233, 326 put unknown text into them).\n3. Money: a model without a known price is refused for this; 'Try again' opens the cost consent anew with a new request id; no retries.\n4. No own service, no speculative actions for what M2 will bring, no 'every action works offline'; the existing 'accept a proposal' control does not appear for a ranking.\n5. The eval: the baseline of the app's own order and of a sorted echo are scored first and the model must be clearly better than both, else the feature is not worth its money and is NOT joined: say the number; offered lists are generated from the real cards on main; the accepted orders are marked 'proposed by Gemini, to be confirmed by the CFD lens' (the Coordinator asks it). The budget is reserved by the real token limit.\nAdd one honest paragraph: what a person gains over the card's own order. If it is little, say so; the Owner then decides whether it is built.\n`py -3.15 tools/check-docs.py` green. Commit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, clean tree. Answer in under 100 words, with the baseline scores.",
+      "summary": "Rewrote docs/design/failure-card-ranking.md (107 lines) per Coordinator decisions 1-5 and Astra BLOCK findings: closed action + 3-4 per-action reason IDs rendered locally (no model prose; 6 prose codes dropped, 10 codes left), allow-listed typed packet only, unpriced-model refusal + fresh RequestId consent reopen on Try again + zero retries, no own service or M2 speculation or Accept button, real-limit CouncilPurse eval with appOrder=13/14 and sortedEcho=11/14 baselines + >= +2-card join gate, and honest low-gain paragraph.",
+      "rationale": "Eliminates free-prose validation gaps and rendered MeshCard untyped text (MeshCard.cs:81,233,326), refuses unpriced sends and direct retries (AssistantConsentPreviewDialog.axaml.cs:89), drops unreleased M2 actions, and gates join on beating both deterministic baselines (13/14 and 11/14) by >= 2 cards.",
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "28cfa1af604adda8eb1575af5abe07b063a5ef1e",
+        "after": "28cfa1af604adda8eb1575af5abe07b063a5ef1e",
+        "branch": "w9/m1-rank",
+        "pushed": null,
+        "commits": []
+      },
+      "supersedes": "cl-01MBB6PHTXRX39S0B981C78YFN"
     }
   ],
   "messages": [
