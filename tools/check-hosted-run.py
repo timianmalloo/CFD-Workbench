@@ -18,6 +18,8 @@ Yes needs all of this:
 """
 import argparse
 from collections import Counter
+from contextlib import redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -33,6 +35,9 @@ PROOF = (WORKFLOW, "tools/ci_whole_run.py", "tools/ci_desktop.py", "tools/check-
          "tools/join-ring.sh", "tools/laptop-checks.sh", "tests/laptop-checks.txt", "tests/HarnessTests.cs",
          "tests/Shared/LaptopChecks.cs", "tests/test_laptop_checks.py", "tests/CfdWorkbench.Desktop.Tests/WorkbenchTests.cs",   # which checks run, and where
          "docs/ai-forward-pack/scripts/conductor-join.py", "docs/coordination/join.json", "tools/join_repeat.py")
+
+
+SAMPLE = json.loads((ROOT / "tests/hosted-run-sample.json").read_text(encoding="utf-8"))
 
 
 class No(Exception):
@@ -78,8 +83,8 @@ def expected_jobs(text):
     return names
 
 
-def judge(run_id, merge, git, api, show, reader=""):
-    """The line for the audit entry; raises No with the reason."""
+def judge(run_id, merge, git, api, show, reader="", kept=None):
+    """The line for the audit entry; raises No with the reason. `kept` gets the jobs of a run that stands (tools/join_hosted.py)."""
     if not re.fullmatch(r"[1-9]\d{5,}", run_id):
         raise No(f"{run_id!r} is no run id")
     repo = re.sub(r"^.*github\.com[:/]|\.git$", "", git("remote", "get-url", "origin")[0])
@@ -129,6 +134,8 @@ def judge(run_id, merge, git, api, show, reader=""):
         since = git("diff", "--name-only", read[0], merge, "--", *changed)
         if since:
             raise No(f"{', '.join(since)} is not in the merge as it was at {read[0]}, the commit that was read. {how}")
+    if kept is not None:
+        kept += listed
     attempt = run.get("run_attempt", 1)
     return (f"HOSTED-RUN {run_id} attempt {attempt} of {ran[:12]}, tree {git('rev-parse', merge + '^{tree}')[0][:12]}, {len(listed)} jobs green"
             + (f"; its proof was read by {reader.strip()}" if changed else ""))
@@ -138,20 +145,62 @@ def notes(run_id, attempt, jobs, git, api):
     """What a green run does not say by itself, for the audit entry: what an earlier attempt of it had red, and the suites that `whole`
     named SLOW. An answer that does not come is said, and stops nothing."""
     repo, said = re.sub(r"^.*github\.com[:/]|\.git$", "", git("remote", "get-url", "origin")[0]), []
+
+    def slow(listed):
+        whole = next((job for job in listed if job.get("name") == "whole" and job.get("id")), None)
+        lines = api(f"repos/{repo}/check-runs/{whole['id']}/annotations?per_page=100") if whole else []
+        return [line for line in (str(one.get("message")) for one in lines) if line.startswith("SLOW ")]
+
     for number in range(1, attempt):
         try:
             listed = api(f"repos/{repo}/actions/runs/{run_id}/attempts/{number}/jobs?per_page=100").get("jobs") or []
             red = [f"{job.get('name')} {job.get('conclusion')}" for job in listed if job.get("conclusion") != "success"]
             said.append(f"attempt {number} was not green: {', '.join(red)}" if red else f"attempt {number}: {len(listed)} jobs, none red")
+            said += [f"attempt {number}: {line}" for line in slow(listed)]
         except No:
-            said.append(f"attempt {number} was not read")
+            said.append(f"attempt {number} was not read, or not its slow suites")
     try:
-        whole = next(job for job in jobs if job["name"] == "whole")
-        lines = [str(one.get("message")) for one in api(f"repos/{repo}/check-runs/{whole.get('id')}/annotations?per_page=100")]
-        said += [line.splitlines()[0][:400] for line in lines if line.startswith("SLOW ")]
+        said += slow(jobs)
     except No:
         said.append("its slow suites were not read")
     return said
+
+
+def command_problems():
+    """The command as a join calls it, on a green run that GitHub really gave (tests/hosted-run-sample.json), and on that run with a fault."""
+    found = []
+    for label, change, wanted in (
+        ("the run as it was", lambda s: None, (0, f"HOSTED-RUN {SAMPLE['jobs'][0]['run_id']} attempt 1 of {SAMPLE['run']['head_sha'][:12]}", 0)),
+        ("a second attempt with a slow suite", lambda s: (s["run"].update(run_attempt=2), s["annotations"].append({"message": "SLOW --a 130 s on x"})), (0, "HOSTED-RUN", 3)),
+        ("a red job", lambda s: s["jobs"][0].update(conclusion="failure"), (1, "HOSTED-REFUSED job ", 0)),
+        ("a red run", lambda s: s["run"].update(conclusion="failure"), (1, "HOSTED-REFUSED run ", 0)),
+    ):
+        sample = json.loads(json.dumps(SAMPLE))
+        change(sample)
+
+        def stored_git(*words, sample=sample):
+            merge = "d" * 40   # the join's own merge has the tree and the parents of the commit that ran
+            if words[:2] == ("rev-parse", "--verify"):
+                return [merge]
+            return {"remote": ["https://github.com/o/r.git"], "rev-parse": [sample["tree"]], "rev-list": [words[-1], *sample["parents"]], "diff": ["src/A.cs"]}[words[0]]
+
+        def stored_api(path, sample=sample):
+            if "/annotations" in path:
+                return sample["annotations"]
+            return {"total_count": len(sample["jobs"]), "jobs": sample["jobs"]} if "/jobs?" in path else sample["run"]
+
+        said = io.StringIO()
+        try:
+            with redirect_stdout(said):
+                code = main(["--run", str(sample["jobs"][0]["run_id"]), "--merge", "HEAD"], stored_git, stored_api, lambda name, sample=sample: sample["workflow"])
+        except Exception as error:   # the self-test names it: a crash here is a refused join
+            code = f"{type(error).__name__}: {error}"
+        lines = said.getvalue().splitlines() or [""]
+        if (code, lines[-1][:len(wanted[1])], sum(line.startswith("HOSTED-NOTE ") for line in lines)) != wanted:
+            found.append((f"the command, {label}", f"exit {code}, {lines}", str(wanted)))
+    for label, got, wanted in found:
+        print(f"hosted run self-test: {label}: wanted {wanted}, got {got}")
+    return found
 
 
 def self_test():
@@ -248,8 +297,11 @@ def self_test():
     rows += [
         ("a run that was started again names what was red before", noted(2, {"attempts/1/": first, "check-runs/9/": []}), "attempt 1 was not green: b failure, whole skipped"),
         ("the slow suites", noted(1, {"check-runs/9/": slow}) + ".", "SLOW --a 130 s on x: over the 120 s of the laptop."),
+        ("each of many slow suites", noted(1, {"check-runs/9/": [{"message": "SLOW " + ", ".join(f"--suite-{n} --part={n}/48 130.0 s on windows-latest" for n in range(40)) + ": the end"}]})[-40:], "-39 --part=39/48 130.0 s on windows-latest: the end"[-40:]),
+        ("the slow suites of an attempt before, too", noted(2, {"attempts/1/": {"jobs": [{"name": "whole", "id": 8, "conclusion": "success"}]}, "check-runs/8/": slow, "check-runs/9/": []}),
+         "attempt 1: 1 jobs, none red; attempt 1: SLOW --a 130 s on x"),
         ("a first attempt with no slow suite has nothing to say", noted(1, {"check-runs/9/": []}) + ".", "."),
-        ("no answer is said", noted(2, {"attempts/1/": None, "check-runs/9/": None}), "attempt 1 was not read; its slow suites were not read"),
+        ("no answer is said", noted(2, {"attempts/1/": None, "check-runs/9/": None}), "attempt 1 was not read, or not its slow suites; its slow suites were not read"),
     ]
     red = [(label, got, wanted) for label, got, wanted in rows if not got.startswith(wanted)]
     for label, got, wanted in red:
@@ -258,19 +310,20 @@ def self_test():
     if len(real) != 16 or "desktop (windows-11-arm, 4)" not in real or "harnesses (windows-latest, analysis-2/2)" not in real:
         print(f"hosted run self-test: the jobs of tests.yml were read as {real}")
         return 1
+    red += command_problems()
     missing = [path for path in PROOF if not (ROOT / path).is_file()]
     if missing:
         print(f"hosted run self-test: PROOF names files that are not there: {missing}")
-    print(f"hosted run self-test: {len(rows)} rows, {len(red)} red")
+    print(f"hosted run self-test: {len(rows) + 4} rows, {len(red)} red")
     return 1 if red or missing else 0
 
 
-def main():
+def main(words=None, git=git, api=api, show=show):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("--run", default="")
     parser.add_argument("--merge", default="HEAD")
     parser.add_argument("--self-test", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(words)
     if args.self_test:
         return self_test()
     try:

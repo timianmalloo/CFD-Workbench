@@ -12,6 +12,7 @@ Each mode writes its whole output to <out>/<mode>.log; <out>/checks.json is what
 """
 import ctypes
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -128,6 +129,11 @@ def run_bounded(command, log, environment, limit):
             return child.wait(), True
 
 
+def tenths_up(seconds):
+    """Never down: 120.04 s is over 120 s, and it is named so."""
+    return math.ceil(round(seconds * 10, 6)) / 10
+
+
 def times(results):
     """The closing lines about time."""
     longest = max(results, key=lambda result: result["seconds"])
@@ -142,7 +148,7 @@ def run_mode(mode, out):
     code, stopped = run_bounded([EXE, "--harness", *mode.split(" ")], log, environment, CHILD_LIMIT_S)
     text = log.read_text(encoding="utf-8", errors="replace")
     result, names = judged(mode, text, code or stopped, scale_modes())
-    seconds = round(time.monotonic() - began, 1)
+    seconds = tenths_up(time.monotonic() - began)
     print(f"MODE {mode} exit {code} {seconds} s pass={len(names['PASS'])} fail={len(names['FAIL'])} skip={len(names['SKIP'])}"
           + (f" STOPPED at {CHILD_LIMIT_S} s" if stopped else "") + (" RED" if result["red"] else "")
           + ("" if result["scale"] else " no SCALE_CONTEXT line"), flush=True)
@@ -181,6 +187,8 @@ def self_test():
             text = log.read_text(encoding="utf-8")
             if stopped != wanted or "PASS A" not in text or judged("--b", text, code or stopped, [])[0]["red"] != wanted or time.monotonic() - began > 60:
                 problems.append(f"{label}: exit {code}, stopped={stopped}, {text!r}, {time.monotonic() - began:.0f} s")
+    if [tenths_up(seconds) for seconds in (120, 120.04, 119.96)] != [120, 120.1, 120]:
+        problems.append("a time over the limit is told as the limit")
     said = times([{"mode": "--a", "seconds": 200.5}, {"mode": "--b", "seconds": 119.0}, {"mode": "--c", "seconds": 121.0}])
     if said != ["LONGEST --a 200.5 s of 240 s, 39.5 s left", "SLOW --a 200.5 s: over the 120 s of the laptop", "SLOW --c 121.0 s: over the 120 s of the laptop"]:
         problems.append(f"the times are told as {said}")
