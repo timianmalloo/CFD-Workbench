@@ -930,7 +930,7 @@ public partial class StudioWorkspaceView
             return;
         }
         if (IsLiveGpuActive) StopLiveGpuFlow(restoreStaticPreview: false);
-        DrawForReview(bytes, candidate.SurfaceHash);
+        if (!DrawForReview(bytes, candidate.SurfaceHash)) return;
         string receipt = StudioCopy.WingShownForReview(candidate.CandidateSlug, WingGuardReason(candidate));
         AppendStreamEntry("slash-command", command, receipt);
         PersistTurnToEnvelope("slash-command", command, receipt, 0.0, mutatedGeometry: false);
@@ -1418,6 +1418,7 @@ public partial class StudioWorkspaceView
         }
 
         IReadOnlyList<double> speedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Select(s => s.SpeedKn)];
+        var stated = StatedBrief.Of(words?.Request, doc?.Envelope).Without(args);
 
         return new WingBriefRequest(
             Discipline: discipline,
@@ -1437,9 +1438,7 @@ public partial class StudioWorkspaceView
             Water: StatedWater(doc?.Water))
             { Typed = args, StatedSpeedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Where(s => s.Stated).Select(s => s.SpeedKn)], StatedSpeedRangeKn = args.SpeedsKn is null ? words?.Request?.SpeedRange : null, StatedCruiseRangeKn = args.SpeedsKn is null ? words?.Request?.CruiseRange : null,
                 // A flag replaces the size that it names, and the aspect ratio that follows from it.
-                StatedLimits = words?.Request?.Limits.Where(l => !(args.MaxSpanM is not null && l.Kind is WingLimitKind.Span or WingLimitKind.AspectRatio) &&
-                    !(args.TargetAreaM2 is not null && l.Kind is WingLimitKind.Area or WingLimitKind.AspectRatio) && !(args.Taper is not null && l.Kind is WingLimitKind.TipChord or WingLimitKind.TipChordRatio)).ToArray() ?? [],
-                StatedRounding = words?.Request?.Rounding, RequiredSpeedsKn = args.SpeedsKn is null ? words?.Request?.Speeds.Where(s => s.Required).Select(s => s.SpeedKn).ToArray() : null };
+                StatedLimits = stated.Limits, FlagLimits = StatedBrief.Flags(args), StatedRounding = stated.Rounding, RequiredSpeedsKn = args.SpeedsKn is null ? words?.Request?.Speeds.Where(s => s.Required).Select(s => s.SpeedKn).ToArray() : null };
     }
 
     private static bool IsStrict(FoilReqConstraint? limit) => limit?.Tag.Rationale == StudioBriefExtractor.StrictLimit;
@@ -2340,8 +2339,6 @@ public partial class StudioWorkspaceView
         activeWingCouncil = report;
         var projection = CouncilReportProjection.Build(report);
         string receiptLine = BuildCouncilReceiptSummary(report, projection);
-        var drafts = await MeasureDraftsAsync(pending.Brief, report);
-        if (drafts.Count > 0) receiptLine += "\n" + CouncilDrafts.Summary(drafts);
         if (baseline != null)
         {
             string comparison = $"{projection.OfflineBaselineSummary} · Drag {ForceText(baseline.WeightedDragN)}";
@@ -2362,7 +2359,19 @@ public partial class StudioWorkspaceView
             _ => $"council \u00B7 {report.Seats.Count} seats"
         };
 
+        // What was paid for is kept first: the receipt is in the project before our own check of the drafts begins.
         AppendStreamEntry("slash-command", pending.RawCommand, receiptLine, tag);
+        RecordDecision("council", projection.Outcome, pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds);
+        PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+
+        var drafts = await MeasureDraftsAsync(pending.Brief, report);
+        if (drafts.Count > 0)
+        {
+            string measured = CouncilDrafts.Summary(drafts);
+            AppendStreamEntry("slash-command", StudioCopy.DraftsBusyHeader, measured);
+            PersistTurnToEnvelope("slash-command", StudioCopy.DraftsBusyHeader, measured, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+            receiptLine += "\n" + measured;
+        }
 
         // Project council candidates into WingCandidatePane so Preview -> /wing promote <slug> -> Ctrl+Z Undo works identically!
         var projectedGoalSeek = ProjectCouncilToGoalSeekReport(pending.Brief, report, projection, drafts);
@@ -2379,11 +2388,9 @@ public partial class StudioWorkspaceView
             CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, card);
 
         SetWingReport(projectedGoalSeek, source, card);
-        RecordDecision("council", projection.Outcome, pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds);
         if (projection.Outcome is "all-vetoed" or "converged") UpdateWalkthrough(projectedGoalSeek);
         WatchWingRevision(card, () => card.SetCurrent(ReferenceEquals(activeWingGoalSeek, projectedGoalSeek) && WingIsCurrent()));
 
-        PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"
             or "source-failed" or "source-partial");
 

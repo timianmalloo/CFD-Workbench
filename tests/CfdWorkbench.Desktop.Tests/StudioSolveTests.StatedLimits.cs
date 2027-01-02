@@ -3,9 +3,11 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Studio;
@@ -22,6 +24,10 @@ internal static partial class StudioSolveTests
     {
         DesktopChecks.Check("StudioWing_CouncilPickOutsideAStatedLimit_IsNamedAndNotApplied", CheckPickOutsideALimit);
         DesktopChecks.Check("StudioWing_CouncilDrafts_AreMeasuredDrawnAndAppliedByThePerson", CheckDraftsAgainstTheBrief);
+        DesktopChecks.Check("StudioWing_OneKey_LimitsOfAnAnswer_AreSaidBeforeTheWingIsApplied", CheckAnswersAreLimits);
+        DesktopChecks.Check("StudioWing_Seed_OutsideAStatedLimit_WaitsForThePerson", CheckSeedOutsideALimit);
+        DesktopChecks.Check("StudioWing_DraftCheck_ShowsItsPlaceAndStopsInTheMiddle", CheckStopInTheMiddle);
+        DesktopChecks.Check("StudioWing_DraftCheck_AFailureLosesNoReply", CheckFailureLosesNothing);
         DesktopChecks.Check("StudioWing_NoKey_AWingOutsideAStatedLimit_IsNamedAndNotApplied", CheckLocalWingOutsideALimit);
     }
 
@@ -83,20 +89,7 @@ internal static partial class StudioSolveTests
         string outside = Encoding.UTF8.GetString(WingReportModels.DecodeChunks(new OfflineWingStrategist().Strategize(wide, candidateCount: 2).Candidates[0].FoilDslBase64Chunks));
         string broken = good!.Replace("span ", "spam ", StringComparison.Ordinal);
 
-        var now = DateTimeOffset.UtcNow;
-        CouncilSeatSnapshot[] seats =
-        [
-            new("seat-1", "Anthropic", "https://api.anthropic.com", "claude-fable-5-2", "r1", now, true, 50, 1),
-            new("seat-2", "GoogleGemini", "https://generativelanguage.googleapis.com", "gemini-4-carbon", "r2", now, false, 50, 0)
-        ];
-        CouncilFact Fact(string id, string kind, string stage, object data) => new(id, kind, stage, JsonSerializer.SerializeToElement(data));
-        CouncilFact Reply(string stage, int seat, string draft) => Fact($"{stage}-{seat}", "model-answer", stage,
-            new { seat = seats[seat].SeatId, answer = "I predict less drag.", foilDsl = draft, sourceBlake3 = draft.Length == 0 ? null : Identity.Blake3(Encoding.UTF8.GetBytes(draft)), withheld = false });
-        var report = new WingCouncilReport("run", "consent", "b3packet", brief.BriefBlake3, 42, new Dictionary<string, string> { ["template.open"] = "council-source-open/2" }, seats, [],
-        [
-            Reply("open", 0, good), Reply("open", 1, outside), Reply("collaborate", 0, broken), Reply("collaborate", 1, ""),
-            Reply("disconfirm", 0, ""), Reply("disconfirm", 1, ""), Reply("converge", 0, ""), Fact("end", "terminal", "converge", new { outcome = "SourceComplete", stage = "converge" })
-        ]);
+        var report = Review(brief, ("open", 0, good), ("open", 1, outside), ("collaborate", 0, broken), ("collaborate", 1, ""), ("disconfirm", 0, ""), ("disconfirm", 1, ""), ("converge", 0, ""));
         TwoReadySeats(controller);
         studio.MultiModelRigorCouncil = new StoredReview(report);
         int before = controller.CurrentRevisionOrdinal;
@@ -150,6 +143,153 @@ internal static partial class StudioSolveTests
         controller.Undo();
         Equal(surface, controller.ActiveSession.Snapshot().SurfaceHash, "one step back");
     });
+
+    /// <summary>Limits that stand in the requirements only: the answer to a question, by its button and by its number.</summary>
+    private static void CheckAnswersAreLimits()
+    {
+        foreach (bool byButton in (bool[])[true, false])
+            With((controller, studio, pump, _) =>
+            {
+                const string words = "create a new wing for surf, 100 kg rider, 12 to 18 kn, area 600 cm2, takeoff at 8 kn";
+                Wait(studio.ExecuteCommandAsync(words));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                Wait(studio.ExecuteCommandAsync("/grill"));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                var options = studio.FindControl<StackPanel>("Stage1OptionsPanel")!;
+                int at = options.Children.OfType<Button>().ToList().FindIndex(b => $"{b.Content}".Contains("Prioritize earliest takeoff", StringComparison.Ordinal));
+                Require(at >= 0, "Setup: the question on the lift at takeoff is open: " + CardText(options) + studio.StreamText);
+                if (byButton) options.Children.OfType<Button>().ElementAt(at).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else Wait(studio.ExecuteCommandAsync($"{at + 1}"));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                Require(studio.ActiveFoilReq!.FindConstraint("target_area") is { Quantity.Value: 930 }, "Setup: the answer stands in the requirements");
+
+                // 840 mm and 700 cm2: an aspect ratio of 10.08. The answer asks for about 930 cm2 and about 9.1.
+                var delta = CandidateIntentValidator.Validate(
+                    """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""").Delta!;
+                var asked = NotebookRecords.CreateRequirementVersion(studio.ActiveFoilReq!.ToFoilReq1Document(), "v1.0");
+                var wing = NotebookRecords.CreateCandidateRecord(1, asked.ReqVersionId, delta, FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(delta)).SurfaceHash!, nameof(GeometryStatus.Certified), null, []);
+                controller.ActiveSession.RecordNotebookSession(NotebookRecords.FinalizeSession(new NotebookSessionRecord(Guid.NewGuid().ToString("D"), "Answers", DateTimeOffset.UtcNow, [asked], [], [wing], [], "")));
+
+                int before = controller.CurrentRevisionOrdinal;
+                Wait(studio.LandInitialCandidateAsync(words, wing, System.Diagnostics.Stopwatch.StartNew()));
+                Require(controller.CurrentRevisionOrdinal == before, "a wing beside an answered size was applied before a word: " + studio.StreamText);
+                var card = studio.GetLogicalDescendants().OfType<Control>().Single(c => c.Name == "WingLimitCard");
+                string said = CardText(card);
+                Require(said.Contains("area 700 cm², you asked for about 930 cm²", StringComparison.Ordinal) && said.Contains("aspect ratio 10.08, you asked for about 9.1", StringComparison.Ordinal)
+                    && !said.Contains("600 cm²", StringComparison.Ordinal), "the card names the sizes of the answer, and not those that it replaced: " + said);
+                card.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "WingLimitApply").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                pump(() => controller.CurrentRevisionOrdinal == before + 1);
+                StudioDesktopTests.WaitIdle(controller, studio);
+                Require(studio.StreamText.Contains(StudioCopy.ModelWingByChoice, StringComparison.Ordinal), "the receipt says whose choice it was: " + studio.StreamText);
+            });
+    }
+
+    /// <summary>A recipe is no exception: it is held like the wing of a model. The project gives the same limits to the sidebar and to the optimizer.</summary>
+    private static void CheckSeedOutsideALimit() => With((controller, studio, pump, _) =>
+    {
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief surf, 90 kg rider, 15 kn, root chord under 60 mm")).Succeeded, "the brief: " + studio.StreamText);
+        var stated = StatedBrief.Of(controller.ActiveSession);
+        Require(stated.Limits is [{ Kind: WingLimitKind.RootChord, Relation: WingLimitRelation.Below, Value: 60 }], "the limits of the project: " + string.Join("; ", stated.Limits));
+        int before = controller.CurrentRevisionOrdinal;
+        var held = Wait(studio.ExecuteCommandAsync("/seed wingfoil-surf --acknowledge-flagged"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(controller.CurrentRevisionOrdinal == before, "a recipe outside a stated limit was applied before a word: " + held.ReceiptLine);
+        Require(held is { Succeeded: false, RefusalCode: "WING-OUTSIDE-CONSTRAINT" } && held.ReceiptLine.Contains("you asked for under 60 mm", StringComparison.Ordinal), "the reply names the miss: " + held.ReceiptLine);
+        studio.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "WingLimitApply").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        pump(() => controller.CurrentRevisionOrdinal == before + 1);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.StreamText.Contains(StudioCopy.ModelWingByChoice + " Outside your constraints: root chord ", StringComparison.Ordinal), "the receipt names it too: " + studio.StreamText);
+    });
+
+    private static WingCouncilReport Review(WingDesignBrief brief, params (string Stage, int Seat, string Draft)[] replies)
+    {
+        var now = DateTimeOffset.UtcNow;
+        CouncilSeatSnapshot[] seats =
+        [
+            new("seat-1", "Anthropic", "https://api.anthropic.com", "claude-fable-5-2", "r1", now, true, 50, 1),
+            new("seat-2", "GoogleGemini", "https://generativelanguage.googleapis.com", "gemini-4-carbon", "r2", now, false, 50, 0)
+        ];
+        CouncilFact Fact(string id, string kind, string stage, object data) => new(id, kind, stage, JsonSerializer.SerializeToElement(data));
+        return new WingCouncilReport("run", "consent", "b3packet", brief.BriefBlake3, 42, new Dictionary<string, string> { ["template.open"] = "council-source-open/2" }, seats, [],
+        [
+            .. replies.Select(r => Fact($"{r.Stage}-{r.Seat}", "model-answer", r.Stage, new { seat = seats[r.Seat].SeatId, answer = "I predict less drag.", foilDsl = r.Draft,
+                sourceBlake3 = r.Draft.Length == 0 ? null : Identity.Blake3(Encoding.UTF8.GetBytes(r.Draft)), withheld = false })),
+            Fact("end", "terminal", "converge", new { outcome = "SourceComplete", stage = "converge" })
+        ]);
+    }
+
+    /// <summary>Two drafts of the recipes stand for the replies of a council; <paramref name="before"/> runs at the start of each solve of the check.</summary>
+    private static Task<StudioCommandOutcome?> RunStoredReview(WorkbenchController controller, StudioWorkspaceView studio, Action<CancellationToken> before)
+    {
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief surf, 90 kg rider, 15 kn, area 800 cm2, span under 900 mm")).Succeeded, "the brief: " + studio.StreamText);
+        var brief = studio.ActiveWingBrief!;
+        string[] drafts = [.. new OfflineWingStrategist().Strategize(brief, candidateCount: 4).Candidates.Where(w => w.GeometryCertified).Take(2).Select(w => Encoding.UTF8.GetString(WingReportModels.DecodeChunks(w.FoilDslBase64Chunks)))];
+        TwoReadySeats(controller);
+        studio.MultiModelRigorCouncil = new StoredReview(Review(brief, ("open", 0, drafts[0]), ("open", 1, drafts[1]), ("collaborate", 0, ""), ("collaborate", 1, ""), ("disconfirm", 0, ""), ("disconfirm", 1, ""), ("converge", 0, "")));
+        studio.DraftEvaluator = new WingSourceEvaluator(new Before(before));
+        StudioCommandOutcome? ended = null;
+        studio.OnCommandExecuted += o => { if (o.CommandKind == "wing-council") ended = o; };
+        Wait(studio.ExecuteCommandAsync("/wing council --seed 42"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        return Ended();
+        async Task<StudioCommandOutcome?> Ended()
+        {
+            await studio.ApproveCouncilConsentAsync();
+            return ended;
+        }
+    }
+
+    private static void CheckStopInTheMiddle() => With((controller, studio, pump, _) =>
+    {
+        using var inside = new ManualResetEventSlim();
+        var run = RunStoredReview(controller, studio, token => { inside.Set(); token.WaitHandle.WaitOne(TimeSpan.FromSeconds(20)); token.ThrowIfCancellationRequested(); throw new InvalidOperationException("nobody stopped the check"); });
+        pump(() => inside.IsSet);
+        string phase = studio.FindControl<TextBlock>("StudioBusyPhaseText")!.Text ?? "";
+        var cancel = studio.FindControl<Button>("StudioBusyCancelButton")!;
+        Require(cancel.IsVisible && phase.Contains("Draft 1 of 2", StringComparison.Ordinal), "the card says which draft is measured: " + phase);
+        cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        var ended = Wait(run);
+        var rows = studio.ActiveWingGoalSeek!.Candidates;
+        Equal(2, rows.Count, "no draft is lost");
+        foreach (var row in rows) Equal("This draft was not measured: you stopped the check.", row.RefusalReason);
+        Require(ended is { Succeeded: true }, "the replies are kept: " + ended?.ReceiptLine);
+    });
+
+    private static void CheckFailureLosesNothing() => With((controller, studio, pump, _) =>
+    {
+        bool? keptFirst = null;
+        string Turns() => string.Join("\n", controller.ActiveSession.ReadStudioSession()!.Turns.Select(t => StudioRecords.JoinChunks(t.BodyLines)));
+        studio.ReviewSurface = (_, _) => throw new InvalidOperationException("no surface");
+        var run = RunStoredReview(controller, studio, _ => { keptFirst ??= controller.ActiveSession.ReadStudioSession()!.Turns.Any(t => StudioRecords.JoinChunks(t.BodyLines).Contains("/wing council", StringComparison.Ordinal)); throw new InvalidOperationException("no lattice"); });
+        var ended = Wait(run);
+        Equal(true, keptFirst, "the reply is in the project before its drafts are measured");
+        Require(ended is { Succeeded: true }, "a failure of our own check ends no review: " + ended?.ReceiptLine + Turns());
+        var rows = studio.ActiveWingGoalSeek!.Candidates;
+        Equal(2, rows.Count, "no draft is lost");
+        foreach (var row in rows) Equal("This draft was not measured: no lattice.", row.RefusalReason);
+        var list = Shown<WingCandidatePane>(studio).GetLogicalDescendants().OfType<ListBox>().Single(l => l.Name == "WingCandidates");
+        list.SelectedIndex = 1;
+        pump(() => true);
+        Require(Shown<CouncilConvergenceCard>(studio) is not null, "the answers stay on their card");
+    });
+
+    /// <summary>The product method; <paramref name="before"/> runs at the start of each solve.</summary>
+    private sealed class Before(Action<CancellationToken> before) : IWingMethod
+    {
+        private readonly IWingMethod inner = MultiFidelityGoalSeeker.CreateDefaultTier2Method();
+        public RunMethod Method => inner.Method;
+        public RunSettings Settings => inner.Settings;
+        public double ReconciliationTolerance => inner.ReconciliationTolerance;
+        public RunReference Reference(byte[] source) => inner.Reference(source);
+        public LatticeSolution Solve(IReadOnlyList<SectionSample> sections, OperatingPoint op, WaterRecord water, CancellationToken cancellation)
+        {
+            before(cancellation);
+            return inner.Solve(sections, op, water, cancellation);
+        }
+        public IReadOnlyList<StripLoad> Couple(IReadOnlyList<SectionSample> sections, LatticeSolution solution, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            inner.Couple(sections, solution, op, water, cancellation);
+    }
 
     private static void CheckLocalWingOutsideALimit() => With((controller, studio, pump, _) =>
     {

@@ -239,7 +239,9 @@ internal static class WingSourceEvaluatorTests
                 (WingLimitKind.AspectRatio, WingLimitRelation.AtMost, 11, true), (WingLimitKind.AspectRatio, WingLimitRelation.Above, 8.5, false),
                 (WingLimitKind.RootChord, WingLimitRelation.Above, 100, true), (WingLimitKind.RootChord, WingLimitRelation.AtLeast, 100, false),
                 (WingLimitKind.TipChordRatio, WingLimitRelation.Below, 30, true), (WingLimitKind.TipChordRatio, WingLimitRelation.Below, 31, false),
-                (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 31, true), (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 30, false),
+                (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 31, true), (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 12, false),
+                // 12 mm of the corner of 30 mm are left: both must meet a tip limit (council-native-design.md, L5).
+                (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 30, true), (WingLimitKind.TipChord, WingLimitRelation.Above, 11, false), (WingLimitKind.TipChordRatio, WingLimitRelation.AtLeast, 30, true),
                 (WingLimitKind.RootChord, WingLimitRelation.About, 120, true), (WingLimitKind.RootChord, WingLimitRelation.About, 104, false),
             })
             {
@@ -247,6 +249,14 @@ internal static class WingSourceEvaluatorTests
                 Equal(missed ? 1 : 0, WingLimits.Missed(stated, wing).Count, $"{kind} {relation} {value}");
                 Equal(missed ? 0 : 1, WingLimits.Held(stated, wing).Count, $"{kind} {relation} {value}: held");
             }
+            foreach (double size in new[] { double.NaN, double.PositiveInfinity, 0 })
+                foreach (var relation in Enum.GetValues<WingLimitRelation>())
+                    foreach (var kind in Enum.GetValues<WingLimitKind>())
+                        Equal(1, WingLimits.Missed([new(kind, relation, 1, "")], wing with { OverallSpanMeters = size, AreaSquareMeters = size, AspectRatio = size, RootChordMeters = size, TipChordBeforeRoundingMeters = size, TipChordMeters = size }).Count, $"a size of {size} holds no limit: {kind} {relation}");
+            var near = WingLimits.Missed([new(WingLimitKind.Span, WingLimitRelation.Below, 900, "")], wing with { OverallSpanMeters = 0.900004 }).Single();
+            Equal(900.0, near.Actual, "900 mm is not under 900 mm, so two decimals say enough");
+            near = WingLimits.Missed([new(WingLimitKind.Span, WingLimitRelation.AtMost, 900, "")], wing with { OverallSpanMeters = 0.900004 }).Single();
+            Equal(900.004, near.Actual, "900 mm is no reason against at most 900 mm");
             string sharp = Wing.Value.Replace("    corners { leading 0.002 }\n", "");
             bool Lacks(string text, string wingText) => WingLimits.LacksRounding(WingRequestReader.Read(text).Rounding, Encoding.UTF8.GetBytes(wingText));
             Equal(false, Lacks("Tip must be rounded at leading edge", Wing.Value), "it has 2 mm");
@@ -297,6 +307,15 @@ internal static class WingSourceEvaluatorTests
             Equal(2, measured, "the same draft is measured once");
             Equal((2, true, CouncilDrafts.NotBuiltCode), (rows[0].Misses, rows[0].TipStaysSharp, rows[2].RefusalCode), "a span of 500 mm and 4 mm at the corner are not held");
             Equal(true, CouncilDrafts.Summary(rows).StartsWith("0 of 3 drafts hold your brief", StringComparison.Ordinal), CouncilDrafts.Summary(rows));
+            var broken = CouncilDrafts.Measure(brief, report, 6, null, default, new WingSourceEvaluator(new Failing(_ => throw new InvalidOperationException("no lattice"))));
+            Equal("WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-BUILT", string.Join(",", broken.Select(r => r.RefusalCode)), "a failure stays with its draft");
+            Equal("This draft was not measured: no lattice.", broken[0].RefusalReason);
+            using (var middle = new CancellationTokenSource())
+            {
+                var half = CouncilDrafts.Measure(brief, report, 1, null, middle.Token, new WingSourceEvaluator(new Failing(token => { middle.Cancel(); token.ThrowIfCancellationRequested(); })));
+                Equal("This draft was not measured: you stopped the check.", half[0].RefusalReason);
+                Equal(3, half.Count);
+            }
             using var stop = new CancellationTokenSource();
             stop.Cancel();
             var stopped = CouncilDrafts.Measure(brief, report, 6, null, stop.Token);
@@ -315,7 +334,7 @@ internal static class WingSourceEvaluatorTests
         Check("CouncilDraft_VersionMovesWithTheNumbers", () =>
         {
             // When a number here moves, the version of the rules (WingSourceEvaluator.Rules) moves with it.
-            Equal("wing-draft/3", WingSourceEvaluator.Rules);
+            Equal("wing-draft/2", WingSourceEvaluator.Rules);
             var a = Measured.Value;
             Golden(GoldenDrag, a.MeanDragNcrit4Newtons!.Value, "mean drag");
             Golden(GoldenMargin, a.Points[2].CavitationMargin!.Value, "margin at 20 kn");
@@ -350,6 +369,23 @@ internal static class WingSourceEvaluatorTests
         const string end = "  }\n  dihedral cv";
         var wing = new OfflineWingStrategist().Strategize(Brief([10, 15, 20], Warm), candidateCount: 4).Candidates.Single(c => c.CandidateSlug == slug);
         return Encoding.UTF8.GetString(WingReportModels.DecodeChunks(wing.FoilDslBase64Chunks)).Replace(end, "    corners { leading 0.002 }\n" + end);
+    }
+
+    /// <summary>The product method; <paramref name="before"/> runs at the start of each solve.</summary>
+    private sealed class Failing(Action<CancellationToken> before) : IWingMethod
+    {
+        private readonly IWingMethod inner = MultiFidelityGoalSeeker.CreateDefaultTier2Method();
+        public RunMethod Method => inner.Method;
+        public RunSettings Settings => inner.Settings;
+        public double ReconciliationTolerance => inner.ReconciliationTolerance;
+        public RunReference Reference(byte[] source) => inner.Reference(source);
+        public LatticeSolution Solve(IReadOnlyList<SectionSample> sections, OperatingPoint op, WaterRecord water, CancellationToken cancellation)
+        {
+            before(cancellation);
+            return inner.Solve(sections, op, water, cancellation);
+        }
+        public IReadOnlyList<StripLoad> Couple(IReadOnlyList<SectionSample> sections, LatticeSolution solution, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            inner.Couple(sections, solution, op, water, cancellation);
     }
 
     /// <summary>The product method, with its last strip gone from the answer.</summary>

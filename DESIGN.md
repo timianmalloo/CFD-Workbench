@@ -1945,6 +1945,10 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2974 | This draft was not measured: `<why>`. — proposed — CN r8, 2027-01-02 (FR-356; `CouncilDrafts.cs`) |
 | COPY-2975 | Why the estimate does not carry a draft, one sentence for each cause: no angle carries the load, part of the wing is missing from the lift, the lift does not carry the load, a part is outside the lift method, the pressure screen does not pass, the drag cannot be estimated, fewer than two speeds have a drag, the corner does not join smoothly, the method gives no answer. — proposed — CN r8, 2027-01-02 (FR-356; `CouncilDrafts.Refusal`) |
 | COPY-2976 | Its drag is the mean over the other speeds. Do not compare it with that of a draft that has a drag at every speed. — proposed — CN r8, 2027-01-02 (FR-356; `StudioCopy.cs`) |
+| COPY-2977 | straight part of the tip edge (the name of the second of the two tip values) — proposed — CN r8b, 2027-01-02 (FR-356 to FR-358; `StudioCopy.cs`) |
+| COPY-2978 | `<name>` not known (a size that is missing or no number; it holds no limit) — proposed — CN r8b, 2027-01-02 (FR-356 to FR-358; `StudioCopy.cs`) |
+| COPY-2979 | The drafts were not measured: `<why>`. The answers and the drafts of the council are kept. — proposed — CN r8b, 2027-01-02 (FR-356 to FR-358; `StudioCopy.cs`) |
+| COPY-2980 | This wing cannot be drawn: `<why>`. Its text is kept. — proposed — CN r8b, 2027-01-02 (FR-356 to FR-358; `StudioCopy.cs`) |
 | COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |

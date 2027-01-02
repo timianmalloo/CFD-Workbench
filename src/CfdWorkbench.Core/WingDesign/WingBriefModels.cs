@@ -29,8 +29,10 @@ public sealed record WingBriefRequest(
     [JsonIgnore] public WingSpeedRange? StatedSpeedRangeKn { get; init; }
     /// <summary>The cruise speed or range that the person stated, a single one with equal ends, else null. Not written.</summary>
     [JsonIgnore] public WingSpeedRange? StatedCruiseRangeKn { get; init; }
-    /// <summary>The limits on the size of the wing that the words state, without those that a flag replaced. Not written.</summary>
+    /// <summary>The limits on the size of the wing that the words and the answers state, without those that a flag replaced. Not written.</summary>
     [JsonIgnore] public IReadOnlyList<WingLimit>? StatedLimits { get; init; }
+    /// <summary>The sizes that were typed as flags. A recipe is planned to them; a wing that a model made is held against them. Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<WingLimit>? FlagLimits { get; init; }
     /// <summary>The corners that the words ask to round. Not written.</summary>
     [JsonIgnore] public WingRoundingRequest? StatedRounding { get; init; }
     /// <summary>Speeds that the person states as a limit ("must fly at 8 kn"). A wing that cannot fly there is not offered (Ruling 426 D1). Not written.</summary>
@@ -98,8 +100,10 @@ public sealed record WingDesignBrief(
     [JsonIgnore] public WingSpeedRange? StatedSpeedRangeKn { get; init; }
     /// <summary>The cruise speed or range that the person stated, a single one with equal ends, else null. Not written.</summary>
     [JsonIgnore] public WingSpeedRange? StatedCruiseRangeKn { get; init; }
-    /// <summary>The limits on the size of the wing that the words state, without those that a flag replaced. Not written.</summary>
+    /// <summary>The limits on the size of the wing that the words and the answers state, without those that a flag replaced. Not written.</summary>
     [JsonIgnore] public IReadOnlyList<WingLimit>? StatedLimits { get; init; }
+    /// <summary>The sizes that were typed as flags. A recipe is planned to them; a wing that a model made is held against them. Not written.</summary>
+    [JsonIgnore] public IReadOnlyList<WingLimit>? FlagLimits { get; init; }
     /// <summary>The corners that the words ask to round. Not written.</summary>
     [JsonIgnore] public WingRoundingRequest? StatedRounding { get; init; }
     /// <summary>Speeds that the person states as a limit ("must fly at 8 kn"). A wing that cannot fly there is not offered (Ruling 426 D1). Not written.</summary>

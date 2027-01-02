@@ -37,29 +37,38 @@ public sealed partial class StudioWorkspaceView
     private static (string Size, string Asked) Words(WingGaveWay way, IReadOnlyList<WingLimit>? limits)
     {
         var (name, unit) = NameOf(way.Kind);
+        if (way.StraightEdge) name = StudioCopy.StraightTipEdge;
         string asked = way.Relation switch { WingLimitRelation.Below => "under ", WingLimitRelation.AtMost => "at most ", WingLimitRelation.Above => "above ", WingLimitRelation.AtLeast => "at least ", _ => "about " } + N(way.Stated) + unit;
         // "115 to 130 mm" when both ends are stated, else the one that is.
         var own = way.Relation == WingLimitRelation.About ? [] : (limits ?? []).Where(l => l.Kind == way.Kind && l.Relation != WingLimitRelation.About).Select(l => l.Value).Order().ToArray();
-        return ($"{name} {N(way.Actual)}{unit}", own.Length == 2 && !way.Wish ? $"{N(own[0])} to {N(own[1])}{unit}" : asked);
+        return (double.IsFinite(way.Actual) ? $"{name} {N(way.Actual)}{unit}" : StudioCopy.SizeNotKnown(name), own.Length == 2 && !way.Wish ? $"{N(own[0])} to {N(own[1])}{unit}" : asked);
     }
 
     /// <summary>The limits of the brief on a wing of the council: what the engine decided stays as it is, and the built size says the rest.</summary>
     private static WingGoalSeekCandidateResult WithLimits(WingGoalSeekCandidateResult wing, WingDesignBrief brief)
     {
-        if (SizeOf(wing.FoilDslBase64Chunks) is not { } size) return wing;
+        var limits = WingLimits.Of(brief);
+        if (SizeOf(wing.FoilDslBase64Chunks) is not { } size) return wing with { GaveWay = WingLimits.AllMissed(limits), Holds = [] };
         return wing with
         {
-            GaveWay = WingLimits.Missed(brief.StatedLimits, size),
-            Holds = WingLimits.Held(brief.StatedLimits, size),
+            GaveWay = WingLimits.Missed(limits, size),
+            Holds = WingLimits.Held(limits, size),
             TipStaysSharp = WingLimits.LacksRounding(brief.StatedRounding, Convert.FromBase64String(string.Concat(wing.FoilDslBase64Chunks)))
         };
     }
+
+    /// <summary>What measures the drafts of a council. A check puts a method there that waits or fails.</summary>
+    internal WingSourceEvaluator? DraftEvaluator { get; set; }
+
+    /// <summary>What draws a wing for review.</summary>
+    internal Func<byte[], string, SurfaceView> ReviewSurface { get; set; } = (bytes, hash) => Placement.Surface(bytes, hash, 0, CancellationToken.None, stations: 57, chordSamples: 81);
 
     /// <summary>Measures the drafts of a finished review off the UI thread. Cancel ends the measuring and keeps every draft.</summary>
     private async Task<IReadOnlyList<WingGoalSeekCandidateResult>> MeasureDraftsAsync(WingDesignBrief brief, WingCouncilReport report)
     {
         if (!report.Facts.Any(f => f.Kind == "model-answer")) return [];
         using var stop = new CancellationTokenSource();
+        activeBusyCts = stop;
         StartStudioBusy(StudioCopy.DraftsBusyHeader, StudioCopy.DraftsBusyLine, modelId: null, timeoutSeconds: null, isNetworkCall: false, cts: stop);
         try
         {
@@ -67,7 +76,13 @@ public sealed partial class StudioWorkspaceView
             return await Task.Run(() => CouncilDrafts.Measure(brief, report, workers, (at, of) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (ReferenceEquals(activeBusyCts, stop)) UpdateStudioBusyPhase(StudioCopy.DraftsBusyHeader, StudioCopy.DraftsBusyAt(at, of), null, null, false, true);
-            }), stop.Token));
+            }), stop.Token, DraftEvaluator));
+        }
+        // The review is kept already. A fault of this check is said, and it takes nothing with it.
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            AppendStreamEntry("refusal", StudioCopy.DraftsBusyHeader, SanitizeUserText(StudioCopy.DraftsNotMeasured(CouncilDrafts.Cause(error))));
+            return [];
         }
         finally
         {
@@ -86,50 +101,67 @@ public sealed partial class StudioWorkspaceView
             DrawForReview(bytes, draft.SurfaceHash);
     }
 
-    private void DrawForReview(byte[] bytes, string surfaceHash)
+    /// <summary>A wing that cannot be drawn says why, and what stands beside the drawing stays.</summary>
+    private bool DrawForReview(byte[] bytes, string surfaceHash)
     {
-        reviewSurface = Placement.Surface(bytes, surfaceHash, 0, CancellationToken.None, stations: 57, chordSamples: 81);
+        try { reviewSurface = ReviewSurface(bytes, surfaceHash); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            EndCandidateReview();
+            OnStatusReported?.Invoke(new StatusReport(SanitizeUserText(StudioCopy.WingNotDrawn(CouncilDrafts.Cause(error))), ReportKind.Warning));
+            return false;
+        }
         FlowViewport.Bundle = null;
         FlowViewport.StiffnessGhost = null;
         FlowViewport.IsFlowStale = false;
         FlowViewport.CandidateSurface = reviewSurface;
         SetRightSurface(StudioRightSurface.Flow3D);
+        return true;
     }
 
-    /// <summary>What the wing of a single model misses of the brief, and whether the person must choose first. Null when it misses nothing.</summary>
-    private (IReadOnlyList<string> Missed, IReadOnlyList<string> Held, bool Waits)? MissesOfModelWing(string briefText, byte[] source)
+    /// <summary>What a wing misses and holds of a stated brief, in lines. Null when it misses nothing. Every surface outside the council asks here before it applies a wing.</summary>
+    internal static (IReadOnlyList<string> Missed, IReadOnlyList<string> Held)? MissesOf(StatedBrief stated, byte[] source)
     {
-        // A flag that replaced a word counts as in the compiled brief; without one the words are read by the one reader.
-        var compiled = activeWingRequest is { StatedLimits: not null } own && own.RawUserPrompt == briefText ? own : null;
-        var words = compiled is null ? WingRequestReader.Read(briefText) : null;
-        var limits = compiled?.StatedLimits ?? words!.Limits;
-        var size = WingEstimates.From(source, "draft", 0);
-        var missed = WingLimits.Missed(limits, size);
-        bool sharp = WingLimits.LacksRounding(compiled is null ? words!.Rounding : compiled.StatedRounding, source);
+        WingEstimates? size = null;
+        try { size = WingEstimates.From(source, "draft", 0); }
+        catch (ContractError) { }   // no size is known, so no limit is held
+        var missed = size is null ? WingLimits.AllMissed(stated.Limits) : WingLimits.Missed(stated.Limits, size);
+        bool sharp = WingLimits.LacksRounding(stated.Rounding, source);
         if (missed.Count == 0 && !sharp) return null;
-        return ([.. LimitLines(missed, [], sharp, limits)], [.. LimitLines([], [.. WingLimits.Held(limits, size).Where(h => missed.All(m => m.Kind != h.Kind))], false, limits)],
-            sharp || missed.Any(m => m.Relation != WingLimitRelation.About && !m.Wish));
+        return ([.. LimitLines(missed, [], sharp, stated.Limits)],
+            size is null ? [] : [.. LimitLines([], [.. WingLimits.Held(stated.Limits, size).Where(h => missed.All(m => m.Kind != h.Kind))], false, stated.Limits)]);
     }
 
-    /// <summary>Applies the wing of a single model, or holds it on a card when it is outside a stated limit.</summary>
-    private async Task LandInitialCandidateAsync(string briefText, CandidateIterationRecord wing, Stopwatch sw)
+    /// <summary>The words, the answers and the flags that stand now.</summary>
+    private StatedBrief StatedNow(string? words)
+    {
+        var stated = StatedBrief.Of(StatedBrief.Read(words), activeFoilReq?.Envelope);
+        if (activeWingRequest is not { Typed: { } typed }) return stated;
+        return stated with { Limits = [.. stated.Without(typed).Limits, .. StatedBrief.Flags(typed)] };
+    }
+
+    /// <summary>Applies the wing of a single model, or holds it on a card when it misses anything that the person stated.</summary>
+    internal async Task LandInitialCandidateAsync(string briefText, CandidateIterationRecord wing, Stopwatch sw)
     {
         byte[] source = NotebookRecords.MaterializeCandidateDsl(wing.Delta, $"Notebook {wing.CandidateId}");
-        if (MissesOfModelWing(briefText, source) is not { } misses)
+        if (MissesOf(StatedNow(briefText), source) is not { } misses)
         {
             await ApplyInitialCandidateAsync(briefText, wing.CandidateId, "", sw);
             return;
         }
-        if (!misses.Waits)
-        {
-            await ApplyInitialCandidateAsync(briefText, wing.CandidateId, " " + string.Join(" ", misses.Missed), sw);
-            return;
-        }
 
-        var session = controller!.ActiveSession;
         string held = string.Join("\n", [StudioCopy.ModelWingHeld, .. misses.Missed]);
         AppendStreamEntry("assistant-limits", briefText, held);
         PersistTurnToEnvelope("assistant-limits", briefText, held, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        HoldOnCard(briefText, source, misses, although => ApplyInitialCandidateAsync(briefText, wing.CandidateId, although, Stopwatch.StartNew()));
+        OnStatusReported?.Invoke(new StatusReport(held, ReportKind.Warning));
+        OnCommandExecuted?.Invoke(new StudioCommandOutcome(true, false, "assistant-limits", held));
+    }
+
+    /// <summary>The card that names what a wing misses and waits for the person. <paramref name="applyIt"/> gets the words of the receipt.</summary>
+    private void HoldOnCard(string briefText, byte[] source, (IReadOnlyList<string> Missed, IReadOnlyList<string> Held) misses, Func<string, Task> applyIt)
+    {
+        var session = controller!.ActiveSession;
         var card = new StackPanel { Name = "WingLimitCard" };
         card.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap2"));
         AutomationProperties.SetName(card, StudioCopy.ModelWingHeld);
@@ -152,7 +184,7 @@ public sealed partial class StudioWorkspaceView
             }
             EndCandidateReview();
             StartStudioBusy(StudioCopy.BusyHeaderEvaluatingLocal, "", modelId: null, timeoutSeconds: null, isNetworkCall: false, cts: null);
-            try { await ApplyInitialCandidateAsync(briefText, wing.CandidateId, $" {StudioCopy.ModelWingByChoice} {string.Join(" ", misses.Missed)}", Stopwatch.StartNew()); }
+            try { await applyIt($" {StudioCopy.ModelWingByChoice} {string.Join(" ", misses.Missed)}"); }
             catch (ContractError error) { AppendStreamEntry("refusal", briefText, CleanWingReason(error.Reason, StudioCopy.WingPromoteGenericRefused)); }
             finally { StopStudioBusy(); }
         };
@@ -167,8 +199,23 @@ public sealed partial class StudioWorkspaceView
         if (StreamItemsPanel.Children.LastOrDefault() is StackPanel receipt) receipt.Children.Add(card);
         else CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, card);
         DrawForReview(source, FoilSource.Parse(source).SurfaceHash!);
-        OnStatusReported?.Invoke(new StatusReport(held, ReportKind.Warning));
-        OnCommandExecuted?.Invoke(new StudioCommandOutcome(true, false, "assistant-limits", held));
+    }
+
+    /// <summary>The seed that the person chose on its card although it misses something, as it was typed.</summary>
+    private string? seededAlthough;
+
+    /// <summary>Holds a recipe on the card when it misses what the person stated. Null when it can be applied.</summary>
+    private StudioCommandOutcome? HoldSeed(StudioSlashCommand.Seed seed)
+    {
+        if (seededAlthough == seed.RawCommand || controller!.Setup.SeedSource() is not { } source || MissesOf(StatedNow(activeUserRawBriefPrompt), source) is not { } misses) return null;
+        HoldOnCard(seed.RawCommand, source, misses, async _ =>
+        {
+            seededAlthough = seed.RawCommand;
+            StopStudioBusy();
+            try { await ExecuteUiSecondaryCommandAsync(seed.RawCommand); }
+            finally { seededAlthough = null; }
+        });
+        return new StudioCommandOutcome(false, false, "seed", string.Join("\n", [StudioCopy.ModelWingHeld, .. misses.Missed]), RefusalCode: "WING-OUTSIDE-CONSTRAINT");
     }
 
     private async Task ApplyInitialCandidateAsync(string briefText, string candidateId, string although, Stopwatch sw)

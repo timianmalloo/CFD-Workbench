@@ -16,7 +16,7 @@ public static class CouncilDrafts
     /// <summary>What holds the brief comes first, then what misses a wish, a limit or a speed, then what is no wing. Equal ones keep the order of the review.</summary>
     /// <param name="began">Told the number of the draft that is measured next, and how many there are.</param>
     /// <param name="cancellation">Ends the measuring. A draft that was not reached says so, and none is lost.</param>
-    public static IReadOnlyList<WingGoalSeekCandidateResult> Measure(WingDesignBrief brief, WingCouncilReport report, int workers, Action<int, int>? began, CancellationToken cancellation)
+    public static IReadOnlyList<WingGoalSeekCandidateResult> Measure(WingDesignBrief brief, WingCouncilReport report, int workers, Action<int, int>? began, CancellationToken cancellation, WingSourceEvaluator? evaluator = null)
     {
         var drafts = CouncilDesignReview.Read(report, CancellationToken.None).Where(d => d.FoilDsl.Length > 0).ToArray();
         if (drafts.Length == 0) return [];
@@ -24,7 +24,7 @@ public static class CouncilDrafts
         string? refused = null;
         try { setup = WingDraftSetup.Of(brief); }
         catch (ContractError error) { refused = error.Reason; }
-        var evaluator = new WingSourceEvaluator();
+        evaluator ??= new WingSourceEvaluator();
         var measured = new Dictionary<string, WingDraftAssessment>(StringComparer.Ordinal);
         var used = new HashSet<string>(StringComparer.Ordinal);
         var rows = new List<WingGoalSeekCandidateResult>();
@@ -41,9 +41,12 @@ public static class CouncilDrafts
                     began?.Invoke(i + 1, drafts.Length);
                     measured[draft.FoilDsl] = assessment = evaluator.Evaluate(setup, draft.FoilDsl, workers, cancellation);
                 }
-                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { why = "you stopped the check"; }
-                catch (ContractError error) { why = error.Reason; }
-            rows.Add(Row(brief, draft, slug, $"{draft.Provider} {draft.Model}, {draft.Stage}", assessment, why));
+                catch (Exception) when (cancellation.IsCancellationRequested) { why = "you stopped the check"; }
+                // Whatever fails here fails for this draft alone: its text was paid for, and the others are measured.
+                catch (Exception error) when (error is not OutOfMemoryException) { why = Cause(error); }
+            string title = $"{draft.Provider} {draft.Model}, {draft.Stage}";
+            try { rows.Add(Row(brief, draft, slug, title, assessment, why)); }
+            catch (Exception error) when (error is not OutOfMemoryException) { rows.Add(Bare(brief, draft, slug, title, Cause(error))); }
         }
         return [.. rows.OrderBy(r => r.Feasible ? r.Misses : r.RefusalCode == NotBuiltCode ? 4 : 3)];
     }
@@ -54,6 +57,19 @@ public static class CouncilDrafts
     /// <summary>The line of the receipt (COPY-2950).</summary>
     public static string Summary(IReadOnlyList<WingGoalSeekCandidateResult> drafts) => drafts.Count(HoldsBrief) is var holds
         ? string.Create(CultureInfo.InvariantCulture, $"{holds} of {drafts.Count} {(drafts.Count == 1 ? "draft" : "drafts")} {(holds == 1 ? "holds" : "hold")} your brief, by an estimate of Workbench on this computer. Compare them below; you choose whether one is applied.") : "";
+
+    /// <summary>The words of the first cause: parallel work wraps it.</summary>
+    public static string Cause(Exception error)
+    {
+        while (error is AggregateException { InnerExceptions: [var first, ..] }) error = first;
+        return (error is ContractError { Reason: { Length: > 0 } reason } ? reason : error.Message).TrimEnd('.');
+    }
+
+    /// <summary>A draft whose own row cannot be worked out: its text, and why there is no more.</summary>
+    private static WingGoalSeekCandidateResult Bare(WingDesignBrief brief, CouncilDesignReview draft, string slug, string title, string why) => new(null, false, NotMeasuredCode,
+        $"This draft was not measured: {why.TrimEnd('.')}.", slug, slug, title, [], default, default, double.NaN, double.NaN, double.NaN, double.NaN, null, null, [],
+        new Tier2ProxyMetrics(0, 0, 0, 0, 0, null, "not in this estimate"), new ExploitationGuardVerdict(false, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, [], []), [],
+        draft.Geometry?.SourceBlake3 ?? "", "", WingReportModels.ChunkBytes(Encoding.UTF8.GetBytes(draft.FoilDsl))) { CouncilDraft = true, GaveWay = WingLimits.AllMissed(WingLimits.Of(brief)), Holds = [] };
 
     private static WingGoalSeekCandidateResult Row(WingDesignBrief brief, CouncilDesignReview draft, string slug, string title, WingDraftAssessment? assessment, string? why)
     {
@@ -75,8 +91,8 @@ public static class CouncilDrafts
             SpeedNotes: [.. points.Where(p => p.Drag == WingDragState.AboveRange).Select(p => new WingSpeedNote(p.SpeedKn, WingSpeedState.NoDrag))])
         {
             CouncilDraft = true,
-            GaveWay = size is null ? null : WingLimits.Missed(brief.StatedLimits, size),
-            Holds = size is null ? [] : WingLimits.Held(brief.StatedLimits, size),
+            GaveWay = size is null ? null : WingLimits.Missed(WingLimits.Of(brief), size),
+            Holds = size is null ? [] : WingLimits.Held(WingLimits.Of(brief), size),
             TipStaysSharp = built && WingLimits.LacksRounding(brief.StatedRounding, source),
             DraftMargin = points.Where(p => p.CavitationMargin is not null).Select(p => ((double, double)?)(p.CavitationMargin!.Value, p.SpeedKn)).MinBy(p => p!.Value.Item1)
         };

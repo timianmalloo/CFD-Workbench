@@ -28,7 +28,7 @@ public sealed record WingDraftSetup
     /// <summary>The setup of a compiled brief: its own speeds, limits and rounding, so that a flag which replaced a word counts here too.</summary>
     public static WingDraftSetup Of(WingDesignBrief brief) => new(brief, new WingRequest(
         [.. brief.OperatingTargets.Select(t => new WingRequestSpeed(t.SpeedKn, brief.StatedSpeedsKn?.Contains(t.SpeedKn) ?? true, null))],
-        brief.StatedLimits ?? [], brief.StatedRounding, [], []));
+        WingLimits.Of(brief), brief.StatedRounding, [], []));
 
     public WingDesignBrief Brief { get; }
     public WingRequest Request { get; }
@@ -112,7 +112,7 @@ public sealed record WingDraftAssessment(string SourceBlake3, string? SurfaceHas
 /// </summary>
 public sealed class WingSourceEvaluator
 {
-    public const string Rules = "wing-draft/3";
+    public const string Rules = "wing-draft/2";
     /// <summary>The load is carried within 1 %, the tolerance of the trim search (ANA-05, ANA-12).</summary>
     public const double LiftTolerance = 0.01;
     private static readonly double[] ConfidenceEtas = [0.0, 0.55, 1.0]; // as MultiFidelityGoalSeeker samples it

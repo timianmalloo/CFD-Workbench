@@ -1105,6 +1105,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (seed.RiderMassKg is { } kg) setup.RiderMassKg = kg;
         setup.SetFlaggedAcknowledged(seed.AcknowledgeFlagged || setup.RequiredFlagged.Count > 0);
         setup.RecomputePreview(notify: false);
+        if (HoldSeed(seed) is { } held) return held;
 
         SetupSeedOutcome? seedOutcome;
         executingStudioMutation = true;
@@ -1131,6 +1132,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             ? string.Create(CultureInfo.InvariantCulture,
                 $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
             : $"Seeded {seedOutcome.Brief.DisciplinePresetId} revision r{seedOutcome.RevisionOrdinal}.";
+        if (seededAlthough == seed.RawCommand && MissesOf(StatedNow(activeUserRawBriefPrompt), controller.ActiveSession.Snapshot().Source) is { } misses)
+            receipt += $" {StudioCopy.ModelWingByChoice} {string.Join(" ", misses.Missed)}";
 
         if (activeFoilReq is not null)
         {
@@ -2351,8 +2354,15 @@ public sealed partial class StudioWorkspaceView : UserControl
                 var mergedStiffness = stiffnessExtract.MatchedAnyField && stiffnessExtract.Document.Stiffness is not null
                     ? stiffnessExtract.Document.Stiffness
                     : (activeFoilReq?.Stiffness ?? DefaultFoilReq2.Value.Stiffness);
-                activeFoilReq = MergeFoilReq1IntoFoilReq2(req1, mergedStiffness);
                 activeNotebookReqVersionId = reqVer.ReqVersionId;
+                // An answer that the person gave before is no part of the text that the model read. It stays in the requirements.
+                var sizes = CfdWorkbench.Analysis.WingDesign.StatedBrief.WithAnswers(req1.Envelope, activeFoilReq?.Envelope);
+                if (!ReferenceEquals(sizes, req1.Envelope))
+                {
+                    req1 = req1 with { Envelope = sizes };
+                    EnsureNotebookRequirementVersionRecorded(req1);
+                }
+                activeFoilReq = MergeFoilReq1IntoFoilReq2(req1, mergedStiffness);
                 pendingAiInitialBriefPrompt = decompPending.BriefText;
                 pendingAiOfflineSeedCommand = decompPending.OfflineSeedCommand;
                 stage1History.Clear();
@@ -2375,7 +2385,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 await PrepareInitialCandidateConsentAsync(
                     decompPending.BriefText,
                     req1,
-                    reqVer.ReqVersionId,
+                    activeNotebookReqVersionId,
                     decompPending.OfflineSeedCommand);
                 return;
             }
@@ -2633,6 +2643,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         CadProposalDiffText.Text = preview.DiffRows.Count == 0
             ? StudioCopy.CadProposalNoRows
             : SanitizeUserText(string.Join("\n", preview.DiffRows.Select(GuidedCopy.DiffRow)));
+        // What the changed wing misses of the brief stands on the card that the person applies it from.
+        if (preview.CandidateSourceBytes is { } changed && MissesOf(StatedNow(activeUserRawBriefPrompt), changed) is { } misses)
+            CadProposalDiffText.Text += "\n" + SanitizeUserText(string.Join("\n", misses.Missed));
         CadProposalCard.IsVisible = true;
         UpdatePromptChrome();
     }

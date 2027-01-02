@@ -46,6 +46,9 @@ public partial class GuidedAssistantSidebar : UserControl
     /// <summary>The proposed wing of the open guided preview (null when none): the plan view draws it over the accepted one.</summary>
     public event Action<byte[]?>? GuidedPreviewChanged;
 
+    /// <summary>What the person states in this project. A changed wing that misses it says so above its button (FR-357).</summary>
+    internal Func<CfdWorkbench.Analysis.WingDesign.StatedBrief>? Stated { get; set; }
+
     /// <summary>FR-038's optimize seed, shown and validated: the host seeds Area 4's optimize draft with it (Ruling 311 Q9).</summary>
     public event Action<ExperimentConfigProposal>? OptimizeSeedAccepted;
 
@@ -602,7 +605,8 @@ public partial class GuidedAssistantSidebar : UserControl
         GuidedRefusalText.Text = compiled.Succeeded ? "" : GuidedCopy.Refusal(compiled.ErrorMessage, compiled.ErrorCode);
         UseMaxRepairButton.IsVisible = compiled is { Succeeded: false, MaxFeasibleLimitMm: not null, RepairDraft: not null };
         UseMaxRepairButton.Content = compiled.MaxFeasibleLimitMm is { } limit ? GuidedCopy.UseMax(limit) : "";
-        var disclosures = compiled.Disclosures.Concat(compiled.PhysicsPreview?.Disclosures ?? []).Distinct().ToArray();
+        var missed = compiled is { Succeeded: true, CandidateSourceBytes: { } changed } && Stated?.Invoke() is { } stated ? Studio.StudioWorkspaceView.MissesOf(stated, changed)?.Missed : null;
+        var disclosures = (missed ?? []).Concat(compiled.Disclosures).Concat(compiled.PhysicsPreview?.Disclosures ?? []).Distinct().ToArray();
         GuidedDisclosuresText.Text = string.Join(" ", disclosures);
         GuidedDisclosuresText.IsVisible = disclosures.Length > 0;
         RefreshPreviewState();

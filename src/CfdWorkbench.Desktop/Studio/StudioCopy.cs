@@ -865,6 +865,10 @@ public static class StudioCopy
     public const string ModelWingByChoice = "Applied by your choice."; // COPY-2969
     public const string ModelWingLeft = "The wing was not applied. Nothing changed."; // COPY-2970
     public const string ModelWingOtherProject = "Another project is open now. The wing was not applied."; // COPY-2971
+    public const string StraightTipEdge = "straight part of the tip edge"; // COPY-2977
+    public static string SizeNotKnown(string name) => $"{name} not known"; // COPY-2978
+    public static string DraftsNotMeasured(string why) => $"The drafts were not measured: {why}. The answers and the drafts of the council are kept."; // COPY-2979
+    public static string WingNotDrawn(string why) => $"This wing cannot be drawn: {why}. Its text is kept."; // COPY-2980
     public const string WingIsAnEstimateOfSize = "The sizes are those of the built wing. Its drag and lift are not measured yet."; // COPY-2972
 
     // FR-205: a candidate that failed its checks is shown, never opened.

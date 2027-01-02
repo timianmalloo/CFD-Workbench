@@ -36,7 +36,11 @@ public sealed record WingStrategyCandidateRecord(
 }
 
 /// <summary>A stated size that this outline cannot hold beside the others, and the value that the built wing has.</summary>
-public sealed record WingGaveWay(WingLimitKind Kind, WingLimitRelation Relation, double Stated, double Actual, bool Wish = false);
+public sealed record WingGaveWay(WingLimitKind Kind, WingLimitRelation Relation, double Stated, double Actual, bool Wish = false)
+{
+    /// <summary><see cref="Actual"/> is the straight edge that the rounded corners leave of the tip, not the tip chord before rounding.</summary>
+    public bool StraightEdge { get; init; }
+}
 
 /// <summary>
 /// The strips at both tips that are swept past the limit of the lift method. They are not judged, their lift and drag stand in the totals, and
