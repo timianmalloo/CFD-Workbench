@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T20:13:54Z",
+  "generated": "2027-01-02T20:28:30Z",
   "audit": [
     {
       "actor": null,
@@ -64895,29 +64895,54 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MBC0K2RDX0SM2945760F5AC1",
-      "shortname": "join-short2-astra",
-      "datetime": "2027-01-02T20:13:53Z",
-      "session": "join-short2",
-      "prompt": "The four points of Codex Astra on 0ec22e039, and Ruling 494: the 240 s go to a branch of their own.",
-      "summary": "A file name that only Windows matches is refused on both systems, and the event check reads such a file. The proof works in a worktree of its own. A documents join looks for an owed red Desktop run first and runs that harness. The limit of 240 s left this branch. The command that judges a hosted run is tested on a stored real run.",
-      "kind": "skill",
-      "skill": "implement",
-      "tool": null,
       "actor": null,
       "artifacts": [],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "No red that stopped a join before can be passed, also by a documents join",
+      "datetime": "2027-01-02T20:13:53Z",
       "done_when": "Each point has a row that was red before its cure",
-      "tier": "T1",
       "fan_out": 0,
+      "goal": "No red that stopped a join before can be passed, also by a documents join",
+      "id": "al-01MBC0K2RDX0SM2945760F5AC1",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "The four points of Codex Astra on 0ec22e039, and Ruling 494: the 240 s go to a branch of their own.",
+      "session": "join-short2",
+      "shortname": "join-short2-astra",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
-      }
+        "verification_path": true
+      },
+      "skill": "implement",
+      "summary": "A file name that only Windows matches is refused on both systems, and the event check reads such a file. The proof works in a worktree of its own. A documents join looks for an owed red Desktop run first and runs that harness. The limit of 240 s left this branch. The command that judges a hosted run is tested on a stored real run.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2027-01-02T19:50:58Z",
+      "done_when": "The conditions of Ruling 494 hold, each with a row in a self-test",
+      "fan_out": 0,
+      "goal": "A sound suite on a slow hosted machine is not stopped as a hang",
+      "id": "al-01MBBZ93FDBE8TDJJEPDMWGWM4",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Ruling 494: 240 s for a hosted Desktop suite as a change of its own, apart from the join tools.",
+      "session": "join-short2",
+      "shortname": "hosted-hang-limit",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "summary": "A hosted Desktop suite is stopped after 240 s, on the laptop after 120 s as before; a planted hang is red; a suite over 120 s is named SLOW by its share and by the job whole, and the audit entry of the join names it, with a red earlier attempt of the run.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     }
   ],
   "changes": [

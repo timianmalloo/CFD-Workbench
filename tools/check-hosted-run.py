@@ -42,6 +42,9 @@ PROOF = (WORKFLOW, "tools/ci_whole_run.py", "tools/ci_desktop.py", "tools/check-
 SAMPLE = json.loads((ROOT / "tests/hosted-run-sample.json").read_text(encoding="utf-8"))
 
 
+SAMPLE = json.loads((ROOT / "tests/hosted-run-sample.json").read_text(encoding="utf-8"))
+
+
 class No(Exception):
     pass
 
