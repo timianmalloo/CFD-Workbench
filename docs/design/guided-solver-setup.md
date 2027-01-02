@@ -280,7 +280,7 @@ operator's Windows run replaces the authored excerpts.
 | `win.wsl-feature-missing` | `wsl.enable` | error 0x8007019e / feature state | WSL is not turned on yet | Start step 1 again | Inferred |
 | `win.uac-declined` | `wsl.enable` | ShellExecute cancelled (ERROR_CANCELLED 1223) | You chose No. Nothing changed. | Start this step again | Inferred |
 | `win.restart-pending` | `os.restart` | reboot-pending keys after relaunch | Windows still needs a restart | Restart now | Inferred |
-| `win.policy-blocked` | `wsl.enable` | managed-device hint; install refused | Your organisation's settings block WSL on this PC | SU2 (Other options) · ask your IT team | Flagged |
+| `win.policy-blocked` | `wsl.enable` | managed-device hint; install refused | Your organisation's settings block WSL on this PC | Says that the 3D solve needs WSL and what works without it · ask your IT team (Ruling 441 D4) | Flagged |
 | `win.store-blocked` | `wsl.enable` | WSL package download from the Store fails | Windows could not download WSL | Check the internet connection · Try again | Flagged |
 | `net.offline` | any download | HEAD fails, no route | No internet connection | Try again when online | Inferred |
 | `net.proxy-tls` | any download | TLS error / certificate not trusted | A network filter blocked the download | Try another network · Copy a report | Flagged |

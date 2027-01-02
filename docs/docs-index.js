@@ -5436,7 +5436,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
+      "sourceSha256": "e1df585a3c0706b33a6ebf3e0fb05766fa1c9b40938751ccc53735c5d534b716"
     },
     {
       "id": "design-local-app-record",
@@ -5608,6 +5608,43 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "8b78e9b0a8f37676cddef8a8734670c93c73540b26c704085d73a3f8e959523c"
+    },
+    {
+      "id": "design-local-verdict-speed",
+      "path": "docs/design/local-verdict-speed.md",
+      "title": "Design: the speed, angle and water of the Studio's local verdict (ST r6)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only; no product code before the reads",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The local verdict leaves its fixed 25 knots. It takes the stated speed nearest to the middle of the cruise band, or that middle when none is stated, in the brief's water. The angle is the one that carries the brief's load. Where that speed has no drag it takes another stated one and says so, or names the highest speed that has a drag.",
+      "tags": [
+        "studio",
+        "verdict",
+        "speed",
+        "section-drag",
+        "brief",
+        "water",
+        "st-r6"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "design-council-native-design",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-section-reynolds-range",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8a150ecafb1e5b9c9be1151a3980faa62a6d409fb5bc87b62c667b1b26abb209"
     },
     {
       "id": "design-m12b-points",
@@ -6759,6 +6796,39 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "f427712d883879d1f3ca881e600e9429edde93d4e65df6dc25dce7b4871c9972"
+    },
+    {
+      "id": "design-setup-resilience",
+      "path": "docs/design/setup-resilience.md",
+      "title": "Design: setup resilience — from any starting state to a working 3D solve, or one plain next step",
+      "type": "design",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "design",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "Nineteen starting states of a Windows 11 computer, what Solver setup does in each today, and what it should do. Worst: setup never gets past \"Restart needed\" when Windows runs in most languages other than English, and \"Try this step again\" never tries the step again. Slices 1 to 3 are one round; three slices stay open. Section 6 holds the Security lens's decision on the updates of the solver's Linux (FR-243): frozen, updated only by the app.",
+      "tags": [
+        "setup",
+        "wsl",
+        "openfoam",
+        "windows",
+        "arm64",
+        "resilience",
+        "solver"
+      ],
+      "links": [
+        {
+          "to": "design-guided-solver-setup",
+          "rel": "refines"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0e59c163ec286e17e894f5fac7c062c97d1694b7b0b1cfed5b1423dac879c023"
     },
     {
       "id": "design-setup-seeding",
@@ -37600,6 +37670,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-local-sweeps"
     },
     {
+      "id": "surface-design-local-verdict-speed",
+      "path": "docs/design/local-verdict-speed.html",
+      "title": "Local Verdict Speed",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-local-verdict-speed"
+    },
+    {
       "id": "surface-design-m12c-section-editor",
       "path": "docs/design/m12c-section-editor.html",
       "title": "M12C Section Editor",
@@ -37670,6 +37748,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-section-reynolds-range"
+    },
+    {
+      "id": "surface-design-setup-resilience",
+      "path": "docs/design/setup-resilience.html",
+      "title": "Setup Resilience",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-setup-resilience"
     },
     {
       "id": "surface-design-setup-seeding",
@@ -39345,5 +39431,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5f822590fc31bb8d4921d67540bda1133d40fcf25aeaa0996e13d7d9c67b6b73"
+  "graphSha256": "f541843b7b183ede03bc6c6063ca6b620654f007dfacd96c4fe1ff6216b9680b"
 };

@@ -583,9 +583,7 @@ public static class StudioVerb
             bool hasCertifiedGeometry = session.InspectAccepted().Geometry.Status == GeometryStatus.Certified;
             var proof = StudioProofLedger.EvaluateGates(studio, snap.SurfaceHash, hasCertifiedGeometry);
 
-            FoilReq2Document? latestFoilReq = null;
-            if (studio.FoilReqs.Count > 0)
-                latestFoilReq = FoilReq2Parser.Parse(StudioRecords.JoinChunks(studio.FoilReqs[^1].DslLines)).Document;
+            var latestFoilReq = StoredBrief.Latest(studio);
 
             var narrative = StudioNarrativeBuilder.BuildNarrative(new StudioNarrativeInput(
                 FoilReq: latestFoilReq,

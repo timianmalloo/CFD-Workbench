@@ -23,22 +23,17 @@ public sealed partial class StudioWorkspaceView
         bool restore = ShouldRestoreTranscript(persisted);
         if (persisted is not null)
         {
-            if (persisted.FoilReqs.Count > 0)
-            {
-                var parsedReq = FoilReq2Parser.Parse(StudioRecords.JoinChunks(persisted.FoilReqs[^1].DslLines));
-                if (parsedReq.IsValid && parsedReq.Document is not null)
-                    activeFoilReq = parsedReq.Document;
-            }
+            if (StoredBrief.Latest(persisted) is { } stored) activeFoilReq = stored;
             if (restore)
             {
                 activeUserRawBriefPrompt = RestoredWords(persisted);
                 var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
                 if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
-                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args } && IsNewest(persisted, lastBrief.UtcTimestamp))
+                    StudioSlashCommand.Wing { Brief: { } args } command && IsNewest(persisted, lastBrief.UtcTimestamp))
                 {
-                    // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
+                    // Only reconstruct explicit parameters, also those typed behind words. Never execute a stored command or replay a provider request.
                     if (args.DefaultWater) acceptedWaterFor = activeUserRawBriefPrompt;
-                    activeWingRequest = BuildWingBriefRequest(args, ReadableStanding(), activeFoilReq, activeUserRawBriefPrompt);
+                    activeWingRequest = RequestOf(command with { Brief = args with { NaturalBriefText = null } }, ReadableStanding());
                 }
                 foreach (var turn in StudioRecords.Transcript(persisted))
                 {
@@ -116,8 +111,8 @@ public sealed partial class StudioWorkspaceView
             stage1History.Clear();
             activeEditGrill = null;
             lastObservedSurfaceHash = null;
-            localEvalCache.Clear();
-            latestLocalEval = null;
+            ForgetVerdict();
+            sizingWaits = null;
         }
         streamEntries.Clear();
         terminalHistory = new();
@@ -217,8 +212,8 @@ public sealed partial class StudioWorkspaceView
             _ => FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}")
         };
 
-    private void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
-        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null)
+    internal void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
+        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null, StudioVerdictQuestion? asked = null)
     {
         if (controller == null) return;
         var session = controller.ActiveSession;
@@ -247,6 +242,7 @@ public sealed partial class StudioWorkspaceView
         if (action == "grill.apply" && ran) repairs.Add(summary);
 
         var metrics = new List<StudioExplainScalarFact>();
+        VerdictRun? numbersFollow = null;
         void Add(string name, double? value, string unit, string source)
         {
             if (value is double v && double.IsFinite(v)) metrics.Add(new(name, v, unit, source));
@@ -260,11 +256,12 @@ public sealed partial class StudioWorkspaceView
             Add("Drag", selected?.WeightedDragN, "N", "screening");
             Add("Smallest pressure margin", selected?.SmallestMargin?.Margin, "", "screening");
         }
-        else if (latestLocalEval is { } local && local.SurfaceHash == hash)
+        else if ((asked ?? QuestionNow)?.Local is { } question)
         {
-            Add("Lift", local.LiftNewtons, "N", "local");
-            Add("Drag", local.TotalDragNewtons, "N", "local");
-            Add("Takeoff", local.TakeoffKnots, "kn", "local");
+            // The figures of the question that the act stood on, which a solve of hours can outlive.
+            var local = answered is { } now && now.Question == question ? now.Value : localEvalCache.GetValueOrDefault(question);
+            if (local?.SurfaceHash == hash) metrics.AddRange(LocalNumbers(local!));
+            else if (verdictRun?.Question == question) numbersFollow = verdictRun;
         }
         string cleanPrompt = WorkbenchAuditLogStore.ScrubSensitiveText(prompt);
         string cleanSummary = WorkbenchAuditLogStore.ScrubSensitiveText(summary);
@@ -274,7 +271,11 @@ public sealed partial class StudioWorkspaceView
             selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? session.CurrentAcceptedId, hash,
             report?.FeasibleCount, report?.EvaluationsRun, council?.Seats.Select(s => $"{s.ProviderKind} · {s.ModelId}").ToArray(),
             cleanVetoes, cleanRepairs, metrics);
-        try { UpdateSessionBadge(session.AppendStudioDecision(decision)); }
+        try
+        {
+            UpdateSessionBadge(session.AppendStudioDecision(decision));
+            if (numbersFollow is not null) _ = AddNumbersToDecisionAsync(numbersFollow, session, decision.DecisionId);
+        }
         catch (ContractError) { OnStatusReported?.Invoke(new StatusReport("Decision could not be saved in this project.", ReportKind.Warning)); }
         var entry = controller.RecordAudit("studio", action, outcome, cleanSummary, durationMs: elapsed,
             promptOrCommand: cleanPrompt, findings: cleanVetoes, metrics: metrics, persistInProjectSession: true);

@@ -201,8 +201,9 @@ internal static class ExplainAndScorecardTests
             var goals = Goals("target_area: ~ 700 cm2 soft(0.9) @stated;", "takeoff_speed: <= 10 kn high @stated;");
             var at = Wing("r1") with { TakeoffSpeedKnots = 10.0 };
             var report = RevisionGoalScorecard.Compare(goals, [at, at with { RevisionLabel = "r2", TakeoffSpeedKnots = 11.7 }]);
-            Equal("<= 10.0 kn | 10.0 kn Met | 11.7 kn Gap", Shown(report, "takeoff_kn"));
-            Equal("Takeoff speed estimate (assumes a lift coefficient of 0.88, the same for every wing: this row compares area and load only)", report.Rows.Single(r => r.MetricId == "takeoff_kn").Label);
+            Equal("<= 10.0 kn | 10.0 kn TightMargin | 11.7 kn Gap", Shown(report, "takeoff_kn"));
+            Equal("Lowest speed (load 834 N)", report.Rows.Single(r => r.MetricId == "takeoff_kn").Label);
+            Equal(true, report.MandatoryNotices.Contains("The lowest speed is computed: from there the wing carries the load inside every limit of the lift method. Stall is not modelled; the real lowest speed may be higher."), string.Join(" / ", report.MandatoryNotices));
         });
 
         Check("TvR2_Taper_IsScoredOnlyAgainstTheBrief_AndAnInventedTargetDoesNotRank", () =>
@@ -224,6 +225,44 @@ internal static class ExplainAndScorecardTests
         {
             var report = RevisionGoalScorecard.Compare(new RevisionGoalTargets("Active Studio brief"), [Wing("r1"), Wing("r2")]);
             Equal(true, report.PlainEnglishSummary.StartsWith("Compared r1 vs r2 against Active Studio brief: No revision is ranked, because no row has a stated target.", StringComparison.Ordinal), report.PlainEnglishSummary);
+        });
+
+        // ST r6, Ruling 438 AW-05: a target that Workbench inferred or set is shown, and it judges nothing.
+        Check("StR6_Scorecard_AnInferredTargetIsShownAndJudgesNothing", () =>
+        {
+            var goals = Goals("max_span: <= 900 mm soft(0.85) @inferred(\"from the discipline\");\n    taper: ~ 0.40 soft(0.85) @inferred;", "takeoff_speed: <= 10 kn high @inferred(\"from the wind\"); top_speed: >= 25 kn high @inferred(\"from the wind\");");
+            var report = RevisionGoalScorecard.Compare(goals, [Wing("r1") with { TakeoffSpeedKnots = 9.0, CavitationVCritKnots = 20.0 }]);
+            Equal("<= 900 mm (inferred) | 840 mm Informational", Shown(report, "span"));
+            Equal("~ 0.40 (+/-6%) (inferred) | 0.40 Informational", Shown(report, "taper"));
+            Equal("<= 10.0 kn (inferred) | 9.0 kn Informational", Shown(report, "takeoff_kn"));
+            Equal(">= 25.0 kn (inferred) | 20.0 kn Informational", Shown(report, "vcrit_kn"));
+            Equal("", Top(report));
+        });
+
+        Check("StR6_Scorecard_TheEndsOfAStatedSpeedRangeJudge", () =>
+        {
+            var goals = RevisionGoalTargets.FromFoilReq2(StudioBriefExtractor.ExtractFromPlainText("90 kg rider, 10 to 20 kn").Document);
+            var report = RevisionGoalScorecard.Compare(goals, [Wing("r1") with { TakeoffSpeedKnots = 10.4, CavitationVCritKnots = 24.0 }]);
+            Equal("<= 10.0 kn | 10.4 kn Gap", Shown(report, "takeoff_kn"));
+            Equal(">= 20.0 kn | 24.0 kn Met", Shown(report, "vcrit_kn"));
+        });
+
+        Check("StR6_Scorecard_TheAreaIsJudgedAgainstTheStatedRange", () =>
+        {
+            string Area(string brief, double cm2) => Shown(RevisionGoalScorecard.Compare(
+                RevisionGoalTargets.FromFoilReq2(StudioBriefExtractor.ExtractFromPlainText(brief).Document), [Wing("r1") with { AreaCm2 = cm2 }]), "area");
+            // 880 is inside the stated range and 10 % from its middle.
+            Equal("700 .. 900 cm2 | 880.0 cm2 Met", Area("90 kg rider, area between 700 and 900 cm2", 880));
+            Equal("700 .. 900 cm2 | 960.0 cm2 Gap", Area("90 kg rider, area between 700 and 900 cm2", 960));
+            // A limit is no middle: a smaller wing keeps it.
+            Equal("<= 900 cm2 | 700.0 cm2 Met", Area("90 kg rider, area at most 900 cm2", 700));
+        });
+
+        Check("StR6_Scorecard_NobodysPitchLimitJudgesNothing", () =>
+        {
+            foreach (var goals in new[] { Goals("target_area: ~ 700 cm2 soft(0.9) @stated;"), RevisionGoalTargets.FromGoalState(
+                DisciplinePresets.BuildGoalState("st-r6", null, null, DisciplinePresets.ResolvePurpose("surf"), DisciplinePresets.DefaultSoftTargets(DisciplinePresets.ResolvePurpose("surf").Preset))) })
+                Equal("No target stated | -0.200 Informational", Shown(RevisionGoalScorecard.Compare(goals, [Wing("r1") with { PitchMomentCm = -0.2 }]), "pitch_cm"));
         });
 
         Check("TvR2_SparDeflection_WithoutAStatedLimit_IsNotMet", () =>

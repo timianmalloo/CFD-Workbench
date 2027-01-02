@@ -638,8 +638,14 @@ public static partial class LiveGpuStudioDesktopTests
         return task.GetAwaiter().GetResult();
     }
 
-    private static void WaitIdle(WorkbenchController controller, Window window) =>
+    /// <summary>A Studio has more to end than the controller: a command, its verdict, and the preview that follows it.</summary>
+    private static void WaitIdle(WorkbenchController controller, Window window)
+    {
         PropertiesViewTests.WaitIdle(controller, window);
+        if (window.Content is not StudioWorkspaceView studio) return;
+        StudioDesktopTests.WaitIdle(controller, studio);
+        PropertiesViewTests.WaitIdle(controller, window);
+    }
 
     private sealed class DisposeTrackingLiveSimulator(ILiveGpuFlowSimulator inner, Action onDispose) : ILiveGpuFlowSimulator
     {

@@ -175,6 +175,49 @@ internal static class Wave6GrillerAndProjectExtTests
             Equal(7.8, fromReq.GearMassKg);
         });
 
+        Check("Wave6_InfeasibleParameterGriller_ATypedBrief_SendsItsFlagsAndTheChangesOnly", () =>
+        {
+            const string dsl = """
+                foilreq "2.0" {
+                  brief { discipline: wingfoil-surf; skill: advanced; }
+                  rider { mass: 91 kg @stated; }
+                  water { kind: salt @stated; temp: 22 C @stated; }
+                  envelope { max_span: <= 951 mm hard @stated; }
+                }
+                """;
+            var parsed = FoilReq2Parser.Parse(dsl);
+            Equal(true, parsed.IsValid, parsed.ErrorMessage ?? "");
+            var typed = new StudioWingBriefArgs(SpeedsKn: [16, 17.5], FuselageMm: 640);
+            var standing = WingBriefCompiler.Compile(new WingBriefRequest("surf", null, 91, null, [16, 17.5], MaxSpanM: 0.951) { StatedSpeedsKn = [16, 17.5] });
+            var input = InfeasibleParameterGriller.FromFoilReq2(TypedBrief.Over(parsed.Document!, typed), ["cavitation at top speed"], standing: standing, typed: typed);
+            Equal(16.0, input.TakeoffSpeedKnots);
+            Equal(17.5, input.TopSpeedKnots);
+            Equal(Math.Round(standing.TargetAreaM2 * 1e4, 1), input.TargetAreaCm2!.Value);
+            Equal(true, input.NotStated.Contains(nameof(InfeasibleGrillInput.TargetAreaCm2)) && !input.NotStated.Contains(nameof(InfeasibleGrillInput.MaxSpanMm)), string.Join(",", input.NotStated));
+            foreach (var q in InfeasibleParameterGriller.BuildPlan(input).Questions)
+                Equal(q.Parameter != InfeasibleParameterKind.MaxSpanMm, q.CurrentValueText.Contains("Workbench default", StringComparison.Ordinal), q.CurrentValueText);
+
+            StudioWingBriefArgs Sent(params InfeasibleGrillChoice[] choices)
+            {
+                var answer = InfeasibleParameterGriller.CompileAdjustment(input, choices);
+                var command = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse(answer.WingSlashCommand).Command!;
+                Equal(System.Text.Json.JsonSerializer.Serialize(answer.RevisedRequest.Typed), System.Text.Json.JsonSerializer.Serialize(command.Brief), "the command in the record gives the flags that were run");
+                return command.Brief!;
+            }
+            var same = Sent();
+            Equal("16,17.5", string.Join(",", same.SpeedsKn!));
+            Equal(true, same is { FuselageMm: 640, MassKg: null, LoadN: null, MaxSpanM: null, TargetAreaM2: null, DepthM: null, Taper: null, Discipline: null }, "nothing that nobody typed: " + same);
+            var faster = Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.TopSpeedKnots, 20), new("a", InfeasibleParameterKind.TargetAreaCm2, 800));
+            Equal("16,20", string.Join(",", faster.SpeedsKn!));
+            Equal(true, Math.Abs(faster.TargetAreaM2!.Value - 0.08) < 1e-9);
+            // What the person accepts is what is sent, beside the usual sizes too.
+            foreach (double span in new[] { 1700.0, 300.0 }) Equal(span / 1000, Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.MaxSpanMm, span)).MaxSpanM!.Value);
+            Equal(0.3, Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.TargetAreaCm2, 3000)).TargetAreaM2!.Value);
+            var other = InfeasibleParameterGriller.CompileAdjustment(input, [], "max span 1700 mm");
+            Equal(true, other.RevisedRequest.MaxSpanM == 1.7 && other.SummaryLine.Contains("1700 mm", StringComparison.Ordinal), other.SummaryLine + " | " + other.WingSlashCommand);
+            Equal("15,17.5", string.Join(",", Sent(new InfeasibleGrillChoice("q", InfeasibleParameterKind.TakeoffSpeedKnots, 15)).SpeedsKn!));
+        });
+
         Check("Wave8_InfeasibleParameterGriller_NoSelfContradictory950Cm2Loop_JointSpanArAndRoundTrippedLevers", () =>
         {
             // Exact reproduction of 2026-12-28 smoke-test sequences 3–8 (workbench-audit.jsonl):

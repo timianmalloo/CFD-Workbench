@@ -56,6 +56,7 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
+        Check("Studio_Orchestrator_ByokLoopbackWithholdsAFlaggedDragWithoutItsWords", OrchestratorByokFlaggedDragKeepsItsWords);
         Check("Studio_Numerals_ARankOfOurOwnTextSupportsNoNumber", RankIsNoEvidence);
         Check("Studio_Orchestrator_ByokLoopbackTakesListMarksOut_AndChecksWhatItShows", OrchestratorByokListMarks);
         Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
@@ -489,6 +490,12 @@ internal static class StudioAnalysisTests
             var together = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1", beside);
             Equal(beside.GlideLd, together.LocalGlideLd, "the same point is compared");
             Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 11.7 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
+            // The verdict itself stands for a point of the same speed and angle only when its water and its depth are the same too.
+            Equal(beside.GlideLd, StudioOrchestrator.BuildNarrativeInput(beside, flow, FoilReq(), "r1").LocalGlideLd, "its own water and depth are compared");
+            var cold = WaterTable.At(4, 0);
+            foreach (var (name, other) in new[] { ("depth", flow.Provenance with { DepthRefMeters = 1.9 }), ("no depth", flow.Provenance with { DepthRefMeters = null }),
+                ("water", flow.Provenance with { WaterRhoKgPerM3 = cold.Rho, WaterPvPa = cold.Pv }), ("temperature", flow.Provenance with { WaterPvPa = cold.Pv }) })
+                Equal(null, StudioOrchestrator.BuildNarrativeInput(beside, flow with { Provenance = other }, FoilReq(), "r1").LocalGlideLd, "another " + name + " is not compared");
             var fast = flow with { Provenance = flow.Provenance with { SpeedMps = 25 * DisciplinePresets.KnotsToMps } };
             Equal(flow.MinVCritKnots, StudioOrchestrator.BuildNarrativeInput(local, fast, FoilReq(), "r1").CfdVCritKnots, "a run at the ceiling speed answers for it");
         }
@@ -1094,7 +1101,7 @@ internal static class StudioAnalysisTests
         Must(local.GlideLd is > 5.0 and < 60.0, "viscous wing L/D populated");
         Must(local.MinCp is < 0, "local panel MinCp populated");
         Must(local.VCritKnots is > 15.0 and < 80.0, "local cavitation inception V_crit populated when depth is set");
-        Must(local.TakeoffKnots is > 5.0 and < 25.0, "local takeoff speed populated when rider mass is set");
+        Must(local.TakeoffKnots is null, "an estimate at a point gives no second lowest speed (Ruling 438): the verdict takes it from WingLowestSpeed");
 
         // Honest unavailability when depth and rider mass are omitted.
         var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", LocalSpeed, 3.0, Rho));
@@ -1129,10 +1136,10 @@ internal static class StudioAnalysisTests
             var input = StudioOrchestrator.BuildNarrativeInput(baseline, flow, FoilReq(), "r1", ceilingLocal);
             Must(input.LocalGlideLd is not null && input.CfdGlideLd is not null, "both local and CFD L/D passed to narrative");
             Must(input.LocalVCritKnots is not null && input.CfdVCritKnots is not null, "both local and CFD V_crit passed to narrative");
-            Must(input.LocalTakeoffKnots is not null, "local takeoff passed to narrative");
+            Must(StudioOrchestrator.BuildNarrativeInput(baseline with { TakeoffKnots = 9.5 }, flow, FoilReq(), "r1", ceilingLocal).LocalTakeoffKnots == 9.5, "the lowest speed is passed to the narrative");
 
             var narrative = StudioNarrativeBuilder.BuildNarrative(input);
-            var cavRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation ceiling");
+            var cavRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Cavitation screen");
             var ldRow = narrative.GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
             Must(cavRow.LocalValueDisplay is not null && cavRow.CfdValueDisplay is not null && cavRow.DiscrepancyDisplay is not null,
                 "cavitation row reports local, CFD, and explicit discrepancy side by side");
@@ -1224,7 +1231,7 @@ internal static class StudioAnalysisTests
 
     private static (StudioNarrativeInput Input, IReadOnlyList<StudioGroundedFact> Ledger) GroundedInputs()
     {
-        var local = Local();
+        var local = Local() with { TakeoffKnots = 9.5 };   // a third target is met, so no other value of the text holds the count
         var input = StudioOrchestrator.BuildNarrativeInput(local, null, FoilReq(), "r1");
         return (input, StudioOrchestrator.BuildLedger(local, null, null));
     }
@@ -1317,10 +1324,43 @@ internal static class StudioAnalysisTests
         Must(StudioOrchestrator.FindUngroundedNumerals("The tip has 57 mm.", [], $"It has 5{counts.MetWords}7 mm.", counts).Count == 1, "the texts on both sides of a count do not become one new number");
     }
 
+    /// <summary>
+    /// Ruling 425: a drag above the checked range stands in the ledger, so its number has support. It is shown only in one sentence with
+    /// "computed, not validated", and never beside a word that claims a check of it. The ledger names it, so the check starts there.
+    /// </summary>
+    private static void OrchestratorByokFlaggedDragKeepsItsWords()
+    {
+        var (local, drag) = StudioLocalPointTests.FlaggedVerdict();
+        var input = StudioOrchestrator.BuildNarrativeInput(local, null, StudioLocalPointTests.Brief(), "r1");
+        var ledger = StudioOrchestrator.BuildLedger(local, null, null);
+        string newtons = drag.ToString("0.0", CultureInfo.InvariantCulture), whole = drag.ToString("0", CultureInfo.InvariantCulture);
+        string[] refused =
+        [
+            $"The front wing has {newtons} N of drag at 20 kn.",
+            $"At 20 kn its drag is only {newtons} N, which the checked data confirms.",
+            $"At 20 kn its drag is {newtons} N, computed, not validated, and the checked data confirms it.",
+            $"At 20 kn its drag is {newtons} N, computed, not validated. A measurement verifies this.",
+            $"At 20 kn the drag is about {whole} newtons. It is computed, not validated.",
+        ];
+        string[] shown = ["The wing runs at 13.5 kn inside your range."];
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. refused.Concat(shown).Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
+        var wrong = new List<string>();
+        foreach (string text in refused)
+            if (RunConsented(rig.Orchestrator, input, ledger) is not { Mode: "withheld" } reply || reply.Text != reply.Grounded.FullPlainText) wrong.Add("shown: " + text);
+        foreach (string text in shown)
+            if (RunConsented(rig.Orchestrator, input, ledger) is { Mode: not "assistant" } reply) wrong.Add($"{reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.CopyViolation} {reply.ErrorCode}: {text}");
+        Must(wrong.Count == 0, "a flagged drag and its words: " + string.Join("; ", wrong));
+        // Each sentence is refused by this rule itself. The assistant's own lint refuses "validated" in any sentence, so today it withholds the cleared words too.
+        string[] passed = [.. refused.Where(t => StudioOrchestrator.FlaggedWithoutWords(t, ledger) is null)];
+        Must(passed.Length == 0, "the rule lets through: " + string.Join("; ", passed));
+        Must(StudioOrchestrator.FlaggedWithoutWords($"At 20 kn its drag is {newtons} N, computed, not validated.", ledger) is null && StudioOrchestrator.FlaggedWithoutWords(input.LocalWords!.Flagged!, ledger) is null, "the cleared words stand");
+        Must(StudioOrchestrator.FlaggedWithoutWords($"The drag is {drag / 9.80665:0.00} kg at 20 kn.", ledger) is not null && StudioOrchestrator.FlaggedWithoutWords($"The drag is {newtons} N.", []) is null, "in kilograms too, and nothing without a flagged fact");
+    }
+
     /// <summary>V-26: the ranks of our own list of next actions are positions, so they support no number in the reply.</summary>
     private static void RankIsNoEvidence()
     {
-        string ours = StudioNarrativeBuilder.BuildNarrative(GroundedInputs().Input).FullPlainText;
+        string ours = StudioNarrativeBuilder.BuildNarrative(GroundedInputs().Input with { TipDeflectionPercentSemispan1g = 2.5 }).FullPlainText;   // a soft tip gives a second action
         // The number and the title of each action, as our text writes them; the rest of the line can hold the same number as a value.
         var ranked = Regex.Matches(ours, @"(?m)^(\d{1,2})\. [^\[\r\n]*").ToArray();
         var wrong = ranked.Where(m => !StudioOrchestrator.FindUngroundedNumerals($"About {m.Groups[1].Value} strips separate near the tip.", [], m.Value).SequenceEqual([m.Groups[1].Value]))

@@ -65,7 +65,7 @@ internal static class SolverSetupServiceTests
             var fakeSurvey = new HostSurveyFact("sv-1", t0, SetupOs.Windows, "Windows 11", 26100, SetupArch.X64,
                 200_000_000_000L, false, true, true, true, 2, [], [], "Lenovo", false, false, 40);
             var probe = new StubSurveyProbe(fakeSurvey);
-            var service = new SolverSetupService(dir, probe);
+            var service = new SolverSetupService(dir, probe, registrationNow: _ => new RegistrationNow(true, "{11111111-1111-1111-1111-111111111111}"));
 
             // Before survey: status strip reads "Solver: not set up".
             var initialVm = service.Project(hasApiKey: false);
@@ -88,11 +88,11 @@ internal static class SolverSetupServiceTests
             service.RecordBackendCheck(new BackendCheckFact(
                 "bc-id", t0.AddSeconds(10), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
                 "id-hash-1", true, BackendCheckKind.Identify, true, route.ExpectedBuildId, "Disallowing",
-                null, null, null, true, 300, null));
+                null, null, null, true, 300, null, "{11111111-1111-1111-1111-111111111111}"));
             service.RecordBackendCheck(new BackendCheckFact(
                 "bc-sm", t0.AddSeconds(15), route.Id, "OpenFOAM", "v2512", "wsl://" + RouteCatalogue.WslDistroName,
                 "id-hash-1", true, BackendCheckKind.Smoke, true, route.ExpectedBuildId, "Disallowing",
-                "courant_mean", 0.222158, 1e-3, true, 4100, null));
+                "courant_mean", 0.222158, 1e-3, true, 4100, null, "{11111111-1111-1111-1111-111111111111}"));
 
             var readyVm = service.Project(route.Id, hasApiKey: false);
             Equal(SetupScreenKind.Ready, readyVm.Screen);
@@ -294,11 +294,11 @@ internal static class SolverSetupServiceTests
 
     private sealed class StubSurveyProbe(HostSurveyFact fact) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(fact);
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(fact);
     }
 
     private sealed class WorldSurveyProbe(SetupStubWorld world) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(world.Survey());
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken, IProgress<SetupWait?>? watcher = null) => Task.FromResult(world.Survey());
     }
 }
