@@ -68,7 +68,7 @@ public partial class ResultsWorkspaceView : UserControl
     public double SliceEta => sliceEta;
 
     internal bool IsMeasuringTipShapes => shapeWork.IsWorking;
-    internal Task TipShapeWork => shapeWork.WorkTask;
+    internal TipShapeWorkHandle TipShapeWork => shapeWork.WorkTask;
     internal void StopPendingShapeWork() => shapeWork.Forget();
 
     public ResultsWorkspaceView()
@@ -524,9 +524,10 @@ public partial class ResultsWorkspaceView : UserControl
         if (controller?.Inspection is null || workspace is null) return;
         var session = controller.ActiveSession;
         var updatedSamples = workspace.Samples.ToArray();
-        UnifiedResultSample? shownUpdated = null;
+        UnifiedResultSample? shownUpdated = null, diffBaseUpdated = null;
         bool anyChanged = false;
         string? shownRunId = ActiveReplay is { } r && r.CurrentIndex < r.Frames.Count ? r.Frames[r.CurrentIndex].RunId : selectedSampleId;
+        string? diffBaseRunId = ActiveDifference is { Available: true } ? ActiveDifference.BaseRunId : null;
         for (int i = 0; i < updatedSamples.Length; i++)
         {
             var existing = updatedSamples[i];
@@ -534,6 +535,7 @@ public partial class ResultsWorkspaceView : UserControl
             updatedSamples[i] = ResultsService.WithShape(existing, stored, shapeWork.Lookup(stored.Run, session));
             anyChanged = true;
             if (string.Equals(existing.RunId, shownRunId, StringComparison.Ordinal)) shownUpdated = updatedSamples[i];
+            if (string.Equals(existing.RunId, diffBaseRunId, StringComparison.Ordinal)) diffBaseUpdated = updatedSamples[i];
         }
         if (!anyChanged) return;
         workspace = workspace with { Samples = updatedSamples };
@@ -546,10 +548,19 @@ public partial class ResultsWorkspaceView : UserControl
             SamplePicker.SelectedIndex = sel; DiffBasePicker.SelectedIndex = db; DiffTargetPicker.SelectedIndex = dt;
         }
         finally { syncing = false; }
-        if (shownUpdated is not null && !(FieldCanvas.HasDifferenceOverlay && ActiveDifference is { Available: true }))
+        if (diffBaseUpdated is not null && ActiveDifference is { Available: true, Provenance: { } diffProv })
+            ActiveDifference = ActiveDifference with { Provenance = diffProv with { EvidenceLabel = diffBaseUpdated.EvidenceLabel } };
+        if (FieldCanvas.HasDifferenceOverlay && ActiveDifference is { Available: true, Provenance: { } shownDiffProv })
+        {
+            if (diffBaseUpdated is not null)
+                ProvEvidenceLabelText.Text = $"Evidence: {shownDiffProv.EvidenceLabel}";
+        }
+        else if (shownUpdated is not null)
+        {
             ProvEvidenceLabelText.Text = activePreset != FlowVisualizationPreset.Custom && activeFlowBundle is not null
                 ? $"Evidence: {PresetEvidenceLabel(activeFlowBundle, shownUpdated.RunId, session)}"
                 : $"Evidence: {shownUpdated.EvidenceLabel}";
+        }
     }
 
     private void RenderLiftDragChart()

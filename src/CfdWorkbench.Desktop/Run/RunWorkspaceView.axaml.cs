@@ -70,7 +70,7 @@ public partial class RunWorkspaceView : UserControl
     public string? SelectedRunId => selectedRunId;
 
     internal bool IsMeasuringTipShapes => shapeWork.IsWorking;
-    internal Task TipShapeWork => shapeWork.WorkTask;
+    internal TipShapeWorkHandle TipShapeWork => shapeWork.WorkTask;
     internal void StopPendingShapeWork() => shapeWork.Forget();
 
     /// <summary>The case Run starts; a Retry keeps the selected run's own.</summary>

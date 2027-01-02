@@ -274,11 +274,10 @@ public sealed class CfdCasePipelineService
         }
     }
 
-    private async Task<SubstrateProcessResult> StepAsync(string name, SubstrateStepRequest request, CancellationToken ct)
+    private Task<SubstrateProcessResult> StepAsync(string name, SubstrateStepRequest request, CancellationToken ct)
     {
         (lastStep, scanAfterLastStep) = (name, null);
-        using var _ = WingShapeDeviation.TrackActiveSolve();
-        return await substrate.ExecuteStepAsync(request, ct).ConfigureAwait(false);
+        return substrate.ExecuteStepAsync(request, ct);
     }
 
     private async Task<CfdPipelineOutcome> ExecuteRunAsync(

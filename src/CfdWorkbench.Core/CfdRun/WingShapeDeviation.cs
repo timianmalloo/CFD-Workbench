@@ -55,35 +55,16 @@ public static class WingShapeDeviation
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Foil, double FirstLayer, StructuredWingMesh.Options Options), CfdShapeDeviation> measured = new();
     private static readonly SemaphoreSlim measureGate = new(1, 1);
     private static int measures;
-    private static int activeSolves;
     private const int KeptMeasures = 32;
+
+    /// <summary>
+    /// Background tip measurement always takes at most a quarter of the processors (at least one), solve or not,
+    /// so a measurement that began before a solve cannot starve a CFD solve that starts beside it (FR-366).
+    /// </summary>
+    private const int MaxParallelismDivisor = 4;
 
     /// <summary>How often a wall was worked out in this process, for a check.</summary>
     internal static int Measures => Volatile.Read(ref measures);
-
-    /// <summary>True while a CFD solve of ours is running; tip measurement caps its Parallel.For to at most a quarter of the processors.</summary>
-    public static bool SolveRunning => Volatile.Read(ref activeSolves) > 0;
-
-    /// <summary>Marks one running solve of ours for the lifetime of the returned scope.</summary>
-    public static IDisposable TrackActiveSolve()
-    {
-        Interlocked.Increment(ref activeSolves);
-        return new ActiveSolveScope();
-    }
-
-    private sealed class ActiveSolveScope : IDisposable
-    {
-        private int disposed;
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref disposed, 1) == 0)
-                Interlocked.Decrement(ref activeSolves);
-        }
-    }
-
-    /// <summary>Degree of parallelism for <see cref="Between"/>: at most a quarter of the processors while a solve runs, unbounded otherwise.</summary>
-    public static int MaxParallelismFor(int processorCount, bool solveRunning) =>
-        solveRunning ? Math.Max(1, processorCount / 4) : -1;
 
     public static CfdShapeDeviation Measure(byte[] source, double firstLayerHeightMeters, StructuredWingMesh.Options? options = null, CancellationToken cancellation = default)
     {
@@ -198,7 +179,7 @@ public static class WingShapeDeviation
             {
                 var net = from[n];
                 var row = new (double Distance, int At)[net.Rows.Length][];
-                Parallel.For(0, net.Rows.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = MaxParallelismFor(Environment.ProcessorCount, SolveRunning) }, r => row[r] = [.. net.Rows[r].Select((p, i) => (to.Distance(p), i))]);
+                Parallel.For(0, net.Rows.Length, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / MaxParallelismDivisor) }, r => row[r] = [.. net.Rows[r].Select((p, i) => (to.Distance(p), i))]);
                 // A gap under the resolution is the facets' own. Of a level place its first sample stands for all.
                 bool Peak(int r, int i)
                 {

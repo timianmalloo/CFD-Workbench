@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis.CfdRun;
@@ -24,6 +25,43 @@ internal sealed record CfdRunShapeQuestion(AuthoringSession Session, string Runs
 }
 
 /// <summary>
+/// Handle to a <see cref="CfdRunShapeWork"/> batch: supports polling <see cref="IsCompleted"/> and <c>await</c>,
+/// while guarding against a synchronous wait on <see cref="Dispatcher.UIThread"/> that would deadlock because completion posts back to the dispatcher.
+/// </summary>
+internal readonly struct TipShapeWorkHandle(Task task)
+{
+    private Task Pending => task ?? Task.CompletedTask;
+
+    public bool IsCompleted => Pending.IsCompleted;
+
+    public void Wait()
+    {
+        GuardNotBlockingUiThread(Pending);
+        Pending.GetAwaiter().GetResult();
+    }
+
+    public Awaiter GetAwaiter() => new(Pending);
+
+    private static void GuardNotBlockingUiThread(Task pending)
+    {
+        if (!pending.IsCompleted && Dispatcher.UIThread.CheckAccess())
+            throw new InvalidOperationException("Cannot synchronously wait on TipShapeWork from the UI thread; batch completion posts to Dispatcher.UIThread.");
+    }
+
+    internal readonly struct Awaiter(Task task) : ICriticalNotifyCompletion
+    {
+        public bool IsCompleted => task.IsCompleted;
+        public void OnCompleted(Action continuation) => task.GetAwaiter().OnCompleted(continuation);
+        public void UnsafeOnCompleted(Action continuation) => task.GetAwaiter().UnsafeOnCompleted(continuation);
+        public void GetResult()
+        {
+            GuardNotBlockingUiThread(task);
+            task.GetAwaiter().GetResult();
+        }
+    }
+}
+
+/// <summary>
 /// Coordinates off-UI tip-deviation updates for one view (Run or Results) through <see cref="CfdRunShape.MeasureAsync"/>'s
 /// shared process-wide single-flight queue, dropping stale results and logging failures only after verifying the question still stands.
 /// </summary>
@@ -41,7 +79,7 @@ internal sealed class CfdRunShapeWork
     private readonly Dictionary<CfdRunShapeKey, string> failed = new();
 
     internal bool IsWorking => activeRun is not null;
-    internal Task WorkTask => activeRun?.Ended.Task ?? Task.CompletedTask;
+    internal TipShapeWorkHandle WorkTask => new(activeRun?.Ended.Task ?? Task.CompletedTask);
 
     public CfdRunShapeQuestion? Prepare(AuthoringSession? session, IReadOnlyList<StoredCfdRun> runs)
     {

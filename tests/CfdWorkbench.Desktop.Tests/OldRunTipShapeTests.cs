@@ -264,6 +264,11 @@ public static class OldRunTipShapeTests
             // While gate holds mesh A, neither Results nor the sync worker may start a second concurrent measurement.
             Require(Volatile.Read(ref maxActive) == 1 && counts.GetValueOrDefault(Hex64('a')) == 1 && !syncWorker.IsCompleted,
                 $"Expected 1 active measurement while gated, got maxActive={maxActive}, meshA={counts.GetValueOrDefault(Hex64('a'))}, syncDone={syncWorker.IsCompleted}.");
+            // Synchronous UI-thread wait on TipShapeWork would deadlock because completion posts to Dispatcher.UIThread.
+            bool waitBlocked = false, awaiterBlocked = false;
+            try { runView.TipShapeWork.Wait(); } catch (InvalidOperationException) { waitBlocked = true; }
+            try { runView.TipShapeWork.GetAwaiter().GetResult(); } catch (InvalidOperationException) { awaiterBlocked = true; }
+            Require(waitBlocked && awaiterBlocked, "Synchronous UI-thread wait on incomplete TipShapeWork must fail fast instead of deadlocking.");
 
             gate.Set();
             PumpUntil(() => !runView.IsMeasuringTipShapes && !resultsView.IsMeasuringTipShapes && syncWorker.IsCompleted,
@@ -282,21 +287,6 @@ public static class OldRunTipShapeTests
                 $"Results picker rows must clear measuring copy after arrival: {string.Join(" | ", pickerAfter)}");
             Require(!Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
                 $"Preset provenance must clear measuring copy after arrival, got '{Text(resultsView, "ProvEvidenceLabelText")}'.");
-
-            // While a solve of ours runs, WingShapeDeviation caps Parallel.For to at most a quarter of the processors.
-            Require(!WingShapeDeviation.SolveRunning, "No solve should be marked running initially.");
-            using (WingShapeDeviation.TrackActiveSolve())
-            {
-                Require(WingShapeDeviation.SolveRunning, "TrackActiveSolve must mark a solve as running.");
-                foreach (int cores in new[] { 1, 2, 4, 8, 12, 16 })
-                {
-                    int cap = WingShapeDeviation.MaxParallelismFor(cores, WingShapeDeviation.SolveRunning);
-                    Require(cap >= 1 && cap <= Math.Max(1, cores / 4),
-                        $"Expected quarter-core cap for {cores} processors, got {cap}.");
-                }
-            }
-            Require(!WingShapeDeviation.SolveRunning && WingShapeDeviation.MaxParallelismFor(16, false) == -1,
-                "Disposing TrackActiveSolve must restore unbounded parallelism.");
         }
         finally
         {
@@ -795,6 +785,8 @@ public static class OldRunTipShapeTests
             var canvas = Need<ResultsFieldCanvas>(resultsView, "FieldCanvas");
             Require(resultsView.ActiveDifference is { Available: true } && canvas.ActiveVariable == "ΔCp" && canvas.HasDifferenceOverlay,
                 $"Difference overlay should be active before arrival, got '{canvas.ActiveVariable}'.");
+            Require(Text(resultsView, "ProvEvidenceLabelText").Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
+                $"Difference provenance should show measuring before arrival, got '{Text(resultsView, "ProvEvidenceLabelText")}'.");
 
             // Release gate so the word arrives.
             gate.Set();
@@ -804,6 +796,12 @@ public static class OldRunTipShapeTests
                 $"Replay state was reset when tip word arrived: IsPlaying={resultsView.ActiveReplay?.IsPlaying}, RangeLocked={resultsView.ActiveReplay?.RangeLocked}, Index={resultsView.ActiveReplay?.CurrentIndex}.");
             Require(canvas.ActiveVariable == "ΔCp" && canvas.HasDifferenceOverlay,
                 $"Difference overlay was cleared when tip word arrived: ActiveVariable='{canvas.ActiveVariable}'.");
+            string diffEvidenceAfter = Text(resultsView, "ProvEvidenceLabelText");
+            Require(!diffEvidenceAfter.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)
+                    && diffEvidenceAfter.Contains(WingShapeCopy.ConvergedOnMeshedShape, StringComparison.Ordinal)
+                    && resultsView.ActiveDifference?.Provenance?.EvidenceLabel is { } provEv
+                    && !provEv.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal),
+                $"Difference provenance kept measuring after arrival: text='{diffEvidenceAfter}', prov='{resultsView.ActiveDifference?.Provenance?.EvidenceLabel}'.");
             string[] pickerAfter = [.. Need<ComboBox>(resultsView, "SamplePicker").ItemsSource!.Cast<string>()];
             Require(pickerAfter.All(row => !row.Contains(WingShapeCopy.Measuring, StringComparison.Ordinal)),
                 $"Picker rows still show measuring after arrival: {string.Join(" | ", pickerAfter)}");
