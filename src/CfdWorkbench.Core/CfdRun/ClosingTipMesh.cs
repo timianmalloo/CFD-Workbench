@@ -45,11 +45,28 @@ public static class ClosingTipMesh
 
     internal static StructuredWingMeshData Make(byte[] source, double firstLayerHeightMeters, DomainExtents domain, double wakeAngleDegrees, ClosingTipWork work)
     {
-        ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(domain);
-        double[] sizes = [firstLayerHeightMeters, domain.UpstreamChords, domain.DownstreamChords, domain.LateralHalfSpans, domain.VerticalChords];
+        double[] sizes = [domain.UpstreamChords, domain.DownstreamChords, domain.LateralHalfSpans, domain.VerticalChords];
         Guard.Require(sizes.All(v => double.IsFinite(v) && v > 0) && double.IsFinite(wakeAngleDegrees), "CFD-CASE-NONFINITE");
-        double firstCell = 2e3 * firstLayerHeightMeters;     // the height is that of the first cell's centre
+        var (wing, surface) = WallOf(source, firstLayerHeightMeters, work);
+        double firstCell = FirstCell(firstLayerHeightMeters);
+        var fronts = ClosingTipLayers.March(surface, firstCell, work);
+        var volume = ClosingTipVolume.Build(wing, surface, fronts, domain, wakeAngleDegrees, firstCell, work);
+        RequireNoInvertedCell(volume.Points, volume.Cells, wing.Half, work);
+        int[] beyond = Neighbours(volume, work);
+        ClosingTipFaces.Require(volume.Points, volume.Cells, beyond, work);
+        return Assemble(volume, beyond, surface, wing.Chord(wing.Half), firstCell, work);
+    }
+
+    /// <summary>The height of the first cell (mm); the product asks by the height of its centre (m).</summary>
+    private static double FirstCell(double firstLayerHeightMeters) => 2e3 * firstLayerHeightMeters;
+
+    /// <summary>The wall alone: the drawing with its rounded edges and the quads on it, or the refusal of a wing that gives none.</summary>
+    internal static (ClosingTipWing Wing, ClosingTipSurface Surface) WallOf(byte[] source, double firstLayerHeightMeters, ClosingTipWork work)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        Guard.Require(double.IsFinite(firstLayerHeightMeters) && firstLayerHeightMeters > 0, "CFD-CASE-NONFINITE");
+        double firstCell = FirstCell(firstLayerHeightMeters);
         if (!(ClosingTipLayers.Levels(firstCell) > 1)) throw Refused("its first cell is thicker than its wall layers");
         var wing = new ClosingTipWing(source, work.Cancellation);
         double tipChord = wing.Chord(wing.Half);
@@ -57,12 +74,7 @@ public static class ClosingTipMesh
         if (!(tipChord >= LeastTipChordMm)) throw Refused(string.Create(CultureInfo.InvariantCulture, $"it needs a tip chord of at least {LeastTipChordMm} mm"));
         var surface = ClosingTipSurface.Build(wing, firstCell, work);
         if (surface.FoldedQuads() is > 0 and int folded) throw Refused(string.Create(CultureInfo.InvariantCulture, $"{folded} cells of its surface mesh fold"));
-        var fronts = ClosingTipLayers.March(surface, firstCell, work);
-        var volume = ClosingTipVolume.Build(wing, surface, fronts, domain, wakeAngleDegrees, firstCell, work);
-        RequireNoInvertedCell(volume.Points, volume.Cells, wing.Half, work);
-        int[] beyond = Neighbours(volume, work);
-        ClosingTipFaces.Require(volume.Points, volume.Cells, beyond, work);
-        return Assemble(volume, beyond, surface, tipChord, firstCell, work);
+        return (wing, surface);
     }
 
     /// <summary>The one refusal of this mesher: the tip, and why.</summary>

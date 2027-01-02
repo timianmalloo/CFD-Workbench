@@ -52,9 +52,13 @@ summary: >-
 
 ## 2. Distance and rounding
 
-- **Red first**, `StructuredWingMeshTests.cs`, where the distance is checked today: the wall of slice 1 measures 0.0386 mm within 0.005 mm, at the trailing edge, both ways. Red: `Between` takes sections only.
-- A node moved by 0.3 mm at the tip is found and flagged. An old record without `EdgeRadiusMeters` keeps its content hash; a radius that is no finite positive number is refused by the store.
-- **Files:** `WingShapeDeviation.cs`, `CfdRunRecords.cs`, `AppRecordCodes.cs`.
+- **Red first**, `ClosingTipMeshTests.cs`: the wall of slice 1 measures 0.0386 mm within 0.005 mm, at the trailing edge, both ways. Red: `Between` takes sections only.
+- A node moved by 0.3 mm at the tip is found and flagged. An old record without `EdgeRadiusMeters` keeps its content hash, taken from the program before the field; a radius that is no
+  finite positive number is refused by the store, and so is a closing-tip wall without one.
+- **Built:** the wall goes in as three nets, one round the rim and one on each face, and each of their points has its own place on the wing. The measure, its regions and its version are
+  the ones of today. `MeasureClosingTip` runs in turn with every other measure through the one gate for memory (`InTurn`, FR-366), on a quarter of the processors. Nothing calls it yet.
+- `WingShapeDeviation.cs` stands on the text that joint 26 brings, so that the two join without a second gate.
+- **Files:** `WingShapeDeviation.cs`, `WingShapeDeviation.ClosingTip.cs`, `CfdRunRecords.cs`, `ClosingTipMesh.cs` (the wall by itself), `ClosingTipWork.cs`. No new code for the app's record.
 
 ## 3. A case of its own, started by name
 

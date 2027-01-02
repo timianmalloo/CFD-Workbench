@@ -3,15 +3,15 @@ using System.Globalization;
 namespace CfdWorkbench.Core.CfdRun;
 
 /// <summary>
-/// The work of one closing-tip mesh: its processors, and the looks for a cancel. Every loop over nodes, cells or cuts takes its parts through here, so a
+/// The work of one closing-tip mesh: its processors (all of them, unless it is told otherwise), and the looks for a cancel. Every loop over nodes, cells or cuts takes its parts through here, so a
 /// cancel is heard after one part of each processor at the most. <paramref name="looked"/> gets the number of each look, for a check that counts them.
 /// </summary>
-internal sealed class ClosingTipWork(CancellationToken cancellation = default, Action<int>? looked = null)
+internal sealed class ClosingTipWork(CancellationToken cancellation = default, Action<int>? looked = null, int? processors = null)
 {
     /// <summary>The nodes or cells of one part, and the cuts of one: a cut is a column of thousands of nodes.</summary>
     public const int Part = 16_384, Cuts = 2;
 
-    private readonly ParallelOptions options = new() { CancellationToken = cancellation, MaxDegreeOfParallelism = Environment.ProcessorCount };
+    private readonly ParallelOptions options = new() { CancellationToken = cancellation, MaxDegreeOfParallelism = processors ?? Environment.ProcessorCount };
     private int looks;
 
     public CancellationToken Cancellation => cancellation;

@@ -133,8 +133,10 @@ public sealed record CfdShapeRegion(string Region, double MaxMeters, double? Sha
 /// <summary>
 /// How far the meshed wall is from the drawn wing, by region (FR-200): a fact of the run, measured before it was meshed. The largest is read from
 /// the regions, and what follows from it is <see cref="WingShapeRule"/>'s. <paramref name="MeasureVersion"/>: <see cref="WingShapeDeviation.MeasureVersion"/>.
+/// <paramref name="EdgeRadiusMeters"/>: the radius with which the mesher rounds the sharp edges; null where it rounds none, and in every record before the field.
 /// </summary>
-public sealed record CfdShapeDeviation(string Mesher, int MesherRevision, bool TipAdapted, double? CapRatio, IReadOnlyList<CfdShapeRegion> Regions, int MeasureVersion);
+public sealed record CfdShapeDeviation(string Mesher, int MesherRevision, bool TipAdapted, double? CapRatio, IReadOnlyList<CfdShapeRegion> Regions, int MeasureVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? EdgeRadiusMeters = null);
 
 public sealed record CfdRunRecord(
     string RunId,
@@ -435,6 +437,8 @@ public static class CfdRunRecords
         {
             Guard.Require(Present(shape.Mesher, shape.Regions) && shape is { MesherRevision: > 0, MeasureVersion: > 0, Regions.Count: > 0 }, "DOC-SCHEMA");
             Guard.Require(shape.CapRatio is null or >= TipCapMath.MinCapRatio and <= TipCapMath.MaxCapRatio, "DOC-SCHEMA");
+            // A wall with rounded edges says by how much, and the closing-tip mesher has no other.
+            Guard.Require(shape.EdgeRadiusMeters is { } radius ? double.IsFinite(radius) && radius > 0 : shape.Mesher != WingShapeDeviation.ClosingTipMesher, "DOC-SCHEMA");
             // Every region once, the cap where the drawing has one: a missing region would hide what was largest there.
             var named = shape.Regions.Select(r => r?.Region).ToArray();
             Guard.Require(named.Length == named.Distinct().Count() && named.ToHashSet().SetEquals(WingShapeDeviation.Regions.Where(r => r != WingShapeDeviation.Cap || shape.CapRatio is not null)), "DOC-SCHEMA");

@@ -240,6 +240,67 @@ public class ClosingTipMeshTests
         }) Assert.ThrowsAny<OperationCanceledException>(stage);
     }
 
+    /// <summary>
+    /// The wall of the solved mesh stands 0.0386 mm off the drawing at the trailing edge, where the mesher rounds it by 0.04 mm: seen from the wall and
+    /// from the drawing. A node of the tip face that is moved by 0.3 mm is found, and the wing is then flagged.
+    /// </summary>
+    [Fact]
+    public void ClosingTip_TheWall_IsWithinItsRounding_AndAMovedNodeIsFound()
+    {
+        byte[] source = Wing("closing-sheared-ellipse");
+        var cancellation = TestContext.Current.CancellationToken;
+        var (wing, surface) = ClosingTipMesh.WallOf(source, SolvedCellMeters, new ClosingTipWork(cancellation));
+        foreach (bool fromWall in new[] { true, false })
+        {
+            var oneWay = WingShapeDeviation.OfClosingTip(source, wing, surface, cancellation, fromWall, !fromWall);
+            var edge = oneWay.Regions.Single(r => r.Region == WingShapeDeviation.TrailingEdge);
+            string seen = FormattableString.Invariant($"from the {(fromWall ? "wall" : "drawing")}: {string.Join(", ", oneWay.Regions.Select(r => FormattableString.Invariant($"{r.Region} {r.MaxMeters * 1e3:0.0000} mm at {r.Eta:0.0000}/{r.ChordFraction:0.000}")))}");
+            Assert.True(Math.Abs(edge.MaxMeters - 3.86e-5) < 5e-6 && edge.ChordFraction > 0.99, seen);
+            Assert.True(Math.Abs(WingShapeRule.Worst(oneWay)!.MaxMeters - 3.86e-5) < 5e-6 && !WingShapeRule.Flagged(oneWay), seen);
+        }
+
+        var whole = WingShapeDeviation.MeasureClosingTip(source, SolvedCellMeters, cancellation);
+        Assert.Equal((WingShapeDeviation.ClosingTipMesher, ClosingTipMesh.Revision, false, null, WingShapeDeviation.MeasureVersion, 4e-5),
+            (whole.Mesher, whole.MesherRevision, whole.TipAdapted, whole.CapRatio, whole.MeasureVersion, whole.EdgeRadiusMeters));
+        int measures = WingShapeDeviation.Measures;
+        Assert.Same(whole, WingShapeDeviation.MeasureClosingTip(source, SolvedCellMeters, cancellation));
+        Assert.Equal(measures, WingShapeDeviation.Measures);
+
+        surface.Points[surface.Band(surface.Side + surface.Chordwise / 2, ClosingTipSurface.AcrossRim / 2)] += new MeshVector(0, 0.3, 0);
+        var moved = WingShapeDeviation.OfClosingTip(source, wing, surface, cancellation, fromDrawing: false);
+        var worst = WingShapeRule.Worst(moved)!;
+        Assert.True(WingShapeRule.Flagged(moved) && Math.Abs(worst.MaxMeters - 3e-4) < 1e-6 && worst.Eta == 1, FormattableString.Invariant($"{worst.Region} {worst.MaxMeters * 1e3:0.0000} mm at {worst.Eta:0.0000}"));
+    }
+
+    /// <summary>
+    /// The rounding goes into a run's record. A record without it has the hash that the program gave it before the field, and the store takes no radius
+    /// that is not a finite positive number, nor a closing-tip wall without one.
+    /// </summary>
+    [Fact]
+    public void ClosingTip_TheRounding_IsRecorded_AndOldRecordsKeepTheirHash()
+    {
+        using var session = new AuthoringSession();
+        session.Reopen(File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "tests", "fixtures", "cfd-runs", "run-before-deviation.cfdw")));
+        var old = session.ReadCfdLedger().Runs.Single().Run;
+        string[] names = [WingShapeDeviation.Nose, WingShapeDeviation.Surface, WingShapeDeviation.TrailingEdge, WingShapeDeviation.Inboard];
+        var shape = new CfdShapeDeviation(WingShapeDeviation.StructuredMesher, 5, true, null, [.. names.Select((n, i) => new CfdShapeRegion(n, 0.001 / (i + 1), 0.1, 0.5, 0.25))], 1);
+        CfdRunRecord With(CfdShapeDeviation? deviation) => CfdRunRecords.Seal(old with { ShapeDeviation = deviation });
+        // Taken from the program of commit f3ecaa048, which did not know the field.
+        Assert.Equal("d6cf475ce881892fd71919dcd7b4f7b921e27f0262ce8b4b9252b8ea46acb764", With(shape).ContentHash);
+
+        string? Refused(CfdShapeDeviation deviation)
+        {
+            try { CfdRunRecords.CheckStore(new CfdRecords([old with { ShapeDeviation = deviation }], [], []), _ => true); return null; }
+            catch (ContractError e) { return e.Code; }
+        }
+        var rounded = shape with { Mesher = WingShapeDeviation.ClosingTipMesher, MesherRevision = ClosingTipMesh.Revision, EdgeRadiusMeters = 4e-5 };
+        Assert.Null(Refused(shape));
+        Assert.Null(Refused(rounded));
+        Assert.NotEqual(With(rounded).ContentHash, With(rounded with { EdgeRadiusMeters = 3e-5 }).ContentHash);
+        foreach (double radius in new[] { 0, -4e-5, double.NaN, double.PositiveInfinity }) Assert.Equal("DOC-SCHEMA", Refused(rounded with { EdgeRadiusMeters = radius }));
+        Assert.Equal("DOC-SCHEMA", Refused(rounded with { EdgeRadiusMeters = null }));
+    }
+
     private static Dictionary<string, string> Hashes(StructuredWingMeshData mesh)
     {
         var files = new Dictionary<string, SHA256>(StringComparer.Ordinal);
