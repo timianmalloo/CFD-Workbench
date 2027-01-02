@@ -9,20 +9,6 @@ namespace CfdWorkbench.Analysis.WingDesign;
 public sealed record CouncilDesignReview(string Stage, string Provider, string Model, string Answer, string FoilDsl,
     bool Withheld, CouncilSourceAssessment? Geometry)
 {
-    /// <summary>The shape that the words ask for and that the fixed reply format of the council does not hold; null when it lacks none. A council that writes the source of a wing can draw every shape.</summary>
-    // simplify: the format names neither the sheared ellipse nor the crested gull. Upgrade: when it does, this goes.
-    public static string? ShapeNotHeld(WingDesignBrief brief, CouncilMode mode) => mode == CouncilMode.NativeSource ? null
-        : (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt), WingArch.AsksForGull(brief.RawUserPrompt)) switch
-        {
-            (true, true) => "a sheared ellipse or a gull with its crest inside the half span",
-            (true, false) => "a sheared ellipse",
-            (false, true) => "a gull with its crest inside the half span",
-            _ => null
-        };
-
-    /// <summary>What a person reads before anything is sent, on both ways; each way adds how to get the shape (COPY-2656).</summary>
-    public static string ShapeNotHeldLine(string shape) => $"This council answers in a fixed format that cannot hold {shape} yet. Its wings will have another shape.";
-
     public string AssessmentText
     {
         get
@@ -119,6 +105,20 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats, drafts.Length,
             drafts.Count(a => a.Geometry!.Certified));
     }
+
+    /// <summary>The shape that the words ask for and that the fixed reply format of the council does not hold; null when it lacks none. A council that writes the source of a wing can draw every shape.</summary>
+    // simplify: the format names neither the sheared ellipse nor the crested gull. Upgrade: when it does, this goes.
+    public static string? ShapeNotHeld(WingDesignBrief brief, CouncilMode mode) => mode == CouncilMode.NativeSource ? null
+        : (WingOutlineWords.AsksForShearedEllipse(brief.RawUserPrompt), WingArch.AsksForGull(brief.RawUserPrompt)) switch
+        {
+            (true, true) => "a sheared ellipse or a gull with its crest inside the half span",
+            (true, false) => "a sheared ellipse",
+            (false, true) => "a gull with its crest inside the half span",
+            _ => null
+        };
+
+    /// <summary>What a person reads before anything is sent, on both ways; each way adds how to get the shape (COPY-2656).</summary>
+    public static string ShapeNotHeldLine(string shape) => $"This council answers in a fixed format that cannot hold {shape} yet. Its wings will have another shape.";
 
     public static IReadOnlyList<CouncilDesignReview> Read(WingCouncilReport report, CancellationToken cancellation = default)
     {

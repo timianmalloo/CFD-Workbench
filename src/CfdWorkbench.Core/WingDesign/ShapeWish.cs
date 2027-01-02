@@ -6,7 +6,7 @@ namespace CfdWorkbench.Core.WingDesign;
 internal static partial class ShapeWish
 {
     /// <summary>What turns a shape down when it stands before it in the same part of a sentence.</summary>
-    [GeneratedRegex(@"\b(?:anything\s+but|nothing\s+like|(?:do|does|did)(?:\s+not|n['’]?t)\s+(?:\w+\s+)?(?:want|need|like)|no|not(?!\s+wait\b)|never(?!\s+had\b)|without|except|skip|drop|forget|done\s+with|avoid\w*|less(?:\s+of)?|instead\s+of|rather\s+than|opposed\s+to|hate[ds]?|dislike[ds]?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:anything\s+but|nothing\s+like|(?:do|does|did)(?:\s+not|n['’]?t)\s+(?:\w+\s+)?(?:want|need|like|use|make|give|draw|take|try|choose)|(?:not|never)\s+(?:use|make|give|draw|take|try|choose)|no|not(?!\s+wait\b)|never(?!\s+had\b)|without|except|skip|drop|forget|done\s+with|avoid\w*|less(?:\s+of)?|instead\s+of|rather\s+than|opposed\s+to|hate[ds]?|dislike[ds]?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Refusal();
 
     /// <summary>What ends a refusal: a new request ("to avoid ventilation use a gull wing") or a new noun ("less drag and a gull wing").</summary>
