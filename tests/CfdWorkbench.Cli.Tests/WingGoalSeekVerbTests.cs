@@ -143,7 +143,7 @@ internal static class WingGoalSeekVerbTests
                     var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
                     NoticeEnds(nums, "span at most 1000 mm", true, "used as --max-span-m 1", "replaces 0.9 m of the saved brief");
                     NoticeEnds(nums, "area 1100 cm2", true, "used as --area-cm2 1100", "replaces 1060 cm2 of the saved brief");
-                    NoticeEnds(nums, "speeds 11", true, "used as --speeds-kn 11", "replaces 10,14,18 kn of the saved brief");
+                    NoticeEnds(nums, "speeds 11,15,19 kn", true, "used as --speeds-kn 11,15,19", "replaces 10,14,18 kn of the saved brief");
                     NoticeEnds(nums, "22 C", true, "used as --water-temp 22", "replaces 15 C of the saved brief");
                     NoticeEnds(nums, "fresh water", true, "used as --water fresh", "replaces salt water of the saved brief");
                     NoticeEnds(nums, "rider 90 kg", true, "used as --mass-kg 90", "replaces 1050 N of the saved brief");
@@ -186,32 +186,38 @@ internal static class WingGoalSeekVerbTests
                 throw new Exception("Contradictions not refused: " + contra.RootElement.GetProperty("promptNumbers"));
         });
 
-        await RunCheck("Cli_WingPrompt_P6_RangeEndsGetReceiptEach", async () =>
+        await RunCheck("Cli_WingPrompt_P6_OneReceiptPerRangeReading", async () =>
         {
-            const string ranges = "span 900 to 1100 mm; area 900 to 1200 cm2; tip chord 20 to 30 % of root";
+            const string ranges = "span 900 to 1100 mm; area 900 cm 2 to 1200 cm 2; tip chord 20 to 30 % of root";
             using var doc = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", ranges]);
             var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-            if (nums.Length != 6) throw new Exception("Expected 6 range-end receipts: " + doc.RootElement.GetProperty("promptNumbers"));
-            foreach (string w in new[] { "span 900", "1100 mm", "area 900", "1200 cm2", "tip chord 20", "30 % of root" })
+            if (nums.Length != 3) throw new Exception("Expected 3 reading receipts: " + doc.RootElement.GetProperty("promptNumbers"));
+            foreach (string w in new[] { "span 900 to 1100 mm", "area 900 cm 2 to 1200 cm 2", "tip chord 20 to 30 % of root" })
                 Notice(nums, w, false, null, "not used:", "range");
+            var human = new StringWriter();
+            if (await Cli.RunAsync(["wing", "strategize", "--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", ranges, "--candidates", "2", "--seed", "42"], human) != 0)
+                throw new Exception("human ranges failed: " + human);
+            if (!human.ToString().Contains("Stated \"area 900 cm 2 to 1200 cm 2\": not used:", StringComparison.Ordinal))
+                throw new Exception("Expected one human receipt for area range: " + human);
 
             using var spd = await PromptJson("strategize", ["--discipline", "downwind", "--prompt", "speeds 10 to 20 kn"]);
             var snums = spd.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-            if (snums.Length != 2) throw new Exception("Expected 2 speed-range receipts: " + spd.RootElement.GetProperty("promptNumbers"));
-            Notice(snums, "speeds 10", true, "--prompt", "used as --speeds-kn 10");
-            Notice(snums, "20 kn", true, "--prompt", "used as --speeds-kn 20");
+            if (snums.Length != 1) throw new Exception("Expected 1 speed-range receipt: " + spd.RootElement.GetProperty("promptNumbers"));
+            if (snums[0].GetProperty("words").GetString() != "speeds 10 to 20 kn")
+                throw new Exception("Expected full reading words, got: " + snums[0]);
+            Notice(snums, "speeds 10 to 20 kn", true, "--prompt", "used as --speeds-kn 10,20");
             double[] sp = [.. spd.RootElement.GetProperty("brief").GetProperty("operatingTargets").EnumerateArray().Select(p => p.GetProperty("speedKn").GetDouble())];
             if (!sp.SequenceEqual([10.0, 20.0])) throw new Exception("Speed range targets: " + string.Join(",", sp));
 
             using var spdBlocked = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "11,15,19", "--prompt", "speeds 10 to 20 kn"]);
             var sb = spdBlocked.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-            Notice(sb, "speeds 10", false, "--speeds-kn", "not used: your --speeds-kn counts");
-            Notice(sb, "20 kn", false, "--speeds-kn", "not used: your --speeds-kn counts");
+            if (sb.Length != 1) throw new Exception("Expected 1 blocked speed-range receipt: " + spdBlocked.RootElement.GetProperty("promptNumbers"));
+            Notice(sb, "speeds 10 to 20 kn", false, "--speeds-kn", "not used: your --speeds-kn counts");
 
             using var oorRange = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--area-cm2", "1100", "--prompt", "area 99999 to 100000 cm2"]);
             var orNums = oorRange.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-            Notice(orNums, "area 99999", false, null, "not used:", "range");
-            Notice(orNums, "100000 cm2", false, null, "not used:", "range");
+            if (orNums.Length != 1) throw new Exception("Expected 1 out-of-range area-range receipt: " + oorRange.RootElement.GetProperty("promptNumbers"));
+            Notice(orNums, "area 99999 to 100000 cm2", false, null, "not used:", "range");
         });
 
         await RunCheck("Cli_WingPrompt_P7_CruiseAndSpanCeilingParity", async () =>
@@ -252,8 +258,7 @@ internal static class WingGoalSeekVerbTests
                     Equal(22, doc.RootElement.GetProperty("brief").GetProperty("water").GetProperty("temperatureC").GetDouble(), prompt);
                     Equal(0, doc.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), prompt);
                     var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-                    int expectedCount = prompt.StartsWith("aspect", StringComparison.Ordinal) ? 3 : 5;
-                    if (nums.Length != expectedCount) throw new Exception($"{prompt}: expected {expectedCount} receipts, got {doc.RootElement.GetProperty("promptNumbers")}");
+                    if (nums.Length != 3) throw new Exception($"{prompt}: expected 3 receipts, got {doc.RootElement.GetProperty("promptNumbers")}");
                     if (nums.Any(n => !n.GetProperty("words").GetString()!.Contains("22", StringComparison.Ordinal) &&
                         n.GetProperty("message").GetString()!.Contains("temperature", StringComparison.OrdinalIgnoreCase)))
                         throw new Exception($"{prompt}: non-temperature offered as temperature: {doc.RootElement.GetProperty("promptNumbers")}");
@@ -318,39 +323,95 @@ internal static class WingGoalSeekVerbTests
 
         await RunCheck("Cli_WingPrompt_P10_WaterKindAndSalinityPrecedence", async () =>
         {
+            double saltSal = DisciplinePresets.DefaultSaltWater15C.SalinityGPerKg;
+            (string Prompt, string? UntypedKind, string[] Words)[] kindTable =
+            [
+                ("fresh water", "fresh", ["fresh water"]),
+                ("salt water", "salt", ["salt water"]),
+                ("brackish water", null, ["brackish water"]),
+                ("brackish", null, ["brackish"]),
+                ("river", "fresh", ["river"]),
+                ("fresh river", "fresh", ["river"]),
+                ("lake", "fresh", ["lake"]),
+                ("sea", "salt", ["sea"]),
+                ("fresh river; salt water", null, ["river", "salt water"]),
+                ("lake; sea", null, ["lake", "sea"]),
+                ("fresh water; salt water", null, ["fresh water", "salt water"]),
+                ("river; brackish water", null, ["river", "brackish water"])
+            ];
+            foreach (var row in kindTable)
+            {
+                if (row.UntypedKind is { } want)
+                {
+                    using var doc = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", row.Prompt]);
+                    Equal(want == "fresh" ? 0 : saltSal, doc.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), $"untyped '{row.Prompt}'");
+                    var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                    if (nums.Length != 1) throw new Exception($"untyped '{row.Prompt}': expected 1 receipt, got {doc.RootElement.GetProperty("promptNumbers")}");
+                    Notice(nums, row.Words[0], true, "--prompt", $"used as --water {want}");
+                }
+                else
+                {
+                    var errW = new StringWriter();
+                    int errExit = await Cli.RunAsync(["wing", "strategize", "--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", row.Prompt, "--candidates", "2", "--seed", "42", "--json"], errW);
+                    if (errExit != 2 || !errW.ToString().Contains("WING-BRIEF-INVALID", StringComparison.Ordinal))
+                        throw new Exception($"untyped '{row.Prompt}' must refuse: exit {errExit} {errW}");
+                }
+                foreach (string typedKind in new[] { "salt", "fresh" })
+                {
+                    using var doc = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", typedKind, "--prompt", row.Prompt]);
+                    Equal(typedKind == "fresh" ? 0 : saltSal, doc.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), $"--water {typedKind} '{row.Prompt}'");
+                    var nums = doc.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                    if (nums.Length != row.Words.Length)
+                        throw new Exception($"--water {typedKind} '{row.Prompt}': expected {row.Words.Length} receipts, got {doc.RootElement.GetProperty("promptNumbers")}");
+                    foreach (string word in row.Words)
+                        Notice(nums, word, false, "--water", "not used: your --water counts");
+                }
+            }
+
             foreach (string verb in new[] { "strategize", "goal-seek" })
             {
-                using var conflictFlagWins = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "salt", "--prompt", "fresh water at 18 C; salt water"]);
-                var cw = conflictFlagWins.RootElement.GetProperty("brief").GetProperty("water");
-                Equal(18, cw.GetProperty("temperatureC").GetDouble(), "water temp kept");
-                Equal(DisciplinePresets.DefaultSaltWater15C.SalinityGPerKg, cw.GetProperty("salinityGPerKg").GetDouble(), "--water salt wins over conflicting prompt");
-                var cn = conflictFlagWins.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                using var riverConflict = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "salt", "--prompt", "fresh river at 18 C; salt water"]);
+                var cw = riverConflict.RootElement.GetProperty("brief").GetProperty("water");
+                Equal(18, cw.GetProperty("temperatureC").GetDouble(), "water temp kept beside --water salt");
+                Equal(saltSal, cw.GetProperty("salinityGPerKg").GetDouble(), "--water salt wins over fresh river; salt water");
+                var cn = riverConflict.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
                 Notice(cn, "18 C", true, "--prompt", "used as --water-temp 18");
-                Notice(cn, "fresh water", false, "--water", "not used: your --water counts");
+                Notice(cn, "river", false, "--water", "not used: your --water counts");
                 Notice(cn, "salt water", false, "--water", "not used: your --water counts");
 
-                using var noNumsConflict = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "salt", "--prompt", "fresh water; salt water"]);
-                Equal(DisciplinePresets.DefaultSaltWater15C.SalinityGPerKg, noNumsConflict.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "--water salt wins without numbers");
-                var nn = noNumsConflict.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-                Notice(nn, "fresh water", false, "--water", "not used: your --water counts");
-                Notice(nn, "salt water", false, "--water", "not used: your --water counts");
-
-                using var brackishFlagWins = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "fresh", "--prompt", "brackish water at 18 C"]);
-                Equal(18, brackishFlagWins.RootElement.GetProperty("brief").GetProperty("water").GetProperty("temperatureC").GetDouble(), "brackish temp kept");
-                Equal(0, brackishFlagWins.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "--water fresh beats brackish");
-                var bn = brackishFlagWins.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                using var brackishTemp = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water", "fresh", "--prompt", "brackish water at 18 C"]);
+                Equal(18, brackishTemp.RootElement.GetProperty("brief").GetProperty("water").GetProperty("temperatureC").GetDouble(), "brackish temp kept");
+                Equal(0, brackishTemp.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "--water fresh beats brackish");
+                var bn = brackishTemp.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
                 Notice(bn, "brackish water", false, "--water", "not used: your --water counts");
                 Notice(bn, "18 C", true, "--prompt", "used as --water-temp 18");
 
-                using var freshOnly = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", "fresh water"]);
-                Equal(0, freshOnly.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "prompt fresh water without numbers");
-                Notice(freshOnly.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray(), "fresh water", true, "--prompt", "used as --water fresh");
-
-                var errW = new StringWriter();
-                int errExit = await Cli.RunAsync(["wing", verb, "--discipline", "downwind", "--speeds-kn", "10,14,18", "--prompt", "fresh water at 18 C; salt water", "--candidates", "2", "--seed", "42", "--json"], errW);
-                if (errExit != 2 || !errW.ToString().Contains("WING-BRIEF-INVALID", StringComparison.Ordinal))
-                    throw new Exception($"{verb} without --water must refuse conflicting water kinds: exit {errExit} {errW}");
+                using var tempConflict = await PromptJson(verb, ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water-temp", "20", "--prompt", "fresh water at 18 C; water at 22 C"]);
+                Equal(20, tempConflict.RootElement.GetProperty("brief").GetProperty("water").GetProperty("temperatureC").GetDouble(), "--water-temp beats conflicting temps");
+                Equal(0, tempConflict.RootElement.GetProperty("brief").GetProperty("water").GetProperty("salinityGPerKg").GetDouble(), "fresh water still applied beside --water-temp");
+                var tn = tempConflict.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
+                Notice(tn, "18 C", false, "--water-temp", "not used: your --water-temp counts");
+                Notice(tn, "22 C", false, "--water-temp", "not used: your --water-temp counts");
+                Notice(tn, "fresh water", true, "--prompt", "used as --water fresh");
             }
+
+            foreach (var (tempPrompt, receiptWord) in new (string, string?)[]
+            {
+                ("water at 18 to 22 C", "18 to 22 C"),
+                ("fresh water at 21", null),
+                ("fresh water at 72 F", "72 F")
+            })
+            {
+                using var td = await PromptJson("strategize", ["--discipline", "downwind", "--speeds-kn", "10,14,18", "--water-temp", "20", "--prompt", tempPrompt]);
+                Equal(20, td.RootElement.GetProperty("brief").GetProperty("water").GetProperty("temperatureC").GetDouble(), $"--water-temp '{tempPrompt}'");
+                if (receiptWord is not null)
+                    Notice(td.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray(), receiptWord, false, "--water-temp", "not used: your --water-temp counts");
+            }
+            var assumedOut = new StringWriter();
+            if (await Cli.RunAsync(["wing", "strategize", "--discipline", "downwind", "--speeds-kn", "10,14,18", "--water-temp", "20", "--prompt", "water 18", "--candidates", "2", "--seed", "42"], assumedOut) != 0)
+                throw new Exception("--water-temp 'water 18' failed: " + assumedOut);
+            if (assumedOut.ToString().Contains("as Celsius", StringComparison.OrdinalIgnoreCase))
+                throw new Exception("--water-temp still ran assumed-Celsius rule: " + assumedOut);
 
             string dir = TestTemp.NewDirectory("wing-p10-");
             try
@@ -405,15 +466,14 @@ internal static class WingGoalSeekVerbTests
             finally { if (Directory.Exists(storeDir)) Directory.Delete(storeDir, recursive: true); }
         });
 
-        await RunCheck("Cli_WingPrompt_P12_WordRangeEndsAndRoundTripExactness", async () =>
+        await RunCheck("Cli_WingPrompt_P12_WordRangeAndRoundTripExactness", async () =>
         {
             using var wordRange = await PromptJson("strategize", ["--discipline", "downwind", "--prompt", "speeds ten to twenty knots"]);
             var wn = wordRange.RootElement.GetProperty("promptNumbers").EnumerateArray().ToArray();
-            if (wn.Length != 2) throw new Exception("Expected 2 receipts for word range: " + wordRange.RootElement.GetProperty("promptNumbers"));
-            if (wn[0].GetProperty("words").GetString() != "speeds ten" || wn[1].GetProperty("words").GetString() != "twenty knots")
-                throw new Exception($"Expected separate ends 'speeds ten' and 'twenty knots', got '{wn[0].GetProperty("words")}' and '{wn[1].GetProperty("words")}'");
-            Notice(wn, "speeds ten", true, "--prompt", "used as --speeds-kn 10");
-            Notice(wn, "twenty knots", true, "--prompt", "used as --speeds-kn 20");
+            if (wn.Length != 1) throw new Exception("Expected 1 receipt for word range: " + wordRange.RootElement.GetProperty("promptNumbers"));
+            if (wn[0].GetProperty("words").GetString() != "speeds ten to twenty knots")
+                throw new Exception($"Expected full reading 'speeds ten to twenty knots', got '{wn[0].GetProperty("words")}'");
+            Notice(wn, "speeds ten to twenty knots", true, "--prompt", "used as --speeds-kn 10,20");
 
             using var exact = await PromptJson("strategize", ["--discipline", "downwind", "--prompt", "speeds 10.1234567 kn; speeds 18.1234567 kn; water at 72 F"]);
             double[] exSpeeds = [.. exact.RootElement.GetProperty("brief").GetProperty("operatingTargets").EnumerateArray().Select(p => p.GetProperty("speedKn").GetDouble())];

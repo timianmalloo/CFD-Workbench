@@ -159,11 +159,6 @@ internal static class WingGoalSeekVerb
             new("--taper", null, null, WingLimitKind.TipChordRatio, null, "Percent", [BoundKind.Target], (r, i) => r.Values[i] / 100.0, (a, v) => a.Taper = v, s => Fmt(s.EstimatedTaper)),
             new("--water", null, null, null, WingNumberUse.LoadOrWater, "WaterKind", [BoundKind.Target], (r, i) => r.Values[i], (a, v) => a.WaterKind = v == 0 ? "fresh" : "salt", s => (s.Water.SalinityGPerKg == 0 ? "fresh" : "salt") + " water"),
             new("--water-temp", null, WingBriefField.WaterTemperature, null, null, "Temperature", [BoundKind.Target], (r, i) => r.Values[i], (a, v) => a.TemperatureC = v, s => Fmt(s.Water.TemperatureC) + " C")];
-        private static readonly Regex WaterKindSanitize = new(@"\b(?:brackish(?:\s+water)?|fresh\s*-?\s*water|water\s*(?:is\s+|[:=,]\s*)?fresh|lakes?|rivers?|reservoir|pond|loch)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex WaterKindMentions = new(@"\b(?:brackish(?:\s+water)?|fresh\s*-?\s*water|water\s*(?:is\s+|[:=,]\s*)?fresh|lakes?|rivers?|reservoir|pond|loch|salt\s*-?water|salt|salty|sea\s*-?water|seas?|oceans?|coastal|coast)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private const string WordNum = @"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen)";
-        private static readonly Regex RangeTokenDot = new($@"(?<![\p{{L}}\d])(?:\d+(?:\.\d+)?|\.\d+)|\b(?:a\s+(?=hundred\b))?{WordNum}(?:[\s-]+{WordNum}|\s+and\s+an?\s+(?:half|quarter|third)\b|(?<=\b(?:hundred|thousand))\s+and\s+{WordNum})*\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex RangeTokenComma = new($@"(?<![\p{{L}}\d])(?:\d+(?:[.,]\d+)?|\.\d+)|\b(?:a\s+(?=hundred\b))?{WordNum}(?:[\s-]+{WordNum}|\s+and\s+an?\s+(?:half|quarter|third)\b|(?<=\b(?:hundred|thousand))\s+and\s+{WordNum})*\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         public bool TryConsume(string flag, string[] args, ref int index)
         {
@@ -245,40 +240,38 @@ internal static class WingGoalSeekVerb
             if (string.IsNullOrWhiteSpace(prompt)) { ReadWater(prompt, saved); return; }
             if (saved is not null && (saved.Water is null || saved.Water != WaterTable.At(saved.Water.TemperatureC, saved.Water.SalinityGPerKg))) throw new ContractError("WING-ARTIFACT-INVALID", "The saved water does not match the ITTC table. Compile the brief again.");
             var request = WingRequestReader.ReadRest(prompt);
-            char[] masked = prompt.ToCharArray();
-            foreach (var n in request.Numbers) if (typed.Contains("--water-temp") || !(Regex.IsMatch(prompt[Math.Min(prompt.Length, n.Index + n.Text.Length)..], @"^\s*(?:°|deg|celsius|C\b)", RegexOptions.IgnoreCase) || n.Use == WingNumberUse.NotChecked && n.Unused?.Cause is not (WingUnusedCause.Wind or WingUnusedCause.OutOfRange))) Array.Fill(masked, ' ', n.Index, Math.Min(n.Text.Length, masked.Length - n.Index));
-            string waterInput = new string(masked);
-            if (typed.Contains("--water"))
-                waterInput = WaterKindSanitize.Replace(waterInput, m => m.Value.StartsWith("water", StringComparison.OrdinalIgnoreCase) ? "water".PadRight(m.Length) : m.Length >= 5 ? "water".PadLeft(m.Length) : "sea".PadRight(m.Length));
-            var (waterKind, waterTempC, waterConverted) = StudioBriefExtractor.ReadWingWater(waterInput, out var waterWords, out assumedCelsius);
-            if (!typed.Contains("--water-temp")) convertedFrom = waterConverted;
+            bool readKind = !typed.Contains("--water"), readTemp = !typed.Contains("--water-temp");
+            string waterInput = prompt;
+            if (readTemp)
+            {
+                char[] masked = prompt.ToCharArray();
+                foreach (var n in request.Numbers) if (!(Regex.IsMatch(prompt[Math.Min(prompt.Length, n.Index + n.Text.Length)..], @"^\s*(?:°|deg|celsius|C\b)", RegexOptions.IgnoreCase) || n.Use == WingNumberUse.NotChecked && n.Unused?.Cause is not (WingUnusedCause.Wind or WingUnusedCause.OutOfRange))) Array.Fill(masked, ' ', n.Index, Math.Min(n.Text.Length, masked.Length - n.Index));
+                waterInput = new string(masked);
+            }
+            (string? Kind, string? Temperature, string? Unowned) waterWords = default;
+            var (waterKind, waterTempC, waterConverted) = readKind || readTemp ? StudioBriefExtractor.ReadWingWater(waterInput, out waterWords, out assumedCelsius, readKind, readTemp) : ((string?)null, (double?)null, (string?)null);
+            if (readTemp) convertedFrom = waterConverted;
             string? waterTempQuote = waterWords.Temperature is { } rawWt && waterInput.IndexOf(rawWt, StringComparison.Ordinal) is >= 0 and int wtIdx ? prompt.Substring(wtIdx, rawWt.Length).Trim() : waterWords.Temperature;
-            List<WingRequestReading> readings = [.. request.Readings];
-            if (typed.Contains("--water"))
-            {
-                foreach (Match km in WaterKindMentions.Matches(WingRequestReader.WithoutQuotations(prompt)))
-                    readings.Add(new(km.Value, WingNumberUse.LoadOrWater, null, WingLimitRelation.About, [0.0], null, "WaterKind"));
-            }
-            else if (waterKind is not null)
-            {
-                readings.Add(new(waterWords.Kind ?? $"{waterKind} water", WingNumberUse.LoadOrWater, null, WingLimitRelation.About, [waterKind == "fresh" ? 0.0 : OperatingPoints.SaltSalinityGPerKg], null, "WaterKind"));
-            }
+            List<WingRequestReading> readings = [.. request.Readings, .. !readKind ? StudioBriefExtractor.WaterKindWords(prompt).Select(w => new WingRequestReading(w, WingNumberUse.LoadOrWater, null, WingLimitRelation.About, [0.0], null, "WaterKind")) : waterKind is not null ? [new WingRequestReading(waterWords.Kind ?? $"{waterKind} water", WingNumberUse.LoadOrWater, null, WingLimitRelation.About, [waterKind == "fresh" ? 0.0 : OperatingPoints.SaltSalinityGPerKg], null, "WaterKind")] : []];
             bool hasRider = MassKg.HasValue || request.Readings.Any(r => Classify(request, r) is (WingBriefField.RiderMass, _, _, _, BoundKind.Target, true));
             foreach (var reading in readings)
             {
+                if (!readTemp && reading.Unused?.Word != "air" && (reading.UnitClass == "Temperature" || reading.UnitClass is "None" or "Other" && Regex.IsMatch(reading.Words, @"\d\s*(?:°\s*|deg(?:rees?|\.)?\s*)?(?:Fahrenheit|Kelvin|(?-i:[FK])|(?<=\d)f)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(reading.Words, @"\bair\b", RegexOptions.IgnoreCase)))
+                { Notice(reading.Words, false, "--water-temp", "not used: your --water-temp counts", byok); continue; }
                 bool isWaterTemp = waterTempC is { } deg && waterTempQuote is { } wt && reading.UnitClass is "Temperature" or "Other" or "None" && (reading.Words.Contains(wt, StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(wt, $@"(?<!\d){Regex.Escape(reading.Words)}(?!\d)", RegexOptions.IgnoreCase));
                 var r = isWaterTemp ? reading with { Use = WingNumberUse.LoadOrWater, Unused = null, UnitClass = "Temperature", Values = [waterTempC!.Value] } : reading;
                 var (field, limit, use, unitClass, bound, ok) = Classify(request, r);
-                string[] parts = SplitWords(r);
-                if (!ok) { foreach (string p in parts) Notice(p, false, null, "not used: " + UnusedReason(r.Unused!), byok); continue; }
+                if (!ok) { Notice(r.Words, false, null, "not used: " + UnusedReason(r.Unused!), byok); continue; }
                 var row = FlagTable.FirstOrDefault(x => x.UnitClass == unitClass && x.Bounds.Contains(bound) && (x.Field is not null && x.Field == field || x.Limit is not null && x.Limit == limit || x.Use is not null && x.Use == use));
-                if (row is null) { foreach (string p in parts) Notice(p, false, null, "not used: " + NoRowReason(field, limit, use, bound), byok); continue; }
-                if ((typed.Contains(row.Flag) ? row.Flag : row.BlockedBy is not null && typed.Contains(row.BlockedBy) ? row.BlockedBy : null) is { } blocker) { foreach (string p in parts) Notice(p, false, blocker, $"not used: your {blocker} counts", byok); continue; }
+                if (row is null) { Notice(r.Words, false, null, "not used: " + NoRowReason(field, limit, use, bound), byok); continue; }
+                if ((typed.Contains(row.Flag) ? row.Flag : row.BlockedBy is not null && typed.Contains(row.BlockedBy) ? row.BlockedBy : null) is { } blocker) { Notice(r.Words, false, blocker, $"not used: your {blocker} counts", byok); continue; }
                 string? skip = row.Flag == "--water-temp" && !isWaterTemp ? "the temperature is not owned by water." : row.Flag == "--kit-kg" && !hasRider ? "--kit-kg needs --mass-kg or a rider mass." : row.Flag != "--speeds-kn" && fromPrompt.ContainsKey(row.Flag) ? $"{row.Flag} was already set from the prompt." : null;
                 if (skip is not null) { Notice(r.Words, false, null, "not used: " + skip, byok); continue; }
                 fromPrompt[row.Flag] = fromPrompt.TryGetValue(row.Flag, out string? prev) ? $"{prev}; {r.Words}" : r.Words;
                 string extra = (row.Flag == "--speeds-kn" && Regex.IsMatch(r.Words, @"\bcruis", RegexOptions.IgnoreCase) ? "; this command does not weigh it as cruise" : "") + (saved is not null ? $"; replaces {row.Saved(saved)} of the saved brief" : "");
-                for (int i = 0; i < r.Values.Count; i++) { double v = row.Value(r, i); row.Set(this, v); string valText = row.Flag == "--water" ? (v == 0 ? "fresh" : "salt") : Fmt(v); Notice(i < parts.Length ? parts[i] : r.Words, true, "--prompt", $"used as {row.Flag} {valText}{extra}", byok); }
+                string[] vals = new string[r.Values.Count];
+                for (int i = 0; i < r.Values.Count; i++) { double v = row.Value(r, i); row.Set(this, v); vals[i] = row.Flag == "--water" ? (v == 0 ? "fresh" : "salt") : Fmt(v); }
+                Notice(r.Words, true, "--prompt", $"used as {row.Flag} {string.Join(",", vals)}{extra}", byok);
             }
             if (promptSpeeds.Count > 0) SpeedsRaw = string.Join(",", promptSpeeds.Distinct().OrderBy(v => v).Select(Fmt));
             foreach (var q in request.Numbers.Where(n => n.Unused?.Word == "quotation")) Notice(q.Text, false, null, "not used: it is a quotation.", byok);
@@ -293,14 +286,6 @@ internal static class WingGoalSeekVerb
             var field = r.UnitClass == "WaterKind" ? null : req.Brief.FirstOrDefault(b => b.Quote == r.Words)?.Field ?? (r.UnitClass == "Temperature" ? WingBriefField.WaterTemperature : null);
             var (limit, use) = r.Unused?.Cause == WingUnusedCause.OutOfRange && field is null && r.Limit is null ? r.UnitClass switch { "Area" => (WingLimitKind.Area, r.Use), "Speed" => ((WingLimitKind?)null, WingNumberUse.Speed), "Percent" => (WingLimitKind.TipChordRatio, r.Use), "Length" when Regex.IsMatch(r.Words, @"\b(?:span|wingspan|tip\s+to\s+tip)\b", RegexOptions.IgnoreCase) => (WingLimitKind.Span, r.Use), _ => (r.Limit, r.Use) } : (r.Limit, r.Use);
             return (field, limit, use, r.UnitClass, bound, true);
-        }
-        private static string[] SplitWords(WingRequestReading r)
-        {
-            if (r.Values.Count < 2) return [r.Words];
-            Match[] m = RangeTokenDot.Matches(r.Words).Cast<Match>().ToArray();
-            if (m.Length != r.Values.Count) m = RangeTokenComma.Matches(r.Words).Cast<Match>().ToArray();
-            if (m.Length > r.Values.Count) m = m.Where(x => !x.Value.Equals("one", StringComparison.OrdinalIgnoreCase)).ToArray();
-            return m.Length != r.Values.Count ? [.. Enumerable.Repeat(r.Words, r.Values.Count)] : [.. Enumerable.Range(0, m.Length).Select(i => r.Words.Substring(i == 0 ? 0 : m[i].Index, i == 0 ? m[i].Index + m[i].Length : i == m.Length - 1 ? r.Words.Length - m[i].Index : m[i].Length).Trim())];
         }
         private static string Fmt(double v) => v.ToString("R", CultureInfo.InvariantCulture);
         private void Notice(string words, bool used, string? source, string message, bool byok = false) { if (string.IsNullOrWhiteSpace(words)) return; if (byok && !used && message.StartsWith("not used:", StringComparison.Ordinal)) message = "not used by this command; the assistant reads your words:" + message["not used:".Length..]; foreach (string name in new[] { Environment.UserName, Environment.MachineName }) if (name.Length >= 3) words = words.Replace(name, "[name]", StringComparison.OrdinalIgnoreCase); PromptNumbers.Add(new(words, used, source, message)); }
