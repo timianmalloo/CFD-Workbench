@@ -1,0 +1,115 @@
+name: SU2 trial without the Python tools (keeps nothing)
+# Pushed from a throwaway commit to rehearsal/su2-omp-7*. No upload, no release: it prints hashes, histories and records.
+on:
+  push:
+    branches: ['rehearsal/su2-omp-7*']
+permissions:
+  contents: read
+jobs:
+  trial:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build from the SU2 repositories
+        shell: bash
+        run: bash docs/proof/su2-build-omp/build.sh "$RUNNER_TEMP/su2-omp-1"
+      - name: The hashes of this build
+        shell: bash
+        run: |
+          sha256sum "$RUNNER_TEMP/su2-omp-1/su2-8.5.0-omp-$(uname -m).tar.gz" "$RUNNER_TEMP/su2-omp-1/stage/opt/cfdw/su2-8.5.0/bin/"*
+          tar -tzvf "$RUNNER_TEMP/su2-omp-1/su2-8.5.0-omp-$(uname -m).tar.gz"
+      - name: No left-out part in the programs or among the compiled files
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 docs/proof/su2-build-omp/check_absent.py "$RUNNER_TEMP/su2-omp-1"
+      - name: SU2_CFD equals its pin, every installed file has a component, no Python file
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/keep"
+          cp "$RUNNER_TEMP/su2-omp-1/su2-8.5.0-omp-$(uname -m).tar.gz" "$RUNNER_TEMP/keep/"
+          python3 tools/su2-release/release.py check --variant omp --archives "$RUNNER_TEMP/keep"
+          tar -tzf "$RUNNER_TEMP"/keep/*.tar.gz > "$RUNNER_TEMP/names"
+          if grep '\.py' "$RUNNER_TEMP/names"; then echo 'a Python file is in the archive' >&2; exit 1; fi
+          echo 'NO-PYTHON: no Python file in the archive'
+      - name: Smoke, 20 steps with 1, 2, 4 and 8 threads
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 docs/proof/su2-build-omp/smoke.py "$RUNNER_TEMP/su2-omp-1"
+      - name: Build again and compare byte for byte
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          bash docs/proof/su2-build-omp/build.sh "$RUNNER_TEMP/su2-omp-2" > "$RUNNER_TEMP/second.log" 2>&1 || { tail -50 "$RUNNER_TEMP/second.log"; exit 1; }
+          archive="su2-8.5.0-omp-$(uname -m).tar.gz"
+          sha256sum "$RUNNER_TEMP"/su2-omp-[12]/"$archive"
+          cmp "$RUNNER_TEMP/su2-omp-1/$archive" "$RUNNER_TEMP/su2-omp-2/$archive"
+          echo 'ARCHIVES: byte-for-byte equal'
+      - name: The source archive (equal to its pin, every file with a component) and the texts of the set
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          commit=$(python3 -c 'import json; print(json.load(open("tools/su2-release/pins-omp.json"))["commit"])')
+          git init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git fetch -q --depth 1 https://github.com/su2code/SU2.git "$commit"
+          git checkout -q --detach FETCH_HEAD
+          git submodule update --init externals/eigen externals/mel externals/meson externals/ninja
+          cd "$GITHUB_WORKSPACE"
+          python3 tools/su2-release/release.py source --variant omp --source "$RUNNER_TEMP/src" --out "$RUNNER_TEMP/set"
+          sha256sum "$RUNNER_TEMP"/set/*
+          cat "$RUNNER_TEMP/set/SOURCE-LEFT-OUT.txt"
+      - name: Build from the source archive with its own recipe and the network cut, and compare
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          if sudo unshare --net -- curl -s --max-time 20 -o /dev/null https://github.com; then
+            echo 'the network is not cut' >&2; exit 1
+          fi
+          mkdir "$RUNNER_TEMP/clean"
+          cp "$RUNNER_TEMP"/set/*-source.tar.gz "$RUNNER_TEMP/clean/source.tar.gz"
+          cd "$RUNNER_TEMP/clean"
+          tar -xzf source.tar.gz --strip-components=2 su2-8.5.0-source/CFD-Workbench/build.sh
+          cmp build.sh "$GITHUB_WORKSPACE/docs/proof/su2-build-omp/build.sh"
+          sudo unshare --net -- sudo -u "$(id -un)" -- env ImageOS="$ImageOS" ImageVersion="$ImageVersion" \
+            bash "$RUNNER_TEMP/clean/build.sh" "$RUNNER_TEMP/clean/work" "$RUNNER_TEMP/clean/source.tar.gz"
+          archive="su2-8.5.0-omp-$(uname -m).tar.gz"
+          program=stage/opt/cfdw/su2-8.5.0/bin/SU2_CFD
+          sha256sum "$RUNNER_TEMP/su2-omp-1/$program" "$RUNNER_TEMP/clean/work/$program" "$RUNNER_TEMP/su2-omp-1/$archive" "$RUNNER_TEMP/clean/work/$archive"
+          cmp "$RUNNER_TEMP/su2-omp-1/$program" "$RUNNER_TEMP/clean/work/$program"
+          cmp "$RUNNER_TEMP/su2-omp-1/$archive" "$RUNNER_TEMP/clean/work/$archive"
+          echo 'OFFLINE: SU2_CFD and the archive are byte-for-byte those of the repository build'
+      - name: General scan on all files of the set
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          cp "$RUNNER_TEMP/su2-omp-1/su2-8.5.0-omp-$(uname -m).tar.gz" "$RUNNER_TEMP/set/"
+          python3 tools/su2-release/release.py scan --out "$RUNNER_TEMP/set"
+      - name: Build with MPI, the proven recipe (kept nowhere)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          bash docs/proof/su2-build/build.sh "$RUNNER_TEMP/su2-mpi" > "$RUNNER_TEMP/mpi.log" 2>&1 || { tail -50 "$RUNNER_TEMP/mpi.log"; exit 1; }
+          echo 'built now, then the proven hashes:'; sha256sum "$RUNNER_TEMP"/su2-mpi/su2-8.5.0-*.tar.gz; grep -A3 '"archives"' tools/su2-release/pins.json
+      - name: Settled lift with 1, 2, 4 and 8 threads and eight MPI ranks, each proven
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 docs/proof/su2-build-omp/settled.py "$RUNNER_TEMP/su2-omp-1" "$RUNNER_TEMP/su2-mpi"
+      - name: The MPI program missing, the comparison must refuse
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          if python3 docs/proof/su2-build-omp/settled.py "$RUNNER_TEMP/su2-omp-1" "$RUNNER_TEMP/su2-omp-1" > "$RUNNER_TEMP/twice.log" 2>&1; then echo "eight copies passed as ranks" >&2; exit 1; fi
+          tail -3 "$RUNNER_TEMP/twice.log"; grep -q "8 MPI ranks: SU2 says MPI size" "$RUNNER_TEMP/twice.log"
+      - name: The records
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: cat "$RUNNER_TEMP/su2-omp-1/build.json" "$RUNNER_TEMP/su2-omp-1/smoke.json"
