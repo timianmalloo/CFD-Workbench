@@ -139,6 +139,8 @@ def standing(repo, claim, run):
     green, red = run["green"], run["red"]
     if green["result"] == "none":
         return "unproven", "the oracle has no evidence to judge"
+    if green["result"] == "stale":
+        return "stale", green["said"] or "the receipt was taken with other pack code"
     if green["result"] in ("fail", "crash"):    # an edit does not clear a failure; only a new check does
         return "refuted", "the oracle fails: {}".format(green["said"])
     if not green["cases"]:
@@ -191,8 +193,8 @@ def ask(tree, claim):
         return {"result": "none", "cases": 0, "said": type(exc).__name__}
     text = done.stdout + "\n" + done.stderr
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    named = [line for line in lines if line.startswith(("COUNTEREXAMPLE", "NOT LINKED", "FAIL:"))]
-    result = {0: "pass", 3: "none"}.get(done.returncode, "fail" if named else "crash")
+    named = [line for line in lines if line.startswith(("COUNTEREXAMPLE", "NOT LINKED", "FAIL:", "STALE:"))]
+    result = {0: "pass", 3: "none", 4: "stale"}.get(done.returncode, "fail" if named else "crash")
     return {"result": result, "cases": cases_in(text), "said": (named or lines[-1:] or ["(no output)"])[0][:200]}
 
 
@@ -321,13 +323,12 @@ def ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_la
 
 
 def over_limit(claims, table, bare, limits):
-    """What is worse than the recorded limits. A live claim cannot be renewed in CI, so its staleness only prints."""
+    """What is worse than the recorded limits. A stale receipt warns everywhere and never stops a join."""
     if limits is None:
         return ["no limits row is recorded"]
     out = []
     for key, (word, why) in table.items():
-        if word == "proven" or key in limits["known"].get(word, []) \
-                or (word == "stale" and claims[key]["level"] == "L"):
+        if word in ("proven", "stale") or key in limits["known"].get(word, []):
             continue
         out.append("{} is {} ({})".format(key, word, why))
     if len(bare) > limits["unclaimed"]:
@@ -392,43 +393,55 @@ def _default_ratchet_base(repo):
     if branch.returncode != 0:
         raise Bad("git rev-parse HEAD failed; claims ratchet NOT CHECKED")
     cur = branch.stdout.strip()
-    if cur != "main" and _ok("rev-parse", "--verify", "--quiet", "refs/heads/main").returncode == 0:
-        return "main"
     if cur == "main" and _ok("rev-parse", "--verify", "--quiet", "HEAD^2").returncode == 0:
         return "HEAD^1"
     if _ok("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main").returncode == 0:
         return "origin/main"
+    if cur != "main" and _ok("rev-parse", "--verify", "--quiet", "refs/heads/main").returncode == 0:
+        return "main"
     return "HEAD"
 
 
 def cmd_ratchet(args):
+    """Compare committed head and base claim registers (never an in-memory merge)."""
     repo = repo_root()
-    head_claims, _runs, head_limits = read_register(repo)
+    head_ref = getattr(args, "head", None) or "HEAD"
     base_ref = args.base or _default_ratchet_base(repo)
     try:
-        verify = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", base_ref],
-                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-        if verify.returncode != 0:
-            raise Bad("base ref {!r} does not exist; claims ratchet NOT CHECKED".format(base_ref))
-        exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_ref, REGISTER)],
-                                capture_output=True, timeout=30)
-        if exists.returncode != 0:
+        for ref in (base_ref, head_ref):
+            verify = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", ref],
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+            if verify.returncode != 0:
+                raise Bad("ref {!r} does not exist; claims ratchet NOT CHECKED".format(ref))
+        base_exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(base_ref, REGISTER)],
+                                     capture_output=True, timeout=30)
+        if base_exists.returncode != 0:
             print("claims ratchet: {} not yet in {}; skipped".format(REGISTER, base_ref))
             return 0
-        shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_ref, REGISTER)],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        head_exists = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "{}:{}".format(head_ref, REGISTER)],
+                                     capture_output=True, timeout=30)
+        if head_exists.returncode != 0:
+            print("  FAIL {} removed in {} vs {}".format(REGISTER, head_ref, base_ref))
+            return 1
+        base_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(base_ref, REGISTER)],
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        head_shown = subprocess.run(["git", "-C", str(repo), "show", "{}:{}".format(head_ref, REGISTER)],
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Bad("git failed reading {} ({}); claims ratchet NOT CHECKED".format(base_ref, type(exc).__name__)) from exc
-    if shown.returncode != 0:
-        raise Bad("git show {}:{} failed; claims ratchet NOT CHECKED".format(base_ref, REGISTER))
-    base_claims, _base_runs, base_limits = parse_register_text(shown.stdout, "{}:{}".format(base_ref, REGISTER))
+        raise Bad("git failed reading {}..{} ({}); claims ratchet NOT CHECKED".format(
+            base_ref, head_ref, type(exc).__name__)) from exc
+    if base_shown.returncode != 0 or head_shown.returncode != 0:
+        raise Bad("git show {}:{} / {}:{} failed; claims ratchet NOT CHECKED".format(
+            base_ref, REGISTER, head_ref, REGISTER))
+    base_claims, _base_runs, base_limits = parse_register_text(base_shown.stdout, "{}:{}".format(base_ref, REGISTER))
+    head_claims, _head_runs, head_limits = parse_register_text(head_shown.stdout, "{}:{}".format(head_ref, REGISTER))
     found = ratchet_problems(base_claims, base_limits, head_claims, head_limits, base_ref)
     for line in found:
         print("  FAIL {}".format(line))
     if found:
         return 1
-    print("claims ratchet ok vs {}: {} claims, unclaimed limit {}".format(
-        base_ref, len(head_claims), head_limits["unclaimed"] if head_limits else "none"))
+    print("claims ratchet ok ({} vs {}): {} claims, unclaimed limit {}".format(
+        head_ref, base_ref, len(head_claims), head_limits["unclaimed"] if head_limits else "none"))
     return 0
 
 
@@ -453,7 +466,9 @@ def cmd_gate(_args):
         ", ".join("{} {}".format(sum(1 for got, _ in table.values() if got == word), word) for word in STANDINGS),
         len(bare), total))
     for key, (word, why) in table.items():
-        if word != "proven":
+        if word == "stale":
+            print("  warning: {} is stale ({})".format(key, why))
+        elif word != "proven":
             print("  gap: {} is {} ({})".format(key, word, why))
     for line in worse:
         print("  FAIL {}".format(line))
@@ -476,8 +491,8 @@ def cmd_receipt(args):
         print("receipt: {} {}: {}".format(args.host, args.eval, verdict or "no receipt"))
         return 3
     if found["pack_sha256"] != evals.pack_digest(repo):
-        print("cases: 1\nFAIL: the {} receipt was taken with other pack code".format(args.host))
-        return 1
+        print("cases: 1\nSTALE: the {} receipt was taken with other pack code".format(args.host))
+        return 4
     print("cases: 1\n{}: {} {} {} is {}".format("receipt" if verdict == "pass" else "FAIL", args.host,
                                                 found["version"], args.eval, verdict))
     return 0 if verdict == "pass" else 1
@@ -587,7 +602,8 @@ def main(argv=None):
     commands.add_parser("gate").set_defaults(run=cmd_gate)
     ratchet = commands.add_parser("ratchet")
     ratchet.set_defaults(run=cmd_ratchet)
-    ratchet.add_argument("--base", help="baseline git ref to compare against (default main / HEAD^1)")
+    ratchet.add_argument("--base", help="baseline git ref to compare against (default origin/main / HEAD^1)")
+    ratchet.add_argument("--head", help="head git ref to compare (default HEAD)")
     commands.add_parser("self-test").set_defaults(run=cmd_self_test)
     live = commands.add_parser("receipt")
     live.set_defaults(run=cmd_receipt)

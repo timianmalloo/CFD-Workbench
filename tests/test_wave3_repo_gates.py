@@ -270,8 +270,8 @@ class RepoGateTests(unittest.TestCase):
                     prove["unclaimed"](root, {})
             self.assertIn("NOT CHECKED", str(ctx.exception))
 
-    def test_prove_stale_refresh_and_ratchet(self):
-        """prove.py check --stale --record refreshes compatible stale edits and stops on broken ones; ratchet blocks weakening."""
+    def test_prove_stale_warns_everywhere_and_ratchet_reads_commits(self):
+        """Stale receipts warn and never stop prove.py gate; ratchet compares committed registers (never in-memory merges)."""
         prove_script = str(TOOLS.parent / "docs/ai-forward-pack/scripts/prove.py")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -312,44 +312,49 @@ class RepoGateTests(unittest.TestCase):
             git("add", "-A")
             git("commit", "-q", "-m", "recorded")
 
-            # Feature branch makes a compatible comment edit -> stale, then refreshed cleanly by check --stale --record
+            # Compatible subject edit -> stale receipt WARNS in prove.py gate (exit 0), never stops hosted CI/joins
             git("checkout", "-q", "-b", "feat/compat")
             (root / "docs/ai-forward-pack/scripts/s.py").write_text(
                 "# compatible comment\ndef double(n):\n    return n * 2\n", encoding="utf-8", newline="\n")
+            r_gate_stale = subprocess.run([sys.executable, prove_script, "gate"], cwd=str(root),
+                                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_gate_stale.returncode, 0, r_gate_stale.stdout + r_gate_stale.stderr)
+            self.assertIn("warning: c-double is stale", r_gate_stale.stdout)
+
+            # Manual/daily check --stale --record refreshes cleanly back to proven
             r_stale = subprocess.run([sys.executable, prove_script, "check", "--stale", "--record"], cwd=str(root),
                                      capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(r_stale.returncode, 0, r_stale.stdout + r_stale.stderr)
-            r_gate = subprocess.run([sys.executable, prove_script, "gate"], cwd=str(root),
-                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
-            self.assertEqual(r_gate.returncode, 0, r_gate.stdout + r_gate.stderr)
 
-            # Second --stale run is a fast no-op
-            r_noop = subprocess.run([sys.executable, prove_script, "check", "--stale", "--record"], cwd=str(root),
-                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
-            self.assertEqual(r_noop.returncode, 0, r_noop.stdout + r_noop.stderr)
-            self.assertIn("0 stale claims", r_noop.stdout)
-
-            # Ratchet catches raised limit against main
+            # Ratchet reads COMMITTED registers: uncommitted dirty edit does not trigger false ratchet;
+            # committed raised limit fails exit 1 naming the relaxation.
             reg_orig = reg.read_text(encoding="utf-8")
             reg.write_text(reg_orig + json.dumps({"kind": "limits", "known": {}, "unclaimed": 2}) + "\n",
                            encoding="utf-8", newline="\n")
+            git("add", "docs/proof/claims.jsonl")
+            git("commit", "-q", "-m", "relax limit")
             r_rat = subprocess.run([sys.executable, prove_script, "ratchet", "--base", "main"], cwd=str(root),
                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(r_rat.returncode, 1, r_rat.stdout + r_rat.stderr)
             self.assertIn("1 -> 2", r_rat.stdout)
 
-            # Ratchet catches dropped claim against main
+            # Committed dropped claim fails exit 1 naming the claim
             reg.write_text(json.dumps(dict(claim, id="other")) + "\n" + json.dumps(limits) + "\n",
                            encoding="utf-8", newline="\n")
+            git("add", "docs/proof/claims.jsonl")
+            git("commit", "-q", "-m", "drop claim")
             r_drop = subprocess.run([sys.executable, prove_script, "ratchet", "--base", "main"], cwd=str(root),
                                     capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(r_drop.returncode, 1, r_drop.stdout + r_drop.stderr)
             self.assertIn("c-double", r_drop.stdout)
 
-            # Breaking edit fails check --stale --record
+            # Breaking edit + recorded run fails both check and gate (refuted -> exit 1)
             reg.write_text(reg_orig, encoding="utf-8", newline="\n")
             (root / "docs/ai-forward-pack/scripts/s.py").write_text(
                 "def double(n):\n    return 0\n", encoding="utf-8", newline="\n")
             r_bad = subprocess.run([sys.executable, prove_script, "check", "--stale", "--record"], cwd=str(root),
                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(r_bad.returncode, 1, r_bad.stdout + r_bad.stderr)
+            r_gate_bad = subprocess.run([sys.executable, prove_script, "gate"], cwd=str(root),
+                                        capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(r_gate_bad.returncode, 1, r_gate_bad.stdout + r_gate_bad.stderr)

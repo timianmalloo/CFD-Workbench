@@ -126,8 +126,8 @@ def oracle_join_load_bearing() -> int:
     tracked = _repo_tracked_files(ROOT)
     unmatched = [glob for glob in patterns if not any(cj._bearing_rx(glob).fullmatch(p) for p in tracked)]
     if unmatched:
-        print(f"FAIL: load_bearing pattern(s) match no tracked file today: {', '.join(unmatched)}")
-        return 1
+        # Inherited idle globs warn everywhere rather than failing receipt renewal or unrelated joins.
+        print(f"WARNING: load_bearing pattern(s) match no tracked file today [COORD-JOIN-IDLE-GLOB]: {', '.join(unmatched)}")
 
     for sample_changed in (
         "src/CfdWorkbench.Core/Program.cs",

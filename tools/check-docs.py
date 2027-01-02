@@ -105,14 +105,12 @@ def join_fetch():
 GIT_CHECK, FETCH = join_fetch()
 REGEN = ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"]
 DERIVE = ["python3", "docs/ai-forward-pack/scripts/docs-graph.py", "derive"]
-PROVE_REFRESH = ["python3", "docs/ai-forward-pack/scripts/prove.py", "check", "--stale", "--record"]
 # (reader, what it reads, the command that makes it): in `checks` of join.json the command stands before its reader.
 JOIN_READS = (
     ("fetch", "options that an old git ignores", GIT_CHECK),
     ("tools/check-main-ci.py", "the head of origin/main", FETCH),
     ("tools/check-docs.py", "the derived views of the merged tree", REGEN),
     ("tools/check-docs.py", "docs/docs-index.js", DERIVE),
-    ("tools/check-docs.py", "fresh claim receipts", PROVE_REFRESH),
     ("docs/ai-forward-pack/scripts/run-verify-gates.py", "every tracked file, the derived ones too", REGEN),
     ("docs/ai-forward-pack/scripts/run-verify-gates.py", "every tracked file, the derived ones too", DERIVE),
 )
@@ -133,16 +131,15 @@ def check_join_order():
     ci, docs = ["python3", "tools/check-main-ci.py"], ["python3", "tools/check-docs.py"]
     gates = ["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py"]
     for case, checks, red in (
-        ("the right order", [GIT_CHECK, FETCH, ci, REGEN, DERIVE, PROVE_REFRESH, docs, gates], []),
-        ("the fetch removed", [GIT_CHECK, ci, REGEN, DERIVE, PROVE_REFRESH, docs, gates], [(ci, FETCH)]),
-        ("the fetch with no bound", [GIT_CHECK, ["git", "fetch", "origin", "main"], ci, REGEN, DERIVE, PROVE_REFRESH, docs, gates], [(ci, FETCH)]),
-        ("the fetch after the check", [GIT_CHECK, ci, FETCH, REGEN, DERIVE, PROVE_REFRESH, docs, gates], [(ci, FETCH)]),
-        ("the git version after the fetch", [FETCH, GIT_CHECK, ci, REGEN, DERIVE, PROVE_REFRESH, docs, gates], [(("git", "fetch"), GIT_CHECK)]),
-        ("the derive after check-docs", [GIT_CHECK, FETCH, ci, REGEN, PROVE_REFRESH, docs, DERIVE, gates], [(docs, DERIVE)]),
-        ("the derive removed", [GIT_CHECK, FETCH, ci, REGEN, PROVE_REFRESH, docs, gates], [(docs, DERIVE), (gates, DERIVE)]),
-        ("the prove refresh removed", [GIT_CHECK, FETCH, ci, REGEN, DERIVE, docs, gates], [(docs, PROVE_REFRESH)]),
-        ("the regen removed", [GIT_CHECK, FETCH, ci, DERIVE, PROVE_REFRESH, docs, gates], [(docs, REGEN), (gates, REGEN)]),
-        ("the regen between the two readers", [GIT_CHECK, FETCH, ci, DERIVE, PROVE_REFRESH, docs, REGEN, gates], [(docs, REGEN)]),
+        ("the right order", [GIT_CHECK, FETCH, ci, REGEN, DERIVE, docs, gates], []),
+        ("the fetch removed", [GIT_CHECK, ci, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the fetch with no bound", [GIT_CHECK, ["git", "fetch", "origin", "main"], ci, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the fetch after the check", [GIT_CHECK, ci, FETCH, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the git version after the fetch", [FETCH, GIT_CHECK, ci, REGEN, DERIVE, docs, gates], [(("git", "fetch"), GIT_CHECK)]),
+        ("the derive after check-docs", [GIT_CHECK, FETCH, ci, REGEN, docs, DERIVE, gates], [(docs, DERIVE)]),
+        ("the derive removed", [GIT_CHECK, FETCH, ci, REGEN, docs, gates], [(docs, DERIVE), (gates, DERIVE)]),
+        ("the regen removed", [GIT_CHECK, FETCH, ci, DERIVE, docs, gates], [(docs, REGEN), (gates, REGEN)]),
+        ("the regen between the two readers", [GIT_CHECK, FETCH, ci, DERIVE, docs, REGEN, gates], [(docs, REGEN)]),
     ):
         found = join_order_problems(checks)
         red = [f"{reader[1]} reads .* and `{re.escape(' '.join(maker))}` does not come before it" for reader, maker in red]

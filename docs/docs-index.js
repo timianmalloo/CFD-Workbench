@@ -21259,7 +21259,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    S0[\"Step 0: Branch ai-forward off origin/main (72e3488, rev 126)\"]\n    W1[\"W1: AGY Hooks + agy.v1.md/grok.v1.md<br/>(T2, Reasoning + Mechanics)\"]\n    W2[\"W2: AGY Telemetry, Void-Run & Context Breaker<br/>(T2, Reasoning + Mechanics)\"]\n    W3[\"W3: Cross-Vendor Dispatch, Precommit & Citation Gate<br/>(T2, Reasoning + Mechanics)\"]\n    W4[\"W4: Dream Loop, Docs-Graph Headroom & Per-Host Eval<br/>(T2, Reasoning + Mechanics)\"]\n    W5[\"W5: sync-pack, Rev 127 Bump, verify-bundle + Live Evals<br/>(T0/T1, Gate + Cross-Vendor Review)\"]\n    C1[\"C1: CFD-Workbench /updatepack (125 -> 127)<br/>(T1, Mechanics)\"]\n    C2[\"C2: Enable join.json load_bearing, check-docs, arch-docs, prove.py<br/>(T1, Reasoning + Mechanics)\"]\n    C3[\"C3: Live /harness-evals Receipts in CFD-Workbench<br/>(T0, Live Gate)\"]\n    C4[\"C4: Overnight Worktree Hygiene & Active-Wave Handoff<br/>(T1, Mechanics)\"]\n    G3[\"Phase 3: 2-Track AGY Coordinator Graduation Wave<br/>(T2, Cross-Vendor Pilot)\"]\n\n    S0 --> W1\n    S0 --> W2\n    S0 --> W3\n    S0 --> W4\n    W1 --> W5\n    W2 --> W5\n    W3 --> W5\n    W4 --> W5\n    W5 --> C1\n    C1 --> C2\n    C2 --> C3\n    C1 --> C4\n    C3 --> G3\n    C4 --> G3"
         }
       ],
-      "sourceSha256": "dd266e66dda5f16f3e2f9dc2dc6f377fd9d2d0bff45aee906ee452bf476f77f6"
+      "sourceSha256": "9c2a554dc475a2349dd1c831dff1669217bc3ba10d1626abf5bdb5ce62f62ba5"
     },
     {
       "id": "plan-f1-rescope-r237",
@@ -40325,5 +40325,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "eac888a50d36f52cda7d0c150aae5504faa4e5e81749de28b4f1c91d435f4ed8"
+  "graphSha256": "9a1c1708aaf54d288680cd9b8719227aaf13a1c2e2deb9246a7a6eb1103bb941"
 };

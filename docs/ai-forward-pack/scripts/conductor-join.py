@@ -127,7 +127,6 @@ EXIT_REGISTRY = 14
 EXIT_REVIEW = 15
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's constant for `no files`
 AUDIT_HUB = "docs/audit/audit-log.md"
-CLAIMS_REGISTER = "docs/proof/claims.jsonl"
 
 
 def _sibling(name: str) -> str:
@@ -269,9 +268,9 @@ def join_outputs(j: Join) -> Callable[[], dict[str, bytes | None]]:
     def snapshot() -> dict[str, bytes | None]:
         result = {}
         for path in j.dirty_paths():
-            # The audit hub and refreshed claim receipts are join-owned outputs when modified by a join step.
-            if path in (AUDIT_HUB, CLAIMS_REGISTER) or (path != "docs/audit/audit-log.jsonl"
-                                                        and core["classify"](registry, path)[0] == "derived"):
+            # The audit hub is created by the join's own step-5 append when it is missing (ensure_hub).
+            if path == AUDIT_HUB or (path != "docs/audit/audit-log.jsonl"
+                                     and core["classify"](registry, path)[0] == "derived"):
                 full = j.root / path
                 result[path] = hashlib.sha256(full.read_bytes()).digest() if full.is_file() else None
         return result
