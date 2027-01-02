@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:37:17Z",
+  "generated": "2027-01-02T14:02:40Z",
   "audit": [
     {
       "actor": null,
@@ -64306,6 +64306,25 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2027-01-02T12:25:36Z",
       "duration_seconds": 701.0
+    },
+    {
+      "id": "al-01MBBBBASADB2BK1NFCT4ME193",
+      "shortname": "su2-release-mend",
+      "datetime": "2027-01-02T14:02:39Z",
+      "session": "su2-release2",
+      "prompt": "Prepare the SU2 release: mend the Security findings B1-B5, B7 and the unpinned tools; write the checks before publishing; publish nothing.",
+      "summary": "release.py takes no hashes from judged files and scans for private things; offline source archive with SU2 markers; one hand-started workflow writing a draft; CGNS and HDF5 off; hashes unpinned until a new trial run",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "The SU2 release preparation answers the Security rows",
+      "done_when": "tests and check-docs green, committed, nothing published",
+      "started_at": "2027-01-02T13:29:32Z",
+      "duration_seconds": 1987.0
     }
   ],
   "changes": [
