@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-01T21:35:24Z",
+  "generated": "2027-01-02T00:21:03Z",
   "audit": [
     {
       "actor": null,
@@ -62505,12 +62505,59 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MB9JVK5WXNXH93JH2AFX7EXP",
-      "shortname": "joint-17-su2",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2027-01-01T21:35:23Z",
-      "session": "opus-coord-0101",
+      "done_when": "Reader of record: Codex GPT-6.3 Astra, PASS WITH CONDITIONS, both mended; authors Claude Opus 5.6 and Claude Sonnet 5.6.",
+      "duration_seconds": 541.0,
+      "fan_out": 0,
+      "goal": "Open for M3: a mesh measure of SU2 is not a number, its volume is too large, and the conversion record covers another wing.",
+      "id": "al-01MB9JVK5WXNXH93JH2AFX7EXP",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "the join of 8w/su2-r1-section-mesh into main",
+      "session": "opus-coord-0101",
+      "shortname": "joint-17-su2",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2027-01-01T21:26:22Z",
       "summary": "M0 row 15 of wave 9: both runs ended with exit 0 and 50 finite rows; largest sampled memory 31.5 GiB; the largest paired difference of CL is 1.33e-8. The forces say nothing yet and the times do not count. recount_seconds=0 (docs_only=True) author_model=not recorded review_model=not recorded.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "datetime": "2027-01-01T19:42:54Z",
+      "done_when": "rule verdicts, plants, picture and limits recorded on the branch",
+      "duration_seconds": 20666.0,
+      "goal": "Check the mend, run the section search, report",
+      "id": "al-01MB9CDKM43ZDXDT4CY6F7A19N",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Read and commit the mend of the section search, run the wide search by the study's rule, report",
+      "session": "fs-search",
+      "shortname": "fs-r2-search-verdict",
+      "skill": "implement",
+      "started_at": "2027-01-01T13:58:28Z",
+      "summary": "No gain by the rule: 0 gain, 0 tie, 8 cannot tell, 6 loss of 14 shapes. First plant unfair; fair plant found 6.81 of 7 % at 5x2400, free search ran smaller, so its no-gain is cannot tell. No drag gain can be called (held unset); root null refit stops.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MB9WAXTY63XQFDTPN7R5X9TZ",
+      "shortname": "joint-21",
+      "datetime": "2027-01-02T00:21:03Z",
+      "session": "opus-coord-0101",
+      "prompt": "the join of 8w/joint-21 into main",
+      "summary": "FR-371: what seed writes, inspect, export, notebook, optimize and the others open: relative, with forward slashes, with ..; what the store refuses for safety stays refused. tools/hooks/pre-push refuses a push of main while a join holds it (class PUBLISHED-PAST-A-STOPPED-JOIN). FS r2: of 14 new sections none is a gain by the whole rule, by calculation; nothing found is not nothing there, and no section of the product changes. recount_seconds=0 (docs_only=False) author_model=not recorded review_model=not recorded. hosted_run=53212233477. timed checks: Controller_PromoteSlice_PreviewOffUiThread_WindowStaysResponsive worst gap of the dispatcher during the preview 35.0 ms of 400; worst gap of the dispatcher during the preview 33.0 ms of 400; worst gap of the dispatcher during the preview 39.0 ms of 400 | MEASURE plan held-drag frame ms (warm): free n=28 p95 133.05 median 51.76 max 143.23 (update median 49.81, render median 1.48); held n=89 p95 8.90 median 6.33 max 61.65 (update median 2.22, render median 3.17) | StudioDesktop_StartInStudioMountsUnder200Ms_WhileDefaultTestModeKeepsManualWorkbench Studio mount 88.0 ms of 200; Studio mount 49.2 ms of 200; Studio mount 49.3 ms of 200 | StudioDesktop_CtrlBackslashWarmToggleUnder50Ms_AndSharedEditUndoAcrossWorkbench warm toggle to Manual Workbench 0.9 ms of 50 (0.9, 0.6, 1.2); warm toggle to Studio 1.9 ms of 50 (2.1, 1.6, 1.9); warm toggle to Manual Workbench 0.7 ms of 50 (0.7, 0.9, 0.5); warm toggle to Studio 1.0 ms of 50 (1.3, 1.0, 0.9); warm toggle to Manual Workbench 0.5 ms of 50 (0.6, 0.5, 0.4); warm toggle to Studio 1.0 ms of 50 (1.6, 1.0, 0.8) | StudioDesktop_FirstToggleToStudioAfterAManualEdit_KnownMiss first toggle to Studio after an edit 1315.0 ms of 50 (KNOWN MISS, measured 1.1 to 2.1 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1181.2 ms of 50 (KNOWN MISS, measured 1.1 to 2.1 s, repair open: BA-02, Ruling 442 D2; red over 3000); first toggle to Studio after an edit 1109.2 ms of 50 (KNOWN MISS, measured 1.1 to 2.1 s, repair open: BA-02, Ruling 442 D2; red over 3000) | StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget viewport frame build 9.8 ms of 250; viewport frame build 0.4 ms of 250; viewport frame build 0.4 ms of 250 | StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget 50k-triangle orbit frame build (30 fps) 16.2 ms of 33 (15.4, 18.4, 16.2); 50k-triangle orbit frame build (30 fps) 15.8 ms of 33 (15.8, 16.0, 15.4); 50k-triangle orbit frame build (30 fps) 16.1 ms of 33 (19.6, 16.1, 15.5) | AnalysisLayers_WindowRendersAndPeersFollowVisibility AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 1.24; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 0.00; AnalysisLayers_CameraEventNoPaneRefresh_Under3Ms 0.00 ms of 3 at load 2.89.",
       "kind": "skill",
       "skill": "execute-with-coordination",
       "tool": null,
@@ -62519,8 +62566,8 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Open for M3: a mesh measure of SU2 is not a number, its volume is too large, and the conversion record covers another wing.",
-      "done_when": "Reader of record: Codex GPT-6.3 Astra, PASS WITH CONDITIONS, both mended; authors Claude Opus 5.6 and Claude Sonnet 5.6.",
+      "goal": "Rows: seed accepts a drive-relative path that inspect refuses; the strip screen of the tip; a near rival as a plant; the evidence that would let a drag gain be called.",
+      "done_when": "Readers of record: Codex GPT-6.2 Sol for all three and a hydrodynamics lens of Claude Opus 5.6; authors Gemini 4 Neon (Antigravity) for the first two, Claude Sonnet 5.6 and Grok 4.7 for the study.",
       "tier": "T1",
       "fan_out": 0,
       "signals": {
@@ -62528,8 +62575,8 @@ window.AUDIT_DATA = {
         "verification_executed": true,
         "acceptance_met": true
       },
-      "started_at": "2027-01-01T21:26:22Z",
-      "duration_seconds": 541.0
+      "started_at": "2027-01-02T00:07:52Z",
+      "duration_seconds": 791.0
     }
   ],
   "changes": [
@@ -68968,6 +69015,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MB99A7SA2WQ24H8AS6CTC4FS",
+      "session": "fable-owner-0101"
+    },
+    {
+      "id": "mail-01MB9N3M5Q2BCSMZQW5ZRGAX9Q",
+      "ts": "2027-01-01T22:14:44Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MB9N3M5AG0RTAMY7CW4X06RB",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MB9N3QGMPW4GWQCEAB0K6EZE",
+      "ts": "2027-01-01T22:14:47Z",
+      "from": "fable-owner-0101",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MB9N3M5AG0RTAMY7CW4X06RB",
       "session": "fable-owner-0101"
     }
   ]
