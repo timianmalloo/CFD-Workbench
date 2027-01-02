@@ -24,7 +24,8 @@ Without CFDW_HOSTED_RUN the command runs here, and its exit status is the one of
   - the job `docs` in the workflow of the merge is, as a whole, docs_job(rows): the text that this tool holds. A step that may fail
     (`continue-on-error`), may be left out (`if`) or does something else has another text;
   - the step of this command is in that job once, and ended with success;
-  - for the self-test of the join tool, its one part that only Windows has: here a .sh that fails stops the join (red_shell_stops).
+  - the one part that Windows has for itself passes here, for the two self-tests that have such a part (HERE): a .sh that fails stops
+    the join, and a hung harness is ended with its children.
 Each thing that was taken is named in the audit entry of the join (.tmp-readiness/hosted-took.txt, read by tools/join-ring.sh).
 The records are files of the primary checkout, not in git, as desktop-daily.tsv is: a guard against forgetting, not against forging.
 """
@@ -47,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST, CONTRACT = "docs/coordination/join-hosted.json", "docs/coordination/join.json"
 WRAPPER = ["python3", "tools/join_hosted.py"]
 TOOK, DAILY, DESKTOP_DAILY = "hosted-took.txt", "join-hosted-daily.tsv", "desktop-daily.tsv"
+READINESS = "tools/readiness-ring.sh"
 JOIN_TOOL = "docs/ai-forward-pack/scripts/conductor-join.py"
 EVERY = (".gitattributes", ".python-version", "tools/ensure-python.sh")   # a program of every command
 LIMIT_S = 1800   # one command of the daily run; the longest took 270 s
@@ -226,6 +228,15 @@ def red_shell_stops(conductor=None):
                 raise No(f"on this machine a .sh that ends with {code} gives the join {got}, not {wanted}")
 
 
+def hung_tree_ends():
+    done = subprocess.run(resolved([READINESS, "--kill-part"]), cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120, check=False)
+    if done.returncode:
+        raise No(f"`{READINESS} --kill-part` ends with {done.returncode} on this machine: {(done.stdout + done.stderr).strip()[-300:]}")
+
+
+HERE = {JOIN_TOOL: red_shell_stops, READINESS: hung_tree_ends}
+
+
 def record(folder, commit, command, code, seconds):
     line = "\t".join([datetime.now().astimezone().isoformat(timespec="seconds"), commit, " ".join(command), str(code), str(round(seconds))])
     with (folder / DAILY).open("a", encoding="utf-8", newline="\n") as file:
@@ -240,8 +251,8 @@ def take(root, command, run_id, api=None, show=None, reader=""):
     head = ask("rev-parse", "HEAD")[0]
     kept = []
     line = hosted.judge(run_id, head, ask, api or hosted.api, show, reader, kept)
-    if JOIN_TOOL in command:
-        red_shell_stops()
+    for program in command:
+        HERE.get(program, lambda: None)()
     step = shown(command, read_rows(show(f"{head}:{LIST}")), kept, show(f"{head}:{hosted.WORKFLOW}"))
     return head, f"HOSTED-TOOK {' '.join(command)} | docs / {step} | {line}"
 
@@ -480,17 +491,17 @@ def self_test():
             row(f"the job `docs` {conclusion}", ask(world(lambda _, listed, conclusion=conclusion: docs(listed).update(conclusion=conclusion))), f"NO job docs is completed, {conclusion}")
         row("another job red", ask(world(lambda _, listed: listed[0].update(conclusion="failure"))), "NO job harnesses")
 
-        tool = next(one["command"] for one in rows if JOIN_TOOL in one["command"])
-        row("the join tool's own row", ask(world(), tool), "HOSTED-TOOK")
-        probe = globals()["red_shell_stops"]
+        for part in HERE:
+            mine, probe = next(one["command"] for one in rows if part in one["command"]), HERE[part]
 
-        def deaf():
-            raise No("a red .sh does not stop the join here")
+            def deaf():
+                raise No("the part of Windows is red here")
 
-        globals()["red_shell_stops"] = deaf
-        row("the same when a red .sh does not stop the join here", ask(world(), tool), "NO a red .sh does not stop the join here")
-        row("which another row does not ask", ask(world()), "HOSTED-TOOK")
-        globals()["red_shell_stops"] = probe
+            row(f"the part that Windows has of {part}", ask(world(), mine), "HOSTED-TOOK")
+            HERE[part] = deaf
+            row("the same when it is red here", ask(world(), mine), "NO the part of Windows is red here")
+            row("which another row does not ask", ask(world()), "HOSTED-TOOK")
+            HERE[part] = probe
         row("the text of the job `docs` of the merge", said(text_problem, "HEAD", shows), "None")
         bent = {f"HEAD:{hosted.WORKFLOW}": workflow.replace("      - name: Event subscribers\n", "      - name: Event subscribers\n        continue-on-error: true\n")}
         row("a step of it that may fail", said(text_problem, "HEAD", lambda name: bent.get(name) or shows(name)), "tests.yml has no job `docs` that is docs_job")

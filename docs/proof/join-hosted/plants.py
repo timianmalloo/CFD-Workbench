@@ -2,6 +2,7 @@
 
   plants.py              in a clean checkout: plants each fault alone, runs the row's command, puts the file back. Exit 0 when each
                          row was red by the words that belong to its fault, and when the last plant did what its line says.
+  plants.py <n>...       these alone
   plants.py apply <n>    leaves fault <n> in the checkout, for a hosted run that the join must refuse
 
 The last plant is a join tool that is broken on Windows alone: its row is green on Linux, and red on Windows.
@@ -49,7 +50,9 @@ def main(words):
         return 0
     assert not git("status", "--porcelain", "--", "src", "tools", "docs"), "the checkout has changes"
     rows, wrong = json.loads((ROOT / "docs/coordination/join-hosted.json").read_text(encoding="utf-8"))["rows"], 0
-    for number, plant in enumerate(PLANTS, 1):
+    chosen = [int(word) for word in words] or range(1, len(PLANTS) + 1)
+    for number in chosen:
+        plant = PLANTS[number - 1]
         word, name, _, _, said = plant
         mine = [row["command"] for row in rows if any(part.endswith("/" + word) for part in row["command"])]
         assert len(mine) == 1, (word, mine)
@@ -67,7 +70,7 @@ def main(words):
         wanted = number < len(PLANTS) or os.name == "nt"
         wrong += red != wanted if red or done.returncode == 0 else 1
         print(f"{'RED  ' if red else 'GREEN' if done.returncode == 0 else 'OTHER'} {number:2} exit {done.returncode} {time.monotonic() - began:4.0f} s | {word} | {name} | {(lines or (done.stdout + done.stderr).splitlines()[-1:] or [''])[0].strip()[:230]}", flush=True)
-    print(f"PLANTS {len(PLANTS)}, {wrong} not as expected, on {sys.platform}")
+    print(f"PLANTS {len(chosen)}, {wrong} not as expected, on {sys.platform}")
     return 1 if wrong else 0
 
 
