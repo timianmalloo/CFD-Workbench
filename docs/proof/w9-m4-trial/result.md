@@ -30,9 +30,9 @@ T1's 582 s and 2.82 GB are `snappyHexMesh`. The row's total is 604 s. The first-
 
 ## What the second shows
 
-The published record of trial 1 is that its layers were cut at `Checking mesh with layer`, iteration 0, on the determinant test, and that no face reached 10 layers. At T1's same check the determinant line is 0. **Verified,** `T1/log.snappyHexMesh`. The patch asks 20 layers of 5 µm on all 103,501 faces. The feature-edge test sets displacement to zero on 0 edges. Every medial line in the layer loop reduces thickness at 0 nodes. At layer addition iteration 0, `Checking mesh with layer` is led by face-decomposition tet quality under 1e-15, 20,943 faces, with non-orthogonality over 65° at 5,455. It reports 26,876 illegal faces, extrudes 93.7% of the wall, and has added 69.95% of a full stack. At iteration 1 the added cells are 33.85%. The mesh ends at 6.39 layers on average, overall thickness 0.53 mm.
+The published record of trial 1 is that its layers were cut from `Checking mesh with layer`, iteration 0, on, where the determinant (159,862 faces on S2) and the pyramid volume (303,059) were the largest counts; the log does not say which test cost which layer. No face reached 10 layers. At T1's same check the determinant line is 0. **Verified,** `T1/log.snappyHexMesh`. The patch asks 20 layers of 5 µm on all 103,501 faces. The feature-edge test sets displacement to zero on 0 edges. Every medial line in the layer loop reduces thickness at 0 nodes. At layer addition iteration 0, `Checking mesh with layer` is led by face-decomposition tet quality under 1e-15, 20,943 faces, with non-orthogonality over 65° at 5,455. It reports 26,876 illegal faces, extrudes 93.7% of the wall, and has added 69.95% of a full stack. At iteration 1 the added cells are 33.85%. The mesh ends at 6.39 layers on average, overall thickness 0.53 mm.
 
-The log names no place. The judge's interior is the smooth wall those four regions leave out, and the layers stay off it too: 14.3% at 20, 53.2% at 10 (`table.md`). The 10–20% chord bin, past the leading-edge band, has 5,412 of 5,446 faces under 10 layers.
+The log names no place. The judge's interior is the smooth wall those four regions leave out, and its coverage is insufficient too: 14.3% at 20, 53.2% at 10 (`table.md`). The 10–20% chord bin, past the leading-edge band, has 5,412 of 5,446 faces under 10 layers.
 
 ## Expectation
 
@@ -44,6 +44,6 @@ Other first-cell heights. Other versions of the mesher. `relativeSizes`. Wall fu
 
 ## The card
 
-Ruling 460. The first trial's sentence was that the rows do not show whether the stack can grow once the dictionary allows the cells. Both trials replace it. The card may say: snappyHexMesh did not pass the mesh checks on a 0.40 mm trailing edge. Both trials show it, and the second shows the layers staying off smooth faces after those floors were opened. The next engine to try is cfMesh. It has not been tried on this edge.
+Ruling 460. The first trial's sentence was that the rows do not show whether the stack can grow once the dictionary allows the cells. Both trials replace it. The card may say, in the words of the protocol: snappyHexMesh did not pass the mesh checks on a 0.40 mm trailing edge. The next engine to try is cfMesh. It has not been tried on this edge.
 
 Whether a third trial is run is the human's. It would need one `cartesianMesh` row of this piece on the same gate; cfMesh is present in the PC's OpenFOAM v2512 (Ruling 164), and the cost of that row is not measured.
