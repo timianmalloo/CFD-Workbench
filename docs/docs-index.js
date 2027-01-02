@@ -5198,6 +5198,60 @@ window.DOCS_INDEX = {
       "sourceSha256": "5a50dff048ce9b40fc3e1557e99026d4ed9e73d2e9c837f94da76dc8e524f757"
     },
     {
+      "id": "design-failure-card-ranking",
+      "path": "docs/design/failure-card-ranking.md",
+      "title": "Ranking the actions on a failed-mesh card",
+      "type": "design",
+      "status": "proposed",
+      "owner": "M1",
+      "phase": "Wave 9 · step M1, last part",
+      "reviewBy": "2027-03-31",
+      "reviewSuggested": [],
+      "summary": "Opt-in single structured BYOK request that ranks a failed-mesh card's offered actions and explains each in one plain sentence below the unchanged five-part card, with pre-send cost bound, closed-list/mesher/numeral validation, and a 14-card family evaluation before join (Ruling 470 D4).",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "mesh-gate",
+        "resilience",
+        "assistant",
+        "byok",
+        "fr-374",
+        "fr-375"
+      ],
+      "links": [
+        {
+          "to": "proposal-mesh-strategy-openfoam-su2",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev5-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "design-foil-classes",
+          "rel": "refines"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-foil-classes",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wing-family",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2e43c47485e58af11d226719afca13e0630009a921fa1280d175f42c1897e10f"
+    },
+    {
       "id": "design-foil-classes",
       "path": "docs/design/foil-classes.md",
       "title": "The class of a foil, and the card after a failed mesh",
@@ -38158,6 +38212,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-export-step-3dm"
     },
     {
+      "id": "surface-design-failure-card-ranking",
+      "path": "docs/design/failure-card-ranking.html",
+      "title": "Failure Card Ranking",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-failure-card-ranking"
+    },
+    {
       "id": "surface-design-foil-classes",
       "path": "docs/design/foil-classes.html",
       "title": "Foil Classes",
@@ -40039,5 +40101,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "02ad36380b7b44ffb674d026155642a115be8d449d5297b64c1f6624befb586c"
+  "graphSha256": "781114c2b865b21b26a576863ce54bc75f7d1bd8e02763eea1362001949c9d9e"
 };

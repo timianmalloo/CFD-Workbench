@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2027-01-02T12:20:33Z",
+  "generated": "2027-01-02T12:41:28Z",
   "audit": [
     {
       "actor": null,
@@ -64517,6 +64517,41 @@ window.AUDIT_DATA = {
       },
       "started_at": "2027-01-02T12:04:14Z",
       "duration_seconds": 976.0
+    },
+    {
+      "id": "al-01MBB6PM2906123PN1DHXJQPG4",
+      "shortname": "design-failure-card-ranking",
+      "datetime": "2027-01-02T12:41:26Z",
+      "session": "agy-w9-m1-rank",
+      "prompt": "# Wave 9 M1, last part: the models rank the actions on the failure card (design first)\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, made from main. Read `AGENTS.md` first. No heredocs; never push, no sub-agents.\nWhy: step 3 of docs/proposals/mesh-strategy-openfoam-su2.md: \"The models (the assistant, and the council when the foil is in a design loop) rank those actions and say why, on that same card. They stay inside the list.\" The card itself is on main (docs/design/foil-classes.md, FR-374, FR-375) without any model. The human said on 2 January that nothing of the strategy is on hold.\nRuling 470, BQ-03, decides: code refuses an action outside the fixed list and a mesher without a shown row; the Privacy lens reads what is sent; an eval comes before the join. Also fixed: a request costs money only on the person's own click, with its highest cost before it; the card stands whole without it; the five parts of the card are never changed by a model, its remark stands below, marked as the model's; no model name or price from memory: take what the app's settings hold.\nTHIS ROUND IS THE DESIGN: `docs/design/failure-card-ranking.md`, at most 130 lines, frontmatter as its neighbours:\n1. Which existing road is used: the assistant's one structured request (look how other small questions are asked: AssistantResponseContract, AssistantValidators, budget, receipts). No new client, no new consent dialog if one exists.\n2. Exactly what is sent, field by field, from the typed card and class; what is left out (no source of the foil, no project name, no path, nothing of a person). Smallest packet that lets a model rank.\n3. The answer's schema: an order of ids out of the offered list, one sentence each, length limits; every refusal by code (unknown id, missing id, twice, a number that the card does not hold, a promise about forces or a mesher without a row, markup, links).\n4. What the person sees: before, while waiting, answer, refusal, no key, offline, cancel, cost. Words.\n5. The eval: at least 12 cards from the family's real failures with the order that a CFD expert would accept (a SET of accepted orders, with the reason), planted bad answers that must be refused, and how the live part is run once by the Coordinator on a small budget, and what result blocks the join.\n6. The slices, files, and what you would leave out.\nCommit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, `py -3.15 tools/check-docs.py` green, clean tree. Never start Edge or Chrome. Answer in under 150 words with your open questions. Another model reads it before any code.",
+      "summary": "Authored docs/design/failure-card-ranking.md (116 lines) and rendered HTML companion for Wave 9 M1 failure-card action ranking under Ruling 470 D4: reuses AssistantService + AssistantConsentPreviewDialog with pre-send CouncilModelTable.HighestRequest cost bound, minimal zero-PII/zero-source card packet omitting BestNextStep leakage, closed-bijection single-sentence validator (CARD-RANK-*), exact 8-state copy below the unchanged five-part MeshCard, 14-card real family CFD eval with planted refusals and <= $1.50 Coordinator live run, and 3 vertical slices.",
+      "kind": "skill",
+      "skill": "design-slice",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Design model-ranked failure-card actions in docs/design/failure-card-ranking.md (<=130 lines, frontmatter as neighbours) covering the existing BYOK road, field-by-field minimal packet and privacy exclusions, schema and refusal codes, 8-state UI copy, >=12-card family eval and live budget gate, and vertical slices.",
+      "done_when": "docs/design/failure-card-ranking.md is <=130 lines with neighbour-matching frontmatter, HTML companion and docs-index.js derived, audit/change log updated, py -3.15 tools/check-docs.py green, and committed cleanly on w9/m1-rank.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2027-01-02T12:30:06Z",
+      "duration_seconds": 680.0,
+      "git": {
+        "sha": "f59e7bb04eff838dec01c0d9dde781670325df3e",
+        "short": "f59e7bb04",
+        "branch": "w9/m1-rank",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -66045,6 +66080,28 @@ window.AUDIT_DATA = {
         "before": "f6036a2a882660a7dda520cb1ff72765d1951d03",
         "after": "f6036a2a882660a7dda520cb1ff72765d1951d03",
         "branch": "w9/m3-slice3",
+        "pushed": null,
+        "commits": []
+      }
+    },
+    {
+      "id": "cl-01MBB6PHTXRX39S0B981C78YFN",
+      "datetime": "2027-01-02T12:41:24Z",
+      "session": "agy-w9-m1-rank",
+      "kind": "design",
+      "skill": "design-slice",
+      "title": "W9 M1 failure-card action ranking design (Ruling 470 D4)",
+      "prompt": "# Wave 9 M1, last part: the models rank the actions on the failure card (design first)\n\nYou work in the current folder, a git worktree of CFD-Workbench on branch `w9/m1-rank`, made from main. Read `AGENTS.md` first. No heredocs; never push, no sub-agents.\nWhy: step 3 of docs/proposals/mesh-strategy-openfoam-su2.md: \"The models (the assistant, and the council when the foil is in a design loop) rank those actions and say why, on that same card. They stay inside the list.\" The card itself is on main (docs/design/foil-classes.md, FR-374, FR-375) without any model. The human said on 2 January that nothing of the strategy is on hold.\nRuling 470, BQ-03, decides: code refuses an action outside the fixed list and a mesher without a shown row; the Privacy lens reads what is sent; an eval comes before the join. Also fixed: a request costs money only on the person's own click, with its highest cost before it; the card stands whole without it; the five parts of the card are never changed by a model, its remark stands below, marked as the model's; no model name or price from memory: take what the app's settings hold.\nTHIS ROUND IS THE DESIGN: `docs/design/failure-card-ranking.md`, at most 130 lines, frontmatter as its neighbours:\n1. Which existing road is used: the assistant's one structured request (look how other small questions are asked: AssistantResponseContract, AssistantValidators, budget, receipts). No new client, no new consent dialog if one exists.\n2. Exactly what is sent, field by field, from the typed card and class; what is left out (no source of the foil, no project name, no path, nothing of a person). Smallest packet that lets a model rank.\n3. The answer's schema: an order of ids out of the offered list, one sentence each, length limits; every refusal by code (unknown id, missing id, twice, a number that the card does not hold, a promise about forces or a mesher without a row, markup, links).\n4. What the person sees: before, while waiting, answer, refusal, no key, offline, cancel, cost. Words.\n5. The eval: at least 12 cards from the family's real failures with the order that a CFD expert would accept (a SET of accepted orders, with the reason), planted bad answers that must be refused, and how the live part is run once by the Coordinator on a small budget, and what result blocks the join.\n6. The slices, files, and what you would leave out.\nCommit `docs(design): W9 M1 - ...`, last line `Co-Authored-By: Gemini <noreply@google.com>`, `py -3.15 tools/check-docs.py` green, clean tree. Never start Edge or Chrome. Answer in under 150 words with your open questions. Another model reads it before any code.",
+      "summary": "Authored docs/design/failure-card-ranking.md (116 lines) and rendered HTML companion for Wave 9 M1 failure-card action ranking under Ruling 470 D4: reuses AssistantService + AssistantConsentPreviewDialog with pre-send CouncilModelTable.HighestRequest cost bound, minimal zero-PII/zero-source card packet omitting BestNextStep leakage, closed-bijection single-sentence validator (CARD-RANK-*), exact 8-state copy below the unchanged five-part MeshCard, 14-card real family CFD eval with planted refusals and <= $1.50 Coordinator live run, and 3 vertical slices.",
+      "rationale": "Ruling 470 D4 keeps the deterministic five-part MeshCard whole without any model while allowing one opt-in consented BYOK structured call with pre-send highest-cost bound, closed-list/unshown-mesher/numeral/LAB-01 refusals, zero-PII/zero-source packet, and a 14-card family eval gate before join.",
+      "artifacts": [
+        "docs/design/failure-card-ranking.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "f59e7bb04eff838dec01c0d9dde781670325df3e",
+        "after": "f59e7bb04eff838dec01c0d9dde781670325df3e",
+        "branch": "w9/m1-rank",
         "pushed": null,
         "commits": []
       }
@@ -71359,6 +71416,123 @@ window.AUDIT_DATA = {
       "to": "opus-coord-0101",
       "kind": "ruling",
       "ref": "req-01MBAS1VVVGRGCSDRQ80TFE5X0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M5ZQ0H045S1EZY295D2D",
+      "ts": "2027-01-02T12:22:38Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5M93WF9SJ0E8YKVSJP574",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5M5Z8FX6AH32MXMG8TVRJ",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5M9HT651S07Q48PJE6B15",
+      "ts": "2027-01-02T12:22:41Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5M9H7VYMH0XV7BK8ARJMP",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PQN7C65THBW1MK23Q3SQ",
+      "ts": "2027-01-02T12:24:01Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PTYGYSBDYPFYJ1CZP4R9",
+      "ts": "2027-01-02T12:24:05Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PQMQMDQ5E3YEWTGZFQ64",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5PVMMXMCZJ9NDGWF3FFWX",
+      "ts": "2027-01-02T12:24:06Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5PYTNSAX1ZHTRQF45NGT0",
+      "ts": "2027-01-02T12:24:09Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5PVM3H45GE1T2HC1WH2H0",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5Q09DFRJZ1MX68GGHN2NJ",
+      "ts": "2027-01-02T12:24:10Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5Q9ZBY5E0T46QP5MJNTQ8",
+      "ts": "2027-01-02T12:24:20Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5Q08SPBNN1G1T11ZFK81B",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QACY26E15BAA6CTPS4TE",
+      "ts": "2027-01-02T12:24:21Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QD8NTRDTXHEYQJWG61RF",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QACC633HDVV3GN853VZK",
+      "session": "fable-owner-0102"
+    },
+    {
+      "id": "mail-01MBB5QE3SJHCZ0P7PQQ3YN4TQ",
+      "ts": "2027-01-02T12:24:24Z",
+      "from": "opus-coord-0101",
+      "to": "fable-owner-0101",
+      "kind": "decision-request",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
+      "session": "opus-coord-0101"
+    },
+    {
+      "id": "mail-01MBB5QH3YAPHZD45QFGCKEJZD",
+      "ts": "2027-01-02T12:24:28Z",
+      "from": "fable-owner-0102",
+      "to": "opus-coord-0101",
+      "kind": "ruling",
+      "ref": "req-01MBB5QE379PC94AG09W2QKNCQ",
       "session": "fable-owner-0102"
     }
   ]
