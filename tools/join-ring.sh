@@ -216,8 +216,11 @@ join_ring_remind() { bash tools/desktop-daily.sh --remind; }
 
 # run id, in the repo. The join that rests on a hosted run.
 join_ring_hosted() {
-  if ! join_ring_hosted_judge "$1"; then echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
-  mkdir -p .tmp-readiness; echo "$1" > .tmp-readiness/hosted-run.txt   # judged: conductor-join.py puts it into the audit entry
+  local told note
+  if told=$(join_ring_hosted_judge "$1"); then printf "%s\n" "$told"; else printf "%s\n" "$told"; echo "RING-RED the hosted run $1 does not stand for this merge"; return 1; fi
+  # Judged: conductor-join.py puts it into the audit entry, with the notes of the judge (a red attempt before this one, the slow suites).
+  note=$(printf "%s\n" "$told" | tr -d "\r" | sed -n "s/^HOSTED-NOTE //p" | paste -sd"|" - | sed "s/|/; /g")
+  mkdir -p .tmp-readiness; echo "$1${note:+. Of that run: $note}" > .tmp-readiness/hosted-run.txt
   unset CFDW_JOIN_RUN
   if ! join_ring_build; then echo "RING-RED build failed"; return 1; fi
   if ! join_ring_laptop; then echo "RING-RED a check of the laptop"; return 1; fi
@@ -457,7 +460,7 @@ join_ring_self_test() {
     local out code said label wanted kept="$repo/.tmp-readiness"
     said="$work/said"; mkdir -p "$kept" "$repo/.tmp-tests"
     join_ring_may_start() { :; }; join_ring_wait_for_desktop() { :; }; join_ring_decide() { echo "$DECIDE"; }
-    join_ring_hosted_judge() { echo "judge $1" >> "$said"; [ "${RED:-}" != judge ]; }
+    join_ring_hosted_judge() { echo "judge $1" >> "$said"; printf "%b" "${NOTES:-}"; [ "${RED:-}" != judge ]; }
     join_ring_build() { echo build >> "$said"; [ "${RED:-}" != build ]; }
     join_ring_laptop() { echo "laptop join=[${CFDW_JOIN_RUN:-}]" >> "$said"; [ "${RED:-}" != laptop ]; }
     join_ring_remind() { echo remind >> "$said"; }
@@ -475,9 +478,13 @@ a refused hosted run is a red, and nothing runs|run x|77|judge|1|remind judge 77
 a red build|run x|77|build|1|remind judge 77 build figures=[] run=[77]
 a red check of the laptop|run x|77|laptop|1|remind judge 77 build laptop join=[] figures=[] run=[77]
 a docs-only join takes no figure and no run id of an earlier one|skip docs/a.md|77||0|figures=[] run=[]"
+    NOTES="HOSTED-NOTE attempt 1 was not green: b failure\\r\\nHOSTED-NOTE SLOW --a 130 s\\nHOSTED-RUN 77 x\\n"
+    DECIDE="run x" RED="" CFDW_HOSTED_RUN=77 join_ring_main > /dev/null 2>&1; NOTES=""
+    wanted="77. Of that run: attempt 1 was not green: b failure; SLOW --a 130 s"
+    [ "$(cat "$kept/hosted-run.txt")" = "$wanted" ]; result $? "a red attempt before, and the slow suites, are named" "expected $wanted, got $(cat "$kept/hosted-run.txt")"
   }
   # Each group with the number of its rows: a row that does not run is a red, and so is a line that no row wrote.
-  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:6"
+  local plan="path_rows:13 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12 hosted_rows:7"
   for name in $plan; do group "${name%:*}"; done
   wait
   out=$(cat "$base"/*_rows/out)

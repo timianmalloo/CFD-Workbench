@@ -134,6 +134,26 @@ def judge(run_id, merge, git, api, show, reader=""):
             + (f"; its proof was read by {reader.strip()}" if changed else ""))
 
 
+def notes(run_id, attempt, jobs, git, api):
+    """What a green run does not say by itself, for the audit entry: what an earlier attempt of it had red, and the suites that `whole`
+    named SLOW. An answer that does not come is said, and stops nothing."""
+    repo, said = re.sub(r"^.*github\.com[:/]|\.git$", "", git("remote", "get-url", "origin")[0]), []
+    for number in range(1, attempt):
+        try:
+            listed = api(f"repos/{repo}/actions/runs/{run_id}/attempts/{number}/jobs?per_page=100").get("jobs") or []
+            red = [f"{job.get('name')} {job.get('conclusion')}" for job in listed if job.get("conclusion") != "success"]
+            said.append(f"attempt {number} was not green: {', '.join(red)}" if red else f"attempt {number}: {len(listed)} jobs, none red")
+        except No:
+            said.append(f"attempt {number} was not read")
+    try:
+        whole = next(job for job in jobs if job["name"] == "whole")
+        lines = [str(one.get("message")) for one in api(f"repos/{repo}/check-runs/{whole.get('id')}/annotations?per_page=100")]
+        said += [line.splitlines()[0][:400] for line in lines if line.startswith("SLOW ")]
+    except No:
+        said.append("its slow suites were not read")
+    return said
+
+
 def self_test():
     tree, other, main_tip, branch_tip, ran, merge = "1" * 40, "2" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40
 
@@ -215,6 +235,22 @@ def self_test():
         ("a commit without a reader", ask(put("changed", value=[WORKFLOW]), reader="abcdef123"), "NO CFDW_HOSTED_PROOF_READ is 'abcdef123'"),
         ("a proof that the merge holds otherwise than it was read", ask(lambda w: w.update(changed=[WORKFLOW], since=[WORKFLOW]), reader="A. Reader, abcdef123"), "NO .github/workflows/tests.yml is not in the merge as it was at abcdef123"),
     ]
+    def noted(attempt, answers):
+        def fake_api(path):
+            key = next(key for key in answers if key in path)
+            if answers[key] is None:
+                raise No("GitHub gave no answer")
+            return answers[key]
+        return "; ".join(notes("1234567", attempt, [{"name": "whole", "id": 9}], lambda *_: ["https://github.com/o/r.git"], fake_api))
+
+    first = {"jobs": [{"name": "a", "conclusion": "success"}, {"name": "b", "conclusion": "failure"}, {"name": "whole", "conclusion": "skipped"}]}
+    slow = [{"message": "SLOW --a 130 s on x: over the 120 s of the laptop"}, {"message": "Node.js 20 is deprecated"}]
+    rows += [
+        ("a run that was started again names what was red before", noted(2, {"attempts/1/": first, "check-runs/9/": []}), "attempt 1 was not green: b failure, whole skipped"),
+        ("the slow suites", noted(1, {"check-runs/9/": slow}) + ".", "SLOW --a 130 s on x: over the 120 s of the laptop."),
+        ("a first attempt with no slow suite has nothing to say", noted(1, {"check-runs/9/": []}) + ".", "."),
+        ("no answer is said", noted(2, {"attempts/1/": None, "check-runs/9/": None}), "attempt 1 was not read; its slow suites were not read"),
+    ]
     red = [(label, got, wanted) for label, got, wanted in rows if not got.startswith(wanted)]
     for label, got, wanted in red:
         print(f"hosted run self-test: {label}: wanted {wanted!r}, got {got!r}")
@@ -238,7 +274,11 @@ def main():
     if args.self_test:
         return self_test()
     try:
-        print(judge(args.run, git("rev-parse", "--verify", args.merge + "^{commit}")[0], git, api, show, os.environ.get("CFDW_HOSTED_PROOF_READ", "")))
+        kept = []
+        line = judge(args.run, git("rev-parse", "--verify", args.merge + "^{commit}")[0], git, api, show, os.environ.get("CFDW_HOSTED_PROOF_READ", ""), kept)
+        for note in notes(args.run, int(line.split()[3]), kept, git, api):
+            print("HOSTED-NOTE " + note)
+        print(line)
     except No as reason:
         print(f"HOSTED-REFUSED {reason}")
         return 1
