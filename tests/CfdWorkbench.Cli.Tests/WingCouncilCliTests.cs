@@ -33,6 +33,7 @@ internal static class WingCouncilCliTests
         await Check("WingCouncilCli_ConsentAndExplain", ConsentAsync);
         await Check("WingCouncilCli_Water_BriefAndFiles", WaterFilesAsync);
         await Check("WingCouncilCli_Water_PromptAndDefault", WaterPromptAsync);
+        await Check("WingCouncilCli_AMissedLimitIsSaidAsTyped", MissedLimitAsTypedAsync);
         await Check("WingCouncilCli_Water_Preview", WaterPreviewAsync);
         await Check("WingCouncilCli_Water_Preset", async dir =>
         {
@@ -561,6 +562,12 @@ internal static class WingCouncilCliTests
             Require(report.Contains($"{kind} water at 22 C"), report);
             await InvokeAsync(2, null, "wing", "strategize", "--brief", file, "--water", kind);
         }
+    }
+
+    private static async Task MissedLimitAsTypedAsync(string dir)
+    {
+        string report = await InvokeAsync(0, null, "wing", "goal-seek", "--discipline", "surf", "--load-n", "980", "--speeds-kn", "15,20", "--prompt", "span under 950 mm, root chord under 60.125 mm", "--max-evals", "2", "--out-dir", dir);
+        Require(report.Contains("Outside your constraints: root chord ", StringComparison.Ordinal) && report.Contains("you asked for under 60.125 mm.", StringComparison.Ordinal), report);
     }
 
     private static async Task WaterStoredAsync(string dir)

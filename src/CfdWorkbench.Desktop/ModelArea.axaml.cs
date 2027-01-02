@@ -97,6 +97,7 @@ public partial class ModelArea : UserControl
         CadHelp.AddScrollTips(this);
         GuidedSidebar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
         GuidedSidebar.GuidedPreviewChanged += bytes => PlanCanvas.GuidedPreview = bytes is null ? null : CfdWorkbench.Core.Planform.View(bytes, "guided-preview", 0);
+        GuidedSidebar.Stated = () => controller is null ? new([], null) : CfdWorkbench.Analysis.WingDesign.StatedBrief.Of(controller.ActiveSession);
         GuidedSidebar.OptimizeSeedAccepted += SeedOptimizeFromGuided;
         GuidedSidebar.ContinueInNotebookRequested += () => controller?.EnterNotebook();
         AnalysisConditionsBand.EvaluateRequested += (op, water) =>

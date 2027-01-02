@@ -46,11 +46,12 @@ public partial class CadHandoffDialog : Window
         CandidateIterationRecord candidate,
         int nextRevisionOrdinal,
         string? reqVersionLabel = null,
-        string? discipline = null)
+        string? discipline = null,
+        IReadOnlyList<string>? missedLimits = null)
         : this()
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        BindCandidate(candidate, nextRevisionOrdinal, reqVersionLabel, discipline);
+        BindCandidate(candidate, nextRevisionOrdinal, reqVersionLabel, discipline, missedLimits);
     }
 
     public bool Confirmed { get; private set; }
@@ -59,7 +60,8 @@ public partial class CadHandoffDialog : Window
         CandidateIterationRecord candidate,
         int nextRevisionOrdinal,
         string? reqVersionLabel = null,
-        string? discipline = null)
+        string? discipline = null,
+        IReadOnlyList<string>? missedLimits = null)
     {
         ArgumentNullException.ThrowIfNull(candidate);
         bool certified = string.Equals(candidate.GeometryStatus, nameof(GeometryStatus.Certified), StringComparison.Ordinal);
@@ -83,8 +85,9 @@ public partial class CadHandoffDialog : Window
         string discPart = string.IsNullOrWhiteSpace(discipline) ? "wingfoil" : discipline;
         GoalStateSummaryText.Text = $"Derived GoalState from FoilReq {reqPart} ({discPart}) saved to Envelope.setup";
 
-        RefusedWarningBanner.IsVisible = !certified;
-        RefusedWarningText.Text = certified ? "" : NotebookCopy.OpenInCadDisabledReason;
+        // What the wing misses of the brief is said here, before the person confirms (FR-357).
+        RefusedWarningBanner.IsVisible = !certified || missedLimits is { Count: > 0 };
+        RefusedWarningText.Text = !certified ? NotebookCopy.OpenInCadDisabledReason : string.Join("\n", missedLimits ?? []);
 
         ConfirmButton.IsEnabled = certified;
         AutomationProperties.SetItemStatus(ConfirmButton, certified ? "" : "disabled");

@@ -2351,8 +2351,15 @@ public sealed partial class StudioWorkspaceView : UserControl
                 var mergedStiffness = stiffnessExtract.MatchedAnyField && stiffnessExtract.Document.Stiffness is not null
                     ? stiffnessExtract.Document.Stiffness
                     : (activeFoilReq?.Stiffness ?? DefaultFoilReq2.Value.Stiffness);
-                activeFoilReq = MergeFoilReq1IntoFoilReq2(req1, mergedStiffness);
                 activeNotebookReqVersionId = reqVer.ReqVersionId;
+                // An answer that the person gave before is no part of the text that the model read. It stays in the requirements.
+                var sizes = CfdWorkbench.Analysis.WingDesign.StatedBrief.WithAnswers(req1.Envelope, activeFoilReq?.Envelope);
+                if (!ReferenceEquals(sizes, req1.Envelope))
+                {
+                    req1 = req1 with { Envelope = sizes };
+                    EnsureNotebookRequirementVersionRecorded(req1);
+                }
+                activeFoilReq = MergeFoilReq1IntoFoilReq2(req1, mergedStiffness);
                 pendingAiInitialBriefPrompt = decompPending.BriefText;
                 pendingAiOfflineSeedCommand = decompPending.OfflineSeedCommand;
                 stage1History.Clear();
@@ -2375,7 +2382,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 await PrepareInitialCandidateConsentAsync(
                     decompPending.BriefText,
                     req1,
-                    reqVer.ReqVersionId,
+                    activeNotebookReqVersionId,
                     decompPending.OfflineSeedCommand);
                 return;
             }
@@ -2444,50 +2451,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     return;
                 }
 
-                CfdWorkbench.Core.Notebook.CadHandoffOutcome handoff;
-                executingStudioMutation = true;
-                try
-                {
-                    handoff = controller.CommitStudioNotebookCandidate(certified.CandidateId);
-                    lastStudioCommittedHash = handoff.SeedOutcome.SurfaceHash;
-                }
-                finally
-                {
-                    executingStudioMutation = false;
-                }
-
-                if (activeFoilReq is not null)
-                    PersistFoilReqVersion(activeFoilReq);
-
-                UpdateStudioBusyPhase(
-                    StudioCopy.BusyHeaderEvaluatingLocal,
-                    "Evaluating local 3D hydrodynamics and 1D beam stiffness\u2026",
-                    modelId: null,
-                    timeoutSeconds: null,
-                    isNetworkCall: false,
-                    showCancel: false);
-                await WorkOutVerdictAsync();
-                SetUxState(StudioUxState.Candidate);
-
-                var est = controller.Estimates;
-                int revOrd = handoff.SeedOutcome.RevisionOrdinal;
-                string nextHash = handoff.SeedOutcome.SurfaceHash;
-                string? hashTag = nextHash.Length >= 8 ? $"r{revOrd} · {nextHash[..8]}" : null;
-                string receipt = est is not null
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"Synthesized initial wing revision r{revOrd} ({est.SpanMeters * 1000.0:0} mm span, {est.AreaSquareMeters * 1e4:0} cm2, AR {est.AspectRatio:0.00}).")
-                    : $"Synthesized initial wing revision r{revOrd}.";
-                string cleanReceipt = SanitizeUserText(receipt);
-                AppendStreamEntry("assistant-seed", candPending.BriefText, cleanReceipt, hashTag, canUndo: controller.CanUndo);
-                PersistTurnToEnvelope("assistant-seed", candPending.BriefText, cleanReceipt, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
-                SyncFromController();
-                OnStatusReported?.Invoke(new StatusReport(cleanReceipt));
-                OnCommandExecuted?.Invoke(new StudioCommandOutcome(
-                    true, true, "assistant-seed", cleanReceipt,
-                    AcceptedId: handoff.SeedOutcome.AcceptedId,
-                    SurfaceHash: nextHash,
-                    RequestedLens: "Foil"));
+                await LandInitialCandidateAsync(candPending.BriefText, certified, busySw);
                 return;
             }
             if (pending is PendingStudioByokConsent.CadEdit cad)
@@ -2676,6 +2640,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         CadProposalDiffText.Text = preview.DiffRows.Count == 0
             ? StudioCopy.CadProposalNoRows
             : SanitizeUserText(string.Join("\n", preview.DiffRows.Select(GuidedCopy.DiffRow)));
+        // What the changed wing misses of the brief stands on the card that the person applies it from.
+        if (preview.CandidateSourceBytes is { } changed && MissesOf(StatedNow(activeUserRawBriefPrompt), changed) is { } misses)
+            CadProposalDiffText.Text += "\n" + SanitizeUserText(string.Join("\n", misses.Missed));
         CadProposalCard.IsVisible = true;
         UpdatePromptChrome();
     }

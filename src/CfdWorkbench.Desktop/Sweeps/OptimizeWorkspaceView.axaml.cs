@@ -131,10 +131,10 @@ public partial class OptimizeWorkspaceView : UserControl
         {
             if (controller is null || selectedCandidateId is null) return;
             string? accepted = controller.AcceptOptimizationCandidate(selectedCandidateId);
+            Refresh();
             AcceptOutcomeText.Text = accepted is not null
                 ? $"Accepted into CAD as revision {accepted[..8]} (single Undo step)."
                 : (controller.OptimizationLastBanner ?? "Could not accept candidate.");
-            Refresh();
         };
     }
 
@@ -588,6 +588,9 @@ public partial class OptimizeWorkspaceView : UserControl
                 $"Evaluations used: {selected.EvaluationsUsed} · Termination: {OptimizationCopy.TerminationLabel(selected.TerminationReason)}";
             CandidateBasisText.Text = pareto.BasisNote;
             AcceptCandidateButton.IsEnabled = !controller.IsOptimizationRunning;
+            // What the selected wing misses of the brief stands beside the button before it is pressed (FR-357).
+            if (controller.Workbench is { } bench)
+                AcceptOutcomeText.Text = string.Join("\n", Studio.StudioWorkspaceView.MissesOf(CfdWorkbench.Analysis.WingDesign.StatedBrief.Of(bench.ActiveSession), OptimizationRecords.DecodeChunks(selected.FoilDslBase64Chunks))?.Missed ?? []);
         }
     }
 }

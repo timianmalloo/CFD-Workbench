@@ -36,6 +36,7 @@ internal sealed class WingCandidatePane : StackPanel
     private UnitPreferences units;
     private readonly StudioLocalLoad? load;
     private readonly StackPanel table = new();
+    private readonly Action<WingGoalSeekCandidateResult>? draw;
 
     internal AiNextActionsBar NextActions { get; } = new();
     internal Button Promote { get; } = new() { Name = "WingPromote", Content = "Promote", Classes = { "primary" } };
@@ -44,12 +45,14 @@ internal sealed class WingCandidatePane : StackPanel
     internal Task PreviewReady { get; private set; } = Task.CompletedTask;
 
     internal WingCandidatePane(WingGoalSeekReport report,
-        Func<WingGoalSeekCandidateResult, CancellationToken, Task<WingPreview>> preview, UnitPreferences? display = null, StudioLocalLoad? load = null)
+        Func<WingGoalSeekCandidateResult, CancellationToken, Task<WingPreview>> preview, UnitPreferences? display = null, StudioLocalLoad? load = null,
+        Action<WingGoalSeekCandidateResult>? draw = null)
     {
         units = display ?? UnitPreferences.RiderDefault();
         this.report = report;
         this.preview = preview;
         this.load = load;
+        this.draw = draw;
         this.Bind(SpacingProperty, this.GetResourceObservable("StackGap2"));
         evidence.Bind(SpacingProperty, this.GetResourceObservable("StackGap1"));
         AutomationProperties.SetName(this, "Wing decision");
@@ -110,7 +113,7 @@ internal sealed class WingCandidatePane : StackPanel
             primary.IsEnabled = value;
         state.Text = !value && taken is not null ? StudioCopy.WingTableTaken(taken)
             : !value ? "Out of date — wing or brief changed. Rerun before promoting."
-            : report.Candidates.Any(c => c.Feasible) ? "Up / Down to select · Enter to preview"
+            : report.Candidates.Any(c => c.Feasible || c.CouncilDraft) ? "Up / Down to select · Enter to preview"
             : report.Candidates.Any(IsNotDecided) ? StudioCopy.CouncilNothingOffered
             : "No feasible wings. Review the guards and revise the brief.";
         Rerun.IsVisible = !value || !report.Candidates.Any(c => c.Feasible);
@@ -137,7 +140,7 @@ internal sealed class WingCandidatePane : StackPanel
                 ? StudioCopy.NotRecorded : Number(c.GuardVerdict.MinAnalysisConfidence, "0.000");
             var content = new StackPanel();
             content.Children.Add(Cells(rank, Force(c.WeightedDragNcrit2N), Force(c.WeightedDragNcrit4N),
-                Number(c.SmallestMargin?.Margin), Force(c.WeightedDragN),
+                Number(c.SmallestMargin?.Margin ?? c.DraftMargin?.Margin), Force(c.WeightedDragN),
                 confidence, Force(c.EffectiveDragWithTrimN)));
             var title = Note($"{c.CandidateSlug} · {c.ArchetypeTitle}");
             title.MaxWidth = 338;
@@ -214,9 +217,10 @@ internal sealed class WingCandidatePane : StackPanel
         string warnings = string.Join(" ", c.GuardVerdict.Warnings.Where(w => !w.StartsWith("Suction-peak air-dam", StringComparison.Ordinal)).Select(w => WingUserText(w, "Screening warning.")));
         string rules = string.Join(" · ", c.RuleCitations.Select(r => r.Title));
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +
-            string.Concat(WingLines(c, report.Brief.StatedLimits, load, units).Concat(TipsDroop(c) ? [StudioCopy.WingDroopRoll] : []).Concat(c.Feasible ? [StudioCopy.WingRecipesMeasured, StudioCopy.WingGridUncertainty] : []).Concat(c.SmallestMargin is null ? [] : [StudioCopy.WingScreenScope(report.Brief.DepthM.ToString("0.##", CultureInfo.InvariantCulture))]).Select(l => l + "\n")) +
+            string.Concat(WingLines(c, report.Brief.StatedLimits, load, units).Concat(TipsDroop(c) ? [StudioCopy.WingDroopRoll] : []).Concat(c.CouncilDraft ? [StudioCopy.DraftIsAnEstimate] : c.Feasible ? [StudioCopy.WingRecipesMeasured, StudioCopy.WingGridUncertainty] : []).Concat(c.SmallestMargin is null ? [] : [StudioCopy.WingScreenScope(report.Brief.DepthM.ToString("0.##", CultureInfo.InvariantCulture))]).Select(l => l + "\n")) +
             (c.Feasible ? $"Trim · {WingUserText(c.Proxies.FuselageTrimProvenance, "not applied")}" : WingGuardReason(c)) +
             (c is { Feasible: true, Misses: 2 } ? "\n" + StudioCopy.WingPromoteOutside : "") + (warnings.Length == 0 ? "" : $"\n{warnings}") + (rules.Length == 0 ? "" : $"\nRules · {rules}");
+        if (c.CouncilDraft && current is { Current: true }) draw?.Invoke(c);
         ToolTip.SetTip(detail, string.Join("\n", c.RuleCitations.Select(r => r.Title)));
         if (!inspect.IsEnabled) return;
         pending = new CancellationTokenSource();

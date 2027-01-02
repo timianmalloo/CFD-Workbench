@@ -70,25 +70,4 @@ internal static class RecipeSize
             for (int i = 0; i <= Steps; i++) yield return low + i * (high - low) / Steps;
         }
     }
-
-    /// <summary>The stated limits that a built wing does not hold, and each "about" that it misses by more than 5 %.</summary>
-    public static IReadOnlyList<WingGaveWay> Missed(IReadOnlyList<WingLimit>? limits, WingEstimates built)
-    {
-        var missed = new List<WingGaveWay>();
-        foreach (var limit in limits ?? [])
-        {
-            double actual = limit.Kind switch
-            {
-                WingLimitKind.Span => built.OverallSpanMeters * 1000, WingLimitKind.Area => built.AreaSquareMeters * 1e4, WingLimitKind.AspectRatio => built.AspectRatio,
-                WingLimitKind.RootChord => built.RootChordMeters * 1000, WingLimitKind.TipChord => built.TipChordBeforeRoundingMeters * 1000, _ => 100 * built.TipChordBeforeRoundingMeters / built.RootChordMeters
-            };
-            bool held = limit.Relation switch
-            {
-                WingLimitRelation.Below => actual < limit.Value, WingLimitRelation.AtMost => actual <= limit.Value + 1e-6, WingLimitRelation.Above => actual > limit.Value,
-                WingLimitRelation.AtLeast => actual >= limit.Value - 1e-6, _ => Math.Abs(actual / limit.Value - 1) <= 0.05
-            };
-            if (!held) missed.Add(new(limit.Kind, limit.Relation, limit.Value, Math.Round(actual, 2), limit.Wish));
-        }
-        return missed;
-    }
 }

@@ -10,6 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis;
@@ -55,8 +56,56 @@ public static class NotebookDesktopTests
         DesktopChecks.Check("T_NB_08_ShellIntegration_Start2x2_SectionModeSwitch_ModelAreaGates_And_CadHandoff", CheckShellIntegrationAndCadHandoff);
         DesktopChecks.Check("T_NB_08_RealLoopbackHttpListener_EndToEndNotebookFlow", CheckRealLoopbackEndToEndFlow);
         DesktopChecks.Check("T_NB_09_SingleLiveFoilArtifact_ConsistentAcrossNotebookCadSetupStudioAnd2dSection", CheckSingleLiveFoilArtifactConsistency);
+        DesktopChecks.Check("T_NB_FR357_HandoffNamesEveryMissedLimit_OfAReopenedCandidate", CheckHandoffNamesMisses);
         DesktopChecks.Check("T_NB_FR363_AssumedAndStatedSpeeds_ShownAcrossMetricStripPolarsAndScorecard_AndRoundTripSaveOpen", CheckFr363AssumedAndStatedSpeeds);
         DesktopChecks.Check("T_NB_FR368_WaterShownAsDefaultOrStated_AndOldStoredKeptAcrossSaveOpen", CheckFr368WaterDisplayAndHandoff);
+    }
+
+    /// <summary>The candidate is outside a limit of the words and beside an answer that only the requirements hold. Its confirmation says both.</summary>
+    private static void CheckHandoffNamesMisses()
+    {
+        var delta = CandidateIntentValidator.Validate(
+            """{"kind":"candidate-intent-delta","spanMeters":0.84,"areaSquareMeters":0.07,"taper":0.4,"rootThicknessRatio":0.118,"anhedralDeg":0.0,"washoutDeg":-1.0,"sweepQuarterChordDeg":2.0,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"840 mm","reason":"Brief"}]}""").Delta!;
+        var doc = FoilReqParser.Parse("""
+            foilreq "1.0" {
+              brief { discipline: wingfoil-surf; skill: advanced; }
+              rider { mass: 85 kg @stated; }
+              water { kind: salt @defaulted("x"); temp: 15 C @defaulted("x"); depth_ref: 0.45 m @stated; }
+              envelope { max_span: <= 900 mm hard @stated; }
+              objectives { glide: high @stated; }
+            }
+            """).Document!;
+        var read = NotebookRecords.CreateRequirementVersion(doc, "v1.0");
+        var answered = NotebookRecords.CreateRequirementVersion(GrillTreeEngine.ResolveQuestion(doc, GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff"), "v1.1", read.ReqVersionId);
+        var cand = NotebookRecords.CreateCandidateRecord(1, answered.ReqVersionId, delta, FoilSource.Parse(NotebookRecords.MaterializeCandidateDsl(delta)).SurfaceHash!, nameof(GeometryStatus.Certified), null, []);
+        using var controller = new WorkbenchController();
+        Pump(controller.OpenExampleAsync());   // a project without a wing is not saved
+        controller.ActiveSession.RecordNotebookSession(NotebookRecords.FinalizeSession(new NotebookSessionRecord(Guid.NewGuid().ToString("D"), "FR-357", DateTimeOffset.UtcNow, [read, answered],
+            [new NotebookTurnRecord(Guid.NewGuid().ToString("D"), DateTimeOffset.UtcNow, "user-prompt", read.ReqVersionId, null, NotebookRecords.ChunkText("85 kg rider, root chord under 90 mm, span under 900 mm"))], [cand], [], "")));
+        var view = new NotebookWorkspaceView();
+        var window = new Window { Width = 1200, Height = 800, Content = view };
+        window.Show();
+        try
+        {
+            // A save on the disk and another controller that opens it: what the dialog says can only come from the file.
+            string path = Path.Combine(TestTemp.NewDirectory("fr357-"), "answers.cfdw");
+            Require(Pump(controller.SaveAsync(path)).Code == "OK", "Setup: the project is saved");
+            using var later = new WorkbenchController();
+            Require(Pump(later.OpenAsync(path)) is OpenOutcome.Opened, "Setup: the project opens again");
+            view.Bind(later);
+            view.BindSession(later.ActiveSession.ReadNotebookSession()!, cand.CandidateId);
+            Settle(window);
+            int before = later.CurrentRevisionOrdinal;
+            var handoff = view.RequestCadHandoffAsync();
+            Settle(window);
+            var dialog = window.OwnedWindows.OfType<CadHandoffDialog>().Single();
+            string said = string.Join("\n", dialog.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
+            dialog.Close();
+            Require(Pump(handoff) is null && later.CurrentRevisionOrdinal == before, "closing the confirmation applies nothing");
+            Require(said.Contains("Outside your constraints: root chord ", StringComparison.Ordinal) && said.Contains("you asked for under 90 mm", StringComparison.Ordinal), "the confirmation names the limit of the words: " + said);
+            Require(said.Contains("area 700 cm², you asked for about 930 cm²", StringComparison.Ordinal) && said.Contains("you asked for about 9.1", StringComparison.Ordinal), "and the sizes of the answer: " + said);
+        }
+        finally { window.Close(); }
     }
 
     private static void CheckFr368WaterDisplayAndHandoff()

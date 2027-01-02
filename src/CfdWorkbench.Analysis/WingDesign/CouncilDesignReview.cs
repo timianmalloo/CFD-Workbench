@@ -27,7 +27,8 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         {
             if (Withheld) return "Source withheld by the privacy check. No assessment.";
             if (Geometry is not { } g) return "Commentary only. No source supplied.";
-            if (!g.Certified) return $"Draft failed the local geometry check ({g.Status})" + (g.Fault is { } fault ? (fault.Line is null ? ": " : " at ") + fault.Text : ".") + " No performance assessment.";
+            if (g.Status == CouncilDrafts.NotMeasuredCode) return g.Fault!.Text + ". Its text is kept.";
+            if (!g.Certified) return $"Draft failed the local geometry check ({g.Status})" + (g.Fault is { } fault ? (fault.Line is null ? ": " : " at ") + fault.Text : ".") + " It was not measured.";
             static string Millimetres(double? value) => value is { } v
                 ? (v * 1000).ToString("0.####", CultureInfo.InvariantCulture) + " mm" : "unassessed";
             string Chord(double? v) => v.HasValue && g.RootChordMeters is > 0
@@ -37,7 +38,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
                 $"Flat tip edge {Chord(g.FlatTipEdgeMeters)}. Leading radius {Millimetres(g.LeadingRadiusMeters)}. " +
                 $"Trailing radius {Millimetres(g.TrailingRadiusMeters)}. " +
                 (g.OutlineProjectionVerified ? "Rounded outline sampled on both surfaces." : "Rounded outline projection unverified.") +
-                " Performance unassessed. No independent clearance.";
+                " This check reads the geometry only. No independent clearance.";
         }
     }
 
@@ -73,7 +74,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         {
             lines.Add("Workbench sends your words separately from the shared packet and instructions. Later rounds share " +
                 "blind answers, drafts and local checks. Each model can explain its reasoning and propose a complete " +
-                "FoilDSL design. This review checks geometry only. It cannot apply a design or start a solve.");
+                "FoilDSL design. The review applies no design and starts no solve. In Studio, each draft is then measured against your brief on this computer, as an estimate, and you choose whether to apply one. The command line does not measure them.");
             lines.Add("The answer and the draft of each model go to the other providers in this council. " +
                 "The terms of each provider govern what it keeps.");
             lines.Add("Names of people, e-mail addresses and phone numbers that you type are not removed.");
@@ -94,13 +95,15 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
     }
 
     /// <summary>The sentence for a review state (COPY-2117..2119 and 2123).</summary>
-    internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats, int drafts, int passed, string? alone = null)
+    /// <param name="passed">The drafts that passed the geometry check; null when they are not measured, and then nothing is said about it.</param>
+    internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats, int drafts, int? passed, string? alone = null)
     {
         string Named(IReadOnlyList<(string SeatId, string Stage)> gaps) => string.Join("; ", gaps.GroupBy(g => g.SeatId)
             .Select(g => $"{Label(seats, g.Key)} ({string.Join(", ", g.Select(x => x.Stage))})")) + ". ";
         return review.State switch
         {
-            CouncilReviewState.Complete => string.Create(CultureInfo.InvariantCulture, $"Design review complete. Drafts received: {drafts}. Drafts that passed the geometry check: {passed}. ") +
+            CouncilReviewState.Complete => string.Create(CultureInfo.InvariantCulture, $"Design review complete. Drafts received: {drafts}. ") +
+                (passed is { } good ? string.Create(CultureInfo.InvariantCulture, $"Drafts that passed the geometry check: {good}. ") : "") +
                 "Inspect the model answers and Workbench assessments. No design was applied.",
             CouncilReviewState.Partial => "Design review incomplete. " +
                 (review.Missing.Count > 0 ? "Missing: " + Named(review.Missing) : "") +
@@ -113,16 +116,17 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
 
     /// <summary>What Studio and the CLI say about a native review, after the report has proved that its answers support the
     /// stored state. Null for a recipe run and for a review that was cancelled or stopped.</summary>
-    public static string? StatusText(WingCouncilReport report)
+    /// <param name="measure">False for a receipt that is kept before any draft is measured.</param>
+    public static string? StatusText(WingCouncilReport report, bool measure = true)
     {
         var terminal = report.Facts.LastOrDefault(f => f.Kind == "terminal");
         if (terminal is not { Data.ValueKind: JsonValueKind.Object } || !terminal.Data.TryGetProperty("outcome", out var value) ||
             value.ValueKind != JsonValueKind.String || value.GetString()?.StartsWith("Source", StringComparison.OrdinalIgnoreCase) != true) return null;
         report.VerifyArtifacts();
         // Counted from the drafts themselves: a stored verdict is a claim of the file.
-        var drafts = Read(report).Where(a => a.Geometry != null).ToArray();
-        return Sentence(report.Review(), report.Seats, drafts.Length,
-            drafts.Count(a => a.Geometry!.Certified), Alone(report.Seats, report.Facts, report.CountsSilentSeats())) + Closing(report.Seats, report.Facts) + Stopped(report.Facts);
+        int drafts = report.Facts.Count(f => f.Kind == "model-answer" && Text(f, "foilDsl") is { Length: > 0 });
+        int? passed = measure || drafts == 0 ? Read(report).Count(a => a.Geometry is { Certified: true }) : null;
+        return Sentence(report.Review(), report.Seats, drafts, passed, Alone(report.Seats, report.Facts, report.CountsSilentSeats())) + Closing(report.Seats, report.Facts) + Stopped(report.Facts);
     }
 
     /// <summary>The one seat that answered and was never lost; null when more or none are left.</summary>
@@ -216,7 +220,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             string next = i + 1 < replaced.Length ? replaced[i + 1] : last;
             if (next == replaced[i]) continue;
             mended = true;
-            var before = CouncilSourceAssessment.Assess(replaced[i], cancellation);
+            var before = CouncilSourceAssessment.OfReply(replaced[i], cancellation);
             changes.AddRange(CouncilMendDiff.Outside(CouncilMendDiff.Of(replaced[i], next, before.Status, before.Fault)));
         }
         return mended ? changes : null;
@@ -248,7 +252,7 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
             string source = data.GetProperty("foilDsl").GetString()!;
             answers.Add(new(fact.Stage, seat.ProviderKind, seat.ModelId, data.GetProperty("answer").GetString()!,
                 source, data.GetProperty("withheld").GetBoolean(),
-                source.Length == 0 ? null : CouncilSourceAssessment.Assess(source, cancellation))
+                source.Length == 0 ? null : CouncilSourceAssessment.OfReply(source, cancellation))
                 { ChangedByMends = source.Length == 0 ? null : MendsOf(report, seat.SeatId, fact.Stage, source, cancellation) });
         }
         return answers;

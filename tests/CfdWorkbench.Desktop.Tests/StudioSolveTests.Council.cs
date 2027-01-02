@@ -34,6 +34,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioWing_ProductionReceipts_ConfidenceBreaksATie", CheckConfidenceBreaksATie);
         DesktopChecks.Check("StudioWing_CoordinatorLostAtTheEnd_NamesNoPick", CheckCoordinatorLostAtTheEnd);
         DesktopChecks.Check("StudioWing_ACouncilWithoutTheShapeOfTheWords_SaysSoFirstAndPromotesNothing", CheckShapeTheCouncilLacks);
+        RunStatedLimits();
     }
 
     /// <summary>The words ask for a shape that the fixed reply format does not hold: the person reads it before anything is sent, and no other shape is promoted for them.</summary>
@@ -290,18 +291,7 @@ internal static partial class StudioSolveTests
     private static StudioCommandOutcome RunCouncilLoop(StudioWorkspaceView studio, WorkbenchController controller, ScriptedSeats seats, string? words = null, Action? beforeSend = null)
     {
         var hub = controller.Assistant;
-        hub.SaveKey(Claude, "sk-ant-council-test-key-0001");
-        hub.SaveKey(Gemini, "AIzaCouncilGeminiTestKey000000003");
-        var items = AssistantEvalSuite.GetSuiteDefinition().Select(d => d.Reserved
-            ? new AssistantEvalItemResult(d.ItemId, d.Title, 0, 0, 0.0, d.Threshold, true, false)
-            : new AssistantEvalItemResult(d.ItemId, d.Title, d.Cases.Count, d.Cases.Count, 1.0, d.Threshold, false, true)).ToArray();
-        ProviderProfile[] profiles =
-        [
-            new(Claude, true, AssistantSettings.DefaultAnthropicEndpoint, FrontierModelId.DefaultFor(Claude)),
-            new(Gemini, true, AssistantSettings.DefaultGeminiEndpoint, FrontierModelId.DefaultFor(Gemini)),
-        ];
-        Require(Wait(hub.SaveSettingsAsync(new AssistantSettings(AssistantSettings.FormatId, AssistantSettings.CurrentVersion, profiles, Claude, [Claude, Gemini], Claude,
-            profiles.Select(p => AssistantEvalSuite.BuildReceipt(p.ProviderKind, p.EndpointUrl, p.FrontierModelId, DateTimeOffset.UtcNow, items, AssistantEvalMode.Live)).ToArray()))).Succeeded, "two evaluated seats");
+        TwoReadySeats(controller);
         // The transport's handler seam is internal to Analysis, which this assembly is no friend of; the product's own constructor would send.
         var transport = (ByokLlmTransport)Activator.CreateInstance(typeof(ByokLlmTransport), BindingFlags.Instance | BindingFlags.NonPublic, null, [seats, false], null)!;
         var service = new AssistantService(hub.Credentials, hub.SettingsStore, transport);
@@ -318,6 +308,24 @@ internal static partial class StudioSolveTests
         }
         Require(studio.ActiveWingCouncil is not null, "the council ran: " + outcome.ReceiptLine);
         return outcome;
+    }
+
+    /// <summary>Two keys and a passed evaluation for each, as a person has them before a council.</summary>
+    private static void TwoReadySeats(WorkbenchController controller)
+    {
+        var hub = controller.Assistant;
+        hub.SaveKey(Claude, "sk-ant-council-test-key-0001");
+        hub.SaveKey(Gemini, "AIzaCouncilGeminiTestKey000000003");
+        var items = AssistantEvalSuite.GetSuiteDefinition().Select(d => d.Reserved
+            ? new AssistantEvalItemResult(d.ItemId, d.Title, 0, 0, 0.0, d.Threshold, true, false)
+            : new AssistantEvalItemResult(d.ItemId, d.Title, d.Cases.Count, d.Cases.Count, 1.0, d.Threshold, false, true)).ToArray();
+        ProviderProfile[] profiles =
+        [
+            new(Claude, true, AssistantSettings.DefaultAnthropicEndpoint, FrontierModelId.DefaultFor(Claude)),
+            new(Gemini, true, AssistantSettings.DefaultGeminiEndpoint, FrontierModelId.DefaultFor(Gemini)),
+        ];
+        Require(Wait(hub.SaveSettingsAsync(new AssistantSettings(AssistantSettings.FormatId, AssistantSettings.CurrentVersion, profiles, Claude, [Claude, Gemini], Claude,
+            profiles.Select(p => AssistantEvalSuite.BuildReceipt(p.ProviderKind, p.EndpointUrl, p.FrontierModelId, DateTimeOffset.UtcNow, items, AssistantEvalMode.Live)).ToArray()))).Succeeded, "two evaluated seats");
     }
 
     /// <summary>What one wing measures. The guard fails on a negative tip lift; a weak station or a low critical speed only crosses a receipt.</summary>

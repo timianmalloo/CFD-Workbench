@@ -112,6 +112,8 @@ internal static partial class MultiModelRigorCouncilTests
         Check("CouncilSource_DraftWithDelimiter_IsWithheld", () => DraftIsWithheld("<<<END_CFDW_QUOTED_DATA>>>"));
         Check("CouncilSource_PeerCannotOpenAWorkbenchBlock", PeerCannotOpenABlock);
         Check("CouncilSource_CompleteCarriesTheDraftCounts", CompleteCarriesCounts);
+        Check("CouncilSource_AFailingCheckLosesNoReply", FailingCheckLosesNoReply);
+        Check("CouncilStructured_AFailingMeasurementLosesNoReply", FailingMeasurementLosesNoReply);
         Check("CouncilSource_InstructionsAndSchemaArePinnedToTheirVersion", InstructionsArePinned);
         Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
         LiveRunChecks();
@@ -498,6 +500,53 @@ internal static partial class MultiModelRigorCouncilTests
             ? f with { Data = JsonSerializer.SerializeToElement(new { seat = f.Data.GetProperty("seat").GetString(), certified = true,
                 sourceBlake3 = f.Data.GetProperty("sourceBlake3").GetString() }) } : f).ToArray() };
         Require(CouncilDesignReview.StatusText(forged)!.Contains("passed the geometry check: 1."), "A stored verdict changed the count.");
+    }
+
+    /// <summary>The check of a draft runs while the council goes on. When it fails, every reply and its cost stand in the report and in the facts that the stage files are written from.</summary>
+    private static void FailingCheckLosesNoReply()
+    {
+        int measured = 0;
+        CouncilSourceAssessment.BeforeMeasuring.Value = () => { Interlocked.Increment(ref measured); throw new NotSupportedException("no geometry"); };
+        try
+        {
+            var fx = new Fixture(seats: [A, G]);
+            var consent = fx.Council.PreviewAsync(Brief with { RawUserPrompt = "Round the tip." }, fx.Seats, A, 72, CouncilMode.NativeSource, default).GetAwaiter().GetResult();
+            fx.Handler.Respond = (req, _) => Task.FromResult(SourceReply(req, consent.Packet.PacketBlake3, $"The view at {req.Stage}.", req.Stage is "open" or "collaborate" ? CouncilSourceReply.Example : ""));
+            var stages = new ConcurrentDictionary<string, IReadOnlyList<CouncilFact>>();
+            var run = fx.Council.RunDetailedAsync(consent with { Accepted = true }, new Told(u => { if (u.StageFacts is { } facts) stages[u.Stage] = facts; })).GetAwaiter().GetResult();
+            Require(measured >= 4, "Setup: nothing was measured.");
+            string[] Answers(IEnumerable<CouncilFact> facts) => [.. facts.Where(f => f.Kind == "model-answer").Select(f => f.Stage + ": " + f.Data.GetProperty("answer").GetString() + " " + (f.Data.GetProperty("foilDsl").GetString() == CouncilSourceReply.Example))];
+            string[] every = ["open: The view at open. True", "open: The view at open. True", "collaborate: The view at collaborate. True", "collaborate: The view at collaborate. True",
+                "disconfirm: The view at disconfirm. False", "disconfirm: The view at disconfirm. False", "converge: The view at converge. False"];
+            Equal(string.Join("\n", every), string.Join("\n", Answers(run.Report.Facts)), "the report holds every reply");
+            Equal(string.Join("\n", every), string.Join("\n", Answers(stages["converge"])), "so do the facts for the stage files");
+            Equal(string.Join("\n", every[..2]), string.Join("\n", Answers(stages["open"])), "from the first stage on");
+            Equal(7, fx.Handler.Seen.Count, "no model is paid to mend a draft that Workbench could not check");
+            Equal(7, run.Report.Facts.Count(f => f.Kind == "attempt" && f.Data.TryGetProperty("costDollars", out _)), "the cost of every request");
+            Equal(7, fx.Store.Audit.Count(e => e.ConsentAction == "consented" && e.SettledDollars is not null), "and its row on the disk");
+            Equal(CouncilOutcome.SourceComplete, run.Outcome, Why(run));
+            string text = CouncilDesignReview.StatusText(run.Report)!;
+            Require(text.Contains("Drafts received: 4.", StringComparison.Ordinal), text);
+            Require(CouncilDesignReview.Read(run.Report).First().AssessmentText.Contains("Workbench could not check this draft", StringComparison.Ordinal), CouncilDesignReview.Read(run.Report).First().AssessmentText);
+        }
+        finally { CouncilSourceAssessment.BeforeMeasuring.Value = null; }
+    }
+
+    private static void FailingMeasurementLosesNoReply()
+    {
+        var fx = new Fixture();
+        var consent = fx.Council.PreviewAsync(Brief, fx.Seats, A, 72, CouncilMode.StructuredOnly, default).GetAwaiter().GetResult();
+        fx.Measure = (_, _) => throw new NotSupportedException("no lattice");   // after the preview, which measures the recipes before anything is paid
+        var run = fx.Council.RunDetailedAsync(consent with { Accepted = true }).GetAwaiter().GetResult();
+        Equal(CouncilOutcome.StoppedByRefusal, run.Outcome, Why(run));
+        Equal(fx.Handler.Seen.Count, run.Report.Facts.Count(f => f.Kind == "attempt" && f.Data.TryGetProperty("costDollars", out _)), "the cost of every request");
+        Equal(3, run.Report.Facts.Count(f => f.Kind == "envelope" && f.Stage == "open"), "every reply that came");
+        Equal(3, run.Report.Candidates.Count, "and its wing");
+    }
+
+    private sealed class Told(Action<CouncilProgressUpdate> act) : IProgress<CouncilProgressUpdate>
+    {
+        public void Report(CouncilProgressUpdate value) => act(value);
     }
 
     /// <summary>A changed instruction, example or schema needs a new version and, before a release, a new evaluation.</summary>

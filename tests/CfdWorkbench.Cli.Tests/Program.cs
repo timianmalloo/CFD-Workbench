@@ -16,7 +16,13 @@ internal static class Program
             CfdWorkbench.Analysis.CfdRun.RealSolverGuard.Arm();
             return StudioSweepCliTests.RunAsync().ContinueWith(t => t.Result == 0 ? 0 : 1, TaskScheduler.Default);
         }
-        return CfdWorkbench.Tests.HarnessEntry.Run(args, rest => { CfdWorkbench.Analysis.CfdRun.RealSolverGuard.Arm(); return CliHarness.Run(rest); },
-            SelfRegisteredExtensions.AddSelfRegisteredExtensions);
+        return CfdWorkbench.Tests.HarnessEntry.Run(args, async rest =>
+        {
+            CfdWorkbench.Analysis.CfdRun.RealSolverGuard.Arm();
+            int exit = await CliHarness.Run(rest);
+            // The closing line, as the other harnesses have one: tools/focus.py reads an exit of 0 without it as a harness that stopped early.
+            System.Console.WriteLine("RESULT exit=" + exit);
+            return exit;
+        }, SelfRegisteredExtensions.AddSelfRegisteredExtensions);
     }
 }

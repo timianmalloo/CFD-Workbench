@@ -25,6 +25,11 @@ public sealed record WingDraftSetup
         Request = request;
     }
 
+    /// <summary>The setup of a compiled brief: its own speeds, limits and rounding, so that a flag which replaced a word counts here too.</summary>
+    public static WingDraftSetup Of(WingDesignBrief brief) => new(brief, new WingRequest(
+        [.. brief.OperatingTargets.Select(t => new WingRequestSpeed(t.SpeedKn, brief.StatedSpeedsKn?.Contains(t.SpeedKn) ?? true, null))],
+        WingLimits.Of(brief), brief.StatedRounding, [], []));
+
     public WingDesignBrief Brief { get; }
     public WingRequest Request { get; }
 }
@@ -137,7 +142,7 @@ public sealed class WingSourceEvaluator
         var parsed = FoilSource.Parse(source);
         var certificate = Core.Geometry.Assess(parsed).Certificate!;
         var dimensions = WingEstimates.From(source, "draft", 0);
-        var limits = JudgeLimits(setup.Request.Limits, dimensions, geometry);
+        var limits = WingLimits.Judge(setup.Request.Limits, dimensions);
         IReadOnlyList<WingCornerCheck> corners = [];
         var reasons = new List<WingDraftReason>();
         reasons.AddRange(limits.Where(l => l.Met == false && !l.Limit.Wish).Select(l => new WingDraftReason("limit", Detail: l.Quantity)));
@@ -434,37 +439,6 @@ public sealed class WingSourceEvaluator
         if (point.Envelope is not { Inside: true }) yield return new("envelope", point.SpeedKn);
         if (!(point.CavitationMargin > 0)) yield return new("cavitation", point.SpeedKn, point.Cavitation?.Reason);
         if (point.Drag == WingDragState.NotAssessed) yield return new("drag", point.SpeedKn, string.Join(",", point.DragCauses));
-    }
-
-    internal static IReadOnlyList<WingLimitResult> JudgeLimits(IReadOnlyList<WingLimit> limits, WingEstimates size, CouncilSourceAssessment tip)
-    {
-        double root = tip.RootChordMeters!.Value, corner = tip.CornerChordMeters!.Value, flat = tip.FlatTipEdgeMeters!.Value;
-        var results = new List<WingLimitResult>();
-        foreach (var limit in limits)
-        {
-            (string Name, double Value, int Decimals)[] measured = limit.Kind switch
-            {
-                WingLimitKind.Span => [("span-with-tip-caps", size.OverallSpanMeters * 1000, 3)],
-                WingLimitKind.AspectRatio => [("aspect-ratio-without-tip-caps", size.AspectRatio, 4)],
-                WingLimitKind.Area => [("area", size.AreaSquareMeters * 10_000, 2)],
-                WingLimitKind.RootChord => [("root-chord", root * 1000, 3)],
-                WingLimitKind.TipChord => [("tip-chord-before-rounding", corner * 1000, 3), ("straight-tip-edge", flat * 1000, 3)],
-                _ => [("tip-chord-before-rounding", 100 * corner / root, 4), ("straight-tip-edge", 100 * flat / root, 4)]
-            };
-            foreach (var (name, value, decimals) in measured)
-            {
-                double shown = Math.Round(value, decimals, MidpointRounding.AwayFromZero);
-                results.Add(new(limit, name, shown, limit.Relation switch
-                {
-                    WingLimitRelation.Below => shown < limit.Value,
-                    WingLimitRelation.AtMost => shown <= limit.Value,
-                    WingLimitRelation.Above => shown > limit.Value,
-                    WingLimitRelation.AtLeast => shown >= limit.Value,
-                    _ => null
-                }));
-            }
-        }
-        return results;
     }
 
     private static WingTrailingEdge TrailingEdgeOf(byte[] source, CancellationToken cancellation)

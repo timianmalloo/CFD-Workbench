@@ -1278,7 +1278,9 @@ public partial class NotebookWorkspaceView : UserControl
         }
         else
         {
-            var dlg = new CadHandoffDialog(activeCandidate, nextOrd, reqLabel, disc);
+            byte[] source = NotebookRecords.MaterializeCandidateDsl(activeCandidate.Delta, $"Notebook {activeCandidate.CandidateId}");
+            var misses = sessionSnapshot is null ? null : Studio.StudioWorkspaceView.MissesOf(CfdWorkbench.Analysis.WingDesign.StatedBrief.Of(sessionSnapshot, activeCandidate.ReqVersionId), source);
+            var dlg = new CadHandoffDialog(activeCandidate, nextOrd, reqLabel, disc, misses?.Missed);
             if (TopLevel.GetTopLevel(this) is Window owner)
                 await dlg.ShowDialog(owner);
             else

@@ -842,6 +842,35 @@ public static class StudioCopy
     public static string AboveBriefSpeed(double maximumKnots) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $" \u00B7 above your {maximumKnots:0.#} kn maximum"); // COPY-1901
 
+    // FR-356 to FR-358: the stated limits on a wing that a model made.
+    public const string DraftLabel = "Draft"; // COPY-2951
+    public const string DraftIsAnEstimate = "A draft of a model, measured by Workbench on this computer. Every value is an estimate."; // COPY-2952
+    public static string DraftMargin(double margin, string speedKn) => $"Smallest margin of the pressure screen: {margin.ToString("0.00", CultureInfo.InvariantCulture)} at {speedKn} kn."; // COPY-2953
+    public const string DraftDragOverFewer = "Its drag is the mean over the other speeds. Do not compare it with that of a draft that has a drag at every speed."; // COPY-2976
+    public const string DraftsInTheTable = "Workbench measured the drafts against your brief. Compare them in the table below."; // COPY-2954
+    public const string DraftsBusyHeader = "Measuring the drafts against your brief"; // COPY-2955
+    public const string DraftsBusyLine = "On this computer. Nothing is sent. Cancel keeps every draft."; // COPY-2956
+    public static string DraftsBusyAt(int at, int of) => $"Draft {at} of {of}. {DraftsBusyLine}"; // COPY-2957
+    public static string ModelWingOutside(string size, string stated) => $"Outside your constraints: {size}, you asked for {stated}."; // COPY-2958
+    public static string ModelWingBeside(string size, string stated) => $"Beside your wish: {size}, you asked for {stated}."; // COPY-2959
+    public static string ModelWingHolds(string size, string stated) => $"Holds: {size}, you asked for {stated}."; // COPY-2960
+    public const string ModelWingLacksRounding = "You asked for a rounded tip corner. This wing does not have it, or its radius is smaller."; // COPY-2961
+    public static string CouncilPickMisses(string slug) => $"Nothing is applied for you: {slug} does not hold all that you state."; // COPY-2962
+    public const string CouncilPickWaits = "The button of its card applies it."; // COPY-2963
+    public const string ModelWingHeld = "The wing is not applied yet. It does not hold all that you state."; // COPY-2964
+    public const string ModelWingApply = "Apply it although it misses this"; // COPY-2965
+    public const string ModelWingLeave = "Do not apply it"; // COPY-2966
+    public const string ModelWingApplyTip = "Use this wing as one revision (Ctrl+Z to undo)"; // COPY-2967
+    public const string ModelWingLeaveTip = "Keep your wing as it is. Change the brief and send it again for another one."; // COPY-2968
+    public const string ModelWingByChoice = "Applied by your choice."; // COPY-2969
+    public const string ModelWingLeft = "The wing was not applied. Nothing changed."; // COPY-2970
+    public const string ModelWingOtherProject = "Another project is open now. The wing was not applied."; // COPY-2971
+    public const string StraightTipEdge = "straight part of the tip edge"; // COPY-2977
+    public static string SizeNotKnown(string name) => $"{name} not known"; // COPY-2978
+    public static string DraftsNotMeasured(string why) => $"The drafts were not measured: {why}. The answers and the drafts of the council are kept."; // COPY-2979
+    public static string WingNotDrawn(string why) => $"This wing cannot be drawn: {why}. Its text is kept."; // COPY-2980
+    public const string WingIsAnEstimateOfSize = "The sizes are those of the built wing. Its drag and lift are not measured yet."; // COPY-2972
+
     // FR-205: a candidate that failed its checks is shown, never opened.
     public const string WingNoCandidateToShow = "No checked candidate to show. A local seed can be put in the command line instead."; // COPY-1902
     public const string WingStageSeedLabel = "Put a local seed in the command line"; // COPY-1903

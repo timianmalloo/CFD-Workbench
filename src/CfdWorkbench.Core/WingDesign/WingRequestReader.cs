@@ -24,6 +24,24 @@ public sealed record WingLimit(WingLimitKind Kind, WingLimitRelation Relation, d
 {
     /// <summary>It stands under "goals". It is planned for and shown beside the measured value, and it blocks no wing.</summary>
     public bool Wish { get; init; }
+
+    /// <summary>
+    /// The rule of an answer: it takes the place only of what it speaks of, so a target replaces the target and a bound the bound on
+    /// its own side, and any other limit stands beside it unless the two cannot both hold, because then the answer has moved it.
+    /// </summary>
+    public bool GivesWayTo(WingLimit answer) => answer.Kind == Kind && (Side == answer.Side || !Allows(answer.Value) || !answer.Allows(Value));
+
+    /// <summary>True for a value inside the bound. A target bounds nothing.</summary>
+    public bool Allows(double value) => Relation switch
+    {
+        WingLimitRelation.Below => value < Value,
+        WingLimitRelation.AtMost => value <= Value,
+        WingLimitRelation.Above => value > Value,
+        WingLimitRelation.AtLeast => value >= Value,
+        _ => true
+    };
+
+    private int Side => Relation switch { WingLimitRelation.Below or WingLimitRelation.AtMost => 1, WingLimitRelation.Above or WingLimitRelation.AtLeast => -1, _ => 0 };
 }
 
 /// <summary>Which outline corners the text asks to round. A stated radius is the least one that meets the request, for its own edge.</summary>

@@ -130,8 +130,8 @@ public sealed partial class MultiModelRigorCouncil
     {
         await CallAsync(run, call, progress, seatCt, userCt).ConfigureAwait(false);
         if (!WritesDrafts(call.Stage) || call.SourceReply is not { FoilDsl.Length: > 0 }) return;
-        call.Check = CouncilSourceAssessment.Assess(call.SourceReply.FoilDsl, userCt);
-        for (int number = 1; number <= CouncilBatchConsent.MendsPerDraft && !call.Check.Certified && call.Seat.Available && !seatCt.IsCancellationRequested; number++)
+        call.Check = CouncilSourceAssessment.OfReply(call.SourceReply.FoilDsl, userCt);
+        for (int number = 1; number <= CouncilBatchConsent.MendsPerDraft && call.Check is { Certified: false, Status: not CouncilDrafts.NotMeasuredCode } && call.Seat.Available && !seatCt.IsCancellationRequested; number++)
         {
             string draft = call.SourceReply.FoilDsl;
             var mend = await PrepareCallAsync(run, call.Stage, call.Seat,
@@ -156,7 +156,7 @@ public sealed partial class MultiModelRigorCouncil
             await CallAsync(run, mend, progress, seatCt, userCt).ConfigureAwait(false);
             if (mend.SourceReply is not { FoilDsl: { Length: > 0 } mended }) continue;
             call.SourceReply = call.SourceReply with { FoilDsl = mended };
-            call.Check = CouncilSourceAssessment.Assess(mended, userCt);
+            call.Check = CouncilSourceAssessment.OfReply(mended, userCt);
         }
     }
 
@@ -230,7 +230,7 @@ public sealed partial class MultiModelRigorCouncil
                 {
                     if (!PeerCopyIsExact(run, reply.FoilDsl))
                         Fact(run, "draft-withheld", stage, Map(("seat", call.Seat.Id)));
-                    check = call.Check ?? CouncilSourceAssessment.Assess(reply.FoilDsl, ct);
+                    check = call.Check ?? CouncilSourceAssessment.OfReply(reply.FoilDsl, ct);
                     Fact(run, "draft-assessment", stage, Map(("seat", call.Seat.Id), ("certified", check.Certified),
                         ("status", check.Status), ("sourceBlake3", check.SourceBlake3), ("surfaceHash", check.SurfaceHash),
                         ("rootChordM", Num(check.RootChordMeters)), ("cornerChordM", Num(check.CornerChordMeters)),

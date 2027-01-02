@@ -1,6 +1,8 @@
 using System.Text;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -222,11 +224,101 @@ internal static class WingSourceEvaluatorTests
         Check("CouncilLimits_ShownValueDecides", () =>
         {
             var limits = WingRequestReader.Read(WingRequestReaderTests.Canonical).Limits.Where(l => l.Kind == WingLimitKind.TipChordRatio).ToArray();
-            string Met(double corner, double flat) => string.Join(' ', WingSourceEvaluator.JudgeLimits(limits, null!, Tip(0.125, corner, flat)).Select(r => r.Met));
+            string Met(double corner, double flat) => string.Join(' ', WingLimits.Judge(limits, Tip(0.125, corner, flat)).Select(r => r.Met));
             Equal("False True", Met(0.025, 0.02), "25 mm of 125 mm is 20 %, and a short straight edge does not hide it");
             Equal("False True", Met(0.02499999999, 0.02), "reads 20.0000 %");
             Equal("True True", Met(0.0249998, 0.02), "reads 19.9998 %");
             Equal("True False", Met(0.02, 0.025), "the straight edge counts too");
+        });
+        Check("WingLimits_EveryStatedLimitCounts_OneAtATime", () =>
+        {
+            // 900 mm, 720 cm2, aspect ratio 11.25, root 100 mm, tip 30 mm before rounding and 12 mm after it.
+            var wing = Built.Value with { OverallSpanMeters = 0.9, AreaSquareMeters = 0.072, AspectRatio = 11.25, RootChordMeters = 0.1, TipChordBeforeRoundingMeters = 0.03, TipChordMeters = 0.012 };
+            foreach (var (kind, relation, value, missed) in new (WingLimitKind, WingLimitRelation, double, bool)[]
+            {
+                (WingLimitKind.Span, WingLimitRelation.Below, 900, true), (WingLimitKind.Span, WingLimitRelation.AtMost, 900, false),
+                (WingLimitKind.Area, WingLimitRelation.AtLeast, 725, true), (WingLimitKind.Area, WingLimitRelation.AtMost, 720, false),
+                (WingLimitKind.AspectRatio, WingLimitRelation.AtMost, 11, true), (WingLimitKind.AspectRatio, WingLimitRelation.Above, 8.5, false),
+                (WingLimitKind.RootChord, WingLimitRelation.Above, 100, true), (WingLimitKind.RootChord, WingLimitRelation.AtLeast, 100, false),
+                (WingLimitKind.TipChordRatio, WingLimitRelation.Below, 30, true), (WingLimitKind.TipChordRatio, WingLimitRelation.Below, 31, false),
+                (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 31, true), (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 12, false),
+                // 12 mm of the corner of 30 mm are left: both must meet a tip limit (council-native-design.md, L5).
+                (WingLimitKind.TipChord, WingLimitRelation.AtLeast, 30, true), (WingLimitKind.TipChord, WingLimitRelation.Above, 11, false), (WingLimitKind.TipChordRatio, WingLimitRelation.AtLeast, 30, true),
+                (WingLimitKind.RootChord, WingLimitRelation.About, 120, true), (WingLimitKind.RootChord, WingLimitRelation.About, 104, false),
+            })
+            {
+                WingLimit[] stated = [new(kind, relation, value, "")];
+                Equal(missed ? 1 : 0, WingLimits.Missed(stated, wing).Count, $"{kind} {relation} {value}");
+                Equal(missed ? 0 : 1, WingLimits.Held(stated, wing).Count, $"{kind} {relation} {value}: held");
+            }
+            foreach (double size in new[] { double.NaN, double.PositiveInfinity, 0 })
+                foreach (var relation in Enum.GetValues<WingLimitRelation>())
+                    foreach (var kind in Enum.GetValues<WingLimitKind>())
+                        Equal(1, WingLimits.Missed([new(kind, relation, 1, "")], wing with { OverallSpanMeters = size, AreaSquareMeters = size, AspectRatio = size, RootChordMeters = size, TipChordBeforeRoundingMeters = size, TipChordMeters = size }).Count, $"a size of {size} holds no limit: {kind} {relation}");
+            var near = WingLimits.Missed([new(WingLimitKind.Span, WingLimitRelation.Below, 900, "")], wing with { OverallSpanMeters = 0.900004 }).Single();
+            Equal(900.0, near.Actual, "900 mm is not under 900 mm, so two decimals say enough");
+            near = WingLimits.Missed([new(WingLimitKind.Span, WingLimitRelation.AtMost, 900, "")], wing with { OverallSpanMeters = 0.900004 }).Single();
+            Equal(900.004, near.Actual, "900 mm is no reason against at most 900 mm");
+            string sharp = Wing.Value.Replace("    corners { leading 0.002 }\n", "");
+            bool Lacks(string text, string wingText) => WingLimits.LacksRounding(WingRequestReader.Read(text).Rounding, Encoding.UTF8.GetBytes(wingText));
+            Equal(false, Lacks("Tip must be rounded at leading edge", Wing.Value), "it has 2 mm");
+            Equal(true, Lacks("Tip must be rounded at leading edge", sharp), "a sharp corner");
+            Equal(true, Lacks("Tip must be rounded at leading edge with a 4 mm radius", Wing.Value), "2 mm for 4 mm");
+            Equal(false, Lacks("span under 900 mm", sharp), "nobody asked");
+        });
+        Check("StatedBrief_AnAnswerReplacesOnlyWhatItSpeaksOf", () =>
+        {
+            string[] signs = ["under ", "at most ", "above ", "at least ", "about "];
+            string Said(IEnumerable<WingLimit> limits) => string.Join(", ", limits.Where(l => l.Kind == WingLimitKind.AspectRatio).OrderBy(l => l.Relation).Select(l => FormattableString.Invariant($"{signs[(int)l.Relation]}{l.Value:0.###}")));
+            FoilReqConstraint Answer(string sign, double value) => new("target_ar", sign, new FoilReqQty(value, null), false, new FoilReqPriority("soft", 0.8), new FoilReqTag("@stated", GrillTreeEngine.Answer));
+            WingLimit Word(int relation, double value) => new(WingLimitKind.AspectRatio, (WingLimitRelation)relation, value, "");
+            const int Below = 0, AtMost = 1, AtLeast = 3, About = 4;
+            foreach (var (words, answers, counts) in new (WingLimit[], FoilReqConstraint[], string)[]
+            {
+                // A target in the answer: it is the target now, and a bound of the words stands unless the answer lies beyond it.
+                ([Word(About, 10)], [Answer("~", 9.1)], "about 9.1"),
+                ([Word(AtMost, 9.4)], [Answer("~", 9.1)], "at most 9.4, about 9.1"),
+                ([Word(Below, 9.4)], [Answer("~", 9.1)], "under 9.4, about 9.1"),
+                ([Word(AtLeast, 8.5), Word(AtMost, 11)], [Answer("~", 9.1)], "at most 11, at least 8.5, about 9.1"),
+                ([Word(AtMost, 9.4)], [Answer("~", 10.2)], "about 10.2"),
+                ([Word(Below, 9.1)], [Answer("~", 9.1)], "about 9.1"),
+                ([Word(AtLeast, 8), Word(AtMost, 9)], [Answer("~", 9.1)], "at least 8, about 9.1"),
+                // A bound in the answer: it is the bound of its side now, and what it shuts out falls.
+                ([Word(AtMost, 9.4)], [Answer("<=", 10.5)], "at most 10.5"),
+                ([Word(AtMost, 10.5)], [Answer("<=", 9.4)], "at most 9.4"),
+                ([Word(AtLeast, 8.5)], [Answer("<=", 9.4)], "at most 9.4, at least 8.5"),
+                ([Word(AtLeast, 10)], [Answer("<=", 9.4)], "at most 9.4"),
+                ([Word(About, 9)], [Answer("<=", 9.4)], "at most 9.4, about 9"),
+                ([Word(About, 10)], [Answer("<=", 9.4)], "at most 9.4"),
+                ([Word(AtMost, 9.4)], [Answer(">=", 10), Answer("<=", 10.5)], "at most 10.5, at least 10"),
+                ([Word(About, 9)], [Answer(">=", 10), Answer("<=", 10.5)], "at most 10.5, at least 10"),
+            })
+            {
+                string pair = Said(words) + " | " + string.Join(", ", answers.Select(a => $"{a.Comparator} {a.Quantity!.Value}"));
+                var of = StatedBrief.Of(WingRequestReader.Read("surf, 90 kg rider, 15 kn, span under 900 mm") is var read ? read with { Limits = [.. read.Limits, .. words] } : null, answers);
+                Equal(counts, Said(of.Limits), pair);
+                Equal(1, of.Limits.Count(l => l.Kind == WingLimitKind.Span), pair + ": an answer on the aspect ratio says nothing on the span");
+            }
+
+            // The whole way of the button, and the bound stands in the requirements too, where no words can be read.
+            FoilReqDocument Doc(string words) => StudioBriefExtractor.ExtractFromPlainText("surf, 90 kg rider, 15 kn, " + words).Document.ToFoilReq1Document();
+            var pressed = GrillTreeEngine.ResolveQuestion(Doc("aspect ratio at most 9.4, area 600 to 960 cm2"), GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff");
+            var stated = StatedBrief.Of(null, pressed.Envelope);
+            Equal("at most 9.4, about 9.1", Said(stated.Limits), "after the button");
+            Equal("AtMost 960, AtLeast 600, About 930", string.Join(", ", stated.Limits.Where(l => l.Kind == WingLimitKind.Area).OrderBy(l => l.Relation).Select(l => $"{l.Relation} {l.Value}")), "both ends of a stated range");
+            Equal(9.1, pressed.FindConstraint("target_ar")!.Quantity!.Value, "who reads one value reads the answer");
+            var outside = WingLimits.Missed(stated.Limits, Built.Value with { AspectRatio = 9.5, AreaSquareMeters = 0.093 });
+            Equal("AspectRatio AtMost 9.4", string.Join("; ", outside.Select(m => $"{m.Kind} {m.Relation} {m.Stated}")), "9.5 is outside the ceiling of 9.4");
+            var moved = StatedBrief.Of(null, GrillTreeEngine.ResolveQuestion(Doc("aspect ratio at most 9.4, area 600 to 800 cm2"), GrillTreeEngine.Q2PhysicsTensionId, "opt-balanced-ar").Envelope);
+            Equal("about 10.2", Said(moved.Limits), "'Relax to AR 10.0-10.5 (810-860 cm2)' moves the ceiling");
+            Equal("AtLeast 600, About 845", string.Join(", ", moved.Limits.Where(l => l.Kind == WingLimitKind.Area).OrderBy(l => l.Relation).Select(l => $"{l.Relation} {l.Value}")), "and the upper end of the area");
+            // The same when a model reads the words again after the answer.
+            Equal("at most 9.4, about 9.1", Said(StatedBrief.Of(null, StatedBrief.WithAnswers(Doc("aspect ratio at most 9.4").Envelope, [Answer("~", 9.1)])).Limits), "read again");
+            var planned = StudioBriefExtractor.ExtractFromPlainText("surf, 90 kg rider, 15 kn, aspect ratio at most 9.4").Document;
+            Equal(true, StudioBriefExtractor.BuildSeedCommand(GrillTreeEngine.ResolveQuestion(planned, GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff")).Contains("--ar 9.1", StringComparison.Ordinal), "a wing is planned to the answer, not to the middle between it and the ceiling");
+            // New words on that size take the place of the answer and of what stood beside it.
+            var again = StudioBriefExtractor.ExtractFromPlainText("area 700 cm2", GrillTreeEngine.ResolveQuestion(StudioBriefExtractor.ExtractFromPlainText("surf, 90 kg rider, 15 kn, area 600 to 960 cm2").Document, GrillTreeEngine.Q2PhysicsTensionId, "opt-early-takeoff")).Document;
+            Equal("700", string.Join(", ", again.Envelope.Where(c => c.Key == "target_area").Select(c => $"{c.Quantity!.Value}")), "one area");
         });
         Check("CouncilLimits_DerivedValuesAreNoLimits", () =>
         {
@@ -253,6 +345,39 @@ internal static class WingSourceEvaluatorTests
             // The passing wing has a leading radius of 2 mm. A smaller optional radius on the other edge must not lower the 4 mm.
             var a = Evaluator.Evaluate(Setup(OneSpeed + "\nTip must be rounded at leading edge with a 4 mm radius, can be rounded at trailing edge with a 1 mm radius"), Wing.Value, 6, default);
             Equal(true, a.Reasons.Contains(new("rounding", Detail: "leading:" + WingRoundingCheck.RadiusTooSmall)), string.Join(", ", a.Reasons));
+        });
+        Check("CouncilDrafts_NoneIsLost", () =>
+        {
+            var brief = WingBriefCompiler.Compile(new WingBriefRequest("surf", null, 90, 8, [15], MaxSpanM: Math.Sqrt(0.08 * 9.75), TargetAreaM2: 0.08, Taper: 0.2, Water: Warm)
+                { StatedLimits = [new(WingLimitKind.Span, WingLimitRelation.Below, 500, "")], StatedRounding = new(true, false, 4, null, "") });
+            CouncilSeatSnapshot Seat(string id, string kind, bool closes) => new(id, kind, "https://example.invalid", "m", "r", DateTimeOffset.UnixEpoch, closes, 50, 0);
+            CouncilFact Fact(string id, string kind, string stage, object data) => new(id, kind, stage, System.Text.Json.JsonSerializer.SerializeToElement(data));
+            CouncilFact Reply(string stage, string seat, string draft) => Fact(stage + seat, "model-answer", stage,
+                new { seat, answer = "a", foilDsl = draft, sourceBlake3 = draft.Length == 0 ? null : Identity.Blake3(Encoding.UTF8.GetBytes(draft)), withheld = false });
+            var report = new WingCouncilReport("run", "consent", "packet", brief.BriefBlake3, 1, new Dictionary<string, string> { ["template.open"] = "council-source-open/2" },
+                [Seat("s1", "Anthropic", true), Seat("s2", "GoogleGemini", false)], [],
+                [Reply("open", "s1", "no wing"), Reply("open", "s2", Wing.Value), Reply("collaborate", "s1", Wing.Value), Fact("end", "terminal", "collaborate", new { outcome = "SourcePartial", stage = "collaborate" })]);
+            int measured = 0;
+            var rows = CouncilDrafts.Measure(brief, report, 6, (_, _) => measured++, default);
+            Equal("googlegemini-open,anthropic-collaborate,anthropic-open", string.Join(",", rows.Select(r => r.CandidateSlug)));
+            Equal(2, measured, "the same draft is measured once");
+            Equal((2, true, CouncilDrafts.NotBuiltCode), (rows[0].Misses, rows[0].TipStaysSharp, rows[2].RefusalCode), "a span of 500 mm and 4 mm at the corner are not held");
+            Equal(true, CouncilDrafts.Summary(rows).StartsWith("0 of 3 drafts hold your brief", StringComparison.Ordinal), CouncilDrafts.Summary(rows));
+            var broken = CouncilDrafts.Measure(brief, report, 6, null, default, new WingSourceEvaluator(new Failing(_ => throw new InvalidOperationException("no lattice"))));
+            Equal("WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-BUILT", string.Join(",", broken.Select(r => r.RefusalCode)), "a failure stays with its draft");
+            Equal("This draft was not measured: no lattice.", broken[0].RefusalReason);
+            using (var middle = new CancellationTokenSource())
+            {
+                var half = CouncilDrafts.Measure(brief, report, 1, null, middle.Token, new WingSourceEvaluator(new Failing(token => { middle.Cancel(); token.ThrowIfCancellationRequested(); })));
+                Equal("This draft was not measured: you stopped the check.", half[0].RefusalReason);
+                Equal(3, half.Count);
+            }
+            using var stop = new CancellationTokenSource();
+            stop.Cancel();
+            var stopped = CouncilDrafts.Measure(brief, report, 6, null, stop.Token);
+            Equal("WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-MEASURED,WING-DRAFT-NOT-BUILT", string.Join(",", stopped.Select(r => r.RefusalCode)));
+            Equal("This draft was not measured: you stopped the check.", stopped[0].RefusalReason);
+            Equal(2, stopped[0].Misses, "its size is still judged");
         });
         Check("CouncilDraft_StopDuringTheCheck", () =>
         {
@@ -281,7 +406,9 @@ internal static class WingSourceEvaluatorTests
 
     private static StripLoad Strip() => new(0, 0.1, 0.2, 0.1, 0, 0, 2, 5e5, 0.4, new(0.01, null), new(0.01, null), 0, 0, 0, 0, 0, 0, 0);
 
-    private static CouncilSourceAssessment Tip(double root, double corner, double flat) => new(true, "Certified", "", "", root, corner, flat);
+    private static WingEstimates Tip(double root, double corner, double flat) =>
+        Built.Value with { RootChordMeters = root, TipChordBeforeRoundingMeters = corner, TipChordMeters = flat };
+    private static readonly Lazy<WingEstimates> Built = new(() => WingEstimates.From(Encoding.UTF8.GetBytes(Wing.Value), "test", 0));
 
     internal static WingDraftSetup Setup(string? text = null, WaterRecord? water = null, double? depth = null, double massKg = 90)
     {
@@ -298,6 +425,23 @@ internal static class WingSourceEvaluatorTests
         const string end = "  }\n  dihedral cv";
         var wing = new OfflineWingStrategist().Strategize(Brief([10, 15, 20], Warm), candidateCount: 4).Candidates.Single(c => c.CandidateSlug == slug);
         return Encoding.UTF8.GetString(WingReportModels.DecodeChunks(wing.FoilDslBase64Chunks)).Replace(end, "    corners { leading 0.002 }\n" + end);
+    }
+
+    /// <summary>The product method; <paramref name="before"/> runs at the start of each solve.</summary>
+    private sealed class Failing(Action<CancellationToken> before) : IWingMethod
+    {
+        private readonly IWingMethod inner = MultiFidelityGoalSeeker.CreateDefaultTier2Method();
+        public RunMethod Method => inner.Method;
+        public RunSettings Settings => inner.Settings;
+        public double ReconciliationTolerance => inner.ReconciliationTolerance;
+        public RunReference Reference(byte[] source) => inner.Reference(source);
+        public LatticeSolution Solve(IReadOnlyList<SectionSample> sections, OperatingPoint op, WaterRecord water, CancellationToken cancellation)
+        {
+            before(cancellation);
+            return inner.Solve(sections, op, water, cancellation);
+        }
+        public IReadOnlyList<StripLoad> Couple(IReadOnlyList<SectionSample> sections, LatticeSolution solution, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            inner.Couple(sections, solution, op, water, cancellation);
     }
 
     /// <summary>The product method, with its last strip gone from the answer.</summary>

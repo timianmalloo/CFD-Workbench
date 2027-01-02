@@ -481,8 +481,8 @@ public sealed class MultiFidelityGoalSeeker
         if (vector.Any(v => v != 0) && WingShapeSteps.Of(patched) is { } step)
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, WingShapeSteps.RefusalCode, string.Create(CultureInfo.InvariantCulture, $"The {step.Channel} changes within less span than the lattice resolves, {step.SpanMm:0} mm from the root."));
         // The search moves the edges of the wing, so each stated size is held against the built wing again. One that gave way in the recipe is known.
-        var known = RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(baselineBytes, "recipe", 0));
-        if (edits.Count > 0 && RecipeSize.Missed(brief.StatedLimits, WingEstimates.From(patched, "trial", 0)).FirstOrDefault(m => m.Relation != WingLimitRelation.About && !known.Any(k => k.Kind == m.Kind)) is { } left)
+        var known = WingLimits.Missed(brief.StatedLimits, WingEstimates.From(baselineBytes, "recipe", 0));
+        if (edits.Count > 0 && WingLimits.Missed(brief.StatedLimits, WingEstimates.From(patched, "trial", 0)).FirstOrDefault(m => m.Relation != WingLimitRelation.About && !known.Any(k => k.Kind == m.Kind)) is { } left)
             return InfeasibleEval(evaluationIndex, vector, parsed.SurfaceHash, sourceBlake3, "OPT-STATED-SIZE", string.Create(CultureInfo.InvariantCulture, $"The trial leaves the stated {left.Kind} of {left.Stated:0.##}: {left.Actual:0.##}."));
         var reference = method.Reference(patched);
         var vlmSections = Placement.Sections(patched, method.Settings.SectionEtas!, method.Settings.SectionXs!, cancellation);

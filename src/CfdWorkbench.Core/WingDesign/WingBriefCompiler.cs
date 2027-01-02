@@ -220,7 +220,7 @@ public static class WingBriefCompiler
             RawUserPrompt: normalizedRawPrompt,
             TargetWashoutDeg: targetWashoutDeg,
             TargetRootThicknessPercent: targetRootTcPct) { StatedSpeedsKn = request.StatedSpeedsKn, StatedSpeedRangeKn = request.StatedSpeedRangeKn, StatedCruiseRangeKn = request.StatedCruiseRangeKn,
-                StatedLimits = request.StatedLimits, StatedRounding = request.StatedRounding, RequiredSpeedsKn = request.RequiredSpeedsKn };
+                StatedLimits = request.StatedLimits, FlagLimits = request.FlagLimits, StatedRounding = request.StatedRounding, RequiredSpeedsKn = request.RequiredSpeedsKn };
     }
 
     private static string ComputeBriefBlake3(
